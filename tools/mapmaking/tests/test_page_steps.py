@@ -1,0 +1,494 @@
+"""The steps only the editor's page can take (page_steps.py) and the whole generator spine on the real game.
+
+Offline: the page's scripts are valid JavaScript (with node), and each step, given a stand-in page and a stand-in
+editor, checks through the server what the page says it did (a refused save, a revision that did not move, a paste
+that did not arrive, a building's pieces left out); the new, prefab from-building and prefab list commands.
+
+On the game (when the editor's settings name a game install and the installed Edge starts headless): one workspace
+in a temporary folder with its own test server, through the commands: prepare, new, prefab from-building, a small
+generator run twice (the same layout; the pasted pieces where the paste's place and turn put them), compile, a quick
+build recorded on its run, and that build's evidence going stale only when a later build replaces its package."""
+import contextlib
+import copy
+import json
+import math
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import uuid
+from unittest import mock
+
+import mapmaking_fixtures as fx
+import spine_fixtures as sf
+from command_results import CONFLICT, FAILED, Stop
+import game_scene
+import map_runs
+import page_runner
+import page_steps
+import prefabs
+import workspace
+import workspace_server
+
+PAGE_SCRIPTS = {'CLEAR': page_steps.CLEAR, 'SAVE': page_steps.SAVE, 'PASTE': page_steps.PASTE, 'FROM_BUILDING': page_steps.FROM_BUILDING}
+PAGE_FUNCTIONS = {'READY': page_runner.READY, 'SETTLED': page_runner.SETTLED, 'WEBGL2': page_runner.WEBGL2}
+
+
+class Scripts(unittest.TestCase):
+    def test_the_page_scripts_are_javascript(self):
+        node = shutil.which('node')
+        if node is None:
+            self.skipTest('node is not installed: the page scripts\' syntax is not checked')
+        folder = Path(tempfile.mkdtemp(prefix='page-scripts-'))
+        self.addCleanup(shutil.rmtree, folder, True)
+        # as PageSession.run sends a step (an async function's body) and page_runner's own functions
+        files = [(name, 'const step = async (arg) => {%s};\n' % body) for name, body in PAGE_SCRIPTS.items()]
+        files += [(name, 'const probe = %s;\n' % body) for name, body in PAGE_FUNCTIONS.items()]
+        for name, text in files:
+            path = folder / (name.lower() + '.js')
+            path.write_text(text, encoding='utf-8', newline='\n')
+            done = subprocess.run([node, '--check', str(path)], capture_output=True, text=True, encoding='utf-8')
+            self.assertEqual(done.returncode, 0, '%s: %s' % (name, done.stderr))
+        # and the check would see a broken one
+        broken = folder / 'broken.js'
+        broken.write_text('const step = async (arg) => {return {a: };};\n', encoding='utf-8', newline='\n')
+        self.assertNotEqual(subprocess.run([node, '--check', str(broken)], capture_output=True).returncode, 0)
+
+
+# ---- the steps, with a stand-in page --------------------------------------------------------------------------------
+
+class Prefabs:
+    """The prefab routes over a few documents in memory: the listing, a prefab read and saved with its revision (the
+    server's own check, prefabs.validate, refuses a document of the wrong shape)."""
+
+    def __init__(self, editor):
+        self.editor, self.docs, self.puts = editor, {}, []
+        editor.routes[('GET', '/prefabs.json')] = lambda body: dict(prefabs=[
+            dict(id=d['id'], name=d['name'], tiles=d['floor']['tiles'], pieces=len(d['pieces']), buildings=len(d.get('buildings') or []))
+            for d in self.docs.values()])
+
+    def add(self, name, pieces=3):
+        prefab_id = str(uuid.uuid4())
+        piece = lambda k: dict(actor=sf.P + 'XComLevelActor_%d_copy%d' % (k, k + 1),  # noqa: E731
+                               **{'from': dict(package=sf.MAP, level='base', actor=sf.P + 'XComLevelActor_%d' % k)},
+                               components=[sf.P + 'XComLevelActor_%d.StaticMeshComponent_0' % k], location=[48.0 + 96 * k, 48.0, 0.0],
+                               rotation=[0, 0, 0], prefab=None, partner=None)
+        self.docs[prefab_id] = dict(schema=prefabs.SCHEMA, schemaVersion=prefabs.SCHEMA_VERSION, id=prefab_id, name=name,
+                                    floor=dict(tiles=[pieces, 1]), pieces=[piece(k) for k in range(pieces)], groups=[], buildings=[],
+                                    donors=[dict(package=sf.MAP, sha256=sf.SHA)], mission=None, revision=1)
+        path = '/prefabs/%s/prefab.json' % prefab_id
+
+        def put(body):
+            self.puts.append(body)
+            current = self.docs[prefab_id]
+            if body['expectedRevision'] != current['revision']:
+                return 409, dict(error='This prefab was saved elsewhere since.')
+            try:
+                prefabs.validate(body['document'], prefab_id)
+            except Exception as error:      # noqa: BLE001 (the store's refusal, said as the server says it)
+                return 422, dict(error=str(getattr(error, 'message', error)))
+            self.docs[prefab_id] = dict(body['document'], revision=current['revision'] + 1)
+            return dict(revision=current['revision'] + 1)
+        self.editor.routes[('GET', path)] = lambda body: copy.deepcopy(self.docs[prefab_id])
+        self.editor.routes[('PUT', path)] = put
+        return prefab_id
+
+
+def building(prefab_id, left=()):
+    """What the page's step answers for a building of the made-up export: its floors' boxes, what stands in them and,
+    unless only asked, the prefab it saved (`left`: what the page could not put into it)."""
+    def answer(arg):
+        volume, name, skip, pad, dry = arg
+        out = dict(building=volume, floors=[[[250, 2550, -32, 550, 2650, 160]], [[250, 2550, 160, 550, 2650, 352]]],
+                   low=[250, 2550, -32], high=[550, 2650, 352], pieces=3, kinds=dict(XComLevelActor=2, XComDestructibleActor=1),
+                   skipped={'Pipe': 1} if skip else {})
+        if dry:
+            return out
+        out.update(base=[192.0, 2544.0, -32.0], left=list(left), saved=dict(id=prefab_id, revision=1, name=name))
+        return out
+    return answer
+
+
+class Steps(fx.Computer):
+    def setUp(self):
+        super().setUp()
+        self.ws = self.workspace()
+        self.stand = sf.Stand(self, self.ws, sf.Library())
+        self.store = self.stand.projects.store
+        sf.write_scene(self.ws.cache)
+
+    def cleared(self, arg, name=None, revision_off=0):
+        """What the page's Clear map does: a new project saved; the step's answer."""
+        document = sf.project_document(str(uuid.uuid4()), name or arg[0])
+        saved = self.stand.projects.add(document)
+        return dict(id=saved['id'], revision=saved['revision'] + revision_off, names=dict(output=saved['output']), grid=None, zones=0,
+                    overrides=0, changes=0)
+
+    def test_clear_map(self):
+        page = sf.FakePage(self.stand.client, [self.cleared])
+        out = page_steps.clear_map(page, sf.MAP, 'Spine Yard', [20, 24, 3])
+        self.assertEqual(page.opened, [dict(map=sf.MAP, project=None, prefab=None)])
+        self.assertEqual(page.ran[0], (page_steps.CLEAR, ['Spine Yard', [20, 24, 3]]))
+        self.assertEqual(self.store.load(out['id'])['name'], 'Spine Yard')
+        # the server holds another revision (or name) than the page said: not taken
+        for answer in (lambda arg: self.cleared(arg, revision_off=1), lambda arg: self.cleared(arg, name='Other')):
+            with self.assertRaises(Stop) as stop:
+                page_steps.clear_map(sf.FakePage(self.stand.client, [answer]), sf.MAP, 'Spine Yard')
+            self.assertEqual(stop.exception.status, FAILED)
+        with self.assertRaises(Stop) as stop:
+            page_steps.clear_map(sf.FakePage(self.stand.client, [dict(refused='the map name is taken: ["Spine_Yard"]')]), sf.MAP, 'Spine Yard')
+        self.assertIn('the map name is taken', stop.exception.message)
+        for size in ([20, 24], [20, 0, 3], [20.5, 24, 3], [20, 24, 3, 1]):
+            page = sf.FakePage(self.stand.client, [])
+            with self.assertRaises(Stop, msg=size):
+                page_steps.clear_map(page, sf.MAP, 'Spine Yard', size)
+            self.assertEqual(page.ran, [])
+
+    def test_save_in_current_schema(self):
+        saved = self.stand.projects.add(sf.project_document(str(uuid.uuid4())))
+
+        def save(arg, off=0):
+            again = self.store.save(saved['id'], self.store.load(saved['id']), self.store.load(saved['id'])['revision'])
+            return dict(id=saved['id'], revision=again['revision'] + off, before=again['revision'] - 1, changes=0)
+        page = sf.FakePage(self.stand.client, [save])
+        self.assertEqual(page_steps.save_in_current_schema(page, sf.MAP, saved['id'])['revision'], 2)
+        self.assertEqual(page.opened, [dict(map=sf.MAP, project=saved['id'], prefab=None)])
+        with self.assertRaises(Stop):
+            page_steps.save_in_current_schema(sf.FakePage(self.stand.client, [lambda arg: save(arg, 1)]), sf.MAP, saved['id'])
+        with self.assertRaises(Stop) as stop:
+            page_steps.save_in_current_schema(sf.FakePage(self.stand.client, [dict(refused='no project is open')]), sf.MAP, saved['id'])
+        self.assertIn('no project is open', stop.exception.message)
+
+    def pasted(self, project_id, save=True, actors=None, pasted=2):
+        def paste(arg):
+            pastes, base = arg
+            document = self.store.load(project_id)
+            out = []
+            for k, p in enumerate(pastes):
+                made = ['%sXComLevelActor_%d_copy%d' % (sf.P, n, 50 + 10 * k + n) for n in range(pasted)]
+                for actor in made:
+                    document['added'].append(dict(id=str(uuid.uuid4()), actor=actor,
+                                                  **{'from': dict(package=sf.MAP, level='base', actor=actor.rsplit('_copy', 1)[0])},
+                                                  components=[actor.rsplit('_copy', 1)[0] + '.StaticMeshComponent_0'],
+                                                  location=[0, 0, 0], rotation=[0, 0, 0], prefab=None, partner=None))
+                out.append(dict(prefab=p['prefab'], id='prefab-id', pasted=pasted, of=2, buildings=1, groups=0,
+                                actors=actors if actors is not None else made, offset=[0, 0]))
+            revision = self.store.save(project_id, document, document['revision'])['revision'] if save else document['revision']
+            return dict(out=out, revision=revision)
+        return paste
+
+    def test_paste_prefabs(self):
+        saved = self.stand.projects.add(sf.project_document(str(uuid.uuid4())))
+        pastes = [dict(prefab='Yard Shed', target=[100, 200, 0], deg=90, corner=True, tag='shed'),
+                  dict(prefab='Yard Shed', target=[900, 200, 0], deg=0, corner=True, tag='shed two')]
+        page = sf.FakePage(self.stand.client, [list(sf.ORIGIN), self.pasted(saved['id'])])
+        out = page_steps.paste_prefabs(page, sf.MAP, saved['id'], pastes)
+        self.assertEqual(page.ran[1], (page_steps.PASTE, [pastes, sf.ORIGIN]))      # the map's grid corner, as the page has it
+        self.assertEqual([(o['target'], o['deg'], o['tag'], o['pasted']) for o in out],
+                         [([100, 200, 0], 90, 'shed', 2), ([900, 200, 0], 0, 'shed two', 2)])
+        self.assertEqual(len(self.store.load(saved['id'])['added']), 4)
+        # a corner given is not asked of the page
+        page = sf.FakePage(self.stand.client, [self.pasted(saved['id'])])
+        page_steps.paste_prefabs(page, sf.MAP, saved['id'], pastes[:1], base=[0, 0, 0])
+        self.assertEqual(page.ran[0][1][1], [0, 0, 0])
+        # each way the paste did not arrive
+        for paste, words in ((self.pasted(saved['id'], save=False), 'not the one the page saved'),
+                             (self.pasted(saved['id'], actors=[sf.P + 'Missing_copy1']), 'did not reach the saved project'),
+                             (self.pasted(saved['id'], pasted=0), 'did not reach the saved project'),
+                             (dict(refused='Yard Shed: 1 piece(s) can\'t be placed in this map (Crate)'), 'can\'t be placed')):
+            with self.assertRaises(Stop, msg=words) as stop:
+                page_steps.paste_prefabs(sf.FakePage(self.stand.client, [paste]), sf.MAP, saved['id'], pastes[:1], base=[0, 0, 0])
+            self.assertEqual(stop.exception.status, FAILED)
+            self.assertIn(words, stop.exception.message)
+
+    def test_a_paste_the_page_does_not_answer_for_is_a_failure(self):
+        saved = self.stand.projects.add(sf.project_document(str(uuid.uuid4())))
+        pastes = [dict(prefab='Yard Shed', target=[100, 200, 0], deg=0, corner=True, tag='shed'),
+                  dict(prefab='Yard Shed', target=[900, 200, 0], deg=0, corner=True, tag='shed two')]
+        answer = self.pasted(saved['id'])
+
+        def one_of_two(arg):
+            out = answer(arg)
+            out['out'] = out['out'][:1]
+            return out
+        with self.assertRaises(Stop) as stop:
+            page_steps.paste_prefabs(sf.FakePage(self.stand.client, [one_of_two]), sf.MAP, saved['id'], pastes, base=[0, 0, 0])
+        self.assertEqual(stop.exception.status, FAILED)
+
+    def test_prefab_from_building(self):
+        shelf = Prefabs(self.stand.editor)
+        prefab_id = shelf.add('Yard Shed')
+        page = sf.FakePage(self.stand.client, [building(prefab_id)])
+        out = page_steps.prefab_from_building(page, sf.MAP, 'XComBuildingVolume_3', 'Yard Shed', skip=['Pipe'], pad=12)
+        self.assertEqual(page.ran[0][1], ['XComBuildingVolume_3', 'Yard Shed', ['Pipe'], 12, False])
+        [put] = shelf.puts
+        self.assertEqual(put['expectedRevision'], 1)
+        [record] = put['document']['buildings']
+        self.assertEqual(record, dict(id=str(uuid.uuid5(uuid.UUID(prefab_id), 'XComBuildingVolume_3')), name='Yard Shed', kind='building',
+                                        floors=[dict(boxes=[[58.0, 6.0, 0.0, 358.0, 106.0, 192.0]]), dict(boxes=[[58.0, 6.0, 192.0, 358.0, 106.0, 384.0]])]))
+        self.assertNotIn('revision', put['document'])
+        self.assertEqual(out['saved'], dict(id=prefab_id, revision=2, name='Yard Shed', tiles=[3, 1], pieces=3, buildings=1))
+        # a piece that can't go into a prefab: none is kept out silently
+        with self.assertRaises(Stop) as stop:
+            page_steps.prefab_from_building(sf.FakePage(self.stand.client, [building(prefab_id, left=['a ladder of a stream'])]),
+                                            sf.MAP, 'XComBuildingVolume_3', 'Yard Shed')
+        self.assertIn('1 piece(s) of XComBuildingVolume_3', stop.exception.message)
+        self.assertEqual(len(shelf.puts), 1)
+        # only what would be selected
+        dry = page_steps.prefab_from_building(sf.FakePage(self.stand.client, [building(prefab_id)]), sf.MAP, 'XComBuildingVolume_3',
+                                              'Yard Shed', dry=True)
+        self.assertNotIn('saved', dry)
+        self.assertEqual(len(shelf.puts), 1)
+        with self.assertRaises(Stop) as stop:
+            page_steps.prefab_from_building(sf.FakePage(self.stand.client, [dict(refused='0 buildings of this map are called X')]),
+                                            sf.MAP, 'X', 'Yard Shed')
+        self.assertIn('no prefab was made of X', stop.exception.message)
+
+
+class StepCommands(fx.Computer):
+    def setUp(self):
+        super().setUp()
+        self.ws = self.workspace()
+        self.stand = sf.Stand(self, self.ws, sf.Library())
+        self.store = self.stand.projects.store
+        sf.write_scene(self.ws.cache)
+        self.stand.editor.routes[('GET', '/maps.json')] = lambda body: dict(maps=[dict(id=sf.MAP, label='Spine Yard', ready=True)])
+        self.shelf = Prefabs(self.stand.editor)
+        self.pages = []
+
+    @contextlib.contextmanager
+    def page(self, answers):
+        def session(client):
+            page = sf.FakePage(client, answers)
+            self.pages.append(page)
+            return contextlib.nullcontext(page)
+        with mock.patch.object(page_steps, 'PageSession', session), self.stand.serving():
+            yield
+
+    def cleared(self, arg):
+        name, size = arg
+        saved = self.stand.projects.add(sf.project_document(str(uuid.uuid4()), name))
+        return dict(id=saved['id'], revision=saved['revision'], names={}, grid=size, zones=0, overrides=0, changes=0)
+
+    def test_new(self):
+        with self.page([self.cleared]):
+            code, answer, _ = sf.run_main('new', sf.MAP, 'Spine Yard', '--key', 'yard', '--workspace', self.ws.root)
+        self.assertEqual(code, 0, answer)
+        folder = map_runs.map_of(self.ws, 'yard')
+        base = folder.base()
+        self.assertEqual((answer['revision'], answer['data']['id'], answer['data']['map']), (1, base['id'], sf.MAP))
+        self.assertEqual(base, self.store.load(base['id']))
+        record = folder.record()
+        self.assertEqual({k: record[k] for k in ('id', 'name', 'map', 'sha256', 'output')},
+                         dict(id=base['id'], name='Spine Yard', map=sf.MAP, sha256=sf.SHA, output=base['output']))
+        self.assertEqual(self.pages[0].ran[0][1], ['Spine Yard', None])
+        # the key made from the name, and a size
+        with self.page([self.cleared]):
+            code, answer, _ = sf.run_main('new', sf.MAP, 'Small Yard 2', '10', '12', '2', '--workspace', self.ws.root)
+        self.assertEqual(code, 0, answer)
+        self.assertTrue(map_runs.MapFolder(self.ws, 'small-yard-2').exists())
+        self.assertEqual(self.pages[1].ran[0][1], ['Small Yard 2', [10, 12, 2]])
+        # a key the workspace has already: nothing is opened
+        with self.page([self.cleared]):
+            code, answer, _ = sf.run_main('new', sf.MAP, 'Spine Yard', '--key', 'yard', '--workspace', self.ws.root)
+        self.assertEqual((code, answer['status']), (3, CONFLICT))
+        self.assertEqual(len(self.pages), 2)
+
+    def test_prefab_from_building_and_list(self):
+        made = building(self.shelf.add('Yard Shed'))
+        with self.page([made]):
+            code, answer, _ = sf.run_main('prefab', 'from-building', sf.MAP, 'XComBuildingVolume_3', 'Spine Shed', '--skip', 'Pipe,Wire',
+                                          '--pad', '4', '--workspace', self.ws.root)
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(self.pages[0].ran[0][1], ['XComBuildingVolume_3', 'Spine Shed', ['Pipe', 'Wire'], 4.0, False])
+        self.assertIn('3 pieces, 1 building(s), 3 by 1 tiles', answer['summary'])
+        self.assertIn("ctx.paste('Spine Shed'", answer['next'])
+        with self.page([made]):
+            code, answer, _ = sf.run_main('prefab', 'from-building', sf.MAP, 'XComBuildingVolume_3', 'Spine Shed', '--dry',
+                                          '--workspace', self.ws.root)
+        self.assertEqual(code, 0, answer)
+        self.assertIn('nothing was saved', answer['summary'])
+        # a name the library has already: nothing is opened
+        with self.page([made]):
+            code, answer, _ = sf.run_main('prefab', 'from-building', sf.MAP, 'XComBuildingVolume_3', 'Yard Shed', '--workspace', self.ws.root)
+        self.assertEqual((code, answer['status']), (3, CONFLICT))
+        self.assertEqual(len(self.pages), 2)
+        with self.stand.serving():
+            code, answer, _ = sf.run_main('prefab', 'list', '--workspace', self.ws.root)
+        self.assertEqual(code, 0)
+        self.assertEqual([p['name'] for p in answer['data']['prefabs']], ['Yard Shed'])
+        self.assertIn('1 building(s)', answer['summary'])
+
+
+# ---- the spine on the game ------------------------------------------------------------------------------------------
+
+BASE_MAP = 'URB_Trainyard'
+VOLUME = 'XComBuildingVolume_5'
+PREFAB = 'Spine Boxcar'
+GENERATOR = '''\
+CRATE = %(crate)r
+PREFAB = %(prefab)r
+
+
+def generate(ctx):
+    d = ctx.doc
+    crate = ctx.sources.name(CRATE, prefer=%(map)r)
+    crates = []
+    for k, (i, j) in enumerate(((3, 3), (5, 3), (7.5, 3), (3, 5.5))):
+        crates += d.at_tile(crate, i, j, z=d.z(0), deg=90 * (k %% 2), tag='crate')
+    d.cover('low', d.x(3), d.y(3), d.z(0), 96, 96, on=crates[:1])
+    ctx.paste(PREFAB, d.x(20), d.y(4), d.z(0), deg=0, tag='boxcar')
+    ctx.paste(PREFAB, d.x(20), d.y(24), d.z(0), deg=90, tag='boxcar turned')
+'''
+
+
+def short(actor):
+    return str(actor).split('.')[-1]
+
+
+class OnTheGame(unittest.TestCase):
+    """One workspace for the class: its server started once, stopped and the workspace deleted however the class
+    ends."""
+
+    @classmethod
+    def setUpClass(cls):
+        import settings as editor_settings
+        try:
+            game, note = editor_settings.game_install(editor_settings.load_settings())
+        except (OSError, ValueError) as error:
+            game, note = None, str(error)
+        if game is None:
+            raise unittest.SkipTest('no game install is configured in the editor\'s settings (%s)' % note)
+        if not fx.VENDOR.is_file():
+            raise unittest.SkipTest('the page\'s three.js is not installed (python tools/viewer/setup_vendor.py)')
+        probe = page_runner.probe()
+        if not probe['ok']:
+            raise unittest.SkipTest('the installed Edge does not start headless: %s' % probe['detail'])
+        cls.started, cls.steps = time.monotonic(), []
+        cls.home = Path(tempfile.mkdtemp(prefix='spine-'))
+        cls.addClassCleanup(shutil.rmtree, cls.home, True)
+        workspace.init(cls.home / 'ws')
+        cls.ws = workspace.Workspace(cls.home / 'ws')
+        cls.addClassCleanup(cls.stop_server)
+        workspace_server.start(cls.ws)
+        cls.client = workspace_server.client_of(cls.ws, timeout=600)
+
+    @classmethod
+    def stop_server(cls):
+        try:
+            workspace_server.stop(cls.ws, wait=600)
+        except Stop as stop:
+            sys.stderr.write('the spine test\'s server did not stop: %s\n' % stop.message)
+        sys.stderr.write('the spine on the game: %s; %.0f s in all\n' % (
+            ', '.join('%s %.0f s' % step for step in cls.steps), time.monotonic() - cls.started))
+
+    def command(self, *argv):
+        began = time.monotonic()
+        code, answer, err = sf.run_main(*argv, '--workspace', self.ws.root)
+        self.steps.append((' '.join(argv[:2]), time.monotonic() - began))
+        self.assertEqual(code, 0, '%s: %s\n%s' % (' '.join(argv), json.dumps(answer, indent=1)[:3000], err[-3000:]))
+        return answer
+
+    def test_the_spine(self):
+        ws, client = self.ws, self.client
+        self.command('prepare', BASE_MAP)
+
+        # a new map: the base cleared and kept
+        self.command('new', BASE_MAP, 'Spine Yard', '--key', 'yard')
+        folder = map_runs.map_of(ws, 'yard')
+        base, record = folder.base(), folder.record()
+        self.assertFalse(base.get('added'), 'the cleared base has added pieces')
+        self.assertIsInstance(base['revision'], int)
+        self.assertEqual((base['source']['map'].lower(), record['map'].lower()), (BASE_MAP.lower(), BASE_MAP.lower()))
+        self.assertEqual(client.project(base['id'])['revision'], base['revision'])
+
+        # a building saved as a prefab
+        answer = self.command('prefab', 'from-building', BASE_MAP, VOLUME, PREFAB)
+        saved = answer['data']['saved']
+        self.assertGreater(saved['pieces'], 0)
+        self.assertEqual(saved['buildings'], 1)
+        prefab = client.get('/prefabs/%s/prefab.json' % saved['id'])
+        tiles = client.post('/prefabs/size', {'document': prefab})['tiles']
+        listed = self.command('prefab', 'list')
+        self.assertIn(PREFAB, [p['name'] for p in listed['data']['prefabs']])
+
+        # a small generator, run twice
+        index = game_scene.library_index(client)
+        crates = [e for e in index['entries'] if e.get('placeable') and e.get('mesh') and not e.get('assembly') and 'crate' in e['name'].lower()
+                  and e['source']['package'].lower() == BASE_MAP.lower() and e.get('size') and max(e['size'][:2]) <= 96]
+        self.assertTrue(crates, 'the library has no crate of %s to place' % BASE_MAP)
+        crate = max(crates, key=lambda e: (e['placed']['count'], e['key']))['name']
+        folder.generator.write_text(GENERATOR % dict(crate=crate, prefab=PREFAB, map=BASE_MAP), encoding='utf-8', newline='\n')
+        first = self.command('generate', 'yard')
+        second = self.command('generate', 'yard')
+        self.assertEqual(second['data']['layout'], first['data']['layout'])
+        self.assertIs(second['data']['sameAsLast'], True)
+        pasted = second['data']['pasted']
+        self.assertEqual([(p['prefab'], p['pasted'], p['of']) for p in pasted], [(PREFAB, len(prefab['pieces']), len(prefab['pieces']))] * 2)
+        project = client.project(base['id'])
+        self.assertEqual(len(project.get('buildings') or []), len(base.get('buildings') or []) + sum(p['buildings'] for p in pasted))
+        self.assertGreaterEqual(sum(p['buildings'] for p in pasted), 2)
+        self.assertEqual(sorted(t for t in map_runs.read_json(folder.run(second['run']).path('tags.json')).values()), ['cover'] + ['crate'] * 4)
+        self.check_pastes(project, prefab, tiles, pasted)
+
+        # the saved project compiled and built quick, the package proven to be the run's
+        compiled = self.command('compile', 'yard')
+        self.assertEqual([f for f in compiled['findings'] if f['level'] == 'error'], [])
+        built = self.command('build', 'yard', '--quick')
+        run = folder.run(built['run'])
+        self.assertEqual((run.record['build']['mode'], run.record['build']['revision']), ('quick', project['revision']))
+        self.assertEqual(run.record['compile']['errors'], 0)
+        package, manifest = map_runs.package_of(run)
+        self.assertEqual(manifest['attempt'], run.record['build']['attempt'])
+
+        # saved again: the package is the same, so the run's evidence stands; a later build replaces it
+        document = client.project(base['id'])
+        client.save_project(base['id'], document, document['revision'])
+        self.assertEqual(map_runs.package_of(folder.run(run.name))[1]['attempt'], manifest['attempt'])
+        again = self.command('build', 'yard', '--quick')
+        self.assertNotEqual(again['run'], run.name)
+        with self.assertRaises(Stop) as stop:
+            map_runs.package_of(folder.run(run.name))
+        self.assertEqual((stop.exception.status, stop.exception.code), (CONFLICT, 'stale-build'))
+        self.assertEqual(map_runs.package_of(folder.run(again['run']))[1]['attempt'], folder.run(again['run']).record['build']['attempt'])
+
+    def check_pastes(self, project, prefab, tiles, pasted):
+        """Each pasted piece stands where the paste puts the prefab's piece: the prefab's own corner at the target, the
+        prefab turned `deg` from x toward y about it and, a quarter turned, moved so its footprint starts at the target."""
+        by_source = {}
+        for p in prefab['pieces']:
+            if p.get('from'):
+                by_source.setdefault((p['from']['package'].lower(), short(p['from']['actor'])), []).append(p)
+        unique = {k: v[0] for k, v in by_source.items() if len(v) == 1}
+        added = {a['actor']: a for a in project['added']}
+        for paste in pasted:
+            deg = paste['deg']
+            c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+            w, h = tiles[0] * 96, tiles[1] * 96
+            corners = [(x * c - y * s, x * s + y * c) for x, y in ((0, 0), (w, 0), (0, h), (w, h))]
+            offset = [-min(v[0] for v in corners), -min(v[1] for v in corners)]
+            for k in range(2):
+                self.assertAlmostEqual(paste['offset'][k], offset[k], places=3, msg=paste)
+            tx, ty, tz = paste['target']
+            matched = 0
+            for actor in paste['actors']:
+                record = added[actor]
+                piece = unique.get((record['from']['package'].lower(), short(record['from']['actor']))) if record.get('from') else None
+                if piece is None:
+                    continue
+                px, py, pz = piece['location']
+                want = [tx + offset[0] + px * c - py * s, ty + offset[1] + px * s + py * c, tz + pz]
+                for k in range(3):
+                    self.assertAlmostEqual(record['location'][k], want[k], delta=0.05, msg='%s pasted at %s, not %s (turned %s)'
+                                           % (short(actor), record['location'], want, deg))
+                turn = (record['rotation'][1] - piece['rotation'][1] - deg * 65536 / 360) % 65536
+                self.assertLess(min(turn, 65536 - turn), 2, '%s turned %s, not %s more' % (short(actor), record['rotation'], deg))
+                matched += 1
+            self.assertGreaterEqual(matched, min(5, len(paste['actors'])), 'too few pasted pieces matched their prefab piece')
+
+
+if __name__ == '__main__':
+    unittest.main()

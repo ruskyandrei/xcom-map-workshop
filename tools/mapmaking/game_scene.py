@@ -153,7 +153,11 @@ def ensure_export(client, map_id, wait=EXPORT_SECONDS):
         # (one map at a time: another is being prepared; its end is waited for, then this one asked again)
         other = (error.body or {}).get('exporting') if isinstance(error.body, dict) else None
         progress('waiting for %s, which is being prepared' % (other or 'another map'))
-        client.follow('/maps/%s/export.json' % (other or entry['id']), lambda a: not a.get('exporting'), wait, every=3)
+        try:
+            client.follow('/maps/%s/export.json' % (other or entry['id']), lambda a: not a.get('exporting'), wait, every=3)
+        except TimeoutError as error:
+            raise Stop(FAILED, '%s is still being prepared: %s' % (other or 'another map', error),
+                       next='mapmaker prepare %s again when it is done' % entry['id'])
         client.post(path, {'prepare': True} if entry.get('ready') else {})
 
     def done(answer):

@@ -1,0 +1,398 @@
+"""A map's folder and its runs (map_runs.py): runs named and found, the saved project a run is about, a built package
+read under its guard and proven to be a run's (or refused as stale), and the compile and build commands against a
+stand-in editor: a quick build followed to its very attempt, a full build through the queue with one request id kept
+for a retry, and every way they end without a package that is theirs. No game install is read."""
+import datetime as real_datetime
+import json
+import re
+import unittest
+from unittest import mock
+
+import mapmaking_fixtures as fx
+import spine_fixtures as sf
+from command_results import CONFLICT, FAILED, OK, UNAVAILABLE, USAGE, Result, Stop
+from editor_client import EditorError
+import compiler
+import map_runs
+
+
+def clock(*when):
+    """map_runs' datetime with its clock stopped at one moment."""
+    class Stopped(real_datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return real_datetime.datetime(*when, tzinfo=tz)
+
+    class Module:
+        datetime, timezone = Stopped, real_datetime.timezone
+    return mock.patch.object(map_runs, 'datetime', Module)
+
+
+class Folders(fx.Computer):
+    def setUp(self):
+        super().setUp()
+        self.ws = self.workspace()
+        self.folder, self.base = sf.make_map(self.ws)
+
+    def test_a_maps_folder(self):
+        self.assertEqual(self.folder.record()['id'], self.base['id'])
+        self.assertEqual(self.folder.base()['revision'], 1)
+        with self.assertRaises(Stop) as stop:
+            map_runs.map_of(self.ws, 'quarry')
+        self.assertEqual(stop.exception.status, UNAVAILABLE)
+        self.assertIn("no map 'quarry' (it has: yard)", stop.exception.message)
+        self.assertIn('--key quarry', stop.exception.next)
+        self.assertEqual(map_runs.map_of(self.ws, 'yard').key, 'yard')
+        with self.assertRaises(Stop) as stop:
+            map_runs.MapFolder(self.ws, '../yard')
+        self.assertEqual(stop.exception.status, USAGE)
+        empty = map_runs.MapFolder(self.ws, 'empty')
+        empty.write_record(name='Empty')
+        with self.assertRaises(Stop) as stop:
+            empty.base()
+        self.assertEqual(stop.exception.status, UNAVAILABLE)
+
+    def test_runs_named_for_their_start_and_found(self):
+        with self.assertRaises(Stop) as stop:
+            self.folder.run()
+        self.assertEqual((stop.exception.status, stop.exception.next), (UNAVAILABLE, 'mapmaker generate yard'))
+        with clock(2026, 12, 14, 10, 0, 0):
+            runs = [self.folder.new_run() for _ in range(3)]
+        self.assertEqual([r.name for r in runs], ['20261214-100000', '20261214-100000-2', '20261214-100000-3'])
+        self.assertEqual(runs[0].record, dict(run='20261214-100000', key='yard', started='2026-12-14T10:00:00Z'))
+        self.assertEqual(self.folder.run().name, '20261214-100000-3')
+        with clock(2026, 12, 14, 10, 0, 1):
+            later = self.folder.new_run()
+        self.assertEqual(self.folder.run().name, later.name)
+        self.assertEqual(self.folder.run('20261214-100000-2').record['run'], '20261214-100000-2')
+        with self.assertRaises(Stop) as stop:
+            self.folder.run('20991231-000000')
+        self.assertEqual((stop.exception.status, stop.exception.next), (UNAVAILABLE, 'mapmaker runs yard'))
+        # the newest that has a part
+        runs[1].record['build'] = dict(mode='quick')
+        runs[1].save()
+        self.assertEqual(self.folder.run(having='build').name, runs[1].name)
+        with self.assertRaises(Stop) as stop:
+            self.folder.run(having='compile')
+        self.assertEqual(stop.exception.next, 'mapmaker compile yard')
+
+    def test_ten_runs_in_one_second_keep_their_order(self):
+        with clock(2026, 12, 14, 10, 0, 0):
+            runs = [self.folder.new_run() for _ in range(11)]
+        self.assertEqual(runs[-1].name, '20261214-100000-11')
+        self.assertEqual(self.folder.run().name, runs[-1].name)
+
+    def test_the_saved_project_a_run_is_about(self):
+        run = self.folder.new_run()
+        with self.assertRaises(Stop) as stop:
+            run.project()
+        self.assertEqual(stop.exception.status, UNAVAILABLE)
+        data = json.dumps(self.base, indent=1).encode('utf-8')
+        run.keep_project(self.base, data)
+        self.assertEqual(run.record['project'], dict(id=self.base['id'], revision=1, file='project.json', sha256=sf.sha256(data)))
+        self.assertEqual(self.folder.run(run.name).project(), self.base)
+        check = Result('check cover')
+        check.warn('side', 'a crate gives no cover to the east')
+        check.skip('breakables', 'no group')
+        run.note_check('cover', check, run.path('cover-report.json'))
+        self.assertEqual({k: v for k, v in self.folder.run(run.name).record['checks']['cover'].items() if k != 'at'},
+                         dict(status=OK, report='cover-report.json', counts=dict(warning=1, skipped=1)))
+
+    def test_run_for_takes_the_newest_run_only_for_the_same_bytes(self):
+        data = b'{"id": "p", "revision": 1}'
+        first = map_runs.run_for(self.folder, dict(id='p', revision=1), data)
+        self.assertEqual(map_runs.run_for(self.folder, dict(id='p', revision=1), data).name, first.name)
+        with clock(2099, 1, 1, 0, 0, 0):
+            other = map_runs.run_for(self.folder, dict(id='p', revision=2), b'{"id": "p", "revision": 2}')
+        self.assertNotEqual(other.name, first.name)
+        self.assertEqual(other.record['project']['revision'], 2)
+        # an older run of the same bytes is not the newest: a new run is made
+        with clock(2099, 1, 1, 0, 0, 1):
+            again = map_runs.run_for(self.folder, dict(id='p', revision=1), data)
+        self.assertNotIn(again.name, (first.name, other.name))
+
+
+class Packages(fx.Computer):
+    def setUp(self):
+        super().setUp()
+        self.ws = self.workspace()
+        self.folder, self.base = sf.make_map(self.ws)
+        self.run = self.folder.new_run()
+
+    def built(self, attempt='a-1', revision=1, quick=True):
+        sf.write_package(self.ws.builds, self.base['id'], revision, attempt, quick=quick)
+        manifest, files, folder = map_runs.read_package(self.ws.builds, sf.VARIANT)
+        self.run.record['build'] = map_runs.build_record(manifest, files, folder, 'abc')
+        self.run.save()
+        return manifest, files
+
+    def stale(self):
+        with self.assertRaises(Stop) as stop:
+            map_runs.package_of(self.run)
+        self.assertEqual((stop.exception.status, stop.exception.code), (CONFLICT, 'stale-build'))
+        quick = self.run.record['build']['mode'] == 'quick'
+        self.assertEqual(stop.exception.next, 'mapmaker build yard%s, then the checks again' % (' --quick' if quick else ''))
+
+    def test_a_package_is_read_and_recorded(self):
+        manifest, files = self.built()
+        self.assertEqual(files, {'Spine_Yard.upk': manifest['files']['CookedPCConsole/Spine_Yard.upk']})
+        build = self.run.record['build']
+        self.assertEqual({k: build[k] for k in ('mode', 'attempt', 'buildId', 'variant', 'revision', 'sha256', 'sourceDigest')},
+                         dict(mode='quick', attempt='a-1', buildId=manifest['buildId'], variant=sf.VARIANT, revision=1, sha256='abc',
+                              sourceDigest=sf.SHA))
+        folder, again = map_runs.package_of(self.folder.run(self.run.name))
+        self.assertEqual((folder.name, again), (sf.VARIANT, manifest))
+
+    def test_a_file_changed_after_its_manifest_is_no_package(self):
+        self.built()
+        (self.ws.builds / sf.VARIANT / 'CookedPCConsole' / 'Spine_Yard.upk').write_bytes(b'changed since')
+        with self.assertRaises(Stop) as stop:
+            map_runs.package_of(self.run)
+        self.assertEqual((stop.exception.status, stop.exception.code), (UNAVAILABLE, 'no-package'))
+        with self.assertRaises(Stop) as stop:
+            map_runs.read_package(self.ws.builds, 'Not_Built')
+        self.assertEqual(stop.exception.code, 'no-package')
+
+    def test_a_later_build_makes_the_runs_evidence_stale(self):
+        self.built()
+        sf.write_package(self.ws.builds, self.base['id'], 1, 'a-2')        # another attempt of the same revision
+        self.stale()
+        self.built()
+        sf.write_package(self.ws.builds, self.base['id'], 2, 'a-1')        # the same attempt's name, another revision
+        self.stale()
+        self.built()
+        sf.write_package(self.ws.builds, self.base['id'], 1, 'a-1', quick=False, data=(self.ws.builds / sf.VARIANT / 'CookedPCConsole' / 'Spine_Yard.upk').read_bytes())
+        self.stale()            # a full build where the quick one was, its files alike
+        self.built(quick=False)
+        self.assertEqual(self.run.record['build']['mode'], 'baked')
+        sf.write_package(self.ws.builds, self.base['id'], 1, 'a-1', quick=False, data=b'baked again')
+        with self.assertRaises(Stop) as stop:
+            map_runs.package_of(self.run)
+        self.assertEqual((stop.exception.code, stop.exception.next), ('stale-build', 'mapmaker build yard, then the checks again'))
+
+    def test_a_run_with_no_build(self):
+        with self.assertRaises(Stop) as stop:
+            map_runs.package_of(self.run)
+        self.assertEqual((stop.exception.status, stop.exception.next), (UNAVAILABLE, 'mapmaker build yard --quick'))
+
+
+class Building(fx.Computer):
+    """build_saved and compile_saved against a stand-in editor whose project routes keep the project in the
+    workspace's own store; the builds folder is the workspace's."""
+
+    def setUp(self):
+        super().setUp()
+        self.ws = self.workspace()
+        self.stand = sf.Stand(self, self.ws, sf.Library())
+        self.folder, self.base = sf.make_map(self.ws, store=self.stand.projects)
+        self.id = self.base['id']
+        self.routes = self.stand.editor.routes
+
+    def project_bytes(self):
+        return (self.ws.projects / 'Spine Yard.json').read_bytes()
+
+    def build(self, quick=True, **more):
+        with self.stand.serving():
+            return map_runs.build_saved(self.ws, 'yard', self.stand.client, quick=quick, **more)
+
+    # ---- quick ----------------------------------------------------------------------------------------------------
+    def quick(self, states, attempt='att-1', package=True, post=None):
+        def start(body):
+            if package:
+                sf.write_package(self.ws.builds, self.id, 1, attempt)
+            return 202, dict(state='running', job=dict(attempt=attempt, state='running', revision=1, lines=[]))
+        self.routes[('POST', '/projects/%s/build' % self.id)] = post or start
+        self.routes[('GET', '/projects/%s/build.json' % self.id)] = sf.scripted(
+            [dict(state=s.get('state', 'running'), job=dict(dict(attempt=attempt, state='running', revision=1, lines=[], stage='building'), **s))
+             for s in states])
+
+    def test_a_quick_build_is_followed_to_its_attempt_and_recorded(self):
+        self.quick([dict(), dict(stage='lighting'), dict(state='built', lines=['built Spine_Yard'])])
+        result = self.build()
+        self.assertEqual((result.outcome(), result.revision, result.data['mode'], result.data['attempt']), (OK, 1, 'quick', 'att-1'))
+        self.assertEqual(self.stand.asked('POST', '/projects/%s/build' % self.id)[0][2], dict(quick=True))
+        run = self.folder.run(result.run)
+        build = run.record['build']
+        self.assertEqual((build['mode'], build['attempt'], build['revision'], build['sha256']), ('quick', 'att-1', 1, sf.sha256(self.project_bytes())))
+        self.assertEqual(run.record['project']['sha256'], sf.sha256(self.project_bytes()))
+        self.assertEqual(map_runs.read_json(run.path('manifest.json'))['attempt'], 'att-1')
+        self.assertEqual(map_runs.package_of(run)[1]['attempt'], 'att-1')
+        self.assertIn('unlit', result.summary)
+        # the same saved file built again: the same run takes the new build
+        self.quick([dict(state='built')], attempt='att-2')
+        again = self.build()
+        self.assertEqual(again.run, result.run)
+        self.assertEqual(self.folder.run(result.run).record['build']['attempt'], 'att-2')
+
+    def test_another_builds_attempt_in_its_place_is_a_conflict(self):
+        self.quick([dict(), dict(attempt='someone-elses')])
+        with self.assertRaises(Stop) as stop:
+            self.build()
+        self.assertEqual(stop.exception.status, CONFLICT)
+        self.assertNotIn('build', self.folder.run().record)
+
+    def test_a_failed_build_keeps_its_last_lines(self):
+        self.quick([dict(), dict(state='failed', error='patchtool stopped', lines=['reading', 'copying', 'patchtool stopped'])], package=False)
+        with self.assertRaises(Stop) as stop:
+            self.build()
+        self.assertEqual(stop.exception.status, FAILED)
+        self.assertIn('the quick build failed: patchtool stopped', stop.exception.message)
+        run = self.folder.run()
+        self.assertEqual(run.path('build-failed.txt').read_text(encoding='utf-8'), 'reading\ncopying\npatchtool stopped\n')
+        self.assertNotIn('build', run.record)
+
+    def test_a_package_of_another_attempt_or_revision_is_stale(self):
+        for attempt, revision in (('att-9', 1), ('att-1', 2)):
+            def start(body, attempt=attempt, revision=revision):
+                sf.write_package(self.ws.builds, self.id, revision, attempt)
+                return 202, dict(job=dict(attempt='att-1', state='running'))
+            self.quick([dict(state='built')], post=start)
+            with self.assertRaises(Stop, msg=(attempt, revision)) as stop:
+                self.build()
+            self.assertEqual((stop.exception.status, stop.exception.code), (CONFLICT, 'stale-build'))
+            self.assertNotIn('build', self.folder.run().record)
+
+    def test_a_busy_server_is_a_conflict(self):
+        self.routes[('POST', '/projects/%s/build' % self.id)] = lambda body: (409, dict(error='Not built: URB_Bar is building.', building='p2'))
+        with self.assertRaises(Stop) as stop:
+            self.build()
+        self.assertEqual(stop.exception.status, CONFLICT)
+        self.assertIn('URB_Bar is building', stop.exception.message)
+
+    def test_a_build_that_does_not_end_is_waited_for_a_bounded_time(self):
+        self.quick([dict()])
+        with self.assertRaises(Stop) as stop:
+            self.build(wait=30)
+        self.assertEqual(stop.exception.status, FAILED)
+        self.assertLess(len(self.stand.asked('GET', '/projects/%s/build.json' % self.id)), 40)
+
+    # ---- baked, through the queue ---------------------------------------------------------------------------------
+    def queue(self, views, attempt='att-q', revision=1, post=None):
+        def add(body):
+            sf.write_package(self.ws.builds, self.id, revision, attempt, quick=False)
+            return 202, dict(appended=body['projects'], alreadyQueued=[], reset=[])
+        self.routes[('POST', '/manager/queue')] = post or add
+        self.routes[('GET', '/manager/queue.json')] = sf.scripted(views)
+
+    def row(self, state, **more):
+        return dict(itemId='i-1', project=self.id, name='Spine Yard', state=state, **more)
+
+    def idle(self):
+        return dict(available=True, state='idle', queueId=None, revision=4, items=[])
+
+    def test_a_full_build_through_the_queue(self):
+        self.queue([self.idle(), dict(state='running', queueId='q-1', revision=5, items=[self.row('waiting')]),
+                    dict(state='running', queueId='q-1', revision=6, items=[self.row('building', attempt='att-q', revision=1)]),
+                    dict(state='finished', queueId='q-1', revision=7, items=[self.row('built', attempt='att-q', revision=1)])])
+        result = self.build(quick=False)
+        self.assertEqual((result.outcome(), result.data['mode'], result.data['attempt']), (OK, 'baked', 'att-q'))
+        [request] = [c[2] for c in self.stand.asked('POST', '/manager/queue')]
+        self.assertEqual({k: request[k] for k in ('projects', 'queueId', 'expectedRevision')}, dict(projects=[self.id], queueId=None, expectedRevision=4))
+        self.assertTrue(re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}', request['requestId']))
+        self.assertEqual(self.folder.run(result.run).record['build']['mode'], 'baked')
+        self.assertNotIn('unlit', result.summary)
+        # a second build asks with a fresh request id
+        self.queue([self.idle(), dict(state='finished', queueId='q-2', revision=9, items=[self.row('built', attempt='att-r', revision=1)])],
+                   attempt='att-r')
+        self.build(quick=False)
+        ids = [c[2]['requestId'] for c in self.stand.asked('POST', '/manager/queue')]
+        self.assertEqual(len(set(ids)), 2)
+
+    def test_a_lost_answer_is_asked_again_with_the_same_request(self):
+        self.queue([self.idle(), dict(state='finished', queueId='q-1', revision=7, items=[self.row('built', attempt='att-q', revision=1)])])
+        real, lost = self.stand.client.post, []
+
+        def post(path, body=None, **more):
+            answer = real(path, body, **more)
+            if path == '/manager/queue' and not lost:
+                lost.append(body)       # the request arrived; its answer did not
+                raise EditorError(0, 'no answer from the editor', None, 'POST', path)
+            return answer
+        self.stand.client.post = post
+        self.assertEqual(self.build(quick=False).outcome(), OK)
+        first, second = [c[2] for c in self.stand.asked('POST', '/manager/queue')]
+        self.assertEqual(first, second)
+
+    def test_a_stopped_queue_is_a_conflict(self):
+        stopped = dict(self.idle(), state='stopped', notice='Stopped by the user.', items=[self.row('waiting')])
+        self.queue([stopped])
+        with self.assertRaises(Stop) as stop:
+            self.build(quick=False)
+        self.assertEqual(stop.exception.status, CONFLICT)
+        self.assertEqual(self.stand.asked('POST', '/manager/queue'), [])
+        # stopped while this project waits
+        self.queue([self.idle(), dict(state='running', queueId='q', revision=5, items=[self.row('waiting')]),
+                    dict(state='stopped', queueId='q', revision=6, notice='Stopped.', items=[self.row('waiting')])])
+        with self.assertRaises(Stop) as stop:
+            self.build(quick=False)
+        self.assertEqual(stop.exception.status, CONFLICT)
+        # left the queue
+        self.queue([self.idle(), dict(state='running', queueId='q', revision=5, items=[])])
+        with self.assertRaises(Stop) as stop:
+            self.build(quick=False)
+        self.assertEqual(stop.exception.status, CONFLICT)
+
+    def test_a_queue_row_that_fails_or_a_queue_not_there(self):
+        self.queue([self.idle(), dict(state='finished', queueId='q', revision=5, items=[self.row('failed', error='the bake stopped', attempt='att-q')])])
+        with self.assertRaises(Stop) as stop:
+            self.build(quick=False)
+        self.assertEqual(stop.exception.status, FAILED)
+        self.assertIn('the full build failed: the bake stopped', stop.exception.message)
+        self.queue([dict(available=False, reason='no UDK is set', state='unavailable', items=[])])
+        with self.assertRaises(Stop) as stop:
+            self.build(quick=False)
+        self.assertEqual(stop.exception.status, UNAVAILABLE)
+        self.queue([self.idle()], post=lambda body: (409, dict(error='The queue is stopping.', code='queue-stopping')))
+        with self.assertRaises(Stop) as stop:
+            self.build(quick=False)
+        self.assertEqual(stop.exception.status, CONFLICT)
+
+    # ---- compile, and the runs command ----------------------------------------------------------------------------
+    def test_compile_keeps_its_report_and_an_error_fails_it(self):
+        calls = []
+        report = dict(errors=[dict(code='missing-piece', message='a piece has no source', entity='Crate_copy3')],
+                      warnings=[dict(code='tight', message='a gap of 40 units', target='Crate_copy4')],
+                      leftOut=[dict(code='no-family', message='a ladder', entity='Ladder_copy1')],
+                      notes=[dict(code='n'), dict(code='n')], counts=dict(added=5, moved=0, deleted=2))
+
+        def compiled(spec):
+            def compile_project(doc, scene, enable=(), library=None, foreign=()):
+                calls.append((doc, scene, library))
+                return spec, json.loads(json.dumps(report))
+            return compile_project
+        with mock.patch.object(compiler, 'compile_project', compiled(None)), self.stand.serving():
+            code, answer, _ = sf.run_main('compile', 'yard', '--workspace', self.ws.root)
+        self.assertEqual((code, answer['status']), (1, FAILED))
+        self.assertEqual(sorted((f['level'], f['code']) for f in answer['findings']),
+                         [('error', 'missing-piece'), ('warning', 'no-family'), ('warning', 'tight')])
+        self.assertIn('Not compiled', answer['summary'])
+        doc, scene, library = calls[0]
+        self.assertEqual((doc, scene['name']), (json.loads(self.project_bytes()), sf.MAP))
+        self.assertIsInstance(library, compiler.Library)
+        run = self.folder.run(answer['run'])
+        self.assertEqual({k: v for k, v in run.record['compile'].items() if k != 'at'},
+                         dict(report='compile-report.json', errors=1, warnings=1, compiled=False))
+        self.assertEqual(map_runs.read_json(run.path('compile-report.json'))['export'], str(game_scene_path(self.ws)))
+        report['errors'] = []
+        with mock.patch.object(compiler, 'compile_project', compiled({})), self.stand.serving():
+            code, answer, _ = sf.run_main('compile', 'yard', '--workspace', self.ws.root)
+        self.assertEqual(code, 0)
+        self.assertEqual(answer['summary'], 'Compiled: 5 added, 0 moved, 2 deleted; 2 note(s).')
+        self.assertEqual(answer['next'], 'mapmaker build yard --quick')
+        self.assertEqual(answer['run'], run.name)          # the same saved file: the same run
+        # the runs command lists what each run did
+        self.quick([dict(state='built')])
+        self.build()
+        code, answer, _ = sf.run_main('runs', 'yard', '--workspace', self.ws.root)
+        self.assertEqual(code, 0)
+        self.assertEqual(answer['data']['runs'], [dict(run=run.name, revision=1, compile=0, build='quick', checks={})])
+        self.assertIn('compiled, 0 error(s)', answer['summary'])
+
+
+def game_scene_path(ws):
+    import game_scene
+    return game_scene.scene_of(ws, map_runs.read_json(map_runs.MapFolder(ws, 'yard').base_file)).path
+
+
+if __name__ == '__main__':
+    unittest.main()

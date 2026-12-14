@@ -1,0 +1,262 @@
+"""A project written as a document (map_doc.py): pieces placed at a pivot or on a tile's middle with nothing rounded,
+the grid from the map's own origin and the project's size, ids and actor names that repeat from run to run and two
+documents that never touch each other, made pieces, cover blocks (the editor's own heights; a block on a breakable
+piece a group of its own), lights, effects, groups and the document given back. Every record is held to the shape
+the editor's server takes (prefabs.check_piece, projects.validate). No game install is read."""
+import copy
+import json
+import re
+import unittest
+
+import spine_fixtures as sf
+import compiler
+import game_scene
+import map_doc
+from map_doc import Doc, TILE, turned_box
+from piece_sources import P, yaw
+import prefabs
+import projects
+
+ID = '6c0a3f52-91d2-4b8e-9d55-2f3c1e7a0b11'
+OTHER_ID = '0d6f1b8e-3c2a-4f7e-a9b1-55e2c4d3f6a7'
+
+
+def base(project_id=ID, **more):
+    return dict(sf.project_document(project_id, **more), revision=3, savedAt='2026-12-14T10:00:00Z', created='2026-12-14T09:00:00Z',
+                file='Spine Yard.json')
+
+
+class Placing(unittest.TestCase):
+    def setUp(self):
+        self.scene = game_scene.Scene(sf.scene_data())
+        self.doc = Doc(base(), self.scene, sf.kept_sources())
+
+    def record(self, actor):
+        return next(a for a in self.doc.added if a['actor'] == actor)
+
+    def assertClose(self, got, want, places=6):
+        self.assertEqual(len(got), len(want))
+        for a, b in zip(got, want):
+            self.assertAlmostEqual(a, b, places=places, msg='%s against %s' % (got, want))
+
+    def test_the_grid_is_the_maps_own(self):
+        d = self.doc
+        self.assertEqual((d.x(0), d.y(0), d.z(0)), tuple(sf.ORIGIN))
+        self.assertEqual((d.x(2.5), d.y(-1), d.z(2)), (sf.ORIGIN[0] + 240, sf.ORIGIN[1] - 96, sf.ORIGIN[2] + 128))
+        self.assertEqual(d.tile(d.x(3.25), d.y(7.5)), (3.25, 7.5))
+        self.assertEqual(d.dimensions, sf.DIMENSIONS)
+        # the project's own size: across and deep, the map's levels; or all three; the origin stays the map's
+        for grid, want in (([10, 12], [10, 12, 4]), ([10, 12, 2], [10, 12, 2])):
+            sized = Doc(base(stage=dict(grid=grid)), self.scene, sf.kept_sources())
+            self.assertEqual((sized.dimensions, sized.origin), (want, sf.ORIGIN))
+
+    def test_a_piece_at_its_pivot(self):
+        [actor] = self.doc.piece('CrateA', 100.5, 200.25, 7, deg=30, tag='crate', flags=dict(cover=False), state='damaged',
+                                 extra=dict(tinted=True))
+        record = self.record(actor)
+        self.assertEqual(actor, P + 'XComLevelActor_7_copy1')
+        self.assertEqual(record['from'], dict(package=sf.OTHER, level='base', actor=P + 'XComLevelActor_7'))
+        self.assertEqual((record['location'], record['rotation']), ([100.5, 200.25, 7], [0, yaw(30), 0]))
+        self.assertEqual((record['flags'], record['state'], record['tinted'], record['prefab']), (dict(cover=False), 'damaged', True, None))
+        self.assertEqual(self.doc.tags[actor], 'crate')
+        self.assertClose(self.doc.boxes[actor], turned_box([-10, 70, -30, 50, 5, 85], 100.5, 200.25, 7, 30))
+        # untagged, a piece is called what its source is called
+        [plain] = self.doc.piece('CrateA', 0, 0)
+        self.assertEqual(self.doc.tags[plain], 'CrateA')
+
+    def test_an_assembly_keeps_its_parts_and_its_link(self):
+        made = self.doc.piece('SedanA', 500, 600, 0, deg=0)
+        body, door, glass = (self.record(a) for a in made)
+        self.assertEqual(len({r['id'] for r in (body, door, glass)}), 3)
+        self.assertTrue(re.fullmatch(r'copy\d+:PrefabInstance_4', body['prefab']), body['prefab'])
+        self.assertEqual({r['prefab'] for r in (body, door, glass)}, {body['prefab']})
+        self.assertEqual((body['partner'], door['partner']), (glass['actor'], None))
+        self.assertClose(door['location'], [560, 600, 10])         # the body's quarter turn taken off: the door's 60 along y lies along x
+        # a set's members are no assembly: no link
+        pair = [self.record(a) for a in self.doc.piece('set:Pair', 0, 0)]
+        self.assertEqual([r['prefab'] for r in pair], [None, None])
+        self.assertClose(pair[1]['location'], [200, 0, 0])
+
+    def test_a_lighter_placing_is_copied_in_place_of_a_single_part(self):
+        sources = self.doc.sources
+        crate = sources.get('CrateA')
+        lighter = dict(crate['parts'][0], package=sf.MAP, actor=P + 'XComDestructibleActor_3')
+        sources.kept['lighter']['URB_Other:XComLevelActor_7'] = lighter
+        [actor] = self.doc.piece('CrateA', 0, 0)
+        self.assertEqual(self.record(actor)['from'], dict(package=sf.MAP, level='base', actor=P + 'XComDestructibleActor_3'))
+        self.assertEqual(self.doc.tags[actor], 'CrateA')
+
+    def test_on_a_tiles_middle_with_its_bottom_at_z_and_nothing_rounded(self):
+        box = [-10, 70, -30, 50, 5, 85]         # the crate's box is off its pivot, so the pivot is not the middle
+        for i, j, level, deg in ((3, 7, 0, 0), (3.5, 7.25, 1, 90), (0.3, 11.6, 0, 33), (5, 5, 2, -120)):
+            z = self.doc.z(level)
+            [actor] = self.doc.at_tile('CrateA', i, j, z=z, deg=deg, tag='crate')
+            world = self.doc.boxes[actor]
+            self.assertAlmostEqual((world[0] + world[1]) / 2, self.doc.x(i) + TILE / 2, places=3)
+            self.assertAlmostEqual((world[2] + world[3]) / 2, self.doc.y(j) + TILE / 2, places=3)
+            self.assertAlmostEqual(world[4], z, places=6)
+            lo = turned_box(box, 0, 0, 0, deg)
+            want = [self.doc.x(i) + TILE / 2 - (lo[0] + lo[1]) / 2, self.doc.y(j) + TILE / 2 - (lo[2] + lo[3]) / 2, z - lo[4]]
+            self.assertClose(self.record(actor)['location'], want, places=3)      # (a record keeps four decimals)
+            self.assertEqual(self.record(actor)['rotation'][1], yaw(deg))
+        # a place between tiles stays between them
+        [actor] = self.doc.at_tile('CrateA', 0.3, 11.6, z=self.doc.z(0), deg=33)
+        x = self.record(actor)['location'][0]
+        self.assertNotEqual(x, round(x))
+
+    def test_made_pieces(self):
+        d, sources = self.doc, self.doc.sources
+        brick = sources.get('look:wall:Warehouse Brick')
+        wall = d.wall(brick, d.x(4), d.y(4), d.z(0), 90, 8 * TILE, height=256, openings=[dict(x0=96, x1=192, z0=0, z1=200)])
+        record = next(a for a in d.added if a['actor'] == wall)
+        self.assertEqual(record['from'], dict(package=sf.MAP, level='base', actor=P + 'XComLevelActor_31'))
+        g = record['generated']
+        self.assertEqual((g['kind'], g['version'], g['wall']['x1'], g['wall']['z1'], g['wall']['look']), ('fracWall', 5, 768, 256,
+                                                                                                         dict(mesh='BrickWall256', measure=1)))
+        self.assertEqual(g['wall']['openings'], [dict(x0=96, x1=192, z0=0, z1=200)])
+        self.assertEqual((record['location'], record['rotation'], d.tags[wall]), ([d.x(4), d.y(4), d.z(0)], [0, yaw(90), 0], 'wall'))
+        self.assertClose(d.boxes[wall], turned_box([0, 768, -8, 8, -16, 256], d.x(4), d.y(4), d.z(0), 90))
+        floor = d.slab(sources.get('look:slab:Concrete Floor'), d.x(2), d.y(2), d.z(3), 4 * TILE, 3 * TILE, holes=[dict(x0=0, x1=96, y0=0, y1=96)])
+        g = next(a for a in d.added if a['actor'] == floor)['generated']
+        self.assertEqual((g['kind'], g['slab']['x1'], g['slab']['y1'], g['slab']['holes'], g['slab']['look']['mesh']),
+                         ('fracSlab', 384, 288, [dict(x0=0, x1=96, y0=0, y1=96)], 'ConcreteSlab'))
+        ground = d.ground(sources.get('look:ground:Dirt Ground'), 'patch', d.x(0), d.y(0), d.z(0), 10 * TILE, 6 * TILE)
+        g = next(a for a in d.added if a['actor'] == ground)['generated']
+        self.assertEqual((g['kind'], g['ground']['shape'], g['ground']['look']), ('ground', 'patch', dict(mesh='DirtPatch', material='Ground.Dirt', measure=1)))
+        for record in d.added:
+            prefabs.check_piece({k: v for k, v in record.items() if k != 'id'}, record['actor'])
+
+    def test_cover_blocks_take_the_editors_own_heights(self):
+        recipe = compiler.COVER_RECIPES[2]
+        self.assertEqual(map_doc.COVER_HEIGHTS, {k: v for k, v in recipe['heights'].items() if k not in recipe['flat']})
+        d = self.doc
+        for kind in ('low', 'high', 'block'):
+            actor = d.cover(kind, d.x(1), d.y(2), d.z(0), 96, 192)
+            record = next(a for a in d.added if a['actor'] == actor)
+            self.assertEqual(record['cover'], dict(type=kind, size=[96, 192], heights=recipe['heights'][kind]))
+            self.assertEqual(record['template'], dict(kind='cover', version=2))
+            self.assertEqual(d.boxes[actor], [d.x(1), d.x(1) + 96, d.y(2), d.y(2) + 192] + [d.z(0) + h for h in recipe['heights'][kind]])
+            prefabs.check_piece({k: v for k, v in record.items() if k != 'id'}, actor)
+        self.assertTrue(actor.startswith(P + 'Blocker_copy'))
+        own = d.cover('low', 0, 0, 0, 96, 96, heights=[-12, 40])
+        self.assertEqual(next(a for a in d.added if a['actor'] == own)['cover']['heights'], [-12, 40])
+
+    def test_a_block_on_a_breakable_piece_is_a_group_of_its_own(self):
+        d = self.doc
+        [crate] = d.at_tile('CrateA', 2, 2, z=d.z(0))
+        [other] = d.at_tile('CrateA', 4, 2, z=d.z(0))
+        block = d.cover('low', d.x(2), d.y(2), d.z(0), 96, 96, on=[crate])
+        kept = d.group([other, d.cover('high', d.x(6), d.y(2), d.z(0), 96, 96)])
+        document = d.document()
+        pair = next(g for g in document['groups'] if g['id'] != kept)
+        self.assertEqual((pair['breakTogether'], pair['locked']), (True, True))
+        self.assertEqual(sorted(m['added'] for m in pair['members']), sorted([block, crate]))
+        # a block (or its piece) already in another group is refused
+        d = Doc(base(), self.scene, sf.kept_sources())
+        [crate] = d.at_tile('CrateA', 2, 2, z=d.z(0))
+        [other] = d.at_tile('CrateA', 4, 2, z=d.z(0))
+        d.cover('low', d.x(2), d.y(2), d.z(0), 96, 96, on=[crate])
+        d.group([crate, other])
+        with self.assertRaises(ValueError):
+            d.document()
+
+    def test_two_blocks_on_one_piece_never_put_it_in_two_groups(self):
+        d = self.doc
+        [crate] = d.at_tile('CrateA', 2, 2, z=d.z(0))
+        d.cover('low', d.x(2), d.y(2), d.z(0), 96, 48, on=[crate])
+        d.cover('low', d.x(2), d.y(2) + 48, d.z(0), 96, 48, on=[crate])
+        try:
+            document = d.document()
+        except ValueError:
+            return      # refused, said: also a fair answer
+        held = [m['added'] for g in document['groups'] for m in g['members']]
+        self.assertEqual(sorted(held), sorted(set(held)), 'a piece is in two groups, which the editor refuses: %s' % document['groups'])
+
+    def test_lights_effects_and_groups(self):
+        d = self.doc
+        light = d.light(10, 20, 300, (255, 200, 150), 1.5, 640)
+        record = next(a for a in d.added if a['actor'] == light)
+        self.assertEqual((record['template'], record['light']), (dict(kind='point', version=1),
+                                                                 dict(color=[255, 200, 150], brightness=1.5, radius=640, falloffExponent=2, enabled=True)))
+        fire = d.effect(sf.MAP, 'Emitter_1', 0, 0, 0, deg=45, scale=2)
+        sound = d.effect(sf.MAP, 'AmbientSound_3', 0, 0, 0, scale=2, kind='sound')
+        fire_r, sound_r = (next(a for a in d.added if a['actor'] == x) for x in (fire, sound))
+        self.assertEqual((fire_r['kind'], fire_r['effect'], fire_r['rotation'], fire_r['from']['actor']),
+                         ('effect', dict(scale=2), [0, yaw(45), 0], P + 'Emitter_1'))
+        self.assertNotIn('effect', sound_r)
+        for record in (record, fire_r, sound_r):
+            prefabs.check_piece({k: v for k, v in record.items() if k != 'id'}, record['actor'])
+        group = d.group([fire, light], locked=False, together=False, extra=[dict(building='b-1')])
+        g = next(x for x in d.groups if x['id'] == group)
+        self.assertEqual(g['members'], sorted([{'added': fire}, {'added': light}, {'building': 'b-1'}], key=lambda m: json.dumps(m, sort_keys=True)))
+        self.assertEqual((g['locked'], g['breakTogether']), (False, False))
+
+
+class Documents(unittest.TestCase):
+    def setUp(self):
+        self.scene = game_scene.Scene(sf.scene_data())
+
+    def lay(self, d):
+        """A small layout, made in steps so two documents' calls can be interleaved."""
+        made = {}
+
+        def crate(): made['crate'] = d.at_tile('CrateA', 2, 3, z=d.z(0), deg=90)
+        def sedan(): made['sedan'] = d.piece('SedanA', d.x(8), d.y(8), d.z(0), deg=15)
+        def block(): d.cover('low', d.x(2), d.y(3), d.z(0), 96, 96, on=made['crate'])
+        def light(): d.light(0, 0, 200, (255, 255, 255), 1, 512)
+        def wall(): d.wall(d.sources.get('look:wall:Warehouse Brick'), d.x(0), d.y(0), d.z(0), 0, 384)
+        def group(): d.group(made['sedan'][:2])
+        return [crate, sedan, block, light, wall, group]
+
+    def made(self, project_id=ID, **more):
+        d = Doc(base(project_id, **more), self.scene, sf.kept_sources())
+        for step in self.lay(d): step()
+        return d.document()
+
+    def test_the_same_document_from_run_to_run(self):
+        first, second = self.made(), self.made()
+        self.assertEqual(first, second)
+        self.assertEqual(first['nextSerial'], 7)      # a crate, a car of three, a block, a light, a wall
+        # actor names go on from the project's own counter
+        later = self.made(nextSerial=40)
+        self.assertEqual(min(int(a['actor'].rsplit('_copy', 1)[1]) for a in later['added']), 41)
+
+    def test_two_documents_in_one_process_never_change_each_other(self):
+        alone = [self.made(ID), self.made(OTHER_ID)]
+        a = Doc(base(ID), self.scene, sf.kept_sources())
+        b = Doc(base(OTHER_ID), self.scene, sf.kept_sources())
+        for step_a, step_b in zip(self.lay(a), self.lay(b)):
+            step_b()
+            step_a()
+        self.assertEqual([a.document(), b.document()], alone)
+        ids_a = {r['id'] for r in alone[0]['added']} | {g['id'] for g in alone[0]['groups']}
+        ids_b = {r['id'] for r in alone[1]['added']} | {g['id'] for g in alone[1]['groups']}
+        self.assertFalse(ids_a & ids_b)
+
+    def test_the_document(self):
+        given = base(added=[dict(id='kept-1', actor=P + 'Kept_copy1', location=[0, 0, 0])], groups=[dict(id='zz', members=[])])
+        before = copy.deepcopy(given)
+        d = Doc(given, self.scene, sf.kept_sources())
+        for step in self.lay(d): step()
+        d.set('landingZones', [dict(id='a', box=[0, 0, 0, 1, 1, 1])])
+        d.look_at(12, 15)
+        document = d.document()
+        self.assertEqual(given, before)         # the base is never changed
+        for key in map_doc.SERVER_KEYS:
+            self.assertNotIn(key, document)
+        actors = [a['actor'] for a in document['added']]
+        self.assertEqual(actors, sorted(actors))
+        self.assertIn(P + 'Kept_copy1', actors)
+        self.assertEqual([g['id'] for g in document['groups']], sorted(g['id'] for g in document['groups']))
+        self.assertEqual(document['nextSerial'], d.serial)
+        self.assertEqual(document['landingZones'], [dict(id='a', box=[0, 0, 0, 1, 1, 1])])
+        tx, ty = d.x(12), d.y(15)
+        self.assertEqual(document['view'], dict(camera=[tx - 4200 * 0.6, 3000, ty - 4200 * 0.8], target=[tx, 0, ty]))
+        # asked again, the same document: the block's group is made once
+        self.assertEqual(len(d.document()['groups']), len(document['groups']))
+        # and the server takes it
+        projects.validate(dict(document, revision=3), ID)
+
+
+if __name__ == '__main__':
+    unittest.main()

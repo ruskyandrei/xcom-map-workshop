@@ -214,8 +214,6 @@ def generate(ws, key, script=None, seed=None, python=None):
     result.data.update(added=len(final.get('added') or []), groups=len(final.get('groups') or []), pasted=pasted,
                        layout=digest, sameAsLast=same if last.get('layout') else None, saved=saved.get('revision'),
                        byTag=dict(sorted(counts.items(), key=lambda kv: -kv[1])[:40]))
-    for p in pasted:
-        if p.get('left'): result.warn('paste-left-out', '%s: %s piece(s) of the prefab were not pasted' % (p['prefab'], p['left']), p['prefab'])
     result.summary = '%d added pieces, %d groups%s%s.' % (
         len(final.get('added') or []), len(final.get('groups') or []),
         ', %d prefab(s) pasted' % len(pasted) if pasted else '',

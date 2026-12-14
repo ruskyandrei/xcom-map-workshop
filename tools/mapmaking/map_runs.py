@@ -56,6 +56,12 @@ def write_json(path, value):
 
 # ---- a map's folder ------------------------------------------------------------------------------------------------
 
+def run_order(name):
+    """What a run's name sorts by: its moment, then its number among the runs of that second (10 after 9)."""
+    stamp, _, number = name.partition('-')[2].partition('-')
+    return name.partition('-')[0], stamp, int(number) if number.isdigit() else 1
+
+
 class MapFolder:
     def __init__(self, ws, key):
         self.ws, self.key = ws, check_key(key)
@@ -113,7 +119,7 @@ class MapFolder:
             if not run.file.is_file():
                 raise Stop(UNAVAILABLE, 'the map %r has no run %r' % (self.key, name), next='mapmaker runs %s' % self.key)
             return run.load()
-        for folder in sorted((p for p in self.runs.glob('*') if (p / 'run.json').is_file()), key=lambda p: p.name, reverse=True):
+        for folder in sorted((p for p in self.runs.glob('*') if (p / 'run.json').is_file()), key=lambda p: run_order(p.name), reverse=True):
             run = Run(self, folder.name).load()
             if having is None or run.record.get(having): return run
         raise Stop(UNAVAILABLE, 'the map %r has no run%s yet' % (self.key, ' with a %s' % having if having else ''),
@@ -295,12 +301,6 @@ def build_saved(ws, key, client, quick=True, wait=None):
     result = Result('build', key)
     result.revision, result.run = document.get('revision'), run.name
     wait = wait or (1800 if quick else 4 * 3600)
-    seen = [0]
-
-    def lines(job):
-        for line in (job.get('lines') or [])[seen[0] - len(job.get('lines') or []):] if seen[0] else (job.get('lines') or [])[-3:]:
-            progress('  ' + str(line)[:200])
-        seen[0] = 1
     if quick:
         try:
             started = client.post('/projects/%s/build' % project_id, {'quick': True})
@@ -412,7 +412,7 @@ def run_runs(args):
     folder = map_of(ws, args.key)
     result = Result('runs', args.key)
     rows = []
-    for path in sorted(folder.runs.glob('*/run.json'), reverse=True)[:args.limit]:
+    for path in sorted(folder.runs.glob('*/run.json'), key=lambda p: run_order(p.parent.name), reverse=True)[:args.limit]:
         record = read_json(path)
         project, build = record.get('project') or {}, record.get('build') or {}
         rows.append(dict(run=record.get('run'), revision=project.get('revision'), compile=(record.get('compile') or {}).get('errors'),

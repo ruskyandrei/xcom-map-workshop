@@ -167,6 +167,8 @@ def paste_prefabs(page, map_id, project_id, pastes, base=None):
     saved = page.client.project(project_id)
     if saved.get('revision') != out['revision'] or saved['revision'] == before['revision']:
         raise Stop(FAILED, 'the server holds revision %s, not the one the page saved after the paste (%s)' % (saved.get('revision'), out['revision']))
+    if len(out['out']) != len(pastes):
+        raise Stop(FAILED, 'the page answered for %d of the %d prefabs to paste' % (len(out['out']), len(pastes)))
     for done, asked in zip(out['out'], pastes):
         actors = set(done['actors'])
         if done['pasted'] < 1 or not actors <= {a['actor'] for a in saved.get('added') or []}:

@@ -81,7 +81,8 @@ class Doc:
 
     # ---- copies of the game's pieces ---------------------------------------------------------------------------------
     def piece(self, source, x, y, z=0, deg=0, tag=None, flags=None, state=None, pitch=0, roll=0, extra=None):
-        """A copy of a piece, its pivot at (x, y, z), turned `deg` about the vertical. `source`: a source of
+        """A copy of a piece, its pivot at (x, y, z) in the game's own units (z is not counted from the grid: on a map
+        whose grid starts at another height, give `d.z(level)`), turned `deg` about the vertical. `source`: a source of
         ctx.sources, a library name or 'Map:Actor'. An assembly's parts (a car's doors and glass, a set's members)
         keep their places about the first part. `flags`, `state` (a prop built already broken) and `extra` go on
         each record as given. Gives the actors made."""
@@ -113,10 +114,12 @@ class Doc:
         b = turned_box(self.sources.get(source)['box'], 0, 0, 0, deg)
         return [b[0], b[2], b[4]], [b[1], b[3], b[5]]
 
-    def at_tile(self, source, i, j, z=0, deg=0, **more):
-        """A copy with the middle of its box (at this turn) on the middle of tile (i, j) and its bottom at z. Halves
-        and other fractions of a tile say where between tiles."""
+    def at_tile(self, source, i, j, z=None, deg=0, **more):
+        """A copy with the middle of its box (at this turn) on the middle of tile (i, j) and its bottom at z (left
+        out: the grid's own bottom, `d.z(0)`, which is not 0 on every map). Halves and other fractions of a tile say
+        where between tiles."""
         lo, hi = self.local_box(source, deg)
+        if z is None: z = self.z(0)
         return self.piece(source, self.x(i) + TILE / 2 - (lo[0] + hi[0]) / 2, self.y(j) + TILE / 2 - (lo[1] + hi[1]) / 2,
                           z - lo[2], deg, **more)
 
@@ -254,7 +257,14 @@ class Doc:
         """The project document as the editor saves it, records in a fixed order."""
         d = self.d
         grouped = {m.get('added') for g in self.groups for m in g['members']}
-        for pair in self.pairs:     # last, so no other record's id moves
+        merged = []                 # blocks that stand for the same piece break with it as one group: a piece in two
+        for pair in self.pairs:     # groups breaks with one of them only, and the other block would stay
+            pair = set(pair)
+            for other in [m for m in merged if m & pair]:
+                merged.remove(other)
+                pair |= other
+            merged.append(pair)
+        for pair in sorted(sorted(m) for m in merged):      # last, so no other record's id moves
             if grouped & set(pair):
                 raise ValueError('a cover block or its piece is in another group: %s' % (pair,))
             self.group(pair, locked=True, together=True)
