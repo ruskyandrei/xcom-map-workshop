@@ -4320,7 +4320,7 @@ def taken_out(p):
     return {i for i in range(1, len(p.exports) + 1) if p.exports[i - 1]['outer'] == level and i not in listed}
 
 
-def rewrite_tiles(path, boxes, *, pieces_cleared=False):
+def rewrite_tiles(path, boxes, *, pieces_cleared=False, loaded=None):
     """The written map at `path` with its tile data rewritten once (written in place when anything changed):
     - the tiles near its changes (`boxes`: the grower's change_boxes) and round the floors of the pieces taken out of
       the level as the battle's rebuild will leave them (start_tiles.apply): the game places the terror civilians and
@@ -4334,13 +4334,13 @@ def rewrite_tiles(path, boxes, *, pieces_cleared=False):
     import package_grow
     import start_tiles
     import world_grid
-    p = lighting.Package(Path(path))
+    p = loaded.p if loaded is not None else lighting.Package(Path(path))
     if not any(p.cls(i) == 'XComWorldDataContainer' for i in range(1, len(p.exports) + 1)):
         return {}, {}
     index, blob = world_grid.container_of(p)
-    model, start = start_tiles.apply(p, boxes, pieces_cleared=pieces_cleared)
+    model, start = start_tiles.apply(p, boxes, pieces_cleared=pieces_cleared, loaded=loaded)
     if model is None:
-        model = world_grid.decode(blob)
+        model = loaded.model if loaded is not None else world_grid.decode(blob)
     bt.phase('tileCleanup')
     counts = world_grid.forget(model, taken_out(p))
     counts = {k: v for k, v in counts.items() if v}
@@ -4449,18 +4449,22 @@ def write_and_verify(st):
     report = g.write(str(dst))
     # the diagonal cover tiles next to a change, left out of the rebuild: written now, against the built map
     # (diagonal_keep.py; findings register F-149)
+    loaded = None
     if getattr(g, 'diagonal_writes', None) or getattr(g, 'diagonal_whole', None) or \
             getattr(g, 'diagonal_candidates', None) or g.diagonal_edit:
         import diagonal_keep
         bt.phase('diagonal', 'Checking diagonal cover')
-        st.diagonal = diagonal_keep.write(dst, getattr(g, 'diagonal_writes', set()), getattr(g, 'diagonal_whole', set()),
-                                          getattr(g, 'diagonal_candidates', set()), g.diagonal_edit,
-                                          pieces_cleared=st.pieces_cleared)
+        st.diagonal, loaded = diagonal_keep.write(
+            dst, getattr(g, 'diagonal_writes', set()), getattr(g, 'diagonal_whole', set()),
+            getattr(g, 'diagonal_candidates', set()), g.diagonal_edit,
+            pieces_cleared=st.pieces_cleared, for_rebuild=True)
     # the tile data rewritten once: the tiles near the changes as the battle's rebuild will leave them (the game
     # places the terror civilians and the pods' other aliens from the stored tiles before it runs that rebuild,
     # F-157), and no tile naming an actor taken out of the level (the game frees those, and saving crashed, F-156)
     bt.phase('tileRead', 'Reading gameplay tiles')
-    st.start_tiles, st.forgot = rewrite_tiles(dst, getattr(g, 'change_boxes', []), pieces_cleared=st.pieces_cleared)
+    st.start_tiles, st.forgot = rewrite_tiles(dst, getattr(g, 'change_boxes', []),
+                                              pieces_cleared=st.pieces_cleared, loaded=loaded)
+    del loaded
     # the climbs over a parapet: the game's line at each top looked for in the written map, and an invisible ladder's
     # or a sized copy's loops set again where it changes them (ladder_parapets)
     bt.phase('ladders', 'Checking ladder exits')

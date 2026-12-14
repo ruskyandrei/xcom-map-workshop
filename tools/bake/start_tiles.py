@@ -208,7 +208,7 @@ def count(planned, queued):
     return {k: v for k, v in out.items() if v or k == 'written'}
 
 
-def apply(p, boxes, *, pieces_cleared=False):
+def apply(p, boxes, *, pieces_cleared=False, loaded=None):
     """The tile data of the package `p` (as the Build wrote it) with the tiles near its changes (`boxes`: world [x0,
     x1, y0, y1, z0, z1], the grower's change_boxes) and round its taken-out pieces' floors as the battle's rebuild
     will leave them (see the module's notes): (the container's model with them stored, the record), or (None, {})
@@ -222,7 +222,7 @@ def apply(p, boxes, *, pieces_cleared=False):
     if not reach:
         return None, {}
     bt.phase('tileLoad', 'Loading collision geometry')
-    ld = diagonal_keep.Loaded(p)
+    ld = loaded or diagonal_keep.Loaded(p)
     bt.phase('tileSelection')
     gone = native_copy.taken_out(p)
     stale = {t for t, f in ld.floors.items() if f['record']['actor'] in gone}
