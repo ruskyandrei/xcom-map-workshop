@@ -41,6 +41,13 @@ look's picture is drawn (some hundreds: minutes), and the picture shows the pick
 count. made-walls and texture-mapping each draw the same two
 walls under fine snap, meeting in a mitred corner (made_corner), and undo them after.
 
+The map an agent made (agent-map) is not taken on that server: it opens the project called "Freight Yard" on the
+server it is given, which is the test server of a map-making workspace where the worked example was run (in the
+workspace: the commands of examples/freight-yard/README.md, then mapmaker.cmd server start; its address is in the
+answer). It saves nothing there. A full run on another server passes it over and says so:
+
+  python tools/release/guide/take_shots.py --out <folder> --server <the workspace's server> --only agent-map
+
 The server's answers that would name a folder of this computer are replaced by a usual install's (typical()).
 """
 import argparse
@@ -2421,6 +2428,41 @@ def prefab_test_shot(browser, server, out):
     page.close()
 
 
+AGENT_PROJECT = 'Freight Yard'      # the map maker's worked example, as its walk-through names it
+# the yard from over the landing's corner: the workshop, the apron behind it, the sidings
+AGENT_VIEW = ([150, 0, 0], [1500, 2100, 1700])
+
+
+def agent_map_shot(browser, server, out, wanted):
+    """The worked example an agent made, open in the editor in the Game look. `wanted`: asked for by name (its lack
+    stops the run); otherwise a server without the project is passed over."""
+    import json
+    from urllib.request import urlopen
+    base = server.split('?')[0]
+    with urlopen(base + 'projects.json') as answer:
+        listed = json.load(answer).get('projects') or []
+    found = [e for e in listed if e.get('name') == AGENT_PROJECT]
+    if not found:
+        if wanted: raise SystemExit('this server has no project called %s: run the map maker\'s worked example in a '
+                                    'workspace and give its server (--server)' % AGENT_PROJECT)
+        print('agent-map      passed over: no project called %s on this server' % AGENT_PROJECT, flush=True)
+        return
+    page = browser.new_page(viewport=dict(width=WIDTH, height=HEIGHT), device_scale_factor=SCALE)
+    typical(page)
+    page.goto('%s?map=%s&project=%s' % (base, found[0]['map'], found[0]['id']))
+    page.wait_for_function("window.viewer && document.querySelector('#loading').hidden && viewer.project()", timeout=180000)
+    shots = Shots(page, out, ['agent-map'])
+    page.evaluate('viewer.select(null)')
+    origin, size = page.evaluate('[viewer.data.tileGrid.origin, viewer.data.tileGrid.dimensions]')
+    middle = [origin[0] + size[0] * 48 + AGENT_VIEW[0][0], origin[1] + size[1] * 48 + AGENT_VIEW[0][1], origin[2]]
+    shots.camera(middle, AGENT_VIEW[1])
+    page.evaluate("viewer.setLook('game')")
+    page.wait_for_function('viewer.post.ready()', timeout=120000)
+    shots.settle(4000)
+    shots.shot('agent-map', resize=0.75)
+    page.close()
+
+
 # the manager runs builds and leaves its projects saved, view-options opens the demo project again and builds it with
 # baking, and prefab-builder, mission-objects, diagonal, exalt and exalt-arrays open other pages: they come
 # last (project-menu also takes map-menu and game-menu; made-walls also takes look-picker; looks takes look-neutral,
@@ -2432,7 +2474,7 @@ ORDER = ('window', 'header', 'rail', 'views-list', 'build-menu', 'dock', 'projec
          'landing-zones', 'skyranger', 'effects', 'effects-switches', 'effect-values', 'add-effects', 'spawns', 'spawns-volume', 'spawns-switches', 'map-grid', 'looks', 'map-sun', 'sun-marker', 'build', 'play', 'floors', 'buildings', 'cover-blocks', 'invisible-ladder',
          'made-walls', 'texture-mapping', 'made-ground', 'clear-map', 'missions', 'exalt-list', 'patches', 'map-picture', 'squad',
          'manager', 'save-as', 'view-options', 'prefab-builder', 'mission-objects', 'diagonal', 'exalt', 'exalt-arrays',
-         'exalt-cleanup')
+         'exalt-cleanup', 'agent-map')
 
 
 def main():
@@ -2453,7 +2495,9 @@ def main():
         browser = pw.chromium.launch(channel='msedge', headless=True)
         if not only or 'prefab-test' in only:
             prefab_test_shot(browser, args.server, args.out)
-        if only == ['prefab-test']:
+        if not only or 'agent-map' in only:
+            agent_map_shot(browser, args.server, args.out, 'agent-map' in only)
+        if only and not set(only) - {'prefab-test', 'agent-map'}:
             browser.close()
             return
         page = browser.new_page(viewport=dict(width=WIDTH, height=HEIGHT), device_scale_factor=SCALE)
@@ -2465,7 +2509,7 @@ def main():
         shots.server = args.server.split('?')[0]
         shots.demo_project()
         for name in ORDER:
-            if name != 'prefab-test' and (not only or name in only): getattr(shots, name.replace('-', '_'))()
+            if name not in ('prefab-test', 'agent-map') and (not only or name in only): getattr(shots, name.replace('-', '_'))()
         browser.close()
 
 
