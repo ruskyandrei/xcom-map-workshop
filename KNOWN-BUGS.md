@@ -9,6 +9,108 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-78 · Finishing a partial publish can undo edits made in the editor
+
+- **What happens.** If the first save succeeds and the picture fails, the suggested fetch and
+  `put --picture --apply` can revert changes saved before the fetch. A moved crate went back to its
+  old coordinates and a mission disappeared. The command reported success.
+- **Since.** Map maker project transfer, after 0.9.3.
+- **Workaround.** Keep the editor's latest save. Set the picture there. Avoid sending the original
+  working copy back. For further changes fetch the project by id into a fresh workspace.
+- **Cause.** [Fetch](tools/mapmaking/project_patch.py) marks the original copy as based on the newest
+  editor revision without checking what changed since the partial save. Put sends the whole copy.
+- **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), failed picture upload.
+
+### KB-79 · Retrying a prefab preview can replace a newer prefab
+
+- **What happens.** After an import saves the prefab but fails to upload its preview, the suggested
+  repeat with `--replace --apply` can undo an intervening save. A replacement previewed before the
+  save and applied after it has the same risk.
+- **Since.** Map maker prefab import, after 0.9.3.
+- **Workaround.** Keep the saved prefab and refresh its preview in the editor. Avoid retrying a
+  whole import to repair a preview.
+- **Cause.** [Import](tools/mapmaking/project_patch.py) takes the editor revision at apply time.
+  The revision seen at preview or saved by the partial import does not constrain the replacement.
+- **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), failed prefab preview.
+
+### KB-80 · Generating again can silently discard a fetched edit
+
+- **What happens.** On a map generated and published from this workspace, fetching the user's
+  edits and running the old generator can undo those edits in the working copy. Put then offers
+  to send the reversal. The editor's copy remains intact until a write is applied.
+- **Since.** Map maker project transfer, after 0.9.3.
+- **Workaround.** Patch the fetched copy. Never generate over it. If already regenerated, compare
+  with the baseline and fetch into a fresh workspace before continuing.
+- **Cause.** [Generate](tools/mapmaking/map_generator.py) starts from the cleared base and tests
+  scratch revision numbers against independently assigned editor revisions. Equal numbers can hide
+  a change. Different numbers trigger a backup and replacement of the working copy.
+- **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), moved light.
+
+### KB-81 · Build checks can refer to an earlier save or build
+
+- **What happens.** A default check after a settings save can report success for the earlier build
+  with no warning. A baked build of the same save can inherit the quick build's check results in
+  `runs`. A package with different source and project hashes can also be accepted.
+- **Since.** Map maker build and checks, after 0.9.3.
+- **Workaround.** After each save compile and rebuild, then repeat the checks. Match the revision,
+  attempt and hashes in the manifest to the intended inputs. Keep the quick reports separately.
+- **Cause.** [Checks](tools/mapmaking/project_checks.py) look for a newer run instead of reading the
+  current save. [Build recording](tools/mapmaking/map_runs.py) reuses the run and its checks, and
+  records hashes without matching both against the inputs.
+- **Finding.** [Build review](changelog/entries/2026-12-14-mapmaker-review.md), three checks of build identity.
+
+### KB-82 · Following the skill's fetch instruction can select a different project
+
+- **What happens.** Fetching by workspace key can fail or fetch another project whose editor name
+  happens to equal the key. The fetched copy may then have a suffixed key.
+- **Since.** Map-making skill, after 0.9.3.
+- **Workaround.** Fetch by the project's id from `maps/<key>/map.json` or the exact, unique editor
+  name. Check the returned id and key before editing.
+- **Cause.** The [skill](tools/mapmaking/skill/SKILL.md) and some recovery hints give a key where
+  [fetch](tools/mapmaking/project_patch.py) accepts only an editor name or id.
+- **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), name and key collision.
+
+### KB-83 · Settings can report failure after saving a fetched project
+
+- **What happens.** Changing the background sound of a project fetched into a new workspace can
+  return exit code 4 after saving the change locally. Time of day uses the same final step.
+- **Since.** Map maker settings, after 0.9.3.
+- **Workaround.** Inspect `settings show` and the diff against the baseline before retrying or
+  sending anything. Keep the fetched project and its id.
+- **Cause.** [Settings](tools/mapmaking/map_settings.py) saves first and then tries to update the
+  cleared base. Only maps created by `new` have that file.
+- **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), saved sound change.
+
+### KB-84 · A lost publish response can leave a saved project that fetch refuses
+
+- **What happens.** Publish can report that nothing was saved even though the editor holds the
+  new project. Fetch into the same workspace then refuses the untracked copy.
+- **Since.** Map maker project transfer, after 0.9.3.
+- **Workaround.** Check the editor by project id and fetch into a fresh workspace. Compare with
+  the original before completing the transfer.
+- **Cause.** [Publish](tools/mapmaking/project_patch.py) clears its pending record when the retry's
+  result is unknown, even if that retry reached the editor.
+- **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), two lost responses.
+
+### KB-85 · A preferred source can remain unused after preparing its map
+
+- **What happens.** A piece resolved before the preferred map was prepared keeps coming from
+  another map afterwards. The command can then say the preferred map has no such piece.
+- **Since.** Map maker preferred placements, after 0.9.3.
+- **Workaround.** Prepare the preferred map before first resolving the piece, or use its exact
+  map and actor in the generator.
+- **Cause.** [Source reuse](tools/mapmaking/piece_sources.py) checks the fallback package's hash
+  without checking whether the preferred placement has become available.
+- **Finding.** [Generator review](changelog/entries/2026-12-14-mapmaker-review.md), cached and fresh resolution.
+
+### KB-86 · The generator can call different groups the same layout
+
+- **What happens.** Changing which pieces break together can still produce `sameAsLast`.
+- **Since.** Map maker generation, after 0.9.3.
+- **Workaround.** Diff the saved runs and check group membership and break settings explicitly.
+- **Cause.** The [layout digest](tools/mapmaking/map_generator.py) includes group sizes alone.
+- **Finding.** [Generator review](changelog/entries/2026-12-14-mapmaker-review.md), equal-sized groups.
+
 ### KB-76 · A battle on a tall grid can stop before the first turn
 
 - **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed
