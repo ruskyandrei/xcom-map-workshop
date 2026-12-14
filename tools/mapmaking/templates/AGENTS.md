@@ -1,0 +1,17 @@
+# Making XCOM maps in this workspace
+
+This folder is a map-making workspace of XCOM Map Workshop. Use the `map-making` skill for any work on a map or a
+prefab here: `.agents/skills/map-making/SKILL.md` (Codex) or `.claude/skills/map-making/SKILL.md` (Claude Code), the
+same text. Read it before the first command.
+
+- Run the map maker from this folder: `.\mapmaker.cmd <command>` (PowerShell) or `./mapmaker.cmd <command>` (bash).
+  `.\mapmaker.cmd --help` lists the commands and `.\mapmaker.cmd doctor` checks what they need.
+- Everything is tried in this workspace's own stores and on its own test server. Nothing here reaches the user's
+  editor, projects or game.
+- Only `fetch`, `publish`, `put` and `prefab import` talk to the user's editor, and they write only with `--apply`,
+  after the user has said so for that map. Without that word, finish as a draft and say where it is.
+- A project the user has opened in the editor is theirs too: fetch it before any change, patch a copy, and never
+  write a generator's output over it.
+- A check in the workspace is not a check in the game. Say which of the three you did: a draft here, a project saved
+  to the user's editor, a map played.
+- What a map teaches goes into `LESSONS.md`, which is read before the next one.

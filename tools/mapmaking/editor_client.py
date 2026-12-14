@@ -1,0 +1,146 @@
+"""Requests to an editor server on this computer: a workspace's own test server, or, for the few commands that take
+--editor, the editor the user keeps open (the agent map making plan, sections 5.1 and 5.5).
+
+    client = EditorClient('http://127.0.0.1:8791')
+    doc = client.get('/projects/<id>/project.json')
+    client.put('/projects/<id>/project.json', {'expectedRevision': doc['revision'], 'document': changed})
+
+Only a loopback address is asked, and a redirect is never followed: an answer that sends the request elsewhere is an
+error. A refusal is an `EditorError` with the server's status and its own words; a server that does not answer is an
+`EditorError` with status 0, which is no answer about what it holds (a project that could not be read is not a
+project that is absent).
+"""
+import json
+import time
+import urllib.error
+import urllib.request
+from urllib.parse import quote, urlencode, urlsplit
+
+MAIN = 'http://127.0.0.1:8768'      # the editor the user keeps open (AGENTS.md: one main server, on this port)
+TEST_PORTS = range(8790, 8800)      # a workspace's own server takes one of these
+LOOPBACK = ('127.0.0.1', 'localhost')
+
+
+class EditorError(Exception):
+    """The server refused (`status` its HTTP status, `body` its JSON answer or text) or did not answer (status 0)."""
+
+    def __init__(self, status, message, body=None, method=None, path=None):
+        super().__init__(message)
+        self.status, self.message, self.body, self.method, self.path = status, message, body, method, path
+
+    @property
+    def conflict(self):
+        return self.status == 409
+
+    @property
+    def missing(self):
+        return self.status == 404
+
+    @property
+    def unanswered(self):
+        return self.status == 0
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def check_loopback(url):
+    """The address as given, when it is plain HTTP to this computer with a port; ValueError otherwise."""
+    parts = urlsplit(url)
+    if parts.scheme != 'http' or parts.hostname not in LOOPBACK or not parts.port or parts.path not in ('', '/'):
+        raise ValueError('%r is not an editor on this computer (http://127.0.0.1:<port>)' % (url,))
+    return 'http://127.0.0.1:%d' % parts.port
+
+
+class EditorClient:
+    def __init__(self, base, timeout=60, opener=None):
+        self.base = check_loopback(base)
+        self.port = urlsplit(self.base).port
+        self.timeout = timeout
+        # (no proxy: a loopback request never leaves this computer; a test passes an opener of its own)
+        self.opener = opener or urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
+
+    # ---- one request ----------------------------------------------------------------------------------------------
+    def request(self, method, path, body=None, raw=None, kind='application/json', timeout=None, query=None):
+        """The answer's bytes and content type. `body` is sent as JSON, `raw` as bytes of `kind`."""
+        if not path.startswith('/'):
+            raise ValueError('a path starts with /: %r' % (path,))
+        url = self.base + path + ('?' + urlencode(query) if query else '')
+        data = raw if raw is not None else None if body is None else json.dumps(body).encode('utf-8')
+        req = urllib.request.Request(url, method=method, data=data, headers={'Content-Type': kind} if data is not None else {})
+        try:
+            with self.opener.open(req, timeout=timeout or self.timeout) as answer:
+                return answer.read(), answer.headers.get('Content-Type', '')
+        except urllib.error.HTTPError as error:
+            text = error.read().decode('utf-8', errors='replace')
+            try: parsed = json.loads(text)
+            except ValueError: parsed = None
+            if 300 <= error.code < 400:
+                raise EditorError(error.code, 'the editor at %s sent the request elsewhere (%s): not followed'
+                                  % (self.base, error.headers.get('Location')), parsed or text, method, path)
+            message = parsed.get('error') if isinstance(parsed, dict) and isinstance(parsed.get('error'), str) else text[:400]
+            raise EditorError(error.code, message or 'HTTP %d' % error.code, parsed if parsed is not None else text, method, path)
+        except (urllib.error.URLError, OSError, TimeoutError) as error:
+            reason = getattr(error, 'reason', error)
+            raise EditorError(0, 'no answer from the editor at %s (%s)' % (self.base, reason), None, method, path)
+
+    def json(self, method, path, body=None, **more):
+        payload, _ = self.request(method, path, body, **more)
+        try:
+            return json.loads(payload)
+        except ValueError:
+            raise EditorError(0, 'the editor at %s answered %s %s with something that is not JSON' % (self.base, method, path),
+                              payload[:200], method, path)
+
+    def get(self, path, **more): return self.json('GET', path, **more)
+    def put(self, path, body, **more): return self.json('PUT', path, body, **more)
+    def post(self, path, body=None, **more): return self.json('POST', path, {} if body is None else body, **more)
+    def delete(self, path, **more): return self.json('DELETE', path, **more)
+
+    def bytes(self, path, **more):
+        return self.request('GET', path, **more)[0]
+
+    def put_bytes(self, path, data, kind='image/png', **more):
+        return self.json('PUT', path, raw=data, kind=kind, **more)
+
+    # ---- what the commands ask often ------------------------------------------------------------------------------
+    def identity(self):
+        """What says which editor this is: its name and version, its settings file, its game and its projects folder
+        ({name, version, settingsFile, game, projects})."""
+        setup = self.get('/setup.json', query={'checks': 0})
+        projects = self.get('/projects.json')
+        return dict(name=setup.get('name'), version=setup.get('version'), settingsFile=setup.get('settingsFile'),
+                    game=(setup.get('game') or {}).get('folder'), gameKind=(setup.get('game') or {}).get('kind'),
+                    projects=projects.get('folder'))
+
+    def project(self, project_id):
+        return self.get('/projects/%s/project.json' % quote(project_id, safe=''))
+
+    def project_or_none(self, project_id):
+        """The saved project, or None when the server says there is none of that id (any other failure is raised: a
+        server that did not answer says nothing about absence)."""
+        try:
+            return self.project(project_id)
+        except EditorError as error:
+            if error.missing: return None
+            raise
+
+    def save_project(self, project_id, document, expected):
+        return self.put('/projects/%s/project.json' % quote(project_id, safe=''),
+                        {'expectedRevision': expected, 'document': document})
+
+    def follow(self, path, done, timeout, every=1.0, progress=None, clock=time.monotonic, sleep=time.sleep):
+        """GET `path` until `done(answer)` gives something true, which is returned with the last answer; a
+        TimeoutError naming the last answer after `timeout` seconds. Waits are always bounded."""
+        end = clock() + timeout
+        last = None
+        while True:
+            last = self.get(path)
+            result = done(last)
+            if result: return result, last
+            if progress: progress(last)
+            if clock() >= end:
+                raise TimeoutError('%s did not finish in %d seconds (last: %s)' % (path, timeout, json.dumps(last)[:300]))
+            sleep(every)

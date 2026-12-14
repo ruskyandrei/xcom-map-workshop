@@ -1,0 +1,260 @@
+"""A workspace made, made again and updated (workspace.py): what init writes and refuses, the two skill copies equal,
+an update's plan for each state a managed file can be in, a hand-changed file kept, an update cut short finished by
+the next, the launcher's text, and the doctor. On a scratch computer; no game install is read."""
+import json
+from pathlib import Path
+import shutil
+import unittest
+
+import mapmaking_fixtures as fx
+from command_results import CONFLICT, UNAVAILABLE, USAGE, Stop
+import workspace
+
+
+class Init(fx.Computer):
+    def test_a_new_folder_becomes_a_workspace(self):
+        ws = self.workspace()
+        manifest = ws.load()
+        self.assertEqual(manifest['format'], workspace.FORMAT)
+        for name in ('AGENTS.md', 'CLAUDE.md', 'README.md', 'mapmaker.cmd', 'LESSONS.md',
+                     '.agents/skills/map-making/SKILL.md', '.claude/skills/map-making/SKILL.md'):
+            self.assertTrue((ws.root / name).is_file(), name)
+        self.assertTrue(ws.maps.is_dir())
+        # the lessons are the user's: not among the managed files
+        self.assertNotIn('LESSONS.md', manifest['managed'])
+        self.assertEqual((ws.root / 'CLAUDE.md').read_text(encoding='utf-8').strip(), '@AGENTS.md')
+        # every store of its server is inside the workspace, and the game is the user's editor's
+        settings = ws.settings()
+        for key in ('cache', 'projects', 'output', 'prefabs', 'imported'):
+            self.assertTrue(workspace._inside(settings[key], ws.state), key)
+        self.assertEqual(settings['game'], self.game.resolve())
+
+    def test_both_agents_get_the_same_skill(self):
+        ws = self.workspace()
+        a, b = (ws.root / home for home in workspace.SKILL_HOMES)
+        files = sorted(p.relative_to(a).as_posix() for p in a.rglob('*') if p.is_file())
+        self.assertEqual(files, sorted(p.relative_to(b).as_posix() for p in b.rglob('*') if p.is_file()))
+        self.assertIn('SKILL.md', files)
+        for name in files:
+            self.assertEqual(workspace.sha256((a / name).read_bytes()), workspace.sha256((b / name).read_bytes()), name)
+        # nothing of the workspace is a link out of it
+        self.assertFalse([p for p in ws.root.rglob('*') if p.is_symlink()])
+
+    def test_init_again_is_harmless(self):
+        ws = self.workspace()
+        (ws.root / 'LESSONS.md').write_text('mine\n', encoding='utf-8')
+        (ws.maps / 'yard').mkdir()
+        (ws.maps / 'yard' / 'generator.py').write_text('x = 1\n', encoding='utf-8')
+        before = {p.relative_to(ws.root).as_posix(): p.read_bytes() for p in ws.root.rglob('*') if p.is_file()
+                  and p.name != 'workspace.json'}
+        result = workspace.init(ws.root)
+        self.assertEqual(result.outcome(), 'ok')
+        after = {p.relative_to(ws.root).as_posix(): p.read_bytes() for p in ws.root.rglob('*') if p.is_file()
+                 and p.name != 'workspace.json'}
+        self.assertEqual(before, after)
+
+    def test_a_folder_holding_something_else_is_left_alone(self):
+        other = self.home / 'other'
+        other.mkdir()
+        (other / 'notes.txt').write_text('mine', encoding='utf-8')
+        with self.assertRaises(Stop) as stop:
+            workspace.init(other)
+        self.assertEqual(stop.exception.status, CONFLICT)
+        self.assertEqual([p.name for p in other.iterdir()], ['notes.txt'])
+
+    def test_a_workspace_stays_clear_of_the_users_stores(self):
+        for folder in (self.user / 'projects' / 'ws', self.user / 'builds' / 'deep' / 'ws', self.home):
+            with self.assertRaises(Stop) as stop:
+                workspace.init(folder)
+            self.assertEqual(stop.exception.status, CONFLICT if folder == self.home else USAGE, folder)
+        self.assertFalse((self.user / 'projects' / 'ws').exists())
+        # ...nor inside the editor's own folder
+        with self.assertRaises(Stop) as stop:
+            workspace.check_place(fx.REPO / 'tools' / 'mapmaking' / 'scratch-workspace')
+        self.assertEqual(stop.exception.status, USAGE)
+
+    def test_no_game_is_said_and_nothing_is_written(self):
+        self.user_settings.write_text('{}', encoding='utf-8')
+        with self.assertRaises(Stop) as stop:
+            workspace.init(self.home / 'ws')
+        self.assertEqual((stop.exception.status, stop.exception.code), (UNAVAILABLE, 'no-game'))
+        self.assertFalse((self.home / 'ws' / workspace.STATE).exists())
+        # --game names it
+        workspace.init(self.home / 'ws', game=self.game)
+        self.assertEqual(workspace.Workspace(self.home / 'ws').settings()['game'], self.game.resolve())
+
+    def test_a_folder_that_is_not_a_game_is_refused(self):
+        with self.assertRaises(Stop) as stop:
+            workspace.init(self.home / 'ws', game=self.home / 'user')
+        self.assertEqual(stop.exception.code, 'no-game')
+
+    def test_a_newer_workspace_is_not_read(self):
+        ws = self.workspace()
+        manifest = json.loads(ws.manifest_file.read_text(encoding='utf-8'))
+        manifest['format'] = workspace.FORMAT + 1
+        ws.manifest_file.write_text(json.dumps(manifest), encoding='utf-8')
+        with self.assertRaises(Stop) as stop:
+            ws.load()
+        self.assertEqual(stop.exception.status, UNAVAILABLE)
+
+    def test_a_maps_key_is_a_safe_folder_name(self):
+        self.assertEqual(workspace.check_key('freight-yard_2'), 'freight-yard_2')
+        for bad in ('', '..', 'a/b', 'a b', 'x' * 65, 'yard\\x', None):
+            with self.assertRaises(Stop):
+                workspace.check_key(bad)
+
+
+class Update(fx.Computer):
+    def kit(self):
+        """A copy of the skill and templates a test can change, as a newer editor's."""
+        kit = self.home / 'kit'
+        shutil.copytree(workspace.SKILL, kit / 'skill')
+        shutil.copytree(workspace.TEMPLATES, kit / 'templates')
+        return kit
+
+    def update(self, ws, kit, apply=True):
+        return workspace.update(ws, apply=apply, skill=kit / 'skill', templates=kit / 'templates')
+
+    def test_nothing_to_do_when_current(self):
+        ws = self.workspace()
+        result = workspace.update(ws)
+        self.assertEqual(result.summary, 'Nothing to update.')
+        self.assertEqual(result.data['actions'], {'current': len(ws.load()['managed'])})
+
+    def test_a_preview_changes_nothing(self):
+        ws, kit = self.workspace(), self.kit()
+        (kit / 'skill' / 'SKILL.md').write_text('newer\n', encoding='utf-8')
+        before = (ws.root / '.claude/skills/map-making/SKILL.md').read_bytes()
+        result = self.update(ws, kit, apply=False)
+        self.assertEqual(result.data['actions'].get('update'), 2)
+        self.assertIn('--apply', result.next)
+        self.assertEqual((ws.root / '.claude/skills/map-making/SKILL.md').read_bytes(), before)
+
+    def test_unchanged_files_are_replaced_added_and_removed(self):
+        ws, kit = self.workspace(), self.kit()
+        (kit / 'skill' / 'SKILL.md').write_text('newer\n', encoding='utf-8')
+        (kit / 'skill' / 'references' / 'fresh.md').write_text('a new reference\n', encoding='utf-8')
+        self.update(ws, kit)
+        for home in workspace.SKILL_HOMES:
+            self.assertEqual((ws.root / home / 'SKILL.md').read_text(encoding='utf-8'), 'newer\n')
+            self.assertTrue((ws.root / home / 'references' / 'fresh.md').is_file())
+        # the reference leaves the editor: it leaves the workspace too, while it is as the editor wrote it
+        (kit / 'skill' / 'references' / 'fresh.md').unlink()
+        result = self.update(ws, kit)
+        self.assertEqual(result.data['actions'].get('remove'), 2)
+        for home in workspace.SKILL_HOMES:
+            self.assertFalse((ws.root / home / 'references' / 'fresh.md').exists())
+        self.assertEqual(self.update(ws, kit).summary, 'Up to date.')
+
+    def test_a_file_changed_by_hand_is_kept(self):
+        ws, kit = self.workspace(), self.kit()
+        mine = ws.root / 'AGENTS.md'
+        mine.write_text('my own instructions\n', encoding='utf-8')
+        # nothing new from the editor: kept, with no conflict
+        self.assertEqual(self.update(ws, kit).data['actions'].get('kept'), 1)
+        (kit / 'templates' / 'AGENTS.md').write_text('the editor\'s newer instructions\n', encoding='utf-8')
+        result = self.update(ws, kit)
+        self.assertEqual(result.data['actions'].get('conflict'), 1)
+        self.assertEqual(result.count('warning'), 1)
+        self.assertEqual(mine.read_text(encoding='utf-8'), 'my own instructions\n')
+        self.assertEqual((ws.state / 'incoming' / 'AGENTS.md').read_text(encoding='utf-8'), 'the editor\'s newer instructions\n')
+        # and it stays a conflict on the next run: the record still says what the editor last wrote
+        self.assertEqual(self.update(ws, kit).data['actions'].get('conflict'), 1)
+
+    def test_a_deleted_managed_file_is_put_back(self):
+        ws, kit = self.workspace(), self.kit()
+        (ws.root / '.agents/skills/map-making/SKILL.md').unlink()
+        result = self.update(ws, kit)
+        self.assertEqual(result.data['actions'].get('restore'), 1)
+        self.assertTrue((ws.root / '.agents/skills/map-making/SKILL.md').is_file())
+
+    def test_lessons_and_maps_are_never_touched(self):
+        ws, kit = self.workspace(), self.kit()
+        (ws.root / 'LESSONS.md').write_text('what my maps taught\n', encoding='utf-8')
+        (ws.maps / 'yard').mkdir()
+        (ws.maps / 'yard' / 'generator.py').write_text('x = 1\n', encoding='utf-8')
+        (kit / 'templates' / 'LESSONS.md').write_text('a newer starting text\n', encoding='utf-8')
+        (kit / 'skill' / 'SKILL.md').write_text('newer\n', encoding='utf-8')
+        self.update(ws, kit)
+        self.assertEqual((ws.root / 'LESSONS.md').read_text(encoding='utf-8'), 'what my maps taught\n')
+        self.assertEqual((ws.maps / 'yard' / 'generator.py').read_text(encoding='utf-8'), 'x = 1\n')
+
+    def test_an_update_cut_short_is_finished_by_the_next(self):
+        ws, kit = self.workspace(), self.kit()
+        (kit / 'skill' / 'SKILL.md').write_text('newer\n', encoding='utf-8')
+        (kit / 'templates' / 'README.md').write_text('newer readme\n', encoding='utf-8')
+        real, moved = workspace.atomic_files.replace, []
+
+        def failing(temp, path):
+            if len(moved) == 1: raise OSError('the disk went away')
+            moved.append(path)
+            real(temp, path)
+        workspace.atomic_files.replace = failing
+        try:
+            with self.assertRaises(OSError):
+                self.update(ws, kit)
+        finally:
+            workspace.atomic_files.replace = real
+        self.assertEqual(len(moved), 1)
+        # one file is the new one, the record still the old: the next run sees it as current and does the rest
+        result = self.update(ws, kit)
+        self.assertEqual(result.outcome(), 'ok')
+        self.assertEqual((ws.root / 'README.md').read_text(encoding='utf-8'), 'newer readme\n')
+        for home in workspace.SKILL_HOMES:
+            self.assertEqual((ws.root / home / 'SKILL.md').read_text(encoding='utf-8'), 'newer\n')
+        self.assertEqual(self.update(ws, kit).summary, 'Up to date.')
+        self.assertFalse((ws.state / 'staged').exists())
+
+
+class Launcher(unittest.TestCase):
+    def test_it_passes_folder_arguments_and_status(self):
+        text = workspace.launcher_text(dict(python=r'C:\Program Files\Editor\python\python.exe',
+                                            script=r'C:\Program Files\Editor\tools\mapmaking\mapmaker.py'))
+        self.assertTrue(text.isascii())
+        self.assertNotIn('\n', text.replace('\r\n', ''))
+        self.assertIn(r'"C:\Program Files\Editor\python\python.exe" -B "C:\Program Files\Editor\tools\mapmaking\mapmaker.py" '
+                      '--workspace "%~dp0." %*', text)
+        self.assertIn('exit /b %ERRORLEVEL%', text)
+        self.assertNotIn('cd ', text)       # the caller's folder stays the caller's
+
+    def test_a_path_outside_ascii_runs_under_utf8_and_puts_the_code_page_back(self):
+        text = workspace.launcher_text(dict(python='C:\\Users\\\u0410\u043d\u0434\u0440\u0435\u0439\\python.exe', script='C:\\Program Files\\Editor\\mapmaker.py'))
+        self.assertIn('chcp 65001 >nul', text)
+        self.assertIn('chcp %MAPMAKER_CP% >nul', text)
+        self.assertIn('exit /b %MAPMAKER_RC%', text)
+        text.encode('utf-8')
+
+
+class Doctor(fx.Computer):
+    def test_a_fresh_workspace_is_ready(self):
+        ws = self.workspace()
+        result = workspace.doctor(ws)
+        self.assertEqual(result.outcome(), 'ok', result.lines())
+
+    def test_a_moved_editor_is_said(self):
+        ws = self.workspace(command=dict(python=str(self.home / 'gone' / 'python.exe'), script=str(self.home / 'gone' / 'mapmaker.py')))
+        result = workspace.doctor(ws)
+        self.assertEqual([f['code'] for f in result.findings if f['level'] == 'error'], ['editor-moved'])
+        # init again, from this editor, binds it
+        again = workspace.init(ws.root)
+        self.assertIn('rebound', [f['code'] for f in again.findings])
+        self.assertEqual(workspace.doctor(ws).outcome(), 'ok')
+        self.assertIn(str(Path(workspace.HERE / 'mapmaker.py')), (ws.root / 'mapmaker.cmd').read_text(encoding='utf-8'))
+
+    def test_an_older_skill_and_a_lost_game_are_said(self):
+        ws = self.workspace()
+        manifest = json.loads(ws.manifest_file.read_text(encoding='utf-8'))
+        manifest['editor'] = '0.0.1'
+        ws.manifest_file.write_text(json.dumps(manifest), encoding='utf-8')
+        shutil.rmtree(self.game)
+        result = workspace.doctor(ws, browser=lambda: dict(ok=False, code='no-browser', detail='Edge did not start'),
+                                  server=lambda w: dict(state='stopped', detail='no test server'))
+        codes = {f['code']: f['level'] for f in result.findings}
+        self.assertEqual(codes.get('no-game'), 'error')
+        self.assertEqual(codes.get('skill-outdated'), 'warning')
+        self.assertEqual(codes.get('no-browser'), 'warning')
+        self.assertEqual(codes.get('server-stopped'), 'note')
+
+
+if __name__ == '__main__':
+    unittest.main()

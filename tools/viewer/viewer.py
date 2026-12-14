@@ -4,12 +4,14 @@ says of them."""
 import argparse
 import errno
 from functools import partial
+import hmac
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import socket
 import sys
+import threading
 import time
 import webbrowser
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -200,7 +202,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def __init__(self, *args, catalogue=None, projects=None, builds=None, exports=None, player=None, live=None,
                  setup=None, library=None, prefabs=None, prefab_tests=None, precache=None, queue=None, reports=None,
-                 imported=None, imports=None, **kwargs):
+                 imported=None, imports=None, stop_token=None, **kwargs):
         # what a change of the game install replaces (gamesetup.py) is read from `live` on each request, since a
         # kept-alive connection outlives it
         self.live = live or Live(catalogue, exports, player, library)
@@ -214,6 +216,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.queue = queue
         self.game_setup = setup
         self.reports = reports      # Save a bug report (bug_report.py)
+        self.stop_token = stop_token    # serve --stop-token: what POST /server/stop must name, or None
         # whether the request has its answer started (send_response): a failure after that closes the connection
         # instead of answering twice (answer). Each request a kept-alive connection brings starts unanswered
         # (parse_request); the handler serves its requests inside the base class's __init__, so it is set first.
@@ -1196,6 +1199,29 @@ class Handler(SimpleHTTPRequestHandler):
             self.drain_body()
         return True
 
+    # A test server its starter can end (serve --stop-token <token>: tools/mapmaking/workspace_server.py): POST
+    # /server/stop {token} answers {stopping: true} and ends the server as Ctrl+C would, its queue closed and its log
+    # ended. A server started without a token has no such route, the main one among them.
+    def handle_stop(self, method):
+        if urlsplit(self.path).path != '/server/stop': return False
+        self.body_read = False
+        try:
+            if self.stop_token is None: raise ProjectError(404, 'This server is stopped by closing it.')
+            if method != 'POST': raise ProjectError(405, 'Not allowed.')
+            if not self.same_origin(): raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
+            request = self.body_json()
+            token = request.get('token') if isinstance(request, dict) else None
+            if not isinstance(token, str) or not hmac.compare_digest(token.encode('utf8'), self.stop_token.encode('utf8')):
+                raise ProjectError(403, 'That is not this server\'s stop token.')
+            self.send_json(200, dict(stopping=True))
+            # (shutdown waits for serve_forever to return, which this request's thread is not part of)
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+        except ProjectError as error:
+            self.send_json(error.status, dict(error=error.message, **error.extra))
+        finally:
+            self.drain_body()
+        return True
+
     def map_catalogue(self, body=True):
         # a server that exports maps marks the ones exported by an older exporter (the page exports them again), and
         # serves each map from its export of the install's file as the file is now
@@ -1237,7 +1263,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self): self.answer('POST', self.route_POST)
 
     def route_POST(self):
-        if not any(handle('POST') for handle in (self.handle_imports, self.handle_map, self.handle_generated, self.handle_play, self.handle_squad, self.handle_manager, self.handle_queue, self.handle_setup, self.handle_precache, self.handle_library, self.handle_prefabs, self.handle_prefab_tests, self.handle_log, self.handle_project)): self.send_error(405)
+        if not any(handle('POST') for handle in (self.handle_stop, self.handle_imports, self.handle_map, self.handle_generated, self.handle_play, self.handle_squad, self.handle_manager, self.handle_queue, self.handle_setup, self.handle_precache, self.handle_library, self.handle_prefabs, self.handle_prefab_tests, self.handle_log, self.handle_project)): self.send_error(405)
 
     def do_DELETE(self): self.answer('DELETE', self.route_DELETE)
 
@@ -1356,6 +1382,7 @@ def main():
     serve.add_argument("--logs",type=Path,help="The editor log's folder (default: logs beside the settings file); a test server given a scratch settings file writes there already")
     serve.add_argument("--imported",type=Path,help="The library of imported maps' folder (default: the imported setting); tests use a scratch folder")
     serve.add_argument("--no-log",action="store_true",help="Keep no editor log (and make no bug reports)")
+    serve.add_argument("--stop-token",help="A test server its starter can end: POST /server/stop {token} with this token stops it as closing it would (the map maker's workspace server); never for the main server")
     conf = sub.add_parser("settings",help="Show the editor settings, or set them (a folder path, or an empty string to clear)")
     for key in KEYS: conf.add_argument(f"--{key}")
     conf.add_argument("--lwr",dest="game",help=argparse.SUPPRESS)      # the game setting's name before plain EW
@@ -1442,6 +1469,7 @@ def main():
     else:
         # A cache root may be empty (a first run): the page then asks for the game install and lists its maps.
         exact = (args.scene/"scene.json").is_file()
+        if args.stop_token and args.port == MAIN_PORT: ap.error("--stop-token is for a test server (ports 8790-8799), not the main one")
         if not exact:
             try: args.scene.mkdir(parents=True, exist_ok=True)
             except OSError as error: ap.error(f"Cache {args.scene}: {error}")
@@ -1581,7 +1609,8 @@ def serve_cache(args, ap, server, exact):
                          reveal_with=explorer if sys.platform == 'win32' else None) if editor_log.LOG else None
     server.RequestHandlerClass = partial(Handler, live=live, projects=projects, builds=builds, setup=setup,
                                          prefabs=prefabs, prefab_tests=prefab_tests, precache=precache, queue=queue,
-                                         reports=reports, imported=imported, imports=imports)
+                                         reports=reports, imported=imported, imports=imports,
+                                         stop_token=args.stop_token)
     # the port is this server's: an earlier server's builds proved gone (or kept as busy until they are) and its
     # package swaps settled before any request can build (builds.py recover); a server that could not bind has
     # started nothing
