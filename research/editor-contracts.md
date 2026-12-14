@@ -1499,7 +1499,19 @@ them is seen as a change to it.
   carries `expectedRevision`; a 409 is a conflict it reports and never retries over), the prefab and prefab test
   routes, `POST /projects/<id>/build` with `build.json`, and the build queue. On the user's editor it uses only the
   project, picture and prefab routes, read only unless a command is given `--apply`
-  ([project_patch.py](../tools/mapmaking/project_patch.py)).
+  ([project_patch.py](../tools/mapmaking/project_patch.py), [editor_reads.py](../tools/mapmaking/editor_reads.py)).
+  The commands that talk to the user's editor are `fetch`, `projects`, `publish`, `put`, `recover`, `prefab list
+  --editor`, `prefab fetch`, `prefab import` and `prefab recover`. Of those, `fetch`, `projects`, `prefab list
+  --editor` and `prefab fetch` only read there, copying what they take into the workspace.
+- **What it reads of the user's library** it copies, never moves or changes. `GET /prefabs.json` gives each prefab's
+  id, exact name, revision, tiles and whether a preview is kept, and a file the server can't read as an entry with
+  `error`, named by its file; `GET /prefabs/<id>/recovery.json` says whether a page keeps unsaved changes of it.
+  `mapmaker prefab fetch` reads `GET /prefabs/<id>/prefab.json` and `GET /prefabs/<id>/picture.png` twice and copies
+  them only when both reads agree, as the document's bytes the server sent, into the workspace's prefab library (the
+  store reads a file put there as any of its own: `PrefabStore` lists, loads and pastes it), and refuses to write over
+  a prefab of that id or name there. A prefab's `donors` (`{package, sha256}`) name the files its pieces come from,
+  which the map maker matches against the workspace's piece library (`library/index.json`'s `donors`) and the game's
+  files ([project_needs.py](../tools/mapmaking/project_needs.py)).
 - **The page's address of a project** is `/?map=<map>&project=<id>` on the server that keeps it: the headless page
   opens projects by it, and `mapmaker open <key>` gives it to the user as the way back to a draft
   ([workspace_server.py](../tools/mapmaking/workspace_server.py) `project_address`).

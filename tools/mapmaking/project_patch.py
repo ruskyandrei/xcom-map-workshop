@@ -14,8 +14,8 @@ did meanwhile.
     mapmaker prefab import <prefab> --editor [<url>] [--replace] [--proposal <reference> --apply]
     mapmaker prefab recover <prefab> --editor [<url>] [--apply]   a prefab's import cut short: its preview alone
 
-Only fetch, projects, publish, put, recover and prefab import and recover reach the user's editor, and only the address
---editor gives (the main editor's port when none is given), on this computer: each first checks that it is XCOM Map
+Only fetch, projects, publish, put, recover and prefab import and recover reach the user's editor (with editor_reads.py's
+prefab list --editor and prefab fetch, which only read there), and only the address --editor gives (the main editor's port when none is given), on this computer: each first checks that it is XCOM Map
 Workshop, reads the same game as the workspace and is not the workspace's own server. Nothing is written there without
 --apply; without it a command says what it would do. No headless page is ever opened there. A next step a command
 suggests names the same editor it worked on (`editor_arg`), so a retry never falls back on the main editor, and a
@@ -2025,9 +2025,11 @@ def add_commands(commands):
     p.add_argument('--abandon', action='store_true', help='end the transfer without sending anything (its record is kept)')
 
     commands.group('prefab', 'Prefabs')
-    p = commands.leaf('import', run_prefab_import, 'Send a prefab of the workspace\'s library to the user\'s', group='prefab',
+    p = commands.leaf('import', run_prefab_import, 'Send a prefab of the workspace\'s library to the user\'s (from this workspace '
+                      'to the user\'s editor)', group='prefab',
                       description=('Put a prefab of the workspace\'s library into the user\'s editor\'s library, and its preview '
-                                   'picture after it. Without --apply it only says what it would do, and names that proposal '
+                                   'picture after it: the workspace to the editor (prefab fetch goes the other way, prefab list '
+                                   '--editor only reads). Without --apply it only says what it would do, and names that proposal '
                                    '(what is sent, and the library\'s prefab of that id: its revision, its preview, its unsaved '
                                    'drafts, the other prefabs of its name) by a reference. --apply writes only with that '
                                    'reference, and only while the library is still as reviewed; the editor checks the same as '

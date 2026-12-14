@@ -62,6 +62,15 @@ and nothing is written to their editor without their word.
   pictures of the edited places, and read the original's revision again at the end.
 - **The map picture** travels by the hash the project names; the picture route rewrites an opaque RGBA PNG as RGB, so
   compare pictures by their decoded colour and keep the hash it returns.
+- **A prefab of the user's library** is read, never written, to use it here. `mapmaker prefab list --editor <url>`
+  lists their library (id, exact name, revision, tiles, unsaved changes, how many share a name, what this workspace
+  holds of it; a file the editor can't read is said apart). `mapmaker prefab fetch <id> --editor <url>` copies one
+  into the workspace's own library exactly as the editor sends it, with its preview, and records its revision and
+  hash in `.mapmaker/fetched-prefabs/<id>`; a generator then pastes it by its name (`ctx.paste`). Its answer lists the
+  maps its pieces come from, matched by hash against the workspace (present, missing with the step that makes it, or
+  another file: a changed donor). It never writes over the workspace's own: a prefab of that id made here or changed
+  since its fetch, another of its name (any case), or an earlier fetch the user has saved again since stops it, and
+  `mapmaker prefab delete <id>` then takes the workspace's copy out before a new fetch.
 - **A prefab** goes to the user's library through the editor's import, written only as it was reviewed.
   `mapmaker prefab import <prefab> --editor <url>` says what would be written and names that proposal;
   `mapmaker prefab import <prefab> --editor <url> --proposal <reference> --apply` writes it, and only while the

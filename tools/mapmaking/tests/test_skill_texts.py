@@ -182,6 +182,53 @@ class Samples(unittest.TestCase):
         self.assertGreater(seen, 8)         # (those indented in a list item among them)
 
 
+CONTRACTS = ROOT.parents[1] / 'research' / 'editor-contracts.md'
+LISTED = r'((?:`[^`]+`(?:,\s*|\s+and\s+)?)+)'
+# where the workspace's instructions, the skill and the editor contracts say which commands reach the user's editor
+TALK = (re.compile(r'Only ' + LISTED + r'\s*talk to'), re.compile(r'talk to the user\'s editor are ' + LISTED))
+READ = re.compile(r'Of those, ' + LISTED + r'\s*only read there')
+
+
+def editor_commands():
+    """{the words of each command that takes --editor: whether it also takes --apply (may write)}, from the parser."""
+    import argparse
+    out = {}
+
+    def walk(parser, words):
+        for action in parser._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                for name, sub in action.choices.items():
+                    walk(sub, words + [name])
+        options = {o for a in parser._actions for o in a.option_strings}
+        if words and '--editor' in options:
+            out[' '.join(words)] = '--apply' in options
+    walk(mapmaker.parser(), [])
+    return out
+
+
+def named_in(pattern, text):
+    """The commands a text's sentence of that pattern names, each as its words without --editor; None without one."""
+    found = pattern.search(' '.join(text.split()))
+    if found is None: return None
+    return sorted(c.replace(' --editor', '') for c in re.findall(r'`([^`]+)`', found.group(1)))
+
+
+class EditorReach(unittest.TestCase):
+    """The commands that talk to the user's editor, and those of them that only read there, are said alike in the
+    workspace's instructions, the skill and the editor contracts, and are the parser's commands that take --editor (and
+    of them those that take no --apply)."""
+
+    def test_the_texts_name_the_commands_that_reach_the_users_editor(self):
+        commands = editor_commands()
+        self.assertLessEqual({'fetch', 'projects', 'put', 'prefab fetch', 'prefab list', 'prefab import'}, set(commands))
+        reading = sorted(c for c, writes in commands.items() if not writes)
+        for path in (ROOT / 'skill' / 'SKILL.md', ROOT / 'templates' / 'AGENTS.md', CONTRACTS):
+            text = path.read_text(encoding='utf-8')
+            talk = next((n for n in (named_in(p, text) for p in TALK) if n is not None), None)
+            self.assertEqual(talk, sorted(commands), path.name)
+            self.assertEqual(named_in(READ, text), reading, path.name)
+
+
 class Pages(unittest.TestCase):
     def test_the_two_agent_files_say_the_same(self):
         self.assertEqual((ROOT / 'templates' / 'CLAUDE.md').read_text(encoding='utf-8').strip(), '@AGENTS.md')

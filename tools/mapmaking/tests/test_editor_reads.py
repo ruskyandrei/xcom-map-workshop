@@ -1,0 +1,332 @@
+"""The user's library read safely (editor_reads.py), run as an agent runs mapmaker against two stand-in editors (two
+real editor servers with stores of their own, on one made-up game): `prefab list --editor` and `prefab fetch`, a
+fetched prefab pasted by a generator, and the maps a prefab's pieces come from matched against the workspace. Each case
+is judged by what the workspace's library and records hold afterwards, and by the user's stores (projects, prefabs,
+imported maps: every file's name and bytes) compared whole before and after. Nothing is sent to the main editor's port."""
+import contextlib
+import copy
+import hashlib
+import io
+import json
+import sys
+import uuid
+from unittest import mock
+
+import mapmaking_fixtures as fx  # noqa: F401  (puts tools/ and the suite's folders on the path)
+import patch_fixtures as pf
+import spine_fixtures as sf
+from map_runs import MapFolder, read_json, write_json
+import page_runner
+import page_steps
+import prefabs
+
+P = pf.PL
+EMPTY_LIBRARY = dict(entries=[], donors=[])
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def crate_prefab(prefab_id, name, donors):
+    """A prefab of the schema the editor writes: a copy of a crate from each map of `donors` ({package: the SHA-256 it
+    names, or None}), on a 3 x 2 floor."""
+    pieces = []
+    for k, package in enumerate(sorted(donors), 1):
+        actor = P + 'XComDestructibleActor_%d' % (10 + k)
+        pieces.append({'actor': '%s_copy%d' % (actor, k), 'from': dict(package=package, level='base', actor=actor),
+                       'components': [actor + '.StaticMeshComponent_0'], 'location': [48.0 + 96 * k, 48.0, 0.0],
+                       'rotation': [0, 16384 * k, 0], 'prefab': None, 'partner': None})
+    return dict(schema=prefabs.SCHEMA, schemaVersion=prefabs.SCHEMA_VERSION, id=prefab_id, name=name, floor=dict(tiles=[3, 2]),
+                pieces=pieces, groups=[], buildings=[], mission=None,
+                donors=[dict(package=p, **({'sha256': d} if d else {})) for p, d in sorted(donors.items())])
+
+
+class ServerPage:
+    """A page_runner.PageSession stand-in on the workspace's real server: its paste finds a prefab as the page's own
+    paste does (page_steps.PASTE: by id or exact name in GET /prefabs.json, then GET /prefabs/<id>/prefab.json), copies
+    its pieces to where the paste puts the prefab's corner (unturned), groups them under the prefab's label and saves
+    the project through the server on the revision it read."""
+
+    def __init__(self, client):
+        self.client, self.project = client, None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def open(self, map_id, project=None, **more):
+        self.project = project
+        return 0
+
+    def run(self, body, arg=None):
+        if 'tileGrid.origin' in body:
+            return list(sf.ORIGIN)
+        assert body is page_steps.PASTE, 'a step this page does not know'
+        pastes, base = arg
+        listed = self.client.get('/prefabs.json')['prefabs']
+        doc = self.client.project(self.project)
+        out = []
+        for p in pastes:
+            found = [x for x in listed if x.get('id') == p['prefab'] or x.get('name') == p['prefab']]
+            if len(found) != 1:
+                return dict(refused='%d prefabs are called %s' % (len(found), p['prefab']))
+            prefab = self.client.get('/prefabs/%s/prefab.json' % found[0]['id'])
+            # (the clip stands with the prefab's corner on the map's grid corner, `base`, and is moved by the target's
+            # distance from it: each piece lands at the target plus its place in the prefab)
+            serial, actors = doc.get('nextSerial', 0), []
+            for piece in prefab['pieces']:
+                serial += 1
+                record = dict(copy.deepcopy(piece), id=str(uuid.uuid4()), actor='%s_copy%d' % (piece['from']['actor'], serial),
+                              location=[base[k] + piece['location'][k] + (p['target'][k] - base[k]) for k in range(3)])
+                doc['added'].append(record)
+                actors.append(record['actor'])
+            doc['groups'].append(dict(id=str(uuid.uuid4()), locked=True, breakTogether=False, members=[dict(added=a) for a in actors],
+                                      prefab=dict(id=prefab['id'], name=prefab['name'], revision=prefab['revision'])))
+            doc['nextSerial'] = serial
+            out.append(dict(prefab=prefab['name'], id=prefab['id'], pasted=len(actors), of=len(prefab['pieces']), buildings=0,
+                            groups=1, actors=actors, offset=[0, 0]))
+        saved = self.client.save_project(self.project, {k: v for k, v in doc.items() if k not in ('revision', 'savedAt')},
+                                         doc['revision'])
+        return dict(out=out, revision=saved['revision'])
+
+
+class UsersLibrary(pf.Steps, pf.TwoEditors):
+    # ---- helpers ------------------------------------------------------------------------------------------------------
+    def run_in(self, ws, *argv):
+        """mapmaker run in another workspace than the class's: (exit status, its JSON answer)."""
+        import mapmaker
+        out, real = io.StringIO(), (sys.stdout, sys.stderr)
+        sys.stdout, sys.stderr = out, io.StringIO()
+        try: code = mapmaker.main(['--json', '--workspace', str(ws.root)] + [str(a) for a in argv])
+        finally: sys.stdout, sys.stderr = real
+        return code, json.loads(out.getvalue())
+
+    def fresh(self):
+        """A new workspace on the same game: an empty cache, no piece library read, no prefab."""
+        return self._workspace('fresh %s' % uuid.uuid4().hex[:8])
+
+    def game_map(self, name, data):
+        """A package of the made-up game: its SHA-256."""
+        (self.game / 'XEW' / 'XComGame' / 'CookedPCConsole' / ('%s.upk' % name)).write_bytes(data)
+        return sha(data)
+
+    def users_prefab(self, name, donors=None, preview=True):
+        """A prefab the user keeps in the editor's library (imported there, as a file from elsewhere is), its preview
+        drawn: the saved document."""
+        document = crate_prefab(str(uuid.uuid4()), name, donors or {'URB_Bar': 'a' * 64})
+        self.editor.post('/prefabs/import', dict(document=document, clash=None))
+        if preview:
+            self.editor.put_bytes('/prefabs/%s/picture.png' % document['id'], pf.png((90, 120, 40)))
+        return self.editor.get('/prefabs/%s/prefab.json' % document['id'])
+
+    def users_save(self, prefab_id, change):
+        """The user's prefab saved again with a change, as the builder's save gives its next revision."""
+        doc = self.editor.get('/prefabs/%s/prefab.json' % prefab_id)
+        change(doc)
+        self.editor.post('/prefabs/import', dict(document=doc, clash='replace', expectedRevision=doc['revision']))
+        return self.editor.get('/prefabs/%s/prefab.json' % prefab_id)
+
+    def stores(self):
+        """Every file of the user's projects, prefabs and imported maps, by its path: its bytes."""
+        out = {}
+        for store in (self.user_ws.projects, self.user_ws.prefabs, self.user_ws.imported):
+            for path in sorted(store.rglob('*')):
+                if path.is_file(): out[str(path)] = path.read_bytes()
+        return out
+
+    def files_of(self, ws, prefab_id):
+        return [p for p in sorted(ws.prefabs.glob('*.json')) if json.loads(p.read_bytes()).get('id') == prefab_id]
+
+    def library_files(self, ws):
+        return {str(p): p.read_bytes() for p in sorted(ws.prefabs.rglob('*')) if p.is_file()}
+
+    def users_file(self, prefab_id):
+        return self.files_of(self.user_ws, prefab_id)[0]
+
+    # ---- prefab list --editor -------------------------------------------------------------------------------------------
+    def test_the_users_library_is_listed_and_nothing_is_written(self):
+        tag = uuid.uuid4().hex[:6]
+        dock = self.users_prefab('Dock %s' % tag)
+        twin = self.users_prefab('DOCK %s' % tag)                      # the same name in another case
+        shed = self.users_prefab('Shed %s' % tag, preview=False)
+        draft = {k: v for k, v in shed.items() if k not in ('revision', 'savedAt', 'created')}
+        self.editor.put('/prefabs/%s/recovery.json' % shed['id'], dict(baseRevision=shed['revision'], document=draft, envelope=None,
+                                                                         nextSerial=0, owner=str(uuid.uuid4())))
+        broken = self.user_ws.prefabs / ('Broken %s.json' % tag)
+        broken.write_text('{"id": ', encoding='utf-8')
+        self.addCleanup(broken.unlink)
+        before = self.stores()
+        code, answer = self.mm('prefab', 'list', '--editor', self.editor_url)
+        self.assertEqual(code, 0, answer)
+        rows = {p['id']: p for p in answer['data']['prefabs']}
+        self.assertEqual([rows[p['id']]['sameName'] for p in (dock, twin, shed)], [2, 2, 1])
+        self.assertEqual([rows[p['id']]['drafts'] for p in (dock, twin, shed)], [0, 0, 1])
+        self.assertEqual([rows[p['id']]['preview'] for p in (dock, shed)], [True, False])
+        self.assertEqual((rows[dock['id']]['name'], rows[dock['id']]['revision'], rows[dock['id']]['tiles']), (dock['name'], 1, [3, 2]))
+        # a file the editor can't read is said apart, by its file, never as a prefab
+        self.assertIn(broken.name, [e['file'] for e in answer['data']['unreadable']])
+        self.assertNotIn(broken.name, list(rows) + [p['name'] for p in rows.values()])
+        self.assertIn('unreadable', self.codes(answer))
+        self.assertEqual(self.stores(), before)
+        # an id the library lacks is told apart from that file: no prefab, with how many files can't be read
+        code, answer = self.mm('prefab', 'fetch', str(uuid.uuid4()), '--editor', self.editor_url)
+        self.assertEqual((code, answer['data']['code']), (4, 'no-prefab'), answer)
+        self.assertIn('can\'t be read', answer['summary'])
+        # without --editor the list is the workspace's own
+        code, answer = self.mm('prefab', 'list')
+        self.assertNotIn(dock['id'], [p['id'] for p in answer['data']['prefabs']])
+
+    def test_the_help_says_which_way_each_goes(self):
+        import mapmaker
+        said = {}
+        for words in (('prefab', 'import'), ('prefab', 'fetch'), ('prefab', 'list')):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+                mapmaker.main(list(words) + ['--help'])
+            said[words[1]] = ' '.join(out.getvalue().split())
+        self.assertIn('the workspace to the editor', said['import'])
+        self.assertIn('the editor to the workspace', said['fetch'])
+        self.assertIn('only reading there and copying nothing', said['list'])
+
+    # ---- prefab fetch -------------------------------------------------------------------------------------------------
+    def test_a_fetch_copies_the_prefab_as_saved_and_never_writes_over(self):
+        tag = uuid.uuid4().hex[:6]
+        depot = 'URB_Depot_%s' % tag
+        made = self.users_prefab('Loading Dock %s' % tag, {depot: self.game_map(depot, b'depot ' + tag.encode())})
+        theirs, before = self.users_file(made['id']).read_bytes(), self.stores()
+        code, answer = self.mm('prefab', 'fetch', made['id'], '--editor', self.editor_url)
+        self.assertEqual(code, 0, answer)
+        [mine] = self.files_of(self.ws, made['id'])
+        sent = self.editor.request('GET', '/prefabs/%s/prefab.json' % made['id'])[0]
+        self.assertEqual(mine.read_bytes(), sent)                              # exactly as the editor sends it
+        self.assertEqual(json.loads(mine.read_bytes()), json.loads(theirs))   # the user's prefab, revision and all
+        store = prefabs.PrefabStore(self.ws.prefabs)
+        self.assertEqual(store.picture_path(made['id']).read_bytes(), self.editor.bytes('/prefabs/%s/picture.png' % made['id']))
+        home = self.ws.state / 'fetched-prefabs' / made['id']
+        record = read_json(home / 'record.json')
+        self.assertEqual((record['revision'], record['sha256'], record['file'], record['editor']['url']),
+                         (1, sha(sent), mine.name, self.editor_url))
+        self.assertEqual(record['preview'], sha(store.picture_path(made['id']).read_bytes()))
+        self.assertEqual((home / 'baseline.json').read_bytes(), sent)
+        [need] = answer['data']['needs']
+        self.assertEqual((need['package'], need['state'], need['next']), (depot, 'missing', 'mapmaker prepare'))
+        self.assertEqual(self.stores(), before)
+        # the workspace's server lists it as a prefab of its library, by its name
+        listed = {p['id']: p for p in self.work.get('/prefabs.json')['prefabs']}
+        self.assertEqual((listed[made['id']]['name'], listed[made['id']]['revision']), (made['name'], 1))
+        # fetched again unchanged: nothing written
+        kept = self.library_files(self.ws)
+        code, answer = self.mm('prefab', 'fetch', made['id'], '--editor', self.editor_url)
+        self.assertEqual(code, 0, answer)
+        self.assertIn('current', self.codes(answer))
+        self.assertEqual(self.library_files(self.ws), kept)
+        # saved again by the user: the earlier copy is never written over
+        self.users_save(made['id'], lambda d: d.update(name='Loading Dock %s, rebuilt' % tag))
+        code, answer = self.mm('prefab', 'fetch', made['id'], '--editor', self.editor_url)
+        self.assertEqual((code, answer['data']['code']), (3, 'fetched-before'), answer)
+        self.assertEqual(self.library_files(self.ws), kept)
+        self.assertIn('mapmaker prefab delete %s' % made['id'], answer['next'])
+        # taken out of the workspace's library as the answer says, it is fetched anew; the earlier fetch is kept
+        self.assertEqual(self.mm('prefab', 'delete', made['id'])[0], 0)
+        code, answer = self.mm('prefab', 'fetch', made['id'], '--editor', self.editor_url)
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(read_json(home / 'record.json')['revision'], 2)
+        self.assertEqual(read_json(home / 'record-1.json')['revision'], 1)
+        self.assertEqual((home / 'baseline-1.json').read_bytes(), sent)
+        self.assertEqual(json.loads(self.files_of(self.ws, made['id'])[0].read_bytes()), json.loads(self.users_file(made['id']).read_bytes()))
+
+    def test_a_prefab_of_its_id_or_its_name_in_the_workspace_stops_it(self):
+        tag = uuid.uuid4().hex[:6]
+        theirs = self.users_prefab('Crane %s' % tag)
+        # a prefab of the same id made here (not fetched): never written over
+        mine = crate_prefab(theirs['id'], 'My crane %s' % tag, {'URB_Bar': 'a' * 64})
+        self.work.post('/prefabs/import', dict(document=mine, clash=None))
+        kept = self.library_files(self.ws)
+        code, answer = self.mm('prefab', 'fetch', theirs['id'], '--editor', self.editor_url)
+        self.assertEqual((code, answer['data']['code']), (3, 'id-taken'), answer)
+        self.assertEqual(self.library_files(self.ws), kept)
+        self.assertFalse((self.ws.state / 'fetched-prefabs' / theirs['id']).exists())
+        self.assertEqual(self.mm('prefab', 'delete', theirs['id'])[0], 0)
+        # another prefab of its name, in another case: a paste by name could take either
+        other = crate_prefab(str(uuid.uuid4()), 'CRANE %s' % tag.upper(), {'URB_Bar': 'a' * 64})
+        self.work.post('/prefabs/import', dict(document=other, clash=None))
+        kept = self.library_files(self.ws)
+        code, answer = self.mm('prefab', 'fetch', theirs['id'], '--editor', self.editor_url)
+        self.assertEqual((code, answer['data']['code']), (3, 'name-taken'), answer)
+        self.assertEqual(self.library_files(self.ws), kept)
+        self.assertEqual(self.mm('prefab', 'delete', other['id'])[0], 0)
+        # named by its exact name: two of one name are refused, one is fetched
+        twin = self.users_prefab(theirs['name'])
+        code, answer = self.mm('prefab', 'fetch', theirs['name'], '--editor', self.editor_url)
+        self.assertEqual((code, answer['data']['code']), (2, 'ambiguous'), answer)
+        self.assertIn(twin['id'], answer['summary'])
+        alone = self.users_prefab('Gantry %s' % tag)
+        code, answer = self.mm('prefab', 'fetch', alone['name'], '--editor', self.editor_url)
+        self.assertEqual((code, answer['data']['id']), (0, alone['id']), answer)
+
+    def test_the_maps_its_pieces_come_from_against_an_empty_cache(self):
+        tag = uuid.uuid4().hex[:6]
+        same, changed, gone = 'URB_Same_%s' % tag, 'URB_Changed_%s' % tag, 'URB_Gone_%s' % tag
+        here = self.game_map(same, b'the same file ' + tag.encode())
+        self.game_map(changed, b'the game\'s file now ' + tag.encode())
+        older = sha(b'the file the prefab was saved from')
+        made = self.users_prefab('Yard Kit %s' % tag, {same: here, changed: older, gone: sha(b'gone')})
+        ws = self.fresh()
+        code, answer = self.run_in(ws, 'prefab', 'fetch', made['id'], '--editor', self.editor_url)
+        self.assertEqual(code, 0, answer)
+        rows = {r['package']: r for r in answer['data']['needs']}
+        self.assertEqual((rows[same]['state'], rows[same]['next']), ('missing', 'mapmaker prepare'))
+        self.assertIn('never read', rows[same]['why'])
+        self.assertEqual((rows[changed]['state'], rows[changed]['next']), ('changed', None))
+        self.assertIn('a changed donor', rows[changed]['why'])
+        self.assertEqual((rows[gone]['state'], rows[gone]['next'], rows[gone]['have']), ('unavailable', None, None))
+        self.assertLessEqual({'need-missing', 'need-changed', 'need-unavailable'}, set(self.codes(answer)))
+        self.assertIn('mapmaker prepare', answer['next'])
+        # the workspace's piece library read the same file: present; read from an earlier one: changed, read again
+        import library
+        for listed, state, step in ((here, 'present', None), ('9' * 64, 'changed', 'mapmaker prepare')):
+            write_json(library.index_path(ws.cache), dict(EMPTY_LIBRARY, version=library.INDEX_VERSION,
+                                                          donors=[dict(package=same, sha256=listed)]))
+            code, answer = self.run_in(ws, 'prefab', 'fetch', made['id'], '--editor', self.editor_url)
+            self.assertEqual(code, 0, answer)
+            row = next(r for r in answer['data']['needs'] if r['package'] == same)
+            self.assertEqual((row['state'], row['next']), (state, step))
+
+    # ---- a generator pastes a fetched prefab -----------------------------------------------------------------------------
+    def test_a_generator_pastes_a_fetched_prefab(self):
+        tag = uuid.uuid4().hex[:6]
+        made = self.users_prefab('Freight Car %s' % tag, {'URB_Bar': 'a' * 64, 'URB_Depot': 'b' * 64})
+        code, answer = self.mm('prefab', 'fetch', made['id'], '--editor', self.editor_url)
+        self.assertEqual(code, 0, answer)
+        # a map of the workspace as mapmaker new leaves one: the base's export, its cleared project saved, its folder
+        sf.write_scene(self.ws.cache)
+        project_id, name = str(uuid.uuid4()), 'Paste Yard %s' % tag
+        output = self.work.post('/projects/output-names', dict(name=name, map=sf.MAP, target=None))['output']
+        self.work.save_project(project_id, sf.project_document(project_id, name, output=output), 0)
+        base = self.work.project(project_id)
+        folder = MapFolder(self.ws, 'paste-' + tag)
+        write_json(folder.base_file, base)
+        folder.write_record(id=project_id, name=name, map=sf.MAP, sha256=sf.SHA, output=output)
+        folder.generator.write_text('def generate(ctx):\n    d = ctx.doc\n    ctx.paste(%r, d.x(4), d.y(5), d.z(0))\n' % made['name'],
+                                    encoding='utf-8', newline='\n')
+        with mock.patch.object(page_runner, 'PageSession', ServerPage):
+            code, answer = self.mm('generate', folder.key)
+        self.assertEqual(code, 0, answer)
+        [pasted] = answer['data']['pasted']
+        self.assertEqual((pasted['prefab'], pasted['id'], pasted['pasted'], pasted['of']), (made['name'], made['id'], 2, 2))
+        saved = self.work.project(project_id)
+        copies = [a for a in saved['added'] if a['actor'] in pasted['actors']]
+        self.assertEqual(sorted(a['from']['package'] for a in copies), ['URB_Bar', 'URB_Depot'])
+        corner = [sf.ORIGIN[0] + 96 * 4, sf.ORIGIN[1] + 96 * 5]
+        self.assertEqual(sorted(a['location'][:2] for a in copies),
+                         sorted([corner[0] + p['location'][0], corner[1] + p['location'][1]] for p in made['pieces']))
+        [group] = [g for g in saved['groups'] if g.get('prefab')]
+        self.assertEqual(group['prefab'], dict(id=made['id'], name=made['name'], revision=1))
+
+
+if __name__ == '__main__':
+    import unittest
+    unittest.main()
