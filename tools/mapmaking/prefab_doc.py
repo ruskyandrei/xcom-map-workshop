@@ -1,0 +1,442 @@
+"""A prefab written as a document: what a generator builds a prefab of its own with (the agent map making plan,
+sections 4 and 5.2), as map_doc.py builds a project.
+
+    p = ctx.prefab('Yard Workshop', (8, 6))                         # map_generator's hook: make(ctx, name, tiles)
+    p.copy('AlienCrate', 2 * 96 + 48, 96 + 48, 0, deg=90)           # a piece's pivot at a place, turned
+    p.like('URB_Bar:XComLevelActor_158', anchor=(1210, -340, 0), target=(96, 0, 0))   # as its map has it about a point
+    brick = ctx.sources.look('wall', 'Core 256 Facade')
+    p.wall(brick, 0, 0, 0, 0, 8 * 96, height=256, openings=[dict(x0=96, x1=192, z0=0, z1=200)])
+    p.cover('low', 96, 192, 0, 96, 96)
+    p.point(384, 288, 220, (255, 214, 170), 1.2, 512)
+    p.building('Workshop', [[[0, 0, -10, 768, 576, 204]], [[0, 0, 204, 768, 576, 460]]])
+    p.save()                                                         # then ctx.paste('Yard Workshop', ...) places it
+
+Prefab space is the editor's (research/editor-contracts.md, "Prefab builder documents"): x and y across, z up, in game
+units, its origin a tile corner at the prefab's ground, its footprint `tiles` (whole tiles) from there. The editor's
+own saves put the footprint's lowest tile corner at the origin, so a prefab is laid out from (0, 0) toward +x and +y.
+Nothing is rounded: a place between tiles stays where the generator put it, and a turn is any number of degrees.
+
+Pieces are resolved through the map's `piece_sources.Sources` (a library name, 'Map:Actor', a source, or a look for
+a piece made from numbers) and written by the same rule a project's copies are (`copy_records`). Everything that must
+stay the same from run to run is kept on the object: the prefab's id (the library's prefab of that name, or one made
+from the name), its actors' names from its own counter, its groups' and buildings' ids from its id and the order they
+were made in. So the same generator writes the same prefab, and two prefabs made in one process cannot change each
+other.
+
+`save()` sends the whole document to the workspace's server (PUT /prefabs/<id>/prefab.json), which checks it as the
+editor's own save is checked and answers the size it measured; the document is first checked here by the same rule
+(tools/viewer/prefabs.py `validate`), so a bad number is named before anything is sent. It saves with the revision
+the prefab had when this object was made (0 for a new one): a prefab saved by hand in the meantime is a conflict, not
+overwritten.
+"""
+import copy
+import json
+import math
+import uuid
+
+import paths
+paths.use('viewer', 'editor')
+
+from command_results import CONFLICT, FAILED, UNAVAILABLE, Stop
+from editor_client import EditorError
+import game_scene
+from piece_sources import P, copy_records, yaw
+
+TILE, LEVEL = game_scene.TILE, game_scene.LEVEL
+NAMESPACE = uuid.UUID('6f1d2c1e-0000-4000-8000-00000000fab0')
+SERVER_KEYS = ('revision', 'savedAt', 'file')       # what the server writes of a saved prefab (`created` is kept)
+# a cover block's [bottom, top] about its floor, as the editor's cover recipe has them (map_doc.py's); an invisible
+# floor ('floor') has none
+COVER_HEIGHTS = {'low': [-12.0, 84.0], 'high': [-12.0, 96.0], 'block': [-12.0, 96.0]}
+COVER_ACTORS = {'low': 'CoverBlock', 'high': 'CoverBlock', 'block': 'Blocker', 'floor': 'InvisibleFloor'}
+BUILDING_KINDS = ('building', 'ufo')
+
+
+def turned_box(box, x, y, z, deg):
+    """A box [x0, x1, y0, y1, z0, z1] about a pivot, turned `deg` about the vertical and moved to (x, y, z)."""
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    xs, ys = [], []
+    for a in box[0:2]:
+        for b in box[2:4]:
+            xs.append(x + a * c - b * s)
+            ys.append(y + a * s + b * c)
+    return [min(xs), max(xs), min(ys), max(ys), z + box[4], z + box[5]]
+
+
+def prefab_path(prefab_id):
+    return '/prefabs/%s/prefab.json' % prefab_id
+
+
+def library(client):
+    """The workspace's prefab library as its server lists it: [{id, name, revision, tiles, pieces, ...}]."""
+    return client.get('/prefabs.json').get('prefabs') or []
+
+
+class Prefab:
+    def __init__(self, name, tiles, sources, client=None, prefab_id=None, keep=None):
+        """`name`: the prefab's name in the library; `tiles`: its footprint (x, y) in whole tiles from the origin;
+        `sources`: the map's piece_sources.Sources; `client`: the workspace's server (an EditorClient), needed to
+        save; `prefab_id`: an id to save under (default: the library's prefab of that name, else one made from the
+        name); `keep`: a folder where the saved prefab this one replaces is kept first (a generator's run folder)."""
+        if not isinstance(name, str) or not name.strip() or len(name) > 120 or any(ord(c) < 32 for c in name):
+            raise ValueError('a prefab\'s name is 1 to 120 characters, with no control characters: %r' % (name,))
+        tiles = list(tiles)
+        if len(tiles) != 2 or not all(isinstance(t, int) and not isinstance(t, bool) and t >= 1 for t in tiles):
+            raise ValueError('a prefab\'s footprint is two whole numbers of tiles, each 1 or more: %r' % (tiles,))
+        self.name, self.tiles, self.sources, self.client, self.keep = name, tiles, sources, client, keep
+        # (who the prefab is, and the revision this edit starts from: read once, here, so a save made by hand while
+        # the generator runs is a conflict at save())
+        self.id, self.base_revision, self.created = self._identity(prefab_id)
+        self.namespace = uuid.uuid5(NAMESPACE, self.id)
+        self.serial = 0         # the actors' counter: each piece's name is its source's with _copy<serial>
+        self.n = 0              # the groups' and buildings' counter: their ids come from it and the prefab's id
+        self.pieces, self.groups, self.buildings = [], [], []
+        self.packages = {}      # each map a piece is copied from: its SHA-256 where known, else None
+        self.pairs = []         # a cover block with the breakable pieces it stands for: groups of their own
+        self.tags = {}          # actor -> what it is, for the checks
+        self.boxes = {}         # actor -> its box in prefab space, where the document knows it
+        self.saved = None       # what the last save() answered
+
+    # ---- who it is ------------------------------------------------------------------------------------------------
+    def _identity(self, given):
+        """(id, revision to save over or None when not known yet, created) of the prefab this one writes."""
+        made = str(uuid.uuid5(NAMESPACE, 'prefab:' + self.name))
+        if self.client is None:
+            return given or made, None, None
+        if given is None:
+            same = [p for p in library(self.client) if p.get('name') == self.name]
+            if len(same) > 1:
+                raise Stop(CONFLICT, 'the workspace\'s prefab library has %d prefabs called %r (%s): say which by its id'
+                           % (len(same), self.name, ', '.join(p['id'] for p in same)), code='prefab-name')
+            given = same[0]['id'] if same else made
+        current = self._current(given)
+        return given, (current or {}).get('revision', 0), (current or {}).get('created')
+
+    def _current(self, prefab_id):
+        """The saved prefab of that id, or None when the server says it has none."""
+        try:
+            return self.client.get(prefab_path(prefab_id))
+        except EditorError as error:
+            if error.missing: return None
+            raise
+
+    # ---- names ------------------------------------------------------------------------------------------------------
+    def _id(self):
+        self.n += 1
+        return str(uuid.uuid5(self.namespace, str(self.n)))
+
+    def _actor(self, base):
+        self.serial += 1
+        return '%s_copy%d' % (base if '.' in base else P + base, self.serial)
+
+    def _donors(self, packages):
+        for package, digest in packages.items():
+            if digest or package not in self.packages:
+                self.packages[package] = digest
+
+    # ---- copies of the game's pieces ---------------------------------------------------------------------------------
+    def copy(self, source, x, y, z=0, deg=0, tag=None, flags=None, state=None, pitch=0, roll=0, hides=False):
+        """A copy of a piece, its pivot at (x, y, z), turned `deg` about the vertical. `source`: a source of the
+        map's sources, a library name or 'Map:Actor'. An assembly's parts keep their places about the first part.
+        `flags` (walking, cover, sight, floor, mouse: true or false) and `state` ('damaged' or 'destroyed') go on each
+        record as given; `hides`: listed with its building's floor though it collides with nothing. Gives the actors
+        made."""
+        source = self.sources.get(source)
+        parts = source['parts']
+        if len(parts) == 1:
+            lighter = self.sources.lighter(parts[0])
+            if lighter: parts = [lighter]
+        link = None
+        records = copy_records(parts, x, y, z, deg, self._actor, pitch, roll)
+        if len(parts) > 1 and source.get('kind') != 'set':
+            # (as the editor tags a copied assembly: its map prefab's name where it has one, a car's)
+            link = 'copy%d:%s' % (self.serial, parts[0].get('prefab') or game_scene.short(parts[-1]['actor']))
+        self._donors(source.get('packages') or {})
+        for part in parts:
+            self._donors({part['package']: (source.get('packages') or {}).get(part['package'])})
+        box = turned_box(source['box'], x, y, z, deg) if source.get('box') else None
+        made = []
+        for record in records:
+            record['prefab'] = link
+            if flags: record['flags'] = dict(flags)
+            if state: record['state'] = state
+            if hides: record['hidesWithFloor'] = True
+            self.pieces.append(record)
+            made.append(record['actor'])
+            self.tags[record['actor']] = tag or source['name']
+            if box: self.boxes[record['actor']] = box
+        return made
+
+    def like(self, source, anchor, target, deg=0, **more):
+        """A copy standing as its map has it about `anchor` (a place in that map, game units), put about `target` (a
+        place in the prefab) and turned `deg` about the vertical there: a piece and its neighbours of a map copied
+        together, by one anchor. Its own tilt is kept. Gives the actors made."""
+        source = self.sources.get(source)
+        first = source['parts'][0]
+        dx, dy, dz = (first['loc'][k] - anchor[k] for k in range(3))
+        c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+        unit = 360 / 65536
+        return self.copy(source, target[0] + dx * c - dy * s, target[1] + dx * s + dy * c, target[2] + dz,
+                         first['rot'][1] * unit + deg, pitch=first['rot'][0] * unit, roll=first['rot'][2] * unit, **more)
+
+    def local_box(self, source, deg=0):
+        """The source's measured box about its pivot at a turn: ([x0, y0, z0], [x1, y1, z1])."""
+        b = turned_box(self.sources.get(source)['box'], 0, 0, 0, deg)
+        return [b[0], b[2], b[4]], [b[1], b[3], b[5]]
+
+    # ---- pieces made from numbers ------------------------------------------------------------------------------------
+    def _made(self, look, generated, x, y, z, deg, tag, flags=None, blasts=None, further=None, pitch=0, roll=0, box=None,
+              hides=False):
+        # (a look carries its donor's parts as resolved with it: taken as they are, not looked up again by name)
+        donor = self.sources.get(look if isinstance(look, dict) and look.get('parts') else
+                                 look['donor'] if isinstance(look, dict) and look.get('donor') else look)
+        part = donor['parts'][0]
+        actor = self._actor(part['actor'])
+        if blasts: generated['blasts'] = blasts         # (a made piece's blasts are part of what it is made from)
+        if further is not None and blasts: generated['breaksFurther'] = further
+        record = {'actor': actor, 'from': {'package': part['package'], 'level': 'base', 'actor': part['actor']},
+                  'components': [part['component']], 'location': [x, y, z], 'rotation': [yaw(pitch), yaw(deg), yaw(roll)],
+                  'prefab': None, 'partner': None, 'generated': generated}
+        if flags: record['flags'] = dict(flags)
+        if hides: record['hidesWithFloor'] = True
+        self._donors({part['package']: (donor.get('packages') or {}).get(part['package'])})
+        self.pieces.append(record)
+        self.tags[actor] = tag
+        if box: self.boxes[actor] = turned_box(box, x, y, z, deg)
+        return actor
+
+    def wall(self, look, x, y, z, deg, length, height=256, openings=(), blasts=None, tag='wall', thick=8, x0=0, bottom=-16,
+             tall='repeat', sides=None, across=None, flags=None):
+        """A wall made from numbers in a wall look (sources.look('wall', ...)), drawn from (x, y, z) toward `deg` for
+        `length`, `thick` to each side of that line (or `across`: [y0, y1] about it), from `bottom` to `height` about
+        z. `openings`: [{x0, x1, z0, z1}] (or (x0, x1, z0, z1)) along it. `sides`: what each face shows; face A is the
+        one toward +y of a wall drawn toward +x."""
+        y0, y1 = across if across is not None else (-thick, thick)
+        holes = [dict(o) if isinstance(o, dict) else dict(zip(('x0', 'x1', 'z0', 'z1'), o)) for o in openings]
+        g = {'kind': 'fracWall', 'version': 5,
+             'wall': {'x0': x0, 'x1': length, 'openings': holes, 'seed': 100000 + self.serial + 1, 'free': 1,
+                      'y0': y0, 'y1': y1, 'z0': bottom, 'z1': height, 'tall': tall, 'look': {'mesh': look['mesh'], 'measure': 1}}}
+        if sides: g['wall']['sides'] = dict(sides)
+        return self._made(look, g, x, y, z, deg, tag, flags=flags, blasts=blasts, box=[x0, length, y0, y1, bottom, height])
+
+    def slab(self, look, x, y, z, sx, sy, holes=(), blasts=None, tag='slab', z0=-2, z1=2, further=None, mapping=None, deg=0):
+        """A floor or roof made from numbers in a slab look (sources.look('slab', ...)): sx by sy from its corner
+        (x, y), from z + z0 to z + z1. `holes`: [{x0, x1, y0, y1}] in it."""
+        s = {'x0': 0, 'x1': sx, 'y0': 0, 'y1': sy, 'holes': [dict(h) for h in holes], 'seed': 200000 + self.serial + 1, 'free': 1,
+             'z0': z0, 'z1': z1, 'look': {'mesh': look['mesh'], 'measure': 1}}
+        if mapping: s['mapping'] = mapping
+        return self._made(look, {'kind': 'fracSlab', 'version': 4, 'slab': s}, x, y, z, deg, tag, blasts=blasts, further=further,
+                          box=[0, sx, 0, sy, z0, z1])
+
+    def ground(self, look, x, y, z, sx, sy, shape='patch', z0=-5, z1=3, tag='ground', mapping=None, deg=0, extra=None, flags=None):
+        """Ground made from numbers in a ground look (sources.look('ground', ...)): a `shape` ('patch' is a flat one)
+        sx by sy from its corner (x, y), from z + z0 to z + z1."""
+        g = {'shape': shape, 'x0': 0, 'x1': sx, 'y0': 0, 'y1': sy, 'free': 1, 'z0': z0, 'z1': z1,
+             'look': {'mesh': look['mesh'], 'material': look.get('material'), 'measure': 1}}
+        if mapping: g['mapping'] = mapping
+        if extra: g.update(extra)
+        return self._made(look, {'kind': 'ground', 'version': 5, 'ground': g}, x, y, z, deg, tag, flags=flags,
+                          box=[0, sx, 0, sy, z0, z1])
+
+    def shell(self, donor, shell, x, y, z, deg=0, tag='shell', flags=None, hides=False, check=True):
+        """A made shape: its numbers `shell` (tools/shapes/make.py's shell(...)) cloned from `donor`, a plain piece of
+        a map, its frame at (x, y, z) turned `deg`. Checked first by the compiler's own rule, as the Build builds it:
+        ValueError with its reasons where it is refused, unless check is False."""
+        g = {'kind': 'shell', 'version': 1, 'shell': shell}
+        box = None
+        if check:
+            paths.use('shapes')
+            import make
+            report = make.check_record({'generated': g})
+            if not report['ok']:
+                raise ValueError('%s: the made shape is refused: %s' % (tag, '; '.join('%s: %s' % e for e in report['errors'])))
+            box = report.get('box')
+        return self._made(donor, g, x, y, z, deg, tag, flags=flags, box=box, hides=hides)
+
+    # ---- lights, effects, sounds, cover ------------------------------------------------------------------------------
+    def point(self, x, y, z, color, brightness, radius, falloff=2, tag='light'):
+        """A point light: `color` three whole numbers 0 to 255."""
+        actor = self._actor('PointLight')
+        self.pieces.append({'actor': actor, 'template': {'kind': 'point', 'version': 1},
+                            'light': {'color': list(color), 'brightness': brightness, 'radius': radius,
+                                      'falloffExponent': falloff, 'enabled': True},
+                            'location': [x, y, z], 'rotation': [0, 0, 0]})
+        self.tags[actor] = tag
+        return actor
+
+    def spot(self, x, y, z, color, brightness, radius, outer, inner=0, falloff=2, pitch=-90, deg=0, tag='light'):
+        """A spot light shining `pitch` degrees from level (-90: straight down) toward `deg`, its cone `outer`
+        degrees (and `inner`) from its axis."""
+        actor = self._actor('SpotLight')
+        self.pieces.append({'actor': actor, 'template': {'kind': 'spot', 'version': 1},
+                            'light': {'color': list(color), 'brightness': brightness, 'radius': radius, 'falloffExponent': falloff,
+                                      'innerConeAngle': inner, 'outerConeAngle': outer, 'enabled': True},
+                            'location': [x, y, z], 'rotation': [yaw(pitch), yaw(deg), 0]})
+        self.tags[actor] = tag
+        return actor
+
+    def effect(self, package, emitter, x, y, z, deg=0, kind='effect', values=None, tag=None):
+        """A copy of a map's effect ('effect'), ambient sound ('sound') or lens flare ('flare'): `emitter` is its
+        actor's short name in `package`. `values`: an effect's {scale, startsOn, ...} or a sound's {radiusMin,
+        radiusMax, volume, ...}, as a project's record has them."""
+        if kind not in ('effect', 'sound', 'flare'):
+            raise ValueError('an effect is of the kind effect, sound or flare, not %r' % (kind,))
+        actor = self._actor(emitter)
+        record = {'actor': actor, 'kind': kind, 'from': {'package': package, 'level': 'base', 'actor': P + game_scene.short(emitter)},
+                  'location': [x, y, z], 'rotation': [0, yaw(deg), 0]}
+        if values and kind != 'flare': record[kind] = dict(values)
+        self._donors({package: None})
+        self.pieces.append(record)
+        self.tags[actor] = tag or kind
+        return actor
+
+    def cover(self, kind, x, y, z, sx, sy, heights=None, tag='cover', on=None):
+        """A cover block ('low', 'high' or 'block') or an invisible floor ('floor'), its low corner at (x, y, z), sx by
+        sy. `heights`: [its bottom, its top] about its floor (default: the editor's own). `on`: the breakable pieces it
+        gives cover for: the block and those pieces become a group of their own that breaks together (keep them out of
+        every other group)."""
+        if kind not in COVER_ACTORS:
+            raise ValueError('a cover block is low, high, block or floor, not %r' % (kind,))
+        actor = self._actor(COVER_ACTORS[kind])
+        cover = {'type': kind, 'size': [sx, sy]}
+        if kind != 'floor':
+            cover['heights'] = list(heights if heights is not None else COVER_HEIGHTS[kind])
+        self.pieces.append({'actor': actor, 'template': {'kind': 'cover', 'version': 2}, 'cover': cover,
+                            'location': [x, y, z], 'rotation': [0, 0, 0]})
+        if on: self.pairs.append([actor] + [a for a in on if isinstance(a, str)])
+        self.tags[actor] = tag
+        low, high = cover.get('heights', [0, 0])
+        self.boxes[actor] = [x, x + sx, y, y + sy, z + low, z + high]
+        return actor
+
+    # ---- buildings and groups ----------------------------------------------------------------------------------------
+    def building(self, name, floors, kind='building', cursor=False):
+        """A building: its floors from the bottom, each a list of boxes [x0, y0, z0, x1, y1, z1] in prefab space (the
+        cutaway hides a floor's pieces above the cursor's floor). Gives its id, for a group."""
+        if kind not in BUILDING_KINDS:
+            raise ValueError('a building is of the kind building or ufo, not %r' % (kind,))
+        record = {'id': self._id(), 'name': name, 'kind': kind, 'floors': [{'boxes': [list(b) for b in floor]} for floor in floors]}
+        if cursor: record['cursorFloors'] = True
+        self.buildings.append(record)
+        return record['id']
+
+    def group(self, actors=(), together=False, buildings=(), groups=(), locked=None):
+        """A group of the prefab's pieces, buildings and groups (two members at least). `together`: they break
+        together. Group only what must break together or move as one thing. Gives its id."""
+        members = [{'added': a} for a in actors] + [{'building': b} for b in buildings] + [{'group': g} for g in groups]
+        if len(members) < 2:
+            raise ValueError('a group holds two members at least: %r' % (members,))
+        record = {'id': self._id(), 'breakTogether': bool(together), 'members': members}
+        if locked is not None: record['locked'] = bool(locked)
+        self.groups.append(record)
+        return record['id']
+
+    # ---- out ---------------------------------------------------------------------------------------------------------
+    def document(self):
+        """The prefab as the editor saves it, in the schema it writes now, checked whole by the server's own rule
+        (ValueError naming what is wrong)."""
+        import prefabs
+        from projects import ProjectError
+        held = {m.get('added') for g in self.groups for m in g['members']}
+        for pair in self.pairs:     # last, so no other record's id moves
+            if held & set(pair):
+                raise ValueError('a cover block or its piece is in another group: %s' % (pair,))
+            self.group(pair, together=True, locked=True)
+        self.pairs = []
+        document = {'schema': prefabs.SCHEMA, 'schemaVersion': prefabs.SCHEMA_VERSION, 'id': self.id, 'name': self.name,
+                    'floor': {'tiles': list(self.tiles)}, 'pieces': copy.deepcopy(self.pieces),
+                    'groups': copy.deepcopy(self.groups), 'buildings': copy.deepcopy(self.buildings),
+                    'donors': [dict(package=p, **({'sha256': d} if d else {})) for p, d in sorted(self.packages.items(), key=lambda kv: kv[0].lower())],
+                    'mission': None}
+        if self.created: document['created'] = self.created
+        try:
+            prefabs.validate(document, self.id)
+        except ProjectError as error:
+            raise ValueError('the prefab %r can\'t be saved: %s' % (self.name, error.message))
+        if not document['pieces'] and not document['buildings']:
+            raise ValueError('the prefab %r is empty' % self.name)
+        return document
+
+    def save(self):
+        """The document saved on the workspace's server with the revision this edit started from. Gives what the server
+        answered: {id, name, revision, tiles, bounds, unknown, outside, warnings, recipes, problems}; `problems` say what
+        a paste or a test would meet (pieces that can't be measured, a footprint other than the one declared)."""
+        if self.client is None:
+            raise Stop(UNAVAILABLE, 'the prefab %r is saved through the workspace\'s server, and none was given' % self.name,
+                       code='no-server')
+        document = self.document()
+        if self.base_revision is None:      # (made without a server: the edit starts from what is saved now)
+            current = self._current(self.id)
+            self.base_revision, self.created = (current or {}).get('revision', 0), (current or {}).get('created')
+            if self.created: document['created'] = self.created
+        if self.base_revision and self.keep is not None:
+            current = self._current(self.id)
+            if current is not None:
+                import map_runs
+                map_runs.write_json(self.keep / ('prefab-%s-before.json' % self.id), current)
+        body = {'expectedRevision': self.base_revision, 'document': document}
+        try:
+            answer = self.client.put(prefab_path(self.id), body)
+        except EditorError as error:
+            if error.conflict:
+                raise Stop(CONFLICT, 'the prefab %r was saved since this edit began from revision %s (%s): not overwritten'
+                           % (self.name, self.base_revision, error.message), code='prefab-moved',
+                           next='look at it in the builder, then run the generator again')
+            if not error.unanswered:
+                raise Stop(FAILED, 'the server refused the prefab %r: %s' % (self.name, error.message), code='prefab-refused')
+            answer = self._reconcile(document, error)
+        self.base_revision = answer['revision']
+        self.saved = self._said(answer)
+        return self.saved
+
+    def _reconcile(self, document, error):
+        """A save whose answer was lost: what the server holds now decides. The next revision holding this document's
+        pieces is this save; anything else is said, and nothing is sent again."""
+        current = self._current(self.id)
+        if current is not None and current.get('revision') == self.base_revision + 1 and same_pieces(current, document):
+            return dict(revision=current['revision'], size=None, recipes={}, reconciled=True)
+        raise Stop(FAILED, 'the answer to the save of %r was lost (%s), and the server holds %s' % (
+            self.name, error.message, 'no such prefab' if current is None else 'revision %s, not this save' % current.get('revision')),
+            code='lost-answer', next='run the generator again')
+
+    def _said(self, answer):
+        size = answer.get('size') or {}
+        out = dict(id=self.id, name=self.name, revision=answer.get('revision'), tiles=size.get('tiles'),
+                   bounds=size.get('bounds'), unknown=list(size.get('unknown') or []), outside=list(size.get('outside') or []),
+                   warnings=list(size.get('warnings') or []), recipes=len(answer.get('recipes') or {}), problems=[])
+        if answer.get('reconciled'):
+            out['problems'].append('the save\'s answer was lost; the server holds it, unmeasured here')
+        if out['unknown']:
+            out['problems'].append('%d piece(s) can\'t be measured (their meshes are not at hand): the page pastes no prefab '
+                                   'with such a piece (%s)' % (len(out['unknown']), ', '.join(game_scene.short(a) for a in out['unknown'][:4])))
+        mine = self.extent()
+        if mine and (mine[0] < -0.5 or mine[2] < -0.5 or mine[1] > self.tiles[0] * TILE + 0.5 or mine[3] > self.tiles[1] * TILE + 0.5):
+            out['problems'].append('its pieces reach from (%.1f, %.1f) to (%.1f, %.1f), outside the %s by %s tiles declared from '
+                                   '(0, 0)' % (mine[0], mine[2], mine[1], mine[3], *self.tiles))
+        if out['tiles'] and list(out['tiles']) != list(self.tiles):
+            made = sum(1 for p in self.pieces if (p.get('generated') or {}).get('kind') in ('fracWall', 'fracSlab', 'ground'))
+            out['problems'].append('the server measures it %s by %s tiles (bounds %s), not the %s by %s declared%s: a paste turned '
+                                   'a quarter puts its corner by the server\'s measure' % (
+                                       *out['tiles'], [round(v, 1) for v in out['bounds'] or []], *self.tiles,
+                                       '; it measures each of the %d wall(s), floor(s) and ground made from numbers by its donor '
+                                       'piece\'s mesh' % made if made else ''))
+        return out
+
+    def extent(self):
+        """[x0, x1, y0, y1] of the boxes the document knows (copies by their measured boxes, made pieces by their
+        numbers, cover blocks), or None."""
+        boxes = list(self.boxes.values())
+        if not boxes: return None
+        return [min(b[0] for b in boxes), max(b[1] for b in boxes), min(b[2] for b in boxes), max(b[3] for b in boxes)]
+
+
+def same_pieces(saved, document):
+    """Whether a saved prefab holds this document's pieces where it puts them (the server adds their recipes)."""
+    key = lambda d: sorted(json.dumps([p['actor'], p['location'], p['rotation']]) for p in d.get('pieces') or [])  # noqa: E731
+    return saved.get('name') == document['name'] and key(saved) == key(document)
+
+
+def make(ctx, name, tiles, prefab_id=None):
+    """A generator's prefab (map_generator's `ctx.prefab(name, tiles)`): resolved through the map's sources, saved
+    through the workspace's server the generator runs against, the prefab it replaces kept in the run's folder."""
+    return Prefab(name, tiles, ctx.sources, client=ctx.sources.client, prefab_id=prefab_id, keep=ctx.out)

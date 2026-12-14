@@ -12,6 +12,9 @@ Statuses:
 
 ## Open now
 
+- F-395 (14 December, a prefab written by a generator and measured by the server): a prefab's measure boxes a wall,
+  floor or ground shape made from numbers by its donor piece's mesh, so the prefab's size and footprint come out too
+  large (KB-77). Not fixed.
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
 - F-393 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A drawn top with no thickness
@@ -531,6 +534,16 @@ Statuses:
 ### F-03: Paint per object
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
+
+### F-395 · A prefab's measure boxes a made wall, floor or ground shape by its donor's mesh
+**Open** (14 December 2026, read from the code and a measure of one prefab, KB-77).
+`prefab_bounds.measure` (the editor's `POST /prefabs/size`, and the size a saved prefab is given) reads a made
+shell's own box (`made_shell.local_box`) but sends every other piece with `generated` numbers down the plain copy's
+branch: the donor component's mesh, placed as the piece is. A prefab of three copies, a made wall 6 tiles long and a
+cover block, laid out from its corner on 6 by 4 tiles, measured 12 by 10 tiles with bounds from x -576: the wall's
+donor is a long wall section whose mesh runs both ways from its pivot. The compiler boxes the same pieces by their
+numbers (`compiler_tables.world_box` with `along`; `frac_slab.local_box`, `ground.local_box`), which is what the
+measure should use. Not played: a size is an editor matter.
 
 ### F-394 · A tall grid can fail before the first soldier takes a turn
 **Open** (13 December 2026, [EXP-150](experiments/EXP-150-quarry-heights.md), KB-76).

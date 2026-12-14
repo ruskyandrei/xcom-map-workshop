@@ -41,6 +41,7 @@ STATE = '.mapmaker'
 HERE = Path(__file__).resolve().parent
 SKILL = HERE / 'skill'
 TEMPLATES = HERE / 'templates'
+EXAMPLES = HERE / 'examples'
 SKILL_HOMES = ('.agents/skills/map-making', '.claude/skills/map-making')    # Codex's and Claude Code's project skills
 INSTRUCTIONS = ('AGENTS.md', 'CLAUDE.md', 'README.md')
 LAUNCHER = 'mapmaker.cmd'
@@ -164,10 +165,30 @@ def skill_version(files):
     return digest.hexdigest()[:12]
 
 
-def managed_files(command, skill=SKILL, templates=TEMPLATES):
-    """Every file the editor manages in a workspace, {path under the workspace: bytes}: the skill once for each
-    agent, the instructions and the launcher."""
+def example_files(examples=None):
+    """The worked examples a workspace gets, {path under the examples folder: bytes}: what EXAMPLES.txt there lists
+    (one path a line, a file or a folder of the examples folder; # starts a comment). None listed, or no list: none."""
+    examples = EXAMPLES if examples is None else examples
+    listed = examples / 'EXAMPLES.txt'
+    if not listed.is_file():
+        return {}
     out = {}
+    for line in listed.read_text(encoding='utf-8').splitlines():
+        name = line.split('#')[0].strip()
+        if not name: continue
+        path = (examples / name).resolve()
+        if examples.resolve() not in path.parents or not path.exists():
+            raise Stop(UNAVAILABLE, 'this editor\'s examples list names %r, which is not among them: install it again' % name)
+        for file in ([path] if path.is_file() else sorted(path.rglob('*'))):
+            if file.is_file() and '__pycache__' not in file.parts and file.suffix != '.pyc':
+                out[file.relative_to(examples.resolve()).as_posix()] = file.read_bytes()
+    return out
+
+
+def managed_files(command, skill=SKILL, templates=TEMPLATES, examples=None):
+    """Every file the editor manages in a workspace, {path under the workspace: bytes}: the skill once for each
+    agent, the instructions, the launcher and the worked examples."""
+    out = {'examples/%s' % name: data for name, data in example_files(examples).items()}
     files = skill_files(skill)
     for home in SKILL_HOMES:
         for name, data in files.items():

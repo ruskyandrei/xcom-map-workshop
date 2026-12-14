@@ -1,0 +1,561 @@
+"""The map's settings a generator does not write itself (the agent map making plan, section 5.2 item 4): the time of
+day, which only the page works out, set with the page's own controls; the background sound, set as the page's Map
+settings window sets it; and what the saved project sets, beside what the base map has.
+
+    mapmaker settings time <key> <hours> [--heading <degrees>] [--time-of-day auto|day|night]
+    mapmaker settings show <key>
+    mapmaker settings sound <key> <words...> [--volume <percent>]  |  mapmaker settings sound <key> --none
+    mapmaker settings sounds [words...]
+
+The time of day is the Map settings window's Sun, moon and sky section (sun_settings.js, its rules sun_rules.js): a
+drag along its time bar sets the sun or moon's height, side, colour and brightness, the sky light's, and the fog's
+colours, the tint and the shadows of that hour together, from the curve of the game's own maps' lights; the arrow keys
+then move it five minutes at a time; the dial sets the side the light stands at its highest; More's "In the game"
+choice says whether the campaign takes the map for day or night missions. The page saves what they made (the
+project's `sun` and `atmosphere`), and the step is checked through the server afterwards: the saved time within a
+minute of what was asked, else within the bar's own step, and the page's own words for it reported.
+
+The background sound is a document edit, saved with the revision it was read at: the record is the one the window
+writes for that choice and volume (background_sound_rules.js `soundRecord`: none for the map's own bed at its own
+volume, else {cue, volume?}), from the editor's own list of the game's beds (tools/viewer/background_sounds.json), and
+the field is left out for the map's own, as the page leaves it out.
+"""
+import copy
+import math
+import re
+
+import paths
+paths.use('viewer')
+
+from command_results import CONFLICT, FAILED, UNAVAILABLE, USAGE, Result, Stop
+from editor_client import EditorError
+import game_scene
+import map_runs
+import page_steps
+from page_runner import PageSession
+import workspace
+import workspace_server
+
+SERVER_KEYS = ('revision', 'savedAt', 'file')
+VOLUME_SLIDER = (0.0, 2.0, 0.05)        # the window's volume slider (background_sound_rules.js VOLUME_SLIDER)
+SAME_VOLUME = 0.005                     # a volume within this of another is the same (a slider step is 0.05)
+SOUND_EXPORT = 39                       # the export that first says a map's background sound
+KEY_MINUTES = 5                         # what an arrow key moves the time bar by (sun_settings.js)
+
+# ---- the page's steps ------------------------------------------------------------------------------------------------
+
+OPEN_SUN = """
+viewer.select?.(null);
+if (!viewer.project()) return {refused: 'no project is open'};
+viewer.showMapSettings();
+const end = Date.now() + 30000;
+// (ready: the time of day's curve made the map's own; or why it can't be had; or the map has no sun or moon to set)
+const ready = () => viewer.mapSettings().open && (viewer.timeOfDay().ready || viewer.timeOfDay().why || !viewer.timeOfDay().own);
+while (!ready()) {
+  if (Date.now() > end) return {refused: 'the Map settings window did not show the time of day'};
+  await new Promise(r => setTimeout(r, 100));
+}
+const s = viewer.mapSettings().sun;
+if (!viewer.timeOfDay().ready || !s.shown) return {refused: viewer.timeOfDay().why || s.note};
+return {own: viewer.timeOfDay().own};
+"""
+SUN_NOW = """
+const t = viewer.timeOfDay(), s = viewer.mapSettings().sun;
+return {time: t.shown?.time ?? null, heading: t.shown?.heading ?? null, record: t.record, words: s.time, light: s.words,
+        hour: s.hour, gameTime: s.gameTime};
+"""
+
+
+def wrap180(deg):
+    return (deg + 180) % 360 - 180
+
+
+def parse_hours(text):
+    """An hour of the day from '19.5' or '19:30': hours from 0 to under 24."""
+    match = re.fullmatch(r'\s*(\d{1,2}):(\d{2})\s*', str(text))
+    hours = int(match.group(1)) + int(match.group(2)) / 60 if match and int(match.group(2)) < 60 else None
+    if hours is None:
+        try: hours = float(text)
+        except ValueError: hours = None
+    if hours is None or not 0 <= hours < 24 or not math.isfinite(hours):
+        raise Stop(USAGE, 'a time of day is hours from 0 to under 24, as 19.5 or 19:30: %r' % (text,))
+    return hours
+
+
+def clock(hours):
+    m = int(round(hours * 60)) % 1440
+    return '%02d:%02d' % (m // 60, m % 60)
+
+
+def drag_bar(page, minutes):
+    """The time bar dragged to the whole minute `minutes`: pressed where that minute is, then moved a little either side
+    while held, reading the time the page shows, and let go where it shows that minute, or the one from which the arrow
+    keys' five minutes reach it nearest. Gives the minute it was let go at."""
+    mouse, box = page.page.mouse, page.page.locator('#mapTimeBar').bounding_box()
+    if not box or box['width'] < 10:
+        raise Stop(FAILED, 'the time bar is not shown in the Map settings window')
+    y = box['y'] + box['height'] / 2
+    at = box['x'] + box['width'] * minutes / 1440
+    shown = lambda: int(round(page.run(SUN_NOW)['time'] * 60))  # noqa: E731
+    mouse.move(at, y)
+    mouse.down()
+    best = None
+    try:
+        for dx in sorted((k / 4 for k in range(-24, 25)), key=abs):
+            mouse.move(at + dx, y)
+            got = shown()
+            d = minutes - got
+            rest = d - KEY_MINUTES * round(d / KEY_MINUTES)
+            rank = (abs(rest), abs(d))
+            if best is None or rank < best[0]:
+                best = (rank, dx, got)
+            if d == 0: break
+        mouse.move(at + best[1], y)
+    finally:
+        mouse.up()
+    return shown()
+
+
+def step_keys(page, minutes, got):
+    """The arrow keys on the time bar from `got` toward `minutes`: an hour with Shift, five minutes without."""
+    d = minutes - got
+    steps = round(d / KEY_MINUTES)
+    if not steps: return got
+    page.page.locator('#mapTimeBar').focus()
+    key = 'ArrowRight' if steps > 0 else 'ArrowLeft'
+    hours, rest = divmod(abs(steps), 60 // KEY_MINUTES)
+    for _ in range(hours): page.page.keyboard.press('Shift+' + key)
+    for _ in range(rest): page.page.keyboard.press(key)
+    return int(round(page.run(SUN_NOW)['time'] * 60))
+
+
+def drag_dial(page, heading):
+    """The dial turned to `heading` degrees: pressed above its middle and dragged round, far out so a pixel is a small
+    angle, the hand read back and the pointer moved again until the page shows that heading. Gives the heading shown."""
+    mouse, box = page.page.mouse, page.page.locator('#mapSunDial').bounding_box()
+    size = page.page.viewport_size
+    if not box or box['width'] < 10:
+        raise Stop(FAILED, 'the dial is not shown in the Map settings window')
+    cx, cy = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+    reach = max(20.0, min(cx, cy, size['width'] - cx, size['height'] - cy) - 2)
+    start = page.run(SUN_NOW)['heading']
+    mouse.move(cx, cy - box['height'] * 0.3)
+    mouse.down()
+    try:
+        turn = wrap180(heading - start)
+        for _ in range(6):
+            a = math.radians(turn)
+            mouse.move(cx + reach * math.sin(a), cy - reach * math.cos(a))
+            got = page.run(SUN_NOW)['heading']
+            miss = wrap180(heading - got)
+            if abs(miss) < 0.05: break
+            turn += miss
+    finally:
+        mouse.up()
+    return page.run(SUN_NOW)['heading']
+
+
+def set_time(page, map_id, project_id, hours, heading=None, time_of_day=None):
+    """The project's time of day set by the page's own Sun, moon and sky controls, then saved by the page: the time bar
+    (a drag, then the arrow keys), the dial when a heading is asked, More's "In the game" choice when a time of day is.
+    Gives what the page showed and saved: {revision, minutes, heading, words, light, hour, gameTime, record}."""
+    page.open(map_id, project=project_id)
+    opened = page.run(OPEN_SUN)
+    if not isinstance(opened, dict) or opened.get('refused'):
+        raise Stop(FAILED, 'the time of day can\'t be set on this map: %s' % (opened or {}).get('refused'), code='no-sun')
+    minutes = int(round(hours * 60)) % 1440
+    got = drag_bar(page, minutes)
+    if got != minutes:
+        got = step_keys(page, minutes, got)
+    if heading is not None:
+        drag_dial(page, heading % 360)
+    if time_of_day is not None:
+        now = page.run(SUN_NOW)
+        if now['gameTime'] != time_of_day:
+            fold = page.page.locator('#mapSunFold')
+            if not fold.evaluate('el => el.open'):
+                page.page.locator('#mapSunFold > summary').click()
+            page.page.locator('#mapSunGameTime button[data-value="%s"]' % time_of_day).click()
+    shown = page.run(SUN_NOW)
+    saved = page.run(page_steps.SAVE)
+    if not isinstance(saved, dict) or saved.get('refused'):
+        raise Stop(FAILED, 'the page did not save the time of day: %s' % (saved or {}).get('refused'))
+    shown.update(revision=saved['revision'], before=saved['before'], minutes=int(round(shown['time'] * 60)))
+    return shown
+
+
+def time_findings(result, document, asked, heading=None, time_of_day=None):
+    """The saved project's time of day held against what was asked: its time within a minute (else within the arrow
+    keys' five minutes, said), its heading within half a degree, the game's time of day, and the fog and colour of the
+    hour that came with it."""
+    sun = document.get('sun')
+    if sun is None:
+        result.note('own-time', 'the saved project keeps the map\'s own time of day: the bar at %s set nothing the map has not'
+                    % clock(asked / 60))
+        return
+    off = abs(sun['time'] * 60 - asked)
+    off = min(off, 1440 - off)
+    if off <= 1:
+        result.note('time', 'saved at %s (%g hours)' % (clock(sun['time']), sun['time']))
+    elif off <= KEY_MINUTES / 2:
+        result.warn('bar-step', 'saved at %s, %.0f minutes from %s: the nearest the bar\'s keys reach from where its drag could '
+                    'be let go' % (clock(sun['time']), off, clock(asked / 60)))
+    else:
+        result.error('time', 'saved at %s, not %s' % (clock(sun['time']), clock(asked / 60)))
+    if heading is not None and abs(wrap180(sun['heading'] - heading)) > 0.5:
+        result.error('heading', 'the saved heading is %.2f degrees, not %.2f' % (sun['heading'], heading % 360))
+    if time_of_day is not None and sun.get('timeOfDay') != time_of_day:
+        result.error('time-of-day', 'the saved game\'s time of day is %s, not %s' % (sun.get('timeOfDay'), time_of_day))
+    marks = hour_members(document)
+    if marks['time']:
+        result.note('hour', 'the fog and colour of the hour came with it: %s' % ', '.join(marks['time']))
+    if marks['custom']:
+        result.note('hour-kept', 'set by hand before and kept as it was: %s' % ', '.join(marks['custom']))
+
+
+def game_time(sun):
+    """The game's time of day a saved record says, in words: 'day', 'night', with whether it follows the light."""
+    import sun_curve
+    if not sun or sun_curve.problem(sun):
+        return 'as the map has it'
+    return '%s (%s)' % (sun_curve.game_time(sun), 'follows the light' if sun['timeOfDay'] == 'auto' else 'set')
+
+
+def hour_members(document):
+    """Which of the fog and colour members the time sets hold the hour's value now ('time') and which were changed by
+    hand and kept ('custom'), by the marks the saved `sun` carries (sun_rules.js memberMark)."""
+    out = dict(time=[], custom=[])
+    marks = ((document.get('sun') or {}).get('atmosphere')) or {}
+    atmosphere = document.get('atmosphere') or {}
+    for section, members in marks.items():
+        for name, mark in members.items():
+            value = (atmosphere.get(section) or {}).get(name)
+            if value is None: continue
+            same = (isinstance(value, list) and isinstance(mark, list) and len(value) == len(mark)
+                    and all(abs(a - b) <= 1e-6 for a, b in zip(value, mark))) or value == mark
+            out['time' if same else 'custom'].append('%s.%s' % (section, name))
+    return out
+
+
+# ---- the background sound --------------------------------------------------------------------------------------------
+
+def beds():
+    """The game's beds the window offers, in its order: [{cue, label, map, maps}] (tools/viewer/background_sounds.json)."""
+    import background_sound
+    return background_sound.catalogue()
+
+
+def own_volume(own):
+    """The map's own volume: its sound's, else 1 (the game's default for a sound it saves none for)."""
+    v = (own or {}).get('volume')
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else 1
+
+
+def sound_now(record, own):
+    """What plays now: (cue, volume), from the project's record and the map's own sound (background_sound_rules.js
+    soundNow)."""
+    if not record: return own['cue'], own_volume(own)
+    v = record.get('volume')
+    return record.get('cue'), (v if isinstance(v, (int, float)) and not isinstance(v, bool) else own_volume(own))
+
+
+def sound_record(cue, volume, own):
+    """The project's record for `cue` (None: none) at `volume`, as the window writes it (background_sound_rules.js
+    soundRecord): None for the map's own bed at its own volume, else {cue, volume?}, the volume only where it is not the
+    map's own, to four places."""
+    same = abs(volume - own_volume(own)) < SAME_VOLUME
+    if cue == own['cue'] and same: return None
+    out = {'cue': cue}
+    if not same: out['volume'] = round(volume, 4) + 0
+    return out
+
+
+def choices(own):
+    """The window's choices: the map's own bed first, the game's others in the list's order (soundChoices)."""
+    rows = beds()
+    label = next((b['label'] for b in rows if b['cue'] == own['cue']), None) or re.sub(r'_?Cue$', '', own['cue'].rsplit('.', 1)[-1])
+    return [dict(cue=own['cue'], label='%s (this map\'s)' % label, own=True)] + [dict(b, own=False) for b in rows if b['cue'] != own['cue']]
+
+
+def choose(own, words):
+    """The one choice whose label is `words` (any case), else whose label, cue or map holds every word. Stop when none
+    or several match."""
+    rows = choices(own)
+    text = ' '.join(words).strip()
+    exact = [c for c in rows if c['label'].lower() in (text.lower(), '%s (this map\'s)' % text.lower())]
+    found = exact or [c for c in rows if game_scene.matches(text, '%s %s %s' % (c['label'], c['cue'], c.get('map') or ''))]
+    if len(found) != 1:
+        raise Stop(USAGE, ('no background sound matches %r' % text) if not found else
+                   '%d background sounds match %r: %s' % (len(found), text, ', '.join(c['label'] for c in found[:12])),
+                   next='mapmaker settings sounds lists them')
+    return found[0]
+
+
+def sound_volume(percent):
+    """A volume from a percentage, one the window's slider can be set to (0 to 200 in steps of 5)."""
+    low, high, step = VOLUME_SLIDER
+    v = percent / 100
+    if not low <= v <= high or abs(v / step - round(v / step)) > 1e-6:
+        raise Stop(USAGE, 'a volume is one the window\'s slider takes: 0 to %d%% in steps of %d%%, not %g%%' % (high * 100, step * 100, percent))
+    return round(round(v / step) * step, 4)
+
+
+def own_sound(scene):
+    """The base map's own background sound ({cue, volume}), or Stop where the page offers none to change."""
+    if (scene.exporter or 0) < SOUND_EXPORT or 'backgroundSound' not in scene.s:
+        raise Stop(UNAVAILABLE, 'this export of %s says nothing of its background sound (export %s): prepare it again'
+                   % (scene.map, scene.exporter), code='old-export', next='mapmaker prepare %s' % scene.map)
+    own = scene.s.get('backgroundSound')
+    if not own or not own.get('cue'):
+        raise Stop(FAILED, '%s starts no background sound when it loads, so there is none to change (the page offers none)'
+                   % scene.map, code='no-sound')
+    return own
+
+
+def set_sound(ws, client, key, words=None, none=False, percent=None):
+    """`mapmaker settings sound`: the background sound set in the saved project as the window sets it."""
+    folder = map_runs.map_of(ws, key)
+    record = folder.record()
+    current = client.project(record['id'])
+    scene = game_scene.scene_of(ws, current)
+    own = own_sound(scene)
+    _, volume = sound_now(current.get('backgroundSound'), own)
+    if none:
+        cue, label, volume = None, 'None', own_volume(own)
+        if percent is not None:
+            raise Stop(USAGE, 'None plays nothing: it takes no volume')
+    else:
+        choice = choose(own, words or [])
+        cue, label = choice['cue'], choice['label']
+    if percent is not None:
+        volume = sound_volume(percent)
+    after = sound_record(cue, volume, own)
+    result = Result('settings sound', key)
+    result.data.update(cue=cue, label=label, volume=volume, record=after, own=dict(cue=own['cue'], volume=own_volume(own)))
+    if after == current.get('backgroundSound'):
+        result.revision = current.get('revision')
+        result.summary = 'The project plays %s at %d%% already: nothing changed.' % (label, round(volume * 100))
+        return result
+    body = {k: copy.deepcopy(v) for k, v in current.items() if k not in SERVER_KEYS}
+    if after is None: body.pop('backgroundSound', None)     # (the map's own: left out, as the page leaves it out)
+    else: body['backgroundSound'] = after
+    try:
+        saved = client.save_project(record['id'], body, current['revision'])
+    except EditorError as error:
+        if error.conflict:
+            raise Stop(CONFLICT, 'the project was saved since it was read (revision %s): not changed' % current['revision'],
+                       code='project-moved', next='mapmaker settings sound %s again' % key)
+        raise
+    back = client.project(record['id'])
+    if back.get('revision') != saved.get('revision') or back.get('backgroundSound') != after:
+        raise Stop(FAILED, 'the server holds %r at revision %s, not what was saved' % (back.get('backgroundSound'), back.get('revision')))
+    result.revision = back.get('revision')
+    result.summary = 'The background sound: %s%s (the record %s).' % (
+        label, '' if cue is None else ' at %d%%' % round(volume * 100), 'left out: the map\'s own' if after is None else after)
+    result.next = 'a Build writes it into the map; mapmaker compile %s' % key
+    return result
+
+
+# ---- what the project sets -------------------------------------------------------------------------------------------
+
+def saved_project(ws, project_id):
+    """The saved project as the workspace's projects folder holds it (no server needed to read it)."""
+    import projects
+    try:
+        return projects.ProjectStore(ws.projects).load(project_id)
+    except projects.ProjectError as error:
+        raise Stop(UNAVAILABLE, 'the workspace has no saved project %s (%s)' % (project_id, error.message), code='no-project')
+
+
+def dominant(scene):
+    return next((l for l in scene.s.get('lights') or [] if l.get('role') == 'dominant' and l.get('kind') == 'directional'), None)
+
+
+def settings_of(document, scene):
+    """What the saved project sets, each part with the base map's own beside it where the export has it: {time,
+    atmosphere, sound, missions, landingZones, spawnRules, lwrMapInfo}."""
+    import sun_curve
+    out = {}
+    sun, light = document.get('sun'), dominant(scene)
+    own_light = dict(rotation=light.get('rotation'), color=[round(c * 255) for c in (light.get('color') or [])[:3]],
+                     brightness=light.get('brightness')) if light else None
+    if sun and not sun_curve.problem(sun):
+        curve = sun_curve.load()
+        out['time'] = dict(set=True, clock=clock(sun['time']), time=sun['time'], heading=sun['heading'], timeOfDay=sun['timeOfDay'],
+                           game=sun_curve.game_time(sun, curve), up=sun_curve.light_up(curve, sun['time']), light=sun['light'],
+                           sky=sun.get('sky'), dome=sun.get('dome'), custom=sun.get('custom'), own=own_light)
+    else:
+        out['time'] = dict(set=False, record=sun, own=own_light)
+    world = ((scene.s.get('atmosphere') or {}).get('world')) or {}
+    changed = []
+    for section, members in sorted((document.get('atmosphere') or {}).items()):
+        for name, value in sorted(members.items()):
+            changed.append(dict(member='%s.%s' % (section, name), value=value, own=(world.get(section) or {}).get(name)))
+    out['atmosphere'] = dict(members=changed, hour=hour_members(document))
+    own = scene.s.get('backgroundSound')
+    record = document.get('backgroundSound')
+    if own and own.get('cue'):
+        cue, volume = sound_now(record, own)
+        out['sound'] = dict(set=record is not None, cue=cue, volume=volume, label=label_of(cue),
+                            own=dict(cue=own['cue'], volume=own_volume(own), label=label_of(own['cue'])))
+    else:
+        out['sound'] = dict(set=record is not None, record=record, own=None)
+    missions = scene.s.get('missions') or []
+    asked = document.get('missions')
+    out['missions'] = dict(set=asked is not None, missions=[mission_words(m, missions) for m in asked] if asked else None,
+                           own=[m.get('label') or m.get('type') for m in missions])
+    zones = document.get('landingZones')
+    out['landingZones'] = dict(set=zones is not None, zones=[dict(id=z.get('id'), kind=z.get('kind'), direction=z.get('direction'),
+                                                                 location=z.get('location')) for z in zones or []],
+                               own=len(scene.s.get('landings') or []))
+    out['spawnRules'] = dict(set=document.get('spawnRules') is not None, rules=document.get('spawnRules'))
+    out['lwrMapInfo'] = dict(set=bool(document.get('lwrMapInfo')), info=document.get('lwrMapInfo'))
+    return out
+
+
+def label_of(cue):
+    if cue is None: return 'None'
+    import background_sound
+    return background_sound.words(cue)
+
+
+def mission_words(entry, missions):
+    if isinstance(entry, dict) and isinstance(entry.get('record'), int) and 0 <= entry['record'] < len(missions):
+        m = missions[entry['record']]
+        return m.get('label') or m.get('type')
+    if isinstance(entry, dict) and entry.get('kind'):
+        return entry['kind'] + (' (%s)' % entry['ship'] if entry.get('ship') else '')
+    return str(entry)
+
+
+def settings_lines(s):
+    t = s['time']
+    if t['set']:
+        light = t['light']
+        lines = ['Time of day: %s, heading %.1f degrees; the %s is up; in the game: %s%s; light %s at %g' % (
+            t['clock'], t['heading'], t['up'], t['game'], ' (follows the light)' if t['timeOfDay'] == 'auto' else ' (set)',
+            tuple(light['color']), light['brightness']) + (' (set by hand: %s)' % ', '.join(t['custom']) if t.get('custom') else '')]
+    else:
+        lines = ['Time of day: the map\'s own' + (' (a record the page can\'t read is kept: %s)' % t['record'] if t.get('record') else '')]
+    if t.get('own'):
+        lines.append('  the map\'s own light: colour %s at %g, rotation %s' % (tuple(t['own']['color']), t['own']['brightness'], t['own']['rotation']))
+    a = s['atmosphere']
+    lines.append('Fog and colour: %s' % ('the map\'s own' if not a['members'] else '%d member(s) changed' % len(a['members'])))
+    for m in a['members']:
+        lines.append('  %s: %s (the map\'s own: %s)%s' % (m['member'], m['value'], m['own'],
+                                                          ', the hour\'s' if m['member'] in a['hour']['time'] else ''))
+    snd = s['sound']
+    if snd.get('own'):
+        lines.append('Background sound: %s%s%s' % (snd['label'], '' if snd['cue'] is None else ' at %d%%' % round(snd['volume'] * 100),
+                                                   '' if snd['set'] else ' (the map\'s own)'))
+        if snd['set']:
+            lines.append('  the map\'s own: %s at %d%%' % (snd['own']['label'], round(snd['own']['volume'] * 100)))
+    else:
+        lines.append('Background sound: the map starts none%s' % (' (the project names %s)' % snd['record'] if snd['record'] else ''))
+    m = s['missions']
+    lines.append('Missions: %s (the map\'s own: %s)' % (', '.join(m['missions']) if m['set'] else 'every mission of the map',
+                                                       ', '.join(m['own']) or 'none'))
+    z = s['landingZones']
+    lines.append('Landing zones: %s (the map has %d landing(s) of its own)' % (
+        '; '.join('%s %s %s at (%s)' % (q['id'], q['kind'], q['direction'], ', '.join('%.0f' % v for v in q['location'] or []))
+                  for q in z['zones']) if z['set'] else 'the map\'s own', z['own']))
+    r = s['spawnRules']
+    lines.append('Spawn rule: %s' % ('scripted drop-ins land where placed' if (r['rules'] or {}).get('dropIns') == 'placed'
+                                     else r['rules'] if r['set'] else 'the map\'s own (Long War moves scripted drop-ins)'))
+    i = s['lwrMapInfo']
+    lines.append('Long War Rebalance map info: %s' % (', '.join('%s %s' % kv for kv in sorted(i['info'].items())) if i['set'] else 'nothing told'))
+    return lines
+
+
+# ---- commands --------------------------------------------------------------------------------------------------------
+
+def run_time(args):
+    ws = workspace.current(args)
+    hours = parse_hours(args.hours)
+    heading = None if args.heading is None else args.heading % 360
+    folder = map_runs.map_of(ws, args.key)
+    record = folder.record()
+    asked = int(round(hours * 60)) % 1440
+    result = Result('settings time', args.key)
+    with workspace_server.session(ws, timeout=600) as client:
+        before = client.project(record['id'])
+        with PageSession(client) as page:
+            shown = set_time(page, record['map'], record['id'], hours, heading, args.time_of_day)
+        document = client.project(record['id'])
+    if document.get('revision') != shown['revision']:
+        raise Stop(CONFLICT, 'the server holds revision %s, not the revision %s the page saved' % (document.get('revision'), shown['revision']))
+    if shown['before'] != before.get('revision'):
+        result.warn('opened-other', 'the page opened revision %s, not the %s read before it' % (shown['before'], before.get('revision')))
+    time_findings(result, document, asked, heading, args.time_of_day)
+    result.revision = document.get('revision')
+    game = game_time(document.get('sun'))
+    result.data.update(asked=clock(hours), words=shown['words'], light=shown['light'], hour=shown['hour'], gameTime=game,
+                       sun=document.get('sun'), atmosphere=document.get('atmosphere'))
+    result.summary = 'The page shows "%s" (%s); in the game: %s. %s' % (shown['words'], shown['light'], game, shown['hour'])
+    result.next = 'mapmaker settings show %s; a full build bakes the light of that hour' % args.key
+    return result
+
+
+def run_show(args):
+    ws = workspace.current(args)
+    folder = map_runs.map_of(ws, args.key)
+    document = saved_project(ws, folder.record()['id'])
+    scene = game_scene.scene_of(ws, document)
+    s = settings_of(document, scene)
+    result = Result('settings show', args.key)
+    result.revision = document.get('revision')
+    result.data.update(s)
+    result.summary = '\n'.join(settings_lines(s))
+    return result
+
+
+def run_sound(args):
+    if args.none == bool(args.words):
+        raise Stop(USAGE, 'name a background sound (words of its label), or --none: one of the two')
+    ws = workspace.current(args)
+    with workspace_server.session(ws) as client:
+        return set_sound(ws, client, args.key, args.words, args.none, args.volume)
+
+
+def run_sounds(args):
+    rows = [b for b in beds() if not args.words or game_scene.matches(' '.join(args.words), '%s %s %s' % (b['label'], b['cue'], b['map']))]
+    result = Result('settings sounds', ' '.join(args.words) or None)
+    result.data['sounds'] = [dict(label=b['label'], cue=b['cue'], map=b['map'], maps=b.get('maps')) for b in rows]
+    result.summary = '\n'.join('%-26s %-56s played by %2d map(s), as on %s' % (b['label'][:26], b['cue'][:56], b.get('maps') or 0, b['map'])
+                               for b in rows) or 'No background sound matches.'
+    result.next = 'mapmaker settings sound <key> <label>: a map can also keep its own, or play none (--none)'
+    return result
+
+
+def add_commands(commands):
+    commands.group('settings', 'The map\'s settings: time of day, background sound, and what the project sets')
+    p = commands.leaf('time', run_time, 'Set the time of day with the page\'s own Sun, moon and sky controls, and save',
+                      group='settings', description='Open the project headless, drag the Map settings window\'s time bar to the hour '
+                      '(then its arrow keys, five minutes a press): the sun or moon, the sky light and the fog and colour of that '
+                      'hour, from the curve of the game\'s own maps. --heading turns the dial (the side the light stands at its '
+                      'highest; 0 is the map\'s +x, 90 its +y), --time-of-day picks More\'s "In the game" choice. The page saves, '
+                      'and the saved time is read back and held to what was asked.')
+    p.add_argument('key', help='the map\'s key')
+    p.add_argument('hours', help='the time of day: hours as 19.5, or 19:30')
+    p.add_argument('--heading', type=float, metavar='<degrees>', help='the dial: the side the light stands at its highest')
+    p.add_argument('--time-of-day', choices=('auto', 'day', 'night'), help='the game\'s time of day for the map: auto follows the '
+                   'light (night while the moon is up); day or night whatever the light')
+    p = commands.leaf('show', run_show, 'Say what the saved project sets, beside the base map\'s own',
+                      group='settings', description='Read the saved project and say its time of day, fog and colour, background sound, '
+                      'missions, landing zones, spawn rule and Long War Rebalance map info, with the base map\'s own values beside '
+                      'them where its export has them.')
+    p.add_argument('key', help='the map\'s key')
+    p = commands.leaf('sound', run_sound, 'Choose the map\'s background sound from the editor\'s list, as the Map settings window does',
+                      group='settings', description='Set the map\'s background sound bed, the sound its script starts as the level '
+                      'loads, to one of the game\'s beds the editor offers (mapmaker settings sounds), the map\'s own, or none, '
+                      'and save it with the revision the project was read at. The record is the one the Map settings window '
+                      'writes for that choice and volume.')
+    p.add_argument('key', help='the map\'s key')
+    p.add_argument('words', nargs='*', help='the bed\'s label (or words of its label, cue or map), as settings sounds lists them')
+    p.add_argument('--none', action='store_true', help='play no background sound')
+    p.add_argument('--volume', type=float, metavar='<percent>', help='its volume, as the window\'s slider: 0 to 200 in steps of 5 '
+                   '(default: the volume it plays at now)')
+    p = commands.leaf('sounds', run_sounds, 'List the game\'s background sounds the editor offers',
+                      group='settings', description='List the background sound beds the Map settings window offers: each one\'s label, '
+                      'its cue, how many of the game\'s maps play it and one that does.')
+    p.add_argument('words', nargs='*', help='words the label, cue or map must all hold (any case)')

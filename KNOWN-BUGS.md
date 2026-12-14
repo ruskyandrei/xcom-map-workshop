@@ -9,6 +9,20 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-77 · A prefab with walls, floors or ground made from numbers is measured too large
+
+- **What happens.** A prefab that holds a wall, floor or ground shape made from numbers can be given a size and
+  footprint far larger than what it draws: a prefab laid out on 6 by 4 tiles was measured 12 by 10. Where the size
+  places it (the map maker's paste of a prefab turned a quarter, which puts the turned footprint's corner on the
+  target; the size a prefab's check reports), it lands or reads tiles off.
+- **Since.** Prefabs with made pieces. Met on 14 December 2026 with a prefab written by a generator.
+- **Workaround.** Paste such a prefab unturned, or turned with the corner rule off (`ctx.paste(..., corner=False)`)
+  and its own offset worked out from its footprint. A generator's prefab says in its save's answer when its own
+  boxes and the measure disagree.
+- **Cause.** The server's prefab measure (`prefab_bounds.measure`) boxes a made wall, floor or ground shape by its
+  donor piece's mesh, not by its own numbers; only a made shell has its own box there.
+- **Finding.** [F-395](research/findings-register.md).
+
 ### KB-76 · A battle on a tall grid can stop before the first turn
 
 - **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed
