@@ -109,7 +109,9 @@ of them are checked in the compile report first and confirmed in the game.
 - **Let all six leave the landing.** For each start, hold the other five tiles and count the covered stops nearby;
   count how many separate paths lead from the squad to the main approach, each tile used once. Repeat with only one
   kind of way down where there are several. `mapmaker check play <key> --intent <file>` checks routes named in an
-  intent file; say which starts and approaches were actually checked.
+  intent file. A route from "landing" runs once per zone, and "landing:2" means only zone 2.
+  Read coverage.landing.byZone and the zone names on route failures. Use a named zone only when
+  the mission actually restricts the landing. Report which starts and approaches you checked.
 - **Check the starting routes the game uses before it rebuilds them.** Long War's spawn picker tests walking routes
   on the map's stored links, before the battle remakes them; after eight misses in a row its test switches off. A
   kept car park can keep old routes round cars the project moved or removed: two of six starts once had only four

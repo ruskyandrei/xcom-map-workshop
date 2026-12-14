@@ -1582,6 +1582,11 @@ them is seen as a change to it.
 - **Records a generator writes** are the project document's own (sections 4, 15 to 20): copies, made pieces, cover
   blocks, invisible floors and ladders, lights, effects, groups ([map_doc.py](../tools/mapmaking/map_doc.py)). The
   document starts from the cleared base as the server saved it, so its schema is the server's.
+- **Project previews.** The receipt under the workspace's .mapmaker/project-proposals identifies
+  the specific source bytes, destination, content and picture decision. Publish and put require
+  the preview's data.proposal with --proposal and --apply. Fetch and carry keep the baseline hash
+  beside its revision. A second file with the same revision must be reconciled too. Resolve any
+  workspace draft before editing, fetching or proposing a write.
 - **A change list** (`mapmaker patch apply`, [change_lists.py](../tools/mapmaking/change_lists.py)) edits a working copy
   in the document's own records, as the editor's operations write them: an override `{target, location, rotation}`
   with the record's other values kept for a move or turn of one of the map's things (a map's assembly moved whole, as

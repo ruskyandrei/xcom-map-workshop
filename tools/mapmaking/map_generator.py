@@ -456,7 +456,7 @@ def run_generation(ws, client, folder, owner, script, seed, python, result):
     document['created'] = current.get('created')
     try:
         # (the revision the file had when it was found a known state: a save made since is refused, never overwritten)
-        saved = client.save_project(record['id'], document, current['revision'])
+        saved = client.save_project(record['id'], document, current['revision'], require=dict(drafts='none'))
     except EditorError as error:
         if error.unanswered: raise
         raise Stop(CONFLICT if error.conflict else FAILED, 'the server refused the generated project: %s' % error.message,

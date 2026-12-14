@@ -45,7 +45,7 @@ class Recovery(pf.Steps, pf.TwoEditors):
         work = project_patch.Copy(self.ws, project_id).data
         proxy = self.proxy()
         proxy.rule('PUT', self.picture_path(project_id), 'refuse', status=500)
-        code, answer = self.mm('publish', key, '--editor', proxy.url, '--apply')
+        code, answer = self.approved('publish', key, '--editor', proxy.url)
         self.assertEqual((code, answer['data']['code']), (1, 'partial'), answer)
         self.no_build(proxy)
         first = self.editor.project(project_id)
@@ -177,7 +177,7 @@ class Recovery(pf.Steps, pf.TwoEditors):
         users = {}
         proxy.rule('PUT', self.project_path(project_id), 'pass')
         proxy.rule('PUT', self.project_path(project_id), 'pass', before=lambda: users.update(self.by_hand(project_id)))
-        code, answer = self.mm('publish', key, '--editor', proxy.url, '--apply')
+        code, answer = self.approved('publish', key, '--editor', proxy.url)
         self.assertEqual((code, answer['status'], answer['data']['outcome']), (3, 'conflict', 'partial'), answer)
         self.assertEqual(self.editor.project(project_id), users)                     # the user's save stands
         self.assertEqual(self.crate(users)['location'], [109.37, 189.5, 0])
@@ -192,7 +192,7 @@ class Recovery(pf.Steps, pf.TwoEditors):
         def change_scratch():
             self.edit(self.work, project_id, lambda d: d['sun'].update(time=7.5))
         proxy.rule('PUT', self.picture_path(project_id), 'pass', before=change_scratch)
-        code, answer = self.mm('publish', key, '--editor', proxy.url, '--apply')
+        code, answer = self.approved('publish', key, '--editor', proxy.url)
         self.assertEqual(code, 0, answer)
         self.assertIn('copy-diverged', self.codes(answer))
         saved = self.editor.project(project_id)
@@ -208,9 +208,9 @@ class Recovery(pf.Steps, pf.TwoEditors):
     def test_a_lost_last_read_is_finished_by_reading_alone(self):
         key, project_id = self.made_here('Read %s' % uuid.uuid4().hex[:6])
         proxy = self.proxy()
-        proxy.rule('GET', self.project_path(project_id), 'pass')                    # the check that it is absent
+        proxy.rule('GET', self.project_path(project_id), 'pass', times=2)           # preview and apply
         proxy.rule('GET', self.project_path(project_id), 'drop-before')             # the read after the last save
-        code, answer = self.mm('publish', key, '--editor', proxy.url, '--apply')
+        code, answer = self.approved('publish', key, '--editor', proxy.url)
         self.assertEqual((code, answer['data']['code'], answer['data']['outcome']), (4, 'unknown-outcome', 'unknown'), answer)
         self.assertNotIn('nothing was published', answer['summary'])
         self.assertEqual(self.editor.project(project_id)['revision'], 2)
@@ -230,7 +230,7 @@ class Recovery(pf.Steps, pf.TwoEditors):
         proxy = self.proxy()
         proxy.rule('PUT', self.project_path(project_id), 'drop-before')
         proxy.rule('PUT', self.project_path(project_id), 'drop-after')
-        code, answer = self.mm('publish', key, '--editor', proxy.url, '--apply')
+        code, answer = self.approved('publish', key, '--editor', proxy.url)
         self.assertEqual(code, 0, answer)
         self.assertEqual([c for c in self.codes(answer) if c in ('lost-answer', 'resent', 'reconciled')],
                          ['lost-answer', 'resent', 'lost-answer', 'reconciled'])
@@ -243,11 +243,11 @@ class Recovery(pf.Steps, pf.TwoEditors):
     def test_an_unknown_creation_keeps_its_record_and_a_later_run_finishes_it_without_a_second(self):
         key, project_id = self.made_here('Unknown %s' % uuid.uuid4().hex[:6])
         proxy = self.proxy()
-        proxy.rule('GET', self.project_path(project_id), 'pass', times=2)            # absent, then absent after the first loss
+        proxy.rule('GET', self.project_path(project_id), 'pass', times=3)           # preview, apply and first retry
         proxy.rule('GET', self.project_path(project_id), 'drop-before')             # the read after the retry's loss
         proxy.rule('PUT', self.project_path(project_id), 'drop-before')
         proxy.rule('PUT', self.project_path(project_id), 'drop-after')
-        code, answer = self.mm('publish', key, '--editor', proxy.url, '--apply')
+        code, answer = self.approved('publish', key, '--editor', proxy.url)
         self.assertEqual((code, answer['data']['code'], answer['data']['outcome']), (4, 'unknown-outcome', 'unknown'), answer)
         self.assertNotIn('nothing was published', answer['summary'].lower())
         self.assertEqual(answer['next'].split(' (')[0], 'mapmaker recover %s --editor %s' % (key, proxy.url))
@@ -273,11 +273,11 @@ class Recovery(pf.Steps, pf.TwoEditors):
         key, project_id = self.made_here('Refused %s' % uuid.uuid4().hex[:6])
         proxy = self.proxy()
         proxy.rule('PUT', self.project_path(project_id), 'refuse', status=500)
-        code, answer = self.mm('publish', key, '--editor', proxy.url, '--apply')
+        code, answer = self.approved('publish', key, '--editor', proxy.url)
         self.assertEqual((code, answer['data']['code'], answer['data']['outcome']), (1, 'not-published', 'not-made'), answer)
         self.assertIsNone(self.editor.project_or_none(project_id))
         self.assertIsNone(self.pending(key))
-        code, answer = self.mm('publish', key, '--editor', self.editor_url, '--apply')
+        code, answer = self.approved('publish', key, '--editor', self.editor_url)
         self.assertEqual(code, 0, answer)
 
     # ---- interrupted after each phase, finished in a new process -------------------------------------------------------
@@ -297,7 +297,7 @@ class Recovery(pf.Steps, pf.TwoEditors):
             with self.subTest(phase=phase):
                 key, project_id = self.made_here('Cut %s %s' % (phase, uuid.uuid4().hex[:6]))
                 with interrupt:
-                    code, answer = self.mm('publish', key, '--editor', self.editor_url, '--apply')
+                    code, answer = self.approved('publish', key, '--editor', self.editor_url)
                 self.assertEqual((code, answer['summary']), (1, 'interrupted'))
                 self.assertIsNotNone(self.pending(key))
                 proxy = self.proxy()
@@ -317,9 +317,9 @@ class Recovery(pf.Steps, pf.TwoEditors):
         self.assertEqual(self.mm('patch', 'move', key, 'XComDestructibleActor_22_copy6=0,96,0')[0], 0)
         proxy = self.proxy()
         proxy.rule('PUT', self.project_path(project_id), 'drop-after')
-        proxy.rule('GET', self.project_path(project_id), 'pass')                    # the read before the put
+        proxy.rule('GET', self.project_path(project_id), 'pass', times=2)           # preview and apply
         proxy.rule('GET', self.project_path(project_id), 'drop-before')             # the read after the lost answer
-        code, answer = self.mm('put', key, '--editor', proxy.url, '--apply')
+        code, answer = self.approved('put', key, '--editor', proxy.url)
         self.assertEqual((code, answer['data']['code'], answer['data']['outcome']), (4, 'unknown-outcome', 'unknown'), answer)
         self.assertEqual(self.editor.project(project_id)['revision'], 3)
         code, answer = self.mm('put', key, '--editor', proxy.url, '--apply')         # no second put meanwhile

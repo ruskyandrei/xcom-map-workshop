@@ -105,6 +105,8 @@ def paste(ws, client, key, prefab, x, y, z=None, deg=0, tile=False, session=Page
     run. Gives a Result."""
     folder = map_runs.map_of(ws, key)
     record = folder.record()
+    import map_ownership
+    map_ownership.require_no_draft(ws, record["id"], key)
     entry = find_prefab(prefab_doc.library(client), prefab)
     before = client.project(record['id'])
     scene = game_scene.scene_of(ws, before)
@@ -232,6 +234,8 @@ def unpaste(ws, client, key, which):
     read at, read back and kept in a new run. Gives a Result."""
     folder = map_runs.map_of(ws, key)
     record = folder.record()
+    import map_ownership
+    map_ownership.require_no_draft(ws, record["id"], key)
     run = find_paste(folder, which)
     paste_record = run.record['paste']
     if paste_record.get('unpasted'):
@@ -245,7 +249,7 @@ def unpaste(ws, client, key, which):
                    code='nothing-left')
     body = {k: v for k, v in document.items() if k not in SERVER_KEYS}
     try:
-        saved = client.save_project(record['id'], body, current['revision'])
+        saved = client.save_project(record['id'], body, current['revision'], require=dict(drafts='none'))
         revision = saved.get('revision')
     except EditorError as error:
         if error.conflict:

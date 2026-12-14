@@ -47,7 +47,7 @@ class FetchedSettings(pf.TwoEditors):
         code, put = self.mm('put', key, '--editor', self.editor_url)
         self.assertEqual(code, 0, put)
         self.assertEqual(self.editor_files(), before)       # (a preview writes nothing)
-        code, put = self.mm('put', key, '--editor', self.editor_url, '--apply')
+        code, put = self.mm('put', key, '--editor', self.editor_url, '--proposal', put['data']['proposal'], '--apply')
         self.assertEqual(code, 0, put)
         saved = self.editor.project(project_id)
         self.assertEqual((saved['revision'], saved['backgroundSound']), (users['revision'] + 1, dict(cue='SoundAmbience.RooftopWind01Cue')))

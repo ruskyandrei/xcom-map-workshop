@@ -74,6 +74,17 @@ class Evidence(fx.Computer):
         return self.store.save(self.id, document, document['revision'])
 
     # ---- the three failures -------------------------------------------------------------------------------------
+    def test_runs_keeps_skipped_counts(self):
+        self.quick_route()
+        attempt = self.build()
+        play = Result('check play', 'yard')
+        play.skip('no-intent', 'no routes')
+        self.folder.run(attempt.run).note_check('play', play)
+        code, answer = self.mapmaker('runs', 'yard')
+        detail = answer['data']['runs'][0]['checkDetails']['play']
+        self.assertEqual((code, detail['complete'], detail['counts']['skipped']), (0, False, 1))
+        self.assertIn('incomplete, 1 skipped', answer['summary'])
+
     def test_a_save_after_the_build_leaves_no_current_check_of_it(self):
         self.quick_route()
         self.build()

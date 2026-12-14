@@ -176,7 +176,7 @@ conflict too: inspect again and write the list against the copy as it is.
 
 ## 5. Return
 
-`mapmaker put <key> --editor` shows what would be sent, and `mapmaker put <key> --editor --apply` sends it on the
+`mapmaker put <key> --editor` shows what would be sent, and `mapmaker put <key> --editor --proposal <reference> --apply` sends it on the
 user's word ([published-projects.md](published-projects.md)). If the user saved in between it stops: fetch again by
 the key (`mapmaker fetch --from-key <key> --editor`: the baseline becomes their save, and the working copy, which holds
 the change, is kept), carry their edits onto it (`mapmaker patch carry-edits <key>`), and review and preview again.

@@ -9,57 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-91 · An agent can undo edits from a shared or restored copy of a project
-
-- **What happens.** If a replacement file has the same project ID and revision but different edits,
-  the first `put` stops. After a fetch, `patch carry-edits` can say there is nothing to carry.
-  The next `put` can remove those edits. Its preview shows the reversals.
-- **Since.** Reproduced on 14 December 2026 at `0bc491aa` with changes pending in the workspace.
-- **Workaround.** If the conflict shows the same revision on both sides, fetch the project in a
-  fresh workspace, reapply only the requested changes and review the full diff before approving.
-- **Cause.** Fetch detects a changed file by hash. The saved baseline history and carry check use
-  the revision number alone to distinguish the two saves.
-- **Finding.** [F-400](research/findings-register.md), [EXP-157](research/experiments/EXP-157-mapmaker-review.md).
-
-### KB-92 · A project can change between preview and approval
-
-- **What happens.** If the workspace copy changes after a `publish` or `put` preview, the same
-  command with `--apply` sends the newer copy even if the user saw only the earlier one.
-- **Since.** Reproduced on 14 December 2026 at `0bc491aa`.
-- **Workaround.** Keep the workspace unchanged during review. After any save, review the new
-  diff and preview again before approving.
-- **Cause.** Project writes check the destination but carry no reference to the reviewed source.
-- **Finding.** [F-401](research/findings-register.md), [EXP-157](research/experiments/EXP-157-mapmaker-review.md).
-
-### KB-93 · A move can leave unsaved workspace edits on an older revision
-
-- **What happens.** With a draft open in the workspace, `patch apply` stops but `patch move`
-  saves a new revision. The draft survives, based on the previous revision.
-- **Since.** Reproduced on 14 December 2026 at `0bc491aa`.
-- **Workaround.** Save or discard the workspace draft before another edit. Use a change list for moves.
-- **Cause.** The focused move command omits the workspace draft check that change lists use.
-- **Finding.** [F-402](research/findings-register.md), [EXP-157](research/experiments/EXP-157-mapmaker-review.md).
-
-### KB-94 · A route from the landing can pass for only one of several landing zones
-
-- **What happens.** `check play` can report every destination reached and a route to a room
-  even when the squad cannot reach that room from one of the possible landings.
-- **Since.** Reproduced on 14 December 2026 at `0bc491aa` on a synthetic map with two zones.
-- **Workaround.** Declare separate routes from explicit starting tiles in each zone with
-  `check play --intent`. Check both directions for every required destination.
-- **Cause.** The checker searches from all landing tiles together. Any one of them can satisfy a route.
-- **Finding.** [F-403](research/findings-register.md), [EXP-157](research/experiments/EXP-157-mapmaker-review.md).
-
-### KB-95 · Run history hides skipped checks
-
-- **What happens.** `mapmaker runs` can show a successful play check when rooms and routes were
-  never tested. The original check and its report still identify the skips.
-- **Since.** Reproduced on 14 December 2026 at `0bc491aa`.
-- **Workaround.** Read the report for that attempt or rerun the check with the intended routes
-  and rooms. Check the skipped findings before claiming coverage.
-- **Cause.** The run listing keeps the status but drops the completion flag and counts.
-- **Finding.** [F-404](research/findings-register.md), [EXP-157](research/experiments/EXP-157-mapmaker-review.md).
-
 ### KB-76 · A battle on a tall grid can stop before the first turn
 
 - **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed

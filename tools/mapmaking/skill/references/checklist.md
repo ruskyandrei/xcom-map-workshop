@@ -48,7 +48,8 @@ or the picture that shows it. The pages beside this one say why each matters ([b
 - **Each check of the build you mean:** every build check reads the newest build of the project as it is saved now,
   and its answer names the run, attempt, mode and revision. After any save a check answers a conflict until you
   build again; a check that answered one is no pass. `mapmaker runs <key>` shows the quick and the baked attempts
-  apart, each with its own checks: run the checks on the baked build too. An earlier attempt named with
+  apart. Read checkDetails in JSON for completion and skipped counts. Check every zone independently
+  with a route from "landing" or target "landing:2" for the second zone alone. For each attempt: run the checks on the baked build too. An earlier attempt named with
   `--build-run` is read only while its package is still in place, and a build of an earlier save is historical,
   never a check of the map as it is.
 - **A Build that fails at its very end with "Access is denied"** found the last build's folder held by something:

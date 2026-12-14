@@ -97,9 +97,13 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
 9. **Report** (below) with pictures, and the short list of what to look at in the game
    ([in-the-game.md](references/in-the-game.md)). Run [checklist.md](references/checklist.md) before calling it done.
 10. **Publish only on the user's word**: `mapmaker publish <key> --editor` shows what would be saved to their editor;
-    `mapmaker publish <key> --editor --apply` saves it. After that the project is theirs too. A publish that ends in
+    `mapmaker publish <key> --editor --proposal <reference> --apply` saves it. After that the project is theirs too. A publish that ends in
     part, or whose outcome it calls unknown, is finished by `mapmaker recover <key> --editor` (then `--apply`), never
     by publishing or putting it again.
+
+For publish and put, use the reference from the preview (data.proposal) for exactly the work approved.
+An existing instruction to save is enough. After a conflict preview again, review the difference and check
+that it still matches the request. Save or discard any open workspace draft before editing.
 
 ## The generator
 
@@ -182,7 +186,7 @@ a fetched or published key, and one with a transfer under way, before the genera
    `mapmaker diff <key>@baseline <key>` is the whole difference. Whenever a fetched project changes (your change, or
    their save fetched again), build it and run `mapmaker check cover <key>` before you hand it back; a corner lean it
    lists is fixed only on their word ([cover-audit.md](references/cover-audit.md#corner-leans)).
-4. **Put it back on their word.** `mapmaker put <key> --editor` shows what would be sent, and `--apply` sends it. It
+4. **Put it back on their word.** `mapmaker put <key> --editor` shows what would be sent, and `--proposal <reference> --apply` sends it. It
    stops if they saved in between: fetch again by the key and carry your change onto their save
    (`mapmaker patch carry-edits <key>`). A put cut short is settled with `mapmaker recover <key> --editor`, never sent
    again whole.
