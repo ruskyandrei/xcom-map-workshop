@@ -984,14 +984,21 @@ class SavedProject:
 
 
 class BuiltRun:
-    """The newest run of a map that has a build, its package proven to be the run's (map_runs.package_of: a replaced
-    package is a conflict), the project it built, the base map's export and the generator's files beside it."""
+    """The newest build attempt of a map that ended built, its package proven to be the attempt's (map_runs.package_of:
+    a replaced package is a conflict, a build recorded before builds were proven is unverified), the project it built,
+    the base map's export and the generator's files it stands on (through its input, the save's run)."""
 
     def __init__(self, ws, key, run=None):
         self.ws, self.folder = ws, map_runs.map_of(ws, key)
-        self.run = self.folder.run(run, having=None if run else 'build')
-        if run and not self.run.record.get('build'):
-            raise Stop(UNAVAILABLE, 'the run %s has no build' % run, next='mapmaker build %s --quick' % key)
+        if run:
+            self.run = self.folder.run(run)
+            if not self.run.record.get('build'):
+                raise Stop(UNAVAILABLE, 'the run %s has no build' % run, next='mapmaker build %s --quick' % key)
+        else:
+            built = [r for r in self.folder.attempts() if r.record['build'].get('state', 'built') == 'built']
+            if not built:
+                raise Stop(UNAVAILABLE, 'the map %r has no build yet' % key, next='mapmaker build %s --quick' % key)
+            self.run = built[0]
         self.package, self.manifest = map_runs.package_of(self.run)
         variant = self.manifest.get('variant') or self.package.name
         import settings as editor_settings
@@ -1005,9 +1012,10 @@ class BuiltRun:
         self.tags, self.tags_from = map_runs.generator_file(self.run, 'tags.json')
         self.boxes, _ = map_runs.generator_file(self.run, 'boxes.json')
         self.intent, self.intent_from = map_runs.generator_file(self.run, 'intent.json')
-        self.pasted = pasted_pieces(self.folder, self.run, self.document)
-        newest = self.folder.run()
-        self.newer = newest if newest.name != self.run.name else None
+        self.pasted = pasted_pieces(self.folder, self.run.input_run(), self.document)
+        newest = self.folder.newest_save()
+        mine = (self.run.record.get('project') or {}).get('sha256')
+        self.newer = newest if newest is not None and (newest.record.get('project') or {}).get('sha256') != mine else None
 
     def stale_note(self, result):
         """A warning when the project was saved again after the build checked (the findings are about the build's

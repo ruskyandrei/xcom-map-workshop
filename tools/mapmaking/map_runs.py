@@ -6,21 +6,42 @@
       generator.py      the script that lays the map out (the agent's)
       base.json         the cleared base as the page saved it: what every generation starts from
       sources.json      the pieces resolved and measured for it (piece_sources.py)
-      runs/<run>/       one attempt each: run.json and what it wrote (snapshots, reports, pictures)
+      runs/<run>/       a save's run or a build attempt's: run.json and what it wrote (snapshots, reports, pictures)
       published/        the user's editor's copy as last fetched or written: baseline.json (the document with its
                         revision), picture.png, record.json (project_patch.py)
 
-A run records exactly what it looked at, so a later command can tell evidence from a guess:
+A run records exactly what it looked at, so a later command can tell evidence from a guess. A run is of one of two
+kinds:
+
+- a save's run, about one saved file of the project: the generation, settings, paste or fetch that saved it, or the
+  first command that read a save made elsewhere (run_for). It keeps that save's compile, project check and pictures;
+- a build attempt's run (build_saved), one for every build, even of the same saved bytes as the last. It names its
+  input (the save's run it was made from), keeps the saved bytes it was asked for as its snapshot, the compile it
+  stands on and the generation whose files name its pieces, the build's request and outcome, and the checks of that
+  build alone. No check's outcome is copied from another run, so a baked attempt starts unchecked beside a checked
+  quick one, and each keeps its own manifest and reports.
 
     run.json  {run, key, started,
-               project:  {id, revision, sha256 (of the saved file's bytes), file (the snapshot kept in the run)},
-               compile:  {report, errors, warnings},
-               build:    {mode (quick | baked), attempt, buildId, variant, revision, sha256 (the captured project
-                          file's), sourceDigest, files {name: sha256}, folder (the package in the builds folder)},
-               checks:   {name: {status, report, at}}}
+               project:    {id, revision, sha256 (of the saved file's bytes), file (the snapshot kept in the run),
+                            raw (True: the snapshot is those very bytes)},
+               compile:    {report, errors, warnings, compiled, at[, run (an attempt's: the save's run that compiled)]},
+               input:      the save's run an attempt was made from                          (an attempt's only)
+               generation: the run whose generator files name its pieces, or None           (an attempt's only)
+               build:      {state, mode (quick | baked), attempt, request {requestId, queueId, expectedRevision,
+                            itemId} (a baked one's), buildId, digest (the SHA-256 the editor said it captured), error;
+                            once built and proven: identity, variant, revision, sha256, sourceDigest,
+                            files {name: sha256}, folder (the package in the builds folder), verified},
+               checks:     {name: {status, complete, report, at, counts[, historical, stale]}}}
 
-A check of a build reads the package through `package_of`, which reads it again under the variant's guard and
-refuses a package that is no longer the run's: evidence about a replaced build is stale, never quietly reused.
+A build's state is requested, running, built, failed, cancelled, refused, replaced (another build took its place),
+timed-out (it may still be running; settle reads its package once it is there), mismatch (the package is not its
+build) or unverified (the package names no hash to prove it by). It is recorded as built only when its package, read
+under the variant's guard with every file checked against its manifest, names that very attempt's build of those bytes
+(`identity_problems`): the project's id and revision, the SHA-256 of the bytes it captured, the base map and its
+digest, the variant, the attempt, quick or baked, the build's id where the editor named one, and the map picture the
+project names. A run recorded before builds were proven so (its build has no `identity`) is unverified: its reports
+stay readable and a new build is the way on. A check of a build reads the package through `package_of`, which proves
+it again: evidence about a replaced build is stale, never quietly reused.
 """
 import datetime
 import hashlib
@@ -33,6 +54,8 @@ import atomic_files  # noqa: E402
 
 from command_results import CONFLICT, UNAVAILABLE, Stop
 from workspace import check_key
+
+PENDING = ('requested', 'running', 'timed-out')     # a build whose outcome was not seen: settle may read it later
 
 
 def now():
@@ -112,6 +135,15 @@ class MapFolder:
             return run
         raise Stop(CONFLICT, 'too many runs started at once in %s' % self.runs)
 
+    def all_runs(self):
+        """Every run that keeps its record, newest first."""
+        names = sorted((p.name for p in self.runs.glob('*') if (p / 'run.json').is_file()), key=run_order, reverse=True)
+        return [Run(self, name).load() for name in names]
+
+    def replaced_ids(self):
+        """The projects a `new --replace` replaced: a run about one is no evidence about the map's project now."""
+        return set(self.record().get('replacedIds') or []) if self.exists() else set()
+
     def run(self, name=None, having=None):
         """The run `name`, or the newest (the newest that has the part `having`, such as 'build') that is not about a
         project a `new --replace` replaced (the record's `replacedIds`): such a run is no evidence about the map's
@@ -121,15 +153,25 @@ class MapFolder:
             if not run.file.is_file():
                 raise Stop(UNAVAILABLE, 'the map %r has no run %r' % (self.key, name), next='mapmaker runs %s' % self.key)
             return run.load()
-        replaced = set(self.record().get('replacedIds') or []) if self.exists() else set()
-        for folder in sorted((p for p in self.runs.glob('*') if (p / 'run.json').is_file()), key=lambda p: run_order(p.name), reverse=True):
-            run = Run(self, folder.name).load()
+        replaced = self.replaced_ids()
+        for run in self.all_runs():
             if (run.record.get('project') or {}).get('id') in replaced:
                 continue
             if having is None or run.record.get(having): return run
         raise Stop(UNAVAILABLE, 'the map %r has no run%s yet' % (self.key, ' with a %s' % having if having else ''),
                    next={'build': 'mapmaker build %s --quick' % self.key, 'compile': 'mapmaker compile %s' % self.key}.get(
                        having, 'mapmaker generate %s' % self.key))
+
+    def newest_save(self):
+        """The newest save's run (a build attempt's run is never one) that is not about a replaced project, or None."""
+        replaced = self.replaced_ids()
+        return next((r for r in self.all_runs() if not r.is_attempt() and (r.record.get('project') or {}).get('id') not in replaced), None)
+
+    def attempts(self):
+        """The build attempts' runs, newest first: those made since each build has a run of its own, and the runs of
+        builds recorded before (a build on a save's run, which is read as unverified)."""
+        replaced = self.replaced_ids()
+        return [r for r in self.all_runs() if r.record.get('build') and (r.record.get('project') or {}).get('id') not in replaced]
 
 
 def map_of(ws, key):
@@ -170,10 +212,36 @@ class Run:
                                       sha256=sha256(file_bytes) if file_bytes is not None else None)
         return self.save()
 
+    def keep_saved(self, data):
+        """The saved file's very bytes kept as the run's snapshot (project.json, the raw evidence a build was asked for:
+        never a document read back and written again), and what it is about read from them."""
+        document = json.loads(data.decode('utf-8'))
+        self.folder.mkdir(parents=True, exist_ok=True)
+        atomic_files.write_bytes(self.folder / 'project.json', data)
+        self.record['project'] = dict(id=document.get('id'), revision=document.get('revision'), file='project.json',
+                                      sha256=sha256(data), raw=True)
+        return self.save()
+
+    def saved_bytes(self):
+        """The bytes of the snapshot kept as they were saved (keep_saved), or None when the run keeps none."""
+        part = self.record.get('project') or {}
+        return self.path(part['file']).read_bytes() if part.get('raw') and part.get('file') else None
+
     def of_project(self, project_id):
         """Whether the run is about the project `project_id` (a run that keeps no project, or no id to compare, is)."""
         kept = (self.record.get('project') or {}).get('id')
         return not (project_id and kept and kept != project_id)
+
+    def is_attempt(self):
+        """Whether the run is a build attempt's (made by build_saved, from its input save's run)."""
+        return 'input' in self.record
+
+    def input_run(self):
+        """The save's run an attempt was made from (the run itself for any other run)."""
+        if not self.is_attempt():
+            return self
+        other = Run(self.map, self.record['input'])
+        return other.load() if other.file.is_file() else self
 
     def project(self):
         part = self.record.get('project')
@@ -181,11 +249,16 @@ class Run:
             raise Stop(UNAVAILABLE, 'the run %s holds no saved project' % self.name, next='mapmaker generate %s' % self.map.key)
         return read_json(self.folder / part['file'])
 
-    def note_check(self, name, result, report=None):
-        """A check's outcome noted on the run: its status, its counts and where its report is."""
+    def note_check(self, name, result, report=None, **more):
+        """A check's outcome noted on the run: its status, whether it covered all it was asked to (`complete`: nothing
+        skipped), its counts, where its report is, and what `more` says of it (`historical`: a build of a save that is
+        not the current one; `stale`: the save or the package changed while it ran, so its status is 'stale', never a
+        pass)."""
+        status = 'stale' if more.get('stale') else result.outcome()
         self.record.setdefault('checks', {})[name] = dict(
-            status=result.outcome(), at=now(), report=str(report.name) if report else None,
-            counts={level: result.count(level) for level in ('error', 'warning', 'judge', 'skipped') if result.count(level)})
+            status=status, complete=not result.count('skipped'), at=now(), report=str(report.name) if report else None,
+            counts={level: result.count(level) for level in ('error', 'warning', 'judge', 'skipped') if result.count(level)},
+            **{k: v for k, v in more.items() if v})
         return self.save()
 
 
@@ -197,14 +270,19 @@ GENERATED = ('tags.json', 'boxes.json', 'intent.json')     # a generation's file
 def generator_run(run):
     """The run whose generator files stand for `run`'s: the run itself when a generation wrote it, else the newest
     earlier run of the same map that a generation wrote (a run made by settings, a paste, an unpaste or a by-hand save
-    keeps the saved project alone, and its pieces keep the names the generation gave them). None when no run has them."""
+    keeps the saved project alone, and its pieces keep the names the generation gave them). A build attempt's is the
+    one its input stood on, named when the attempt was made. None when no run has them."""
+    if run.is_attempt():
+        name = run.record.get('generation')
+        found = Run(run.map, name) if name else None
+        return found.load() if found is not None and found.file.is_file() else None
     if run.path('tags.json').is_file():
         return run
     mine = run_order(run.name)
     project = (run.record.get('project') or {}).get('id')
     earlier = [Run(run.map, p.parent.name).load() for p in run.map.runs.glob('*/tags.json')
                if run_order(p.parent.name) < mine and (p.parent / 'run.json').is_file()]
-    earlier = [r for r in earlier if r.of_project(project)]     # (not a replaced base's generation)
+    earlier = [r for r in earlier if r.of_project(project) and not r.is_attempt()]     # (not a replaced base's generation)
     if not earlier:
         return None
     return max(earlier, key=lambda r: run_order(r.name))
@@ -219,7 +297,60 @@ def generator_file(run, name):
     return read_json(source.path(name)), source.name
 
 
-# ---- a built package, proven to be a run's -------------------------------------------------------------------------
+# ---- a built package, proven to be an attempt's ----------------------------------------------------------------------
+
+# What proves a package is one attempt's build of one saved file, as the editor's capture and manifest name it
+# (tools/viewer/builds.py capture, tools/editor/build.py): the field, and its words in a message.
+IDENTITY = (('project', 'the project\'s id'), ('revision', 'the project\'s revision'),
+            ('sha256', 'the SHA-256 of the project file\'s bytes the build read'), ('map', 'the base map'),
+            ('sourceSha256', 'the base map\'s SHA-256'), ('variant', 'the variant'), ('attempt', 'the attempt'),
+            ('mode', 'quick or baked'), ('buildId', 'the build\'s id'), ('picture', 'the map picture\'s SHA-256'))
+REQUIRED = ('project', 'revision', 'sha256', 'map', 'sourceSha256', 'variant', 'attempt')   # none of these may be missing
+
+
+def expected_identity(data, attempt, quick, build_id=None):
+    """What the package of the attempt `attempt` (quick or baked) of the saved bytes `data` must name; `build_id`: the
+    build's id as the editor named it to the attempt (its job or queue row), else None (not compared)."""
+    import pictures
+    document = json.loads(data.decode('utf-8'))
+    source, output = document.get('source') or {}, document.get('output') or {}
+    return dict(project=document.get('id'), revision=document.get('revision'), sha256=sha256(data), map=source.get('map'),
+                sourceSha256=source.get('sha256'), variant=output.get('shipAs'), attempt=attempt,
+                mode='quick' if quick else 'baked', buildId=build_id, picture=pictures.named(document))
+
+
+def manifest_identity(manifest):
+    """The same fields as a package's manifest names them."""
+    project, source = manifest.get('project') or {}, manifest.get('source') or {}
+    return dict(project=project.get('id'), revision=project.get('revision'), sha256=project.get('sha256'), map=source.get('map'),
+                sourceSha256=source.get('sha256'), variant=manifest.get('variant'), attempt=manifest.get('attempt'),
+                mode='quick' if manifest.get('quick') else 'baked', buildId=manifest.get('buildId'),
+                picture=(manifest.get('picture') or {}).get('sha256'))
+
+
+def identity_problems(expected, manifest):
+    """What of the manifest is not the expected build's, field by field: [{field, expected, found, missing}]. A
+    required field the manifest does not name is missing (the package can't be proven: unverified); the build's id is
+    compared where one is expected; a map picture the project names and the package lacks is the Build's own note (it
+    built the map without it), not a problem, while a picture the project does not name is."""
+    found = manifest_identity(manifest)
+    out = []
+    for field, _ in IDENTITY:
+        want, got = expected.get(field), found.get(field)
+        if field == 'buildId' and want is None or field == 'picture' and got is None:
+            continue
+        if got is None and field in REQUIRED:
+            out.append(dict(field=field, expected=want, found=None, missing=True))
+        elif got != want:
+            out.append(dict(field=field, expected=want, found=got, missing=False))
+    return out
+
+
+def problem_words(problems):
+    words = dict(IDENTITY)
+    return '; '.join('%s: %s' % (words[p['field']], 'not named' if p['missing'] else '%s, not %s' % (p['found'], p['expected']))
+                     for p in problems)
+
 
 def read_package(builds, variant):
     """The package of `variant` in the builds folder, read under its guard, each file checked against its manifest
@@ -236,54 +367,114 @@ def read_package(builds, variant):
     return manifest, {src.name: digest for src, _, digest in files}, folder
 
 
-def build_record(manifest, files, folder, captured_sha=None):
-    """What a run records of a verified package."""
+def build_record(manifest, files, folder, captured_sha=None, identity=None):
+    """What a run records of a verified package: the identity it was proven by, and its files."""
     project = manifest.get('project') or {}
     return dict(mode='quick' if manifest.get('quick') else 'baked', attempt=manifest.get('attempt'),
                 buildId=manifest.get('buildId'), variant=manifest.get('variant') or Path(folder).name,
                 revision=project.get('revision'), sha256=captured_sha, sourceDigest=(manifest.get('source') or {}).get('sha256'),
-                files=files, folder=str(folder), verified=now())
+                files=files, folder=str(folder), verified=now(), **({'identity': identity} if identity else {}))
 
 
 def package_of(run, builds=None):
-    """The folder of the package the run built, after reading it again: the same attempt, revision and files. Stop
-    (a conflict, code `stale-build`) when a later build replaced it or the project moved on."""
+    """The folder of the package the run built, after proving it again: the same identity (the attempt, the project's
+    revision and bytes, the base map, the variant, quick or baked, the build's id, the picture) and files. Stop
+    (a conflict, code `stale-build`) when a later build replaced it; unavailable when the run has no build that ended
+    built, or one recorded before builds were proven field by field (code `unverified-build`)."""
     build = run.record.get('build')
+    again = 'mapmaker build %s%s' % (run.map.key, ' --quick' if (build or {}).get('mode', 'quick') == 'quick' else '')
     if not build:
         raise Stop(UNAVAILABLE, 'the run %s has no build' % run.name, next='mapmaker build %s --quick' % run.map.key)
-    builds = builds or run.map.ws.builds
-    manifest, files, folder = read_package(builds, build['variant'])
-    project = manifest.get('project') or {}
-    same = (manifest.get('attempt') == build['attempt'] and project.get('revision') == build['revision']
-            and bool(manifest.get('quick')) == (build['mode'] == 'quick') and files == build['files'])
-    if not same:
-        raise Stop(CONFLICT, 'the package of %s is no longer the one run %s built (a later build replaced it): what that '
-                   'run found about it is stale' % (build['variant'], run.name), code='stale-build',
-                   next='mapmaker build %s%s, then the checks again' % (run.map.key, ' --quick' if build['mode'] == 'quick' else ''))
+    if build.get('state', 'built') != 'built':
+        raise Stop(UNAVAILABLE, 'the %s build of run %s did not end built (%s%s): it has no package to read' % (
+            build.get('mode'), run.name, build['state'], ': %s' % build['error'] if build.get('error') else ''),
+            code='no-package', next=again)
+    if not build.get('identity'):
+        raise Stop(UNAVAILABLE, 'the build of run %s was recorded before builds were proven field by field: its package is '
+                   'unverified (its reports stay readable)' % run.name, code='unverified-build', next=again)
+    manifest, files, folder = read_package(builds or run.map.ws.builds, build['variant'])
+    problems = identity_problems(build['identity'], manifest)
+    if problems or files != build['files']:
+        raise Stop(CONFLICT, 'the package of %s is no longer the one run %s built (%s): what that run found about it is '
+                   'stale' % (build['variant'], run.name, problem_words(problems) or 'its files differ'), code='stale-build',
+                   next='%s, then the checks again' % again)
     return folder, manifest
+
+
+def settle(run, builds=None):
+    """A build attempt whose end this mapmaker did not see (it timed out, or an answer was lost) settled from the
+    builds folder: when the variant's package names that very attempt and proves to be its build of the run's
+    snapshot, the run is recorded as built, as if it had been followed to its end. Sends nothing to the editor; gives
+    whether it settled."""
+    build = run.record.get('build') or {}
+    data = run.saved_bytes()
+    if build.get('state') not in PENDING or not build.get('attempt') or not run.is_attempt() or data is None:
+        return False
+    expected = expected_identity(data, build['attempt'], build.get('mode') == 'quick', build.get('buildId'))
+    try:
+        manifest, files, folder = read_package(builds or run.map.ws.builds, expected['variant'])
+    except Stop:
+        return False
+    if manifest.get('attempt') != build['attempt'] or identity_problems(expected, manifest):
+        return False
+    run.record['build'] = dict(build, state='built', settled=now(), **build_record(manifest, files, folder, expected['sha256'], expected))
+    run.keep_json('manifest.json', manifest)
+    run.save()
+    return True
 
 
 # ---- compile and build: the saved project, exactly --------------------------------------------------------------------
 
+def current_save(ws, project_id):
+    """The project as the workspace's store keeps it now, read whole as a build captures it (the store's own capture,
+    tools/viewer/projects.py): (the document read from the file's bytes, the bytes), or None when the store has no
+    such project. Stop when its file can't be read."""
+    import projects
+    try:
+        document, data, _, _ = projects.ProjectStore(ws.projects).capture(project_id)
+    except projects.ProjectError as error:
+        if error.status == 404:
+            return None
+        raise Stop(UNAVAILABLE, 'the workspace\'s saved project %s can\'t be read (%s)' % (project_id, error.message),
+                   code='unreadable-project')
+    return document, data
+
+
 def saved_file(ws, client, project_id):
     """The saved project as the server keeps it: (the document read from the file's own bytes, the bytes). A build
-    captures these bytes, so they are what a run is about, not a document read back and written again."""
-    listed = next((p for p in client.get('/projects.json').get('projects') or [] if p.get('id') == project_id), None)
-    if listed is None or not listed.get('file'):
+    captures these bytes, so they are what a run is about, not a document read back and written again. The file is
+    read as the server's own store captures it (current_save); `client` is the workspace server's, which keeps that
+    store."""
+    found = current_save(ws, project_id)
+    if found is None:
         raise Stop(UNAVAILABLE, 'the workspace\'s server has no project %s' % project_id)
-    data = (ws.projects / listed['file']).read_bytes()
-    return json.loads(data.decode('utf-8')), data
+    return found
 
 
 def run_for(folder, document, data):
-    """The newest run when it is about this very saved file, else a new run that keeps it."""
-    digest = sha256(data)
+    """The newest save's run when it is about this very saved file, else a new save's run that keeps its bytes. A build
+    attempt's run is never the one: it holds that attempt's evidence alone."""
+    newest = folder.newest_save()
+    if newest is not None and (newest.record.get('project') or {}).get('sha256') == sha256(data):
+        return newest
+    run = folder.new_run()
     try:
-        run = folder.run()
-        if (run.record.get('project') or {}).get('sha256') == digest: return run
-    except Stop:
-        pass
-    return folder.new_run().keep_project(document, data)
+        return run.keep_saved(data)
+    except ValueError:      # (bytes that are no JSON document: the document kept as the caller read it)
+        return run.keep_project(document, data)
+
+
+def attempt_run(folder, source, data, quick):
+    """A new run for one build attempt of the saved bytes `data`: linked to its input (the save's run `source`), the
+    bytes kept as its snapshot, the compile it stands on and the generation whose files name its pieces. No check is
+    copied: the checks of a build are that build's alone."""
+    run = folder.new_run()
+    generation = generator_run(source)
+    run.record.update(input=source.name, generation=generation.name if generation else None,
+                      build=dict(state='requested', mode='quick' if quick else 'baked', requested=now()))
+    if source.record.get('compile'):
+        run.record['compile'] = dict(source.record['compile'], run=source.name)
+    return run.keep_saved(data)
 
 
 def count_words(counts):
@@ -340,103 +531,183 @@ def compile_saved(ws, key, client):
     return result
 
 
-def build_saved(ws, key, client, quick=True, wait=None):
-    """`mapmaker build`: a quick Build through the project's own Build route, or a baked one through the build queue.
-    It waits for the build (always a bounded wait), then reads the package under its guard and records it on the run
-    only when it is that very attempt's, of that revision and those bytes."""
-    from command_results import FAILED, Result, progress
+def _follow_quick(client, run, project_id, key, wait):
+    """A quick build through the project's own Build route, followed to the end of the very attempt it started (the
+    run notes each state as it goes): (state, error, attempt, the build's id, the digest the job names, its last
+    lines)."""
+    from command_results import FAILED, progress
+    from editor_client import EditorError
+    build = run.record['build']
+    try:
+        started = client.post('/projects/%s/build' % project_id, {'quick': True})
+    except EditorError as error:
+        build.update(state='refused' if error.conflict else 'requested', error=error.message)
+        run.save()
+        if error.conflict:
+            raise Stop(CONFLICT, 'not built: %s' % error.message, next='wait for the build that is running, then build again')
+        raise
+    job = started.get('job') or {}
+    attempt = job.get('attempt')
+    build.update(state='running', attempt=attempt, started=now(), **({'digest': job['digest']} if job.get('digest') else {}))
+    run.save()
+    progress('a quick build of revision %s started' % (run.record.get('project') or {}).get('revision'))
+
+    def done(answer):
+        job = answer.get('job') or {}
+        if job.get('attempt') != attempt:
+            build.update(state='replaced', error='another build of the project (attempt %s) took this one\'s place' % job.get('attempt'))
+            run.save()
+            raise Stop(CONFLICT, 'another build of the project took this one\'s place', next='mapmaker build %s --quick' % key)
+        return job.get('state') != 'running' and job
+    try:
+        job, _ = client.follow('/projects/%s/build.json' % project_id, done, wait, every=2,
+                               progress=lambda a: (a.get('job') or {}).get('stage') and progress('  %s' % a['job']['stage']))
+    except TimeoutError:
+        build.update(state='timed-out', error='not ended in %d seconds' % wait)
+        run.save()
+        raise Stop(FAILED, 'the build did not end in %d seconds; it may still be running (run %s keeps its attempt, and a '
+                   'check reads its package once it is in place)' % (wait, run.name),
+                   next='mapmaker server status, then mapmaker runs %s' % key)
+    return job.get('state'), job.get('error'), attempt, job.get('buildId'), job.get('digest') or build.get('digest'), job.get('lines') or []
+
+
+def queue_ready(client, key):
+    """The build queue's view when it can take a request; Stop when it is unavailable or stopped (nothing is asked)."""
+    view = client.get('/manager/queue.json')
+    if not view.get('available', True):
+        raise Stop(UNAVAILABLE, 'the build queue: %s' % (view.get('reason') or view.get('error') or 'unavailable'))
+    if view.get('state') == 'stopped':
+        raise Stop(CONFLICT, 'the workspace\'s build queue is stopped (%s)' % (view.get('notice') or view.get('fault') or 'it needs attention'),
+                   next='open the server\'s page (mapmaker server start) and resume or clear the queue in the project manager')
+    return view
+
+
+def _follow_queue(client, view, run, project_id, key, wait):
+    """A baked build through the build queue, its request (one request id, kept for a retry of a lost answer), its row
+    (the item id first seen: a row put in its place is another build) and the attempt the queue gives it, followed to
+    the row's end: (state, error, attempt, the build's id, None, no lines)."""
+    from command_results import FAILED, progress
     from editor_client import EditorError
     import uuid
+    build = run.record['build']
+    request = dict(projects=[project_id], queueId=view.get('queueId'), expectedRevision=view.get('revision'), requestId=str(uuid.uuid4()))
+    build['request'] = {k: request[k] for k in ('requestId', 'queueId', 'expectedRevision')}
+    run.save()      # (kept before it is sent: a lost answer leaves the request it asked)
+    try:
+        client.post('/manager/queue', request)
+    except EditorError as error:
+        if error.unanswered:
+            # the answer was lost, not the request: the same request again is taken once
+            client.post('/manager/queue', request)
+        elif error.conflict:
+            build.update(state='refused', error=error.message)
+            run.save()
+            raise Stop(CONFLICT, 'not queued: %s' % error.message, next='mapmaker build %s again' % key)
+        else:
+            raise
+    build.update(state='running', started=now())
+    run.save()
+    progress('a full build of revision %s is queued (the lighting bake takes minutes to an hour)' % (run.record.get('project') or {}).get('revision'))
+
+    def ended(state, why, next_step):
+        build.update(state=state, error=why)
+        run.save()
+        raise Stop(CONFLICT, why, next=next_step)
+
+    def done(answer):
+        row = next((i for i in answer.get('items') or [] if i.get('project') == project_id), None)
+        if row is None:
+            ended('replaced', 'the project left the build queue before it was built', 'mapmaker build %s' % key)
+        item = build['request'].get('itemId')
+        if item is None and row.get('itemId'):
+            build['request']['itemId'] = row['itemId']
+            run.save()
+        elif item is not None and row.get('itemId') != item:
+            ended('replaced', 'the project\'s row of the build queue was put in another\'s place (item %s, now %s)' % (item, row.get('itemId')),
+                  'mapmaker build %s' % key)
+        if row.get('attempt') and row['attempt'] != build.get('attempt'):
+            if build.get('attempt'):
+                build.setdefault('earlier', []).append(build['attempt'])     # (the queue started it again)
+            build['attempt'] = row['attempt']
+            run.save()
+        if answer.get('state') == 'stopped' and row.get('state') in ('waiting', 'starting'):
+            ended('stopped', 'the build queue stopped before this build (%s)' % (answer.get('notice') or answer.get('fault') or ''),
+                  'resume the queue in the project manager of the server\'s page')
+        return row.get('state') in ('built', 'failed') and row
+    try:
+        row, _ = client.follow('/manager/queue.json', done, wait, every=5)
+    except TimeoutError:
+        build.update(state='timed-out', error='not ended in %d seconds' % wait)
+        run.save()
+        raise Stop(FAILED, 'the build did not end in %d seconds; it may still be running (run %s keeps its request and '
+                   'attempt, and a check reads its package once it is in place)' % (wait, run.name),
+                   next='mapmaker server status, then mapmaker runs %s' % key)
+    return row.get('state'), row.get('error'), row.get('attempt'), (row.get('result') or {}).get('buildId'), None, []
+
+
+def build_saved(ws, key, client, quick=True, wait=None):
+    """`mapmaker build`: a quick Build through the project's own Build route, or a baked one through the build queue.
+    The saved file's bytes are read and hashed before the build is asked for, and every attempt gets a run of its own
+    (attempt_run). It waits for the build (always a bounded wait), then reads the package under its guard and records
+    it on the attempt's run only when it proves to be that attempt's build of those bytes (identity_problems)."""
+    from command_results import FAILED, Result
     folder = map_of(ws, key)
     project_id = folder.record()['id']
     document, data = saved_file(ws, client, project_id)
-    run = run_for(folder, document, data)
+    view = None if quick else queue_ready(client, key)
+    run = attempt_run(folder, run_for(folder, document, data), data, quick)
+    build = run.record['build']
     result = Result('build', key)
     result.revision, result.run = document.get('revision'), run.name
     wait = wait or (1800 if quick else 4 * 3600)
     if quick:
-        try:
-            started = client.post('/projects/%s/build' % project_id, {'quick': True})
-        except EditorError as error:
-            if error.conflict:
-                raise Stop(CONFLICT, 'not built: %s' % error.message, next='wait for the build that is running, then build again')
-            raise
-        attempt = (started.get('job') or {}).get('attempt')
-        progress('a quick build of revision %s started' % document.get('revision'))
-
-        def done(answer):
-            job = answer.get('job') or {}
-            if job.get('attempt') != attempt:
-                raise Stop(CONFLICT, 'another build of the project took this one\'s place', next='mapmaker build %s --quick' % key)
-            return job.get('state') != 'running' and job
-        try:
-            job, _ = client.follow('/projects/%s/build.json' % project_id, done, wait, every=2,
-                                   progress=lambda a: (a.get('job') or {}).get('stage') and progress('  %s' % a['job']['stage']))
-        except TimeoutError:
-            raise Stop(FAILED, 'the build did not end in %d seconds; it may still be running' % wait,
-                       next='mapmaker server status, then mapmaker build %s --quick again once it has ended' % key)
-        state, error, revision = job.get('state'), job.get('error'), job.get('revision')
-        tail = job.get('lines') or []
+        state, error, attempt, build_id, digest, tail = _follow_quick(client, run, project_id, key, wait)
     else:
-        view = client.get('/manager/queue.json')
-        if not view.get('available', True):
-            raise Stop(UNAVAILABLE, 'the build queue: %s' % (view.get('reason') or view.get('error') or 'unavailable'))
-        if view.get('state') == 'stopped':
-            raise Stop(CONFLICT, 'the workspace\'s build queue is stopped (%s)' % (view.get('notice') or view.get('fault') or 'it needs attention'),
-                       next='open the server\'s page (mapmaker server start) and resume or clear the queue in the project manager')
-        request = dict(projects=[project_id], queueId=view.get('queueId'), expectedRevision=view.get('revision'), requestId=str(uuid.uuid4()))
-        try:
-            client.post('/manager/queue', request)
-        except EditorError as error:
-            if error.unanswered:
-                # the answer was lost, not the request: the same request again is taken once
-                client.post('/manager/queue', request)
-            elif error.conflict:
-                raise Stop(CONFLICT, 'not queued: %s' % error.message, next='mapmaker build %s again' % key)
-            else:
-                raise
-        progress('a full build of revision %s is queued (the lighting bake takes minutes to an hour)' % document.get('revision'))
-
-        def done(answer):
-            row = next((i for i in answer.get('items') or [] if i.get('project') == project_id), None)
-            if row is None:
-                raise Stop(CONFLICT, 'the project left the build queue before it was built', next='mapmaker build %s' % key)
-            if answer.get('state') == 'stopped' and row.get('state') in ('waiting', 'starting'):
-                raise Stop(CONFLICT, 'the build queue stopped before this build (%s)' % (answer.get('notice') or answer.get('fault') or ''),
-                           next='resume the queue in the project manager of the server\'s page')
-            return row.get('state') in ('built', 'failed') and row
-        try:
-            row, _ = client.follow('/manager/queue.json', done, wait, every=5)
-        except TimeoutError:
-            raise Stop(FAILED, 'the build did not end in %d seconds; it may still be running' % wait,
-                       next='mapmaker server status; build again once the queue has ended')
-        state, error, revision, attempt = row.get('state'), row.get('error'), row.get('revision'), row.get('attempt')
-        tail = []
+        state, error, attempt, build_id, digest, tail = _follow_queue(client, view, run, project_id, key, wait)
+    build.update(attempt=attempt, ended=now(), **({'buildId': build_id} if build_id else {}))
+    again = 'mapmaker build %s%s' % (key, ' --quick' if quick else '')
     if state != 'built':
+        build.update(state=state if state in ('failed', 'cancelled') else 'failed', error=error or (tail[-1] if tail else None))
         log = run.path('build-failed.txt')
         log.write_text('\n'.join(str(l) for l in tail) + '\n', encoding='utf-8', newline='\n')
+        run.save()
         result.keep(log, 'what the build printed last')
         raise Stop(FAILED, 'the %s build %s: %s' % ('quick' if quick else 'full', state, error or (tail[-1] if tail else 'no reason given')),
                    next='mapmaker compile %s shows a project\'s own errors' % key)
-    variant = (document.get('output') or {}).get('shipAs')
-    manifest, files, package = read_package(ws.builds, variant)
-    project = manifest.get('project') or {}
-    if (manifest.get('attempt') != attempt or project.get('id') != project_id or project.get('revision') != document.get('revision')
-            or revision != document.get('revision') or bool(manifest.get('quick')) != bool(quick)):
-        raise Stop(CONFLICT, 'the package in the builds folder is not this build\'s (attempt %s of revision %s; the package is '
-                   'attempt %s of revision %s): the project was saved or built again meanwhile' % (
-                       attempt, document.get('revision'), manifest.get('attempt'), project.get('revision')),
-                   code='stale-build', next='mapmaker build %s%s' % (key, ' --quick' if quick else ''))
-    run.record['build'] = build_record(manifest, files, package, sha256(data))
+    expected = expected_identity(data, attempt, quick, build_id)
+    if digest and digest != expected['sha256']:
+        build.update(state='mismatch', error='the editor built other bytes of the project (SHA-256 %s, not %s): it was saved '
+                     'again after this command read it' % (digest[:12], expected['sha256'][:12]))
+        run.save()
+        raise Stop(CONFLICT, 'the editor built the project as saved after this command read it: %s' % build['error'],
+                   code='stale-build', next=again)
+    manifest, files, package = read_package(ws.builds, expected['variant'])
+    problems = identity_problems(expected, manifest)
+    if problems:
+        unverified = all(p['missing'] for p in problems)
+        build.update(state='unverified' if unverified else 'mismatch', problems=problems, error=problem_words(problems))
+        run.keep_json('manifest.json', manifest)
+        run.save()
+        if unverified:
+            raise Stop(UNAVAILABLE, 'the package in the builds folder can\'t be proven to be this build: its manifest does not name %s'
+                       % ', '.join(dict(IDENTITY)[p['field']] for p in problems), code='unverified-build', next=again)
+        raise Stop(CONFLICT, 'the package in the builds folder is not this build\'s (attempt %s of revision %s): %s; the project '
+                   'was saved or built again meanwhile' % (attempt, document.get('revision'), problem_words(problems)),
+                   code='stale-build', next=again)
+    run.record['build'] = dict(build, state='built', **build_record(manifest, files, package, expected['sha256'], expected))
     kept = run.keep_json('manifest.json', manifest)
     run.save()
-    result.data.update(mode=run.record['build']['mode'], attempt=attempt, variant=variant, folder=str(package),
+    result.data.update(mode=run.record['build']['mode'], attempt=attempt, variant=expected['variant'], folder=str(package),
+                       input=run.record['input'], buildId=manifest.get('buildId'), sha256=expected['sha256'],
                        megabytes=round(sum(f.stat().st_size for f in package.rglob('*') if f.is_file()) / 1e6, 1))
+    if expected['picture'] and not (manifest.get('picture') or {}).get('sha256'):
+        result.warn('picture-left-out', 'the build has no map picture of its own, though the project names one: %s'
+                    % (manifest.get('pictureNote') or 'the Build gave no reason'))
     for item in manifest.get('leftOut') or []:
         result.warn(item.get('code') or 'left-out', 'left out of the build: %s' % item.get('message'), item.get('actor'))
     result.keep(kept, 'the package\'s manifest')
-    result.summary = 'A %s build of revision %s: %s, %.1f MB%s.' % (
-        'quick' if quick else 'full (lit)', document.get('revision'), variant, result.data['megabytes'],
+    result.summary = 'A %s build of revision %s (attempt %s, run %s): %s, %.1f MB%s.' % (
+        'quick' if quick else 'full (lit)', document.get('revision'), attempt, run.name, expected['variant'], result.data['megabytes'],
         ' (unlit: its lighting is the base map\'s; a full build bakes its own)' if quick else '')
     result.next = 'mapmaker check build %s, then mapmaker check cover %s' % (key, key)
     return result
@@ -458,24 +729,84 @@ def run_build(args):
         return build_saved(ws, args.key, client, quick=args.quick, wait=args.wait)
 
 
+# ---- mapmaker runs -----------------------------------------------------------------------------------------------------
+
+def package_now(ws, variant):
+    """(attempt, build id) the builds folder's package of `variant` names in its manifest, read without proving its
+    files (a listing's quick look), or (None, None)."""
+    try:
+        manifest = read_json(Path(ws.builds) / str(variant) / 'manifest.json')
+    except (OSError, ValueError, TypeError):
+        return None, None
+    return manifest.get('attempt'), manifest.get('buildId')
+
+
+def run_row(record, current_sha, package):
+    """One run as `mapmaker runs` lists it."""
+    project, build = record.get('project') or {}, record.get('build') or {}
+    state = build.get('state') or ('built' if build else None)
+    verified = state == 'built' and bool(build.get('identity'))
+    row = dict(run=record.get('run'), kind='attempt' if 'input' in record else 'build' if build else 'save',
+               revision=project.get('revision'), sha256=project.get('sha256'), compile=(record.get('compile') or {}).get('errors'),
+               build=build.get('mode'), state=state, attempt=build.get('attempt'), verified=verified, input=record.get('input'),
+               checks={k: v.get('status') for k, v in (record.get('checks') or {}).items()})
+    same = bool(current_sha) and project.get('sha256') == current_sha
+    row['current'] = same and (not build or verified and package == (build.get('attempt'), build.get('buildId')))
+    if build.get('error') and state != 'built':
+        row['error'] = build['error']
+    return row
+
+
+def row_words(r):
+    if r['kind'] == 'save':
+        what = 'save, %s' % ('compiled, %d error(s)' % r['compile'] if r['compile'] is not None else 'not compiled')
+    elif r['kind'] == 'build':
+        what = '%s build, unverified (recorded before builds were proven)' % r['build']
+    else:
+        what = '%s build %s: %s%s, of run %s' % (r['build'], r['attempt'] or '(no attempt yet)', r['state'],
+                                                ' (%s)' % r['error'] if r.get('error') else '', r['input'])
+    checks = ', '.join('%s: %s' % kv for kv in r['checks'].items()) or ('unchecked' if r['kind'] != 'save' else '')
+    return '%-18s revision %-4s %s%s%s' % (r['run'], r['revision'], what, ' [current]' if r['current'] else '',
+                                           '; %s' % checks if checks else '')
+
+
 def run_runs(args):
     import workspace
     from command_results import Result
     ws = workspace.current(args)
     folder = map_of(ws, args.key)
     result = Result('runs', args.key)
-    rows = []
-    for path in sorted(folder.runs.glob('*/run.json'), key=lambda p: run_order(p.parent.name), reverse=True)[:args.limit]:
-        record = read_json(path)
-        project, build = record.get('project') or {}, record.get('build') or {}
-        rows.append(dict(run=record.get('run'), revision=project.get('revision'), compile=(record.get('compile') or {}).get('errors'),
-                         build=build.get('mode'), checks={k: v.get('status') for k, v in (record.get('checks') or {}).items()}))
+    saved = current_save(ws, folder.record()['id'])
+    current_sha = sha256(saved[1]) if saved else None
+    variant = ((saved[0].get('output') or {}).get('shipAs')) if saved else None
+    package = package_now(ws, variant) if variant else (None, None)
+    rows = [run_row(r.record, current_sha, package) for r in folder.all_runs()[:args.limit]]
     result.data['runs'] = rows
-    result.summary = '\n'.join('%-18s revision %-4s %-22s %-12s %s' % (
-        r['run'], r['revision'], 'compiled, %d error(s)' % r['compile'] if r['compile'] is not None else 'not compiled',
-        (r['build'] + ' build') if r['build'] else 'no build', ', '.join('%s: %s' % kv for kv in r['checks'].items()))
-        for r in rows) or 'No runs yet.'
+    result.revision = saved[0].get('revision') if saved else None
+    # (the newest attempt of each kind, apart: a quick build's checks are never a baked one's)
+    newest = {}
+    for r in rows:
+        if r['kind'] != 'save':
+            newest.setdefault(r['build'], r)
+    result.data['newest'] = {mode: r['run'] for mode, r in newest.items()}
+    head = ['The saved project now: %s.' % ('revision %s' % result.revision if saved else 'none in the workspace\'s store')]
+    for mode in ('quick', 'baked'):
+        r = newest.get(mode)
+        head.append('Newest %s build: %s.' % (mode, 'none' if r is None else '%s, %s%s; %s' % (
+            r['run'], r['state'], newest_words(r, current_sha), ', '.join('%s: %s' % kv for kv in r['checks'].items()) or 'unchecked')))
+    result.summary = '\n'.join(head + [row_words(r) for r in rows]) if rows else 'No runs yet.'
     return result
+
+
+def newest_words(r, current_sha):
+    """Whether an attempt is of the save as it is now, in words."""
+    if r['current']:
+        return ', current'
+    if r['state'] == 'built' and not r['verified']:
+        return ', unverified'
+    if r['sha256'] != current_sha:
+        return ', of an earlier save'
+    return ', its package replaced since' if r['state'] == 'built' else ''
 
 
 def add_commands(commands):
@@ -488,11 +819,19 @@ def add_commands(commands):
                       description='Build the saved project into the workspace\'s own builds folder and wait for it. --quick makes '
                       'the edit without baking its lighting (a minute or two): enough for the build, cover and play checks. '
                       'Without it the build queue makes a full build with the lighting baked (minutes to an hour): what '
-                      'the final pictures and a game check need. The package is recorded on the run only when it is '
-                      'proven to be that build\'s.')
+                      'the final pictures and a game check need. Every build is an attempt with a run of its own (its '
+                      'checks are its own: a baked build starts unchecked beside a checked quick one). The package is '
+                      'recorded on the run only when its manifest proves it to be that attempt\'s build of the bytes '
+                      'saved when the command started: the project\'s id, revision and SHA-256, the base map and its '
+                      'digest, the variant, the attempt, quick or baked, the build\'s id and the map picture.')
     p.add_argument('key', help='the map\'s key')
     p.add_argument('--quick', action='store_true', help='without baking the lighting')
     p.add_argument('--wait', type=int, metavar='<seconds>', help='how long to wait for it (default: 1800 quick, 14400 full)')
-    p = commands.leaf('runs', run_runs, 'List a map\'s runs: what each compiled, built and checked')
+    p = commands.leaf('runs', run_runs, 'List a map\'s runs: each save\'s, and each build attempt\'s with its own checks',
+                      description='List a map\'s runs, newest first: each save\'s run (its revision, its compile, its project '
+                      'check) and each build attempt\'s (quick or baked, its attempt, how it ended, the save\'s run it was '
+                      'built from, and the checks of that build alone). The newest quick and the newest baked build are '
+                      'named apart, and [current] marks the save as it is now and the attempt whose package is in the '
+                      'builds folder for it.')
     p.add_argument('key', help='the map\'s key')
     p.add_argument('--limit', type=int, default=20)
