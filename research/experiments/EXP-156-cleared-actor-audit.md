@@ -52,5 +52,17 @@ each of two Tab presses. Both save copies matched the original byte for byte. Th
 package also had zero stale references.
 
 The other maps were checked offline. This scan covers the persistent level, excluding separate
-mission streams, intro files and runtime script lookups by name. The existing builds and installed
-pack were left in place. The narrower v4 repair from EXP-155 retains the original baked lighting.
+mission streams, intro files and runtime script lookups by name. The first pass used separate
+output folders. The narrower v4 repair from EXP-155 retains the original baked lighting.
+
+## Full builds after the merge
+
+The editor's build queue rebuilt the 12 projects above other than Test EXALT Fast Food at the
+listed rebuilt revisions. All 12 completed with lighting baked. Each manifest matched the queue
+attempt, the saved project's SHA-256 and its source map. All 26 output file hashes matched.
+The final main packages had zero stale links and preserved all 149 references to actors still
+placed. The excluded test project accounts for the other 39 in the initial scan.
+
+Repeated the same save test with the exact Frostbite Cove UPK from the queue. Both soldier
+switches worked and the save stayed byte-identical. The EXALT test build kept its earlier
+build ID. The installed pack was left unchanged.

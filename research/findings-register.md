@@ -542,7 +542,8 @@ Emptying only those variables restored the same turn twice with LWR 3.00.00 unch
 [The build](../tools/bake/native_copy.py) used to clean scripts before `clear_level` removed decals.
 [Kismet cleanup](../tools/bake/kismet_cut.py) now compares the original and edited actor lists
 after removals and checks the written package. All 13 rebuilt projects passed the reference scan.
-The reported save resumed on the rebuilt map. Older packages need rebuilding or a matching repair.
+The follow-up full builds of the 12 non-test maps also passed. The reported save resumed on the
+final Frostbite Cove package. Older packages need rebuilding or a matching repair.
 
 ### F-398 · A landing zone was warned of as outside a grid that starts a hair over its ground
 **Fixed** (14 December 2026; read from the compiler on a map an agent made, not played).
