@@ -33,6 +33,24 @@ TILE, LEVEL = game_scene.TILE, game_scene.LEVEL
 NAMESPACE = uuid.UUID('6f1d2c1e-0000-4000-8000-00000000fa20')
 SERVER_KEYS = ('revision', 'savedAt', 'created', 'file')     # what the server writes of a saved project
 COVER_HEIGHTS = {'low': [-12.0, 84.0], 'high': [-12.0, 96.0], 'block': [-12.0, 96.0]}    # the editor's cover recipe's
+COVER_VERSION = 2       # the editor's cover recipe a new block is made from (compiler.COVER_RECIPES; 2 adds the blocker)
+
+
+def cover_problem(cover, version=COVER_VERSION):
+    """Why a cover record ({type, size, heights}; a floor's {type, size}) is not one the compiler takes from a recipe
+    version (compiler.cover_shape: its kinds, a size across up to its tiles each way, heights within its reach of the
+    floor and at most its span apart, the top over the bottom), or None. The one rule a block made and a block changed
+    are held to."""
+    import compiler
+    recipe = compiler.COVER_RECIPES.get(version) if isinstance(version, int) and not isinstance(version, bool) else None
+    if recipe is None:
+        return 'no cover recipe of version %r (they are %s)' % (version, ', '.join(str(v) for v in sorted(compiler.COVER_RECIPES)))
+    if compiler.cover_shape(cover, recipe) is not None:
+        return None
+    return ('a cover block is %s, up to %d units across each way (an invisible floor %d), its heights below and above its '
+            'floor each within %d units of it and at most %d apart, the top over the bottom (an invisible floor: a size '
+            'alone)' % (', '.join(sorted(recipe['heights'])), recipe['maxTiles'] * TILE, recipe['flatMaxTiles'] * TILE,
+                        recipe['heightReach'], compiler.cover_span(recipe)))
 
 
 def turned_box(box, x, y, z, deg):
@@ -222,14 +240,20 @@ class Doc:
         that corner (a blocker along a turned fence). `heights` is [its bottom, its top] about its floor (default:
         the editor's own, COVER_HEIGHTS: a low block [-12, 84]); a floor takes none. `on`: the breakable pieces it
         gives cover for (a crate, a hedge): a block is invisible and stays when its piece is shot away, so the block
-        and those pieces become a group of their own that breaks together. Keep them out of every other group."""
+        and those pieces become a group of their own that breaks together. Keep them out of every other group.
+        ValueError for a block the compiler would refuse (cover_problem: a size up to 128 tiles each way, an
+        invisible floor's 16, heights within 16 tiles of its floor)."""
         flat = kind == 'floor'
         if flat and heights is not None: raise ValueError('an invisible floor takes no heights: its plate is the editor\'s')
+        if not flat and kind not in COVER_HEIGHTS:
+            raise ValueError('a cover block is low, high, block or floor, not %r' % (kind,))
         heights = [-2.0, 0.0] if flat else list(heights if heights is not None else COVER_HEIGHTS[kind])
+        cover = {'type': kind, 'size': [sx, sy]} if flat else {'type': kind, 'size': [sx, sy], 'heights': heights}
+        problem = cover_problem(cover)
+        if problem: raise ValueError('%s: %s' % (tag, problem))
         actor = self._actor(P + {'block': 'Blocker', 'floor': 'InvisibleFloor'}.get(kind, 'CoverBlock'))
         if on: self.pairs.append([actor] + [a for a in on if isinstance(a, str)])
-        cover = {'type': kind, 'size': [sx, sy]} if flat else {'type': kind, 'size': [sx, sy], 'heights': heights}
-        self.added.append({'id': self._id(), 'actor': actor, 'template': {'kind': 'cover', 'version': 2}, 'cover': cover,
+        self.added.append({'id': self._id(), 'actor': actor, 'template': {'kind': 'cover', 'version': COVER_VERSION}, 'cover': cover,
                            'location': [x, y, z], 'rotation': [0, yaw(deg), 0]})
         self.tags[actor] = tag
         self.boxes[actor] = turned_box([0, sx, 0, sy, heights[0], heights[1]], x, y, z, deg)

@@ -260,6 +260,140 @@ class Acceptance7b(Editing):
         self.assertEqual([p.name for p in Path(self.ws.projects).glob('*.json')], [ef.ws_file(self.ws, self.id).name])
 
 
+class CoverBlocks(Editing):
+    """A blocker behind the whole fence (a block of its own, in no group), as a trial found on a real map: added, cut
+    so a gate in the middle section opens its tile (shortened to the first section, the rest a new blocker), sized,
+    retyped and deleted; each through patch apply, held to the compiler's rule for a block, the rest of the copy as it
+    was."""
+
+    BEHIND = ef.FENCE_Y + 4                     # the blocker's near side, just behind the sections (4 units thick)
+    LEFT = ef.tile_x(2) - 48                    # the fence's first section's west side
+
+    def add_blocker(self, **more):
+        change = dict(op='cover', ref='blocker', kind='block', at=[self.LEFT, self.BEHIND, ef.ORIGIN[2]], size=[288, 12], **more)
+        code, answer = self.apply([change], 'blocker')
+        self.assertEqual(code, 0, answer)
+        return answer['data']['refs']['blocker']
+
+    def test_a_blocker_is_added_as_d_cover_makes_one_and_inspect_shows_its_kind_and_box(self):
+        before = self.now()[0]
+        target = self.add_blocker()
+        after = self.now()[0]
+        made = ef.by_actor(after, 'Blocker_copy5')
+        self.assertEqual(target, 'added:' + made['id'])
+        self.assertEqual({k: made[k] for k in ('template', 'cover', 'location', 'rotation')},
+                         dict(template=dict(kind='cover', version=2), cover=dict(type='block', size=[288, 12], heights=[-12.0, 96.0]),
+                              location=[self.LEFT, self.BEHIND, ef.ORIGIN[2]], rotation=[0, 0, 0]))
+        self.assertEqual(ef.unrelated(after, ('added', 'nextSerial')), ef.unrelated(before, ('added', 'nextSerial')))
+        self.assertEqual([r for r in after['added'] if r is not made], before['added'])
+        code, seen = self.mm('inspect', 'depot', '--kind', 'cover')
+        entries = {e['target']: e for e in seen['data']['entries']}
+        self.assertEqual(entries[target]['cover'], dict(type='block', size=[288, 12], heights=[-12.0, 96.0]))
+        self.assertEqual(entries[target]['box'], [self.LEFT, self.BEHIND, -44.0, self.LEFT + 288, self.BEHIND + 12, 64.0])
+        self.assertEqual(entries['added:' + BLOCK]['cover'], dict(type='low', size=[192, 16], heights=[-12, 84]))
+        words = '\n'.join(ef.text_of(seen))
+        self.assertIn('%s cover block blocker (no cover) 288 x 12 units, -12 to 96 about its floor at' % target, words)
+        self.assertIn('added:%s cover block low cover 192 x 16 units, -12 to 84 about its floor at' % BLOCK, words)
+
+    def test_a_gate_in_a_fence_with_a_blocker_behind_it(self):
+        """The skill's case: the middle section becomes a gate, the low block that broke with it pairs with the gate, and
+        the blocker behind the fence is cut so the gate's tile is open: the list the skill page shows."""
+        self.add_blocker()
+        before, _, _ = self.now()
+        page = (fx.REPO / 'tools' / 'mapmaking' / 'skill' / 'references' / 'editing-a-project.md').read_text(encoding='utf-8')
+        lists = [json.loads(m.group(1)) for m in re.finditer(r'<!-- changes -->\s*```json\n(.*?)```', page, re.S)]
+        value = next(v for v in lists if v['operation'] == 'gate-in-blocked-fence')
+        value.update(project=self.id, copy=dict(sha256=self.now()[2], revision=before['revision']))
+        code, answer = self.apply(value)
+        self.assertEqual(code, 0, answer)
+        after = self.now()[0]
+        # the blocker now behind the first section alone, where it stood; the rest of it a blocker of its own past the gate
+        first, rest = ef.by_actor(after, 'Blocker_copy5'), ef.by_actor(after, 'Blocker_copy7')
+        self.assertEqual((first['location'], first['cover']), ([self.LEFT, self.BEHIND, ef.ORIGIN[2]], dict(type='block', size=[96, 12], heights=[-12.0, 96.0])))
+        self.assertEqual((rest['location'], rest['cover'], rest['template']),
+                         ([self.LEFT + 192, self.BEHIND, ef.ORIGIN[2]], dict(type='block', size=[96, 12], heights=[-12.0, 96.0]),
+                          dict(kind='cover', version=2)))
+        self.assertEqual({k: v for k, v in first.items() if k != 'cover'}, {k: v for k, v in ef.by_actor(before, 'Blocker_copy5').items() if k != 'cover'})
+        gate = ef.by_actor(after, 'XComDestructibleActor_80_copy6')
+        self.assertEqual(gate['location'], [ef.tile_x(3), ef.FENCE_Y, ef.ORIGIN[2]])
+        # nothing blocks the gate's tile edge: the blockers' boxes end at its sides
+        code, seen = self.mm('inspect', 'depot', '--kind', 'cover', '--tiles', '3,10,3,10')
+        self.assertEqual([e['target'] for e in seen['data']['entries'] if e['cover']['type'] == 'block'], [])
+        # the crates, the made wall and the low block's numbers byte for byte; every other part of the copy as it was
+        for short in ('XComLevelActor_7_copy1', 'XComLevelActor_7_copy2', 'CoverBlock_copy3', 'XComLevelActor_31_copy4'):
+            self.assertEqual(json.dumps(ef.by_actor(after, short)), json.dumps(ef.by_actor(before, short)))
+        self.assertEqual(ef.unrelated(after, ('added', 'overrides', 'groups', 'nextSerial')),
+                         ef.unrelated(before, ('added', 'overrides', 'groups', 'nextSerial')))
+
+    def test_sizes_kinds_snap_and_delete(self):
+        target = self.add_blocker()
+        # its kind: a blocker made low cover takes low cover's top (the editor's retype), its version kept
+        code, answer = self.apply([dict(op='cover-set', target='added:' + BLOCK, kind='high')], 'high')
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(ef.by_actor(self.now()[0], 'CoverBlock_copy3')['cover'], dict(type='high', size=[192, 16], heights=[-12, 96]))
+        # with snap fine a side moves in steps of 24 from where it stood, and the step is said
+        code, answer = self.apply([dict(op='cover-set', target=target, size=[100, 12], was=dict(cover=dict(type='block', size=[288, 12], heights=[-12, 96])))],
+                                  'fine', snap='fine')
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(ef.by_actor(self.now()[0], 'Blocker_copy5')['cover']['size'], [96, 12])
+        self.assertIn('size x 96 in place of 100 (snap fine)', ' '.join(f['message'] for f in answer['findings'] if f['code'] == 'snapped'))
+        # off: as given, heights too
+        code, answer = self.apply([dict(op='cover-set', target=target, size=[100.5, 12], heights=[-12, 80.25])], 'off')
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(ef.by_actor(self.now()[0], 'Blocker_copy5')['cover'], dict(type='block', size=[100.5, 12], heights=[-12, 80.25]))
+        # a block turned off the grid's lines takes a size, not a box in the world
+        code, answer = self.apply([dict(op='cover', ref='slant', kind='low', at=[0, 3000, -32], size=[96, 24], deg=30),
+                                   dict(op='cover-set', target='ref:slant', box=[0, 3000, -44, 96, 3024, 72])], 'slant')
+        self.assertEqual((code, answer['data']['code']), (1, 'cover-turned'), answer)
+        # deleted as the editor deletes it; a block paired with pieces leaves its group (the pieces stay in it)
+        code, answer = self.apply([dict(op='delete', target=target), dict(op='delete', target='added:' + BLOCK)], 'gone')
+        self.assertEqual(code, 0, answer)
+        after = self.now()[0]
+        self.assertFalse([r for r in after['added'] if r['actor'].endswith(('Blocker_copy5', 'CoverBlock_copy3'))])
+        self.assertEqual([sorted(m['actor'].rsplit('.', 1)[1] for m in g['members']) for g in after['groups'] if g['id'] == ef.PAIR_GROUP],
+                         [['XComDestructibleActor_71', 'XComDestructibleActor_72']])
+
+    def test_a_block_the_compiler_refuses_is_not_saved_and_its_other_fields_are_kept(self):
+        target = self.add_blocker()
+        # a field of the record this tool does not know, as a later editor might write one
+        doc = self.stand.projects.store.load(self.id)
+        next(r for r in doc['added'] if r['actor'].endswith('Blocker_copy5'))['laterField'] = dict(kept=True)
+        self.stand.projects.store.save(self.id, {k: v for k, v in doc.items() if k not in ('revision', 'savedAt')}, doc['revision'])
+        _, data, _ = self.now()
+        for name, change, finding in (
+                ('no size', dict(op='cover-set', target=target, size=[0, 12]), 'bad-cover'),
+                ('too long', dict(op='cover-set', target=target, size=[128 * 96 + 1, 12]), 'bad-cover'),
+                ('upside down', dict(op='cover-set', target=target, heights=[96, -12]), 'bad-cover'),
+                ('a box upside down', dict(op='cover-set', target=target, box=[0, 0, 64, 96, 12, -44]), 'bad-cover'),
+                ('a floor of a block', dict(op='cover-set', target=target, kind='floor'), 'bad-cover'),
+                ('a floor with heights', dict(op='cover', kind='floor', at=[0, 3000, -32], size=[96, 96], heights=[-12, 84]), 'bad-cover'),
+                ('no such kind', dict(op='cover', kind='full', at=[0, 3000, -32], size=[96, 96]), 'bad-cover'),
+                ('not a block', dict(op='cover-set', target='added:' + WALL, size=[96, 12]), 'not-cover'),
+                ('nothing asked', dict(op='cover-set', target=target), 'usage'),
+                ('sized as a copy', dict(op='resize', target=target, sizeBy=[2, 1, 1]), 'not-sizable')):
+            with self.subTest(name):
+                code, answer = self.apply([change], 'bad-' + name.replace(' ', '-'))
+                self.assertEqual((code, answer['data']['code']), (2 if finding == 'usage' else 1, finding), answer)
+                self.assertEqual(self.now()[1], data)
+        code, answer = self.apply([dict(op='cover-set', target=target, size=[192, 12])], 'shorter')
+        self.assertEqual(code, 0, answer)
+        made = ef.by_actor(self.now()[0], 'Blocker_copy5')
+        self.assertEqual((made['cover']['size'], made['laterField'], made['location']), ([192, 12], dict(kept=True), [self.LEFT, self.BEHIND, ef.ORIGIN[2]]))
+
+    def test_a_block_made_in_the_list_pairs_with_the_piece_it_stands_for(self):
+        code, answer = self.apply([dict(op='add', ref='gate', piece='FenceGate', tile=[8, 12]),
+                                   dict(op='cover', ref='low', kind='low', tile=[8, 12], size=[96, 24]),
+                                   dict(op='pair-cover', block='ref:low', pieces=['ref:gate'])], 'paired')
+        self.assertEqual(code, 0, answer)
+        after = self.now()[0]
+        refs = answer['data']['refs']
+        low = next(r for r in after['added'] if 'added:' + r['id'] == refs['low'])
+        gate = next(r for r in after['added'] if 'added:' + r['id'] == refs['gate'])
+        self.assertEqual(low['location'], [ef.ORIGIN[0] + 96 * 8, ef.ORIGIN[1] + 96 * 12, ef.ORIGIN[2]])
+        pair = [g for g in after['groups'] if g['breakTogether'] and dict(added=low['actor']) in g['members']]
+        self.assertEqual([sorted(m['added'] for m in g['members']) for g in pair], [sorted([low['actor'], gate['actor']])])
+
+
 class Operations(Editing):
     def test_retried_and_reused_operation_names(self):
         changes = [dict(op='move', target='group:' + ef.CRATE_GROUP, by=[12.5, 0, 0])]
@@ -433,6 +567,10 @@ class EachOperation(Editing):
         ('ungroup', dict(op='ungroup', target='group:' + ef.CRATE_GROUP), dict(op='ungroup', target='added:' + CRATE1), 'not-group'),
         ('pair-cover', dict(op='pair-cover', block='added:' + BLOCK, pieces=['base:XComDestructibleActor_70']),
          dict(op='pair-cover', block='added:' + BLOCK, pieces=['added:' + WALL]), 'not-breakable'),
+        ('cover', dict(op='cover', kind='low', at=[0, 3000, -32], size=[96, 96]),
+         dict(op='cover', kind='floor', at=[0, 3000, -32], size=[96, 96], heights=[-12, 84]), 'bad-cover'),
+        ('cover-set', dict(op='cover-set', target='added:' + BLOCK, size=[96, 16]),
+         dict(op='cover-set', target='added:' + BLOCK, heights=[84, -12]), 'bad-cover'),
         # (7b: lights, effects and sounds, made pieces, buildings, prefabs)
         ('light', dict(op='light', at=[0, 3000, 100], brightness=3, color=[255, 220, 180]),
          dict(op='light', at=[0, 3000, 100], brightness=500), 'bad-light'),

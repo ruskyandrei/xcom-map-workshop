@@ -108,11 +108,13 @@ OPERATIONS = {
                         required=('target',), one_of=[('yaw', 'by')]),
     'resize': Operation('7a', 'Size or mirror a copy of a piece or one of the map\'s pieces: `sizeBy` [x, y, z] over the '
                         'actor\'s own scale in its own axes, none zero, a negative one mirroring (exact: Snap steps '
-                        'lengths, not this multiplier); null takes the size back to the piece\'s own.',
+                        'lengths, not this multiplier); null takes the size back to the piece\'s own. A cover block is '
+                        'sized by cover-set.',
                         [TARGET_FIELD, ('sizeBy', 'size', 'the multiplier, or null'), WAS], required=('target', 'sizeBy')),
     'delete': Operation('7a', 'Delete a thing as the editor deletes it: an added piece with the parts of its copied '
                         'assembly, one of the map\'s pieces (the core of a map\'s assembly takes the whole assembly), a '
-                        'group with its members, a building, a spawn point, a landing zone. It leaves its groups. A breakable piece a cover block stands '
+                        'group with its members, a building, a spawn point, a landing zone, a cover block. It leaves its '
+                        'groups. A breakable piece a cover block stands '
                         'for may not leave the block standing alone unless `keepCover` says so (or the list deletes the '
                         'block too, or pairs it again).',
                         [TARGET_FIELD, ('keepCover', 'bool', 'leave a cover block that stood for it as it is'), WAS],
@@ -149,6 +151,30 @@ OPERATIONS = {
                             'breaks together, so the block goes when they break.',
                             [('block', 'target', 'the cover block'), ('pieces', 'targets', 'the breakable pieces')],
                             required=('block', 'pieces')),
+    'cover': Operation('7a', 'Add an invisible cover block, as a generator\'s d.cover and the editor\'s Add panel make one: '
+                       '`kind` low or high (cover), block (a blocker: it stops movement and gives no cover) or floor (an '
+                       'invisible floor to stand on, its top at its place); its corner at `at` or on a tile\'s low corner '
+                       '(`tile`), `size` across from that corner along its own x and y, `heights` below and above its floor '
+                       '(a floor takes none), turned `deg` about its corner. Held to the compiler\'s rule for a block. Pair '
+                       'it with the breakable pieces it stands for by pair-cover (block ref:<its ref>).',
+                       [('ref', 'ref', 'a name for the block'), ('kind', 'text', 'low, high, block or floor'),
+                        ('at', 'xyz', 'its corner, on its floor'), ('tile', 'tile', 'the tile whose low corner is its corner'),
+                        ('z', 'number', 'with tile: its floor\'s height (default: the level\'s bottom)'),
+                        ('size', 'pair', '[x, y]: units across from its corner'),
+                        ('heights', 'pair', '[bottom, top] about its floor (default: low -12 to 84, high and block -12 to 96)'),
+                        ('deg', 'degrees', 'its turn about its corner')],
+                       required=('kind', 'size'), one_of=[('at', 'tile')]),
+    'cover-set': Operation('7a', 'Size or retype a cover block, a blocker or an invisible floor, as its handles and the piece '
+                           'panel do: `size` across from its corner (the corner stays: its +x and +y sides move), `heights` '
+                           'about its floor, `kind` (low, high or block: a floor stays a floor), or `box`, its box in the '
+                           'world, for one standing square to the grid (its corner and size across, and its heights about '
+                           'its floor, which stays). A blocker shortened leaves a gap; a cover change makes the rest of it. '
+                           'Held to the compiler\'s rule; with snap on, each side moves in the setting\'s steps from where it '
+                           'stood.',
+                           [TARGET_FIELD, ('kind', 'text', 'low, high or block'), ('size', 'pair', '[x, y]: units across from its corner'),
+                            ('heights', 'pair', '[bottom, top] about its floor'),
+                            ('box', 'list', '[x0, y0, z0, x1, y1, z1]: its box in the world (not with size or heights)'), WAS],
+                           required=('target',)),
     'light': Operation('7b', 'Add a light made from the editor\'s recipe (point or spot), its values the recipe\'s but those given, '
                        'held to the compiler\'s ranges. A spot points down unless `pitch` and `deg` turn it.',
                        [('ref', 'ref', 'a name for the light'), ('kind', 'text', 'point (the default) or spot'),

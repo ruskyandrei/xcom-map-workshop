@@ -177,6 +177,16 @@ def override_of(document, short):
     return next((o for o in document.get('overrides') or [] if o['target']['actor'].endswith('.' + short)), None)
 
 
+def text_of(answer):
+    """A --json answer as mapmaker prints it without --json: its lines."""
+    from command_results import Result
+    result = Result(answer['command'], answer.get('target'))
+    result.status = None if answer['status'] == 'ok' else answer['status']
+    result.revision, result.run, result.summary, result.next = (answer.get(k) for k in ('revision', 'run', 'summary', 'next'))
+    result.findings, result.evidence = answer['findings'], answer['evidence']
+    return result.lines()
+
+
 def unrelated(document, keys):
     """The serialised text of each top-level key of a document but `keys`: what must be byte for byte as it was."""
     return {k: json.dumps(v, indent=1, ensure_ascii=False) for k, v in document.items() if k not in set(keys) | {'revision', 'savedAt'}}

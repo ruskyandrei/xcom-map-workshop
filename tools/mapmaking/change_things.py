@@ -1,7 +1,8 @@
-"""The change list's operations on lights, effects and sounds, pieces made from numbers, buildings and pasted prefabs
-(a mixin of change_ops.Edit). New records are made by the generator's own document helpers (map_doc.Doc, through
-change_ops.EditDoc) and held to the compiler's own rules where it has one (light_edits' values, ranges and verdicts,
-made_edits' free form, building_edits' shape), so an edit and a creation obey the same rules.
+"""The change list's operations on lights, effects and sounds, cover blocks, pieces made from numbers, buildings and
+pasted prefabs (a mixin of change_ops.Edit). New records are made by the generator's own document helpers
+(map_doc.Doc, through change_ops.EditDoc) and held to the compiler's own rules where it has one (light_edits' values,
+ranges and verdicts, the compiler's cover recipes as map_doc.cover_problem reads them, made_edits' free form,
+building_edits' shape), so an edit and a creation obey the same rules.
 
 A prefab is pasted by the editor's page, which computes what a paste makes (its pieces' names and links, its groups,
 its buildings): the Edit's `paste_of` (project_edits.scratch_paste) has the page paste it into a disposable copy of the
@@ -14,11 +15,14 @@ import math
 import paths
 paths.use('editor', 'viewer')
 from building_edits import BUILDING_SHAPE, building_well_formed  # noqa: E402
+from compiler import COVER_RECIPES  # noqa: E402
 from light_edits import CONE_KEYS, LIGHT_KEYS, LIGHT_RECIPES, RECIPE_ACTOR, RECIPE_ROTATION, light_rule, light_value_problem, light_values  # noqa: E402
 import made_edits  # noqa: E402
 
 from command_results import UNAVAILABLE, Stop
+import map_doc
 from patch_ops import LEVEL as PL, PatchError, member_key, short
+import project_view
 
 # An effect's and a sound's values (the page's project.js EFFECT_VALUE_KEYS; follow is none or auto)
 EFFECT_VALUE_KEYS = {'effect': ('scale', 'startsOn', 'parameters', 'follow'),
@@ -26,6 +30,8 @@ EFFECT_VALUE_KEYS = {'effect': ('scale', 'startsOn', 'parameters', 'follow'),
 MADE_KINDS = {'fracWall': 'wall', 'fracSlab': 'slab', 'ground': 'ground'}
 MADE_NUMBERS = ('x0', 'x1', 'y0', 'y1', 'z0', 'z1', 'tall', 'openings', 'holes', 'sides', 'mapping', 'shape', 'look', 'points', 'seed')
 TURN = 65536
+QUARTER = TURN // 4
+COVER_LATEST = max(COVER_RECIPES)       # the recipe a new block is made from (a later version only adds kinds)
 
 
 def finite(v):
@@ -51,6 +57,34 @@ def light_problem(values, kind):
 
 def yaw(degrees):
     return int(round(degrees * TURN / 360.0))
+
+
+def whole(v):
+    """A number as the page saves one: to 1/10,000, whole where it is whole."""
+    v = round(float(v), 4) + 0.0
+    return int(v) if v.is_integer() else v
+
+
+def cover_version(version, kind):
+    """The recipe version a block is saved with: its own while that version makes its kind (a blocker needs version 2),
+    else the latest (the page's coverVersion)."""
+    return version if version in COVER_RECIPES and kind in COVER_RECIPES[version]['heights'] else COVER_LATEST
+
+
+def units_cover(cover, version):
+    """A cover record in the units the editor writes ({type, size, heights}; a floor's {type, size}): a record in units
+    as it is, one of whole tiles (or of the first form) in units, as the page writes it anew once it is sized; None
+    when the compiler refuses it."""
+    shape = project_view.cover_shape(cover, version)
+    if shape is None:
+        return None
+    if 'size' in cover:
+        return copy.deepcopy(cover)
+    kind, size, heights = shape
+    out = dict(type=kind, size=[whole(v) for v in size])
+    if kind not in COVER_RECIPES[version]['flat']:
+        out['heights'] = [whole(v) for v in heights]
+    return out
 
 
 class ThingChanges:
@@ -180,6 +214,130 @@ class ThingChanges:
         actor = d.effect(scene.map, short(e['actor']), x, y, z, deg=c.get('deg', 0), scale=c.get('scale'), kind=kind)
         record = d.keep([actor])[0]
         self.made_one(c, 'added:%s' % record['id'], 'a copy of %s\'s %s %s' % (scene.map, kind, short(e['actor'])))
+
+    # ---- cover blocks -------------------------------------------------------------------------------------------------
+    def op_cover(self, c):
+        """A cover block, blocker or invisible floor made by the generator's d.cover, held to the compiler's rule."""
+        kind, recipe = c['kind'], COVER_RECIPES[COVER_LATEST]
+        if kind not in recipe['heights']:
+            raise PatchError('a cover block\'s kind is %s, not %r' % (', '.join(sorted(recipe['heights'])), kind), 'bad-cover')
+        if 'z' in c and 'tile' not in c:
+            raise PatchError('z goes with tile: at gives its own height', 'usage')
+        d = self.editing_doc(sources=False)
+        if 'tile' in c:
+            t = c['tile']
+            x, y = d.x(t[0]), d.y(t[1])
+            z = c['z'] if 'z' in c else d.z(t[2] if len(t) > 2 else 0)
+        else:
+            x, y, z = c['at']
+        try:
+            # (d.cover holds it to the compiler's rule: map_doc.cover_problem)
+            actor = d.cover(kind, x, y, z, c['size'][0], c['size'][1], heights=c.get('heights'), deg=c.get('deg', 0),
+                            tag=c.get('ref') or 'the block')
+        except ValueError as error:
+            raise PatchError(str(error), 'bad-cover')
+        record = d.keep([actor])[0]
+        self.made_one(c, 'added:%s' % record['id'], '%s, its corner at (%s)%s' % (
+            project_view.cover_words(record['cover']), ', '.join('%g' % v for v in record['location']),
+            ' turned %g degrees' % c['deg'] if c.get('deg') else ''))
+
+    def op_cover_set(self, c):
+        """A cover block's numbers set as its handles and the piece panel set them (cover.js resizedCover, retyped):
+        sizes across from its corner, heights about its floor, its kind, or its box in the world."""
+        entry = self.target(c['target'], c.get('was'))
+        r = entry.record if entry.part == 'added' else None
+        if not (isinstance(r, dict) and entry.kind == 'cover block'):
+            raise PatchError('%s is a %s: cover-set sets a cover block\'s numbers (inspect --kind cover lists them)' % (entry.target, entry.kind),
+                             'not-cover')
+        if not any(k in c for k in ('kind', 'size', 'heights', 'box')):
+            raise PatchError('cover-set takes kind, size, heights or box', 'usage')
+        if 'box' in c and ('size' in c or 'heights' in c):
+            raise PatchError('box gives the block\'s size and heights: give it alone (with kind) or size and heights', 'usage')
+        version = r['template'].get('version')
+        if not (isinstance(version, int) and version in COVER_RECIPES):
+            raise PatchError('%s is made from a cover recipe this editor doesn\'t know (version %r)' % (entry.target, version), 'cover-recipe')
+        old = units_cover(r.get('cover'), version)
+        if old is None:
+            raise PatchError('%s holds cover numbers the compiler refuses: %s' % (entry.target, map_doc.cover_problem(r.get('cover'), version)),
+                             'bad-cover')
+        latest = COVER_RECIPES[COVER_LATEST]
+        kind = c.get('kind', old['type'])
+        if kind not in latest['heights']:
+            raise PatchError('a cover block\'s kind is %s, not %r' % (', '.join(sorted(latest['heights'])), kind), 'bad-cover')
+        flat = kind in latest['flat']
+        if flat != (old['type'] in latest['flat']):
+            raise PatchError('%s is %s: an invisible floor and a block are not made one from the other; delete it and add the '
+                             'other (cover)' % (entry.target, project_view.cover_words(old)), 'bad-cover')
+        if flat and 'heights' in c:
+            raise PatchError('an invisible floor has no heights: its plate is the editor\'s, its top at its place', 'bad-cover')
+        new = copy.deepcopy(old)
+        new['type'] = kind
+        if kind != old['type'] and not flat:
+            # (a height on the old kind's tile steps moves to the new kind's: high's top 96 to low's 84; cover.js retyped)
+            was, now, step = latest['heights'][old['type']], latest['heights'][kind], latest['heightStep']
+            new['heights'] = [whole(v + now[k] - was[k]) if abs(math.fmod(v - was[k], step)) < 1e-6 else v
+                              for k, v in enumerate(old['heights'])]
+        location = list(r['location'])
+        if 'box' in c:
+            location = self.cover_box(entry, r, new, c['box'])
+        else:
+            if 'size' in c:
+                new['size'] = [self.cover_side(new['size'][k], c['size'][k], 'across', '%s size %s' % (entry.target, 'xy'[k]))
+                               for k in range(2)]
+            if 'heights' in c:
+                new['heights'] = [self.cover_side(new['heights'][k], c['heights'][k], 'up', '%s %s' % (entry.target, ('bottom', 'top')[k]))
+                                  for k in range(2)]
+        new_version = cover_version(version, kind)
+        problem = map_doc.cover_problem(new, new_version)
+        if problem:
+            raise PatchError('%s would be %s: %s' % (entry.target, project_view.cover_words(new), problem), 'bad-cover')
+        in_tiles = 'size' not in r['cover']
+        r['cover'] = new
+        if new_version != version:
+            r['template'] = dict(r['template'], version=new_version)
+        if location != list(r['location']):
+            r['location'] = location
+        self.say('%s now %s, its corner at (%s)%s' % (entry.target, project_view.cover_words(new), ', '.join('%g' % v for v in r['location']),
+                                                     ' (written in units, as the editor writes a block it sized)' if in_tiles else ''))
+
+    def cover_side(self, old, want, axis, what):
+        """A side of a block moved from `old` toward `want` in the list's snap steps (across or up), as its handle is
+        dragged; a value a step changed is said."""
+        from change_ops import stepped
+        step = self.changes.snap[axis]
+        got = whole(old + stepped(want - old, step))
+        if step and abs(got - want) > 1e-6:
+            self.snapped.append('%s: %s %g in place of %g (snap %s)' % (self.where, what, got, want, self.changes.snap_name))
+        return got
+
+    def cover_box(self, entry, r, new, box):
+        """A block's corner, size and heights from its box in the world (`new` takes the size and heights), for a block
+        turned by whole quarter turns: each side moved in the snap steps from where it stood. Gives its corner."""
+        from change_ops import tidy
+        if not (len(box) == 6 and all(finite(v) for v in box) and all(box[k + 3] > box[k] for k in range(3))):
+            raise PatchError('box is [x0, y0, z0, x1, y1, z1] in the world, each high side over its low one', 'bad-cover')
+        rot = r.get('rotation') or [0, 0, 0]
+        if rot[0] or rot[2] or abs(rot[1] / QUARTER - round(rot[1] / QUARTER)) > 1e-6:
+            raise PatchError('%s is turned %g degrees: a box in the world is a block standing square to the grid; give its size (across '
+                             'from its corner, in its own axes) and heights' % (entry.target, rot[1] * 360.0 / TURN), 'cover-turned')
+        cos, sin = ((1, 0), (0, 1), (-1, 0), (0, -1))[int(round(rot[1] / QUARTER)) % 4]
+        loc = r['location']
+        us = [(x - loc[0]) * cos + (y - loc[1]) * sin for x in (box[0], box[3]) for y in (box[1], box[4])]
+        vs = [-(x - loc[0]) * sin + (y - loc[1]) * cos for x in (box[0], box[3]) for y in (box[1], box[4])]
+        words = ('x', 'y')
+        lo = [self.cover_side(0, min(s), 'across', '%s low %s side' % (entry.target, words[k])) for k, s in enumerate((us, vs))]
+        hi = [self.cover_side(new['size'][k], max(s), 'across', '%s high %s side' % (entry.target, words[k])) for k, s in enumerate((us, vs))]
+        new['size'] = [whole(hi[k] - lo[k]) for k in range(2)]
+        if 'heights' in new:
+            new['heights'] = [self.cover_side(new['heights'][k], box[2 + 3 * k] - loc[2], 'up', '%s %s' % (entry.target, ('bottom', 'top')[k]))
+                              for k in range(2)]
+        else:
+            plate = COVER_RECIPES[COVER_LATEST]['heights'][new['type']]
+            if abs(box[2] - (loc[2] + plate[0])) > 1e-6 or abs(box[5] - (loc[2] + plate[1])) > 1e-6:
+                raise PatchError('%s is an invisible floor: its plate is the editor\'s, from %g to %g; the box\'s heights are those (a move '
+                                 'takes it up or down)' % (entry.target, loc[2] + plate[0], loc[2] + plate[1]), 'bad-cover')
+        corner = [loc[0] + lo[0] * cos - lo[1] * sin, loc[1] + lo[0] * sin + lo[1] * cos]
+        return [tidy(loc[0], corner[0]), tidy(loc[1], corner[1]), loc[2]]
 
     # ---- pieces made from numbers ----------------------------------------------------------------------------------
     def look_of(self, d, kind, words):

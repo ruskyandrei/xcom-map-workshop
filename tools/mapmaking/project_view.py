@@ -28,6 +28,35 @@ def degrees(rotation):
     return round(rotation[1] * UNIT, 3) if isinstance(rotation, list) and len(rotation) == 3 else None
 
 
+def cover_shape(cover, version):
+    """A cover record of a recipe version as the compiler reads it: (kind, [x, y] units, [z0, z1] about its floor), or
+    None when the compiler refuses it (compiler.cover_shape; the first records, {width, length, height: 'high' | 'low'},
+    as Compiler.cover_add takes them)."""
+    import compiler
+    if isinstance(cover, dict) and set(cover) == {'width', 'length', 'height'} and isinstance(cover['height'], str):
+        cover = dict(width=cover['width'], length=cover['length'], type=cover['height'], height=1)
+    known = isinstance(version, int) and not isinstance(version, bool) and version in compiler.COVER_RECIPES
+    return compiler.cover_shape(cover, compiler.COVER_RECIPES[version]) if known else None
+
+
+def cover_words(cover):
+    """A cover record in words, as the page names one: "blocker (no cover) 288 x 16 units, -12 to 96 about its floor",
+    "low cover 1 x 2 tiles, ...", "invisible floor 2 x 2 tiles"."""
+    if not isinstance(cover, dict):
+        return 'cover block of no form the compiler reads'
+    kind = cover.get('type') or cover.get('height')
+    size = cover.get('size') if isinstance(cover.get('size'), list) else [cover.get('width', 0) * TILE, cover.get('length', 0) * TILE] \
+        if all(isinstance(cover.get(k), (int, float)) for k in ('width', 'length')) else None
+    words = [{'block': 'blocker (no cover)', 'floor': 'invisible floor'}.get(kind, '%s cover' % kind)]
+    if isinstance(size, list) and len(size) == 2 and all(isinstance(v, (int, float)) for v in size):
+        tiles = all(v % TILE == 0 for v in size)
+        words.append(' %g x %g %s' % tuple([v / TILE if tiles else v for v in size] + ['tiles' if tiles else 'units']))
+    heights = cover.get('heights')
+    if isinstance(heights, list) and len(heights) == 2 and all(isinstance(v, (int, float)) for v in heights):
+        words.append(', %g to %g about its floor' % tuple(heights))
+    return ''.join(words)
+
+
 def turned_box(box, location, rotation, scale=(1, 1, 1)):
     """A box [x0, x1, y0, y1, z0, z1] about a pivot turned by the rotator's yaw and put at `location`: the world box
     [x0, y0, z0, x1, y1, z1]."""
@@ -52,7 +81,7 @@ class Entry:
         self.target, self.part, self.kind = target, part, kind
         self.id = self.actor = self.name = self.location = self.rotation = self.box = None
         self.group = self.outer = self.assembly = self.status = None
-        self.flags = self.state = self.size = None
+        self.flags = self.state = self.size = self.cover = None
         self.record, self.key, self.members, self.export = None, None, None, None
         for k, v in more.items():
             setattr(self, k, v)
@@ -66,7 +95,7 @@ class Entry:
     def as_dict(self, origin=None):
         out = dict(target=self.target, part=self.part, kind=self.kind)
         for key in ('id', 'actor', 'name', 'location', 'rotation', 'box', 'group', 'outer', 'assembly', 'status', 'flags',
-                    'state', 'size', 'members'):
+                    'state', 'size', 'cover', 'members'):
             value = getattr(self, key)
             if value is not None:
                 out[key] = value
@@ -80,6 +109,8 @@ class Entry:
     def line(self, origin=None):
         """One line of words: the target, what it is, where it stands."""
         words = [self.target, self.kind]
+        if self.cover is not None:
+            words.append(cover_words(self.cover))
         if self.name and self.name != self.actor:
             words.append(self.name)
         if isinstance(self.location, list):
@@ -239,6 +270,8 @@ class View:
         e.group, e.outer = self.outermost('added|' + r['actor'])
         if r.get('kind') == 'noSpawn' and isinstance(r.get('box'), list):
             e.box = list(r['box'])
+        if e.kind == 'cover block':
+            e.cover = r.get('cover')
         return e
 
     def added_box(self, r):
@@ -247,9 +280,11 @@ class View:
         if not (isinstance(loc, list) and len(loc) == 3):
             return None
         template = r.get('template') if isinstance(r.get('template'), dict) else {}
-        if template.get('kind') == 'cover' and isinstance(r.get('cover'), dict) and isinstance(r['cover'].get('size'), list):
-            sx, sy = r['cover']['size'][:2]
-            lo, hi = (r['cover'].get('heights') or [-2, 0])[:2]
+        if template.get('kind') == 'cover':
+            shape = cover_shape(r.get('cover'), template.get('version'))
+            if shape is None:
+                return None
+            _, (sx, sy), (lo, hi) = shape
             return turned_box([0, sx, 0, sy, lo, hi], loc, rot)
         generated = r.get('generated') if isinstance(r.get('generated'), dict) else None
         if generated:

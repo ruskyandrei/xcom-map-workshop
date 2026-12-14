@@ -3,7 +3,8 @@
 A project the user has (fetched from their editor, or published from here) is changed by a change list: a JSON file
 that says what to change, which `mapmaker patch apply` makes on the working copy whole or not at all. Use it for any
 change the focused `mapmaker patch ...` commands don't make: pieces added, moved, turned, sized, flagged, deleted or
-replaced, groups made or ended, cover blocks paired. Never a generator: `mapmaker generate` refuses such a map.
+replaced, groups made or ended, cover blocks and blockers added, sized, deleted or paired. Never a generator:
+`mapmaker generate` refuses such a map.
 The workspace's `examples/depot-gate` is every step below on a user's project, with its change list, the whole diff,
 the put's preview, a save of the user's that stops the put, and a put cut short and recovered.
 
@@ -59,6 +60,11 @@ What the editor does is what a change does:
   goes: delete the block too, pair it with what replaces the piece (`pair-cover`), or say `keepCover` on the delete.
 - A new piece is resolved and named as a generator's is (`mapmaker sources resolve <key> <piece>` shows what a name
   gives), and placed by its pivot (`at`), by its box's middle on a tile (`tile`) or where a target stands (`as`).
+- Cover blocks are invisible: `cover` adds one as a generator's `d.cover` does (`kind` low, high, block for a blocker
+  that stops movement and gives no cover, or floor; its corner, `size` across from it, `heights` about its floor),
+  `cover-set` sets one's `size`, `heights`, `kind` or its `box` in the world, and `delete` takes one away. Each is
+  held to the compiler's rule for a block. `mapmaker inspect <key> --kind cover` lists them with their kind, size,
+  heights and box.
 - A light is made from the editor's recipe (`light`, point or spot); `values` sets a light's, an effect's or a sound's
   values, the project's or the map's own (a map light the editor shows as view only is refused with why); `effect`
   copies one of a prepared map's effects or ambient sounds.
@@ -76,10 +82,40 @@ What the editor does is what a change does:
   compiler's own rule. `zone` adds a landing zone and `zone-set` sets its fields (a mission level lands at one zone at
   most); move, rotate (quarter turns) and delete take zones too. `missions` sets the missions the map serves, or adds
   and drops entries.
-- Snap is the list's (`off`, `fine` or `tile`, the editor's settings). Off, every value stays as given; on, a move or
-  turn is taken in the setting's steps from where the thing stood, and every value a step changed is said. A spawn
+- Snap is the list's (`off`, `fine` or `tile`, the editor's settings). Off, every value stays as given; on, a move, a
+  turn or a cover block's side is taken in the setting's steps from where it stood, and every value a step changed is
+  said. A spawn
   point is kept per tile by the game: it moves by whole tiles (96) and levels (64), and an amount that is not is
   refused with the reason. A building turns by quarter turns only. `sizeBy` is a multiplier, kept exactly.
+
+### A gate in a fence with a blocker behind it
+
+A fence often has one long blocker behind all its sections (an invisible block that stops movement, in no group),
+and maybe a low cover block that breaks with some sections. A gate in the middle takes a section's place, and the
+gate's tile must be left open. Read the blocker whole first (`mapmaker inspect <key> --target <target>`: its kind,
+size, heights and box). Then, in one list: replace the section with the gate (`as` it); pair a cover block that broke
+with the section with the gate (`pair-cover`); shorten the blocker to the sections before the gate with `cover-set`
+(here by its box, which keeps its floor; `was` holds it to the box inspect gave); and make the rest of it again past the
+gate with `cover`, of the same kind, depth and heights. A blocker whose gap is at one end is only shortened.
+
+<!-- changes -->
+```json
+{"format": "mapmaker-changes", "version": 1,
+ "project": "6f2b8c1e-4d7a-4e3b-9c5f-2a1d8e7b6c40",
+ "copy": {"sha256": "4f55762b22365320fe97efb22ec755804f365d1e23dc339dbe9a517de5c3abc5", "revision": 8},
+ "operation": "gate-in-blocked-fence", "snap": "off",
+ "changes": [
+   {"op": "replace", "targets": ["base:XComDestructibleActor_71"],
+    "with": [{"ref": "gate", "piece": "FenceGate", "as": "base:XComDestructibleActor_71"}]},
+   {"op": "pair-cover", "block": "added:00000000-0000-4000-8000-000000000003",
+    "pieces": ["ref:gate", "base:XComDestructibleActor_72"]},
+   {"op": "cover-set", "target": "added:Blocker_copy5", "box": [-912, 3364, -44, -816, 3376, 64],
+    "was": {"box": [-912, 3364, -44, -624, 3376, 64]}},
+   {"op": "cover", "ref": "blocker-rest", "kind": "block", "at": [-720, 3364, -32], "size": [96, 12]}]}
+```
+
+After it, `mapmaker inspect <key> --kind cover --tiles 3,10,3,10` (the gate's tile) lists no blocker, and a quick
+build's `mapmaker check play <key>` walks through the gate.
 
 ### Changing a made shape's collision
 

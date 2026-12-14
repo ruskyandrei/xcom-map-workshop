@@ -381,6 +381,9 @@ class Edit(ThingChanges, MissionChanges):
         size = [round(v, 6) + 0 for v in size] if size is not None else None
         if entry.part == 'added':
             r = entry.record
+            if entry.kind == 'cover block':
+                raise PatchError('%s is a cover block: it is sized by cover-set (its size across, its heights or its box)' % entry.target,
+                                 'not-sizable')
             if r.get('kind') or r.get('template') or r.get('generated') or r.get('light') or not isinstance(r.get('from'), dict):
                 raise PatchError('%s is a %s: only a copy of a piece is sized this way (a made piece by its numbers)' % (entry.target, entry.kind),
                                  'not-sizable')

@@ -1586,7 +1586,11 @@ them is seen as a change to it.
   with the record's other values kept for a move or turn of one of the map's things (a map's assembly moved whole, as
   the compiler's `assemblies` joins it), `{target, deleted: true}` alone for a deletion, `sizeBy` and `flags` as the
   size tool and the Flags panel write them, groups pruned as the page's `pruneGroups` prunes them, and new copies made
-  by the generator's own helpers (`map_doc.Doc`). It is saved with `expectedRevision` and the copy's `created`, so the
+  by the generator's own helpers (`map_doc.Doc`). A cover block's `cover` is written in units as its handles and the
+  piece panel write it (`{type, size, heights}`, a floor's `{type, size}`; an older record of whole tiles anew in units
+  once it is changed), its `template.version` kept while that recipe makes its type, its corner moving only with its low
+  sides, and it is held to the compiler's `cover_shape` as a block a generator makes is (`map_doc.cover_problem`).
+  It is saved with `expectedRevision` and the copy's `created`, so the
   server keeps the project's creation time; the compiler's report on the copy before and the candidate is compared,
   and an error or a record left out that the change brings refuses it ([change_ops.py](../tools/mapmaking/change_ops.py),
   [project_edits.py](../tools/mapmaking/project_edits.py)). A prefab is pasted by the page into a disposable copy of

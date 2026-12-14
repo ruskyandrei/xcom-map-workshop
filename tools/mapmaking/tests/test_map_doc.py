@@ -140,6 +140,14 @@ class Placing(unittest.TestCase):
         self.assertTrue(actor.startswith(P + 'Blocker_copy'))
         own = d.cover('low', 0, 0, 0, 96, 96, heights=[-12, 40])
         self.assertEqual(next(a for a in d.added if a['actor'] == own)['cover']['heights'], [-12, 40])
+        # held to the compiler's rule for a block, as a change list's cover and cover-set are (map_doc.cover_problem)
+        made = len(d.added)
+        for size, heights in (([0, 96], None), ([96, 128 * 96 + 1], None), ([96, 96], [40, -12]), ([96, 96], [-12, 17 * 96])):
+            with self.subTest(size=size, heights=heights), self.assertRaisesRegex(ValueError, 'up to 12288 units across'):
+                d.cover('block', 0, 0, 0, *size, heights=heights)
+        with self.assertRaisesRegex(ValueError, 'not \'full\''):
+            d.cover('full', 0, 0, 0, 96, 96)
+        self.assertEqual(len(d.added), made)
 
     def test_a_block_on_a_breakable_piece_is_a_group_of_its_own(self):
         d = self.doc
