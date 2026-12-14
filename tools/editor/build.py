@@ -941,6 +941,7 @@ class Build:
         self.work_given = Path(inputs.work) if inputs.work else None
         self.echo = inputs.echo
         self.stages = []
+        self.phase_times = dict(version=1, attempts=[])
         self.started = self.stage_started = time.monotonic()
         # The state the stages fill, in run's order; none of it is read before its stage has run.
         # snapshot: the project's document (its bytes read once), its picture file, its names and source map, the
@@ -1008,17 +1009,39 @@ class Build:
         if too_long:
             tool = next((Path(str(x)).name for x in args if str(x).endswith(('.py', '.ps1'))), str(args[0]))
             raise BuildError('%s can\'t be started: %s' % (tool, too_long))
+        attempt = None
+        if Path(log).name in ('native-copy.log', 'relight.log'):
+            attempt = dict(tools=[])
+            self.phase_times['attempts'].append(attempt)
         with open(log, 'w', encoding='utf-8', newline='\n') as f:
             proc = subprocess.Popen([str(a) for a in args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     text=True, encoding='utf-8', errors='replace', cwd=str(TOOLS.parent),
                                     env=procs.utf8_env())
             for line in proc.stdout:
                 f.write(line)
+                if attempt is not None and line.startswith('build-timing: '):
+                    try:
+                        record = json.loads(line.split(': ', 1)[1])
+                    except ValueError:
+                        continue
+                    if isinstance(record, dict) and record.get('tool') in ('native', 'relight'):
+                        attempt['tools'].append(record)
+                    continue
                 self.echo('    ' + line.rstrip())
             code = proc.wait()
+        if attempt is not None:
+            attempt['exitCode'] = code
+            self.save_timing()
         if code:
             tool = next((Path(str(x)).name for x in args if str(x).endswith(('.py', '.ps1'))), str(args[0]))
             raise BuildError('%s failed (exit %d); see %s' % (tool, code, log))
+
+    def save_timing(self):
+        """Small diagnostics survive work-folder pruning, including unsuccessful retries."""
+        try:
+            atomic_files.write_text(self.work / 'logs' / 'build-timing.json', json.dumps(self.phase_times, indent=1) + '\n')
+        except OSError as error:
+            self.echo('could not save build timings (%s)' % error)
 
     def args_file(self, name, args):
         """A tool's per-piece arguments `args` written one a line to <work>/<name>, as the one argument @<file> that
@@ -2649,6 +2672,11 @@ class Build:
                                            home=Path.home()))
         (staging / 'manifest.json').write_text(json.dumps(folder_scrub.scrubbed(m, scrub), indent=1) + '\n',
                                                encoding='utf-8', newline='\n')
+        if self.phase_times['attempts']:
+            self.phase_times.update(quick=self.quick, seconds=seconds, buildId=m['buildId'],
+                                    stages={s['stage']: s.get('seconds') for s in self.stages})
+            self.save_timing()
+            m['phaseTimes'] = self.phase_times
         (self.work / 'build-log.json').write_text(json.dumps(m, indent=1) + '\n', encoding='utf-8', newline='\n')
         (staging / 'README.txt').write_bytes(readme(m).encode('latin-1', 'replace'))
         with publish_lock(self.output, self.variant):

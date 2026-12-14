@@ -560,6 +560,7 @@ class BuildRunner:
             with self.lock:
                 job['finishedAt'] = now()
                 job['exitCode'] = code
+                job['running'] = job['progress'] = None
                 if attempt.cancelled:
                     job['cancelled'] = True
                 job['state'] = 'cancelled' if attempt.cancelled else 'built' if code == 0 and drained and not problem else 'failed'

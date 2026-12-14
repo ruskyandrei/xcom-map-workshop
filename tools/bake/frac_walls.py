@@ -103,6 +103,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'upk'))
 sys.path.insert(0, str(HERE.parent / 'viewer'))
 sys.path.insert(0, str(HERE))
+import build_timing as bt  # noqa: E402
 import cover_blocks  # noqa: E402
 import frac_slab
 import made_blasts  # noqa: E402
@@ -1454,7 +1455,8 @@ def add_walls(g, p, items, grid, bake=True):
     built, records = [], []
     dominant = None
     opened = {}         # (the maps of faces' looks, read once: wall_faces.face_inputs)
-    for item in items:
+    for i, item in enumerate(items):
+        bt.progress('Building shapes', i, len(items))
         original = item['original']
         # (a look named by its donor takes its recipe from the catalogue, or from measuring the donor here)
         gen = item['resolved'] = check(item['generated'] if item['generated'].get('kind') == 'shell'
@@ -1523,7 +1525,9 @@ def add_walls(g, p, items, grid, bake=True):
             raise RuntimeError("the generated mesh's body setup did not get the planned index")
         g.entries[index].put('<i', 8, index)
         made[name] = index
-    for item, comp_old, donor_mesh, template, out, name in built:
+    bt.phase('shapeComponents')
+    for i, (item, comp_old, donor_mesh, template, out, name) in enumerate(built):
+        bt.progress('Fitting shape components', i, len(built))
         info = item['info']
         comp_new = info['mapping'][comp_old]
         is_wall = item['generated']['kind'] == 'fracWall'
@@ -1551,14 +1555,16 @@ def add_walls(g, p, items, grid, bake=True):
             # which would squeeze a large shape's lightmap to a few texels, F-310)
             atlas = None if is_shell else atlas_size(p, comp_old)
             out['lightmapRect'] = fit_rect(fit_rect(out['lightmapRect'], atlas), (OWN_MAX - 2, OWN_MAX - 2))
-            light = own_light(g, p, comp_old, out['lightmapRect'])
+            with bt.measure('shapeLightmaps'):
+                light = own_light(g, p, comp_old, out['lightmapRect'])
             if dominant and dominant['source']:
                 rw, rh = out['lightmapRect']
                 sw, sh = own_shadow_size(out['lightmapRect'])
                 sm = dict(source=dominant['source'], size=(sw, sh), scale=(rw / sw, rh / sh), bias=(1 / sw, 1 / sh),
                           clone=True)
         else:
-            light = even_light(p, wall_box)
+            with bt.measure('shapeLightmaps'):
+                light = even_light(p, wall_box)
             if dominant and light:
                 sm = piece_shadow(p, light['piece'], dominant['guid'], light)
         if dominant:
