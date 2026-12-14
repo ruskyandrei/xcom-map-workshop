@@ -1,7 +1,7 @@
 # Light, time and weather
 
-Read this when you set a map's time of day, fog and colour, place lamps and room lights, add fires, snow, mist or
-other weather effects, or judge how a map looks. Light is the part of a map least like what the editor shows: a quick
+Read this when you set a map's time of day, fog and colour, place lamps and room lights, add fires, snow, rain, mist
+or other weather effects, or judge how a map looks. Light is the part of a map least like what the editor shows: a quick
 build is lit by where pieces came from, the fog only changes with a new build, and colour and shadow are told only by
 a baked build or the game.
 
@@ -86,6 +86,22 @@ a baked build or the game.
 - **Snow drifts and clumps glow in the fog of war** (see [pieces](pieces.md#what-a-piece-does-in-battle)); under a
   blue moon that shows most.
 - **A snowy pine is a bare trunk** in the game as in the editor: a winter tree, not a full pine.
+- **Rain is wet dressing, a sound bed and the light: no effect the game's maps place makes falling rain** (the piece
+  library lists none). What the game has, from `FX_Water` (`mapmaker library puddle`, `mapmaker library drip`):
+  - standing and running water as flat meshes: `ASE_Puddle_Simple`, `ASE_Puddle_Simple_B`, `ASE_Puddle_Rivulets`
+    (and `_Half`), `ASE_Flow_Wandering`, the gutter runs `ASE_Gutter_Long`, `_Short` and `_Corner`, and the
+    `ASE_Water_Stream_` and `ASE_Water_Flow_Hump` pieces;
+  - drips and splashes as effects (kind Water): `P_Drip_Line_Ragged_Variable` (water dripping off an edge in a ragged
+    line), `P_Drip_Single`, `P_Drip_Line_Placid`, `P_Spouting_Water`, `P_Splash_Combined_Flowing` and
+    `P_Flat_Splash_Flowing`.
+
+  The game's storm-hit street, `URB_StreetHurricane`, shows how they go together: it places running water and
+  puddles (`ASE_Flow_Wandering`, `ASE_Puddle_Simple`, rivulets), drip lines, splashes and spouting water, floating
+  and blowing trash (`P_Trash_Floating_Stream`, `P_Trash_Blowing_Constant`), and plays the background bed `Hurricane`
+  (`SoundHurricane.HurricaneLoopCue`; `mapmaker settings sounds` lists it). Study where each stands with
+  `mapmaker scene pieces URB_StreetHurricane --kind effect` once it is prepared. Whether a bed carries rain is only
+  heard: listen to it before choosing it (see [missions](missions.md#background-sound)), and set a wet night's mood
+  with the fog and light (above).
 
 ## Effects that make sound
 

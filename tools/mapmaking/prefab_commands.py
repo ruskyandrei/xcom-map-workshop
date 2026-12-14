@@ -576,10 +576,24 @@ def test(ws, client, prefab, quick=True, wait=None):
                       'origin at (%s) of the stage map.' % (
                           'quick' if quick else 'full (lit)', entry.get('name'), document.get('revision'), seconds, view['variant'],
                           megabytes, *(record['grid'] or ['?', '?']), ', '.join('%g' % v for v in record['translation'] or [])))
+    result.note('stage', stage_words(record['translation'], record.get('tile')))
     name = page_steps.quoted(entry.get('name') or entry['id'])
     result.next = ('mapmaker check build --prefab %s, then mapmaker check cover --prefab %s (they read this build); Play in '
                    'game stays the user\'s' % (name, name))
     return result
+
+
+def stage_words(translation, tile=None):
+    """How a prefab test's places and tiles turn into the prefab's own, in words: the stage map's places are the
+    prefab's plus the translation (game units, added), and its tiles count from the stage's corner, the prefab's tile
+    (0, 0) being the stage's `tile`."""
+    t = [round(v, 2) + 0.0 for v in translation or [0, 0, 0]]
+    words = ('a prefab test: places are the stage map\'s, a prefab place plus the translation (%g, %g, %g) in game units '
+             '(x and y across, z up), so take %g from x, %g from y and %g from z for the prefab\'s own' % (*t, *t))
+    if tile:
+        words += ('; tiles count from the stage\'s corner, the prefab\'s tile (0, 0) being the stage\'s (%d, %d), so take %d '
+                  'from i and %d from j for the prefab\'s own tile' % (tile[0], tile[1], tile[0], tile[1]))
+    return words
 
 
 def test_records(ws, prefab_id):

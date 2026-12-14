@@ -62,10 +62,18 @@ class Context:
         return game_scene.open_scene(self.ws, map_id)
 
     def paste(self, prefab, x, y, z=0, deg=0, corner=True, tag=None):
-        """A prefab of the workspace's library pasted by the page after the document is saved: `prefab` is its name
-        or id; its own corner (its floor's low corner at its ground) goes to (x, y, z), turned `deg` about the
-        vertical. With `corner` (and a turn of whole quarter turns) the turned footprint's low corner goes there
-        instead, so a prefab turned any quarter still starts at that tile corner."""
+        """A prefab of the workspace's library, pasted by the page after the document is saved, as the editor's own
+        paste places it: `prefab` is its name or id. (x, y, z) are game units of the map: where the prefab's own
+        corner goes (its origin: the low corner of its footprint, at its height 0, which is its ground), so z is the
+        height of the map's ground where it stands (d.z(level), plus what that ground stands over the level: d.z(0)
+        only where the ground is the grid's bottom). `deg` turns it about that corner, in degrees from +x toward +y
+        (clockwise on the overhead pictures, where +y is down): a point (px, py, pz) of the prefab lands at
+        (x + c px - s py, y + s px + c py, z + pz), c and s the cosine and sine of deg. With `corner` (the default)
+        and a turn of whole quarter turns, the turned footprint is then moved so its own low corner (least x, least y)
+        is at (x, y), and a prefab turned any quarter still takes the tiles from (x, y) on. A prefab w by h tiles (as
+        `mapmaker prefab list` measures it) puts (px, py) at (x + 96 h - py, y + px) at deg 90, at
+        (x + 96 w - px, y + 96 h - py) at 180 and at (x + py, y + 96 w - px) at 270. `corner=False` leaves its own
+        corner at (x, y). `tag` names its pieces for the checks (default: the prefab's name)."""
         self.pastes.append(dict(prefab=prefab, target=[x, y, z], deg=deg, corner=bool(corner), tag=tag or prefab))
 
     def intent(self, **parts):

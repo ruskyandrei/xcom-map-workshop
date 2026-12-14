@@ -128,9 +128,15 @@ tools' land library (see [shapes](shapes.md)). What made them play and look righ
   scenery: `CSmallScout_Farm` lays `WoodenFenceBoundA` (eight tiles long, 73 high, scenery) end to end on its grid's
   edge lines, with two-tile pieces where eight don't fit, and rows of `WheatPatchA` about 130 past the edge; wooded
   maps stand bushes, pines, rocks and plateau pieces within five tiles past it.
-- **Lay a line of something along every edge** (fence, hedge, wall, tree line, bank) **just past the edge line**
-  (the farm's fence stands 10 past it, so no tile is taken), open where a road leaves and at a landing that backs
-  onto the edge, with something behind it for depth. Before laying, list what already stands along each edge.
+- **Lay a line of something along every edge** (fence, hedge, wall, tree line, bank) **just past the edge line**,
+  open where a road leaves and at a landing that backs onto the edge, with something behind it for depth. Before
+  laying, list what already stands along each edge.
+- **How far past decides the edge tiles' cover.** A tile reads cover from a face up to 28 past the tile line it looks
+  across, and the edge line is one. A solid fence 10 past the edge (the farm's `WoodenFenceBoundA`, as the farm lays
+  it) gave every edge tile low cover; 60 past, the edge tiles read none. A see-through fence the cover sweep passes
+  (the train yard's chain fence) gives none even at 10 past. So stand a solid boundary more than 28 past the edge
+  (60 is enough) unless the edge tiles are meant to be cover. **Check:** `mapmaker cover map <key>` (the edge rows
+  read `l` or `.`), and `mapmaker cover why <key> <i> <j> <level> --hits` on an edge tile names what each sweep meets.
 - **A fence closes at its corners.** Fence pieces come 8 and 4 tiles long: a run whose length is no sum of them ends
   with a 4 lapping the piece before. Look at every corner close up.
 - **A fence along a ledge** (a compound's crest) is turned piece by piece to follow the crest a little behind its
@@ -182,8 +188,10 @@ material and explain any surface left static.
 What a clear keeps past the grid is often little, and it is seen at every low camera angle and through the whole
 landing flight.
 
-- **Look from all four sides, low,** before and after: `mapmaker shots sheet <key>` with cameras some 10,000 units
-  out and 2,600 up, the first from the side the squad flies in from.
+- **Look from all four sides,** before and after: `mapmaker shots sheet <key>` takes a picture looking out across
+  each edge from over the grid, at the battle camera's angle, the whole edge and what lies past it in view (as a
+  player scrolled to that edge sees it). For a low view, or one from far out as the landing flight sees it, write
+  cameras of your own into the map's `marks.json` and take them with `mapmaker shots marked <key>`.
 - **Check the joins from the saved opening camera and from above each corner.** A view from the road looked
   continuous where from overhead the sky showed between a yard's apron and a curved rock bank nine tiles past the
   edge. Extend pieces under their neighbours' shoulders and keep all backdrop pieces free of collision; then compare

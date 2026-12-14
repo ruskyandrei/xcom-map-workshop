@@ -146,6 +146,19 @@ class Commands(fx.Computer):
         self.assertEqual(out['status'], 'ok')
         self.assertEqual([f['code'] for f in out['findings']], ['not-weighed'])
         self.assertEqual(out['data']['applied'], [])
+        self.assertIsNone(out['data']['unprepared'])            # (no piece library read: nothing to count)
+        # with the library read, the install's maps that are not prepared are counted and said
+        import library
+        path = library.index_path(ws.cache)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(dict(version=library.INDEX_VERSION, entries=[], donors=[
+            dict(package='URB_A', role='base'), dict(package='URB_B', role='base'), dict(package='URB_A_Patch', role='stream')])),
+            encoding='utf-8', newline='\n')
+        out = self.answer(['sources', 'lightest', 'yard', '--workspace', str(ws.root), '--json'])
+        self.assertEqual(out['data']['unprepared'], ['URB_A', 'URB_B'])
+        note = next(f['message'] for f in out['findings'] if f['code'] == 'weighed-against')
+        self.assertIn('the 0 map(s) prepared in this workspace only; 2 map(s) of the install with pieces are not prepared, '
+                      'and preparing more (mapmaker prepare <map>) may find lighter placings', note)
 
     def test_light_and_size_need_a_build(self):
         ws = self.workspace()

@@ -132,16 +132,20 @@ if (found.length !== 1) return {refused: `${found.length} buildings of this map 
 const b = found[0], boxes = b.floors.flatMap(f => f.boxes);
 const lo = [0, 1, 2].map(k => Math.min(...boxes.map(x => x.min[k]))), hi = [0, 1, 2].map(k => Math.max(...boxes.map(x => x.max[k])));
 const inside = l => l[0] >= lo[0] - pad && l[0] <= hi[0] + pad && l[1] >= lo[1] - pad && l[1] <= hi[1] + pad && l[2] >= lo[2] - 70 && l[2] <= hi[2] + 10;
-const ids = [], kinds = {}, left = {};
+// (a pivot over one of the floor boxes, across: what --pad takes besides is said, so a car beside the walls is seen)
+const inBoxes = l => boxes.some(x => l[0] >= x.min[0] && l[0] <= x.max[0] && l[1] >= x.min[1] && l[1] <= x.max[1]);
+const skips = skip.map(m => String(m).trim().toLowerCase()).filter(m => m);
+const ids = [], kinds = {}, left = {}, outside = [];
 for (const [id, r] of viewer.roots) {
   const s = r.userData.source;
   if (!s || !s.location || !inside(s.location) || s.hidden || s.environment || r.userData.deleted) continue;
   const mesh = short(viewer.data.meshes[s.mesh]?.name);
-  if (skip.includes(mesh)) { left[mesh] = (left[mesh] ?? 0) + 1; continue; }
+  if (skips.includes(mesh.toLowerCase())) { left[mesh] = (left[mesh] ?? 0) + 1; continue; }
   ids.push(id); kinds[s.actorClass] = (kinds[s.actorClass] ?? 0) + 1;
+  if (!inBoxes(s.location)) outside.push({actor: short(s.actor), mesh, location: s.location});
 }
 const out = {building: short(b.actor ?? b.name), floors: b.floors.map(f => f.boxes.map(x => [...x.min, ...x.max])), low: lo, high: hi,
-             pieces: ids.length, kinds, skipped: left};
+             pieces: ids.length, kinds, skipped: left, outside};
 if (!ids.length) return {refused: 'nothing stands in the boxes of that building', ...out};
 if (dry) return out;
 viewer.gizmo.setSelection(ids, ids[0]);
@@ -276,35 +280,84 @@ def counts_words(p):
 
 # ---- commands ------------------------------------------------------------------------------------------------------
 
+# what a map's record says of the project its base was: dropped when --replace starts the base over (the revisions it
+# names are the old project's)
+OLD_PROJECT_FIELDS = ('generated', 'settingsSaved')
+
+
+def replaceable(folder, key):
+    """The map record of a map whose base `new --replace` may start over: one `mapmaker new` made (it has a base.json)
+    and no fetch or publish has tied to the user's editor. Stop (conflict) otherwise."""
+    record = folder.record()
+    if not folder.base_file.is_file():
+        raise Stop(CONFLICT, 'maps/%s has no cleared base of its own (a project fetched from the editor): --replace starts '
+                   'over only a map mapmaker new made' % key, code='not-new', next='choose another --key')
+    if record.get('copy') or record.get('publishing') or folder.published.exists():
+        raise Stop(CONFLICT, 'maps/%s was published to or fetched from the user\'s editor: its project is theirs too, and a '
+                   'new base would cut the map off from it' % key, code='published', next='choose another --key')
+    return record
+
+
 def run_new(args):
     ws = workspace.current(args)
     key = workspace.check_key(args.key or ''.join(c for c in args.name.lower().replace(' ', '-') if c.isalnum() and c.isascii() or c in '-_')[:40])
     folder = map_runs.MapFolder(ws, key)
+    old = None
     if folder.exists():
-        raise Stop(CONFLICT, 'this workspace already has a map %r (%s)' % (key, folder.record().get('name')),
-                   next='choose another --key, or work on that map')
+        if not args.replace:
+            raise Stop(CONFLICT, 'this workspace already has a map %r (%s)' % (key, folder.record().get('name')),
+                       next='choose another --key, work on that map, or start its base over with --replace (its '
+                       'generator, sources, marks and runs are kept)')
+        old = replaceable(folder, key)
     result = Result('new', key)
     with workspace_server.session(ws) as client:
         entry = game_scene.ensure_export(client, args.map)
         with PageSession(client) as page:
             made = clear_map(page, entry['id'], args.name, args.size or None)
         document = client.project(made['id'])
+        kept = old is not None and client.project_or_none(old['id']) is not None
     scene = game_scene.scene_of(ws, document)
     map_runs.write_json(folder.base_file, document)
+    if old is not None:
+        # (the record of the project the map was: what it says of that project's revisions goes with it)
+        map_runs.write_json(folder.record_file, {k: v for k, v in old.items() if k not in OLD_PROJECT_FIELDS})
     folder.write_record(id=document['id'], name=document['name'], map=entry['id'], sha256=scene.sha256,
-                        output=document.get('output'))
+                        output=document.get('output'),
+                        **({'replaced': dict(id=old['id'], name=old.get('name'), map=old.get('map'), at=map_runs.now()),
+                            'replacedIds': list(old.get('replacedIds') or []) + [old['id']]} if old else {}))
     result.revision = document.get('revision')
     result.data.update(id=document['id'], map=entry['id'], output=document.get('output'), folder=str(folder.folder))
     result.keep(folder.base_file, 'the cleared base')
     result.summary = '%s: a cleared project of %s (%s), kept as the base every generation starts from.' % (
         document['name'], entry['id'], entry.get('label') or '')
-    result.next = 'write maps/%s/generator.py, then mapmaker generate %s' % (key, key)
+    if old is not None:
+        result.data['replaced'] = dict(id=old['id'], name=old.get('name'), kept=kept)
+        result.note('base-replaced', 'maps/%s now names the new project %s; its generator, sources, marks and earlier runs '
+                    'are kept, and its next generation starts from the new base' % (key, document['id']))
+        if kept:
+            result.note('old-project-kept', 'the project it named before, %r (%s), stays in the workspace\'s store: the '
+                        'server has no delete for a project. It keeps its map names; the new project\'s are %s'
+                        % (old.get('name'), old['id'], ', '.join(str(v) for v in (document.get('output') or {}).values()) or 'not set'))
+        result.summary = '%s It replaces the base of maps/%s.' % (result.summary, key)
+    result.next = ('mapmaker generate %s (the generator is kept: check that its tiles fit the new grid)' % key if old is not None
+                   else 'write maps/%s/generator.py, then mapmaker generate %s' % (key, key))
     return result
 
 
 def quoted(name):
     """A name as a command line shows it: in double quotes when it has a space."""
     return '"%s"' % name if ' ' in name else name
+
+
+def skip_names(text):
+    """--skip's mesh names: separated by commas, blanks round them dropped."""
+    return [n.strip() for n in (text or '').split(',') if n.strip()]
+
+
+# what the answer of from-building says of the height to paste at: a prefab's height 0 is its ground, so it goes on the
+# map's ground where it stands, which is the grid's bottom only on some maps
+PASTE_Z = ('z', 'z: the top of the map\'s ground where it stands, d.z(<that ground\'s level>) plus what laid ground stands '
+           'over it (d.z(0) only where the ground is the grid\'s bottom; mapmaker scene plan <map> gives each level\'s z)')
 
 
 def run_from_building(args):
@@ -330,10 +383,22 @@ def run_from_building(args):
         except Stop:
             ground = None       # (no export at hand: height 0 stays the grid bottom, and that is said)
         with PageSession(client) as page:
-            out = prefab_from_building(page, entry['id'], args.volume, args.name, args.skip.split(',') if args.skip else (), args.pad,
+            out = prefab_from_building(page, entry['id'], args.volume, args.name, skip_names(args.skip), args.pad,
                                        args.dry, replace=replace, keep_height=args.keep_height, cursor=args.cursor, ground=ground)
     result.data.update(out)
     kinds = ', '.join('%d %s' % (n, k) for k, n in sorted(out['kinds'].items(), key=lambda kv: -kv[1]))
+    skipped = {m.lower() for m in out.get('skipped') or {}}
+    unmatched = [n for n in skip_names(args.skip) if n.lower() not in skipped]
+    if unmatched:
+        result.warn('skip-unmatched', '--skip %s matched no piece standing in %s\'s boxes (names are whole mesh names, in any '
+                    'case: mapmaker scene kit %s --building %s lists the building\'s)' % (
+                        ', '.join(unmatched), out['building'], entry['id'], out['building']))
+    outside = out.get('outside') or []
+    if outside:
+        result.note('pad-outside', '%d piece(s) taken stand outside the building\'s floor boxes, within --pad %g of them: %s%s '
+                    '(--skip <mesh> or a smaller --pad leaves them out)' % (
+                        len(outside), args.pad, ', '.join('%s (%s)' % (o['actor'], o['mesh']) for o in outside[:12]),
+                        ', ...' if len(outside) > 12 else ''))
     if args.dry:
         result.summary = '%s of %s holds %d pieces (%s) on %d floor(s); nothing was saved.' % (out['building'], entry['id'], out['pieces'], kinds, len(out['floors']))
         return result
@@ -347,13 +412,13 @@ def run_from_building(args):
     else:
         where = ('its height 0 is its own ground, the level the map\'s floor tiles round it are on: %g over %s\'s grid bottom '
                  '(its lowest floor box starts %g over height 0)' % (height['step'], entry['id'], round(floor_at, 2)))
-    result.summary = 'The prefab %s%s: %s, %d building(s)%s, %s by %s tiles (%s); %s.' % (
-        saved['name'], ' (revision %s, replacing the one of that name)' % saved.get('revision') if replace else '',
-        counts_words(saved), saved['buildings'], ' with its floors the cursor\'s' if args.cursor else '',
-        *(saved.get('tiles') or ['?', '?']), kinds, where)
-    paste_z = 'd.z(0)'
-    result.next = ('mapmaker prefab check %s, mapmaker prefab test %s --quick; in a generator, on a map\'s ground: '
-                   'ctx.paste(%r, d.x(i), d.y(j), %s)' % (quoted(saved['name']), quoted(saved['name']), saved['name'], paste_z))
+    result.summary = ('The prefab %s%s: %s, %d building(s)%s, %s by %s tiles (%s); %s. It is at revision %s: the page\'s '
+                      'Save as prefab saves it, then this command saves its building and height into it.' % (
+                          saved['name'], ' (replacing the one of that name)' if replace else '',
+                          counts_words(saved), saved['buildings'], ' with its floors the cursor\'s' if args.cursor else '',
+                          *(saved.get('tiles') or ['?', '?']), kinds, where, saved.get('revision')))
+    result.next = ('mapmaker prefab check %s, mapmaker prefab test %s --quick; in a generator: ctx.paste(%r, d.x(i), d.y(j), '
+                   '%s), %s' % (quoted(saved['name']), quoted(saved['name']), saved['name'], PASTE_Z[0], PASTE_Z[1]))
     return result
 
 
@@ -372,13 +437,18 @@ def run_prefab_list(args):
 def add_commands(commands):
     p = commands.leaf('new', run_new, 'Start a map: a base map cleared by the editor\'s own Clear map and saved here',
                       description='Open the base map headless on this workspace\'s server, clear it with the editor\'s own Clear '
-                      'map (every part of the play area; the scenery outside the grid, the sky, the light and the sound stay), '
-                      'and save it as a new project with a fresh id. The saved document is kept as maps/<key>/base.json: '
-                      'every generation starts from it.')
+                      'map (every part of the map\'s whole play area, its ground pieces too, even past a smaller grid; the scenery '
+                      'outside the play area, the sky, the light and the sound stay: mapmaker scene left <key> shows what '
+                      'is left), and save it as a new project with a fresh id. The saved document is kept as '
+                      'maps/<key>/base.json: every generation starts from it.')
     p.add_argument('map', help='the base map\'s id, as mapmaker maps lists it')
     p.add_argument('name', help='the new project\'s name (the map\'s name in the game is made from it)')
     p.add_argument('size', nargs='*', type=int, metavar='tiles', help='the cleared grid: width height levels, in tiles (default: the map\'s own)')
     p.add_argument('--key', help='the map\'s folder name under maps/ (default: made from the name)')
+    p.add_argument('--replace', action='store_true', help='start an existing map\'s base over (another base map or grid): a '
+                   'new cleared project, which maps/<key> then names, its generator.py, sources.json, marks.json and runs '
+                   'kept; the old project stays in the workspace\'s store (the server deletes no project). Not for a map '
+                   'fetched from or published to the user\'s editor')
     commands.group('prefab', 'Prefabs: a building saved as one, pasted, checked and tested')
     p = commands.leaf('from-building', run_from_building, 'Save a building of a game map as a prefab in the workspace\'s library',
                       group='prefab', description='Open a game map headless, select everything standing in one building\'s floor '
@@ -390,9 +460,11 @@ def add_commands(commands):
     p.add_argument('map', help='the map the building is in')
     p.add_argument('volume', help='the building volume\'s short name, such as XComBuildingVolume_0')
     p.add_argument('name', help='the prefab\'s name')
-    p.add_argument('--skip', help='mesh names to leave out, separated by commas')
+    p.add_argument('--skip', help='mesh names to leave out, separated by commas: whole names in any case (mapmaker scene kit '
+                   '<map> --building <volume> lists them); a name that leaves nothing out is warned of')
     p.add_argument('--pad', type=float, default=10, help='how far outside the boxes a pivot may stand (default 10 units; '
-                   'more takes what stands against the outside walls, such as a ladder up to the roof)')
+                   'more takes what stands against the outside walls, such as a ladder up to the roof; the answer names '
+                   'each piece taken that stands outside the boxes)')
     p.add_argument('--cursor', action='store_true', help='make the building\'s floors the cursor\'s (cursorFloors): the mouse '
                    'wheel stops at each of its floors where it is pasted, as the editor\'s Buildings view sets it')
     p.add_argument('--replace', action='store_true', help='save over the library\'s prefab of that name, as its next revision')

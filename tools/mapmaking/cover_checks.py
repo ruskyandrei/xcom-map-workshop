@@ -17,8 +17,10 @@ traces, tile_build's passes, tile_rule's cover step). Its three lists:
 3. every cover block against the breakable piece under it (project_checks.check_breakables).
 
 A piece is judged when it is a copy of the cover family's classes, 40 or more high by its collision in the build, not
-a door or a window, not part of an assembly or a pasted prefab, its cover not switched off, its collision not wholly
-past the grid (a fence or a post just past an edge marks the edge; the edge's tiles are to have no cover from it).
+a door or a window, not part of a pasted prefab, its cover not switched off (flags={'cover': False}: a piece meant to
+give none), its collision not wholly past the grid (a fence or a post just past an edge marks the edge; the edge's
+tiles are to have no cover from it). The parts of one copied assembly (a car, its doors and its glass) are judged as
+one thing: their built collision together, labelled by the first part.
 Which built piece a record became is found by its place and turn in the build, and by its mesh where several built
 pieces stand there (a game building's fractured walls and floors share one pivot); a copy that still can't be told
 apart from another piece is listed once to judge, never audited as the pieces together. A copy that collides with
@@ -34,6 +36,7 @@ import paths
 paths.use('bake', 'upk', 'viewer', 'editor')
 
 from command_results import UNAVAILABLE, USAGE, Result, Stop, progress
+import game_scene
 import project_checks
 from project_checks import COVER_FAMILY, DOOR_CLASSES, JUDGED_HEIGHT, overlap
 import workspace
@@ -207,53 +210,105 @@ def judged(built, pieces, pasted=None):
     for p in blocks:
         mine = built.pieces_of(p['record'])
         out.append(dict(item=p, built=mine, box=collision_box(mine) or p['box'], block=p['record']['cover']['type']))
+    # (the parts of one copied assembly, a car and its doors and glass, are judged as one thing: their collision
+    # together; `link` is the assembly's key, which every part's record carries)
+    assemblies = collections.OrderedDict()
+    for p in pieces.items:
+        if p['kind'] == 'copy' and p.get('link'):
+            assemblies.setdefault(p['link'], []).append(p)
     for p in pieces.items:
         if p['kind'] != 'copy':
+            continue
+        if p.get('link'):
+            if assemblies.get(p['link']) and assemblies[p['link']][0] is p:
+                judge_assembly(built, pieces, assemblies[p['link']], pasted, block_boxes, out, passed)
             continue
         if p['actor'] in pasted or any(g.get('prefab') for g in p['groups']):
             passed[PASTED].append(p['label'])
             continue
-        if p.get('link'):
-            passed['in an assembly'].append(p['label'])
-            continue
         if (p['record'].get('flags') or {}).get('cover') is False:
             passed['its cover switched off'].append(p['label'])
             continue
-        mine = built.pieces_of(p['record'], lambda p=p: pieces.mesh_of(p))
+        mine = built_of(built, pieces, p)
+        if mine is None:
+            passed[APART].append(p['label'])
+            continue
         if not mine:
             passed['not found in the build'].append(p['label'])
             continue
-        if len(mine) > 1:
-            boxes = [collision_box([pc]) for pc in mine]
-            if all(b is not None and boxes[0] is not None and max(abs(b[k] - boxes[0][k]) for k in range(6)) <= 1 for b in boxes):
-                mine = mine[:1]         # (the same piece twice: either is this record's, and both give the same cover)
-            else:
-                # (a copy becomes one built piece: several at its place, turn and mesh are another piece's too)
-                passed[APART].append(p['label'])
-                continue
         cls = mine[0].cls
         if cls not in COVER_FAMILY or cls in DOOR_CLASSES:
             passed['not of the cover family (%s)' % cls].append(p['label'])
             continue
-        box = collision_box(mine)
-        if box is None:
-            drawn = p['box']
-            if drawn is not None and past_the_grid(drawn, built):
-                passed['past the grid'].append(p['label'])
-            elif drawn is not None and drawn[5] - drawn[4] >= JUDGED_HEIGHT and not any(
-                    min(overlap(drawn, b)[:2]) > 8 for b in block_boxes):
-                passed['collides with nothing'].append(p['label'])
-            else:
-                passed['collides with nothing, low or under a block'].append(p['label'])
-            continue
-        if box[5] - box[4] < JUDGED_HEIGHT:
-            passed['under %d high' % JUDGED_HEIGHT].append(p['label'])
-            continue
-        if past_the_grid(box, built):
-            passed['past the grid'].append(p['label'])
-            continue
-        out.append(dict(item=p, built=mine, box=box, block=None))
+        judge_box(built, p, mine, p['box'], block_boxes, out, passed)
     return out, passed
+
+
+def built_of(built, pieces, p):
+    """The built pieces a copy became ([] when none), or None when several there can't be told apart."""
+    mine = built.pieces_of(p['record'], lambda p=p: pieces.mesh_of(p))
+    if len(mine) > 1:
+        boxes = [collision_box([pc]) for pc in mine]
+        if all(b is not None and boxes[0] is not None and max(abs(b[k] - boxes[0][k]) for k in range(6)) <= 1 for b in boxes):
+            return mine[:1]         # (the same piece twice: either is this record's, and both give the same cover)
+        # (a copy becomes one built piece: several at its place, turn and mesh are another piece's too)
+        return None
+    return mine
+
+
+def judge_assembly(built, pieces, parts, pasted, block_boxes, out, passed):
+    """One copied assembly (a car and its parts) judged as one thing: the union of its parts' built collision, those
+    whose cover is not switched off, labelled by its first part."""
+    first = parts[0]
+    label = first['label'] + (' with its %d other part(s)' % (len(parts) - 1) if len(parts) > 1 else '')
+    if any(p['actor'] in pasted or any(g.get('prefab') for g in p['groups']) for p in parts):
+        passed[PASTED] += [p['label'] for p in parts]
+        return
+    giving = [p for p in parts if (p['record'].get('flags') or {}).get('cover') is not False]
+    if not giving:
+        passed['its cover switched off'].append(label)
+        return
+    mine = []
+    for p in giving:
+        found = built_of(built, pieces, p)
+        if found is None:
+            passed[APART].append(label)
+            return
+        mine += [pc for pc in found if pc not in mine]
+    if not mine:
+        passed['not found in the build'].append(label)
+        return
+    classes = sorted({pc.cls for pc in mine})
+    if any(c in DOOR_CLASSES for c in classes):
+        passed['a door\'s assembly'].append(label)
+        return
+    if not any(c in COVER_FAMILY for c in classes):
+        passed['not of the cover family (%s)' % ', '.join(classes)].append(label)
+        return
+    drawn = [p['box'] for p in giving if p['box'] is not None]
+    drawn = [min(b[0] for b in drawn), max(b[1] for b in drawn), min(b[2] for b in drawn), max(b[3] for b in drawn),
+             min(b[4] for b in drawn), max(b[5] for b in drawn)] if drawn else None
+    judge_box(built, dict(first, label=label), mine, drawn, block_boxes, out, passed)
+
+
+def judge_box(built, p, mine, drawn, block_boxes, out, passed):
+    """A copy (or an assembly as one) of the cover family judged by its built collision `mine`, or passed over: it
+    collides with nothing, stands under JUDGED_HEIGHT or lies past the grid."""
+    box = collision_box(mine)
+    if box is None:
+        if drawn is not None and past_the_grid(drawn, built):
+            passed['past the grid'].append(p['label'])
+        elif drawn is not None and drawn[5] - drawn[4] >= JUDGED_HEIGHT and not any(
+                min(overlap(drawn, b)[:2]) > 8 for b in block_boxes):
+            passed['collides with nothing'].append(p['label'])
+        else:
+            passed['collides with nothing, low or under a block'].append(p['label'])
+    elif box[5] - box[4] < JUDGED_HEIGHT:
+        passed['under %d high' % JUDGED_HEIGHT].append(p['label'])
+    elif past_the_grid(box, built):
+        passed['past the grid'].append(p['label'])
+    else:
+        out.append(dict(item=p, built=mine, box=box, block=None))
 
 
 def past_the_grid(box, built):
@@ -320,10 +375,12 @@ def report_audit(result, rows, passed):
         if not r['lacking']:
             continue
         what = 'the %s cover block %s' % (r['block'], r['label']) if r['block'] else r['label']
-        result.error('side-no-cover', '%s: %d of %d side tile(s) read %s: %s' % (
+        result.error('side-no-cover', '%s: %d of %d side tile(s) read %s: %s%s' % (
             what, len(r['lacking']), r['sides'], 'no cover' if not r['block'] else 'no cover or low cover',
-            '; '.join('%s %s' % (t, w) for t, w in r['lacking'][:6])), r['tile'], actor=r['actor'],
-            lacking=r['lacking'])
+            '; '.join('%s %s' % (t, w) for t, w in r['lacking'][:6]),
+            '' if r['block'] else '. A piece meant to give no cover (a thin lamp post, a sign) is placed with its cover '
+            'off, flags={\'cover\': False} on d.piece, d.like or d.at_tile: the Build then writes it to give none, and '
+            'the audit passes it over'), r['tile'], actor=r['actor'], lacking=r['lacking'])
     apart = passed.get(APART) or []
     if apart:
         result.judge('not-told-apart', '%d piece(s) stand where another built piece of their turn and mesh stands, so the '
@@ -431,9 +488,10 @@ def far_from_cover(plan):
 
 
 def plan_lines(plan, box):
+    """A level's plan as lines of text: its i along the top, rows from j0 down the page (game_scene.PLAN_WAY)."""
     i0, j0, i1, j1 = box
     lines = ['      ' + ''.join(str(i % 10) for i in range(i0, i1 + 1))]
-    for j in range(j1, j0 - 1, -1):
+    for j in range(j0, j1 + 1):
         lines.append('%5d ' % j + ''.join(plan.get((i, j), ' ') for i in range(i0, i1 + 1)))
     return lines
 
@@ -522,9 +580,8 @@ def check_prefab_cover(ws, prefab):
         document = dict(document, added=[a for a in document.get('added') or [] if project_checks.short(a.get('actor')) in build.names])
         tags = {a['actor']: build.names[project_checks.short(a['actor'])] for a in document['added']}
     check_cover(result, Built(build.upk), document, build.scene, tags=tags, donor=project_checks.donor_scenes(ws))
-    result.data['translation'] = build.shift
-    result.note('stage', 'a prefab test: tiles are the stage\'s and places the stage map\'s; less %s they are the prefab\'s own'
-                % [round(v, 2) for v in build.shift])
+    result.data.update(translation=build.shift, tile=build.tile)
+    result.note('stage', build.stage_words())
     build.folder.mkdir(parents=True, exist_ok=True)
     result.keep(map_runs.write_json(build.folder / ('cover-check-%s.json' % build.test), result.as_dict()), 'the cover check\'s report')
     return result
@@ -581,12 +638,13 @@ def run_cover_map(args):
             level, counts['.'], counts['l'], counts['H'], counts['#'],
             '; the farthest open tile is %d steps from cover, at %s' % (worst[1], [*worst[0], level]) if worst else ''))
         lines += plan_lines(plan, box)
+    head = ('Each level\'s floor tiles by the game\'s cover rule, as the build stores them: . no cover, l low, H full, # no '
+            'floor.\n%s.' % game_scene.PLAN_WAY)
     path = run.run.path('cover-map.txt')
-    path.write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
+    path.write_text('\n'.join([head] + lines) + '\n', encoding='utf-8', newline='\n')
     result.keep(path, 'the cover plan')
-    result.data.update(levels=levels, box=list(box))
-    result.summary = ('Each level\'s floor tiles by the game\'s cover rule, as the build stores them (x rises to the right, '
-                      'y upward): . no cover, l low, H full, # no floor.\n' + '\n'.join(lines))
+    result.data.update(levels=levels, box=list(box), way=game_scene.PLAN_WAY)
+    result.summary = head + '\n' + '\n'.join(lines)
     run.run.note_check('cover map', result, path)
     return result
 
@@ -621,8 +679,10 @@ def add_commands(commands):
                           'The cover audit of the newest build (mapmaker build <key> --quick is enough): will each thing that '
                           'looks like cover give the cover a player expects, on every side? Three lists:\n'
                           '  1. the game\'s cover rule over the tiles beside every piece that looks like cover (a copy of the\n'
-                          '     cover family, 40 or more high by its collision, no door, not in an assembly or pasted prefab:\n'
-                          '     the answer names each pasted prefab and its own audit, check cover --prefab <name>)\n'
+                          '     cover family, 40 or more high by its collision, no door, not in a pasted prefab, its cover\n'
+                          '     not switched off by flags={\'cover\': False}; a copied car with its doors and glass is one\n'
+                          '     thing, their collision together; the answer names each pasted prefab and its own audit,\n'
+                          '     check cover --prefab <name>)\n'
                           '     and every cover block: each side tile that reads none, with the step that stopped it\n'
                           '     (no hit: nothing the sweep meets stands between the tiles; location outside the tile: the\n'
                           '     face is too far; facing: the face is turned), and a high block whose side reads low;\n'
@@ -642,7 +702,9 @@ def add_commands(commands):
                           'them: . a floor tile with no cover, l low cover on at least one side, H full cover on at least '
                           'one side, # no floor. Runs of . are open ground, nowhere to stop: each area (yard, lane, room, '
                           'roof) should have places to stop. Says for each level how far the farthest open tile is from '
-                          'cover. The plan is kept in the run (cover-map.txt). A 60 by 60 map takes up to a minute.'))
+                          'cover. The plan is kept in the run (cover-map.txt), drawn as mapmaker shots top and mapmaker '
+                          'scene plan draw the map: i rises to the right, j down the page. A 60 by 60 map takes up to a '
+                          'minute.'))
     p.add_argument('key', help='the map\'s key')
     p.add_argument('--level', type=int, nargs='+', metavar='N', help='only these levels (default: every level with a floor)')
     p.add_argument('--tiles', type=int, nargs=4, metavar=('I0', 'J0', 'I1', 'J1'), help='only this box of tiles (ends included)')

@@ -106,16 +106,47 @@ CHECK_OPTIONS = (('opening', 'append'), ('pieces', 'list'), ('directions', 'valu
                  ('bands', 'value'), ('quick', 'flag'), ('family', 'value'), ('like', 'value'))
 
 
-def report_findings(result, report):
+def built_name(piece):
+    """A built actor's short name from a finding's piece, 'XComLevelActor_12 (Mesh)'."""
+    return str(piece).split(' (')[0].strip()
+
+
+def pasted_of(finding, pasted):
+    """(the prefab's name, how many pieces) when every piece a finding names is a piece one paste of that prefab made
+    (`pasted`: {built name: prefab name}), else (None, 0)."""
+    names = [built_name(p) for p in finding.get('pieces') or []]
+    prefabs = {pasted.get(n) for n in names}
+    if not names or len(prefabs) != 1 or None in prefabs:
+        return None, 0
+    return prefabs.pop(), len(names)
+
+
+def report_findings(result, report, pasted=None):
     """check.py's report as findings: must be none an error, to judge a thing to judge, a check asked for that could
-    not run skipped."""
+    not run skipped. `pasted` ({built name: prefab name}, pasted_names): a must-be-none finding wholly between two or
+    more pieces of one pasted prefab (the game's own decoration against its own walls, as the game's building has it)
+    is to judge, as its prefab has it; one about a single piece of a pasted prefab stays, naming the prefab's own check."""
+    pasted = pasted or {}
     for kind, rows in (('error', report.get('mustBeNone')), ('judge', report.get('toJudge'))):
         for f in rows or []:
             where = f.get('place')
             words = '%s (%s): %s%s%s' % (f.get('code'), f.get('name') or '', f.get('what'),
                                           '; pieces: %s' % ', '.join(f['pieces'][:4]) if f.get('pieces') else '',
                                           '; picture %s' % f['picture'] if f.get('picture') else '')
-            result.find(kind, f.get('code') or 'shape', words, where, **({'prefab': f['prefab']} if f.get('prefab') else {}))
+            level, more = kind, {}
+            prefab, n = pasted_of(f, pasted) if kind == 'error' else (None, 0)
+            if prefab and n >= 2:
+                level = 'judge'
+                words += ('; between pieces of the pasted prefab %s alone: it stands as its prefab %s has it (its own '
+                          'check: mapmaker shapes check --prefab %s)' % (prefab, prefab, quoted(prefab)))
+                more['pastedFrom'] = prefab
+            elif prefab:
+                words += ('; a piece of the pasted prefab %s: mapmaker shapes check --prefab %s shows whether the prefab '
+                          'has it on its own, or only where it is pasted' % (prefab, quoted(prefab)))
+                more['pastedFrom'] = prefab
+            if f.get('prefab'):
+                more['prefab'] = f['prefab']
+            result.find(level, f.get('code') or 'shape', words, where, **more)
     for code, numbers in sorted((report.get('numbers') or {}).items()):
         if isinstance(numbers, dict) and numbers.get('skipped'):
             result.skip(code, '%s did not run: %s' % (code, numbers.get('skipped') if isinstance(numbers.get('skipped'), str)
@@ -140,6 +171,48 @@ def built_actors(upk):
     return p, [_Actor(a, p.name(a).split('.')[-1]) for a in native_copy.level_actors(p) if a]
 
 
+def built_of(actors):
+    """A cover_checks.Built over a built map's level actors ((package, [_Actor]), built_actors), to find the actor a
+    record became."""
+    import cover_checks
+    p, found = actors
+    return cover_checks.Built(loaded=types.SimpleNamespace(world=types.SimpleNamespace(pieces=found), corner=(0, 0, 0),
+                                                           dims=(0, 0, 0), p=p))
+
+
+def quoted(name):
+    return '"%s"' % name if ' ' in name else name
+
+
+def pasted_names(document, pasted, built, scene=None, donor=None):
+    """{the build's actor short name: the prefab's name} of the pieces pastes made (`pasted`: {record actor: prefab
+    name}, project_checks.pasted_pieces), each record found in the build at its place and turn, by its mesh where
+    several stand there (cover_checks.Built.pieces_of). A built actor two records could have become is left out."""
+    import project_checks
+    if not pasted:
+        return {}
+    pieces = project_checks.Pieces(document, scene, donor=donor)
+    items = {p['actor']: p for p in pieces.items}
+    out, taken = {}, set()
+    for r in document.get('added') or []:
+        name = pasted.get(r.get('actor'))
+        if not name:
+            continue
+        item = items.get(r.get('actor'))
+        for pc in built.pieces_of(r, (lambda item=item: pieces.mesh_of(item)) if item else None):
+            if out.get(pc.name, name) != name:
+                taken.add(pc.name)
+            out[pc.name] = name
+    # (a built actor that a record of the map's own also stands on is not the prefab's alone)
+    for r in document.get('added') or []:
+        if r.get('actor') in pasted or not r.get('location'):
+            continue
+        for pc in built.pieces_of(r):
+            if pc.name in out:
+                taken.add(pc.name)
+    return {k: v for k, v in out.items() if k not in taken}
+
+
 def deck_names(names, document, actors=None, tags=None, stage=None, donor=None, scene=None, built=None):
     """--deck's names as check.py reads them, the build's own actor names. A name the project gives an added piece
     becomes the built actor that record became (at its place and turn, by its mesh where several stand there:
@@ -148,7 +221,6 @@ def deck_names(names, document, actors=None, tags=None, stage=None, donor=None, 
     prefab name}). Any other name is passed as given (the build's own name, as check.py's report shows it). `built`:
     a cover_checks.Built (made from `actors`, (package, [_Actor]), when not given). Gives ([names], {given: [built
     names]})."""
-    import cover_checks
     import project_checks
     records = {}
     for r in document.get('added') or []:
@@ -165,9 +237,7 @@ def deck_names(names, document, actors=None, tags=None, stage=None, donor=None, 
             out.append(name)
             continue
         if built is None:
-            p, found = actors
-            built = cover_checks.Built(loaded=types.SimpleNamespace(world=types.SimpleNamespace(pieces=found), corner=(0, 0, 0),
-                                                                    dims=(0, 0, 0), p=p))
+            built = built_of(actors)
         if pieces is None:
             pieces = project_checks.Pieces(document, scene, donor=donor)
             items = {p['actor']: p for p in pieces.items}
@@ -204,6 +274,7 @@ def run_shapes_check(args):
         source = run.run.folder / ((run.run.record.get('project') or {}).get('file') or 'project.json')
         where = run.run.path('shapes-check')
         kind = 'run %s\'s %s' % (run.run.name, 'quick' if run.manifest.get('quick') else 'full')
+    found = None
     if args.deck:
         # (the project's names, or the prefab's, for the pieces meant as floors: check.py reads the build's)
         if args.prefab:
@@ -211,7 +282,8 @@ def run_shapes_check(args):
             document, tags, scene = build.document, {}, build.scene
         else:
             stage, document, tags, scene = None, run.document, run.tags, run.scene
-        args.deck, said = deck_names(args.deck, document, built_actors(built), tags, stage, project_checks.donor_scenes(ws), scene)
+        found = built_of(built_actors(built))
+        args.deck, said = deck_names(args.deck, document, None, tags, stage, project_checks.donor_scenes(ws), scene, found)
         for given, names in said.items():
             if names:
                 result.note('deck-names', '--deck %s: the build\'s %s' % (given, ', '.join(names)))
@@ -225,15 +297,22 @@ def run_shapes_check(args):
     call(check.main, [built] + ([source] if source else []) + ['--shots', shots, '--out', out] + options(args, CHECK_OPTIONS),
          ws, 'check.py')
     report = read_json(report_file, 'check.py')
-    report_findings(result, report)
+    pasted = {}
+    if not args.prefab and run.pasted and report.get('mustBeNone'):
+        # (the build's names of the pieces pastes made, so a finding between a pasted prefab's own pieces is told)
+        pasted = pasted_names(run.document, run.pasted, found or built_of(built_actors(built)), run.scene,
+                              project_checks.donor_scenes(ws))
+    report_findings(result, report, pasted)
     result.keep(report_file, 'the shape checks\' report')
     result.keep(out / 'report.md', 'the report as a table')
     result.keep(shots, 'its pictures')
     result.data.update(counts=report.get('counts'), numbers=report.get('numbers'), objections=report.get('objections'),
                        shift=report.get('shift'))
-    result.summary = '%s: %d must be none, %d to judge (shape checks on %s build).' % (
-        report.get('name'), len(report.get('mustBeNone') or []), len(report.get('toJudge') or []), kind)
-    if report.get('mustBeNone'):
+    moved = sum(1 for f in result.findings if f['level'] == 'judge' and f.get('pastedFrom'))
+    result.summary = '%s: %d must be none, %d to judge (shape checks on %s build)%s.' % (
+        report.get('name'), len(report.get('mustBeNone') or []) - moved, len(report.get('toJudge') or []) + moved, kind,
+        '; %d of check.py\'s must-be-none lie wholly between pieces of a pasted prefab and are to judge' % moved if moved else '')
+    if result.count('error'):
         result.next = ('each finding names its place and picture: fix the shape (or its record), build again, check again'
                        if not args.prefab else 'each finding names its place (and the prefab\'s own) and picture: fix '
                        'the prefab, mapmaker prefab test %s --quick, check again' % ('"%s"' % args.prefab if ' ' in args.prefab else args.prefab))

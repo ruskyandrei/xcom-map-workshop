@@ -18,7 +18,8 @@ compression).
 
 `sources lightest` weighs each piece the map copies by the lighting a copy of its source carries (the Build's crop
 rule: the part of each lightmap and shadow map its records read), against every other placing of the same mesh, class,
-scale, materials and flags in the maps prepared in the workspace, and says what switching would save. `--apply` keeps
+scale, materials and flags in the maps prepared in the workspace only, and says what switching would save and how
+many of the install's maps with pieces are not prepared (preparing more may find lighter placings). `--apply` keeps
 the lighter placings in the map's sources.json (its `lighter` choices, which a generator's pieces of one part copy
 from at the next `generate`); nothing else is changed.
 """
@@ -494,6 +495,20 @@ def keep_lighter(kept, rows):
     return changed
 
 
+def unprepared_maps(ws, scenes):
+    """The install's maps with pieces (the piece library's donors of the base role) that are not prepared here:
+    [names], or None when the library has not been read."""
+    import library
+    try:
+        index = library.load_index(ws.cache)
+    except (OSError, ValueError):
+        return None
+    if not index:
+        return None
+    maps = {d.get('package') for d in index.get('donors') or [] if d.get('role', 'base') == 'base' and d.get('package')}
+    return sorted((m for m in maps if m.casefold() not in scenes), key=str.casefold)
+
+
 def run_lightest(args):
     import piece_sources
     ws = workspace.current(args)
@@ -522,6 +537,13 @@ def run_lightest(args):
     weigher = Weigher(ws)
     progress('weighing %d placing(s) against their like in %d prepared map(s)' % (len(used), len(scenes)))
     rows = lightest(used, scenes, weigher.cost, sources.kept.get('lighter'))
+    unprepared = unprepared_maps(ws, scenes)
+    result.data.update(prepared=len(scenes), unprepared=unprepared)
+    if unprepared is not None:
+        result.note('weighed-against', 'weighed against the %d map(s) prepared in this workspace only; %d map(s) of the '
+                    'install with pieces are not prepared%s' % (
+                        len(scenes), len(unprepared), ', and preparing more (mapmaker prepare <map>) may find lighter placings'
+                        if unprepared else ''))
     lines, applied = [], []
     for r in rows:
         if r.get('why'):

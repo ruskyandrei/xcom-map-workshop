@@ -350,14 +350,15 @@ def check_occupancy(result, tiles, areas, names):
 
 
 def tile_plan(tiles):
-    """Each level's tiles as letters, rows from high j to low: . nothing, F a floor that is a destination, f a floor
-    that is not, R a ramp, O filled whole, o partly filled, d a floor partly filled. Lines of text."""
+    """Each level's tiles as letters, rows from j 0 down the page, as mapmaker shots top shows the map
+    (game_scene.PLAN_WAY): . nothing, F a floor that is a destination, f a floor that is not, R a ramp, O filled
+    whole, o partly filled, d a floor partly filled. Lines of text."""
     lines = []
     levels = sorted({t[2] for t in tiles.flags if tiles.flags[t] & (FLOOR | OCCUPIED)})
     for level in levels:
         lines.append('level %d' % level)
         lines.append('      ' + ''.join(str(i % 10) for i in range(tiles.dims[0])))
-        for j in range(tiles.dims[1] - 1, -1, -1):
+        for j in range(tiles.dims[1]):
             row = []
             for i in range(tiles.dims[0]):
                 f = tiles.flag((i, j, level))
@@ -779,16 +780,47 @@ class PrefabBuild:
             self.scene = None           # (the stage map's own pieces then go unnamed)
         self.sources, self.tags = None, None
         self.names = record.get('names') or {}
+        self.tile = record.get('tile')          # the stage's tile of the prefab's tile (0, 0)
+
+    def stage_words(self):
+        """How the test's places and tiles turn into the prefab's own (prefab_commands.stage_words)."""
+        import prefab_commands
+        return prefab_commands.stage_words(self.shift, self.tile)
+
+
+def building_rows(built):
+    """The build's buildings by name: [dict(name (as the project or the map names it), volume, floors, pieces, box)],
+    and the base map's buildings the build does not have (deleted or cleared), by their volume's name."""
+    rows = []
+    for b in built.buildings:
+        rows.append(dict(name=building_name(b, built.run.document.get('buildings')), volume=b['name'], floors=len(b['floors']),
+                         pieces=sum(len(f.get('members') or []) for f in b['floors']), box=b.get('box')))
+    scene = getattr(built.run, 'scene', None)
+    base = [project_checks.short(b.get('actor') or b.get('name')) for b in ((scene.s.get('buildings') if scene else None) or [])]
+    have = {b['name'] for b in built.buildings}
+    return rows, [name for name in base if name not in have]
+
+
+def report_buildings(result, built):
+    rows, gone = building_rows(built)
+    result.data['buildings'] = rows
+    result.data['baseBuildingsGone'] = gone
+    words = '; '.join('%s (%s%d floor%s, %d piece%s listed)' % (
+        r['name'], '' if r['volume'] in r['name'] else r['volume'] + ': ', r['floors'], '' if r['floors'] == 1 else 's',
+        r['pieces'], '' if r['pieces'] == 1 else 's') for r in rows)
+    result.note('buildings', 'the build has %d building(s): %s%s' % (
+        len(rows), words or 'none', '. The base map\'s buildings it does not have: %s' % ', '.join(gone) if gone else ''))
 
 
 def finish(result, built, parts, where, key):
     """The answer's summary, its tile plan (kept in `where`) and its next step."""
+    report_buildings(result, built)
     c = result.data.get('coverage') or {}
     if 'occupancy' in parts:
         path = where / 'build-tiles.txt'
-        path.write_text('\n'.join(['Each level of the build\'s tiles, x rising to the right and y upward: . nothing, F a '
-                                   'floor a unit can end a move on, f a floor it can\'t, R a ramp, d a floor partly filled, '
-                                   'O filled whole, o partly filled.'] + tile_plan(built.tiles)) + '\n',
+        path.write_text('\n'.join(['Each level of the build\'s tiles: . nothing, F a floor a unit can end a move on, f a '
+                                   'floor it can\'t, R a ramp, d a floor partly filled, O filled whole, o partly filled.',
+                                   game_scene.PLAN_WAY + '.'] + tile_plan(built.tiles)) + '\n',
                         encoding='utf-8', newline='\n')
         result.keep(path, 'the build\'s tiles, level by level')
     reach = c.get('reach') or {}
@@ -816,9 +848,8 @@ def run_check_build(args):
         progress('reading the test build %s of %s (%s)' % (build.test, build.name, build.upk.name))
         built = BuiltMap(build, rename=build.names)
         check_build(result, built, parts)
-        result.data['translation'] = build.shift
-        result.note('stage', 'a prefab test: tiles are the stage\'s and places the stage map\'s; less %s they are the '
-                    'prefab\'s own' % [round(v, 2) for v in build.shift])
+        result.data.update(translation=build.shift, tile=build.tile)
+        result.note('stage', build.stage_words())
         build.folder.mkdir(parents=True, exist_ok=True)
         finish(result, built, parts, build.folder, None)
         path = map_runs.write_json(build.folder / ('build-check-%s.json' % build.test), result.as_dict())

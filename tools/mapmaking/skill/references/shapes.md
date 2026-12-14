@@ -49,6 +49,11 @@ option), or the light checks look for lighting the quick build never made.
   shapes, with the map's pieces near them closing them in. Every made piece (walls, floors, ground and shapes alike)
   is held to the strict rules (open edges 48 long or more, and bad triangles, must be none); a copied game piece's own
   faults are to judge, as the game has them.
+- **A pasted prefab's pieces against each other are to judge.** On a map, a must-be-none finding that lies wholly
+  between two or more pieces of one pasted prefab (a game building's poster flat on its own wall, a tray on its own
+  table) is listed to judge, "as its prefab has it": the prefab's own check (`mapmaker shapes check --prefab <name>`)
+  is where it is answered. A finding about one piece of a pasted prefab stays must be none and names that check: it
+  tells whether the prefab has it on its own (a roof the prefab's own ladder reaches) or only where it is pasted.
 - **On a map with no made shapes the useful parts are P1, P2 and P5, and G1, G2 and G5 on made buildings.** T, L, F
   and P8 to P12 say something only of made pieces and made ground. Run over a whole map of a thousand pieces, it gave
   some 300 must-be-none (most of them G6 between made walls and floors, and laid ground level with a base's pavement)

@@ -69,14 +69,32 @@ of them are checked in the compile report first and confirmed in the game.
 
 ## Landing zones
 
-- **A zone's place is a tile's middle less one, 64 over the ground.** Its direction names the side the squad stands
-  on: "east" lands the squad on the west side of its place. So a zone at the north edge is "south" and one at the
-  south edge "north"; a zone marked "south" at the grid's south edge is refused (`landing-outside`: its soldiers would
-  stand past the edge).
+- **A zone's place is a tile's middle less one, 64 over the ground.** Its `direction` (`north`, `east`, `south` or
+  `west`) is the game's name for a quarter turn of the whole landing about that place, not a compass of the map: the
+  six soldiers, the evac zone and the Skyranger behind them turn with it. In the map's axes, as `mapmaker shots top`
+  draws them (+x to the right, +y down the page), the squad stands and faces:
+  - `north`: on the +y side of the place, facing +y (down the page): the zone for the low-y edge (the top);
+  - `east`: on the -x side, facing -x (to the left): the zone for the high-x edge (the right);
+  - `south`: on the -y side, facing -y (up the page): the zone for the high-y edge (the bottom);
+  - `west`: on the +x side, facing +x (to the right): the zone for the low-x edge (the left).
+
+  So the squad stands with its back to the edge the zone backs onto, looking into the map. A zone whose soldiers or
+  frame would stand past the grid is `landing-outside` (a `south` zone at the low-y edge).
 - **Put a zone a tile and a half inside the edge it backs onto** (its place about 145 inside: the game's maps have
   theirs 140 to 336 in, most at 144). The squad stands 190 to 480 in front of it.
 - **Where the six soldiers stand:** three columns, at the zone's place and 192 to either side; the outer columns 192
-  and 384 in front of the place, the middle one 288 and 480 ("in front" is the zone's direction: south is -y).
+  and 384 in front of the place, the middle one 288 and 480 ("in front" is the way the squad faces: +y for `north`,
+  -y for `south`).
+
+  <!-- api -->
+  ```python
+  d = ctx.doc
+  ground = d.z(0) + 3                   # the top of the ground laid there
+  # on a grid 30 tiles deep the squad lands by the bottom edge (high y) and looks up the map: 'south', its place on
+  # tile (24, 28)'s middle less one, 145 inside the edge
+  d.set('landingZones', [{'id': 'start-1', 'location': [d.x(24) + 47, d.y(28) + 47, ground + 64],
+                          'direction': 'south', 'kind': 'normal', 'ew': True}])
+  ```
 - **Check the six tiles yourself** against every placed piece and every base piece the clear keeps, before saving.
   The compiler's `landing-blocked` counts both now, and says what the game does with a soldier sent onto a piece
   (puts him on top, or leaves him in the air), but a soldier on a car roof is still a bad start. In a car park keep
@@ -105,7 +123,9 @@ of them are checked in the compile report first and confirmed in the game.
 The map's one Skyranger is a record of the project, `skyranger: {location, yaw, flight, shown}`, every key optional.
 
 - **Without `location` and `yaw` it stands beside zone 1:** landing 1's grounded Skyranger carried with its zone,
-  else the intro's place.
+  else the intro's place. Carried means the base map's own layout kept: the ship stands about zone 1's place as the
+  base map's ship stands about its landing 1, turned by the turn between the two directions. On the game's maps that
+  is behind the zone, past the edge the squad has its back to, and the flight comes in over that side.
 - **`flight`** is one of the intro's eight flights (`'01'` to `'08'`). **`shown: true`** keeps it on the map after the
   landing; left out, it leaves when the squad is out.
 - **Every Build of a map with a grounded Skyranger** takes the map's grounded ones out and relights; with `shown`,
@@ -119,6 +139,16 @@ The map's one Skyranger is a record of the project, `skyranger: {location, yaw, 
   -18.5 to -1. Read the notes again after anything is added on that side of the grid.
 - **On plain Enemy Within a kept Skyranger can be silent** at a map's second or third landing. Leave "Stays on the
   map" off unless it matters, or note it.
+- **What a generator does about the compile's landing findings** (their texts name the editor's Landing zones view;
+  a generator answers them in its own code):
+  - `landing-outside` (a warning: some soldier or the frame would stand where there are no tiles): move the zone
+    inward to about 145 inside its edge, or turn its `direction` so the squad faces into the map (the list above).
+    Never leave it.
+  - `skyranger-blocked` (the ship's box meets pieces; a warning when it stays on the map with `shown`, a note while
+    hidden) and `zone-flight-blocked` (a note: another zone's flight lands in pieces, seen during the landing only):
+    move the zone (the ship and its flight move with it), turn it so the ship stands over open ground, move the
+    pieces that stand behind it, or give the ship a place of its own with `d.set('skyranger', {...})`. As a note,
+    seen only while the ship lands, it may also be accepted: say so in the report with the pieces it names.
 
 ## Crashed UFOs
 

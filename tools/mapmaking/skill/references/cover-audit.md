@@ -27,23 +27,38 @@ side? It also covers cover blocks, Blockers and invisible floors, groups that br
      one;
    - *a piece that collides with nothing* (a backdrop piece, a plain `StaticMeshActor`): it needs a cover block or a
      Blocker, grouped with it where it can break;
-   - *a thin piece off a tile line, or a long one ending inside a row:* move it along its length onto the rows.
-4. **Know what the audit leaves out,** and check it elsewhere: a pasted prefab's members (in the prefab's own test),
+   - *a thin piece off a tile line, or a long one ending inside a row:* move it along its length onto the rows;
+   - *a piece meant to give no cover* (a thin lamp post, a sign on a pole: `no hit` on its sides, the cover sweep
+     passing it): place it with its cover off, `flags={'cover': False}` on `d.piece`, `d.like` or `d.at_tile`. The
+     Build writes it to give none (its Gives cover off), and the audit passes it over (`its cover switched off`). A
+     lamp post's own settings close the tile under its pole; with a flag set, the compile warns of that
+     (`flags-closes-tile`): stand the pole on a tile line or corner, or accept it and say so.
+
+     <!-- api -->
+     ```python
+     lamp = ctx.sources.name('Lamp')                     # a street lamp, 383 high
+     for i in (4, 12, 20):
+         ctx.doc.at_tile(lamp, i, 2, flags={'cover': False}, tag='lamp post')
+     ```
+4. **An assembly is judged as one thing:** a copied car with its doors and glass (copies made by `d.like` or `d.piece`
+   of one assembly) is audited by its parts' collision together, labelled by its first part ("... with its 3 other
+   part(s)"); a door's assembly is left to the door checks.
+5. **Know what the audit leaves out,** and check it elsewhere: a pasted prefab's members (in the prefab's own test),
    doors and windows, made walls and shapes (the compile's notes and the [shape checks](shapes.md)), a UFO's hull and
    its diagonal cover (below), pieces under 40 high, and pieces past the grid. A cover block over a piece the audit
    does not judge (a plain rock family such as `RocksNoWalk96B`, a made shape, scenery that collides with nothing) is
    not in its first list: read the four tiles beside the block with `mapmaker cover why <key> <i> <j> <level>`; each
    must name the block, and a high block must read full cover.
-5. **The project check's off-grid list is a hint, not the verdict.** `mapmaker check project <key>` lists every piece
+6. **The project check's off-grid list is a hint, not the verdict.** `mapmaker check project <key>` lists every piece
    whose box is off its tiles (91 of 290 pieces on one map: trunks a few units off inside an on-tile block, drifts
    wider than their block), most of which read cover correctly on the build. Use it to find what to look at when the
    build's audit names a kind.
-6. **Fix, build again, run again** until the first list is empty or each line left is a thing meant to give no cover
-   (say which and why: a hollow counter, a glass pane). On a project the user has edited, list the faults with their
+7. **Fix, build again, run again** until the first list is empty or each line left is a thing meant to give no cover
+   that can't be flagged so (say which and why: a hollow counter, a glass pane). On a project the user has edited, list the faults with their
    tiles, causes and the fix proposed, and change their pieces only on their word, as a patch
    (`mapmaker patch pair-cover <key> <block> <piece>` groups a block with its piece;
    `mapmaker patch to-grid <key> <piece>` and `mapmaker patch move <key> <piece>=<dx>,<dy>,<dz>` move pieces; see [published-projects.md](published-projects.md)).
-7. **Report** how many pieces were judged, what was found and fixed, and what the audit does not cover.
+8. **Report** how many pieces were judged, what was found and fixed, and what the audit does not cover.
 
 ## The game's cover rule
 

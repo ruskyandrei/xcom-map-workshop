@@ -461,8 +461,9 @@ def check_doors(result, pieces, origin):
 
 
 def judged_for_cover(p):
-    """Whether a copy is one the cover audit judges: of the cover family, 40 high or more, no door or window, not part
-    of an assembly or a pasted prefab, its cover not switched off."""
+    """Whether a copy is one the grid hint judges as the cover audit would: of the cover family, 40 high or more, no
+    door or window, not part of an assembly (the audit judges an assembly's parts together, on a build, and a car need
+    not stand on the grid) or a pasted prefab, its cover not switched off."""
     if p['kind'] != 'copy' or p['box'] is None or p['cls'] not in COVER_FAMILY:
         return False
     if p['box'][5] - p['box'][4] < JUDGED_HEIGHT or p.get('link') or (p['record'].get('flags') or {}).get('cover') is False:

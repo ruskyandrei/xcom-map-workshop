@@ -8,6 +8,7 @@ import itertools
 from pathlib import Path
 import re
 import sys
+import textwrap
 import unittest
 
 HERE = Path(__file__).resolve().parent
@@ -111,13 +112,14 @@ class Commands(unittest.TestCase):
         self.assertEqual(quoted_bars(['shots', 'top|sides', '"Yard', 'Workshop"']), [])
 
 
-SAMPLE = re.compile(r'<!-- api -->\s*\n```\w*\n(.*?)```', re.S)
+# (a sample in a list item is indented with it: its fence and its lines alike)
+SAMPLE = re.compile(r'<!-- api -->[ \t]*\n[ \t]*```\w*\n(.*?)```', re.S)
 
 
 def sample_calls(code):
     """What a code sample asks of the generator's interface: (the object's name in the sample, the attribute, the
     keyword arguments of its call or None when it is not called)."""
-    tree = ast.parse(code)
+    tree = ast.parse(textwrap.dedent(code))
     called = {id(n.func): [k.arg for k in n.keywords if k.arg] for n in ast.walk(tree) if isinstance(n, ast.Call)}
     out = []
     for n in ast.walk(tree):
@@ -131,39 +133,48 @@ def sample_calls(code):
 
 class Samples(unittest.TestCase):
     """Every code sample marked `api` in the skill is Python that asks only for what the generator really has: the
-    document's, the prefab's and the context's methods with the keywords they take, the shape tools' names."""
+    names `mapmaker api` lists (generator_api's listing: the document's, the prefab's, the sources' and the context's
+    methods and values) with the keywords they take, and the shape tools' and ctx.rng's names."""
 
-    def owners(self):
+    def others(self):
         import random
-        import map_doc
-        import map_generator
-        import piece_sources
-        import prefab_doc
         paths.use('shapes')
         import fit
         import land
         import make
-        return {'d': map_doc.Doc, 'ctx.doc': map_doc.Doc, 'p': prefab_doc.Prefab, 'ctx': map_generator.Context,
-                'ctx.sources': piece_sources.Sources, 'ctx.rng': random.Random, 'land': land, 'make': make, 'fit': fit}
+        return {'ctx.rng': random.Random, 'land': land, 'make': make, 'fit': fit}
 
     def test_samples_ask_only_for_what_there_is(self):
-        owners, wrong, seen = self.owners(), [], 0
-        made = {'doc', 'sources', 'rng', 'seed', 'out', 'scene', 'key', 'name'}      # set by Context.__init__
+        import generator_api
+        listed = {}
+        for row in generator_api.listing():
+            listed.setdefault(row['owner'], {})[row['name']] = row
+        reached = generator_api.sample_owners()
+        classes = {e['owner']: generator_api.owner_class(e) for e in generator_api.OWNERS}
+        others, wrong, seen = self.others(), [], 0
         for path in TEXTS:
             for m in SAMPLE.finditer(path.read_text(encoding='utf-8')):
                 seen += 1
                 for owner, name, keywords in sample_calls(m.group(1)):
-                    if owner not in owners:
+                    if owner in reached:
+                        row = listed[reached[owner]].get(name)
+                        if row is None:
+                            wrong.append('%s: %s.%s (not in mapmaker api)' % (path.name, owner, name))
+                            continue
+                        thing = getattr(classes[reached[owner]], name) if row['kind'] == 'method' else None
+                    elif owner in others:
+                        thing = getattr(others[owner], name, None)
+                        if thing is None:
+                            wrong.append('%s: %s.%s' % (path.name, owner, name))
+                            continue
+                    else:
                         continue            # a value of the sample's own (a result, a list)
-                    thing = getattr(owners[owner], name, None)
-                    if thing is None and not (owner == 'ctx' and name in made):
-                        wrong.append('%s: %s.%s' % (path.name, owner, name))
-                    elif keywords and callable(thing):
+                    if keywords and callable(thing):
                         takes_these = inspect.signature(thing).parameters
                         if not any(p.kind == p.VAR_KEYWORD for p in takes_these.values()):
                             wrong += ['%s: %s.%s(%s=)' % (path.name, owner, name, k) for k in keywords if k not in takes_these]
         self.assertEqual(wrong, [])
-        self.assertGreater(seen, 4)
+        self.assertGreater(seen, 8)         # (those indented in a list item among them)
 
 
 class Pages(unittest.TestCase):

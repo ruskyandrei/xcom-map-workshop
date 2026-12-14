@@ -20,10 +20,11 @@ import project_checks as pc
 P = fx.P
 
 
-def made(place, broken=None):
+def made(place, broken=None, more=()):
     """(document, Built, Doc) of a yard: made ground, what `place(d)` lays, each copy and block built as its record
-    says; `broken(build, document)` may build some of them otherwise first (returning the actors it built)."""
-    d = fx.doc()
+    says; `broken(build, document)` may build some of them otherwise first (returning the actors it built). `more`:
+    sources besides the fixtures' own."""
+    d = fx.doc(sources=fx.Sources(more))
     fx.ground(d, d.sources)
     place(d)
     document = d.document()
@@ -131,6 +132,45 @@ class TheRule(unittest.TestCase):
         self.assertEqual(codes(r, 'judge'), [])
         self.assertEqual(r.data['coverage']['rule']['passedOver'], {'past the grid': 1})
 
+    def test_an_assembly_is_judged_as_one_thing(self):
+        # a car of two parts, each a crate on its own tile, one map prefab: judged once, by the two parts' collision
+        car = fx.source('car', 'XComDestructibleActor_7', box=[-45, 141, -45, 45, 0, 60])
+        door = dict(car['parts'][0], actor=P + 'XComDestructibleActor_8', component=P + 'XComDestructibleActor_8.StaticMeshComponent_0',
+                    loc=[96.0, 0.0, 0.0])
+        car['parts'].append(door)
+        for part in car['parts']:
+            part['prefab'] = P + 'PrefabInstance_3'
+
+        def parts(b, document):
+            copies = [a for a in document['added'] if a.get('prefab')]
+            for a in copies:
+                b.crate(a, box=fx.CRATE)
+            return [a['actor'] for a in copies]
+        document, built, d = made(lambda d: d.piece('car', d.x(5) + 48, d.y(5) + 48, 0, tag='parked car'), parts, more=[car])
+        self.assertEqual(len({a['prefab'] for a in document['added'] if a.get('prefab')}), 1)
+        r = audit(document, built, d)
+        rule = r.data['coverage']['rule']
+        self.assertEqual(codes(r, 'error'), [])
+        self.assertEqual((rule['judged'], rule['sideTiles'], rule['passedOver']), (1, 6, {}))
+        # the part that stands off its tile takes a side of the whole car
+        document, built, d = made(lambda d: d.piece('car', d.x(5) + 48 + 0.45 * 96, d.y(5) + 48, 0, tag='parked car'), parts, more=[car])
+        r = audit(document, built, d)
+        [error] = [f for f in r.findings if f['code'] == 'side-no-cover']
+        self.assertIn('(parked car) with its 1 other part(s)', error['message'])
+        # an assembly whose cover is switched off is passed over whole
+        document, built, d = made(lambda d: d.piece('car', d.x(5) + 48, d.y(5) + 48, 0, flags={'cover': False}), parts, more=[car])
+        self.assertEqual(audit(document, built, d).data['coverage']['rule']['passedOver'], {'its cover switched off': 1})
+
+    def test_a_piece_meant_to_give_no_cover(self):
+        # a piece whose sides read none: the error says how to mark one meant to give none; so marked, it is passed over
+        document, built, d = made(lambda d: d.at_tile('crate', 5.45, 5, tag='lamp post'))
+        [error] = [f for f in audit(document, built, d).findings if f['code'] == 'side-no-cover']
+        self.assertIn('flags={\'cover\': False} on d.piece, d.like or d.at_tile', error['message'])
+        document, built, d = made(lambda d: d.at_tile('crate', 5.45, 5, tag='lamp post', flags={'cover': False}))
+        r = audit(document, built, d)
+        self.assertEqual(codes(r, 'error'), [])
+        self.assertEqual(r.data['coverage']['rule']['passedOver'], {'its cover switched off': 1})
+
     def test_what_the_build_lacks_is_counted(self):
         document, built, d = made(lambda d: d.at_tile('crate', 5, 5), lambda b, doc: [a['actor'] for a in doc['added'] if pc.kind_of(a) == 'copy'])
         r = audit(document, built, d)
@@ -183,7 +223,9 @@ class Tiles(unittest.TestCase):
         self.assertEqual((far[(3, 5)], far[(2, 5)], far[(8, 8)]), (1, 2, 3))
         lines = cc.plan_lines(plan, (2, 2, 10, 10))
         self.assertEqual(lines[0], '      ' + '234567890')
-        self.assertEqual(lines[-1][:6], '    2 ')
+        # (rows from j 2 down the page, as shots top and scene plan draw the map)
+        self.assertEqual((lines[1][:6], lines[-1][:6]), ('    2 ', '   10 '))
+        self.assertEqual(lines[1 + 5 - 2][6 + 5 - 2], '#')         # the crate's tile (5, 5)
 
     def test_why_a_tile(self):
         document, built, d = made(lambda d: d.at_tile('crate', 5, 5, tag='the crate'))

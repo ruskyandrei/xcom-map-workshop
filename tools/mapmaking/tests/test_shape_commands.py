@@ -118,6 +118,42 @@ class Reports(unittest.TestCase):
         self.assertEqual(result.findings[1]['prefab'], [0.0, 1.0, 2.0])
         self.assertIn('no family', result.findings[2]['message'])
 
+    def test_a_pasted_prefabs_own_pieces_are_to_judge(self):
+        # wholly between pieces of one pasted prefab: to judge, as its prefab has it; one piece of it alone, or a pasted
+        # piece against the map's own, stays must be none
+        pasted = {'XComDecoFracLevelActor_22': 'Diner', 'XComDestructibleActor_1488': 'Diner', 'XComFracLevelActor_46': 'Diner',
+                  'XComLevelActor_9': 'Shed'}
+        flicker = lambda a, b: dict(code='G6', name='flicker', what='faces of %s and %s lie in one plane' % (a, b),  # noqa: E731
+                                    pieces=['%s (Mesh)' % a, '%s (Mesh)' % b], place=[0, 0, 0])
+        report = dict(mustBeNone=[flicker('XComDecoFracLevelActor_22', 'XComDestructibleActor_1488'),
+                                  flicker('XComDecoFracLevelActor_22', 'XComLevelActor_9'),
+                                  flicker('XComDecoFracLevelActor_22', 'XComLevelActor_300'),
+                                  dict(code='P1', name='floors', what='a roof top is a floor', pieces=['XComFracLevelActor_46 (Roof)'])])
+        result = Result('shapes check')
+        sc.report_findings(result, report, pasted)
+        self.assertEqual([(f['level'], f.get('pastedFrom')) for f in result.findings],
+                         [('judge', 'Diner'), ('error', None), ('error', None), ('error', 'Diner')])
+        self.assertIn('as its prefab Diner has it', result.findings[0]['message'])
+        self.assertIn('mapmaker shapes check --prefab Diner', result.findings[3]['message'])
+
+    def test_the_builds_names_of_pasted_pieces(self):
+        import types
+        import checks_fixtures as cfx
+        import cover_checks
+        P = cfx.P
+        scene = cfx.scene([dict(actor='Plate', mesh='PlateMesh', size=(96, 96, 8), at=[0, 0, 0])])
+        record = lambda n, x: {'actor': P + n, 'from': {'package': 'MadeMap', 'actor': P + 'Plate'}, 'location': [x, 100, 0],  # noqa: E731
+                               'rotation': [0, 0, 0]}
+        document = cfx.base(added=[record('XComLevelActor_copy1', 100), record('XComLevelActor_copy2', 300),
+                                   record('XComLevelActor_copy3', 300), record('XComLevelActor_copy4', 500)])
+        actors = [sc._Actor(n, 'XComLevelActor_%d' % (40 + n)) for n in range(3)]
+        poses = {actors[0]: ([100, 100, 0], [0, 0, 0]), actors[1]: ([300, 100, 0], [0, 0, 0]), actors[2]: ([500, 100, 0], [0, 0, 0])}
+        built = cover_checks.Built(loaded=types.SimpleNamespace(world=types.SimpleNamespace(pieces=actors), corner=(0, 0, 0), dims=(0, 0, 0), p=None),
+                                   poses=poses, meshes={a: {'PlateMesh'} for a in actors})
+        pasted = {P + 'XComLevelActor_copy1': 'Diner', P + 'XComLevelActor_copy2': 'Diner', P + 'XComLevelActor_copy4': 'Shed'}
+        # (the built piece at 300 is a map's own record's too: not the prefab's alone)
+        self.assertEqual(sc.pasted_names(document, pasted, built, scene), {'XComLevelActor_40': 'Diner', 'XComLevelActor_42': 'Shed'})
+
     def test_no_report_is_a_failure(self):
         with self.assertRaises(Stop) as stop:
             sc.read_json(Path('nowhere') / 'report.json', 'check.py')

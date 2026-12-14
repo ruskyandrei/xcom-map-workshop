@@ -49,6 +49,20 @@ class Places(unittest.TestCase):
         other = [dict(id='b', name='Barn', floors=[dict(boxes=[[0, 0, 0, 96, 96, 192]])])]
         self.assertEqual(bc.building_name(SHED, other), "the map's building XComBuildingVolume_1")
 
+    def test_the_builds_buildings_by_name_and_the_bases_gone(self):
+        import types
+        mine = [dict(id='b', name='Shed', floors=[dict(boxes=[[192, 192, 12, 576, 576, 256]]),
+                                                    dict(boxes=[[192, 192, 256, 576, 576, 448]])])]
+        scene = types.SimpleNamespace(s=dict(buildings=[dict(actor='XComBuildingVolume_1'), dict(actor='XComBuildingVolume_4')]))
+        built = types.SimpleNamespace(buildings=[SHED], run=types.SimpleNamespace(document=dict(buildings=mine), scene=scene))
+        result = Result('check build')
+        bc.report_buildings(result, built)
+        self.assertEqual(result.data['buildings'], [dict(name="the building 'Shed'", volume='XComBuildingVolume_1', floors=2,
+                                                         pieces=0, box=SHED.get('box'))])
+        self.assertEqual(result.data['baseBuildingsGone'], ['XComBuildingVolume_4'])
+        self.assertIn("the building 'Shed' (XComBuildingVolume_1: 2 floors, 0 pieces listed)", result.findings[0]['message'])
+        self.assertIn('The base map\'s buildings it does not have: XComBuildingVolume_4', result.findings[0]['message'])
+
 
 class Reach(unittest.TestCase):
     def areas(self, t, landing=None):
@@ -164,6 +178,9 @@ class Destinations(unittest.TestCase):
     def test_the_tile_plan(self):
         t = fx.tiles([(0, 0, 0), (1, 0, 0), (2, 0, 0)], flags={(1, 0, 0): fx.FLOOR, (2, 0, 0): fx.OCCUPIED}, dims=(3, 1, 1))
         self.assertEqual(bc.tile_plan(t), ['level 0', '      012', '    0 Ff.'.replace('.', 'O')])
+        # (rows from j 0 down the page, as shots top draws the map)
+        t = fx.tiles([(0, 0, 0), (0, 1, 0)], flags={(0, 1, 0): fx.FLOOR}, dims=(1, 2, 1))
+        self.assertEqual(bc.tile_plan(t)[2:], ['    0 F', '    1 f'])
 
 
 class Start(unittest.TestCase):

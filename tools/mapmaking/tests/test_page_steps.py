@@ -107,7 +107,8 @@ def building(prefab_id, left=(), deck=0.0):
         z = -32 + deck
         out = dict(building=volume, floors=[[[250, 2550, z, 550, 2650, z + 192]], [[250, 2550, z + 192, 550, 2650, z + 384]]],
                    low=[250, 2550, z], high=[550, 2650, z + 384], pieces=3, kinds=dict(XComLevelActor=2, XComDestructibleActor=1),
-                   skipped={'Pipe': 1} if skip else {})
+                   skipped={'Pipe': 1} if any(s.lower() == 'pipe' for s in skip) else {},
+                   outside=[dict(actor='XComDestructibleActor_20', mesh='SedanBody', location=[200, 2600, z])] if pad > 10 else [])
         if dry:
             return out
         out.update(base=[192.0, 2544.0, -32.0], left=list(left),
@@ -353,11 +354,49 @@ class StepCommands(fx.Computer):
         self.assertEqual(code, 0, answer)
         self.assertTrue(map_runs.MapFolder(self.ws, 'small-yard-2').exists())
         self.assertEqual(self.pages[1].ran[0][1], ['Small Yard 2', [10, 12, 2]])
-        # a key the workspace has already: nothing is opened
+        # a key the workspace has already: nothing is opened, and the way to start its base over is named
         with self.page([self.cleared]):
             code, answer, _ = sf.run_main('new', sf.MAP, 'Spine Yard', '--key', 'yard', '--workspace', self.ws.root)
         self.assertEqual((code, answer['status']), (3, CONFLICT))
+        self.assertIn('--replace', answer['next'])
         self.assertEqual(len(self.pages), 2)
+
+    def test_new_replace_starts_a_base_over(self):
+        with self.page([self.cleared]):
+            code, answer, _ = sf.run_main('new', sf.MAP, 'Spine Yard', '--key', 'yard', '--workspace', self.ws.root)
+        self.assertEqual(code, 0, answer)
+        folder = map_runs.map_of(self.ws, 'yard')
+        old = folder.record()
+        for name in ('generator.py', 'sources.json', 'marks.json'):
+            (folder.folder / name).write_text('kept\n', encoding='utf-8', newline='\n')
+        run = folder.new_run().keep_project(self.store.load(old['id']), b'{}')
+        folder.write_record(seed=3, generated=dict(revision=7, run=run.name, layout='x'), settingsSaved=dict(revision=2, fields=['sun']))
+        with self.page([self.cleared]):
+            code, answer, _ = sf.run_main('new', sf.MAP, 'Spine Yard', '10', '12', '2', '--key', 'yard', '--replace',
+                                          '--workspace', self.ws.root)
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(self.pages[-1].ran[0][1], ['Spine Yard', [10, 12, 2]])
+        record, base = folder.record(), folder.base()
+        self.assertNotEqual(record['id'], old['id'])
+        self.assertEqual((record['id'], base['id'], record['seed'], record['created']), (answer['data']['id'], record['id'], 3, old['created']))
+        self.assertEqual(record['replaced']['id'], old['id'])
+        self.assertNotIn('generated', record)
+        self.assertNotIn('settingsSaved', record)
+        for name in ('generator.py', 'sources.json', 'marks.json'):
+            self.assertEqual((folder.folder / name).read_text(encoding='utf-8'), 'kept\n')
+        self.assertTrue(run.file.is_file())
+        # the old project is still in the store (the server deletes none), and the answer says so
+        self.assertIsNotNone(self.store.load(old['id']))
+        self.assertEqual(answer['data']['replaced'], dict(id=old['id'], name='Spine Yard', kept=True))
+        self.assertIn('old-project-kept', [f['code'] for f in answer['findings']])
+        # the old project's run is no evidence of the new one
+        with self.assertRaises(Stop):
+            folder.run()
+        # a map fetched from or published to the user's editor is not started over
+        folder.write_record(copy=dict(sha256='x', base=1))
+        with self.page([self.cleared]):
+            code, answer, _ = sf.run_main('new', sf.MAP, 'Spine Yard', '--key', 'yard', '--replace', '--workspace', self.ws.root)
+        self.assertEqual((code, answer['status'], answer['data']['code']), (3, CONFLICT, 'published'))
 
     def test_prefab_from_building_and_list(self):
         made = building(self.shelf.add('Yard Shed'))
@@ -369,13 +408,26 @@ class StepCommands(fx.Computer):
         self.assertIn('3 pieces, 1 building(s), 3 by 1 tiles', answer['summary'])
         # (the made-up map has no floor tiles round the shed: its ground is not found, and that is said)
         self.assertIn('as the editor\'s Save as prefab has it (no floor tile of the map is round it', answer['summary'])
-        self.assertIn("ctx.paste('Spine Shed', d.x(i), d.y(j), d.z(0))", answer['next'])
+        # the paste's height is the map's ground where it stands, not the grid's bottom flatly
+        self.assertIn("ctx.paste('Spine Shed', d.x(i), d.y(j), z), z: the top of the map's ground where it stands", answer['next'])
+        self.assertIn('d.z(0) only where the ground is the grid\'s bottom', answer['next'])
         self.assertIn('mapmaker prefab test "Spine Shed" --quick', answer['next'])
+        self.assertIn('It is at revision 2: the page\'s Save as prefab saves it, then this command saves', answer['summary'])
+        # a --skip name that left nothing out is a warning (Pipe did; Wire matched nothing)
+        warned = [f for f in answer['findings'] if f['code'] == 'skip-unmatched']
+        self.assertEqual(len(warned), 1)
+        self.assertIn('--skip Wire matched no piece', warned[0]['message'])
+        # names in any case; what a wide --pad takes outside the boxes is named
         with self.page([made]):
             code, answer, _ = sf.run_main('prefab', 'from-building', sf.MAP, 'XComBuildingVolume_3', 'Spine Shed', '--dry',
-                                          '--workspace', self.ws.root)
+                                          '--skip', ' pipe ', '--pad', '200', '--workspace', self.ws.root)
         self.assertEqual(code, 0, answer)
+        self.assertEqual(self.pages[1].ran[0][1][2], ['pipe'])
         self.assertIn('nothing was saved', answer['summary'])
+        self.assertNotIn('skip-unmatched', [f['code'] for f in answer['findings']])
+        [outside] = [f for f in answer['findings'] if f['code'] == 'pad-outside']
+        self.assertIn('1 piece(s) taken stand outside the building\'s floor boxes, within --pad 200 of them: '
+                      'XComDestructibleActor_20 (SedanBody)', outside['message'])
         # a name the library has already: nothing is opened, and the way out is said
         with self.page([made]):
             code, answer, _ = sf.run_main('prefab', 'from-building', sf.MAP, 'XComBuildingVolume_3', 'Yard Shed', '--workspace', self.ws.root)
@@ -392,7 +444,7 @@ class StepCommands(fx.Computer):
         self.assertEqual(self.pages[2].ran[0][1][5], dict(id=shed['id'], revision=2))      # (its revision now, read from it)
         self.assertIn('replacing the one of that name', answer['summary'])
         self.assertIn('with its floors the cursor\'s', answer['summary'])
-        self.assertIn("ctx.paste('Yard Shed', d.x(i), d.y(j), d.z(0))", answer['next'])
+        self.assertIn("ctx.paste('Yard Shed', d.x(i), d.y(j), z)", answer['next'])
         self.assertIn('its height 0 is URB_Spine\'s grid bottom, as the editor\'s Save as prefab has it', answer['summary'])
         self.assertTrue(self.shelf.docs[shed['id']]['buildings'][0]['cursorFloors'])
         with self.stand.serving():

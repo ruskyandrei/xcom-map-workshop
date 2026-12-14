@@ -54,6 +54,17 @@ class Pieces(Study):
         self.assertEqual([g['name'] for g in a['data']['groups']], ['LampPost'])
         a = self.ok('pieces', sf.MAP, 'crate', '--each')
         self.assertEqual(len(a['summary'].splitlines()), 5)    # a head and one line for each crate
+        # a kind in any case, part of a word
+        self.assertEqual([g['name'] for g in self.ok('pieces', sf.MAP, '--kind', 'BACKD')['data']['groups']], ['LampPost'])
+
+    def test_a_kind_that_matches_nothing_names_the_kinds(self):
+        a = self.ok('pieces', sf.MAP, '--kind', 'vehicle')
+        self.assertEqual(a['data']['found'], 0)
+        for word in ('piece', 'effect', 'sound', 'backdrop', 'XComDestructibleActor'):
+            self.assertIn(word, a['data']['kinds'])
+        self.assertIn('is of a kind holding \'vehicle\'', a['summary'])
+        # a kind there is, with words that find nothing, is no such answer
+        self.assertNotIn('kinds', self.ok('pieces', sf.MAP, 'barrel', '--kind', 'piece')['data'])
 
     def test_nothing_matches(self):
         a = self.ok('pieces', sf.MAP, 'barrel')
@@ -254,6 +265,15 @@ class Left(Study):
 
 
 class Things(unittest.TestCase):
+    def test_the_bare_play_area_past_a_smaller_grid(self):
+        # a play area of 20 by 30 tiles cleared, a grid of 10 by 30 at its low x: the half past x 960 shows bare
+        left = dict(parts=dict(pieces=True), grid=[0, 0, 0, 960, 2880, 256], playArea=[0, 0, 1920, 2880])
+        line = scene_study.bare_area_line(left)
+        self.assertIn('The play area cleared is 20 by 30 tiles', line)
+        self.assertIn('past it (x 960 to 1920)', line)
+        self.assertIsNone(scene_study.bare_area_line(dict(left, playArea=[0, 0, 960, 2880])))
+        self.assertIsNone(scene_study.bare_area_line(dict(left, parts={})))
+
     def test_tile_of_and_sound_names(self):
         scene = game_scene.Scene(sf.study_scene())
         self.assertEqual(scene_study.tile_of(scene, sf.at(2, 3)), [2.5, 3.5, 0.0])

@@ -301,6 +301,78 @@ class TheBasesOwn(unittest.TestCase):
         self.assertIn('the base\'s spawn points: 2 moved', map_runs.count_words(report['counts']))
 
 
+def car_scene():
+    """spawn_scene's export with a car of the map (its body, which names its glass, a door, one prefab instance), a
+    plain crate past the grid and an effect, each of the base level of the map's own package."""
+    scene = spawn_scene()
+    z = sf.ORIGIN[2]
+    own = dict(sourcePackage=sf.MAP, layer='base')
+    scene.s['objects'] += [
+        sf.placed('XComDestructibleActor_20', '10', 'XComDestructibleActor', (1000, 3000, z), prefab='PrefabInstance_4',
+                  partner=P + 'XComFracLevelActor_22', **own),
+        sf.placed('XComDestructibleActor_21', '10', 'XComDestructibleActor', (1000, 3060, z + 10), prefab='PrefabInstance_4', **own),
+        sf.placed('XComFracLevelActor_22', '10', 'XComFracLevelActor', (1000, 3000, z + 40), prefab='PrefabInstance_4', **own),
+        sf.placed('XComLevelActor_80', '10', 'XComLevelActor', (-3000, 2600, z), **own)]
+    scene.s['effects'] = [dict(actor=P + 'Emitter_5', actorClass='Emitter', template='FX.P_Steam', location=[200.0, 2700.0, 10.0],
+                               rotation=[0, 0, 0], can=dict(move=True, copy=True, delete=True), **own)]
+    return game_scene.Scene(scene.s)
+
+
+class TheBasesOwnDeleted(unittest.TestCase):
+    """A base map's own piece, effect or spawn point deleted as the editor deletes it: {target, deleted: true} alone, a
+    car with all its parts, a move undone; the server and the compiler take it, and `scene left` has it gone."""
+
+    def setUp(self):
+        self.scene = car_scene()
+        cleared = [dict(target=dict(package=sf.MAP, level='base', actor=P + 'XComAlienPod_Abduction_0'), deleted=True)]
+        self.doc = Doc(base(overrides=cleared), self.scene, sf.kept_sources())
+
+    def records(self, actor):
+        return [o for o in self.doc.d['overrides'] if o['target']['actor'] == P + actor]
+
+    def test_a_piece_an_effect_and_a_spawn_point(self):
+        d = self.doc
+        self.assertEqual(d.delete_base('XComLevelActor_80'), [dict(target=dict(package=sf.MAP, level='base', actor=P + 'XComLevelActor_80'),
+                                                                   deleted=True)])
+        d.delete_base('Emitter_5')
+        d.delete_base('XComMeldContainerSpawnPoint_0')
+        # (a thing the clear deleted already keeps its one record)
+        d.delete_base('XComAlienPod_Abduction_0')
+        for actor in ('XComLevelActor_80', 'Emitter_5', 'XComMeldContainerSpawnPoint_0', 'XComAlienPod_Abduction_0'):
+            self.assertEqual([set(o) for o in self.records(actor)], [{'target', 'deleted'}], actor)
+        # a moved piece deleted: its move goes, its target stays as the project wrote it
+        d.move_base('XComLevelActor_2', 10, 20, 30)
+        [record] = d.delete_base('XComLevelActor_2')
+        self.assertEqual((record, self.records('XComLevelActor_2')), (dict(target=dict(package=sf.MAP, level='base', actor=P + 'XComLevelActor_2'),
+                                                                               deleted=True), [record]))
+        with self.assertRaises(ValueError):
+            d.delete_base('NoSuchActor_9')
+
+    def test_a_cars_core_takes_the_whole_car_and_a_door_goes_alone(self):
+        got = self.doc.delete_base('XComFracLevelActor_22')         # the glass: the car's core
+        self.assertEqual(sorted(r['target']['actor'] for r in got),
+                         [P + 'XComDestructibleActor_20', P + 'XComDestructibleActor_21', P + 'XComFracLevelActor_22'])
+        doc = Doc(base(), self.scene, sf.kept_sources())
+        self.assertEqual([r['target']['actor'] for r in doc.delete_base('XComDestructibleActor_21')], [P + 'XComDestructibleActor_21'])
+
+    def test_the_server_the_compiler_and_scene_left_take_it(self):
+        import scene_study
+        d = self.doc
+        d.delete_base('XComLevelActor_80')
+        d.delete_base('XComDestructibleActor_20')
+        d.delete_base('Emitter_5')
+        document = d.document()
+        projects.validate(dict(document, revision=3), ID)
+        spec, report = compiler.compile_project(document, self.scene.s, [], None, [])
+        self.assertEqual(report['errors'], [])
+        self.assertEqual(report['counts']['deleted'], 4)          # the crate and the car's three parts
+        self.assertEqual((report['counts']['effects'] or {}).get('deleted'), 1)
+        left = scene_study.left_of(self.scene, document)
+        kept = {r['actor'] for r in left['pieces'] + left['effects']}
+        self.assertFalse(kept & {'XComLevelActor_80', 'XComDestructibleActor_20', 'XComDestructibleActor_21', 'Emitter_5'}, kept)
+        self.assertIn('XComLevelActor_2', kept)
+
+
 class Documents(unittest.TestCase):
     def setUp(self):
         self.scene = game_scene.Scene(sf.scene_data())

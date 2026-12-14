@@ -69,8 +69,9 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
 7. **Quick build and its checks**: `mapmaker build <key> --quick`, then `mapmaker check build <key>`,
    `mapmaker check cover <key>` ([cover-audit.md](references/cover-audit.md)) and `mapmaker check play <key>`.
    Fix in the generator, generate, build and check again. `mapmaker check size <key>` weighs the build, and
-   `mapmaker sources lightest <key>` says which pieces have a lighter placing to copy from; its `--apply` acts on the
-   next generation, so apply, `mapmaker generate <key>`, then build and check again.
+   `mapmaker sources lightest <key>` says which pieces have a lighter placing to copy from in the maps prepared here
+   (it counts the install's maps that are not); its `--apply` acts on the next generation, so apply,
+   `mapmaker generate <key>`, then build and check again.
 8. **Baked build**: `mapmaker build <key>` (minutes; lit as the game will show it).
 9. **Report** (below) with pictures, and the short list of what to look at in the game
    ([in-the-game.md](references/in-the-game.md)). Run [checklist.md](references/checklist.md) before calling it done.
@@ -79,7 +80,10 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
 
 ## The generator
 
-One function in one file; helpers may lie beside it.
+One function in one file; helpers may lie beside it. `mapmaker api` lists everything a generator can call (`ctx`,
+`ctx.doc`, `ctx.sources`, a prefab's), read from the code with each signature; `mapmaker api <word>` gives those
+whose name holds the word with their whole docstring (`mapmaker api paste` says how a pasted prefab is placed and
+turned).
 
 <!-- api -->
 ```python
@@ -98,7 +102,9 @@ def generate(ctx):
   `slab`, `ground` and `shell` (made from numbers), `cover` (cover blocks, blockers, invisible floors), `ladder`,
   `light`, `effect`, `group`, `move_base` (one of the base map's own spawn points, pieces or effects moved, as the
   editor's move writes it: `d.move_base('XComAlienPod_0', x, y, z)`; `d.spawns()` and `mapmaker scene left <key>`
-  list the base's spawn points and where they stand) and `set` for the project's own fields. `d.x(i)`, `d.y(j)` and
+  list the base's spawn points and where they stand), `delete_base` (one of the base map's own pieces, effects,
+  lights or sounds deleted, as the editor's Delete writes it: `d.delete_base('XComLevelActor_12')`) and `set` for the
+  project's own fields. `d.x(i)`, `d.y(j)` and
   `d.z(level)` give a tile's low corner in the game's units (a tile is 96 across, a storey 96 or more high; a
   building's storeys are read off its prefab). `d.fog(...)` and `d.colour(...)` change the map's fog and colour
   grade ([light-weather.md](references/light-weather.md)).

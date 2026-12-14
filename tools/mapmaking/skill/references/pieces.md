@@ -66,7 +66,9 @@ the instance it was copied from.
 So:
 
 - **Run `mapmaker sources lightest <key>` before the first build and again after adding kinds of piece.** Read its
-  top lines, not only its total: one kind can outweigh the rest of the map.
+  top lines, not only its total: one kind can outweigh the rest of the map. It weighs each piece only against the
+  maps prepared in the workspace, and says how many of the install's maps are not: preparing the maps that place a
+  heavy piece too (`mapmaker scene find <words>` names them) may find a lighter placing.
 - **Read the Build's "lightmaps inside the map" line** and `mapmaker check size <key>` after a baked build. A map
   of hundreds of megabytes loads slowly and is kept in memory for the whole battle.
 - Fewer source maps weigh less too: take a site's pieces from as few maps as fit.

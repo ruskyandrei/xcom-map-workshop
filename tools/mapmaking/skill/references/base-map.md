@@ -42,6 +42,17 @@ So pick the base for those things first, and for the layout second:
 - **Tiles are 96 units, levels 64.** A storey of the game's buildings is 192 (three levels). The editor places by
   the grid's `origin`; the game counts tiles from a corner one unit lower on every axis (see
   [buildings](buildings.md#heights-and-the-grid)).
+- **The clear takes the base's whole old play area, its ground pieces too, not only the new grid.** A grid smaller
+  than the map's own leaves the rest of the old play area bare (or showing nothing) past the new grid's far sides: lay
+  ground there and mark the edge (see [ground](ground.md#laying-ground) and
+  [where the play area ends](ground.md#mark-where-the-play-area-ends)), or keep the map's own grid.
+  - **Check:** `mapmaker scene left <key>` says how large the cleared play area is beside the grid, and the stretches
+    of it past the grid that the clear left bare.
+- **Start a base over under the same key** (another base map, another grid) with
+  `mapmaker new <map> "<name>" --key <key> --replace`: a new cleared project that the map then names, its
+  generator, sources, marks and runs kept. The old project stays in the workspace's store (the server deletes no
+  project) and keeps its map names; the answer says so and names the new project's. Check that the generator's tiles
+  still fit the new grid.
 - **Leave headroom above the highest roof, but no more than needed.** A very tall grid can stop a battle before the
   first turn (seen at 21 levels on an 86 by 80 grid; the same map at 18 levels played). Keep a storey or two over the
   highest walkable roof and remove the rest. Test the grid height with an early quick build and a play of the bare
@@ -78,8 +89,16 @@ Run these on the first saved project of the cleared base, before writing the gen
   flights just past the east edge screeched over a snow town for a whole battle.
   - **Check:** `mapmaker scene left <key>` lists every base effect, sound and flare a build of the cleared project
     still holds, with how far outside each stands, and the base's trigger and sight point counts. Delete what does
-    not belong with a delete record in the generator, or `mapmaker patch delete-base <key> <actor>` on a saved
-    project.
+    not belong in the generator with `d.delete_base('<actor>')`, by the short name `scene left --json` or
+    `mapmaker scene pieces <map> --each` gives (it writes the record the editor's Delete writes, `{target, deleted:
+    true}`, and takes a car's glass and doors with its body), or with `mapmaker patch delete-base <key> <actor>` on a
+    saved project. `mapmaker scene left <key>` no longer lists it after the next generation.
+
+    <!-- api -->
+    ```python
+    for actor in ('XComLevelActor_301', 'XComLevelActor_302', 'Emitter_14'):     # the base's footings and gulls
+        ctx.doc.delete_base(actor)
+    ```
 - **Effects the map's script names.** Deleting or moving an effect the map's script acts on (perched crows that a
   trigger volume makes fly up) gives `mission-linked` warnings and a red line in the Build ("named by the map's
   Kismet ... taken out of the level"). The script's action then does nothing, which is harmless. A trigger volume

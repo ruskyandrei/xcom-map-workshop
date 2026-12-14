@@ -266,6 +266,11 @@ class Testing(fx.Computer):
         record = prefab_commands.test_records(self.ws, self.dock['id'])[0]
         self.assertEqual((record['phase'], record['quick'], record['prefab']['revision']), ('ready', True, 1))
         self.assertEqual(record['translation'], pfx.STAGE_SHIFT)
+        # the stage's places and tiles said in units and ways: what to take for the prefab's own
+        stage = next(f['message'] for f in result.findings if f['code'] == 'stage')
+        self.assertIn('a prefab place plus the translation (%g, %g, %g) in game units' % tuple(pfx.STAGE_SHIFT), stage)
+        self.assertIn('take %g from x' % pfx.STAGE_SHIFT[0], stage)
+        self.assertIn('the prefab\'s tile (0, 0) being the stage\'s (4, 6), so take 4 from i and 6 from j', stage)
         self.assertEqual(record['names'], {'PrefabTest_copy1': 'XComDestructibleActor_7_copy1', 'PrefabTest_copy2': 'XComDestructibleActor_7_copy2',
                                            'PrefabTest_copy3': 'PointLight_copy3'})
         self.assertIn('XComDestructibleActor_7_copy2 has XComDestructibleActor_7_copy1', ' '.join(f['message'] for f in result.findings))

@@ -25,6 +25,9 @@ import workspace
 import workspace_server
 
 TILE, LEVEL = 96, 64
+# the way up of every plan of tiles in text (scene plan, cover map, a build's build-tiles.txt): as shots top draws the
+# map, +x to the right and +y down the page
+PLAN_WAY = 'i (x) rises to the right and j (y) down the page, as mapmaker shots top shows the map'
 EXPORT_SECONDS = 1800       # a large map's first export
 SCAN_SECONDS = 3600         # the library's first reading of every map of the install
 
@@ -213,13 +216,26 @@ def matches(words, text):
     return all(word in text for word in str(words).lower().split())
 
 
+def of_kind(kind, e):
+    """Whether a library entry is of a kind holding `kind` (any case, part of a word): its kind (Scenery,
+    Destructible, Car, Door, Fire, Water, ...) or its family (scenery, destructible, car, effect, sound, flare, ...)."""
+    return matches(kind, e.get('kind') or '') or matches(kind, e.get('family') or '')
+
+
+def kinds_of(index):
+    """The library's kinds and families, as --kind matches them: ([kinds], [families])."""
+    entries = index['entries']
+    return (sorted({e.get('kind') for e in entries if e.get('kind')}, key=str.lower),
+            sorted({e.get('family') for e in entries if e.get('family')}, key=str.lower))
+
+
 def search(index, words, kind=None, placeable=True):
-    """The library's entries whose name, mesh, particle system or sound holds every word of `words`, of a kind holding
-    `kind`; only those that can be placed unless `placeable` is False."""
+    """The library's entries whose name, mesh, particle system or sound holds every word of `words`, of a kind or
+    family holding `kind` (of_kind); only those that can be placed unless `placeable` is False."""
     out = []
     for e in index['entries']:
         if placeable and not e.get('placeable'): continue
-        if kind and not matches(kind, e.get('kind') or ''): continue
+        if kind and not of_kind(kind, e): continue
         if matches(words, '%s %s' % (e['name'], e.get('mesh') or e.get('system') or e.get('cue') or '')):
             out.append(e)
     return sorted(out, key=lambda e: (e['name'].lower(), -e['placed']['count']))
@@ -272,7 +288,15 @@ def run_library(args):
     ws = workspace.current(args)
     result = Result('library', ' '.join(args.words))
     with workspace_server.session(ws) as client:
-        found = search(library_index(client), ' '.join(args.words), args.kind, placeable=not args.all)
+        index = library_index(client)
+    if args.kind and not any(of_kind(args.kind, e) for e in index['entries']):
+        kinds, families = kinds_of(index)
+        result.data.update(entries=[], kinds=kinds, families=families)
+        result.summary = ('No piece of the library is of a kind holding %r. --kind matches, in any case and as part of a '
+                          'word, a piece\'s kind: %s; or its family: %s.' % (args.kind, ', '.join(kinds), ', '.join(families)))
+        result.next = 'mapmaker library %s --kind <one of these>' % ' '.join(args.words)
+        return result
+    found = search(index, ' '.join(args.words), args.kind, placeable=not args.all)
     result.data['entries'] = [dict(key=e['key'], name=e['name'], kind=e.get('kind'), size=e.get('size'), source=e['source'],
                                    placeable=e.get('placeable'), placed=e['placed']['count'], maps=e['placed']['maps'],
                                    assembly=bool(e.get('assembly'))) for e in found[:args.limit]]
@@ -325,7 +349,11 @@ def add_commands(commands):
                       description='Search the library of pieces across the game\'s maps. Each line gives the kind, the name, the '
                       'size in game units (x by y by z), a source to copy from (map:actor) and how often the game places it.')
     p.add_argument('words', nargs='+', help='words the name, mesh, particle system or sound must all hold (any case)')
-    p.add_argument('--kind', help='only kinds holding this word (scenery, cover, car, effect, sound, ...)')
+    p.add_argument('--kind', help='only pieces whose kind or family holds this word (any case, part of a word). The kinds '
+                   'are the library\'s own, as each line\'s first column shows them: by the piece\'s class (Scenery, '
+                   'Destructible, Fracturing, Collectible, ...), an assembly\'s (Car, Van, Door), an effect\'s or sound\'s '
+                   'group (Fire, Water, Smoke and steam, Machines, ...); the families are scenery, destructible, car, '
+                   'effect, sound, flare and the like. A word that names none answers with them all')
     p.add_argument('--all', action='store_true', help='also pieces that cannot be placed, with why')
     p.add_argument('--limit', type=int, default=60, help='how many to list (default 60)')
     commands.group('scene', 'Study a prepared map: its pieces, buildings and plan')

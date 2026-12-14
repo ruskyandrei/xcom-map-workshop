@@ -243,6 +243,11 @@ class Search(unittest.TestCase):
         self.assertEqual(names(game_scene.search(index, 'fire small')), ['FireSmall'])
         self.assertEqual(names(game_scene.search(index, 'a', kind='car')), ['SedanA'])
         self.assertEqual(game_scene.search(index, 'crate', kind='scenery'), [])
+        # a kind in any case and as part of a word, or the family
+        self.assertEqual(names(game_scene.search(index, 'crate', kind='DESTRUCT')), ['CrateA', 'CrateA', 'CrateBig'])
+        sedan = dict(index, entries=[dict(e, kind='Van') if e['key'] == 'sedan' else e for e in index['entries']])
+        self.assertEqual(names(game_scene.search(sedan, 'a', kind='car')), ['SedanA'])          # (its family)
+        self.assertEqual(game_scene.kinds_of(index)[0], ['Car', 'Destructible', 'Effect', 'Scenery'])
 
 
 class Buildings(unittest.TestCase):
@@ -304,6 +309,13 @@ class Commands(fx.Computer):
             code, answer, _ = sf.run_main('library', 'crate', '--all', '--limit', '2', '--workspace', self.ws.root)
         self.assertEqual(len(answer['data']['entries']), 2)
         self.assertIn('2 more', answer['summary'])
+        # a kind the library has none of answers with the kinds there are
+        with self.stand.serving():
+            code, answer, _ = sf.run_main('library', 'crate', '--kind', 'cover', '--workspace', self.ws.root)
+        self.assertEqual(code, 0)
+        self.assertEqual((answer['data']['entries'], answer['data']['kinds']), ([], ['Car', 'Destructible', 'Effect', 'Scenery']))
+        self.assertIn('Destructible', answer['summary'])
+        self.assertEqual(answer['next'], 'mapmaker library crate --kind <one of these>')
 
     def test_scene_buildings(self):
         code, answer, _ = sf.run_main('scene', 'buildings', sf.MAP, '--workspace', self.ws.root)

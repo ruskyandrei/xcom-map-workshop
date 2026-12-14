@@ -113,14 +113,19 @@ class MapFolder:
         raise Stop(CONFLICT, 'too many runs started at once in %s' % self.runs)
 
     def run(self, name=None, having=None):
-        """The run `name`, or the newest (the newest that has the part `having`, such as 'build'). Stop when none."""
+        """The run `name`, or the newest (the newest that has the part `having`, such as 'build') that is not about a
+        project a `new --replace` replaced (the record's `replacedIds`): such a run is no evidence about the map's
+        project now. Stop when none."""
         if name:
             run = Run(self, name)
             if not run.file.is_file():
                 raise Stop(UNAVAILABLE, 'the map %r has no run %r' % (self.key, name), next='mapmaker runs %s' % self.key)
             return run.load()
+        replaced = set(self.record().get('replacedIds') or []) if self.exists() else set()
         for folder in sorted((p for p in self.runs.glob('*') if (p / 'run.json').is_file()), key=lambda p: run_order(p.name), reverse=True):
             run = Run(self, folder.name).load()
+            if (run.record.get('project') or {}).get('id') in replaced:
+                continue
             if having is None or run.record.get(having): return run
         raise Stop(UNAVAILABLE, 'the map %r has no run%s yet' % (self.key, ' with a %s' % having if having else ''),
                    next={'build': 'mapmaker build %s --quick' % self.key, 'compile': 'mapmaker compile %s' % self.key}.get(
@@ -165,6 +170,11 @@ class Run:
                                       sha256=sha256(file_bytes) if file_bytes is not None else None)
         return self.save()
 
+    def of_project(self, project_id):
+        """Whether the run is about the project `project_id` (a run that keeps no project, or no id to compare, is)."""
+        kept = (self.record.get('project') or {}).get('id')
+        return not (project_id and kept and kept != project_id)
+
     def project(self):
         part = self.record.get('project')
         if not part:
@@ -191,10 +201,13 @@ def generator_run(run):
     if run.path('tags.json').is_file():
         return run
     mine = run_order(run.name)
-    earlier = [p.parent for p in run.map.runs.glob('*/tags.json') if run_order(p.parent.name) < mine]
+    project = (run.record.get('project') or {}).get('id')
+    earlier = [Run(run.map, p.parent.name).load() for p in run.map.runs.glob('*/tags.json')
+               if run_order(p.parent.name) < mine and (p.parent / 'run.json').is_file()]
+    earlier = [r for r in earlier if r.of_project(project)]     # (not a replaced base's generation)
     if not earlier:
         return None
-    return Run(run.map, max(earlier, key=lambda p: run_order(p.name)).name).load()
+    return max(earlier, key=lambda r: run_order(r.name))
 
 
 def generator_file(run, name):

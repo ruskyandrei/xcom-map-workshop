@@ -202,3 +202,10 @@ The numbered marks of `mapmaker shots marked yard examples\freight-yard\marks.js
 
 Also: the six Abduction pods and four Meld points stand where the generator moved them, in the build and in the
 editor's overview alike.
+
+
+What was seen of this map in the game (Long War Rebalance 3, the walk-through's baked build): it loads; the squad
+stands on the six places of the landing; a soldier walks in at the workshop's front door; another climbs the apron's
+ladder onto the roof; the yard reads as in the pictures, at dusk, the ground before the workshop lit by its lamps.
+Long War puts its aliens at pod places of its own on every map, so the moved pods (mark 7) are plain Enemy
+Within's; they were not seen there. The rest of the list was not looked at.

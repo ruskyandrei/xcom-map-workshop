@@ -13,8 +13,16 @@ in the saved project after the paste.
   editor's own Save as prefab puts height 0 at the map's grid bottom, and a building on a deck a level over that (the
   pier office of `URB_PierA`) then stood a level over any ground it was pasted on, its roof unreached. Its own floor
   is not always its ground: a boxcar's floor box starts on the car's deck, most of a level over the yard. The answer
-  says how far over the grid bottom the ground was (or that no floor tile was round it, leaving the grid bottom);
-  paste on a map's ground at `d.z(0)`. `--keep-height` keeps the editor's height 0.
+  says how far over the grid bottom the ground was (or that no floor tile was round it, leaving the grid bottom).
+  Paste it at the height of the map's ground where it stands: `d.z(<that ground's level>)`, plus what laid ground
+  stands over the level. `d.z(0)` is right only where the map's ground is its grid's bottom; on a base whose ground
+  is two levels up (`mapmaker scene plan <map>` gives each level's z), `d.z(0)` buries the building.
+  `--keep-height` keeps the editor's height 0.
+- **A capture is saved twice:** the page's Save as prefab saves it, then the command saves its building and height
+  into it, so a new prefab is at revision 2 (a `--replace` adds two).
+- **`--skip` takes whole mesh names in any case;** a name that leaves nothing out is warned of. The answer names each
+  piece taken that stands outside the building's floor boxes (within `--pad` of them): a wide pad takes a car parked
+  by the wall too.
 - **Give it the cursor's floors** with `--cursor` (the building's floors stop the mouse wheel where it is pasted,
   as the editor's Buildings view sets them). A building whose floors start between the cursor's storeys (a boxcar's
   deck at 61, an office roof at 239) otherwise draws the compile's `building-cursor` warning on every paste, and in
@@ -101,9 +109,12 @@ Run these in order, and fix before going on:
 7. The game: the user's **Test in game** in the builder (see [in the game](in-the-game.md)).
 
 **Test-stage coordinates.** The stage puts the prefab's corner at the translation the test reports, with the ground
-at world z 0 (a soldier stands at about z 67). Tile numbers in a test's reports count from the stage's corner, not
-the prefab's: convert by that translation before comparing a finding with the prefab's own coordinates or with a
-picture.
+at world z 0 (a soldier stands at about z 67). A place in a test's reports is the stage map's, in game units: the
+prefab's own place plus the translation, so take the translation away for the prefab's own (a translation of
+(-1920, -1056, 0) puts the prefab's (768, 864, 16) at the stage's (-1152, -192, 16)). Tile numbers count from the
+stage's corner: the test names the stage's tile of the prefab's tile (0, 0), such as (2, 3), and the stage's tile
+(10, 7) is then the prefab's (8, 4). The test, `check build --prefab` and `check cover --prefab` each say both in a
+note (`stage`).
 
 ## Ships and alien structures
 

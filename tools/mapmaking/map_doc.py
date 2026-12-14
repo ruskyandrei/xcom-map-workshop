@@ -12,6 +12,7 @@ between tiles stays where the generator put it.
     d.piece('URB_Bar:XComLevelActor_158', d.x(4), d.y(9), 0)     # its pivot at a place
     d.like('URB_Trainyard:XComLevelActor_187', dy=32 * 96)      # as its map has it, moved 32 tiles
     d.move_base('XComAlienPod_Abduction_0', d.x(15) + 47, d.y(3) + 47, 28)      # the base's own pod moved, not deleted
+    d.delete_base('XComDestructibleActor_80')                    # a piece the clear kept (past the grid) deleted
     brick = ctx.sources.look('wall', 'Core 256 Facade')
     d.wall(brick, d.x(4), d.y(4), 0, 0, 8 * 96, height=256, openings=[dict(x0=96, x1=192, z0=0, z1=200)])
     d.cover('low', d.x(12), d.y(8), 0, 96, 96, on=crates)        # a cover block that breaks with its crates
@@ -64,9 +65,17 @@ class Doc:
         self.boxes = {}         # actor -> its box in the world, where the document knows it
 
     # ---- the grid --------------------------------------------------------------------------------------------------
-    def x(self, i): return self.origin[0] + TILE * i
-    def y(self, j): return self.origin[1] + TILE * j
-    def z(self, level): return self.origin[2] + LEVEL * level
+    def x(self, i):
+        """The game's x of tile i's low side: the grid's origin plus 96 a tile (fractions of a tile kept)."""
+        return self.origin[0] + TILE * i
+
+    def y(self, j):
+        """The game's y of tile j's low side: the grid's origin plus 96 a tile (fractions of a tile kept)."""
+        return self.origin[1] + TILE * j
+
+    def z(self, level):
+        """The game's height of a level's bottom: the grid's bottom plus 64 a level (not 0 at level 0 on every map)."""
+        return self.origin[2] + LEVEL * level
 
     def tile(self, x, y):
         """A place's tile coordinates, fractions kept."""
@@ -84,10 +93,15 @@ class Doc:
     # ---- copies of the game's pieces ---------------------------------------------------------------------------------
     def piece(self, source, x, y, z=0, deg=0, tag=None, flags=None, state=None, pitch=0, roll=0, extra=None):
         """A copy of a piece, its pivot at (x, y, z) in the game's own units (z is not counted from the grid: on a map
-        whose grid starts at another height, give `d.z(level)`), turned `deg` about the vertical. `source`: a source of
-        ctx.sources, a library name or 'Map:Actor'. An assembly's parts (a car's doors and glass, a set's members)
-        keep their places about the first part. `flags`, `state` (a prop built already broken) and `extra` go on
-        each record as given. Gives the actors made."""
+        whose grid starts at another height, give `d.z(level)`). `deg` is the piece's own turn about the vertical, in
+        degrees from +x toward +y (clockwise on the overhead pictures, where +y is down): 0 stands its mesh unturned,
+        whatever turn its map gives the placing it is copied from (`like` keeps that turn); `pitch` and `roll` tip it.
+        `source`: a source of ctx.sources, a library name or 'Map:Actor'. An assembly's parts (a car's doors and
+        glass, a set's members) keep their places and turns about the first part, which takes (x, y, z) and `deg`.
+        `tag` names it for the checks (default: its source's name). `flags` ({walking, cover, sight, floor, mouse:
+        True or False}; flags={'cover': False} for a piece meant to give no cover, such as a thin lamp post), `state`
+        ('damaged' or 'destroyed': a prop built already broken) and `extra` (more fields, as given) go on each record.
+        Gives the actors made."""
         source = self.sources.get(source)
         parts = source['parts']
         if len(parts) == 1:
@@ -115,8 +129,8 @@ class Doc:
         """A copy standing as its map has it: its own place, turn and tilt, moved (dx, dy, dz) game units, any amount
         (whole tiles, 96 across, keep a door, a ladder or a fracturing wall on the grid, and pieces that stand together
         in the map together; nothing is rounded). `source`: 'Map:Actor' or a source. An assembly's parts keep their
-        places about the first part, as `piece` keeps them; `more` is `piece`'s (flags, state, extra). Gives the
-        actors made."""
+        places about the first part, as `piece` keeps them. `more`: the keywords of `piece` that are not about the
+        place, `flags`, `state` and `extra` (as `piece` takes them). Gives the actors made."""
         source = self.sources.get(source)
         first = source['parts'][0]
         x, y, z = first['loc']
@@ -130,9 +144,12 @@ class Doc:
         return [b[0], b[2], b[4]], [b[1], b[3], b[5]]
 
     def at_tile(self, source, i, j, z=None, deg=0, **more):
-        """A copy with the middle of its box (at this turn) on the middle of tile (i, j) and its bottom at z (left
-        out: the grid's own bottom, `d.z(0)`, which is not 0 on every map). Halves and other fractions of a tile say
-        where between tiles."""
+        """A copy with the middle of its box (at this turn) on the middle of tile (i, j), and the bottom of its box at
+        height `z` in game units, not a level (left out: the grid's own bottom, `d.z(0)`, which is not 0 on every map;
+        on ground that stands over the grid's bottom give the ground's top, such as d.z(0) + 1.4 on asphalt 1.4 over
+        it, or d.z(2) on ground two levels up). Halves and other fractions of a tile say where between tiles. `deg`
+        turns it as `piece` does (its box is measured at that turn); `more`: `piece`'s tag, flags, state, pitch, roll
+        and extra. Gives the actors made."""
         lo, hi = self.local_box(source, deg)
         if z is None: z = self.z(0)
         return self.piece(source, self.x(i) + TILE / 2 - (lo[0] + hi[0]) / 2, self.y(j) + TILE / 2 - (lo[1] + hi[1]) / 2,
@@ -294,6 +311,37 @@ class Doc:
         else:
             overrides.append(record)
         return record
+
+    def delete_base(self, actor):
+        """One of the base map's own things deleted, as the editor's Delete and its Clear map write it: the record
+        {target, deleted: true} alone, in place of the one the project had (a move of it is undone). `actor`: its short
+        name, as `mapmaker scene left <key>` and `mapmaker scene pieces <map> --each` give it: a piece, an effect, a
+        sound, a light or a spawn point, on the grid or past it. A piece of the core of one of the map's assemblies (a
+        car's body or its glass, a door's leaf) goes with every part of the assembly, as the editor deletes a car whole;
+        another part (a car's door) goes alone. ValueError for a name the base map does not have. Gives the records
+        written."""
+        thing = base_thing(self.scene, actor)
+        names = [thing['actor']]
+        if thing['kind'] == 'piece':
+            import compiler
+            assembly = compiler.assemblies(self.scene.s, self.scene.map).get(thing['actor'])
+            if assembly and thing['actor'] in (assembly.get('core') or [assembly['pivot']]):
+                names = list(assembly['members'])
+        overrides = self.d.setdefault('overrides', [])
+        out = []
+        for name in names:
+            mine = [k for k, o in enumerate(overrides) if same_target(o.get('target'), name, self.scene.map)]
+            if len(mine) > 1:
+                raise ValueError('the project has %d records of %s: one is the editor\'s rule' % (len(mine), game_scene.short(name)))
+            old = overrides[mine[0]] if mine else {}
+            target = copy.deepcopy(old.get('target')) or {'package': self.scene.map, 'level': 'base', 'actor': name}
+            record = {'target': target, 'deleted': True}
+            if mine:
+                overrides[mine[0]] = record
+            else:
+                overrides.append(record)
+            out.append(record)
+        return out
 
     # ---- the document's own fields -----------------------------------------------------------------------------------
     def set(self, key, value):

@@ -224,8 +224,18 @@ def run_pieces(args):
     scene = game_scene.open_scene(ws, args.map)
     words = ' '.join(args.words)
     box = check_box(args.box)
-    found = chosen(scene, words, args.kind, box)
     result = Result('scene pieces', scene.map)
+    if args.kind:
+        everything = things(scene)
+        if not any(matches(args.kind, t['words']) for t in everything):
+            kinds = sorted({w for t in everything for w in t['words'].split()}, key=str.lower)
+            result.data.update(map=scene.map, found=0, groups=[], kinds=kinds)
+            result.summary = ('Nothing %s places is of a kind holding %r. --kind matches, in any case and as part of a word, '
+                              'these words of its things (their kind, class, family, scenery role, what they do): %s.'
+                              % (scene.map, args.kind, ', '.join(kinds)))
+            result.next = 'mapmaker scene pieces %s --kind <one of these>' % scene.map
+            return result
+    found = chosen(scene, words, args.kind, box)
     rows = piece_groups(scene, found)
     result.data.update(map=scene.map, grid=dict(origin=scene.origin, dimensions=scene.dimensions), found=len(found), groups=rows)
     what = ' '.join(filter(None, [words and 'holding "%s"' % words, args.kind and 'of kind "%s"' % args.kind,
@@ -406,8 +416,8 @@ def run_plan(args):
                 scene.map, want, ', '.join(str(k) for k in sorted(levels)))
             return result
         shown = [want]
-    lines = ['%s: %d by %d tiles; i to the right, j down the page (as shots top shows it); tile (0, 0) at %s.' % (
-        scene.map, scene.dimensions[0], scene.dimensions[1], place_words(scene.origin))]
+    lines = ['%s: %d by %d tiles; tile (0, 0) at %s.' % (scene.map, scene.dimensions[0], scene.dimensions[1],
+                                                           place_words(scene.origin)), game_scene.PLAN_WAY + '.']
     for k in shown:
         lv = levels[k]
         lines.append('Level %d (z %g to %g), %d floor tiles: %s.' % (k, lv['z'][0], lv['z'][1], lv['floorTiles'], ', '.join(
@@ -822,9 +832,29 @@ def left_of(scene, document):
     return out
 
 
+def bare_area_line(left):
+    """A line saying how much of the cleared play area lies past the project's grid, where the clear took the ground
+    pieces too and nothing is laid unless the project lays it; None when the grid covers the play area or the pieces
+    are not cleared."""
+    g, area = left.get('grid'), left.get('playArea')
+    if not g or not area or 'pieces' not in left['parts']:
+        return None
+    past = [(g[3], area[2], 'x'), (g[4], area[3], 'y'), (area[0], g[0], 'x'), (area[1], g[1], 'y')]
+    bits = ['%s %g to %g' % (axis, round(a), round(b)) for a, b, axis in past if b - a > 1]
+    if not bits:
+        return None
+    return ('The play area cleared is %g by %g tiles, from (%g, %g) to (%g, %g); the grid is %g by %g: past it (%s) the clear '
+            'took the ground pieces too, so it shows bare (or a void) until the project lays ground there.' % (
+                round((area[2] - area[0]) / TILE), round((area[3] - area[1]) / TILE), round(area[0]), round(area[1]),
+                round(area[2]), round(area[3]), round((g[3] - g[0]) / TILE), round((g[4] - g[1]) / TILE), '; '.join(bits)))
+
+
 def left_lines(left, limit):
     lines = ['Cleared: %s.' % (', '.join('%s%s' % (k, ' (the scenery outside the play area kept)' if keep else '')
                                          for k, keep in left['parts'].items()) or 'nothing (the project keeps the whole map)')]
+    bare = bare_area_line(left)
+    if bare:
+        lines.append(bare)
     for title, rows in (('Pieces', left['pieces']), ('Effects and sounds', left['effects']), ('Lights', left['lights']),
                         ('Decals', left['decals'])):
         by = collections.Counter(r['where'] for r in rows)
@@ -942,8 +972,11 @@ def add_commands(commands):
                       'placing instead, with its tile, level, turn and building floor.')
     p.add_argument('map', help='a prepared map')
     p.add_argument('words', nargs='*', help='only things whose name, actor or class holds every word (any case)')
-    p.add_argument('--kind', help='only things whose kind words hold this: piece, light, effect, sound, decal, cover, breaks, '
-                   'collides, backdrop, landing, a class (destructible) ...')
+    p.add_argument('--kind', help='only things one of whose kind words holds this (any case, part of a word). Each thing\'s '
+                   'words come from the map\'s export: its kind (piece, light, effect, sound, flare, decal), its class '
+                   '(XComDestructibleActor, PointLight, ...), a piece\'s family and scenery role (backdrop, interior, ...), what '
+                   'it does (walking, cover, sight, floor, breaks, collides) and landing for the landing\'s pieces. A word '
+                   'that matches nothing answers with the words there are')
     p.add_argument('--box', nargs='+', type=float, metavar='N', help='only things in a tile box: i0 j0 i1 j1, and level0 level1')
     p.add_argument('--each', action='store_true', help='one line for each placing')
     p.add_argument('--limit', type=int, default=40, help='how many lines (default 40)')
