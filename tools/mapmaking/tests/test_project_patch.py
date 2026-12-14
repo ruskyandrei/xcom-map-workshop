@@ -224,13 +224,20 @@ class Transfers(pf.Steps, pf.TwoEditors):
         code, answer = self.mm('prefab', 'import', name, '--editor', self.editor_url)
         self.assertEqual(code, 0, answer)
         self.assertEqual(self.editor_files(), before)
-        code, answer = self.mm('prefab', 'import', name, '--editor', self.editor_url, '--apply')
+        proposal = answer['data']['proposal']
+        self.assertEqual(answer['next'], 'mapmaker prefab import %s --editor %s --proposal %s --apply' % (prefab_id, self.editor_url, proposal))
+        code, answer = self.mm('prefab', 'import', name, '--editor', self.editor_url, '--apply')       # not as reviewed
+        self.assertEqual((code, answer['data']['code']), (2, 'no-proposal'), answer)
+        self.assertEqual(self.editor_files(), before)
+        code, answer = self.mm('prefab', 'import', name, '--editor', self.editor_url, '--proposal', proposal, '--apply')
         self.assertEqual(code, 0, answer)
         self.assertEqual(self.editor.get('/prefabs/%s/prefab.json' % prefab_id)['name'], name)
         self.assertEqual(self.editor.bytes('/prefabs/%s/picture.png' % prefab_id), pf.png((10, 120, 30)))
-        code, answer = self.mm('prefab', 'import', prefab_id, '--editor', self.editor_url, '--apply')
+        code, answer = self.mm('prefab', 'import', prefab_id, '--editor', self.editor_url, '--proposal', proposal, '--apply')
         self.assertEqual((code, answer['data']['code']), (3, 'id-clash'), answer)
-        code, answer = self.mm('prefab', 'import', prefab_id, '--editor', self.editor_url, '--apply', '--replace')
+        code, answer = self.mm('prefab', 'import', prefab_id, '--editor', self.editor_url, '--replace')
+        replacing = answer['data']['proposal']
+        code, answer = self.mm('prefab', 'import', prefab_id, '--editor', self.editor_url, '--replace', '--proposal', replacing, '--apply')
         self.assertEqual(code, 0, answer)
         self.assertEqual(self.editor.get('/prefabs/%s/prefab.json' % prefab_id)['revision'], 2)
         other = str(uuid.uuid4())

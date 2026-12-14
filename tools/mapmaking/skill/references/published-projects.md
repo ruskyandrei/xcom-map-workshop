@@ -50,5 +50,11 @@ and nothing is written to their editor without their word.
   pictures of the edited places, and read the original's revision again at the end.
 - **The map picture** travels by the hash the project names; the picture route rewrites an opaque RGBA PNG as RGB, so
   compare pictures by their decoded colour and keep the hash it returns.
-- **A prefab** goes to the user's library through the editor's import, refusing an id or name the library has unless
-  replacing that revision on the user's word.
+- **A prefab** goes to the user's library through the editor's import, written only as it was reviewed.
+  `mapmaker prefab import <prefab> --editor <url>` says what would be written and names that proposal;
+  `mapmaker prefab import <prefab> --editor <url> --proposal <reference> --apply` writes it, and only while the
+  library's prefab is still as reviewed (its revision, its preview, no unsaved changes, the same prefabs of its name).
+  Replacing the user's prefab of that id takes `--replace` on both lines, and their word. An import cut short is
+  finished by `mapmaker prefab recover <prefab> --editor <url>` (then `--apply`), which sends the preview picture
+  alone, never the prefab again; when the user has saved, renamed, drafted or redrawn it since, it stops, and a new
+  review is the way on.

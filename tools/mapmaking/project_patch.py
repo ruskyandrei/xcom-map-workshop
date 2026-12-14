@@ -9,10 +9,11 @@ did meanwhile.
                                                                the working copy made a new project in the editor
     mapmaker put <key> --editor [<url>] [--apply] [--picture]  an existing project updated from the working copy
     mapmaker recover <key> --editor [<url>] [--apply]          a publish or put cut short: finished, or settled
-    mapmaker prefab import <prefab> --editor [<url>] [--apply] [--replace]
+    mapmaker prefab import <prefab> --editor [<url>] [--replace] [--proposal <reference> --apply]
+    mapmaker prefab recover <prefab> --editor [<url>] [--apply]   a prefab's import cut short: its preview alone
 
-Only fetch, publish, put, recover and prefab import reach the user's editor, and only the address --editor gives (the
-main editor's port when none is given), on this computer: each first checks that it is XCOM Map Workshop, reads the
+Only fetch, publish, put, recover and prefab import and recover reach the user's editor, and only the address --editor
+gives (the main editor's port when none is given), on this computer: each first checks that it is XCOM Map Workshop, reads the
 same game as the workspace and is not the workspace's own server. Nothing is written there without --apply; without
 it a command says what it would do. No headless page is ever opened there. A next step a command suggests names the
 same editor it worked on (`editor_arg`), so a retry never falls back on the main editor.
@@ -398,8 +399,9 @@ def _canonical(document):
 
 
 class Transfer:
-    """A write to the user's editor (a publish or a put), kept from before its first request until the editor's
-    project is read back as it was to be (maps/<key>/published, beside the baseline):
+    """A write to the user's editor (a publish, a put or a prefab's import), kept from before its first request until
+    what it wrote is read back as it was to be, in its home folder (a map's maps/<key>/published, beside the baseline;
+    a prefab's .mapmaker/published-prefabs/<id>):
 
         pending.json                {format, operation, kind, phase, revision, at}: the transfer under way, replaced
                                     whole as each phase is read back as made (transfer_decisions.PHASES), taken away
@@ -408,22 +410,24 @@ class Transfer:
           transfer.json               {format, operation, kind, id, key, editor {url, projects, settingsFile, game},
                                       expected (the revision its first save is made on), candidate {sha256 of the
                                       working copy's file}, picture {sha256}, pictureBefore (the editor's kept current
-                                      picture as it began), at}
-          first.json, final.json      the saves it makes (first: a publish's, without the picture), as sent
+                                      picture as it began), at; a prefab's: library (the editor's prefabs folder),
+                                      target (what the review found there), proposal (its reference)}
+          first.json, final.json      the saves it makes (first: a publish's, without the picture; a prefab's final
+                                      is the prefab it imports), as sent
           before.json                 a put's baseline: the editor's project must still be it to send the put again
-          picture.png                 the picture it sends
+          picture.png                 the picture it sends (a prefab's: its preview)
           candidate.json              the working copy's file as the transfer began
-          editor-<revision>.json      the editor's project as a later command found it, when it stopped on it
+          editor-<revision>.json      the editor's project or prefab as a later command found it, when it stopped on it
           working.json                a working copy changed since, when a fetch took the editor's project in its place
           outcome.json                how it ended: {outcome, revision, at}
 
-    One map folder holds one project, so there is one transfer under way at most for a destination and a project.
+    One home holds one project or prefab, so there is one transfer under way at most for a destination and a document.
     """
 
-    def __init__(self, folder, pointer, record):
-        self.folder, self.pointer, self.record = folder, pointer, record
+    def __init__(self, home, label, pointer, record):
+        self.home, self.label, self.pointer, self.record = home, label, pointer, record
         self.operation, self.kind, self.id = record['operation'], record['kind'], record['id']
-        self.root = folder.published / 'transfers' / self.operation
+        self.root = home / 'transfers' / self.operation
         self.made_any = pointer.get('phase') != PREPARED     # (this command's: whether a write of it is known made)
 
     @property
@@ -436,45 +440,45 @@ class Transfer:
     def editor(self): return self.record.get('editor') or {}
 
     @staticmethod
-    def pending(folder):
-        """The transfer under way in the map folder, or None. One whose record can't be read is a conflict: it is
-        never taken as finished."""
-        pointer_file = folder.published / 'pending.json'
+    def pending(home, label):
+        """The transfer under way in the home folder (`label` names it in messages), or None. One whose record can't
+        be read is a conflict: it is never taken as finished."""
+        pointer_file = home / 'pending.json'
         if not pointer_file.is_file(): return None
         try:
             pointer = read_json(pointer_file)
-            record = read_json(folder.published / 'transfers' / pointer['operation'] / 'transfer.json')
+            record = read_json(home / 'transfers' / pointer['operation'] / 'transfer.json')
             if pointer.get('format') != TRANSFER_FORMAT or record.get('format') != TRANSFER_FORMAT or pointer.get('phase') not in transfer_decisions.PHASES:
                 raise ValueError('a record of another format')
         except (OSError, ValueError, KeyError, TypeError) as error:
-            raise Stop(CONFLICT, 'maps/%s/published/pending.json names a transfer whose record can\'t be read (%s): it is left '
-                       'as it is' % (folder.key, error), code='transfer-unreadable',
-                       next='look at maps/%s/published/transfers, and fetch the project into another workspace to compare' % folder.key)
-        return Transfer(folder, pointer, record)
+            raise Stop(CONFLICT, '%s: pending.json names a transfer whose record can\'t be read (%s): it is left as it is'
+                       % (home, error), code='transfer-unreadable',
+                       next='look at %s, and fetch what the editor holds into another workspace to compare' % (home / 'transfers'))
+        return Transfer(home, label, pointer, record)
 
     @staticmethod
-    def begin(folder, kind, project_id, client, identity, expected, final, first=None, before=None, picture=None,
-              picture_before=None, candidate=None):
-        """A transfer's record written whole, then the pointer that makes it the one under way: nothing has been sent
-        yet."""
+    def begin(home, label, kind, project_id, client, identity, expected, final, first=None, before=None, picture=None,
+              picture_before=None, candidate=None, more=None):
+        """A transfer's record written whole (`more`: fields of its own kind), then the pointer that makes it the one
+        under way: nothing has been sent yet."""
         operation = '%s-%s-%s' % (time.strftime('%Y%m%d-%H%M%S'), kind, secrets.token_hex(3))
-        root = folder.published / 'transfers' / operation
+        root = home / 'transfers' / operation
         root.mkdir(parents=True)
         files = dict(final=final, first=first, before=before)
         for name, document in files.items():
             if document is not None: atomic_files.write_bytes(root / ('%s.json' % name), _canonical(document))
         if picture is not None: atomic_files.write_bytes(root / 'picture.png', picture)
         if candidate is not None: atomic_files.write_bytes(root / 'candidate.json', candidate)
-        record = dict(format=TRANSFER_FORMAT, operation=operation, kind=kind, id=project_id, key=folder.key,
+        record = dict(format=TRANSFER_FORMAT, operation=operation, kind=kind, id=project_id, key=label,
                       editor=_editor_record(client, identity), expected=expected,
                       candidate=dict(sha256=sha256(candidate)) if candidate is not None else None,
                       documents={name: sha256(_canonical(d)) for name, d in files.items() if d is not None},
                       picture=dict(sha256=sha256(picture)) if picture is not None else None,
-                      pictureBefore=picture_before, at=now())
+                      pictureBefore=picture_before, at=now(), **(more or {}))
         write_json(root / 'transfer.json', record)
-        transfer = Transfer(folder, dict(format=TRANSFER_FORMAT, operation=operation, kind=kind, phase=PREPARED,
-                                         revision=None, at=now()), record)
-        write_json(folder.published / 'pending.json', transfer.pointer)
+        transfer = Transfer(home, label, dict(format=TRANSFER_FORMAT, operation=operation, kind=kind, phase=PREPARED,
+                                              revision=None, at=now()), record)
+        write_json(home / 'pending.json', transfer.pointer)
         return transfer
 
     def path(self, name):
@@ -496,7 +500,7 @@ class Transfer:
     def mark(self, phase, revision):
         """A phase read back as made: the pointer replaced whole."""
         self.pointer = dict(self.pointer, phase=phase, revision=revision, at=now())
-        write_json(self.folder.published / 'pending.json', self.pointer)
+        write_json(self.home / 'pending.json', self.pointer)
         self.made_any = True
 
     def keep(self, name, data):
@@ -507,10 +511,13 @@ class Transfer:
         """The transfer ended: how, kept beside its record, and no longer under way."""
         write_json(self.path('outcome.json'), dict(outcome=outcome, phase=self.phase, revision=more.pop('revision', self.revision),
                                                    at=now(), **more))
-        (self.folder.published / 'pending.json').unlink(missing_ok=True)
+        (self.home / 'pending.json').unlink(missing_ok=True)
 
     def view(self):
         """What transfer_decisions decides from."""
+        if self.kind == 'prefab':
+            return dict(id=self.id, target=self.record.get('target') or {}, phase=self.phase, revision=self.revision,
+                        document=self.doc('final'), picture=self.picture_sha)
         return dict(kind=self.kind, id=self.id, expected=self.record.get('expected'), phase=self.phase, revision=self.revision,
                     first=self.doc('first'), final=self.doc('final'), before=self.doc('before'), picture=self.picture_sha,
                     pictureBefore=self.record.get('pictureBefore'))
@@ -523,7 +530,7 @@ def recover_hint(key, url):
 def refuse_pending(folder, record, url):
     """Stop (conflict) when the map has a transfer under way, or one an older map maker left with no record of what it
     sent: a new write would not know what the editor holds."""
-    transfer = Transfer.pending(folder)
+    transfer = Transfer.pending(folder.published, folder.key)
     if transfer is not None:
         raise Stop(CONFLICT, 'maps/%s has a %s to the editor that may have been cut short (%s, %s): it is settled first'
                    % (folder.key, transfer.kind, transfer.operation, transfer.phase), code='pending',
@@ -552,7 +559,7 @@ def _readback(client, project_id, what):
 
 def _refusal_code(error):
     failed = (error.body or {}).get('failed') if isinstance(error.body, dict) else None
-    if failed: return 'draft' if 'drafts' in failed else 'picture-choice' if 'picture' in failed else 'moved'
+    if failed: return 'moved' if 'revision' in failed else 'draft' if 'drafts' in failed else 'picture-choice'
     if isinstance(error.body, dict) and 'revision' in error.body: return 'moved'
     return 'refused'
 
@@ -996,8 +1003,8 @@ def run_publish(args, result):
     # the first save makes the project (its picture's folder is its id's), the picture goes in, and a second save on the
     # revision just made names it; all of it is kept before the first request, so a later command can tell what was made
     first = {k: v for k, v in intended.items() if k != 'picture'} if work.picture is not None else None
-    transfer = Transfer.begin(folder, 'publish', doc['id'], client, identity, 0, intended, first=first, picture=work.picture,
-                              candidate=work.data)
+    transfer = Transfer.begin(folder.published, folder.key, 'publish', doc['id'], client, identity, 0, intended, first=first,
+                              picture=work.picture, candidate=work.data)
     saved = carry_out(ws, folder, client, identity, transfer, 'first', 0, result, client.base)
     result.revision = saved.get('revision')
     result.summary = ('Published %r to the editor as a new project (revision %s), building as %s. In the editor: open it from '
@@ -1110,8 +1117,9 @@ def run_put(args, result):
         return result
     # what the save requires of the editor's kept picture: the one it keeps now (a picture a page chose and has not
     # saved is the user's), and what it sends, kept before the first request
-    transfer = Transfer.begin(folder, 'put', record['id'], client, identity, baseline['revision'], sent, before=baseline,
-                              picture=upload, picture_before=current_picture(client, record['id']), candidate=work.data)
+    transfer = Transfer.begin(folder.published, folder.key, 'put', record['id'], client, identity, baseline['revision'], sent,
+                              before=baseline, picture=upload, picture_before=current_picture(client, record['id']),
+                              candidate=work.data)
     try:
         saved = carry_out(ws, folder, client, identity, transfer, 'picture' if upload is not None else 'final',
                           baseline['revision'], result, client.base)
@@ -1174,7 +1182,7 @@ def take_over(ws, folder, client, identity, record, project_id, result):
     kept in the transfer's folder (and a working copy changed since it, beside it) and the fetch puts the editor's
     project in its place (True); a put's working copy is left to the fetch's own rules (False). A copy is never given
     a newer revision than the one it was made from."""
-    transfer = Transfer.pending(folder)
+    transfer = Transfer.pending(folder.published, folder.key)
     legacy = transfer is None and (record.get('publishing') or {}).get('id') == project_id and baseline_of(folder) is None
     if transfer is None and not legacy: return False
     work = copy_or_none(ws, project_id)
@@ -1213,7 +1221,7 @@ def run_recover(args, result):
     ws = workspace.current(args)
     folder = map_of(ws, args.key)
     record = folder.record()
-    transfer = Transfer.pending(folder)
+    transfer = Transfer.pending(folder.published, folder.key)
     if transfer is None:
         legacy = (record.get('publishing') or {}).get('id')
         if legacy:
@@ -1267,121 +1275,355 @@ def run_recover(args, result):
 
 
 # ---- prefab import --------------------------------------------------------------------------------------------------
+# An import is written only as it was reviewed: the preview names its proposal (what would be written, and what the
+# editor's library held: the prefab of that id, its revision, its preview, its drafts, the prefabs of that name) by a
+# reference, and --apply sends it only with that reference while the library still holds what was reviewed, the editor
+# checking the same as it stores the file. An import cut short leaves its transfer in .mapmaker/published-prefabs/<id>,
+# and what is left of it (the preview picture) is sent by prefab recover alone, which never sends the prefab again.
 
-PREFAB_SERVER_KEYS = ('revision', 'savedAt', 'created', 'schemaVersion')
+def workspace_prefab(ws, wanted):
+    """The workspace's prefab `wanted` names (its id, or its exact name): (document, its preview's bytes or None)."""
+    store = PrefabStore(ws.prefabs)
+    listing = [p for p in store.list() if not p.get('error')]
+    hits = [p for p in listing if p.get('id') == wanted] or [p for p in listing if p.get('name') == wanted]
+    if len(hits) != 1:
+        raise Stop(UNAVAILABLE if not hits else USAGE, 'the workspace\'s prefab library has %s %r' % (
+            'no prefab' if not hits else '%d prefabs named' % len(hits), wanted), code='no-prefab' if not hits else 'ambiguous')
+    try:
+        document = store.load(hits[0]['id'])
+    except ProjectError as error:
+        raise Stop(FAILED, 'the prefab %s can\'t be sent: %s' % (wanted, error.message), code='prefab-unreadable')
+    picture_file = store.picture_path(document['id'])
+    return document, picture_file.read_bytes() if picture_file.is_file() else None
 
 
-def _prefab_content(document):
-    return {k: v for k, v in document.items() if k not in PREFAB_SERVER_KEYS}
+def prefab_home(ws, prefab_id):
+    return ws.state / 'published-prefabs' / prefab_id
+
+
+def _sha_or_none(client, path):
+    """The SHA-256 of what the editor serves at `path`, or None on a 404."""
+    try:
+        return sha256(client.bytes(path))
+    except EditorError as error:
+        if error.missing: return None
+        raise
+
+
+def _prefab_drafts(client, prefab_id):
+    draft = client.get('/prefabs/%s/recovery.json' % _q(prefab_id))
+    return (1 + (draft.get('others') or 0)) if isinstance(draft, dict) else 0
+
+
+def library_now(client, prefab_id, name):
+    """What the editor's library holds that an import of the prefab reviews: (its folder, the listing, {revision (0:
+    no prefab of that id), name, picture (its preview's SHA-256, or None), drafts, nameClash (the ids of other prefabs of
+    that name, any case)})."""
+    listing = client.get('/prefabs.json')
+    theirs = [p for p in listing.get('prefabs') or [] if not p.get('error')]
+    same = next((p for p in theirs if p.get('id') == prefab_id), None)
+    target = dict(revision=same.get('revision') if same else 0, name=same.get('name') if same else None, picture=None,
+                  drafts=0, nameClash=sorted(p['id'] for p in theirs if str(p.get('name')).lower() == name.lower()
+                                             and p.get('id') != prefab_id))
+    if same:
+        target['picture'] = _sha_or_none(client, '/prefabs/%s/picture.png' % _q(prefab_id))
+        target['drafts'] = _prefab_drafts(client, prefab_id)
+    return listing.get('folder'), theirs, target
+
+
+def proposal_of(library, document, picture, target):
+    """An import's proposal, and its reference: what binds an --apply to the review."""
+    proposal = dict(action='replace' if target['revision'] else 'add', id=document['id'], library=library,
+                    document=sha256(_canonical(document)), picture=sha256(picture) if picture else None, target=target)
+    return proposal, sha256(_canonical(proposal))[:16]
+
+
+def _changed_since(reviewed, proposal):
+    """What differs between the proposal reviewed and the one now, in words."""
+    if reviewed is None: return 'the proposal named is not one this workspace made'
+    words = []
+    if reviewed.get('document') != proposal['document']: words.append('the workspace\'s prefab was changed')
+    if reviewed.get('picture') != proposal['picture']: words.append('its preview in the workspace was changed')
+    if reviewed.get('library') != proposal['library']: words.append('this is another editor\'s library')
+    was, now_ = reviewed.get('target') or {}, proposal['target']
+    if was.get('revision') != now_['revision']:
+        if not now_['revision']: words.append('the library\'s prefab was deleted')
+        elif not was.get('revision'): words.append('a prefab of its id appeared in the library')
+        else: words.append('the library\'s prefab was saved again (revision %s, reviewed %s)%s' % (
+            now_['revision'], was['revision'], ' and renamed' if was.get('name') != now_['name'] else ''))
+    elif was.get('name') != now_['name']: words.append('the library\'s prefab was renamed')
+    if was.get('picture') != now_['picture'] and was.get('revision') == now_['revision']:
+        words.append('the library\'s preview of it was changed')
+    if was.get('drafts') != now_['drafts']: words.append('a page keeps unsaved changes of it')
+    if was.get('nameClash') != now_['nameClash']: words.append('another prefab of its name %s' % (
+        'appeared' if len(now_['nameClash']) > len(was.get('nameClash') or []) else 'went'))
+    return '; '.join(words) or 'the proposal is another'
+
+
+def record_prefab(ws, client, identity, prefab_id, name, revision, picture):
+    """The verified state of the prefab in the editor's library: the workspace's record of the last import."""
+    write_json(ws.state / 'published-prefabs' / ('%s.json' % prefab_id), dict(
+        id=prefab_id, name=name, revision=revision, editor=_editor_record(client, identity), at=now(), picture=picture))
+
+
+def _prefab_hint(prefab_id, url, *more):
+    return ' '.join(['mapmaker prefab import %s %s' % (prefab_id, editor_arg(url))] + [m for m in more if m])
+
+
+def _prefab_recover_hint(prefab_id, url):
+    return 'mapmaker prefab recover %s %s' % (prefab_id, editor_arg(url))
 
 
 @answering('prefab import')
 def run_prefab_import(args, result):
     ws = workspace.current(args)
-    store = PrefabStore(ws.prefabs)
-    listing = [p for p in store.list() if not p.get('error')]
-    hits = [p for p in listing if p.get('id') == args.prefab] or [p for p in listing if p.get('name') == args.prefab]
-    if len(hits) != 1:
-        raise Stop(UNAVAILABLE if not hits else USAGE, 'the workspace\'s prefab library has %s %r' % (
-            'no prefab' if not hits else '%d prefabs named' % len(hits), args.prefab), code='no-prefab' if not hits else 'ambiguous')
-    try:
-        document = store.load(hits[0]['id'])
-    except ProjectError as error:
-        raise Stop(FAILED, 'the prefab %s can\'t be sent: %s' % (args.prefab, error.message), code='prefab-unreadable')
+    document, picture = workspace_prefab(ws, args.prefab)
     prefab_id, name = document['id'], document['name']
-    picture_file = store.picture_path(prefab_id)
-    picture = picture_file.read_bytes() if picture_file.is_file() else None
-    client, identity = connect(ws, args.editor, result)
-    theirs = [p for p in client.get('/prefabs.json').get('prefabs') or [] if not p.get('error')]
-    same_id = next((p for p in theirs if p.get('id') == prefab_id), None)
-    same_name = [p for p in theirs if str(p.get('name')).lower() == name.lower() and p.get('id') != prefab_id]
+    home = prefab_home(ws, prefab_id)
+    if Transfer.pending(home, 'prefab %s' % prefab_id) is not None:
+        raise Stop(CONFLICT, 'an import of this prefab may have been cut short: it is settled first', code='pending',
+                   next=_prefab_recover_hint(prefab_id, args.editor) + ' (it reads the library and says what is left; nothing '
+                                                                       'is sent without --apply)')
+    client, identity = connect(ws, args.editor, result, writes=args.apply)
+    library, theirs, target = library_now(client, prefab_id, name)
+    same_id = target['revision'] > 0
     result.target = '%s (%s)' % (name, prefab_id)
     result.data.update(id=prefab_id, name=name, picture=bool(picture), editor=client.base,
-                       idClash=same_id and dict(name=same_id.get('name'), revision=same_id.get('revision')),
-                       nameClash=[dict(id=p['id'], revision=p.get('revision')) for p in same_name])
+                       idClash=same_id and dict(name=target['name'], revision=target['revision']),
+                       nameClash=[dict(id=p['id'], revision=p.get('revision')) for p in theirs if p['id'] in target['nameClash']])
     if same_id:
         (result.note if args.replace else result.warn)('id-clash', 'the editor\'s library has this prefab already, as %r '
-                                                       '(revision %s)%s' % (same_id.get('name'), same_id.get('revision'),
+                                                       '(revision %s)%s' % (target['name'], target['revision'],
                                                                             ': --replace replaces it' if not args.replace else ''))
-    for p in same_name:
-        result.warn('name-clash', 'the editor\'s library has another prefab named %r (%s): the two are told apart by their '
-                    'files\' names' % (p.get('name'), p['id']))
+    for p in theirs:
+        if p['id'] in target['nameClash']:
+            result.warn('name-clash', 'the editor\'s library has another prefab named %r (%s): the two are told apart by their '
+                        'files\' names' % (p.get('name'), p['id']))
     result.note('picture', 'its preview picture: %s' % ('%d bytes' % len(picture) if picture else 'none in the workspace'))
     if same_id and not args.replace:
-        return result.stop(CONFLICT, 'the editor\'s library has this prefab (revision %s): nothing was written' % same_id.get('revision'),
-                           next='mapmaker prefab import %s --editor --replace%s' % (prefab_id, ' --apply' if args.apply else ''),
-                           code='id-clash')
+        return result.stop(CONFLICT, 'the editor\'s library has this prefab (revision %s): nothing was written' % target['revision'],
+                           next=_prefab_hint(prefab_id, client.base, '--replace'), code='id-clash')
+    if target['drafts']:
+        return result.stop(CONFLICT, 'a page of the editor keeps unsaved changes of the library\'s prefab: nothing was written',
+                           next='ask the user to save or discard them in the editor, then %s' % _prefab_hint(prefab_id, client.base, '--replace'),
+                           code='draft')
+    proposal, reference = proposal_of(library, document, picture, target)
+    write_json(home / 'proposals' / ('%s.json' % reference), dict(proposal, at=now()))
+    result.data.update(proposal=reference, review=proposal)
+    result.note('proposal', 'proposal %s: %s %r%s, its preview %s' % (
+        reference, proposal['action'], name, ' over revision %s' % target['revision'] if same_id else '',
+        'sent' if picture else 'none'))
+    replace = ' --replace' if same_id else ''
     if not args.apply:
-        result.summary = 'Would %s %r in the editor\'s library at %s. Nothing was written.' % (
-            'replace' if same_id else 'add', name, client.base)
-        result.next = 'mapmaker prefab import %s --editor%s --apply' % (prefab_id, ' --replace' if same_id else '')
+        result.summary = 'Would %s %r in the editor\'s library at %s. Nothing was written.' % (proposal['action'], name, client.base)
+        result.next = _prefab_hint(prefab_id, client.base, (replace + ' --proposal %s --apply' % reference).strip())
         return result
-    expected = same_id.get('revision') if same_id else None
-    request = dict(document=document, clash='replace' if same_id else None, expectedRevision=expected)
-    try:
-        answer = client.post('/prefabs/import', request)
-    except EditorError as error:
-        if error.conflict:
-            raise Stop(CONFLICT, 'the editor refused the import: %s' % error.message, code='id-clash',
-                       next='mapmaker prefab import %s --editor (to see the library as it is now)' % prefab_id)
-        if not error.unanswered: raise
-        result.warn('lost-answer', 'the editor did not answer the import: the prefab is read back before it is sent again')
-        answer = _reconcile_prefab(client, document, expected, request, result)
-    if answer.get('id') != prefab_id:
-        raise Stop(FAILED, 'the editor stored the prefab as %s, not %s' % (answer.get('id'), prefab_id), code='not-as-sent')
-    saved = client.get('/prefabs/%s/prefab.json' % _q(prefab_id))
-    if _prefab_content(saved) != _prefab_content(dict(document, created=saved.get('created'))):
-        raise Stop(FAILED, 'the editor\'s library holds the prefab, but not as it was sent', code='not-as-sent')
-    if picture is not None:
-        try:
-            _send_prefab_picture(client, prefab_id, picture, result)
-        except (EditorError, Stop) as error:
-            raise Stop(FAILED, 'the prefab is in the editor\'s library (revision %s), its preview picture not: %s' % (
-                saved.get('revision'), getattr(error, 'message', error)), code='partial',
-                next='mapmaker prefab import %s --editor --replace --apply' % prefab_id)
-    write_json(ws.state / 'published-prefabs' / ('%s.json' % prefab_id), dict(
-        id=prefab_id, name=name, revision=saved.get('revision'), editor=_editor_record(client, identity), at=now(),
-        picture=sha256(picture) if picture else None))
-    result.revision = saved.get('revision')
+    if args.proposal != reference:
+        path = home / 'proposals' / ('%s.json' % args.proposal) if args.proposal else None
+        reviewed = read_json(path) if path is not None and path.is_file() else None
+        if not args.proposal:
+            raise Stop(USAGE, 'an import is written only as it was reviewed: give the proposal its preview named (--proposal)',
+                       code='no-proposal', next=_prefab_hint(prefab_id, client.base, replace.strip()) + ' (the preview names it)')
+        raise Stop(CONFLICT, 'the import is no longer the one reviewed (%s): nothing was written' % _changed_since(reviewed, proposal),
+                   code='changed-since-review', next=_prefab_hint(prefab_id, client.base, replace.strip()) + ' (a new review)')
+    transfer = Transfer.begin(home, 'prefab %s' % prefab_id, 'prefab', prefab_id, client, identity, target['revision'], document,
+                              picture=picture, picture_before=target['picture'],
+                              more=dict(library=library, target=target, proposal=reference, name=name))
+    revision = carry_out_prefab(ws, client, identity, transfer, 'import', None, result)
+    result.revision = revision
     result.summary = ('%s %r in the editor\'s library (revision %s)%s. The user finds it in the Add panel\'s prefabs after '
-                      'a reload.' % ('Replaced' if same_id else 'Added', name, saved.get('revision'),
-                                     ' with its preview picture' if picture else ''))
+                      'a reload.' % ('Replaced' if same_id else 'Added', name, revision, ' with its preview picture' if picture else ''))
     return result
 
 
-def _reconcile_prefab(client, document, expected, request, result):
+def _read_prefab(client, prefab_id, what):
+    """The library's prefab now, or None when it has none; a Stop (unknown) when it can't be asked."""
     try:
-        there = client.get('/prefabs/%s/prefab.json' % _q(document['id']))
+        return client.get('/prefabs/%s/prefab.json' % _q(prefab_id))
     except EditorError as error:
-        if not error.missing: raise
-        there = None
-    if there is not None and _prefab_content(there) == _prefab_content(dict(document, created=there.get('created'))) \
-            and (expected is None or there.get('revision') == expected + 1):
-        result.note('reconciled', 'the import was made (revision %s)' % there.get('revision'))
-        return dict(id=there['id'], revision=there.get('revision'))
-    if (there is None and expected is None) or (there is not None and there.get('revision') == expected):
+        if error.missing: return None
+        raise _unknown(what, error)
+
+
+def send_import(client, document, target, result):
+    """The prefab stored in the library only while its prefab of that id is what was reviewed (`target`: its revision,
+    0 for none, its preview, no drafts), sent at most twice; an answer lost or refused is read back first."""
+    require = dict(revision=target['revision'], picture=target['picture'], drafts='none')
+    request = dict(document=document, clash='replace' if target['revision'] else None,
+                   expectedRevision=target['revision'] or None, require=require)
+    for attempt in (1, 2):
+        try:
+            answer = client.post('/prefabs/import', request)
+        except EditorError as error:
+            if error.conflict:
+                code = _refusal_code(error)
+                raise Stop(CONFLICT, 'the editor refused the import: %s' % error.message,
+                           code='preview-changed' if code == 'picture-choice' else code, outcome='refused')
+            lost, words = error.unanswered, error.message
+        else:
+            _checked(answer, require, 'import')
+            if answer.get('id') != document['id']:
+                raise Stop(FAILED, 'the editor stored the prefab as %s, not %s' % (answer.get('id'), document['id']), code='not-as-sent')
+            return answer['revision']
+        result.warn('lost-answer' if lost else 'refused', 'the import %s: the prefab is read back before anything is sent '
+                    'again' % ('had no answer' if lost else 'was refused (%s)' % words))
+        there = _read_prefab(client, document['id'], 'import')
+        if there is not None and transfer_decisions.same_prefab(there, document) and there.get('revision') == target['revision'] + 1:
+            result.note('reconciled', 'the import was made (revision %s)' % there.get('revision'))
+            return there['revision']
+        unchanged = there is None if not target['revision'] else there is not None and there.get('revision') == target['revision']
+        if not unchanged:
+            raise Stop(CONFLICT, 'the editor\'s library changed while the import was under way (revision %s)'
+                       % (there.get('revision') if there else 'none'), code='moved', outcome='refused')
+        if not lost or attempt == 2:
+            raise Stop(UNAVAILABLE if lost else FAILED, 'the import was not made: %s' % words, code='not-made', outcome='not-made')
         result.note('resent', 'the import was not made: sent once more')
-        return client.post('/prefabs/import', request)
-    raise Stop(CONFLICT, 'the editor\'s library changed while the import was under way (revision %s)'
-               % (there.get('revision') if there else 'none'), code='moved')
 
 
-def _send_prefab_picture(client, prefab_id, picture, result):
+def send_preview(client, prefab_id, picture, revision, before, result):
+    """The preview kept while the library's prefab is at `revision`, its preview still `before` and no drafts, sent at
+    most twice, then read back byte for byte. No prefab document is written."""
+    require = dict(revision=revision, picture=before, drafts='none')
     path = '/prefabs/%s/picture.png' % _q(prefab_id)
+    digest = sha256(picture)
+    for attempt in (1, 2):
+        try:
+            answer = client.put_bytes(path, picture, require=require)
+        except EditorError as error:
+            if error.conflict:
+                code = _refusal_code(error)
+                raise Stop(CONFLICT, 'the editor refused the preview: %s' % error.message,
+                           code='preview-changed' if code == 'picture-choice' else code, outcome='refused')
+            lost, words = error.unanswered, error.message
+        else:
+            _checked(answer, require, 'preview\'s upload')
+            break
+        result.warn('lost-answer' if lost else 'refused', 'the preview\'s upload %s: it is read back before it is sent again'
+                    % ('had no answer' if lost else 'was refused (%s)' % words))
+        try:
+            kept = _sha_or_none(client, path)
+        except EditorError as error:
+            raise _unknown('preview\'s upload', error)
+        if kept == digest:
+            result.note('reconciled', 'the preview was kept')
+            break
+        if not lost or attempt == 2:
+            raise Stop(UNAVAILABLE if lost else FAILED, 'the preview was not kept: %s' % words, code='not-made', outcome='not-made')
+        result.note('resent', 'the preview was not kept: sent once more')
     try:
-        client.put_bytes(path, picture)
+        kept = _sha_or_none(client, path)
     except EditorError as error:
-        if not error.unanswered: raise
-        result.warn('lost-answer', 'the editor did not answer the preview\'s upload: it is read back')
-    try:
-        kept = client.bytes(path)
-    except EditorError as error:
-        if not error.missing: raise
-        result.note('resent', 'the preview picture was not kept: sent once more')
-        client.put_bytes(path, picture)
-        kept = client.bytes(path)
-    if sha256(kept) != sha256(picture):
+        raise _unknown('preview\'s upload', error)
+    if kept != digest:
         raise Stop(FAILED, 'the editor keeps another preview picture than the one sent', code='picture-hash')
+
+
+def carry_out_prefab(ws, client, identity, transfer, start, revision, result):
+    """A prefab's transfer from `start` ('import' or 'preview'): the prefab stored and read back, its verified revision
+    recorded before the preview is sent, the preview sent and read back, the transfer closed. Cut short, what is known
+    is said, and a transfer of which nothing was made is closed. Gives the revision."""
+    name = transfer.record.get('name')
+    result.data['transfer'] = transfer.operation
+    try:
+        if start == 'import':
+            revision = send_import(client, transfer.doc('final'), transfer.record['target'], result)
+            there = _read_prefab(client, transfer.id, 'import')
+            if not transfer_decisions.same_prefab(there, transfer.doc('final')):
+                raise Stop(FAILED, 'the editor\'s library holds the prefab, but not as it was sent', code='not-as-sent')
+            transfer.mark(transfer_decisions.IMPORTED, revision)
+            record_prefab(ws, client, identity, transfer.id, name, revision, None)
+        picture = transfer.picture()
+        if picture is not None:
+            send_preview(client, transfer.id, picture, revision, transfer.record['target'].get('picture'), result)
+    except Stop as stop:
+        outcome = stop.data.get('outcome')
+        stop.data['transfer'] = transfer.operation
+        if not transfer.made_any and outcome in ('not-made', 'refused'):
+            transfer.close(outcome)
+            stop.data['outcome'] = 'not-made'
+            raise Stop(stop.status, 'nothing was written: %s' % stop.message, next=stop.next, code=stop.code, **stop.data)
+        stop.data.update(outcome='unknown' if outcome == 'unknown' else 'partial', phase=transfer.phase, revision=transfer.revision)
+        held = ('the library holds the prefab at revision %s, without its preview' % transfer.revision if transfer.made_any
+                else 'whether the import was made is not known')
+        raise Stop(stop.status, 'the import of %s was cut short: %s. Nothing there is taken back, and the prefab is never sent '
+                   'again to finish it (the transfer %s is kept). %s' % (transfer.id, held, transfer.operation, stop.message),
+                   next=_prefab_recover_hint(transfer.id, client.base) + ' (it reads the library and says what is left; with '
+                                                                         '--apply it sends the preview alone)',
+                   code='unknown-outcome' if outcome == 'unknown' else 'partial', **stop.data)
+    record_prefab(ws, client, identity, transfer.id, name, revision, transfer.picture_sha)
+    transfer.close('made', revision=revision)
+    return revision
+
+
+def observe_prefab(client, transfer):
+    """What transfer_decisions.decide_prefab needs of the editor's library now, read only (`data`: the prefab)."""
+    try:
+        library = client.get('/prefabs.json').get('folder')
+    except EditorError:
+        return dict(store='none')
+    out = dict(store='same' if _same(library, transfer.record.get('library')) else 'other')
+    if out['store'] == 'other': return out
+    try:
+        doc = _read_prefab(client, transfer.id, 'recovery')
+        out['prefab'] = doc
+        if doc is None: return out
+        out['drafts'] = _prefab_drafts(client, transfer.id)
+        out['current'] = _sha_or_none(client, '/prefabs/%s/picture.png' % _q(transfer.id))
+    except (EditorError, Stop):
+        out['prefab'] = 'unreadable'
+    return out
+
+
+@answering('prefab recover')
+def run_prefab_recover(args, result):
+    ws = workspace.current(args)
+    prefab_id = args.prefab if ID.fullmatch(args.prefab) else workspace_prefab(ws, args.prefab)[0]['id']
+    transfer = Transfer.pending(prefab_home(ws, prefab_id), 'prefab %s' % prefab_id)
+    result.target = prefab_id
+    if transfer is None:
+        result.summary = 'No import of the prefab %s is under way: nothing to recover.' % prefab_id
+        return result
+    result.data.update(transfer=transfer.operation, id=prefab_id, phase=transfer.phase, revision=transfer.revision,
+                       editor=transfer.editor.get('url'))
+    client, identity = connect(ws, args.editor, result, writes=args.apply)
+    observed = observe_prefab(client, transfer)
+    decision = transfer_decisions.decide_prefab(transfer.view(), observed)
+    result.data['decision'] = decision.as_dict()
+    result.note(decision.code, decision.message)
+    review = _prefab_hint(prefab_id, client.base, '--replace' if isinstance(observed.get('prefab'), dict) else '')
+    if decision.action == 'stop':
+        if isinstance(observed.get('prefab'), dict):
+            kept = transfer.keep('editor-%s.json' % observed['prefab'].get('revision'), _canonical(observed['prefab']))
+            result.keep(kept, 'the library\'s prefab as it is now (the user\'s)')
+        result.keep(transfer.path('final.json'), 'the prefab the import sent')
+        nexts = {'draft': 'ask the user to save or discard their unsaved changes in the editor, then %s'
+                          % _prefab_recover_hint(prefab_id, client.base),
+                 'other-editor': 'give the editor the import was made to: %s' % _prefab_recover_hint(prefab_id, transfer.editor.get('url'))}
+        raise Stop(decision.status, decision.message + '. Nothing was written.', code=decision.code, outcome='stopped',
+                   next=nexts.get(decision.code, '%s (a new review: the library\'s prefab stays as the user left it until '
+                                  'they say otherwise)' % review.strip()))
+    words = {'resume': 'send the preview alone (the prefab is not sent again) on revision %s' % decision.revision,
+             'finalize': 'record the library\'s prefab as imported: nothing is sent',
+             'not-made': 'close the import as not made: nothing is sent'}[decision.action]
+    if not args.apply:
+        result.summary = 'Would %s. Nothing was written.' % words
+        result.next = 'mapmaker prefab recover %s %s --apply' % (prefab_id, editor_arg(client.base))
+        return result
+    if decision.action == 'not-made':
+        transfer.close('not-made')
+        result.summary = 'The import was not made, and nothing of it is in the editor\'s library; it is closed. Nothing was written.'
+        result.next = review.strip() + ' (a new review)'
+        return result
+    if decision.action == 'finalize':
+        record_prefab(ws, client, identity, prefab_id, transfer.record.get('name'), decision.revision, transfer.picture_sha)
+        transfer.close('made', revision=decision.revision)
+        revision = decision.revision
+    else:
+        revision = carry_out_prefab(ws, client, identity, transfer, 'preview', decision.revision, result)
+    result.revision = revision
+    result.summary = ('The import is finished: the editor\'s library holds the prefab at revision %s with its preview, read '
+                      'back as it was to be. No prefab was sent again.' % revision)
+    return result
 
 
 # ---- patches --------------------------------------------------------------------------------------------------------
@@ -1623,13 +1865,27 @@ def add_commands(commands):
     commands.group('prefab', 'Prefabs')
     p = commands.leaf('import', run_prefab_import, 'Send a prefab of the workspace\'s library to the user\'s', group='prefab',
                       description=('Put a prefab of the workspace\'s library into the user\'s editor\'s library, and its preview '
-                                   'picture after it. A prefab of that id there is replaced only with --replace, on the '
-                                   'revision read just before; another of the same name is said. Without --apply it only '
-                                   'says what it would do.'))
+                                   'picture after it. Without --apply it only says what it would do, and names that proposal '
+                                   '(what is sent, and the library\'s prefab of that id: its revision, its preview, its unsaved '
+                                   'drafts, the other prefabs of its name) by a reference. --apply writes only with that '
+                                   'reference, and only while the library is still as reviewed; the editor checks the same as '
+                                   'it stores it. A prefab of that id there is replaced only with --replace. An import cut '
+                                   'short is finished by prefab recover, never by importing again.'))
     p.add_argument('prefab', help='the prefab\'s id, or its exact name, in the workspace\'s library')
     editor_option(p)
     p.add_argument('--apply', action='store_true', help='write it (without: only say what would be done)')
     p.add_argument('--replace', action='store_true', help='replace the editor\'s prefab of the same id')
+    p.add_argument('--proposal', metavar='<reference>', help='the proposal the preview named: --apply writes only it')
+    p = commands.leaf('recover', run_prefab_recover, 'Finish or settle a prefab import that may have been cut short',
+                      group='prefab', description=(
+                          'An import keeps what it sends in the workspace before its first request. When one was cut short, '
+                          'this reads the user\'s library and says what is left: the preview picture alone, sent on the very '
+                          'revision the import made (the prefab itself is never sent again), nothing (taken as made), or, when '
+                          'the library\'s prefab was saved, deleted, drafted or given another preview since, a stop that asks '
+                          'for a new review. Without --apply it only says so.'))
+    p.add_argument('prefab', help='the prefab\'s id, or its exact name, in the workspace\'s library')
+    editor_option(p)
+    p.add_argument('--apply', action='store_true', help='send what is missing, or record what is there')
 
     commands.group('patch', 'Reviewable changes of a working copy, saved in the workspace only')
     words = ' The candidate is saved on the workspace\'s own server with the copy\'s revision; the copy before it and the diff are kept in a new run. Nothing reaches the user\'s editor.'

@@ -9,18 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-79 · Retrying a prefab preview can replace a newer prefab
-
-- **What happens.** After an import saves the prefab but fails to upload its preview, the suggested
-  repeat with `--replace --apply` can undo an intervening save. A replacement previewed before the
-  save and applied after it has the same risk.
-- **Since.** Map maker prefab import, after 0.9.3.
-- **Workaround.** Keep the saved prefab and refresh its preview in the editor. Avoid retrying a
-  whole import to repair a preview.
-- **Cause.** [Import](tools/mapmaking/project_patch.py) takes the editor revision at apply time.
-  The revision seen at preview or saved by the partial import does not constrain the replacement.
-- **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), failed prefab preview.
-
 ### KB-80 · Generating again can silently discard a fetched edit
 
 - **What happens.** On a map generated and published from this workspace, fetching the user's

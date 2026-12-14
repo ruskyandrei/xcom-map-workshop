@@ -111,6 +111,52 @@ class Put(unittest.TestCase):
                 self.assertEqual(td.decide_project(t, observed).code, code)
 
 
+PREFAB = dict(id=PID, name='Dock', schemaVersion=9, pieces=[dict(actor='A_copy1')], groups=[])
+
+
+def prefab_import(phase='prepared', revision=None, target_revision=0, target_picture=None, picture=P1):
+    return dict(id=PID, target=dict(revision=target_revision, picture=target_picture), phase=phase, revision=revision,
+                document=PREFAB, picture=picture)
+
+
+def library(prefab, drafts=0, current=None, store='same'):
+    return dict(store=store, prefab=prefab, drafts=drafts, current=current)
+
+
+class Prefab(unittest.TestCase):
+    def test_an_import_made_without_its_preview_is_finished_by_the_preview_alone(self):
+        stored = dict(PREFAB, revision=1, schemaVersion=10, created='x')
+        d = td.decide_prefab(prefab_import('imported', 1), library(stored))
+        self.assertEqual((d.action, d.start, d.revision), ('resume', 'preview', 1))
+        d = td.decide_prefab(prefab_import(), library(stored))                       # the import's answer was lost
+        self.assertEqual((d.action, d.revision), ('resume', 1))
+        d = td.decide_prefab(prefab_import('prepared', None, 3, P2), library(dict(stored, revision=4), current=P2))
+        self.assertEqual((d.action, d.revision), ('resume', 4))                      # a replace of revision 3
+
+    def test_the_preview_kept_already_is_finalized(self):
+        d = td.decide_prefab(prefab_import('imported', 1), library(dict(PREFAB, revision=1), current=P1))
+        self.assertEqual((d.action, d.writes), ('finalize', False))
+
+    def test_an_import_never_made_is_said_and_never_sent_again(self):
+        self.assertEqual(td.decide_prefab(prefab_import(), library(None)).action, 'not-made')
+        d = td.decide_prefab(prefab_import('prepared', None, 3), library(dict(PREFAB, name='Theirs', revision=3)))
+        self.assertEqual((d.action, d.writes), ('not-made', False))
+
+    def test_a_newer_prefab_a_draft_another_preview_or_a_deleted_one_stops(self):
+        cases = ((library(dict(PREFAB, name='Renamed', revision=2)), 'moved'),
+                 (library(dict(PREFAB, revision=2)), 'moved'),                       # saved again, the same content
+                 (library(dict(PREFAB, revision=1), current=P2), 'preview-changed'),
+                 (library(dict(PREFAB, revision=1), drafts=1), 'draft'),
+                 (library(None), 'gone'),
+                 (library(dict(PREFAB, revision=1), store='other'), 'other-editor'))
+        for observed, code in cases:
+            with self.subTest(code=code):
+                d = td.decide_prefab(prefab_import('imported', 1), observed)
+                self.assertEqual((d.action, d.code, d.writes), ('stop', code, False))
+        # a replacement whose prefab went before it was made
+        self.assertEqual(td.decide_prefab(prefab_import(target_revision=3), library(None)).code, 'gone')
+
+
 class Content(unittest.TestCase):
     def test_the_servers_keys_alone_are_set_aside(self):
         self.assertTrue(td.same_project(doc(1), doc(7, savedAt='x', created='y')))

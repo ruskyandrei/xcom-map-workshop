@@ -481,7 +481,9 @@ class Handler(SimpleHTTPRequestHandler):
 
     # The prefab library (prefabs.py): GET /prefabs.json lists it; /prefabs/<id>/prefab.json (GET; PUT {expectedRevision,
     # document}; DELETE moves the file to a kept folder); /prefabs/<id>/picture.png (GET, PUT: the picture the page
-    # draws); POST /prefabs/import {document, clash: null | "replace" | "copy"} takes a file from elsewhere.
+    # draws); POST /prefabs/import {document, clash: null | "replace" | "copy"} takes a file from elsewhere. A tool's
+    # import ({require}) and picture (?require=) name what the library's prefab must be as they are written
+    # (projects.conditions); the list's `conditions` names those this server checks.
     def handle_prefabs(self, method):
         parts = urlsplit(self.path).path.strip('/').split('/')
         if parts[0] not in ('prefabs.json', 'prefabs'): return False
@@ -490,13 +492,13 @@ class Handler(SimpleHTTPRequestHandler):
             if self.prefabs is None: raise ProjectError(404, 'This server has no prefab library.')
             if method != 'GET' and not self.same_origin(): raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
             if parts == ['prefabs.json'] and method == 'GET':
-                self.send_json(200, dict(folder=str(self.prefabs.root), prefabs=self.prefabs.list()))
+                self.send_json(200, dict(folder=str(self.prefabs.root), prefabs=self.prefabs.list(), conditions=list(CONDITIONS)))
             elif parts == ['prefabs', 'import'] and method == 'POST':
                 request = self.body_json()
                 if not isinstance(request, dict): raise ProjectError(400, 'Send {document, clash}.')
-                # (a replace names the revision it replaces: expectedRevision)
+                # (a replace names the revision it replaces: expectedRevision; a tool's import, what must hold: require)
                 self.send_json(200, self.prefabs.import_file(request.get('document'), request.get('clash'),
-                                                             request.get('expectedRevision')))
+                                                             request.get('expectedRevision'), require=request.get('require')))
             elif parts == ['prefabs', 'size'] and method == 'POST':
                 from prefab_bounds import measure
                 request = self.body_json()
@@ -539,8 +541,9 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json(200, self.prefabs.delete(parts[1]))
             elif len(parts) == 3 and parts[2] == 'picture.png' and method == 'PUT':
                 length = self.body_length(MAX_PICTURE)
+                require = self.query_require()
                 self.body_read = True
-                self.send_json(200, self.prefabs.save_picture(parts[1], self.rfile.read(length)))
+                self.send_json(200, self.prefabs.save_picture(parts[1], self.rfile.read(length), require=require))
             elif len(parts) == 3 and parts[2] == 'picture.png' and method == 'GET':
                 path = self.prefabs.picture_path(parts[1])
                 if not path.is_file(): raise ProjectError(404, 'No picture is kept for that prefab.')

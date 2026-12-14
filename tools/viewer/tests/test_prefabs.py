@@ -477,7 +477,8 @@ class StoreTests(unittest.TestCase):
 
 class RouteTests(PrefabServer, unittest.TestCase):
     def test_save_open_list_picture_delete_and_import_over_http(self):
-        self.assertEqual(self.call('GET', '/prefabs.json'), (200, dict(folder=str(self.store.root), prefabs=[])))
+        self.assertEqual(self.call('GET', '/prefabs.json'), (200, dict(folder=str(self.store.root), prefabs=[],
+                                                                      conditions=['revision', 'picture', 'drafts'])))
         status, saved = self.call('PUT', f'/prefabs/{ID}/prefab.json', dict(expectedRevision=0, document=prefab()))
         self.assertEqual((status, saved['revision']), (200, 1))
         status, opened = self.call('GET', f'/prefabs/{ID}/prefab.json')

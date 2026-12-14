@@ -1,5 +1,5 @@
 """What to do about a write to the user's editor that may have been cut short, decided from what it was to make and
-what the editor holds now (project_patch.py's publish, put and recover). Nothing
+what the editor holds now (project_patch.py's publish, put and recover, and prefab import and its recover). Nothing
 here reads a file or asks a server: the caller observes, this decides, the caller acts.
 
 A transfer is kept in the workspace before its first request (project_patch.py `Transfer`): what it was to send and
@@ -8,6 +8,7 @@ the last phase read back as made.
     prepared      kept; nothing sent is known to have been made
     first-saved   a publish's first save (the project without its picture) read back as made, at `revision`
     picture-kept  the picture read back by its hash, the project still at `revision`
+    imported      a prefab's import read back as made, at `revision` (its preview not yet)
 
 What the editor holds is observed whole before anything is decided: which store answers (the transfer's own projects
 folder, another, or none), the document (absent only on a 404; one that could not be read is no answer), whether a
@@ -18,8 +19,9 @@ A decision is one of:
     create    nothing of the transfer was made and the editor has no such project: the same first save, the same id,
               on revision 0
     resume    the editor holds exactly what the transfer made so far, on the revision it made: what is missing, from
-              `start` ('picture' or 'final') on `revision`
+              `start` ('picture' or 'final'; 'preview' for a prefab) on `revision`
     finalize  the editor holds exactly what the transfer was to make: nothing to send; its save becomes the baseline
+    not-made  (a prefab) the import was never made: nothing to finish; it is previewed again
     stop      anything else (another save, a draft, another picture chosen, the project gone, no answer): nothing is
               sent; `status` and `code` say why
 A resume or a create is made with the same conditions checked by the editor as it writes, so a change between this
@@ -27,10 +29,11 @@ decision and the write stops it there.
 """
 from command_results import CONFLICT, OK, UNAVAILABLE
 
-PREPARED, FIRST_SAVED, PICTURE_KEPT = 'prepared', 'first-saved', 'picture-kept'
-PHASES = (PREPARED, FIRST_SAVED, PICTURE_KEPT)
+PREPARED, FIRST_SAVED, PICTURE_KEPT, IMPORTED = 'prepared', 'first-saved', 'picture-kept', 'imported'
+PHASES = (PREPARED, FIRST_SAVED, PICTURE_KEPT, IMPORTED)
 
 SERVER_KEYS = ('revision', 'savedAt', 'created')            # a project's: written by the server's save alone
+PREFAB_SERVER_KEYS = SERVER_KEYS + ('schemaVersion',)       # a prefab's: an import stores the schema it writes
 
 
 class Decision:
@@ -58,6 +61,13 @@ def same_project(a, b):
     """Whether two project documents hold the same project: every key compared, the server's own apart."""
     if not isinstance(a, dict) or not isinstance(b, dict): return False
     return {k: v for k, v in a.items() if k not in SERVER_KEYS} == {k: v for k, v in b.items() if k not in SERVER_KEYS}
+
+
+def same_prefab(a, b):
+    """Whether two prefab documents hold the same prefab: every key compared, the server's own and the schema an
+    import writes apart."""
+    if not isinstance(a, dict) or not isinstance(b, dict): return False
+    return {k: v for k, v in a.items() if k not in PREFAB_SERVER_KEYS} == {k: v for k, v in b.items() if k not in PREFAB_SERVER_KEYS}
 
 
 def _store(observed):
@@ -125,3 +135,46 @@ def decide_project(transfer, observed):
     return stop('moved', 'the editor\'s project is neither the baseline the update was made on nor the update (revision %s): '
                 'a save made there since is the user\'s' % doc.get('revision'))
 
+
+def decide_prefab(transfer, observed):
+    """A prefab's import against the editor's library now. A prefab is never imported again here: what is left of an
+    import that was made is its preview picture.
+
+    transfer: {id, target: {revision (0: the library had none), picture (its preview's SHA-256, or None)}, phase
+               (prepared or imported), revision (the imported revision read back, or None), document (what was
+               imported), picture (the preview's SHA-256, or None)}
+    observed: {store, prefab (the document, None when absent, or 'unreadable'), drafts, current (the kept preview's
+               SHA-256, or None)}
+    """
+    wrong = _store(observed)
+    if wrong: return wrong
+    doc = observed.get('prefab')
+    if doc == 'unreadable':
+        return stop('unreadable', 'the editor could not be asked for the prefab: nothing was sent', UNAVAILABLE)
+    target = transfer['target']
+    if doc is None:
+        if transfer['phase'] == PREPARED and not target.get('revision'):
+            return Decision('not-made', 'not-made', 'the editor\'s library has no prefab %s: the import was not made, and '
+                            'nothing of it is there' % transfer['id'])
+        return stop('gone', 'the editor\'s library no longer has the prefab %s: deleted there since' % transfer['id'])
+    if observed.get('drafts'):
+        return stop('draft', 'a page of the editor keeps unsaved changes of the prefab: the user saves or discards them first')
+    if same_prefab(doc, transfer['document']):
+        if transfer.get('picture') is None or observed.get('current') == transfer['picture']:
+            return Decision('finalize', 'made', 'the editor\'s library holds the prefab as it was imported (revision %s)%s: '
+                            'nothing is sent' % (doc.get('revision'), ', with its preview' if transfer.get('picture') else ''),
+                            revision=doc.get('revision'))
+        made_on = transfer.get('revision') if transfer['phase'] == IMPORTED else target.get('revision', 0) + 1
+        if doc.get('revision') != made_on:
+            return stop('moved', 'the library\'s prefab was saved again since the import (revision %s, not %s): a new review '
+                        'is needed' % (doc.get('revision'), made_on))
+        if observed.get('current') != target.get('picture'):
+            return stop('preview-changed', 'the library\'s preview of the prefab was changed since the review: a new review '
+                        'is needed')
+        return Decision('resume', 'imported', 'the editor\'s library holds the prefab as imported (revision %s), without '
+                        'its preview: the preview alone is sent' % made_on, start='preview', revision=made_on)
+    if transfer['phase'] == PREPARED and doc.get('revision') == target.get('revision'):
+        return Decision('not-made', 'not-made', 'the library\'s prefab is still the one reviewed (revision %s): the import '
+                        'was not made' % doc.get('revision'))
+    return stop('moved', 'the library\'s prefab is not the one imported (revision %s): a save made there since is the '
+                'user\'s' % doc.get('revision'))
