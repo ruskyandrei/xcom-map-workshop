@@ -1,6 +1,6 @@
 ### Protect reviewed project writes and report reach for each landing
 
-Removed KB-91 through KB-95 from [Known bugs](../../KNOWN-BUGS.md) and updated
+Removed KB-92 through KB-96 from [Known bugs](../../KNOWN-BUGS.md) and updated
 [the findings](../../research/findings-register.md#map-making).
 [Project transfers](../../tools/mapmaking/project_patch.py) retain baseline hashes even at equal
 revisions. Preview publish or put and pass its data.proposal to --proposal with --apply.
@@ -11,7 +11,7 @@ workspace draft before editing. [Play checks](../../tools/mapmaking/play_checks_
 
 The [skill](../../tools/mapmaking/skill/SKILL.md), [depot example](../../tools/mapmaking/examples/depot-gate/README.md),
 [contracts](../../research/editor-contracts.md) and [release test](../../tools/release/smoke_release.py)
-give the workflow. Checked the [EXP-157](../../research/experiments/EXP-157-mapmaker-review.md)
+give the workflow. Checked the [EXP-158](../../research/experiments/EXP-158-mapmaker-review.md)
 cases through the [transfer tests](../../tools/mapmaking/tests/test_review_safety.py), play fixtures
 and run listing. These are offline checks. A workspace whose earlier version already discarded a
 baseline may need a fresh fetch into another workspace.

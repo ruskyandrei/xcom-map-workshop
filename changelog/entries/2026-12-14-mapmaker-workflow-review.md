@@ -1,7 +1,7 @@
 ### Reviewed creating a map, handing it over and editing it across sessions
 
-Recorded KB-91 to KB-95 in [Known bugs](../../KNOWN-BUGS.md) and F-400 to F-404 in
-[the findings register](../../research/findings-register.md). [EXP-157](../../research/experiments/EXP-157-mapmaker-review.md)
+Recorded KB-92 to KB-96 in [Known bugs](../../KNOWN-BUGS.md) and F-401 to F-405 in
+[the findings register](../../research/findings-register.md). [EXP-158](../../research/experiments/EXP-158-mapmaker-review.md)
 gives the reproductions and the checks a fix should pass. The most serious case needs two different
 copies of the same project at the same revision. After a fetch, a put can undo the user's edits.
 

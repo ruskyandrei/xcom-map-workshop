@@ -12,6 +12,9 @@ Statuses:
 
 ## Open now
 
+- F-400 (14 December, [EXP-157](experiments/EXP-157-quarry-intro-wait.md)). The Quarry's
+  startup rebuild queues about 80,600 tiles. The camera stays black while the battle
+  finishes rebuilding after the intro (KB-91).
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
 - F-393 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A drawn top with no thickness
@@ -514,34 +517,34 @@ Statuses:
 
 ## Map making
 
-### F-400 · Two files can be different baselines at the same revision
+### F-401 · Two files can be different baselines at the same revision
 
-**Fixed** (formerly KB-91, [EXP-157](experiments/EXP-157-mapmaker-review.md)). In
+**Fixed** (formerly KB-92, [EXP-158](experiments/EXP-158-mapmaker-review.md)). In
 [project transfers](../tools/mapmaking/project_patch.py), `run_fetch` spots a change in the hash
 and the baseline archive now keeps both files by hash. Carry and put compare that hash alongside the revision.
 
-### F-401 · Project approval does not identify the reviewed copy
+### F-402 · Project approval does not identify the reviewed copy
 
-**Fixed** (formerly KB-92, [EXP-157](experiments/EXP-157-mapmaker-review.md)). Each invocation of
+**Fixed** (formerly KB-93, [EXP-158](experiments/EXP-158-mapmaker-review.md)). Each invocation of
 [`publish` or `put`](../tools/mapmaking/project_patch.py) reads the current workspace file.
 The reference binds approval to the editor, project, baseline, proposed content, output names and picture.
 The same module's prefab import already checks a proposal reference.
 
-### F-402 · Two ways to move a piece disagree about an open workspace draft
+### F-403 · Two ways to move a piece disagree about an open workspace draft
 
-**Fixed** (formerly KB-93, [EXP-157](experiments/EXP-157-mapmaker-review.md)).
+**Fixed** (formerly KB-94, [EXP-158](experiments/EXP-158-mapmaker-review.md)).
 [`patch apply`](../tools/mapmaking/project_edits.py) checks for a local draft.
 [`run_patch`](../tools/mapmaking/project_patch.py) now checks for drafts too. Both require no drafts at save time.
 
-### F-403 · Pooled starts hide a disconnected landing zone
+### F-404 · Pooled starts hide a disconnected landing zone
 
-**Fixed** (formerly KB-94, [EXP-157](experiments/EXP-157-mapmaker-review.md)).
+**Fixed** (formerly KB-95, [EXP-158](experiments/EXP-158-mapmaker-review.md)).
 [The play checker](../tools/mapmaking/play_checks_map.py) now separates the zones in both
 `check_landing` and `Places`. The result gives reach per zone. A route can name one zone or require all of them.
 
-### F-404 · The run listing drops coverage information
+### F-405 · The run listing drops coverage information
 
-**Fixed** (formerly KB-95, [EXP-157](experiments/EXP-157-mapmaker-review.md)).
+**Fixed** (formerly KB-96, [EXP-158](experiments/EXP-158-mapmaker-review.md)).
 [Run records](../tools/mapmaking/map_runs.py) keep `complete` and finding counts in
 `Run.note_check`. The listing now retains those details in JSON and labels incomplete checks in the human summary.
 
@@ -564,6 +567,15 @@ The same module's prefab import already checks a proposal reference.
 ### F-03: Paint per object
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
+
+### F-400 · The Quarry queues more than 42,000 tiles under its terraces
+**Open** (14 December 2026, [EXP-157](experiments/EXP-157-quarry-intro-wait.md), KB-91).
+Three direct Quarry Crash launches reached the HUD check about 8.4 to 8.6 seconds after the
+intro and returned control in 9.9 to 10.2 seconds. The battle fades to black and waits for
+remaining tile work. [The package reader](../tools/bake/native_copy.py) reproduced the
+log's 80,645 tiles. Of those, 42,065 were occupied tiles below the ground plates with no
+movement links. Both later full builds have similar queues. The exact rebuild duration
+and the effect of omitting work inside solid terrain are unmeasured.
 
 ### F-399 · Kismet can still toggle a decal after clearing the level
 **Verified** (14 December 2026, [EXP-155](experiments/EXP-155-frostbite-reload.md)
