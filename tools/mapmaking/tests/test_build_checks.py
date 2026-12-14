@@ -1,0 +1,282 @@
+"""The checks of a built map (build_checks.py) on made-up tiles, links, buildings and pieces: each part's finding on a
+broken case and none on a sound one, and the command's wiring on a scratch workspace. No game install is read."""
+import unittest
+
+import build_check_fixtures as fx
+import build_checks as bc
+from command_results import Result
+import mapmaker
+
+LADDER, DROP = bc.LADDER, bc.DROP_DOWN
+
+
+def codes(result, level=None):
+    return [f['code'] for f in result.findings if level is None or f['level'] == level]
+
+
+# a shed of 4 by 4 tiles (tiles 2 to 5 each way), two storeys: floor 0 up to 256, floor 1 from 256 to 448
+SHED = fx.building('XComBuildingVolume_1', [[192, 192, 0, 576, 576, 256], [192, 192, 256, 576, 576, 448]])
+INSIDE = fx.square(2, 2, 5, 5, 0)
+UPSTAIRS = fx.square(2, 2, 5, 5, 4)
+GROUND = [t for t in fx.square(0, 0, 9, 9, 0) if t not in INSIDE]
+
+
+class Places(unittest.TestCase):
+    def test_a_floor_on_the_line_between_storeys_is_the_upper_ones(self):
+        self.assertEqual(bc.storey_of((300, 300, 0.0), SHED), 0)
+        self.assertEqual(bc.storey_of((300, 300, 256.0), SHED), 1)
+        self.assertEqual(bc.storey_of((300, 300, 240.0), SHED), 1)       # (24 under a box's bottom is its storey's)
+        self.assertIsNone(bc.storey_of((100, 300, 0.0), SHED))
+
+    def test_storeys_roofs_decks_and_the_landing(self):
+        roof = fx.square(2, 2, 5, 5, 7)             # 448 up: over the top floor's box, in the footprint
+        deck = fx.square(7, 7, 8, 8, 2)
+        t = fx.tiles(GROUND + INSIDE + UPSTAIRS + roof + deck, actors={d: 50 for d in deck})
+        areas = bc.regions(t, [SHED], made={50: 'XComFracLevelActor_9 (deck)'}, landing=[(0, 0, 0)])
+        got = {a['name']: (a['kind'], len(a['tiles'])) for a in areas}
+        self.assertEqual(got["the map's building XComBuildingVolume_1, floor 0"], ('storey', 16))
+        self.assertEqual(got["the map's building XComBuildingVolume_1, floor 1"], ('storey', 16))
+        self.assertEqual(got["the map's building XComBuildingVolume_1, roof"], ('roof', 16))
+        self.assertEqual(got['the deck XComFracLevelActor_9 (deck)'], ('deck', 4))
+        self.assertEqual(got['the landing'], ('landing', 1))
+        placed = set().union(*(a['tiles'] for a in areas if a['kind'] != 'landing'))
+        self.assertEqual(set(bc.ground_starts(t, placed)), set(GROUND))
+
+    def test_a_project_building_is_named_as_the_project_names_it(self):
+        mine = [dict(id='b', name='Shed', floors=[dict(boxes=[[192, 192, 12, 576, 576, 256]]),
+                                                    dict(boxes=[[192, 192, 256, 576, 576, 448]])])]
+        self.assertEqual(bc.building_name(SHED, mine), "the building 'Shed'")      # (its volumes written 12 under)
+        other = [dict(id='b', name='Barn', floors=[dict(boxes=[[0, 0, 0, 96, 96, 192]])])]
+        self.assertEqual(bc.building_name(SHED, other), "the map's building XComBuildingVolume_1")
+
+
+class Reach(unittest.TestCase):
+    def areas(self, t, landing=None):
+        areas = bc.regions(t, [SHED], landing=landing)
+        placed = set().union(*(a['tiles'] for a in areas if a['kind'] != 'landing'))
+        return areas, bc.ground_starts(t, placed)
+
+    def test_a_storey_reached_by_its_door_and_a_ladder(self):
+        links = fx.joined(GROUND, INSIDE, UPSTAIRS)
+        fx.add(links, (3, 1, 0), (3, 2, 0))                      # the door
+        fx.add(links, (6, 3, 0), (5, 3, 4), LADDER)             # the ladder up
+        t = fx.tiles(GROUND + INSIDE + UPSTAIRS, rebuilt=links)
+        result = Result('check build')
+        got = bc.check_reach(result, t, *self.areas(t))
+        self.assertEqual(codes(result), ['reached', 'reached'])
+        self.assertIn('by ClimbLadder x1', result.findings[1]['message'])
+        self.assertEqual([a['unreached'] for a in got['areas']], [0, 0])
+
+    def test_a_closed_storey_and_a_roof_out_of_reach(self):
+        roof = fx.square(2, 2, 5, 5, 7)
+        links = fx.joined(GROUND, INSIDE, roof)
+        fx.add(links, (1, 3, 0), (2, 3, 7), bc.JUMP_UP, both=False)     # an alien that jumps gets onto the roof
+        t = fx.tiles(GROUND + INSIDE + roof, rebuilt=links)
+        result = Result('check build')
+        bc.check_reach(result, t, *self.areas(t))
+        self.assertEqual(sorted(codes(result)), ['roof-unreached', 'unreached'])
+        storey = next(f for f in result.findings if f['code'] == 'unreached')
+        self.assertIn('16 of its 16 destinations', storey['message'])
+        self.assertEqual(storey['level'], 'warning')
+        roof_finding = next(f for f in result.findings if f['code'] == 'roof-unreached')
+        self.assertEqual(roof_finding['level'], 'judge')
+        self.assertIn('an alien that jumps reaches 16', roof_finding['message'])
+
+    def test_a_landing_off_the_ground_and_a_drop_with_no_way_back(self):
+        links = fx.joined(GROUND, INSIDE)
+        fx.add(links, (3, 1, 0), (3, 2, 0), DROP, both=False)    # in by a drop, never out
+        pad = [(8, 8, 3)]
+        t = fx.tiles(GROUND + INSIDE + pad, rebuilt=links)
+        result = Result('check build')
+        bc.check_reach(result, t, *self.areas(t, landing=pad))
+        self.assertIn('landing-unreached', codes(result, 'error'))
+        self.assertIn('no-way-back', codes(result, 'warning'))
+
+    def test_nothing_to_walk_from_is_a_skip(self):
+        t = fx.tiles(INSIDE)
+        result = Result('check build')
+        bc.check_reach(result, t, *self.areas(t))
+        self.assertEqual(codes(result, 'skipped'), ['no-ground'])
+
+
+class Ladders(unittest.TestCase):
+    FOOT, TOP = (6, 3, 0), (5, 3, 4)
+
+    def ladder(self, stored=True, top=TOP):
+        links = fx.plain_links(GROUND + UPSTAIRS)
+        if stored:
+            fx.add(links, self.FOOT, self.TOP, LADDER, obj=77)
+        t = fx.tiles(GROUND + UPSTAIRS, rebuilt=links, stored=links)
+        return t, dict(actor=77, label='the roof ladder', foot=self.FOOT, top=top, topPoint=self.TOP, height=258)
+
+    def test_linked_and_kept_by_the_rebuild(self):
+        t, ladder = self.ladder()
+        for order in ({}, {self.TOP: 0, self.FOOT: 1}, {self.FOOT: 0}):
+            state = bc.ladder_state(ladder, t, order)
+            self.assertTrue(state['rule'])
+            self.assertEqual(state['after'], dict(up=True, down=True), order)
+
+    def test_the_way_down_lost_by_the_rebuilds_order(self):
+        t, ladder = self.ladder()
+        self.assertEqual(bc.ladder_state(ladder, t, {self.FOOT: 0, self.TOP: 1})['after'], dict(up=True, down=False))
+        # its top rebuilt and its foot not: nothing relinks it
+        self.assertEqual(bc.ladder_state(ladder, t, {self.TOP: 0})['after'], dict(up=True, down=False))
+        result = Result('check build')
+        bc.check_ladders(result, [ladder], t, {self.FOOT: 0, self.TOP: 1})
+        self.assertEqual(codes(result, 'error'), ['ladder-lost'])
+        self.assertIn('takes its top tile [5, 3, 4] after its foot [6, 3, 0]', result.findings[0]['message'])
+
+    def test_not_stored_and_not_rebuilt(self):
+        t, ladder = self.ladder(stored=False)
+        result = Result('check build')
+        bc.check_ladders(result, [ladder], t, {})
+        self.assertEqual(codes(result, 'error'), ['ladder-lost'])
+        result = Result('check build')
+        bc.check_ladders(result, [ladder], t, {self.FOOT: 0})        # rebuilt at its foot: linked, but not stored
+        self.assertEqual(codes(result), ['ladder-not-stored'])
+
+    def test_no_floor_at_its_top(self):
+        t, ladder = self.ladder(top=None)
+        result = Result('check build')
+        got = bc.check_ladders(result, [ladder, dict(actor=78, label='a ladder', at=[0, 0, 0], why='it has no mesh')], t, {})
+        self.assertEqual(codes(result, 'error'), ['ladder-no-climb', 'ladder-unread'])
+        self.assertIn('its top tile [5, 3, 4] has no floor', result.findings[0]['message'])
+        self.assertEqual((got['ladders'], got['linked']), (2, 0))
+
+
+class Destinations(unittest.TestCase):
+    def test_a_storeys_floor_that_is_no_destination(self):
+        t = fx.tiles(GROUND + INSIDE, flags={(3, 3, 0): fx.FLOOR, (4, 4, 0): fx.FLOOR | fx.OCCUPIED},
+                     actors={(3, 3, 0): 9, (4, 4, 0): 9})
+        result = Result('check build')
+        got = bc.check_destinations(result, t, bc.regions(t, [SHED]), {9: 'the floor plate'})
+        self.assertEqual(codes(result), ['not-destination'])
+        self.assertIn('1 floor tile(s) on the floor plate', result.findings[0]['message'])
+        self.assertEqual(got['notDestinations'], 1)
+
+    def test_filled_tiles_are_counted(self):
+        t = fx.tiles(GROUND + INSIDE, flags={(3, 3, 0): fx.OCCUPIED})
+        result = Result('check build')
+        got = bc.check_occupancy(result, t, bc.regions(t, [SHED]), {})
+        self.assertEqual(codes(result), ['filled'])
+        self.assertEqual(got['storeys'][0]['filled'], 1)
+
+    def test_the_tile_plan(self):
+        t = fx.tiles([(0, 0, 0), (1, 0, 0), (2, 0, 0)], flags={(1, 0, 0): fx.FLOOR, (2, 0, 0): fx.OCCUPIED}, dims=(3, 1, 1))
+        self.assertEqual(bc.tile_plan(t), ['level 0', '      012', '    0 Ff.'.replace('.', 'O')])
+
+
+class Start(unittest.TestCase):
+    def test_sound_links_find_nothing(self):
+        t = fx.tiles(GROUND)
+        result = Result('check build')
+        got = bc.check_start(result, t, [(0, 0, 0)], live={1}, reach=set(), names={})
+        self.assertEqual(result.findings, [])
+        self.assertEqual((got['reachedStored'], got['reachedRebuilt'], got['cutOff']), (len(GROUND), len(GROUND), 0))
+
+    def test_a_link_to_a_piece_out_of_the_level_and_to_no_floor(self):
+        stored = fx.plain_links(GROUND)
+        fx.add(stored, (0, 0, 0), (1, 0, 0), bc.KICK_DOOR, both=False, obj=99)
+        fx.add(stored, (0, 1, 0), (0, 1, 5), both=False)
+        t = fx.tiles(GROUND, rebuilt=fx.plain_links(GROUND), stored=stored)
+        result = Result('check build')
+        bc.check_start(result, t, [(0, 0, 0)], live={1}, reach=set(), names={99: 'the old door'})
+        self.assertEqual(codes(result, 'error'), ['link-gone-actor'])
+        self.assertIn('the old door', result.findings[0]['message'])
+        self.assertEqual(codes(result, 'warning'), ['link-no-floor'])
+        # where a rebuild reaches the tile, the battle works its links out again: a note
+        result = Result('check build')
+        bc.check_start(result, t, [(0, 0, 0)], live={1, 99}, reach=set(GROUND), names={})
+        self.assertEqual((codes(result, 'error'), codes(result, 'warning')), ([], []))
+        self.assertIn('link-no-floor', codes(result, 'note'))
+
+    def test_new_floors_with_no_stored_links(self):
+        yard = fx.square(0, 0, 5, 0, 0)
+        stored = fx.plain_links(yard[:3])                # the last three floors were made with empty lists
+        t = fx.tiles(yard, rebuilt=fx.plain_links(yard), stored=stored)
+        result = Result('check build')
+        got = bc.check_start(result, t, [(0, 0, 0)], live=set(), reach=set(), names={})
+        self.assertEqual(sorted(codes(result, 'warning')), ['no-stored-links', 'start-cut-off'])
+        self.assertEqual(got['cutOff'], 3)
+        # where a rebuild volume reaches them, the battle makes their links: only the start's walk is short
+        result = Result('check build')
+        bc.check_start(result, t, [(0, 0, 0)], live=set(), reach=set(yard), names={})
+        self.assertEqual(codes(result), ['start-cut-off'])
+
+    def test_a_one_way_link_does_not_join_for_the_spawn_walk(self):
+        yard = fx.square(0, 0, 2, 0, 0)
+        stored = fx.add({}, (0, 0, 0), (1, 0, 0))
+        fx.add(stored, (1, 0, 0), (2, 0, 0), both=False)
+        t = fx.tiles(yard, rebuilt=fx.plain_links(yard), stored=stored)
+        result = Result('check build')
+        got = bc.check_start(result, t, [(0, 0, 0)], live=set(), reach=set(yard), names={})
+        self.assertEqual(got['cutOff'], 1)
+
+
+class FloorLists(unittest.TestCase):
+    ROOF = [190, 578, 190, 578, 254, 258]
+
+    def check(self, members, pieces):
+        result = Result('check build')
+        got = bc.check_floors(result, [fx.building('XComBuildingVolume_1', [[192, 192, 0, 576, 576, 256],
+                                                                              [192, 192, 256, 576, 576, 448]], members)], pieces)
+        return result, got
+
+    def test_a_sound_building(self):
+        result, got = self.check([[('Wall', 1, True)], [('Roof', 0, False)]],
+                                 {'Wall': fx.piece([192, 200, 192, 576, 0, 256], 'a wall', mask=True),
+                                  'Roof': fx.piece(self.ROOF, 'the roof')})
+        self.assertEqual(result.findings, [])
+        self.assertEqual(got['listed'], 2)
+
+    def test_a_roof_on_two_floors(self):
+        result, _ = self.check([[('Roof', 0, False)], [('Roof', 0, False)]], {'Roof': fx.piece(self.ROOF, 'the roof')})
+        self.assertEqual(codes(result, 'error'), ['two-floors'])
+        self.assertIn('a roof that never hides', result.findings[0]['message'])
+        # a deck on both, standing in the lower storey, is a warning
+        result, _ = self.check([[('Deck', 0, False)], [('Deck', 0, False)]],
+                               {'Deck': fx.piece([200, 500, 200, 500, 120, 124], 'the deck')})
+        self.assertEqual(codes(result, 'warning'), ['two-floors'])
+
+    def test_pieces_no_floor_lists(self):
+        record = {'actor': 'TheWorld.PersistentLevel.Rug_copy1'}
+        result, got = self.check([[], []], {
+            'Rug': fx.piece([300, 400, 300, 400, 258, 260], 'the rug', collides=False, record=record),
+            'Mat': fx.piece([300, 400, 300, 400, 0, 2], 'the mat', collides=False),        # floor 0: never hidden
+            'Crate': fx.piece([300, 360, 300, 360, 258, 320], 'the crate'),
+            'Lamp': fx.piece([300, 360, 300, 360, 258, 320], 'a hidden lamp', hidden=True)})
+        self.assertEqual(sorted(codes(result)), ['flat-not-listed', 'not-listed'])
+        rug = next(f for f in result.findings if f['code'] == 'flat-not-listed')
+        self.assertIn('hidesWithFloor', rug['message'])
+        self.assertEqual((got['flatNotListed'], got['notListed']), (1, 1))
+
+    def test_a_piece_on_a_low_floor_standing_into_the_next(self):
+        result, _ = self.check([[('Tank', 0, False)], []], {'Tank': fx.piece([300, 400, 300, 400, 100, 600], 'the tank')})
+        self.assertEqual(codes(result, 'judge'), ['spans-up'])
+        # cut down with its floor, it is not one
+        result, _ = self.check([[('Tank', 1, True)], []], {'Tank': fx.piece([300, 400, 300, 400, 100, 600], 'the tank')})
+        self.assertEqual(result.findings, [])
+
+
+class Command(fx.Computer):
+    def test_a_map_with_no_build_is_unavailable(self):
+        ws = self.workspace()
+        (ws.maps / 'yard').mkdir(parents=True)
+        (ws.maps / 'yard' / 'map.json').write_text('{"key": "yard", "id": "p1"}', encoding='utf-8')
+        self.assertEqual(mapmaker.main(['check', 'build', 'yard', '--workspace', str(ws.root), '--json']), 4)
+
+    def test_a_key_or_a_prefab(self):
+        ws = self.workspace()
+        self.assertEqual(mapmaker.main(['check', 'build', '--workspace', str(ws.root)]), 2)
+        self.assertEqual(mapmaker.main(['check', 'build', 'yard', '--prefab', 'Shed', '--workspace', str(ws.root)]), 2)
+        self.assertNotEqual(mapmaker.main(['check', 'build', '--prefab', 'Shed', '--workspace', str(ws.root)]), 0)
+
+    def test_its_help_names_every_part(self):
+        parser = mapmaker.parser()
+        help_text = parser._subparsers._group_actions[0].choices['check']._subparsers._group_actions[0].choices['build'].format_help()
+        for part in bc.PARTS:
+            self.assertIn(part, help_text)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,166 @@
+"""What a built map's pieces are lit by, what it weighs and lighter places to copy its pieces from (weight_checks.py),
+on made-up pieces, surveys, scenes and documents, and the commands' wiring on a scratch workspace. No game install is
+read."""
+import json
+import types
+import unittest
+
+import build_check_fixtures as fx
+from command_results import Result
+import map_runs
+import mapmaker
+import piece_sources
+import weight_checks as wc
+
+P = 'TheWorld.PersistentLevel.'
+
+
+def codes(result, level=None):
+    return [f['code'] for f in result.findings if level is None or f['level'] == level]
+
+
+class Light(unittest.TestCase):
+    def test_pieces_lit_unlike_the_games_own(self):
+        built = [fx.lit('CrateA', actor=1), fx.lit('CrateA', kind='vertex', actor=2), fx.lit('CrateA', scale=0.2, actor=3),
+                 fx.lit('CrateA', flags={'bAcceptsLights': False}, actor=4), fx.lit('Barrel', actor=5)]
+        games = {'URB_Bar': [fx.lit('CrateA', actor=k, scale=1.0 + k / 10) for k in range(1, 6)]}
+        result = Result('check light')
+        got = wc.compare_light(result, built, games, {2: 'the crate by the door'})
+        judged = [f for f in result.findings if f['code'] == 'light-differs']
+        self.assertEqual([f['where'] for f in judged], ['XComLevelActor_2', 'XComLevelActor_3', 'XComLevelActor_4'])
+        self.assertIn('the crate by the door (CrateA): its lightmap is vertex where the game\'s are texture', judged[0]['message'])
+        self.assertIn('darker', judged[1]['message'])
+        self.assertIn('bAcceptsLights False (most of the game\'s: True)', judged[2]['message'])
+        self.assertEqual(codes(result, 'skipped'), ['no-game-pieces'])         # no game piece of Barrel was read
+        self.assertEqual((got['compared'], got['judged'], got['game']['CrateA']['kind']), (5, 3, 'texture'))
+
+    def test_rows_count_alike_pieces(self):
+        rows = wc.lighting_rows([fx.lit('CrateA', actor=1), fx.lit('CrateA', actor=2), fx.lit('CrateA', kind='none', actor=3)])
+        self.assertEqual([(r['count'], r['kind']) for r in rows], [(2, 'texture'), (1, 'none')])
+
+    def test_property_names(self):
+        self.assertEqual((wc.prop_name(('Scale3D', 0)), wc.prop_name(('Materials', 2)), wc.prop_name('x')),
+                         ('Scale3D', 'Materials[2]', 'x'))
+
+
+class Size(unittest.TestCase):
+    def survey(self, inside, box, held=None):
+        return dict(summary=dict(inside=inside, boxBytes=box, insideTextures=40, whole=3, cached=0, unread=0), textures=[])
+
+    def test_findings(self):
+        result = Result('check size')
+        wc.size_findings(result, self.survey(150e6, 20e6), dict(lightingInside=dict(held=dict(bytes=120e6, textures=38))), 100e6)
+        self.assertEqual(codes(result), ['large-lightmaps', 'lightmaps-loose', 'report-differs'])
+        result = Result('check size')
+        wc.size_findings(result, self.survey(0.3e6, 0.07e6), dict(quick=True), 100e6)     # small: nothing to say
+        self.assertEqual(result.findings, [])
+
+    def test_lightmaps_by_piece(self):
+        textures = [dict(inside=1000, readers=[P + 'XComLevelActor_1.StaticMeshComponent_0 LOD0', P + 'XComLevelActor_2.StaticMeshComponent_0 LOD0']),
+                    dict(inside=300, readers=[P + 'XComLevelActor_2.StaticMeshComponent_0.ShadowMap2D_3']),
+                    dict(inside=50, readers=[]), dict(inside=0, readers=[P + 'XComLevelActor_9.X'])]
+        got = wc.lighting_by_piece(textures, {'XComLevelActor_2': 'the crate'}, live={'XComLevelActor_2'})
+        self.assertEqual(got, [[800, 'the crate'], [500, 'XComLevelActor_1 (taken out of the level)'], [50, '(read by nothing)']])
+
+    def test_heavy_exports_and_their_doubles(self):
+        data = b'A' * 100 + b'A' * 100 + b'B' * 50
+        exports = [dict(off=0, size=100), dict(off=100, size=100), dict(off=200, size=50)]
+        p = types.SimpleNamespace(exports=exports, data=data, cls=lambda k: 'StaticMesh', name=lambda k: 'Pkg.Mesh%d' % k)
+        got = wc.heavy_exports(p, classes=('StaticMesh',))
+        self.assertEqual(got['StaticMesh']['count'], 3)
+        self.assertEqual(got['StaticMesh']['bytes'], 250)
+        self.assertEqual(got['StaticMesh']['sameBytes'], 100)
+        self.assertEqual(got['StaticMesh']['largest'][0][0], 100)
+
+
+class Lightest(unittest.TestCase):
+    def document(self):
+        def rec(actor, package='URB_A', **more):
+            return dict(dict(actor=P + 'X_copy', **{'from': dict(package=package, level='base', actor=P + actor)}), **more)
+        return dict(added=[rec('Crate_1'), rec('Crate_1'), rec('Crate_1'), rec('Car_1', prefab='copy3:Car'),
+                           rec('Glass_1', partner='Car_copy'), rec('Wall_1', generated=dict(kind='fracWall')),
+                           rec('Fire_1', kind='effect'), rec('Barrel_1', package='URB_C'),
+                           dict(actor=P + 'CoverBlock_copy9', template=dict(kind='cover'))])
+
+    def scenes(self):
+        a = fx.scene('URB_A', [dict(actor='Crate_1', mesh='m1'), dict(actor='Crate_2', mesh='m1'),
+                               dict(actor='Crate_3', mesh='m1', scale=[2.0, 1.0, 1.0]), dict(actor='Crate_4', mesh='m1', hidden=True)],
+                     meshes={'m1': 'Props.Crate'})
+        b = fx.scene('URB_B', [dict(actor='Crate_9', mesh='k7')], meshes={'k7': 'Props.Crate'})
+        return {'urb_a': a, 'urb_b': b}
+
+    COSTS = {('URB_A', 'Crate_1'): 65536, ('URB_A', 'Crate_2'): 30000, ('URB_A', 'Crate_3'): 100,
+             ('URB_A', 'Crate_4'): 10, ('URB_B', 'Crate_9'): 4096}
+
+    def weigh(self, package, actor):
+        return self.COSTS.get((package, actor.split('.')[-1]))
+
+    def test_whole_copies_by_the_placing_named(self):
+        used = wc.copied(self.document(), {})
+        self.assertEqual(dict(used), {('URB_A', 'Crate_1'): 3, ('URB_C', 'Barrel_1'): 1})
+        # a record already copied from a lighter placing counts for the placing it stands for
+        doc = dict(added=[dict(actor=P + 'X', **{'from': dict(package='URB_B', level='base', actor=P + 'Crate_9')})])
+        lighter = {'URB_A:Crate_1': dict(package='URB_B', actor=P + 'Crate_9')}
+        self.assertEqual(dict(wc.copied(doc, lighter)), {('URB_A', 'Crate_1'): 1})
+
+    def test_the_lightest_alike_placing_among_the_prepared_maps(self):
+        rows = wc.lightest(wc.copied(self.document(), {}), self.scenes(), self.weigh)
+        crate = next(r for r in rows if r['actor'] == 'Crate_1')
+        self.assertEqual((crate['best']['package'], crate['best']['actor'], crate['best']['texels']), ('URB_B', 'Crate_9', 4096))
+        self.assertEqual(crate['saving'], 3 * (65536 - 4096))
+        self.assertTrue(crate['worth'])
+        barrel = next(r for r in rows if r['actor'] == 'Barrel_1')
+        self.assertEqual(barrel['why'], 'its map is not prepared here')
+
+    def test_too_small_a_saving_is_not_worth_it(self):
+        self.COSTS = {**self.COSTS, ('URB_B', 'Crate_9'): 60000, ('URB_A', 'Crate_2'): 64000}
+        rows = wc.lightest({('URB_A', 'Crate_1'): 2}, self.scenes(), self.weigh)
+        self.assertEqual(rows[0]['best']['actor'], 'Crate_9')
+        self.assertFalse(rows[0]['worth'])
+
+    def test_kept_where_a_generator_copies_from(self):
+        rows = wc.lightest({('URB_A', 'Crate_1'): 3}, self.scenes(), self.weigh)
+        sources = piece_sources.Sources(None)
+        self.assertEqual(wc.keep_lighter(sources.kept, rows), ['URB_A:Crate_1'])
+        part = dict(package='URB_A', actor=P + 'Crate_1', component='StaticMeshComponent_0')
+        got = sources.lighter(part)
+        self.assertEqual((got['package'], got['actor']), ('URB_B', P + 'Crate_9'))
+        # kept already: nothing changes
+        rows = wc.lightest({('URB_A', 'Crate_1'): 3}, self.scenes(), self.weigh, sources.kept['lighter'])
+        self.assertEqual(rows[0]['now'], 4096)
+        self.assertEqual(wc.keep_lighter(sources.kept, rows), [])
+
+
+class Commands(fx.Computer):
+    def map_with_a_run(self, ws, document):
+        folder = map_runs.MapFolder(ws, 'yard')
+        folder.write_record(id='p1', name='Yard', map='URB_A')
+        folder.new_run().keep_project(document, json.dumps(document).encode('utf-8'))
+        return folder
+
+    def test_lightest_with_nothing_prepared_skips_each_placing(self):
+        ws = self.workspace()
+        doc = dict(id='p1', revision=3, added=[dict(actor=P + 'X', **{'from': dict(package='URB_A', level='base', actor=P + 'Crate_1')})])
+        self.map_with_a_run(ws, doc)
+        out = self.answer(['sources', 'lightest', 'yard', '--workspace', str(ws.root), '--json'])
+        self.assertEqual(out['status'], 'ok')
+        self.assertEqual([f['code'] for f in out['findings']], ['not-weighed'])
+        self.assertEqual(out['data']['applied'], [])
+
+    def test_light_and_size_need_a_build(self):
+        ws = self.workspace()
+        self.map_with_a_run(ws, dict(id='p1', revision=3, added=[]))
+        for line in (['check', 'light', 'yard', 'crate'], ['check', 'size', 'yard']):
+            self.assertEqual(mapmaker.main(line + ['--workspace', str(ws.root)]), 4)
+
+    def answer(self, line):
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            mapmaker.main(line)
+        return json.loads(out.getvalue())
+
+
+if __name__ == '__main__':
+    unittest.main()
