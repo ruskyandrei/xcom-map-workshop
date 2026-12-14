@@ -72,7 +72,10 @@ side? It also covers cover blocks, Blockers and invisible floors, groups that br
 - **Check made outcrops one exposed tile edge at a time.** The piece list skips made shapes. Read the
   occupied tiles on the build and check each neighbouring stop facing the rock. If a sloping face misses,
   keep the drawing and fit upright collision faces to the occupied tiles using the shape's `given` solids.
-  Keep low edges low and the spaces between rocks open. Compare destinations before and after the change.
+  Keep low edges low and the spaces between rocks open. Compare the stops **reached from the landing**
+  before and after with `mapmaker check play <key>`. A tile can stay a destination and lose its only
+  approach when a corner blocks the diagonal step. A clear sweep alone is insufficient if the cover
+  itself blocks the step. Leave a walkable approach and check the route in both directions.
 - **Check the lean separately at an exposed corner.** Run `mapmaker cover why <key> <i> <j> <level>` on the
   soldier's tile. Read the first line's hexadecimal `cover` value. For straight walls, N, S, E and W have
   direction bits 1, 2, 4 and 8. Look for the same bit in the third hexadecimal digit from the right
