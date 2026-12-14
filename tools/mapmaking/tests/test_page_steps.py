@@ -12,6 +12,7 @@ import contextlib
 import copy
 import json
 import math
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -355,6 +356,9 @@ class OnTheGame(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        if not os.environ.get('XCOM_INSTALL_TESTS'):
+            raise unittest.SkipTest('one of the longer checks on the game (two minutes): run_tests.py --install, or '
+                                    'every suite, sets XCOM_INSTALL_TESTS')
         import settings as editor_settings
         try:
             game, note = editor_settings.game_install(editor_settings.load_settings())
