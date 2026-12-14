@@ -14,7 +14,9 @@ keeps its backup and recovery. A save writes the file the project's name gives (
 forbids replaced by `_`, ` (2)` added when another project has that name), and renames the file when the name changes.
 
 Saves are atomic (a temporary file, then a replace) and carry the revision they were based on: a save based on an
-older revision is refused as a conflict instead of overwriting work saved from another tab. A document of a schema
+older revision is refused as a conflict instead of overwriting work saved from another tab. A tool's write can name
+more that must hold as it is made (`require`: the revision, the kept picture, no unsaved drafts; `conditions`),
+checked in the store's lock; a page's save names none. A document of a schema
 version the editor reads (READ_VERSIONS) opens, and a save writes the current one (SCHEMA_VERSION); any other version
 is refused with a clear message.
 """
@@ -58,6 +60,10 @@ ID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
 SHA256 = re.compile(r'[0-9a-f]{64}')
 STATE = '.workshop'
 SUFFIX = '.json'
+# What a write may require of the document it changes, checked in the store's lock as it is made (`require`, a tool's
+# conditional write: ProjectStore.require). The project and prefab lists name them, so a tool knows a server checks
+# them before it sends one; a server that lists none would save without checking.
+CONDITIONS = ('revision', 'picture', 'drafts')
 FORBIDDEN = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 RESERVED = {'CON', 'PRN', 'AUX', 'NUL', *(f'COM{i}' for i in range(1, 10)), *(f'LPT{i}' for i in range(1, 10))}
 
@@ -88,6 +94,31 @@ def draft_query(query):
     if 'owner' not in query: raise ProjectError(400, 'Say whose kept changes to discard (?owner=).')
     owner = query['owner'][0] or None
     return owner, (query.get('savedAt') or [None])[0]
+
+
+def conditions(require):
+    """A write's `require`, checked for form: {revision: the saved revision (0: there is none), picture: the SHA-256
+    of the kept current picture or null (none kept), drafts: "none" (no page keeps unsaved changes of it)}, each
+    optional. A condition this server does not know is refused, never passed over: a write that asked for it must not
+    be made without it."""
+    if not isinstance(require, dict): raise ProjectError(400, 'require is an object of conditions.')
+    unknown = sorted(set(require) - set(CONDITIONS))
+    if unknown: raise ProjectError(400, f'This server does not check {", ".join(unknown)}: it checks {", ".join(CONDITIONS)}.')
+    out = {}
+    if 'revision' in require:
+        value = require['revision']
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            raise ProjectError(400, 'require.revision is a whole number.')
+        out['revision'] = value
+    if 'picture' in require:
+        value = require['picture']
+        if value is not None and not (isinstance(value, str) and SHA256.fullmatch(value)):
+            raise ProjectError(400, 'require.picture is a SHA-256 or null.')
+        out['picture'] = value
+    if 'drafts' in require:
+        if require['drafts'] != 'none': raise ProjectError(400, 'require.drafts is "none".')
+        out['drafts'] = 'none'
+    return out
 
 
 def check_schema(document, writing=False):
@@ -581,18 +612,20 @@ class ProjectStore:
         self.check(document)
         return document
 
-    def save(self, project_id, document, expected, owner=None, picture_from=None):
+    def save(self, project_id, document, expected, owner=None, picture_from=None, require=None):
         """Write the next revision if `expected` is the current one (0 for a new project); returns it. `owner`: the
         page session saving, whose draft for recovery the save holds now and so removes (other sessions' stay).
         `picture_from`: Save as from that project, whose kept map picture the document names: copied to this one
         before the document is written (review finding 8; `pictureMissing` in the answer when that project keeps no
-        such picture, and the document is saved naming it all the same)."""
+        such picture, and the document is saved naming it all the same). `require`: what else must hold as it is
+        written (`require`; a tool's conditional write), said back in the answer as `required`."""
         self.check_id(project_id)
         self.validate(document, project_id)
         if not isinstance(expected, int) or isinstance(expected, bool) or expected < 0:
             raise ProjectError(400, 'expectedRevision must be a whole number.')
         if owner is not None: self._draft_path(project_id, owner)      # (checked before anything is written)
         if picture_from is not None: self.check_id(picture_from)
+        if require is not None: conditions(require)
         with self.lock:
             current_path = self._find(project_id)
             current = self._read(current_path) if current_path else None
@@ -600,6 +633,7 @@ class ProjectStore:
             if current is not None: self.check(current)
             if expected != revision:
                 raise ProjectError(409, f'This {self.noun} was saved elsewhere since (revision {revision}).', revision=revision)
+            required = self.require(project_id, require, current) if require is not None else None
             # its output names, in the lock: two first saves can't both take one name
             self.check_output(document, current)
             document = dict(document, revision=revision + 1, savedAt=now())
@@ -630,8 +664,44 @@ class ProjectStore:
                 try: self._draft_path(project_id, owner).unlink(missing_ok=True)
                 except OSError: pass        # (saved all the same: the draft is offered once more, then discarded)
             self.paths[project_id] = target
+            if required is not None: pictured = dict(pictured, required=required)
             return dict(revision=document['revision'], savedAt=document['savedAt'], created=document['created'],
                         file=target.name, **pictured)
+
+    # ------------------------------------------------------------------ a tool's conditional write
+    def kept_picture(self, project_id):
+        """The SHA-256 of the picture kept as the project's current one (the map picture, or a prefab's preview), or
+        None when none is kept."""
+        import hashlib
+        path = self.state(project_id) / 'picture.png'
+        try: return hashlib.sha256(path.read_bytes()).hexdigest()
+        except FileNotFoundError: return None
+        except OSError as error: raise ProjectError(500, f'The kept picture could not be read: {os_reason(error)}.')
+
+    def require(self, project_id, require, current):
+        """What a tool's write requires of the project as it is written (`require`: {revision, picture, drafts}, see
+        `conditions`), checked against `current` (the saved document, or None when there is none) and what is kept
+        beside it. Call it in the store's lock, so nothing changes between the check and the write. Gives what was
+        checked, said back in the write's answer; a ProjectError (409, its `failed` conditions and what was found)
+        when one does not hold. A page's save names none and is checked as before."""
+        wanted = conditions(require)
+        found, failed = {}, []
+        if 'revision' in wanted:
+            found['revision'] = current.get('revision', 0) if isinstance(current, dict) else 0
+            if found['revision'] != wanted['revision']: failed.append('revision')
+        if 'picture' in wanted:
+            found['picture'] = self.kept_picture(project_id) if current is not None else None
+            if found['picture'] != wanted['picture']: failed.append('picture')
+        if 'drafts' in wanted:
+            found['drafts'] = len(self._drafts(project_id)) if current is not None else 0
+            if found['drafts']: failed.append('drafts')
+        if failed:
+            words = {'revision': f'it is at revision {found.get("revision")}, not {wanted.get("revision")}',
+                     'picture': f'its kept picture is {(found.get("picture") or "none")[:12]}, not {(wanted.get("picture") or "none")[:12]}',
+                     'drafts': 'unsaved changes of it are kept'}
+            raise ProjectError(409, f'The {self.noun} is not as the write requires: ' + '; '.join(words[k] for k in failed) + '.',
+                               failed=failed, found=found)
+        return wanted
 
     def _pictures(self, project_id, document, current, current_path, picture_from):
         """The map picture the document names, kept with the project before the document is written (pictures.py):

@@ -17,7 +17,7 @@ import webbrowser
 from urllib.parse import parse_qs, unquote, urlsplit
 from export import export_map, stream_package, EXPORT_VERSION
 from catalogue import PackageDigests, load_catalogue, public_catalogue, with_install
-from projects import ProjectError, ProjectStore, draft_query
+from projects import CONDITIONS, ProjectError, ProjectStore, draft_query
 from prefabs import MAX_PICTURE, PrefabStore
 from prefab_tests import PrefabTests
 from builds import BuildRunner
@@ -248,6 +248,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     # Projects (by id; projects.py finds each one's file): GET /projects.json lists them; /projects/<id>/project.json (GET, PUT {expectedRevision, document})
     # and /projects/<id>/recovery.json (GET: the kept state or null; PUT; DELETE). Changes are accepted only from the viewer's own page.
+    # A tool's write may name what must hold as it is made (projects.conditions): `require` in a save's body, or
+    # ?require=<the same object as JSON> on a picture's PUT; the list's `conditions` names those this server checks.
     # Builds (builds.py): POST /projects/<id>/build builds the saved project ({"quick": true}: without baking its
     # lighting); GET /projects/<id>/build.json follows it; POST /builds/reveal {path} shows a builds-folder path in
     # Explorer. GET /projects/<id>/build-light.json is its last baked Build's own light (build_light.py), whose files
@@ -360,6 +362,13 @@ class Handler(SimpleHTTPRequestHandler):
         try: return json.loads(self.rfile.read(length) or b'null')
         except ValueError: raise ProjectError(400, 'Malformed JSON.')
 
+    def query_require(self):
+        """A raw upload's conditions (?require=<JSON object>, projects.conditions), or None when it names none."""
+        given = parse_qs(urlsplit(self.path).query).get('require')
+        if not given: return None
+        try: return json.loads(given[0])
+        except ValueError: raise ProjectError(400, 'require is an object of conditions, as JSON.')
+
     def drain_body(self):
         """Read a body the route left unread (Build's POST, a refused change): on a kept-alive connection the next
         request would otherwise start with it ('{}GET ...', answered 501). One too large to read closes the
@@ -378,7 +387,7 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             if method != 'GET' and not self.same_origin(): raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
             if kind == 'list' and method == 'GET':
-                self.send_json(200, dict(folder=str(self.projects.root), projects=self.projects.list()))
+                self.send_json(200, dict(folder=str(self.projects.root), projects=self.projects.list(), conditions=list(CONDITIONS)))
             elif kind == 'names' and method == 'POST':
                 # the Save dialog: the map name saving under {name} gives (a new project's, or the fixed one of the
                 # project {target}, the open one or one replaced), for the map {map} (outputnames.Service.preview)
@@ -397,9 +406,14 @@ class Handler(SimpleHTTPRequestHandler):
             elif kind == 'picture' and method == 'PUT':
                 length = self.body_length(pictures.MAX_BYTES, 'A map picture is a PNG of up to 1 MB.')
                 if length <= 0: raise ProjectError(400, 'Send the picture.')
-                saved = pictures.named(self.projects.load(project_id))
-                self.body_read = True
-                self.send_json(200, pictures.save_picture(self.projects, project_id, self.rfile.read(length), saved))
+                require = self.query_require()
+                if require is None:
+                    saved = pictures.named(self.projects.load(project_id))
+                    self.body_read = True
+                    self.send_json(200, pictures.save_picture(self.projects, project_id, self.rfile.read(length), saved))
+                else:
+                    self.body_read = True
+                    self.send_json(200, pictures.save_picture_if(self.projects, project_id, self.rfile.read(length), require))
             elif kind == 'picture-preview' and method == 'POST':
                 # a cropped picture as the game will show it (after DXT1), for the dialog; nothing is kept
                 length = self.body_length(pictures.MAX_BYTES, 'A map picture is a PNG of up to 1 MB.')
@@ -423,9 +437,10 @@ class Handler(SimpleHTTPRequestHandler):
                 request = self.body_json()
                 if not isinstance(request, dict): raise ProjectError(400, 'Send {expectedRevision, document}.')
                 # owner: the page session saving (its draft for recovery goes); pictureFrom: Save as from that project,
-                # whose map picture the document names (copied with the save)
+                # whose map picture the document names (copied with the save); require: a tool's conditions
                 self.send_json(200, self.projects.save(project_id, request.get('document'), request.get('expectedRevision'),
-                                                       owner=request.get('owner'), picture_from=request.get('pictureFrom')))
+                                                       owner=request.get('owner'), picture_from=request.get('pictureFrom'),
+                                                       require=request.get('require')))
             elif kind == 'recovery' and method == 'GET':
                 # null when nothing is kept: asking is routine, not an error.
                 self.projects.load(project_id)

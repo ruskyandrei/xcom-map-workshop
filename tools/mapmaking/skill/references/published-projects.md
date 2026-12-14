@@ -16,6 +16,15 @@ and nothing is written to their editor without their word.
   before changing it. After many edits, retire the generator for that map and patch only.
 - **The revision moves while the user plays and saves.** Check it again right before writing; on a conflict stop,
   fetch and diff; never force.
+- **A publish or put cut short is recovered, never sent again whole.** A lost answer, a refused picture or an outcome
+  the command calls unknown leaves the transfer under way in `maps/<key>/published` (what it was sending, and what
+  the editor was read back as holding). Run `mapmaker recover <key> --editor <url>`: it reads the editor and says
+  what is left. `mapmaker recover <key> --editor <url> --apply` sends only that, on the very save it was made for (a
+  first save's missing picture is set on that save alone), or takes what is there as the baseline when nothing is
+  left. When the user saved in between, it stops with the difference and keeps their save and the transfer's copy
+  apart: fetch the project again by its id (`mapmaker fetch <id> --editor <url> --key <key>`) and make the change on
+  the fresh copy. Name the same editor in every step (the `--editor <url>` each answer's next step gives): another
+  address is another store.
 - **A patch is a list of steps,** each of which finds what an earlier run made and does nothing then; compile before
   saving; keep the tags of what patches make in one file that grows; a later round that takes out what an earlier patch
   laid retires that patch (say so in it). Compile what the user saved too: their own moves show as warnings and notes

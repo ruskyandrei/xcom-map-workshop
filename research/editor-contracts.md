@@ -1500,6 +1500,21 @@ them is seen as a change to it.
   routes, `POST /projects/<id>/build` with `build.json`, and the build queue. On the user's editor it uses only the
   project, picture and prefab routes, read only unless a command is given `--apply`
   ([project_patch.py](../tools/mapmaking/project_patch.py)).
+- **A write to the user's editor names what must hold as it is made.** A save's body carries `require` and a
+  picture's `PUT` carries `?require=<the same object as JSON>`: `{revision, picture, drafts}`, each optional, where
+  `revision` is the saved revision (0: none), `picture` the SHA-256 of the picture the store keeps as the project's
+  current one (null: none, and a page's choice not saved yet counts) and `drafts: "none"` that no page keeps unsaved
+  changes of it. The server checks them in its store's lock as it writes
+  ([projects.py](../tools/viewer/projects.py) `ProjectStore.require`, [pictures.py](../tools/viewer/pictures.py)
+  `save_picture_if`); one that does not hold is a 409 naming the `failed` conditions and what was `found`, a condition
+  it does not know is a 400, and the answer says back what it checked as `required`. `GET /projects.json` lists the
+  conditions the server checks (`conditions`); the map maker writes nothing to an editor whose list lacks one, and
+  checks `required` in every answer. A page's save names none and is unchanged.
+- **A write it makes there is kept until it is read back as made.** Before its first request, publish and put keep
+  what they send in the map's folder (`maps/<key>/published/pending.json` and `transfers/<operation>/`), and every
+  answer lost or refused is followed by reading the project before anything is sent again. `mapmaker recover <key>`
+  decides from what the editor holds ([transfer_decisions.py](../tools/mapmaking/transfer_decisions.py)): the same
+  create, the rest on the very revision made, nothing (the baseline taken), or a stop with the difference.
 - **Page steps** run headless on the workspace's server through the page's test hooks, the names held by
   `tools/viewer/tests/viewer_api_names.json`: clearing a map, saving in the current schema, pasting prefabs, making
   a prefab from a building, the time of day, pictures ([page_steps.py](../tools/mapmaking/page_steps.py),

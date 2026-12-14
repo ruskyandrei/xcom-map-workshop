@@ -475,7 +475,8 @@ class RouteTests(unittest.TestCase):
         except HTTPError as error: return error.code, json.load(error)
 
     def test_save_open_list_and_recovery_over_http(self):
-        self.assertEqual(self.call('GET', '/projects.json'), (200, dict(folder=str(self.store.root), projects=[])))
+        self.assertEqual(self.call('GET', '/projects.json'), (200, dict(folder=str(self.store.root), projects=[],
+                                                                       conditions=['revision', 'picture', 'drafts'])))
         status, saved = self.call('PUT', f'/projects/{ID}/project.json', dict(expectedRevision=0, document=document()))
         self.assertEqual((status, saved['revision']), (200, 1))
         status, opened = self.call('GET', f'/projects/{ID}/project.json')

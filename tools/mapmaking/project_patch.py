@@ -8,12 +8,14 @@ did meanwhile.
     mapmaker publish <key> --editor [<url>] [--apply] [--name <name>] [--output <map name>]
                                                                the working copy made a new project in the editor
     mapmaker put <key> --editor [<url>] [--apply] [--picture]  an existing project updated from the working copy
+    mapmaker recover <key> --editor [<url>] [--apply]          a publish or put cut short: finished, or settled
     mapmaker prefab import <prefab> --editor [<url>] [--apply] [--replace]
 
-Only fetch, publish, put and prefab import reach the user's editor, and only the address --editor gives (the main
-editor's port when none is given), on this computer: each first checks that it is XCOM Map Workshop, reads the same
-game as the workspace and is not the workspace's own server. Nothing is written there without --apply; without it a
-command says what it would do. No headless page is ever opened there.
+Only fetch, publish, put, recover and prefab import reach the user's editor, and only the address --editor gives (the
+main editor's port when none is given), on this computer: each first checks that it is XCOM Map Workshop, reads the
+same game as the workspace and is not the workspace's own server. Nothing is written there without --apply; without
+it a command says what it would do. No headless page is ever opened there. A next step a command suggests names the
+same editor it worked on (`editor_arg`), so a retry never falls back on the main editor.
 
 What a map folder keeps (map_runs.py):
 
@@ -26,6 +28,8 @@ What a map folder keeps (map_runs.py):
       record.json                    which editor, the revision, the SHA-256 of the fetched bytes, when, the picture,
                                      and whether the editor kept an unsaved draft
       baseline-<revision>.json ...   the ones before, kept when the editor's revision moved
+      pending.json                   a publish or put under way, until it is read back as made (`Transfer`)
+      transfers/<operation>/         what each one sent, kept: its documents, its picture, the copy it began from
     maps/<key>/runs/<run>/         an upgrade's or a patch's before.json, the saved project.json and its diff
 
 The working copy lives in the workspace's own projects folder. A fetch puts it there as a project file, its picture
@@ -35,14 +39,20 @@ schema is refused outright. Patches and upgrades then save it through the worksp
 
 An update keeps the user's work: put sends the baseline's own revision as expectedRevision, so a save made in the
 editor since stops it; it reads the whole project again first, waits while the editor keeps an unsaved draft, and
-keeps the project's id, creation time, output names and (unless --picture) picture. An answer lost on the way may
-hide a write that was made: the project is read back before anything is sent again. What a transfer cut short made is
-left as it is, never taken back by a delete or a write over it; the command says what is there and how to go on.
+keeps the project's id, creation time, output names and (unless --picture) picture. Every write to the user's editor
+also requires, checked by the editor in its store's lock as it writes, that no page keeps unsaved changes of the
+project and that its kept picture is the one read (an editor that does not check those is not written to). An answer
+lost or refused on the way may hide a write that was made: the project is read back before anything is sent again,
+after every such answer. What a transfer cut short made is left as it is, never taken back by a delete or a write
+over it: the transfer stays under way, the command says what is known, and recover decides from what the editor
+holds (transfer_decisions.py).
 """
 import json
 import os
 from pathlib import Path
 import re
+import secrets
+import time
 from urllib.parse import quote
 
 import paths
@@ -55,12 +65,18 @@ import settings as editor_settings  # noqa: E402
 from version import NAME, VERSION  # noqa: E402
 
 from command_results import CONFLICT, FAILED, UNAVAILABLE, USAGE, Result, Stop
-from editor_client import MAIN, EditorClient, EditorError
+from editor_client import MAIN, EditorClient, EditorError, check_loopback
 from map_runs import MapFolder, map_of, now, read_json, sha256, write_json
 import patch_ops
 from patch_ops import SERVER_KEYS
+import transfer_decisions
+from transfer_decisions import FIRST_SAVED, PICTURE_KEPT, PREPARED
 import workspace
 import workspace_server
+
+# what a write to the user's editor asks it to check as it writes (projects.conditions): an editor whose project list
+# does not name them all would write without checking, and is not written to
+WRITE_CONDITIONS = ('revision', 'picture', 'drafts')
 
 PREVIEW_CHANGES = 40        # the most changes a preview lists in words (--json gives them all)
 
@@ -102,9 +118,19 @@ def _content(document):
 
 # ---- the user's editor ----------------------------------------------------------------------------------------------
 
-def connect(ws, url, result):
-    """The editor at `url`, checked: XCOM Map Workshop, reading the workspace's game, not the workspace's own server.
-    Gives (client, identity)."""
+def editor_arg(url):
+    """How a next step names the editor at `url`: `--editor` alone for the main editor, `--editor <url>` for any other,
+    so a step suggested after working on a server named by hand never falls back on the main one."""
+    try:
+        base = check_loopback(url) if url else MAIN
+    except ValueError:
+        base = url
+    return '--editor' if base == MAIN else '--editor %s' % base
+
+
+def connect(ws, url, result, writes=False):
+    """The editor at `url`, checked: XCOM Map Workshop, reading the workspace's game, not the workspace's own server;
+    `writes`: one that checks a write's conditions as it makes it (WRITE_CONDITIONS). Gives (client, identity)."""
     try:
         client = EditorClient(url)
     except ValueError as error:
@@ -128,6 +154,11 @@ def connect(ws, url, result):
     if identity.get('version') != VERSION:
         result.warn('other-version', 'the editor at %s is %s %s; this mapmaker is %s: a document of a schema it does not '
                     'read is refused by it' % (client.base, NAME, identity.get('version'), VERSION))
+    missing = [c for c in WRITE_CONDITIONS if c not in (identity.get('conditions') or [])]
+    if writes and missing:
+        raise Stop(UNAVAILABLE, 'the editor at %s does not check a write\'s %s as it makes it (it is older than this map '
+                   'maker): nothing is written to it' % (client.base, ', '.join(missing)), code='old-editor',
+                   next='start the editor of this installation (xcom_editor.cmd restart), then run the command again')
     return client, identity
 
 
@@ -173,6 +204,16 @@ def read_picture(client, document):
     return data, 'present'
 
 
+def current_picture(client, project_id):
+    """The SHA-256 of the picture the editor keeps as the project's current one (the one its document names, or one a
+    page chose and has not saved yet), or None when it keeps none."""
+    try:
+        return sha256(client.bytes('/projects/%s/picture.png' % _q(project_id)))
+    except EditorError as error:
+        if error.missing: return None
+        raise
+
+
 def read_draft(client, project_id):
     """What the editor keeps unsaved for the project: a record of its draft (not the draft itself), or None."""
     draft = client.get('/projects/%s/recovery.json' % _q(project_id))
@@ -182,7 +223,8 @@ def read_draft(client, project_id):
 
 
 def save_reconciled(client, project_id, document, expected, result):
-    """A save of `document` on `expected`; an answer lost on the way is reconciled by reading the project back before
+    """A save of `document` on `expected` on the workspace's own server (a patch's candidate; a write to the user's
+    editor is a Transfer's, below); an answer lost on the way is reconciled by reading the project back before
     anything is sent again: a save that was made is taken as made, one that was not is sent once more."""
     try:
         return client.save_project(project_id, document, expected)
@@ -202,8 +244,8 @@ def save_reconciled(client, project_id, document, expected, result):
 
 
 def upload_picture(client, project_id, data, result):
-    """The picture kept with the project; the hash the editor answers must be the file's. An answer lost on the way is
-    reconciled by asking for the picture by its hash before it is sent again."""
+    """The picture kept with the project on the workspace's own server; the hash the server answers must be the
+    file's. An answer lost on the way is reconciled by asking for the picture by its hash before it is sent again."""
     digest = sha256(data)
     path = '/projects/%s/picture.png' % _q(project_id)
     try:
@@ -346,16 +388,343 @@ def _record(client, identity, data, document, picture_status, draft, how):
                 picture=dict(sha256=pictures.named(document), status=picture_status), draft=draft)
 
 
-def take_saved(ws, folder, client, identity, data, document, picture, picture_status, how, result):
-    """After a write: the editor's saved project kept as the new baseline, and put in the workspace as its working
-    copy, which then derives from it."""
-    keep_baseline(folder, data, document, picture, _record(client, identity, data, document, picture_status, None, how))
-    place_copy(ws, data, picture)
-    placed = Copy(ws, document['id'])
-    folder.write_record(id=document['id'], name=document.get('name'), map=(document.get('source') or {}).get('map'),
-                        sha256=(document.get('source') or {}).get('sha256'), editor=client.base,
-                        copy=dict(sha256=placed.sha256, base=document.get('revision'), at=now()), publishing=None)
+# ---- transfers: a write to the user's editor, kept until it is known to be made -------------------------------------
+
+TRANSFER_FORMAT = 1
+
+
+def _canonical(document):
+    return json.dumps(document, indent=1, ensure_ascii=False, sort_keys=True).encode('utf-8') + b'\n'
+
+
+class Transfer:
+    """A write to the user's editor (a publish or a put), kept from before its first request until the editor's
+    project is read back as it was to be (maps/<key>/published, beside the baseline):
+
+        pending.json                {format, operation, kind, phase, revision, at}: the transfer under way, replaced
+                                    whole as each phase is read back as made (transfer_decisions.PHASES), taken away
+                                    when it ends
+        transfers/<operation>/      what it was to send, written once before anything is sent:
+          transfer.json               {format, operation, kind, id, key, editor {url, projects, settingsFile, game},
+                                      expected (the revision its first save is made on), candidate {sha256 of the
+                                      working copy's file}, picture {sha256}, pictureBefore (the editor's kept current
+                                      picture as it began), at}
+          first.json, final.json      the saves it makes (first: a publish's, without the picture), as sent
+          before.json                 a put's baseline: the editor's project must still be it to send the put again
+          picture.png                 the picture it sends
+          candidate.json              the working copy's file as the transfer began
+          editor-<revision>.json      the editor's project as a later command found it, when it stopped on it
+          working.json                a working copy changed since, when a fetch took the editor's project in its place
+          outcome.json                how it ended: {outcome, revision, at}
+
+    One map folder holds one project, so there is one transfer under way at most for a destination and a project.
+    """
+
+    def __init__(self, folder, pointer, record):
+        self.folder, self.pointer, self.record = folder, pointer, record
+        self.operation, self.kind, self.id = record['operation'], record['kind'], record['id']
+        self.root = folder.published / 'transfers' / self.operation
+        self.made_any = pointer.get('phase') != PREPARED     # (this command's: whether a write of it is known made)
+
+    @property
+    def phase(self): return self.pointer.get('phase')
+
+    @property
+    def revision(self): return self.pointer.get('revision')
+
+    @property
+    def editor(self): return self.record.get('editor') or {}
+
+    @staticmethod
+    def pending(folder):
+        """The transfer under way in the map folder, or None. One whose record can't be read is a conflict: it is
+        never taken as finished."""
+        pointer_file = folder.published / 'pending.json'
+        if not pointer_file.is_file(): return None
+        try:
+            pointer = read_json(pointer_file)
+            record = read_json(folder.published / 'transfers' / pointer['operation'] / 'transfer.json')
+            if pointer.get('format') != TRANSFER_FORMAT or record.get('format') != TRANSFER_FORMAT or pointer.get('phase') not in transfer_decisions.PHASES:
+                raise ValueError('a record of another format')
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            raise Stop(CONFLICT, 'maps/%s/published/pending.json names a transfer whose record can\'t be read (%s): it is left '
+                       'as it is' % (folder.key, error), code='transfer-unreadable',
+                       next='look at maps/%s/published/transfers, and fetch the project into another workspace to compare' % folder.key)
+        return Transfer(folder, pointer, record)
+
+    @staticmethod
+    def begin(folder, kind, project_id, client, identity, expected, final, first=None, before=None, picture=None,
+              picture_before=None, candidate=None):
+        """A transfer's record written whole, then the pointer that makes it the one under way: nothing has been sent
+        yet."""
+        operation = '%s-%s-%s' % (time.strftime('%Y%m%d-%H%M%S'), kind, secrets.token_hex(3))
+        root = folder.published / 'transfers' / operation
+        root.mkdir(parents=True)
+        files = dict(final=final, first=first, before=before)
+        for name, document in files.items():
+            if document is not None: atomic_files.write_bytes(root / ('%s.json' % name), _canonical(document))
+        if picture is not None: atomic_files.write_bytes(root / 'picture.png', picture)
+        if candidate is not None: atomic_files.write_bytes(root / 'candidate.json', candidate)
+        record = dict(format=TRANSFER_FORMAT, operation=operation, kind=kind, id=project_id, key=folder.key,
+                      editor=_editor_record(client, identity), expected=expected,
+                      candidate=dict(sha256=sha256(candidate)) if candidate is not None else None,
+                      documents={name: sha256(_canonical(d)) for name, d in files.items() if d is not None},
+                      picture=dict(sha256=sha256(picture)) if picture is not None else None,
+                      pictureBefore=picture_before, at=now())
+        write_json(root / 'transfer.json', record)
+        transfer = Transfer(folder, dict(format=TRANSFER_FORMAT, operation=operation, kind=kind, phase=PREPARED,
+                                         revision=None, at=now()), record)
+        write_json(folder.published / 'pending.json', transfer.pointer)
+        return transfer
+
+    def path(self, name):
+        return self.root / name
+
+    def doc(self, name):
+        """The transfer's document `name` (first, final, before), or None when it has none."""
+        path = self.path('%s.json' % name)
+        return read_json(path) if path.is_file() else None
+
+    def picture(self):
+        path = self.path('picture.png')
+        return path.read_bytes() if path.is_file() else None
+
+    @property
+    def picture_sha(self):
+        return (self.record.get('picture') or {}).get('sha256')
+
+    def mark(self, phase, revision):
+        """A phase read back as made: the pointer replaced whole."""
+        self.pointer = dict(self.pointer, phase=phase, revision=revision, at=now())
+        write_json(self.folder.published / 'pending.json', self.pointer)
+        self.made_any = True
+
+    def keep(self, name, data):
+        if not self.path(name).exists(): atomic_files.write_bytes(self.path(name), data)
+        return self.path(name)
+
+    def close(self, outcome, **more):
+        """The transfer ended: how, kept beside its record, and no longer under way."""
+        write_json(self.path('outcome.json'), dict(outcome=outcome, phase=self.phase, revision=more.pop('revision', self.revision),
+                                                   at=now(), **more))
+        (self.folder.published / 'pending.json').unlink(missing_ok=True)
+
+    def view(self):
+        """What transfer_decisions decides from."""
+        return dict(kind=self.kind, id=self.id, expected=self.record.get('expected'), phase=self.phase, revision=self.revision,
+                    first=self.doc('first'), final=self.doc('final'), before=self.doc('before'), picture=self.picture_sha,
+                    pictureBefore=self.record.get('pictureBefore'))
+
+
+def recover_hint(key, url):
+    return 'mapmaker recover %s %s' % (key, editor_arg(url))
+
+
+def refuse_pending(folder, record, url):
+    """Stop (conflict) when the map has a transfer under way, or one an older map maker left with no record of what it
+    sent: a new write would not know what the editor holds."""
+    transfer = Transfer.pending(folder)
+    if transfer is not None:
+        raise Stop(CONFLICT, 'maps/%s has a %s to the editor that may have been cut short (%s, %s): it is settled first'
+                   % (folder.key, transfer.kind, transfer.operation, transfer.phase), code='pending',
+                   next=recover_hint(folder.key, url) + ' (it reads the editor and says what is left; nothing is sent without --apply)')
+    legacy = (record.get('publishing') or {}).get('id')
+    if legacy:
+        raise Stop(CONFLICT, 'an earlier publish of maps/%s was cut short by an older map maker, which kept no record of what it '
+                   'sent: it is never taken as finished' % folder.key, code='legacy-pending',
+                   next='mapmaker fetch %s %s --key %s (the editor\'s project becomes the baseline and the working copy; the '
+                        'copy here is kept in maps/%s/published/transfers to compare)' % (legacy, editor_arg(url), folder.key, folder.key))
+
+
+def _unknown(what, error):
+    return Stop(UNAVAILABLE, 'the editor did not answer (%s), and the project could not be read back: whether the %s was made '
+                'is unknown' % (getattr(error, 'message', error), what), code='unknown-outcome', outcome='unknown')
+
+
+def _readback(client, project_id, what):
+    """The editor's project as it is now, (data, document), or None when it says it has none; a Stop (unknown) when it
+    can't be asked."""
+    try:
+        return read_project_or_none(client, project_id)
+    except EditorError as error:
+        raise _unknown(what, error)
+
+
+def _refusal_code(error):
+    failed = (error.body or {}).get('failed') if isinstance(error.body, dict) else None
+    if failed: return 'draft' if 'drafts' in failed else 'picture-choice' if 'picture' in failed else 'moved'
+    if isinstance(error.body, dict) and 'revision' in error.body: return 'moved'
+    return 'refused'
+
+
+def _checked(answer, require, what):
+    """A conditional write's answer: the editor says back what it checked, or it did not check it."""
+    if not isinstance(answer, dict) or answer.get('required') != require:
+        raise Stop(FAILED, 'the editor made the %s without saying it checked what the write required (%s): it is read '
+                   'back before anything more is sent' % (what, ', '.join(sorted(require))), code='unchecked-write',
+                   outcome='unchecked')
+
+
+def send_save(client, project_id, document, expected, require, result):
+    """A save on `expected` that the editor makes only while `require` holds (projects.conditions), sent at most
+    twice. An answer lost or refused is read back before anything else is sent: a save that was made is taken as made;
+    one that was not, after a lost answer, is sent once more; anything else is another's save. The second is read back
+    the same way. Gives the revision made."""
+    for attempt in (1, 2):
+        try:
+            answer = client.save_project(project_id, document, expected, require=require)
+        except EditorError as error:
+            if error.conflict:
+                raise Stop(CONFLICT, 'the editor refused the save on revision %d: %s' % (expected, error.message),
+                           code=_refusal_code(error), outcome='refused')
+            lost, words = error.unanswered, error.message
+        else:
+            _checked(answer, require, 'save')
+            return answer['revision']
+        result.warn('lost-answer' if lost else 'refused', 'the save on revision %d %s: the project is read back before '
+                    'anything is sent again' % (expected, 'had no answer' if lost else 'was refused (%s)' % words))
+        there = _readback(client, project_id, 'save')
+        if there is not None and there[1].get('revision') == expected + 1 and patch_ops.same_content(there[1], document):
+            result.note('reconciled', 'the save was made (revision %d)' % (expected + 1))
+            return expected + 1
+        unchanged = there is None if expected == 0 else there is not None and there[1].get('revision') == expected
+        if not unchanged:
+            raise Stop(CONFLICT, 'the project %s is at revision %s now, not %d nor the save sent: another save came between'
+                       % (project_id, there[1].get('revision') if there else 'none', expected), code='moved', outcome='refused')
+        if not lost or attempt == 2:
+            raise Stop(UNAVAILABLE if lost else FAILED, 'the save on revision %d was not made: %s' % (expected, words),
+                       code='not-made', outcome='not-made')
+        result.note('resent', 'the save was not made: sent once more')
+
+
+def send_picture(client, project_id, data, require, result):
+    """The picture kept with the project while `require` holds, its hash the file's, sent at most twice; an answer lost
+    or refused is read back by the picture's hash before anything is sent again."""
+    digest = sha256(data)
+    path = '/projects/%s/picture.png' % _q(project_id)
+    for attempt in (1, 2):
+        try:
+            answer = client.put_bytes(path, data, require=require)
+        except EditorError as error:
+            if error.conflict:
+                raise Stop(CONFLICT, 'the editor refused the picture: %s' % error.message, code=_refusal_code(error), outcome='refused')
+            lost, words = error.unanswered, error.message
+        else:
+            _checked(answer, require, 'picture\'s upload')
+            if answer.get('sha256') != digest:
+                raise Stop(FAILED, 'the editor keeps the picture as %s, not as the file sent (%s): a map picture is sent as an '
+                           'editor wrote it' % (str(answer.get('sha256'))[:12], digest[:12]), code='picture-hash')
+            return digest
+        result.warn('lost-answer' if lost else 'refused', 'the picture\'s upload %s: it is asked for by its hash before '
+                    'it is sent again' % ('had no answer' if lost else 'was refused (%s)' % words))
+        try:
+            kept = sha256(client.bytes(path, query={'sha256': digest})) == digest
+        except EditorError as error:
+            if not error.missing: raise _unknown('picture\'s upload', error)
+            kept = False
+        if kept:
+            result.note('reconciled', 'the picture was kept')
+            return digest
+        if not lost or attempt == 2:
+            raise Stop(UNAVAILABLE if lost else FAILED, 'the picture was not kept: %s' % words, code='not-made', outcome='not-made')
+        result.note('resent', 'the picture was not kept: sent once more')
+
+
+def drive(client, transfer, start, revision, result):
+    """What a transfer has left, from `start` ('first', 'picture' or 'final') on `revision`, each step made only while
+    the editor's project is as the transfer left it (its revision, its kept picture, no unsaved drafts) and each
+    marked as its phase once read back. Gives the revision of its last save."""
+    picture = transfer.picture()
+    kept_before = transfer.record.get('pictureBefore')
+    if start == 'first':
+        first = transfer.doc('first') or transfer.doc('final')
+        revision = send_save(client, transfer.id, first, 0, dict(picture=None, drafts='none'), result)
+        if picture is None: return revision
+        transfer.mark(FIRST_SAVED, revision)
+        start = 'picture'
+    if start == 'picture' and picture is not None:
+        send_picture(client, transfer.id, picture, dict(revision=revision, picture=kept_before, drafts='none'), result)
+        transfer.mark(PICTURE_KEPT, revision)
+    kept = transfer.picture_sha if picture is not None else kept_before
+    return send_save(client, transfer.id, transfer.doc('final'), revision, dict(picture=kept, drafts='none'), result)
+
+
+def verify(client, transfer, result):
+    """The editor's project read back after a transfer's last save: (data, document, picture, its status). Stop when
+    it is not what was sent (failed) or can't be read (unknown)."""
+    try:
+        data, saved = read_project(client, transfer.id)
+        picture, status = read_picture(client, saved)
+    except EditorError as error:
+        raise _unknown('last save', error)
+    final = transfer.doc('final')
+    if not patch_ops.same_content(final, saved) or (transfer.picture_sha and (picture is None or sha256(picture) != transfer.picture_sha)):
+        found = patch_ops.diff(final, saved)
+        report_diff(result, found, prefix='saved-')
+        raise Stop(FAILED, 'the editor saved revision %s, but not as it was sent: %s' % (saved.get('revision'), patch_ops.summary(found)),
+                   code='not-as-sent', outcome='not-as-sent')
+    return data, saved, picture, status
+
+
+def complete(ws, folder, client, identity, transfer, data, saved, picture, status, result):
+    """A transfer read back as made: the editor's project kept as the baseline; the working copy replaced by it only
+    while it is still the copy the transfer sent (one changed since is kept, and said); the transfer closed."""
+    keep_baseline(folder, data, saved, picture, _record(client, identity, data, saved, status, None, transfer.kind))
+    work = copy_or_none(ws, transfer.id)
+    candidate = (transfer.record.get('candidate') or {}).get('sha256')
+    if work is None or work.sha256 == candidate:
+        place_copy(ws, data, picture)
+        copy = dict(sha256=Copy(ws, transfer.id).sha256, base=saved.get('revision'), at=now())
+    else:
+        # (what was sent is the baseline now, so the copy changed since derives from it: its changes are a diff away)
+        copy = dict(sha256=candidate, base=saved.get('revision'), at=now())
+        result.warn('copy-diverged', 'the working copy was changed while the %s was under way: it is kept as it is, on '
+                    'revision %s (what was sent); mapmaker diff %s@baseline %s shows what it adds'
+                    % (transfer.kind, saved.get('revision'), folder.key, folder.key))
+    folder.write_record(id=saved['id'], name=saved.get('name'), map=(saved.get('source') or {}).get('map'),
+                        sha256=(saved.get('source') or {}).get('sha256'), editor=client.base, copy=copy, publishing=None)
+    transfer.close('made', revision=saved.get('revision'))
     result.keep(folder.published / 'baseline.json', 'baseline (the editor\'s saved project)')
+
+
+def carry_out(ws, folder, client, identity, transfer, start, revision, result, url):
+    """A transfer sent from `start` on, read back and completed. Cut short, what is known is said: a transfer of which
+    nothing was made (read back) is closed; any other stays under way for `mapmaker recover`. Gives the saved
+    document."""
+    result.data['transfer'] = transfer.operation
+    try:
+        drive(client, transfer, start, revision, result)
+        data, saved, picture, status = verify(client, transfer, result)
+    except Stop as stop:
+        outcome = stop.data.get('outcome')
+        stop.data['transfer'] = transfer.operation
+        if not transfer.made_any and outcome in ('not-made', 'refused'):
+            # (read back, or refused by the editor before it wrote: nothing of it is there)
+            transfer.close(outcome)
+            stop.data['outcome'] = 'not-made'
+            code = stop.code if transfer.kind == 'put' or stop.status == CONFLICT else 'not-published'
+            raise Stop(stop.status, 'nothing was %s: %s' % ('published' if transfer.kind == 'publish' else 'written', stop.message),
+                       next=stop.next, code=code, **stop.data)
+        stop.data.update(outcome='unknown' if outcome == 'unknown' else 'partial', phase=transfer.phase, revision=transfer.revision)
+        raise Stop(stop.status, '%s %s: %s. Nothing there is taken back, and nothing is sent again until the editor is read '
+                   '(the transfer %s is kept).' % ('the publish of' if transfer.kind == 'publish' else 'the update of',
+                                                     transfer.id, _held(transfer, outcome), transfer.operation) + ' ' + stop.message,
+                   next=recover_hint(folder.key, url) + ' (it reads the editor and says what is left; with --apply it finishes it)',
+                   code='unknown-outcome' if outcome == 'unknown' else 'partial', **stop.data)
+    complete(ws, folder, client, identity, transfer, data, saved, picture, status, result)
+    return saved
+
+
+def _held(transfer, outcome):
+    """What the editor is known to hold of a transfer cut short."""
+    if transfer.phase == FIRST_SAVED:
+        return 'was cut short: the editor holds the project at revision %s, without its picture' % transfer.revision
+    if transfer.phase == PICTURE_KEPT:
+        return ('was cut short: the editor holds the project at revision %s and keeps its picture, which no save names yet'
+                % transfer.revision)
+    if outcome == 'unknown':
+        return 'may or may not have been made: its outcome is unknown'
+    return 'was cut short, and whether its first write was made is not known'
 
 
 # ---- findings -------------------------------------------------------------------------------------------------------
@@ -373,8 +742,7 @@ def report_diff(result, found, prefix='', limit=None):
 
 
 def _apply_hint(args, command, key):
-    editor = '' if getattr(args, 'editor', MAIN) == MAIN else ' %s' % args.editor
-    return 'mapmaker %s %s --editor%s --apply' % (command, key, editor)
+    return 'mapmaker %s %s %s --apply' % (command, key, editor_arg(getattr(args, 'editor', MAIN)))
 
 
 # ---- fetch ----------------------------------------------------------------------------------------------------------
@@ -428,10 +796,11 @@ def run_fetch(args, result):
         result.warn('draft', 'the editor keeps unsaved changes of this project (a draft of %s, on revision %s): the user saves '
                     'or discards them there; put waits while one is kept' % (draft.get('savedAt'), draft.get('baseRevision')))
     entry = dict(record=_record(client, identity, data, document, picture_status, draft, 'fetch'))
+    fresh = take_over(ws, folder, client, identity, record, project_id, result) if folder.exists() else False
     before = baseline_of(folder)
     current = copy_or_none(ws, project_id)
     placed = (record.get('copy') or {}).get('sha256')
-    untouched = current is None or current.sha256 == placed
+    untouched = current is None or current.sha256 == placed or fresh
     if before is not None and before[0].get('revision') == document.get('revision') and before[1].get('sha256') == sha256(data):
         if current is None:
             place_copy(ws, data, picture)
@@ -446,19 +815,11 @@ def run_fetch(args, result):
         result.note('moved', 'the editor\'s project moved from revision %s to %s: %s' % (before[0].get('revision'), document.get('revision'),
                                                                                         patch_ops.summary(moved)))
         report_diff(result, moved, prefix='editor-')
-    elif current is not None and not (record.get('publishing') or {}).get('id') == project_id:
+    elif current is not None and not fresh:
         raise Stop(CONFLICT, 'the workspace holds a copy of this project that no fetch or publish of maps/%s made: it is left '
                    'as it is' % key, code='untracked-copy', next='look at it with mapmaker diff, or fetch into another workspace')
     keep_baseline(folder, data, document, picture, entry['record'])
     result.keep(folder.published / 'baseline.json', 'baseline')
-    if before is None and current is not None:
-        # a publish of this very copy was cut short: the editor's project is what it made, the copy what it was to be
-        folder.write_record(copy=dict(record.get('copy') or {}, sha256=current.sha256, base=document.get('revision'), at=now()),
-                            publishing=None)
-        result.summary = ('The editor\'s project (revision %s) is the baseline; the working copy it was published from is kept: '
-                          'put sends what the editor lacks.' % document.get('revision'))
-        result.next = 'mapmaker put %s --editor --picture' % key
-        return _fetched(result, folder, key, version)
     if untouched:
         place_copy(ws, data, picture)
         _note_copy(ws, folder, document, project_id, client)
@@ -594,7 +955,8 @@ def run_publish(args, result):
     record = folder.record()
     if baseline_of(folder) is not None:
         raise Stop(CONFLICT, 'maps/%s is in the editor already (it has a baseline): an update is a put' % args.key,
-                   code='published', next='mapmaker put %s --editor' % args.key)
+                   code='published', next='mapmaker put %s %s' % (args.key, editor_arg(args.editor)))
+    refuse_pending(folder, record, args.editor)
     work = Copy(ws, record['id'])
     doc = work.document
     if doc.get('schemaVersion') != SCHEMA_VERSION:
@@ -603,7 +965,7 @@ def run_publish(args, result):
     if pictures.named(doc) and work.picture is None:
         raise Stop(UNAVAILABLE, 'the working copy names a map picture (%s) the workspace does not keep' % pictures.named(doc)[:12],
                    code='picture-missing', next='set the picture again on the workspace\'s server')
-    client, identity = connect(ws, args.editor, result)
+    client, identity = connect(ws, args.editor, result, writes=args.apply)
     name = args.name or doc.get('name')
     offer = client.post('/projects/output-names', dict(name=name, map=(doc.get('source') or {}).get('map'), target=None))
     offered = offer.get('output')
@@ -621,7 +983,7 @@ def run_publish(args, result):
         output = offered
     if client.project_or_none(doc['id']) is not None:
         raise Stop(CONFLICT, 'the editor has a project %s already' % doc['id'], code='present',
-                   next='mapmaker fetch %s --editor --key %s' % (doc['id'], args.key))
+                   next='mapmaker fetch %s %s --key %s' % (doc['id'], editor_arg(client.base), args.key))
     intended = dict(_content(doc), name=name, output=output)
     result.target = '%s (%s)' % (args.key, doc['id'])
     result.note('id', 'project %s, %r, builds as %s (%s)' % (doc['id'], name, output['shipAs'], output['patch']))
@@ -631,39 +993,12 @@ def run_publish(args, result):
         result.next = _apply_hint(args, 'publish', args.key) + (' --name "%s"' % name if args.name else '') + \
             (' --output %s' % output['shipAs'] if output != doc.get('output') else '')
         return result
-    folder.write_record(publishing=dict(id=doc['id'], editor=client.base, at=now()))
-    made, lacking = None, None      # the last save made, and what the editor's project lacks after it
-    try:
-        if work.picture is not None:
-            # the first save makes the project (its picture's folder is its id's), the picture goes in, and a second
-            # save on the revision just made names it
-            first = {k: v for k, v in intended.items() if k != 'picture'}
-            made, lacking = save_reconciled(client, doc['id'], first, 0, result), 'its picture'
-            upload_picture(client, doc['id'], work.picture, result)
-            lacking = 'its picture\'s name (the picture itself is kept there)'
-            made = save_reconciled(client, doc['id'], intended, made['revision'], result)
-        else:
-            made = save_reconciled(client, doc['id'], intended, 0, result)
-        lacking = 'nothing, but it could not be read back to check it'
-        data, saved = read_project(client, doc['id'])
-        picture, status = read_picture(client, saved)
-    except (EditorError, Stop) as error:
-        stop = error if isinstance(error, Stop) else None
-        status = stop.status if stop else CONFLICT if error.conflict else UNAVAILABLE if error.unanswered else FAILED
-        words = stop.message if stop else error.message
-        if made is None:
-            folder.write_record(publishing=None)
-            raise Stop(status, 'nothing was published: %s' % words, code=getattr(stop, 'code', None) or 'not-published')
-        raise Stop(status, 'published in part: the editor holds the project %s at revision %s, lacking %s (%s). Nothing there '
-                   'is taken back.' % (doc['id'], made['revision'], lacking, words), code='partial',
-                   next='mapmaker fetch %s --editor --key %s (the working copy is kept), then mapmaker put %s --editor --picture'
-                        % (doc['id'], args.key, args.key))
-    if not patch_ops.same_content(intended, saved) or (work.picture is not None and picture != work.picture):
-        found = patch_ops.diff(intended, saved)
-        report_diff(result, found, prefix='saved-')
-        raise Stop(FAILED, 'the editor saved revision %s, but not as it was sent: %s' % (saved.get('revision'), patch_ops.summary(found)),
-                   code='not-as-sent', next='mapmaker fetch %s --editor --key %s and compare' % (doc['id'], args.key))
-    take_saved(ws, folder, client, identity, data, saved, picture, status, 'publish', result)
+    # the first save makes the project (its picture's folder is its id's), the picture goes in, and a second save on the
+    # revision just made names it; all of it is kept before the first request, so a later command can tell what was made
+    first = {k: v for k, v in intended.items() if k != 'picture'} if work.picture is not None else None
+    transfer = Transfer.begin(folder, 'publish', doc['id'], client, identity, 0, intended, first=first, picture=work.picture,
+                              candidate=work.data)
+    saved = carry_out(ws, folder, client, identity, transfer, 'first', 0, result, client.base)
     result.revision = saved.get('revision')
     result.summary = ('Published %r to the editor as a new project (revision %s), building as %s. In the editor: open it from '
                       'the project list; no Build was started.' % (name, saved.get('revision'), output['shipAs']))
@@ -672,7 +1007,7 @@ def run_publish(args, result):
 
 # ---- put ------------------------------------------------------------------------------------------------------------
 
-def conflict_evidence(folder, result, baseline, there, why, key):
+def conflict_evidence(folder, result, baseline, there, why, url):
     """The editor's project as it is now, kept beside a diff from the baseline, and a conflict that says so."""
     run = folder.new_run()
     run.record.update(command='put', conflict=why)
@@ -683,8 +1018,13 @@ def conflict_evidence(folder, result, baseline, there, why, key):
     report_diff(result, found, prefix='editor-')
     result.keep(run.path('editor.json'), 'the editor\'s project now')
     return Stop(CONFLICT, '%s: %s. Nothing was written.' % (why, patch_ops.summary(found)), code='moved',
-                next='mapmaker fetch %s --editor (the baseline moves on), then make the change again on the fresh copy '
-                     '(mapmaker patch carry-edits %s when the copy has changes)' % (key, key))
+                next='%s (the baseline moves on), then make the change again on the fresh copy (mapmaker patch carry-edits %s '
+                     'when the copy has changes)' % (fetch_hint(folder, baseline.get('id'), url), folder.key))
+
+
+def fetch_hint(folder, project_id, url):
+    """The fetch that takes the map's own project from the editor again into its folder."""
+    return 'mapmaker fetch %s %s --key %s' % (project_id, editor_arg(url), folder.key)
 
 
 @answering('put')
@@ -692,10 +1032,12 @@ def run_put(args, result):
     ws = workspace.current(args)
     folder = map_of(ws, args.key)
     record = folder.record()
+    refuse_pending(folder, record, args.editor)
     found = baseline_of(folder)
     if found is None:
         raise Stop(UNAVAILABLE, 'maps/%s has no baseline: the project was never fetched from or published to the editor' % args.key,
-                   code='no-baseline', next='mapmaker fetch <project> --editor --key %s, or mapmaker publish %s --editor' % (args.key, args.key))
+                   code='no-baseline', next='mapmaker fetch <project> %s --key %s, or mapmaker publish %s %s'
+                   % (editor_arg(args.editor), args.key, args.key, editor_arg(args.editor)))
     baseline, base_record, base_picture = found
     work = Copy(ws, record['id'])
     doc = work.document
@@ -708,21 +1050,23 @@ def run_put(args, result):
     if doc.get('schemaVersion') != SCHEMA_VERSION:
         blockers.append((UNAVAILABLE, 'older-schema', 'the working copy is of schema %s' % doc.get('schemaVersion'),
                          'mapmaker upgrade %s' % args.key))
-    client, identity = connect(ws, args.editor, result)
+    client, identity = connect(ws, args.editor, result, writes=args.apply)
     if not _same(identity.get('projects'), (base_record.get('editor') or {}).get('projects')):
         raise Stop(CONFLICT, 'the baseline was taken from the editor whose projects are in %s; this one keeps them in %s'
-                   % ((base_record.get('editor') or {}).get('projects'), identity.get('projects')), code='other-editor')
+                   % ((base_record.get('editor') or {}).get('projects'), identity.get('projects')), code='other-editor',
+                   next='give the editor the baseline was taken from: %s' % editor_arg((base_record.get('editor') or {}).get('url')))
     there = read_project_or_none(client, record['id'])
     if there is None:
         raise Stop(UNAVAILABLE, 'the editor no longer has the project %s' % record['id'], code='no-project',
-                   next='mapmaker publish %s --editor (it is made anew)' % args.key)
+                   next='ask the user whether it was deleted on purpose; a new project of it would be another id')
     if there[1] != baseline:
         raise conflict_evidence(folder, result, baseline, there[1], 'the editor\'s project changed since the baseline (revision %s '
-                                '-> %s)' % (baseline.get('revision'), there[1].get('revision')), args.key)
+                                '-> %s)' % (baseline.get('revision'), there[1].get('revision')), client.base)
     draft = read_draft(client, record['id'])
     if draft:
         blockers.append((CONFLICT, 'draft', 'the editor keeps unsaved changes of the project (a draft of %s): the write waits '
-                         'until the user saves or discards them there' % draft.get('savedAt'), 'ask the user, then put again'))
+                         'until the user saves or discards them there' % draft.get('savedAt'),
+                         'ask the user to save or discard them in the editor, then mapmaker put %s %s' % (args.key, editor_arg(client.base))))
     sent = dict(_content(doc), id=baseline['id'])
     if 'created' in baseline: sent['created'] = baseline['created']
     if valid_output(baseline.get('output')): sent['output'] = baseline['output']
@@ -764,29 +1108,161 @@ def run_put(args, result):
         result.summary = 'Would update the project in the editor at %s: %s. Nothing was written.' % (client.base, patch_ops.summary(proposed))
         result.next = _apply_hint(args, 'put', args.key) + (' --picture' if args.picture else '')
         return result
-    if upload is not None:
-        upload_picture(client, record['id'], upload, result)
+    # what the save requires of the editor's kept picture: the one it keeps now (a picture a page chose and has not
+    # saved is the user's), and what it sends, kept before the first request
+    transfer = Transfer.begin(folder, 'put', record['id'], client, identity, baseline['revision'], sent, before=baseline,
+                              picture=upload, picture_before=current_picture(client, record['id']), candidate=work.data)
     try:
-        save_reconciled(client, record['id'], sent, baseline['revision'], result)
-    except EditorError as error:
-        if not error.conflict: raise
-        now_there = read_project_or_none(client, record['id'])
-        raise conflict_evidence(folder, result, baseline, now_there[1] if now_there else {}, 'the editor refused the save (%s)'
-                                % error.message, args.key)
-    data, saved = read_project(client, record['id'])
-    picture, status = read_picture(client, saved)
-    if not patch_ops.same_content(sent, saved):
-        found_now = patch_ops.diff(sent, saved)
-        report_diff(result, found_now, prefix='saved-')
-        raise Stop(FAILED, 'the editor saved revision %s, but not as it was sent: %s' % (saved.get('revision'), patch_ops.summary(found_now)),
-                   code='not-as-sent', next='mapmaker fetch %s --editor and compare' % args.key)
-    take_saved(ws, folder, client, identity, data, saved, picture, status, 'put', result)
+        saved = carry_out(ws, folder, client, identity, transfer, 'picture' if upload is not None else 'final',
+                          baseline['revision'], result, client.base)
+    except Stop as stop:
+        if stop.code in ('moved', 'picture-choice') and stop.data.get('outcome') == 'not-made':
+            now_there = read_project_or_none(client, record['id'])
+            raise conflict_evidence(folder, result, baseline, now_there[1] if now_there else {}, 'the editor refused the save '
+                                    '(%s)' % stop.message, client.base)
+        raise
     build = [c for c in proposed['changes'] if c['part'] not in ('view', 'name')]
     result.revision = saved.get('revision')
     result.summary = ('Updated the project in the editor to revision %s. The user reloads it there (after saving any work in '
                       'its tab) to see it.%s No build was started.' % (saved.get('revision'), ' Its map changed: Build it again '
                                                                        'before playing.' if build else ''))
     result.data['needsBuild'] = bool(build)
+    return result
+
+
+# ---- recover: a transfer that may have been cut short ---------------------------------------------------------------
+
+def observe(client, identity, transfer):
+    """What transfer_decisions.decide_project needs of the editor now, read only (`data`: the project file's bytes as
+    sent, when there is one)."""
+    out = dict(store='same' if _same(identity.get('projects'), transfer.editor.get('projects')) else 'other')
+    if out['store'] == 'other': return out
+    try:
+        there = read_project_or_none(client, transfer.id)
+        out['project'] = there[1] if there else None
+        if there is None: return out
+        out['data'] = there[0]
+        draft = read_draft(client, transfer.id)
+        out['drafts'] = (1 + (draft.get('others') or 0)) if draft else 0
+        if transfer.picture_sha:
+            try:
+                out['kept'] = sha256(client.bytes('/projects/%s/picture.png' % _q(transfer.id), query={'sha256': transfer.picture_sha})) == transfer.picture_sha
+            except EditorError as error:
+                if not error.missing: raise
+                out['kept'] = False
+        out['current'] = current_picture(client, transfer.id)
+    except (EditorError, Stop):
+        out['project'] = 'unreadable'
+    return out
+
+
+def _stopped_on(transfer, observed, result):
+    """A recovery stopped by what the editor holds: that project kept beside the transfer (the user's save and the
+    transfer's own candidate stay apart), and how it differs from what the transfer was to save."""
+    doc = observed.get('project')
+    if not isinstance(doc, dict): return
+    kept = transfer.keep('editor-%s.json' % doc.get('revision'), observed['data'])
+    result.keep(kept, 'the editor\'s project as it is now (the user\'s)')
+    result.keep(transfer.path('final.json'), 'what the transfer was to save')
+    result.keep(transfer.path('candidate.json'), 'the working copy the transfer began from')
+    report_diff(result, patch_ops.diff(transfer.doc('final'), doc), prefix='editor-', limit=PREVIEW_CHANGES)
+
+
+def take_over(ws, folder, client, identity, record, project_id, result):
+    """Before a fetch into a map folder with a transfer under way (or a publish an older map maker cut short): when
+    recover can still finish it, the fetch stops and says so. Otherwise the transfer ends there: a publish's copy is
+    kept in the transfer's folder (and a working copy changed since it, beside it) and the fetch puts the editor's
+    project in its place (True); a put's working copy is left to the fetch's own rules (False). A copy is never given
+    a newer revision than the one it was made from."""
+    transfer = Transfer.pending(folder)
+    legacy = transfer is None and (record.get('publishing') or {}).get('id') == project_id and baseline_of(folder) is None
+    if transfer is None and not legacy: return False
+    work = copy_or_none(ws, project_id)
+    if legacy:
+        root = folder.published / 'transfers' / ('%s-publish-%s' % (time.strftime('%Y%m%d-%H%M%S'), secrets.token_hex(3)))
+        root.mkdir(parents=True)
+        if work is not None:
+            atomic_files.write_bytes(root / 'candidate.json', work.data)
+            if work.picture is not None: atomic_files.write_bytes(root / 'picture.png', work.picture)
+        write_json(root / 'outcome.json', dict(outcome='superseded', at=now(), why='a publish cut short by an older map '
+                                               'maker, with no record of what it sent', record=record.get('publishing')))
+        kept = root / 'candidate.json'
+    else:
+        decision = transfer_decisions.decide_project(transfer.view(), observe(client, identity, transfer))
+        if decision.action != 'stop' or decision.code not in ('moved', 'picture-choice'):
+            raise Stop(CONFLICT, 'maps/%s has a %s to the editor that may have been cut short (%s): %s' % (
+                folder.key, transfer.kind, transfer.operation, decision.message), code='pending',
+                next=recover_hint(folder.key, client.base) + ' (it says what is left; nothing is sent without --apply)')
+        if work is not None and work.sha256 != (transfer.record.get('candidate') or {}).get('sha256'):
+            transfer.keep('working.json', work.data)
+        transfer.close('superseded', why=decision.message)
+        kept = transfer.path('candidate.json')
+        if transfer.kind == 'put':
+            result.warn('transfer-superseded', 'the update %s was not finished, and the editor\'s project has moved on since: '
+                        'the working copy is kept, and what it was to send is kept at %s' % (transfer.operation, transfer.path('final.json')))
+            return False
+    result.warn('transfer-superseded', 'the publish of this project was cut short and the editor\'s project has moved on since: '
+                'the copy it was published from is kept at %s, and the working copy is now the editor\'s project' % kept)
+    result.next = 'mapmaker diff "%s" %s@baseline (what the user\'s project lacks of it), then make the change again on the ' \
+                  'working copy' % (kept, folder.key)
+    return True
+
+
+@answering('recover')
+def run_recover(args, result):
+    ws = workspace.current(args)
+    folder = map_of(ws, args.key)
+    record = folder.record()
+    transfer = Transfer.pending(folder)
+    if transfer is None:
+        legacy = (record.get('publishing') or {}).get('id')
+        if legacy:
+            raise Stop(CONFLICT, 'an earlier publish of maps/%s was cut short by an older map maker, which kept no record of '
+                       'what it sent: nothing can be finished from it' % args.key, code='legacy-pending',
+                       next='mapmaker fetch %s %s --key %s (the copy here is kept to compare)' % (legacy, editor_arg(args.editor), args.key))
+        result.summary = 'maps/%s has no transfer to the editor under way: nothing to recover.' % args.key
+        return result
+    result.target = '%s (%s)' % (args.key, transfer.id)
+    result.data.update(transfer=transfer.operation, kind=transfer.kind, id=transfer.id, phase=transfer.phase,
+                       revision=transfer.revision, editor=transfer.editor.get('url'))
+    if args.abandon:
+        transfer.close('abandoned')
+        result.summary = ('The %s %s is no longer under way; nothing was sent, and its record stays in %s. What the editor holds '
+                          'is as it was.' % (transfer.kind, transfer.operation, transfer.root))
+        return result
+    client, identity = connect(ws, args.editor, result, writes=args.apply)
+    if client.base != transfer.editor.get('url'):
+        result.note('other-address', 'the transfer was made to %s; this editor answers at %s' % (transfer.editor.get('url'), client.base))
+    observed = observe(client, identity, transfer)
+    decision = transfer_decisions.decide_project(transfer.view(), observed)
+    result.data['decision'] = decision.as_dict()
+    result.note(decision.code, decision.message)
+    if decision.action == 'stop':
+        _stopped_on(transfer, observed, result)
+        nexts = {'draft': 'ask the user to save or discard their unsaved changes in the editor, then %s' % recover_hint(args.key, client.base),
+                 'gone': 'ask the user whether the project was deleted on purpose; to leave it so, mapmaker recover %s %s --abandon'
+                         % (args.key, editor_arg(client.base)),
+                 'other-editor': 'give the editor the transfer was made to: %s' % recover_hint(args.key, transfer.editor.get('url'))}
+        raise Stop(decision.status, decision.message + '. Nothing was written.', code=decision.code, outcome='stopped',
+                   next=nexts.get(decision.code, '%s (the user\'s project becomes the baseline and the working copy; the '
+                                  'transfer\'s copy is kept to compare), then make the change again on it'
+                                  % fetch_hint(folder, transfer.id, client.base)))
+    words = {'create': 'make the project with the same first save (revision 0)%s' % (', then its picture' if transfer.picture_sha else ''),
+             'resume': 'send %s on revision %s' % ('its picture and a save naming it' if decision.start == 'picture' else
+                                                  'the save%s' % (' naming its picture' if transfer.picture_sha else ''), decision.revision),
+             'finalize': 'take the editor\'s project as the baseline: nothing is sent'}[decision.action]
+    if not args.apply:
+        result.summary = 'Would %s. Nothing was written.' % words
+        result.next = 'mapmaker recover %s %s --apply' % (args.key, editor_arg(client.base))
+        return result
+    if decision.action == 'finalize':
+        data, saved, picture, status = verify(client, transfer, result)
+        complete(ws, folder, client, identity, transfer, data, saved, picture, status, result)
+    else:
+        saved = carry_out(ws, folder, client, identity, transfer, decision.start, decision.revision, result, client.base)
+    result.revision = saved.get('revision')
+    result.summary = ('The %s is finished: the editor holds the project at revision %s, read back as it was to be, and it is '
+                      'the baseline. No build was started.' % (transfer.kind, saved.get('revision')))
     return result
 
 
@@ -1130,6 +1606,19 @@ def add_commands(commands):
     editor_option(p)
     p.add_argument('--apply', action='store_true', help='write it (without: only say what would be sent)')
     p.add_argument('--picture', action='store_true', help='send the working copy\'s map picture in place of the editor\'s')
+
+    p = commands.leaf('recover', run_recover, 'Finish or settle a publish or put that may have been cut short', description=(
+        'A publish or put keeps what it sends in maps/<key>/published before its first request, and the last step it read '
+        'back as made. When one was cut short (an answer lost, a refusal, the outcome unknown), recover reads the editor '
+        'and says what it holds: nothing of the transfer (it is sent again, with the same id), exactly what the transfer '
+        'made so far (the rest is sent on that very revision: a first save\'s picture is set on that save alone), exactly '
+        'what it was to make (taken as the baseline, nothing sent), or anything else (another save, an unsaved draft, '
+        'another picture chosen, the project gone), where it stops with the difference and sends nothing. Without --apply '
+        'it only says so. Each write is made only while the editor finds the project as it was read.'))
+    p.add_argument('key', help='the map folder')
+    editor_option(p)
+    p.add_argument('--apply', action='store_true', help='send what is missing, or take the editor\'s project as the baseline')
+    p.add_argument('--abandon', action='store_true', help='end the transfer without sending anything (its record is kept)')
 
     commands.group('prefab', 'Prefabs')
     p = commands.leaf('import', run_prefab_import, 'Send a prefab of the workspace\'s library to the user\'s', group='prefab',

@@ -102,18 +102,21 @@ class EditorClient:
     def bytes(self, path, **more):
         return self.request('GET', path, **more)[0]
 
-    def put_bytes(self, path, data, kind='image/png', **more):
+    def put_bytes(self, path, data, kind='image/png', require=None, **more):
+        """A raw upload; `require`: what must hold as the server keeps it (a conditional write, `save_project`)."""
+        if require is not None:
+            more['query'] = dict(more.get('query') or {}, require=json.dumps(require, sort_keys=True))
         return self.json('PUT', path, raw=data, kind=kind, **more)
 
     # ---- what the commands ask often ------------------------------------------------------------------------------
     def identity(self):
-        """What says which editor this is: its name and version, its settings file, its game and its projects folder
-        ({name, version, settingsFile, game, projects})."""
+        """What says which editor this is: its name and version, its settings file, its game and its projects folder,
+        and the conditions its writes check ({name, version, settingsFile, game, projects, conditions})."""
         setup = self.get('/setup.json', query={'checks': 0})
         projects = self.get('/projects.json')
         return dict(name=setup.get('name'), version=setup.get('version'), settingsFile=setup.get('settingsFile'),
                     game=(setup.get('game') or {}).get('folder'), gameKind=(setup.get('game') or {}).get('kind'),
-                    projects=projects.get('folder'))
+                    projects=projects.get('folder'), conditions=projects.get('conditions') or [])
 
     def project(self, project_id):
         return self.get('/projects/%s/project.json' % quote(project_id, safe=''))
@@ -127,9 +130,13 @@ class EditorClient:
             if error.missing: return None
             raise
 
-    def save_project(self, project_id, document, expected):
-        return self.put('/projects/%s/project.json' % quote(project_id, safe=''),
-                        {'expectedRevision': expected, 'document': document})
+    def save_project(self, project_id, document, expected, require=None):
+        """A save on revision `expected`. `require` ({revision, picture, drafts}): what else the server must find as it
+        writes, checked in its store's lock and said back as `required` (a server whose project list names no
+        `conditions` would not check it: ask `identity` first)."""
+        body = {'expectedRevision': expected, 'document': document}
+        if require is not None: body['require'] = require
+        return self.put('/projects/%s/project.json' % quote(project_id, safe=''), body)
 
     def follow(self, path, done, timeout, every=1.0, progress=None, clock=time.monotonic, sleep=time.sleep):
         """GET `path` until `done(answer)` gives something true, which is returned with the last answer; a

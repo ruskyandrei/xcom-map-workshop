@@ -9,18 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-78 · Finishing a partial publish can undo edits made in the editor
-
-- **What happens.** If the first save succeeds and the picture fails, the suggested fetch and
-  `put --picture --apply` can revert changes saved before the fetch. A moved crate went back to its
-  old coordinates and a mission disappeared. The command reported success.
-- **Since.** Map maker project transfer, after 0.9.3.
-- **Workaround.** Keep the editor's latest save. Set the picture there. Avoid sending the original
-  working copy back. For further changes fetch the project by id into a fresh workspace.
-- **Cause.** [Fetch](tools/mapmaking/project_patch.py) marks the original copy as based on the newest
-  editor revision without checking what changed since the partial save. Put sends the whole copy.
-- **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), failed picture upload.
-
 ### KB-79 · Retrying a prefab preview can replace a newer prefab
 
 - **What happens.** After an import saves the prefab but fails to upload its preview, the suggested
@@ -80,17 +68,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** [Settings](tools/mapmaking/map_settings.py) saves first and then tries to update the
   cleared base. Only maps created by `new` have that file.
 - **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), saved sound change.
-
-### KB-84 · A lost publish response can leave a saved project that fetch refuses
-
-- **What happens.** Publish can report that nothing was saved even though the editor holds the
-  new project. Fetch into the same workspace then refuses the untracked copy.
-- **Since.** Map maker project transfer, after 0.9.3.
-- **Workaround.** Check the editor by project id and fetch into a fresh workspace. Compare with
-  the original before completing the transfer.
-- **Cause.** [Publish](tools/mapmaking/project_patch.py) clears its pending record when the retry's
-  result is unknown, even if that retry reached the editor.
-- **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), two lost responses.
 
 ### KB-85 · A preferred source can remain unused after preparing its map
 

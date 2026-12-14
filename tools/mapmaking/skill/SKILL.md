@@ -25,9 +25,9 @@ take its pictures and run its checks after the build they are of has ended.
 
 - **The workspace** (this folder): its own maps, prefabs, builds and test server. Everything you make and try lives
   here. Nothing here can reach the user's editor or game.
-- **The user's editor**: their projects and prefabs. Only `fetch`, `publish`, `put` and `prefab import` talk to it,
-  they only read unless given `--apply`, and you give `--apply` only when the user has asked for that map to be saved
-  there.
+- **The user's editor**: their projects and prefabs. Only `fetch`, `publish`, `put`, `recover` and `prefab import`
+  talk to it, they only read unless given `--apply`, and you give `--apply` only when the user has asked for that map
+  to be saved there.
 - **The game**: only the user plays it. A check in the workspace is not a check in the game; say which you did.
 
 ## Before the first map
@@ -76,7 +76,9 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
 9. **Report** (below) with pictures, and the short list of what to look at in the game
    ([in-the-game.md](references/in-the-game.md)). Run [checklist.md](references/checklist.md) before calling it done.
 10. **Publish only on the user's word**: `mapmaker publish <key> --editor` shows what would be saved to their editor;
-    `mapmaker publish <key> --editor --apply` saves it. After that the project is theirs too.
+    `mapmaker publish <key> --editor --apply` saves it. After that the project is theirs too. A publish that ends in
+    part, or whose outcome it calls unknown, is finished by `mapmaker recover <key> --editor` (then `--apply`), never
+    by publishing or putting it again.
 
 ## The generator
 
