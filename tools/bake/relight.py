@@ -146,6 +146,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'upk'))
 sys.path.insert(0, str(ROOT / 'viewer'))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_timing as bt  # noqa: E402
 import lighting_records as lighting  # noqa: E402
 import lightmap_writer  # noqa: E402
 import lightmap_encode as codec  # noqa: E402
@@ -1684,6 +1685,7 @@ def main():
     add_casters, natives, foreign, moved, ignore, components = edit_arguments(a, args)
     args.out.mkdir(parents=True, exist_ok=True)
     started = time.perf_counter()
+    bt.phase('scenes', 'Preparing lighting scenes')
     timings = {}
     p = lighting.Package(args.src)
     # what the game never spawns casts no shadow in either state: every staged piece of another map, the donors of
@@ -1703,6 +1705,7 @@ def main():
     arrays, ops, reports, skipped, unchanged, unreached = {}, [], [], [], [], []
     npz = args.out / f'{args.variant}.relight.npz'
     timings['scenes'] = round(time.perf_counter() - started, 1)
+    bt.phase('receivers', 'Checking lighting coverage')
     todo, meshes, areas, reaching, quick, keep_pieces = select_components(
         args, p, scene, after, components, copies, fresh, moved, edit_boxes, edited, skipped, unreached)
     timings['reach'] = round(time.perf_counter() - started - timings['scenes'], 1)
@@ -1977,9 +1980,9 @@ def run_pieces(args, p, scene, after, scene_args, before_args, after_args, optio
     shadow_queue = [('shadow', ('shadow', k), None, False, job) for k, job in enumerate(shadow_jobs)
                     if 'skipped' not in job]
     queue, jobs = plan_jobs(work, shadow_queue, args.jobs, args.band_texels)
-    # one `progress:` line per component, for the editor's build window (tools/viewer/builds.py reads them), as each
-    # is finished
-    print(f'progress: relighting pieces {len(taken)}/{len(todo)}')
+    # Count every component, throttling the progress stream to the editor as for tile checks.
+    bt.phase('tracing')
+    bt.progress('Relighting pieces', len(taken), len(todo))
 
     def on_piece(path, r, error, failed, spent, memory):
         if isinstance(path, tuple):         # a shadow map
@@ -1998,7 +2001,7 @@ def run_pieces(args, p, scene, after, scene_args, before_args, after_args, optio
                 kept.save(keys[path], r, is_unchanged(r))
             for key in ('before', 'after', 'covered'):
                 r.pop(key, None)
-        print(f'progress: relighting pieces {len(results)}/{len(todo)}')
+        bt.progress('Relighting pieces', len(results), len(todo))
 
     def is_unchanged(r):
         """Whether the edit leaves the piece as it was: no texel changed, or none by as much as the floor."""
@@ -2054,7 +2057,7 @@ def run_pieces(args, p, scene, after, scene_args, before_args, after_args, optio
     shadow_reports, shadow_unchanged = [], []
     shadows_started = time.perf_counter()
     if (after is not None and not args.no_shadow_maps) or args.sun_turned:
-        print('progress: shadow maps')
+        bt.phase('shadowMaps', 'Assembling shadow maps')
         shadow_reports, shadow_unchanged = shadow_map_results(p, shadow_jobs, shadow_results, args, arrays, ops, npz)
     timings['shadowMaps'] = round(time.perf_counter() - shadows_started, 1)
     return taken, work, shadow_queue, shadow_seconds, jobs, peak_memory, shadow_reports, shadow_unchanged
@@ -2085,14 +2088,17 @@ def write_record(args, p, states, after, edit_boxes, light_boxes, natives, forei
         print('progress: writing the map (lighting unchanged)')
         manifest = unchanged_fixture(args.src, args.out, args.variant)
     else:
-        print('progress: writing the lighting')
+        bt.phase('saveArrays', 'Packing lighting arrays')
         np.savez_compressed(npz, **arrays)
+        bt.phase('writer', 'Opening lighting textures')
         manifest = lightmap_writer.run(args.src, args.out, args.variant, ops, args.cache, edits=sun_edits)
         if sun is not None:
+            bt.phase('sunCheck', 'Verifying sunlight')
             sun_bake.verify(args.out / f'{args.variant}.upk', sun)
     tool = dict(path='tools/bake/relight.py', sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
     timings['writing'] = round(time.perf_counter() - writing_started, 1)
     timings['total'] = round(time.perf_counter() - started, 1)
+    bt.phase('reports', 'Recording lighting results')
     import decomp
     # where the time went (faster-bake plan, 6.2; tools/bake/profile_build.py prints it)
     timing = dict(seconds=timings, pieceSecondsSummed=round(sum(seconds.values()), 1), pieceSeconds=seconds,
@@ -2134,6 +2140,7 @@ def write_record(args, p, states, after, edit_boxes, light_boxes, natives, forei
     print(f'{len(reports)} components relit, {len(skipped)} skipped' +
           (f', {len(unchanged) + len(unreached)} not reached by the edit ({len(unreached)} by the quick test)'
            if after is not None else '') + ('; lighting unchanged' if not ops else ''))
+    bt.phase('summary')
     for e in manifest['edits']:
         print('-', e['what'], e.get('maxChangeOutsideRect', ''))
     other = manifest.get('otherPiecesChanged') or {}
@@ -2197,4 +2204,5 @@ def light_edit_report(p, states, reports, meshes):
 
 
 if __name__ == '__main__':
-    main()
+    with bt.recording('relight'):
+        main()

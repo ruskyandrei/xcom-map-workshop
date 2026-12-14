@@ -132,12 +132,13 @@ def blocking(world, tiles, tile):
         end = start + np.array(seg)
         ignore = ramp_piece if isinstance(ramp_piece, tile_world.Piece) else None
         # (a pathing hit whose tile is a ramp with that piece as its floor does not count: section 4, type 3)
-        for h in world.trace_all(start, end, BLOCK_EXTENT, 'pathing'):
-            if h['piece'] is ignore or _ramp_of(tiles, h):
+        hits, blocked = world.blocking_hits(start, end, BLOCK_EXTENT, ignore)
+        for h in hits:
+            if _ramp_of(tiles, h):
                 continue
             bits |= path
             break
-        if world.trace(start, end, BLOCK_EXTENT, 'sight', ignore=ignore) is not None:
+        if blocked:
             bits |= sight
     if f & FLOOR:
         bits |= DOWN_PATH

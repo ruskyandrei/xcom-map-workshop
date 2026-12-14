@@ -216,6 +216,7 @@ class Builds(unittest.TestCase):
         self.go.touch()
         s = self.wait(ID, 'failed')
         self.assertIn('patchtool.ps1 failed', s['job']['error'])
+        self.assertIsNone(s['job']['progress'])
         self.assertIsNone(s['package'])
 
     def test_a_running_build_cancels_and_leaves_the_last_package(self):
@@ -225,6 +226,7 @@ class Builds(unittest.TestCase):
         self.runner.cancel(ID)
         s = self.wait(ID, 'cancelled')
         self.assertIn('Cancelled', s['job']['error'])
+        self.assertIsNone(s['job']['progress'])
         self.assertIsNone(s['package'])
         # the next build starts as usual
         self.go.write_text('go')

@@ -39,6 +39,7 @@ walking off, and the black ground planes under the sky reach no tile.
 Not read here (named where they would matter): pieces of streamed levels, pawns, PathBlockingVolumes, terrain and
 BSP, fragments a fracturing piece has lost."""
 import math
+import os
 import struct
 import sys
 from pathlib import Path
@@ -49,6 +50,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'viewer'))
 sys.path.insert(0, str(HERE.parent / 'upk'))
 sys.path.insert(0, str(HERE))
+import build_timing as bt  # noqa: E402
 import collision  # noqa: E402
 import piece_flags  # noqa: E402
 from package import Reader  # noqa: E402
@@ -66,6 +68,7 @@ LEVEL_FAMILY = ('XComLevelActor', 'XComOpacityFadeLevelActor', 'XComDestructible
 FRAC_FAMILY = ('XComFracLevelActor', 'XComDecoFracLevelActor')
 COVER_CLASSES = LEVEL_FAMILY + FRAC_FAMILY        # the classes with the cover interface the traces read
 CELL = 128.0                                    # the spatial index's cell, in x and y
+COUNT_SWEEPS = os.environ.get('XCOM_COUNT_SWEEPS') == '1'
 EPS = 1e-6
 FORCE = {None: 0, 0: 0, 1: 1, 2: 2, 'CoverForce_Default': 0, 'CoverForce_High': 1, 'CoverForce_Low': 2}
 
@@ -73,7 +76,7 @@ FORCE = {None: 0, 0: 0, 1: 1, 2: 2, 'CoverForce_Default': 0, 'CoverForce_High': 
 class Element:
     """One convex solid in world space: its vertices (n by 3), its separating axes for a box sweep (face normals,
     the world axes, edges crossed with the world axes) and for a line (face normals), its bounds."""
-    __slots__ = ('verts', 'faces', 'edges', 'lo', 'hi', 'piece', 'tris', 'box')
+    __slots__ = ('verts', 'faces', 'edges', 'lo', 'hi', 'piece', 'tris', 'box', '_box', '_line')
 
     def __init__(self, verts, faces, edges, piece, box=False):
         self.box = box          # a KBoxElem (its own check routine) rather than a convex hull
@@ -83,6 +86,21 @@ class Element:
         self.lo, self.hi = verts.min(0), verts.max(0)
         self.piece = piece
         self.tris = None
+        self._box = self._line = None
+
+    def projection(self, box):
+        """The transformed solid stays fixed for the life of this world. A line only needs its faces."""
+        prepared = self._box if box else self._line
+        if prepared is None:
+            if COUNT_SWEEPS:
+                bt.count('boxProjections' if box else 'lineProjections')
+            axes = _axes(self, box)
+            prepared = axes, _bounds(self.verts, axes)
+            if box:
+                self._box = prepared
+            else:
+                self._line = prepared
+        return prepared
 
 
 class Triangles:
@@ -428,13 +446,19 @@ class World:
     def near(self, lo, hi):
         """The elements whose bounds meet the box lo..hi (each once)."""
         out, seen = [], set()
+        x0, y0, z0 = lo
+        x1, y1, z1 = hi
         for cx in range(int(math.floor(lo[0] / CELL)), int(math.floor(hi[0] / CELL)) + 1):
             for cy in range(int(math.floor(lo[1] / CELL)), int(math.floor(hi[1] / CELL)) + 1):
                 for el in self.cells.get((cx, cy), ()):
                     if id(el) in seen:
                         continue
                     seen.add(id(el))
-                    if (el.lo <= hi).all() and (el.hi >= lo).all():
+                    # The grid already narrows x and y. Reject other storeys first and avoid
+                    # allocating two three-element arrays for every candidate in the column.
+                    a, b = el.lo, el.hi
+                    if (a[2] <= z1 and b[2] >= z0 and a[0] <= x1 and b[0] >= x0
+                            and a[1] <= y1 and b[1] >= y0):
                         out.append(el)
         return out
 
@@ -455,6 +479,40 @@ class World:
         for t, normal, inside, piece in sorted(best.values(), key=lambda h: h[0]):
             out.append(dict(time=t, location=start + (end - start) * t, normal=normal, piece=piece, inside=inside))
         return out
+
+    def blocking_hits(self, start, end, extent, ignore):
+        """Pathing hits and whether sight is blocked for the same box sweep.
+
+        The two channels filter pieces independently. A ramp rejection needs the first pathing
+        contact per piece, in trace_all's stable order. Sight only needs the existence of a hit.
+        """
+        ext = np.asarray(extent, float)
+        move = end - start
+        lo, hi = np.minimum(start, end) - ext - 0.01, np.maximum(start, end) + ext + 0.01
+        best = {}
+        sight = False
+        if COUNT_SWEEPS:
+            bt.count('blockingQueries')
+        for el in self.near(lo, hi):
+            piece = el.piece
+            if piece is ignore:
+                continue
+            path = _takes(piece, el, 'pathing', True)
+            blocks_sight = not sight and _takes(piece, el, 'sight', True)
+            if not (path or blocks_sight):
+                continue
+            if COUNT_SWEEPS:
+                bt.count('blockingSweeps')
+                if path and blocks_sight:
+                    bt.count('sharedSweeps')
+            hit = _sweep(el, start, move, ext)
+            if hit is None:
+                continue
+            if blocks_sight:
+                sight = True
+            if path and (piece not in best or hit[0] < best[piece]):
+                best[piece] = hit[0]
+        return [dict(piece=p, location=start + move * best[p]) for p in sorted(best, key=best.get)], sight
 
     def trace(self, start, end, extent=(0.0, 0.0, 0.0), kind='cover', ignore=None, skip=None, inside_box=False):
         """The nearest hit of a sweep from `start` to `end` (a box of half-size `extent`; zeros: a line) among the
@@ -521,7 +579,8 @@ def _overlap(el, centre, ext):
             if _sat(v, a, centre, np.zeros(3), ext) is not None:
                 return True
         return False
-    return _sat(el.verts, _axes(el, True), centre, np.zeros(3), ext) is not None
+    axes, bounds = el.projection(True)
+    return _sat(el.verts, axes, centre, np.zeros(3), ext, bounds) is not None
 
 
 def solid_piece(name, cls, solids, flags=None, force=0, ignore_flag=0, world_geometry=True):
@@ -614,11 +673,15 @@ def ignored_for_cover(piece):
 _WORLD = np.eye(3)
 
 
-def _sat(verts, axes, start, move, ext):
+def _bounds(verts, axes):
+    proj = verts @ axes.T
+    return proj.min(0), proj.max(0)
+
+
+def _sat(verts, axes, start, move, ext, bounds=None):
     """(entry time, exit time, the entry axis) of a box of half-size `ext` moving from `start` by `move` against the
     convex set `verts`, over the separating axes `axes` (unit), or None when an axis separates for good."""
-    proj = verts @ axes.T
-    emin, emax = proj.min(0), proj.max(0)
+    emin, emax = _bounds(verts, axes) if bounds is None else bounds
     s0, v, r = axes @ start, axes @ move, np.abs(axes) @ ext
     lo, hi = emin - r - s0, emax + r - s0
     still = np.abs(v) < 1e-9
@@ -658,8 +721,8 @@ def _sweep(el, start, move, ext):
     """(time, normal, inside) of a box sweep's first contact with element `el`, or None."""
     if isinstance(el, Triangles):
         return _sweep_tris(el, start, move, ext)
-    axes = _axes(el, True)
-    got = _sat(el.verts, axes, start, move, ext)
+    axes, bounds = el.projection(True)
+    got = _sat(el.verts, axes, start, move, ext, bounds)
     if got is None:
         return None
     enter, leave, k = got
@@ -677,7 +740,8 @@ def _line(el, start, move, inside_box=False):
     cover step's floor under its location meets it at once, F-382)."""
     if isinstance(el, Triangles):
         return _sweep_tris(el, start, move, np.zeros(3))
-    got = _sat(el.verts, el.faces, start, move, np.zeros(3))
+    axes, bounds = el.projection(False)
+    got = _sat(el.verts, axes, start, move, np.zeros(3), bounds)
     if got is None:
         return None
     enter, leave, k = got

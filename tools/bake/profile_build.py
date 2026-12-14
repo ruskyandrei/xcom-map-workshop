@@ -5,39 +5,70 @@ memory and the packages it decoded.
   python -B tools/bake/profile_build.py <package folder | manifest.json | work folder> [--pieces 10]
 
 A package folder is <builds>/<Variant>; its manifest names the build's work folder (from the builds folder, which it
-writes <builds>), where the relight's record is (<work>/lit/<Variant>.relight.json). A work folder alone gives the
-relight's part.
+writes <builds>), where the relight's record is (<work>/lit/<Variant>.relight.json). The smaller
+logs/build-timing.json survives pruning. It also covers a quick build, retries and child-process CPU.
 """
 import argparse
 import json
 from pathlib import Path
 
 
+def _record(path):
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
 def load(path):
     path = Path(path)
     manifest = None
-    if path.is_file():
-        manifest, folder = json.loads(path.read_text(encoding='utf-8')), path.parent
-    elif (path / 'manifest.json').is_file():
-        manifest, folder = json.loads((path / 'manifest.json').read_text(encoding='utf-8')), path
-    work = Path(manifest['work']) if manifest else path
-    if manifest and manifest['work'].startswith('<builds>'):
+    folder = path.parent if path.is_file() else path
+    manifest = _record(path if path.is_file() else folder / 'manifest.json')
+    work = Path(manifest['work']) if manifest and manifest.get('work') else folder
+    if manifest and str(manifest.get('work')).startswith('<builds>'):
         # a package's manifest names the builds folder by a placeholder (tools/viewer/folder_scrub.py): the folder
         # the package lies in
         work = folder.parent / manifest['work'][len('<builds>'):].lstrip('\\/')
     records = sorted((work / 'lit').glob('*.relight.json')) if (work / 'lit').is_dir() else []
-    relight = json.loads(records[0].read_text(encoding='utf-8')) if records else None
+    relight = _record(records[0]) if records else None
+    detail = _record(work / 'logs' / 'build-timing.json')
+    if detail and detail.get('version') == 1:
+        if not manifest:
+            manifest = dict(buildId=detail.get('buildId', work.name), quick=detail.get('quick'),
+                            seconds=detail.get('seconds', '?'),
+                            stages=[dict(stage=k, seconds=v) for k, v in detail.get('stages', {}).items()])
+        manifest['phaseTimes'] = detail
     return manifest, relight
+
+
+def phase_lines(detail):
+    for index, attempt in enumerate(detail.get('attempts', []), 1):
+        yield f"attempt {index}, exit {attempt.get('exitCode', '?')} (wall seconds, process CPU seconds)"
+        for tool in attempt.get('tools', []):
+            if not tool.get('phases'):
+                continue
+            label = tool['tool'] + ('' if tool.get('complete') else ' interrupted')
+            yield f"  {label:<26} {tool['wall']:8.2f} {tool['cpu']:8.2f}"
+            for name, pair in tool['phases'].items():
+                yield f"    {name:<24} {pair['wall']:8.2f} {pair['cpu']:8.2f}"
+            if tool.get('counts'):
+                yield '    ' + ', '.join(f'{k} {v}' for k, v in tool['counts'].items())
+        if any('relightProcess' in t.get('phases', {}) for t in attempt.get('tools', [])):
+            yield '  relightProcess includes the relight child above. Count its wall time once.'
 
 
 def lines(manifest, relight, pieces=10):
     out = []
     if manifest:
-        out.append('%s, %s build, %s s' % (manifest.get('buildId'), 'quick' if manifest.get('quick') else 'full',
+        mode = 'unknown' if manifest.get('quick') is None else 'quick' if manifest['quick'] else 'full'
+        out.append('%s, %s build, %s s' % (manifest.get('buildId'), mode,
                                            manifest.get('seconds')))
         out.append('stages:')
         for s in manifest.get('stages') or []:
             out.append('  %-12s %7s s' % (s['stage'], s.get('seconds', '?')))
+        out.extend(phase_lines(manifest.get('phaseTimes', {})))
     timing = (relight or {}).get('timing')
     if not timing:
         out.append('no relight record with timings (a quick build, or one made before they were recorded)')

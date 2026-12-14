@@ -35,6 +35,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'upk'))
 sys.path.insert(0, str(HERE.parent / 'viewer'))
 sys.path.insert(0, str(HERE))
+import build_timing as bt  # noqa: E402
 import diagonal_keep  # noqa: E402
 import tile_build  # noqa: E402
 import tile_links  # noqa: E402
@@ -76,10 +77,19 @@ def plan(ld, tiles):
     that changes."""
     view = ld.view()
     order = sorted(tiles, key=diagonal_keep._order)
-    for t in order:
+    bt.phase('floors')
+    for i, t in enumerate(order):
+        bt.progress('Checking floors', i, len(order))
         tile_build.first_pass(ld.world, view, t)
+    bt.progress('Checking floors', len(order), len(order))
     near = {t: bool(view.flag(t) & tile_build.NEAR) for t in order}
-    covers = {t: tile_build.second_pass(ld.world, view, t, near[t]) for t in order}
+    bt.phase('blocking')
+    covers = {}
+    for i, t in enumerate(order):
+        bt.progress('Checking cover and sight', i, len(order))
+        covers[t] = tile_build.second_pass(ld.world, view, t, near[t])
+    bt.progress('Checking cover and sight', len(order), len(order))
+    bt.phase('tileChanges', 'Comparing tile records')
     out = {}
     for t in order:
         static = view.flag(t)
@@ -142,7 +152,12 @@ def link_new_floors(ld, planned):
         if flags & tile_rule.FLOOR and t not in m.floor:
             m.static[t] = flags & ~tile_rule.FLOOR
     predictor = tile_links.Predictor(m, ld.world, ld.p)
-    links = {t: predictor.tile(t) for t in fresh}
+    bt.count('linkSources', len(fresh))
+    links = {}
+    for i, t in enumerate(fresh):
+        bt.progress('Connecting floors', i, len(fresh))
+        links[t] = predictor.tile(t)
+    bt.progress('Connecting floors', len(fresh), len(fresh))
     predictor.ladders(links)
     for t, floor in fresh.items():
         floor['links'] = [a for a in links[t] if a['to'] in m.floor and m.flag(a['to']) & tile_rule.FLOOR]
@@ -193,23 +208,32 @@ def apply(p, boxes, *, pieces_cleared=False):
     this reads which floors those pieces held, so it comes first."""
     import native_copy
     start = time.time()
+    bt.phase('reach', 'Finding tiles to check')
     reach = native_copy.rebuild_order(p, queued=False)
     if not reach:
         return None, {}
+    bt.phase('tileLoad', 'Loading collision geometry')
     ld = diagonal_keep.Loaded(p)
+    bt.phase('tileSelection')
     gone = native_copy.taken_out(p)
     stale = {t for t, f in ld.floors.items() if f['record']['actor'] in gone}
     grid = native_copy.level_grid(p)
     near = native_copy.changed_tiles(boxes, grid) if boxes else set()
     tiles = around(near | stale, ld.dims) & set(reach)
+    bt.count('tilesConsidered', len(tiles))
     planned = plan(ld, tiles) if tiles else {}
     if not planned:
         return None, {}
+    bt.phase('tileQueue')
     queued = set(native_copy.rebuild_order(p))
     record = count(planned, queued)
     if pieces_cleared:
+        bt.phase('links', 'Connecting floors')
         links = link_new_floors(ld, planned)
         if links:
             record['linksMade'] = links
+    bt.phase('tileStore', 'Saving gameplay tiles')
+    for name, n in record.items():
+        bt.count(name, n)
     _store(ld.model, planned)
     return ld.model, dict(record, considered=len(tiles), seconds=round(time.time() - start, 1))

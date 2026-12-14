@@ -143,7 +143,6 @@ class Fixture(lightmap_writer.Fixture):
                 new, n = paint_dxt1(raw, m['width'], m['height'], bias, scale, block)
                 if n:
                     self.unedit(m['payloadOffset'])
-                    self.log = [e for e in self.log if e.get('offset') != m['payloadOffset']]
                     self.edit(m['payloadOffset'], new, f'paint inline mip {m["width"]}x{m["height"]} of '
                                                        f'{t["fields"]["path"]}')
             else:

@@ -47,6 +47,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'upk'))
 sys.path.insert(0, str(HERE.parent / 'viewer'))
 sys.path.insert(0, str(HERE))
+import build_timing as bt  # noqa: E402
 import tile_build  # noqa: E402
 import tile_rule  # noqa: E402
 import tile_world  # noqa: E402
@@ -100,7 +101,8 @@ class Loaded:
         grid = native_copy.level_grid(p)
         self.corner = (grid['tx'], grid['ty'], grid['tz'])
         _, blob = world_grid.container_of(p)
-        self.model = world_grid.decode(blob)
+        with bt.measure('gridDecode'):
+            self.model = world_grid.decode(blob)
         self.dims = tuple(self.model['dims'])
         stores = self.model['stores']
         self.flags = {t: struct.unpack('<I', raw)[0] for t, (raw, present) in stores[STATIC].items() if present}
@@ -108,7 +110,8 @@ class Loaded:
         self.location = {t: struct.unpack('<3f', raw) for t, (raw, present) in stores[LOCATION].items() if present}
         self.interact = {t: world_links.parse_element('interact', raw, 0)[0]
                          for t, (raw, present) in stores[INTERACT].items() if present}
-        self.world = tile_world.World(p)
+        with bt.measure('world'):
+            self.world = tile_world.World(p)
         pieces = {pc.actor: pc for pc in self.world.pieces}
         self.floors = {}
         for t, (raw, present) in stores[FLOOR_STORE].items():

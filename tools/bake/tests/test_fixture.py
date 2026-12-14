@@ -5,7 +5,9 @@ import random
 import struct
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
 from PIL import Image
 import numpy as np
@@ -14,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import lighting_fixture as fx  # noqa: E402
 import lightmap_fields  # noqa: E402
+import lightmap_writer as writer  # noqa: E402
 from lighting_fixture import block_range, compressed_bulk, paint_dxt1, solid_block  # noqa: E402
 import lighting_records as lighting  # noqa: E402
 from texture import dds_header, decompress_payload  # noqa: E402
@@ -29,6 +32,67 @@ WEST_FLOOR = 'TheWorld.PersistentLevel.XComLevelActor_91.StaticMeshComponent_6'
 
 def decode(raw, w, h):
     return np.asarray(Image.open(io.BytesIO(dds_header(w, h, 'DXT1', len(raw)) + raw)).convert('RGB'))
+
+
+class WriterReplay(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.paths = [self.folder / f'{i}.npz' for i in range(2)]
+        for i, p in enumerate(self.paths):
+            np.savez_compressed(p, a=np.array([i]), a_mask=np.array([True]))
+        self.fx = Mock()
+        self.fx.p.by_name = {'shadow': 9}
+        self.images = [dict(op='image', key='a', npz=str(p), component='c', slot=i)
+                       for i, p in enumerate(self.paths)]
+        self.gray = dict(op='gray', key='a', npz=self.paths[0], texture='shadow', x0=1, y0=2)
+
+    def replay(self, ops):
+        writer.run(None, self.folder, 'sample', ops, fixture=self.fx)
+
+    def test_each_archive_opens_once_and_operations_stay_in_order(self):
+        with patch.object(writer.np, 'load', wraps=np.load) as opened:
+            self.replay(self.images + [self.gray, self.images[0]])
+            self.assertEqual(opened.call_count, 2)
+        self.assertEqual([call[0] for call in self.fx.method_calls], ['image', 'image', 'gray', 'image', 'finish'])
+        self.assertEqual([args[0][2].item() for args in self.fx.image.call_args_list], [0, 1, 0])
+        self.assertTrue(self.fx.gray.call_args.args[-1].item())
+        writer.apply(self.fx, self.gray)
+        for path in self.paths:
+            path.rename(path.with_suffix('.closed'))
+
+    def test_failure_and_interrupt_close_readers(self):
+        for error in (KeyError, KeyboardInterrupt):
+            if error is KeyboardInterrupt:
+                self.fx.gray.side_effect = error
+            with self.assertRaises(error):
+                self.replay(self.images + [dict(self.gray, key='missing' if error is KeyError else 'a')])
+            for path in self.paths:
+                path.rename(path.with_suffix('.closed')).rename(path)
+            self.fx.finish.assert_not_called()
+
+    def test_empty_plan_opens_nothing(self):
+        with patch.object(writer.np, 'load') as opened:
+            self.replay([])
+            opened.assert_not_called()
+        self.fx.finish.assert_called_once()
+
+    def test_replacement_keeps_events_and_moves_the_edit_to_the_end(self):
+        package = SimpleNamespace(header={'lic': 64}, data=b'12345678')
+        with patch.object(writer.lighting, 'Package', return_value=package):
+            fx = writer.Fixture(None, None, tfc=self.folder / 'unused')
+        fx.edit(0, b'ab', 'first')
+        fx.log.append(dict(what='event'))
+        fx.edit(4, b'ef', 'other')
+        with self.assertRaises(ValueError):
+            fx.edit(1, b'abc', 'overlap')
+        for label in ('second', 'last'):
+            fx.unedit(0)
+            fx.edit(0, b'xy', label)
+        self.assertEqual([e['what'] for e in fx.log if e is not None], ['event', 'other', 'last'])
+        self.assertEqual(fx.log[-1]['old'], b'12'.hex())
+        self.assertEqual(fx.edit_starts, [0, 4])
 
 
 class Blocks(unittest.TestCase):

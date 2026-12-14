@@ -76,6 +76,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'upk'))
 sys.path.insert(0, str(HERE.parent / 'viewer'))
 sys.path.insert(0, str(HERE))
+import build_timing as bt  # noqa: E402
 import lighting_records as lighting  # noqa: E402
 import lightmap_fields  # noqa: E402
 import lightmap_textures  # noqa: E402
@@ -3652,6 +3653,7 @@ def clone_copies(st):
     flag_copies, blast_copies, state_copies = [], [], []
     scenery_grid = None     # the tile grid, read when a copy of low scenery needs it (F-100)
     for assembly, group in by_assembly(copies):
+        bt.progress('Copying map pieces', len(made), len(copies))
         members = []
         for c in group:
             ai = p.by_name[PL + c['actor']]
@@ -3842,6 +3844,8 @@ def clone_copies(st):
                              walkable=ai in walked,
                              **({'hidesWithFloor': True} if c.get('hidesWithFloor') else {}),
                              **({'assembly': assembly, 'family': c.get('family')} if assembly else {})))
+    if copies:
+        bt.progress('Copying map pieces', len(made), len(copies))
     st.made, st.actors, st.firsts, st.ladders, st.vans = made, actors, firsts, ladders, vans
     st.flag_copies, st.blast_copies, st.state_copies = flag_copies, blast_copies, state_copies
 
@@ -3883,7 +3887,8 @@ def fracturing_copies(st):
     generated_records = []
     if generated:
         import frac_walls
-        generated_records = frac_walls.add_walls(g, p, generated, level_grid(p), bake=bake)
+        with bt.measure('generatedMeshes'):
+            generated_records = frac_walls.add_walls(g, p, generated, level_grid(p), bake=bake)
         for r in generated_records:
             light = r.get('light') or {}
             lit = ('%d x %d texels of its own' % tuple(light['rect']) if light.get('kind') == 'rect'
@@ -4288,15 +4293,18 @@ def rewrite_tiles(path, boxes, *, pieces_cleared=False):
     model, start = start_tiles.apply(p, boxes, pieces_cleared=pieces_cleared)
     if model is None:
         model = world_grid.decode(blob)
+    bt.phase('tileCleanup')
     counts = world_grid.forget(model, taken_out(p))
     counts = {k: v for k, v in counts.items() if v}
     if not start and not counts:
         return {}, {}
+    bt.phase('tileEncode', 'Encoding gameplay tiles')
     encoded = world_grid.encode(model)
     if encoded[:world_links.HEADER] != blob[:world_links.HEADER]:
         raise ValueError('the tile data was not written back with its header')
     g = package_grow.Grower(str(path))
     g.relocate(index, encoded)
+    bt.phase('tileRewrite')
     tmp = Path(str(path) + '.tiles')
     g.write(str(tmp))
     del g, p
@@ -4396,15 +4404,18 @@ def write_and_verify(st):
     if getattr(g, 'diagonal_writes', None) or getattr(g, 'diagonal_whole', None) or \
             getattr(g, 'diagonal_candidates', None) or g.diagonal_edit:
         import diagonal_keep
+        bt.phase('diagonal', 'Checking diagonal cover')
         st.diagonal = diagonal_keep.write(dst, getattr(g, 'diagonal_writes', set()), getattr(g, 'diagonal_whole', set()),
                                           getattr(g, 'diagonal_candidates', set()), g.diagonal_edit,
                                           pieces_cleared=st.pieces_cleared)
     # the tile data rewritten once: the tiles near the changes as the battle's rebuild will leave them (the game
     # places the terror civilians and the pods' other aliens from the stored tiles before it runs that rebuild,
     # F-157), and no tile naming an actor taken out of the level (the game frees those, and saving crashed, F-156)
+    bt.phase('tileRead', 'Reading gameplay tiles')
     st.start_tiles, st.forgot = rewrite_tiles(dst, getattr(g, 'change_boxes', []), pieces_cleared=st.pieces_cleared)
     # the climbs over a parapet: the game's line at each top looked for in the written map, and an invisible ladder's
     # or a sized copy's loops set again where it changes them (ladder_parapets)
+    bt.phase('ladders', 'Checking ladder exits')
     st.parapets = ladder_parapets(st, dst)
     if st.start_tiles:
         print('tiles: %s near the changes written as the battle\'s rebuild will leave them (%s)'
@@ -4413,6 +4424,7 @@ def write_and_verify(st):
     if st.forgot:
         print('tiles: %s' % ', '.join('%s %d' % (k, v) for k, v in st.forgot.items()) + ' named actors taken out of '
               'the level: cleared (a link or interact point dropped)')
+    bt.phase('verification', 'Verifying the map')
     q = lighting.Package(dst)
     for m in made:
         check_vertex_lightmaps(q, m['info']['mapping'])
@@ -4609,6 +4621,7 @@ def build(st):
     # the project's time of day: the map's sun or moon and sky light set in place (sun_in_place)
     sun_in_place(st)
     # the copies (clone_copies)
+    bt.phase('copies', 'Copying map pieces')
     clone_copies(st)
     # the cover blocks: hidden level actors on box meshes, made from a recipe (cover_blocks.py), each in its tiles
     cover_actors, st.cover_records = cover_blocks.add_blocks(g, p, st.covers) if st.covers else ([], [])
@@ -4623,7 +4636,9 @@ def build(st):
         st.firsts += ladder_firsts
         st.ladders += ladder_climbs
     # the fracturing copies and the walls made from numbers (fracturing_copies)
+    bt.phase('shapes', 'Building shapes and collision')
     fracturing_copies(st)
+    bt.phase('edits', 'Applying map edits')
     st.walled = {m['wallGroup'] for m in st.made if m.get('wallGroup')}
     st.groups, st.children = link_children(
         g, p, st.made, st.break_originals,
@@ -4687,10 +4702,13 @@ def build(st):
     # the map's own actors edited in place: lights registered, the clear, landings, flags, blasts (edits_in_place)
     edits_in_place(st)
     # the building floors' effect lists and the made slabs' cursor floors (floors_and_cursors)
+    bt.phase('cursors', 'Fitting floor volumes')
     floors_and_cursors(st)
     # the map written and read back (write_and_verify)
+    bt.phase('initialWrite', 'Writing the map')
     write_and_verify(st)
     # what the record is made from (manifest_parts, relight_command)
+    bt.phase('records', 'Preparing map records')
     sections, common, lights_record = manifest_parts(st, st.q, st.bake)
     tool = common['tool']
     if not st.bake:
@@ -4718,7 +4736,9 @@ def build(st):
             too_long = procs.command_too_long(cmd)
             if too_long:
                 raise ValueError('the relight can\'t be started: %s' % too_long)
-            subprocess.run(cmd, check=True)
+            with bt.measure('relightProcess'):
+                subprocess.run(cmd, check=True)
+        bt.phase('fixture', 'Recording the finished map')
         manifest = json.loads((st.out / f'{st.variant}.fixture.json').read_text(encoding='utf-8'))
         manifest['nativeCopies'] = dict(common, copies=sections, grown=str(st.dst),
                                         editSpec=str(st.edit_spec) if st.edit_spec else None,
@@ -4727,6 +4747,7 @@ def build(st):
         manifest['lights'] = lights_record
     (st.out / f'{st.variant}.fixture.json').write_text(json.dumps(manifest, indent=1) + '\n', encoding='utf-8',
                                                        newline='\n')
+    bt.phase('summary')
     return manifest
 
 
@@ -4999,4 +5020,5 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    with bt.recording('native'):
+        main()

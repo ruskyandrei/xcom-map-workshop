@@ -73,6 +73,11 @@ SLOWEST = 20
 Var = namedtuple('Var', 'name does without')
 Package = namedtuple('Package', 'name file readers')
 ENVIRONMENT = (
+    ('Build diagnostics', (
+        Var('XCOM_COUNT_SWEEPS',
+            'Set to 1 to count prepared convex projections, blocking queries and shared sweeps in the build timing log.',
+            'ordinary phase timing only.'),
+    )),
     ('The folders the tests read', (
         Var('XCOM_MAP_WORKSHOP_SETTINGS',
             'The settings file read in place of <Documents>\\XCOM Map Workshop\\settings.json (tools/viewer/settings.py). '

@@ -292,7 +292,7 @@ class KeptPieces(unittest.TestCase):
 
     def test_the_key_follows_the_code_the_images_depend_on_and_the_release(self):
         # (review finding 42) every file of the list is there, and every module of the tools the relight loads is in
-        # it but the writer of the variant, which only writes what the pieces give, and paths.py, which only puts
+        # it but the variant writer, the diagnostic clock (only times and progress), and paths.py, which only puts
         # folders on the import path (review finding 54; test_names.py keeps which file a name finds from depending
         # on it)
         tools = HERE.parents[1]
@@ -305,7 +305,8 @@ class KeptPieces(unittest.TestCase):
         loaded = subprocess.run([sys.executable, '-B', '-c', script, str(tools)], capture_output=True, text=True,
                                 check=True).stdout.split()
         self.assertTrue(loaded)
-        self.assertEqual(sorted(set(loaded) - set(relight.TOOL_FILES) - {'bake/lightmap_writer.py', 'paths.py'}), [])
+        outside_bake = {'bake/lightmap_writer.py', 'bake/build_timing.py', 'paths.py'}
+        self.assertEqual(sorted(set(loaded) - set(relight.TOOL_FILES) - outside_bake), [])
         with tempfile.TemporaryDirectory() as d:
             args = ('P', self.FIELDS, [self.LAMP], [self.LAMP], [[['box', True]], []])
             key = relight.PieceCache(d, 'base', {}).key(*args)
