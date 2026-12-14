@@ -14,8 +14,8 @@ did meanwhile.
     mapmaker prefab import <prefab> --editor [<url>] [--replace] [--proposal <reference> --apply]
     mapmaker prefab recover <prefab> --editor [<url>] [--apply]   a prefab's import cut short: its preview alone
 
-Only fetch, projects, publish, put, recover and prefab import and recover reach the user's editor, and only the address
---editor gives (the main editor's port when none is given), on this computer: each first checks that it is XCOM Map
+Only fetch, projects, publish, put, recover and prefab import and recover reach the user's editor (with editor_reads.py's
+prefab list --editor and prefab fetch, which only read there), and only the address --editor gives (the main editor's port when none is given), on this computer: each first checks that it is XCOM Map
 Workshop, reads the same game as the workspace and is not the workspace's own server. Nothing is written there without
 --apply; without it a command says what it would do. No headless page is ever opened there. A next step a command
 suggests names the same editor it worked on (`editor_arg`), so a retry never falls back on the main editor, and a
@@ -936,7 +936,7 @@ def run_fetch(args, result):
         else:
             result.summary = 'The baseline is current (revision %s)%s.' % (document.get('revision'), '' if untouched else
                                                                          '; the working copy holds changes made here since')
-        return _fetched(result, folder, key, version)
+        return _fetched(result, folder, key, version, _needs(ws, client, document, result))
     if before is not None:
         moved = patch_ops.diff(before[0], document)
         result.note('moved', 'the editor\'s project moved from revision %s to %s: %s' % (before[0].get('revision'), document.get('revision'),
@@ -952,9 +952,10 @@ def run_fetch(args, result):
         _note_copy(ws, folder, document, project_id, client)
         result.summary = ('Fetched %r, revision %s, as maps/%s: a baseline and a working copy in the workspace.'
                           % (document.get('name'), document.get('revision'), key))
-        return _fetched(result, folder, key, version)
+        return _fetched(result, folder, key, version, _needs(ws, client, document, result))
     result.summary = ('The baseline is now revision %s; the working copy holds changes made here on revision %s and is kept.'
                       % (document.get('revision'), (record.get('copy') or {}).get('base')))
+    _needs(ws, client, document, result)
     return result.stop(CONFLICT, result.summary + ' The user\'s edits are carried onto it by patch carry-edits.',
                        next='mapmaker patch carry-edits %s, then mapmaker diff %s@baseline %s' % (key, key, key), code='copy-changed')
 
@@ -966,12 +967,21 @@ def _note_copy(ws, folder, document, project_id, client):
                         copy=dict(sha256=placed.sha256, base=document.get('revision'), at=now()), publishing=None)
 
 
-def _fetched(result, folder, key, version):
+def _needs(ws, client, document, result):
+    """What the saved project needs of the maps it is made of, said in the fetch's answer (editor_reads.py, read only):
+    the steps that make what the workspace lacks."""
+    import editor_reads
+    return editor_reads.needs_after_fetch(ws, client, document, result)
+
+
+def _fetched(result, folder, key, version, nexts=()):
     if version != SCHEMA_VERSION:
         result.warn('older-schema', 'the project is of schema %s; the editor writes %d: the page saves it anew in the workspace '
                     'before it is changed' % (version, SCHEMA_VERSION))
         result.next = result.next or 'mapmaker upgrade %s' % key
     result.next = result.next or 'change it (mapmaker patch ... %s), then mapmaker diff %s@baseline %s' % (key, key, key)
+    if nexts:
+        result.next = 'make what it needs first: %s; then %s' % ('; '.join(nexts), result.next)
     return result
 
 
@@ -1959,7 +1969,10 @@ def add_commands(commands):
         'the user saved in the editor, the older baseline is kept under its revision, and a working copy changed here is '
         'kept: patch carry-edits then brings the user\'s edits onto it. A project is named by its id or its exact name '
         '(mapmaker projects lists them); a map of the workspace is fetched again with --from-key <key>, which takes the '
-        'project id and the editor the map is tied to and never looks a project up by name.'))
+        'project id and the editor the map is tied to and never looks a project up by name. The answer lists what the saved '
+        'project needs of the maps it is made of (its base map, and every map its pieces come from, by the hashes the '
+        'prefabs it pasted name in the user\'s library), each matched by its SHA-256 against this workspace: present, '
+        'missing (with the step that makes it), changed (another file: a changed base map or donor) or unavailable.'))
     which = p.add_mutually_exclusive_group()
     which.add_argument('project', nargs='?', help='the project\'s id, or its name exactly as the editor\'s project list shows it')
     which.add_argument('--from-key', metavar='<key>', help='a map of this workspace: its own project, from the editor it was '
@@ -2025,9 +2038,11 @@ def add_commands(commands):
     p.add_argument('--abandon', action='store_true', help='end the transfer without sending anything (its record is kept)')
 
     commands.group('prefab', 'Prefabs')
-    p = commands.leaf('import', run_prefab_import, 'Send a prefab of the workspace\'s library to the user\'s', group='prefab',
+    p = commands.leaf('import', run_prefab_import, 'Send a prefab of the workspace\'s library to the user\'s (from this workspace '
+                      'to the user\'s editor)', group='prefab',
                       description=('Put a prefab of the workspace\'s library into the user\'s editor\'s library, and its preview '
-                                   'picture after it. Without --apply it only says what it would do, and names that proposal '
+                                   'picture after it: the workspace to the editor (prefab fetch goes the other way, prefab list '
+                                   '--editor only reads). Without --apply it only says what it would do, and names that proposal '
                                    '(what is sent, and the library\'s prefab of that id: its revision, its preview, its unsaved '
                                    'drafts, the other prefabs of its name) by a reference. --apply writes only with that '
                                    'reference, and only while the library is still as reviewed; the editor checks the same as '

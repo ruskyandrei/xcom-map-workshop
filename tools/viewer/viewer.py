@@ -626,14 +626,26 @@ class Handler(SimpleHTTPRequestHandler):
     # name, label, missions} copies the map into the library of imported maps and lists it ({map, notes, folder,
     # library: {merging}}); GET /maps/<id>/uses.json says what uses a library map ({projects, placing, prefabs}:
     # Remove's question); POST /maps/<id>/remove takes it out ({name, kept, projects, placing, prefabs, library}).
+    # A map maker's workspace reads a library map to copy it (map_import.shared), and nothing else: GET
+    # /maps/<id>/imported.json[?sha256=<its package's>] lists the files its map.json names with their hashes, and GET
+    # /maps/<id>/imported/<file>?sha256=<the file's> sends one of them as it is, its bytes checked against the hash first.
     def handle_imports(self, method):
         parts = urlsplit(self.path).path.strip('/').split('/')
+        shared = parts[:1] == ['maps'] and ((len(parts) == 3 and parts[2] == 'imported.json') or (len(parts) == 4 and parts[2] == 'imported'))
         if not (parts == ['maps', 'import'] or (len(parts) == 3 and parts[:2] == ['maps', 'import'] and parts[2] in ('browse', 'read'))
-                or (len(parts) == 3 and parts[0] == 'maps' and parts[2] in ('remove', 'uses.json'))):
+                or (len(parts) == 3 and parts[0] == 'maps' and parts[2] in ('remove', 'uses.json')) or shared):
             return False
         self.body_read = False
         try:
-            if self.imports is None: raise ProjectError(404, 'This server imports no maps.')
+            if self.imports is None:
+                # (a server with no library of imported maps has none of them: said as such to a workspace reading one)
+                raise ProjectError(404, 'This server imports no maps.', **(dict(code='import-missing') if shared else {}))
+            if shared:
+                if method != 'GET': raise ProjectError(405, 'Not allowed.')
+                digest = (parse_qs(urlsplit(self.path).query).get('sha256') or [None])[0]
+                if len(parts) == 3: self.send_json(200, self.imports.shared(unquote(parts[1]), digest))
+                else: self.send_file(self.imports.shared_file(unquote(parts[1]), unquote(parts[3]), digest))
+                return True
             if parts[-1] == 'uses.json':
                 if method != 'GET': raise ProjectError(405, 'Not allowed.')
                 self.send_json(200, self.imports.uses(unquote(parts[1])))
@@ -1250,6 +1262,19 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header('Content-Length',str(len(payload)))
         self.end_headers()
         if body:self.wfile.write(payload)
+
+    def send_file(self, path, kind='application/octet-stream'):
+        """A file's bytes as they are, read and sent a block at a time (a large map is never held whole)."""
+        with open(path, 'rb') as source:
+            size = os.fstat(source.fileno()).st_size
+            self.send_response(200)
+            self.send_header('Content-Type', kind)
+            self.send_header('Content-Length', str(size))
+            self.end_headers()
+            while True:
+                block = source.read(1 << 20)
+                if not block: break
+                self.wfile.write(block)
 
     def user_guide(self, body=True):
         """GET /guide.html: the user guide as one page (guide.py), which the ? menu links to."""

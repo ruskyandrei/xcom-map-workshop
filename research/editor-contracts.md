@@ -1498,8 +1498,41 @@ them is seen as a change to it.
   and `/library/piece.json`, `/looks/{walls,slabs,ground}.json`, `POST /prefabs/size`, the project routes (a save
   carries `expectedRevision`; a 409 is a conflict it reports and never retries over), the prefab and prefab test
   routes, `POST /projects/<id>/build` with `build.json`, and the build queue. On the user's editor it uses only the
-  project, picture and prefab routes, read only unless a command is given `--apply`
-  ([project_patch.py](../tools/mapmaking/project_patch.py)).
+  project, picture and prefab routes and the imported maps' read routes, read only unless a command is given
+  `--apply` ([project_patch.py](../tools/mapmaking/project_patch.py),
+  [editor_reads.py](../tools/mapmaking/editor_reads.py)). The commands that talk to the user's editor are `fetch`,
+  `fetch-map`, `projects`, `publish`, `put`, `recover`, `prefab list --editor`, `prefab fetch`, `prefab import` and
+  `prefab recover`. Of those, `fetch`, `fetch-map`, `projects`, `prefab list --editor` and `prefab fetch` only read
+  there, copying what they take into the workspace.
+- **What it reads of the user's library** it copies, never moves or changes. `GET /prefabs.json` gives each prefab's
+  id, exact name, revision, tiles and whether a preview is kept, and a file the server can't read as an entry with
+  `error`, named by its file; `GET /prefabs/<id>/recovery.json` says whether a page keeps unsaved changes of it.
+  `mapmaker prefab fetch` reads `GET /prefabs/<id>/prefab.json` and `GET /prefabs/<id>/picture.png` twice and copies
+  them only when both reads agree, as the document's bytes the server sent, into the workspace's prefab library (the
+  store reads a file put there as any of its own: `PrefabStore` lists, loads and pastes it), and refuses to write over
+  a prefab of that id or name there. A prefab's `donors` (`{package, sha256}`) name the files its pieces come from,
+  which the map maker matches against the workspace's piece library (`library/index.json`'s `donors`) and the game's
+  files ([project_needs.py](../tools/mapmaking/project_needs.py)). A fetched project's needs are read the same way:
+  its base map from `source` (`map`, `sha256`), matched against the workspace's cache by the export's folder digest
+  and `scene.json`'s `source.sha256` (`compiler.find_export`); the maps its records take pieces from, from every
+  `from` and `donor` `{package}` and its sun's `dome.map`; their hashes from the `donors` of the prefabs its groups'
+  `prefab` labels name, read by `GET /prefabs/<id>/prefab.json`. A map is present only when what the workspace read
+  of it and the file a build reads (the game's, or the workspace's imported map's) are both the file named.
+- **A map the user imported** (one of the editor's imported maps, `<imported>/<Name>/`, not a map of the game) is
+  read by its name and its package's SHA-256, never by a path ([map_import.py](../tools/viewer/map_import.py)
+  `shared`, `shared_file`). `GET /maps/<Name>/imported.json[?sha256=<digest>]` answers `{name, label, sha256` (its
+  package's, read now)`, recorded` (map.json's)`, licensee, files: [{file, role, size, sha256}], missing: [{file,
+  role}]}`: the files its `map.json` names (the package, `streams`, `caches`, `map.json` itself, roles `package`,
+  `stream`, `cache`, `record`), and those of them not there or not a plain file name. `GET
+  /maps/<Name>/imported/<file>?sha256=<digest>` sends one of those files as it is, after its bytes are hashed. A name
+  the library lacks answers 404 `import-missing` (a server with no library of imported maps too); a file its
+  record does not name, or any path, 404 `import-file`; other bytes than the hash asked, 409 `import-changed` with
+  `found`; a hash that is not 64 hex digits, 400 `import-request`; another method, 405. Nothing is written. An
+  editor older than these routes answers 404 without a `code`, which the map maker takes as "could not say", never
+  as "no such map". `mapmaker fetch-map` copies the files into `.fetch-<hex>/<Name>/` under the workspace's imported
+  maps, each checked by its hash as it is written, reads the folder as a library entry, and moves it to `<Name>/`
+  whole; it never writes over a folder of that name there, and keeps a record in `.mapmaker/fetched-maps/<Name>.json`.
+  A missing file its record names stops it: a map is never copied in part, nor taken for an empty one.
 - **The page's address of a project** is `/?map=<map>&project=<id>` on the server that keeps it: the headless page
   opens projects by it, and `mapmaker open <key>` gives it to the user as the way back to a draft
   ([workspace_server.py](../tools/mapmaking/workspace_server.py) `project_address`).

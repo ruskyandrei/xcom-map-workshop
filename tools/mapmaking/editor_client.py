@@ -10,7 +10,10 @@ error. A refusal is an `EditorError` with the server's status and its own words;
 `EditorError` with status 0, which is no answer about what it holds (a project that could not be read is not a
 project that is absent).
 """
+import hashlib
+import http.client
 import json
+from pathlib import Path
 import time
 import urllib.error
 import urllib.request
@@ -74,17 +77,57 @@ class EditorClient:
             with self.opener.open(req, timeout=timeout or self.timeout) as answer:
                 return answer.read(), answer.headers.get('Content-Type', '')
         except urllib.error.HTTPError as error:
-            text = error.read().decode('utf-8', errors='replace')
-            try: parsed = json.loads(text)
-            except ValueError: parsed = None
-            if 300 <= error.code < 400:
-                raise EditorError(error.code, 'the editor at %s sent the request elsewhere (%s): not followed'
-                                  % (self.base, error.headers.get('Location')), parsed or text, method, path)
-            message = parsed.get('error') if isinstance(parsed, dict) and isinstance(parsed.get('error'), str) else text[:400]
-            raise EditorError(error.code, message or 'HTTP %d' % error.code, parsed if parsed is not None else text, method, path)
+            raise self._refusal(error, method, path)
         except (urllib.error.URLError, OSError, TimeoutError) as error:
-            reason = getattr(error, 'reason', error)
-            raise EditorError(0, 'no answer from the editor at %s (%s)' % (self.base, reason), None, method, path)
+            raise self._unanswered(error, method, path)
+
+    def _refusal(self, error, method, path):
+        """The EditorError of an HTTP error answer: a redirect said as one (never followed), else the server's status and
+        its own words."""
+        text = error.read().decode('utf-8', errors='replace')
+        try: parsed = json.loads(text)
+        except ValueError: parsed = None
+        if 300 <= error.code < 400:
+            return EditorError(error.code, 'the editor at %s sent the request elsewhere (%s): not followed'
+                               % (self.base, error.headers.get('Location')), parsed or text, method, path)
+        message = parsed.get('error') if isinstance(parsed, dict) and isinstance(parsed.get('error'), str) else text[:400]
+        return EditorError(error.code, message or 'HTTP %d' % error.code, parsed if parsed is not None else text, method, path)
+
+    def _unanswered(self, error, method, path):
+        return EditorError(0, 'no answer from the editor at %s (%s)' % (self.base, getattr(error, 'reason', error)), None, method, path)
+
+    def download(self, path, target, digest, query=None, timeout=None, chunk=1 << 20):
+        """GET `path` into the new file `target` as it comes, hashed on the way (a large file is never held whole): its
+        SHA-256, which must be `digest`. Other bytes are a ValueError; a refusal, or no whole answer, an EditorError as
+        for `request`; a file that can't be written here an OSError. Whatever stops it, the file is taken away again."""
+        if not path.startswith('/'):
+            raise ValueError('a path starts with /: %r' % (path,))
+        url = self.base + path + ('?' + urlencode(query) if query else '')
+        digester = hashlib.sha256()
+        out = open(target, 'xb')            # (never a file that is there: that one is not this download's to take away)
+        try:
+            with out:
+                try:
+                    answer = self.opener.open(urllib.request.Request(url, method='GET'), timeout=timeout or self.timeout)
+                except urllib.error.HTTPError as error:
+                    raise self._refusal(error, 'GET', path)
+                except (urllib.error.URLError, OSError, TimeoutError) as error:
+                    raise self._unanswered(error, 'GET', path)
+                with answer:
+                    while True:
+                        try: block = answer.read(chunk)
+                        except (OSError, TimeoutError, http.client.HTTPException) as error:
+                            raise self._unanswered(error, 'GET', path)
+                        if not block: break
+                        digester.update(block)
+                        out.write(block)
+            if digester.hexdigest() != digest:
+                raise ValueError('the editor at %s sent other bytes for %s (%s) than the ones asked for (%s)'
+                                 % (self.base, path, digester.hexdigest()[:12], digest[:12]))
+        except BaseException:
+            Path(target).unlink(missing_ok=True)
+            raise
+        return digest
 
     def json(self, method, path, body=None, **more):
         payload, _ = self.request(method, path, body, **more)

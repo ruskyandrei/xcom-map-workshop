@@ -25,9 +25,11 @@ take its pictures and run its checks after the build they are of has ended.
 
 - **The workspace** (this folder): its own maps, prefabs, builds and test server. Everything you make and try lives
   here. Nothing here can reach the user's editor or game.
-- **The user's editor**: their projects and prefabs. Only `fetch`, `projects`, `publish`, `put`, `recover`,
-  `prefab import` and `prefab recover` talk to it, they only read unless given `--apply`, and you give `--apply` only
-  when the user has asked for that map or prefab to be saved there.
+- **The user's editor**: their projects, prefabs and imported maps. Only `fetch`, `fetch-map`, `projects`,
+  `publish`, `put`, `recover`, `prefab list --editor`, `prefab fetch`, `prefab import` and `prefab recover` talk to
+  it. Of those, `fetch`, `fetch-map`, `projects`, `prefab list --editor` and `prefab fetch` only read there, copying
+  what they take into the workspace; the others only read unless given `--apply`, and you give `--apply` only when the user has asked for that map or
+  prefab to be saved there.
 - **The game**: only the user plays it. A check in the workspace is not a check in the game; say which you did.
 
 ## Before the first map
@@ -160,7 +162,8 @@ def generate(ctx):
 A project the user has opened, edited or made is theirs. Never run a generator over it: `mapmaker generate` refuses
 a fetched or published key, and one with a transfer under way, before the generator runs. Fetch it by its key
 (`mapmaker fetch --from-key <key> --editor`), or one the workspace does not hold yet by its id
-(`mapmaker projects --editor` lists them), change a copy with `mapmaker patch ...`, compile it, read the whole difference
+(`mapmaker projects --editor` lists them), make what its answer says it needs (`mapmaker prepare <map>`), change a
+copy with `mapmaker patch ...`, compile it, read the whole difference
 (`mapmaker diff <key>@baseline <key>`), and put it back with `mapmaker put <key> --editor --apply` on their word. It stops if they saved in
 between: fetch again. All of it is in [published-projects.md](references/published-projects.md).
 Any other change (pieces added, moved, turned, deleted or replaced, groups, cover blocks) is a change list: find the

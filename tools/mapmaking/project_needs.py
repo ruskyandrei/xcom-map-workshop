@@ -1,0 +1,233 @@
+"""What a saved project or prefab needs of the maps it is made of, and whether a workspace holds each, decided from
+what was observed. Nothing here reads a file or asks a server: editor_reads.py observes, this decides.
+
+    rows = requirements(project, prefabs=[...])     # its base map, and every map its records take pieces from
+    rows = requirements(prefab)                     # a prefab's: the maps its pieces come from
+    judged = [judge(row, observed[row['package'].casefold()], '--editor <url>') for row in rows]
+
+A requirement is {package, role ('base' or 'donor'), want (the SHA-256 the document names for it, or None), wants
+({SHA-256: [who names it]}), records (how many records name it as where they come from), prefabs (the names of the
+prefabs that hold pieces of it)}. A project names its base map's hash (`source.sha256`); a prefab names its donors'
+(`donors`); a project's donors are named by the prefabs it pasted, where the editor still has them, and otherwise by
+the file the user's editor reads under that name (the game's, or its imported map's), which `judge` takes then.
+
+What is observed of a package (editor_reads.observe):
+    game      the SHA-256 of the game install's file of that name, or None (the game has none)
+    local     the SHA-256 of the workspace's own imported map of that name, or None
+    editor    the user's editor's imported map of that name ({sha256, files, missing}), 'none' (it has none), 'unknown'
+              (it could not say: no answer, or an editor that serves no imported map) or None (not asked)
+    exports   a base map's: the SHA-256 of each export the workspace's cache holds of that map
+    usable    a base map's: those the Build takes (an export of a recent enough exporter)
+    library   a donor's: the SHA-256 the workspace's piece library read it at, None when the library lists it not, or
+              'none' when the library was never read
+
+A judged row adds origin ('game' or 'imported': a map the user brought into the editor, which keeps its own package
+name and companion files), have (the hash the workspace holds it at, or None), state, why (words), next (the command
+that makes it, or None) and blocked (what can't run in the workspace while it is not present):
+    present      the workspace holds it at the hash wanted
+    missing      the workspace has none of it, and `next` makes it
+    changed      the workspace holds, or can be given, only another file than the one wanted: a changed base map or a
+                 changed donor. `next` is given only where a step makes the wanted one (a piece library read before
+                 the file changed); otherwise it stays another file
+    unavailable  neither the game, the workspace nor the user's editor supplies it (or the editor could not say): what is
+                 missing, how the user provides it, and what can't run. An unavailable map is never taken as an empty
+                 one
+"""
+
+PRESENT, MISSING, CHANGED, UNAVAILABLE = 'present', 'missing', 'changed', 'unavailable'
+STATES = (PRESENT, MISSING, CHANGED, UNAVAILABLE)
+REFERENCES = ('from', 'donor')          # a record's keys naming the map it comes from: {package, ...}
+
+
+def _short(digest):
+    return (digest or 'none')[:12]
+
+
+def named_packages(document):
+    """{package folded: [the package as first written, how many records name it]} of the records of `document` that
+    name a map as where they come from (a copy's `from`, a lane's `donor`, at any depth), and the sky dome its sun
+    takes (`sun.dome.map`)."""
+    found = {}
+
+    def count(package):
+        if isinstance(package, str) and package:
+            found.setdefault(package.casefold(), [package, 0])[1] += 1
+
+    def walk(value):
+        if isinstance(value, dict):
+            for key in REFERENCES:
+                ref = value.get(key)
+                if isinstance(ref, dict) and isinstance(ref.get('package'), str):
+                    count(ref['package'])
+                    break
+            for inner in value.values():
+                if isinstance(inner, (dict, list)): walk(inner)
+        elif isinstance(value, list):
+            for inner in value: walk(inner)
+    walk({k: v for k, v in document.items() if k != 'sun'} if isinstance(document, dict) else document)
+    dome = ((document.get('sun') or {}).get('dome') or {}) if isinstance(document, dict) and isinstance(document.get('sun'), dict) else {}
+    if isinstance(dome, dict): count(dome.get('map'))
+    return found
+
+
+def _row(package, role):
+    return dict(package=package, role=role, want=None, wants={}, records=0, prefabs=[])
+
+
+def _named(row, digest, who):
+    if isinstance(digest, str) and digest:
+        row['wants'].setdefault(digest, [])
+        if who not in row['wants'][digest]: row['wants'][digest].append(who)
+
+
+def _settle(rows):
+    for row in rows:
+        row['want'] = next(iter(row['wants'])) if len(row['wants']) == 1 else None
+    return rows
+
+
+def requirements(document, prefabs=()):
+    """What a project (its `source` names its base map) or a prefab (its `donors` name its maps) needs: rows as the
+    module's notes say, the base first, then the donors by name. `prefabs`: documents of the prefabs the project
+    pasted (its groups' `prefab` label), whose `donors` name the hash of a map the project's pieces come from."""
+    rows, by = [], {}
+    source = document.get('source') if isinstance(document.get('source'), dict) else None
+    base_key = None
+    if source is not None and isinstance(source.get('map'), str) and source['map']:
+        base = _row(source['map'], 'base')
+        _named(base, source.get('sha256'), 'the project')
+        base_key = source['map'].casefold()
+        rows.append(base)
+        by[base_key] = base
+    named = named_packages(document)
+    for key, (package, count) in sorted(named.items()):
+        if key == base_key:
+            by[key]['records'] = count
+            continue
+        row = by.setdefault(key, _row(package, 'donor'))
+        row['records'] = count
+    if source is None:
+        # a prefab: its own list of maps names their hashes
+        for donor in document.get('donors') or []:
+            if isinstance(donor, dict) and isinstance(donor.get('package'), str) and donor['package']:
+                row = by.setdefault(donor['package'].casefold(), _row(donor['package'], 'donor'))
+                _named(row, donor.get('sha256'), 'the prefab')
+    for prefab in prefabs:
+        name = prefab.get('name') or prefab.get('id')
+        for donor in prefab.get('donors') or []:
+            if not isinstance(donor, dict) or not isinstance(donor.get('package'), str): continue
+            row = by.get(donor['package'].casefold())
+            # (a prefab's pieces of the project's own base map are the base's: its export is the one they come from)
+            if row is None or row['role'] != 'donor': continue
+            _named(row, donor.get('sha256'), 'prefab %s' % name)
+            if name not in row['prefabs']: row['prefabs'].append(name)
+    rows += sorted((r for r in by.values() if r['role'] == 'donor'), key=lambda r: r['package'].casefold())
+    return _settle(rows)
+
+
+def _blocked(row):
+    if row['role'] == 'base':
+        return 'mapmaker prepare, compile, build, and every check and picture of a map on %s' % row['package']
+    return ('the %d record(s) of pieces from %s, which compile and build leave out (donor-missing, donor-changed)'
+            % (row['records'], row['package']) if row['records'] else 'the pieces of %s in a paste or a test' % row['package'])
+
+
+def _prepare(row):
+    return 'mapmaker prepare %s' % row['package'] if row['role'] == 'base' else 'mapmaker prepare'
+
+
+def judge(row, seen, editor):
+    """A requirement judged against what was observed of its package (`seen`, the module's notes): the row with
+    origin, have, state, why, next and blocked. `editor`: how a next step names the user's editor (`--editor <url>`)."""
+    out = dict(row, origin=None, have=None, state=None, why=None, next=None, blocked=None)
+    package, role = row['package'], row['role']
+    what = 'the base map' if role == 'base' else 'the donor map'
+    game, local, remote = seen.get('game'), seen.get('local'), seen.get('editor')
+    out['origin'] = 'game' if game else 'imported' if (local or isinstance(remote, dict)) else None
+    if out['origin'] == 'imported' and isinstance(remote, dict):
+        out['files'] = [f['file'] for f in remote.get('files') or []] + [f['file'] for f in remote.get('missing') or []]
+
+    def done(state, why, next=None):
+        out.update(state=state, why=why, next=next, blocked=None if state == PRESENT else _blocked(row))
+        return out
+
+    if len(row['wants']) > 1:
+        return done(CHANGED, 'two files of %s are named: %s' % (package, '; '.join(
+            '%s by %s' % (_short(d), ', '.join(who)) for d, who in row['wants'].items())))
+    supply = game or local
+    expected = row['want'] or supply or (remote.get('sha256') if isinstance(remote, dict) else None)
+    # what the workspace holds of it
+    if role == 'base':
+        usable, exports = seen.get('usable') or [], seen.get('exports') or []
+        out['have'] = expected if expected in usable else next((d for d in sorted(exports) if d != expected), None)
+    else:
+        library = seen.get('library')
+        out['have'] = library if library not in (None, 'none') else None
+    if expected is None:
+        return _unavailable(out, row, remote, done)
+    # (present only when what was read here and the file a build reads are both the one wanted: an export or a piece
+    # library read before the game's file changed compiles, and the Build then reads another file)
+    if out['have'] == expected and supply == expected:
+        return done(PRESENT, '%s %s is here at %s' % (what, package, _short(expected)))
+    held = ''
+    if role == 'base' and expected in (seen.get('exports') or []) and expected not in (seen.get('usable') or []):
+        held = ' (its export here is of an older exporter)'
+    elif out['have'] == expected:
+        held = ' (what the workspace read of it is of that file, from before it changed)'
+    elif out['have'] is not None:
+        held = (' (the workspace\'s cache holds an export of another file of it, %s)' if role == 'base' else
+                ' (the workspace\'s piece library read another file of it, %s)') % _short(out['have'])
+    elif role == 'donor' and seen.get('library') == 'none':
+        held = ' (the workspace\'s piece library was never read)'
+    if supply == expected:
+        where = 'the game' if game else 'the workspace\'s imported maps'
+        state = CHANGED if out['have'] is not None else MISSING
+        return done(state, '%s%s %s (%s) is not prepared here%s; %s has it' % (
+            'a changed donor: ' if state == CHANGED and role == 'donor' else '', what, package, _short(expected), held, where),
+            _prepare(row))
+    if supply is not None:
+        holder = 'the game\'s %s' % package if game else 'the workspace\'s imported %s' % package
+        return done(CHANGED, '%s%s is another file (%s) than the one %s names (%s)%s: it is not made here' % (
+            'a changed donor: ' if role == 'donor' else 'the base map changed: ', holder, _short(supply),
+            ', '.join(row['wants'].get(expected) or ['the user\'s editor']), _short(expected), held))
+    # only the user's editor may have it: a map imported there
+    if isinstance(remote, dict):
+        if remote.get('missing'):
+            return _incomplete(out, row, remote, done)
+        if remote.get('sha256') == expected:
+            fetch = 'mapmaker fetch-map %s --sha256 %s %s' % (package, expected, editor)
+            return done(MISSING, '%s %s is a map the user imported into the editor (%s): this workspace has no copy of it%s'
+                        % (what, package, _short(expected), held), '%s, then %s' % (fetch, _prepare(row)))
+        return done(CHANGED, '%sthe user\'s imported %s is another file now (%s) than the one %s names (%s)' % (
+            'a changed donor: ' if role == 'donor' else 'the base map changed: ', package, _short(remote.get('sha256')),
+            ', '.join(row['wants'].get(expected) or ['the project']), _short(expected)))
+    return _unavailable(out, row, remote, done)
+
+
+def _unavailable(out, row, remote, done):
+    package = row['package']
+    if remote == 'unknown':
+        words = ('neither the game nor this workspace has %s, and the user\'s editor could not say whether it has it as an '
+                 'imported map' % package)
+    elif remote is None:
+        words = 'neither the game nor this workspace has %s (the user\'s editor was not asked)' % package
+    else:
+        words = 'neither the game, this workspace nor the user\'s editor has %s' % package
+    out['provide'] = ('the user imports %s into the editor again (the Open window\'s Imported maps) from the file they '
+                      'have, or gives you that .upk with its companion files' % package)
+    return done(UNAVAILABLE, '%s (%s): %s. Nothing is made of it here' % (words, ', '.join(
+        '%s named by %s' % (_short(d), ', '.join(who)) for d, who in row['wants'].items()) or 'no hash named', out['provide']))
+
+
+def _incomplete(out, row, remote, done):
+    package = row['package']
+    gone = ', '.join(f['file'] for f in remote['missing'])
+    out['provide'] = ('the user puts %s back into the folder of %s in the editor\'s imported maps, or imports %s again in '
+                      'the editor (the Open window\'s Imported maps) from the file they have' % (gone, package, package))
+    return done(UNAVAILABLE, 'the user\'s editor has %s as an imported map, but without %s, which its record names: it is '
+                'never copied in part. %s' % (package, gone, out['provide']))
+
+
+def summary(rows):
+    """{state: how many} of judged rows, every state named."""
+    return {state: sum(1 for r in rows if r['state'] == state) for state in STATES}

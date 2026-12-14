@@ -11,6 +11,7 @@ import math
 import uuid
 
 from command_results import CONFLICT, FAILED, Result, Stop
+from editor_client import MAIN
 import game_scene
 import map_ownership
 import map_runs
@@ -418,6 +419,9 @@ def run_from_building(args):
 
 
 def run_prefab_list(args):
+    if getattr(args, 'editor', None) is not None:
+        import editor_reads         # (the user's library, read only: a family of its own)
+        return editor_reads.run_editor_prefab_list(args)
     ws = workspace.current(args)
     result = Result('prefab list')
     with workspace_server.session(ws) as client:
@@ -466,5 +470,13 @@ def add_commands(commands):
     p.add_argument('--keep-height', action='store_true', help='keep the editor\'s height 0, the map\'s grid bottom, under '
                    'the building (a building whose floor is a level over that stands a level over any ground it is pasted on)')
     p.add_argument('--dry', action='store_true', help='only say what would be selected')
-    commands.leaf('list', run_prefab_list, 'List the workspace\'s prefab library: each prefab\'s size, pieces, lights, '
-                  'buildings, revision and id', group='prefab')
+    p = commands.leaf('list', run_prefab_list, 'List the workspace\'s prefab library: each prefab\'s size, pieces, lights, '
+                      'buildings, revision and id; with --editor, the user\'s editor\'s (read only)', group='prefab',
+                      description='List the workspace\'s own prefab library: each prefab\'s size, pieces, lights, buildings, '
+                      'revision and id. With --editor, list the user\'s editor\'s library instead, only reading there and '
+                      'copying nothing (prefab fetch copies one from it into the workspace; prefab import sends one of the '
+                      'workspace\'s to it): each prefab\'s id, exact name, revision, tiles, whether a page keeps unsaved '
+                      'changes of it, how many share its name (any case) and what the workspace holds of it; a file the '
+                      'editor lists but can\'t read is said apart, by its file name.')
+    p.add_argument('--editor', nargs='?', const=MAIN, metavar='<url>',
+                   help='list the user\'s editor\'s library, on this computer (alone: %s, the editor the user keeps open)' % MAIN)

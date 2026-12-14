@@ -174,7 +174,10 @@ note (`stage`).
 A prefab's ladders follow the same rules as a map's (see [buildings](buildings.md#ladders-and-drain-pipes)). An
 invisible ladder is a piece of the prefab like any other; group it with what it climbs onto.
 
-## Putting a prefab into the user's library
+## A prefab of the user's library, and putting one into it
 
-A prefab made in the workspace stays there until the user asks for it to be published. How to transfer it safely is
-in [published-projects.md](published-projects.md).
+The two go opposite ways. `mapmaker prefab fetch <id> --editor <url>` takes one of the user's prefabs into the
+workspace (it only reads their editor; `mapmaker prefab list --editor <url>` lists their library), after which a
+generator pastes it by its name like any prefab of the workspace. `mapmaker prefab import <prefab> --editor <url>` sends
+one of the workspace's to the user's library, on their word. A prefab made in the workspace stays there until the user
+asks for it to be published. How both work safely is in [published-projects.md](published-projects.md).

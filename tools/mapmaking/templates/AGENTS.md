@@ -11,9 +11,10 @@ same text. Read it before the first command.
   workspace, the project, the server to start, the address, when to stop it). Give that to the user.
 - Everything is tried in this workspace's own stores and on its own test server. Nothing here reaches the user's
   editor, projects or game.
-- Only `fetch`, `projects`, `publish`, `put`, `recover`, `prefab import` and `prefab recover` talk to the user's
-  editor, and they write only with `--apply`, after the user has said so for that map or prefab. Without that word,
-  finish as a draft and say where it is.
+- Only `fetch`, `fetch-map`, `projects`, `publish`, `put`, `recover`, `prefab list --editor`, `prefab fetch`,
+  `prefab import` and `prefab recover` talk to the user's editor. Of those, `fetch`, `fetch-map`, `projects`,
+  `prefab list --editor` and `prefab fetch` only read there, copying what they take into this workspace; the others write only with `--apply`, after the user
+  has said so for that map or prefab. Without that word, finish as a draft and say where it is.
 - A project the user has opened in the editor is theirs too: fetch it before any change, patch a copy, and never
   write a generator's output over it. A map of this workspace is fetched again by its key
   (`.\mapmaker.cmd fetch --from-key <key> --editor`), any other project by its id (`.\mapmaker.cmd projects --editor`

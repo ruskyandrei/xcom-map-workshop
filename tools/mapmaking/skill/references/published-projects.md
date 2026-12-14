@@ -18,6 +18,20 @@ and nothing is written to their editor without their word.
   workspace does not hold yet is named by its id: `mapmaker projects --editor <url>` lists the editor's projects (id,
   exact name, base map, revision, unsaved changes, the key here), and `mapmaker fetch <id> --editor <url> --key <key>`
   takes one into the folder you name. A key is never given where a project is asked for.
+- **A fetch says what the project needs** of the maps it is made of: its base map, and every map its pieces come
+  from (the hashes the prefabs it pasted name, read from the user's library). Each is matched by its SHA-256 against
+  this workspace: present; missing, with the step that makes it (`mapmaker prepare <map>` for a base the game has,
+  `mapmaker prepare` for the piece library), which the answer's next step lists first; changed (another file: the
+  game's base map or a donor changed since the project took its pieces, which no step here undoes); or unavailable
+  (no one supplies it). Compile, build and the checks need the base present, and a donor not present leaves its
+  pieces out of the build: report a changed or unavailable map to the user, never work round it.
+- **A map the user imported** into the editor (not a map of the game) is said as one (`origin` imported), with the
+  files its record keeps. It is copied into this workspace's own imported maps by the step the answer names:
+  `mapmaker fetch-map <map> --sha256 <digest> --editor <url>`, which reads only that map's files from the editor, each
+  by its hash, and keeps its package and companion files under their own names; then `mapmaker prepare <map>`. It is
+  copied whole or not at all: a companion file gone from the user's folder, another file than the hash, or a map of
+  that name here already as other files stops it, and the answer says what is missing, how the user provides it and
+  what can't run until then. Never take a map that can't be copied for an empty one, and never rename one.
 - **The time of day and the background sound** of a fetched project are set as on any map
   (`mapmaker settings time <key> <hours>`, `mapmaker settings sound <key> <words>`): they change the working copy
   alone, keep the save in a run, and go back with the rest by diff and put.
@@ -62,6 +76,15 @@ and nothing is written to their editor without their word.
   pictures of the edited places, and read the original's revision again at the end.
 - **The map picture** travels by the hash the project names; the picture route rewrites an opaque RGBA PNG as RGB, so
   compare pictures by their decoded colour and keep the hash it returns.
+- **A prefab of the user's library** is read, never written, to use it here. `mapmaker prefab list --editor <url>`
+  lists their library (id, exact name, revision, tiles, unsaved changes, how many share a name, what this workspace
+  holds of it; a file the editor can't read is said apart). `mapmaker prefab fetch <id> --editor <url>` copies one
+  into the workspace's own library exactly as the editor sends it, with its preview, and records its revision and
+  hash in `.mapmaker/fetched-prefabs/<id>`; a generator then pastes it by its name (`ctx.paste`). Its answer lists the
+  maps its pieces come from, matched by hash against the workspace (present, missing with the step that makes it, or
+  another file: a changed donor). It never writes over the workspace's own: a prefab of that id made here or changed
+  since its fetch, another of its name (any case), or an earlier fetch the user has saved again since stops it, and
+  `mapmaker prefab delete <id>` then takes the workspace's copy out before a new fetch.
 - **A prefab** goes to the user's library through the editor's import, written only as it was reviewed.
   `mapmaker prefab import <prefab> --editor <url>` says what would be written and names that proposal;
   `mapmaker prefab import <prefab> --editor <url> --proposal <reference> --apply` writes it, and only while the
