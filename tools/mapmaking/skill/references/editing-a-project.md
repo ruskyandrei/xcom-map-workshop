@@ -21,10 +21,19 @@ with its target:
 Each comes with its kind, names, place, turn, tile, its box in the world where it is known, the group holding it, the
 assembly it is part of, its flags, and whether the project keeps, moves or deletes a base thing. Narrow it with
 `mapmaker inspect <key> --kind cover`, `mapmaker inspect <key> --text fence`, `mapmaker inspect <key> --tiles
-2,10,5,10` (tiles i0,j0,i1,j1) or `mapmaker inspect <key> --box x0,y0,z0,x1,y1,z1`, and read one thing whole with its
-record: `mapmaker inspect <key> --target <target>`. A user's words ("the west fence") find candidates; a change needs
-the one target each names. The answer's `data.copy` gives the project's id and the copy's `revision` and `sha256`. It
-writes nothing.
+2,10,5,10` (tiles i0,j0,i1,j1) or `mapmaker inspect <key> --box x0,y0,z0,x1,y1,z1`.
+
+`--text` reads a piece's mesh and archetype too, and a copy's are those of the piece it copies (a copy is named after
+its source actor, such as `XComDestructibleActor_1_copy9`, and shows its mesh in its row); a word may drop a plural or
+-e ending, so `fence` finds `Urb_PG_FencingD`. A copy of a map not prepared here is matched by its own names alone,
+and the answer names the `mapmaker prepare <map>` that lets it match by mesh.
+
+`mapmaker inspect <key> --target <target>` reads one thing whole: the project's record of it (a cover block's kind and
+box, a light's values, a piece's flags) and a base thing's record in the map's export, as JSON in the answer (whole in
+`data.entries` with `--json`), and why it has no box where it has none (for a copy of a map not prepared here, the
+`mapmaker prepare <map>` that gives it). A user's words ("the west fence") find candidates; a change needs the one
+target each names. The answer's `data.copy` gives the project's id and the copy's `revision` and `sha256`. It writes
+nothing.
 
 ## 2. Write the change list
 

@@ -78,6 +78,40 @@ def prepared(ws):
     return scenes
 
 
+def sources_known(folder):
+    """known(map, actor): the name the map's sources.json found a copied piece by (its library name, or the source's
+    own key), or None; read once."""
+    found = {}
+    try:
+        kept = map_runs.read_json(folder.sources_file) if folder.sources_file.is_file() else {}
+    except (OSError, ValueError):
+        kept = {}
+    for key, source in sorted((kept.get('sources') or {}).items()) if isinstance(kept, dict) else []:
+        if not isinstance(source, dict):
+            continue
+        name = (source.get('library') or {}).get('name') if isinstance(source.get('library'), dict) else None
+        for part in source.get('parts') or []:
+            if isinstance(part, dict) and part.get('package') and part.get('actor'):
+                found.setdefault((str(part['package']).lower(), patch_ops.short(part['actor']).lower()), name or key)
+    return lambda package, actor: found.get((str(package).lower(), str(actor).lower()))
+
+
+def generator_tags(folder, project_id):
+    """{actor: tag} the generator gave the pieces of the map's newest save (map_runs.generator_file), or None: a map
+    fetched from the user's editor has none."""
+    try:
+        run = folder.newest_save()
+    except (OSError, ValueError, Stop):
+        return None
+    if run is None or not run.of_project(project_id):
+        return None
+    try:
+        tags, _ = map_runs.generator_file(run, 'tags.json')
+    except (OSError, ValueError):
+        return None
+    return tags if isinstance(tags, dict) else None
+
+
 def copy_record(folder, owner, document, digest):
     baseline = folder.published / 'baseline.json'
     out = dict(key=folder.key, project=document.get('id'), name=document.get('name'), map=(document.get('source') or {}).get('map'),
@@ -102,6 +136,48 @@ def numbers(text, count, what):
     return values
 
 
+RECORD_SHOWN = 1600             # the most characters of a record inspect --target says in words (--json gives it whole)
+# what a base thing's export record holds that says nothing an agent reads it for (its drawing's numbers)
+EXPORT_UNSAID = ('id', 'component', 'matrix', 'componentTransform', 'lightmap', 'materials', 'tint', 'editorLayers')
+
+
+def bounded(value, most=RECORD_SHOWN):
+    """A record as JSON, cut at `most` characters with how many more there are."""
+    text = json.dumps(value, ensure_ascii=False)
+    return text if len(text) <= most else '%s ... (%d characters more: --json gives it whole)' % (text[:most], len(text) - most)
+
+
+def said_whole(result, e, scene):
+    """One thing whole in words (inspect --target): the project's record of it, a base thing's record in the map's
+    export (its mesh by name), and why it has no box where it has none."""
+    if e.record is not None:
+        result.note('record', 'the project\'s record of it: %s' % bounded(e.record), where=e.target)
+    if e.export is not None:
+        shown = {k: v for k, v in e.export.items() if k not in EXPORT_UNSAID}
+        if 'mesh' in shown and scene is not None:
+            shown['mesh'] = project_view.mesh_path(scene, e.export) or shown['mesh']
+        result.note('export', '%s\'s export of it%s: %s' % (
+            scene.map if scene is not None else 'the map', '' if e.record is not None else
+            ' (the project keeps no record of it: it stands as the map has it)', bounded(shown)), where=e.target)
+    if e.box is None and e.box_why:
+        result.note('no-box', 'no box in the world: %s' % e.box_why, where=e.target)
+
+
+def unprepared_copies(result, entries):
+    """--text matches a copy by the piece it copies only where that piece's map is prepared here (or its sources.json
+    names it): the copies it could match by their own names alone are said, with the step that prepares their maps."""
+    maps = {}
+    for e in entries:
+        if e.unprepared and not e.mesh:
+            maps[e.unprepared] = maps.get(e.unprepared, 0) + 1
+    if maps:
+        names = sorted(maps, key=str.lower)
+        steps = ', '.join('mapmaker prepare %s' % m for m in names[:6]) + (', ...' if len(names) > 6 else '')
+        result.skip('donor-unprepared', '%d copied piece(s) come from map(s) not prepared here (%s): --text matched them by their '
+                    'own names alone (the map and actor they copy), not by their meshes or archetypes; %s lets it'
+                    % (sum(maps.values()), ', '.join('%s: %d' % (m, maps[m]) for m in names), steps), next=steps)
+
+
 def run_inspect(args):
     ws = workspace.current(args)
     folder = map_runs.map_of(ws, args.key)
@@ -109,7 +185,7 @@ def run_inspect(args):
     record = owner.record or folder.record()
     document, _, digest = map_ownership.saved_file(ws, record['id'])
     scene, why = scene_or_none(ws, document)
-    view = project_view.View(document, scene, prepared(ws))
+    view = project_view.View(document, scene, prepared(ws), known=sources_known(folder), tags=generator_tags(folder, document.get('id')))
     result = Result('inspect', args.key)
     result.revision = document.get('revision')
     copy_now = copy_record(folder, owner, document, digest)
@@ -138,10 +214,15 @@ def run_inspect(args):
         unknown = [k for k in args.kind or [] if k not in project_view.KIND_WORDS]
         if unknown:
             raise Stop(USAGE, 'no kind %s (kinds: %s)' % (', '.join(unknown), ', '.join(project_view.KIND_WORDS)))
-        found = project_view.filtered(view.entries(deleted=args.all), args.kind or (), ' '.join(args.text or []) or None, area)
+        everything = view.entries(deleted=args.all)
+        found = project_view.filtered(everything, args.kind or (), ' '.join(args.text or []) or None, area)
+        if args.text:
+            unprepared_copies(result, everything)
     origin = scene.origin if scene is not None else None
     for e in found[:args.limit]:
         result.note('thing', e.line(origin), where=e.target)
+        if args.target:
+            said_whole(result, e, scene)
     if len(found) > args.limit:
         result.note('more', '%d more (--json lists them all, or narrow it with --kind, --text, --tiles)' % (len(found) - args.limit))
     counts = {}
@@ -149,6 +230,9 @@ def run_inspect(args):
         counts[e.kind] = counts.get(e.kind, 0) + 1
     result.data.update(counts=counts, entries=[e.as_dict(origin) for e in found])
     if args.target:
+        # (each thing whole: the project's own record of it, and a base thing's record in the map's export)
+        for entry, e in zip(result.data['entries'], found):
+            entry.update(record=e.record, export=e.export)
         result.data['records'] = [e.record for e in found]
     result.summary = ('%s, revision %s (sha256 %s), on %s: %d thing(s) listed (%s). Nothing was written.' % (
         document.get('name'), document.get('revision'), digest[:12], copy_now['map'], len(found),
@@ -604,8 +688,9 @@ def add_commands(commands):
                       description=(
                           'List what the working copy of a map holds, as things a change list (mapmaker patch apply) can name: '
                           'each with its target (added:<id> for what the project added, base:<actor> for one of the base '
-                          'map\'s own, group:<id>, building:<id>, zone:<id>, mission:<n>), what it is, its names, its place, '
-                          'turn and tile, its box in the world where it is known, the group holding it (and the outermost), '
+                          'map\'s own, group:<id>, building:<id>, zone:<id>, mission:<n>), what it is, its names (a piece\'s '
+                          'mesh and archetype, a copy\'s those of the piece it copies), its place, '
+                          'turn and tile, its box in the world where it is known (or why not), the group holding it (and the outermost), '
                           'the assembly it is part of, its flags, state and size, and whether the project keeps, moves or '
                           'deletes a base thing. The answer\'s data.copy gives the project\'s id and the copy\'s revision and '
                           'sha256, which a change list is tied to. The base map\'s things need its export in the workspace '
@@ -613,11 +698,16 @@ def add_commands(commands):
     p.add_argument('key', help='the map\'s key')
     p.add_argument('--kind', action='append', metavar='<kind>',
                    help='only things of this kind (again for more): %s' % ', '.join(project_view.KIND_WORDS))
-    p.add_argument('--text', nargs='+', metavar='<word>', help='only things whose target, kind, names or assembly hold every word')
+    p.add_argument('--text', nargs='+', metavar='<word>', help='only things whose words hold every word, in any case: the target, '
+                   'kind, names, the mesh and archetype of a piece (of a copy: of the piece it copies, where its map is '
+                   'prepared here), the generator\'s tag, the assembly; a plural or -e ending may be left off (fence finds '
+                   'Urb_PG_FencingD)')
     p.add_argument('--tiles', metavar='<i0,j0,i1,j1>', help='only things standing on these tiles (both ends in), or whose box meets them')
     p.add_argument('--level', type=int, metavar='<n>', help='with --tiles: on this level only')
     p.add_argument('--box', metavar='<x0,y0,z0,x1,y1,z1>', help='only things whose box (or place) meets this box of the world')
-    p.add_argument('--target', action='append', metavar='<target>', help='these things, each in full with its record (again for more)')
+    p.add_argument('--target', action='append', metavar='<target>', help='these things, each whole (again for more): the '
+                   'project\'s record of it and a base thing\'s record in the map\'s export, said as JSON (bounded) and '
+                   'whole in data.entries (record, export), and why it has no box where it has none')
     p.add_argument('--all', action='store_true', help='the base map\'s things the project deletes too')
     p.add_argument('--limit', type=int, default=SHOWN, metavar='<n>', help='say at most this many in words (default %d)' % SHOWN)
 

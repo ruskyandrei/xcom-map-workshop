@@ -2,16 +2,19 @@
 targets resolve to (change_lists.py says the targets' forms).
 
 Each thing is an Entry: its target, what part of the document holds it, its kind in a word or two, its names (an added
-record's id and output name; one of the base map's own things by its actor's name and its map), where it stands (its
+record's id and output name; one of the base map's own things by its actor's name and its map; a piece's mesh and
+archetype, a copy's those of the piece it copies when its map is prepared here, else the library name the map's
+sources.json found it by; the generator's tag where a generation of this workspace kept one), where it stands (its
 place, turn and tile; a building's or a no-spawn volume's box), its box in the world where it is known (a base piece's
 from its mesh's bounds in the export, a copy's from its donor's when that map is prepared here, a cover block's and a
-made piece's from their numbers), its group (the one holding it and the outermost), its assembly (a copied assembly's
-link, the base map's assembly it is in), its flags, state and size, and for the base map's things whether the project
-keeps, moves or deletes them.
+made piece's from their numbers; where none is, why), its group (the one holding it and the outermost), its assembly
+(a copied assembly's link, the base map's assembly it is in), its flags, state and size, and for the base map's things
+whether the project keeps, moves or deletes them.
 
 Nothing here writes, reads a file or asks a server: a View is made from the document and the base map's export
 (game_scene.Scene, or None when the map is not prepared here: then the base map's own things are not listed, and a
-target naming one can't be resolved).
+target naming one can't be resolved), and, given, the exports of the maps the copies come from (`scenes`), what the
+map's sources.json says of a copied piece (`known`) and the generator's tags (`tags`).
 """
 import math
 
@@ -26,6 +29,18 @@ BASE_KINDS = (('effects', 'effect'), ('sounds', 'sound'), ('flares', 'flare'), (
 def degrees(rotation):
     """A rotator's yaw in degrees from +x toward +y, to 1/1000 of a degree."""
     return round(rotation[1] * UNIT, 3) if isinstance(rotation, list) and len(rotation) == 3 else None
+
+
+def archetype_of(o):
+    """A placed object's archetype as the export names it (its package, group and name), or None when it has none."""
+    name = o.get('archetype') if isinstance(o, dict) else None
+    return name if isinstance(name, str) and name and name != 'None' else None
+
+
+def mesh_path(scene, o):
+    """A placed object's mesh by its whole name in the export (package, group and name), or None."""
+    mesh = (scene.s.get('meshes') or {}).get(o.get('mesh')) if isinstance(o, dict) else None
+    return mesh.get('name') if isinstance(mesh, dict) and isinstance(mesh.get('name'), str) else None
 
 
 def cover_shape(cover, version):
@@ -82,6 +97,7 @@ class Entry:
         self.id = self.actor = self.name = self.location = self.rotation = self.box = None
         self.group = self.outer = self.assembly = self.status = None
         self.flags = self.state = self.size = self.cover = None
+        self.mesh = self.mesh_path = self.archetype = self.tag = self.box_why = self.unprepared = None
         self.record, self.key, self.members, self.export = None, None, None, None
         for k, v in more.items():
             setattr(self, k, v)
@@ -94,11 +110,13 @@ class Entry:
 
     def as_dict(self, origin=None):
         out = dict(target=self.target, part=self.part, kind=self.kind)
-        for key in ('id', 'actor', 'name', 'location', 'rotation', 'box', 'group', 'outer', 'assembly', 'status', 'flags',
-                    'state', 'size', 'cover', 'members'):
+        for key in ('id', 'actor', 'name', 'mesh', 'archetype', 'tag', 'location', 'rotation', 'box', 'group', 'outer',
+                    'assembly', 'status', 'flags', 'state', 'size', 'cover', 'members'):
             value = getattr(self, key)
             if value is not None:
                 out[key] = value
+        if self.box is None and self.box_why:
+            out['boxWhy'] = self.box_why
         if self.rotation is not None:
             out['deg'] = degrees(self.rotation)
         tile = self.tile(origin)
@@ -111,8 +129,12 @@ class Entry:
         words = [self.target, self.kind]
         if self.cover is not None:
             words.append(cover_words(self.cover))
+        if self.mesh and self.mesh != self.name:
+            words.append(self.mesh)
         if self.name and self.name != self.actor:
             words.append(self.name)
+        if self.tag:
+            words.append('(%s)' % self.tag)
         if isinstance(self.location, list):
             words.append('at (%s)' % ', '.join('%g' % v for v in self.location))
             tile = self.tile(origin)
@@ -133,10 +155,12 @@ class Entry:
 
 class View:
     """The project's things, by target. `scene` is the base map's export (or None); `scenes(map)` gives another map's
-    prepared export or None (a copy's box is its donor's)."""
+    prepared export or None (a copy's box, mesh and archetype are its donor's); `known(map, actor)` the name the map's
+    sources.json found a copied piece by, or None; `tags` {actor: the generator's tag}."""
 
-    def __init__(self, document, scene=None, scenes=None):
+    def __init__(self, document, scene=None, scenes=None, known=None, tags=None):
         self.doc, self.scene, self.scenes = document, scene, scenes or (lambda name: None)
+        self.known, self.tags = known or (lambda package, actor: None), tags or {}
         self.map = str((document.get('source') or {}).get('map') or (scene.map if scene else ''))
         self.origin = list(scene.origin) if scene is not None else None
         added = document.get('added') if isinstance(document.get('added'), list) else []
@@ -235,7 +259,10 @@ class View:
                   location=location, rotation=rotation, status=status, record=record, key=target, export=o)
         if kind == 'piece':
             e.name = self.scene.mesh(o) if 'mesh' in o else name
+            e.mesh, e.mesh_path, e.archetype = (e.name if 'mesh' in o else None), mesh_path(self.scene, o), archetype_of(o)
             local = self.scene.local(o) if o.get('mesh') in (self.scene.s.get('meshes') or {}) else None
+            if local is None:
+                e.box_why = 'its mesh has no bounds in %s\'s export' % self.scene.map
             if local and location:
                 # (the export's box is the mesh's at the piece's own turn; a turn the project made is applied to the box at
                 # no turn)
@@ -272,7 +299,26 @@ class View:
             e.box = list(r['box'])
         if e.kind == 'cover block':
             e.cover = r.get('cover')
+        e.tag = self.tags.get(r['actor'])
+        if source and e.kind == 'piece':
+            # (a copy is known by the piece it copies: its mesh and archetype in that map's export, else the name its
+            # map's sources.json found it by; with neither, the map it comes from is not prepared here)
+            package = str(source.get('package'))
+            scene = self.donor_scene(package)
+            o = scene.by.get(short(source.get('actor'))) if scene is not None else None
+            if o is not None:
+                e.mesh, e.mesh_path, e.archetype = scene.mesh(o) if 'mesh' in o else None, mesh_path(scene, o), archetype_of(o)
+            else:
+                e.mesh = self.known(package, short(source.get('actor')))
+                e.unprepared = package if scene is None else None
+            if e.box is None:
+                e.box_why = ('its donor map %s is not prepared here: mapmaker prepare %s gives its box' % (package, package)
+                             if scene is None else 'the export of %s has no %s with a mesh\'s bounds' % (package, short(source.get('actor'))))
         return e
+
+    def donor_scene(self, package):
+        """The export of the map a copy comes from: the base map's, or another prepared here, else None."""
+        return self.scene if self.scene is not None and package.lower() == str(self.scene.map).lower() else self.scenes(package)
 
     def added_box(self, r):
         """An added record's box in the world, where its numbers or its donor's export give one."""
@@ -295,8 +341,7 @@ class View:
         source = r.get('from') if isinstance(r.get('from'), dict) else None
         if not source or r.get('kind'):
             return None
-        package = str(source.get('package'))
-        scene = self.scene if self.scene is not None and package.lower() == str(self.scene.map).lower() else self.scenes(package)
+        scene = self.donor_scene(str(source.get('package')))
         o = scene.by.get(short(source.get('actor'))) if scene is not None else None
         if o is None or o.get('mesh') not in (scene.s.get('meshes') or {}):
             return None
@@ -495,6 +540,18 @@ KIND_WORDS = {
 }
 
 
+ENDINGS = ('es', 's', 'e')       # what a word may end in that a mesh's name does not (fence: Urb_PG_FencingD)
+
+
+def word_found(word, said):
+    """Whether a word of --text is in `said` (lower case): as it is, or without a plural's or an e's ending where four
+    letters or more are left, so "fence" and "fences" find FencingD and "crates" CrateA."""
+    if word in said:
+        return True
+    stem = next((word[:-len(e)] for e in ENDINGS if word.endswith(e) and len(word) - len(e) >= 4), None)
+    return stem is not None and stem in said
+
+
 def overlaps(box, area):
     """Whether a world box [x0, y0, z0, x1, y1, z1] reaches into an area of the same form (touching its side is not);
     a point (a box of no size) is in it from its low sides up to, not on, its high ones."""
@@ -503,15 +560,17 @@ def overlaps(box, area):
 
 
 def filtered(entries, kinds=(), text=None, area=None):
-    """The entries of any of `kinds` (KIND_WORDS), whose words hold every word of `text`, standing in or meeting `area`
-    (a world box; an entry with no box by its place)."""
+    """The entries of any of `kinds` (KIND_WORDS), whose words (target, kind, names, mesh and archetype, the generator's
+    tag, assembly, status) hold every word of `text` (word_found), standing in or meeting `area` (a world box; an entry
+    with no box by its place)."""
     out = []
     words = (text or '').lower().split()
     for e in entries:
         if kinds and not any(KIND_WORDS[k](e) for k in kinds):
             continue
-        said = ' '.join(str(v) for v in (e.target, e.kind, e.name, e.actor, e.id, e.assembly, e.status) if v).lower()
-        if any(w not in said for w in words):
+        said = ' '.join(str(v) for v in (e.target, e.kind, e.name, e.mesh, e.mesh_path, e.archetype, e.tag, e.actor, e.id,
+                                          e.assembly, e.status) if v).lower()
+        if not all(word_found(w, said) for w in words):
             continue
         if area is not None:
             box = e.box or (list(e.location) * 2 if isinstance(e.location, list) and len(e.location) == 3 else None)

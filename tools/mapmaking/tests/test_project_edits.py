@@ -8,6 +8,7 @@ read."""
 import json
 from pathlib import Path
 import re
+import shutil
 import unittest
 from unittest import mock
 
@@ -102,6 +103,34 @@ class Inspect(Editing):
         code, answer = self.mm('inspect', 'depot', '--kind', 'pieces')
         self.assertEqual(code, 2)
 
+    def test_a_target_is_read_whole_with_its_record_and_why_it_has_no_box(self):
+        before = self.files()
+        code, answer = self.mm('inspect', 'depot', '--target', 'added:' + BLOCK, '--target', 'base:PointLight_5',
+                               '--target', 'base:XComDestructibleActor_70', '--target', 'added:' + CRATE1)
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(self.files(), before)
+        block, light, fence, crate = answer['data']['entries']
+        # in the data: the project's record of each, and a base thing's record in the map's export
+        self.assertEqual((block['record']['cover'], block['record']['template']), (dict(type='low', size=[192, 16], heights=[-12, 84]),
+                                                                                    dict(kind='cover', version=2)))
+        self.assertEqual((light['record'], light['export']['brightness'], fence['export']['actorClass']), (None, 2.0, 'XComDestructibleActor'))
+        self.assertIsNone(crate['export'])
+        # in words: each record as JSON, a base thing's export with its mesh by name, and why a copy has no box
+        said = {(f['code'], f.get('where')): f['message'] for f in answer['findings']}
+        self.assertIn('the project\'s record of it: {"id": "%s"' % BLOCK, said[('record', 'added:' + BLOCK)])
+        self.assertIn('"cover": {"type": "low", "size": [192, 16], "heights": [-12, 84]}', said[('record', 'added:' + BLOCK)])
+        self.assertIn('"brightness": 2.0', said[('export', 'base:PointLight_5')])
+        self.assertIn('the project keeps no record of it', said[('export', 'base:XComDestructibleActor_70')])
+        self.assertIn('"mesh": "Fences.Meshes.FenceSection"', said[('export', 'base:XComDestructibleActor_70')])
+        self.assertNotIn('"matrix"', said[('export', 'base:XComDestructibleActor_70')])
+        self.assertIsNone(crate.get('box'))
+        self.assertEqual(said[('no-box', 'added:' + CRATE1)], 'no box in the world: its donor map %s is not prepared here: mapmaker '
+                                                                'prepare %s gives its box' % (sf.OTHER, sf.OTHER))
+        self.assertEqual(crate['boxWhy'], 'its donor map %s is not prepared here: mapmaker prepare %s gives its box' % (sf.OTHER, sf.OTHER))
+        # a record past the words' bound is cut, saying how much more --json gives
+        cut = project_edits.bounded(dict(a='x' * 2000))
+        self.assertTrue(cut.endswith(' ... (%d characters more: --json gives it whole)' % (2009 - project_edits.RECORD_SHOWN)), cut[-60:])
+
     def test_without_the_maps_export_its_own_things_are_skipped_and_said(self):
         for path in Path(self.ws.cache).rglob('scene.json'):
             path.unlink()
@@ -111,6 +140,80 @@ class Inspect(Editing):
         self.assertFalse([e for e in answer['data']['entries'] if e['part'] == 'base'])
         self.assertIn('added:' + CRATE1, [e['target'] for e in answer['data']['entries']])
         self.assertIn('mapmaker prepare', answer['next'])
+
+
+class FindingPieces(Editing):
+    """`inspect --text` finds a copy by the piece it copies: two chain-link fences the user copied from another map,
+    named after their source actors (XComDestructibleActor_1), found by their mesh (Urb_PG_FencingD) and archetype once
+    that map is prepared here, said where it is not, and by the generator's tag where a generation kept one."""
+
+    GARAGE = 'URB_Garage'
+    MESH = 'URB_ParkingGarage.Meshes.Urb_PG_FencingD'
+
+    def setUp(self):
+        super().setUp()
+        data = sf.scene_data(name=self.GARAGE, sha=sf.sha256(self.GARAGE.encode()))
+        data['meshes']['20'] = dict(name=self.MESH, bounds=[0, 0, 60, 96, 4, 60, 100])
+        data['objects'].append(sf.placed('XComDestructibleActor_1', '20', 'XComDestructibleActor', (500, 500, 0),
+                                         archetype='URB_ParkingGarage.Archetypes.ARC_Urb_PG_FencingD'))
+        self.export = sf.write_scene(self.ws.cache, data)
+        # the user's two copies of it, made in their editor
+        doc = self.stand.projects.store.load(self.id)
+        for serial, x in ((9, -400), (10, -304)):
+            doc['added'].append(ef.crate(serial, [x, 3000, -32], actor=P + 'XComDestructibleActor_1_copy%d' % serial,
+                                         components=[P + 'XComDestructibleActor_1.StaticMeshComponent_0'],
+                                         **{'from': dict(package=self.GARAGE, level='base', actor=P + 'XComDestructibleActor_1')}))
+        doc['nextSerial'] = 10
+        self.stand.projects.store.save(self.id, {k: v for k, v in doc.items() if k not in ('revision', 'savedAt')}, doc['revision'])
+        self.copies = ['added:00000000-0000-4000-8000-%012d' % n for n in (9, 10)]
+
+    def test_a_copy_is_found_by_the_mesh_and_archetype_it_copies(self):
+        for words in (['fence'], ['fences'], ['PG_FencingD'], ['ARC_Urb_PG']):
+            with self.subTest(words=words):
+                code, answer = self.mm('inspect', 'depot', '--text', *words)
+                self.assertEqual(code, 0, answer)
+                found = [e['target'] for e in answer['data']['entries'] if e['part'] == 'added']
+                self.assertEqual(found, self.copies)
+        entry = next(e for e in answer['data']['entries'] if e['target'] == self.copies[0])
+        self.assertEqual((entry['mesh'], entry['archetype'], entry['name']),
+                         ('Urb_PG_FencingD', 'URB_ParkingGarage.Archetypes.ARC_Urb_PG_FencingD', '%s:XComDestructibleActor_1' % self.GARAGE))
+        # each row shows the mesh beside the map and actor it copies
+        rows = [l for l in ef.text_of(answer) if l.startswith('  [thing] ')]
+        self.assertTrue(rows[0].startswith('  [thing] %s piece Urb_PG_FencingD %s:XComDestructibleActor_1 at (-400, 3000, -32)'
+                                           % (self.copies[0], self.GARAGE)), rows)
+        # the base map's own fence sections are found as before, the crates are not
+        code, answer = self.mm('inspect', 'depot', '--text', 'fence')
+        self.assertEqual(sorted(e['target'] for e in answer['data']['entries'] if e['part'] == 'base'),
+                         ['base:XComDestructibleActor_%d' % n for n in (70, 71, 72, 80)])
+
+    def test_a_copy_of_a_map_not_prepared_here_is_said_and_found_by_its_sources_name(self):
+        shutil.rmtree(self.export.parent)
+        code, answer = self.mm('inspect', 'depot', '--text', 'fence')
+        self.assertEqual(code, 0, answer)
+        self.assertFalse([e for e in answer['data']['entries'] if e['part'] == 'added'])
+        said = next(f for f in answer['findings'] if f['code'] == 'donor-unprepared')
+        self.assertEqual(said['level'], 'skipped')
+        self.assertIn('URB_Garage: 2', said['message'])
+        self.assertIn('mapmaker prepare URB_Garage', said['message'])
+        # its box is said to need the map too
+        code, answer = self.mm('inspect', 'depot', '--target', self.copies[0])
+        self.assertEqual(answer['data']['entries'][0]['boxWhy'], 'its donor map URB_Garage is not prepared here: mapmaker prepare '
+                                                                 'URB_Garage gives its box')
+        # what the map's sources.json found the piece by stands in for its mesh
+        map_runs.write_json(self.folder.sources_file, dict(version=1, lighter={}, sources={'ChainLinkFence': dict(
+            library=dict(key='k', name='ChainLinkFence', kind='Fence'), parts=[dict(package=self.GARAGE, actor=P + 'XComDestructibleActor_1')])}))
+        code, answer = self.mm('inspect', 'depot', '--text', 'chainlink')
+        self.assertEqual([e['target'] for e in answer['data']['entries']], self.copies)
+        said = next(f for f in answer['findings'] if f['code'] == 'donor-unprepared')      # (the crates' map, not prepared either)
+        self.assertNotIn(self.GARAGE, said['message'])
+
+    def test_the_generators_tags_where_a_generation_kept_them(self):
+        run = self.folder.new_run().keep_project(self.stand.projects.store.load(self.id))
+        run.keep_json('tags.json', {P + 'XComDestructibleActor_1_copy9': 'west fence'})
+        code, answer = self.mm('inspect', 'depot', '--text', 'west', 'fence')
+        self.assertEqual([e['target'] for e in answer['data']['entries']], self.copies[:1])
+        self.assertEqual(answer['data']['entries'][0]['tag'], 'west fence')
+        self.assertIn('(west fence)', '\n'.join(ef.text_of(answer)))
 
 
 class Acceptance(Editing):
