@@ -25,7 +25,7 @@ from editor_client import MAIN, check_loopback
 OPEN_SECONDS = 900          # a map's first open exports it
 READY = """([map, project, prefab]) => {
   if (!window.viewer || !document.querySelector('#loading')?.hidden) return false;
-  if (prefab) return Boolean(viewer.builderMode?.());
+  if (prefab) return viewer.builderMode === true && Boolean(viewer.builderRecords?.()?.pieces?.length);
   if (project) return viewer.project?.()?.id === project;
   return true;
 }"""
@@ -126,9 +126,10 @@ class PageSession:
 
     # ---- opening --------------------------------------------------------------------------------------------------
     def open(self, map_id, project=None, prefab=None, mission=None, timeout=OPEN_SECONDS):
-        """Open a map, with a project of it or a prefab in the builder, and wait until the page says it is ready and
-        its pieces have stopped arriving. Gives how many pieces the view holds."""
-        query = dict(map=map_id)
+        """Open a map, with a project of it, or a prefab in the prefab builder (`map_id` None: the builder has no
+        map), and wait until the page says it is ready and its pieces have stopped arriving. Gives how many pieces
+        the view holds."""
+        query = dict(map=map_id) if map_id else {}
         if project: query['project'] = project
         if prefab: query['prefab'] = prefab
         if mission is not None: query['mission'] = str(mission)
@@ -139,10 +140,10 @@ class PageSession:
         except Exception as error:      # noqa: BLE001 (Playwright's timeout)
             words = self.page.evaluate("() => document.querySelector('#loading')?.innerText ?? ''")
             raise Stop(FAILED, 'the page did not open %s%s in %d seconds (%s; the page says: %s)'
-                       % (map_id, ' with its project' if project else ' in the prefab builder' if prefab else '', timeout,
+                       % (map_id or 'the prefab', ' with its project' if project else ' in the prefab builder' if prefab else '', timeout,
                           str(error).splitlines()[0], (words or '').strip()[:300] or 'nothing'))
         opened = self.page.evaluate('() => viewer.data?.name')
-        if not isinstance(opened, str) or opened.lower() != map_id.lower():
+        if map_id and (not isinstance(opened, str) or opened.lower() != map_id.lower()):
             raise Stop(FAILED, 'the page opened %s, not %s' % (opened, map_id))
         return self.page.evaluate(SETTLED)
 

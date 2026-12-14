@@ -1,0 +1,251 @@
+"""The study commands (scene_study.py) on a made-up map in a workspace's cache: for each command what it finds and
+what it says when nothing matches; a map that is not prepared; and what a cleared project still has of its base map.
+No game install is read; `scene find`'s library is a stand-in server."""
+import contextlib
+import unittest
+from unittest import mock
+
+import mapmaking_fixtures as fx
+import study_fixtures as sf
+from command_results import FAILED, UNAVAILABLE, USAGE
+from editor_client import EditorClient
+import game_scene
+import scene_study
+import workspace_server
+
+
+class Study(fx.Computer):
+    def setUp(self):
+        super().setUp()
+        self.ws = self.workspace()
+        sf.write_scene(self.ws.cache)
+
+    def scene(self, *argv):
+        code, answer, _ = sf.run_main('scene', *argv, '--workspace', self.ws.root)
+        return code, answer
+
+    def ok(self, *argv):
+        code, answer = self.scene(*argv)
+        self.assertEqual(code, 0, answer)
+        return answer
+
+
+class Pieces(Study):
+    def test_kinds_counts_and_places(self):
+        a = self.ok('pieces', sf.MAP)
+        rows = {(g['kind'], g['name']): g for g in a['data']['groups']}
+        crates = rows[('piece', 'WoodenCrateA')]
+        self.assertEqual(crates['count'], 4)                    # the hidden crate is left out
+        self.assertEqual(crates['size'], [80, 80, 80])
+        self.assertEqual(crates['tiles'], [2.5, 2.5, 3.5, 3.5])
+        self.assertEqual(sorted(t for t, _ in crates['turns']), [0, 90])
+        self.assertEqual(crates['roles'], ['walking', 'cover', 'sight'])
+        self.assertEqual(rows[('piece', 'LampPost')]['outside'], 1)
+        self.assertIn(('light', 'point light'), rows)
+        self.assertIn(('effect', 'P_FireSmall'), rows)
+        self.assertIn(('sound', 'CampFireCue'), rows)
+        self.assertIn(('decal', 'OilStain'), rows)
+        self.assertIn('tile (0, 0) is at -480, -960, 0', a['summary'])
+
+    def test_words_kind_and_box(self):
+        a = self.ok('pieces', sf.MAP, 'crate', '--box', '2', '2', '2', '3')
+        self.assertEqual(a['data']['found'], 2)
+        a = self.ok('pieces', sf.MAP, '--kind', 'backdrop')
+        self.assertEqual([g['name'] for g in a['data']['groups']], ['LampPost'])
+        a = self.ok('pieces', sf.MAP, 'crate', '--each')
+        self.assertEqual(len(a['summary'].splitlines()), 5)    # a head and one line for each crate
+
+    def test_nothing_matches(self):
+        a = self.ok('pieces', sf.MAP, 'barrel')
+        self.assertEqual(a['data']['found'], 0)
+        self.assertIn('places nothing holding "barrel"', a['summary'])
+        self.assertIn('scene find', a['next'])
+
+    def test_a_map_not_prepared_is_named_not_guessed(self):
+        code, a = self.scene('pieces', 'URB_Stud')
+        self.assertEqual(a['status'], UNAVAILABLE)
+        self.assertEqual(a['next'], 'mapmaker prepare URB_Stud')
+
+    def test_a_box_of_three_numbers_is_refused(self):
+        code, a = self.scene('pieces', sf.MAP, '--box', '1', '2', '3')
+        self.assertEqual(a['status'], USAGE)
+
+
+class Plan(Study):
+    def test_floors_cover_walls_and_marks(self):
+        a = self.ok('plan', sf.MAP)
+        level = a['data']['levels'][0]
+        rows = level['rows']
+        self.assertEqual(len(rows), 10)
+        self.assertEqual(len(rows[0]), 12)
+        self.assertEqual(rows[2][2], 'o')               # a crate: low cover
+        self.assertEqual(rows[2][8], '|')               # the brick wall on the low-i side of (8, 2) and (8, 3)
+        self.assertEqual(rows[3][8], '|')
+        self.assertEqual(rows[6][5], '-')               # the shed's front wall on the low-j side of its tiles
+        self.assertEqual(rows[7][5], ',')               # in the shed
+        self.assertEqual(rows[1][9], 'P')
+        self.assertEqual(rows[1][10], 'a')
+        self.assertEqual(rows[8][10], 'S')
+        self.assertEqual(rows[8][0], 'n')
+        self.assertEqual(rows[0][0], '.')
+        self.assertEqual([lv['level'] for lv in a['data']['levels']], [0, 3])
+        self.assertIn('Other levels with floors: 3 (9 floor tiles)', a['summary'])
+        upstairs = self.ok('plan', sf.MAP, '--level', '3')['data']['levels'][1]['rows']
+        self.assertEqual(upstairs[7][5], ',')
+        self.assertEqual(upstairs[0][0], ' ')
+
+    def test_a_level_without_floors(self):
+        a = self.ok('plan', sf.MAP, '--level', '2')
+        self.assertIn('has no floor tiles on level 2', a['summary'])
+
+    def test_a_map_without_tile_data(self):
+        data = sf.study_scene()
+        data['tactical'] = {}
+        data['name'] = 'URB_Bare'
+        data['source'] = dict(file='<game>/URB_Bare.upk', sha256='1' * 64)
+        sf.write_scene(self.ws.cache, data)
+        a = self.ok('plan', 'URB_Bare')
+        self.assertEqual(a['data']['levels'], [])
+        self.assertIn('no floor tiles in its export', a['summary'])
+
+
+class Kit(Study):
+    def test_parts_spacing_and_heights(self):
+        a = self.ok('kit', sf.MAP)
+        rows = {r['mesh']: r for r in a['data']['pieces']}
+        panel = rows['ShedWallPanel']
+        self.assertEqual((panel['part'], panel['count'], panel['steps']), ('wall', 3, [[96, 2]]))
+        self.assertEqual(rows['ShedDoorA']['part'], 'door')
+        self.assertEqual(rows['ShedWindowGlass']['part'], 'window')
+        self.assertEqual(rows['ShedWindowGlass']['over'], [[60, 1]])
+        self.assertEqual([r['part'] for r in a['data']['pieces']], ['wall', 'door', 'window'])
+        shed = a['data']['buildings'][0]
+        self.assertEqual((shed['volume'], shed['storeys']), ('XComBuildingVolume_7', [[192, 2]]))
+
+    def test_a_building_named_without_its_option(self):
+        a = self.ok('kit', sf.MAP, 'xcombuildingvolume_7')
+        self.assertEqual(len(a['data']['pieces']), 3)
+        self.assertTrue(a['summary'].startswith('xcombuildingvolume_7: 1 building(s)'))
+
+    def test_nothing_matches_and_no_such_building(self):
+        a = self.ok('kit', sf.MAP, 'stair')
+        self.assertEqual(a['data']['pieces'], [])
+        self.assertIn('No piece holding "stair"', a['summary'])
+        code, a = self.scene('kit', sf.MAP, '--building', 'XComBuildingVolume_99')
+        self.assertEqual(a['status'], FAILED)
+        self.assertIn('XComBuildingVolume_7', a['summary'] + str(a.get('findings')))
+
+    def test_part_of_by_words_and_shape(self):
+        self.assertEqual(scene_study.part_of('URB_BarIntWallA', 'XComLevelActor', None), 'wall')
+        self.assertEqual(scene_study.part_of('GlassWine', 'XComLevelActor', [10, 10, 30]), 'other')
+        self.assertEqual(scene_study.part_of('MeatCleaver', 'XComLevelActor', [30, 5, 10]), 'other')
+        self.assertEqual(scene_study.part_of('PaneBig', 'XComLevelActor', [200, 8, 200]), 'wall')
+        self.assertEqual(scene_study.part_of('PennantGroupD', 'XComDestructibleActor', [225, 2, 143]), 'other')
+        self.assertEqual(scene_study.part_of('Thing', 'XComLadder', None), 'ladder')
+
+
+class Find(Study):
+    @contextlib.contextmanager
+    def library(self):
+        status = dict(ready=True, stale=None, scan=dict(state='idle'), summary=dict(entries=3, donors=2))
+        editor = fx.FakeEditor({('GET', '/library.json'): lambda body: dict(status=status, index=sf.library_index())})
+        self.addCleanup(editor.close)
+        client = EditorClient(editor.url, timeout=20)
+
+        @contextlib.contextmanager
+        def session(ws, timeout=60):
+            yield client
+        with mock.patch.object(workspace_server, 'session', session):
+            yield editor
+
+    def test_prepared_maps_and_the_library(self):
+        with self.library():
+            a = self.ok('find', 'crate')
+        self.assertEqual([(r['map'], r['name'], r['count']) for r in a['data']['inPrepared']], [(sf.MAP, 'WoodenCrateA', 4)])
+        self.assertEqual([(r['name'], r['placed'], r['maps']) for r in a['data']['inLibrary']],
+                         [('WoodenCrateA', 9, [sf.MAP, 'URB_Other']), ('WoodenCrateBig', 2, ['URB_Other'])])
+        a = self.ok('find', 'fire', '--prepared')
+        self.assertEqual([(r['kind'], r['name']) for r in a['data']['inPrepared']], [('effect', 'P_FireSmall'), ('sound', 'CampFireCue')])
+        self.assertIsNone(a['data']['inLibrary'])
+
+    def test_in_one_map_each_placing(self):
+        a = self.ok('find', sf.MAP.lower(), 'crate')
+        self.assertEqual([(p['actor'], p['tile'][:2]) for p in a['data']['placings']],
+                         [('XComDestructibleActor_10', [2.5, 2.5]), ('XComDestructibleActor_11', [3.5, 2.5]),
+                          ('XComDestructibleActor_12', [2.5, 3.5]), ('XComDestructibleActor_13', [3.5, 3.5])])
+        self.assertEqual(a['data']['placings'][0]['size'], [80, 80, 80])
+        a = self.ok('find', sf.MAP, 'shed', 'door')
+        self.assertEqual(a['data']['placings'][0]['floors'], [dict(building=7, floor=0)])
+        a = self.ok('find', sf.MAP, 'piano')
+        self.assertEqual(a['data']['placings'], [])
+        self.assertIn('places nothing holding "piano"', a['summary'])
+
+    def test_nothing_matches(self):
+        with self.library():
+            a = self.ok('find', 'piano')
+        self.assertEqual((a['data']['inPrepared'], a['data']['inLibrary']), ([], []))
+        self.assertIn('none places anything holding "piano"', a['summary'])
+        self.assertIn('no piece of the library holds "piano"', a['summary'])
+
+
+class Near(Study):
+    def test_one_actor_in_its_own_frame(self):
+        a = self.ok('near', sf.MAP, 'XComDestructibleActor_10', '--radius', '120')
+        names = [(n['name'], n['offset'][:2]) for n in a['data']['neighbours']]
+        self.assertIn(('WoodenCrateA', [96, 0]), names)         # the next crate along x
+        self.assertIn(('WoodenCrateA', [0, 96]), names)         # and along y, to its left
+        self.assertNotIn('ConcreteGround', [n['name'] for n in a['data']['neighbours']])
+        self.assertTrue(all(n['distance'] <= 120 for n in a['data']['neighbours']))
+
+    def test_every_placing_of_a_mesh(self):
+        a = self.ok('near', sf.MAP, 'crate', '--radius', '200')
+        self.assertEqual(len(a['data']['targets']), 4)
+        rows = {r['name']: r for r in a['data']['around']}
+        self.assertEqual(rows['WoodenCrateA']['targets'], 4)
+        self.assertIn('P_FireSmall', rows)
+
+    def test_nothing_called_so(self):
+        code, a = self.scene('near', sf.MAP, 'piano')
+        self.assertEqual(a['status'], FAILED)
+        self.assertIn('no-target', str(a))
+
+
+class Left(Study):
+    def test_what_a_cleared_project_keeps(self):
+        sf.cleared_project(self.ws, overrides=[sf.deleted('XComDestructibleActor_13')])
+        code, a = self.scene('left', 'study')
+        self.assertEqual(code, 0, a)
+        d = a['data']
+        on_grid = {r['actor'] for r in d['pieces'] if r['where'] == 'grid'}
+        self.assertIn('XComDestructibleActor_10', on_grid)
+        self.assertNotIn('XComDestructibleActor_13', on_grid)   # deleted by the project
+        self.assertEqual([(r['name'], r['where']) for r in d['pieces'] if r['name'] == 'LampPost'], [('LampPost', 'outside')])
+        self.assertEqual(d['effects'], [])                      # the effects part is cleared, and the fire is in play
+        self.assertEqual(d['lights'], [])
+        self.assertEqual((d['landing'], d['sun'], d['hidden']), (0, 1, 1))
+        self.assertEqual(d['patches']['dropped'], ['URB_Study_LWR_Patch'])
+        self.assertEqual(d['sound']['cue'], 'SoundAmb.StudyAmbienceCue')
+        self.assertIn('base-pieces-on-grid', [f['code'] for f in a['findings']])
+
+    def test_a_project_that_keeps_everything(self):
+        sf.cleared_project(self.ws, cleared={})
+        a = self.ok('left', 'study')
+        self.assertIn('Cleared: nothing', a['summary'])
+        self.assertEqual({r['name'] for r in a['data']['effects']}, {'P_FireSmall', 'CampFireCue'})
+        self.assertEqual(a['data']['patches']['streamed'], {'URB_Study_LWR_Patch': 2})
+
+    def test_no_such_map_folder(self):
+        code, a = self.scene('left', 'nothere')
+        self.assertEqual(a['status'], UNAVAILABLE)
+
+
+class Things(unittest.TestCase):
+    def test_tile_of_and_sound_names(self):
+        scene = game_scene.Scene(sf.study_scene())
+        self.assertEqual(scene_study.tile_of(scene, sf.at(2, 3)), [2.5, 3.5, 0.0])
+        self.assertEqual(scene_study.sound_name(dict(cue=dict(path='A.B.Cue', private=False))), 'Cue')
+        self.assertEqual(scene_study.sound_name(dict(cue=dict(path='X', private=True), waves=['Map|Pkg.Wave'])), 'Wave')
+
+
+if __name__ == '__main__':
+    unittest.main()
