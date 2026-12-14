@@ -42,6 +42,21 @@ def encode_blocks(texels, refine=2):
     """Pack (n, 16, 3) texels in [0, 1] into n DXT1 blocks (bytes)."""
     x = np.clip(np.asarray(texels, np.float64), 0, 1)
     n = len(x)
+    # Black padding and unlit interiors have both endpoints and every
+    # index zero. Avoid fitting a principal axis to those constant blocks.
+    if n >= 128:
+        nonzero = x.any(axis=(1, 2))
+        if np.count_nonzero(nonzero) < n * .9:
+            packed = np.zeros((n, 8), np.uint8)
+            if nonzero.any():
+                data = _fit_blocks(x[nonzero], refine)
+                packed[nonzero] = np.frombuffer(data, np.uint8).reshape(-1, 8)
+            return packed.tobytes()
+    return _fit_blocks(x, refine)
+
+
+def _fit_blocks(x, refine):
+    n = len(x)
     mean = x.mean(1)
     centred = x - mean[:, None]
     cov = np.einsum('nki,nkj->nij', centred, centred)

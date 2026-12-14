@@ -97,19 +97,20 @@ def texture_top(p, index):
     return np.frombuffer(raw, np.uint8).reshape(m['height'], m['width']), t
 
 
-def sub_samples(p, ci, sm, size, upsample=UPSAMPLE, mesh=None):
+def sub_samples(p, ci, sm, size, upsample=UPSAMPLE, mesh=None, *, normals_only=False):
     """The component's surface at `upsample` x `upsample` points per shadow-map texel: lightmap_texels.rasterise on
     the atlas at that many times its size."""
     mesh = mesh or lightmap_texels.component_mesh(p, ci)
     record = dict(coordinateScale=sm['scale'], coordinateBias=sm['bias'])
     geo = lightmap_texels.rasterise(mesh, lightmap_texels.world_matrix(p, ci), record,
-                                    [size[0] * upsample, size[1] * upsample])
+                                    [size[0] * upsample, size[1] * upsample], normals_only=normals_only)
     return geo
 
 
 def lit(occluder, to_light, geo, level_scale=1.0):
     """True where a sub-sample sees the light: one ray from just off the surface toward it."""
-    world, normals = geo['world'], geo['frames'][:, 2]
+    world = geo['world']
+    normals = geo['normals'] if 'normals' in geo else geo['frames'][:, 2]
     origin = world + shadows.NORMAL_OFFSET * level_scale * normals
     to = np.asarray(to_light, float)
     start = origin + shadows.RAY_OFFSET * level_scale * to
@@ -208,42 +209,59 @@ def nearest_across(world, reach, y, x, ey, ex):
 
 
 def _window_distances(world, reach, y, x, ey, ex):
-    """Compare either all opposite samples or all cells of the window,
-    whichever is smaller. argmin keeps the first equal distance in raster
-    order (including the half-step correction for stretched texels).
+    """Search only legal raster neighbours of ties and seam samples.
+
+    For a narrow window gather directly from the grid. For a wide window
+    group adjacent searches, take the opposite edge within reach of the
+    group and compare a bounded batch at a time. Filtering preserves raster
+    order, so argmin resolves ties as in the individual search.
     """
     best = np.empty(len(y))
     steps = np.empty(len(y))
     width = 2 * reach + 1
-    grid = len(ey) > width * width
-    if grid:
+    if reach <= 6 and len(ey) > width * width:
         allowed = np.zeros(world.shape[:2], bool)
         allowed[ey, ex] = True
-        offsets = np.arange(-reach, reach + 1)
-        dy, dx = np.repeat(offsets, width), np.tile(offsets, width)
-        span = np.maximum(abs(dy), abs(dx))
-    batch = max(1, 131072 // min(len(ey), width * width))
-    for start in range(0, len(y), batch):
-        block = slice(start, start + batch)
-        by, bx = y[block, None], x[block, None]
-        if grid:
-            yy, xx = by + dy, bx + dx
-            inside = (yy >= 0) & (yy < world.shape[0]) & (xx >= 0) & (xx < world.shape[1])
-            yy[~inside] = 0
-            xx[~inside] = 0
-            valid = inside & allowed[yy, xx]
-        else:
-            span = np.maximum(abs(ey - by), abs(ex - bx))
-            valid = span <= reach
-        row, col = np.nonzero(valid)
-        sy, sx = (yy[row, col], xx[row, col]) if grid else (ey[col], ex[col])
-        delta = world[y[block][row], x[block][row]] - world[sy, sx]
-        dist = np.full(valid.shape, np.inf)
-        dist[row, col] = np.linalg.norm(delta, axis=1)
-        first = np.argmin(dist, axis=1)
-        r = np.arange(len(by))
-        best[block] = dist[r, first]
-        steps[block] = span[first] if grid else span[r, first]
+        windows = np.lib.stride_tricks.sliding_window_view(np.pad(allowed, reach), (width, width))
+        batch = max(1, 131072 // (width * width))
+        for start in range(0, len(y), batch):
+            block = slice(start, start + batch)
+            by, bx = y[block], x[block]
+            valid = windows[by, bx]
+            row, j, k = np.nonzero(valid)
+            source = world[by[row] + j - reach, bx[row] + k - reach]
+            distances = np.full(valid.shape, np.inf)
+            distances[row, j, k] = np.linalg.norm(source - world[by[row], bx[row]], axis=1)
+            flat = distances.reshape(len(by), -1)
+            first = flat.argmin(1)
+            best[block] = flat[np.arange(len(by)), first]
+            steps[block] = np.maximum(abs(first // width - reach), abs(first % width - reach))
+        return best, steps
+
+    from scipy.spatial.distance import cdist
+    points, edge = world[y, x], world[ey, ex]
+    if len(y) * len(ey) <= 32768:
+        groups = [np.arange(len(y))]
+    else:
+        size = max(12, reach)
+        region = (y // size) * (world.shape[1] + 1) + x // size
+        order = region.argsort()
+        groups = np.split(order, np.flatnonzero(np.diff(region[order])) + 1)
+    for group in groups:
+        gy, gx = y[group], x[group]
+        keep = ((ey >= gy.min() - reach) & (ey <= gy.max() + reach)
+                & (ex >= gx.min() - reach) & (ex <= gx.max() + reach))
+        sy, sx = ey[keep].astype(np.int32), ex[keep].astype(np.int32)
+        candidates = edge[keep]
+        batch = max(1, 131072 // len(sy))
+        for start in range(0, len(group), batch):
+            ids = group[start:start + batch]
+            distances = cdist(points[ids], candidates)
+            distances[abs(sy - y[ids, None].astype(np.int32)) > reach] = np.inf
+            distances[abs(sx - x[ids, None].astype(np.int32)) > reach] = np.inf
+            first = distances.argmin(1)
+            best[ids] = distances[np.arange(len(ids)), first]
+            steps[ids] = np.maximum(abs(sy[first] - y[ids]), abs(sx[first] - x[ids]))
     return best, steps
 
 
@@ -338,7 +356,7 @@ def relight_shadow_map(p, ci, sm, light, before, after, level_scale=1.0, transit
         tops[sm['texture']] = texture_top(p, sm['texture'])
     top, t = tops[sm['texture']]
     size = [t['mips'][0]['width'], t['mips'][0]['height']]
-    geo = sub_samples(p, ci, sm, size)
+    geo = sub_samples(p, ci, sm, size, normals_only=True)
     geo_b = geo
     if source is not None:
         si, ssm = source
@@ -349,7 +367,7 @@ def relight_shadow_map(p, ci, sm, light, before, after, level_scale=1.0, transit
                                           [source_top['width'], source_top['height']],
                                           dict(coordinateScale=sm['scale'], coordinateBias=sm['bias']), size):
             raise ValueError(f'{p.name(ci)}: its shadow map is not laid out as its source\'s')
-        geo_b = sub_samples(p, si, sm, size)
+        geo_b = sub_samples(p, si, sm, size, normals_only=True)
         if not (np.array_equal(geo_b['px'], geo['px']) and np.array_equal(geo_b['py'], geo['py'])):
             raise ValueError(f'{p.name(ci)}: its sub-samples are not its source\'s')
     seen_b = lit(before, light['toLight'], geo_b, level_scale)
@@ -393,7 +411,7 @@ def fresh_shadow_map(p, ci, sm, light, after, level_scale=1.0, transition=TRANSI
         tops[sm['texture']] = texture_top(p, sm['texture'])
     top, t = tops[sm['texture']]
     size = [t['mips'][0]['width'], t['mips'][0]['height']]
-    geo = sub_samples(p, ci, sm, size)
+    geo = sub_samples(p, ci, sm, size, normals_only=True)
     seen = lit(after, light['toLight'], geo, level_scale)
     values, covered, _ = field(geo, seen, size, transition=transition)
     x0, y0 = geo['rect'][0] // UPSAMPLE, geo['rect'][1] // UPSAMPLE
@@ -431,7 +449,7 @@ def gate(src, components, out=None, transitions=(25.0, 50.0, 75.0, 100.0)):
                 continue
             top, t = texture_top(p, sm['texture'])
             size = [t['mips'][0]['width'], t['mips'][0]['height']]
-            geo = sub_samples(p, ci, sm, size)
+            geo = sub_samples(p, ci, sm, size, normals_only=True)
             seen = lit(scene.occluder, light['toLight'], geo, scene.level_scale)
             x0, y0 = int(math.floor(sm['bias'][0] * size[0] + 1e-6)), int(math.floor(sm['bias'][1] * size[1] + 1e-6))
             row = dict(component=path, shadowMap=sm['path'], texture=t['path'], rect=geo['rect'],

@@ -33,6 +33,13 @@ TABLE = 'XComDestructibleActor_491'      # the pool table
 
 
 class BatchGeometry(unittest.TestCase):
+    def test_black_blocks_preserve_encoded_bytes_and_block_order(self):
+        x = np.random.default_rng(454).random((345, 16, 3))
+        x[::2] = 0
+        self.assertEqual(dxt1.encode_blocks(x), b''.join(dxt1.encode_blocks(b) for b in np.array_split(x, 5)))
+        self.assertEqual(dxt1.encode_blocks(x * 0), bytes(345 * 8))
+
+
     def test_shared_edge_overwrite_and_clipping_across_small_batches(self):
         uv = np.array([[0., 0.], [5., 0.], [0., 5.], [5., 5.], [99., 99.]])
         triangles = np.array([[0, 1, 2], [4, 4, 4], [2, 3, 1]])

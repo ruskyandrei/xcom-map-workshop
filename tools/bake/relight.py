@@ -1511,7 +1511,7 @@ def piece_jobs(pieces, jobs, band_texels=BAND_TEXELS):
     # rasterisation and inside tests for several consecutive bands on one
     # worker. Keep each gather at its original size and join in band order.
     pieces = list(pieces)
-    busy = (len(pieces) >= jobs * 4 and sum(p[3] for p in pieces) >= jobs * 8 * band_texels)
+    busy = band_texels and len(pieces) >= jobs * 4 and sum(p[3] for p in pieces) >= jobs * 8 * band_texels
     out = []
     for path, source, fresh, area in pieces:
         count = min(MAX_BANDS, -(-area // band_texels)) if jobs > 1 and band_texels and area > 2 * band_texels else 1

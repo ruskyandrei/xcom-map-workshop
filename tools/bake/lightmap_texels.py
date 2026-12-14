@@ -140,12 +140,12 @@ def _raster_triangles(uv, triangles, rect):
     return owner, np.stack(weights(owner[iy, ix], ix + x0, iy + y0), 1)
 
 
-def rasterise(mesh, matrix, lightmap, size):
+def rasterise(mesh, matrix, lightmap, size, *, normals_only=False):
     """Texels of the atlas (size = [width, height]) whose centres lie on the mesh, inside the component's rectangle.
 
     Returns dict(px, py (atlas texel coordinates), world (n, 3), frames (n, 3, 3) rows tangent/binormal/normal,
     triangle (n,) the mesh triangle each texel lies on, rect (x0, y0, x1, y1) the rectangle's texel bounds,
-    half-open)."""
+    half-open). Shadow rays need only the surface normals (normals_only returns normals in place of frames)."""
     if mesh['uv'] is None:
         raise ValueError(f'{mesh["mesh"]} has no UV channel {mesh["channel"]}')
     width, height = size
@@ -165,9 +165,11 @@ def rasterise(mesh, matrix, lightmap, size):
     handed = np.sign(np.linalg.det(m3))
     world = interp(mesh['positions']) @ m3.T + matrix[:3, 3]
     n = interp(mesh['normals']) @ normal_m.T
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+    if normals_only:
+        return dict(px=ix + x0, py=iy + y0, world=world, normals=n, triangle=owner[iy, ix], rect=(x0, y0, x1, y1))
     t = interp(mesh['tangents']) @ m3.T
     sign = mesh['signs'][tri[:, 0]] * handed
-    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
     t -= (t * n).sum(1, keepdims=True) * n
     t /= np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-12)
     b = np.cross(n, t) * sign[:, None]

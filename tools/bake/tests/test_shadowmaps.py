@@ -241,6 +241,10 @@ class BarShadowMaps(unittest.TestCase):
         top, t = sm.texture_top(self.p, m['texture'])
         self.assertEqual(top.shape, (1024, 1024))
         self.assertEqual(t['format'], 'PF_G8')
+        geo = sm.sub_samples(self.p, ci, m, [1024, 1024], upsample=1)
+        lean = sm.sub_samples(self.p, ci, m, [1024, 1024], upsample=1, normals_only=True)
+        np.testing.assert_array_equal(geo['world'], lean['world'])
+        np.testing.assert_array_equal(geo['frames'][:, 2], lean['normals'])
 
     def test_gray_writes_the_top_mip_and_rebuilds_the_lower_ones(self):
         name = 'ShadowMapTexture2D_322'
