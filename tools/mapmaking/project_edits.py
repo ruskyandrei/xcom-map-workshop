@@ -529,6 +529,20 @@ def check_compile(ws, document, candidate, result):
         result.note('gone-' + code, 'no longer with this change: %s' % message, where=where)
 
 
+def editor_of(folder):
+    """How a next step names the editor the map is tied to (`--editor`, with its address when it is not the main
+    one), so a put suggested after a change never asks another editor than the one the map was fetched from."""
+    import project_patch
+    url = project_patch.bound_url(folder)
+    if not url:
+        try:
+            url = folder.record().get('editor')
+        except Stop:
+            url = None
+        url = url.get('url') if isinstance(url, dict) else url
+    return project_patch.editor_arg(url)
+
+
 def review_steps(folder):
     published = (folder.published / 'baseline.json').is_file()
     steps = ['mapmaker review %s (the compile of both sides, old warnings told from new)' % folder.key,
@@ -537,7 +551,7 @@ def review_steps(folder):
              % (folder.key, folder.key, folder.key, folder.key)]
     if published:
         steps += ['mapmaker diff %s@baseline %s' % (folder.key, folder.key),
-                  'mapmaker put %s --editor (a preview; --apply only on the user\'s word)' % folder.key]
+                  'mapmaker put %s %s (a preview; --apply only on the user\'s word)' % (folder.key, editor_of(folder))]
     return '; '.join(steps)
 
 
@@ -578,8 +592,8 @@ def run_review(args, result):
     result.keep(run.path(('review-%s.json' % ('baseline' if against.endswith('@baseline') else 'against'))), 'both compiles')
     result.next = ('look at the copy (mapmaker shots top %s, eye, sides), quick-build it (mapmaker build %s --quick) and run the checks '
                    'the change touches (mapmaker check build, cover, play %s); the baked build (mapmaker build %s) for the light. '
-                   'Then the whole difference, mapmaker diff %s %s, and mapmaker put %s --editor shows what would be sent.'
-                   % (args.key, args.key, args.key, args.key, against, args.key, args.key))
+                   'Then the whole difference, mapmaker diff %s %s, and mapmaker put %s %s shows what would be sent.'
+                   % (args.key, args.key, args.key, args.key, against, args.key, args.key, editor_of(folder)))
     return result
 
 

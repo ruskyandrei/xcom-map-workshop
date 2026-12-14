@@ -140,8 +140,8 @@ user's editor. Given again, the same list answers what it did and changes nothin
 
   ```
   put: ok (depot (6f2b8c1e-4d7a-4e3b-9c5f-2a1d8e7b6c40)), revision 3
-  Would update the project in the editor at <url>: added 3 added; overrides 1 deleted; groups 1 added, 1 removed; nextSerial 1 changed (the server's own: revision 3 -> None, savedAt 2026-12-14T12:07:01Z -> None). Nothing was written.
-  Notes (10):
+  Would update the project in the editor at <url>: added 3 added; overrides 1 deleted; groups 1 added, 1 removed; nextSerial 1 changed. Nothing was written.
+  Notes (9):
     [id] project 6f2b8c1e-4d7a-4e3b-9c5f-2a1d8e7b6c40, 'Depot', on the editor's revision 3
     [picture] the editor's picture kept (7fb5b4b45f2d)
     [added] added light PointLight_copy6 at (-864, 3312, 192) @ TheWorld.PersistentLevel.PointLight_copy6
@@ -151,7 +151,6 @@ user's editor. Given again, the same list answers what it did and changes nothin
     [groups] group c0000000 removed (it held XComDestructibleActor_71, XComDestructibleActor_72, CoverBlock_copy3) @ c0000000-0000-4000-8000-000000000002
     [groups] group 32ac111f added, breaks together: CoverBlock_copy3, XComDestructibleActor_80_copy5, XComDestructibleActor_72 @ 32ac111f-d746-5187-b4e7-218e4f9b9147
     [nextSerial] nextSerial 4 -> 7 @ nextSerial
-    [server-keys] written by the server alone, not a difference: revision 3 -> None, savedAt 2026-12-14T12:07:01Z -> None
   Next: mapmaker put depot --editor <url> --apply
   ```
 

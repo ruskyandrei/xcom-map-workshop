@@ -162,18 +162,26 @@ def generate(ctx):
 ## Working on a map the user already has
 
 A project the user has opened, edited or made is theirs. Never run a generator over it: `mapmaker generate` refuses
-a fetched or published key, and one with a transfer under way, before the generator runs. Fetch it by its key
-(`mapmaker fetch --from-key <key> --editor`), or one the workspace does not hold yet by its id
-(`mapmaker projects --editor` lists them), make what its answer says it needs (`mapmaker prepare <map>`), change a
-copy with `mapmaker patch ...`, compile it, read the whole difference
-(`mapmaker diff <key>@baseline <key>`), and put it back with `mapmaker put <key> --editor --apply` on their word. It stops if they saved in
-between: fetch again. All of it is in [published-projects.md](references/published-projects.md).
-Any other change (pieces added, moved, turned, deleted or replaced, groups, cover blocks) is a change list: find the
-targets with `mapmaker inspect <key>`, make the list with `mapmaker patch apply <key> <changes.json>`, and read the
-compile of both sides with `mapmaker review <key>` ([editing-a-project.md](references/editing-a-project.md)).
-Whenever a fetched project changes (your patch, or their save fetched again), build it and run `mapmaker check cover <key>` before you
-hand it back; a corner lean it lists is fixed only on their word ([cover-audit.md](references/cover-audit.md#corner-leans)).
-The worked example `examples/depot-gate` in the workspace does all of it on a project the user made: read it first.
+a fetched or published key, and one with a transfer under way, before the generator runs. The worked example
+`examples/depot-gate` in the workspace does all of this on a project the user made: read it first.
+
+1. **Fetch it.** A map the workspace holds by its key (`mapmaker fetch --from-key <key> --editor`); one it does not
+   hold yet by its id (`mapmaker projects --editor` lists them, `mapmaker fetch <id> --editor --key <key>` takes one).
+   Make what the answer says it needs (`mapmaker prepare <map>`).
+2. **Change the copy with a change list.** Find the targets with `mapmaker inspect <key>` and apply the whole list, or
+   nothing of it, with `mapmaker patch apply <key> <changes.json>`: pieces, lights, made pieces, prefabs, buildings,
+   spawn points, landing zones and missions ([editing-a-project.md](references/editing-a-project.md)). The
+   `mapmaker patch ...` commands each do one named job beside it.
+3. **Review it.** `mapmaker review <key>` compiles both sides and tells the warnings that were there from the new ones;
+   `mapmaker diff <key>@baseline <key>` is the whole difference. Whenever a fetched project changes (your change, or
+   their save fetched again), build it and run `mapmaker check cover <key>` before you hand it back; a corner lean it
+   lists is fixed only on their word ([cover-audit.md](references/cover-audit.md#corner-leans)).
+4. **Put it back on their word.** `mapmaker put <key> --editor` shows what would be sent, and `--apply` sends it. It
+   stops if they saved in between: fetch again by the key and carry your change onto their save
+   (`mapmaker patch carry-edits <key>`). A put cut short is settled with `mapmaker recover <key> --editor`, never sent
+   again whole.
+
+All of it is in [published-projects.md](references/published-projects.md).
 
 ## The report
 

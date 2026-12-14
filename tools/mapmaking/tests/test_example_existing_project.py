@@ -268,9 +268,7 @@ class DepotGate(pf.Steps, pf.TwoEditors):
         code, carried = self.run_line('patch carry-edits depot')
         self.assertEqual((code, carried['data']['left']), (0, []), carried)
         self.assertEqual(folder.record()['copy']['base'], 4)
-        # (a carry saves the copy without its creation time, so the workspace's copy takes its own; a put sends the
-        # editor's back)
-        self.asked_in(self.working_copy(), later, skip=('created',))
+        self.asked_in(self.working_copy(), later)
         code, review = self.mm_here('review', 'depot')
         self.assertEqual((code, review['data']['new']), (0, []), review)
         code, diff = self.mm_here('diff', 'depot@baseline', 'depot')
