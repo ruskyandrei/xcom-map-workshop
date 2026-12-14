@@ -87,6 +87,11 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    fetch, a change in the page) a check answers a conflict until you build again. Each check's answer names the
    run, attempt, mode and revision it read; `mapmaker runs <key>` lists the quick and baked attempts apart, each
    with its own checks.
+   Both build modes clear and check mission script links to actors removed from the base level.
+   Review `mission-linked` warnings before handing over a map. Moving a base piece replaces it with a copy
+   without those links. Keep the original in place if a mission event needs it. Rebuild older packages
+   to pick up the cleanup. For a reported reload crash, check the same save with the rebuilt map in a
+   user-controlled game test.
 8. **Baked build**: `mapmaker build <key>` (minutes; lit as the game will show it). It starts unchecked: run the
    checks again on it, as the quick build's do not carry over.
 9. **Report** (below) with pictures, and the short list of what to look at in the game

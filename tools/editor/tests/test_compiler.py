@@ -1167,7 +1167,7 @@ class CompilerTests(MissionScenes, unittest.TestCase):
 
     def test_a_piece_the_maps_kismet_names_is_moved_with_a_warning(self):
         # export 15's referencedBy (Bar's Kismet hides its grounded Skyranger at the landing); a warning since the
-        # map buildings plan's E2b: the Build moves or deletes it as any other, its script acting on the original
+        # map buildings plan's E2b. The Build now removes references to every original taken out (F-399).
         s = scene()
         for o in s['objects']:
             if o['actor'] == PL + 'XComLevelActor_2':
@@ -1183,6 +1183,7 @@ class CompilerTests(MissionScenes, unittest.TestCase):
         _, report = compile_project(document([moved]), s)
         self.assertEqual((codes(report), warned(report, 'mission')), ([], ['mission-linked']))
         self.assertIn('XComLevelActor_2 is moved', report['warnings'][0]['message'])
+        self.assertIn('removes the original from the mission script', report['warnings'][0]['message'])
         self.assertIn('SeqAct_ToggleHidden_1 Target', report['warnings'][0]['message'])
         # deleted: the Build takes it out of the script (the spec's kismetCuts), a note; a copy of it too
         spec, report = compile_project(document([deleted]), s)
@@ -1191,7 +1192,7 @@ class CompilerTests(MissionScenes, unittest.TestCase):
         spec, report = compile_project(document([deleted], [add('XComLevelActor_2', 1, (96, 192, 0))]), s)
         self.assertEqual((warned(report, 'mission'), noted(report, 'mission')), ([], ['mission-linked']))
         self.assertIn('takes it out of the map\'s Kismet', next(n for n in report['notes'] if n['code'] == 'mission-linked')['message'])
-        # moved: no cut (the hidden original keeps its references)
+        # moved: no explicit deletion hint. The Build sees the original leave the level.
         spec, _ = compile_project(document([moved]), s)
         self.assertNotIn('kismetCuts', native_split(spec)[1])
         # deleted, and the script waits on it (an event's originator): a warning on a map as it is, a note on a cleared one

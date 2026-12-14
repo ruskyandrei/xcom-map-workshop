@@ -465,7 +465,12 @@ def kismet_walk(p):
         if not _sequence(p, i) or p.exports[i - 1]["outer"] <= 0: continue
         try:
             for (key, slot), item in p.properties(i)[0].items():
-                for v in _ref_values(p, item, placed):
+                # An object list can contain empty slots or non-level objects next to placed actors.
+                if key == "ObjList" and p.cls(i) == "SeqVar_ObjectList" and item["kind"] == "ArrayProperty":
+                    values = filter(placed, p.refs(item["value"]))
+                else:
+                    values = _ref_values(p, item, placed)
+                for v in values:
                     named.setdefault(i, []).append((v, key if not slot else f"{key}[{slot}]"))
                 if key == "VariableLinks" and item["kind"] == "ArrayProperty":
                     for row in p.structs(item["value"]):
@@ -895,7 +900,7 @@ def _short(path):
 
 def _sequence(p, i):
     c = p.cls(i)
-    return c.startswith("Seq") or c in ("Sequence", "PrefabSequence")
+    return c.startswith(("Seq", "XComSeq")) or c == "PrefabSequence"
 
 
 def _link_text(raw):

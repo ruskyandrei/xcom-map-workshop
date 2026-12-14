@@ -68,6 +68,7 @@ sys.path.insert(0, str(HERE.parent / 'viewer'))
 sys.path.insert(0, str(HERE))
 import props as legacy_props  # noqa: E402
 import buildings  # noqa: E402
+import kismet_cut  # noqa: E402
 import native_copy  # noqa: E402
 import native_lights  # noqa: E402
 import package_grow  # noqa: E402
@@ -736,9 +737,16 @@ def equip(map_path, out, cooked=None, donor=DONOR, schema=None, grid=None, groun
         add += brought + [index for index, _, _ in clones]
     if add:
         native_copy.add_to_level(g, p, add)
+    # A later native edit sees only this shell. Its original actor list no longer includes
+    # the camera blockers and cursor volumes removed here (F-399).
+    cuts = kismet_cut.cut_removed(g, p)
+    if cuts:
+        report['kismetCuts'] = cuts
     target = out / map_path.name
     target.parent.mkdir(parents=True, exist_ok=True)
     report['written'] = g.write(str(target))
+    if cuts:
+        kismet_cut.verify_removed(p, Package(target), cuts)
     link_caches(out, map_path.parent)
     report.update(brought=staged, shelled=str(target))
     if donor_path:

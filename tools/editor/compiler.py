@@ -1491,7 +1491,7 @@ class Compiler:
     def kismet_named(self, target, rec, name, named, where):
         """A moved or deleted original the map's Kismet names (`named`: the export's referencedBy, F-63). Said (map
         buildings plan, section 3: never refused):
-        - moved: a warning, the script acts on the hidden original, not on the copy at its new place;
+        - moved: a warning, the Build removes the original from the script and the copy has no script links;
         - deleted: the Build empties the script's references to it (`kismet_cuts`, the spec's `kismetCuts`:
           tools/bake/kismet_cut.py), so the script acts on nothing in its place and a copy of it is a piece like any
           other: a note. Where the script waits on it (an event's or a condition's) that will never come: a warning on a
@@ -1499,8 +1499,8 @@ class Compiler:
           November 2026: on such a map these scripts need not do anything)."""
         said = '; '.join(named)
         if rec.get('deleted') is not True:
-            self.warn('mission-linked', "%s is moved, and the map's Kismet acts on it (%s): the script acts on the hidden "
-                      "original, not on the copy at its new place" % (name, said), **where)
+            self.warn('mission-linked', "%s is moved. The Build removes the original from the mission script (%s). "
+                      "The script will not control the copy at its new position." % (name, said), **where)
             return
         self.kismet_cuts.append(name)
         waits = [r for r in named if r.split(' ', 1)[0].startswith(('SeqEvent', 'SeqCond', 'XComSeqEvent', 'XComSeqCond'))]

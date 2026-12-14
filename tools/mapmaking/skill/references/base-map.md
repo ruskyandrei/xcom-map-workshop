@@ -101,11 +101,9 @@ Run these on the first saved project of the cleared base, before writing the gen
     for actor in ('XComLevelActor_301', 'XComLevelActor_302', 'Emitter_14'):     # the base's footings and gulls
         ctx.doc.delete_base(actor)
     ```
-- **Effects the map's script names.** Deleting or moving an effect the map's script acts on (perched crows that a
-  trigger volume makes fly up) gives `mission-linked` warnings and a red line in the Build ("named by the map's
-  Kismet ... taken out of the level"). The script's action then does nothing, which is harmless. A trigger volume
-  stays where the old ground was, so after reshaping the ground it may never fire. Offer such an effect back only
-  where its trigger still reaches it.
+- **Effects the map's script names.** Read each `mission-linked` warning. Removing an effect clears the script's
+  references to it when you build. Moving an effect in place keeps its links. A trigger volume may still stand
+  at the old ground height. Check that the trigger still reaches the intended area after reshaping the ground.
 - **Wires.** Overhead lines on some maps (the train yard's) are separate cable and cable-point actors the editor
   does not draw. A clear of pieces takes them, but outside scenery keeps a span that misses the play area entirely.
   When you rebuild all the surroundings, clear the pieces part fully. Check the quick build's actors for cables whose

@@ -12,9 +12,6 @@ Statuses:
 
 ## Open now
 
-- F-399 (14 December, [EXP-155](experiments/EXP-155-frostbite-reload.md)). Loading a Frostbite Cove
-  battle can toggle a decal removed from the level. Clearing the stale references let the same
-  save resume twice. The build path still needs a fix (KB-90).
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
 - F-393 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A drawn top with no thickness
@@ -536,13 +533,16 @@ Statuses:
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
 ### F-399 · Kismet can still toggle a decal after clearing the level
-**Open** (14 December 2026, [EXP-155](experiments/EXP-155-frostbite-reload.md), KB-90).
+**Verified** (14 December 2026, [EXP-155](experiments/EXP-155-frostbite-reload.md)
+and [EXP-156](experiments/EXP-156-cleared-actor-audit.md), formerly KB-90).
 In LWRExtended v4, Frostbite Cove's level actor list lacks 12 movable decals still targeted by
 26 Kismet object variables. On two loads the faulting actor matched `DecalActorMovable_3` by
 instance number and exact location. Its world pointer was null in `SetForcedInitialReplicatedProperty`.
 Emptying only those variables restored the same turn twice with LWR 3.00.00 unchanged.
-[The build](../tools/bake/native_copy.py) takes decals out in `clear_level`. Its earlier
-[Kismet cleanup](../tools/bake/kismet_cut.py) for explicit deletions and landings misses this case.
+[The build](../tools/bake/native_copy.py) used to clean scripts before `clear_level` removed decals.
+[Kismet cleanup](../tools/bake/kismet_cut.py) now compares the original and edited actor lists
+after removals and checks the written package. All 13 rebuilt projects passed the reference scan.
+The reported save resumed on the rebuilt map. Older packages need rebuilding or a matching repair.
 
 ### F-398 · A landing zone was warned of as outside a grid that starts a hair over its ground
 **Fixed** (14 December 2026; read from the compiler on a map an agent made, not played).
@@ -6474,6 +6474,7 @@ URB_ResearchOutpost's floor 2, a copy from another building's ground floor among
   and the compiler says it in a note; a moved piece keeps its warning, and a deleted one the script waits on too, but
   on a cleared map. On the five maps read (Bar,
   Police Station, the outpost, the farm, the forest trench) the Kismet names no ladder, door or car.
+  Since F-399 the Build also clears references to an original removed when a move creates a replacement.
 
 ### F-64: A copied car's glass keeps its original's fragment columns where the original stands
 **Verified** (EXP-24 run 1, 8 November: a check by hand of a moved sedan and a turned copy of Bar's police car,

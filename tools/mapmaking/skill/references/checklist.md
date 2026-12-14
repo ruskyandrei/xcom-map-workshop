@@ -42,8 +42,8 @@ or the picture that shows it. The pages beside this one say why each matters ([b
 - **Theme:** every prop, vehicle, light and sound kept or copied belongs to the place; a roof that looks worth a fight
   has ways up; nothing of the base is heard or said that does not belong.
 - **After anything added past the grid:** read `landing-blocked`, `spawn-pod-places` and `spawn-meld-group` together.
-- **Warnings after a clear:** a red line that an emitter "is named by the map's Kismet" and `mission-linked` warnings
-  are the base script's effects being taken out: harmless, say what they are.
+- **Warnings after a clear.** Check each `mission-linked` warning. The Build removes script references to actors
+  it takes out. If a mission still needs an event that depended on one of them, keep that actor in place.
 - **Skipped checks** are listed as skipped, with why; a tool that failed to run is a failure, never a clean check.
 - **Each check of the build you mean:** every build check reads the newest build of the project as it is saved now,
   and its answer names the run, attempt, mode and revision. After any save a check answers a conflict until you

@@ -309,8 +309,9 @@ class BuildingEdits:
             if b.get('deleted'):
                 gone.add(rep['actor'])
                 if e.get('referencedBy'):
-                    self.c.warn('mission-linked', "the map's building %s is named by the map's Kismet (%s): deleted, its "
-                              "script acts on a volume out of the level" % (label, '; '.join(e['referencedBy'])), **where)
+                    self.c.warn('mission-linked', "Deleting building %s removes its volume from the mission script "
+                                "(%s). Events that depend on it may no longer run."
+                                % (label, '; '.join(e['referencedBy'])), **where)
                 self.edits.append(dict(id=b['id'], actor=e['actor'], name=label, deleted=True, old=old,
                                                 kind='ufo' if e.get('isUfo') else 'building', moved=False))
                 continue

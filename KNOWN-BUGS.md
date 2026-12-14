@@ -9,17 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-90 · Loading a Frostbite Cove battle can close the game
-
-- **What happens.** A turn-seven abduction save crashed twice while the battle was loading.
-- **Since.** Confirmed in LWRExtended v4, built with Workshop 0.9.2. Earlier packs are untested.
-- **Workaround.** Back up the save and replace the affected map with a matching build that clears
-  the 26 Kismet references to the 12 removed movable decals. Keep only one copy in the game.
-  The original save loaded without editing it.
-- **Cause.** Clearing the level removed decals from its actor list but left visibility actions
-  targeting them. A reload reached one without a world. The general build issue remains open.
-- **Finding.** [F-399](research/findings-register.md), [EXP-155](research/experiments/EXP-155-frostbite-reload.md).
-
 ### KB-76 · A battle on a tall grid can stop before the first turn
 
 - **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed

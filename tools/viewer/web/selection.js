@@ -152,9 +152,8 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     // change does (patches_wiring.js patchBox)
     const patchPart = isStream(obj) && data.streams?.[obj.stream]?.kind === 'lwr';
     if (obj.referencedBy?.length && !obj.added && !patchPart) text(chips, 'span', 'Mission script', 'chip warn').title =
-      `Named by the map's Kismet (${obj.referencedBy.join('; ')}). Copied, it is an ordinary piece; moved, its `
-      + 'mission script acts on the hidden original, not on the copy (the Build warns of it); deleted, the Build takes it '
-      + 'out of the script';
+      `The mission script uses this piece (${obj.referencedBy.join('; ')}). `
+      + 'Copies have no script links. Moving or deleting the original base piece removes its links when you build.';
     // F-45: LWR's landing-zone mutator spawns the landing from these (compiler.LANDING_PREFIXES)
     if (!isStream(obj) && !obj.foreign && isLanding(obj)) text(chips, 'span', obj.added ? 'Copy of a landing piece' : 'Landing zone', obj.added ? 'chip' : 'chip warn').title =
       obj.added ? 'A copy of one of the map\'s landing-zone pieces: an ordinary piece'

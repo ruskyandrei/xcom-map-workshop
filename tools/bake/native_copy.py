@@ -880,7 +880,7 @@ def placed_pose(p, actor):
             [int(v) for v in p.effective(actor, 'Rotation', [0, 0, 0])])
 
 
-def set_object_array(walker, g, data, start, name, values):
+def set_object_array(walker, g, data, start, name, values, *, slot=0):
     """`data` (an export's bytes, tagged properties from `start`) with the object array property `name` set to
     `values` (export indices): in place when the export saves it, else added before the closing None (nothing is
     added for an empty list)."""
@@ -889,7 +889,7 @@ def set_object_array(walker, g, data, start, name, values):
     try:
         while True:
             prop, kind, _, at, size = next(gen)
-            if prop == f'{name}[0]':
+            if prop == f'{name}[{slot}]':
                 if kind != 'ArrayProperty':
                     raise ValueError(f'{name} is a {kind}, not an array')
                 struct.pack_into('<i', data, at - 8, len(payload))
@@ -898,15 +898,15 @@ def set_object_array(walker, g, data, start, name, values):
     except StopIteration as done:
         end = done.value
     if values:
-        tag = struct.pack('<iiiiii', g.name(name), 0, g.name('ArrayProperty'), 0, len(payload), 0)
+        tag = struct.pack('<iiiiii', g.name(name), 0, g.name('ArrayProperty'), 0, len(payload), slot)
         data[end - 8:end - 8] = tag + payload
     return data
 
 
-def object_array(walker, data, start, name):
+def object_array(walker, data, start, name, *, slot=0):
     """The export indices in the object array property `name`, or [] when the export saves none."""
     for prop, kind, _, at, size in walker.walk(bytes(data), start, len(data)):
-        if prop == f'{name}[0]' and kind == 'ArrayProperty':
+        if prop == f'{name}[{slot}]' and kind == 'ArrayProperty':
             return list(struct.unpack_from(f'<{struct.unpack_from("<i", data, at)[0]}i', data, at + 4))
     return []
 
@@ -3270,7 +3270,7 @@ class BuildState:
     piece_blasts: tuple = ()        # pieceBlasts
     piece_states: tuple = ()        # pieceStates (the map's props built broken where they stand: prop_state.py)
     diagonal_cover: object = None   # diagonalCover (the project's diagonal cover marks, diagonal_edit)
-    kismet_cuts: tuple = ()         # kismetCuts (the deleted pieces the map's Kismet names: kismet_cut.py)
+    kismet_cuts: tuple = ()         # kismetCuts (compiler hints only, the actual level removals govern the cut)
     atmosphere: object = None       # atmosphere (the project's fog and post-process members: native_world.py)
     sun: object = None              # sun (the project's time of day: native_lights.apply_sun)
     floor_listings: tuple = ()      # floorListings (the map's pieces listed with their floor where they stand: F-148)
@@ -3338,7 +3338,7 @@ class BuildState:
     lane_effects: list = filled(list)   # the effects lane's records (native_effects.apply)
     floor_emitters: list = filled(list)     # the effects listed in, or taken out of, the building floors' lists
     cursor_record: object = filled()    # the made slabs' cursor floors (made_cursors.apply), or None
-    kismet_record: object = filled()    # the map's Kismet let go of the deleted pieces (kismet_cut.cut), or None
+    kismet_record: object = filled()    # the map's Kismet let go of removed actors (kismet_cut.cut), or None
     cursor_clones: list = filled(list)  # the cursor volumes made, for the level's list
     # the map written and read back (write_and_verify), and what it reads that build made
     effect_clones: list = filled(list)  # the effects, sounds, flares and spawn points copied, for the level's list
@@ -4121,6 +4121,13 @@ def edits_in_place(st):
         st.cleared_record = cleared_record
         if clear_volume:
             hide_volumes = hide_volumes + [clear_volume]
+    # All removals have happened, including clear_level's decals and effects (F-399).
+    # Cut once, before share_skyranger adds the kept Skyranger to the remaining object lists.
+    import kismet_cut
+    st.kismet_record = kismet_cut.cut_removed(g, p)
+    if st.kismet_record:
+        print("    Kismet: %d references to removed actors emptied, %d events switched off" % (
+            len(st.kismet_record['cut']), len(st.kismet_record['off'])))
     # the map's background sound: its level-loaded sound given another cue, none, or another volume
     import native_sounds
     st.sound_record = native_sounds.background(g, p, st.background_sound)
@@ -4459,11 +4466,9 @@ def write_and_verify(st):
     # the landings no zone holds read back: none of their actors on the level's list
     if st.landing_out:
         native_spawns.verify_taken(q, st.landing_out)
-    # the map's Kismet read back: none of the deleted pieces it let go of held
-    if st.kismet_record:
-        import kismet_cut
-        from package import Package as Reader
-        kismet_cut.verify(Reader(dst), st.kismet_record)
+    # Check the written level independently, even when the cut found nothing.
+    import kismet_cut
+    kismet_cut.verify_removed(p, q, st.kismet_record)
     # the made floors' cursor volumes read back
     if cursor_record and cursor_record['added']:
         import made_cursors
@@ -4644,27 +4649,6 @@ def build(st):
         g, p, st.made, st.break_originals,
         [(c['breakGroup'], c['actor']) for c in st.cover_records if c.get('breakGroup')], walled=st.walled)
     st.hidden, st.hide_volumes = hide_pieces(g, p, st.hides, volumes=not st.pieces_cleared) if st.hides else ([], [])
-    # the map's Kismet lets go of the deleted pieces it names (kismet_cut.py: its references emptied, an event left with
-    # no originator switched off), so its script acts on nothing that is no longer in the map
-    st.kismet_record = None
-    hidden_now = {h['export'] for h in st.hidden}
-    cut_now = {p.by_name[PL + n] for n in st.kismet_cuts or () if PL + n in p.by_name and p.by_name[PL + n] in hidden_now}
-    # and of the landings no zone holds and the grounded Skyrangers the Skyranger lane takes out, which edits_in_place
-    # takes out whole (native_spawns.take_out; KB-38): the intro's hide list names their prefabs and the Skyranger's
-    # dust, a variable their evac volume or sound
-    import native_spawns
-    taken = native_spawns.taken_out(st.landing_zones, st.skyranger)
-    if taken:
-        cut_now |= native_spawns.unheld_actors(p, taken)
-    if cut_now:
-        import kismet_cut
-        st.kismet_record = kismet_cut.cut(g, p, cut_now)
-        if st.kismet_record:
-            print("    the map's Kismet lets go of %d deleted %s: %d references emptied, %d %s switched off" % (
-                len({r['actor'] for r in st.kismet_record['cut']}),
-                'piece' if len({r['actor'] for r in st.kismet_record['cut']}) == 1 else 'pieces',
-                len(st.kismet_record['cut']), len(st.kismet_record['off']),
-                'event' if len(st.kismet_record['off']) == 1 else 'events'))
     # the effects the moved, copied and deleted pieces carry (native_effects.py: a Skyranger's lights go with it)
     import native_effects
     st.effect_clones, effect_gone, st.effect_record = native_effects.carry(
