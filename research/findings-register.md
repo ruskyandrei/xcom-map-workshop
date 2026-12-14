@@ -532,6 +532,14 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
+### F-398 · A landing zone was warned of as outside a grid that starts a hair over its ground
+**Fixed** (14 December 2026; read from the compiler on a map an agent made, not played).
+On a game map whose tile grid starts 0.00003 units over height 0, cleared to a smaller grid, the compile warned
+`landing-outside` for every landing zone, the map's own too: the zone's frame stands at height 0, and the check held
+each point of the zone to the grid's bottom exactly. The build's own reading reached all six landing tiles. The check
+now takes a ground up to a unit under the grid's bottom as in it, the allowance the same check already gives a
+floor under a level's start (`mission_edits.py`); a zone a storey under the grid is still warned of.
+
 ### F-397 · Eight more wall ends block the lean
 **Fixed in the active projects** (14 December 2026, [EXP-153](experiments/EXP-153-corner-scan.md)
 and [EXP-154](experiments/EXP-154-corner-fixes.md), formerly KB-88).
