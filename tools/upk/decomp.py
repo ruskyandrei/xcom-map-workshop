@@ -11,6 +11,7 @@ A package written from another (the growing writer's read-back) is decoded only 
 (decompress_written), and kept as a decoded one is.
 """
 import collections
+import contextlib
 import hashlib
 import os
 import struct
@@ -157,24 +158,40 @@ def _warm_one(path):
         _MEMO.clear()  # the next donor is a different package
 
 
+def in_work(digest):
+    """An existing hint needs no new worker. Its reader still checks the image."""
+    folder = os.environ.get(WORK_ENV)
+    return bool(folder and len(digest) == 64 and all(c in '0123456789abcdef' for c in digest)
+                and os.path.isfile(os.path.join(folder, digest + '.unpacked')))
+
+
 def predecode(paths):
+    with warming(paths):
+        pass
+
+
+@contextlib.contextmanager
+def warming(paths):
     """Warm a Build's temporary images from independent donor files.
 
     A hint only. The ordinary reader checks the file and its digest again and
     reports all errors in edit order. No decoded packages cross the process pipe.
     """
     if not os.environ.get(WORK_ENV) or len(paths) < 3 or (os.cpu_count() or 1) < 4:
+        yield
         return
     from concurrent.futures import ProcessPoolExecutor
     from concurrent.futures.process import BrokenProcessPool
     import multiprocessing
-    try:
-        jobs = min(5, os.cpu_count() // 2, len(paths))
-        with ProcessPoolExecutor(jobs, mp_context=multiprocessing.get_context('spawn')) as pool:
-            for result in [pool.submit(_warm_one, path) for path in paths]:
-                result.exception()  # a failed decode is retried by the reader
-    except (BrokenProcessPool, OSError):
-        pass  # no pool available
+    with contextlib.ExitStack() as stack:
+        try:
+            jobs = min(5, os.cpu_count() // 2, len(paths))
+            pool = stack.enter_context(ProcessPoolExecutor(jobs, mp_context=multiprocessing.get_context('spawn')))
+            for path in paths:
+                pool.submit(_warm_one, path)
+        except (BrokenProcessPool, OSError):
+            pass  # hints only, including a failed decode: the reader retries
+        yield
 
 
 def blocks_of(raw, h):

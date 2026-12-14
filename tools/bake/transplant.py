@@ -505,7 +505,7 @@ def donor_paths(cooked, wanted, effects):
     for key, path in paths.items():
         digest = (wanted.get(key) or effects[key])[0]['donor'].get('sha256')
         try:
-            if digest and digest.lower() == sha256(path):
+            if digest and not decomp.in_work(digest.lower()) and digest.lower() == sha256(path):
                 warm.append((path.stat().st_size, path))
         except OSError:
             pass  # let the ordered reader give the error

@@ -489,6 +489,26 @@ class MissionOf(unittest.TestCase):
         self.assertIsNone(build.mission_of(dict(message="XComLevelActor_2 is moved, and the map's Kismet acts on it")))
 
 
+class DonorHints(unittest.TestCase):
+    def test_hints_only_read_installed_maps_matching_the_scan(self):
+        job = build.Build.__new__(build.Build)
+        job.map = 'Base'
+        sources = ['base', 'used', 'USED', 'other', 'changed', 'unknown', 'absent']
+        job.doc = dict(added=[{'from': dict(package=s)} for s in sources] + [None, {}, {'from': None}])
+        library = mock.Mock()
+        with tempfile.TemporaryDirectory() as folder:
+            job.install_cooked = root = Path(folder)
+            for name in ('Base', 'Used', 'Other', 'Changed', 'Unknown', 'Unrelated'):
+                (root / (name + '.upk')).write_bytes(name.encode())
+            scanned = {name: dict(sha256=build.sha256(root / (name.title() + '.upk')))
+                       for name in ('base', 'used', 'other', 'changed', 'unrelated')}
+            (root / 'Changed.upk').write_bytes(b'different')
+            library.load.return_value = None, None, scanned
+            self.assertEqual(job.donor_hints(library), [root / 'Other.upk', root / 'Used.upk'])
+            library.load.side_effect = ValueError('no index')
+            self.assertEqual(job.donor_hints(library), [])
+
+
 class DonorTileBoxes(unittest.TestCase):
     def test_a_donor_levels_objects_rebuild_nothing_where_they_stood_on_their_own_map(self):
         # the EXALT missions plan, Part E: an added kind's donor level (one no base record streams) has its objects' old

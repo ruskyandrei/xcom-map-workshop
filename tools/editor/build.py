@@ -1282,10 +1282,40 @@ class Build:
                 return None
         return pictures.picture_file(self.projects, self.doc.get('id'), named)
 
-    def compile(self):
+    def donor_hints(self, library):
+        """Start installed donors while the compiler and shell work. A name
+        is only a hint. Resolve it from the install, check the scan digest
+        and bound work on projects that the compiler may reject.
+        """
+        added = self.doc.get('added')
+        if not isinstance(added, list):
+            return []
+        names = {c['from']['package'].casefold() for c in added
+                 if isinstance(c, dict) and isinstance(c.get('from'), dict)
+                 and isinstance(c['from'].get('package'), str)}
+        names.discard(self.map.casefold())
+        if len(names) < 3:
+            return []
+        try:
+            _, _, donors = library.load()
+            wanted = {name + '.upk': donors[name]['sha256'] for name in names if name in donors}
+            files = []
+            for path in self.install_cooked.iterdir():
+                expected = wanted.get(path.name.casefold())
+                if expected and sha256(path) == expected:
+                    files.append((path.stat().st_size, path))
+                    if len(files) == 32:
+                        break
+            return [p for _, p in sorted(files, reverse=True)]
+        except (OSError, KeyError, ValueError):
+            return []  # the compiler checks the index and reports the error
+
+    def compile(self, preparing=None):
         # pieces of other maps come from the library in the cache, read from this install
-        spec, report = compiler.compile_project(self.doc, self.scene, self.enable,
-                                                compiler.Library(self.cache, self.lwr, self.imported), self.foreign)
+        library = compiler.Library(self.cache, self.lwr, self.imported)
+        if preparing is not None:
+            preparing.enter_context(decomp.warming(self.donor_hints(library)))
+        spec, report = compiler.compile_project(self.doc, self.scene, self.enable, library, self.foreign)
         report['export'] = str(self.export)
         if self.quick:
             # a quick Build that turns the sun or moon keeps the map's shadows of it (light_edits.stale_sun)
@@ -2719,11 +2749,13 @@ class Build:
 
     def run(self):
         try:
+            from contextlib import ExitStack
             self.snapshot()
-            self.compile()
-            self.preflight()
-            self.patch_and_cook()
-            self.shell()
+            with ExitStack() as preparing:
+                self.compile(preparing)
+                self.preflight()
+                self.patch_and_cook()
+                self.shell()
             while True:
                 try:
                     self.transplant()
