@@ -249,10 +249,14 @@ def _window_distances(world, reach, y, x, ey, ex):
         groups = np.split(order, np.flatnonzero(np.diff(region[order])) + 1)
     for group in groups:
         gy, gx = y[group], x[group]
-        keep = ((ey >= gy.min() - reach) & (ey <= gy.max() + reach)
-                & (ex >= gx.min() - reach) & (ex <= gx.max() + reach))
-        sy, sx = ey[keep].astype(np.int32), ex[keep].astype(np.int32)
-        candidates = edge[keep]
+        # The opposite edge came from nonzero in raster order. On a
+        # large receiver it can contain a million samples. Narrow to the
+        # group's rows before filtering columns, keeping that same order.
+        lo, hi = np.searchsorted(ey, (gy.min() - reach, gy.max() + reach + 1))
+        columns = ex[lo:hi]
+        keep = (columns >= gx.min() - reach) & (columns <= gx.max() + reach)
+        sy, sx = ey[lo:hi][keep].astype(np.int32), columns[keep].astype(np.int32)
+        candidates = edge[lo:hi][keep]
         batch = max(1, 131072 // len(sy))
         for start in range(0, len(group), batch):
             ids = group[start:start + batch]

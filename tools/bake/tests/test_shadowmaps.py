@@ -190,8 +190,12 @@ class SearchAsBefore(unittest.TestCase):
         world = np.stack([px % 34, py, px // 34 * 0.1], axis=-1)
         world[~covered] = np.nan
         g = dict(covered=covered, world=world, shape=light.shape, spacing=[1., 1.])
-        for only in (None, px < 36):
-            self.assertSame(sm.signed_distance(g, light, 3., only), old_signed_distance(g, light, 3., only))
+        # Both narrow stencil lookups and wide, row-limited searches,
+        # including samples on the last row of the allowed window.
+        for transition in (3., 9.):
+            for only in (None, px < 36):
+                self.assertSame(sm.signed_distance(g, light, transition, only),
+                                old_signed_distance(g, light, transition, only))
 
     def test_of_equal_distances_the_first_offset_in_raster_order_gives_the_steps(self):
         # a lit sub-sample with two shadowed ones 5 units away: at (+3, +4), 4 steps, and at (+5, 0), 5 steps; the
