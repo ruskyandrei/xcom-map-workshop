@@ -12,6 +12,9 @@ Statuses:
 
 ## Open now
 
+- F-400 (14 December, [EXP-157](experiments/EXP-157-quarry-intro-wait.md)). The Quarry's
+  startup rebuild queues about 80,600 tiles. The camera stays black while the battle
+  finishes rebuilding after the intro (KB-91).
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
 - F-393 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A drawn top with no thickness
@@ -531,6 +534,15 @@ Statuses:
 ### F-03: Paint per object
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
+
+### F-400 · The Quarry queues more than 42,000 tiles under its terraces
+**Open** (14 December 2026, [EXP-157](experiments/EXP-157-quarry-intro-wait.md), KB-91).
+Three direct Quarry Crash launches reached the HUD check about 8.4 to 8.6 seconds after the
+intro and returned control in 9.9 to 10.2 seconds. The battle fades to black and waits for
+remaining tile work. [The package reader](../tools/bake/native_copy.py) reproduced the
+log's 80,645 tiles. Of those, 42,065 were occupied tiles below the ground plates with no
+movement links. Both later full builds have similar queues. The exact rebuild duration
+and the effect of omitting work inside solid terrain are unmeasured.
 
 ### F-399 · Kismet can still toggle a decal after clearing the level
 **Verified** (14 December 2026, [EXP-155](experiments/EXP-155-frostbite-reload.md)
