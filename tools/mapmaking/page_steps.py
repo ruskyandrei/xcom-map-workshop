@@ -11,6 +11,11 @@ import json
 import math
 import uuid
 
+import paths
+paths.use('viewer')
+import outputnames  # noqa: E402
+import projects  # noqa: E402
+
 from command_results import CONFLICT, FAILED, Result, Stop
 from editor_client import MAIN
 import game_scene
@@ -295,6 +300,58 @@ def replaceable(folder):
     return map_ownership.expect(folder, 'new --replace').record
 
 
+class SetAside:
+    """The project a `new --replace` replaces, taken out of the workspace's store before the new one is made, so the
+    map names it holds (its output, its builds' folders) are free for the new project: its file, its folder of state
+    (earlier revisions, its picture) and the builds made of it are moved, never deleted, into a run of the map
+    (replaced/), and the run keeps the project's bytes. It is the workspace's own draft (replaceable: made here, never
+    tied to the user's editor). Put back whole when the new base is not made."""
+
+    def __init__(self, ws, folder, old):
+        self.moved, self.run = [], None
+        store = projects.ProjectStore(ws.projects)
+        try:
+            path = store.path(old['id'])
+        except projects.ProjectError:
+            self.why = 'the workspace\'s store no longer has it'
+            return
+        if map_ownership.draft(ws, old['id']) is not None:
+            self.why = 'a page keeps unsaved changes of it'
+            return
+        self.why = None
+        data = path.read_bytes()
+        self.run = folder.new_run()
+        self.run.record.update(command='new --replace', replaced=dict(id=old['id'], name=old.get('name')))
+        self.run.keep_saved(data)
+        home = self.run.folder / 'replaced'
+        builds = [p for p in sorted(ws.builds.iterdir()) if p.is_dir() and not p.name.startswith('.')
+                  and ((outputnames.read_manifest(p) or {}).get('project') or {}).get('id') == old['id']] if ws.builds.is_dir() else []
+        try:
+            for src, dst in [(path, home / 'project' / path.name), (store.state(old['id']), home / 'state')] + \
+                    [(b, home / 'builds' / b.name) for b in builds]:
+                if src.exists():
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    src.replace(dst)
+                    self.moved.append((src, dst))
+        except OSError:
+            self.restore()
+            raise
+        self.run.record['setAside'] = [dict(was=str(src), now=str(dst.relative_to(self.run.folder))) for src, dst in self.moved]
+        self.run.save()
+
+    def restore(self):
+        """Everything moved put back where it was (the new base was not made)."""
+        for src, dst in reversed(self.moved):
+            if dst.exists() and not src.exists():
+                src.parent.mkdir(parents=True, exist_ok=True)
+                dst.replace(src)
+        self.moved = []
+        if self.run is not None:
+            self.run.record['setAside'] = []
+            self.run.record['restored'] = True
+            self.run.save()
+
+
 def run_new(args):
     ws = workspace.current(args)
     key = workspace.check_key(args.key or ''.join(c for c in args.name.lower().replace(' ', '-') if c.isalnum() and c.isascii() or c in '-_')[:40])
@@ -307,12 +364,18 @@ def run_new(args):
                        'generator, sources, marks and runs are kept)')
         old = replaceable(folder)
     result = Result('new', key)
-    with workspace_server.session(ws) as client:
-        entry = game_scene.ensure_export(client, args.map)
-        with PageSession(client) as page:
-            made = clear_map(page, entry['id'], args.name, args.size or None)
-        document = client.project(made['id'])
-        kept = old is not None and client.project_or_none(old['id']) is not None
+    aside = SetAside(ws, folder, old) if old is not None else None      # (its map names freed for the new project)
+    try:
+        with workspace_server.session(ws) as client:
+            entry = game_scene.ensure_export(client, args.map)
+            with PageSession(client) as page:
+                made = clear_map(page, entry['id'], args.name, args.size or None)
+            document = client.project(made['id'])
+            kept = old is not None and client.project_or_none(old['id']) is not None
+    except BaseException:
+        if aside is not None:
+            aside.restore()
+        raise
     scene = game_scene.scene_of(ws, document)
     map_runs.write_json(folder.base_file, document)
     if old is not None:
@@ -328,13 +391,20 @@ def run_new(args):
     result.summary = '%s: a cleared project of %s (%s), kept as the base every generation starts from.' % (
         document['name'], entry['id'], entry.get('label') or '')
     if old is not None:
-        result.data['replaced'] = dict(id=old['id'], name=old.get('name'), kept=kept)
+        names = ', '.join(str(v) for v in (document.get('output') or {}).values()) or 'not set'
+        result.data['replaced'] = dict(id=old['id'], name=old.get('name'), kept=kept,
+                                       setAside=aside.run.name if aside.moved else None)
         result.note('base-replaced', 'maps/%s now names the new project %s; its generator, sources, marks and earlier runs '
                     'are kept, and its next generation starts from the new base' % (key, document['id']))
-        if kept:
-            result.note('old-project-kept', 'the project it named before, %r (%s), stays in the workspace\'s store: the '
-                        'server has no delete for a project. It keeps its map names; the new project\'s are %s'
-                        % (old.get('name'), old['id'], ', '.join(str(v) for v in (document.get('output') or {}).values()) or 'not set'))
+        if aside.moved:
+            result.note('old-project-set-aside', 'the project it named before, %r (%s), was moved out of the workspace\'s store '
+                        'into the run %s (replaced/: its file, its state and %d build(s) of it), so its map names are free: '
+                        'the new project\'s are %s' % (old.get('name'), old['id'], aside.run.name,
+                                                      sum(1 for _, dst in aside.moved if dst.parent.name == 'builds'), names))
+            result.keep(aside.run.folder / 'project.json', 'the replaced project, as it was saved')
+        elif kept:
+            result.warn('old-project-kept', 'the project it named before, %r (%s), stays in the workspace\'s store (%s): it '
+                        'keeps its map names, and the new project\'s are %s' % (old.get('name'), old['id'], aside.why, names))
         result.summary = '%s It replaces the base of maps/%s.' % (result.summary, key)
     result.next = ('mapmaker generate %s (the generator is kept: check that its tiles fit the new grid)' % key if old is not None
                    else 'write maps/%s/generator.py, then mapmaker generate %s' % (key, key))
@@ -482,8 +552,10 @@ def add_commands(commands):
     p.add_argument('--key', help='the map\'s folder name under maps/ (default: made from the name)')
     p.add_argument('--replace', action='store_true', help='start an existing map\'s base over (another base map or grid): a '
                    'new cleared project, which maps/<key> then names, its generator.py, sources.json, marks.json and runs '
-                   'kept; the old project stays in the workspace\'s store (the server deletes no project). Not for a map '
-                   'fetched from or published to the user\'s editor')
+                   'kept. The old project (the workspace\'s own draft) is moved out of the workspace\'s store, with its '
+                   'builds, into a run of the map (replaced/), never deleted, so the new one takes its map names; it stays '
+                   'in the store where a page keeps unsaved changes of it. Not for a map fetched from or published to the '
+                   'user\'s editor')
     commands.group('prefab', 'Prefabs: a building saved as one, pasted, checked and tested')
     p = commands.leaf('from-building', run_from_building, 'Save a building of a game map as a prefab in the workspace\'s library',
                       group='prefab', description='Open a game map headless, select everything standing in one building\'s floor '

@@ -385,10 +385,15 @@ class StepCommands(fx.Computer):
         for name in ('generator.py', 'sources.json', 'marks.json'):
             self.assertEqual((folder.folder / name).read_text(encoding='utf-8'), 'kept\n')
         self.assertTrue(run.file.is_file())
-        # the old project is still in the store (the server deletes none), and the answer says so
-        self.assertIsNotNone(self.store.load(old['id']))
-        self.assertEqual(answer['data']['replaced'], dict(id=old['id'], name='Spine Yard', kept=True))
-        self.assertIn('old-project-kept', [f['code'] for f in answer['findings']])
+        # the old project was moved out of the store into a run of the map, its bytes kept, and the answer says so
+        with self.assertRaises(page_steps.projects.ProjectError):
+            self.store.load(old['id'])
+        aside = folder.run(answer['data']['replaced']['setAside'])
+        self.assertEqual(answer['data']['replaced'], dict(id=old['id'], name='Spine Yard', kept=False, setAside=aside.name))
+        self.assertEqual((aside.record['command'], aside.record['project']['id']), ('new --replace', old['id']))
+        self.assertEqual(json.loads((aside.folder / 'project.json').read_bytes())['id'], old['id'])
+        self.assertEqual(len(list((aside.folder / 'replaced' / 'project').glob('*.json'))), 1)
+        self.assertIn('old-project-set-aside', [f['code'] for f in answer['findings']])
         # the old project's run is no evidence of the new one
         with self.assertRaises(Stop):
             folder.run()
@@ -409,6 +414,63 @@ class StepCommands(fx.Computer):
                 if folder.published.exists(): folder.published.rmdir()
                 map_runs.write_json(folder.record_file, record)
                 map_runs.write_json(folder.base_file, base)
+
+    def named(self, arg):
+        """Clear map as the page does it: the new project's map names asked of the server's names (outputnames), which
+        leave out every name the store's projects and the builds folder hold."""
+        name, size = arg
+        output = page_steps.outputnames.Service(self.store, self.ws.builds, lambda: []).preview(name, sf.MAP)['output']
+        saved = self.stand.projects.add(sf.project_document(str(uuid.uuid4()), name, output=output))
+        return dict(id=saved['id'], revision=saved['revision'], names={}, grid=size, zones=0, overrides=0, changes=0)
+
+    def build_of(self, project):
+        """A build folder of the project in the workspace's builds, named after its map name, as the Build leaves one."""
+        folder = self.ws.builds / project['output']['shipAs']
+        folder.mkdir(parents=True)
+        (folder / 'manifest.json').write_text(json.dumps(dict(
+            schema=page_steps.outputnames.BUILD_SCHEMA, variant=project['output']['shipAs'], patch=project['output']['patch'],
+            project=dict(id=project['id'], name=project['name']), files={})), encoding='utf-8', newline='\n')
+        return folder
+
+    def test_new_replace_frees_the_old_projects_map_names(self):
+        with self.page([self.named]):
+            code, answer, _ = sf.run_main('new', sf.MAP, 'Spine Yard', '--key', 'yard', '--workspace', self.ws.root)
+        self.assertEqual(code, 0, answer)
+        old = self.store.load(answer['data']['id'])
+        names = old['output']
+        self.assertEqual(names['shipAs'], 'SpineYard')
+        built = self.build_of(old)
+        theirs = self.store.path(old['id']).read_bytes()
+        # a Clear that fails: everything moved is put back where it was
+        with self.page([lambda arg: dict(refused='the page did not save the project')]):
+            code, answer, _ = sf.run_main('new', sf.MAP, 'Spine Yard', '--key', 'yard', '--replace', '--workspace', self.ws.root)
+        self.assertNotEqual(code, 0, answer)
+        self.assertEqual(self.store.path(old['id']).read_bytes(), theirs)
+        self.assertTrue((built / 'manifest.json').is_file())
+        # replaced: the new project takes the same map names (before, it got others, and publish then stopped on the
+        # clash), the old one and its build kept in a run of the map
+        with self.page([self.named]):
+            code, answer, _ = sf.run_main('new', sf.MAP, 'Spine Yard', '--key', 'yard', '--replace', '--workspace', self.ws.root)
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(answer['data']['output'], names)
+        aside = map_runs.map_of(self.ws, 'yard').run(answer['data']['replaced']['setAside'])
+        self.assertEqual((aside.folder / 'project.json').read_bytes(), theirs)
+        self.assertTrue((aside.folder / 'replaced' / 'builds' / names['shipAs'] / 'manifest.json').is_file())
+        self.assertFalse(built.exists())
+        self.assertIn('the new project\'s are %s, %s' % (names['shipAs'], names['patch']), next(
+            f['message'] for f in answer['findings'] if f['code'] == 'old-project-set-aside'))
+        # a project a page keeps unsaved changes of stays in the store, and the answer says its names stay taken
+        now = self.store.load(answer['data']['id'])
+        self.store.save_recovery(now['id'], dict(baseRevision=now['revision'], document={k: v for k, v in now.items()
+                                                                                         if k not in ('revision', 'savedAt')}))
+        with self.page([self.named]):
+            code, answer, _ = sf.run_main('new', sf.MAP, 'Spine Yard', '--key', 'yard', '--replace', '--workspace', self.ws.root)
+        self.assertEqual(code, 0, answer)
+        self.assertIsNotNone(self.store.load(now['id']))
+        self.assertNotEqual(answer['data']['output']['shipAs'], names['shipAs'])
+        kept = next(f for f in answer['findings'] if f['code'] == 'old-project-kept')
+        self.assertEqual(kept['level'], 'warning')
+        self.assertIn('a page keeps unsaved changes of it', kept['message'])
 
     def test_prefab_from_building_and_list(self):
         made = building(self.shelf.add('Yard Shed'))

@@ -50,8 +50,10 @@ So pick the base for those things first, and for the layout second:
     of it past the grid that the clear left bare.
 - **Start a base over under the same key** (another base map, another grid) with
   `mapmaker new <map> "<name>" --key <key> --replace`: a new cleared project that the map then names, its
-  generator, sources, marks and runs kept. The old project stays in the workspace's store (the server deletes no
-  project) and keeps its map names; the answer says so and names the new project's. Check that the generator's tiles
+  generator, sources, marks and runs kept. The old project, the workspace's own draft, is moved out of the
+  workspace's store with its builds into a run of the map (`replaced/` in the run the answer names), never deleted, so
+  the new project takes its map names and builds and publishes under them. Where a page keeps unsaved changes of the
+  old project it stays in the store with its names, and the answer warns of it. Check that the generator's tiles
   still fit the new grid.
 - **Leave headroom above the highest roof, but no more than needed.** A very tall grid can stop a battle before the
   first turn (seen at 21 levels on an 86 by 80 grid; the same map at 18 levels played). Keep a storey or two over the
