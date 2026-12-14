@@ -9,14 +9,14 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-87 · No lean at the ends of the Snow Outpost garage window wall
+### KB-88 · Missing leans at four wall ends each in Atrium Mall and Whiteout Office Park
 
-- **What happens.** A soldier gets full cover but cannot see down the side of the garage by leaning
-  around the corner. Both the landed and crash maps lack the step-out at both ends of the window wall.
-- **Since.** Present in LWRExtended v3 and v4 and in the subsequent local builds.
-- **Workaround.** Check sight from the adjacent lane itself if it is safe to move there.
-- **Cause.** The joined walls extend into the forward clearance check for the lean.
-- **Finding.** [F-396](research/findings-register.md#f-396--the-snow-outpost-garage-blocks-the-lean-at-both-ends).
+- **What happens.** The end tile gives full cover but no lean down the open lane on one side.
+  [The eight positions](research/experiments/EXP-153-corner-scan.md) are on levels 6 and 9.
+- **Since.** Observed in Atrium Mall revision 42 and Whiteout Office Park revision 25.
+- **Workaround.** Check sight from the next tile if moving out of cover is safe.
+- **Cause.** The wall itself catches the forward clearance check four to six units before it clears.
+- **Finding.** [F-397](research/findings-register.md#f-397--eight-more-wall-ends-block-the-lean).
 
 ### KB-78 · Finishing a partial publish can undo edits made in the editor
 

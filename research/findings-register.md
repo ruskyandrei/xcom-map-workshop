@@ -12,8 +12,8 @@ Statuses:
 
 ## Open now
 
-- F-396 (14 December, [EXP-152](experiments/EXP-152-snow-outpost-lean.md)). Both Snow Outpost
-  variants lack the lean at both ends of the garage window wall (KB-87).
+- F-397 (14 December, [EXP-153](experiments/EXP-153-corner-scan.md)). Four wall ends each in
+  Atrium Mall and Whiteout Office Park give full cover with no lean into an open lane (KB-88).
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
 - F-393 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A drawn top with no thickness
@@ -534,8 +534,17 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
+### F-397 · Eight more wall ends block the lean
+**Open** (14 December 2026, [EXP-153](experiments/EXP-153-corner-scan.md), KB-88).
+In Atrium Mall and Whiteout Office Park the wall itself stops the forward line at offset 68.
+It clears at 72 or 74. Giving just the missing step-out in the offline sight model opens five
+or six new target positions per side. These projects have not been changed.
+
 ### F-396 · The Snow Outpost garage blocks the lean at both ends
-**Open** (14 December 2026, [EXP-152](experiments/EXP-152-snow-outpost-lean.md), KB-87).
+**Fixed in the active projects** (14 December 2026, [EXP-152](experiments/EXP-152-snow-outpost-lean.md),
+[EXP-153](experiments/EXP-153-corner-scan.md), formerly KB-87). The landed and crash projects
+now give the garage both leans. The two Quick Builds also restored leans at the server hall,
+guard booth and pump house. Earlier packages keep the old layout until rebuilt.
 The two end tiles have full cover toward +Y but no step-out in six packages. The lateral checks
 clear the wall and the next tile has a floor. The forward check passes through the corner where
 the window wall meets the side wall. At the truck end it would clear just two units farther out.
