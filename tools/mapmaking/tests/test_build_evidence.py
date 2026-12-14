@@ -236,7 +236,8 @@ class Evidence(fx.Computer):
                                            breakables=dict(fault=0))
             if meanwhile:
                 meanwhile()
-        with mock.patch.object(cover_checks, 'Built', built), mock.patch.object(cover_checks, 'check_cover', audit):
+        with mock.patch.object(cover_checks, 'Built', built), mock.patch.object(cover_checks, 'check_cover', audit), \
+                mock.patch.object(cover_checks, 'keep_words', lambda *args: None):
             yield
 
     def test_quick_cover_then_baked_on_one_save_keep_their_own_reports(self):
