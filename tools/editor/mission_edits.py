@@ -1003,7 +1003,9 @@ class MissionEdits:
             at = spawns.place(z)
             points = [p for p, _ in spawns.soldier_spots(z, mine.get(k))]
             ground = spawns.ground(z)
-            if any(not (g[0] <= p[0] <= g[3] and g[1] <= p[1] <= g[4] and g[2] <= p[2] <= g[5]) for p in points + [at['frame'][0]]):
+            # (a ground up to a unit under the grid's bottom is in it, as below: a map's grid can start a hair over
+            # the height its own landing stands at)
+            if any(not (g[0] <= p[0] <= g[3] and g[1] <= p[1] <= g[4] and g[2] - 1 <= p[2] <= g[5]) for p in points + [at['frame'][0]]):
                 self.c.warn('landing-outside', '%s is outside the tile grid: its soldiers would stand where there are no '
                           'tiles' % label(k), zone=z['id'])
                 continue

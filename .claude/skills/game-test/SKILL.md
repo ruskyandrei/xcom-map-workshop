@@ -81,6 +81,14 @@ Each check ends as **passed**, **failed** or **unclear**, with the evidence in a
 - Staging a project's map into the lab copy: `python -B tools/lab/lab_install.py install <package folder> --game lab`
   (or `--game lab3`; `status` and `uninstall` take `--game` too). It refuses only while the named copy's own game is
   open (told by the exe's folder and bytes, a renamed copy of the exe too), not while the user plays another copy.
+- **A test-slot map on lab3: move the map pack that shares the slot's name aside first.** lab3's
+  `CookedPCConsole\LWRMapPacks\Billys_Fix_Pack_V2` has a record with the test slot's display name (Commercial Alley
+  Redux), and Long War looks a map's streamed levels up by display name: with the pack in place a map staged by
+  `lab_install.py install` streams that record's levels instead of its own (Commercial Alley's patch levels and a
+  fast-rope intro; its own dropship intro is missing). Seen as stray pieces on the map, a Skyranger standing on
+  the ground and three thin black rods by the landing (EXP-131, EXP-132, EXP-151). Move the pack's folder out of
+  `LWRMapPacks` before the run (onto the same drive, so it is a rename) and put it back after it, whatever
+  happens, and check both with a listing.
 - DXVK unpacked at `<lab>\dxvk\<version>\x32\d3d9.dll`. The tool puts the DLL beside the game for the run and takes
   it out after, and puts back every config file the run changed.
 - The map must be in the lab copy: a game map as it is, or the project's map staged there the way its experiment

@@ -224,6 +224,16 @@ class StageTests(unittest.TestCase):
         self.assertTrue(project['groups'][0]['breakTogether'])
         self.assertEqual(project['buildings'][0]['floors'][0]['boxes'], [[192, -192, 0, 384, 0, 176]])
         self.assertEqual(project['stage'], dict(grid=[36, 36, 18], ground=True, hideGround=True))
+        self.assertNotIn('cursorFloors', project['buildings'][0])
+
+    def test_a_buildings_cursor_floors_reach_the_tests_project(self):
+        # a prefab whose building has its floors as the cursor's is tested with them: no building-cursor warning
+        # for a building that has none where it is pasted
+        building = dict(floor([0, 0, 0, 192, 192, 176]), cursorFloors=True)
+        scene = dict(name=stage.MAP, source=dict(sha256='a' * 64), exporterVersion=20, tileGrid=GRID)
+        with patch.object(stage, 'stock_overrides', return_value=[]):
+            project, _ = stage.make_project(snapshot(buildings=[building]), scene, dict(grid=[36, 36], translation=[0, 0, 0]), {}, TEST)
+        self.assertIs(project['buildings'][0]['cursorFloors'], True)
 
     def test_an_invisible_ladder_reaches_the_tests_project(self):
         # the invisible ladder plan, stage L4: its record kept whole (template, ladder, pose), moved with the rest

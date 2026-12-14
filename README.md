@@ -56,6 +56,18 @@ can't do yet.
 - [GETTING-STARTED.md](tools/release/GETTING-STARTED.md) covers setting up, building, playing and the known limits.
   A release carries it as its `README.md`.
 
+## Maps made by an AI agent
+
+The editor comes with a map maker for AI coding agents (Codex, Claude Code): run `mapmaker.cmd init "<a new folder>"`
+in the editor's folder, open your agent in that folder and describe a place and a mission in a few lines. The agent
+works in that folder alone, on a test server of its own, shows pictures and a report, and saves a project into your
+editor only when you tell it to; later changes start from what you saved and keep your edits. It never starts the
+game. An agent told only where the editor is installed reads the `AGENTS.md` there (a release's own, never this
+repository's), which has it make or find the workspace outside the editor's folder and read the workspace's
+instructions. The getting-started page and the guide say more; from a clone the command is
+`python tools/mapmaking/mapmaker.py`, and the skill the agent follows is
+[tools/mapmaking/skill](tools/mapmaking/skill/SKILL.md).
+
 ## Reporting a problem
 
 Open an issue on the **[Issues](https://github.com/ruskyandrei/xcom-map-workshop/issues)** tab. Say which version you
@@ -73,12 +85,19 @@ after 0.5.2; the tags up to v0.5.2 mark releases made before it was public.
 shape. [UI-GUIDELINES.md](UI-GUIDELINES.md) says how the editor should look and be used: editing in the 3D view, one
 way to do a thing, short panels, and mock designs before a larger change.
 
+Every change, fix and feature must also work for agents using the installed editor. Follow the
+[agent support requirements](ARCHITECTURE.md#support-for-agents-in-the-installed-editor) and
+[checklist](ARCHITECTURE.md#6-a-checklist-for-a-change). Include discovery through the shipped help and skill,
+and test what an agent can do through that interface in the same change.
+
 | Folder | What it holds |
 | --- | --- |
 | `tools/viewer/` | The editor: the server, the exporter that reads the game's maps, the three.js page (`web/`), projects, prefabs and settings ([README](tools/viewer/README.md)). |
 | `tools/editor/` | The compiler and the Build: a project into a variant package, the edit made in the map itself. |
 | `tools/bake/` | Our lighting baker and the code that copies, moves and removes pieces inside a map. |
 | `tools/upk/` | Readers and writers for the game's packages. |
+| `tools/mapmaking/` | The map maker: the `mapmaker` command an AI agent makes, checks and hands over maps with, the `map-making` skill it follows (`skill/`), the workspace's starter texts and a worked example. |
+| `tools/shapes/` | The tools for shapes made from numbers (hulls, curved walls, high ground): the game's kit pieces read as shapes, made parts, and the shape checks. |
 | `tools/release/` | What makes a release: the installer and zip, the guide, the release notes. |
 | `tools/lab/`, `tools/patch/`, `tools/re/`, `tools/udk/`, `unrealscript/` | The tools of the experiments: driving the game in a lab copy, patch maps made with the UDK, reading the game's executable. The editor's Build does not need them. |
 | `tools/repo/` | Checks that keep the repository free of anything personal or private, the structure test that holds the code's import rules and lists its sizes ([ARCHITECTURE.md](ARCHITECTURE.md)), and `moved_code.py`, which checks that a move of code changed nothing. |
@@ -92,9 +111,10 @@ each one is.
 
 ## Working from a clone
 
-1. Python 3.12, then `pip install -r tools/viewer/requirements.txt` (numpy, SciPy, Pillow, embreex). For the
-   browser checks, the guide's pictures and the release's smoke tests, `pip install -r tools/requirements-dev.txt`
-   (adds Playwright, which drives the installed Edge); the node tests need Node.js.
+1. Python 3.12, then `pip install -r tools/viewer/requirements.txt` (numpy, SciPy, Pillow, embreex, and Playwright,
+   which drives the installed Edge for the map maker's pictures and page steps, the browser checks, the guide's
+   pictures and the release's smoke tests; `tools/requirements-dev.txt` names the same file). The node tests need
+   Node.js.
 2. `python tools/viewer/setup_vendor.py` fetches the page's three.js, pinned and checked.
 3. `python tools/viewer/viewer.py settings` shows the settings, which hold every folder the editor uses; set **game**
    to your Steam `common` folder or the game's own folder. `python tools/viewer/viewer.py doctor` checks them.
@@ -116,6 +136,7 @@ the tools read, what it does and what skips without it; these are the ones for r
 | `XCOM_VIEWER_CACHE` | Another viewer cache, for the compiler tests on the export of URB_Bar they pin. | The cache setting's folder; those tests skip without the export. |
 | `XCOM_<MAP>_UPK` (22 of them, `--help` names each with its file) | One package of the install at a path of its own. | The file in the folder `XCOM_COOKED` names, or the configured install's; the tests that read it skip without the file. |
 | `XCOM_INSTALL_TESTS` | The checks over every map of the install: `run_tests.py` sets it with `--install`, and when every suite runs. | Those checks skip. |
+| `XCOM_PRE_RELEASE_TESTS` | The map maker's whole runs on a real map (minutes apiece): `run_tests.py` sets it with `--pre-release`, which the release's test run gives. | Those tests skip. |
 | `XCOM_TRANSPLANT_RING` | Set to 1: the transplant oracle over every base map. | That test skips. |
 
 The rest belong to the tools' own runs, which set them: the Build's decoded maps, a prefab test's folder, and the
@@ -129,7 +150,7 @@ share is in `tools/tests/`; no test file imports another, so any one runs alone
 
 ## Licence
 
-The editor is under the MIT licence ([LICENSE](LICENSE)). It bundles Python, numpy, SciPy, Pillow, embreex and
-three.js, each under its own licence (`THIRD-PARTY-NOTICES.txt` in each release).
+The editor is under the MIT licence ([LICENSE](LICENSE)). It bundles Python, numpy, SciPy, Pillow, embreex,
+Playwright (with its Node.js driver, greenlet, pyee and typing_extensions) and three.js, each under its own licence (`THIRD-PARTY-NOTICES.txt` in each release).
 
 XCOM Map Workshop is a fan-made tool, not affiliated with or endorsed by Firaxis Games or 2K. XCOM is their trademark.

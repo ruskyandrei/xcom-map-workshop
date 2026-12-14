@@ -1,0 +1,203 @@
+---
+name: map-making
+description: Make a new XCOM map for XCOM Map Workshop from an idea (a place, a mission, a mood), or rework one - choose a base map, clear it, write a generator, check it offline, build it and hand it over as a project the user can edit. Use when asked to create, generate, design, lay out, dress or rework a map or a prefab, to fix how one looks or plays, or to audit its cover.
+---
+
+# Making a map
+
+A map made here is an editor project written by a generator: a cleared game map (the base) plus the records your
+generator adds. You write the generator, the `mapmaker` command runs it, checks the result and builds it, and the user
+gets a project they can open, edit and play. Keep the generator: a later change is an edit and a rerun, until the
+project is the user's ([published-projects.md](references/published-projects.md)).
+
+Run every command from the workspace folder as `.\mapmaker.cmd <command>` (written `mapmaker <command>` below).
+`mapmaker --help` lists them, `mapmaker <command> --help` explains one, and `--json` gives any result as one object.
+A result ends with what to do next. An exit code of 0 is a pass, 1 a failed check, 2 a wrong command, 3 a conflict
+(something changed under you: read, don't force), 4 a thing this computer lacks.
+
+The commands share the workspace's test server. Start it once when you begin, `mapmaker server start`, and stop it
+when you are done, `mapmaker server stop`: without it each command starts and stops one for itself, which works
+and is slower. Commands that only read (`maps`, `library`, `looks`, `scene`, `sources resolve`) may run side by
+side. Run one at a time the commands that change or build a map (`generate`, `settings`, `prefab`, `build`), and
+take its pictures and run its checks after the build they are of has ended.
+
+## Three places, and which one you are in
+
+- **The workspace** (this folder): its own maps, prefabs, builds and test server. Everything you make and try lives
+  here. Nothing here can reach the user's editor or game.
+- **The user's editor**: their projects, prefabs and imported maps. Only `fetch`, `fetch-map`, `projects`,
+  `publish`, `put`, `recover`, `needs --editor`, `prefab list --editor`, `prefab fetch`, `prefab import` and
+  `prefab recover` talk to it. Of those, `fetch`, `fetch-map`, `projects`, `needs --editor`, `prefab list --editor`
+  and `prefab fetch` only read there, copying what they take (if anything) into the workspace; the others only read unless given `--apply`, and you give `--apply` only when the user has asked for that map or
+  prefab to be saved there.
+- **The game**: only the user plays it. A check in the workspace is not a check in the game; say which you did.
+
+## Before the first map
+
+1. `mapmaker doctor` once. Fix what it names before going on; a missing browser only switches off the pictures and
+   the steps a page does (say so in the report). Where it says a sandbox may be the cause (Edge not starting, this
+   computer's address blocked, files this session can't read or write), ask the user to check your permissions
+   before anything is reinstalled. Outside a workspace, `mapmaker init [<folder>]` run with the editor's own
+   `mapmaker.cmd` makes or finds one; read its `AGENTS.md` and this skill there, then work from it.
+2. Read `LESSONS.md` in the workspace: what earlier maps here taught.
+3. Read the worked example, `examples/freight-yard` in the workspace: a brief, its generator and the commands it was
+   made with. Run it once on a new workspace if a first map seems long; it takes a few minutes.
+
+## Decide what is open, and go
+
+Choose the base map, size, buildings and mood yourself where the brief leaves them open, and say in the report what
+you chose and why. Ask only what you cannot choose: which of two readings of the brief is meant, or a word to publish.
+
+## The order of work
+
+1. **Study.** `mapmaker maps <words>` finds game maps; `mapmaker prepare <map>` makes one readable; then
+   `mapmaker scene pieces <map>`, `mapmaker scene buildings <map>`, `mapmaker scene plan <map>` and
+   `mapmaker shots map <map>` show what the game itself does with such a place ([pieces.md](references/pieces.md)).
+2. **Choose and clear a base** ([base-map.md](references/base-map.md)): `mapmaker new <map> "<name>" --key <key>`.
+   The key names the map's folder, `maps/<key>`. `mapmaker scene left <key>` shows what the clear kept.
+3. **Find the pieces** you will place: `mapmaker library <words>` finds them by name; `mapmaker sources resolve
+   <key> <piece>...` shows what a name gives (the map and actor it is copied from) and its measured box, which is
+   worth reading before you lay a piece out (`--prefer <map>` as a generator's `prefer`). A generator resolves a
+   name by itself, so this is for looking, not a step it needs. `mapmaker looks wall <words>` (or `slab`, `ground`)
+   finds the looks of made walls, floors and ground. Save whole buildings as prefabs:
+   `mapmaker prefab from-building <map> <building> "<name>"` ([prefabs.md](references/prefabs.md)).
+4. **Write the generator**, `maps/<key>/generator.py` (below), and run it: `mapmaker generate <key>`. Each run
+   starts from the cleared base, so the same generator and seed give the same map. It saves over the map's project
+   only while that project is as the last generation, settings command or `new` left it: a change made by hand in
+   the workspace's page (or an unsaved draft there) stops it before the generator runs, and the change is kept.
+   `mapmaker generate <key> --into <new key>` then generates into a new map of its own beside it (its own key,
+   project and map names, from the same cleared base), and `mapmaker diff <key> <new key>` compares the two. The
+   time of day and the background sound are set by command (`mapmaker settings time <key> <hours>`,
+   `mapmaker settings sound <key> <sound>`) whenever the brief makes them plain, once: each writes into the base
+   too, so every later generation keeps it (on a project the user already has, into its working copy alone).
+5. **Look.** `mapmaker shots top <key>`, `mapmaker shots floors <key>`, `mapmaker shots eye <key>` and
+   `mapmaker shots sides <key>`. Open every picture. Most faults of a first layout show here: a piece facing the
+   wrong way, a roof over nothing, an empty quarter ([placement.md](references/placement.md)).
+6. **Check the saved project**: `mapmaker compile <key>` (no errors; read each warning by its code), then
+   `mapmaker check project <key>`.
+7. **Quick build and its checks**: `mapmaker build <key> --quick`, then `mapmaker check build <key>`,
+   `mapmaker check cover <key>` ([cover-audit.md](references/cover-audit.md)) and `mapmaker check play <key>`.
+   Fix in the generator, generate, build and check again. Run `mapmaker check cover <key>` after the last change to geometry,
+   on every variant, and read its corner leans (a full shield with no lean down an open lane:
+   [cover-audit.md](references/cover-audit.md#corner-leans)) before the map is handed over. `mapmaker check size <key>` weighs the build, and
+   `mapmaker sources lightest <key>` says which pieces have a lighter placing to copy from in the maps prepared here
+   (it counts the install's maps that are not); its `--apply` acts on the next generation, so apply,
+   `mapmaker generate <key>`, then build and check again. Every build is an attempt with its own checks, and a
+   check reads only a build of the project as it is saved now: after any save (a generation, a setting, a paste, a
+   fetch, a change in the page) a check answers a conflict until you build again. Each check's answer names the
+   run, attempt, mode and revision it read; `mapmaker runs <key>` lists the quick and baked attempts apart, each
+   with its own checks.
+8. **Baked build**: `mapmaker build <key>` (minutes; lit as the game will show it). It starts unchecked: run the
+   checks again on it, as the quick build's do not carry over.
+9. **Report** (below) with pictures, and the short list of what to look at in the game
+   ([in-the-game.md](references/in-the-game.md)). Run [checklist.md](references/checklist.md) before calling it done.
+10. **Publish only on the user's word**: `mapmaker publish <key> --editor` shows what would be saved to their editor;
+    `mapmaker publish <key> --editor --apply` saves it. After that the project is theirs too. A publish that ends in
+    part, or whose outcome it calls unknown, is finished by `mapmaker recover <key> --editor` (then `--apply`), never
+    by publishing or putting it again.
+
+## The generator
+
+One function in one file; helpers may lie beside it. `mapmaker api` lists everything a generator can call (`ctx`,
+`ctx.doc`, `ctx.sources`, a prefab's), read from the code with each signature; `mapmaker api <word>` gives those
+whose name holds the word with their whole docstring (`mapmaker api paste` says how a pasted prefab is placed and
+turned).
+
+<!-- api -->
+```python
+def generate(ctx):
+    d = ctx.doc                                   # the project, starting from the cleared base
+    crate = ctx.sources.name('AlienCrate')        # a library piece by its name, resolved on first use
+    made = d.at_tile(crate, 12, 7, deg=ctx.rng.choice([0, 90]), tag='crate')
+    d.cover('low', d.x(12), d.y(7), 0, 96, 96, on=made)       # the crate's cover breaks with the crate
+    ctx.paste('Yard Office', d.x(20), d.y(10), 0, deg=90)     # a prefab of the workspace
+    ctx.intent(rooms=[{'name': 'office', 'tiles': [20, 10, 27, 18, 0]}],          # a box of tiles: i0 j0 i1 j1 level
+               routes=[{'name': 'landing to the office', 'from': 'landing', 'to': 'room:office'}])
+```
+
+- `ctx.doc` writes records: `piece` and `at_tile` (copies of game pieces), `like` (a copy standing as its own map
+  has it, at its place, turn and tilt, moved by any amount: `d.like('<map>:<actor>', dx=..., dy=...)`), `wall`,
+  `slab`, `ground` and `shell` (made from numbers), `cover` (cover blocks, blockers, invisible floors), `ladder`,
+  `light`, `effect`, `group`, `move_base` (one of the base map's own spawn points, pieces or effects moved, as the
+  editor's move writes it: `d.move_base('XComAlienPod_0', x, y, z)`; `d.spawns()` and `mapmaker scene left <key>`
+  list the base's spawn points and where they stand), `delete_base` (one of the base map's own pieces, effects,
+  lights or sounds deleted, as the editor's Delete writes it: `d.delete_base('XComLevelActor_12')`) and `set` for the
+  project's own fields. `d.x(i)`, `d.y(j)` and
+  `d.z(level)` give a tile's low corner in the game's units (a tile is 96 across, a storey 96 or more high; a
+  building's storeys are read off its prefab). `d.fog(...)` and `d.colour(...)` change the map's fog and colour
+  grade ([light-weather.md](references/light-weather.md)).
+- `ctx.sources` gives pieces and looks by name, resolving each on first use (and keeping it in the map's
+  sources.json); `ctx.sources.name(name, prefer=<map>)` takes that map's own placing where the map is prepared
+  here and has the piece, and one taken from another map is said in the generate answer. Preparing that map later,
+  or exporting it again, is seen by the next generation: the piece is looked up again and measured anew if it now
+  comes from another placing (a lighter placing kept for the old one goes, said as `lighter-dropped`: weigh again).
+  A name it does not know stops the run with the near names.
+- `ctx.prefab(name, tiles)` starts a prefab the generator makes itself ([prefabs.md](references/prefabs.md));
+  `ctx.paste` places a prefab; the editor's own paste runs it after the save, so a prefab's buildings, floors and
+  groups arrive as the editor makes them.
+- `ctx.rng` is the only randomness to use (seeded: `mapmaker generate <key> --seed <n>`), so a run repeats.
+- `ctx.intent` says what the play checks should prove: rooms, doors, routes, sight lines, clearances
+  (`mapmaker check play --help` gives each one's form). When the brief asks for two ways to a place, declare each
+  as a route with the places it passes (`'via': [[i, j, level], ...]`): the check then gives each way's moves and
+  how many of its tiles have full cover, low cover or none, which is what the report should say of them.
+- Keep a tile map of what is taken while generating, and add new pieces at the end of the generator: names and ids
+  come from a counter, so a piece added in the middle renames every later one.
+- Group only what must break together or move as one thing. Never group a zone of the map.
+
+## What every map needs
+
+- **Ground everywhere a soldier can stand.** A cleared base may have no ground at all on its grid
+  ([ground.md](references/ground.md)).
+- **A landing, spawns and a mission that fit** the base's missions ([missions.md](references/missions.md)), and a
+  chosen background sound.
+- **Light and weather that suit the brief** ([light-weather.md](references/light-weather.md)): `mapmaker settings
+  time <key> <hours>`, kept by every later generation.
+- **Cover that is cover.** A piece gives the cover the game computes for it, not what it looks like. The cover audit
+  on a quick build is part of every map and prefab ([cover-audit.md](references/cover-audit.md)).
+- **Things that make sense where they stand**: seats face tables, cars stand along streets, a roof worth a fight has a
+  way up ([placement.md](references/placement.md), [buildings.md](references/buildings.md)).
+- **Shapes no game piece gives** (a hull, a curved wall, high ground) are made from numbers
+  ([shapes.md](references/shapes.md)).
+
+## Working on a map the user already has
+
+A project the user has opened, edited or made is theirs. Never run a generator over it: `mapmaker generate` refuses
+a fetched or published key, and one with a transfer under way, before the generator runs. The worked example
+`examples/depot-gate` in the workspace does all of this on a project the user made: read it first.
+
+1. **Fetch it.** A map the workspace holds by its key (`mapmaker fetch --from-key <key> --editor`); one it does not
+   hold yet by its id (`mapmaker projects --editor` lists them, `mapmaker fetch <id> --editor --key <key>` takes one).
+   Make what the answer says it needs (`mapmaker prepare <map>`), then `mapmaker needs <key>` asks again, fetching
+   nothing, until it says all of it is here.
+2. **Change the copy with a change list.** Find the targets with `mapmaker inspect <key>` and apply the whole list, or
+   nothing of it, with `mapmaker patch apply <key> <changes.json>`: pieces, lights, made pieces, prefabs, buildings,
+   spawn points, landing zones and missions ([editing-a-project.md](references/editing-a-project.md)). The
+   `mapmaker patch ...` commands each do one named job beside it.
+3. **Review it.** `mapmaker review <key>` compiles both sides and tells the warnings that were there from the new ones;
+   `mapmaker diff <key>@baseline <key>` is the whole difference. Whenever a fetched project changes (your change, or
+   their save fetched again), build it and run `mapmaker check cover <key>` before you hand it back; a corner lean it
+   lists is fixed only on their word ([cover-audit.md](references/cover-audit.md#corner-leans)).
+4. **Put it back on their word.** `mapmaker put <key> --editor` shows what would be sent, and `--apply` sends it. It
+   stops if they saved in between: fetch again by the key and carry your change onto their save
+   (`mapmaker patch carry-edits <key>`). A put cut short is settled with `mapmaker recover <key> --editor`, never sent
+   again whole.
+
+All of it is in [published-projects.md](references/published-projects.md).
+
+## The report
+
+Say, in this order: what was built and where it is (the project's name, its key, the checked revision and build
+attempt, as each check's answer names them); what you chose where the brief left room; what was checked and how,
+each pass by itself (saved project, quick build, cover, routes and sight, baked build); what was not checked or was
+skipped, and why; the pictures; open questions; and the short list of things to look at in the game. A check that
+could not run, or that answered a conflict, is a failure to report, never a clean check; one that ran with things
+skipped did not cover everything. A thing not seen in the game is said so. A draft (not published) ends with how to
+open it again, as `mapmaker open <key>` gives it: the workspace's path, the key, the project's name and id, the
+command that starts the workspace's test server, the address to open and when to stop the server.
+
+## Lessons
+
+When a map teaches something that would have saved time or a mistake (a fact of the game, a trap, a check worth
+running), write it into the workspace's `LESSONS.md` in the same turn, as one bullet that says what to do and why.
+Correct a wrong bullet rather than adding one that contradicts it. A correction from the user about how a map looked
+or played becomes a bullet with the check that would have caught it.

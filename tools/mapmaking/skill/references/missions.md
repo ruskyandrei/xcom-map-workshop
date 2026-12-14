@@ -1,0 +1,214 @@
+# Missions, landings, spawns and background sound
+
+Read this when you choose the missions a map serves, place landing zones and the Skyranger, dress fog pods and
+bodies, place EXALT objectives, turn a landed UFO into a crash site, or choose the map's background sound. These are
+the parts of a map that only work when the game's scripts and Long War's spawn rules find what they expect, so most
+of them are checked in the compile report first and confirmed in the game.
+
+## The mission list
+
+- **`missions` lists what the variant serves:** `{record: i}` for the base map's own record `i`, or `{kind: ...}`
+  for a kind the editor adds: `Abduction`, `TerrorSite`, `Special/Bomb`, `CaptureAndHold`, `CovertOpsExtraction`,
+  `Crash` and `LandedUFO` (the two UFO kinds with a `ship`, such as `eShip_UFOSmallScout`). Left out, the variant
+  serves every record of the base map.
+- **An abduction needs fog pods and fogged people** (below). A terror site's civilians are placed by the game at free
+  spots; keep them out of places with no-spawn volumes.
+- **Plan for plain Enemy Within as well as Long War Rebalance** where the map is meant for both, and say which parts
+  are Long War's alone (extra landing zones, map info).
+- Long War is told the map's alien density and whether Hold the Line may happen in Map settings (Long War Rebalance
+  section).
+
+## EXALT missions
+
+- **Data recovery (`CaptureAndHold`) and covert extraction (`CovertOpsExtraction`) on any map** stream a donor level
+  with its objectives, operative, reinforcement points and landing.
+- **The Build refuses an EXALT mission below its minimum** (`mission-exalt-needs`, the one refusal among warnings):
+  its landing ticked on a zone (the zone's mission tick, on a zone of kind normal or inside); a data recovery's two
+  hold areas and the operative's start placed; at least three radar arrays for a covert extraction; a point in every
+  wave set.
+- **Place the parts in the editor's EXALT view** (Points onto the map, then Place), not by script. Donor parts left
+  unplaced are taken out of the variant's copy (`mission-exalt-unplaced`). Hold areas go by whole tiles.
+- **A hold area on a floor the project adds** shows no floor tiles in the EXALT view's panel, though the Build counts
+  the added floor. Trust the compile's check (`mission-capture` warns only where a hold area has no floor tile).
+- **What EXALT removes:** the map's terror dressing and fog pods are tagged for removal by every EXALT level's
+  script. The project's EXALT cleanup (game rules, or Keep dressing, and per-actor choices) decides what stays.
+- **Inspect the impact sites in both missions.** EXALT's rules take the abduction's pods and vapour, but loose floor
+  marks stay: glowing ember rubble (`Fire_Rubble_Big`) left bright red embers on empty pavement. Where two missions
+  share a floor, use a blast mark and non-glowing concrete chips.
+- **Put the data recovery's escape route on the direct approach.** A hacker below a bridge repeatedly chose a climb
+  of three levels at one wall although the whole map was connected. Put the stair or ladder out of a hold area on the
+  direct approach, and the drop in line with its foot; the game check confirms it (see [in the game](in-the-game.md)).
+
+## Fog pods, bodies and Meld
+
+- **A fog pod site** is the pod on a tile's middle, sunk 6 to 20, something broken under it, flat rubble round it,
+  four vapour emitters at its sides and one on top, and a green light over it. A fogged person is a body and its
+  webbing emitter. Put sites where a story fits: through a roof, on a car, in a lobby, in a yard; bodies near them
+  and indoors.
+- **A fog pod stands square:** on a tile's middle, upright, its rotation 0, 0, 0 (a quarter turn at most). Pods
+  turned 3 to 30 degrees and tipped up to 7 gave no cover on some sides. Most of the game's own stand so. Get the
+  crashed look from the sink, the crater and the rubble, not from the pod's pose; vapour offsets assume no turn.
+- **Each site is a group of its own:** the pod with its vapour, light, rubble and people. One group for every site
+  on a map was turned 34 degrees round one pod when a single pod was meant (see
+  [cover audit](cover-audit.md#groups)).
+- **Match an impact to its roof.** Look at the slab look's fragment pattern before cutting a hole. Where fragments are
+  rectangular, keep the surface whole and put the pod, vapour, light, scorch mark and small chips on the roof (no dirt,
+  road craters or wood on an asphalt roof), marks with no blocking and `hidesWithFloor`. For a pod through the roof,
+  check ragged edges on both faces, a clear path from the sky, plausible debris and no fittings spanning the hole. A
+  slab is 8 deep and the pod's foot reaches 4.33 under its pivot: sinking it 2 leaves its lowest point inside the
+  slab. Check that the whole assembly hides with the roof in the game.
+- **A moved pod stands over floor the compiler knows.** A pod place counts as usable over a base floor tile that
+  stays or over a flat added piece; a thick ground block is no floor to it, and the point counts as inside a piece
+  unless it is 24 over the block's top (`spawn-pod-places`). Put a moved pod over a flat patch, 27 over the ground.
+- **Pods and Meld:** move the map's own records into the new layout, spread through the map, away from the landings,
+  on free tiles. Long War replaces them with places of its own where it finds room.
+- **Moving or deleting a base piece can leave its separate light and decals behind** (a base fog pod's glow light and
+  three decals stay where it stood). Move or delete the light yourself in the Lights view; the decals stay.
+- **An item that looks inside a counter might be upstairs.** A Meld canister seen over a freezer in a cutaway stood
+  on the roof. Read its level before moving anything, and allow for Long War moving it.
+
+## Landing zones
+
+- **A zone's place is a tile's middle less one, 64 over the ground.** Its `direction` (`north`, `east`, `south` or
+  `west`) is the game's name for a quarter turn of the whole landing about that place, not a compass of the map: the
+  six soldiers, the evac zone and the Skyranger behind them turn with it. In the map's axes, as `mapmaker shots top`
+  draws them (+x to the right, +y down the page), the squad stands and faces:
+  - `north`: on the +y side of the place, facing +y (down the page): the zone for the low-y edge (the top);
+  - `east`: on the -x side, facing -x (to the left): the zone for the high-x edge (the right);
+  - `south`: on the -y side, facing -y (up the page): the zone for the high-y edge (the bottom);
+  - `west`: on the +x side, facing +x (to the right): the zone for the low-x edge (the left).
+
+  So the squad stands with its back to the edge the zone backs onto, looking into the map. A zone whose soldiers or
+  frame would stand past the grid is `landing-outside` (a `south` zone at the low-y edge).
+- **Put a zone a tile and a half inside the edge it backs onto** (its place about 145 inside: the game's maps have
+  theirs 140 to 336 in, most at 144). The squad stands 190 to 480 in front of it.
+- **Where the six soldiers stand:** three columns, at the zone's place and 192 to either side; the outer columns 192
+  and 384 in front of the place, the middle one 288 and 480 ("in front" is the way the squad faces: +y for `north`,
+  -y for `south`).
+
+  <!-- api -->
+  ```python
+  d = ctx.doc
+  ground = d.z(0) + 3                   # the top of the ground laid there
+  # on a grid 30 tiles deep the squad lands by the bottom edge (high y) and looks up the map: 'south', its place on
+  # tile (24, 28)'s middle less one, 145 inside the edge
+  d.set('landingZones', [{'id': 'start-1', 'location': [d.x(24) + 47, d.y(28) + 47, ground + 64],
+                          'direction': 'south', 'kind': 'normal', 'ew': True}])
+  ```
+- **Check the six tiles yourself** against every placed piece and every base piece the clear keeps, before saving.
+  The compiler's `landing-blocked` counts both now, and says what the game does with a soldier sent onto a piece
+  (puts him on top, or leaves him in the air), but a soldier on a car roof is still a bad start. In a car park keep
+  three bays free.
+- **A base map's own zone** (marked Plain EW) can be given a new place and direction: move it when a new building
+  stands where its squad stood.
+- **Zones beyond the base map's own landings are Long War's alone** (`landing-lwr-only`). A zone that takes a base
+  landing is marked Plain EW, and that landing's grounded Skyranger must not be deleted in the project
+  (`landing-zone`). Plain Enemy Within lands at the map's own landings; Long War draws from all the project's zones.
+- **Finding more zones on a dressed map:** try candidate places tile by tile along an edge and keep those where the
+  compile reports no `landing-blocked`.
+- **Let all six leave the landing.** For each start, hold the other five tiles and count the covered stops nearby;
+  count how many separate paths lead from the squad to the main approach, each tile used once. Repeat with only one
+  kind of way down where there are several. `mapmaker check play <key> --intent <file>` checks routes named in an
+  intent file; say which starts and approaches were actually checked.
+- **Check the starting routes the game uses before it rebuilds them.** Long War's spawn picker tests walking routes
+  on the map's stored links, before the battle remakes them; after eight misses in a row its test switches off. A
+  kept car park can keep old routes round cars the project moved or removed: two of six starts once had only four
+  connected positions. Compare paths both ways on the stored and rebuilt links for every start
+  (`mapmaker check build <key>`), read the floor owners of isolated tiles, and include a candidate above the landing
+  level. Replacing a lone asphalt panel with a copy at the same place made the Build recalculate its links. A floor
+  moved to another level can keep an old route in one direction in the stored data.
+
+## The Skyranger
+
+The map's one Skyranger is a record of the project, `skyranger: {location, yaw, flight, shown}`, every key optional.
+
+- **Without `location` and `yaw` it stands beside zone 1:** landing 1's grounded Skyranger carried with its zone,
+  else the intro's place. Carried means the base map's own layout kept: the ship stands about zone 1's place as the
+  base map's ship stands about its landing 1, turned by the turn between the two directions. On the game's maps that
+  is behind the zone, past the edge the squad has its back to, and the flight comes in over that side.
+- **`flight`** is one of the intro's eight flights (`'01'` to `'08'`). **`shown: true`** keeps it on the map after the
+  landing; left out, it leaves when the squad is out.
+- **Every Build of a map with a grounded Skyranger** takes the map's grounded ones out and relights; with `shown`,
+  landing 1's stays and moves to the place.
+- **Under Long War the landing flight goes to the zone the squad lands at:** zone 1's to the Skyranger's place,
+  another zone's to its own flight place behind it, with the zone's own `flight`.
+- **Read the compile report's `skyranger`** (the place, how it was found, what is taken out, the chain of zones) and
+  its notes: `skyranger-flight`, `zone-flight-blocked`, `zone-flight-plain-ew`, `zone-flight-shared`. A kept one warns
+  when its box meets pieces or stands over reachable tiles (`skyranger-blocked`, `skyranger-tiles`). Keep its place
+  and its flight's path clear: for a zone at tile (i, 3) looking north the ship takes tiles i - 8.3 to i + 2.5 by
+  -18.5 to -1. Read the notes again after anything is added on that side of the grid.
+- **On plain Enemy Within a kept Skyranger can be silent** at a map's second or third landing. Leave "Stays on the
+  map" off unless it matters, or note it.
+- **What a generator does about the compile's landing findings** (their texts name the editor's Landing zones view;
+  a generator answers them in its own code):
+  - `landing-outside` (a warning: some soldier or the frame would stand where there are no tiles): move the zone
+    inward to about 145 inside its edge, or turn its `direction` so the squad faces into the map (the list above).
+    Never leave it.
+  - `skyranger-blocked` (the ship's box meets pieces; a warning when it stays on the map with `shown`, a note while
+    hidden) and `zone-flight-blocked` (a note: another zone's flight lands in pieces, seen during the landing only):
+    move the zone (the ship and its flight move with it), turn it so the ship stands over open ground, move the
+    pieces that stand behind it, or give the ship a place of its own with `d.set('skyranger', {...})`. As a note,
+    seen only while the ship lands, it may also be accepted: say so in the report with the pieces it names.
+
+## Crashed UFOs
+
+- **A crashed UFO is the landed one with pieces in their destroyed state.** Compare a game crash map with the landed
+  map of the same ship: `CSmallScout_Badlands` against `LSmallScout_River` share the hull kit about the ship's middle
+  (a quarter turn apart), with two wing structures, two corner walls and a wing door as their `_Destro` meshes, an
+  inner wing structure a side, two of four energy fields, two of four columns and the vent cap gone, hull debris
+  thrown round it, scorch planes, flat rubble, fires, steam, sparks, embers and a ring of orange lights.
+  - On a landed map make it **overrides on the map's own pieces** (`state: 'destroyed'`, or deleted), its building
+    and floor lists untouched, and copy the rest from the crash map at the same places about the ship (turned with
+    the hull, whole tiles and levels).
+  - Leave the crash map's ground skirts out (`SSGroundSkirtA` to `D`): each is a quarter of an earth mound some 1400
+    across, and their boxes covered every pod and Meld place round the ship.
+  - Scorch planes and flat rubble take walking and cover off: a scorch plane's box otherwise closed 64 tiles
+    (`floor-headroom`).
+  - Thrown debris gives cover and can break: place it only on free ground (not in rocks, bushes, the hull or water),
+    moved by whole tiles. Fires go on open ground too; leave out one that would stand in water, with its light. A
+    smoke emitter inside the hull's box burned in the ship's middle: look from above with the roof off.
+  - The mission list becomes `[{kind: 'Crash', ship: 'eShip_UFOSmallScout'}]`.
+  - A crash drops the diagonal cover marks whose wall it breaks or takes out.
+- **A large scout:** `CLrgScout_DeepWoods`' hull stands at the same turn as `LLrgScout_CreepyForest`'s. Pieces share
+  places (four energy fields on the middle, a wing's two mirrored halves): match those by place, turn and mirror,
+  inner walls by place alone, and leave the columns. A wing's two halves and nine walls and door frames go to their
+  destroyed looks; two energy fields, a vent cap and four door walls go. Mission `{kind: 'Crash', ship:
+  'eShip_UFOLargeScout'}`.
+- **Burning woods past the grid behind the ship** (put them in from the start): `CSmallScout_Farm` has clusters of
+  burning pines outside its grid (`pine_PeripheryFire_A`, some 1400 across and 1350 high, feet 58 under the pivot;
+  `_B` three times as wide), two huge fires (`P_Fire_Huge_Cheap`) at twice their size 500 over the trees' feet, glow
+  (`P_Glow_Maxed_Biased_Irregular`), a smoke wall behind and embers, with orange lights well past the grid. Swap the
+  map's green clusters behind the ship for burning ones (delete, and copy in at the same place 55 higher), add a
+  couple, and give the lights a radius that reaches the grid's edge and the ship's back, not the whole clearing
+  (brightness 6, radius 2600, about 1000 past the grid).
+- **A crash site in a Long War campaign can crash the game at its start.** Under Long War Rebalance 3 the campaign's
+  mission-start save races Long War's UFO fog, and a built map with a large start-up rebuild loses that race far more
+  often. A battle opened with Play in game never makes that save. Say so when a crash map is meant for a campaign.
+- **A crash trench is built whole or not at all.** `skidEdgeStrA` and `skidEdgeL` are the walls of a sunk trench in
+  the game's farm crash map, laid end to end round lowered ground; two alone on flat ground show their open ends.
+  Without lowered ground, mark a skid with flat skid marks, scorch, rubble and fires.
+- **Effects the map's script names** (crows that fly up) give `mission-linked` warnings when deleted; the script then
+  does nothing, and perched birds whose trees are gone hang in the air (see [base map](base-map.md)).
+
+## Background sound
+
+- **Choose a background bed for every new map,** each mission variant included, in Map settings (Background sound).
+  Compare the beds' actual loops with the place's surroundings, time, weather and activity; listen past the first
+  seconds, to every wave: light wind includes night insects, rocky gorge includes a stream, the train yard has metal
+  squeals. The base map's bed can stay if it fits; make the choice deliberately and say it in the report.
+  `mapmaker settings sounds` lists the beds and `mapmaker settings sound <key> <words>` sets one as the window does;
+  on a map `mapmaker new` made it is written into the map's base too, so later generations keep it, and on a project
+  the user already has it changes the working copy alone.
+- **The record:** `backgroundSound: {cue, volume}` (volume 0 to 4); the base's own cue at its own volume is the
+  absent record. Leave room for nearby machines, voices and effects, and keep the bed separate from placed sounds.
+- **Check the compile report and the build manifest** for the bed actually used (and `leftOut`). A base map that
+  starts no background sound when its level loads (a few of the game's maps) cannot take a new bed: choose another
+  base if the bed matters.
+- **Measure placed sounds from the play camera.** The battle camera stands about 1256 units from the cursor, so a
+  machine with an outer radius of 850 is heard only when zoomed in. Widen the reach of a machine that should carry
+  across a yard and lower its gain (an outer radius of 2100 at gain 0.58 gave a local level well under the wind's).
+  After first contact the combat music takes over from the bed, even back at the landing.
+- **Fires and birds sound by their effects:** a fire's crackle comes with its particle system, not a sound you place
+  (see [light and weather](light-weather.md#effects-that-make-sound)).
+- **What is heard must belong.** A seagull flight past the edge screeching over a snow town, or a base map's voice
+  line about something no longer there, comes from the base (see [base map](base-map.md)).

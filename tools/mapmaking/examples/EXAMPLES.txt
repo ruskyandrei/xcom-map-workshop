@@ -1,0 +1,3 @@
+# The worked examples a workspace gets (mapmaker init copies each into its examples folder): one folder a line.
+freight-yard     # making a new map: a brief, its generator and the commands
+depot-gate       # changing a project the user already has: fetch, a change list, review, put, a conflict, a recovery

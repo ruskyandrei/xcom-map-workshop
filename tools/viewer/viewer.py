@@ -4,18 +4,20 @@ says of them."""
 import argparse
 import errno
 from functools import partial
+import hmac
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import socket
 import sys
+import threading
 import time
 import webbrowser
 from urllib.parse import parse_qs, unquote, urlsplit
 from export import export_map, stream_package, EXPORT_VERSION
 from catalogue import PackageDigests, load_catalogue, public_catalogue, with_install
-from projects import ProjectError, ProjectStore, draft_query
+from projects import CONDITIONS, ProjectError, ProjectStore, draft_query
 from prefabs import MAX_PICTURE, PrefabStore
 from prefab_tests import PrefabTests
 from builds import BuildRunner
@@ -200,7 +202,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def __init__(self, *args, catalogue=None, projects=None, builds=None, exports=None, player=None, live=None,
                  setup=None, library=None, prefabs=None, prefab_tests=None, precache=None, queue=None, reports=None,
-                 imported=None, imports=None, **kwargs):
+                 imported=None, imports=None, stop_token=None, **kwargs):
         # what a change of the game install replaces (gamesetup.py) is read from `live` on each request, since a
         # kept-alive connection outlives it
         self.live = live or Live(catalogue, exports, player, library)
@@ -214,6 +216,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.queue = queue
         self.game_setup = setup
         self.reports = reports      # Save a bug report (bug_report.py)
+        self.stop_token = stop_token    # serve --stop-token: what POST /server/stop must name, or None
         # whether the request has its answer started (send_response): a failure after that closes the connection
         # instead of answering twice (answer). Each request a kept-alive connection brings starts unanswered
         # (parse_request); the handler serves its requests inside the base class's __init__, so it is set first.
@@ -245,6 +248,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     # Projects (by id; projects.py finds each one's file): GET /projects.json lists them; /projects/<id>/project.json (GET, PUT {expectedRevision, document})
     # and /projects/<id>/recovery.json (GET: the kept state or null; PUT; DELETE). Changes are accepted only from the viewer's own page.
+    # A tool's write may name what must hold as it is made (projects.conditions): `require` in a save's body, or
+    # ?require=<the same object as JSON> on a picture's PUT; the list's `conditions` names those this server checks.
     # Builds (builds.py): POST /projects/<id>/build builds the saved project ({"quick": true}: without baking its
     # lighting); GET /projects/<id>/build.json follows it; POST /builds/reveal {path} shows a builds-folder path in
     # Explorer. GET /projects/<id>/build-light.json is its last baked Build's own light (build_light.py), whose files
@@ -357,6 +362,13 @@ class Handler(SimpleHTTPRequestHandler):
         try: return json.loads(self.rfile.read(length) or b'null')
         except ValueError: raise ProjectError(400, 'Malformed JSON.')
 
+    def query_require(self):
+        """A raw upload's conditions (?require=<JSON object>, projects.conditions), or None when it names none."""
+        given = parse_qs(urlsplit(self.path).query).get('require')
+        if not given: return None
+        try: return json.loads(given[0])
+        except ValueError: raise ProjectError(400, 'require is an object of conditions, as JSON.')
+
     def drain_body(self):
         """Read a body the route left unread (Build's POST, a refused change): on a kept-alive connection the next
         request would otherwise start with it ('{}GET ...', answered 501). One too large to read closes the
@@ -375,7 +387,7 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             if method != 'GET' and not self.same_origin(): raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
             if kind == 'list' and method == 'GET':
-                self.send_json(200, dict(folder=str(self.projects.root), projects=self.projects.list()))
+                self.send_json(200, dict(folder=str(self.projects.root), projects=self.projects.list(), conditions=list(CONDITIONS)))
             elif kind == 'names' and method == 'POST':
                 # the Save dialog: the map name saving under {name} gives (a new project's, or the fixed one of the
                 # project {target}, the open one or one replaced), for the map {map} (outputnames.Service.preview)
@@ -394,9 +406,14 @@ class Handler(SimpleHTTPRequestHandler):
             elif kind == 'picture' and method == 'PUT':
                 length = self.body_length(pictures.MAX_BYTES, 'A map picture is a PNG of up to 1 MB.')
                 if length <= 0: raise ProjectError(400, 'Send the picture.')
-                saved = pictures.named(self.projects.load(project_id))
-                self.body_read = True
-                self.send_json(200, pictures.save_picture(self.projects, project_id, self.rfile.read(length), saved))
+                require = self.query_require()
+                if require is None:
+                    saved = pictures.named(self.projects.load(project_id))
+                    self.body_read = True
+                    self.send_json(200, pictures.save_picture(self.projects, project_id, self.rfile.read(length), saved))
+                else:
+                    self.body_read = True
+                    self.send_json(200, pictures.save_picture_if(self.projects, project_id, self.rfile.read(length), require))
             elif kind == 'picture-preview' and method == 'POST':
                 # a cropped picture as the game will show it (after DXT1), for the dialog; nothing is kept
                 length = self.body_length(pictures.MAX_BYTES, 'A map picture is a PNG of up to 1 MB.')
@@ -420,9 +437,10 @@ class Handler(SimpleHTTPRequestHandler):
                 request = self.body_json()
                 if not isinstance(request, dict): raise ProjectError(400, 'Send {expectedRevision, document}.')
                 # owner: the page session saving (its draft for recovery goes); pictureFrom: Save as from that project,
-                # whose map picture the document names (copied with the save)
+                # whose map picture the document names (copied with the save); require: a tool's conditions
                 self.send_json(200, self.projects.save(project_id, request.get('document'), request.get('expectedRevision'),
-                                                       owner=request.get('owner'), picture_from=request.get('pictureFrom')))
+                                                       owner=request.get('owner'), picture_from=request.get('pictureFrom'),
+                                                       require=request.get('require')))
             elif kind == 'recovery' and method == 'GET':
                 # null when nothing is kept: asking is routine, not an error.
                 self.projects.load(project_id)
@@ -463,7 +481,9 @@ class Handler(SimpleHTTPRequestHandler):
 
     # The prefab library (prefabs.py): GET /prefabs.json lists it; /prefabs/<id>/prefab.json (GET; PUT {expectedRevision,
     # document}; DELETE moves the file to a kept folder); /prefabs/<id>/picture.png (GET, PUT: the picture the page
-    # draws); POST /prefabs/import {document, clash: null | "replace" | "copy"} takes a file from elsewhere.
+    # draws); POST /prefabs/import {document, clash: null | "replace" | "copy"} takes a file from elsewhere. A tool's
+    # import ({require}) and picture (?require=) name what the library's prefab must be as they are written
+    # (projects.conditions); the list's `conditions` names those this server checks.
     def handle_prefabs(self, method):
         parts = urlsplit(self.path).path.strip('/').split('/')
         if parts[0] not in ('prefabs.json', 'prefabs'): return False
@@ -472,13 +492,13 @@ class Handler(SimpleHTTPRequestHandler):
             if self.prefabs is None: raise ProjectError(404, 'This server has no prefab library.')
             if method != 'GET' and not self.same_origin(): raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
             if parts == ['prefabs.json'] and method == 'GET':
-                self.send_json(200, dict(folder=str(self.prefabs.root), prefabs=self.prefabs.list()))
+                self.send_json(200, dict(folder=str(self.prefabs.root), prefabs=self.prefabs.list(), conditions=list(CONDITIONS)))
             elif parts == ['prefabs', 'import'] and method == 'POST':
                 request = self.body_json()
                 if not isinstance(request, dict): raise ProjectError(400, 'Send {document, clash}.')
-                # (a replace names the revision it replaces: expectedRevision)
+                # (a replace names the revision it replaces: expectedRevision; a tool's import, what must hold: require)
                 self.send_json(200, self.prefabs.import_file(request.get('document'), request.get('clash'),
-                                                             request.get('expectedRevision')))
+                                                             request.get('expectedRevision'), require=request.get('require')))
             elif parts == ['prefabs', 'size'] and method == 'POST':
                 from prefab_bounds import measure
                 request = self.body_json()
@@ -521,8 +541,9 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json(200, self.prefabs.delete(parts[1]))
             elif len(parts) == 3 and parts[2] == 'picture.png' and method == 'PUT':
                 length = self.body_length(MAX_PICTURE)
+                require = self.query_require()
                 self.body_read = True
-                self.send_json(200, self.prefabs.save_picture(parts[1], self.rfile.read(length)))
+                self.send_json(200, self.prefabs.save_picture(parts[1], self.rfile.read(length), require=require))
             elif len(parts) == 3 and parts[2] == 'picture.png' and method == 'GET':
                 path = self.prefabs.picture_path(parts[1])
                 if not path.is_file(): raise ProjectError(404, 'No picture is kept for that prefab.')
@@ -605,14 +626,26 @@ class Handler(SimpleHTTPRequestHandler):
     # name, label, missions} copies the map into the library of imported maps and lists it ({map, notes, folder,
     # library: {merging}}); GET /maps/<id>/uses.json says what uses a library map ({projects, placing, prefabs}:
     # Remove's question); POST /maps/<id>/remove takes it out ({name, kept, projects, placing, prefabs, library}).
+    # A map maker's workspace reads a library map to copy it (map_import.shared), and nothing else: GET
+    # /maps/<id>/imported.json[?sha256=<its package's>] lists the files its map.json names with their hashes, and GET
+    # /maps/<id>/imported/<file>?sha256=<the file's> sends one of them as it is, its bytes checked against the hash first.
     def handle_imports(self, method):
         parts = urlsplit(self.path).path.strip('/').split('/')
+        shared = parts[:1] == ['maps'] and ((len(parts) == 3 and parts[2] == 'imported.json') or (len(parts) == 4 and parts[2] == 'imported'))
         if not (parts == ['maps', 'import'] or (len(parts) == 3 and parts[:2] == ['maps', 'import'] and parts[2] in ('browse', 'read'))
-                or (len(parts) == 3 and parts[0] == 'maps' and parts[2] in ('remove', 'uses.json'))):
+                or (len(parts) == 3 and parts[0] == 'maps' and parts[2] in ('remove', 'uses.json')) or shared):
             return False
         self.body_read = False
         try:
-            if self.imports is None: raise ProjectError(404, 'This server imports no maps.')
+            if self.imports is None:
+                # (a server with no library of imported maps has none of them: said as such to a workspace reading one)
+                raise ProjectError(404, 'This server imports no maps.', **(dict(code='import-missing') if shared else {}))
+            if shared:
+                if method != 'GET': raise ProjectError(405, 'Not allowed.')
+                digest = (parse_qs(urlsplit(self.path).query).get('sha256') or [None])[0]
+                if len(parts) == 3: self.send_json(200, self.imports.shared(unquote(parts[1]), digest))
+                else: self.send_file(self.imports.shared_file(unquote(parts[1]), unquote(parts[3]), digest))
+                return True
             if parts[-1] == 'uses.json':
                 if method != 'GET': raise ProjectError(405, 'Not allowed.')
                 self.send_json(200, self.imports.uses(unquote(parts[1])))
@@ -1196,6 +1229,29 @@ class Handler(SimpleHTTPRequestHandler):
             self.drain_body()
         return True
 
+    # A test server its starter can end (serve --stop-token <token>: tools/mapmaking/workspace_server.py): POST
+    # /server/stop {token} answers {stopping: true} and ends the server as Ctrl+C would, its queue closed and its log
+    # ended. A server started without a token has no such route, the main one among them.
+    def handle_stop(self, method):
+        if urlsplit(self.path).path != '/server/stop': return False
+        self.body_read = False
+        try:
+            if self.stop_token is None: raise ProjectError(404, 'This server is stopped by closing it.')
+            if method != 'POST': raise ProjectError(405, 'Not allowed.')
+            if not self.same_origin(): raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
+            request = self.body_json()
+            token = request.get('token') if isinstance(request, dict) else None
+            if not isinstance(token, str) or not hmac.compare_digest(token.encode('utf8'), self.stop_token.encode('utf8')):
+                raise ProjectError(403, 'That is not this server\'s stop token.')
+            self.send_json(200, dict(stopping=True))
+            # (shutdown waits for serve_forever to return, which this request's thread is not part of)
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+        except ProjectError as error:
+            self.send_json(error.status, dict(error=error.message, **error.extra))
+        finally:
+            self.drain_body()
+        return True
+
     def map_catalogue(self, body=True):
         # a server that exports maps marks the ones exported by an older exporter (the page exports them again), and
         # serves each map from its export of the install's file as the file is now
@@ -1206,6 +1262,19 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header('Content-Length',str(len(payload)))
         self.end_headers()
         if body:self.wfile.write(payload)
+
+    def send_file(self, path, kind='application/octet-stream'):
+        """A file's bytes as they are, read and sent a block at a time (a large map is never held whole)."""
+        with open(path, 'rb') as source:
+            size = os.fstat(source.fileno()).st_size
+            self.send_response(200)
+            self.send_header('Content-Type', kind)
+            self.send_header('Content-Length', str(size))
+            self.end_headers()
+            while True:
+                block = source.read(1 << 20)
+                if not block: break
+                self.wfile.write(block)
 
     def user_guide(self, body=True):
         """GET /guide.html: the user guide as one page (guide.py), which the ? menu links to."""
@@ -1237,7 +1306,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self): self.answer('POST', self.route_POST)
 
     def route_POST(self):
-        if not any(handle('POST') for handle in (self.handle_imports, self.handle_map, self.handle_generated, self.handle_play, self.handle_squad, self.handle_manager, self.handle_queue, self.handle_setup, self.handle_precache, self.handle_library, self.handle_prefabs, self.handle_prefab_tests, self.handle_log, self.handle_project)): self.send_error(405)
+        if not any(handle('POST') for handle in (self.handle_stop, self.handle_imports, self.handle_map, self.handle_generated, self.handle_play, self.handle_squad, self.handle_manager, self.handle_queue, self.handle_setup, self.handle_precache, self.handle_library, self.handle_prefabs, self.handle_prefab_tests, self.handle_log, self.handle_project)): self.send_error(405)
 
     def do_DELETE(self): self.answer('DELETE', self.route_DELETE)
 
@@ -1356,6 +1425,7 @@ def main():
     serve.add_argument("--logs",type=Path,help="The editor log's folder (default: logs beside the settings file); a test server given a scratch settings file writes there already")
     serve.add_argument("--imported",type=Path,help="The library of imported maps' folder (default: the imported setting); tests use a scratch folder")
     serve.add_argument("--no-log",action="store_true",help="Keep no editor log (and make no bug reports)")
+    serve.add_argument("--stop-token",help="A test server its starter can end: POST /server/stop {token} with this token stops it as closing it would (the map maker's workspace server); never for the main server")
     conf = sub.add_parser("settings",help="Show the editor settings, or set them (a folder path, or an empty string to clear)")
     for key in KEYS: conf.add_argument(f"--{key}")
     conf.add_argument("--lwr",dest="game",help=argparse.SUPPRESS)      # the game setting's name before plain EW
@@ -1442,6 +1512,7 @@ def main():
     else:
         # A cache root may be empty (a first run): the page then asks for the game install and lists its maps.
         exact = (args.scene/"scene.json").is_file()
+        if args.stop_token and args.port == MAIN_PORT: ap.error("--stop-token is for a test server (ports 8790-8799), not the main one")
         if not exact:
             try: args.scene.mkdir(parents=True, exist_ok=True)
             except OSError as error: ap.error(f"Cache {args.scene}: {error}")
@@ -1581,7 +1652,8 @@ def serve_cache(args, ap, server, exact):
                          reveal_with=explorer if sys.platform == 'win32' else None) if editor_log.LOG else None
     server.RequestHandlerClass = partial(Handler, live=live, projects=projects, builds=builds, setup=setup,
                                          prefabs=prefabs, prefab_tests=prefab_tests, precache=precache, queue=queue,
-                                         reports=reports, imported=imported, imports=imports)
+                                         reports=reports, imported=imported, imports=imports,
+                                         stop_token=args.stop_token)
     # the port is this server's: an earlier server's builds proved gone (or kept as busy until they are) and its
     # package swaps settled before any request can build (builds.py recover); a server that could not bind has
     # started nothing

@@ -6,6 +6,9 @@ One file per change, added in the same commit as the change:
   (`2026-11-20-static-route-refuses-absolute-paths.md`).
 - **First line:** `### <title>`. Then what changed, where (link the files), how it was checked, and any known gaps,
   as the entries in the [month files](../../CHANGELOG.md) read.
+- **Agent use.** Say how an agent finds the changed behaviour in the installed editor and which check exercised it.
+  For a fix, name the existing command or API if it already covers the task. If there is no effect on agent use or
+  discovery, explain why. See the [checklist](../../ARCHITECTURE.md#6-a-checklist-for-a-change).
 - **Links** are relative to this folder: `[the server](../../tools/viewer/viewer.py)`.
 - LF line endings, and nothing that names a person or a computer (`python tools/run_tests.py repo release` checks the
   files).

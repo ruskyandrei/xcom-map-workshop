@@ -1,0 +1,56 @@
+# The checks before a map is called done
+
+Read this when a map or prefab looks finished, before the report: every line is a check, with the command that runs it
+or the picture that shows it. The pages beside this one say why each matters ([buildings.md](buildings.md),
+[placement.md](placement.md), [cover-audit.md](cover-audit.md), [in-the-game.md](in-the-game.md)).
+
+- **Compiler:** no errors; read every warning kind, by code.
+- **Pictures:** an overview; each building roof-off at each Floors setting (every storey must show its own floor);
+  each furnished room from above (one picture a room); the streets at eye height; every building from all four sides
+  and corners; a kept ship or building beside the base map's own, the same camera. Look at every picture.
+- **Floors and lists** on a quick build (`mapmaker check build <key>`): no large piece on two floors' lists, no piece
+  inside a building's box that no floor lists, flat pieces with `hidesWithFloor`; the shape checks on the quick build
+  (P1, P5, and G1, G2, G5 on made buildings); every must-be-none fixed or answered.
+- **Overlaps:** every placed piece's box against the others, the walls, the kept base pieces and the free tiles at
+  doors; every lamp and car against every piece.
+- **Facing and axes:** every seat, sofa, desk, appliance and car in a top-down picture.
+- **Ways through:** every door has a free tile on both sides; every room, roof, deck and landing is reached from a
+  ground tile by the game's links, on the built map, after the cover is laid; stairs and ladders join the storeys they
+  claim to (no `ladder-climb`). For each unreached tile ask what closes it before moving anything; a shut container's
+  floor or a small case's own tile may stay unreached, floor in a room may not. A fault fixed in one place is looked
+  for wherever the same piece is placed.
+- **Routes with intent.** From the relevant starts, check paths both ways across levels to the declared rooms,
+  objectives and exits (`mapmaker check play <key> --intent <file>`); each route's note names every climb, drop,
+  ladder and door on the way by the two tiles it joins (`data.coverage.routes.ways[].links`), so a way that should
+  not climb is found at its tile. Separate a missing link from geometry blocking a soldier at an opening. On the largest set of two-way links, find the tiles a single unit standing on would cut an
+  approach with (articulation points), and keep a second lane where one position can shut an approach. For a terror
+  map, reserve the civilians' positions and check the neighbouring destinations are still reached. A map with no
+  declared rooms cannot pass a claim about every room: report coverage and missing inputs.
+- **Sight.** Test the named sight lines from the actual floor heights (zero on a road too), ordered pairs across both
+  floors. A straight ray about 99 over the floor is a layout check only: the battle adds step-outs, range and fog, and a
+  short aisle that checks well can still leave a sight line through a whole market.
+- **Cover:** the cover audit (`references/cover-audit.md`); trees and tall cover 4 tiles apart, nothing lined up,
+  nothing in the outer two tiles; every area has places to stop and no open run longer than a move; high cover the
+  lesser part; nothing indestructible as cover unless it would be.
+- **Corner leans:** `mapmaker check cover <key>` on a build made after the last change to geometry, and after a
+  fetched project changes, for every variant and prefab test; each `corner-lean` item read with
+  `mapmaker cover why <key> <i> <j> <level>`, then fixed on the user's word (its `cover-lost` items read) or reported
+  as meant ([cover-audit.md](cover-audit.md#corner-leans)).
+- **Wall faces:** one material round each building's outside and each room.
+- **Weight:** `mapmaker sources lightest <key>`, then the Build's "lightmaps inside the map" line and
+  `mapmaker check size <key>`.
+- **Theme:** every prop, vehicle, light and sound kept or copied belongs to the place; a roof that looks worth a fight
+  has ways up; nothing of the base is heard or said that does not belong.
+- **After anything added past the grid:** read `landing-blocked`, `spawn-pod-places` and `spawn-meld-group` together.
+- **Warnings after a clear:** a red line that an emitter "is named by the map's Kismet" and `mission-linked` warnings
+  are the base script's effects being taken out: harmless, say what they are.
+- **Skipped checks** are listed as skipped, with why; a tool that failed to run is a failure, never a clean check.
+- **Each check of the build you mean:** every build check reads the newest build of the project as it is saved now,
+  and its answer names the run, attempt, mode and revision. After any save a check answers a conflict until you
+  build again; a check that answered one is no pass. `mapmaker runs <key>` shows the quick and the baked attempts
+  apart, each with its own checks: run the checks on the baked build too. An earlier attempt named with
+  `--build-run` is read only while its package is still in place, and a build of an earlier save is historical,
+  never a check of the map as it is.
+- **A Build that fails at its very end with "Access is denied"** found the last build's folder held by something:
+  build again a few minutes later.
+- **Report** passes separately: saved project, quick build, cover, routes and sight, baked build, in game.

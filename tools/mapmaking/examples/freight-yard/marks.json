@@ -1,0 +1,17 @@
+{"shots": [
+  {"out": "marked-overview.png",
+   "title": "Freight yard: what to look at in the game",
+   "target": [-432, -1200, 0],
+   "camera": [0, 2600, 3000],
+   "lighting": "game",
+   "marks": [
+     {"n": "1", "at": [432, 48, 65], "color": "#5ad17a", "text": "the landing: the squad stands up the map from here, the Skyranger heard"},
+     {"n": "2", "at": [-48, -1776, 120], "color": "#5ad17a", "text": "the ladder: a route up to the workshop roof from the apron"},
+     {"n": "3", "at": [48, -1296, 256], "color": "#5ad17a", "text": "the workshop: the cursor stops at its floor and roof; lamps lit at dusk"},
+     {"n": "4", "at": [-144, -2256, 50], "color": "#f0b040", "text": "the fog pod site: vapour, rubble and the green glow show"},
+     {"n": "5", "at": [-1488, -1104, 150], "color": "#f0b040", "text": "the boxcar: its crates sit on its floor, its roof is left to aliens"},
+     {"n": "6", "at": [-528, -2160, 50], "color": "#f0b040", "text": "the forklift and the drums on its forks break together"},
+     {"n": "7", "at": [240, -1008, 30], "color": "#e05050", "side": "left", "text": "a pod moved into the workshop: aliens met on the sheltered way"},
+     {"n": "8", "at": [1046, -2256, 500], "color": "#e05050", "side": "left", "text": "the floodlight posts past the edge: lit, and no cover reading at the fence"}
+   ]}
+]}

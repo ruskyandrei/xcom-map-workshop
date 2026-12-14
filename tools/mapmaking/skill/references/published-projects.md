@@ -1,0 +1,99 @@
+# A project the user already has
+
+Read this before changing a map that was published to the user's editor, a map the user made or edited, or a prefab of
+their library. The rule under all of it: what the user saved is theirs, a change is a small patch on what they have,
+and nothing is written to their editor without their word.
+
+- **After the first publish the project is the user's too.** They edit and build it in the editor (pieces deleted,
+  zones and missions added within hours is normal). Run the cover audit again on their saved state before any later
+  update, and whenever asked how the cover stands: pieces moved with Snap off are where it finds most.
+- **Never regenerate over a published project.** `mapmaker generate` refuses a key that was fetched, published or has
+  a transfer under way, before the generator runs, and names the way on. Fetch it by its key (`mapmaker fetch
+  --from-key <key> --editor <url>`) as the baseline, change a copy with a patch (`mapmaker patch ...`), compile it,
+  review the whole diff (`mapmaker diff <old> <new>`), and put it back with the revision it was fetched at
+  (`mapmaker put <key> --editor <url>`). Tell the user to reload the editor page: an open page holds the old revision.
+- **A fetch names the project exactly.** A map of the workspace that was published or fetched before is fetched again
+  by its key, never by a name: `--from-key` takes the project id and the editor the map is tied to, so a project the
+  user renamed is still found, and one they deleted is said, never replaced by another of its name. A project the
+  workspace does not hold yet is named by its id: `mapmaker projects --editor <url>` lists the editor's projects (id,
+  exact name, base map, revision, unsaved changes, the key here), and `mapmaker fetch <id> --editor <url> --key <key>`
+  takes one into the folder you name. A key is never given where a project is asked for.
+- **A fetch says what the project needs** of the maps it is made of: its base map, and every map its pieces come
+  from (the hashes the prefabs it pasted name, read from the user's library). Each is matched by its SHA-256 against
+  this workspace: present; missing, with the step that makes it (`mapmaker prepare <map>` for a base the game has,
+  `mapmaker prepare` for the piece library), which the answer's next step lists first; changed (another file: the
+  game's base map or a donor changed since the project took its pieces, which no step here undoes); or unavailable
+  (no one supplies it). Compile, build and the checks need the base present, and a donor not present leaves its
+  pieces out of the build: report a changed or unavailable map to the user, never work round it. After making what
+  is missing, `mapmaker needs <key>` asks again without fetching (`data.settled` once all of it is here);
+  `mapmaker needs <key> --editor <url>` also reads the user's editor, as the fetch did, for the prefabs the project
+  pasted and the maps the user imported there.
+- **A map the user imported** into the editor (not a map of the game) is said as one (`origin` imported), with the
+  files its record keeps. It is copied into this workspace's own imported maps by the step the answer names:
+  `mapmaker fetch-map <map> --sha256 <digest> --editor <url>`, which reads only that map's files from the editor, each
+  by its hash, and keeps its package and companion files under their own names; then `mapmaker prepare <map>`. It is
+  copied whole or not at all: a companion file gone from the user's folder, another file than the hash, or a map of
+  that name here already as other files stops it, and the answer says what is missing, how the user provides it and
+  what can't run until then. Never take a map that can't be copied for an empty one, and never rename one.
+- **The time of day and the background sound** of a fetched project are set as on any map
+  (`mapmaker settings time <key> <hours>`, `mapmaker settings sound <key> <words>`): they change the working copy
+  alone, keep the save in a run, and go back with the rest by diff and put.
+- **Carrying edits into the generator** works for a handful of edits: find each by place, apply it after everything is
+  made (so no random choice moves), and prove the generator's output equals the published project piece for piece
+  before changing it: `mapmaker generate <key> --into <new key>` generates into a map of its own beside the published
+  one, and `mapmaker diff <key> <new key>` compares the two. After many edits, retire the generator for that map and
+  patch only.
+- **The revision moves while the user plays and saves.** Check it again right before writing; on a conflict stop,
+  fetch and diff; never force.
+- **A publish or put cut short is recovered, never sent again whole.** A lost answer, a refused picture or an outcome
+  the command calls unknown leaves the transfer under way in `maps/<key>/published` (what it was sending, and what
+  the editor was read back as holding). Run `mapmaker recover <key> --editor <url>`: it reads the editor and says
+  what is left. `mapmaker recover <key> --editor <url> --apply` sends only that, on the very save it was made for (a
+  first save's missing picture is set on that save alone), or takes what is there as the baseline when nothing is
+  left. When the user saved in between, it stops with the difference and keeps their save and the transfer's copy
+  apart: fetch the project again by its key (`mapmaker fetch --from-key <key> --editor <url>`) and make the change on
+  the fresh copy. Name the same editor in every step (the `--editor <url>` each answer's next step gives): another
+  address is another store.
+- **A patch is a list of steps,** each of which finds what an earlier run made and does nothing then; compile before
+  saving; keep the tags of what patches make in one file that grows; a later round that takes out what an earlier patch
+  laid retires that patch (say so in it). Compile what the user saved too: their own moves show as warnings and notes
+  (a door off the grid, trees where the Skyranger lands): report them, don't change them.
+- **An older schema can't be saved by a tool as it is** (the server refuses it): make the change on a scratch copy,
+  let the page open and save it there (it migrates as it opens), compare the result with the copy (only the schema
+  number, the source's exporter version and record order should differ), compile, and put it only if the published
+  project is still the snapshot the change began from. Never bump a schema number by hand.
+- **Where a moved piece may stand** is read off the last build's tiles, not boxes: a tile column's flags show open
+  ground, a piece's own tile and the tiles under a crown; mesh boxes block far too much (a plateau piece's box covers
+  its whole hollow rectangle). Keep boxes for what tiles don't show: flat pieces, effects, loose piles. Look at every
+  moved piece close up afterwards.
+- **No rebuild after a fix to a published map:** save the project and say it needs a Build; the user builds it. Build
+  only in the workspace while a map is being made.
+- **A version of a published map** (a crash site of a landed map) is a new project made from the published one as it
+  stands, with a new id and name, no picture, ids counted from its own number, its changes appended, published like a
+  new map. Edits the user makes to one version are carried to the other with `mapmaker patch carry-edits <key> ...`:
+  it takes a changed piece over only where the other still has it as the shared base had it, renames new pieces into
+  the other's serials, and lists what it leaves; restrict it to boxes or actor patterns when only some edits are
+  shared; a piece one version deleted has no change to carry. Compile both versions afterwards. Once the user edits a
+  second version directly, carries go both ways. A version made by a generator from the saved original carries the
+  user's later edits by a rerun: diff before, read the generator's log against the previous run after, look at
+  pictures of the edited places, and read the original's revision again at the end.
+- **The map picture** travels by the hash the project names; the picture route rewrites an opaque RGBA PNG as RGB, so
+  compare pictures by their decoded colour and keep the hash it returns.
+- **A prefab of the user's library** is read, never written, to use it here. `mapmaker prefab list --editor <url>`
+  lists their library (id, exact name, revision, tiles, unsaved changes, how many share a name, what this workspace
+  holds of it; a file the editor can't read is said apart). `mapmaker prefab fetch <id> --editor <url>` copies one
+  into the workspace's own library exactly as the editor sends it, with its preview, and records its revision and
+  hash in `.mapmaker/fetched-prefabs/<id>`; it is then pasted by its name, by a generator (`ctx.paste`) on a map made
+  here or by a change list's `paste` on a fetched or published map. Its answer lists the
+  maps its pieces come from, matched by hash against the workspace (present, missing with the step that makes it, or
+  another file: a changed donor). It never writes over the workspace's own: a prefab of that id made here or changed
+  since its fetch, another of its name (any case), or an earlier fetch the user has saved again since stops it, and
+  `mapmaker prefab delete <id>` then takes the workspace's copy out before a new fetch.
+- **A prefab** goes to the user's library through the editor's import, written only as it was reviewed.
+  `mapmaker prefab import <prefab> --editor <url>` says what would be written and names that proposal;
+  `mapmaker prefab import <prefab> --editor <url> --proposal <reference> --apply` writes it, and only while the
+  library's prefab is still as reviewed (its revision, its preview, no unsaved changes, the same prefabs of its name).
+  Replacing the user's prefab of that id takes `--replace` on both lines, and their word. An import cut short is
+  finished by `mapmaker prefab recover <prefab> --editor <url>` (then `--apply`), which sends the preview picture
+  alone, never the prefab again; when the user has saved, renamed, drafted or redrawn it since, it stops, and a new
+  review is the way on.

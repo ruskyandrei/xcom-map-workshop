@@ -18,7 +18,7 @@ import numpy as np
 if str(Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.append(str(Path(__file__).resolve().parents[1]))     # tools/paths.py (review finding 54)
 import paths  # noqa: E402
-paths.use('bake')      # (a made shape's own box: tools/bake/made_shell.py)
+paths.use('bake', 'editor')      # (a made piece's own box: tools/bake/made_shell.py, the compiler's for the others)
 from export_math import transform, view_matrix  # noqa: E402
 from projects import ProjectError  # noqa: E402
 
@@ -111,6 +111,33 @@ def component_place(o):
     return m
 
 
+MADE = ('fracWall', 'fracSlab', 'ground', 'shell')     # the kinds made from numbers (frac_walls.MADE and PLAIN)
+
+
+def made_box(generated):
+    """The box a piece made from numbers stands in, in its mesh's frame, [x0, x1, y0, y1, z0, z1], as the compiler
+    boxes it (compiler.py's copies: made_wall_along and stacked_heights, slab_heights, ground_box, a shell's
+    local_box): its own numbers', never its donor's mesh, which is no part of what it draws. A wall of a look the
+    catalogues don't hold takes the heights and half thickness wall_heights gives it."""
+    from compiler import ground_box, slab_heights
+    from compiler_tables import made_wall_along, stacked_heights, wall_heights
+    kind = generated['kind']
+    if kind == 'shell':
+        import made_shell
+        return list(made_shell.local_box(generated['shell']))
+    if kind == 'ground':
+        return list(ground_box(generated['ground']))
+    if kind == 'fracSlab':
+        slab = generated['slab']
+        return [float(slab[k]) for k in ('x0', 'x1', 'y0', 'y1')] + list(slab_heights(slab))
+    wall = generated['wall']
+    along = made_wall_along(wall)
+    half = wall_heights(wall)[3]
+    across = along[2:4] if len(along) == 6 else (-half, half)
+    # (its whole height: a wall taller than its look is its look's pieces stacked)
+    return [along[0], along[1], float(across[0]), float(across[1]), *stacked_heights(wall)]
+
+
 def measure(document, library=None, *, resolved=None, recipes=None):
     from compiler import COVER_RECIPES, cover_shape
     from library import pieces_root
@@ -165,21 +192,23 @@ def measure(document, library=None, *, resolved=None, recipes=None):
             _, (sx, sy), (z0, z1) = shape     # whole tiles or units (compiler.cover_shape)
             pts = np.array([[x, z, y, 1] for x, y, z in itertools.product((0, sx), (0, sy), (z0, z1))])
             boxes.append((name, extent(pts, matrix(piece['location'], piece['rotation']))))
-        elif (piece.get('generated') or {}).get('kind') == 'shell':
-            # a made shape stands in its own faces' box (tools/bake/made_shell.py local_box), its donor's mesh no part
-            # of what it draws (the made shells plan), where its donor's mesh component stands in the actor at scale 1
-            # (component_place): as the Build places it and the compiler boxes it (compiler_tables.world_box; review
-            # finding 13). Its donor's record unread, it is unknown, as a plain piece's is.
-            import made_shell
+        elif (piece.get('generated') or {}).get('kind') in MADE:
+            # a piece made from numbers (a wall, a floor, a ground shape, a made shape) stands in its own numbers' box
+            # (made_box), its donor's mesh no part of what it draws, where its donor's mesh component stands in the
+            # actor at scale 1 (component_place): as the Build places it and the compiler boxes it
+            # (compiler_tables.world_box; review finding 13). Boxed by its donor's mesh, a wall 6 tiles long on a
+            # donor a tile long, or ground on a donor 12 tiles across, gave the prefab another size than it draws.
+            # Its donor's record unread, it is unknown, as a plain piece's is.
             try:
                 _, objects = donor(piece['from'])
-                b = made_shell.local_box(piece['generated']['shell'])
+                b = made_box(piece['generated'])
                 corners = np.array([[x, y, z, 1] for x, y, z in itertools.product(b[0:2], b[2:4], b[4:6])])
                 pose = np.array(transform(piece['location'], piece['rotation'], [1, 1, 1]))
                 posed = np.concatenate([corners @ (pose @ component_place(objects[c])).T for c in piece['components']])
                 box = [*posed[:, :3].min(axis=0).tolist(), *posed[:, :3].max(axis=0).tolist()]
                 if not all(math.isfinite(v) for v in box): raise ValueError('Nonfinite geometry')
-            except (ProjectError, OSError, ValueError, KeyError, TypeError, IndexError, np.linalg.LinAlgError):
+            except (ProjectError, OSError, ValueError, KeyError, TypeError, IndexError, ImportError, AttributeError,
+                    np.linalg.LinAlgError):
                 unknown.append(name); continue
             boxes.append((name, box))
         else:

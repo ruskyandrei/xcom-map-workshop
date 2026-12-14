@@ -9,8 +9,8 @@ functions inside: a module made as a closure) by the functions it declares; and 
 `let`s and top-level functions. The rules the test holds:
 
 - The page's imports: no page module imports app.js; no import cycle among them beyond those listed.
-- What ships imports: no shipped module imports a module of the lab, the research tools or the tests (structure.json
-  names their paths) beyond those listed, each with its reason.
+- What ships imports: no shipped module imports a module of the lab, the research tools, the tests or the map maker's
+  examples (structure.json names their paths) beyond those listed, each with its reason.
 - The import path: no shipped function changes sys.path itself (paths.use() is the way) beyond those listed, each
   with its reason.
 - Compiler families: a module listed as a family of the compiler does not import the compiler.
@@ -144,7 +144,8 @@ class Tree:
         return self._shipped
 
     def kind(self, path):
-        """'the lab', 'a research tool' or 'a test' when structure.json names `path` as one of those, else None."""
+        """'the lab', 'a research tool', 'a test' or 'an example' when structure.json names `path` as one of those, else
+        None."""
         for kind, patterns in sorted(self.config['not shipped'].items()):
             if any(fnmatch(path, p) for p in patterns):
                 return kind

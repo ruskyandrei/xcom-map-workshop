@@ -532,6 +532,47 @@ Statuses:
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
+### F-398 · A landing zone was warned of as outside a grid that starts a hair over its ground
+**Fixed** (14 December 2026; read from the compiler on a map an agent made, not played).
+On a game map whose tile grid starts 0.00003 units over height 0, cleared to a smaller grid, the compile warned
+`landing-outside` for every landing zone, the map's own too: the zone's frame stands at height 0, and the check held
+each point of the zone to the grid's bottom exactly. The build's own reading reached all six landing tiles. The check
+now takes a ground up to a unit under the grid's bottom as in it, the allowance the same check already gives a
+floor under a level's start (`mission_edits.py`); a zone a storey under the grid is still warned of.
+
+### F-397 · Eight more wall ends block the lean
+**Fixed in the active projects** (14 December 2026, [EXP-153](experiments/EXP-153-corner-scan.md)
+and [EXP-154](experiments/EXP-154-corner-fixes.md), formerly KB-88).
+The forward check at offset 68 caught the ends of eight walls at Atrium Mall and Whiteout
+Office Park. Trimming those ends by six or eight units restored the leans. Adjusting Scout
+panels restored seven more in Forest Railway, its crash variant and landed Red Cut Quarry.
+All 15 sides worked in the offline sight check. No other cover flags changed.
+
+### F-396 · The Snow Outpost garage blocks the lean at both ends
+**Fixed in the active projects** (14 December 2026, [EXP-152](experiments/EXP-152-snow-outpost-lean.md),
+[EXP-153](experiments/EXP-153-corner-scan.md), formerly KB-87). The landed and crash projects
+now give the garage both leans. The two Quick Builds also restored leans at the server hall,
+guard booth and pump house. Earlier packages keep the old layout until rebuilt.
+The two end tiles have full cover toward +Y but no step-out in six packages. The lateral checks
+clear the wall and the next tile has a floor. The forward check passes through the corner where
+the window wall meets the side wall. At the truck end it would clear just two units farther out.
+Moving the joint inward by 8.95 units on copies restored the lean in both Quick Builds.
+
+### F-395 · A prefab's measure boxes a made wall, floor or ground shape by its donor's mesh
+**Fixed** (14 December 2026; it was KB-77). The measure boxes a made wall, floor or ground shape by its own numbers
+(`prefab_bounds.made_box`: the compiler's `made_wall_along` and `stacked_heights`, `slab_heights`, `ground_box`),
+placed as a made shape was already, where its donor's component stands at scale 1. Checked with the real library
+on a workspace's server: the freight yard's two ground patches, each alone at the origin, measure 64 by 64 tiles
+(6,144 units square) and 19 by 13 (1,824 by 1,160), their own numbers. As found:
+
+`prefab_bounds.measure` (the editor's `POST /prefabs/size`, and the size a saved prefab is given) reads a made
+shell's own box (`made_shell.local_box`) but sends every other piece with `generated` numbers down the plain copy's
+branch: the donor component's mesh, placed as the piece is. A prefab of three copies, a made wall 6 tiles long and a
+cover block, laid out from its corner on 6 by 4 tiles, measured 12 by 10 tiles with bounds from x -576: the wall's
+donor is a long wall section whose mesh runs both ways from its pivot. The compiler boxes the same pieces by their
+numbers (`compiler_tables.world_box` with `along`; `frac_slab.local_box`, `ground.local_box`), which is what the
+measure should use. Not played: a size is an editor matter.
+
 ### F-394 · A tall grid can fail before the first soldier takes a turn
 **Open** (13 December 2026, [EXP-150](experiments/EXP-150-quarry-heights.md), KB-76).
 An 86 × 80 × 21 quarry failed twice with a landed Scout and once with a crashed Scout. All three

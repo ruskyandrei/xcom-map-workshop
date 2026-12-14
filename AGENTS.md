@@ -63,4 +63,18 @@
   parts; short panels, and buttons that look like buttons. For a larger change (a new window, panel or view, or one
   laid out anew) show the user a few mock designs first and build the one chosen (its section 4). Every thing in the view takes
   the same controls (its section 2's table); a view's gizmo is made by `view_gizmo.js`.
+- **Every change, fix and new feature must work for agents and be discoverable from the installed editor.**
+  Apply [the agent checklist](ARCHITECTURE.md#6-a-checklist-for-a-change) when planning and before committing.
+  Deliver the affected `mapmaker` command or API, help, shipped skill guidance and behaviour tests with the change.
+  A shared fix can use the existing interface. Prove the corrected behaviour through it. Record how an agent
+  finds and verifies the result in the ledger. If no agent behaviour or discovery changes, say why there.
+  Keep editor writes subject to the user's permission and game actions under the user's control.
+- **The map-making skill has one source, [tools/mapmaking/skill](tools/mapmaking/skill/SKILL.md),** which ships with
+  the editor; a workspace's copies of it (`.agents/skills/map-making`, `.claude/skills/map-making`) are made and
+  updated by `mapmaker skill update`, never edited. A lesson that holds for any user's map goes into the tracked
+  skill with the check that would have caught it, in words that are true on any computer; a lesson about one user's
+  maps or setup goes into that workspace's `LESSONS.md`. Every `mapmaker ...` line and every code sample marked `api`
+  in the skill, the workspace's starter texts and the examples is held to the real command by
+  `tools/mapmaking/tests/test_skill_texts.py`: change the command and its texts together. A generator is a user's
+  script: nothing the editor ships imports one, and no command runs one but `mapmaker generate`.
 - See [README.md](README.md) for the layout and the setup this depends on.

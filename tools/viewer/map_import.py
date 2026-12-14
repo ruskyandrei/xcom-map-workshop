@@ -9,6 +9,8 @@ imported maps (map_sources.py), from then on listed, opened and built on like a 
   import_map(file, ...)    the copy: into a scratch folder of the library first, then moved in as a whole (an import that
                            fails leaves nothing); the library's new entry
   remove(library, name)    the map's folder moved to <library>/.workshop/deleted/ (kept, not erased); its exports stay
+  shared(library, name)    what a map maker's workspace may copy of a library map (its files by their SHA-256), and
+  shared_file(...)         one of those files, by its hash: only the files its map.json names, nothing written
   Imports                  the server's side of the routes (viewer.py handle_imports)
 
 Records are looked for beside the picked file, only lines naming its map: a build's manifest.json (the editor's own
@@ -680,6 +682,84 @@ def remove(imported, name):
     return dict(name=entry['name'], kept=str(target))
 
 
+# ------------------------------------------------------------------------------------------------- read by a workspace
+# A map maker's workspace takes an imported map a project of the user's is made on, or takes pieces from, into its own
+# library of imported maps (the map maker's fetch-map): the map's folder as the library keeps it, file by file, each
+# asked for by its SHA-256 (viewer.py: GET /maps/<name>/imported.json and GET /maps/<name>/imported/<file>). Only the
+# files its map.json names are served (its package, the streams and texture caches it keeps beside it, map.json itself),
+# never another path, and nothing of the library is written.
+DIGEST = re.compile(r'[0-9a-f]{64}')
+
+
+def plain_file(name):
+    """Whether `name` is a file name alone: no folder, no drive, no `..`."""
+    return (isinstance(name, str) and name not in ('', '.', '..') and Path(name).name == name
+            and not any(c in name for c in '/\\:'))
+
+
+def shared_files(entry):
+    """[(file name, role)] of a library map, as its map.json names them: its package, its streams, its texture caches
+    kept beside it, and map.json."""
+    return ([(f'{entry["name"]}.upk', 'package')] + [(s, 'stream') for s in entry['streams']]
+            + [(c, 'cache') for c in entry['caches']] + [(map_sources.MAP_FILE, 'record')])
+
+
+def _file_digest(path):
+    with open(path, 'rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+def _asked_digest(value, required):
+    if value is None and not required:
+        return None
+    if not isinstance(value, str) or not DIGEST.fullmatch(value):
+        refuse(400, 'Name the file by its SHA-256 (sha256=<64 hex digits>).', 'import-request')
+    return value
+
+
+def shared(imported, name, digest=None):
+    """What a workspace may copy of the library map `name`: dict(name, label, sha256 (its package's, read now),
+    recorded (what map.json says it is), licensee, files [{file, role, size, sha256}], missing [{file, role}]: a file
+    its map.json names that is not there, or is no file name). `digest`: the package's SHA-256 the caller expects; another
+    is refused (409, `found`). 404 when the library has no such map."""
+    entry = map_sources.library_entry(imported, name)
+    if entry is None:
+        refuse(404, f'Your imported maps have no {name}.', 'import-missing')
+    digest = _asked_digest(digest, False)
+    files, missing = [], []
+    for file, role in shared_files(entry):
+        path = entry['folder'] / file if plain_file(file) else None
+        if path is None or not path.is_file():
+            missing.append(dict(file=file, role=role))
+            continue
+        files.append(dict(file=file, role=role, size=path.stat().st_size, sha256=_file_digest(path)))
+    package = next((f['sha256'] for f in files if f['role'] == 'package'), None)
+    if digest is not None and digest != package:
+        raise ImportRefused(409, f'Your imported {entry["name"]} is another file ({(package or "none")[:12]}), not '
+                                 f'{digest[:12]}.', code='import-changed', found=package)
+    return dict(name=entry['name'], label=entry['label'], sha256=package, recorded=entry.get('sha256'),
+                licensee=entry.get('licensee'), files=files, missing=missing)
+
+
+def shared_file(imported, name, file, digest):
+    """The path of one file of the library map `name` that a workspace copies: a file its map.json names (shared_files),
+    whose bytes are `digest` now. 404 for any other name or a file not there, 409 (`found`) for other bytes."""
+    entry = map_sources.library_entry(imported, name)
+    if entry is None:
+        refuse(404, f'Your imported maps have no {name}.', 'import-missing')
+    digest = _asked_digest(digest, True)
+    named = {f.casefold(): f for f, _ in shared_files(entry) if plain_file(f)}
+    found = named.get(file.casefold()) if isinstance(file, str) else None
+    path = entry['folder'] / found if found else None
+    if path is None or path.resolve().parent != entry['folder'].resolve() or not path.is_file():
+        refuse(404, f'{file} is no file of the imported map {entry["name"]}.', 'import-file')
+    now = _file_digest(path)
+    if now != digest:
+        raise ImportRefused(409, f'{found} of {entry["name"]} is another file now ({now[:12]}), not {digest[:12]}.',
+                            code='import-changed', found=now)
+    return path
+
+
 # ------------------------------------------------------------------------------------------------- the server's side
 def pieces_of(document, name):
     """How many records of a project or prefab `document` name a piece, effect, sound or flare of the map `name` (any
@@ -830,6 +910,18 @@ class Imports:
                 if count:
                     out[field].append(dict(id=p['id'], name=p.get('name'), pieces=count))
         return out
+
+    def shared(self, name, digest=None):
+        """What a workspace may copy of the library's map `name` (shared): GET /maps/<name>/imported.json."""
+        if self.imported is None:
+            refuse(404, 'This editor has no imported maps.', 'import-missing')
+        return shared(self.imported, name, digest)
+
+    def shared_file(self, name, file, digest):
+        """The path of a file of it a workspace copies (shared_file): GET /maps/<name>/imported/<file>."""
+        if self.imported is None:
+            refuse(404, 'This editor has no imported maps.', 'import-missing')
+        return shared_file(self.imported, name, file, digest)
 
     def remove(self, name):
         if self.imported is None:

@@ -278,6 +278,108 @@ class FloorUnderTheLocation(unittest.TestCase):
         self.assertEqual(notes['N'], 'no floor under the location')
 
 
+def baked(pieces, dims=(8, 8, 3)):
+    """(world, tiles) of made-up pieces [(name, cls, lo, hi)], the tiles worked out by the tile build's two passes in
+    its order, as the Build's are (each tile's cover result kept in `tiles.cover`)."""
+    import tile_build
+    world = tile_world.World.empty()
+    for name, cls, lo, hi in pieces:
+        world.add(tile_world.solid_piece(name, cls, [(box(lo, hi), None, None)]))
+    tiles = tile_rule.Tiles((0, 0, 0), dims, {}, {})
+    order = sorted(((i, j, k) for i in range(dims[0]) for j in range(dims[1]) for k in range(dims[2])),
+                   key=lambda t: (t[2], t[1], t[0]))
+    for t in order:
+        tile_build.first_pass(world, tiles, t)
+    near = {t: bool(tiles.flag(t) & tile_build.NEAR) for t in order}
+    tiles.cover = {}
+    for t in order:
+        r = tile_build.second_pass(world, tiles, t, near[t])
+        if r:
+            tiles.cover[t] = r['flags']
+    return world, tiles
+
+
+class StepOuts(unittest.TestCase):
+    """Step 11's two sides, each with what decided it (tile_rule.step_out's notes), on a soldier at tile (3, 3, 0)
+    covered toward +Y (N) by a wall along the tile line y 384, its left side +X and its right -X; asking for the notes
+    changes no result."""
+
+    GROUND = ('ground', 'XComLevelActor', (0, 0, -20), (768, 768, 0))
+
+    def wall(self, x0=276, x1=406.5):
+        return ('front wall', 'XComLevelActor', (x0, 376, 0), (x1, 392, 200))
+
+    def sides(self, *pieces, ground=True):
+        world, tiles = baked(([self.GROUND] if ground else []) + list(pieces))
+        sides = {}
+        r = tile_rule.direction(world, tiles, (3, 3, 0), 0, False, [], sides)
+        self.assertIsNotNone(r)
+        self.same_answers(world, tiles)
+        return world, tiles, r, sides
+
+    def same_answers(self, world, tiles):
+        """Every direction of every floor tile gives the same with the notes asked for as without, and as the Build
+        stored it."""
+        for t in sorted(tiles.floor):
+            if not tile_rule.candidate(tiles, t):
+                continue
+            for i in range(4):
+                plain, noted, sides = [], [], {}
+                a = tile_rule.direction(world, tiles, t, i, False, plain)
+                b = tile_rule.direction(world, tiles, t, i, False, noted, sides)
+                self.assertEqual((a, plain), (b, noted), (t, i))
+                if a is not None:
+                    for side, _, key in tile_rule.SIDES:
+                        self.assertEqual(bool(a['flags'] & tile_rule.TABLE[i][key]), sides[side]['reason'] == tile_rule.CLEAR, (t, i, side))
+            self.assertEqual(tile_rule.cover(world, tiles, t, False)['flags'], tiles.cover.get(t, 0) or 0, t)
+
+    def test_a_corner_catching_the_forward_probe_and_a_clear_side(self):
+        world, tiles, r, sides = self.sides(self.wall())
+        self.assertEqual(r['flags'], 0x1001)                # N, full, its right step-out only
+        left, right = sides['left'], sides['right']
+        self.assertEqual((left['reason'], left['failed'], right['reason']), (tile_rule.FORWARD, [tile_rule.FORWARD], tile_rule.CLEAR))
+        self.assertEqual(left['side'], (1.0, 0.0, 0.0))
+        self.assertEqual(left['probe']['start'], (404.0, 335.0, 96.0))
+        self.assertEqual((left['forward']['piece'].name, left['forward']['at'][:2], left['forward']['normal']),
+                         ('front wall', (404.0, 376.0), (0.0, -1.0, 0.0)))
+        self.assertEqual((left['ground']['z'], left['holder'], left['holderFloor'], left['difference']), (0.0, (4, 3, 0), True, 0.0))
+        self.assertIsNone(right['forward'])
+        # where the probe clears: 71 (the corner at 406.5 still meets it at 70), measured only
+        q, zq = np.array(r['point'][:2] + (0.0,)), r['point'][2]
+        d, side = np.array([0.0, 1.0, 0.0]), np.array([1.0, 0.0, 0.0])
+        self.assertEqual(tile_rule.clears_at(world, q, zq, d, side), 71)
+        self.assertIsNone(tile_rule.clears_at(world, q, zq, d, side, last=70))
+        # the joint brought back past the probe: the lean is the game's
+        world, tiles, r, sides = self.sides(self.wall(x1=403.5))
+        self.assertEqual((r['flags'], sides['left']['reason']), (0x1101, tile_rule.CLEAR))
+
+    def test_a_lateral_obstruction(self):
+        world, tiles, r, sides = self.sides(self.wall(x1=380), ('post', 'XComLevelActor', (380, 320, 0), (390, 350, 200)))
+        left = sides['left']
+        self.assertEqual((left['reason'], [h['up'] for h in left['lateral']]), (tile_rule.LATERAL, [96.0, 60.0]))
+        self.assertEqual((left['lateral'][0]['piece'].name, left['lateral'][0]['distance']), ('post', 44.0))
+        self.assertEqual(left['failed'], [tile_rule.LATERAL])       # (the probe at 404, past the post, is clear)
+
+    def test_missing_ground_and_a_ground_too_high(self):
+        # no ground under the probe: the yard's ground ends at x 400
+        _, _, r, sides = self.sides(self.wall(x1=380), ('ground', 'XComLevelActor', (0, 0, -20), (400, 768, 0)), ground=False)
+        self.assertEqual((sides['left']['reason'], sides['left']['ground']), (tile_rule.NO_GROUND, None))
+        self.assertEqual(sides['right']['reason'], tile_rule.CLEAR)
+        # a step 30 up under the probe
+        _, _, r, sides = self.sides(self.wall(x1=380), ('step', 'XComLevelActor', (384, 288, 0), (480, 384, 30)))
+        left = sides['left']
+        self.assertEqual((left['reason'], left['ground']['z'], left['difference']), (tile_rule.HEIGHT, 30.0, 30.0))
+
+    def test_a_floor_the_visiting_order_rejects(self):
+        # a beam fills the tile over (2, 3, 0), which the build visits before (3, 3, 0): its floor is gone when the
+        # soldier's tile is worked out, so the right side, whose ground lies there, has none
+        _, tiles, r, sides = self.sides(self.wall(x0=290, x1=380), ('beam', 'XComLevelActor', (192, 288, 130), (288, 384, 150)))
+        self.assertFalse(tiles.flag((2, 3, 0)) & tile_rule.FLOOR)
+        right = sides['right']
+        self.assertEqual((right['reason'], right['holder'], right['holderFloor']), (tile_rule.ORDER, (2, 3, 0), False))
+        self.assertEqual(sides['left']['reason'], tile_rule.CLEAR)
+
+
 @unittest.skipUnless(FARM and FARM.exists(), NO_FARM)
 class FarmMarks(unittest.TestCase):
     """CsmallScout_Farm's eight marked tiles (the scout's slanted corners): the rule gives each its baked cover bit
@@ -337,6 +439,36 @@ class FarmBales(unittest.TestCase):
                 r = tile_rule.cover(self.world, self.tiles, t, False)
                 self.assertEqual('%06x' % r['flags'], '%06x' % baked)
                 self.assertLessEqual(max(abs(r['location'][k] - self.locs[t][k]) for k in range(3)), 0.15)
+
+
+class ClearedDiagonal(unittest.TestCase):
+    def test_mark_uses_new_headroom_after_clearing_pieces(self):
+        from unittest.mock import patch
+        import diagonal_keep
+        import tile_build
+        ld = diagonal_keep.Loaded.__new__(diagonal_keep.Loaded)
+        ld.p, ld.corner, ld.dims = None, (0, 0, 0), (5, 5, 3)
+        t, above, top = (2, 2, 0), (2, 2, 1), (2, 2, 2)
+        ld.flags = {above: tile_build.OCCUPIED, top: tile_rule.FLOOR}
+        ld.cover, ld.location, ld.interact, ld.floors = {}, {}, {}, {}
+        ld.world = tile_world.World.empty()
+        ld.world.add(tile_world.solid_piece('ground', 'XComLevelActor',
+                                            [(box((0, 0, -24), (480, 480, 0)), None, None)]))
+
+        def plan(cleared, rebuilt=()):
+            with patch('native_copy.level_actors', return_value=[]):
+                return diagonal_keep.plan_whole(ld, {t}, {t}, set(rebuilt), {t: 1}, pieces_cleared=cleared)
+
+        self.assertTrue(plan(False)[t]['noFloor'])
+        written = plan(True)
+        self.assertTrue(written[t]['static'] & tile_rule.FLOOR)
+        self.assertEqual(written[t]['cover'] & 0x100ff, tile_rule.DIAGONAL | 1)
+        self.assertFalse(written[above]['static'] & tile_build.OCCUPIED)
+        self.assertFalse(written[top]['static'] & tile_rule.FLOOR)
+        self.assertEqual(set(plan(True, [top])), {t, above})
+        ld.world.add(tile_world.solid_piece('ceiling', 'XComLevelActor',
+                                            [(box((192, 192, 70), (288, 288, 126)), None, None)]))
+        self.assertTrue(plan(True)[t]['noFloor'])
 
 
 @unittest.skipUnless(FARM and FARM.exists(), NO_FARM)

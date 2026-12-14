@@ -1757,6 +1757,17 @@ class ClearTests(unittest.TestCase):
                                     dict(s, objects=s['objects'] + [plane]))
         self.assertIn('landing-floor', warned(report))
 
+    def test_a_zone_on_ground_a_hair_under_the_grids_bottom_is_inside(self):
+        # a map whose grid starts a rounding's width over 0 with its landing's frame at 0 (seen on a game map cleared
+        # to a smaller grid): the zone is in the grid; one a storey under it is not
+        s = clear_scene()
+        s['tileGrid']['origin'] = [s['tileGrid']['origin'][0], s['tileGrid']['origin'][1], 3.0517578125e-05]
+        zone = dict(ZONE, location=[-2784 + 18 * 96, -1920 + 12 * 96, 64])
+        _, report = compile_project(document(cleared=True, stage={'grid': [52, 39]}, landingZones=[zone]), s)
+        self.assertNotIn('landing-outside', warned(report))
+        _, report = compile_project(document(cleared=True, stage={'grid': [52, 39]}, landingZones=[dict(zone, location=zone['location'][:2] + [0])]), s)
+        self.assertIn('landing-outside', warned(report))
+
     def test_a_small_grid_leaves_no_room_for_lwrs_pods(self):
         s = clear_scene()
         _, report = compile_project(document(cleared=True, stage={'grid': [52, 39]}), s)

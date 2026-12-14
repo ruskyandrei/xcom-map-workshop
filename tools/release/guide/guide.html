@@ -177,6 +177,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
           <li><a href="#map-packs">Map packs</a></li>
           <li><a href="#settings">Settings</a></li>
           <li><a href="#dialogs">Other windows</a></li>
+          <li><a href="#agent-maps">Maps made by an AI agent</a></li>
         </ol>
       </li>
       <li><a href="#rules">How pieces move and what builds</a></li>
@@ -4168,6 +4169,76 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <b class="ui">Prepare now</b> reads the map from the game again, in about half a minute, and opens it afresh; your
     projects are kept. <b class="ui">Later</b> leaves a banner with the same offer. A build that stopped for this
     reason has a <b class="ui">Prepare the map</b> button in its window.</li>
+</ul>
+
+<h3 id="agent-maps">Maps made by an AI agent</h3>
+<p>An AI coding agent (Codex, Claude Code) can make a whole map for you from a few lines of description, with the
+  editor's own tools. It works in a folder of its own, a <b>workspace</b>, on a test copy of the editor that the
+  workspace starts and stops by itself. Your editor, your projects and prefabs and your game are not touched until
+  you tell the agent to save the map into your editor. From then on the project is yours as any other.</p>
+<figure class="zoom">
+  <img src="shots/agent-map.webp" width="1080" height="675" alt="The editor with a freight yard at dusk open: a workshop, rails, a boxcar, a loading apron and a landing zone">
+  <figcaption>The worked example every workspace comes with, a freight yard at dusk, open in the editor after the
+    agent saved it there.</figcaption>
+</figure>
+<ol class="steps">
+  <li><b>Make a workspace.</b> In the editor's folder run <code>mapmaker.cmd init "&lt;a new folder&gt;"</code>, or
+    <code>mapmaker.cmd init</code> alone for the default one, <code>XCOM map workspace</code> in your Documents. The
+    folder gets the instructions the agent reads (<code>AGENTS.md</code>), the <i>map-making</i> skill it follows, a
+    worked example (<code>examples\freight-yard</code>) and a <code>mapmaker.cmd</code> of its own. Run on a
+    workspace, the same command finds it and brings it up to date, keeping what you changed in it.</li>
+  <li><b>Open your agent in that folder and describe the place and the mission</b> in a few lines, for example:
+    <i>Make a small freight yard at dusk with a workshop and a loading apron. Give the squad a sheltered route
+    through the building and a faster exposed route outside. Show me the view from the landing and both approaches
+    before you publish anything.</i></li>
+  <li><b>The agent does the work in the workspace.</b> It chooses a game map to start from and clears it, writes a
+    <i>generator</i> (a script that lays the ground, buildings, cover, lights, the landing and the aliens' places),
+    takes pictures, compiles, builds and checks the result: cover as the game computes it, every room reached, the
+    routes you asked for. It then shows you pictures and a report that says what was checked and what was not.</li>
+  <li><b>Tell it to publish</b> when you like what you see. It saves the project into your editor
+    (<code>mapmaker publish</code>), where you open, change, <a href="#build">build</a> and <a href="#play">play</a>
+    it as any project.</li>
+  <li><b>Ask for changes whenever you like.</b> The agent first reads the project as you saved it, changes only what
+    you asked for and keeps your own edits, a piece moved off the grid included. If you saved in between, it stops and
+    reads again; it never writes over your work.</li>
+</ol>
+<p><b>What to know:</b></p>
+<ul>
+  <li><b>It never starts the game.</b> You play the map and say what you saw; the report ends with a short list of
+    things to look at. A check in the workspace is not a check in the game, and the report says which checks ran.</li>
+  <li><b>Only four commands reach your editor</b> (<code>fetch</code>, <code>publish</code>, <code>put</code>,
+    <code>prefab import</code>), and they only read unless the agent adds <code>--apply</code>, which it does on your
+    word for that map. Keep the editor open while it publishes.</li>
+  <li><b>A generator is a Python script</b> the agent writes and the editor's own Python runs on your computer, as any
+    script you run. It lives in the workspace (<code>maps\&lt;name&gt;\generator.py</code>), where you can read it.</li>
+  <li><b>Pictures and the steps the editor's page does</b> (clearing a map, pasting a prefab, the time of day) need
+    Microsoft Edge. <code>mapmaker.cmd doctor</code> in the workspace says what is missing.</li>
+  <li><b>An agent that runs its commands in a sandbox</b> (Codex does) must be allowed to write in the workspace's
+    folder and to reach addresses on this computer: the commands talk to the test server the workspace starts here.
+    In Codex that is the workspace-write sandbox with network access on. Nothing is fetched from the internet.</li>
+  <li><b>What is yours in the workspace:</b> <code>LESSONS.md</code> (what your maps taught the agent, read before the
+    next one) and everything under <code>maps</code>. The instructions, the skill, the example and the launcher are
+    the editor's: after an upgrade run <code>mapmaker.cmd skill update</code> in the workspace to see what would
+    change, and again with <code>--apply</code>.</li>
+  <li><b>If the editor was moved or installed elsewhere,</b> run the new editor's
+    <code>mapmaker.cmd init "&lt;the workspace&gt;"</code> once.</li>
+  <li><b>If something stops half way,</b> nothing of yours is lost: each saved state has its folder under
+    <code>maps\&lt;name&gt;\runs</code> with what was built and checked from it, and
+    <code>mapmaker.cmd server status</code> and <code>server stop</code> deal with a test server left running.</li>
+  <li><b>If the agent doesn't find the skill,</b> tell it: <i>Read AGENTS.md in this folder and follow the map-making
+    skill it names.</i></li>
+  <li><b>Starting from the editor's folder alone.</b> The editor's folder has an <code>AGENTS.md</code> of its own
+    (and a <code>CLAUDE.md</code> pointing to it) for an agent told only where the editor is: it has the agent make
+    or find the workspace with <code>mapmaker.cmd init</code>, never inside the editor's folder, and read the
+    workspace's instructions and skill. An agent opened elsewhere may not find it by itself; start it with: <i>Read
+    AGENTS.md in my XCOM Map Workshop folder, &lt;the editor's folder&gt;, and follow it to make or find my map
+    workspace. Then make me a map: ...</i></li>
+  <li><b>To look at a draft again later,</b> run <code>mapmaker.cmd open &lt;key&gt;</code> in the workspace (the
+    agent's report of a draft ends with the same): it gives the command that starts the workspace's test server, the
+    address of the project on it, and <code>mapmaker.cmd server stop</code> for when you are done looking.</li>
+  <li><b>When <code>mapmaker.cmd doctor</code> can't tell</b> whether a failure is the agent's sandbox (Edge not
+    starting, this computer's address blocked, workspace files another session wrote that this one can't read), it
+    says what it saw and to check the agent's permissions before reinstalling anything.</li>
 </ul>
 
 <h2 id="rules">How pieces move and what builds</h2>

@@ -148,6 +148,16 @@ def save_picture(projects, project_id, data, saved=None):
     return dict(sha256=digest)
 
 
+def save_picture_if(store, project_id, data, require):
+    """save_picture for a tool's conditional write (projects.conditions): in the store's lock, the project's saved
+    revision, its kept picture and its drafts checked against `require` before the picture is kept, so an upload never
+    takes the place of a picture a page has kept and not saved yet. dict(sha256, required)."""
+    with store.lock:
+        current = store.load(project_id)
+        required = store.require(project_id, require, current)
+        return dict(save_picture(store, project_id, data, named(current)), required=required)
+
+
 def copy_picture(projects, from_id, to_id, sha256_, saved=None):
     """The kept picture of project `from_id` with that SHA-256 (`picture_file`: its current one, the one before, or one
     lying beside its file) kept as project `to_id`'s current picture as well, byte for byte, so its SHA-256 stays the

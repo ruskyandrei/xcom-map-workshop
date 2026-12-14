@@ -1477,6 +1477,150 @@ deleted part or area and names other parts the project keeps says in its panel, 
 that it no longer runs for them and what the game then does there (`keptWords`); its sentence still says what it did,
 the deleted area's box and the deleted part's kind as Long War made them (`chooserAreas`).
 
+## 23. What the map maker holds the editor to (server stop route; map maker results version 1)
+
+The map maker ([tools/mapmaking](../tools/mapmaking), the `mapmaker` command) is a client of the editor's server, its
+page and its compiler, as an agent's scripts were before it. What it relies on is listed here so a change to one of
+them is seen as a change to it.
+
+- **A server it started is stopped by its own word.** `serve --stop-token <token>` (refused on the main editor's
+  port) makes the server take `POST /server/stop {token}` from its own origin: it answers `{stopping: true}` and
+  shuts down. Without the argument the route is a 404; a wrong token is a 403. A workspace's server record
+  (`.mapmaker/server.json`: port, process id and its creation time, token, settings file, projects folder) is the
+  only thing that lets the map maker stop a process, and it stops one only when the listener on that port is that
+  process and reports that settings file and projects folder ([workspace_server.py](../tools/mapmaking/workspace_server.py)
+  `owns`). It never stops a process by port or by name.
+- **The workspace's stores are a settings file.** The server and every tool the map maker starts get
+  `XCOM_MAP_WORKSHOP_SETTINGS` naming `.mapmaker/settings.json`, whose cache, projects, builds, prefabs, imported
+  maps and logs folders are the workspace's; the game folder is the only thing read from the user's own settings.
+  Its test server runs with `--dry-play` and an install folder of the workspace's, so nothing reaches the game.
+- **Routes it reads and writes** on its own server: the map catalogue and a map's export, `/library.json?index=1`
+  and `/library/piece.json`, `/looks/{walls,slabs,ground}.json`, `POST /prefabs/size`, the project routes (a save
+  carries `expectedRevision`; a 409 is a conflict it reports and never retries over), the prefab and prefab test
+  routes, `POST /projects/<id>/build` with `build.json`, and the build queue. On the user's editor it uses only the
+  project, picture and prefab routes and the imported maps' read routes, read only unless a command is given
+  `--apply` ([project_patch.py](../tools/mapmaking/project_patch.py),
+  [editor_reads.py](../tools/mapmaking/editor_reads.py)). The commands that talk to the user's editor are `fetch`,
+  `fetch-map`, `projects`, `publish`, `put`, `recover`, `needs --editor`, `prefab list --editor`, `prefab fetch`,
+  `prefab import` and `prefab recover`. Of those, `fetch`, `fetch-map`, `projects`, `needs --editor`,
+  `prefab list --editor` and `prefab fetch` only read there, copying what they take into the workspace (`needs`
+  takes nothing: it says what a map's working copy needs of the maps it is made of).
+- **What it reads of the user's library** it copies, never moves or changes. `GET /prefabs.json` gives each prefab's
+  id, exact name, revision, tiles and whether a preview is kept, and a file the server can't read as an entry with
+  `error`, named by its file; `GET /prefabs/<id>/recovery.json` says whether a page keeps unsaved changes of it.
+  `mapmaker prefab fetch` reads `GET /prefabs/<id>/prefab.json` and `GET /prefabs/<id>/picture.png` twice and copies
+  them only when both reads agree, as the document's bytes the server sent, into the workspace's prefab library (the
+  store reads a file put there as any of its own: `PrefabStore` lists, loads and pastes it), and refuses to write over
+  a prefab of that id or name there. A prefab's `donors` (`{package, sha256}`) name the files its pieces come from,
+  which the map maker matches against the workspace's piece library (`library/index.json`'s `donors`) and the game's
+  files ([project_needs.py](../tools/mapmaking/project_needs.py)). A fetched project's needs are read the same way:
+  its base map from `source` (`map`, `sha256`), matched against the workspace's cache by the export's folder digest
+  and `scene.json`'s `source.sha256` (`compiler.find_export`); the maps its records take pieces from, from every
+  `from` and `donor` `{package}` and its sun's `dome.map`; their hashes from the `donors` of the prefabs its groups'
+  `prefab` labels name, read by `GET /prefabs/<id>/prefab.json`. A map is present only when what the workspace read
+  of it and the file a build reads (the game's, or the workspace's imported map's) are both the file named.
+- **A map the user imported** (one of the editor's imported maps, `<imported>/<Name>/`, not a map of the game) is
+  read by its name and its package's SHA-256, never by a path ([map_import.py](../tools/viewer/map_import.py)
+  `shared`, `shared_file`). `GET /maps/<Name>/imported.json[?sha256=<digest>]` answers `{name, label, sha256` (its
+  package's, read now)`, recorded` (map.json's)`, licensee, files: [{file, role, size, sha256}], missing: [{file,
+  role}]}`: the files its `map.json` names (the package, `streams`, `caches`, `map.json` itself, roles `package`,
+  `stream`, `cache`, `record`), and those of them not there or not a plain file name. `GET
+  /maps/<Name>/imported/<file>?sha256=<digest>` sends one of those files as it is, after its bytes are hashed. A name
+  the library lacks answers 404 `import-missing` (a server with no library of imported maps too); a file its
+  record does not name, or any path, 404 `import-file`; other bytes than the hash asked, 409 `import-changed` with
+  `found`; a hash that is not 64 hex digits, 400 `import-request`; another method, 405. Nothing is written. An
+  editor older than these routes answers 404 without a `code`, which the map maker takes as "could not say", never
+  as "no such map". `mapmaker fetch-map` copies the files into `.fetch-<hex>/<Name>/` under the workspace's imported
+  maps, each checked by its hash as it is written, reads the folder as a library entry, and moves it to `<Name>/`
+  whole; it never writes over a folder of that name there, and keeps a record in `.mapmaker/fetched-maps/<Name>.json`.
+  A missing file its record names stops it: a map is never copied in part, nor taken for an empty one.
+- **The page's address of a project** is `/?map=<map>&project=<id>` on the server that keeps it: the headless page
+  opens projects by it, and `mapmaker open <key>` gives it to the user as the way back to a draft
+  ([workspace_server.py](../tools/mapmaking/workspace_server.py) `project_address`).
+- **A build is proven by its manifest.** The map maker reads the saved file's bytes as the store captures them
+  (`ProjectStore.capture`) and hashes them before it asks for a build. It takes a package as the build of those bytes
+  only when the manifest names, as the editor's capture and Build write them, `project.id`, `project.revision`,
+  `project.sha256` (of the bytes the build captured), `source.map` and `source.sha256`, `variant`, `attempt`, `quick`,
+  `buildId` (as the quick job's `buildId` and the queue row's `result.buildId` name it) and `picture.sha256` where the
+  project names a picture; the quick job's `digest`, where given, must be those bytes' SHA-256. It reads a package
+  under the variant's guard (`publication.guard`), every file checked (`installs.read_package`), and a check reads a
+  copy taken under that guard. A manifest that drops one of these fields is unverified to it
+  ([map_runs.py](../tools/mapmaking/map_runs.py)).
+- **A write to the user's editor names what must hold as it is made.** A project's save and a prefab's
+  `POST /prefabs/import` carry `require` in their body, and a map picture's or a prefab preview's `PUT` carries
+  `?require=<the same object as JSON>`: `{revision, picture, drafts}`, each optional, where `revision` is the saved
+  revision (0: none, so a replace whose prefab went is refused rather than made anew), `picture` the SHA-256 of the
+  picture the store keeps as the project's current one or the prefab's preview (null: none, and a page's choice not
+  saved yet counts) and `drafts: "none"` that no page keeps unsaved changes of it. The server checks them in its
+  store's lock as it writes ([projects.py](../tools/viewer/projects.py) `ProjectStore.require`,
+  [pictures.py](../tools/viewer/pictures.py) `save_picture_if`, [prefabs.py](../tools/viewer/prefabs.py)
+  `import_file` and `save_picture`); one that does not hold is a 409 naming the `failed` conditions and what was
+  `found`, a condition it does not know is a 400, and the answer says back what it checked as `required`.
+  `GET /projects.json` and `GET /prefabs.json` list the conditions the server checks (`conditions`); the map maker
+  writes nothing to an editor whose list lacks one, and checks `required` in every answer. A page's save, import and
+  picture name none and are unchanged.
+- **A write it makes there is kept until it is read back as made.** Before its first request, publish and put keep
+  what they send in the map's folder (`maps/<key>/published/pending.json` and `transfers/<operation>/`), and every
+  answer lost or refused is followed by reading the project before anything is sent again. `mapmaker recover <key>`
+  decides from what the editor holds ([transfer_decisions.py](../tools/mapmaking/transfer_decisions.py)): the same
+  create, the rest on the very revision made, nothing (the baseline taken), or a stop with the difference. A prefab's
+  import is written only with the reference its preview gave the proposal (what is sent and what the library held),
+  keeps its transfer in `.mapmaker/published-prefabs/<id>/`, records the verified revision before it sends the
+  preview, and `mapmaker prefab recover` sends the preview alone: it never posts `/prefabs/import`.
+- **A project it reads there is named exactly.** `GET /projects.json` gives each project's id, exact name, base map,
+  revision and whether drafts are kept (`recovery`), and a file the server can't read as an entry with `error`, named
+  by its file: `mapmaker projects` lists both, apart. `mapmaker fetch` takes an id or an exact name; with
+  `--from-key <key>` it takes the id and the editor's projects folder and game the map's folder recorded (its
+  baseline's `record.json`, a transfer under way, or an older publishing record's address), asks the editor for that
+  id alone and stops when the store is another or the id is gone: it never searches by name and never takes another
+  key.
+- **Page steps** run headless on the workspace's server through the page's test hooks, the names held by
+  `tools/viewer/tests/viewer_api_names.json`: clearing a map, saving in the current schema, pasting prefabs, making
+  a prefab from a building, the time of day, pictures ([page_steps.py](../tools/mapmaking/page_steps.py),
+  [page_runner.py](../tools/mapmaking/page_runner.py)). A page step is the editor's own code doing what its user
+  would: the map maker writes no record the page computes (a pasted prefab's buildings, the sun's numbers).
+- **Records a generator writes** are the project document's own (sections 4, 15 to 20): copies, made pieces, cover
+  blocks, invisible floors and ladders, lights, effects, groups ([map_doc.py](../tools/mapmaking/map_doc.py)). The
+  document starts from the cleared base as the server saved it, so its schema is the server's.
+- **A change list** (`mapmaker patch apply`, [change_lists.py](../tools/mapmaking/change_lists.py)) edits a working copy
+  in the document's own records, as the editor's operations write them: an override `{target, location, rotation}`
+  with the record's other values kept for a move or turn of one of the map's things (a map's assembly moved whole, as
+  the compiler's `assemblies` joins it), `{target, deleted: true}` alone for a deletion, `sizeBy` and `flags` as the
+  size tool and the Flags panel write them, groups pruned as the page's `pruneGroups` prunes them, and new copies made
+  by the generator's own helpers (`map_doc.Doc`). A cover block's `cover` is written in units as its handles and the
+  piece panel write it (`{type, size, heights}`, a floor's `{type, size}`; an older record of whole tiles anew in units
+  once it is changed), its `template.version` kept while that recipe makes its type, its corner moving only with its low
+  sides, and it is held to the compiler's `cover_shape` as a block a generator makes is (`map_doc.cover_problem`).
+  It is saved with `expectedRevision` and the copy's `created`, so the
+  server keeps the project's creation time; the compiler's report on the copy before and the candidate is compared,
+  and an error or a record left out that the change brings refuses it ([change_ops.py](../tools/mapmaking/change_ops.py),
+  [project_edits.py](../tools/mapmaking/project_edits.py)). A prefab is pasted by the page into a disposable copy of
+  the candidate, saved on the same workspace server under an id the operation gives, a name and map names of its own,
+  and taken out of the workspace's store after (its file and its `.workshop/<id>` folder: the server has no route that
+  deletes a project); only the records the paste made are taken from it. Spawn points, no-spawn volumes, landing zones
+  and the missions list are written as the Spawns and Missions views write them
+  ([change_missions.py](../tools/mapmaking/change_missions.py)).
+- **A result** is one object with `--json`: `{mapmaker: 1, command, status, target, revision, run, summary, counts,
+  findings: [{level, code, message, ...}], evidence, data, next}`, and the exit code is 0 (ok), 1 (failed), 2
+  (usage), 3 (conflict) or 4 (unavailable) ([command_results.py](../tools/mapmaking/command_results.py)). The number
+  rises when a field changes its meaning.
+
+### Keeping agent use discoverable
+
+Every change to an editor capability, including a fix, must keep the corresponding task available to an agent
+using the installed tools. Follow the [architecture checklist](../ARCHITECTURE.md#6-a-checklist-for-a-change).
+When a contract changes, update the producer, all affected consumers and the shipped instructions together.
+
+- **Discovery.** Give the operation a route from launcher help or `mapmaker api` and the
+  [skill](../tools/mapmaking/skill/SKILL.md). Describe accepted identifiers, units, defaults, prerequisites and
+  side effects. Keep examples usable in a workspace created or updated by the installed launcher.
+- **Behaviour.** Test the public command or API against the same case as the editor. Compare the saved result,
+  build evidence or reported finding. Exercise invalid inputs and verify that unrelated user work survives.
+  A changed page hook needs a behaviour test even if its name stays the same.
+- **Compatibility.** Preserve existing scripts and result meanings where possible. Document migrations, version
+  changed formats and give a clear next step for unsupported versions. Report skips, conflicts and failures
+  distinctly. Keep user-only actions explicit and respect the write boundaries above.
+
 ## What E0 still lacks
 
 - **Resolver discrepancy fixtures.** Test cases capturing the known differences between the preview resolver and the

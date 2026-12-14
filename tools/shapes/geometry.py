@@ -764,7 +764,8 @@ def built_package(built):
         return built
     test = json.loads((built / 'test.json').read_text(encoding='utf-8'))
     variant = test['variant']
-    return built / 'artifacts' / variant / 'CookedPCConsole' / (variant + '.upk')
+    import settings
+    return built / 'artifacts' / variant / settings.COOKED / (variant + '.upk')
 
 
 def load(built, source=None, pieces=None, notes=None):
