@@ -25,7 +25,7 @@ A bug report (bug_report.py) takes the project's last build's files from `report
 snapshot the build read), the last package's manifest and README, the newest build's logs and compile report, and
 the build's output here.
 
-A tool's `progress: <what> [<done>/<total>]` lines (relight.py prints one per component) set the job's progress and
+A tool's `progress: <what> [<done>/<total>]` lines (rate limited by build_timing.py) set the job's progress and
 stay out of its lines.
 
 Each launch is an attempt (build queue plan, 9.2 to 9.4): a UUID, given to build.py (--attempt, written in the

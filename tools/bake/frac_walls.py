@@ -1497,6 +1497,8 @@ def add_walls(g, p, items, grid, bake=True):
         else:
             out, name = frac_wall.build(gen['wall'], template), frac_wall.mesh_name(gen['wall'])
         built.append((item, comp_old, donor_mesh, template, *broken_made(item, p, comp_old, out, name)))
+    if items:
+        bt.progress('Building shapes', len(items), len(items))
     if not built:
         return records
     dominant = dominant_shadow(p)
@@ -1654,4 +1656,5 @@ def add_walls(g, p, items, grid, bake=True):
                             light=(None if light is None else dict(kind='rect', rect=light['rect']) if light['kind'] == 'rect'
                                    else dict(kind='even', piece=light['piece'], light=round(light['light'], 4))),
                             shadowMap=shadow_record(p, shadow, sm)))
+    bt.progress('Fitting shape components', len(built), len(built))
     return records

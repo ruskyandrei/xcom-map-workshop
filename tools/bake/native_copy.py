@@ -3844,6 +3844,8 @@ def clone_copies(st):
                              walkable=ai in walked,
                              **({'hidesWithFloor': True} if c.get('hidesWithFloor') else {}),
                              **({'assembly': assembly, 'family': c.get('family')} if assembly else {})))
+    if copies:
+        bt.progress('Copying map pieces', len(made), len(copies))
     st.made, st.actors, st.firsts, st.ladders, st.vans = made, actors, firsts, ladders, vans
     st.flag_copies, st.blast_copies, st.state_copies = flag_copies, blast_copies, state_copies
 
