@@ -235,6 +235,12 @@ putting in your editor's folder and your map:
 > Read AGENTS.md in my XCOM Map Workshop folder, `<the editor's folder>`, and follow it to make or find my map
 > workspace. Then make me a map: a small freight yard at dusk with a workshop and a loading apron.
 
+**Editing a saved project.** Save it, leave the editor running and give the agent the project name.
+For example, "Change the gate in Depot, keep my missions and show me the proposed edits." The workspace
+includes an editing example in `examples/depot-gate`. Ask for an independent variant to keep the original
+unchanged. The agent can use `mapmaker validate <key>` to check the result and report any skips. Publish
+and put require the proposal reference from the preview. The agent passes that reference for you.
+
 **Looking at a draft again later.** The report of a map not yet saved to your editor ends with how to open it again;
 `mapmaker.cmd open <key>` in the workspace says it at any time: the command that starts the workspace's test server,
 the address of the project there, and `mapmaker.cmd server stop` for when you are done looking.

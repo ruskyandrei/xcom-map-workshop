@@ -152,6 +152,12 @@ class Steps(fx.Computer):
                 page_steps.clear_map(page, sf.MAP, 'Spine Yard', size)
             self.assertEqual(page.ran, [])
 
+    def test_keep_original_layout(self):
+        page = sf.FakePage(self.stand.client, [self.cleared])
+        page_steps.clear_map(page, sf.MAP, 'Spine Yard', keep_layout=True)
+        self.assertEqual(page.ran[0][1], ['Spine Yard', None, True])
+        self.assertIn('if (!keepLayout)', page.ran[0][0])
+
     def test_save_in_current_schema(self):
         saved = self.stand.projects.add(sf.project_document(str(uuid.uuid4())))
 

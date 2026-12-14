@@ -483,6 +483,14 @@ class MapMakerShips(unittest.TestCase):
         self.assertIsNone(make_release.refused('tools/mapmaking/skill/references/missions.md'))
         self.assertIsNotNone(make_release.refused('tools/upk/x/Lighting_1.tfc'))
 
+    def test_agent_help_reaches_both_workflows(self):
+        page = (RELEASE.parent / 'viewer/web/index.html').read_text(encoding='utf-8')
+        guide = (RELEASE / 'guide/guide.html').read_text(encoding='utf-8')
+        self.assertIn('href="guide.html#agent-maps"', page)
+        for phrase in ('id="agent-maps"', 'depot-gate', 'mapmaker validate', 'prefab recover'):
+            self.assertIn(phrase, guide)
+        self.assertNotIn('Only four commands reach', guide)
+
     def test_the_installed_folder_has_an_agents_entry_point(self):
         # an agent given only the installed folder: a short AGENTS.md there, and a CLAUDE.md importing it
         self.assertEqual(make_release.TEMPLATES['AGENTS.md'], 'INSTALLED-AGENTS.md')

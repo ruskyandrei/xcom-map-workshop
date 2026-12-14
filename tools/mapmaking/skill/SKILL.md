@@ -105,6 +105,21 @@ For publish and put, use the reference from the preview (data.proposal) for exac
 An existing instruction to save is enough. After a conflict preview again, review the difference and check
 that it still matches the request. Save or discard any open workspace draft before editing.
 
+## An intact layout, variants and validation
+
+For edits to a game map, use `mapmaker new URB_Bar "Evening Bar" --key bar --keep-layout` then inspect
+and patch it. The intact map needs an edit before the editor will build it. Make an independent copy of a
+saved map with `mapmaker variant bar evening`. This includes hand edits. Its project ID and output names
+are new, its picture starts empty and the original keeps its editor binding. `mapmaker diff evening@parent evening`
+compares with the source snapshot. For a shared UFO layout see [missions](references/missions.md).
+
+Run `mapmaker validate <key>` to compile, check the saved project and check build, cover, play and size on
+one current attempt. It uses a verified current build or makes a quick one when needed. `--existing` forbids
+a new build. Use `mapmaker validate <key> --baked --shapes` to build with lighting and include shape checks,
+or `--quick` to rebuild quickly. Give `--intent <file>` for the rooms and routes on a fetched map. Read the
+validation.json report and its skipped findings. `--strict` fails on skips too. Still check the pictures and
+report what needs a game test.
+
 ## The generator
 
 One function in one file; helpers may lie beside it. `mapmaker api` lists everything a generator can call (`ctx`,

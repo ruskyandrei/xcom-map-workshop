@@ -7,6 +7,25 @@ from projects import ProjectStore
 
 
 class Safety(pf.Steps, pf.TwoEditors):
+    def test_variants_keep_the_edited_layout_but_have_independent_identities(self):
+        key, pid = self.published('Variant ' + uuid.uuid4().hex[:6])
+        self.by_hand(pid)
+        self.assertEqual(self.mm('fetch', '--from-key', key, '--editor', self.editor_url)[0], 0)
+        source = self.editor.project(pid)
+        for kind, expected in [('landed', 'LandedUFO'), ('crash', 'Crash')]:
+            into = key + kind
+            code, result = self.mm('variant', key, into, '--mission', kind, '--ship', 'eShip_UFOSmallScout')
+            self.assertEqual(code, 0, result)
+            doc = self.work.project(result['data']['id'])
+            self.assertNotEqual(doc['id'], pid)
+            self.assertNotEqual(doc['output'], source['output'])
+            self.assertEqual(doc['added'], source['added'])
+            self.assertEqual(doc['missions'], [dict(kind=expected, ship='eShip_UFOSmallScout')])
+            self.assertNotIn('picture', doc)
+            self.assertEqual(self.mm('diff', into + '@parent', into)[0], 0)
+            self.assertEqual(self.mm('variant', key, into)[0], 3)
+        self.assertEqual(self.editor.project(pid), source)
+
     def test_shared_copy_at_same_revision(self):
         key, pid = self.published('Shared ' + uuid.uuid4().hex[:6])
         self.assertEqual(self.mm('patch', 'move', key, 'XComDestructibleActor_22_copy6=0,96,0')[0], 0)

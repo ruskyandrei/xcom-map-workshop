@@ -152,6 +152,15 @@ The map's one Skyranger is a record of the project, `skyranger: {location, yaw, 
     pieces that stand behind it, or give the ship a place of its own with `d.set('skyranger', {...})`. As a note,
     seen only while the ship lands, it may also be accepted: say so in the report with the pieces it names.
 
+## Variants on a shared layout
+
+From a saved layout with a matching hull, use
+`mapmaker variant scout landed --mission landed --ship eShip_UFOSmallScout` and
+`mapmaker variant scout crash --mission crash --ship eShip_UFOSmallScout`. Each gets one mission.
+The mission choice does not damage a hull. Author the crash changes below on the crash copy only.
+For later edits to the original use `mapmaker patch carry-edits crash --base crash@parent --edited scout`
+and check the diff for conflicts. Keep the variant's intended mission and review each build independently.
+
 ## Crashed UFOs
 
 - **A crashed UFO is the landed one with pieces in their destroyed state.** Compare a game crash map with the landed

@@ -1075,6 +1075,11 @@ def load_side(ws, text):
         folder = map_of(ws, text)
         return '%s (working copy)' % text, Copy(ws, folder.record()['id']).document
     folder = map_of(ws, key)
+    if what == 'parent':
+        path = folder.folder / 'parent.json'
+        if not path.is_file():
+            raise Stop(UNAVAILABLE, 'This project has no saved variant parent.', code='no-parent')
+        return text, read_json(path)
     if what == 'baseline' or what.startswith('baseline:'):
         found = baseline_of(folder, what.split(':', 1)[1] if ':' in what else None)
         if found is None:

@@ -225,6 +225,8 @@ def landing_tiles(document, scene, play):
     import spawns
     zones = document.get('landingZones') or []
     found = spawns.own_landings(scene.s) if scene is not None else []
+    if document.get('landingZones') is None:
+        zones = [row['zone'] for row in found]
     mine = {k: found[j] for j, k in enumerate(spawns.own_slots(zones, len(found)))} if found else {}
     out = []
     m = play.m
@@ -250,7 +252,7 @@ class Places:
         for zone, _, tile, _ in landing_tiles(document, scene, play) if document else []:
             if tile in play.stops:
                 self.zones[zone].append(tile)
-        self.zone_count = len((document or {}).get('landingZones') or [])
+        self.zone_count = max(len((document or {}).get('landingZones') or []), max(self.zones, default=0))
         self.rooms = {r['name']: r for r in rooms if isinstance(r, dict) and isinstance(r.get('name'), str)}
 
     def tiles(self, place):

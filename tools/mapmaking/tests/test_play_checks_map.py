@@ -238,6 +238,13 @@ class Landing(unittest.TestCase):
         self.assertEqual(codes(r, 'judge'), ['unreached'])
         self.assertIn('no-intent', codes(r, 'skipped'))
 
+    def test_an_intact_map_inherits_its_original_landing(self):
+        from unittest.mock import patch
+        only = self.zone(1200, 400)['landingZones'][0]
+        with patch('spawns.own_landings', return_value=[dict(zone=only)]):
+            result = run(play_of(shed()), None, dict(mode='edit'))
+            self.assertEqual(result.data['coverage']['landing']['onFloor'], 6)
+
     def test_a_second_landing_cannot_hide_a_sealed_half(self):
         b = fx.Build(dims=(16, 16, 2))
         b.ground()

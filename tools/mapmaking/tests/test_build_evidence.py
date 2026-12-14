@@ -74,6 +74,28 @@ class Evidence(fx.Computer):
         return self.store.save(self.id, document, document['revision'])
 
     # ---- the three failures -------------------------------------------------------------------------------------
+    def test_validate_retains_failures_skips_and_attempt(self):
+        import map_validation as mv
+        self.quick_route()
+        attempt = self.build()
+        play = Result('check play')
+        play.skip('no-intent', 'no route claims')
+        with contextlib.ExitStack() as stack:
+            for module, func in [(mv.map_runs, 'run_compile'), (mv.project_checks, 'run_check_project'),
+                                 (mv.build_checks, 'run_check_build'), (mv.cover_checks, 'run_check_cover'),
+                                 (mv.weight_checks, 'run_check_size')]:
+                stack.enter_context(mock.patch.object(module, func, return_value=Result(func)))
+            stack.enter_context(mock.patch.object(mv.play_checks_map, 'run_check_play', return_value=play))
+            code, result = self.mapmaker('validate', 'yard', '--existing')
+            self.assertEqual((code, result['run'], result['data']['complete']), (0, attempt.run, False), result)
+            self.assertEqual(result['data']['steps']['play']['counts'], dict(skipped=1))
+            self.assertTrue(self.folder.run(attempt.run).path('validation.json').is_file())
+            self.assertEqual(self.mapmaker('validate', 'yard', '--strict')[0], 1)
+            play.error('route-none', 'sealed')
+            self.assertEqual(self.mapmaker('validate', 'yard')[0], 1)
+            self.page_edit()
+            self.assertEqual(self.mapmaker('validate', 'yard', '--existing')[0], 3)
+
     def test_runs_keeps_skipped_counts(self):
         self.quick_route()
         attempt = self.build()

@@ -1582,6 +1582,10 @@ them is seen as a change to it.
 - **Records a generator writes** are the project document's own (sections 4, 15 to 20): copies, made pieces, cover
   blocks, invisible floors and ladders, lights, effects, groups ([map_doc.py](../tools/mapmaking/map_doc.py)). The
   document starts from the cleared base as the server saved it, so its schema is the server's.
+- **Intact layouts and variants.** New with --keep-layout saves the original grid and layout through the page.
+  Variant starts from the saved copy with independent identity and keeps the source as @parent.
+  Validate combines the existing checks for the saved revision and one verified attempt. Its report includes
+  steps, complete and remaining, with gameTested false.
 - **Project previews.** The receipt under the workspace's .mapmaker/project-proposals identifies
   the specific source bytes, destination, content and picture decision. Publish and put require
   the preview's data.proposal with --proposal and --apply. Fetch and carry keep the baseline hash

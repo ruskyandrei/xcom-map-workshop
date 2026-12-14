@@ -4202,13 +4202,21 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     you asked for and keeps your own edits, a piece moved off the grid included. If you saved in between, it stops and
     reads again; it never writes over your work.</li>
 </ol>
+<p><b>Change the map you have open.</b> Save your changes first. Keep the editor open and name the saved project
+  in your request. For example, <i>In my Depot project, replace the middle fence section with a gate. Keep my
+  missions, show me both sides of the change and check the route through it before saving to my editor.</i>
+  The agent can follow <code>examples\depot-gate</code> to work on a copy. Reopen the project after the update.</p>
+<p><b>Try a variant.</b> Ask for a separate project with the same layout, or a new project that keeps the layout
+  of a game map. The agent can run <code>mapmaker validate</code> for an offline report that names the build,
+  skipped checks and things to try in the game. A game map with no edits needs a change before it can build.</p>
 <p><b>What to know:</b></p>
 <ul>
   <li><b>It never starts the game.</b> You play the map and say what you saw; the report ends with a short list of
     things to look at. A check in the workspace is not a check in the game, and the report says which checks ran.</li>
-  <li><b>Only four commands reach your editor</b> (<code>fetch</code>, <code>publish</code>, <code>put</code>,
-    <code>prefab import</code>), and they only read unless the agent adds <code>--apply</code>, which it does on your
-    word for that map. Keep the editor open while it publishes.</li>
+  <li><b>Keep the editor open for transfers.</b> Projects, fetch, fetch-map, needs, prefab list and prefab fetch
+    can read from your editor. Publish, put, recover, prefab import and prefab recover can write to it only with
+    <code>--apply</code> and your permission. A project publish or update also needs the exact preview reference.
+    The agent supplies it automatically. A changed proposal requires a fresh preview.</li>
   <li><b>A generator is a Python script</b> the agent writes and the editor's own Python runs on your computer, as any
     script you run. It lives in the workspace (<code>maps\&lt;name&gt;\generator.py</code>), where you can read it.</li>
   <li><b>Pictures and the steps the editor's page does</b> (clearing a map, pasting a prefab, the time of day) need
