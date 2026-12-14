@@ -128,7 +128,13 @@ def add_commands(commands):
                       'file changed by hand is kept, and the editor\'s newer text is put in .mapmaker/incoming to compare. '
                       'LESSONS.md and the maps are never touched.')
     p.add_argument('--apply', action='store_true', help='make the changes')
-    p = commands.leaf('doctor', run_doctor, 'Check what the workspace needs: the editor, the game, the browser, its server')
+    p = commands.leaf('doctor', run_doctor, 'Check what the workspace needs: the editor, the game, the browser, its server',
+                      description='Check what the workspace needs, by trying each thing in this session: the editor its '
+                      'launcher runs and the files it manages, the game, this computer\'s own address (which the test '
+                      'server needs), every file of the workspace read and each of its folders written, the browser '
+                      '(the driver, Edge, a page, WebGL2) and the test server. It changes nothing. Where a failure could '
+                      'be an agent\'s sandbox (Edge not starting, the address blocked, files another session wrote), it '
+                      'says what it saw and to check the agent\'s permissions before reinstalling anything.')
     p.add_argument('--no-browser', action='store_true', help='leave the headless browser out of the checks')
     commands.group('server', 'The workspace\'s own test server (ports 8790-8799)')
     commands.leaf('start', run_server_start, 'Start the workspace\'s test server and leave it running', group='server',

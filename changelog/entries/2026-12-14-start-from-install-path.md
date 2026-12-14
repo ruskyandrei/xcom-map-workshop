@@ -31,7 +31,7 @@ The map maker's review plan, stage 6A: a user can tell an agent only where the e
   could be the cause, the next step says to check the agent's permissions before reinstalling anything; a sandbox
   named by the session's environment is noted. Nothing is changed. Commands that meet a workspace record they may
   not read now say so (`unreadable`, exit 4) instead of suggesting init. The release's own browser check stops on a
-  driver that does not start too.
+  driver that does not start too. `mapmaker doctor --help` says all of this.
 - **`mapmaker open <key>` gives a draft's reopening recipe**
   ([workspace_server.py](../../tools/mapmaking/workspace_server.py) `reopening`, the command in
   [mapmaker.py](../../tools/mapmaking/mapmaker.py)): the workspace's path, the key, the project's name, id and
