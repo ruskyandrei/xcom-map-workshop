@@ -241,6 +241,25 @@ class Jobs(unittest.TestCase):
         self.assertEqual((queue[0], len(queue), jobs), (shadow[0], 2, 2))
         self.assertEqual(relight.plan_jobs([], [], 8, 20000), ([], 1))
 
+    def test_a_busy_queue_reuses_preparation_but_visits_every_band_in_order(self):
+        pieces = [('wide', None, False, 177000)] + [(str(i), None, True, 59000) for i in range(40)]
+        jobs = relight.piece_jobs(pieces, 4, band_texels=20000)
+        seen = {}
+        def part(work, scene, after, band):
+            return {'data': np.array([band[0]])}
+
+        with mock.patch.dict(relight._WORKER, p=None, scene=None, after=None, exact=False), \
+                mock.patch.object(relight, '_prepared', return_value={}), \
+                mock.patch.object(relight, 'compute_component', side_effect=part), \
+                mock.patch.object(relight, 'assemble_component', side_effect=lambda p, w, v, *a, **k: v):
+            for job in jobs:
+                out = relight._worker_job(job)
+                self.assertIsNone(out['error'])
+                seen.setdefault(job[1], []).extend((out.get('part') or out.get('result'))['data'].tolist())
+        self.assertEqual(seen['wide'], list(range(9)))
+        self.assertEqual(seen['1'], list(range(3)))
+        self.assertEqual(len(jobs), 43)
+
     def test_bands_are_put_together_and_a_failed_band_fails_its_piece_once(self):
         done = []
 

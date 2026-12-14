@@ -1462,7 +1462,7 @@ def _prepared(path, source, fresh):
 
 def _worker_job(job):
     """One job: ('whole', path, source, fresh), ('band', path, source, fresh, k, count), ('assemble', path,
-    source, fresh, parts), or ('shadow', ('shadow', index), None, False, a shadow_map_jobs job). Returns dict(kind,
+    source, fresh, parts), grouped bands (one group: 'local', assembled here), or ('shadow', ('shadow', index), None, False, a shadow_map_jobs job). Returns dict(kind,
     path, result or part, error, failed: whether the error is a failure rather than a valid exclusion, seconds,
     peakMemory)."""
     kind, path, source, fresh = job[:4]
@@ -1482,9 +1482,18 @@ def _worker_job(job):
                                               source=source, **extra)
         elif kind == 'shadow':
             out['result'] = shadow_map_job(w['p'], w['scene'], w['after'], job[4], w.setdefault('tops', {}))
-        elif kind == 'band':
-            out['band'] = job[4]
-            out['part'] = compute_component(_prepared(path, source, fresh), w['scene'], w['after'], band=job[4:6])
+        elif kind in ('band', 'local'):
+            work = _prepared(path, source, fresh)
+            group, groups = job[4:6]
+            count = job[6] if len(job) > 6 else groups
+            parts = [compute_component(work, w['scene'], w['after'], band=(k, count))
+                     for k in range(group * count // groups, (group + 1) * count // groups)]
+            part = parts[0] if len(parts) == 1 else join_parts(parts)
+            if kind == 'local':
+                out['result'] = assemble_component(w['p'], work, part, w['scene'], w['after'], exact=w['exact'])
+                w['work'] = None
+            else:
+                out.update(band=group, part=part)
         else:
             out['result'] = assemble_component(w['p'], _prepared(path, source, fresh), join_parts(job[4]),
                                                w['scene'], w['after'], exact=w['exact'])
@@ -1498,11 +1507,20 @@ def _worker_job(job):
 def piece_jobs(pieces, jobs, band_texels=BAND_TEXELS):
     """The jobs for `pieces` ((path, source, fresh, rectangle texels)), largest first: a piece of more than twice
     `band_texels` (with more than one worker) as bands, each a job; the others whole."""
+    # With enough other surfaces to occupy the pool, reuse the expensive
+    # rasterisation and inside tests for several consecutive bands on one
+    # worker. Keep each gather at its original size and join in band order.
+    pieces = list(pieces)
+    busy = (len(pieces) >= jobs * 4 and sum(p[3] for p in pieces) >= jobs * 8 * band_texels)
     out = []
     for path, source, fresh, area in pieces:
         count = min(MAX_BANDS, -(-area // band_texels)) if jobs > 1 and band_texels and area > 2 * band_texels else 1
         if count == 1:
             out.append((area, ('whole', path, source, fresh)))
+        elif busy:
+            groups = (count + 3) // 4
+            kind = 'local' if groups == 1 else 'band'
+            out += [(area / groups, (kind, path, source, fresh, k, groups, count)) for k in range(groups)]
         else:
             out += [(area / count, ('band', path, source, fresh, k, count)) for k in range(count)]
     return [job for _, job in sorted(out, key=lambda x: -x[0])]
@@ -2189,10 +2207,16 @@ def write_record(args, p, states, after, edit_boxes, light_boxes, natives, forei
         print('progress: writing the map (lighting unchanged)')
         manifest = unchanged_fixture(args.src, args.out, args.variant)
     else:
-        bt.phase('saveArrays', 'Packing lighting arrays')
-        np.savez_compressed(npz, **arrays)
-        bt.phase('writer', 'Opening lighting textures')
-        manifest = lightmap_writer.run(args.src, args.out, args.variant, ops, args.cache, edits=sun_edits)
+        # Pack the diagnostic archive alongside encoding the textures. Both
+        # read the same arrays. A failed archive write still fails the build.
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(1) as pool:
+            packing = pool.submit(np.savez_compressed, npz, **arrays)
+            bt.phase('writer', 'Opening lighting textures')
+            manifest = lightmap_writer.run(args.src, args.out, args.variant, ops, args.cache, edits=sun_edits,
+                                           arrays=arrays)
+            bt.phase('saveArrays', 'Finishing lighting archive')
+            packing.result()
         if sun is not None:
             bt.phase('sunCheck', 'Verifying sunlight')
             sun_bake.verify(args.out / f'{args.variant}.upk', sun)

@@ -88,9 +88,8 @@ def _endpoints(hi, lo):
 def _indices(x, c0, c1):
     pal = palettes(c0, c1)
     squared = (x[:, :, None, :] - pal[:, None, :, :]) ** 2
-    d = squared.sum(-1)
-    four = (c0 > c1)[:, None, None]
-    d = np.where(four | (np.arange(4) < 2), d, np.inf)   # equal endpoints: keep to the two endpoints
+    d = squared[..., 0] + squared[..., 1] + squared[..., 2]
+    d[c0 <= c1, :, 2:] = np.inf  # equal endpoints: keep to the two endpoints
     idx = d.argmin(-1)
     # Preserve the original sum over 16 RGB triples. Summing the rounded distances
     # instead can change which endpoint pair wins a very close comparison.

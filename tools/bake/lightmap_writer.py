@@ -568,14 +568,20 @@ def apply(fx, op, read=None):
         raise ValueError(f'unknown operation {kind}')
 
 
-def run(src, out_dir, variant, ops, cache=None, tfc=None, fixture=None, edits=()):
+def run(src, out_dir, variant, ops, cache=None, tfc=None, fixture=None, edits=(), arrays=None):
     """The map `src` with `ops` made and written to `out_dir` (Fixture.finish): the manifest. `fixture`: a Fixture of
     `src` and `cache` already opened (relight.py's probe), instead of opening the map again. `edits` ((logical
     offset, bytes, what)) are fixed-size edits of other bytes of the map made in the same write: a turned sun's map of
-    the level and lighting samples' marks (sun_bake.level_edits)."""
+    the level and lighting samples' marks (sun_bake.level_edits). A relight can supply its single archive's
+    read-only arrays directly while it writes that archive."""
     fx = fixture or Fixture(src, cache, tfc)
     with ExitStack() as stack:
-        read = _reader(stack)
+        if arrays is None:
+            read = _reader(stack)
+        else:
+            def read(op):
+                key = op['key']
+                return arrays[key], arrays[key + '_mask']
         total = sum(op['op'] in ('image', 'gray') for op in ops) if isinstance(ops, (list, tuple)) else None
         done = 0
         bt.progress('Writing lighting', done, total)

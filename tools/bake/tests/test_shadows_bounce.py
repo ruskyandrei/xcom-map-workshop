@@ -40,6 +40,17 @@ class Occlusion(unittest.TestCase):
         targets = np.array([[0, 0, 100], [30, 0, 100], [0, 0, 100]], float)
         self.assertEqual(occ.blocked(origins, targets).tolist(), [True, False, False])
 
+    def test_sample_batches_and_individual_visibilities_are_equal(self):
+        occ = shadows.Occluder(quad(-20, 20, -20, 20, 100))
+        pts = np.random.default_rng(41).uniform(-60, 60, (1103, 3))
+        pts[:, 2] = 0
+        normals = np.tile(UP, (len(pts), 1))
+        for light in (point_light(radius=30.), dict(kind='directional', toLight=[0., 0., 1.])):
+            batch = shadows.light_visibility(occ, light, pts, normals, samples=64)
+            pieces = [shadows.light_visibility(occ, light, p, n, samples=64)
+                      for p, n in zip(np.array_split(pts, 7), np.array_split(normals, 7))]
+            np.testing.assert_array_equal(batch, np.concatenate(pieces))
+
     def test_shadow_umbra_penumbra_and_open_floor(self):
         occ = shadows.Occluder(quad(-20, 20, -20, 20, 100))
         world = np.array([[0, 0, 0], [30, 0, 0], [200, 0, 0]], float)
