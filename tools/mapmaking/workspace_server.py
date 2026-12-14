@@ -271,7 +271,12 @@ def busy(client):
     maps = client.get('/maps.json')
     probe = maps.get('defaultMap') or next((m['id'] for m in maps.get('maps') or []), None)
     if probe:
-        export = client.get('/maps/%s/export.json' % probe)
+        try:
+            export = client.get('/maps/%s/export.json' % probe)
+        except EditorError as error:
+            # (a server whose game's map list can't be read lists its cache's maps and exports none: it prepares none)
+            if not error.missing: raise
+            export = {}
         if export.get('exporting'): doing.append('%s is being prepared' % export['exporting'])
     return doing
 

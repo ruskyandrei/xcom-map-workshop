@@ -9,6 +9,19 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-89 · After a change list or a review, the map maker's next step names the main editor for a put
+
+- **What happens.** `mapmaker patch apply <key> <changes.json>` and `mapmaker review <key>` end with a next step
+  `mapmaker put <key> --editor`, which names the editor at the main port, even when the map was fetched from an
+  editor at another address. Followed as written, the put asks the wrong editor and stops (no editor answers there,
+  or its store is not the one the map was fetched from), writing nothing. The focused `patch` commands and `fetch`, `put` and `recover` name the map's own editor.
+- **Since.** The change lists and review (14 December 2026).
+- **Workaround.** Give the put the address the map was fetched from, `mapmaker put <key> --editor <url>`.
+- **Cause.** `review_steps` and `run_review` in tools/mapmaking/project_edits.py write `--editor` alone, where the
+  other commands write the map's bound address (`editor_arg`).
+- **Finding.** Found making the second worked example
+  ([its ledger entry](changelog/entries/2026-12-14-example-change-a-users-project.md)).
+
 ### KB-76 · A battle on a tall grid can stop before the first turn
 
 - **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed

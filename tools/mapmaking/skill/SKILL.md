@@ -173,6 +173,7 @@ targets with `mapmaker inspect <key>`, make the list with `mapmaker patch apply 
 compile of both sides with `mapmaker review <key>` ([editing-a-project.md](references/editing-a-project.md)).
 Whenever a fetched project changes (your patch, or their save fetched again), build it and run `mapmaker check cover <key>` before you
 hand it back; a corner lean it lists is fixed only on their word ([cover-audit.md](references/cover-audit.md#corner-leans)).
+The worked example `examples/depot-gate` in the workspace does all of it on a project the user made: read it first.
 
 ## The report
 

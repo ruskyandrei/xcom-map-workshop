@@ -1,0 +1,13 @@
+{"format": "mapmaker-changes", "version": 1,
+ "project": "6f2b8c1e-4d7a-4e3b-9c5f-2a1d8e7b6c40",
+ "copy": {"sha256": "9c1d0f7a3be24e58a61f0d2c7b8e93a4d5f6071829a3b4c5d6e7f80912a3b4c5", "revision": 3},
+ "operation": "fence-gate",
+ "snap": "off",
+ "note": "the middle section of the fence becomes a gate; the cover block behind the fence breaks with the gate and the section left beside it; a lamp on each side of the gate",
+ "changes": [
+   {"op": "replace", "targets": ["base:XComDestructibleActor_71"],
+    "with": [{"ref": "gate", "piece": "FenceGate", "as": "base:XComDestructibleActor_71"}]},
+   {"op": "pair-cover", "block": "added:00000000-0000-4000-8000-000000000003",
+    "pieces": ["ref:gate", "base:XComDestructibleActor_72"]},
+   {"op": "light", "ref": "lamp-1", "at": [-864, 3312, 192], "color": [255, 214, 170], "brightness": 1.5, "radius": 512},
+   {"op": "light", "ref": "lamp-2", "at": [-672, 3312, 192], "color": [255, 214, 170], "brightness": 1.5, "radius": 512}]}

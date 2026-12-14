@@ -95,6 +95,18 @@ class RealServer(fx.Computer):
         self.assertEqual(workspace_server.status(self.ws)['state'], 'stopped')
         self.assertFalse(workspace_server.port_taken(port))
 
+    def test_a_server_that_exports_no_maps_is_stopped_after_its_command(self):
+        # a game folder whose map list can't be read (here a made-up one without DefaultMaps.ini): the server lists the
+        # maps its cache holds and exports none, so it is preparing nothing, and the session that started it stops it
+        import spine_fixtures as sf
+        sf.write_scene(self.ws.cache, sf.scene_data())
+        with workspace_server.session(self.ws) as client:
+            port = client.port
+            self.assertIn(sf.MAP, [m['id'] for m in client.get('/maps.json')['maps']])
+            self.assertEqual(workspace_server.busy(client), [])
+        self.assertEqual(workspace_server.status(self.ws)['state'], 'stopped')
+        self.assertFalse(workspace_server.port_taken(port))
+
     def test_commands_side_by_side_share_one_server_and_the_last_stops_it(self):
         with workspace_server.session(self.ws) as first:
             with workspace_server.session(self.ws) as second:
