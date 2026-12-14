@@ -4,6 +4,7 @@ set kept together, a look for a made piece, the editor's measure asked with a va
 taken again only while it is of the same packages and the same version. No game install is read."""
 import io
 import json
+import shutil
 import sys
 import unittest
 
@@ -251,6 +252,140 @@ class Resolving(fx.Computer):
         self.assertIsNone(self.sources.lighter(lighter))
 
 
+def quiet(act):
+    """`act()` with the progress lines it writes kept off the test's output."""
+    err, real = io.StringIO(), sys.stderr
+    sys.stderr = err
+    try:
+        return act()
+    finally:
+        sys.stderr = real
+
+
+class KeptAgainstFresh(fx.Computer):
+    """A source asked for with prefer=<map>, kept in sources.json and asked for again after the preferred map was
+    prepared, exported again or found to have no such piece: the same donor, box and warning a lookup with nothing kept
+    gives, a donor's lighter placing going with it, and a cache whose inputs stand asking and measuring nothing (KB-85)."""
+
+    def setUp(self):
+        super().setUp()
+        self.ws = self.workspace()
+        self.library = sf.Library()
+        # (the library keeps one placing a piece, here another map's: the preferred map's own is read from its scene)
+        self.library.entries.append(sf.entry('crate-far', 'CrateFar', sf.OTHER, 'XComLevelActor_7', 4, mesh='Pack.Meshes.CrateA'))
+        self.library.entries.append(sf.entry('rail-far', 'RailFar', sf.OTHER, 'XComLevelActor_7', 4, mesh='Pack.Meshes.NoSuchMesh'))
+        self.stand = sf.Stand(self, library=self.library)
+        self.path = self.ws.maps / 'yard' / 'sources.json'
+        self.fresh_count = 0
+
+    def kept(self):
+        return piece_sources.Sources(self.path, self.stand.client)
+
+    def fresh(self, name):
+        """The same request with nothing kept: (its Sources, the source)."""
+        self.fresh_count += 1
+        sources = piece_sources.Sources(self.ws.maps / ('fresh%d' % self.fresh_count) / 'sources.json', self.stand.client)
+        return sources, quiet(lambda: sources.name(name, prefer=sf.MAP))
+
+    def costs(self):
+        """(the pieces' records asked for, the measures asked for) so far."""
+        return len(self.stand.asked('GET', '/library/piece.json')), len(self.library.measured)
+
+    def as_fresh(self, name):
+        """The request answered from sources.json, held to a fresh lookup's donor, box and warning, then kept."""
+        kept = self.kept()
+        source = quiet(lambda: kept.name(name, prefer=sf.MAP))
+        costs = self.costs()
+        fresh_sources, fresh = self.fresh(name)
+        self.assertEqual([(p['package'], p['actor']) for p in source['parts']], [(p['package'], p['actor']) for p in fresh['parts']])
+        self.assertEqual((source['box'], source['packages']), (fresh['box'], fresh['packages']))
+        self.assertEqual(list(kept.fallbacks.values()), list(fresh_sources.fallbacks.values()))
+        kept.save()
+        return kept, source, costs
+
+    def test_preparing_the_preferred_map_is_seen_by_the_kept_source(self):
+        # the review's case: resolved before the preferred map was prepared, from another map, and said so
+        first = self.kept()
+        crate = quiet(lambda: first.name('CrateFar', prefer=sf.MAP))
+        self.assertEqual(crate['packages'], {sf.OTHER: sf.OTHER_SHA})
+        self.assertIn('is not prepared here', first.fallbacks['CrateFar@URB_Spine'])
+        first.save()
+        # prepared, and asked again: the map's own placing, measured anew, with no warning
+        sf.write_scene(self.ws.cache)
+        measured = len(self.library.measured)
+        kept, crate, _ = self.as_fresh('CrateFar')
+        self.assertEqual((crate['packages'], game_short(crate['parts'][0]['actor'])), ({sf.MAP: sf.SHA}, 'XComDestructibleActor_3'))
+        self.assertEqual(kept.fallbacks, {})
+        self.assertEqual(crate['box'], self.library.boxes['XComDestructibleActor_3'])
+        self.assertGreater(len(self.library.measured), measured)
+        # and now it stands: read again, nothing is asked or measured
+        before = self.costs()
+        again = self.kept()
+        self.assertEqual(quiet(lambda: again.name('CrateFar', prefer=sf.MAP)), crate)
+        self.assertEqual(self.costs(), before)
+
+    def test_a_prepared_map_without_the_piece_keeps_the_donor_and_says_why(self):
+        first = self.kept()
+        quiet(lambda: first.name('RailFar', prefer=sf.MAP))
+        self.assertIn('is not prepared here', first.fallbacks['RailFar@URB_Spine'])
+        first.save()
+        sf.write_scene(self.ws.cache)
+        measured = len(self.library.measured)
+        kept, rail, _ = self.as_fresh('RailFar')
+        self.assertEqual(rail['packages'], {sf.OTHER: sf.OTHER_SHA})
+        self.assertIn('RailFar: URB_Spine places none', kept.fallbacks['RailFar@URB_Spine'])
+        self.assertEqual(len(self.library.measured) - measured, 1)      # (the fresh lookup's alone: the same donor keeps its box)
+
+    def test_another_export_of_the_preferred_map_is_looked_at_again(self):
+        sf.write_scene(self.ws.cache)
+        self.as_fresh('CrateFar')
+        # exported again by a newer exporter, the placing it had gone: the other placing, measured anew
+        data = sf.scene_data()
+        data['objects'] = [o for o in data['objects'] if not o['actor'].endswith('XComDestructibleActor_3')]
+        for old in (self.ws.cache / sf.MAP).glob('*-map'):
+            shutil.rmtree(old)
+        sf.write_scene(self.ws.cache, data, version=sf.EXPORTER + 1)
+        kept, crate, _ = self.as_fresh('CrateFar')
+        self.assertEqual(game_short(crate['parts'][0]['actor']), 'XComDestructibleActor_1')
+        self.assertEqual(crate['lookup']['scene']['exporter'], sf.EXPORTER + 1)
+
+    def test_a_lighter_placing_goes_with_its_donor_unless_another_source_copies_it(self):
+        for shared in (False, True):
+            with self.subTest(shared=shared):
+                shutil.rmtree(self.ws.cache, True)
+                self.path.unlink(missing_ok=True)
+                first = self.kept()
+                crate = quiet(lambda: first.name('CrateFar', prefer=sf.MAP))
+                if shared:
+                    quiet(lambda: first.name('CrateA'))         # (the most placed CrateA: the same placing of URB_Other)
+                lighter = dict(crate['parts'][0], package=sf.OTHER, actor=P + 'XComLevelActor_9')
+                first.kept['lighter']['URB_Other:XComLevelActor_7'] = lighter
+                first.save()
+                sf.write_scene(self.ws.cache)
+                kept = self.kept()
+                quiet(lambda: kept.name('CrateFar', prefer=sf.MAP))
+                if shared:
+                    self.assertEqual(kept.kept['lighter'], {'URB_Other:XComLevelActor_7': lighter})
+                    self.assertEqual(kept.dropped, {})
+                else:
+                    self.assertEqual(kept.kept['lighter'], {})
+                    self.assertIn('URB_Other:XComLevelActor_7', kept.dropped['URB_Other:XComLevelActor_7'])
+
+    def test_a_source_kept_before_its_lookup_was_is_looked_at_once(self):
+        sf.write_scene(self.ws.cache)
+        first = self.kept()
+        quiet(lambda: first.name('CrateFar', prefer=sf.MAP))
+        first.save()
+        old = map_runs.read_json(self.path)
+        old['sources']['CrateFar@URB_Spine'].pop('lookup')       # (as an older map maker kept it)
+        map_runs.write_json(self.path, old)
+        before = self.costs()
+        kept = self.kept()
+        crate = quiet(lambda: kept.name('CrateFar', prefer=sf.MAP))
+        self.assertEqual(self.costs()[1], before[1])                # the same donor: its box stands, nothing measured
+        self.assertIn('lookup', crate)
+
+
 class ResolveCommand(fx.Computer):
     def test_sources_resolve(self):
         ws = self.workspace()
@@ -275,6 +410,14 @@ class ResolveCommand(fx.Computer):
         self.assertEqual(other['level'], 'warning')
         self.assertIn('RailLong: URB_Other is not prepared here (mapmaker prepare URB_Other, for its own placing), so it is '
                       'URB_Spine\'s XComLevelActor_9', other['message'])
+        # the preferred map prepared since: the listing says the lookup is to be made again, the rest stand
+        sf.write_scene(ws.cache, sf.scene_data(name=sf.OTHER, sha=sf.OTHER_SHA))
+        with stand.serving():
+            code, answer, _ = sf.run_main('sources', 'resolve', 'yard', '--workspace', ws.root)
+        self.assertEqual(code, 0, answer)
+        [stale] = [f for f in answer['findings'] if f['code'] == 'stale']
+        self.assertEqual(stale['where'], 'RailLong@URB_Other')
+        self.assertIn('looked up again when next used', stale['message'])
 
 
 def game_short(actor):

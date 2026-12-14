@@ -68,17 +68,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   result is unknown, even if that retry reached the editor.
 - **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), two lost responses.
 
-### KB-85 · A preferred source can remain unused after preparing its map
-
-- **What happens.** A piece resolved before the preferred map was prepared keeps coming from
-  another map afterwards. The command can then say the preferred map has no such piece.
-- **Since.** Map maker preferred placements, after 0.9.3.
-- **Workaround.** Prepare the preferred map before first resolving the piece, or use its exact
-  map and actor in the generator.
-- **Cause.** [Source reuse](tools/mapmaking/piece_sources.py) checks the fallback package's hash
-  without checking whether the preferred placement has become available.
-- **Finding.** [Generator review](changelog/entries/2026-12-14-mapmaker-review.md), cached and fresh resolution.
-
 ### KB-86 · The generator can call different groups the same layout
 
 - **What happens.** Changing which pieces break together can still produce `sameAsLast`.

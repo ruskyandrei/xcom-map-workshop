@@ -148,7 +148,7 @@ def run_script(ws, folder, script, seed, out, server):
         ctx.doc.look_at(ctx.doc.dimensions[0] / 2, ctx.doc.dimensions[1] / 2)     # (the base's view is the headless page's)
     sources.save()
     return dict(document=document, pastes=ctx.pastes, intent=ctx.intents, tags=ctx.doc.tags, boxes=ctx.doc.boxes,
-                sources=sorted(sources.used), fallbacks=sorted(sources.fallbacks.values()))
+                sources=sorted(sources.used), fallbacks=sorted(sources.fallbacks.values()), dropped=sorted(sources.dropped.values()))
 
 
 def child_main(argv=None):
@@ -337,6 +337,8 @@ def run_generation(ws, client, folder, owner, script, seed, python, result):
     result.revision = final.get('revision')
     for words in made.get('fallbacks') or []:
         result.note('other-map', 'a piece from another map than the one the generator preferred: %s' % words)
+    for words in made.get('dropped') or []:
+        result.warn('lighter-dropped', words)
     counts = {}
     for tag in made['tags'].values(): counts[tag] = counts.get(tag, 0) + 1
     result.data.update(added=len(final.get('added') or []), groups=len(final.get('groups') or []), pasted=pasted,

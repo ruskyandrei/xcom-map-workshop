@@ -114,8 +114,10 @@ def generate(ctx):
   grade ([light-weather.md](references/light-weather.md)).
 - `ctx.sources` gives pieces and looks by name, resolving each on first use (and keeping it in the map's
   sources.json); `ctx.sources.name(name, prefer=<map>)` takes that map's own placing where the map is prepared
-  here and has the piece, and one taken from another map is said in the generate answer. A name it does not know
-  stops the run with the near names.
+  here and has the piece, and one taken from another map is said in the generate answer. Preparing that map later,
+  or exporting it again, is seen by the next generation: the piece is looked up again and measured anew if it now
+  comes from another placing (a lighter placing kept for the old one goes, said as `lighter-dropped`: weigh again).
+  A name it does not know stops the run with the near names.
 - `ctx.prefab(name, tiles)` starts a prefab the generator makes itself ([prefabs.md](references/prefabs.md));
   `ctx.paste` places a prefab; the editor's own paste runs it after the save, so a prefab's buildings, floors and
   groups arrive as the editor makes them.
