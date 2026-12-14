@@ -23,8 +23,9 @@ ctx.intent(...) beside the run (intent.json). Tiles are [i, j, level] in the bui
      "routes": [{"name": "landing to the shed", "from": <place>, "to": <place>, "via": [<place>, ...], "oneWay": false}],
          a way from a tile of `from` to a tile of `to`, and back unless oneWay; across levels. `via`: places it
          passes in turn, which is how two routes between the same ends are told apart (one through the building,
-         one round it): each stretch is the shortest way. Its moves are given, and how many of its tiles have full
-         cover, low cover or none; the answer's data (coverage.routes.ways) lists each way's tiles
+         one round it): each stretch is the shortest way. Its moves are given, each climb, drop, ladder and door on
+         it by the two tiles it joins, and how many of its tiles have full cover, low cover or none; the answer's
+         data (coverage.routes.ways) lists each way's tiles and links
      "sight": [{"name": "...", "from": [i, j, l], "to": [i, j, l], "sees": true, "eye": "standing"}],
          a line from one tile's eye to the other's, at the floors' own heights ("standing" 99 over the floor,
          "crouching" 52, the cover rule's sweep, which low cover stands across), against what blocks sight
@@ -369,6 +370,30 @@ def way_words(play, reached, tile):
     return steps, kinds
 
 
+def way_links(reached, tile):
+    """The links other than plain steps on the way to `tile`, in order: [(kind, from tile, to tile)], each a climb, a
+    drop, a ladder or a door with the two tiles it joins."""
+    import play_checks
+    out, t = [], tuple(tile)
+    while t in reached and reached[t][0] is not None:
+        prev, k = reached[t]
+        if k is not None:
+            out.append((play_checks.LINK_NAMES.get(k, str(k)), prev, t))
+        t = prev
+    return out[::-1]
+
+
+LINKS_SAID = 8                  # the most links a note names by their tiles (the data lists them all)
+
+
+def links_words(links):
+    """The links of a way in words, each with its tiles: "by ClimbOnto [3, 4, 0] to [3, 5, 1], DropDown ...", or ''."""
+    if not links:
+        return ''
+    shown = ', '.join('%s %s to %s' % (k, list(a), list(b)) for k, a, b in links[:LINKS_SAID])
+    return ', by %s%s' % (shown, ', and %d more' % (len(links) - LINKS_SAID) if len(links) > LINKS_SAID else '')
+
+
 def way_tiles(reached, tile):
     """The tiles of the way to `tile`, from its start: [(i, j, level), ...]."""
     out, t = [], tuple(tile)
@@ -380,21 +405,21 @@ def way_tiles(reached, tile):
 
 def trace(play, stops):
     """A way through `stops` ([(tiles, words), ...]) in turn, each stretch the shortest from where the last one
-    ended: (its tiles, the kinds of its links other than plain steps, None), or (None, None, (from words, to words,
-    the reached tile nearest the stop not reached and how far from it it is))."""
-    tiles, kinds = [], collections.Counter()
+    ended: (its tiles, its links other than plain steps in order (way_links), None), or (None, None, (from words, to
+    words, the reached tile nearest the stop not reached and how far from it it is))."""
+    tiles, links = [], []
     at, said = stops[0]
     for goal, words in stops[1:]:
         out = play.walk(at)
         got = [t for t in goal if t in out]
         if not got:
             return None, None, (said, words, nearest(out, goal))
-        steps, more, end = min((way_words(play, out, t) + (t,) for t in got), key=lambda s: s[0])
+        steps, _, end = min((way_words(play, out, t) + (t,) for t in got), key=lambda s: s[0])
         stretch = way_tiles(out, end)
         tiles += stretch if not tiles else stretch[1:]
-        kinds.update(more)
+        links += way_links(out, end)
         at, said = [end], words
-    return tiles, kinds, None
+    return tiles, links, None
 
 
 def nearest(reached, targets):
@@ -441,9 +466,10 @@ def check_rooms(result, play, places, rooms, start):
             result.error('room-no-way-back', 'room %s: from %d of its destinations there is no way back to %s (%s)' % (
                 name, len(stuck), words, ', '.join(str(list(t)) for t in stuck[:LIST_AT_MOST])), where)
         if not missed and not stuck:
-            steps, kinds = way_words(play, out, min(stops, key=lambda t: way_words(play, out, t)[0]))
-            result.note('room', 'room %s: all %d destinations reached from %s and back (the nearest %d moves away%s)' % (
-                name, len(stops), words, steps, ', by %s' % ', '.join('%s x%d' % kv for kv in sorted(kinds.items())) if kinds else ''), where)
+            nearest_stop = min(stops, key=lambda t: way_words(play, out, t)[0])
+            steps, _ = way_words(play, out, nearest_stop)
+            result.note('room', 'room %s: all %d destinations reached from %s and back (the nearest, %s, %d moves away%s)' % (
+                name, len(stops), words, list(nearest_stop), steps, links_words(way_links(out, nearest_stop))), where)
     return dict(declared=len(rooms), checked=checked)
 
 
@@ -496,7 +522,7 @@ def check_routes(result, play, places, routes, cover=None):
             continue
         checked += 1
         for back, order in ((False, stops),) + (() if route.get('oneWay') else ((True, stops[::-1]),)):
-            tiles, kinds, short = trace(play, order)
+            tiles, links, short = trace(play, order)
             passing = ' by way of %s' % ', '.join(words for _, words in order[1:-1]) if len(order) > 2 else ''
             if tiles is None:
                 wx, wy, near = short
@@ -504,7 +530,8 @@ def check_routes(result, play, places, routes, cover=None):
                     name, wx, wy, '; it gets as far as %s, %d tiles short' % (list(near[0]), near[1]) if near else ''),
                     list(next(t for t, w in order if w == wy)[0]))
                 continue
-            way = dict(name=name, back=back, moves=len(tiles) - 1, tiles=[list(t) for t in tiles])
+            way = dict(name=name, back=back, moves=len(tiles) - 1, tiles=[list(t) for t in tiles],
+                       links=[dict(kind=k, at=list(a), to=list(b)) for k, a, b in links])
             counted = ''
             if cover is not None:
                 marks = collections.Counter(cover(t) for t in tiles)
@@ -513,8 +540,7 @@ def check_routes(result, play, places, routes, cover=None):
                                                                        for mark, words in COVER_WORDS))
             ways.append(way)
             result.note('route', '%s: from %s to %s%s in %d moves%s%s' % (
-                name, order[0][1], order[-1][1], passing, len(tiles) - 1,
-                ', by %s' % ', '.join('%s x%d' % kv for kv in sorted(kinds.items())) if kinds else '', counted))
+                name, order[0][1], order[-1][1], passing, len(tiles) - 1, links_words(links), counted))
     return dict(declared=len(routes), checked=checked, ways=ways)
 
 

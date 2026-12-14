@@ -159,6 +159,21 @@ class Routes(unittest.TestCase):
         self.assertEqual(pm.entry_problem('routes', {'from': 'landing', 'to': [1, 1, 0], 'via': 'landing'}),
                          'a route\'s via is a list of places, in the order they are passed')
 
+    def test_each_climb_drop_and_door_is_named_by_its_tiles(self):
+        # (before, a note said "by ClimbOnto x1" with no tile: which climb, of how many, could not be found)
+        b = shed()
+        t = fx.TILE
+        b.box('Platform', 'XComDestructibleActor', [13 * t + 3, 3 * t + 3, 3], [14 * t - 3, 4 * t - 3, 64])
+        r = run(play_of(b), {'routes': [{'name': 'onto', 'from': [13, 1, 0], 'to': [13, 3, 1], 'oneWay': True}]})
+        self.assertEqual(codes(r, 'error'), [])
+        self.assertTrue(first(r, 'route').endswith('in 2 moves, by ClimbOnto [13, 2, 0] to [13, 3, 1]'), first(r, 'route'))
+        [way] = r.data['coverage']['routes']['ways']
+        self.assertEqual(way['links'], [dict(kind='ClimbOnto', at=[13, 2, 0], to=[13, 3, 1])])
+        # a long way's links are named up to a bound, how many more said; the data holds them all
+        links = [('DropDown', (k, 0, 1), (k + 1, 0, 0)) for k in range(pm.LINKS_SAID + 2)]
+        self.assertTrue(pm.links_words(links).endswith('DropDown [7, 0, 1] to [8, 0, 0], and 2 more'), pm.links_words(links))
+        self.assertEqual(pm.links_words([]), '')
+
     def test_no_way_and_one_way(self):
         play = play_of(shed(closed=True))
         r = run(play, {'routes': [{'name': 'in', 'from': [2, 2, 0], 'to': [9, 9, 0]}]})

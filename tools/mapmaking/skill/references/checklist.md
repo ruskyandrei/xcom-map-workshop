@@ -20,8 +20,9 @@ or the picture that shows it. The pages beside this one say why each matters ([b
   floor or a small case's own tile may stay unreached, floor in a room may not. A fault fixed in one place is looked
   for wherever the same piece is placed.
 - **Routes with intent.** From the relevant starts, check paths both ways across levels to the declared rooms,
-  objectives and exits (`mapmaker check play <key> --intent <file>`); separate a missing link from geometry blocking a
-  soldier at an opening. On the largest set of two-way links, find the tiles a single unit standing on would cut an
+  objectives and exits (`mapmaker check play <key> --intent <file>`); each route's note names every climb, drop,
+  ladder and door on the way by the two tiles it joins (`data.coverage.routes.ways[].links`), so a way that should
+  not climb is found at its tile. Separate a missing link from geometry blocking a soldier at an opening. On the largest set of two-way links, find the tiles a single unit standing on would cut an
   approach with (articulation points), and keep a second lane where one position can shut an approach. For a terror
   map, reserve the civilians' positions and check the neighbouring destinations are still reached. A map with no
   declared rooms cannot pass a claim about every room: report coverage and missing inputs.
