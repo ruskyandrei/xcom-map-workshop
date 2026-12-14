@@ -26,8 +26,9 @@ of them are checked in the compile report first and confirmed in the game.
   its landing ticked on a zone (the zone's mission tick, on a zone of kind normal or inside); a data recovery's two
   hold areas and the operative's start placed; at least three radar arrays for a covert extraction; a point in every
   wave set.
-- **Place the parts in the editor's EXALT view** (Points onto the map, then Place), not by script. Donor parts left
-  unplaced are taken out of the variant's copy (`mission-exalt-unplaced`). Hold areas go by whole tiles.
+- **Place the parts** with the [feature operations](features.md) or in the EXALT view. Use
+  `mapmaker features <key> exalt --json` to find objectives and wave sets. Unplaced donor parts leave
+  the variant's copy (`mission-exalt-unplaced`). Hold areas go by whole tiles.
 - **A hold area on a floor the project adds** shows no floor tiles in the EXALT view's panel, though the Build counts
   the added floor. Trust the compile's check (`mission-capture` warns only where a hold area has no floor tile).
 - **What EXALT removes:** the map's terror dressing and fog pods are tagged for removal by every EXALT level's

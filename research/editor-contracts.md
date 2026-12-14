@@ -1590,6 +1590,10 @@ them is seen as a change to it.
   The picture pair uses the same camera. Check play keeps the measured floor and link data compressed
   with the attempt for comparison only. Review needs both snapshots for tile deltas. The comparison is
   historical evidence and never makes an older check current.
+- **Map features.** Features reads the prepared source, imported mission donors, original patches,
+  current overrides, diagonal cover and copy hash. The same operations in patch apply and Doc.feature
+  write the existing project schema. Hold areas include the capture group. A patch script switch and
+  a part override are independent. A project's compile remains the check of the effective mission.
 - **Project previews.** The receipt under the workspace's .mapmaker/project-proposals identifies
   the specific source bytes, destination, content and picture decision. Publish and put require
   the preview's data.proposal with --proposal and --apply. Fetch and carry keep the baseline hash

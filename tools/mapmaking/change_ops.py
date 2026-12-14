@@ -30,6 +30,7 @@ import piece_flags  # noqa: E402
 
 import change_lists
 from change_missions import MissionChanges
+from map_features import FeatureChanges
 from change_things import ThingChanges
 from command_results import UNAVAILABLE, Stop
 import map_doc
@@ -73,7 +74,7 @@ def stepped(value, step):
     return math.floor(value / step + 0.5) * step + 0 if step else value
 
 
-class Edit(ThingChanges, MissionChanges):
+class Edit(ThingChanges, MissionChanges, FeatureChanges):
     """A change list made on a candidate: `doc` (the candidate), `done` (what each change did, in words), `warnings`,
     `snapped` (each value a snap step changed), `refs` ({ref: the target it names now}) and `made` (the targets the
     list made). `scene`: the base map's export (game_scene.Scene, or None); `sources()`: a piece_sources.Sources for the
