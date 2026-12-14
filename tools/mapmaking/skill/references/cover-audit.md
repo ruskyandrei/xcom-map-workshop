@@ -10,6 +10,8 @@ side? It also covers cover blocks, Blockers and invisible floors, groups that br
 1. **Build the project as it is saved,** quick: `mapmaker build <key> --quick`. For a prefab, its test build
    (`mapmaker prefab test <prefab>`). The audit reads the built map, never the project's boxes: cover is what the
    game's rule finds between two tiles' middles, with the cover blocks, flags and collision as the Build wrote them.
+   It reads only a build of the project as saved now: after a save it answers a conflict until you build again, and
+   a baked build is audited on its own (the quick build's audit is not its).
 2. **Run `mapmaker check cover <key>`** (`mapmaker check cover --prefab <prefab>` for a prefab's test). It gives three lists:
    - the game's cover rule over the tiles beside every piece that looks like cover: each piece with a side tile that
      reads none, and the step that stopped it (`no hit`: nothing the cover sweep meets stands between the tiles;

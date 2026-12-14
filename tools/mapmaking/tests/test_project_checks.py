@@ -383,7 +383,7 @@ class Command(mfx.Computer):
             def __init__(self, ws_, key, client=None):
                 self.ws, self.folder, self.run, self.document = ws_, folder, run, document
                 self.scene, self.sources, self.tags, self.tags_from, self.boxes = d.scene, d.sources.kept, d.tags, run.name, None
-                self.pasted = {}
+                self.pasted, self.sha256 = {}, run.record['project']['sha256']
         out, real = io.StringIO(), sys.stdout
         with mock.patch.object(pc, 'SavedProject', Saved), mock.patch.object(pc, 'donor_scenes', lambda ws_: None):
             sys.stdout = out
@@ -399,6 +399,7 @@ class Command(mfx.Computer):
         self.assertTrue(report.is_file())
         self.assertEqual(map_runs.read_json(run.file)['checks']['project']['status'], 'failed')
         self.assertEqual(json.loads(report.read_text(encoding='utf-8'))['counts'], {'error': 1})
+        self.assertEqual(answer['data']['inspected'], dict(run=run.name, revision=None, sha256=run.record['project']['sha256'], current=True))
 
     def test_help_says_each_part(self):
         text = mapmaker.parser()._subparsers._group_actions[0].choices['check']._subparsers._group_actions[0].choices['project'].format_help()

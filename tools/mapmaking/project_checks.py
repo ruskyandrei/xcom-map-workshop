@@ -963,18 +963,15 @@ def donor_scenes(ws):
 
 
 class SavedProject:
-    """The saved project a document check reads: its document, the run it is kept in, the base map's export, the map's
-    sources and what the generator wrote beside the run."""
+    """The saved project a document check reads: its document (the workspace's saved file now, read as a build
+    captures it: map_runs.saved_file), the run it is kept in, the base map's export, the map's sources and what the
+    generator wrote beside the run."""
 
     def __init__(self, ws, key, client=None):
-        import workspace_server
         self.ws, self.folder = ws, map_runs.map_of(ws, key)
         record = self.folder.record()
-        if client is None:
-            with workspace_server.session(ws) as client:
-                self.document, data = map_runs.saved_file(ws, client, record['id'])
-        else:
-            self.document, data = map_runs.saved_file(ws, client, record['id'])
+        self.document, data = map_runs.saved_file(ws, client, record['id'])
+        self.sha256 = map_runs.sha256(data)
         self.run = map_runs.run_for(self.folder, self.document, data)
         self.scene = game_scene.scene_of(ws, self.document)
         self.sources = map_runs.read_json(self.folder.sources_file) if self.folder.sources_file.is_file() else None
@@ -983,49 +980,183 @@ class SavedProject:
         self.pasted = pasted_pieces(self.folder, self.run, self.document)
 
 
+CHECKING = 'checking'       # (in the workspace's state folder: the copies of packages checks read, each gone as its check ends)
+BUILD_RUN_HELP = ('a build attempt\'s run other than the newest (mapmaker runs <key> lists them): read only while its package '
+                  'is still in the builds folder, and one of an earlier save as historical')
+LEFT_OVER = 86400.0         # a copy older than this was left by a check that was stopped, and goes
+
+
 class BuiltRun:
-    """The newest build attempt of a map that ended built, its package proven to be the attempt's (map_runs.package_of:
-    a replaced package is a conflict, a build recorded before builds were proven is unverified), the project it built,
-    the base map's export and the generator's files it stands on (through its input, the save's run)."""
+    """The build a check of a map reads, proven to be what it says as the check begins and again as it ends.
+
+    By default the newest build attempt that ended built (one whose end was not seen is settled from its package
+    first: map_runs.settle), and only when it is a build of the project as saved now: the workspace's saved file is
+    read as a build captures it (map_runs.current_save) and its SHA-256 compared with the bytes the attempt built, so
+    a save made in any way since (a settings command, a fetch, a put, the page) leaves no current check of an earlier
+    build, whether or not a run records that save (a conflict, code `stale-save`). `run` names an attempt
+    (--build-run): one of an earlier save is read only while its exact package still verifies, and is historical:
+    its findings are said to be about that save and are noted apart from the current ones.
+
+    Used as a context manager it copies the package under the variant's guard into a folder of the check's own and
+    proves the copy (map_runs.copy_package; `package` and `upk` then name the copy), so a build that replaces the
+    package meanwhile changes nothing the check reads; the copy goes when it ends. `finish` proves the save and the
+    package once more as the check ends and keeps the report on the attempt's run: a change meanwhile leaves no pass
+    (the check is noted stale and answers a conflict)."""
 
     def __init__(self, ws, key, run=None):
-        self.ws, self.folder = ws, map_runs.map_of(ws, key)
-        if run:
-            self.run = self.folder.run(run)
-            if not self.run.record.get('build'):
-                raise Stop(UNAVAILABLE, 'the run %s has no build' % run, next='mapmaker build %s --quick' % key)
-        else:
-            built = [r for r in self.folder.attempts() if r.record['build'].get('state', 'built') == 'built']
-            if not built:
-                raise Stop(UNAVAILABLE, 'the map %r has no build yet' % key, next='mapmaker build %s --quick' % key)
-            self.run = built[0]
+        self.ws, self.key, self.folder = ws, key, map_runs.map_of(ws, key)
+        self.project_id = self.folder.record()['id']
+        self.run = self.chosen(run)
         self.package, self.manifest = map_runs.package_of(self.run)
-        variant = self.manifest.get('variant') or self.package.name
-        import settings as editor_settings
-        self.upk = self.package / editor_settings.COOKED / ('%s.upk' % variant)
-        if not self.upk.is_file():
-            raise Stop(UNAVAILABLE, 'the build of run %s has no map package (%s)' % (self.run.name, self.upk), code='no-package',
-                       next='mapmaker build %s --quick' % key)
+        self.build = self.run.record['build']
+        self.sha256 = (self.run.record.get('project') or {}).get('sha256')
+        current = map_runs.current_save(ws, self.project_id)
+        self.current = current[0] if current else None
+        self.historical = current is None or map_runs.sha256(current[1]) != self.sha256
+        if self.historical and not run:
+            raise Stop(CONFLICT, self.stale_words(), code='stale-save', next=self.again())
         self.document = self.run.project()
+        self.input = self.run.input_run()
         self.scene = game_scene.scene_of(ws, self.document)
         self.sources = map_runs.read_json(self.folder.sources_file) if self.folder.sources_file.is_file() else None
         self.tags, self.tags_from = map_runs.generator_file(self.run, 'tags.json')
         self.boxes, _ = map_runs.generator_file(self.run, 'boxes.json')
         self.intent, self.intent_from = map_runs.generator_file(self.run, 'intent.json')
-        self.pasted = pasted_pieces(self.folder, self.run.input_run(), self.document)
-        newest = self.folder.newest_save()
-        mine = (self.run.record.get('project') or {}).get('sha256')
-        self.newer = newest if newest is not None and (newest.record.get('project') or {}).get('sha256') != mine else None
+        self.pasted = pasted_pieces(self.folder, self.input, self.document)
+        self.copy = None
+        self.upk = self.map_package(self.package)
 
-    def stale_note(self, result):
-        """A warning when the project was saved again after the build checked (the findings are about the build's
-        revision)."""
-        if self.newer is not None:
-            project = self.newer.record.get('project') or {}
-            result.warn('newer-save', 'the project was saved again after this build (run %s, revision %s): what is found '
-                        'here is about revision %s, the one built' % (self.newer.name, project.get('revision'),
-                                                                       (self.run.record.get('project') or {}).get('revision')),
-                        next='mapmaker build %s --quick, then the checks again' % self.folder.key)
+    def chosen(self, name):
+        """The attempt a check reads: `name`'s, or the newest that ended built (an attempt whose end was not seen is
+        settled from its package first)."""
+        if name:
+            run = self.folder.run(name)
+            if not run.record.get('build'):
+                raise Stop(UNAVAILABLE, 'the run %s has no build' % name, next='mapmaker runs %s lists the builds' % self.key)
+            map_runs.settle(run)
+            return run
+        for run in self.folder.attempts():
+            if run.record['build'].get('state') in map_runs.PENDING:
+                map_runs.settle(run)
+            if run.record['build'].get('state', 'built') == 'built':
+                return run
+        raise Stop(UNAVAILABLE, 'the map %r has no build yet' % self.key, next='mapmaker build %s --quick' % self.key)
+
+    def map_package(self, folder):
+        import settings as editor_settings
+        upk = folder / editor_settings.COOKED / ('%s.upk' % self.build['variant'])
+        if not upk.is_file():
+            raise Stop(UNAVAILABLE, 'the build of run %s has no map package (%s)' % (self.run.name, upk), code='no-package',
+                       next=self.again())
+        return upk
+
+    def again(self):
+        return 'mapmaker build %s%s, then the checks again' % (self.key, ' --quick' if self.build.get('mode') == 'quick' else '')
+
+    def stale_words(self, during=False):
+        built = (self.run.record.get('project') or {}).get('revision')
+        if self.current is None:
+            return 'the workspace\'s store no longer holds the project%s: run %s\'s build of revision %s is no build of it' % (
+                ' (it went while the check ran)' if during else '', self.run.name, built)
+        return ('the project was saved again %s (revision %s now; run %s built revision %s, and their bytes differ): what a '
+                'check of that build finds is not about the project as it is' % (
+                    'while the check ran' if during else 'since run %s\'s build' % self.run.name, self.current.get('revision'),
+                    self.run.name, built))
+
+    # ---- the copy a check reads ------------------------------------------------------------------------------------
+    def __enter__(self):
+        import shutil
+        import time
+        import uuid
+        root = self.ws.state / CHECKING
+        for old in (root.iterdir() if root.is_dir() else ()):
+            try:
+                if time.time() - old.stat().st_mtime > LEFT_OVER:
+                    shutil.rmtree(old, ignore_errors=True)
+            except OSError:
+                pass
+        self.copy = root / uuid.uuid4().hex
+        try:
+            self.package, self.manifest = map_runs.copy_package(self.run, self.copy)
+            self.upk = self.map_package(self.package)
+        except BaseException:
+            self.__exit__()
+            raise
+        return self
+
+    def __exit__(self, *exc):
+        import shutil
+        if self.copy is not None:
+            shutil.rmtree(self.copy, ignore_errors=True)
+            self.copy = None
+        return False
+
+    # ---- what the answer says it read, and its end -----------------------------------------------------------------
+    def inspected(self):
+        """What the check read: the attempt's run and its input, the attempt, quick or baked, the build's id, the variant,
+        the project's revision and the SHA-256 of its bytes, the base map's digest, the package's files, whether it is
+        the build of the project as saved now (else historical), and the inputs read beside it."""
+        build, identity = self.build, self.build.get('identity') or {}
+        sources = self.folder.sources_file
+        return dict(run=self.run.name, input=self.input.name if self.run.is_attempt() else None, attempt=build.get('attempt'),
+                    mode=build.get('mode'), buildId=build.get('buildId'), variant=build.get('variant'),
+                    revision=self.document.get('revision'), sha256=self.sha256, sourceSha256=identity.get('sourceSha256'),
+                    picture=identity.get('picture'), files=build.get('files'), current=not self.historical,
+                    historical=self.historical, currentRevision=self.current.get('revision') if self.current else None,
+                    generation=self.tags_from, intent=self.intent_from,
+                    sources=map_runs.sha256(sources.read_bytes()) if sources.is_file() else None)
+
+    def label(self, result):
+        """The answer named for what it reads (its run and revision, data.inspected); a historical build said."""
+        result.revision, result.run = self.document.get('revision'), self.run.name
+        result.data['inspected'] = self.inspected()
+        if self.historical:
+            result.warn('historical-build', '%s; this check reads that build because it was named (--build-run), and what it '
+                        'finds is about revision %s alone' % (self.stale_words(), self.document.get('revision')),
+                        next=self.again())
+
+    def recheck(self):
+        """(code, why) when the package or the save changed since the check began, else None."""
+        try:
+            map_runs.package_of(self.run)
+        except Stop as stop:
+            return stop.code or 'stale-build', stop.message
+        if not self.historical:
+            current = map_runs.current_save(self.ws, self.project_id)
+            if current is None or map_runs.sha256(current[1]) != self.sha256:
+                self.current = current[0] if current else None
+                return 'stale-save', self.stale_words(during=True)
+        return None
+
+    def finish(self, result, check=None, name=None, report=None, path=None):
+        """The check's end: the save and the package proven again (a change meanwhile makes the answer a conflict, never
+        a pass), then, for a `check` noted on the run, its report kept on the attempt's run as `name` (the answer, or the
+        dict `report` with what was inspected added), or the file `path` the check wrote, and noted."""
+        stale = self.recheck()
+        ended(result, stale, self.again())
+        if check is None:
+            return result
+        self.run.load()         # (a check noted on the run meanwhile stays)
+        if name:
+            body = result.as_dict() if report is None else dict(report, inspected=result.data.get('inspected'), status=result.outcome(),
+                                                                **({'stale': stale[1]} if stale else {}))
+            path = self.run.keep_json(name, body)
+            result.keep(path, 'the %s check\'s report' % check)
+        self.run.note_check(check, result, path, historical=self.historical, stale=bool(stale))
+        return result
+
+
+def ended(result, stale, next_step):
+    """A check's answer as it ends: whether it covered all it was asked to (data.complete: nothing skipped; a check
+    that ran with skips is no whole pass), and, when what it read changed while it ran (`stale`: (code, why)), a
+    conflict, never a pass, its findings kept as what they were."""
+    result.data['complete'] = not result.count('skipped')
+    if stale:
+        code, why = stale
+        result.status, result.next = CONFLICT, next_step
+        result.data['code'] = code
+        result.summary = 'No pass: %s. What the check found is kept as stale.%s' % (why, '\n' + result.summary if result.summary else '')
+    return result
 
 
 def keep_report(run, name, result, check):
@@ -1049,6 +1180,7 @@ def run_check_project(args):
     saved = SavedProject(ws, args.key)
     result = Result('check project', args.key)
     result.revision, result.run = saved.document.get('revision'), saved.run.name
+    result.data['inspected'] = dict(run=saved.run.name, revision=saved.document.get('revision'), sha256=saved.sha256, current=True)
     if saved.sources is None:
         result.skip('no-sources', 'the map has no sources.json (a fetched project): pieces are boxed by prepared maps\' '
                     'exports only')

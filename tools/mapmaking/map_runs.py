@@ -40,8 +40,9 @@ under the variant's guard with every file checked against its manifest, names th
 (`identity_problems`): the project's id and revision, the SHA-256 of the bytes it captured, the base map and its
 digest, the variant, the attempt, quick or baked, the build's id where the editor named one, and the map picture the
 project names. A run recorded before builds were proven so (its build has no `identity`) is unverified: its reports
-stay readable and a new build is the way on. A check of a build reads the package through `package_of`, which proves
-it again: evidence about a replaced build is stale, never quietly reused.
+stay readable and a new build is the way on. A check of a build (project_checks.BuiltRun) reads a copy of the package
+made under its guard and proven again (`copy_package`), and proves the package once more as it ends (`package_of`):
+evidence about a replaced build is stale, never quietly reused.
 """
 import datetime
 import hashlib
@@ -381,10 +382,19 @@ def package_of(run, builds=None):
     revision and bytes, the base map, the variant, quick or baked, the build's id, the picture) and files. Stop
     (a conflict, code `stale-build`) when a later build replaced it; unavailable when the run has no build that ended
     built, or one recorded before builds were proven field by field (code `unverified-build`)."""
+    build = proven_build(run)
+    manifest, files, folder = read_package(builds or run.map.ws.builds, build['variant'])
+    prove(run, manifest, files)
+    return folder, manifest
+
+
+def proven_build(run):
+    """The run's build part, when it is one a package can be proven against: Stop (unavailable) when the run has no
+    build, one that did not end built, or one recorded before builds were proven field by field."""
     build = run.record.get('build')
-    again = 'mapmaker build %s%s' % (run.map.key, ' --quick' if (build or {}).get('mode', 'quick') == 'quick' else '')
     if not build:
         raise Stop(UNAVAILABLE, 'the run %s has no build' % run.name, next='mapmaker build %s --quick' % run.map.key)
+    again = 'mapmaker build %s%s' % (run.map.key, ' --quick' if build.get('mode', 'quick') == 'quick' else '')
     if build.get('state', 'built') != 'built':
         raise Stop(UNAVAILABLE, 'the %s build of run %s did not end built (%s%s): it has no package to read' % (
             build.get('mode'), run.name, build['state'], ': %s' % build['error'] if build.get('error') else ''),
@@ -392,13 +402,40 @@ def package_of(run, builds=None):
     if not build.get('identity'):
         raise Stop(UNAVAILABLE, 'the build of run %s was recorded before builds were proven field by field: its package is '
                    'unverified (its reports stay readable)' % run.name, code='unverified-build', next=again)
-    manifest, files, folder = read_package(builds or run.map.ws.builds, build['variant'])
+    return build
+
+
+def prove(run, manifest, files):
+    """Stop (a conflict, code `stale-build`) unless a package's manifest and files are those the run's build was
+    proven by."""
+    build = run.record['build']
     problems = identity_problems(build['identity'], manifest)
     if problems or files != build['files']:
+        again = 'mapmaker build %s%s' % (run.map.key, ' --quick' if build.get('mode') == 'quick' else '')
         raise Stop(CONFLICT, 'the package of %s is no longer the one run %s built (%s): what that run found about it is '
                    'stale' % (build['variant'], run.name, problem_words(problems) or 'its files differ'), code='stale-build',
                    next='%s, then the checks again' % again)
-    return folder, manifest
+
+
+def copy_package(run, into, builds=None):
+    """The run's package copied, under the variant's guard (as the editor's own readers copy a package), into the new
+    folder `into`, and proven there to be the run's build: (the copy's folder, its manifest). A check reads the copy,
+    so a build that puts another package in place meanwhile changes nothing it reads. Stop as package_of does."""
+    import installs
+    import publication
+    import shutil
+    build = proven_build(run)
+    builds = Path(builds or run.map.ws.builds)
+    target = Path(into) / build['variant']
+    try:
+        with publication.guard(builds, build['variant'], wait=publication.READ_WAIT):
+            shutil.copytree(builds / build['variant'], target)
+        manifest, files = installs.read_package(target)
+    except Exception as error:      # noqa: BLE001 (no package, a torn copy, a full disk, a guard that stays held)
+        shutil.rmtree(target, ignore_errors=True)
+        raise Stop(UNAVAILABLE, 'the package of %s could not be copied for the check (%s)' % (build['variant'], error), code='no-package')
+    prove(run, manifest, {src.name: digest for src, _, digest in files})
+    return target, manifest
 
 
 def settle(run, builds=None):
@@ -749,7 +786,8 @@ def run_row(record, current_sha, package):
     row = dict(run=record.get('run'), kind='attempt' if 'input' in record else 'build' if build else 'save',
                revision=project.get('revision'), sha256=project.get('sha256'), compile=(record.get('compile') or {}).get('errors'),
                build=build.get('mode'), state=state, attempt=build.get('attempt'), verified=verified, input=record.get('input'),
-               checks={k: v.get('status') for k, v in (record.get('checks') or {}).items()})
+               checks={k: v.get('status') for k, v in (record.get('checks') or {}).items()},
+               historical=sorted(k for k, v in (record.get('checks') or {}).items() if v.get('historical')))
     same = bool(current_sha) and project.get('sha256') == current_sha
     row['current'] = same and (not build or verified and package == (build.get('attempt'), build.get('buildId')))
     if build.get('error') and state != 'built':
@@ -765,9 +803,14 @@ def row_words(r):
     else:
         what = '%s build %s: %s%s, of run %s' % (r['build'], r['attempt'] or '(no attempt yet)', r['state'],
                                                 ' (%s)' % r['error'] if r.get('error') else '', r['input'])
-    checks = ', '.join('%s: %s' % kv for kv in r['checks'].items()) or ('unchecked' if r['kind'] != 'save' else '')
+    checks = checks_words(r) or ('unchecked' if r['kind'] != 'save' else '')
     return '%-18s revision %-4s %s%s%s' % (r['run'], r['revision'], what, ' [current]' if r['current'] else '',
                                            '; %s' % checks if checks else '')
+
+
+def checks_words(r):
+    """A run's checks and how each ended; one that read a build of an earlier save is marked historical."""
+    return ', '.join('%s: %s%s' % (name, status, ' (historical)' if name in r['historical'] else '') for name, status in r['checks'].items())
 
 
 def run_runs(args):
@@ -793,7 +836,7 @@ def run_runs(args):
     for mode in ('quick', 'baked'):
         r = newest.get(mode)
         head.append('Newest %s build: %s.' % (mode, 'none' if r is None else '%s, %s%s; %s' % (
-            r['run'], r['state'], newest_words(r, current_sha), ', '.join('%s: %s' % kv for kv in r['checks'].items()) or 'unchecked')))
+            r['run'], r['state'], newest_words(r, current_sha), checks_words(r) or 'unchecked')))
     result.summary = '\n'.join(head + [row_words(r) for r in rows]) if rows else 'No runs yet.'
     return result
 

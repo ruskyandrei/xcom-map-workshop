@@ -28,6 +28,7 @@ nothing the cover sweep meets is listed for a look (it gives no cover and stops 
 it.
 """
 import collections
+import contextlib
 import math
 import sys
 import traceback
@@ -553,11 +554,14 @@ def built_names(built, pieces):
 
 # ---- the commands ---------------------------------------------------------------------------------------------------
 
+@contextlib.contextmanager
 def open_build(args):
+    """(the workspace, the build the command reads (project_checks.BuiltRun, its package copied for the command), the
+    built map read from that copy)."""
     ws = workspace.current(args)
-    run = project_checks.BuiltRun(ws, args.key, getattr(args, 'build_run', None))
-    progress('reading the build of run %s (%s)' % (run.run.name, run.upk.name))
-    return ws, run, Built(run.upk)
+    with project_checks.BuiltRun(ws, args.key, getattr(args, 'build_run', None)) as run:
+        progress('reading the build of run %s (%s)' % (run.run.name, run.upk.name))
+        yield ws, run, Built(run.upk)
 
 
 def check_prefab_cover(ws, prefab):
@@ -572,7 +576,7 @@ def check_prefab_cover(ws, prefab):
                    next='mapmaker prepare <that map>, then check again')
     progress('reading the test build %s of %s (%s)' % (build.test, build.name, build.upk.name))
     result = Result('check cover', build.name)
-    result.run = build.test
+    build.label(result)
     # the prefab's own pieces, each labelled with its name in the prefab (the stage's own, its sky, are not audited);
     # they are copies of other maps' pieces: those maps' exports, where prepared, give their meshes
     document, tags = build.document, None
@@ -582,6 +586,10 @@ def check_prefab_cover(ws, prefab):
     check_cover(result, Built(build.upk), document, build.scene, tags=tags, donor=project_checks.donor_scenes(ws))
     result.data.update(translation=build.shift, tile=build.tile)
     result.note('stage', build.stage_words())
+    cover_summary(result)
+    result.next = ('fix the prefab, then mapmaker prefab test %s --quick and check again' % quoted(prefab)
+                   if result.count('error') else None)
+    build.finish(result)
     build.folder.mkdir(parents=True, exist_ok=True)
     result.keep(map_runs.write_json(build.folder / ('cover-check-%s.json' % build.test), result.as_dict()), 'the cover check\'s report')
     return result
@@ -600,69 +608,60 @@ def run_check_cover(args):
     if bool(args.key) == bool(args.prefab):
         raise Stop(USAGE, 'check cover takes a map\'s key, or --prefab with a prefab\'s name, not both')
     if args.prefab:
-        result = check_prefab_cover(workspace.current(args), args.prefab)
+        return check_prefab_cover(workspace.current(args), args.prefab)
+    with open_build(args) as (ws, run, built):
+        result = Result('check cover', args.key)
+        run.label(result)
+        check_cover(result, built, run.document, run.scene, run.sources, run.tags, project_checks.donor_scenes(ws), run.pasted)
         cover_summary(result)
-        result.next = ('fix the prefab, then mapmaker prefab test %s --quick and check again' % quoted(args.prefab)
-                       if result.count('error') else None)
-        return result
-    ws, run, built = open_build(args)
-    result = Result('check cover', args.key)
-    result.revision, result.run = run.document.get('revision'), run.run.name
-    run.stale_note(result)
-    check_cover(result, built, run.document, run.scene, run.sources, run.tags, project_checks.donor_scenes(ws), run.pasted)
-    cover_summary(result)
-    project_checks.keep_report(run.run, 'cover-check-report.json', result, 'cover')
-    result.next = ('read each fault\'s step: mapmaker cover why %s <i> <j> <level> --hits; fix, build again and check again'
-                   % args.key if result.count('error') else 'mapmaker check play %s' % args.key)
-    return result
+        result.next = ('read each fault\'s step: mapmaker cover why %s <i> <j> <level> --hits; fix, build again and check again'
+                       % args.key if result.count('error') else 'mapmaker check play %s' % args.key)
+        return run.finish(result, 'cover', 'cover-check-report.json')
 
 
 def run_cover_map(args):
-    ws, run, built = open_build(args)
-    result = Result('cover map', args.key)
-    result.revision, result.run = run.document.get('revision'), run.run.name
-    run.stale_note(result)
-    box = tuple(args.tiles) if args.tiles else (0, 0, built.dims[0] - 1, built.dims[1] - 1)
-    if args.tiles and not (0 <= box[0] <= box[2] < built.dims[0] and 0 <= box[1] <= box[3] < built.dims[1]):
-        raise Stop(USAGE, 'the tiles %s are not a box of the grid (%d by %d tiles)' % (list(box), built.dims[0], built.dims[1]))
-    plans = cover_plan(built, args.level, box)
-    lines, levels = [], {}
-    for level, plan in sorted(plans.items()):
-        counts = collections.Counter(plan.values())
-        far = far_from_cover(plan)
-        worst = max(far.items(), key=lambda kv: kv[1]) if far else None
-        levels[level] = dict(open=counts['.'], low=counts['l'], high=counts['H'], noFloor=counts['#'],
-                             farthest=dict(tile=[*worst[0], level], steps=worst[1]) if worst else None,
-                             unreachedByCover=sum(1 for t, c in plan.items() if c == '.' and t not in far))
-        lines.append('level %d: %d open, %d low, %d full, %d no floor%s' % (
-            level, counts['.'], counts['l'], counts['H'], counts['#'],
-            '; the farthest open tile is %d steps from cover, at %s' % (worst[1], [*worst[0], level]) if worst else ''))
-        lines += plan_lines(plan, box)
-    head = ('Each level\'s floor tiles by the game\'s cover rule, as the build stores them: . no cover, l low, H full, # no '
-            'floor.\n%s.' % game_scene.PLAN_WAY)
-    path = run.run.path('cover-map.txt')
-    path.write_text('\n'.join([head] + lines) + '\n', encoding='utf-8', newline='\n')
-    result.keep(path, 'the cover plan')
-    result.data.update(levels=levels, box=list(box), way=game_scene.PLAN_WAY)
-    result.summary = head + '\n' + '\n'.join(lines)
-    run.run.note_check('cover map', result, path)
-    return result
+    with open_build(args) as (ws, run, built):
+        result = Result('cover map', args.key)
+        run.label(result)
+        box = tuple(args.tiles) if args.tiles else (0, 0, built.dims[0] - 1, built.dims[1] - 1)
+        if args.tiles and not (0 <= box[0] <= box[2] < built.dims[0] and 0 <= box[1] <= box[3] < built.dims[1]):
+            raise Stop(USAGE, 'the tiles %s are not a box of the grid (%d by %d tiles)' % (list(box), built.dims[0], built.dims[1]))
+        plans = cover_plan(built, args.level, box)
+        lines, levels = [], {}
+        for level, plan in sorted(plans.items()):
+            counts = collections.Counter(plan.values())
+            far = far_from_cover(plan)
+            worst = max(far.items(), key=lambda kv: kv[1]) if far else None
+            levels[level] = dict(open=counts['.'], low=counts['l'], high=counts['H'], noFloor=counts['#'],
+                                 farthest=dict(tile=[*worst[0], level], steps=worst[1]) if worst else None,
+                                 unreachedByCover=sum(1 for t, c in plan.items() if c == '.' and t not in far))
+            lines.append('level %d: %d open, %d low, %d full, %d no floor%s' % (
+                level, counts['.'], counts['l'], counts['H'], counts['#'],
+                '; the farthest open tile is %d steps from cover, at %s' % (worst[1], [*worst[0], level]) if worst else ''))
+            lines += plan_lines(plan, box)
+        head = ('Each level\'s floor tiles by the game\'s cover rule, as the build stores them: . no cover, l low, H full, # no '
+                'floor.\n%s.' % game_scene.PLAN_WAY)
+        path = run.run.path('cover-map.txt')
+        path.write_text('\n'.join([head] + lines) + '\n', encoding='utf-8', newline='\n')
+        result.keep(path, 'the cover plan')
+        result.data.update(levels=levels, box=list(box), way=game_scene.PLAN_WAY)
+        result.summary = head + '\n' + '\n'.join(lines)
+        return run.finish(result, 'cover map', path=path)
 
 
 def run_cover_why(args):
-    ws, run, built = open_build(args)
-    result = Result('cover why', args.key)
-    result.revision, result.run = run.document.get('revision'), run.run.name
-    run.stale_note(result)
     three_ints(args.tile)
-    pieces = project_checks.Pieces(run.document, run.scene, run.sources, run.tags)
-    names = built_names(built, pieces)
-    lines = []
-    for n in range(0, len(args.tile), 3):
-        lines += why_tile(built, args.tile[n:n + 3], hits=args.hits, diagonal=args.diagonal, names=names)
-    result.summary = '\n'.join(lines)
-    result.data['lines'] = lines
-    return result
+    with open_build(args) as (ws, run, built):
+        result = Result('cover why', args.key)
+        run.label(result)
+        pieces = project_checks.Pieces(run.document, run.scene, run.sources, run.tags)
+        names = built_names(built, pieces)
+        lines = []
+        for n in range(0, len(args.tile), 3):
+            lines += why_tile(built, args.tile[n:n + 3], hits=args.hits, diagonal=args.diagonal, names=names)
+        result.summary = '\n'.join(lines)
+        result.data['lines'] = lines
+        return run.finish(result)
 
 
 def three_ints(values):
@@ -695,7 +694,7 @@ def add_commands(commands):
                           '<name> --quick): the pieces under the prefab\'s own names, the tiles the test stage\'s.'))
     p.add_argument('key', nargs='?', help='the map\'s key')
     p.add_argument('--prefab', metavar='<name>', help='a prefab\'s newest ready test build instead of a map\'s')
-    p.add_argument('--build-run', metavar='<run>', help='a run of the map other than the newest with a build')
+    p.add_argument('--build-run', metavar='<run>', help=project_checks.BUILD_RUN_HELP)
     p = commands.leaf('map', run_cover_map, 'Each level\'s tiles of the newest build as no cover, low or full cover',
                       group='cover', description=(
                           'Draw each level of the newest build\'s floor tiles by the game\'s cover rule as the build stores '
@@ -708,7 +707,7 @@ def add_commands(commands):
     p.add_argument('key', help='the map\'s key')
     p.add_argument('--level', type=int, nargs='+', metavar='N', help='only these levels (default: every level with a floor)')
     p.add_argument('--tiles', type=int, nargs=4, metavar=('I0', 'J0', 'I1', 'J1'), help='only this box of tiles (ends included)')
-    p.add_argument('--build-run', metavar='<run>', help='a run of the map other than the newest with a build')
+    p.add_argument('--build-run', metavar='<run>', help=project_checks.BUILD_RUN_HELP)
     p = commands.leaf('why', run_cover_why, 'Why a tile of the newest build has the cover it has, each way', group='cover',
                       description=(
                           'Work out the game\'s cover rule for tiles of the newest build: the tile\'s stored flags and floor, '
@@ -719,4 +718,4 @@ def add_commands(commands):
     p.add_argument('tile', type=int, nargs='+', metavar='i j level', help='a tile\'s numbers (several tiles: three numbers each)')
     p.add_argument('--hits', action='store_true', help='every piece each way\'s sweep meets')
     p.add_argument('--diagonal', action='store_true', help='the diagonals too')
-    p.add_argument('--build-run', metavar='<run>', help='a run of the map other than the newest with a build')
+    p.add_argument('--build-run', metavar='<run>', help=project_checks.BUILD_RUN_HELP)

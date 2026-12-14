@@ -110,7 +110,8 @@ flicker at crossings), snow glow, EXALT steps, impacts.
 - **Keep three lists:** seen in the game (by whom, which build and revision, what exactly), checked offline only (by
   which check), and not checked. A thing not seen in the game is said so; "not reported" is not "fine".
 - **Name the build played:** a quick build is lit wrongly and a later build may differ; tie each answer to the build
-  and the project's revision it came from. If the project changed since, mark the answer stale.
+  attempt and the project's revision it came from (`mapmaker runs <key>` names each attempt's run, mode and
+  revision, and marks the one of the save as it is now). If the project changed since, mark the answer stale.
 - **Name the game:** Long War Rebalance (which version) or plain Enemy Within; landings and spawns differ.
 - **Turn what was learnt into a lesson:** a fact of the game, a trap or a check worth running goes into the
   workspace's `LESSONS.md` with the check that would have caught it.

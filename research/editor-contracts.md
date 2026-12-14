@@ -1500,6 +1500,15 @@ them is seen as a change to it.
   routes, `POST /projects/<id>/build` with `build.json`, and the build queue. On the user's editor it uses only the
   project, picture and prefab routes, read only unless a command is given `--apply`
   ([project_patch.py](../tools/mapmaking/project_patch.py)).
+- **A build is proven by its manifest.** The map maker reads the saved file's bytes as the store captures them
+  (`ProjectStore.capture`) and hashes them before it asks for a build. It takes a package as the build of those bytes
+  only when the manifest names, as the editor's capture and Build write them, `project.id`, `project.revision`,
+  `project.sha256` (of the bytes the build captured), `source.map` and `source.sha256`, `variant`, `attempt`, `quick`,
+  `buildId` (as the quick job's `buildId` and the queue row's `result.buildId` name it) and `picture.sha256` where the
+  project names a picture; the quick job's `digest`, where given, must be those bytes' SHA-256. It reads a package
+  under the variant's guard (`publication.guard`), every file checked (`installs.read_package`), and a check reads a
+  copy taken under that guard. A manifest that drops one of these fields is unverified to it
+  ([map_runs.py](../tools/mapmaking/map_runs.py)).
 - **Page steps** run headless on the workspace's server through the page's test hooks, the names held by
   `tools/viewer/tests/viewer_api_names.json`: clearing a map, saving in the current schema, pasting prefabs, making
   a prefab from a building, the time of day, pictures ([page_steps.py](../tools/mapmaking/page_steps.py),

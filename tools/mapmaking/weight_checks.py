@@ -199,14 +199,18 @@ def install_package(ws, name):
 
 
 def run_check_light(args):
+    ws = workspace.current(args)
+    with project_checks.BuiltRun(ws, args.key, getattr(args, 'build_run', None)) as run:
+        return check_light(ws, run, args)
+
+
+def check_light(ws, run, args):
+    """`check light` on the build `run` (project_checks.BuiltRun) reads."""
     from package import Package
     import build_checks
-    ws = workspace.current(args)
-    run = project_checks.BuiltRun(ws, args.key, getattr(args, 'build_run', None))
     words = ' '.join(args.mesh)
     result = Result('check light', args.key)
-    result.revision, result.run = run.document.get('revision'), run.run.name
-    run.stale_note(result)
+    run.label(result)
     progress('reading the build of run %s (%s)' % (run.run.name, run.upk.name))
     p = Package(str(run.upk))
     built = lit_pieces(p, words)
@@ -245,8 +249,6 @@ def run_check_light(args):
     if args.props:
         report['props'] = dict(built=props_of(p, built, args.props),
                                game={name: props_of(opened[name], rows, args.props) for name, rows in games.items()})
-    path = run.run.keep_json('light-check-%s.json' % '-'.join(args.mesh)[:40].replace(' ', '-'), report)
-    result.keep(path, 'what the pieces are lit by, here and in the game\'s maps')
     result.data.update(built=report['built'], game={k: v['pieces'] for k, v in report['game'].items()}, comparison=c)
     lines = ['In the build: %d piece(s) of %s' % (len(built), ', '.join(sorted({r['mesh'] for r in built})))]
     lines += ['  %3d  %-24s lightmap %-8s shadow maps %s' % (r['count'], r['cls'], r['kind'], r['shadows']) for r in report['built']['rows'][:6]]
@@ -255,8 +257,8 @@ def run_check_light(args):
         lines.append('In the game\'s %s: %d piece(s)' % (name, g['pieces']))
         lines += ['  %3d  %-24s lightmap %-8s shadow maps %s' % (r['count'], r['cls'], r['kind'], r['shadows']) for r in g['rows'][:4]]
     result.summary = '\n'.join(lines)
-    run.run.note_check('light', result, path)
-    return result
+    # (what the pieces are lit by, here and in the game's maps)
+    return run.finish(result, 'light', 'light-check-%s.json' % '-'.join(args.mesh)[:40].replace(' ', '-'), report=report)
 
 
 # ---- check size ----------------------------------------------------------------------------------------------------------
@@ -320,14 +322,19 @@ def size_findings(result, survey, manifest, large):
 
 
 def run_check_size(args):
+    ws = workspace.current(args)
+    with project_checks.BuiltRun(ws, args.key, getattr(args, 'build_run', None)) as run:
+        return check_size(run, args)
+
+
+def check_size(run, args):
+    """`check size` on the build `run` (project_checks.BuiltRun) reads: its package's files are the copy's, the same
+    files as the builds folder's."""
     from package import Package
     import build_checks
     import lighting_size
-    ws = workspace.current(args)
-    run = project_checks.BuiltRun(ws, args.key, getattr(args, 'build_run', None))
     result = Result('check size', args.key)
-    result.revision, result.run = run.document.get('revision'), run.run.name
-    run.stale_note(result)
+    run.label(result)
     m = run.manifest
     files = sorted(((f.stat().st_size, str(f.relative_to(run.package)).replace('\\', '/')) for f in run.package.rglob('*') if f.is_file()),
                    reverse=True)
@@ -355,8 +362,6 @@ def run_check_size(args):
                   build=dict(lightingInside=m.get('lightingInside'), compressed={k: compressed.get(k) for k in ('before', 'after')}
                              if compressed else None, donors=[dict(map=d.get('map'), pieces=d.get('pieces'), bytes=d.get('bytes'))
                                                               for d in m.get('donors') or []]))
-    path = run.run.keep_json('size-report.json', report)
-    result.keep(path, 'what the built map weighs, by part')
     total = sum(size for size, _ in files)
     lines = ['The package: %s in %d file(s)%s' % (mb(total), len(files), ' (compressed from %s)' % mb(compressed['before'])
                                                    if compressed.get('before') else '')]
@@ -373,8 +378,8 @@ def run_check_size(args):
     result.summary = '\n'.join(lines)
     result.data.update(report)
     result.next = 'mapmaker sources lightest %s says which copies carry the most lighting, and lighter places to copy them from' % args.key
-    run.run.note_check('size', result, path)
-    return result
+    # (what the built map weighs, by part)
+    return run.finish(result, 'size', 'size-report.json', report=report)
 
 
 # ---- sources lightest --------------------------------------------------------------------------------------------------
@@ -586,11 +591,11 @@ def add_commands(commands):
     p.add_argument('mesh', nargs='+', help='words the mesh\'s name must all hold (any case)')
     p.add_argument('--props', type=int, default=0, metavar='N', help='also the saved properties of the first N pieces, '
                    'here and in each game map (kept in the run\'s report)')
-    p.add_argument('--build-run', metavar='<run>', help='a run of the map other than the newest with a build')
+    p.add_argument('--build-run', metavar='<run>', help=project_checks.BUILD_RUN_HELP)
     p = commands.leaf('size', run_check_size, 'What the newest build weighs, and what makes it heavy', group='check',
                       description=__doc__.split('\n\n')[3])
     p.add_argument('key', help='the map\'s key')
-    p.add_argument('--build-run', metavar='<run>', help='a run of the map other than the newest with a build')
+    p.add_argument('--build-run', metavar='<run>', help=project_checks.BUILD_RUN_HELP)
     commands.group('sources', 'The pieces a map copies from: resolved and measured')
     p = commands.leaf('lightest', run_lightest, 'For each piece the map copies, the lightest placing of it in the prepared '
                       'maps', group='sources', description=__doc__.split('\n\n')[4])
