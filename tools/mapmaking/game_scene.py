@@ -289,7 +289,8 @@ def building_rows(scene):
         rows.append(dict(volume=short(b.get('actor') or b.get('name')), ufo=bool(b.get('isUfo')), floors=len(b['floors']),
                          low=[round(v, 1) for v in lo], high=[round(v, 1) for v in hi], pieces=len(inside),
                          tiles=[round((hi[0] - lo[0]) / TILE, 1), round((hi[1] - lo[1]) / TILE, 1)], at=[round(i0, 1), round(j0, 1)],
-                         levels=[round((f.get('bottom', lo[2]) - scene.origin[2]) / LEVEL, 1) for f in b['floors']]))
+                         levels=[round((min((box['min'][2] for box in f['boxes']), default=lo[2]) - scene.origin[2]) / LEVEL, 1)
+                                 for f in b['floors']]))
     return rows
 
 

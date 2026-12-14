@@ -1,0 +1,182 @@
+# The cover audit: directional cover, blocks and breakable groups
+
+Read this towards the end of every map and every prefab, after the last change to anything that gives cover, and
+again on the saved state of a project the user has edited by hand (pieces moved with Snap off are where it finds
+most). It answers one question: will each thing that looks like cover give the cover a player expects, on every
+side? It also covers cover blocks, Blockers and invisible floors, groups that break together, and diagonal cover.
+
+## The procedure
+
+1. **Build the project as it is saved,** quick: `mapmaker build <key> --quick`. For a prefab, its test build
+   (`mapmaker prefab test <prefab>`). The audit reads the built map, never the project's boxes: cover is what the
+   game's rule finds between two tiles' middles, with the cover blocks, flags and collision as the Build wrote them.
+2. **Run `mapmaker check cover <key>`** (or `<prefab>` for a prefab's test). It gives three lists:
+   - the game's cover rule over the tiles beside every piece that looks like cover: each piece with a side tile that
+     reads none, and the step that stopped it (`no hit`: nothing the cover sweep meets stands between the tiles;
+     `location outside the tile`: the face is too far and the hit lies in another tile; `facing`: the piece is
+     turned);
+   - every cover block against the tile lines: how far its sides lie off them, how far it is turned;
+   - every cover block against the breakable piece under it: a block not grouped to break with its piece would
+     outlive it (a fault), one grouped and breaking together is right, one over nothing breakable stands free.
+3. **Read each fault for its cause before moving anything:**
+   - *a block or piece off its tiles:* a one-tile block 5 to 11 units off still read cover on all four sides; 14 to
+     18 off lost one side; 43 off (across four tiles) lost seven of eight. Move it onto the nearest tile **with every
+     member of its group** (the drift or rock it stands for), by the same vector;
+   - *a piece with cover switched off in its own map* (`no hit` on every side though it stands on its tiles): read
+     its flags and set the copy's as the game's ordinary ones have them (cover and walking on), or copy an ordinary
+     one;
+   - *a piece that collides with nothing* (a backdrop piece, a plain `StaticMeshActor`): it needs a cover block or a
+     Blocker, grouped with it where it can break;
+   - *a thin piece off a tile line, or a long one ending inside a row:* move it along its length onto the rows.
+4. **Know what the audit leaves out,** and check it elsewhere: a pasted prefab's members (in the prefab's own test),
+   doors and windows, made walls and shapes (the compile's notes and the [shape checks](shapes.md)), a UFO's hull and
+   its diagonal cover (below), pieces under 40 high, and pieces past the grid. A cover block over a piece the audit
+   does not judge (a plain rock family such as `RocksNoWalk96B`, a made shape, scenery that collides with nothing) is
+   not in its first list: read the four tiles beside the block with `mapmaker cover why <key> <i> <j> <level>`; each
+   must name the block, and a high block must read full cover.
+5. **The project check's off-grid list is a hint, not the verdict.** `mapmaker check project <key>` lists every piece
+   whose box is off its tiles (91 of 290 pieces on one map: trunks a few units off inside an on-tile block, drifts
+   wider than their block), most of which read cover correctly on the build. Use it to find what to look at when the
+   build's audit names a kind.
+6. **Fix, build again, run again** until the first list is empty or each line left is a thing meant to give no cover
+   (say which and why: a hollow counter, a glass pane). On a project the user has edited, list the faults with their
+   tiles, causes and the fix proposed, and change their pieces only on their word, as a patch
+   (`mapmaker patch pair-cover <key>` groups each unpaired block with its piece; `mapmaker patch to-grid <key>` and
+   `mapmaker patch move <key> ...` move pieces; see [published-projects.md](published-projects.md)).
+7. **Report** how many pieces were judged, what was found and fixed, and what the audit does not cover.
+
+## The game's cover rule
+
+- **A tile reads cover from a face that lies between 28 past the tile line it looks across and 40 short of it.** The
+  cover location, 40 back from the face, must fall inside the tile: more than 88 from the tile's middle and there is
+  none; nearer than 20 and the tile itself is taken.
+- **The cover sweep runs at about 44 to 60 over the floor:** a thin lamp post or a low stand under it is no cover.
+- **A soldier diagonal to a piece reads no cover from it.** Test from a tile beside it. Diagonal cover is a separate
+  mark (below).
+- **The collision is not the drawn box.** `RocksNoWalk96` has its collision hull a tile from its pivot's corner (the
+  mesh hangs over: set by the mesh's box it stood half a tile off both ways and gave nothing); a tree's hull is a
+  one-tile box round its trunk under a crown 200 across; `TreeStumpA` and the pines have theirs from a corner; a
+  bulldozer's is 10 off its mesh's middle. The audit reads collision as the Build does; the project check's boxes
+  only hint.
+- **The stored tiles of a build are not the game's last word.** The battle works the tiles near changes out again at
+  its start. The audit works the rule out afresh against the built pieces; if it disagrees with what was seen in the
+  game, check the rule against the piece in its own map first.
+- **Sizing changes cover:** a face ending more than 32 and less than 56 into a tile gives no cover beyond it
+  (`cover-gap`; see [pieces](pieces.md#sized-and-mirrored-pieces)).
+
+## Cover blocks
+
+A cover block is an invisible box that gives low or high cover and fills its tiles; it is how a piece that collides
+with nothing, or collides wrongly, is made to give the cover it looks like.
+
+<!-- api -->
+```python
+d = ctx.doc
+drift = d.at_tile('SnowDrift_A', i, j)                  # the drift's box middle on the tile's middle
+x, y = TILE_X(i), TILE_Y(j)                             # the tile's low corner, in world units
+d.cover('low', x, y, z, 96, 96, [-12, 84], on=drift)    # one tile of low cover, breaking with the drift
+d.cover('high', x2, y2, z, 2 * 96, 96, [-12, 192])      # a high block over two tiles of scenery that can't break
+```
+
+- **Heights are relative to the block's place:** `[-12, 84]` for low cover, `[-12, 192]` for high.
+- **Blocks stay on the tile lines,** whole tiles in size; one dragged 7 off its lines was put back.
+- **Block only what does not collide, and only the body's own tiles.** Read the piece's collision in its own map
+  before blocking it (see [pieces](pieces.md#what-a-piece-does-in-battle)).
+- **A snow drift is one tile of cover.** `SnowDrift_A` is wider than a tile (162 by 145 at its own size, 180 by 161
+  as the hive's copies stand) and collides with nothing. Stand its box's middle on a tile's middle and give it a low
+  block of that one tile, the two a group of their own. Its thin ends reach into the tiles beside it, which is fine;
+  keep doors and other cover out of the tile it stands on. Two tiles of low cover per drift was too much.
+- **A two-tile rock reads no cover beside its far half,** even on its tiles (`RocksVertPaint96x192`): give it a low
+  block of its two tiles, laid along the rock's long side. It can't break, so the block stands free.
+- **A copied power core gave no cover on two of its sides:** give it a block where it should give cover.
+
+## Groups that break together
+
+- **A cover block on anything that can be destroyed is grouped with it, Break together ticked.** The block is
+  invisible: shoot the piece away and the cover stays where nothing stands. This holds for every breakable piece
+  (class `XComDestructibleActor` or `XComCollectible`: drifts, crates, barrels, hedges, fences, furniture). The Build
+  then makes the block a hidden prop that goes when its piece is destroyed.
+- **The group holds only the block and the piece it is for,** and neither is in any other group: a piece is in one
+  group, so a larger group must leave them out. In a generator, give the block's piece in `cover(..., on=...)`: the
+  document makes those groups last, so no other id moves.
+- **Scenery that cannot break** (a level actor, a static mesh, a made hill) needs no group.
+- **A block grouped with a made wall keeps its cover when the wall is blown up.** Keep the block out of the wall's
+  group, or add a breakable prop to the group standing by the wall part next to the block (when that part breaks, the
+  prop goes and takes the block), or delete the block where the wall is meant to go.
+- **A plant in its planter, a load on its pallet:** group the two to break together too, so no plant floats over a
+  broken tub. The Build's log has a `break group` line for each such group.
+- **Check:** the cover check's third list (no fault), and the compile report's `groups` (each such group one block
+  and its copies).
+
+## Groups
+
+- **A group holds what must move together, nothing more.** Moving or turning one member of a locked group moves them
+  all: one group holding every abduction site of a map was turned 34 degrees round one pod when a single pod was
+  meant, and pods, bodies and vapour ended in walls and off a roof.
+- **Group only what needs it or is one thing.**
+  - Needs it: a cover block with the piece it breaks with (Break together).
+  - Is one thing: a fog pod with the cracked ground and debris of its impact; a lamp post with its light; a piece
+    with the cover block that stands for it; a fallen trunk's lengths; an invisible ladder with what it climbs onto;
+    a pasted building (the page's own group).
+  - Nothing else: no group for a zone, a cover site, a fence line, a made building with its dressing, a stand of
+    trees, scattered clumps, a row of effects or a backdrop. Groups by zone were dissolved by hand one by one in the
+    editor. A generator makes no groups by zone, and a patch groups nothing it adds.
+- **Check:** list the groups by size and contents (`mapmaker check project <key>`); any group that is not a
+  break-together pair, a piece with its block or light, a pod's own or a pasted building has to be explained or
+  dissolved.
+
+## Standing on vehicles and decks
+
+- **No cover block on a piece a soldier stands on.** A block's top becomes the tile's floor: a low block laid along a
+  flat car put the deck's floor at 84 over the ground and nobody could climb it.
+- **The train yard's flat car** (`flatCar`) collides, gives its own low cover and is stepped onto; its walkable deck
+  is 64.3 over its pivot. Stand it so the deck is no more than 64 over the ground beside it (the train yard's is 62; a
+  car set by its box's bottom stood 66 over and needed lowering). The tanker and the hopper (`tanker`, `carryCar`)
+  collide too and need no block; a block over a whole car also covered the couplings, where nothing stands.
+- **A cover block's top is a floor no unit can end a move on.** The Build makes every block not a valid destination,
+  so its top has the floor bit but not the destination bit: soldiers can't be ordered or grappled onto it, yet it
+  takes the tile's floor and is walked across. A block raised to a roof made 22 linked floor tiles and no place to
+  stop. To make a top standable, lay an invisible floor (a valid destination) and keep any block under it at least a
+  level lower.
+- **A locomotive** (`Engine_LOD`) collides with nothing: without a block its tiles are open floor and it gives no
+  cover. Give it a high block over its body (twelve tiles by two, ending at the body's ends). Its drawn roof is nearly
+  flat (the hood's top 255 over the pivot, the cab's 257); past the cab's front the nose stands lower (195) and then
+  the front walkway (96). A soldier stands on the roof only on an invisible floor: ten tiles by two, its top 1 over the
+  cab's, stopping a tile short of the cab's front; the high block over the body a level under it (top 259) so it
+  never takes the floor's place; the front tile's block at the walkway (top 166). Engine, blocks and floor are one
+  locked group, not breaking together; save the assembly as a prefab (see [prefabs](prefabs.md)).
+- **Check:** on a quick build, `mapmaker check build <key>` gives the tiles' floor heights and destination flags over
+  the piece; compare them with the same piece in its own map.
+
+## Blockers and invisible floors
+
+- **A Blocker fills tiles and gives no cover, and is seen and shot past.** Use one to make a see-through barrier
+  stop units: a fence panel copied from outside its map's play area is walked through though its panel says Blocks
+  walking. Lay the Blocker along it, as thin as the piece (16) and about 200 high, turned with it.
+- **Check:** on a quick build, the walking sweep from each side of the fence must meet the Blocker and the sight
+  sweep stay free (`mapmaker check build <key>`). Trust the sweeps over the Build's own tile flags, which can mark a
+  bare fence's row taken all the same.
+- **An invisible floor is a valid destination:** use it where soldiers should stand on something whose own top is
+  not a floor (a vehicle's roof, a deck over nothing).
+
+## Diagonal cover
+
+- **A cleared map loses a kept ship's diagonal cover.** The Build reworks the tiles round every change and the
+  battle's rebuild never gives diagonal cover back; the compiler notes `diagonal-cover-rewritten`. Mark the base's own
+  diagonal cover in the project (the Diagonal cover view; each mark on a tile's middle, toward one to four corners,
+  low or full) and check every marked tile's cover on a build against the base map's.
+- **Read where a ship's pillars really stand.** `LSmallScout_River`'s four column pieces are not alike: six of its
+  eight pillars stand 14 to 20 units east of the nearest tile corner, and no mark can sit on them.
+- **A crashed version drops the marks whose wall it breaks or takes out.**
+- **A mark inside the rework area of one of Long War's patch levels gets no cover** in the game (the Diagonal cover
+  view shows a warning triangle on it). Move the mark off the area, or move, shrink or switch off that area in the
+  Patches view. A cleared map streams no patch levels and is free of it.
+
+## Cover along crossings and in assemblies
+
+- **Check a crossing along its length from both sides.** Shields along a bridge against fire from the channel gave
+  nothing against fire from the other bank. A plausible fixture (a valve beside a rail near midspan) with a protected
+  stop at each end of it and a free way round helps; count the moves a soldier needs to reach it and go on to the far
+  bank (a span split into five and nine left a soldier a tile short; moving the fixture a tile gave six and eight).
+- **Check every exposed side of an assembled piece:** a fallen trunk of several lengths, a stall's rear panels,
+  doorway, counter and wings. The audit sees a box; test the parts separately where they differ.

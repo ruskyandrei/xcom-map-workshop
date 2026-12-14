@@ -181,20 +181,34 @@ class Doc:
         return self._made(donor, g, x, y, z, deg, tag, flags=flags, box=box)
 
     # ---- pieces from recipes -----------------------------------------------------------------------------------------
-    def cover(self, kind, x, y, z, sx, sy, heights=None, tag='cover', on=None):
-        """A cover block ('low', 'high' or 'block'), its low corner at (x, y, z), sx by sy. `heights` is [its bottom,
-        its top] about its floor (default: the editor's own, COVER_HEIGHTS: a low block [-12, 84]). `on`: the
-        breakable pieces it gives cover for (a crate, a hedge): a block is invisible and stays when its piece is shot
-        away, so the block and those pieces become a group of their own that breaks together. Keep them out of every
-        other group."""
-        heights = list(heights if heights is not None else COVER_HEIGHTS[kind])
-        actor = self._actor(P + ('Blocker' if kind == 'block' else 'CoverBlock'))
+    def cover(self, kind, x, y, z, sx, sy, heights=None, tag='cover', on=None, deg=0):
+        """A cover block ('low', 'high'), a blocker ('block': blocks movement, gives no cover) or an invisible floor
+        ('floor': a thin plate to walk on, its top at z), its low corner at (x, y, z), sx by sy; `deg` turns it about
+        that corner (a blocker along a turned fence). `heights` is [its bottom, its top] about its floor (default:
+        the editor's own, COVER_HEIGHTS: a low block [-12, 84]); a floor takes none. `on`: the breakable pieces it
+        gives cover for (a crate, a hedge): a block is invisible and stays when its piece is shot away, so the block
+        and those pieces become a group of their own that breaks together. Keep them out of every other group."""
+        flat = kind == 'floor'
+        if flat and heights is not None: raise ValueError('an invisible floor takes no heights: its plate is the editor\'s')
+        heights = [-2.0, 0.0] if flat else list(heights if heights is not None else COVER_HEIGHTS[kind])
+        actor = self._actor(P + {'block': 'Blocker', 'floor': 'InvisibleFloor'}.get(kind, 'CoverBlock'))
         if on: self.pairs.append([actor] + [a for a in on if isinstance(a, str)])
-        self.added.append({'id': self._id(), 'actor': actor, 'template': {'kind': 'cover', 'version': 2},
-                           'cover': {'type': kind, 'size': [sx, sy], 'heights': heights},
-                           'location': [x, y, z], 'rotation': [0, 0, 0]})
+        cover = {'type': kind, 'size': [sx, sy]} if flat else {'type': kind, 'size': [sx, sy], 'heights': heights}
+        self.added.append({'id': self._id(), 'actor': actor, 'template': {'kind': 'cover', 'version': 2}, 'cover': cover,
+                           'location': [x, y, z], 'rotation': [0, yaw(deg), 0]})
         self.tags[actor] = tag
-        self.boxes[actor] = [x, x + sx, y, y + sy, z + heights[0], z + heights[1]]
+        self.boxes[actor] = turned_box([0, sx, 0, sy, heights[0], heights[1]], x, y, z, deg)
+        return actor
+
+    def ladder(self, x, y, z, height, deg=0, kind='ladder', tag='ladder'):
+        """An invisible ladder: a climb with no ladder to see, from the floor at (x, y, z) up `height` units, the
+        soldier facing `deg` while climbing (toward the top). `kind` is the climb's animation: 'ladder', 'pipe' or
+        'lift'. Both ends need floor: the foot tile, and the top tile or the one under it."""
+        if kind not in ('ladder', 'pipe', 'lift'): raise ValueError('a ladder\'s kind is ladder, pipe or lift, not %r' % (kind,))
+        actor = self._actor(P + 'InvisibleLadder')
+        self.added.append({'id': self._id(), 'actor': actor, 'template': {'kind': 'ladder', 'version': 1},
+                           'ladder': {'type': kind, 'height': height}, 'location': [x, y, z], 'rotation': [0, yaw(deg), 0]})
+        self.tags[actor] = tag
         return actor
 
     def light(self, x, y, z, color, brightness, radius, falloff=2, tag='light'):

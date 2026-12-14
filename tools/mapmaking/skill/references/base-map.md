@@ -1,0 +1,135 @@
+# Choosing the base map
+
+Read this when you choose the game map a new project starts from, decide how much of it to clear, and look over
+what the clear leaves behind. A map made here is a cleared base map plus the records a generator adds, so the base
+decides the sky, the far scenery, the sun or moon, the fog, the background sound, the landing intro and the missions
+before a single piece is placed. Choosing well saves relighting, rebuilding a backdrop and fighting leftovers.
+
+## What a clear keeps
+
+The editor's Clear map (which `mapmaker new <map> "<name>"` runs headless, with an optional grid size
+`[w h levels]`) takes out the parts you tick: pieces, lights, effects, triggers and Long War's patch levels. It keeps:
+
+- whatever stands **outside the play area** when "keep the outside" is ticked for that part: the backdrop, far
+  hills, buildings past the grid, their effects and sounds;
+- the map's **sun or moon, sky light, fog and colour grade** and its **sky dome**;
+- the map's **background sound** bed;
+- its **landing intro** (the Skyranger's flights) and its **mission records**;
+- **water that is not a piece** (a water plane baked into the level), and some wires (below).
+
+So pick the base for those things first, and for the layout second:
+
+- **Take a base whose time of day, sky and surroundings already fit.** A night office block came from
+  `URB_OfficePaper`, a night map ringed by lit brick buildings with a city bed of wind and traffic: nothing had to
+  be relit. Changing a day map into night is possible (see [light and weather](light-weather.md)), but the far
+  scenery keeps its baked light.
+- **Read the base's fog, not only its sun.** A day map can still read as dusk: `URB_OfficePaper_EWI` has a warm
+  afternoon sun under a thick dark blue fog (density 0.05). Look at the base scene's atmosphere before choosing,
+  and plan the fog you will set (a thin pale haze of about 0.012 turned that map into day).
+- **Mind story maps.** The alien base, the hive, the Temple Ship and the Meld tutorial run scripts of their own.
+  Clearing the triggers part takes their sight points and touch volumes, but other events can remain. Prefer a base
+  with no story script; if you use one, clear its triggers and listen for voice lines and unexpected spawns in the
+  game check (see [in the game](in-the-game.md)).
+- **Prepare the base and every donor map before working with them.** `mapmaker prepare <map>` makes sure the map
+  has a current export and the piece library knows it. Opening a map whose export is out of date re-exports it
+  first, one map at a time; pictures taken meanwhile show the export dialog instead of the map.
+
+## The grid
+
+- **The grid's corner and its bottom never move.** A cleared project can shrink or grow the grid only at its far
+  sides (across, deep and up). Anything unwanted at the origin end has to be filled in or deleted, not cut off by the
+  grid. Plan the layout so that the room you need lies toward the far sides.
+- **Tiles are 96 units, levels 64.** A storey of the game's buildings is 192 (three levels). The editor places by
+  the grid's `origin`; the game counts tiles from a corner one unit lower on every axis (see
+  [buildings](buildings.md#heights-and-the-grid)).
+- **Leave headroom above the highest roof, but no more than needed.** A very tall grid can stop a battle before the
+  first turn (seen at 21 levels on an 86 by 80 grid; the same map at 18 levels played). Keep a storey or two over the
+  highest walkable roof and remove the rest. Test the grid height with an early quick build and a play of the bare
+  structure, before dressing it.
+
+## Keeping parts of the base
+
+- **Keep the base's hardscape where it fits** instead of laying new ground: asphalt, pavements, road paint, kerbs,
+  lamp posts with their lights, parked cars and benches. Kept pieces keep their baked light and their own floors.
+  In the generator, take the deletions of what you keep out of the document again (a rule by mesh and tile box); a
+  car stays or goes whole, with its glass and parts.
+  - **Check:** `mapmaker scene plan <map>` prints the base's ground as a tile plan (asphalt, pavement, paint, lamps,
+    cars, fences) so you can choose what a clear should keep.
+- **What stays is judged like anything placed.** Two lorry trailers left at an office block, or a garage's tow
+  trucks left in a mall's car park, read as wrong for the new place. A base car stays only if it could belong to
+  the new place; otherwise put ordinary saloons and an SUV in the bays (see [placement](placement.md#vehicles)).
+- **Green scenery just outside the grid stays after a clear.** Trees, shrubs and grass a few tiles past the edge
+  are outside the play area and survive "keep the outside". On a snow map delete them by name, or they show green
+  at every low camera angle.
+- **A kept map building must be edited to survive.** On a cleared map a building of the base that the project
+  leaves exactly as it was is dropped by the Build: its pieces stand, but nothing of it hides or cuts away. Change
+  one of its boxes by a unit or more (a floor's top a little higher) so the Build keeps it, and never rebuild it
+  from its boxes as a new building (see [buildings](buildings.md#the-maps-own-buildings)).
+- **A base van can own a building volume.** A van the clear leaves (or deletes) can carry a building of its own;
+  the compiler warns `building-overlap` against it and the Build drops it with the van. Read the built map's
+  buildings in `mapmaker check build <key>` to see that it is gone.
+
+## Leftovers to look for after a clear
+
+Run these on the first saved project of the cleared base, before writing the generator:
+
+- **Effects and sounds past the grid.** Every emitter, ambient sound and lens flare outside the play area stays,
+  and some are heard: animal effects carry their own sound (a seagull flight screeches, crows caw). Two seagull
+  flights just past the east edge screeched over a snow town for a whole battle.
+  - **Check:** `mapmaker scene left <key>` lists every base effect, sound and flare a build of the cleared project
+    still holds, with how far outside each stands, and the base's trigger and sight point counts. Delete what does
+    not belong with a delete record in the generator, or `mapmaker patch delete-base <key> <actor>` on a saved
+    project.
+- **Effects the map's script names.** Deleting or moving an effect the map's script acts on (perched crows that a
+  trigger volume makes fly up) gives `mission-linked` warnings and a red line in the Build ("named by the map's
+  Kismet ... taken out of the level"). The script's action then does nothing, which is harmless. A trigger volume
+  stays where the old ground was, so after reshaping the ground it may never fire. Offer such an effect back only
+  where its trigger still reaches it.
+- **Wires.** Overhead lines on some maps (the train yard's) are separate cable and cable-point actors the editor
+  does not draw. A clear of pieces takes them, but outside scenery keeps a span that misses the play area entirely.
+  When you rebuild all the surroundings, clear the pieces part fully. Check the quick build's actors for cables whose
+  poles were cleared, and look at the edges from the battle camera.
+- **Water that is not a piece** stays after a clear. Cover it with ground, use it, or pick another base.
+- **Long War's hidden cover blocks.** Some patch levels back map pieces with invisible cover blocks (the Bar's
+  dumpsters and vans). When the project deletes or moves every piece a block stands in, the Build takes that block
+  out of its copy of the patch. A moved piece does not take its block along (it gives what its own collision gives),
+  and a copy of a backed piece gets none. The piece panel's chip **Long War cover block** marks a backed piece. A
+  clear of pieces streams none of Long War's patch levels at all.
+
+## A kept UFO
+
+A landed or crashed UFO of the base is often the reason to choose it. It comes with ground and cover of its own.
+
+- **Give a kept ship room: eight tiles or more of open ground** between its hull and any building. Buildings three
+  to five tiles from a large scout's hull read as packed in. Grow the grid rather than squeeze; since the corner
+  cannot move, the room comes from moving your own buildings and growing toward the far sides.
+- **Low cover round a ship goes in a few groups,** for example snow drifts with a rock or a log, each group its own
+  shape. An even ring of cover reads as scattered.
+- **A kept ship's earth reaches far.** A large scout's ground skirts are dark earth out to some 30 tiles from its
+  middle, up to 12 units over the surrounding level in places. A kept piece cannot be given another look, so lay made
+  ground over the skirts where they show (see [ground](ground.md#a-kept-ship-and-laid-ground)).
+- **Diagonal cover of a kept ship is lost when the tiles around it are rebuilt.** Mark it again in the Diagonal
+  cover view (see [cover audit](cover-audit.md#diagonal-cover)).
+- Keep the Skyranger's landing and the ship's own landing records consistent with your new layout (see
+  [missions](missions.md)).
+
+## Clearing only part of a map
+
+To reshape one part of a map and keep the rest as the game made it (high ground on one side of a forest map, for
+example):
+
+1. Clear the whole map with `mapmaker new <map> "<name>"`, then take back, in the generator, every deletion of a
+   piece outside the part you rework (a rule by box).
+2. Leave `cleared`, `landingZones` and `missions` out of the generated document. A `cleared.pieces` mark makes the
+   Build take building volumes, decals and other hidden actors out over the whole play area, not just your part.
+3. Never clear a backdrop-sized piece (far mountain rings, cliff pieces that run past the grid).
+4. Remove the diagonal cover marks of pieces that went, and move any pod or Meld point that stood where the new
+   shape goes (their path nodes stay where they were).
+5. Read the cleared ground's heights off a quick build without the new shape before fitting to it (see
+   [shapes](shapes.md)).
+
+## Make the backdrop anew when the base's does not fit
+
+A base's cliffs and green tree clusters past the grid can be deleted when you lay a backdrop of your own (a snow
+map on a green forest base, for example). Keep the far mountain ring and the sky. See
+[ground](ground.md#a-backdrop-of-your-own) for what to lay instead.

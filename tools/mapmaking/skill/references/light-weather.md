@@ -1,0 +1,82 @@
+# Light, time and weather
+
+Read this when you set a map's time of day, fog and colour, place lamps and room lights, add fires, snow, mist or
+other weather effects, or judge how a map looks. Light is the part of a map least like what the editor shows: a quick
+build is lit by where pieces came from, the fog only changes with a new build, and colour and shadow are told only by
+a baked build or the game.
+
+## Time of day, fog and colour
+
+- **Start from a base whose light already fits** (see [base map](base-map.md)); far scenery keeps its baked light
+  whatever the new time.
+- **Set the time in Map settings (Sun, moon and sky),** then fog and colour (Fog and colour) on top. The time bar
+  writes the project's `sun` record (the sun or moon's direction, colour and brightness, the sky light and the sky
+  dome that follows the time) and the fog and grade members it sets; the project's `atmosphere` holds only the fog and
+  post-process values that differ from the map's own. Take a `sun` record from a project the page saved rather than
+  inventing its numbers; Fog and colour can also take another map's look as a starting point.
+- **Read the base's fog when choosing.** A warm sun under a thick dark blue fog (density 0.05) reads as dusk; a thin
+  pale haze (about 0.012) reads as day.
+- **Check a morning or evening from both heights,** the battle camera and low over the ground. A morning that worked:
+  07:45, heading 265, an amber sun (255, 185, 112 at 1.09), a blue sky light (124, 163, 185 at 1.30), and fog clear
+  for the first 720 units. Fog density 0.018 left a far building very crisp; 0.032 at height 535 with falloff 5 and
+  maximum opacity 0.70 kept the long sight lines legible.
+- **At night, leave mist emitters out and keep the fog near the base map's.** Eight low mist cells and a pale fog
+  laid an even haze over all the ground, indoors too: cars and snow could not be made out. A dark scene has nothing
+  to outshine a pale fog.
+- **The fog can't be tried in a running game:** it is copied to the renderer when the level loads. Each try is a
+  quick build and a new start, so settle it in the editor's Game look first and confirm with few builds.
+- **A known fault:** on `URB_Bar` given another time of day, the map is lit by the new sun but soldiers are not
+  shaded by it in the game. There is no workaround; say so if a map on that base changes the time.
+
+## Judging light
+
+- **A quick build is lit from where its pieces came from.** Use it for geometry, cutaways, cover, movement and sight,
+  not for colour. Made walls, floors and ground in a quick build take one flat light from the nearest lit piece (even
+  a deleted one), with no sun; only a baked build (Build with Bake the lighting) lights them, and shows rooms lit.
+- **Use the Neutral look to judge the fit of textures,** and the Game look for mood. Night maps are too dark to judge
+  a shape in the Game look: take the same pictures in Neutral.
+- **Label pictures from an unbaked build as unbaked** in reports.
+- **Compare baked pieces with the game's own:** `mapmaker check light <key> <mesh>` reads how a built map's pieces of
+  a mesh are lit (lightmap kind, colour scale, shadow maps, lighting flags) beside the same mesh in its own map.
+
+## Lamps and room lights
+
+- **Indoors every room gets a light; outdoors every lamp post gets one.** Write brightness, radius and colour per kind
+  of lamp once and reuse them.
+- **A building's lights don't come with a paste** (see [prefabs](prefabs.md#pasting-a-game-building)).
+- **Things come with their light:** a lamp post, a fire, a fog pod (a green light over it), lit headlights (only on a
+  car that could be running). Group a lamp post with its light so a later move takes both.
+- **Ceiling fittings hang in the storey above's slab** so they cut away with the right floor (see
+  [buildings](buildings.md#a-storeys-parts)).
+- **Look at lamps standing on made floors in the game:** whether light reaches across a made floor or ground patch is
+  only told there.
+
+### Lamps that fit the place
+
+- **Lights fit the place.** Park lanterns (`ParkLampPost_B`) round a remote outpost read as city street lights.
+- **An outpost, a yard or a depot** is lit by plain floodlight posts (`LightPost_Tall` from `DLC1_2_CnfndLight`, a
+  steel post 594 high on a concrete foot; fewer and brighter: radius 980, brightness 3) and by floodlight heads over
+  doors (`FloodLightA`, the Research Outpost's: at no turn it looks toward -x; 16 off the wall's face, 166 over the
+  floor, with a small light 70 out from it).
+- **A radio mast** (`RadioTower` from `URB_PierA`, 2,566 high) past the fence says "outpost" from every side.
+- **Hanging lanterns on a cable** follow the cable's sag (see [placement](placement.md#what-holds-it-up)).
+
+## Weather
+
+- **A blizzard is four things:** a background sound, falling-snow emitters in a grid over the whole map with their
+  parameters, low mist emitters, and fog and light. Mist emitters hide the editor's Game-look picture more than they
+  do the game.
+- **Keep falling-snow cells off the buildings** (their flakes show over a cut-away room) and blow them away from them.
+- **Snow drifts and clumps glow in the fog of war** (see [pieces](pieces.md#what-a-piece-does-in-battle)); under a
+  blue moon that shows most.
+- **A snowy pine is a bare trunk** in the game as in the editor: a winter tree, not a full pine.
+
+## Effects that make sound
+
+- **A fire's crackle is its particle system's,** not a sound to place: the game plays a small, medium or large fire
+  cue (`FireSmallCue`, `FireMedCue`, `FireLargeCue`) where the effect is, and each cue limits how many play at once
+  (two for the small one). Birds' calls come with their effects the same way. The Add panel's Sounds: Fire lists the
+  effects that crackle, each with a Sound tag. Listen for a copied fire in the game check.
+- **Effects that start off and wait for a script never play as copies** (`effect-starts-off`): leave them out.
+- **An effect's values** (scale, starts on, its parameters) can be set on a copy or an override; a sound's radii,
+  volume and pitch too (see [missions](missions.md#background-sound) for measuring them from the play camera).
