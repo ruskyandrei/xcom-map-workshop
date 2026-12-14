@@ -9,6 +9,15 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-87 · No lean at the ends of the Snow Outpost garage window wall
+
+- **What happens.** A soldier gets full cover but cannot see down the side of the garage by leaning
+  around the corner. Both the landed and crash maps lack the step-out at both ends of the window wall.
+- **Since.** Present in LWRExtended v3 and v4 and in the subsequent local builds.
+- **Workaround.** Check sight from the adjacent lane itself if it is safe to move there.
+- **Cause.** The joined walls extend into the forward clearance check for the lean.
+- **Finding.** [F-396](research/findings-register.md#f-396--the-snow-outpost-garage-blocks-the-lean-at-both-ends).
+
 ### KB-78 · Finishing a partial publish can undo edits made in the editor
 
 - **What happens.** If the first save succeeds and the picture fails, the suggested fetch and

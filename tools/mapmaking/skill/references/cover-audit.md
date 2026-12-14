@@ -62,6 +62,14 @@ side? It also covers cover blocks, Blockers and invisible floors, groups that br
 
 ## The game's cover rule
 
+- **Check the lean separately at an exposed corner.** Run `mapmaker cover why <key> <i> <j> <level>` on the
+  soldier's tile. Read the first line's hexadecimal `cover` value. For straight walls, N, S, E and W have
+  direction bits 1, 2, 4 and 8. Look for the same bit in the third hexadecimal digit from the right
+  for a left step-out, or the fourth for a right step-out. For example, `0000001` gives full cover toward
+  +Y with no lean. `0000101` also gives the lean toward +X. A corner can catch the forward check 68
+  units sideways from the cover point even when the next tile's middle is clear. Check both joined
+  walls and the floor beside them, then rebuild and read both ends again. Confirm sight to the
+  intended target in play.
 - **A tile reads cover from a face that lies between 28 past the tile line it looks across and 40 short of it.** The
   cover location, 40 back from the face, must fall inside the tile: more than 88 from the tile's middle and there is
   none; nearer than 20 and the tile itself is taken.

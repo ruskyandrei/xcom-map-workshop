@@ -12,6 +12,8 @@ Statuses:
 
 ## Open now
 
+- F-396 (14 December, [EXP-152](experiments/EXP-152-snow-outpost-lean.md)). Both Snow Outpost
+  variants lack the lean at both ends of the garage window wall (KB-87).
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
 - F-393 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A drawn top with no thickness
@@ -531,6 +533,13 @@ Statuses:
 ### F-03: Paint per object
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
+
+### F-396 · The Snow Outpost garage blocks the lean at both ends
+**Open** (14 December 2026, [EXP-152](experiments/EXP-152-snow-outpost-lean.md), KB-87).
+The two end tiles have full cover toward +Y but no step-out in six packages. The lateral checks
+clear the wall and the next tile has a floor. The forward check passes through the corner where
+the window wall meets the side wall. At the truck end it would clear just two units farther out.
+Moving the joint inward by 8.95 units on copies restored the lean in both Quick Builds.
 
 ### F-395 · A prefab's measure boxes a made wall, floor or ground shape by its donor's mesh
 **Fixed** (14 December 2026; it was KB-77). The measure boxes a made wall, floor or ground shape by its own numbers
