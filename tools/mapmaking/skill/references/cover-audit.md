@@ -12,14 +12,16 @@ side? It also covers cover blocks, Blockers and invisible floors, groups that br
    game's rule finds between two tiles' middles, with the cover blocks, flags and collision as the Build wrote them.
    It reads only a build of the project as saved now: after a save it answers a conflict until you build again, and
    a baked build is audited on its own (the quick build's audit is not its).
-2. **Run `mapmaker check cover <key>`** (`mapmaker check cover --prefab <prefab>` for a prefab's test). It gives three lists:
+2. **Run `mapmaker check cover <key>`** (`mapmaker check cover --prefab <prefab>` for a prefab's test). It gives four lists:
    - the game's cover rule over the tiles beside every piece that looks like cover: each piece with a side tile that
      reads none, and the step that stopped it (`no hit`: nothing the cover sweep meets stands between the tiles;
      `location outside the tile`: the face is too far and the hit lies in another tile; `facing`: the piece is
      turned);
    - every cover block against the tile lines: how far its sides lie off them, how far it is turned;
    - every cover block against the breakable piece under it: a block not grouped to break with its piece would
-     outlive it (a fault), one grouped and breaking together is right, one over nothing breakable stands free.
+     outlive it (a fault), one grouped and breaking together is right, one over nothing breakable stands free;
+   - corner leans: every full shield the build stores along a side, whatever gives it, with no lean down an open
+     lane because a corner catches the game's probe (`corner-lean`, an item to review; [below](#corner-leans)).
 3. **Read each fault for its cause before moving anything:**
    - *a block or piece off its tiles:* a one-tile block 5 to 11 units off still read cover on all four sides; 14 to
      18 off lost one side; 43 off (across four tiles) lost seven of eight. Move it onto the nearest tile **with every
@@ -45,9 +47,10 @@ side? It also covers cover blocks, Blockers and invisible floors, groups that br
 4. **An assembly is judged as one thing:** a copied car with its doors and glass (copies made by `d.like` or `d.piece`
    of one assembly) is audited by its parts' collision together, labelled by its first part ("... with its 3 other
    part(s)"); a door's assembly is left to the door checks.
-5. **Know what the audit leaves out,** and check it elsewhere: a pasted prefab's members (in the prefab's own test),
-   doors and windows, made walls and shapes (the compile's notes and the [shape checks](shapes.md)), a UFO's hull and
-   its diagonal cover (below), pieces under 40 high, and pieces past the grid. A cover block over a piece the audit
+5. **Know what the first list leaves out,** and check it elsewhere: a pasted prefab's members (in the prefab's own
+   test), doors and windows, made walls and shapes (the compile's notes and the [shape checks](shapes.md)), a UFO's
+   hull and its diagonal cover (below), pieces under 40 high, and pieces past the grid. The corner leans read every
+   full shield the build stores, made walls and hulls too, and leave out low and diagonal cover. A cover block over a piece the audit
    does not judge (a plain rock family such as `RocksNoWalk96B`, a made shape, scenery that collides with nothing) is
    not in its first list: read the four tiles beside the block with `mapmaker cover why <key> <i> <j> <level>`; each
    must name the block, and a high block must read full cover.
@@ -73,14 +76,13 @@ side? It also covers cover blocks, Blockers and invisible floors, groups that br
   occupied tiles on the build and check each neighbouring stop facing the rock. If a sloping face misses,
   keep the drawing and fit upright collision faces to the occupied tiles using the shape's `given` solids.
   Keep low edges low and the spaces between rocks open. Compare destinations before and after the change.
-- **Check the lean separately at an exposed corner.** Run `mapmaker cover why <key> <i> <j> <level>` on the
-  soldier's tile. Read the first line's hexadecimal `cover` value. For straight walls, N, S, E and W have
-  direction bits 1, 2, 4 and 8. Look for the same bit in the third hexadecimal digit from the right
-  for a left step-out, or the fourth for a right step-out. For example, `0000001` gives full cover toward
-  +Y with no lean. `0000101` also gives the lean toward +X. A corner can catch the forward check 68
-  units sideways from the cover point even when the next tile's middle is clear. Check both joined
-  walls and the floor beside them, then rebuild and read both ends again. Confirm sight to the
-  intended target in play.
+- **Check the lean separately at an exposed corner.** The audit's corner leans find them
+  ([below](#corner-leans)); `mapmaker cover why <key> <i> <j> <level>` explains both sides of each way of the
+  soldier's tile. Its first line's hexadecimal `cover` value is the stored word. For straight walls, N, S, E and W
+  have direction bits 1, 2, 4 and 8. The same bit in the third hexadecimal digit from the right is a left step-out,
+  in the fourth a right one. For example, `0000001` gives full cover toward +Y with no lean. `0000101` also gives
+  the lean toward +X. A corner can catch the forward check 68 units sideways from the cover point even when the
+  next tile's middle is clear. Confirm sight to the intended target in play.
 - **A tile reads cover from a face that lies between 28 past the tile line it looks across and 40 short of it.** The
   cover location, 40 back from the face, must fall inside the tile: more than 88 from the tile's middle and there is
   none; nearer than 20 and the tile itself is taken.
@@ -97,6 +99,51 @@ side? It also covers cover blocks, Blockers and invisible floors, groups that br
   game, check the rule against the piece in its own map first.
 - **Sizing changes cover:** a face ending more than 32 and less than 56 into a tile gives no cover beyond it
   (`cover-gap`; see [pieces](pieces.md#sized-and-mirrored-pieces)).
+
+## Corner leans
+
+A soldier can have a full shield at the last tile of a wall and still be unable to lean down the open lane beside
+it: the game tests the lean with a probe 68 to the side at eye height, and the end of the wall, or of the wall
+joined to it, can catch that probe a few units before it clears, though the next tile's middle is clear. A wall a
+few units too long, a joint off the tile line or a ship's corner panel does it.
+
+1. **When:** run `mapmaker check cover <key>` after the last change to geometry (a wall, a hull, a building, a piece
+   that gives cover moved or sized), and again after a fetched project changes, on a build of it, before the map is
+   handed over. Check every variant (a landed and a crashed ship, each map of a set) and each prefab's test
+   (`mapmaker check cover --prefab <prefab>`): one variant's fix is not another's.
+2. **Read the fourth list.** Each `corner-lean` item is a standing tile with full cover one way and no lean to one
+   side, where the tile beside it is a floor, the lane ahead is open, and the game's rule finds the lean held only
+   by the forward probe. `data.leans` has a row for every such side, with the build it read (project, revision,
+   projectSha256, packageSha256, buildRun, attempt, mode), the tile, the face, the side, the lean's tile, the stored
+   word, what blocks the probe (`blocker`: the built piece and the project's record), where the probe first clears
+   (`clearAt`, up to 96: a measurement, never a distance to move anything), the lane's open tiles up to six and how
+   many the soldier sees now and with that lean (`seen`, by the game's tile walk over the stored flags in memory),
+   its `kind` and `confidence`:
+   - `overrun`, high confidence when it opens sight: a square face a few units too long;
+   - `turned`: a face at an angle (a diagonal or shaped piece); `wide`: something wider (a container, a rock);
+   - a side held by a lateral obstruction, a floor test (missing ground, a floor the build's visiting order
+     rejects, a height difference) or a probe still blocked at 96 is counted under the note's "Left out", never
+     listed as a corner; `lean-stored-differs` items are sides where the stored tiles and the rule disagree.
+   The scan reads low and diagonal cover as left out. A unit standing on the lean's tile, destruction, sight range
+   and where an enemy really stands are the battle's: the lane count is no promise of a shot.
+3. **Explain each with `mapmaker cover why <key> <i> <j> <level>`** (`mapmaker cover why --prefab <prefab> <i> <j>
+   <level>` on a prefab's test): it gives both sides of each way, what each lateral line and the probe meet, the
+   lean's ground and its height, and the stored bit beside the rule's.
+4. **Never fix one on your own.** A corner can be meant (a doorway's frame, a ship's hull, a pillar). Moving a hull,
+   shortening a wall, forcing a lean or taking a blocker away needs the user's word. List the items with their
+   tiles, their blockers and the fix you would propose, and say which you take to be meant.
+5. **A fix the user agrees to** is made on a copy (`mapmaker patch ...` on the fetched project, or the generator on
+   a map of your own): bring the joint back the least that clears the probe, keep doors, frames and the adjoining
+   walls aligned with it (a wall shortened at one end still meets the wall it joins), then build it and run the
+   audit again. Its `cover-changes` note and `data.coverChanges` compare the build's stored cover with the build
+   before it: the lean you meant to gain should be the only gain, and any `cover-lost` item (cover lost, high turned
+   low, a lean or a floor lost) is a cost to read with `mapmaker cover why` before calling the fix done. A wall moved
+   too far from a low prop can turn the prop's tile from full cover to low: the height sweep from that tile no
+   longer reaches the wall. Compare movement too (`mapmaker check build <key>`, `mapmaker check play <key>`), look
+   at the joins in pictures (`mapmaker shots eye <key>`), and rebuild and rerun until the list holds only what is
+   meant.
+6. **Report** what was saved, what was built and checked, and what was played, apart: a lean seen restored on a
+   quick build is not a lean seen in the game.
 
 ## Cover blocks
 

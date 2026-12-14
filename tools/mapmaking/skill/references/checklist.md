@@ -31,6 +31,10 @@ or the picture that shows it. The pages beside this one say why each matters ([b
 - **Cover:** the cover audit (`references/cover-audit.md`); trees and tall cover 4 tiles apart, nothing lined up,
   nothing in the outer two tiles; every area has places to stop and no open run longer than a move; high cover the
   lesser part; nothing indestructible as cover unless it would be.
+- **Corner leans:** `mapmaker check cover <key>` on a build made after the last change to geometry, and after a
+  fetched project changes, for every variant and prefab test; each `corner-lean` item read with
+  `mapmaker cover why <key> <i> <j> <level>`, then fixed on the user's word (its `cover-lost` items read) or reported
+  as meant ([cover-audit.md](cover-audit.md#corner-leans)).
 - **Wall faces:** one material round each building's outside and each room.
 - **Weight:** `mapmaker sources lightest <key>`, then the Build's "lightmaps inside the map" line and
   `mapmaker check size <key>`.

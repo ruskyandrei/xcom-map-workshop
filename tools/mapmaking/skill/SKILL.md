@@ -75,7 +75,9 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    `mapmaker check project <key>`.
 7. **Quick build and its checks**: `mapmaker build <key> --quick`, then `mapmaker check build <key>`,
    `mapmaker check cover <key>` ([cover-audit.md](references/cover-audit.md)) and `mapmaker check play <key>`.
-   Fix in the generator, generate, build and check again. `mapmaker check size <key>` weighs the build, and
+   Fix in the generator, generate, build and check again. Run `mapmaker check cover <key>` after the last change to geometry,
+   on every variant, and read its corner leans (a full shield with no lean down an open lane:
+   [cover-audit.md](references/cover-audit.md#corner-leans)) before the map is handed over. `mapmaker check size <key>` weighs the build, and
    `mapmaker sources lightest <key>` says which pieces have a lighter placing to copy from in the maps prepared here
    (it counts the install's maps that are not); its `--apply` acts on the next generation, so apply,
    `mapmaker generate <key>`, then build and check again. Every build is an attempt with its own checks, and a
@@ -162,7 +164,9 @@ a fetched or published key, and one with a transfer under way, before the genera
 (`mapmaker fetch --from-key <key> --editor`), or one the workspace does not hold yet by its id
 (`mapmaker projects --editor` lists them), change a copy with `mapmaker patch ...`, compile it, read the whole difference
 (`mapmaker diff <key>@baseline <key>`), and put it back with `mapmaker put <key> --editor --apply` on their word. It stops if they saved in
-between: fetch again. All of it is in [published-projects.md](references/published-projects.md).
+between: fetch again. All of it is in [published-projects.md](references/published-projects.md). Whenever a fetched
+project changes (your patch, or their save fetched again), build it and run `mapmaker check cover <key>` before you
+hand it back; a corner lean it lists is fixed only on their word ([cover-audit.md](references/cover-audit.md#corner-leans)).
 
 ## The report
 

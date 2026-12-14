@@ -28,6 +28,7 @@ import prefab_commands
 import project_checks as pc
 import tile_rule
 import tile_sight
+import workspace
 
 M = fx.tile_middle(7, 7)
 SOLDIER = (7, 7, 0)
@@ -463,6 +464,38 @@ class Prefab(mfx.Computer):
         self.assertEqual((changes['since'], changes['changes']), (first, [dict(tile=list(SOLDIER), what='lean gained', face='N', side='left')]))
         self.assertTrue((prefab_commands.tests_folder(self.ws, self.dock['id']) / ('cover-words-%s.json' % second)).is_file())
 
+
+class Skill(mfx.Computer):
+    """The skill's corner-lean procedure reaches a new workspace, and an older one through the managed update."""
+
+    STEP = 'mapmaker check cover <key>` after the last change to geometry'
+
+    def test_a_new_workspace_and_an_updated_one_get_it(self):
+        ws = self.workspace()
+        for home in workspace.SKILL_HOMES:
+            text = (ws.root / home / 'references' / 'cover-audit.md').read_text(encoding='utf-8')
+            self.assertIn('## Corner leans', text)
+            self.assertIn(self.STEP, (ws.root / home / 'SKILL.md').read_text(encoding='utf-8'))
+        # a workspace made by an editor whose skill had no such section gets it from the managed update
+        kit = self.home / 'kit'
+        import shutil
+        shutil.copytree(workspace.SKILL, kit / 'skill')
+        shutil.copytree(workspace.TEMPLATES, kit / 'templates')
+        old = kit / 'skill' / 'references' / 'cover-audit.md'
+        old.write_text(old.read_text(encoding='utf-8').split('## Corner leans')[0], encoding='utf-8', newline='\n')
+        skill = kit / 'skill' / 'SKILL.md'
+        skill.write_text(skill.read_text(encoding='utf-8').replace(self.STEP, 'mapmaker check cover <key>`'), encoding='utf-8', newline='\n')
+        older = self.home / 'older'
+        workspace.init(older)
+        ws = workspace.Workspace(older)
+        workspace.update(ws, apply=True, skill=kit / 'skill', templates=kit / 'templates')
+        for home in workspace.SKILL_HOMES:
+            self.assertNotIn('## Corner leans', (ws.root / home / 'references' / 'cover-audit.md').read_text(encoding='utf-8'))
+        result = workspace.update(ws, apply=True)
+        self.assertEqual(result.outcome(), 'ok', result.lines())
+        for home in workspace.SKILL_HOMES:
+            self.assertIn('## Corner leans', (ws.root / home / 'references' / 'cover-audit.md').read_text(encoding='utf-8'))
+            self.assertIn(self.STEP, (ws.root / home / 'SKILL.md').read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':
