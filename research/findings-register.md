@@ -12,6 +12,9 @@ Statuses:
 
 ## Open now
 
+- F-399 (14 December, [EXP-155](experiments/EXP-155-frostbite-reload.md)). Loading a Frostbite Cove
+  battle can toggle a decal removed from the level. Clearing the stale references let the same
+  save resume twice. The build path still needs a fix (KB-90).
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
 - F-393 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A drawn top with no thickness
@@ -531,6 +534,15 @@ Statuses:
 ### F-03: Paint per object
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
+
+### F-399 · Kismet can still toggle a decal after clearing the level
+**Open** (14 December 2026, [EXP-155](experiments/EXP-155-frostbite-reload.md), KB-90).
+In LWRExtended v4, Frostbite Cove's level actor list lacks 12 movable decals still targeted by
+26 Kismet object variables. On two loads the faulting actor matched `DecalActorMovable_3` by
+instance number and exact location. Its world pointer was null in `SetForcedInitialReplicatedProperty`.
+Emptying only those variables restored the same turn twice with LWR 3.00.00 unchanged.
+[The build](../tools/bake/native_copy.py) takes decals out in `clear_level`. Its earlier
+[Kismet cleanup](../tools/bake/kismet_cut.py) for explicit deletions and landings misses this case.
 
 ### F-398 · A landing zone was warned of as outside a grid that starts a hair over its ground
 **Fixed** (14 December 2026; read from the compiler on a map an agent made, not played).
