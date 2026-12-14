@@ -133,6 +133,8 @@ class Grower:
             r.u64()
             self.name_entries.append(self.full[s:r.o])
         self.entries = []
+        self._numbered = 0
+        self._numbers = {}
         at = self.h['expoff']
         for _ in range(self.h['expcount']):
             e, size = Entry.read(self.full, at)
@@ -215,8 +217,14 @@ class Grower:
 
     def unused_number(self, name_index):
         """An FName number no export with this name index uses (the number is the suffix plus one)."""
-        used = {e.name_number for e in self.entries if e.name_index == name_index}
-        return max(used | {0}) + 1
+        # The table grows by appending entries with final names. Include all the
+        # append paths (also explicit numbers), without reserving a number on a read.
+        for i in range(self._numbered, len(self.entries)):
+            entry = self.entries[i]
+            key = entry.name_index
+            self._numbers[key] = max(self._numbers.get(key, 0), entry.name_number)
+        self._numbered = len(self.entries)
+        return self._numbers.get(name_index, 0) + 1
 
     def add_export(self, template, data, number=None, name_index=None):
         """A new export: a copy of export `template`'s entry (class, outer, flags) with its own name number, holding

@@ -278,6 +278,7 @@ class Destination:
         if self.level is None:
             raise ValueError('%s has no persistent level' % self.path.name)
         self._imports = {}
+        self._donor_paths = {}
 
     def import_of(self, donor, ref, object_of):
         """The import of this map for the donor's import `ref` (negative): found by class, name and outer, else
@@ -285,7 +286,9 @@ class Destination:
         # kept by the donor's file, or by the donor itself (held, so alive): never by id(), which a later donor takes
         # once an earlier one is freed, and would then be given that map's imports for its own (F-121)
         path = getattr(donor, 'path', None)
-        known = self._imports.setdefault(str(Path(path).resolve()).casefold() if path else donor, {})
+        if path and path not in self._donor_paths:
+            self._donor_paths[path] = str(Path(path).resolve()).casefold()
+        known = self._imports.setdefault(self._donor_paths[path] if path else donor, {})
         if ref not in known:
             i = donor.p.imports[-ref - 1]
             outer = object_of(i['outer']) if i['outer'] else 0

@@ -231,6 +231,16 @@ def lighting_textures(p, tree):
     return list(dict.fromkeys(out))
 
 
+def _atlas_size(p, index):
+    """Only the dimensions are needed for placing a copy. The source package stays immutable."""
+    if not hasattr(p, '_atlas_sizes'):
+        p._atlas_sizes = {}
+    if index not in p._atlas_sizes:
+        top = lightmap_fields.texture_fields(p, index)['mips'][0]
+        p._atlas_sizes[index] = top['width'], top['height']
+    return p._atlas_sizes[index]
+
+
 def lighting_boxes(p, tree, made=()):
     """The texture of its own a copy gets for each lighting texture the exports of `tree` read (lighting_textures):
     the box of the texture its records read (lightmap_textures.crop_box over their rectangles), so the copy carries
@@ -248,8 +258,7 @@ def lighting_boxes(p, tree, made=()):
 
     def size(t):
         if t not in sizes:
-            top = lightmap_fields.texture_fields(p, t)['mips'][0]
-            sizes[t], fmts[t] = (top['width'], top['height']), p.effective(t, 'Format')
+            sizes[t], fmts[t] = _atlas_size(p, t), p.effective(t, 'Format')
         return sizes[t]
 
     def find(t):
@@ -459,8 +468,7 @@ def extra_lights(p, ci, location, rotation, threshold=EXTRA_LIGHT_MIN, lights=No
     listed = set() if fresh else set(lighting.component_record(p, ci)['lods'][0]['lightmap']['lightGuids'])
     world = frames = None
     if box is None:
-        t = lightmap_fields.texture_fields(p, lm['slots'][1]['index'])
-        atlas = [t['mips'][0]['width'], t['mips'][0]['height']]
+        atlas = _atlas_size(p, lm['slots'][1]['index'])
         mesh = lightmap_texels.component_mesh(p, ci)
         geo = lightmap_texels.rasterise(mesh, lightmap_texels.world_matrix(p, ci, location, rotation, size), lm, atlas)
         world, frames = geo['world'], geo['frames']
@@ -498,8 +506,11 @@ def extra_lights(p, ci, location, rotation, threshold=EXTRA_LIGHT_MIN, lights=No
     # light its own pieces' lightmaps hold), which reach everywhere; the registry holds point and spot lights only
     # (EXP-79 run D: a piece of another map, or a ground shape made from one, on the blank map had no light listed
     # and came out black)
-    for light in relight.map_lights(p, roles=('static',)):
-        if light['kind'] != 'directional' or not light['enabled'] or set(light['guids']) & listed:
+    if not hasattr(p, '_copy_directionals'):
+        p._copy_directionals = [light for light in relight.map_lights(p, roles=('static',))
+                                if light['kind'] == 'directional' and light['enabled']]
+    for light in p._copy_directionals:
+        if set(light['guids']) & listed:
             continue
         guid = p.effective(p.by_name[light['component']], field)
         if not isinstance(guid, (bytes, bytearray)) or len(guid) != 16:
@@ -511,6 +522,12 @@ def extra_lights(p, ci, location, rotation, threshold=EXTRA_LIGHT_MIN, lights=No
 def dominant_guid(p):
     """The 16 bytes of the LightGuid of the map's dominant directional light (the first enabled one), or None: what a
     shadow map of this map names."""
+    if not hasattr(p, '_dominant_guid'):
+        p._dominant_guid = _find_dominant_guid(p)
+    return p._dominant_guid
+
+
+def _find_dominant_guid(p):
     import shadowmaps
     for i in range(1, len(p.exports) + 1):
         if p.cls(i) in shadowmaps.DOMINANT and p.name(i).startswith(PL) and p.effective(i, 'bEnabled', True):
@@ -1262,6 +1279,8 @@ def rebuild_template(p):
     turned one would do as well: add_volume saves the clone unturned, its brush's own box stretched over the tiles."""
     if PL + REBUILD_TEMPLATE in p.by_name:
         return REBUILD_TEMPLATE
+    if hasattr(p, '_rebuild_template'):
+        return p._rebuild_template
     found = {}
     for path, index in p.by_name.items():
         cls = p.cls(index)
@@ -1272,7 +1291,8 @@ def rebuild_template(p):
         found[cls] = path[len(PL):]
     for cls in REBUILD_FALLBACKS:
         if cls in found:
-            return found[cls]
+            p._rebuild_template = found[cls]
+            return p._rebuild_template
     raise ValueError('the map has no plain volume with a brush to clone a rebuild volume from')
 
 
@@ -1703,17 +1723,33 @@ def rebuild_order(p, queued=True):
         return value if present else 0
 
     order = {}
+    # Overlapping rebuild spheres can cover the same column thousands of times.
+    # Visit each Z once, including tiles whose flags keep them out of the queue.
+    visited = {}
     for a in level_actors(p):
         if a <= 0 or p.cls(a) != 'XComRebuildWorldDataVolume':
             continue
         c, r = volume_sphere(p, a)
         span = [(max(0, math.floor((c[k] - r - lo_of[k]) / size[k])), min(dims[k] - 1, math.floor((c[k] + r - lo_of[k]) / size[k])))
                 for k in range(3)]
+        low, high = span[2]
+        if low > high:
+            continue
+        mask = (1 << (high + 1)) - (1 << low)
         for x in range(span[0][0], span[0][1] + 1):
             for y in range(span[1][0], span[1][1] + 1):
-                for z in range(span[2][0], span[2][1] + 1):
-                    if (x, y, z) not in order and (not queued or flags((x, y, z)) & 0xFFF):
-                        order[(x, y, z)] = len(order)
+                column = x, y
+                old = visited.get(column, 0)
+                todo = mask & ~old
+                if not todo:
+                    continue
+                visited[column] = old | mask
+                while todo:
+                    bit = todo & -todo
+                    tile = x, y, bit.bit_length() - 1
+                    if not queued or flags(tile) & 0xFFF:
+                        order[tile] = len(order)
+                    todo ^= bit
     return order
 
 
@@ -3867,14 +3903,19 @@ def fracturing_copies(st):
     # a fracturing copy (a car's glass, a wall, a storey floor): its columns go with it, still listing the pieces
     # copied with it, its assembly's and those carried by the same move (move_columns)
     fracturing = []
-    for m, (original, copy, before, after, _) in zip(made, poses):
+    moves = None
+    for i, (m, (original, copy, before, after, _)) in enumerate(zip(made, poses)):
         own = m['info'].pop('own')
         if p.cls(original) not in FRACTURING:
             continue
+        if moves is None:
+            import numpy as np
+            moves = np.asarray([carried(b0, a0) for _, _, b0, a0, _ in poses])
         partners = {}
-        for o, c, b0, a0, _ in poses:
-            if c not in own and o not in partners and frac_columns.same_move((before, after), (b0, a0)):
-                partners[o] = c
+        for k in np.flatnonzero(frac_columns.matching_moves(moves[i], moves)):
+            o, c = poses[k][:2]
+            if c not in own:
+                partners.setdefault(o, c)
         m['info']['columns'] = frac_columns.move_columns(g, p, original, copy, before, after, own, partners)
         # the fragments' saved world heights go up or down with a storey move (and stretch with a size)
         frac_columns.shift_fragment_heights(g, p, m['info']['mapping'], *reversed(height_carry(before, after)))

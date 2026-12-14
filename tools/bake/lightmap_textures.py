@@ -180,15 +180,16 @@ def made_mips(fmt, top, width, height):
         image = dxt1.decode_image(top, width, height)
     else:
         image = np.frombuffer(top, np.uint8).reshape(height, width).astype(np.float64)
-    out = [bytes(top)]
+    out, images = [bytes(top)], []
     for sw, sh, w, h in sizes[1:]:
         small = image.reshape(h, height // h, w, width // w, *image.shape[2:]).mean((1, 3))
-        small = np.repeat(np.repeat(small, sh // h, 0), sw // w, 1)
+        if sw != w or sh != h:
+            small = np.repeat(np.repeat(small, sh // h, 0), sw // w, 1)
         if fmt == 'PF_DXT1':
-            out.append(dxt1.encode_blocks(dxt1.image_blocks(small).reshape(-1, 16, 3)))
+            images.append(small)
         else:
             out.append(np.round(small).astype(np.uint8).tobytes())
-    return out
+    return out + dxt1.encode_mips(images)
 
 
 def crop_box(rects, width, height, fmt, ring=1):

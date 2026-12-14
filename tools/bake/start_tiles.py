@@ -225,7 +225,9 @@ def apply(p, boxes, *, pieces_cleared=False):
     if not planned:
         return None, {}
     bt.phase('tileQueue')
-    queued = set(native_copy.rebuild_order(p))
+    # Every planned tile is already in reach. The queue only adds the stored
+    # low-bit test. Read it from the original flags, before _store changes them.
+    queued = {t for t in planned if ld.flags.get(t, 0) & 0xFFF}
     record = count(planned, queued)
     if pieces_cleared:
         bt.phase('links', 'Connecting floors')

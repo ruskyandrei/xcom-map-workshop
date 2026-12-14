@@ -307,6 +307,16 @@ class Fixture:
             take[y0 - wy0:y1 - wy0, x0 - wx0:x1 - wx0] = False
             edited[wy0 - Y0:wy1 - Y0, wx0 - X0:wx1 - X0][take] = np.clip(texels[np.ix_(ny, nx)][take], 0, 1)
             changed[wy0 - Y0:wy1 - Y0, wx0 - X0:wx1 - X0] |= take
+        # Each mip reads the same edited top. Encode just this rectangle's levels
+        # together, then merge them in order before the next rectangle sees them.
+        regions = {}
+        for k, (_, _, bx0, by0, bx1, by1) in live:
+            f = 1 << k
+            ys, xs = slice(by0 * 4 * f - Y0, by1 * 4 * f - Y0), slice(bx0 * 4 * f - X0, bx1 * 4 * f - X0)
+            src = edited[ys, xs]
+            img = src if k == 0 else src.reshape(src.shape[0] // f, f, src.shape[1] // f, f, 3).mean((1, 3))
+            regions[k] = (ys, xs, img)
+        encoded = iter(dxt1.encode_mips([img for _, _, img in regions.values()]))
         counts = []
         outside_change = unmasked_change = 0.0
         for k, m in enumerate(mips):
@@ -316,17 +326,14 @@ class Fixture:
                 continue
             raw, where, bx0, by0, bx1, by1 = plan[k]
             w_k, h_k = m['width'], m['height']
-            # the block region at mip k, from the edited top mip (box average over f x f texels)
-            ys, xs = slice(by0 * 4 * f - Y0, by1 * 4 * f - Y0), slice(bx0 * 4 * f - X0, bx1 * 4 * f - X0)
-            src = edited[ys, xs]
-            img = src.reshape(src.shape[0] // f, f, src.shape[1] // f, f, 3).mean((1, 3))
+            ys, xs, img = regions[k]
             if k == 0:
                 inside = np.zeros(img.shape[:2], bool)      # (with its ring, which is written on purpose)
                 inside[wy0 - by0 * 4:wy1 - by0 * 4, wx0 - bx0 * 4:wx1 - bx0 * 4] = True
                 masked = np.zeros(img.shape[:2], bool)
                 masked[y0 - by0 * 4:y1 - by0 * 4, x0 - bx0 * 4:x1 - bx0 * 4] = mask
                 before = original[ys, xs]
-            blocks = dxt1.encode_blocks(dxt1.image_blocks(img).reshape(-1, 16, 3))
+            blocks = next(encoded)
             bw, bh = max(1, (w_k + 3) // 4), max(1, (h_k + 3) // 4)
             new = np.frombuffer(raw, np.uint8).reshape(bh, bw, 8).copy()
             fresh = np.frombuffer(blocks, np.uint8).reshape(by1 - by0, bx1 - bx0, 8)

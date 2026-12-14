@@ -95,6 +95,51 @@ def moved_rect(source, source_size, record, size):
     return True
 
 
+# Candidate texels per batch. Keep the scratch arrays bounded even for a single large triangle.
+RASTER_BATCH = 65536
+
+
+def _raster_triangles(uv, triangles, rect):
+    """Last containing triangle and its weights, in raster order. The edge tolerance and
+    arithmetic are the same at shared edges as within a triangle."""
+    x0, y0, x1, y1 = rect
+    owner = np.full((y1 - y0, x1 - x0), -1, np.int64)
+    if not len(triangles):
+        return owner, np.empty((0, 3))
+    pa, pb, pc = uv[triangles].transpose(1, 0, 2)
+    lo = np.maximum(np.floor(np.minimum(np.minimum(pa, pb), pc)), [x0, y0]).astype(np.int64)
+    hi = np.minimum(np.ceil(np.maximum(np.maximum(pa, pb), pc)), [x1 - 1, y1 - 1]).astype(np.int64)
+    ax, ay = (pa - pc).T
+    bx, by = (pb - pc).T
+    det = by * ax - bx * ay
+    width, height = np.maximum(hi - lo + 1, 0).T
+    # Concatenate the integer bounding rectangles logically. A batch can cross triangle
+    # boundaries or cut a large rectangle into strips without changing its texel coordinates.
+    counts = width * height
+    counts[np.abs(det) < 1e-12] = 0
+    ends = np.cumsum(counts)
+    starts = ends - counts
+
+    def weights(t, x, y):
+        dx, dy = x - pc[t, 0], y - pc[t, 1]
+        a = (by[t] * dx - bx[t] * dy) / det[t]
+        b = (ax[t] * dy - ay[t] * dx) / det[t]
+        return a, b, 1 - a - b
+
+    for start in range(0, int(ends[-1]), RASTER_BATCH):
+        seq = np.arange(start, min(start + RASTER_BATCH, ends[-1]))
+        t = np.searchsorted(ends, seq, side='right')
+        row, col = np.divmod(seq - starts[t], width[t])
+        gx, gy = col + lo[t, 0], row + lo[t, 1]
+        a, b, c = weights(t, gx, gy)
+        inside = (a >= -1e-6) & (b >= -1e-6) & (c >= -1e-6)
+        # Several triangles can own a texel. Repeated fancy assignment has no defined
+        # order, while maximum.at always selects the last triangle in the index buffer.
+        np.maximum.at(owner, (gy[inside] - y0, gx[inside] - x0), t[inside])
+    iy, ix = np.nonzero(owner >= 0)
+    return owner, np.stack(weights(owner[iy, ix], ix + x0, iy + y0), 1)
+
+
 def rasterise(mesh, matrix, lightmap, size):
     """Texels of the atlas (size = [width, height]) whose centres lie on the mesh, inside the component's rectangle.
 
@@ -108,30 +153,9 @@ def rasterise(mesh, matrix, lightmap, size):
     x0, y0, x1, y1 = rect_bounds(lightmap, width, height)
     # texel centres sit at integer coordinates in this space
     px_uv = np.stack([(bx + sx * mesh['uv'][:, 0]) * width - 0.5, (by + sy * mesh['uv'][:, 1]) * height - 0.5], 1)
-    owner = np.full((y1 - y0, x1 - x0), -1, np.int64)
-    bary = np.zeros((y1 - y0, x1 - x0, 3))
-    for t, (a, b, c) in enumerate(mesh['triangles']):
-        pa, pb, pc = px_uv[a], px_uv[b], px_uv[c]
-        lo = np.maximum(np.floor(np.minimum(np.minimum(pa, pb), pc)), [x0, y0]).astype(int)
-        hi = np.minimum(np.ceil(np.maximum(np.maximum(pa, pb), pc)), [x1 - 1, y1 - 1]).astype(int)
-        if (hi < lo).any():
-            continue
-        gx, gy = np.meshgrid(np.arange(lo[0], hi[0] + 1), np.arange(lo[1], hi[1] + 1))
-        det = (pb[1] - pc[1]) * (pa[0] - pc[0]) + (pc[0] - pb[0]) * (pa[1] - pc[1])
-        if abs(det) < 1e-12:
-            continue
-        wa = ((pb[1] - pc[1]) * (gx - pc[0]) + (pc[0] - pb[0]) * (gy - pc[1])) / det
-        wb = ((pc[1] - pa[1]) * (gx - pc[0]) + (pa[0] - pc[0]) * (gy - pc[1])) / det
-        wc = 1 - wa - wb
-        inside = (wa >= -1e-6) & (wb >= -1e-6) & (wc >= -1e-6)
-        if not inside.any():
-            continue
-        iy, ix = gy[inside] - y0, gx[inside] - x0
-        owner[iy, ix] = t
-        bary[iy, ix] = np.stack([wa[inside], wb[inside], wc[inside]], 1)
+    owner, w = _raster_triangles(px_uv, mesh['triangles'], (x0, y0, x1, y1))
     iy, ix = np.nonzero(owner >= 0)
     tri = mesh['triangles'][owner[iy, ix]]
-    w = bary[iy, ix]
 
     def interp(attr):
         return np.einsum('nk,nkd->nd', w, attr[tri])
