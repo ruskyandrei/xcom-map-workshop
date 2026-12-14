@@ -7,6 +7,8 @@ against the workspace's own stores.
     mapmaker fetch ...                                its answer lists the saved project's needs (needs_after_fetch):
                                                       its base map and every map its pieces come from, the hashes the
                                                       prefabs it pasted name read from the user's library
+    mapmaker needs <key> [--editor [<url>]]          the same needs of a map's working copy asked again, fetching
+                                                      nothing (after the steps a fetch named)
     mapmaker fetch-map <map> --sha256 <digest> --editor [<url>]
                                                       a map the user imported into the editor copied, whole, into the
                                                       workspace's imported maps
@@ -50,7 +52,7 @@ from projects import ID, ProjectError, file_stem, hide  # noqa: E402
 import settings as editor_settings  # noqa: E402
 
 from command_results import CONFLICT, FAILED, UNAVAILABLE, USAGE, Stop
-from editor_client import EditorError
+from editor_client import MAIN, EditorError
 from map_runs import now, read_json, sha256, write_json
 import project_needs
 from project_patch import _editor_record, _prefab_drafts, _q, answering, connect, editor_arg, editor_option
@@ -157,7 +159,70 @@ def needs_after_fetch(ws, client, document, result):
         return []
     words, nexts = report_needs(result, judged, 'The project')
     result.summary = ('%s %s' % (result.summary or '', words)).strip()
+    if nexts and result.data.get('key'):
+        # (once those steps are run, the needs are asked again without fetching)
+        nexts.append('mapmaker needs %s (asks again, fetching nothing)' % result.data['key'])
     return nexts
+
+
+def workspace_prefabs(ws, document, result):
+    """The documents of the prefabs the project's groups name as pasted, as the workspace's own library holds them (a
+    fetched prefab is there as the user saved it); one it does not hold is said, the project's pieces of it then
+    matched by their maps alone."""
+    store, out, seen = prefab_store.PrefabStore(ws.prefabs), [], set()
+    for group in document.get('groups') or []:
+        label = group.get('prefab') if isinstance(group, dict) else None
+        if not isinstance(label, dict) or not isinstance(label.get('id'), str) or label['id'] in seen or not ID.fullmatch(label['id']):
+            continue
+        seen.add(label['id'])
+        try:
+            out.append(store.load(label['id']))
+        except (ProjectError, OSError, ValueError):
+            result.note('prefab-not-here', 'the workspace\'s library does not hold the prefab %r (%s) the project pasted: the '
+                        'project\'s pieces of it are matched by their maps alone (--editor reads it from the user\'s library)'
+                        % (label.get('name'), label['id']))
+    return out
+
+
+@answering('needs')
+def run_needs(args, result):
+    """What a map of the workspace needs of the maps it is made of, asked again without fetching anything."""
+    import map_ownership
+    import map_runs
+    ws = workspace.current(args)
+    folder = map_runs.map_of(ws, args.key)
+    record = folder.record()
+    document, _, digest = map_ownership.saved_file(ws, record['id'])
+    result.target, result.revision = args.key, document.get('revision')
+    client = None
+    if args.editor is not None:
+        client, _ = connect(ws, args.editor, result)
+        prefabs = pasted_prefabs(client, document, result)
+    else:
+        prefabs = workspace_prefabs(ws, document, result)
+    # (a step that copies an imported map names the editor the map is tied to, or the one asked)
+    url = client.base if client is not None else record.get('editor')
+    judged = needs(ws, client, document, url, prefabs)
+    words, nexts = report_needs(result, judged, 'maps/%s' % args.key)
+    settled = all(r['state'] == project_needs.PRESENT for r in judged)
+    result.data.update(key=args.key, id=record['id'], revision=document.get('revision'), sha256=digest, settled=settled,
+                       editor=client.base if client is not None else None)
+    result.summary = '%s (the working copy, revision %s): %s %s Nothing was written.' % (
+        document.get('name'), document.get('revision'), words,
+        'All of it is here: compile, build and the checks can run.' if settled else
+        'What is not present keeps what it names from running (each finding says what).')
+    unasked = [r['package'] for r in judged if r['state'] == project_needs.UNAVAILABLE and client is None]
+    if unasked:
+        # (a map neither the game nor the workspace has may be one the user imported into their editor: only it can say)
+        ask = 'mapmaker needs %s %s' % (args.key, editor_arg(url))
+        result.note('editor-not-asked', 'the user\'s editor was not asked whether it has %s as a map the user imported: %s asks it, '
+                    'only reading there' % (', '.join(unasked), ask))
+        nexts.append(ask)
+    if nexts:
+        result.next = '%s; then mapmaker needs %s again' % ('; '.join(nexts), args.key)
+    elif not settled:
+        result.next = 'report what is changed or unavailable to the user: no step here makes it'
+    return result
 
 
 def report_needs(result, judged, what):
@@ -637,4 +702,16 @@ def add_commands(commands):
     p.add_argument('--sha256', required=True, metavar='<digest>', help='the SHA-256 of its package the project names (mapmaker '
                                                                     'fetch gives it)')
     editor_option(p)
+    p = commands.leaf('needs', run_needs, 'Say what a map of the workspace needs of the maps it is made of, fetching nothing',
+                      description=(
+                          'Read only: what the map\'s working copy needs of the maps it is made of (its base map, and every '
+                          'map its pieces come from), each matched by its SHA-256 against this workspace as mapmaker fetch '
+                          'matches them: present, missing (with the step that makes it), changed (another file) or '
+                          'unavailable. Ask it after running the steps a fetch named, to see that they are settled '
+                          '(data.settled), without fetching the project again. The donors of the prefabs the project pasted '
+                          'are read from the workspace\'s own library; --editor reads them from the user\'s library instead, '
+                          'and asks it of a map the user imported there. Nothing is written, here or in the editor.'))
+    p.add_argument('key', help='a map of this workspace (its folder under maps/), fetched, published or made here')
+    p.add_argument('--editor', nargs='?', const=MAIN, metavar='<url>', help='also ask the user\'s editor, only reading there '
+                   '(alone: %s): the prefabs the project pasted as its library has them, and the maps the user imported' % MAIN)
 

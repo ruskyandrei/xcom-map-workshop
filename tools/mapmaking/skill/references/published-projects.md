@@ -24,7 +24,10 @@ and nothing is written to their editor without their word.
   `mapmaker prepare` for the piece library), which the answer's next step lists first; changed (another file: the
   game's base map or a donor changed since the project took its pieces, which no step here undoes); or unavailable
   (no one supplies it). Compile, build and the checks need the base present, and a donor not present leaves its
-  pieces out of the build: report a changed or unavailable map to the user, never work round it.
+  pieces out of the build: report a changed or unavailable map to the user, never work round it. After making what
+  is missing, `mapmaker needs <key>` asks again without fetching (`data.settled` once all of it is here);
+  `mapmaker needs <key> --editor <url>` also reads the user's editor, as the fetch did, for the prefabs the project
+  pasted and the maps the user imported there.
 - **A map the user imported** into the editor (not a map of the game) is said as one (`origin` imported), with the
   files its record keeps. It is copied into this workspace's own imported maps by the step the answer names:
   `mapmaker fetch-map <map> --sha256 <digest> --editor <url>`, which reads only that map's files from the editor, each

@@ -1501,9 +1501,10 @@ them is seen as a change to it.
   project, picture and prefab routes and the imported maps' read routes, read only unless a command is given
   `--apply` ([project_patch.py](../tools/mapmaking/project_patch.py),
   [editor_reads.py](../tools/mapmaking/editor_reads.py)). The commands that talk to the user's editor are `fetch`,
-  `fetch-map`, `projects`, `publish`, `put`, `recover`, `prefab list --editor`, `prefab fetch`, `prefab import` and
-  `prefab recover`. Of those, `fetch`, `fetch-map`, `projects`, `prefab list --editor` and `prefab fetch` only read
-  there, copying what they take into the workspace.
+  `fetch-map`, `projects`, `publish`, `put`, `recover`, `needs --editor`, `prefab list --editor`, `prefab fetch`,
+  `prefab import` and `prefab recover`. Of those, `fetch`, `fetch-map`, `projects`, `needs --editor`,
+  `prefab list --editor` and `prefab fetch` only read there, copying what they take into the workspace (`needs`
+  takes nothing: it says what a map's working copy needs of the maps it is made of).
 - **What it reads of the user's library** it copies, never moves or changes. `GET /prefabs.json` gives each prefab's
   id, exact name, revision, tiles and whether a preview is kept, and a file the server can't read as an entry with
   `error`, named by its file; `GET /prefabs/<id>/recovery.json` says whether a page keeps unsaved changes of it.

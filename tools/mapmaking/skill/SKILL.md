@@ -26,9 +26,9 @@ take its pictures and run its checks after the build they are of has ended.
 - **The workspace** (this folder): its own maps, prefabs, builds and test server. Everything you make and try lives
   here. Nothing here can reach the user's editor or game.
 - **The user's editor**: their projects, prefabs and imported maps. Only `fetch`, `fetch-map`, `projects`,
-  `publish`, `put`, `recover`, `prefab list --editor`, `prefab fetch`, `prefab import` and `prefab recover` talk to
-  it. Of those, `fetch`, `fetch-map`, `projects`, `prefab list --editor` and `prefab fetch` only read there, copying
-  what they take into the workspace; the others only read unless given `--apply`, and you give `--apply` only when the user has asked for that map or
+  `publish`, `put`, `recover`, `needs --editor`, `prefab list --editor`, `prefab fetch`, `prefab import` and
+  `prefab recover` talk to it. Of those, `fetch`, `fetch-map`, `projects`, `needs --editor`, `prefab list --editor`
+  and `prefab fetch` only read there, copying what they take (if anything) into the workspace; the others only read unless given `--apply`, and you give `--apply` only when the user has asked for that map or
   prefab to be saved there.
 - **The game**: only the user plays it. A check in the workspace is not a check in the game; say which you did.
 
@@ -167,7 +167,8 @@ a fetched or published key, and one with a transfer under way, before the genera
 
 1. **Fetch it.** A map the workspace holds by its key (`mapmaker fetch --from-key <key> --editor`); one it does not
    hold yet by its id (`mapmaker projects --editor` lists them, `mapmaker fetch <id> --editor --key <key>` takes one).
-   Make what the answer says it needs (`mapmaker prepare <map>`).
+   Make what the answer says it needs (`mapmaker prepare <map>`), then `mapmaker needs <key>` asks again, fetching
+   nothing, until it says all of it is here.
 2. **Change the copy with a change list.** Find the targets with `mapmaker inspect <key>` and apply the whole list, or
    nothing of it, with `mapmaker patch apply <key> <changes.json>`: pieces, lights, made pieces, prefabs, buildings,
    spawn points, landing zones and missions ([editing-a-project.md](references/editing-a-project.md)). The

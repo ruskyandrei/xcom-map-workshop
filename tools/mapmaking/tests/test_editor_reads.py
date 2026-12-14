@@ -340,12 +340,29 @@ class UsersLibrary(pf.Steps, pf.TwoEditors):
         self.assertEqual((rows[changed]['state'], rows[changed]['next'], rows[changed]['prefabs']), ('changed', None, [kit['name']]))
         self.assertIn('a changed donor', rows[changed]['why'])
         self.assertEqual((rows[gone]['state'], rows[gone]['next'], rows[gone]['have']), ('unavailable', None, None))
-        self.assertTrue(answer['next'].startswith('make what it needs first: mapmaker prepare %s; mapmaker prepare; then change it'
-                                                  % base), answer['next'])
+        self.assertTrue(answer['next'].startswith('make what it needs first: mapmaker prepare %s; mapmaker prepare; mapmaker needs '
+                                                  'needs (asks again, fetching nothing); then change it' % base), answer['next'])
         self.assertIn('needs 4 map(s): 2 missing, 1 changed, 1 unavailable', answer['summary'])
+        self.assertEqual(self.stores(), before)
+        # asked again without fetching: with --editor as the fetch judged it; from the workspace alone, the prefab the
+        # project pasted is not here, so its donor is judged by its map alone, and that is said
+        kept = {str(p): p.read_bytes() for p in sorted((ws.maps / 'needs').rglob('*')) if p.is_file()}
+        code, again = self.run_in(ws, 'needs', 'needs', '--editor', self.editor_url)
+        self.assertEqual(code, 0, again)
+        self.assertEqual(again['data']['needs'], answer['data']['needs'])
+        self.assertEqual((again['data']['settled'], again['next']), (False, 'mapmaker prepare %s; mapmaker prepare; then mapmaker '
+                                                                            'needs needs again' % base))
+        self.assertIn('Nothing was written', again['summary'])
+        code, alone = self.run_in(ws, 'needs', 'needs')
+        self.assertEqual(code, 0, alone)
+        self.assertIn('prefab-not-here', self.codes(alone))
+        self.assertEqual({r['package']: r['state'] for r in alone['data']['needs']}[base], 'missing')
+        self.assertEqual({str(p): p.read_bytes() for p in sorted((ws.maps / 'needs').rglob('*')) if p.is_file()}, kept)
         self.assertEqual(self.stores(), before)
         # its base prepared (an export of the project's file in the cache): present, said again on a fetch by its key
         sf.write_scene(ws.cache, sf.scene_data(name=base, sha=base_sha))
+        code, again = self.run_in(ws, 'needs', 'needs', '--editor', self.editor_url)
+        self.assertEqual({r['package']: r['state'] for r in again['data']['needs']}[base], 'present')
         code, answer = self.run_in(ws, 'fetch', '--from-key', 'needs', '--editor', self.editor_url)
         self.assertEqual(code, 0, answer)
         row = next(r for r in answer['data']['needs'] if r['package'] == base)
@@ -406,6 +423,14 @@ class UsersLibrary(pf.Steps, pf.TwoEditors):
         self.assertEqual((base['role'], base['origin'], base['state'], base['next']),
                          ('base', 'imported', 'missing', '%s, then mapmaker prepare %s' % (fetch, name)))
         self.assertEqual(base['files'], ['%s.upk' % name, 'CIN_DropshipIntros_%s.upk' % name, '%s_Textures.tfc' % name, 'map.json'])
+        # asked again: from the workspace alone a map only the user's editor has is not known, and the step that asks it
+        # names the editor the map is tied to; with it, the step that copies the map
+        code, again = self.run_in(ws, 'needs', 'on-import')
+        self.assertEqual((code, again['data']['needs'][0]['state']), (0, 'unavailable'), again)
+        self.assertIn('editor-not-asked', self.codes(again))
+        self.assertEqual(again['next'], 'mapmaker needs on-import --editor %s; then mapmaker needs on-import again' % self.editor_url)
+        code, again = self.run_in(ws, 'needs', 'on-import', '--editor', self.editor_url)
+        self.assertEqual(again['data']['needs'][0]['next'], '%s, then mapmaker prepare %s' % (fetch, name))
         # the step its answer names copies the map whole, under its own names, and nothing else
         code, answer = self.run_in(ws, *fetch.split()[1:])
         self.assertEqual(code, 0, answer)
@@ -422,6 +447,10 @@ class UsersLibrary(pf.Steps, pf.TwoEditors):
         sf.write_scene(ws.cache, sf.scene_data(name=name, sha=digest))
         code, answer = self.run_in(ws, 'fetch', '--from-key', 'on-import', '--editor', self.editor_url)
         self.assertEqual(answer['data']['needs'][0]['state'], 'present')
+        # settled: asked again, all of it is here, and nothing more is to be made
+        code, again = self.run_in(ws, 'needs', 'on-import')
+        self.assertEqual((code, again['data']['settled'], again.get('next')), (0, True, None), again)
+        self.assertIn('All of it is here', again['summary'])
         # copied again: nothing to do, nothing written
         held = self.folder_files(ws.imported / name)
         code, answer = self.run_in(ws, *fetch.split()[1:])
