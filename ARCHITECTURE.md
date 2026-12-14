@@ -289,6 +289,12 @@ whose commands it offers). It never imports the page and never starts the game.
 - The checks read the saved project or the built package with the editor's own readers and rules (the compiler,
   `tile_links`, the shape tools), never a copy of them. What reaches the user's editor goes through
   [`project_patch.py`](tools/mapmaking/project_patch.py) alone, read only unless told to write.
+- A project of the user's is changed by a change list (`inspect`, `patch apply`, `review`:
+  [`project_edits.py`](tools/mapmaking/project_edits.py)): its form in
+  [`change_lists.py`](tools/mapmaking/change_lists.py), the things its targets name in
+  [`project_view.py`](tools/mapmaking/project_view.py), its operations in
+  [`change_ops.py`](tools/mapmaking/change_ops.py), which make new records with the generator's own `map_doc.Doc` and
+  sources, so an edit and a creation keep one set of rules.
 
 ### Support for agents in the installed editor
 

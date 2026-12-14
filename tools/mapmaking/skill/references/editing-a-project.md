@@ -1,0 +1,114 @@
+# Editing a project the user already has
+
+A project the user has (fetched from their editor, or published from here) is changed by a change list: a JSON file
+that says what to change, which `mapmaker patch apply` makes on the working copy whole or not at all. Use it for any
+change the focused `mapmaker patch ...` commands don't make: pieces added, moved, turned, sized, flagged, deleted or
+replaced, groups made or ended, cover blocks paired. Never a generator: `mapmaker generate` refuses such a map.
+
+## 1. Inspect
+
+`mapmaker prepare <map>` first when the project's base map is not prepared in this workspace (the map's own pieces
+are listed and targeted from its export). Then `mapmaker inspect <key>` lists what the working copy holds, each thing
+with its target:
+
+- `added:<id>`: what the project added (a copy, a cover block, a made wall, a light...), by its id;
+- `base:<actor>`: one of the base map's own things (a piece, an effect, a sound, a light, a spawn point);
+- `group:<id>`, `building:<id>`, `zone:<id>` (a landing zone), `mission:<n>`.
+
+Each comes with its kind, names, place, turn, tile, its box in the world where it is known, the group holding it, the
+assembly it is part of, its flags, and whether the project keeps, moves or deletes a base thing. Narrow it with
+`mapmaker inspect <key> --kind cover`, `mapmaker inspect <key> --text fence`, `mapmaker inspect <key> --tiles
+2,10,5,10` (tiles i0,j0,i1,j1) or `mapmaker inspect <key> --box x0,y0,z0,x1,y1,z1`, and read one thing whole with its
+record: `mapmaker inspect <key> --target <target>`. A user's words ("the west fence") find candidates; a change needs
+the one target each names. The answer's `data.copy` gives the project's id and the copy's `revision` and `sha256`. It
+writes nothing.
+
+## 2. Write the change list
+
+`mapmaker patch apply --help` gives the list's form and every operation with its fields, read from the code. The list
+is tied to the project (`project`) and to the copy it was written against (`copy`: the sha256 and revision inspect
+gave); `operation` names it once and for all. `was` on a change says what its target holds now (as inspect shows it):
+found otherwise, the list stops as a conflict. `ref` names what a change makes, so a later change targets it as
+`ref:<name>`. Places are game units, turns degrees from +x toward +y.
+
+A gate in place of two fence sections, the cover block that broke with them paired with the gate, and a crate group
+moved off the grid by an exact amount:
+
+<!-- changes -->
+```json
+{"format": "mapmaker-changes", "version": 1,
+ "project": "6f2b8c1e-4d7a-4e3b-9c5f-2a1d8e7b6c40",
+ "copy": {"sha256": "4f55762b22365320fe97efb22ec755804f365d1e23dc339dbe9a517de5c3abc5", "revision": 7},
+ "operation": "west-gate",
+ "snap": "off",
+ "changes": [
+   {"op": "replace", "targets": ["base:XComDestructibleActor_71", "base:XComDestructibleActor_72"],
+    "with": [{"ref": "gate", "piece": "FenceGate", "as": "base:XComDestructibleActor_71"}]},
+   {"op": "pair-cover", "block": "added:00000000-0000-4000-8000-000000000003", "pieces": ["ref:gate"]},
+   {"op": "move", "target": "group:c0000000-0000-4000-8000-000000000001", "by": [10.5, 0, 0],
+    "was": {"location": [109.37, 2789.5, -32]}}]}
+```
+
+What the editor does is what a change does:
+
+- A piece in a group moves and turns with its group: target the group, or end the group first (`ungroup`).
+- A copied assembly (a car's parts), and one of the base map's own, moves, turns and goes whole.
+- A deleted thing leaves its groups. A cover block that breaks with a piece is not left standing alone when the piece
+  goes: delete the block too, pair it with what replaces the piece (`pair-cover`), or say `keepCover` on the delete.
+- A new piece is resolved and named as a generator's is (`mapmaker sources resolve <key> <piece>` shows what a name
+  gives), and placed by its pivot (`at`), by its box's middle on a tile (`tile`) or where a target stands (`as`).
+- A light is made from the editor's recipe (`light`, point or spot); `values` sets a light's, an effect's or a sound's
+  values, the project's or the map's own (a map light the editor shows as view only is refused with why); `effect`
+  copies one of a prepared map's effects or ambient sounds.
+- Made pieces: `wall`, `slab`, `ground` (a look from `mapmaker looks wall brick` and the like) and `shell` (the
+  shape tools' numbers) make them as a generator does; `made` sets a made piece's numbers and `opening` moves a wall's
+  opening or a floor's hole, each held to the compiler's own rule.
+- Buildings: `building` adds one from its floor boxes, `floors` sets them (the cutaway's floors), `merge-buildings`
+  makes two one.
+- `paste` places a prefab of the workspace's library (`mapmaker prefab list`) by the editor's own paste: the page
+  pastes it into a disposable copy of the project, and what it made (pieces, links, buildings, the prefab's group) is
+  taken in only when every piece was placed.
+- What a mission plays on: `spawn` copies one of the map's plain pods or Meld points onto a tile, `volume` adds a
+  no-spawn volume over a box and `box` sets one's box; `values` sets a spawn point's values (a pod's commander,
+  secondary, use; a Meld point's difficulty, destroyedOnTurn, spawnGroup; a volume's aliens, civilians), held to the
+  compiler's own rule. `zone` adds a landing zone and `zone-set` sets its fields (a mission level lands at one zone at
+  most); move, rotate (quarter turns) and delete take zones too. `missions` sets the missions the map serves, or adds
+  and drops entries.
+- Snap is the list's (`off`, `fine` or `tile`, the editor's settings). Off, every value stays as given; on, a move or
+  turn is taken in the setting's steps from where the thing stood, and every value a step changed is said. A spawn
+  point is kept per tile by the game: it moves by whole tiles (96) and levels (64), and an amount that is not is
+  refused with the reason. A building turns by quarter turns only. `sizeBy` is a multiplier, kept exactly.
+
+## 3. Apply
+
+`mapmaker patch apply <key> <changes.json>`. Every change is made on one candidate, the candidate is checked (each
+change's rules, the server's, and the editor's compiler where the map's export and the game are at hand: an error or a
+record the Build would leave out that the change brings stops it), and it is saved in the workspace with the copy's
+own revision. Any refusal names the change (`changes[2]`) and keeps nothing. The answer lists what each change did,
+each value a snap step changed, the whole diff (`data.diff`), the refs made, and the run that keeps the copy before,
+the list, the saved file and the diff.
+
+Giving the same list again is safe: one applied already answers what it did and changes nothing; one cut short is
+finished, or applied once if its save was never made, so a move by an amount is never made twice. The same operation
+name with other contents is a conflict: give a new list a new name. A copy saved since the list was written is a
+conflict too: inspect again and write the list against the copy as it is.
+
+## 4. Review
+
+- `mapmaker review <key>` compiles the baseline fetched from the user's editor and the copy, and says each error,
+  warning and record left out as new with the change, there before (the user's own, often: report them, don't change
+  them) or gone.
+- `mapmaker diff <key>@baseline <key>` gives the whole difference; it must hold the asked changes and what they need
+  (a deletion's group links, a new piece's serial) and nothing else.
+- Look: `mapmaker shots top <key>` and the shots of the places changed.
+- `mapmaker build <key> --quick`, then the checks the change touches: `mapmaker check build <key>`,
+  `mapmaker check cover <key>` and `mapmaker check play <key>`. The baked build (`mapmaker build <key>`) for the light.
+- Tell the user what would be sent and what they still need to see in the game.
+
+## 5. Return
+
+`mapmaker put <key> --editor` shows what would be sent, and `mapmaker put <key> --editor --apply` sends it on the
+user's word ([published-projects.md](published-projects.md)). If the user saved in between it stops: fetch again
+(`mapmaker fetch <project> --editor --key <key>`), bring the change onto the fresh copy (`mapmaker patch carry-edits
+<key>`, or the same change list under a new operation name, written against the new copy), and review and preview
+again. After a put the user reloads the project in their editor; a Build is theirs to start.
