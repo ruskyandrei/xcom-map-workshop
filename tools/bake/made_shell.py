@@ -977,7 +977,11 @@ def build(shell, template=None):
     `template` (default_template() when None), with dict(solids, lightmapRect, counts). A shape made as several
     meshes is built with its `cut` (the compiler's): its own share; asked for whole it is refused (build_all gives
     every mesh)."""
-    check(shell)
+    return build_checked(check(shell), template)
+
+
+def build_checked(shell, template=None):
+    """Build a checked shell. The generated copy's request already ran check."""
     whole = _whole(shell)
     faces, parts = _meshes(whole)
     cut = shell.get('cut')

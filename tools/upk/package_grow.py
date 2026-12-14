@@ -132,6 +132,11 @@ class Grower:
             self.names.append(r.fstr())
             r.u64()
             self.name_entries.append(self.full[s:r.o])
+        # First occurrence wins, as in list.index, even in an imported
+        # package with repeated names. New names are only appended.
+        self._name_indices = {}
+        for i, name in enumerate(self.names):
+            self._name_indices.setdefault(name, i)
         self.entries = []
         self._numbered = 0
         self._numbers = {}
@@ -169,8 +174,9 @@ class Grower:
 
     def name(self, text):
         """The name table index of `text`, adding it when it is new."""
-        if text in self.names:
-            return self.names.index(text)
+        if text in self._name_indices:
+            return self._name_indices[text]
+        self._name_indices[text] = len(self.names)
         self.names.append(text)
         self.new_names.append(text)
         flags = struct.unpack_from('<Q', self.name_entries[0], len(self.name_entries[0]) - 8)[0]

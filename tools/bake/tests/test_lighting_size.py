@@ -204,6 +204,14 @@ class OnTheBar(unittest.TestCase):
                 self.assertEqual(q.own(k, 'ShadowmapFlags'), self.p.own(self.sm_tex, 'ShadowmapFlags'))
             lighting.texture_record(q, k)
 
+    def test_repeat_crops_reuse_pixels_but_allocate_independent_exports(self):
+        from unittest.mock import patch
+        g = package_grow.Grower(str(BAR))
+        with patch.object(lt, 'made_mips', side_effect=AssertionError('already cropped')):
+            first = lt.cropped_texture(g, self.p, self.lm_tex, self.lm_box)
+            second = lt.cropped_texture(g, self.p, self.lm_tex, self.lm_box)
+        self.assertNotEqual(first, second)
+
     def test_a_cropped_texture_holds_the_sources_texels_over_its_box(self):
         x0, y0, w, h = self.lm_box
         np.testing.assert_array_equal(lt.top_mip_rgb(self.q, self.made['lm']),

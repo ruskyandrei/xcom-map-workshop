@@ -1487,7 +1487,7 @@ def add_walls(g, p, items, grid, bake=True):
             # (a made shape: its skins' materials found before anything is written, so a missing one stops nothing
             # half made)
             item['skinMaterials'] = shell_materials(p, gen['shell'])
-            out = made_shell.build(gen['shell'], template)
+            out = made_shell.build_checked(gen['shell'], template)
             built.append((item, comp_old, donor_mesh, template, out, made_shell.mesh_name(gen['shell'])))
             continue
         if gen['kind'] == 'fracSlab':

@@ -298,8 +298,17 @@ def cropped_texture(g, p, source, box):
     (DXT1 blocks or G8 bytes copied as they are; a DXT1 box starts on a whole block), its lower mips made from that
     (made_mips). Returns its export index."""
     fmt = p.effective(source, 'Format')
-    raw, width, height = top_mip_bytes(p, source)
     x0, y0, w, h = box
+    # Repeated copies of the same source rectangle need identical pixels,
+    # but still receive independent exports and bulk records. Bound both
+    # the entry count and the footprint of each entry (at most 16 MiB).
+    if not hasattr(p, '_cropped_mips'):
+        p._cropped_mips = {}
+    kept = p._cropped_mips
+    key = (source, tuple(box))
+    if key in kept:
+        return sized_texture(g, p, source, w, h, kept[key])
+    raw, width, height = top_mip_bytes(p, source)
     if x0 < 0 or y0 < 0 or x0 + w > width or y0 + h > height:
         raise ValueError(f'a box {box} outside {p.name(source)}\'s {width} by {height}')
     if fmt == 'PF_DXT1':
@@ -309,7 +318,12 @@ def cropped_texture(g, p, source, box):
         top = blocks[y0 // 4:(y0 + h) // 4, x0 // 4:(x0 + w) // 4].tobytes()
     else:
         top = np.frombuffer(raw, np.uint8).reshape(height, width)[y0:y0 + h, x0:x0 + w].tobytes()
-    return sized_texture(g, p, source, w, h, made_mips(fmt, top, w, h))
+    mips = made_mips(fmt, top, w, h)
+    if sum(map(len, mips)) <= 65536:
+        if len(kept) >= 256:
+            kept.pop(next(iter(kept)))
+        kept[key] = mips
+    return sized_texture(g, p, source, w, h, mips)
 
 
 def blank_texture(g, p, template, width, height):
