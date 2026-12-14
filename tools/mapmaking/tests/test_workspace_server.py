@@ -69,6 +69,25 @@ class RealServer(fx.Computer):
         # nothing was written in the user's own folders
         self.assertEqual(sorted(p.name for p in self.user.iterdir()), before)
 
+    def test_open_start_gives_an_address_that_answers_and_the_server_stays(self):
+        import map_runs
+        folder = map_runs.MapFolder(self.ws, 'yard')
+        folder.write_record(id='00000000-0000-4000-8000-0000000000ab', name='Yard', map='URB_Bar', sha256='a' * 64)
+        before = workspace_server.reopening(self.ws, 'yard')
+        self.assertEqual((before.data['server'], before.data['address']), ('stopped', None))
+        self.assertFalse(self.ws.server_record.exists())       # (asked without --start: nothing started)
+        result = workspace_server.reopening(self.ws, 'yard', start_server=True,
+                                            starter=lambda ws: workspace_server.start(ws, ports=PORTS))
+        record = workspace_server.read_record(self.ws)
+        self.assertFalse(record['session'])                    # started by name: it stays until server stop
+        self.assertEqual(result.data['address'], '%s/?map=URB_Bar&project=00000000-0000-4000-8000-0000000000ab' % record['url'])
+        self.assertIn('not-saved-here', [f['code'] for f in result.findings])    # (no project of that id was saved here)
+        import urllib.request
+        with urllib.request.urlopen(result.data['address'], timeout=30) as answer:
+            self.assertEqual(answer.status, 200)
+            self.assertIn(b'<html', answer.read().lower())
+        self.assertEqual(workspace_server.status(self.ws)['state'], 'running')
+
     def test_a_session_starts_and_stops_its_own(self):
         with workspace_server.session(self.ws) as client:
             port = client.port

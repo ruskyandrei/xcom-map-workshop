@@ -14,9 +14,11 @@ refused, and the editor the user keeps open (port 8768) is never opened headless
 says so: its test hooks are up, its loading screen is gone, and the map and project asked for are the ones open. A
 page that reports an error fails the step that caused it.
 
-`probe()` says whether this works here, telling apart a missing driver, an Edge that will not start and a browser
-without WebGL2, for `mapmaker doctor`.
+`probe()` says whether this works here, telling apart a missing driver, a driver that will not start, an Edge that is
+not installed, an installed Edge that will not start and a browser without WebGL2, for `mapmaker doctor`.
 """
+import os
+from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
 from command_results import FAILED, UNAVAILABLE, Stop
@@ -40,6 +42,20 @@ SETTLED = """() => new Promise(resolve => {
   tick();
 })"""
 WEBGL2 = "() => { const c = document.createElement('canvas'); return Boolean(c.getContext('webgl2')); }"
+# where Playwright's msedge channel looks for the installed Edge: an Edge found at none of them is not installed, so a
+# launch that fails with one there failed for another reason (a damaged Edge, or a sandbox that keeps it from starting)
+EDGE_PLACES = ('LOCALAPPDATA', 'ProgramFiles(x86)', 'ProgramFiles')
+
+
+def installed_edge(env=None):
+    """The installed Microsoft Edge where Playwright's msedge channel looks for it, or None. `env` (default: this
+    process's environment) is read as Windows reads one, its names in any case."""
+    env = {name.upper(): value for name, value in (os.environ if env is None else env).items()}
+    for var in EDGE_PLACES:
+        if env.get(var.upper()):
+            path = Path(env[var.upper()]) / 'Microsoft' / 'Edge' / 'Application' / 'msedge.exe'
+            if path.is_file(): return path
+    return None
 
 
 def driver():
@@ -62,21 +78,52 @@ def launch(playwright):
 
 
 def probe():
-    """Whether a page can run here: {ok, code, detail, [next]}."""
+    """Whether a page can run here: {ok, code, detail, [next], edge (the installed Edge's path, or None)}. The codes:
+    no-driver (Playwright is not installed), driver-failed (it is, and did not start), no-edge (no Edge where it is
+    looked for), no-browser (an installed Edge did not start headless), page-failed (it started and a page did not
+    open), no-webgl2 (the page had no WebGL2), browser (it works)."""
+    edge = installed_edge()
+    found = dict(edge=str(edge) if edge else None)
     try:
-        with driver()() as playwright:
-            browser = launch(playwright)
-            try:
-                page = browser.new_context().new_page()
-                if not page.evaluate(WEBGL2):
-                    return dict(ok=False, code='no-webgl2', detail='Microsoft Edge starts, but gives the page no WebGL2 '
-                                '(its graphics are switched off or too old)', next='update the graphics driver, or allow '
-                                'hardware acceleration in Edge')
-                return dict(ok=True, code='browser', detail='Edge %s, WebGL2' % browser.version)
-            finally:
-                browser.close()
+        start = driver()
     except Stop as stop:
-        return dict(ok=False, code=stop.code, detail=stop.message, next=stop.next)
+        return dict(found, ok=False, code=stop.code, detail=stop.message, next=stop.next)
+    try:
+        manager = start()
+        playwright = manager.__enter__()
+    except Exception as error:      # noqa: BLE001 (its own node process, refused or failing for any cause)
+        return dict(found, ok=False, code='driver-failed', detail='the browser driver (Playwright) is installed but did '
+                    'not start (%s)' % _first_line(error))
+    try:
+        try:
+            browser = launch(playwright)
+        except Stop as stop:
+            if edge is None:
+                return dict(found, ok=False, code='no-edge', detail='Microsoft Edge is not installed where the browser '
+                            'driver looks for it (%s)' % stop.message, next='install Microsoft Edge; the commands that need '
+                            'no page still work')
+            return dict(found, ok=False, code=stop.code, detail='%s, though it is installed (%s)' % (stop.message, edge),
+                        next=stop.next)
+        try:
+            page = browser.new_context().new_page()
+            if not page.evaluate(WEBGL2):
+                return dict(found, ok=False, code='no-webgl2', detail='Microsoft Edge starts, but gives the page no WebGL2 '
+                            '(its graphics are switched off or too old)', next='update the graphics driver, or allow '
+                            'hardware acceleration in Edge')
+            return dict(found, ok=True, code='browser', detail='Edge %s, WebGL2' % browser.version)
+        except Exception as error:      # noqa: BLE001 (Playwright's own error types)
+            return dict(found, ok=False, code='page-failed', detail='Microsoft Edge started headless, but a page did not '
+                        'open in it (%s)' % _first_line(error))
+        finally:
+            try: browser.close()
+            except Exception: pass      # noqa: BLE001 (a browser that is gone already is closed)
+    finally:
+        try: manager.__exit__(None, None, None)
+        except Exception: pass          # noqa: BLE001 (the driver gone already)
+
+
+def _first_line(error):
+    return (str(error).strip().splitlines() or [type(error).__name__])[0]
 
 
 class PageSession:

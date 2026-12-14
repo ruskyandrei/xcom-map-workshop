@@ -33,7 +33,10 @@ take its pictures and run its checks after the build they are of has ended.
 ## Before the first map
 
 1. `mapmaker doctor` once. Fix what it names before going on; a missing browser only switches off the pictures and
-   the steps a page does (say so in the report).
+   the steps a page does (say so in the report). Where it says a sandbox may be the cause (Edge not starting, this
+   computer's address blocked, files this session can't read or write), ask the user to check your permissions
+   before anything is reinstalled. Outside a workspace, `mapmaker init [<folder>]` run with the editor's own
+   `mapmaker.cmd` makes or finds one; read its `AGENTS.md` and this skill there, then work from it.
 2. Read `LESSONS.md` in the workspace: what earlier maps here taught.
 3. Read the worked example, `examples/freight-yard` in the workspace: a brief, its generator and the commands it was
    made with. Run it once on a new workspace if a first map seems long; it takes a few minutes.
@@ -152,7 +155,9 @@ Say, in this order: what was built and where it is (the project's name, its key,
 what you chose where the brief left room; what was checked and how, each pass by itself (saved project, quick build,
 cover, routes and sight, baked build); what was not checked or was skipped, and why; the pictures; open questions;
 and the short list of things to look at in the game. A check that could not run is a failure to report, never a
-clean check. A thing not seen in the game is said so.
+clean check. A thing not seen in the game is said so. A draft (not published) ends with how to open it again, as
+`mapmaker open <key>` gives it: the workspace's path, the key, the project's name and id, the command that starts the
+workspace's test server, the address to open and when to stop the server.
 
 ## Lessons
 

@@ -14,6 +14,9 @@ server a command started for itself is stopped by the last command still using i
 naming its process in the workspace's server-users folder for as long as it runs). A server started with
 `mapmaker server start` stays until `mapmaker server stop`.
 
+`mapmaker open <key>` (reopening) says how a person, or a later session, opens a map of the workspace on this server
+again: the server started by name, the address of the map's project on it, and when to stop it.
+
 A server is this workspace's only when three things agree: the process the record names is still that process (its
 id and creation time), the listener on the record's port says its settings file is the workspace's, and its projects
 folder is the workspace's. A record whose process is gone is stale and is dropped; a listener that answers as another
@@ -30,6 +33,7 @@ import socket
 import subprocess
 import sys
 import time
+from urllib.parse import urlencode
 
 import paths
 paths.use('viewer')
@@ -381,3 +385,63 @@ def session(ws, timeout=60, lock=LOCK_SECONDS):
                     _stop(ws, wait=600)
         except Stop:
             pass        # (left running with its record: `server status` says so, `server stop` ends it)
+
+
+# ---- reopening a map ------------------------------------------------------------------------------------------------
+
+def project_address(url, record):
+    """The address that opens a map's project (its record: map.json) on the server at `url`."""
+    return '%s/?%s' % (url.rstrip('/'), urlencode(dict(map=record['map'], project=record['id'])))
+
+
+def reopening(ws, key, start_server=False, starter=None):
+    """`mapmaker open <key>`: the reopening recipe for a map of the workspace, a draft above all, said so that a person
+    can follow it and a later session can too (every path whole): the workspace, the key, the project's name and id,
+    the command that starts the workspace's test server, the address of the project on it and when to stop it. Reads
+    only; with `start_server` the test server is started by name (`starter`: start), and stays until server stop."""
+    import map_runs
+    from projects import ProjectError, ProjectStore
+    record = map_runs.map_of(ws, key).record()
+    if not record.get('id') or not record.get('map'):
+        raise Stop(UNAVAILABLE, 'the map %r has no project yet (maps/%s/map.json names none)' % (key, key),
+                   next='mapmaker new <base map> "<name>" --key %s' % key)
+    result = Result('open', key)
+    try:
+        document = ProjectStore(ws.projects).load(record['id'])
+    except ProjectError as error:
+        document = None
+        result.warn('not-saved-here', 'the workspace\'s test server holds no project %s (%s): the address opens the '
+                    'map without it' % (record['id'], error.message))
+    if start_server:
+        (starter or start)(ws)
+    now = status(ws)
+    if now['state'] in ('unanswering', 'foreign'):
+        result.warn('server-' + now['state'], now['detail'], next=now.get('next'))
+    launcher = ws.root / 'mapmaker.cmd'
+    name = (document or {}).get('name') or record.get('name') or key
+    revision = (document or {}).get('revision')
+    running = now['state'] == 'running'
+    where = project_address(now['url'], record) if running else '<the address it prints>/?%s' % urlencode(
+        dict(map=record['map'], project=record['id']))
+    published = record.get('editor')
+    lines = ['"%s" (project %s, on the game map %s; key %s%s) is %s in the workspace %s.' % (
+                 name, record['id'], record['map'], key, ', saved revision %s' % revision if revision is not None else '',
+                 'a copy' if published else 'a draft', ws.root),
+             'To open it again, now or in a later session:',
+             '  1. Start the workspace\'s test server%s: & "%s" server start (PowerShell; in the workspace folder, '
+             '.\\mapmaker.cmd server start).' % (' (it runs now, at %s)' % now['url'] if running else '', launcher),
+             '  2. Open %s in a browser.' % where,
+             '  3. When done looking, stop it: & "%s" server stop. It runs until then, on a test port (8790-8799), '
+             'apart from the editor you keep open.' % launcher,
+             ('Your editor (%s) has the project as it was last fetched or published; this opens the workspace\'s copy.'
+              % published) if published else
+             'Nothing of it is in your editor or the game: it stays a draft until you ask for it to be published.']
+    result.summary = '\n'.join(lines)
+    result.revision = revision
+    result.data.update(workspace=str(ws.root), key=key, name=name, id=record['id'], map=record['map'], revision=revision,
+                       draft=not published, editor=published, server=now['state'], url=now.get('url') if running else None,
+                       address=where if running else None, start='& "%s" server start' % launcher,
+                       stop='& "%s" server stop' % launcher, recipe=lines)
+    if not running:
+        result.next = 'mapmaker open %s --start starts the test server and gives the whole address' % key
+    return result

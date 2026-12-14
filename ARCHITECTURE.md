@@ -266,8 +266,12 @@ whose commands it offers). It never imports the page and never starts the game.
   level, evidence, the next step, one JSON object with `--json`, an exit code by status.
 - A workspace ([`workspace.py`](tools/mapmaking/workspace.py)) is a folder of the user's with the agent's
   instructions, the skill ([`skill`](tools/mapmaking/skill), copied from here), its maps, and stores of its own named
-  by a settings file of its own; [`workspace_server.py`](tools/mapmaking/workspace_server.py) starts and stops the
-  workspace's own test server, which it tells from any other by its process, settings file and projects folder.
+  by a settings file of its own, made or found by `init` and never inside the editor's installation (whose own
+  `AGENTS.md`, from `tools/release/INSTALLED-AGENTS.md`, points an agent given only that folder to it);
+  [`workspace_doctor.py`](tools/mapmaking/workspace_doctor.py) checks what it needs, telling causes apart by what it
+  tries in the session; [`workspace_server.py`](tools/mapmaking/workspace_server.py) starts and stops the
+  workspace's own test server, which it tells from any other by its process, settings file and projects folder, and
+  says how to open a map on it again (`open`).
 - It talks to a server only through [`editor_client.py`](tools/mapmaking/editor_client.py) (this computer only), and
   has the page do what only the page can through [`page_runner.py`](tools/mapmaking/page_runner.py) (a headless Edge
   on the workspace's server) and the named steps of [`page_steps.py`](tools/mapmaking/page_steps.py).

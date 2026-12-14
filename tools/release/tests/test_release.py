@@ -260,6 +260,9 @@ class ReleaseTests(unittest.TestCase):
             (repo / 'tools/release').mkdir(parents=True)
             (repo / 'tools/viewer').mkdir(parents=True)
             (repo / 'tools/release/GETTING-STARTED.md').write_bytes(b'readme\n')
+            (repo / 'tools/release/INSTALLED-AGENTS.md').write_bytes(b'# installed\n')
+            (repo / 'tools/release/INSTALLED-CLAUDE.md').write_bytes(b'@AGENTS.md\n')
+            (repo / 'AGENTS.md').write_bytes(b'# for working on the editor\n')
             (repo / 'tools/viewer/viewer.py').write_bytes(b'print(1)\n')
             (repo / 'tools/viewer/a.py').write_bytes(b'a\n')
             (repo / 'tools/mapmaking/skill').mkdir(parents=True)
@@ -277,17 +280,20 @@ class ReleaseTests(unittest.TestCase):
                     'THIRD-PARTY-NOTICES.txt': b'', 'python/python.exe': b'', 'tools/viewer/viewer.py': b'print(1)\n',
                     'tools/viewer/a.py': b'a\n', 'tools/viewer/__pycache__/a.cpython-312.pyc': b'compiled',
                     'mapmaker.cmd': b'@echo off\r\nexit /b 0\r\n', 'tools/mapmaking/mapmaker.py': b'm\n',
-                    'tools/mapmaking/skill/SKILL.md': b's\n',
+                    'tools/mapmaking/skill/SKILL.md': b's\n', 'AGENTS.md': b'# installed\n', 'CLAUDE.md': b'@AGENTS.md\n',
                     # pip's own folders inside the bundled Python are not ours to judge
                     'python/Lib/site-packages/x/cache/y.txt': b''}
             self.assertEqual(smoke_release.check_zip(make('9.9.9', good), '9.9.9', repo), ([], 4))
             bad = dict(good, **{'tools/viewer/a.py': b'changed\n', 'tools/viewer/extra.py': b'',
                                 'User Guide.html': b'<th>New in 9.9.8</th>', 'VERSION.txt': 'XCOM Map Workshop 9.9.8',
-                                'mapmaker.cmd': b'@echo off\nexit /b 0\n', 'tools/mapmaking/skill/shots/a.png': b''})
+                                'mapmaker.cmd': b'@echo off\nexit /b 0\n', 'tools/mapmaking/skill/shots/a.png': b'',
+                                'AGENTS.md': b'# for working on the editor\n'})
             del bad['python/python.exe']
+            del bad['CLAUDE.md']
             problems, _ = smoke_release.check_zip(make('9.9.9', bad), '9.9.9', repo)
             self.assertEqual(sorted(problems), sorted([
-                'missing: python/python.exe', "VERSION.txt says 'XCOM Map Workshop 9.9.8'",
+                'missing: python/python.exe', 'missing: CLAUDE.md', 'AGENTS.md is not tools/release/INSTALLED-AGENTS.md',
+                'AGENTS.md is the repository\'s developer instructions', "VERSION.txt says 'XCOM Map Workshop 9.9.8'",
                 'the user guide has no "New in 9.9.9" table', 'differs from the repository: tools/viewer/a.py',
                 'not in the repository: tools/viewer/extra.py', 'mapmaker.cmd is not ASCII with CRLF line ends',
                 'not in the repository: tools/mapmaking/skill/shots/a.png',
@@ -454,6 +460,54 @@ class MapMakerShips(unittest.TestCase):
         self.assertIsNone(make_release.refused('tools/mapmaking/skill/references/missions.md'))
         self.assertIsNotNone(make_release.refused('tools/upk/x/Lighting_1.tfc'))
 
+    def test_the_installed_folder_has_an_agents_entry_point(self):
+        # an agent given only the installed folder: a short AGENTS.md there, and a CLAUDE.md importing it
+        self.assertEqual(make_release.TEMPLATES['AGENTS.md'], 'INSTALLED-AGENTS.md')
+        self.assertEqual(make_release.TEMPLATES['CLAUDE.md'], 'INSTALLED-CLAUDE.md')
+        self.assertEqual((RELEASE / 'INSTALLED-CLAUDE.md').read_bytes(), b'@AGENTS.md\n')
+        data = (RELEASE / 'INSTALLED-AGENTS.md').read_bytes()
+        self.assertNotIn(b'\r', data)
+        text = data.decode('ascii')
+        self.assertLessEqual(len(text.splitlines()), 30, 'the entry point stays a few lines')
+        # what the folder is; nothing written inside it; the sibling launcher's init (a named folder, the default one);
+        # the workspace's instructions and skill read in the same session, and the work done from there
+        for words in ('installed XCOM Map Workshop editor', 'Write nothing inside this folder', 'mapmaker.cmd init "<folder>"',
+                      '`mapmaker.cmd init` with no folder', 'XCOM map workspace', 'In this same session, read the workspace\'s `AGENTS.md`',
+                      r'.claude\skills\map-making\SKILL.md', r'.agents\skills\map-making\SKILL.md', 'workspace\'s own `mapmaker.cmd`'):
+            self.assertIn(words, text)
+        # the default it names is the map maker's own
+        sys.path.insert(0, str(make_release.TOOLS))
+        import paths
+        paths.use('mapmaking', 'viewer')
+        import workspace
+        self.assertIn('`%s`' % workspace.DEFAULT_NAME, text)
+        # the names an agent reads by itself are never this repository's source files' own: no agent working on the
+        # editor takes the installed entry point for its instructions
+        self.assertFalse((RELEASE / 'AGENTS.md').exists() or (RELEASE / 'CLAUDE.md').exists())
+        # the README carries a prompt to copy for an agent opened elsewhere
+        readme = (RELEASE / 'GETTING-STARTED.md').read_text(encoding='utf-8')
+        self.assertIn('> Read AGENTS.md in my XCOM Map Workshop folder, `<the editor\'s folder>`, and follow it', readme)
+
+    def test_the_developer_instructions_never_ship(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stage = Path(tmp) / 'stage'
+            files = make_release.copy_tools(stage)
+            make_release.stage_templates(stage)
+            expected = {p.relative_to(make_release.REPO).as_posix() for p in files}
+            self.assertEqual(make_release.staged_problems(stage, expected), [])
+            for name in ('AGENTS.md', 'CLAUDE.md'):
+                self.assertEqual((stage / name).read_bytes(), (RELEASE / make_release.TEMPLATES[name]).read_bytes())
+            # (each CLAUDE.md only imports the AGENTS.md beside it: the AGENTS.md is what differs)
+            self.assertNotEqual((stage / 'AGENTS.md').read_bytes(), (make_release.REPO / 'AGENTS.md').read_bytes())
+            named = sorted(p.relative_to(stage).as_posix() for p in stage.rglob('*') if p.name.lower() in ('agents.md', 'claude.md'))
+            self.assertEqual(named, ['AGENTS.md', 'CLAUDE.md', 'tools/mapmaking/templates/AGENTS.md', 'tools/mapmaking/templates/CLAUDE.md'])
+            # the repository's own put at the top, or anywhere else, is named
+            (stage / 'AGENTS.md').write_bytes((make_release.REPO / 'AGENTS.md').read_bytes())
+            (stage / 'tools' / 'viewer' / 'CLAUDE.md').write_bytes((make_release.REPO / 'CLAUDE.md').read_bytes())
+            problems = make_release.staged_problems(stage, expected | {'tools/viewer/CLAUDE.md'})
+            self.assertTrue(any(p.startswith('AGENTS.md: not the installed entry point') for p in problems), problems)
+            self.assertTrue(any(p.startswith('tools/viewer/CLAUDE.md: instructions for working on the editor') for p in problems), problems)
+
     def test_the_band_catalogue_ships_as_names_and_numbers(self):
         # the shape tools' band catalogue is the same kind of table as the looks' catalogues the release has shipped:
         # names of the game's pieces and maps, and numbers measured on them; no encoded bytes of a game file
@@ -552,8 +606,16 @@ class MapMakerShips(unittest.TestCase):
         stop, words = make_release.browser_verdict(dict(ok=False, code='no-browser', detail='not found'), None)
         self.assertFalse(stop)
         self.assertTrue(words.startswith('note: Microsoft Edge is not installed'))
-        for code in ('no-browser', 'no-webgl2'):
+        for code in ('no-browser', 'no-webgl2', 'page-failed'):
             self.assertTrue(make_release.browser_verdict(dict(ok=False, code=code, detail='x'), Path('msedge.exe'))[0], code)
+        # a driver that is there and does not start stops it, Edge or none; the probe's own no-edge is the note
+        self.assertTrue(make_release.browser_verdict(dict(ok=False, code='driver-failed', detail='spawn EPERM'), None)[0])
+        self.assertFalse(make_release.browser_verdict(dict(ok=False, code='no-edge', detail='not found'), None)[0])
+        # the Edge it looks for is the map maker's own answer (none where no folder is named)
+        self.assertIsNone(make_release.edge_installed({}))
+        import page_runner
+        self.assertIs(sys.modules['page_runner'], page_runner)
+        self.assertEqual(make_release.edge_installed(dict(os.environ)), page_runner.installed_edge())
         self.assertEqual(make_release.staged_env({'PYTHONPATH': 'a', 'PythonHome': 'b', 'PATH': 'p', 'ISCC': 'i'}),
                          {'PATH': 'p', 'ISCC': 'i'})
 

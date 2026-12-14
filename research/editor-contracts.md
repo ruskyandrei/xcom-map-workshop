@@ -1500,6 +1500,9 @@ them is seen as a change to it.
   routes, `POST /projects/<id>/build` with `build.json`, and the build queue. On the user's editor it uses only the
   project, picture and prefab routes, read only unless a command is given `--apply`
   ([project_patch.py](../tools/mapmaking/project_patch.py)).
+- **The page's address of a project** is `/?map=<map>&project=<id>` on the server that keeps it: the headless page
+  opens projects by it, and `mapmaker open <key>` gives it to the user as the way back to a draft
+  ([workspace_server.py](../tools/mapmaking/workspace_server.py) `project_address`).
 - **Page steps** run headless on the workspace's server through the page's test hooks, the names held by
   `tools/viewer/tests/viewer_api_names.json`: clearing a map, saving in the current schema, pasting prefabs, making
   a prefab from a building, the time of day, pictures ([page_steps.py](../tools/mapmaking/page_steps.py),
