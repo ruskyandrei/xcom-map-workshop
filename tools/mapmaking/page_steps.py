@@ -12,6 +12,7 @@ import uuid
 
 from command_results import CONFLICT, FAILED, Result, Stop
 import game_scene
+import map_ownership
 import map_runs
 from page_runner import PageSession
 import workspace
@@ -285,17 +286,11 @@ def counts_words(p):
 OLD_PROJECT_FIELDS = ('generated', 'settingsSaved')
 
 
-def replaceable(folder, key):
-    """The map record of a map whose base `new --replace` may start over: one `mapmaker new` made (it has a base.json)
-    and no fetch or publish has tied to the user's editor. Stop (conflict) otherwise."""
-    record = folder.record()
-    if not folder.base_file.is_file():
-        raise Stop(CONFLICT, 'maps/%s has no cleared base of its own (a project fetched from the editor): --replace starts '
-                   'over only a map mapmaker new made' % key, code='not-new', next='choose another --key')
-    if record.get('copy') or record.get('publishing') or folder.published.exists():
-        raise Stop(CONFLICT, 'maps/%s was published to or fetched from the user\'s editor: its project is theirs too, and a '
-                   'new base would cut the map off from it' % key, code='published', next='choose another --key')
-    return record
+def replaceable(folder):
+    """The map record of a map whose base `new --replace` may start over: one `mapmaker new` made here and never tied to
+    the user's editor by a fetch, a publish or a transfer (map_ownership.py, the rule generate shares). Stop (conflict)
+    otherwise: a new base would cut a map of the user's off from their project."""
+    return map_ownership.expect(folder, 'new --replace').record
 
 
 def run_new(args):
@@ -308,7 +303,7 @@ def run_new(args):
             raise Stop(CONFLICT, 'this workspace already has a map %r (%s)' % (key, folder.record().get('name')),
                        next='choose another --key, work on that map, or start its base over with --replace (its '
                        'generator, sources, marks and runs are kept)')
-        old = replaceable(folder, key)
+        old = replaceable(folder)
     result = Result('new', key)
     with workspace_server.session(ws) as client:
         entry = game_scene.ensure_export(client, args.map)

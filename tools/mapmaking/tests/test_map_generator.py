@@ -1,10 +1,12 @@
 """A map's generator run (map_generator.py): the script loaded (and refused without a generate), run in a process of
 its own that finds a helper module lying beside it, the layout's name that ignores ids, and `mapmaker generate` end to
 end against a stand-in editor keeping the project in the workspace's own store: the same layout from the same base and
-seed, another seed another layout, a project changed by hand kept before it is replaced, a generator that fails or
-stops saving nothing, the server's refusal said, and a generator run by nothing but `generate`. No game install is
-read."""
+seed, another seed another layout, a generator that fails or stops saving nothing, the server's refusal said, and a
+generator run by nothing but `generate`. A map that is the user's, whose records disagree or whose project was changed
+by hand is never generated over (map_ownership.py): the script is not loaded and the projects folder keeps every byte,
+and a candidate of its own is generated beside it on asking. No game install is read."""
 import contextlib
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,11 +14,13 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+import uuid
 
 import mapmaking_fixtures as fx
 import spine_fixtures as sf
 from command_results import CONFLICT, FAILED, UNAVAILABLE, USAGE, Stop
 import map_generator
+import map_ownership
 import map_runs
 import page_runner
 import page_steps
@@ -168,7 +172,8 @@ class Generate(fx.Computer):
                                                                                   dict(name='shed', tiles=[6, 6, 8, 8])]))
         self.assertIn('laid 3 crates', run.path('generator.log').read_text(encoding='utf-8'))
         self.assertEqual(run.project()['revision'], 3)
-        self.assertEqual(self.folder.record()['generated'], dict(revision=3, run=run.name, layout=first.data['layout']))
+        self.assertEqual(self.folder.record()['generated'], dict(revision=3, run=run.name, layout=first.data['layout'], complete=True,
+                                                                 sha256=run.record['project']['sha256']))
         saved = self.store.load(self.base['id'])
         self.assertEqual((len(saved['added']), len(saved['groups']), saved['created']), (5, 1, self.base['created']))
 
@@ -191,18 +196,20 @@ class Generate(fx.Computer):
         again = self.generate()                 # the map's last seed
         self.assertEqual((again.data['layout'], again.data['sameAsLast']), (two.data['layout'], True))
 
-    def test_a_project_changed_by_hand_is_kept_before_it_is_replaced(self):
-        first = self.generate()
+    def test_a_project_changed_by_hand_is_kept_and_not_replaced(self):
+        self.generate()
         changed = self.store.load(self.base['id'])
         changed['added'][0]['location'][0] += 0.5          # moved by hand, with Snap off
         by_hand = self.stand.client.save_project(self.base['id'], changed, 2)['revision']
-        again = self.generate()
-        self.assertEqual([f['code'] for f in again.findings if f['level'] == 'warning'], ['changed-by-hand'])
-        kept = map_runs.read_json(self.folder.run().path('before-by-hand.json'))
+        runs = sorted(p.name for p in self.folder.runs.iterdir())
+        with self.assertRaises(Stop) as stop:
+            self.generate()
+        self.assertEqual((stop.exception.status, stop.exception.code), (CONFLICT, 'changed-by-hand'))
+        self.assertIn('--into', stop.exception.next)
+        kept = self.store.load(self.base['id'])
         self.assertEqual((kept['revision'], kept['added'][0]['location']), (by_hand, changed['added'][0]['location']))
-        self.assertIn('before-by-hand.json', ' '.join(e['path'] for e in again.evidence))
-        self.assertEqual(self.puts()[-1], by_hand)          # saved over the revision it found
-        self.assertEqual(again.data['layout'], first.data['layout'])
+        self.assertEqual(self.puts()[-1], 2)                # (the hand's save: nothing was sent after it)
+        self.assertEqual(sorted(p.name for p in self.folder.runs.iterdir()), runs)      # no run begun
 
     def test_a_settings_save_is_no_change_by_hand(self):
         # what a settings command saved is in the base too: the next generation replaces the save without calling it
@@ -225,7 +232,9 @@ class Generate(fx.Computer):
         later = dict(changed, sun=dict(time=7.5))
         later['revision'] = self.stand.client.save_project(self.base['id'], {k: v for k, v in later.items() if k != 'revision'}, by_hand)['revision']
         map_settings.keep_in_base(self.folder, changed, later)
-        self.assertIn('changed-by-hand', [f['code'] for f in self.generate().findings])
+        with self.assertRaises(Stop) as stop:
+            self.generate()
+        self.assertEqual(stop.exception.code, 'changed-by-hand')
 
     def test_a_generator_that_fails_saves_nothing(self):
         write(self.folder.generator, 'def generate(ctx):\n    ctx.doc.at_tile("CrateA", 1, 1)\n'
@@ -255,16 +264,17 @@ class Generate(fx.Computer):
         self.assertEqual(stop.exception.status, FAILED)
         self.assertIn('the server refused the generated project: "landingZones" must be a list of records', stop.exception.message)
         self.assertEqual(self.store.load(self.base['id'])['revision'], 1)
-        # a project saved meanwhile (by the page, while the generator ran) is a conflict: its save is refused
+        # a project saved meanwhile (by the page, while the generator ran) is a conflict: its save is refused by the
+        # revision the file had when it was read
         write(self.folder.generator, GENERATOR)
-        read = self.stand.client.project_or_none
+        read = map_ownership.saved_file
 
-        def read_then_saved_elsewhere(project_id):
-            current = read(project_id)
-            self.store.save(project_id, self.store.load(project_id), current['revision'])
+        def read_then_saved_elsewhere(ws, project_id):
+            current = read(ws, project_id)
+            if current[0]['revision'] == 1:
+                self.store.save(project_id, self.store.load(project_id), current[0]['revision'])
             return current
-        self.stand.client.project_or_none = read_then_saved_elsewhere
-        with self.assertRaises(Stop) as stop:
+        with mock.patch.object(map_ownership, 'saved_file', read_then_saved_elsewhere), self.assertRaises(Stop) as stop:
             self.generate()
         self.assertEqual(stop.exception.status, CONFLICT)
         self.assertIn('saved elsewhere since (revision 2)', stop.exception.message)
@@ -306,6 +316,230 @@ class Generate(fx.Computer):
         self.assertEqual((run.record['project']['revision'], run.record['pastes'][0]['prefab']), (3, 'Yard Shed'))
         self.assertEqual(self.folder.record()['generated']['revision'], 3)
         self.assertIn('1 prefab(s) pasted', result.summary)
+
+
+class AnyProject(dict):
+    """A stand-in editor's routes (mapmaking_fixtures.FakeEditor's) with every project's read and save served by the
+    store, so a project whose id the command makes (a candidate's) is served as the editor serves any."""
+
+    def __init__(self, routes, projects):
+        super().__init__(routes)
+        self.projects = projects
+
+    def get(self, key, default=None):
+        found = super().get(key)
+        if found is None and key[1].startswith('/projects/') and key[1].endswith('/project.json'):
+            self.projects.serve(key[1].split('/')[2])
+            found = super().get(key)
+        return default if found is None else found
+
+
+class KeepsTheUsersWork(fx.Computer):
+    """`mapmaker generate` on a map that is the user's (fetched, published, a transfer pending), whose records
+    disagree, or whose saved project was changed by hand: refused before the script is loaded, every byte of the
+    workspace's projects folder as it was; and generation into a candidate of its own beside it (KB-80)."""
+
+    def setUp(self):
+        super().setUp()
+        self.ws = self.workspace()
+        self.stand = sf.Stand(self, self.ws, sf.Library())
+        self.stand.editor.routes = AnyProject(self.stand.editor.routes, self.stand.projects)
+        self.stand.editor.routes[('POST', '/projects/output-names')] = self.names
+        self.folder, self.base = sf.make_map(self.ws, store=self.stand.projects)
+        self.store = self.stand.projects.store
+        self.file = self.ws.projects / 'Spine Yard.json'
+        # (a generator that says it ran: its module writes ran.txt beside it as it is loaded)
+        write(self.folder.generator, GENERATOR + '\nfrom pathlib import Path as _Path\n'
+                                                 '_Path(__file__).with_name("ran.txt").write_text("ran", encoding="utf-8")\n')
+        self.ran = self.folder.folder / 'ran.txt'
+
+    def names(self, body):
+        """POST /projects/output-names as the editor answers for a new project: the names its name gives."""
+        import outputnames
+        ship = outputnames.convert(body['name'])[:outputnames.LIMIT]
+        return dict(name=body['name'], fresh=True, output=dict(shipAs=ship, patch=outputnames.patch_name(ship)), reason=None, conflicts=[])
+
+    def generate(self, *argv, key='yard'):
+        with self.stand.serving():
+            return sf.run_main('generate', key, *argv, '--workspace', self.ws.root)
+
+    def generated_once(self):
+        code, answer, _ = self.generate()
+        self.assertEqual(code, 0, answer)
+        self.ran.unlink()
+        return answer
+
+    def files(self):
+        """Every file of the workspace's projects folder with its bytes (projects, pictures, drafts, revisions kept)."""
+        return {str(p): p.read_bytes() for p in sorted(self.ws.projects.rglob('*')) if p.is_file()}
+
+    def refused(self, code, *argv):
+        """generate refused with the conflict `code`: the script never loaded, the projects folder unchanged."""
+        before = self.files()
+        exit_code, answer, _ = self.generate(*argv)
+        self.assertEqual((exit_code, answer['status'], answer.get('data', {}).get('code')), (3, CONFLICT, code), answer)
+        self.assertFalse(self.ran.exists(), 'the generator was loaded')
+        self.assertEqual(self.files(), before)
+        return answer
+
+    def fetched(self, revision, dx=15.625):
+        """What a fetch leaves after the user moved the generated light in their editor: the editor's save (at
+        `revision`, the editor's own counter) as the baseline and put in place as the working copy, and map.json's
+        record of the copy."""
+        theirs = self.store.load(self.base['id'])
+        light = next(a for a in theirs['added'] if (a.get('template') or {}).get('kind') == 'point')
+        light['location'][0] += dx
+        theirs.update(revision=revision, savedAt='2026-12-14T12:00:%02dZ' % revision)
+        data = json.dumps(theirs, indent=1).encode('utf-8')
+        self.folder.published.mkdir(exist_ok=True)
+        (self.folder.published / 'baseline.json').write_bytes(data)
+        map_runs.write_json(self.folder.published / 'record.json', dict(how='fetch', id=self.base['id'], revision=revision,
+                                                                       sha256=sf.sha256(data)))
+        self.file.write_bytes(data)
+        self.folder.write_record(copy=dict(sha256=sf.sha256(data), base=revision), editor='http://127.0.0.1:8795', publishing=None)
+        return theirs
+
+    def test_a_fetched_copy_is_never_generated_over(self):
+        # the review's case: the generated save and the editor's (the light moved by 15.625) both revision 2; then
+        # another revision than the generation's
+        self.generated_once()
+        for revision in (2, 5):
+            with self.subTest(revision=revision):
+                self.fetched(revision)
+                answer = self.refused('user-project')
+                self.assertIn('working copy', answer['summary'])
+                for words in ('mapmaker fetch %s --editor --key yard' % self.base['id'], 'mapmaker patch ... yard',
+                              'mapmaker diff yard@baseline yard', 'mapmaker put yard --editor'):
+                    self.assertIn(words, answer['next'])
+                # nothing for put to send back: the working copy is still the editor's baseline, no move undone
+                code, diff, _ = sf.run_main('diff', 'yard@baseline', 'yard', '--workspace', self.ws.root)
+                self.assertEqual((code, diff['data']['diff']['changes']), (0, []), diff)
+
+    def test_old_folders_a_partial_publish_and_a_pending_transfer_are_the_users(self):
+        self.generated_once()
+        record = self.folder.record()
+        cases = {
+            'a published folder alone': lambda: map_runs.write_json(self.folder.published / 'baseline.json', self.store.load(self.base['id'])),
+            'a copy record alone': lambda: self.folder.write_record(copy=dict(sha256='0' * 64, base=2)),
+            'a publish cut short': lambda: self.folder.write_record(publishing=dict(id=self.base['id'], editor='http://127.0.0.1:8795', at='t')),
+            'a transfer pending': lambda: map_runs.write_json(self.folder.published / 'transfers' / 'pending.json', dict(operation='o', phase='sent')),
+        }
+        for name, make in cases.items():
+            with self.subTest(name):
+                shutil.rmtree(self.folder.published, True)
+                map_runs.write_json(self.folder.record_file, record)
+                make()
+                answer = self.refused('user-project')
+                self.assertEqual(answer['data']['owner']['kind'], 'user')
+
+    def test_records_that_disagree_change_nothing(self):
+        self.generated_once()
+        record, base = self.folder.record(), self.folder.base()
+        cases = {
+            'no base': lambda: self.folder.base_file.unlink(),
+            'the base of another project': lambda: map_runs.write_json(self.folder.base_file, dict(base, id=str(uuid.uuid4()))),
+            'a base that can\'t be read': lambda: self.folder.base_file.write_text('{', encoding='utf-8'),
+            'a record that can\'t be read': lambda: self.folder.record_file.write_text('{"id":', encoding='utf-8'),
+        }
+        for name, make in cases.items():
+            with self.subTest(name):
+                map_runs.write_json(self.folder.record_file, record)
+                map_runs.write_json(self.folder.base_file, base)
+                make()
+                answer = self.refused('owner-unknown')
+                self.assertIn('mapmaker runs yard', answer['next'])
+
+    def test_a_save_by_hand_is_kept_and_a_candidate_generated_beside_it(self):
+        first = self.generated_once()
+        generated = self.file.read_bytes()
+        # a save in the workspace's page: another revision
+        changed = self.store.load(self.base['id'])
+        changed['added'][0]['location'][0] += 0.5
+        self.stand.client.save_project(self.base['id'], changed, 2)
+        answer = self.refused('changed-by-hand')
+        self.assertIn('mapmaker generate yard --into', answer['next'])
+        self.assertIn('mapmaker diff yard@run:%s yard' % first['run'], answer['next'])
+        # the same counter, other bytes: a file put in place over the generation's
+        written = json.loads(generated)
+        written['added'][0]['location'][0] += 0.25
+        self.file.write_bytes(json.dumps(written).encode('utf-8'))
+        self.refused('changed-by-hand')
+        # an unsaved draft of the workspace's page: kept, and generation waits for it
+        self.file.write_bytes(generated)
+        state = self.store.state(self.base['id'])
+        state.mkdir(parents=True, exist_ok=True)
+        map_runs.write_json(state / ('recovery-%s.json' % uuid.uuid4()), dict(savedAt='2026-12-14T12:00:00Z', baseRevision=2, document={}))
+        self.refused('draft')
+        for draft in state.glob('recovery-*.json'):
+            draft.unlink()
+        # into a candidate: a map of its own beside it (its key, its project, its map names), the original untouched
+        self.file.write_bytes(json.dumps(written).encode('utf-8'))
+        original = self.file.read_bytes()
+        code, made, _ = self.generate('--into', 'yard-2')
+        self.assertEqual(code, 0, made)
+        self.assertTrue(self.ran.exists())
+        self.assertEqual(self.file.read_bytes(), original)
+        candidate = map_runs.map_of(self.ws, 'yard-2')
+        record = candidate.record()
+        self.assertNotEqual(record['id'], self.base['id'])
+        self.assertEqual(record['candidateOf']['key'], 'yard')
+        self.assertEqual(record['candidateOf']['id'], self.base['id'])
+        self.assertNotEqual(record['output'], self.base['output'])
+        self.assertEqual(made['data']['candidate']['id'], record['id'])
+        self.assertEqual((made['data']['added'], made['data']['byTag']), (first['data']['added'], first['data']['byTag']))
+        kept = {k: v for k, v in candidate.base().items() if k not in ('id', 'name', 'output', 'revision', 'savedAt', 'created')}
+        self.assertEqual(kept, {k: v for k, v in self.base.items() if k not in ('id', 'name', 'output', 'revision', 'savedAt', 'created')})
+        self.assertEqual(self.store.load(record['id'])['revision'], 2)
+        self.assertIn('mapmaker diff yard yard-2', made['next'])
+        # generated again by its own key, with maps/yard's generator; a key that is taken is a conflict
+        self.ran.unlink()
+        code, again, _ = self.generate(key='yard-2')
+        self.assertEqual((code, again['data']['sameAsLast']), (0, True), again)
+        code, taken, _ = self.generate('--into', 'yard-2')
+        self.assertEqual((code, taken['data']['code']), (3, 'key-taken'), taken)
+
+    def test_generation_goes_on_from_each_known_state(self):
+        # the base; a generation (its hash in map.json, or, for an older record, in its run); a settings save
+        self.generated_once()
+        record = self.folder.record()
+        self.assertEqual(record['generated']['sha256'], sf.sha256(self.file.read_bytes()))
+        self.assertTrue(record['generated']['complete'])
+        old = dict(record, generated={k: v for k, v in record['generated'].items() if k not in ('sha256', 'complete')})
+        map_runs.write_json(self.folder.record_file, old)
+        self.generated_once()
+        import map_settings
+        before = self.store.load(self.base['id'])
+        after = dict(before, sun=dict(time=19.5))
+        saved = self.stand.client.save_project(self.base['id'], {k: v for k, v in after.items() if k not in ('revision', 'savedAt')}, before['revision'])
+        map_settings.keep_in_base(self.folder, before, dict(after, revision=saved['revision']))
+        answer = self.generated_once()
+        self.assertEqual(self.store.load(self.base['id'])['sun'], dict(time=19.5))
+        self.assertNotIn('changed-by-hand', [f['code'] for f in answer['findings']])
+
+    def test_a_failed_paste_stays_incomplete_and_the_next_generation_goes_on(self):
+        write(self.folder.generator, GENERATOR + '    ctx.paste("Yard Shed", d.x(10), d.y(10), d.z(0))\n')
+
+        def paste(page, map_id, project_id, pastes):
+            document = self.store.load(project_id)       # half pasted by the page, then the page fails
+            document['added'].append(dict(id='page-made', actor='TheWorld.PersistentLevel.XComLevelActor_31_copy90',
+                                          **{'from': dict(package=sf.MAP, level='base', actor='TheWorld.PersistentLevel.XComLevelActor_31')},
+                                          components=['TheWorld.PersistentLevel.XComLevelActor_31.StaticMeshComponent_0'],
+                                          location=[0, 0, 0], rotation=[0, 0, 0], prefab=None, partner=None))
+            self.store.save(project_id, document, document['revision'])
+            raise Stop(FAILED, 'the page stopped pasting')
+
+        @contextlib.contextmanager
+        def page(client):
+            yield 'a page'
+        with mock.patch.object(page_runner, 'PageSession', page), mock.patch.object(page_steps, 'paste_prefabs', paste):
+            code, answer, _ = self.generate()
+            self.assertEqual(code, 1, answer)
+            generated = self.folder.record()['generated']
+            self.assertEqual((generated['complete'], generated['layout'], generated['revision']), (False, None, 2))
+            self.assertEqual(generated['sha256'], sf.sha256(self.file.read_bytes()))      # the state it left, its own
+            code, again, _ = self.generate()
+            self.assertEqual(code, 1, again)
+            self.assertNotEqual(again.get('data', {}).get('code'), 'changed-by-hand')
 
 
 class NeverRunElsewhere(fx.Computer):

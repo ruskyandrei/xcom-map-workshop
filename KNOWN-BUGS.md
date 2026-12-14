@@ -33,19 +33,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   The revision seen at preview or saved by the partial import does not constrain the replacement.
 - **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), failed prefab preview.
 
-### KB-80 · Generating again can silently discard a fetched edit
-
-- **What happens.** On a map generated and published from this workspace, fetching the user's
-  edits and running the old generator can undo those edits in the working copy. Put then offers
-  to send the reversal. The editor's copy remains intact until a write is applied.
-- **Since.** Map maker project transfer, after 0.9.3.
-- **Workaround.** Patch the fetched copy. Never generate over it. If already regenerated, compare
-  with the baseline and fetch into a fresh workspace before continuing.
-- **Cause.** [Generate](tools/mapmaking/map_generator.py) starts from the cleared base and tests
-  scratch revision numbers against independently assigned editor revisions. Equal numbers can hide
-  a change. Different numbers trigger a backup and replacement of the working copy.
-- **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), moved light.
-
 ### KB-81 · Build checks can refer to an earlier save or build
 
 - **What happens.** A default check after a settings save can report success for the earlier build

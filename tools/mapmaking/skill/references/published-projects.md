@@ -7,13 +7,16 @@ and nothing is written to their editor without their word.
 - **After the first publish the project is the user's too.** They edit and build it in the editor (pieces deleted,
   zones and missions added within hours is normal). Run the cover audit again on their saved state before any later
   update, and whenever asked how the cover stands: pieces moved with Snap off are where it finds most.
-- **Never regenerate over a published project that differs from the last publish.** Fetch it (`mapmaker fetch <key>
+- **Never regenerate over a published project.** `mapmaker generate` refuses a key that was fetched, published or has
+  a transfer under way, before the generator runs, and names the way on. Fetch it (`mapmaker fetch <key>
   --editor`) as the baseline, change a copy with a patch (`mapmaker patch ...`), compile it, review the whole diff
   (`mapmaker diff <old> <new>`), and put it back with the revision it was fetched at (`mapmaker put <key> --editor`).
   Tell the user to reload the editor page: an open page holds the old revision.
 - **Carrying edits into the generator** works for a handful of edits: find each by place, apply it after everything is
   made (so no random choice moves), and prove the generator's output equals the published project piece for piece
-  before changing it. After many edits, retire the generator for that map and patch only.
+  before changing it: `mapmaker generate <key> --into <new key>` generates into a map of its own beside the published
+  one, and `mapmaker diff <key> <new key>` compares the two. After many edits, retire the generator for that map and
+  patch only.
 - **The revision moves while the user plays and saves.** Check it again right before writing; on a conflict stop,
   fetch and diff; never force.
 - **A patch is a list of steps,** each of which finds what an earlier run made and does nothing then; compile before

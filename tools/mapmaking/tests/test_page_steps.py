@@ -392,11 +392,23 @@ class StepCommands(fx.Computer):
         # the old project's run is no evidence of the new one
         with self.assertRaises(Stop):
             folder.run()
-        # a map fetched from or published to the user's editor is not started over
-        folder.write_record(copy=dict(sha256='x', base=1))
-        with self.page([self.cleared]):
-            code, answer, _ = sf.run_main('new', sf.MAP, 'Spine Yard', '--key', 'yard', '--replace', '--workspace', self.ws.root)
-        self.assertEqual((code, answer['status'], answer['data']['code']), (3, CONFLICT, 'published'))
+        # a map fetched from or published to the user's editor is not started over, whichever record says so (the rule
+        # generate shares, map_ownership.py), nor one whose records disagree
+        record = folder.record()
+        for name, make, code_of in (('a copy record', lambda: folder.write_record(copy=dict(sha256='x', base=1)), 'user-project'),
+                                    ('a publish cut short', lambda: folder.write_record(publishing=dict(id=record['id'])), 'user-project'),
+                                    ('a published folder', lambda: folder.published.mkdir(), 'user-project'),
+                                    ('no base', lambda: folder.base_file.unlink(), 'owner-unknown')):
+            with self.subTest(name):
+                base = folder.base()
+                make()
+                with self.page([self.cleared]):
+                    code, answer, _ = sf.run_main('new', sf.MAP, 'Spine Yard', '--key', 'yard', '--replace', '--workspace', self.ws.root)
+                self.assertEqual((code, answer['status'], answer['data']['code']), (3, CONFLICT, code_of))
+                self.assertEqual(len(self.pages), 2)            # (no page opened)
+                if folder.published.exists(): folder.published.rmdir()
+                map_runs.write_json(folder.record_file, record)
+                map_runs.write_json(folder.base_file, base)
 
     def test_prefab_from_building_and_list(self):
         made = building(self.shelf.add('Yard Shed'))
