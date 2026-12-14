@@ -270,7 +270,7 @@ class DepotGate(pf.Steps, pf.TwoEditors):
         self.assertEqual((code, carried['data']['left']), (0, []), carried)
         self.assertEqual(folder.record()['copy']['base'], 4)
         self.asked_in(self.working_copy(), later)
-        code, review = self.mm_here('review', 'depot')
+        code, review = self.mm_here('review', 'depot', '--no-pictures')
         self.assertEqual((code, review['data']['new']), (0, []), review)
         code, diff = self.mm_here('diff', 'depot@baseline', 'depot')
         self.assertEqual(self.parts(diff['data']['diff']), ASKED)

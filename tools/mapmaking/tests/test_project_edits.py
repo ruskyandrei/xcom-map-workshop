@@ -776,7 +776,7 @@ class Review(Editing):
         def compiled(ws, document):
             return dict(reports[document['revision']], compiled=True)
         with mock.patch.object(project_edits, 'compile_document', compiled):
-            code, answer = self.mm('review', 'depot')
+            code, answer = self.mm('review', 'depot', '--no-pictures')
         self.assertEqual(code, 1, answer)          # (a record left out with the change is an error of it)
         found = {(f['level'], f['code']) for f in answer['findings']}
         self.assertLessEqual({('warning', 'trees-on-landing'), ('error', 'unknown-template'), ('note', 'old-off-grid'),
@@ -789,7 +789,7 @@ class Review(Editing):
     def test_a_map_with_no_baseline_needs_a_side_to_compare_with(self):
         import shutil
         shutil.rmtree(self.folder.published)
-        code, answer = self.mm('review', 'depot')
+        code, answer = self.mm('review', 'depot', '--no-pictures')
         self.assertEqual((code, answer['data']['code']), (2, 'no-baseline'))
 
 

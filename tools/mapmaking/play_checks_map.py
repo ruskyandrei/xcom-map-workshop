@@ -51,7 +51,7 @@ import numpy as np
 import paths
 paths.use('bake', 'upk', 'viewer', 'editor', 'shapes')
 
-from command_results import USAGE, Result, Stop, progress
+from command_results import CONFLICT, USAGE, Result, Stop, progress
 import cover_checks
 import project_checks
 import workspace
@@ -715,7 +715,11 @@ def run_check_play(args):
             ('sight pairs', declared('sight')), ('clearances', declared('clearances'))], result)
         if result.count('error'):
             result.next = 'mapmaker cover why %s <i> <j> <level> --hits names what stands at a tile; fix, build again and check again' % args.key
-        return run.finish(result, 'play', 'play-check-report.json')
+        answer = run.finish(result, 'play', 'play-check-report.json')
+        if answer.outcome() != CONFLICT and not run.historical:
+            import visual_review
+            visual_review.save_tiles(run, play)
+        return answer
 
 
 def add_commands(commands):

@@ -678,6 +678,16 @@ def run_review(args, result):
                    'the change touches (mapmaker check build, cover, play %s); the baked build (mapmaker build %s) for the light. '
                    'Then the whole difference, mapmaker diff %s %s, and mapmaker put %s %s shows what would be sent.'
                    % (args.key, args.key, args.key, args.key, against, args.key, args.key, editor_of(folder)))
+    if not (folder.published / 'baseline.json').is_file():
+        result.next = 'mapmaker validate %s, then review the diff before publishing a new project.' % args.key
+    if not args.no_pictures:
+        import visual_review
+        try:
+            visual_review.compare(ws, run, old, document, against, result)
+        except Stop as stop:
+            if stop.status != UNAVAILABLE:
+                raise
+            result.skip('comparison-pictures', stop.message)
     return result
 
 
@@ -735,4 +745,5 @@ def add_commands(commands):
                           'change, there before, or gone; with the whole diff and the steps of a review (pictures, quick build '
                           'and its checks, the put preview). Both compiles are kept in the copy\'s run.'))
     p.add_argument('key', help='the map\'s key')
+    p.add_argument('--no-pictures', action='store_true', help='compile and diff only, omitting the automatic side-by-side editor views and measured play differences')
     p.add_argument('--against', metavar='<side>', help='what the copy is compared with (default: <key>@baseline)')

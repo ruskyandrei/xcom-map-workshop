@@ -111,7 +111,7 @@ user's editor. Given again, the same list answers what it did and changes nothin
 
 ### 4. Review (seconds here; the builds take minutes)
 
-- `mapmaker review depot`: the editor's compiler on the baseline and on the copy. Here: 0 new errors or warnings.
+- `mapmaker review depot --no-pictures`: the editor's compiler on the baseline and on the copy. Here: 0 new errors or warnings.
   What it lists as there before is the user's project's own: report it, don't change it.
 - Look and build, as for any change: `mapmaker shots top depot`, then `mapmaker build depot --quick`,
   `mapmaker check build depot`, `mapmaker check cover depot` (the gate and the block are cover) and

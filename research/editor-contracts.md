@@ -1586,6 +1586,10 @@ them is seen as a change to it.
   Variant starts from the saved copy with independent identity and keeps the source as @parent.
   Validate combines the existing checks for the saved revision and one verified attempt. Its report includes
   steps, complete and remaining, with gameTested false.
+- **Comparison.** Review opens temporary snapshots on the workspace server and removes them afterwards.
+  The picture pair uses the same camera. Check play keeps the measured floor and link data compressed
+  with the attempt for comparison only. Review needs both snapshots for tile deltas. The comparison is
+  historical evidence and never makes an older check current.
 - **Project previews.** The receipt under the workspace's .mapmaker/project-proposals identifies
   the specific source bytes, destination, content and picture decision. Publish and put require
   the preview's data.proposal with --proposal and --apply. Fetch and carry keep the baseline hash

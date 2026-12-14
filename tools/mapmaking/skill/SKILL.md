@@ -197,7 +197,7 @@ a fetched or published key, and one with a transfer under way, before the genera
    nothing of it, with `mapmaker patch apply <key> <changes.json>`: pieces, lights, made pieces, prefabs, buildings,
    spawn points, landing zones and missions ([editing-a-project.md](references/editing-a-project.md)). The
    `mapmaker patch ...` commands each do one named job beside it.
-3. **Review it.** `mapmaker review <key>` compiles both sides and tells the warnings that were there from the new ones;
+3. **Review it.** For a measured comparison, build and check play on the fetched copy before step 2 and on the result. `mapmaker review <key>` compiles both sides and tells the warnings that were there from the new ones;
    `mapmaker diff <key>@baseline <key>` is the whole difference. Whenever a fetched project changes (your change, or
    their save fetched again), build it and run `mapmaker check cover <key>` before you hand it back; a corner lean it
    lists is fixed only on their word ([cover-audit.md](references/cover-audit.md#corner-leans)).
