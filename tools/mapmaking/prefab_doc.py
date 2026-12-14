@@ -414,12 +414,9 @@ class Prefab:
             out['problems'].append('its pieces reach from (%.1f, %.1f) to (%.1f, %.1f), outside the %s by %s tiles declared from '
                                    '(0, 0)' % (mine[0], mine[2], mine[1], mine[3], *self.tiles))
         if out['tiles'] and list(out['tiles']) != list(self.tiles):
-            made = sum(1 for p in self.pieces if (p.get('generated') or {}).get('kind') in ('fracWall', 'fracSlab', 'ground'))
-            out['problems'].append('the server measures it %s by %s tiles (bounds %s), not the %s by %s declared%s: a paste turned '
+            out['problems'].append('the server measures it %s by %s tiles (bounds %s), not the %s by %s declared: a paste turned '
                                    'a quarter puts its corner by the server\'s measure' % (
-                                       *out['tiles'], [round(v, 1) for v in out['bounds'] or []], *self.tiles,
-                                       '; it measures each of the %d wall(s), floor(s) and ground made from numbers by its donor '
-                                       'piece\'s mesh' % made if made else ''))
+                                       *out['tiles'], [round(v, 1) for v in out['bounds'] or []], *self.tiles))
         return out
 
     def extent(self):

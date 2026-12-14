@@ -109,6 +109,53 @@ class BoundsTests(unittest.TestCase):
         self.assertFalse(measure(prefab)['verified'])
         self.assertEqual(measure(prefab)['unknown'], [source['actor']])
 
+    def test_a_made_wall_floor_and_ground_stand_in_their_own_numbers(self):
+        # a wall 6 tiles long, a floor 4 by 3 tiles and a ground patch 5 by 2 tiles, each made on a donor whose own mesh
+        # is a tile across (the GLB is not even read): the prefab is as large as what they draw, where the compiler
+        # boxes them (compiler_tables.world_box with the same numbers), not as large as their donors' meshes
+        import compiler
+        import compiler_tables
+        from prefab_bounds import made_box
+        source = copy.deepcopy(fixtures.prefab()['pieces'][0])
+        actor, component = source['from']['actor'], source['components'][0]
+        cm = transform([0, 0, 0], [0, 0, 0], [3, 3, 3])          # (the donor's scale is no part of a made piece)
+        donor = dict(actor=actor, component=component, location=[100, 0, 0], rotation=[0, 4096, 0], scale=[1, 1, 1],
+                     componentTransform=cm, matrix=view_matrix(multiply(transform([100, 0, 0], [0, 4096, 0], [1, 1, 1]), cm)))
+        library = SimpleNamespace(cache=None, piece=lambda _: dict(objects=[donor]))
+        made = dict(
+            wall=dict(kind='fracWall', version=4, wall=dict(x0=0, x1=576, seed=3)),
+            tall=dict(kind='fracWall', version=4, wall=dict(x0=0, x1=96, storeys=1, seed=3)),
+            free=dict(kind='fracWall', version=4, wall=dict(free=1, x0=0, x1=300, y0=-10, y1=30, z0=-16, z1=250, seed=3)),
+            slab=dict(kind='fracSlab', version=2, slab=dict(x0=0, x1=384, y0=0, y1=288, seed=1)),
+            patch=dict(kind='ground', version=1, ground=dict(shape='patch', x0=0, x1=480, y0=0, y1=192)),
+            ramp=dict(kind='ground', version=1, ground=dict(shape='ramp', x0=0, x1=192, y0=0, y1=96, height=64)))
+        for name, generated in made.items():
+            for location, rotation in (([960, 480, 64], [0, 0, 0]), ([960, 480, 64], [0, 16384, 0])):
+                piece = dict(source, location=location, rotation=rotation, generated=generated)
+                prefab = fixtures.prefab(pieces=[piece], floor=dict(tiles=[12, 8]), buildings=[], groups=[])
+                result = measure(prefab, library)
+                self.assertTrue(result['verified'], name)
+                b = compiler_tables.world_box(dict(mesh='m', scale=[1, 1, 1], componentTransform=transform([0, 0, 0], [0, 0, 0], [1, 1, 1])),
+                                              dict(m=dict(bounds=[0] * 7)), location, rotation, tuple(made_box(generated)))
+                self.assertEqual([round(v, 3) for v in result['bounds']], [round(b[k], 3) for k in (0, 2, 4, 1, 3, 5)], (name, rotation))
+        # the numbers themselves: the wall's ends in from its tile edges and its look's heights, the floor's footprint
+        # between its look's heights, the patch a little over the ground it lies on
+        bottom, top, inset, half = compiler_tables.wall_heights(made['wall']['wall'])
+        self.assertEqual(made_box(made['wall']), [inset, 576 - inset, -half, half, bottom, top])
+        self.assertEqual(made_box(made['free']), [inset, 300 - inset, -10, 30, -16, 250])
+        self.assertEqual(made_box(made['slab']), [0, 384, 0, 288, *compiler.slab_heights(made['slab']['slab'])])
+        self.assertEqual(made_box(made['patch'])[:4], [0, 480, 0, 192])
+        self.assertEqual(made_box(made['ramp']), [0, 192, 0, 96, 0, 64])
+        # (a wall along a tile's middle: on a tile line its thickness takes a strip of the tiles on both sides)
+        wall = fixtures.prefab(pieces=[dict(source, location=[0, 48, 0], rotation=[0, 0, 0], generated=made['wall'])],
+                               floor=dict(tiles=[6, 1]), buildings=[], groups=[])
+        self.assertEqual(measure(wall, library)['tiles'], [6, 1])
+        # with no donor's record to read, its place is unknown, as a plain piece's is; malformed numbers too
+        self.assertEqual(measure(wall)['unknown'], [source['actor']])
+        broken = fixtures.prefab(pieces=[dict(source, generated=dict(kind='fracSlab', version=2, slab=dict(x0=0)))],
+                                 floor=dict(tiles=[1, 1]), buildings=[], groups=[])
+        self.assertEqual(measure(broken, library)['unknown'], [source['actor']])
+
     def test_legacy_import_is_readable_and_unknown_is_not_certified(self):
         old = fixtures.prefab(floor=dict(tiles=[512, 512]))
         validate(old, fixtures.ID)

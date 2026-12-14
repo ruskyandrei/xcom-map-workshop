@@ -12,9 +12,6 @@ Statuses:
 
 ## Open now
 
-- F-395 (14 December, a prefab written by a generator and measured by the server): a prefab's measure boxes a wall,
-  floor or ground shape made from numbers by its donor piece's mesh, so the prefab's size and footprint come out too
-  large (KB-77). Not fixed.
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
 - F-393 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A drawn top with no thickness
@@ -536,7 +533,12 @@ Statuses:
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
 ### F-395 · A prefab's measure boxes a made wall, floor or ground shape by its donor's mesh
-**Open** (14 December 2026, read from the code and a measure of one prefab, KB-77).
+**Fixed** (14 December 2026; it was KB-77). The measure boxes a made wall, floor or ground shape by its own numbers
+(`prefab_bounds.made_box`: the compiler's `made_wall_along` and `stacked_heights`, `slab_heights`, `ground_box`),
+placed as a made shape was already, where its donor's component stands at scale 1. Checked with the real library
+on a workspace's server: the freight yard's two ground patches, each alone at the origin, measure 64 by 64 tiles
+(6,144 units square) and 19 by 13 (1,824 by 1,160), their own numbers. As found:
+
 `prefab_bounds.measure` (the editor's `POST /prefabs/size`, and the size a saved prefab is given) reads a made
 shell's own box (`made_shell.local_box`) but sends every other piece with `generated` numbers down the plain copy's
 branch: the donor component's mesh, placed as the piece is. A prefab of three copies, a made wall 6 tiles long and a

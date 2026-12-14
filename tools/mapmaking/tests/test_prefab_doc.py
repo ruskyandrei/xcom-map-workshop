@@ -183,8 +183,7 @@ class Saving(fx.Computer):
         self.assertEqual(saved['unknown'], [pfx.P + 'XComDestructibleActor_7_copy1'])
         words = ' '.join(saved['problems'])
         self.assertIn('can\'t be measured', words)
-        self.assertIn('12 by 10 tiles', words)
-        self.assertIn('made from numbers by its donor', words)
+        self.assertIn('the server measures it 12 by 10 tiles', words)
 
     def test_a_layout_past_its_footprint_is_said(self):
         p = made(pfx.kept_sources(self.stand.client), client=self.stand.client, tiles=(2, 2))
