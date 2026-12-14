@@ -25,9 +25,9 @@ take its pictures and run its checks after the build they are of has ended.
 
 - **The workspace** (this folder): its own maps, prefabs, builds and test server. Everything you make and try lives
   here. Nothing here can reach the user's editor or game.
-- **The user's editor**: their projects and prefabs. Only `fetch`, `publish`, `put`, `recover`, `prefab import` and
-  `prefab recover` talk to it, they only read unless given `--apply`, and you give `--apply` only when the user has
-  asked for that map or prefab to be saved there.
+- **The user's editor**: their projects and prefabs. Only `fetch`, `projects`, `publish`, `put`, `recover`,
+  `prefab import` and `prefab recover` talk to it, they only read unless given `--apply`, and you give `--apply` only
+  when the user has asked for that map or prefab to be saved there.
 - **The game**: only the user plays it. A check in the workspace is not a check in the game; say which you did.
 
 ## Before the first map
@@ -143,8 +143,9 @@ def generate(ctx):
 
 ## Working on a map the user already has
 
-A project the user has opened, edited or made is theirs. Never run a generator over it. Fetch it
-(`mapmaker fetch <key> --editor`), change a copy with `mapmaker patch ...`, compile it, read the whole difference
+A project the user has opened, edited or made is theirs. Never run a generator over it. Fetch it by its key
+(`mapmaker fetch --from-key <key> --editor`), or one the workspace does not hold yet by its id
+(`mapmaker projects --editor` lists them), change a copy with `mapmaker patch ...`, compile it, read the whole difference
 (`mapmaker diff <key>@baseline <key>`), and put it back with `mapmaker put <key> --editor --apply` on their word. It stops if they saved in
 between: fetch again. All of it is in [published-projects.md](references/published-projects.md).
 

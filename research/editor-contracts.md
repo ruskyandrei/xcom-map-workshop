@@ -1521,6 +1521,13 @@ them is seen as a change to it.
   import is written only with the reference its preview gave the proposal (what is sent and what the library held),
   keeps its transfer in `.mapmaker/published-prefabs/<id>/`, records the verified revision before it sends the
   preview, and `mapmaker prefab recover` sends the preview alone: it never posts `/prefabs/import`.
+- **A project it reads there is named exactly.** `GET /projects.json` gives each project's id, exact name, base map,
+  revision and whether drafts are kept (`recovery`), and a file the server can't read as an entry with `error`, named
+  by its file: `mapmaker projects` lists both, apart. `mapmaker fetch` takes an id or an exact name; with
+  `--from-key <key>` it takes the id and the editor's projects folder and game the map's folder recorded (its
+  baseline's `record.json`, a transfer under way, or an older publishing record's address), asks the editor for that
+  id alone and stops when the store is another or the id is gone: it never searches by name and never takes another
+  key.
 - **Page steps** run headless on the workspace's server through the page's test hooks, the names held by
   `tools/viewer/tests/viewer_api_names.json`: clearing a map, saving in the current schema, pasting prefabs, making
   a prefab from a building, the time of day, pictures ([page_steps.py](../tools/mapmaking/page_steps.py),

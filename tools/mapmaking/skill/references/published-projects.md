@@ -7,10 +7,16 @@ and nothing is written to their editor without their word.
 - **After the first publish the project is the user's too.** They edit and build it in the editor (pieces deleted,
   zones and missions added within hours is normal). Run the cover audit again on their saved state before any later
   update, and whenever asked how the cover stands: pieces moved with Snap off are where it finds most.
-- **Never regenerate over a published project that differs from the last publish.** Fetch it (`mapmaker fetch <key>
-  --editor`) as the baseline, change a copy with a patch (`mapmaker patch ...`), compile it, review the whole diff
-  (`mapmaker diff <old> <new>`), and put it back with the revision it was fetched at (`mapmaker put <key> --editor`).
-  Tell the user to reload the editor page: an open page holds the old revision.
+- **Never regenerate over a published project that differs from the last publish.** Fetch it by its key (`mapmaker
+  fetch --from-key <key> --editor <url>`) as the baseline, change a copy with a patch (`mapmaker patch ...`), compile
+  it, review the whole diff (`mapmaker diff <old> <new>`), and put it back with the revision it was fetched at
+  (`mapmaker put <key> --editor <url>`). Tell the user to reload the editor page: an open page holds the old revision.
+- **A fetch names the project exactly.** A map of the workspace that was published or fetched before is fetched again
+  by its key, never by a name: `--from-key` takes the project id and the editor the map is tied to, so a project the
+  user renamed is still found, and one they deleted is said, never replaced by another of its name. A project the
+  workspace does not hold yet is named by its id: `mapmaker projects --editor <url>` lists the editor's projects (id,
+  exact name, base map, revision, unsaved changes, the key here), and `mapmaker fetch <id> --editor <url> --key <key>`
+  takes one into the folder you name. A key is never given where a project is asked for.
 - **Carrying edits into the generator** works for a handful of edits: find each by place, apply it after everything is
   made (so no random choice moves), and prove the generator's output equals the published project piece for piece
   before changing it. After many edits, retire the generator for that map and patch only.
@@ -22,7 +28,7 @@ and nothing is written to their editor without their word.
   what is left. `mapmaker recover <key> --editor <url> --apply` sends only that, on the very save it was made for (a
   first save's missing picture is set on that save alone), or takes what is there as the baseline when nothing is
   left. When the user saved in between, it stops with the difference and keeps their save and the transfer's copy
-  apart: fetch the project again by its id (`mapmaker fetch <id> --editor <url> --key <key>`) and make the change on
+  apart: fetch the project again by its key (`mapmaker fetch --from-key <key> --editor <url>`) and make the change on
   the fresh copy. Name the same editor in every step (the `--editor <url>` each answer's next step gives): another
   address is another store.
 - **A patch is a list of steps,** each of which finds what an earlier run made and does nothing then; compile before

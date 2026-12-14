@@ -2,6 +2,8 @@
 did meanwhile.
 
     mapmaker fetch <project> --editor [<url>] [--key <key>]    the user's project as a baseline and a working copy
+    mapmaker fetch --from-key <key> --editor [<url>]           a map's own project again, by what the map is tied to
+    mapmaker projects --editor [<url>]                         the editor's projects by id (read only)
     mapmaker diff <old> <new>                                  two documents compared whole
     mapmaker upgrade <key>                                     an older schema saved anew by the page (workspace only)
     mapmaker patch <operation> <key> ...                       a reviewable change of the working copy
@@ -12,11 +14,12 @@ did meanwhile.
     mapmaker prefab import <prefab> --editor [<url>] [--replace] [--proposal <reference> --apply]
     mapmaker prefab recover <prefab> --editor [<url>] [--apply]   a prefab's import cut short: its preview alone
 
-Only fetch, publish, put, recover and prefab import and recover reach the user's editor, and only the address --editor
-gives (the main editor's port when none is given), on this computer: each first checks that it is XCOM Map Workshop, reads the
-same game as the workspace and is not the workspace's own server. Nothing is written there without --apply; without
-it a command says what it would do. No headless page is ever opened there. A next step a command suggests names the
-same editor it worked on (`editor_arg`), so a retry never falls back on the main editor.
+Only fetch, projects, publish, put, recover and prefab import and recover reach the user's editor, and only the address
+--editor gives (the main editor's port when none is given), on this computer: each first checks that it is XCOM Map
+Workshop, reads the same game as the workspace and is not the workspace's own server. Nothing is written there without
+--apply; without it a command says what it would do. No headless page is ever opened there. A next step a command
+suggests names the same editor it worked on (`editor_arg`), so a retry never falls back on the main editor, and a
+map's own project is fetched again by its key (--from-key), never by a name.
 
 What a map folder keeps (map_runs.py):
 
@@ -48,6 +51,7 @@ after every such answer. What a transfer cut short made is left as it is, never 
 over it: the transfer stays under way, the command says what is known, and recover decides from what the editor
 holds (transfer_decisions.py).
 """
+import collections
 import json
 import os
 from pathlib import Path
@@ -320,8 +324,9 @@ def place_copy(ws, data, picture=None):
     return target
 
 
-def key_for(ws, given, project_id, name):
-    """The map folder's key: the one given, the one that holds the project already, or one made of its name."""
+def key_for(ws, given, project_id, name, result):
+    """The map folder's key: the one given, the one that holds the project already, or one made of its name (said
+    when that one holds another map, so a new key is never taken unnoticed)."""
     if given: return workspace.check_key(given)
     for record_file in sorted(ws.maps.glob('*/map.json')):
         try:
@@ -331,7 +336,11 @@ def key_for(ws, given, project_id, name):
     stem = re.sub(r'[^a-z0-9]+', '-', str(name).lower()).strip('-')[:48] or 'project'
     for n in range(1, 1000):
         key = stem if n == 1 else '%s-%d' % (stem, n)
-        if not MapFolder(ws, key).exists(): return key
+        if not MapFolder(ws, key).exists():
+            if n > 1:
+                result.warn('new-key', 'maps/%s holds another map: this project is kept as maps/%s (give --key to choose '
+                            'another)' % (stem, key))
+            return key
     raise Stop(CONFLICT, 'no free key for %r: give one with --key' % name)
 
 
@@ -539,8 +548,8 @@ def refuse_pending(folder, record, url):
     if legacy:
         raise Stop(CONFLICT, 'an earlier publish of maps/%s was cut short by an older map maker, which kept no record of what it '
                    'sent: it is never taken as finished' % folder.key, code='legacy-pending',
-                   next='mapmaker fetch %s %s --key %s (the editor\'s project becomes the baseline and the working copy; the '
-                        'copy here is kept in maps/%s/published/transfers to compare)' % (legacy, editor_arg(url), folder.key, folder.key))
+                   next='%s (the editor\'s project becomes the baseline and the working copy; the copy here is kept in '
+                        'maps/%s/published/transfers to compare)' % (fetch_hint(folder, url), folder.key))
 
 
 def _unknown(what, error):
@@ -754,28 +763,138 @@ def _apply_hint(args, command, key):
 
 # ---- fetch ----------------------------------------------------------------------------------------------------------
 
-def find_project(client, wanted):
-    """The id of the editor's project `wanted` names: an id, or a name exactly as the project has it."""
+# A project is named by its id or its exact name, and a map of the workspace by its key with --from-key, which takes
+# the id and the editor's store the map was fetched from or published to: a key is never looked up as a name, so a
+# project the user named like a key, renamed, or deleted is never taken in its place.
+
+def binding_or_none(folder):
+    """What ties a map of the workspace to a project in the user's editor: {id, editor {url, projects, game, ...},
+    how}, from its baseline's record, else a transfer under way, else an older map maker's publishing record (which
+    kept the address alone); None when it has none of them."""
+    found = baseline_of(folder)
+    if found is not None and (found[1].get('editor') or {}).get('url'):
+        return dict(id=found[1].get('id') or found[0].get('id'), editor=found[1]['editor'], how='fetched or published')
+    transfer = Transfer.pending(folder.published, folder.key)
+    if transfer is not None:
+        return dict(id=transfer.id, editor=transfer.editor, how='being sent (%s)' % transfer.kind)
+    legacy = folder.record().get('publishing') or {}
+    if legacy.get('id'):
+        return dict(id=legacy['id'], editor=dict(url=legacy.get('editor')), how='published by an older map maker')
+    return None
+
+
+def bound_to(bound, client, identity):
+    """Whether the editor answering is the one the binding names: the same projects folder and game (an older record
+    that kept the address alone: the same address)."""
+    editor = bound['editor']
+    if editor.get('projects'):
+        return _same(identity.get('projects'), editor['projects']) and (not editor.get('game') or _same(identity.get('game'), editor['game']))
+    return client.base == editor.get('url')
+
+
+def bound_url(folder):
+    """The address of the editor the map is tied to, for a next step; None (the main editor) when it is tied to none."""
+    try:
+        bound = binding_or_none(folder)
+    except Stop:
+        return None
+    return bound['editor'].get('url') if bound else None
+
+
+def binding_of(ws, key, client, identity):
+    """The id of the project the map `key` is tied to in this editor; a Stop when it is tied to none, or to another
+    editor's store."""
+    folder = map_of(ws, key)
+    bound = binding_or_none(folder)
+    if bound is None:
+        raise Stop(UNAVAILABLE, 'maps/%s was never fetched from or published to the user\'s editor: it names no project '
+                   'there' % key, code='not-bound',
+                   next='mapmaker publish %s %s makes it one; mapmaker projects %s lists the editor\'s projects, to fetch one '
+                        'by its id under another key' % (key, editor_arg(client.base), editor_arg(client.base)))
+    if bound['id'] != folder.record().get('id'):
+        raise Stop(FAILED, 'maps/%s holds the project %s, but its record of the editor names %s: it is left as it is'
+                   % (key, folder.record().get('id'), bound['id']), code='torn-record')
+    if not bound_to(bound, client, identity):
+        raise Stop(CONFLICT, 'maps/%s was %s the editor at %s (projects in %s); the one at %s keeps its projects in %s: '
+                   'nothing was fetched' % (key, 'taken from or sent to', bound['editor'].get('url'),
+                                            bound['editor'].get('projects') or 'a folder it did not say', client.base,
+                                            identity.get('projects')),
+                   code='other-editor', next='mapmaker fetch --from-key %s %s' % (key, editor_arg(bound['editor'].get('url'))))
+    return bound['id']
+
+
+def keys_here(ws, client, identity):
+    """{project id: key} of the maps of the workspace tied to this editor."""
+    keys = {}
+    for record_file in sorted(ws.maps.glob('*/map.json')):
+        try:
+            bound = binding_or_none(MapFolder(ws, record_file.parent.name))
+        except (Stop, OSError, ValueError):
+            continue
+        if bound is not None and bound_to(bound, client, identity):
+            keys[bound['id']] = record_file.parent.name
+    return keys
+
+
+def find_project(ws, client, wanted):
+    """The id of the editor's project `wanted` names: an id, or a name exactly as the project has it. A word that is
+    the key of a map of the workspace tied to another project is refused: which of the two is meant is not guessed."""
     if ID.fullmatch(wanted): return wanted
     listing = client.get('/projects.json').get('projects') or []
     hits = [p for p in listing if not p.get('error') and p.get('name') == wanted]
+    unreadable = sum(1 for p in listing if p.get('error'))
+    keyed = MapFolder(ws, wanted) if workspace_key(wanted) and MapFolder(ws, wanted).exists() else None
+    listed = 'mapmaker projects %s lists the editor\'s projects by id' % editor_arg(client.base)
     if not hits:
-        raise Stop(UNAVAILABLE, 'the editor has no project named %r (names are matched exactly)' % wanted, code='no-project',
-                   next='give the project\'s id, or its name as the editor\'s project list shows it')
+        raise Stop(UNAVAILABLE, 'the editor has no project named %r (names are matched exactly%s)' % (
+            wanted, '; %d of its project files can\'t be read' % unreadable if unreadable else ''), code='no-project',
+            next=('maps/%s is a map of this workspace: mapmaker fetch --from-key %s %s' % (wanted, wanted, editor_arg(client.base))
+                  if keyed is not None else listed + ': fetch one by its id'))
     if len(hits) > 1:
         raise Stop(USAGE, '%d projects are named %r: give the id of one (%s)' % (len(hits), wanted, ', '.join(p['id'] for p in hits)),
-                   code='ambiguous')
+                   code='ambiguous', next=listed + ', then mapmaker fetch <id> %s --key <key>' % editor_arg(client.base))
+    if keyed is not None and keyed.record().get('id') != hits[0]['id']:
+        raise Stop(CONFLICT, '%r is the key of a map of this workspace (maps/%s, the project %s) and the name of another project '
+                   'in the editor (%s): which is meant is not guessed. Nothing was fetched' % (
+                       wanted, wanted, keyed.record().get('id'), hits[0]['id']), code='key-not-name',
+                   next='mapmaker fetch --from-key %s %s for the map; mapmaker fetch %s %s --key <another key> for the editor\'s '
+                        'project of that name' % (wanted, editor_arg(client.base), hits[0]['id'], editor_arg(client.base)))
     return hits[0]['id']
+
+
+def workspace_key(word):
+    try:
+        workspace.check_key(word)
+        return True
+    except Stop:
+        return False
 
 
 @answering('fetch')
 def run_fetch(args, result):
     ws = workspace.current(args)
+    if args.from_key is None and args.project is None:
+        raise Stop(USAGE, 'give the editor\'s project (its id, or its exact name), or --from-key <key> for a map of this workspace')
+    if args.from_key is not None and args.key is not None:
+        raise Stop(USAGE, '--from-key fetches into that map\'s own folder: --key is not given with it')
     client, identity = connect(ws, args.editor, result)
-    project_id = find_project(client, args.project)
+    if args.from_key is not None:
+        key_given = workspace.check_key(args.from_key)
+        project_id = binding_of(ws, key_given, client, identity)
+    else:
+        key_given = args.key
+        project_id = find_project(ws, client, args.project)
     there = read_project_or_none(client, project_id)
     if there is None:
-        raise Stop(UNAVAILABLE, 'the editor has no project %s' % project_id, code='no-project')
+        unreadable = sum(1 for p in client.get('/projects.json').get('projects') or [] if p.get('error'))
+        maybe = ' (%d of its project files can\'t be read: one may be it)' % unreadable if unreadable else ''
+        if args.from_key is not None:
+            raise Stop(UNAVAILABLE, 'the editor no longer has the project %s that maps/%s is tied to%s. It is never looked for by '
+                       'name; the map\'s copy and baseline are left as they are' % (project_id, key_given, maybe), code='no-project',
+                       next='ask the user whether it was deleted or renamed into another project; mapmaker projects %s lists what '
+                            'the editor holds' % editor_arg(client.base))
+        raise Stop(UNAVAILABLE, 'the editor has no project %s%s' % (project_id, maybe), code='no-project',
+                   next='mapmaker projects %s lists the editor\'s projects by id' % editor_arg(client.base))
     data, document = there
     version = document.get('schemaVersion')
     if version not in READ_VERSIONS:
@@ -784,7 +903,7 @@ def run_fetch(args, result):
                    next='install the editor\'s own version, then run mapmaker init on this workspace again')
     picture, picture_status = read_picture(client, document)
     draft = read_draft(client, project_id)
-    key = key_for(ws, args.key, project_id, document.get('name'))
+    key = key_for(ws, key_given, project_id, document.get('name'), result)
     folder = MapFolder(ws, key)
     record = folder.record() if folder.exists() else {}
     if record and record.get('id') != project_id:
@@ -792,7 +911,8 @@ def run_fetch(args, result):
                    next='give another --key')
     elsewhere = other_key(ws, project_id, key)
     if elsewhere:
-        raise Stop(CONFLICT, 'maps/%s holds this project already' % elsewhere, code='key-taken', next='--key %s' % elsewhere)
+        raise Stop(CONFLICT, 'maps/%s holds this project already' % elsewhere, code='key-taken',
+                   next='mapmaker fetch --from-key %s %s' % (elsewhere, editor_arg(client.base)))
     result.target, result.revision = key, document.get('revision')
     result.data.update(id=project_id, name=document.get('name'), key=key, revision=document.get('revision'),
                        schemaVersion=version, picture=picture_status, draft=draft, editor=client.base)
@@ -852,6 +972,34 @@ def _fetched(result, folder, key, version):
                     'before it is changed' % (version, SCHEMA_VERSION))
         result.next = result.next or 'mapmaker upgrade %s' % key
     result.next = result.next or 'change it (mapmaker patch ... %s), then mapmaker diff %s@baseline %s' % (key, key, key)
+    return result
+
+
+@answering('projects')
+def run_projects(args, result):
+    ws = workspace.current(args)
+    client, identity = connect(ws, args.editor, result)
+    listing = client.get('/projects.json').get('projects') or []
+    readable = [p for p in listing if not p.get('error')]
+    names = collections.Counter(p.get('name') for p in readable)
+    keys = keys_here(ws, client, identity)
+    rows = [dict(id=p['id'], name=p.get('name'), source=p.get('map'), revision=p.get('revision'), savedAt=p.get('savedAt'),
+                 draft=bool(p.get('recovery')), sameName=names[p.get('name')], key=keys.get(p['id'])) for p in readable]
+    # (an entry the editor lists but can't read names its file, not a project: it is said apart, never as a project)
+    unreadable = [dict(file=p.get('file'), error=p.get('error')) for p in listing if p.get('error')]
+    for row in rows:
+        result.note('project', '%s  %r  on %s, revision %s%s%s%s' % (
+            row['id'], row['name'], row['source'], row['revision'], ', unsaved changes kept' if row['draft'] else '',
+            ', %d projects of this name' % row['sameName'] if row['sameName'] > 1 else '',
+            ', maps/%s here' % row['key'] if row['key'] else ''))
+    for entry in unreadable:
+        result.warn('unreadable', 'the editor can\'t read %s: %s' % (entry['file'], entry['error']))
+    result.data.update(editor=client.base, projects=rows, unreadable=unreadable)
+    result.summary = 'The editor at %s has %d project%s%s. Nothing was written.' % (
+        client.base, len(rows), '' if len(rows) == 1 else 's',
+        ', and %d file%s it can\'t read' % (len(unreadable), '' if len(unreadable) == 1 else 's') if unreadable else '')
+    result.next = ('mapmaker fetch <id> %s --key <key> takes a project by its id; mapmaker fetch --from-key <key> %s takes a '
+                   'map of this workspace again' % (editor_arg(client.base), editor_arg(client.base)))
     return result
 
 
@@ -990,7 +1138,7 @@ def run_publish(args, result):
         output = offered
     if client.project_or_none(doc['id']) is not None:
         raise Stop(CONFLICT, 'the editor has a project %s already' % doc['id'], code='present',
-                   next='mapmaker fetch %s %s --key %s' % (doc['id'], editor_arg(client.base), args.key))
+                   next='mapmaker fetch %s %s --key %s' % (doc['id'], editor_arg(client.base), args.key))  # (tied to none yet: by id)
     intended = dict(_content(doc), name=name, output=output)
     result.target = '%s (%s)' % (args.key, doc['id'])
     result.note('id', 'project %s, %r, builds as %s (%s)' % (doc['id'], name, output['shipAs'], output['patch']))
@@ -1026,12 +1174,13 @@ def conflict_evidence(folder, result, baseline, there, why, url):
     result.keep(run.path('editor.json'), 'the editor\'s project now')
     return Stop(CONFLICT, '%s: %s. Nothing was written.' % (why, patch_ops.summary(found)), code='moved',
                 next='%s (the baseline moves on), then make the change again on the fresh copy (mapmaker patch carry-edits %s '
-                     'when the copy has changes)' % (fetch_hint(folder, baseline.get('id'), url), folder.key))
+                     'when the copy has changes)' % (fetch_hint(folder, url), folder.key))
 
 
-def fetch_hint(folder, project_id, url):
-    """The fetch that takes the map's own project from the editor again into its folder."""
-    return 'mapmaker fetch %s %s --key %s' % (project_id, editor_arg(url), folder.key)
+def fetch_hint(folder, url):
+    """The fetch that takes the map's own project from the editor at `url` again into its folder: by the key, which
+    names the project and the editor the map is tied to, never by a name."""
+    return 'mapmaker fetch --from-key %s %s' % (folder.key, editor_arg(url))
 
 
 @answering('put')
@@ -1227,7 +1376,7 @@ def run_recover(args, result):
         if legacy:
             raise Stop(CONFLICT, 'an earlier publish of maps/%s was cut short by an older map maker, which kept no record of '
                        'what it sent: nothing can be finished from it' % args.key, code='legacy-pending',
-                       next='mapmaker fetch %s %s --key %s (the copy here is kept to compare)' % (legacy, editor_arg(args.editor), args.key))
+                       next='%s (the copy here is kept to compare)' % fetch_hint(folder, args.editor))
         result.summary = 'maps/%s has no transfer to the editor under way: nothing to recover.' % args.key
         return result
     result.target = '%s (%s)' % (args.key, transfer.id)
@@ -1254,7 +1403,7 @@ def run_recover(args, result):
         raise Stop(decision.status, decision.message + '. Nothing was written.', code=decision.code, outcome='stopped',
                    next=nexts.get(decision.code, '%s (the user\'s project becomes the baseline and the working copy; the '
                                   'transfer\'s copy is kept to compare), then make the change again on it'
-                                  % fetch_hint(folder, transfer.id, client.base)))
+                                  % fetch_hint(folder, client.base)))
     words = {'create': 'make the project with the same first save (revision 0)%s' % (', then its picture' if transfer.picture_sha else ''),
              'resume': 'send %s on revision %s' % ('its picture and a save naming it' if decision.start == 'picture' else
                                                   'the save%s' % (' naming its picture' if transfer.picture_sha else ''), decision.revision),
@@ -1662,7 +1811,7 @@ def run_patch(args, result, operation, make):
             data = _published_picture(folder, outcome.picture)
             if data is None:
                 raise Stop(UNAVAILABLE, 'the picture chosen by hand (%s) is not kept in maps/%s/published' % (outcome.picture[:12], args.key),
-                           code='picture-missing', next='mapmaker fetch %s --editor' % args.key)
+                           code='picture-missing', next=fetch_hint(folder, bound_url(folder)))
             upload_picture(client, record['id'], data, result)
         save_reconciled(client, record['id'], intended, work.document['revision'], result)
     after = Copy(ws, record['id'])
@@ -1675,7 +1824,8 @@ def run_patch(args, result, operation, make):
     result.revision = after.document.get('revision')
     result.summary = 'A candidate saved in the workspace (revision %s): %s.' % (after.document.get('revision'), patch_ops.summary(found))
     result.keep(run.path('project.json'), 'the candidate')
-    result.next = ('review it (mapmaker diff %s@baseline %s), check it, then mapmaker put %s --editor' % (args.key, args.key, args.key)
+    result.next = ('review it (mapmaker diff %s@baseline %s), check it, then mapmaker put %s %s'
+                   % (args.key, args.key, args.key, editor_arg(bound_url(folder)))
                    if baseline_of(folder) else 'review it (mapmaker diff %s@run:%s:before %s) and check it' % (args.key, run.name, args.key))
     return outcome
 
@@ -1807,10 +1957,22 @@ def add_commands(commands):
         'the document names, and whether the editor keeps an unsaved draft of it. It is kept as maps/<key>/published '
         '(the baseline a later put is checked against) and put into the workspace as the working copy. Fetched again after '
         'the user saved in the editor, the older baseline is kept under its revision, and a working copy changed here is '
-        'kept: patch carry-edits then brings the user\'s edits onto it.'))
-    p.add_argument('project', help='the project\'s id, or its name exactly as the editor\'s project list shows it')
+        'kept: patch carry-edits then brings the user\'s edits onto it. A project is named by its id or its exact name '
+        '(mapmaker projects lists them); a map of the workspace is fetched again with --from-key <key>, which takes the '
+        'project id and the editor the map is tied to and never looks a project up by name.'))
+    which = p.add_mutually_exclusive_group()
+    which.add_argument('project', nargs='?', help='the project\'s id, or its name exactly as the editor\'s project list shows it')
+    which.add_argument('--from-key', metavar='<key>', help='a map of this workspace: its own project, from the editor it was '
+                                                           'fetched from or published to (into its own folder)')
     editor_option(p)
-    p.add_argument('--key', metavar='<key>', help='the map folder to keep it in (default: the one holding it, else one made of its name)')
+    p.add_argument('--key', metavar='<key>', help='the map folder to keep a project named by id or name in (default: the one '
+                                                  'holding it, else one made of its name, said when that one is taken)')
+
+    p = commands.leaf('projects', run_projects, 'List the user\'s editor\'s projects by id (read only)', description=(
+        'List every project of the user\'s editor (only reading there): its id, its exact name, the base map it is made '
+        'on, its saved revision, whether a page keeps unsaved changes of it, how many projects share its name, and the key '
+        'of the map of this workspace tied to it. A file the editor lists but can\'t read is said apart, by its file name.'))
+    editor_option(p)
 
     p = commands.leaf('diff', run_diff, 'Compare two project documents whole', description=(
         'Say every difference between two project documents: added pieces, overrides, groups, buildings, lights, effects '

@@ -105,7 +105,7 @@ class Recovery(pf.Steps, pf.TwoEditors):
             code, answer = self.recover(key, proxy.url, *more)
             self.assertEqual((code, answer['data']['code']), (3, 'moved'), answer)
             self.assertIn('editor-missions', self.codes(answer))
-            self.assertTrue(answer['next'].startswith('mapmaker fetch %s --editor %s --key %s' % (project_id, proxy.url, key)), answer['next'])
+            self.assertTrue(answer['next'].startswith('mapmaker fetch --from-key %s --editor %s ' % (key, proxy.url)), answer['next'])
         self.assertEqual(proxy.writes(), [])
         self.assertEqual(self.editor_files(), before)
         root = self.transfer_root(key, operation)
@@ -254,9 +254,10 @@ class Recovery(pf.Steps, pf.TwoEditors):
         self.assertEqual(self.pending(key)['phase'], 'prepared')
         self.assertEqual(self.editor.project(project_id)['revision'], 1)            # the retry was made
         # a fetch of its own id is not refused as an untracked copy: it points to the recovery that can finish it
-        code, answer = self.mm('fetch', project_id, '--editor', proxy.url, '--key', key)
-        self.assertEqual((code, answer['data']['code']), (3, 'pending'), answer)
-        self.assertTrue(answer['next'].startswith('mapmaker recover %s --editor %s' % (key, proxy.url)))
+        for by in ((project_id, '--key', key), ('--from-key', key)):
+            code, answer = self.mm('fetch', *by, '--editor', proxy.url)
+            self.assertEqual((code, answer['data']['code']), (3, 'pending'), answer)
+            self.assertTrue(answer['next'].startswith('mapmaker recover %s --editor %s' % (key, proxy.url)))
         creations = sum(1 for m, p in proxy.writes() if p == self.project_path(project_id))
         self.assertEqual(creations, 1)
         code, answer = self.recover(key, proxy.url, '--apply')
@@ -343,8 +344,9 @@ class Recovery(pf.Steps, pf.TwoEditors):
         self.assertEqual((code, answer['data']['code']), (3, 'legacy-pending'), answer)
         code, answer = self.recover(key, self.editor_url)
         self.assertEqual((code, answer['data']['code']), (3, 'legacy-pending'), answer)
+        self.assertTrue(answer['next'].startswith('mapmaker fetch --from-key %s --editor %s ' % (key, self.editor_url)), answer['next'])
         before = self.editor_files()
-        code, answer = self.mm('fetch', project_id, '--editor', self.editor_url, '--key', key)
+        code, answer = self.mm('fetch', '--from-key', key, '--editor', self.editor_url)     # as the next step says
         self.assertEqual(code, 0, answer)
         self.assertIn('transfer-superseded', self.codes(answer))
         self.assertEqual(self.editor_files(), before)

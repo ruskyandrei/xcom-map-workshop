@@ -35,17 +35,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   records hashes without matching both against the inputs.
 - **Finding.** [Build review](changelog/entries/2026-12-14-mapmaker-review.md), three checks of build identity.
 
-### KB-82 · Following the skill's fetch instruction can select a different project
-
-- **What happens.** Fetching by workspace key can fail or fetch another project whose editor name
-  happens to equal the key. The fetched copy may then have a suffixed key.
-- **Since.** Map-making skill, after 0.9.3.
-- **Workaround.** Fetch by the project's id from `maps/<key>/map.json` or the exact, unique editor
-  name. Check the returned id and key before editing.
-- **Cause.** The [skill](tools/mapmaking/skill/SKILL.md) and some recovery hints give a key where
-  [fetch](tools/mapmaking/project_patch.py) accepts only an editor name or id.
-- **Finding.** [Transfer review](changelog/entries/2026-12-14-mapmaker-review.md), name and key collision.
-
 ### KB-83 · Settings can report failure after saving a fetched project
 
 - **What happens.** Changing the background sound of a project fetched into a new workspace can
