@@ -282,6 +282,10 @@ whose commands it offers). It never imports the page and never starts the game.
   [`prefab_doc.py`](tools/mapmaking/prefab_doc.py) (a prefab), with pieces resolved and measured by
   [`piece_sources.py`](tools/mapmaking/piece_sources.py) from the exports
   ([`game_scene.py`](tools/mapmaking/game_scene.py)).
+- Whose a map is (made here by `new`, the user's once fetched, published or in transfer, or unknown when its records
+  disagree) and whether its saved project is still a state the workspace's own commands left, by the file's bytes, is
+  one rule, [`map_ownership.py`](tools/mapmaking/map_ownership.py): `generate`, `new --replace` and the settings
+  commands ask it before they change a map, and none of them writes over the user's work or a change by hand.
 - The checks read the saved project or the built package with the editor's own readers and rules (the compiler,
   `tile_links`, the shape tools), never a copy of them. What reaches the user's editor goes through
   [`project_patch.py`](tools/mapmaking/project_patch.py) alone, read only unless told to write.

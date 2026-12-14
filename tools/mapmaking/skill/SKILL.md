@@ -60,10 +60,14 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    finds the looks of made walls, floors and ground. Save whole buildings as prefabs:
    `mapmaker prefab from-building <map> <building> "<name>"` ([prefabs.md](references/prefabs.md)).
 4. **Write the generator**, `maps/<key>/generator.py` (below), and run it: `mapmaker generate <key>`. Each run
-   starts from the cleared base, so the same generator and seed give the same map. The time of day and the
-   background sound are set by command (`mapmaker settings time <key> <hours>`, `mapmaker settings sound <key>
-   <sound>`) whenever the brief makes them plain, once: each writes into the base too, so every later generation
-   keeps it.
+   starts from the cleared base, so the same generator and seed give the same map. It saves over the map's project
+   only while that project is as the last generation, settings command or `new` left it: a change made by hand in
+   the workspace's page (or an unsaved draft there) stops it before the generator runs, and the change is kept.
+   `mapmaker generate <key> --into <new key>` then generates into a new map of its own beside it (its own key,
+   project and map names, from the same cleared base), and `mapmaker diff <key> <new key>` compares the two. The
+   time of day and the background sound are set by command (`mapmaker settings time <key> <hours>`,
+   `mapmaker settings sound <key> <sound>`) whenever the brief makes them plain, once: each writes into the base
+   too, so every later generation keeps it (on a project the user already has, into its working copy alone).
 5. **Look.** `mapmaker shots top <key>`, `mapmaker shots floors <key>`, `mapmaker shots eye <key>` and
    `mapmaker shots sides <key>`. Open every picture. Most faults of a first layout show here: a piece facing the
    wrong way, a roof over nothing, an empty quarter ([placement.md](references/placement.md)).
@@ -118,8 +122,10 @@ def generate(ctx):
   grade ([light-weather.md](references/light-weather.md)).
 - `ctx.sources` gives pieces and looks by name, resolving each on first use (and keeping it in the map's
   sources.json); `ctx.sources.name(name, prefer=<map>)` takes that map's own placing where the map is prepared
-  here and has the piece, and one taken from another map is said in the generate answer. A name it does not know
-  stops the run with the near names.
+  here and has the piece, and one taken from another map is said in the generate answer. Preparing that map later,
+  or exporting it again, is seen by the next generation: the piece is looked up again and measured anew if it now
+  comes from another placing (a lighter placing kept for the old one goes, said as `lighter-dropped`: weigh again).
+  A name it does not know stops the run with the near names.
 - `ctx.prefab(name, tiles)` starts a prefab the generator makes itself ([prefabs.md](references/prefabs.md));
   `ctx.paste` places a prefab; the editor's own paste runs it after the save, so a prefab's buildings, floors and
   groups arrive as the editor makes them.
@@ -149,7 +155,8 @@ def generate(ctx):
 
 ## Working on a map the user already has
 
-A project the user has opened, edited or made is theirs. Never run a generator over it. Fetch it
+A project the user has opened, edited or made is theirs. Never run a generator over it: `mapmaker generate` refuses
+a fetched or published key, and one with a transfer under way, before the generator runs. Fetch it
 (`mapmaker fetch <key> --editor`), change a copy with `mapmaker patch ...`, compile it, read the whole difference
 (`mapmaker diff <key>@baseline <key>`), and put it back with `mapmaker put <key> --editor --apply` on their word. It stops if they saved in
 between: fetch again. All of it is in [published-projects.md](references/published-projects.md).

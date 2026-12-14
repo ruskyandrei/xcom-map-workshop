@@ -16,9 +16,22 @@ in the map's sources.json with the package's SHA-256, the exporter's version and
 another package or by another version is resolved again. A piece that can't be found or measured is an error that
 names it; a similarly named one is never taken in its place.
 
+A source found by its library name (`name`) keeps what the lookup read (`lookup`): the name asked for, the map it
+preferred and that map's prepared scene (its map, package SHA-256 and exporter version, or none when it was not
+prepared here; not read when the library has an entry of that map, which is taken), and a digest of the library's
+entries of that name. When any of these is no longer so (the map
+prepared, exported again or gone, the library read anew), the source is looked up again, so a kept source is what a
+lookup now gives: the same donor, box and warning. A lookup that comes to the same donor, its package unchanged,
+keeps the measured box (nothing is asked or measured again); one that comes to another donor, or to a changed
+package, is measured anew, and a lighter placing kept for the old donor goes with it (`dropped`, said in the answer)
+unless another kept source still copies that placing. A source kept before lookups were kept is looked up once, when
+a server is at hand.
+
 Resolution asks the workspace's server (its library exports a piece the first time it is asked for), so a generator
 can name any piece of any map of the install without preparing that map whole.
 """
+import hashlib
+import json
 import uuid
 
 import paths
@@ -81,6 +94,8 @@ class Sources:
         self.donors = self.entries = self.looks = None
         self.used = set()
         self.fallbacks = {}     # a piece of another map than the one preferred: {key: words} (name)
+        self.dropped = {}       # lighter placings that went with a donor no source copies now: {key: words}
+        self.scenes = {}        # the prepared scenes read, by map (None: not prepared here)
         if path is not None and path.is_file():
             kept = map_runs.read_json(path)
             if kept.get('version') == VERSION: self.kept = kept
@@ -148,34 +163,103 @@ class Sources:
         `prefer` does not have is taken from another map, and that is said: a progress line, and a note in
         `fallbacks` ({key: words}) that the generate command's answer lists."""
         key = name if prefer is None else '%s@%s' % (name, prefer)
-
-        def make():
-            found = [e for e in self._index() if e['name'] == name and e.get('placeable') and e.get('mesh')]
-            if not found:
-                near = sorted({e['name'] for e in game_scene.search({'entries': self._index()}, name)})[:8]
-                raise Stop(FAILED, 'the library has no placeable piece called %r%s' % (name, ' (near it: %s)' % ', '.join(near) if near else ''),
-                           code='no-piece', next='mapmaker library %s' % name)
-            if prefer is not None:
-                mine = [e for e in found if e['source']['package'].lower() == prefer.lower()]
-                if not mine:
-                    best = max(found, key=lambda e: (e['placed']['count'], e['key']))
-                    placed = self._placed_in(prefer, game_scene.short(best['mesh']))
-                    if placed is not None:
-                        return self._made(key, 'piece', [placed], dict(library=dict(key=best['key'], name=best['name'], kind=best.get('kind'))))
-                found = mine or found
-            entry = max(found, key=lambda e: (e['placed']['count'], e['key']))
-            return self._made(key, 'piece', [(entry['source']['package'], entry['source']['actor'])],
-                              dict(library=dict(key=entry['key'], name=entry['name'], kind=entry.get('kind'))))
-        source = self._get(key, make)
+        self.used.add(key)
+        kept = self.kept['sources'].get(key)
+        lookup = self._lookup(name, prefer)
+        if kept is not None and self._current(kept) and self._stands(kept.get('lookup'), lookup):
+            source = kept
+        else:
+            source = self._looked_up(key, name, prefer, kept, lookup)
         if prefer is not None and not any(p.lower() == str(prefer).lower() for p in source.get('packages') or {}) \
                 and key not in self.fallbacks:
-            why = 'places none' if self._scene(prefer) is not None else \
+            # (said from what the lookup read: the map prepared without the piece, or not prepared here)
+            scene = (source['lookup'] or {}).get('scene') if 'lookup' in source else self._scene(prefer)
+            why = 'places none' if scene is not None else \
                 'is not prepared here (mapmaker prepare %s, for its own placing)' % prefer
             words = '%s: %s %s, so it is %s\'s %s (the map that places it most)' % (
                 name, prefer, why, ', '.join(sorted(source.get('packages') or {})) or '?', game_scene.short(source['parts'][0]['actor']))
             self.fallbacks[key] = words
             progress('a piece from another map than the one preferred: %s' % words)
         return source
+
+    def _lookup(self, name, prefer):
+        """What a lookup by name reads now: the name, the map preferred and its prepared scene's identity (None when it
+        is not prepared here), and, with a server at hand, a digest of the library's entries of that name and whether
+        one of them is the preferred map's own (`own`: then that entry is taken and the scene is neither read nor
+        compared)."""
+        lookup = dict(asked=name, prefer=prefer, scene=None)
+        if self.client is not None:
+            entries = sorted((e for e in self._index() if e.get('name') == name), key=lambda e: str(e.get('key')))
+            lookup['entries'] = hashlib.sha256(json.dumps(entries, sort_keys=True).encode('utf-8')).hexdigest()
+            lookup['own'] = prefer is not None and any(e.get('placeable') and e.get('mesh') and
+                                                       e['source']['package'].lower() == str(prefer).lower() for e in entries)
+        if prefer is not None and not lookup.get('own'):
+            scene = self._scene(prefer)
+            lookup['scene'] = None if scene is None else dict(map=scene.map, sha256=scene.sha256, exporter=scene.exporter)
+        return lookup
+
+    def _stands(self, kept, now):
+        """Whether a kept lookup reads what a lookup now would. A source kept before lookups were kept stands offline
+        (nothing to look it up with) and is looked up once with a server; offline the library's entries are not
+        read, so the scene alone is compared (unless the preferred map's own entry was taken)."""
+        if not isinstance(kept, dict):
+            return self.client is None
+        keys = ('asked', 'prefer') + (() if kept.get('own') else ('scene',))
+        same = all(kept.get(k) == now.get(k) for k in keys)
+        return same and ('entries' not in now or kept.get('entries') == now['entries'])
+
+    def _choose(self, name, prefer):
+        """(the map, the actor, the library entry) a lookup by name gives now: the map `prefer`'s own placing where
+        it has one, else the placing the game places most."""
+        found = [e for e in self._index() if e['name'] == name and e.get('placeable') and e.get('mesh')]
+        if not found:
+            near = sorted({e['name'] for e in game_scene.search({'entries': self._index()}, name)})[:8]
+            raise Stop(FAILED, 'the library has no placeable piece called %r%s' % (name, ' (near it: %s)' % ', '.join(near) if near else ''),
+                       code='no-piece', next='mapmaker library %s' % name)
+        if prefer is not None:
+            mine = [e for e in found if e['source']['package'].lower() == prefer.lower()]
+            if not mine:
+                best = max(found, key=lambda e: (e['placed']['count'], e['key']))
+                placed = self._placed_in(prefer, game_scene.short(best['mesh']))
+                if placed is not None:
+                    return placed[0], placed[1], best
+            found = mine or found
+        entry = max(found, key=lambda e: (e['placed']['count'], e['key']))
+        return entry['source']['package'], entry['source']['actor'], entry
+
+    def _looked_up(self, key, name, prefer, kept, lookup):
+        """The source a lookup by name gives now, kept with what the lookup read. The same donor as the kept source's,
+        its package unchanged, keeps that source's parts and box; another is read and measured anew, and the lighter
+        placings of the old donor that no other source copies go."""
+        package, actor, entry = self._choose(name, prefer)
+        donor = [package, game_scene.short(actor)]
+        extra = dict(library=dict(key=entry['key'], name=entry['name'], kind=entry.get('kind')), donor=donor, lookup=lookup)
+        if kept is not None and self._current(kept) and donor_of(kept) == (package.lower(), donor[1]):
+            source = dict(kept, **extra)
+            self.kept['sources'][key] = source
+            return source
+        source = self._made(key, 'piece', [(package, actor)], extra)
+        if kept is not None:
+            self._drop_lighter(key, kept, source)
+        return source
+
+    def _drop_lighter(self, key, old, new):
+        """The lighter placings kept for the parts of a source's old donor, dropped unless another kept source that
+        is still good copies that placing: they were weighed for a piece this source no longer copies (or a package
+        that changed since)."""
+        keep = set()
+        for name, other in self.kept['sources'].items():
+            if name != key and other.get('parts') and self._current(other):
+                keep |= {part_key(p) for p in other['parts']}
+        for part in old.get('parts') or []:
+            k = part_key(part)
+            if k in keep or k not in self.kept['lighter']:
+                continue
+            self.kept['lighter'].pop(k)
+            self.dropped[k] = ('the lighter placing kept for %s went with it: %s now copies %s:%s; mapmaker sources lightest %s '
+                               'weighs again' % (k, key, new['parts'][0]['package'], game_scene.short(new['parts'][0]['actor']),
+                                                 self.path.parent.name if self.path is not None else '<key>'))
+            progress(self.dropped[k])
 
     def _placed_in(self, package, mesh):
         """(the map, the actor) of a map's own placing of a mesh, read from its prepared scene; None when the map is
@@ -185,13 +269,15 @@ class Sources:
         return (scene.map, placed['actor']) if placed else None
 
     def _scene(self, package):
-        """A map's prepared scene, or None when it is not prepared in this workspace."""
+        """A map's prepared scene, or None when it is not prepared in this workspace (read once a Sources)."""
         if self.path is None:
             return None
-        try:
-            return game_scene.open_scene(workspace_of(self), package)
-        except Stop:
-            return None
+        if str(package).lower() not in self.scenes:
+            try:
+                self.scenes[str(package).lower()] = game_scene.open_scene(workspace_of(self), package)
+            except Stop:
+                self.scenes[str(package).lower()] = None
+        return self.scenes[str(package).lower()]
 
     def actor(self, package, actor):
         """One exact placing: the map and the actor's short name (XComLevelActor_158)."""
@@ -224,6 +310,12 @@ class Sources:
         if isinstance(ref, dict) and ref.get('parts'): return ref
         if not isinstance(ref, str):
             raise Stop(USAGE, 'not a piece: %r (a library name, "Map:Actor", or a source)' % (ref,))
+        kept = self.kept['sources'].get(ref)
+        if isinstance(kept, dict) and (kept.get('lookup') or kept.get('library')):
+            # (a source found by its library name stands only while its lookup does: asked as name() asks it)
+            asked, _, prefer = ref.partition('@')
+            lookup = kept.get('lookup') or {}
+            return self.name(lookup.get('asked', asked), prefer=lookup.get('prefer', prefer or None))
         if ref in self.kept['sources'] and self._current(self.kept['sources'][ref]):
             self.used.add(ref)
             return self.kept['sources'][ref]
@@ -233,7 +325,7 @@ class Sources:
 
     def lighter(self, part):
         """The placing to copy in place of a part, where `sources lightest` found one that copies lighter."""
-        return self.kept['lighter'].get('%s:%s' % (part['package'], game_scene.short(part['actor'])))
+        return self.kept['lighter'].get(part_key(part))
 
     # ---- measuring -------------------------------------------------------------------------------------------------
     def measure(self, source):
@@ -294,6 +386,18 @@ def workspace_of(sources):
     return workspace.Workspace(sources.path.parents[2])
 
 
+def part_key(part):
+    """The key a lighter placing is kept under: the part's map and actor (Sources.lighter)."""
+    return '%s:%s' % (part['package'], game_scene.short(part['actor']))
+
+
+def donor_of(source):
+    """(the map in lower case, the actor) a source was read from: its `donor`, or its first part's for a source kept
+    before donors were."""
+    package, actor = source.get('donor') or (source['parts'][0]['package'], source['parts'][0]['actor'])
+    return package.lower(), game_scene.short(actor)
+
+
 # ---- commands ------------------------------------------------------------------------------------------------------
 
 def source_line(source):
@@ -320,10 +424,18 @@ def run_resolve(args):
                 result.error(stop.code or 'no-piece', stop.message, ref)
         for words in sources.fallbacks.values():
             result.warn('other-map', words)
+        for words in sources.dropped.values():
+            result.warn('lighter-dropped', words)
         if not args.piece:
             for name, source in sorted(sources.kept['sources'].items()):
-                if sources._current(source): result.note('kept', source_line(source), name)
-                else: result.warn('stale', '%s was resolved from another version of its map: it is resolved again when next used' % name, name)
+                lookup = source.get('lookup')
+                if not sources._current(source):
+                    result.warn('stale', '%s was resolved from another version of its map: it is resolved again when next used' % name, name)
+                elif isinstance(lookup, dict) and not sources._stands(lookup, sources._lookup(lookup.get('asked'), lookup.get('prefer'))):
+                    result.warn('stale', '%s was looked up before %s was prepared, exported again or read anew: it is looked up '
+                                'again when next used' % (name, lookup.get('prefer') or 'the library'), name)
+                else:
+                    result.note('kept', source_line(source), name)
         sources.save()
     result.data['sources'] = resolved
     result.summary = 'Each box is about the piece\'s pivot, upright and unturned, in game units (a tile is 96, a level 64).'

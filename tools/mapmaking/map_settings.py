@@ -20,9 +20,19 @@ writes for that choice and volume (background_sound_rules.js `soundRecord`: none
 volume, else {cue, volume?}), from the editor's own list of the game's beds (tools/viewer/background_sounds.json), and
 the field is left out for the map's own, as the page leaves it out.
 
-Each generation starts again from the map's base.json, so both write what they set into it as well (keep_in_base):
-the top-level fields the change wrote, found by comparing the project before and after it, never the pieces. A setting
-made once is kept by every later generation.
+Both classify the map before they change it (map_ownership.py, the rule generate shares). On a map `new` made here
+each generation starts again from base.json, so its base is checked before the save and takes what was set as well
+(keep_in_base: the command's own fields, `backgroundSound`, or `sun` and `atmosphere`, never the pieces): a setting
+made once is kept by every later generation. A project of the user's (fetched, published, a transfer pending) takes
+the setting in its working copy alone, whatever base lies in its folder; `put` sends it. A map whose records disagree
+is refused before anything is saved.
+
+The project is read from its file before the change and again after the save, and the save is kept in a run (the
+project before it and the very file after). Then come the local steps, each on its own: the run, map.json's
+`settingsSaved` (the save's SHA-256, when the project before it was a state the workspace's commands left, so the next
+generation takes it for its own) and the base. One that fails leaves the save standing and the answer partial (exit
+1, `data.partial`), and the same command again finishes it: the project has the setting already, so nothing is saved
+again, and the steps left are done.
 """
 import copy
 import math
@@ -30,10 +40,12 @@ import re
 
 import paths
 paths.use('viewer')
+import atomic_files  # noqa: E402
 
 from command_results import CONFLICT, FAILED, UNAVAILABLE, USAGE, Result, Stop
 from editor_client import EditorError
 import game_scene
+import map_ownership
 import map_runs
 import page_steps
 from page_runner import PageSession
@@ -250,37 +262,121 @@ NOT_SETTINGS = SERVER_KEYS + ('created', 'schema', 'schemaVersion', 'id', 'name'
                               'exaltCleanup')
 
 
-def keep_in_base(folder, before, after):
-    """What a settings change wrote into the saved project, written into the map's base.json too, so every later
-    generation (which starts from the base) keeps it: exactly the top-level fields that differ between the project
-    before the change and after it (a field the change took out goes from the base too), never the pieces, what names
-    them or the page's view. Gives the fields written."""
-    base = folder.base()
+SOUND_FIELDS = ('backgroundSound',)         # what settings sound writes
+TIME_FIELDS = ('atmosphere', 'sun')         # what the page's time of day writes (its view aside)
+
+
+class Saved:
+    """The saved project as its file holds it: `document`, the file's bytes `data`, their `sha256`, and `state`, the
+    known state it is (map_ownership.saved_state: 'generation', 'settings', 'base') or None."""
+
+    def __init__(self, ws, folder, owner):
+        self.document, self.data, self.sha256 = map_ownership.saved_file(ws, owner.record['id'])
+        self.state = (map_ownership.saved_state(folder, owner, self.document, self.sha256)
+                      if owner.kind == map_ownership.GENERATOR else None)
+
+
+def owner_of(folder, command):
+    """The map's owner for a settings command: a map `new` made, its base checked (map_ownership.classify takes a
+    base only when it is the cleared base of the map's project), or the user's; a map whose records disagree stops here,
+    before anything is saved."""
+    return map_ownership.expect(folder, command, kinds=(map_ownership.GENERATOR, map_ownership.USER))
+
+
+def keep_in_base(folder, base, document, fields):
+    """The settings `fields` of the saved `document` written into a map's base.json (`base`, as read and checked),
+    where the base differs, so every later generation (which starts from the base) keeps them: a field the document
+    lacks goes from the base too. Only the command's own fields, never the pieces, what names them or the view. Gives
+    the fields written."""
     missing = object()
-    changed = []
-    for key in sorted(set(before) | set(after)):
-        if key in NOT_SETTINGS or before.get(key, missing) == after.get(key, missing):
-            continue
-        changed.append(key)
-        if key in after:
-            base[key] = copy.deepcopy(after[key])
-        else:
-            base.pop(key, None)
+    changed = [k for k in sorted(fields) if base.get(k, missing) != document.get(k, missing)]
     if changed:
-        map_runs.write_json(folder.base_file, base)
-        # the save holds nothing a generation would lose: the next generate replaces it without calling it changed by
-        # hand, unless the project was changed by hand before it (then the hand's change is still to keep)
-        record = folder.record()
-        clean = ((record.get('generated') or {}).get('revision'), base.get('revision'), (record.get('settingsSaved') or {}).get('revision'))
-        if before.get('revision') in clean:
-            folder.write_record(settingsSaved=dict(revision=after.get('revision'), fields=changed))
+        kept = dict(base)
+        for key in changed:
+            if key in document: kept[key] = copy.deepcopy(document[key])
+            else: kept.pop(key, None)
+        map_runs.write_json(folder.base_file, kept)
     return changed
 
 
-def kept_note(result, key, fields):
-    if fields:
-        result.note('kept-for-generate', 'written into maps/%s/base.json too (%s): every later mapmaker generate %s keeps it'
-                    % (key, ', '.join(fields), key))
+def keep_run(folder, command, fields, before, after):
+    """The save kept in a run of its own: the project before it (before.json, its bytes) and the very file after."""
+    run = folder.new_run()
+    run.record.update(command=command, fields=list(fields), before=dict(revision=before.document.get('revision'),
+                                                                         sha256=before.sha256, state=before.state))
+    run.save()
+    atomic_files.write_bytes(run.path('before.json'), before.data)
+    return run.keep_project(after.document, after.data)
+
+
+def ours(folder, command, fields, saved):
+    """Whether the saved project is the one an earlier run of this command saved, its record left unwritten: the
+    newest such run started from a known state, and the project is that state with only the command's fields (and the
+    view the page keeps) changed. Gives the run or None."""
+    ignore = set(fields) | set(SERVER_KEYS) | {'created', 'view'}
+    for path in sorted(folder.runs.glob('*/run.json'), key=lambda p: map_runs.run_order(p.parent.name), reverse=True):
+        run = map_runs.Run(folder, path.parent.name).load()
+        if run.record.get('command') != command:
+            continue
+        if not (run.record.get('before') or {}).get('state') or not run.path('before.json').is_file():
+            return None
+        before = map_runs.read_json(run.path('before.json'))
+        same = {k: v for k, v in before.items() if k not in ignore} == {k: v for k, v in saved.document.items() if k not in ignore}
+        return run if same else None
+    return None
+
+
+def finish(folder, owner, command, fields, before, after, result, again):
+    """The local steps after a settings save (`after`), or after finding the project set already (`after` None): the run,
+    map.json's settingsSaved and a generator's base, each on its own. A step that fails is an error of its own and the
+    answer partial: the save stands, and `again` (the same command) finishes the steps left. Gives the fields kept in
+    the base."""
+    failed = []
+
+    def step(name, act):
+        try:
+            return act()
+        except (OSError, ValueError, Stop) as error:
+            failed.append(name)
+            result.error('not-kept', 'the project is saved (revision %s), but %s failed: %s' % (
+                (after or before).document.get('revision'), STEPS[name] % folder.key, getattr(error, 'message', None) or error))
+            return None
+    saved = after or before
+    run = step('run', lambda: keep_run(folder, command, fields, before, after)) if after is not None else None
+    if run is not None:
+        result.run = run.name
+        result.keep(run.path('project.json'), 'the saved project')
+    kept = []
+    if owner.kind == map_ownership.GENERATOR:
+        # (the save is a state of the workspace's own when the project before it was one; the same command again, with
+        # the project set already, proves its earlier save by that save's run)
+        known = (before.state if after is not None else
+                 saved.state or (ours(folder, command, fields, saved) is not None and 'settings'))
+        unrecorded = after is not None or saved.state is None
+        if known and unrecorded and (owner.record.get('settingsSaved') or {}).get('sha256') != saved.sha256:
+            step('record', lambda: folder.write_record(settingsSaved=dict(revision=saved.document.get('revision'),
+                                                                           fields=list(fields), sha256=saved.sha256)))
+        kept = step('base', lambda: keep_in_base(folder, owner.base, saved.document, fields)) or []
+        if kept:
+            result.note('kept-for-generate', 'written into maps/%s/base.json too (%s): every later mapmaker generate %s keeps it'
+                        % (folder.key, ', '.join(kept), folder.key))
+        if not known:
+            result.warn('not-generated-state', 'the project was not as the workspace\'s commands left it before this setting: '
+                        'mapmaker generate %s keeps it as a change by hand' % folder.key)
+    else:
+        result.note('working-copy', 'maps/%s is the user\'s project (%s): the setting is in its working copy alone, no base '
+                    'is kept for it, and mapmaker put %s --editor sends it on the user\'s word' % (
+                        folder.key, '; '.join(owner.why), folder.key))
+    result.revision = saved.document.get('revision')
+    result.data.update(owner=owner.kind, saved=saved.document.get('revision'), keptInBase=kept)
+    if failed:
+        result.data['partial'] = dict(saved=saved.document.get('revision'), notDone=failed)
+        result.next = '%s (the project has it: nothing is saved again, and the steps left are done)' % again
+    return kept
+
+
+STEPS = {'run': 'keeping it in a run of maps/%s', 'record': 'noting it in maps/%s/map.json',
+         'base': 'writing it into maps/%s/base.json'}
 
 
 # ---- the background sound --------------------------------------------------------------------------------------------
@@ -358,11 +454,14 @@ def own_sound(scene):
     return own
 
 
-def set_sound(ws, client, key, words=None, none=False, percent=None):
-    """`mapmaker settings sound`: the background sound set in the saved project as the window sets it."""
-    folder = map_runs.map_of(ws, key)
-    record = folder.record()
-    current = client.project(record['id'])
+def set_sound(ws, client, key, words=None, none=False, percent=None, again=None):
+    """`mapmaker settings sound`: the background sound set in the saved project as the window sets it. `again`: the
+    command line that finishes what a partial answer left."""
+    folder = map_runs.MapFolder(ws, key)
+    owner = owner_of(folder, 'settings sound')
+    record = owner.record
+    before = Saved(ws, folder, owner)
+    current = before.document
     scene = game_scene.scene_of(ws, current)
     own = own_sound(scene)
     _, volume = sound_now(current.get('backgroundSound'), own)
@@ -378,9 +477,12 @@ def set_sound(ws, client, key, words=None, none=False, percent=None):
     after = sound_record(cue, volume, own)
     result = Result('settings sound', key)
     result.data.update(cue=cue, label=label, volume=volume, record=after, own=dict(cue=own['cue'], volume=own_volume(own)))
+    again = again or 'mapmaker settings sound %s %s' % (key, '--none' if none else ' '.join(words or []))
     if after == current.get('backgroundSound'):
-        result.revision = current.get('revision')
-        result.summary = 'The project plays %s at %d%% already: nothing changed.' % (label, round(volume * 100))
+        # (nothing to save; what a save left undone here is done now)
+        kept = finish(folder, owner, 'settings sound', SOUND_FIELDS, before, None, result, again)
+        result.summary = 'The project plays %s at %d%% already: nothing changed%s.' % (
+            label, round(volume * 100), '; kept in the base now, so later generations keep it' if kept else '')
         return result
     body = {k: copy.deepcopy(v) for k, v in current.items() if k not in SERVER_KEYS}
     if after is None: body.pop('backgroundSound', None)     # (the map's own: left out, as the page leaves it out)
@@ -390,19 +492,18 @@ def set_sound(ws, client, key, words=None, none=False, percent=None):
     except EditorError as error:
         if error.conflict:
             raise Stop(CONFLICT, 'the project was saved since it was read (revision %s): not changed' % current['revision'],
-                       code='project-moved', next='mapmaker settings sound %s again' % key)
+                       code='project-moved', next='%s again' % again)
         raise
-    back = client.project(record['id'])
-    if back.get('revision') != saved.get('revision') or back.get('backgroundSound') != after:
-        raise Stop(FAILED, 'the server holds %r at revision %s, not what was saved' % (back.get('backgroundSound'), back.get('revision')))
-    result.revision = back.get('revision')
-    kept = keep_in_base(folder, current, back)
-    kept_note(result, key, kept)
-    result.data['keptInBase'] = kept
+    back = Saved(ws, folder, owner)
+    if back.document.get('revision') != saved.get('revision') or back.document.get('backgroundSound') != after:
+        raise Stop(FAILED, 'the project was saved as revision %s, but its file holds %r at revision %s, not what was saved' % (
+            saved.get('revision'), back.document.get('backgroundSound'), back.document.get('revision')), code='not-as-saved',
+            next='mapmaker settings show %s, then the same command again' % key)
+    kept = finish(folder, owner, 'settings sound', SOUND_FIELDS, before, back, result, again)
     result.summary = 'The background sound: %s%s (the record %s)%s.' % (
         label, '' if cue is None else ' at %d%%' % round(volume * 100), 'left out: the map\'s own' if after is None else after,
         '; kept in the base, so later generations keep it' if kept else '')
-    result.next = 'a Build writes it into the map; mapmaker compile %s' % key
+    result.next = result.next or 'a Build writes it into the map; mapmaker compile %s' % key
     return result
 
 
@@ -519,34 +620,62 @@ def settings_lines(s):
 
 # ---- commands --------------------------------------------------------------------------------------------------------
 
+def at_time(document, asked, heading=None, time_of_day=None):
+    """Whether the saved project is at the time asked already (within a minute), with the heading and the game's time
+    of day asked where they are."""
+    sun = document.get('sun')
+    if not isinstance(sun, dict) or not isinstance(sun.get('time'), (int, float)):
+        return False
+    off = abs(sun['time'] * 60 - asked)
+    if min(off, 1440 - off) > 1:
+        return False
+    if heading is not None and (not isinstance(sun.get('heading'), (int, float)) or abs(wrap180(sun['heading'] - heading)) > 0.5):
+        return False
+    return time_of_day is None or sun.get('timeOfDay') == time_of_day
+
+
 def run_time(args):
     ws = workspace.current(args)
     hours = parse_hours(args.hours)
     heading = None if args.heading is None else args.heading % 360
-    folder = map_runs.map_of(ws, args.key)
-    record = folder.record()
+    folder = map_runs.MapFolder(ws, args.key)
+    owner = owner_of(folder, 'settings time')
+    record = owner.record
     asked = int(round(hours * 60)) % 1440
     result = Result('settings time', args.key)
+    again = 'mapmaker settings time %s %s%s%s' % (args.key, args.hours, '' if args.heading is None else ' --heading %g' % args.heading,
+                                                 '' if args.time_of_day is None else ' --time-of-day %s' % args.time_of_day)
+    before = Saved(ws, folder, owner)
+    if at_time(before.document, asked, heading, args.time_of_day):
+        # (nothing for the page to do; what a save left undone here is done now)
+        time_findings(result, before.document, asked, heading, args.time_of_day)
+        kept = finish(folder, owner, 'settings time', TIME_FIELDS, before, None, result, again)
+        result.data.update(asked=clock(hours), gameTime=game_time(before.document.get('sun')), sun=before.document.get('sun'),
+                           atmosphere=before.document.get('atmosphere'))
+        result.summary = 'The project is at %s already: nothing changed%s.' % (
+            clock(hours), '; kept in the base now, so later generations keep it' if kept else '')
+        return result
     with workspace_server.session(ws, timeout=600) as client:
-        before = client.project(record['id'])
         with PageSession(client) as page:
             shown = set_time(page, record['map'], record['id'], hours, heading, args.time_of_day)
-        document = client.project(record['id'])
-    if document.get('revision') != shown['revision']:
-        raise Stop(CONFLICT, 'the server holds revision %s, not the revision %s the page saved' % (document.get('revision'), shown['revision']))
-    if shown['before'] != before.get('revision'):
-        result.warn('opened-other', 'the page opened revision %s, not the %s read before it' % (shown['before'], before.get('revision')))
-    time_findings(result, document, asked, heading, args.time_of_day)
-    result.revision = document.get('revision')
-    kept = keep_in_base(folder, before, document)
-    kept_note(result, args.key, kept)
-    game = game_time(document.get('sun'))
+    after = Saved(ws, folder, owner)
+    if after.document.get('revision') != shown['revision']:
+        raise Stop(CONFLICT, 'the page saved revision %s, but the project\'s file is at revision %s: saved again since'
+                   % (shown['revision'], after.document.get('revision')), code='moved-after-save',
+                   next='mapmaker settings show %s, then the same command again' % args.key)
+    if shown['before'] != before.document.get('revision'):
+        # (the page saved over another revision than the one read: what that one was is not known here)
+        result.warn('opened-other', 'the page opened revision %s, not the %s read before it' % (shown['before'], before.document.get('revision')))
+        before.state = None
+    time_findings(result, after.document, asked, heading, args.time_of_day)
+    kept = finish(folder, owner, 'settings time', TIME_FIELDS, before, after, result, again)
+    game = game_time(after.document.get('sun'))
     result.data.update(asked=clock(hours), words=shown['words'], light=shown['light'], hour=shown['hour'], gameTime=game,
-                       sun=document.get('sun'), atmosphere=document.get('atmosphere'), keptInBase=kept)
+                       sun=after.document.get('sun'), atmosphere=after.document.get('atmosphere'))
     result.summary = 'The page shows "%s" (%s); in the game: %s. %s%s' % (
         shown['words'], shown['light'], game, shown['hour'],
         ' Kept in the base too (%s), so later generations keep it.' % ', '.join(kept) if kept else '')
-    result.next = 'mapmaker settings show %s; a full build bakes the light of that hour' % args.key
+    result.next = result.next or 'mapmaker settings show %s; a full build bakes the light of that hour' % args.key
     return result
 
 
@@ -567,8 +696,10 @@ def run_sound(args):
     if args.none == bool(args.words):
         raise Stop(USAGE, 'name a background sound (words of its label), or --none: one of the two')
     ws = workspace.current(args)
+    again = 'mapmaker settings sound %s %s%s' % (args.key, '--none' if args.none else ' '.join(args.words),
+                                                '' if args.volume is None else ' --volume %g' % args.volume)
     with workspace_server.session(ws) as client:
-        return set_sound(ws, client, args.key, args.words, args.none, args.volume)
+        return set_sound(ws, client, args.key, args.words, args.none, args.volume, again=again)
 
 
 def run_sounds(args):
@@ -588,8 +719,11 @@ def add_commands(commands):
                       '(then its arrow keys, five minutes a press): the sun or moon, the sky light and the fog and colour of that '
                       'hour, from the curve of the game\'s own maps. --heading turns the dial (the side the light stands at its '
                       'highest; 0 is the map\'s +x, 90 its +y), --time-of-day picks More\'s "In the game" choice. The page saves, '
-                      'and the saved time is read back and held to what was asked. What it set is written into the map\'s '
-                      'base.json too, so every later generate keeps it.')
+                      'and the saved time is read back, held to what was asked and kept in a run. On a map mapmaker new made, '
+                      'what it set is written into the map\'s base.json too, so every later generate keeps it; a project of '
+                      'the user\'s (fetched or published) takes it in its working copy alone. A project at that time already '
+                      'is left as it is (a step an earlier run left undone is done). An answer that says partial saved the '
+                      'project: the same command again finishes it.')
     p.add_argument('key', help='the map\'s key')
     p.add_argument('hours', help='the time of day: hours as 19.5, or 19:30')
     p.add_argument('--heading', type=float, metavar='<degrees>', help='the dial: the side the light stands at its highest')
@@ -604,8 +738,10 @@ def add_commands(commands):
                       group='settings', description='Set the map\'s background sound bed, the sound its script starts as the level '
                       'loads, to one of the game\'s beds the editor offers (mapmaker settings sounds), the map\'s own, or none, '
                       'and save it with the revision the project was read at. The record is the one the Map settings window '
-                      'writes for that choice and volume, written into the map\'s base.json too, so every later generate '
-                      'keeps it.')
+                      'writes for that choice and volume; the save is read back and kept in a run. On a map mapmaker new '
+                      'made it is written into the map\'s base.json too, so every later generate keeps it; a project of the '
+                      'user\'s (fetched or published) takes it in its working copy alone. An answer that says partial saved '
+                      'the project: the same command again finishes it.')
     p.add_argument('key', help='the map\'s key')
     p.add_argument('words', nargs='*', help='the bed\'s label (or words of its label, cue or map), as settings sounds lists them')
     p.add_argument('--none', action='store_true', help='play no background sound')
