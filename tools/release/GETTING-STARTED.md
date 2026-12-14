@@ -247,8 +247,9 @@ the address of the project there, and `mapmaker.cmd server stop` for when you ar
 
 What to know:
 
-- **What it can't do.** It doesn't start the game: you play the map and say what you saw. A check in the workspace
-  is not a check in the game, and its report says which checks ran.
+- **You start the test battle.** The installed `map-making` skill checks the map offline. Open the saved project,
+  build it and choose **Play** to try the agent's checklist. The unattended `game-test` skill is available
+  separately in the source repository and needs a dedicated lab copy of the game.
 - **An agent that runs its commands in a sandbox** (Codex does) must be allowed to write in the workspace's folder
   and to reach addresses on this computer: the commands talk to the test server the workspace starts here. In
   Codex that is the workspace-write sandbox with network access on. Nothing is fetched from the internet. When

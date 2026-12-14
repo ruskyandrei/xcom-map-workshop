@@ -490,6 +490,9 @@ class MapMakerShips(unittest.TestCase):
         for phrase in ('id="agent-maps"', 'depot-gate', 'mapmaker validate', 'prefab recover'):
             self.assertIn(phrase, guide)
         self.assertNotIn('Only four commands reach', guide)
+        agents = guide.split('id="agent-maps"', 1)[1].split('<h3', 1)[0]
+        for phrase in ('game-test', 'separate lab setup', 'href="#play">Play</a>', 'offline'):
+            self.assertIn(phrase, agents)
 
     def test_the_installed_folder_has_an_agents_entry_point(self):
         # an agent given only the installed folder: a short AGENTS.md there, and a CLAUDE.md importing it

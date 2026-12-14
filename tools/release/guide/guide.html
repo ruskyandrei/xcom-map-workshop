@@ -4211,8 +4211,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   skipped checks and things to try in the game. A game map with no edits needs a change before it can build.</p>
 <p><b>What to know:</b></p>
 <ul>
-  <li><b>It never starts the game.</b> You play the map and say what you saw; the report ends with a short list of
-    things to look at. A check in the workspace is not a check in the game, and the report says which checks ran.</li>
+  <li><b>You start the test battle.</b> The agent checks the map offline and gives you a short list of things
+    to try. Open the saved project, build it and choose <a href="#play">Play</a>. Tell the agent what you saw.
+    The unattended <code>game-test</code> skill requires a separate lab setup from the source repository.
+    The installed editor includes the <code>map-making</code> skill only.</li>
   <li><b>Keep the editor open for transfers.</b> Projects, fetch, fetch-map, needs, prefab list and prefab fetch
     can read from your editor. Publish, put, recover, prefab import and prefab recover can write to it only with
     <code>--apply</code> and your permission. A project publish or update also needs the exact preview reference.
