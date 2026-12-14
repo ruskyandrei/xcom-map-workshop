@@ -130,7 +130,12 @@ def floors(scene, view, order):
                 ids = group[keep]
                 n = axes[times[keep].argmax(1)]
                 n[n[:, 2] <= 0.] *= -1.
-                n[enter[keep] < 0.] = (0., 0., 1.)
+                inside = enter[keep] < 0.
+                if inside.any():
+                    # Preserve even the sign of zero in the stored floor
+                    # normal, as in tile_world._line's -move / length.
+                    delta = moves[ids[inside]]
+                    n[inside] = -delta / np.linalg.norm(delta, axis=1, keepdims=True)
                 best[ids], normal[ids], owner[ids], tied[ids] = time[keep], n, index, False
     result = [None] * len(order)
     for i in np.flatnonzero(owner != -1):

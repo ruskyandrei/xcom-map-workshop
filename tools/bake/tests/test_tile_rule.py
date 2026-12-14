@@ -222,6 +222,9 @@ class GroupedTiles(unittest.TestCase):
             tile_build.first_pass(scene, b, tile, occupied[i], floors[i])
         self.assertEqual(a.flags, b.flags)
         self.assertEqual(a.floor, b.floor)
+        for tile in a.floor:
+            self.assertEqual(np.asarray(a.floor[tile]['normal']).tobytes(),
+                             np.asarray(b.floor[tile]['normal']).tobytes(), tile)
         swept = tile_batch.blocking(scene, b, order)
         self.assertIn(None, swept)
         for tile, hits in zip(order, swept):
@@ -229,6 +232,17 @@ class GroupedTiles(unittest.TestCase):
             tile_build.second_pass(scene, a, tile, near)
             tile_build.second_pass(scene, b, tile, near, hits)
             self.assertEqual(a.flag(tile), b.flag(tile), tile)
+
+    def test_start_inside_a_convex_piece_preserves_the_signed_zero_normal(self):
+        import tile_batch
+        import tile_build
+        scene = tile_world.World.empty()
+        scene.add(tile_world.solid_piece('deep', 'XComLevelActor', [(box((0, 0, 0), (96, 96, 111)), None, None)]))
+        view = tile_rule.Tiles((0., 0., 0.), (1, 1, 1), {}, {})
+        tile = (0, 0, 0)
+        ordered = tile_build.find_floor(scene, view.position(tile))
+        batched, = tile_batch.floors(scene, view, [tile])
+        self.assertEqual(ordered['normal'].tobytes(), batched['normal'].tobytes())
 
     def test_sweep_times_match_scalar_including_touching_faces(self):
         import tile_batch
