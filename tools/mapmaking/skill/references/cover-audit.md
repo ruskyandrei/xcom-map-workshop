@@ -64,6 +64,15 @@ side? It also covers cover blocks, Blockers and invisible floors, groups that br
 
 ## The game's cover rule
 
+- **Check the floor under the soldier first.** A ramp can be a destination but gets no cover. In
+  `mapmaker cover why <key> <i> <j> <level>`, check the stored flags for the ramp bit (`0x4000`).
+  A directional sweep can hit a face even when the game skips cover on that tile. On a gently pitched
+  roof, a thin invisible floor just above the surface can give the standing row a flat footing. Check
+  the stored cover, the floor height, both ways onto the row and the tiles past its ends after building.
+- **Check made outcrops one exposed tile edge at a time.** The piece list skips made shapes. Read the
+  occupied tiles on the build and check each neighbouring stop facing the rock. If a sloping face misses,
+  keep the drawing and fit upright collision faces to the occupied tiles using the shape's `given` solids.
+  Keep low edges low and the spaces between rocks open. Compare destinations before and after the change.
 - **Check the lean separately at an exposed corner.** Run `mapmaker cover why <key> <i> <j> <level>` on the
   soldier's tile. Read the first line's hexadecimal `cover` value. For straight walls, N, S, E and W have
   direction bits 1, 2, 4 and 8. Look for the same bit in the third hexadecimal digit from the right

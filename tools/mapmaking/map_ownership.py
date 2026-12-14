@@ -25,6 +25,7 @@ paths.use('viewer')
 from projects import ProjectError, ProjectStore  # noqa: E402
 
 from command_results import CONFLICT, UNAVAILABLE, Stop
+from editor_client import MAIN
 import map_runs
 
 GENERATOR, USER, UNKNOWN = 'generator', 'user', 'unknown'
@@ -61,7 +62,7 @@ def classify(folder):
         marks.append('a publish to the user\'s editor is under way or was cut short (publishing)')
     if record.get('editor'):
         marks.append('map.json names the user\'s editor it came from or went to (editor)')
-    if folder.published.exists():
+    if _published(folder):
         marks.append('maps/%s/published holds the editor\'s baseline or a transfer\'s record' % folder.key)
     if marks:
         return Owner(USER, marks, record, base)
@@ -69,6 +70,27 @@ def classify(folder):
         return Owner(UNKNOWN, [base_why + ', and nothing says the project came from the user\'s editor'], record)
     return Owner(GENERATOR, ['made by mapmaker new here (maps/%s/base.json is project %s\'s cleared base), never fetched, '
                              'published or sent' % (folder.key, record.get('id'))], record, base)
+
+
+NOTHING_MADE = ('not-made', 'refused')      # how a transfer of which the editor holds nothing ended
+
+
+def _published(folder):
+    """Whether maps/<key>/published says the project is, or may be, in the user's editor. Only a folder that holds
+    nothing but transfers that each ended with nothing made there says it is not: a publish the editor refused
+    leaves the map the generator's. An empty folder, a record that can't be read and anything else count as the
+    user's: an absent or torn record is never taken as leave to overwrite."""
+    home = folder.published
+    if not home.exists():
+        return False
+    try:
+        entries = sorted(home.iterdir())
+        if [e.name for e in entries] != ['transfers']:
+            return True
+        transfers = sorted(entries[0].iterdir())
+        return not transfers or any(map_runs.read_json(t / 'outcome.json').get('outcome') not in NOTHING_MADE for t in transfers)
+    except (OSError, ValueError, AttributeError):
+        return True
 
 
 def _base_of(folder, record):
@@ -89,10 +111,17 @@ def _base_of(folder, record):
 
 def editing_flow(key, record):
     """The way a project of the user's is changed: fetched again, patched, read whole, put back on their word."""
-    project = (record or {}).get('id') or '<project id>'
-    return ('the editing flow: mapmaker fetch %s --editor --key %s (the editor\'s newest save as the baseline), change the '
-            'copy with mapmaker patch ... %s, read mapmaker diff %s@baseline %s, then mapmaker put %s --editor on the '
-            'user\'s word' % (project, key, key, key, key, key))
+    record = record or {}
+    url = record.get('editor')
+    url = url.get('url') if isinstance(url, dict) else url
+    editor = '--editor' if not url or url == MAIN else '--editor %s' % url
+    # (a map tied to an editor is fetched by its key, which takes the project's id and the editor from its records;
+    # one whose records name no editor, an older folder, is fetched by the id map.json names)
+    fetch = ('mapmaker fetch --from-key %s %s' % (key, editor) if url else
+             'mapmaker fetch %s --editor --key %s' % (record.get('id') or '<project id>', key))
+    return ('the editing flow: %s (the editor\'s newest save as the baseline), change the copy with mapmaker patch ... '
+            '%s, read mapmaker diff %s@baseline %s, then mapmaker put %s %s on the user\'s word'
+            % (fetch, key, key, key, key, editor))
 
 
 def read_only(key):

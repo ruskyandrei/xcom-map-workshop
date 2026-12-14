@@ -47,8 +47,28 @@ class Classify(fx.Computer):
                 with self.assertRaises(Stop) as stop:
                     mo.expect(self.folder, 'generate')
                 self.assertEqual((stop.exception.status, stop.exception.code), (CONFLICT, 'user-project'))
-                self.assertIn('mapmaker fetch %s --editor --key yard' % self.base['id'], stop.exception.next)
+                self.assertIn('mapmaker fetch --from-key yard --editor http://127.0.0.1:8795' if name == 'editor' else
+                              'mapmaker fetch %s --editor --key yard' % self.base['id'], stop.exception.next)
                 self.assertEqual(stop.exception.data['owner']['kind'], 'user')
+        # a publish the editor refused, nothing made there, leaves the map the generator's; one that made something,
+        # one still under way and one whose end can't be read do not
+        map_runs.write_json(self.folder.record_file, self.record)
+        for path in sorted(self.folder.published.rglob('*'), reverse=True):
+            path.unlink() if path.is_file() else path.rmdir()
+        transfers = self.folder.published / 'transfers'
+        map_runs.write_json(transfers / 'a' / 'outcome.json', dict(outcome='not-made'))
+        map_runs.write_json(transfers / 'b' / 'outcome.json', dict(outcome='refused'))
+        self.assertEqual(self.kind(), mo.GENERATOR)
+        (transfers / 'c').mkdir()
+        self.assertEqual(self.kind(), mo.USER)
+        (transfers / 'c' / 'outcome.json').write_text('{', encoding='utf-8')
+        self.assertEqual(self.kind(), mo.USER)
+        map_runs.write_json(transfers / 'c' / 'outcome.json', dict(outcome='made'))
+        self.assertEqual(self.kind(), mo.USER)
+        map_runs.write_json(transfers / 'c' / 'outcome.json', dict(outcome='not-made'))
+        self.assertEqual(self.kind(), mo.GENERATOR)
+        map_runs.write_json(self.folder.published / 'pending.json', {})
+        self.assertEqual(self.kind(), mo.USER)
         # a fetched map with no base at all: the user's too
         self.folder.base_file.unlink()
         self.assertEqual(self.kind(), mo.USER)

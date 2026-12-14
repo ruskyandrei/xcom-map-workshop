@@ -547,7 +547,7 @@ class KeepsTheUsersWork(fx.Computer):
                 self.fetched(revision)
                 answer = self.refused('user-project')
                 self.assertIn('working copy', answer['summary'])
-                for words in ('mapmaker fetch %s --editor --key yard' % self.base['id'], 'mapmaker patch ... yard',
+                for words in ('mapmaker fetch --from-key yard --editor http://127.0.0.1:8795', 'mapmaker patch ... yard',
                               'mapmaker diff yard@baseline yard', 'mapmaker put yard --editor'):
                     self.assertIn(words, answer['next'])
                 # nothing for put to send back: the working copy is still the editor's baseline, no move undone
