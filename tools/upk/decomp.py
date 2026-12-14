@@ -150,6 +150,33 @@ def decompress_pkg(path):
     return _decoded(path, _decode, 'decoded')
 
 
+def _warm_one(path):
+    try:
+        decompress_pkg(path)
+    finally:
+        _MEMO.clear()  # the next donor is a different package
+
+
+def predecode(paths):
+    """Warm a Build's temporary images from independent donor files.
+
+    A hint only. The ordinary reader checks the file and its digest again and
+    reports all errors in edit order. No decoded packages cross the process pipe.
+    """
+    if not os.environ.get(WORK_ENV) or len(paths) < 3 or (os.cpu_count() or 1) < 4:
+        return
+    from concurrent.futures import ProcessPoolExecutor
+    from concurrent.futures.process import BrokenProcessPool
+    import multiprocessing
+    try:
+        jobs = min(5, os.cpu_count() // 2, len(paths))
+        with ProcessPoolExecutor(jobs, mp_context=multiprocessing.get_context('spawn')) as pool:
+            for result in [pool.submit(_warm_one, path) for path in paths]:
+                result.exception()  # a failed decode is retried by the reader
+    except (BrokenProcessPool, OSError):
+        pass  # no pool available
+
+
 def blocks_of(raw, h):
     """{logical offset: (unpacked size, physical offset, packed size)} of every block of the compressed package `raw`
     (its summary `h`), each chunk read by read_chunk."""

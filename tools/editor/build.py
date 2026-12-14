@@ -346,7 +346,7 @@ def compress_package(src, dst, texels=()):
     (package_edit.compress_package; F-266, F-274): {blocks, compressed, unread, zeroable, before, after, written,
     seconds, unreadNote where the unread bytes were left}. Nothing is written when nothing would change."""
     import package_edit
-    return package_edit.compress_package(str(src), str(dst), texels)
+    return package_edit.compress_package(str(src), str(dst), texels, parallel=True)
 
 
 class NotNamed(Exception):

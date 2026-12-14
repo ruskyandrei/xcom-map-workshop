@@ -246,6 +246,26 @@ class CompressWritten(unittest.TestCase):
                                       before=len(self.raw), after=len(out), written=True))
         self.assertLess(len(out), len(self.raw))
 
+    def test_workers_encode_the_same_package_including_unread_spans(self):
+        content = bytes(range(256)) * 9000
+        start, _ = make_package(self.src, content, [1 << 20, len(content) - (1 << 20)], block=1 << 17)
+        edits = [(start + (1 << 20) - 5, bytes(43))]
+        package_edit.compress_written(self.src, self.dst, edits)
+        expected = Path(self.dst).read_bytes()
+        package_edit.compress_written(self.src, self.dst, edits, parallel=True)
+        self.assertEqual(expected, Path(self.dst).read_bytes())
+
+    def test_parallel_decode_uses_file_content_and_ignores_a_failed_hint(self):
+        with mock.patch.dict(os.environ, {decomp.WORK_ENV: self.dir.name}), mock.patch('os.cpu_count', return_value=4):
+            paths = [self.src, Path(self.dir.name) / 'missing', Path(self.dir.name) / 'another']
+            make_package(paths[2], b'abc' * 100, [300])
+            decomp.predecode(paths)
+            self.assertEqual(len(list(Path(self.dir.name).glob('*.unpacked'))), 2)
+            with mock.patch.object(decomp, '_decode', side_effect=AssertionError):
+                self.assertEqual(decomp.decompress_pkg(self.src)[0][self.uo0:], self.logical)
+            make_package(self.src, b'xyz' * 100, [300])
+            self.assertTrue(decomp.decompress_pkg(self.src)[0].endswith(b'xyz'))
+
     def test_the_games_blocks_and_the_one_that_does_not_compress_are_the_same_bytes(self):
         package_edit.compress_written(self.src, self.dst)
         out = Path(self.dst).read_bytes()

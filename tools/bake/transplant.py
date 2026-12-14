@@ -55,6 +55,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'upk'))
 sys.path.insert(0, str(HERE.parent / 'viewer'))
 sys.path.insert(0, str(HERE))
+import decomp  # noqa: E402
 import native_fields  # noqa: E402
 import package_grow  # noqa: E402
 import schema as schema_module  # noqa: E402
@@ -490,6 +491,28 @@ def sha256(path):
 LANES = ('effects', 'sounds', 'flares')
 
 
+def donor_paths(cooked, wanted, effects):
+    """Scan the install once, preserving donor_file's first match. Only ask
+    for speculative decodes of the exact files named by the edit.
+    """
+    requests = {key + '.upk': key for key in wanted.keys() | effects.keys()}
+    paths = {}
+    for path in Path(cooked).iterdir():
+        key = requests.get(path.name.lower())
+        if key is not None:
+            paths.setdefault(key, path)
+    warm = []
+    for key, path in paths.items():
+        digest = (wanted.get(key) or effects[key])[0]['donor'].get('sha256')
+        try:
+            if digest and digest.lower() == sha256(path):
+                warm.append((path.stat().st_size, path))
+        except OSError:
+            pass  # let the ordered reader give the error
+    decomp.predecode([path for _, path in sorted(warm, reverse=True)])
+    return paths
+
+
 def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
     """The foreign copies of the native edit `edit` ({copies: [...]}, or the list itself) staged in a copy of the map.
     Returns (map to give native_copy.py, the edit for it, report). With no foreign copy nothing is written: the map
@@ -539,9 +562,10 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
         schema = schema_module.Schema(schema_module.build(cooked))
     dest = Destination(map_path)
     names, area_names = {}, {}
+    paths = donor_paths(cooked, wanted, effects_wanted) if len(wanted.keys() | effects_wanted.keys()) >= 3 else {}
     for key in sorted(set(wanted) | set(effects_wanted)):
         group, effect_group = wanted.get(key, []), effects_wanted.get(key, [])
-        path = donor_file(cooked, (group or effect_group)[0]['donor']['package'], imported)
+        path = paths.get(key) or donor_file(cooked, (group or effect_group)[0]['donor']['package'], imported)
         digest = sha256(path)
         for c in group + effect_group:
             if c['donor'].get('sha256') and c['donor']['sha256'].lower() != digest:
