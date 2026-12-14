@@ -32,6 +32,7 @@ The stage C0-C2 experiment's fixtures (EXP-17: a no-op re-encode, a scaled slot,
 line are lighting_fixture.py's, on top of this.
 """
 import bisect
+from contextlib import ExitStack
 import hashlib
 import json
 import math
@@ -46,6 +47,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'upk'))
 sys.path.insert(0, str(ROOT / 'viewer'))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_timing as bt  # noqa: E402
 import lighting_records as lighting  # noqa: E402
 import dxt1  # noqa: E402
 import lightmap_fields  # noqa: E402
@@ -142,7 +144,9 @@ class Fixture:
         self.in_package = {}       # texture export -> its fields, for textures with every mip inline
         self.imaged = {}           # texture export -> the components whose rectangles were written into it (image)
         self.log = []
+        self.log_index = {}        # replaced inline mips leave a hole until finish
 
+    @bt.measure('editBookkeeping')
     def edit(self, offset, data, what):
         old = bytes(self.p.data[offset:offset + len(data)])
         if not len(data):
@@ -152,12 +156,15 @@ class Fixture:
             raise ValueError(f'{what}: overlaps an earlier edit at {o}')
         self.edits[offset] = bytes(data)
         bisect.insort(self.edit_starts, offset)
+        self.log_index[offset] = len(self.log)
         self.log.append(dict(what=what, offset=offset, old=old.hex(), new=bytes(data).hex()))
 
     def unedit(self, offset):
-        """The edit at `offset` taken back, when there is one (its log entries are the caller's)."""
+        """Retire the old inline mip at its original log position. Its replacement is appended."""
         if self.edits.pop(offset, None) is not None:
             del self.edit_starts[bisect.bisect_left(self.edit_starts, offset)]
+            self.log[self.log_index.pop(offset)] = None
+            bt.count('mipsReplaced')
 
     def component(self, path):
         index = self.p.by_name.get(path)
@@ -342,7 +349,7 @@ class Fixture:
                 t['mips'][k]['painted'] = t['mips'][k].get('painted', 0) + n
             elif n:
                 self.unedit(m['payloadOffset'])
-                self.log = [e for e in self.log if e.get('offset') != m['payloadOffset']]
+                bt.count('inlineMips')
                 self.edit(m['payloadOffset'], new, f'image inline mip {w_k}x{h_k} of {t["fields"]["path"]}')
             counts.append(dict(mip=f'{w_k}x{h_k}', blocks=n))
         self.log.append(dict(what=f'image {path} slot {slot} ({s["texture"]}): {int(mask.sum())} texels in '
@@ -392,7 +399,7 @@ class Fixture:
                 t['mips'][k]['painted'] = t['mips'][k].get('painted', 0) + img.size
             else:
                 self.unedit(m['payloadOffset'])
-                self.log = [e for e in self.log if e.get('offset') != m['payloadOffset']]
+                bt.count('inlineMips')
                 self.edit(m['payloadOffset'], new, f'gray inline mip {m["width"]}x{m["height"]} of '
                                                    f'{t["fields"]["path"]}')
             counts.append(dict(mip=f'{m["width"]}x{m["height"]}', texels=int(img.size)))
@@ -482,11 +489,14 @@ class Fixture:
             tfc = out_dir / f'{self.cache}.tfc'
             tfc.write_bytes(bytes(self.cache_data))
             files[str(tfc)] = sha256(bytes(self.cache_data))
+        bt.phase('verifyLighting', 'Verifying lighting textures')
         self.check(dst)
         manifest = dict(source=str(self.p.path), sourceSha256=lighting.digest(self.p.path), variant=variant,
-                        cache=self.cache if self.redirected else None, outputs=files, writer=report, edits=self.log,
+                        cache=self.cache if self.redirected else None, outputs=files, writer=report,
+                        edits=[entry for entry in self.log if entry is not None],
                         **({'otherPiecesChanged': self.others_changed()} if self.imaged else {}),
                         tool=dict(path='tools/bake/lightmap_writer.py', sha256=lighting.digest(__file__)))
+        bt.phase('lightingReport', 'Recording lighting edits')
         (out_dir / f'{variant}.fixture.json').write_text(json.dumps(manifest, indent=1) + '\n', encoding='utf-8',
                                                          newline='\n')
         return manifest
@@ -505,9 +515,29 @@ class Fixture:
                     raise ValueError(f'{f["path"]} mip {k} does not decode to the intended pixels')
 
 
-def apply(fx, op):
+def _reader(stack):
+    """Open each archive once per run. Retain its index, never the decompressed array pairs."""
+    opened = {}
+
+    def read(op):
+        path, key = Path(op['npz']), op['key']
+        if path not in opened:
+            with bt.measure('openArchives'):
+                opened[path] = stack.enter_context(np.load(path, allow_pickle=False))
+                bt.count('archiveOpens')
+        data = opened[path]
+        with bt.measure('readArrays'):
+            return data[key], data[key + '_mask']
+
+    return read
+
+
+def apply(fx, op, read=None):
     """One operation of `ops` (the module's list) made on the Fixture `fx`."""
     kind = op['op']
+    if read is None and kind in ('image', 'gray'):
+        with ExitStack() as stack:
+            return apply(fx, op, _reader(stack))
     if kind == 'redirect':
         index = fx.p.by_name.get(op['texture'])
         if index is None:
@@ -516,15 +546,17 @@ def apply(fx, op):
     elif kind == 'setscale':
         fx.setscale(op['component'], op['slot'], op['value'])
     elif kind == 'image':
-        with np.load(op['npz']) as data:
-            fx.image(op['component'], op['slot'], data[op['key']], data[op['key'] + '_mask'],
+        values, mask = read(op)
+        with bt.measure('lightImages'):
+            fx.image(op['component'], op['slot'], values, mask,
                      only_changed=bool(op.get('onlyChanged')), ring=bool(op.get('ring')))
     elif kind == 'gray':
         index = fx.p.by_name.get(op['texture'])
         if index is None:
             raise ValueError(f'no texture {op["texture"]}')
-        with np.load(op['npz']) as data:
-            fx.gray(index, op['x0'], op['y0'], data[op['key']], data[op['key'] + '_mask'])
+        values, mask = read(op)
+        with bt.measure('shadowImages'):
+            fx.gray(index, op['x0'], op['y0'], values, mask)
     else:
         raise ValueError(f'unknown operation {kind}')
 
@@ -535,8 +567,18 @@ def run(src, out_dir, variant, ops, cache=None, tfc=None, fixture=None, edits=()
     offset, bytes, what)) are fixed-size edits of other bytes of the map made in the same write: a turned sun's map of
     the level and lighting samples' marks (sun_bake.level_edits)."""
     fx = fixture or Fixture(src, cache, tfc)
-    for op in ops:
-        apply(fx, op)
+    with ExitStack() as stack:
+        read = _reader(stack)
+        total = sum(op['op'] in ('image', 'gray') for op in ops) if isinstance(ops, (list, tuple)) else None
+        done = 0
+        bt.progress('Writing lighting', done, total)
+        for op in ops:
+            apply(fx, op, read)
+            if op['op'] in ('image', 'gray'):
+                bt.count(op['op'])
+                done += 1
+                bt.progress('Writing lighting', done, total)
     for offset, data, what in edits:
         fx.edit(offset, data, what)
+    bt.phase('emitLighting', 'Saving lighting textures')
     return fx.finish(out_dir, variant)

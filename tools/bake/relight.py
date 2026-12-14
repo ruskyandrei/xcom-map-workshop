@@ -1980,8 +1980,7 @@ def run_pieces(args, p, scene, after, scene_args, before_args, after_args, optio
     shadow_queue = [('shadow', ('shadow', k), None, False, job) for k, job in enumerate(shadow_jobs)
                     if 'skipped' not in job]
     queue, jobs = plan_jobs(work, shadow_queue, args.jobs, args.band_texels)
-    # one `progress:` line per component, for the editor's build window (tools/viewer/builds.py reads them), as each
-    # is finished
+    # Count every component, throttling the progress stream to the editor as for tile checks.
     bt.phase('tracing')
     bt.progress('Relighting pieces', len(taken), len(todo))
 
