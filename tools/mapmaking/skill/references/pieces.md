@@ -17,7 +17,7 @@ own maps answer both, if you read them first.
     (the lights, effects and props that come with it).
   - `mapmaker scene pieces <map>` gives a map's pieces as data; `mapmaker scene buildings <map>` its buildings of
     several floors; `mapmaker scene kit <map> <building>` a building's pieces by mesh with heights and turns.
-  - Look before you copy: the shots commands take a game map as well as a project (`mapmaker shots sheet <map>`
+  - Look before you copy: the shots commands take a game map as well as a project (`mapmaker shots map <map> --at <place>`
     with the places to show), so you can see how the game itself dresses the thing.
 - **Prefer a whole building of a game map over one made of walls.** A game building has stairs that fit its
   storeys, doors on the grid, furniture that makes sense and floors that cut away. Capture it as a prefab and paste

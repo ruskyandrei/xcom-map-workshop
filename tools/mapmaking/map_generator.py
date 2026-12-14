@@ -10,7 +10,8 @@ A generator is `maps/<key>/generator.py` (or another script named on the command
         ctx.paste('Yard Workshop', d.x(6), d.y(10), 0)        # a prefab the page pastes after the save
         ctx.intent(rooms=[...], routes=[...])                # what the play checks should prove
 
-`ctx` holds: `doc`; `sources`; `scene` (the base map's export) and `scene_of(map)` (another prepared map's);
+`ctx` holds: `doc`; `prefab(name, tiles)` (a prefab of the generator's own, prefab_doc.Prefab); `sources`;
+`scene` (the base map's export) and `scene_of(map)` (another prepared map's);
 `seed` and `rng` (a random.Random of the seed: the only randomness a generator may use, so a run repeats);
 `out` (this run's folder, for files of the generator's own); `key` and `name`.
 
@@ -34,7 +35,7 @@ import sys
 if str(Path(__file__).resolve().parents[1]) not in sys.path:      # run by path as the generator's process
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import paths  # noqa: E402
-paths.use('mapmaking', 'viewer', 'editor')
+paths.use('mapmaking', 'viewer', 'editor', 'shapes')      # (shapes: a generator may import land, make and fit)
 
 from command_results import CONFLICT, FAILED, USAGE, Result, Stop, progress  # noqa: E402
 from editor_client import EditorClient, EditorError  # noqa: E402
@@ -71,7 +72,17 @@ class Context:
         """What the map is meant to give, for the play checks: rooms, doors, routes, sight pairs (check play --help
         says each one's form). Later calls add to earlier ones."""
         for name, value in parts.items():
-            self.intents.setdefault(name, []).extend(value if isinstance(value, list) else [value])
+            if name == 'start':         # one place, not a list of things
+                self.intents[name] = value
+            else:
+                self.intents.setdefault(name, []).extend(value if isinstance(value, list) else [value])
+
+    def prefab(self, name, tiles, prefab_id=None):
+        """A prefab the generator makes itself (prefab_doc.Prefab): `tiles` its footprint (x, y) in whole tiles. Lay
+        it out from its own corner, `save()` it, then `paste` it by its name. It is saved into the workspace's
+        library at once, whatever becomes of the map."""
+        import prefab_doc
+        return prefab_doc.make(self, name, tiles, prefab_id)
 
 
 def load(script):

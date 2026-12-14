@@ -40,7 +40,7 @@ cover on some sides and can close tiles it only touches.
   it: 4 units clear of the wall's face, not flush, did it for a bench 48 deep. Two tables end to end are one piece
   of three tiles: judge them together.
 - **Check:** `mapmaker check project <key>` lists pieces off their tiles, turned or tipped (by collision), and
-  overlapping boxes; `mapmaker patch to-grid <key>` moves and turns each the least way onto its tiles on a saved
+  overlapping boxes; `mapmaker patch to-grid <key> <piece>` moves and turns each the least way onto its tiles on a saved
   project (one whose place is taken is reported and left for you). Then confirm on a build with the cover audit.
 
 ## What holds it up

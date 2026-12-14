@@ -28,7 +28,7 @@ import traceback
 import paths
 paths.use('bake', 'upk', 'viewer', 'editor')
 
-from command_results import USAGE, Result, Stop, progress
+from command_results import UNAVAILABLE, USAGE, Result, Stop, progress
 import project_checks
 from project_checks import COVER_FAMILY, DOOR_CLASSES, JUDGED_HEIGHT, overlap
 import workspace
@@ -387,18 +387,52 @@ def open_build(args):
     return ws, run, Built(run.upk)
 
 
-def run_check_cover(args):
-    ws, run, built = open_build(args)
-    result = Result('check cover', args.key)
-    result.revision, result.run = run.document.get('revision'), run.run.name
-    run.stale_note(result)
-    check_cover(result, built, run.document, run.scene, run.sources, run.tags, project_checks.donor_scenes(ws))
+def check_prefab_cover(ws, prefab):
+    """The audit on a prefab's newest ready test build: the same three lists, the pieces under the prefab's own names
+    and the tiles the test stage's."""
+    import build_checks
+    import map_runs
+    build = build_checks.PrefabBuild(ws, prefab)
+    if build.scene is None:
+        raise Stop(UNAVAILABLE, 'the map the prefab\'s test stands on (%s) is not prepared in this workspace, so the '
+                   'audit has no tile grid to count from' % ((build.document.get('source') or {}).get('map') or 'its stage'),
+                   next='mapmaker prepare <that map>, then check again')
+    progress('reading the test build %s of %s (%s)' % (build.test, build.name, build.upk.name))
+    result = Result('check cover', build.name)
+    result.run = build.test
+    check_cover(result, Built(build.upk), build.document, build.scene)
+    result.data['translation'] = build.shift
+    result.note('stage', 'a prefab test: tiles are the stage\'s and places the stage map\'s; less %s they are the prefab\'s own'
+                % [round(v, 2) for v in build.shift])
+    build.folder.mkdir(parents=True, exist_ok=True)
+    result.keep(map_runs.write_json(build.folder / ('cover-check-%s.json' % build.test), result.as_dict()), 'the cover check\'s report')
+    return result
+
+
+def cover_summary(result):
     c = result.data['coverage']
     rule, blocks, breaks = c.get('rule') or {}, c.get('blocks') or {}, c.get('breakables') or {}
     result.summary = project_checks.summary_line([
         ('pieces judged', rule.get('judged')), ('cover blocks', rule.get('blocks')), ('side tiles read', rule.get('sideTiles')),
         ('with a side reading none', rule.get('lacking')), ('blocks off the lines', blocks.get('offLines')),
         ('blocks not grouped with their piece', breaks.get('fault'))], result)
+
+
+def run_check_cover(args):
+    if bool(args.key) == bool(args.prefab):
+        raise Stop(USAGE, 'check cover takes a map\'s key, or --prefab with a prefab\'s name, not both')
+    if args.prefab:
+        result = check_prefab_cover(workspace.current(args), args.prefab)
+        cover_summary(result)
+        result.next = ('fix the prefab, then mapmaker prefab test %s --quick and check again' % args.prefab
+                       if result.count('error') else None)
+        return result
+    ws, run, built = open_build(args)
+    result = Result('check cover', args.key)
+    result.revision, result.run = run.document.get('revision'), run.run.name
+    run.stale_note(result)
+    check_cover(result, built, run.document, run.scene, run.sources, run.tags, project_checks.donor_scenes(ws))
+    cover_summary(result)
     project_checks.keep_report(run.run, 'cover-check-report.json', result, 'cover')
     result.next = ('read each fault\'s step: mapmaker cover why %s <i> <j> <level> --hits; fix, build again and check again'
                    % args.key if result.count('error') else 'mapmaker check play %s' % args.key)
@@ -474,8 +508,11 @@ def add_commands(commands):
                           '  3. every cover block against the breakable piece under it (not grouped to break with it: a fault).\n'
                           'A copy that collides with nothing is listed to judge. A build that a later one replaced is refused '
                           'as stale. The report is kept in the run (cover-check-report.json). Takes seconds to a minute on a '
-                          'large map. mapmaker cover why <key> <i> <j> <level> --hits explains a tile.'))
-    p.add_argument('key', help='the map\'s key')
+                          'large map. mapmaker cover why <key> <i> <j> <level> --hits explains a tile.\n'
+                          'With --prefab <name> it audits a prefab\'s newest ready test build instead (mapmaker prefab test '
+                          '<name> --quick): the pieces under the prefab\'s own names, the tiles the test stage\'s.'))
+    p.add_argument('key', nargs='?', help='the map\'s key')
+    p.add_argument('--prefab', metavar='<name>', help='a prefab\'s newest ready test build instead of a map\'s')
     p.add_argument('--build-run', metavar='<run>', help='a run of the map other than the newest with a build')
     p = commands.leaf('map', run_cover_map, 'Each level\'s tiles of the newest build as no cover, low or full cover',
                       group='cover', description=(

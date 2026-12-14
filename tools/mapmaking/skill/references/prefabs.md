@@ -7,9 +7,9 @@ in the saved project after the paste.
 
 ## Pasting a game building
 
-- **Capture a whole building:** `mapmaker prefab from-building <map> <building>` saves everything standing in a game
+- **Capture a whole building:** `mapmaker prefab from-building <map> <building> "<name>"` saves everything standing in a game
   building's volume as a prefab, with its floors.
-- **Paste it:** `mapmaker prefab paste <key> <prefab>` has the page paste the prefab into the saved project (as the
+- **Paste it:** `mapmaker prefab paste <key> <prefab> <x> <y>` has the page paste the prefab into the saved project (as the
   editor's Place does) and records the placement; `mapmaker prefab unpaste <key> <prefab>` takes a recorded
   placement out again. The page gives pasted pieces fresh ids and puts them in a group of their own, which is right:
   a pasted building is one thing.
@@ -45,11 +45,12 @@ a generator, as a map is written, and rerun the generator for every change.
 
 <!-- api -->
 ```python
-p = ctx.doc                                            # a prefab generator's document
-blister = p.copy('LSmallScout_River', '<blister actor>', x, y, z, deg=45)
+p = ctx.prefab('Scout Bow', (6, 4))                    # a prefab of the generator's own: its name, its tiles
+blister = p.copy('LSmallScout_River:<blister actor>', x, y, z, deg=45)
 block = p.cover('high', bx, by, 0, 3 * 96, 96, [-12, 192])
-p.group([block, blister], together=True)               # a block breaks with the piece it stands for
-p.building('Bow', [[(x0, y0, -10, x1, y1, 186)], [(x0, y0, 186, x1, y1, 460)]], kind='ufo')
+p.group([block] + blister, together=True)              # a block breaks with the piece it stands for
+p.building('Bow', [[[x0, y0, -10, x1, y1, 186]], [[x0, y0, 186, x1, y1, 460]]], kind='ufo')
+p.save()                                               # into the workspace's library; ctx.paste('Scout Bow', ...) places it
 ```
 
 - **Its pieces:** copies of map pieces (by map and actor, `copy`, or as a group of pieces about an anchor of their
@@ -75,10 +76,10 @@ Run these in order, and fix before going on:
 2. `mapmaker prefab test <prefab>`: a quick test build on the blank stage (seconds; a full bake on request). Keep
    its test id and the stage's translation (below).
 3. On that build: the floor tiles and links (which tiles are taken, whether every floor tile is reached by the game's
-   links, and the links across walls, doors and energy fields), with `mapmaker check build <prefab>`.
-4. The cover audit on the same build, `mapmaker check cover <prefab>` (see [cover audit](cover-audit.md)): a prefab's
+   links, and the links across walls, doors and energy fields), with `mapmaker check build --prefab <prefab>`.
+4. The cover audit on the same build, `mapmaker check cover --prefab <prefab>` (see [cover audit](cover-audit.md)): a prefab's
    own props are judged here.
-5. The shape checks on the test, `mapmaker shapes check <prefab>` (see [shapes](shapes.md)).
+5. The shape checks on the test, `mapmaker shapes check --prefab <prefab>` (see [shapes](shapes.md)).
 6. A paste into a scratch project, unturned and at a quarter turn: every piece must come across.
 7. The game: the user's **Test in game** in the builder (see [in the game](in-the-game.md)).
 

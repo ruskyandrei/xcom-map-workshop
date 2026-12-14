@@ -52,7 +52,7 @@ easy to answer, and record the answers honestly.
 ## Marked views
 
 - **Prepare a marked picture for each item:** `mapmaker shots marked <key>` draws numbered markers at the places to
-  look, from the camera the player will use, with a legend; for a prefab it pictures the prefab's test stage. One
+  look, from the camera the player will use, with a legend (`mapmaker shots prefab <prefab>` pictures a prefab). One
   picture per item, and the checklist names the marker numbers.
 - **Check the camera behind each marker before sending.** A capture taken while a large lit map was still loading
   showed the previous camera behind the new markers. The picture must come from the finished, lit page of the build

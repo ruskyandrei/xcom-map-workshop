@@ -10,7 +10,7 @@ side? It also covers cover blocks, Blockers and invisible floors, groups that br
 1. **Build the project as it is saved,** quick: `mapmaker build <key> --quick`. For a prefab, its test build
    (`mapmaker prefab test <prefab>`). The audit reads the built map, never the project's boxes: cover is what the
    game's rule finds between two tiles' middles, with the cover blocks, flags and collision as the Build wrote them.
-2. **Run `mapmaker check cover <key>`** (or `<prefab>` for a prefab's test). It gives three lists:
+2. **Run `mapmaker check cover <key>`** (`mapmaker check cover --prefab <prefab>` for a prefab's test). It gives three lists:
    - the game's cover rule over the tiles beside every piece that looks like cover: each piece with a side tile that
      reads none, and the step that stopped it (`no hit`: nothing the cover sweep meets stands between the tiles;
      `location outside the tile`: the face is too far and the hit lies in another tile; `facing`: the piece is
@@ -41,8 +41,8 @@ side? It also covers cover blocks, Blockers and invisible floors, groups that br
 6. **Fix, build again, run again** until the first list is empty or each line left is a thing meant to give no cover
    (say which and why: a hollow counter, a glass pane). On a project the user has edited, list the faults with their
    tiles, causes and the fix proposed, and change their pieces only on their word, as a patch
-   (`mapmaker patch pair-cover <key>` groups each unpaired block with its piece; `mapmaker patch to-grid <key>` and
-   `mapmaker patch move <key> ...` move pieces; see [published-projects.md](published-projects.md)).
+   (`mapmaker patch pair-cover <key> <block> <piece>` groups a block with its piece;
+   `mapmaker patch to-grid <key> <piece>` and `mapmaker patch move <key> <piece>=<dx>,<dy>,<dz>` move pieces; see [published-projects.md](published-projects.md)).
 7. **Report** how many pieces were judged, what was found and fixed, and what the audit does not cover.
 
 ## The game's cover rule
@@ -73,7 +73,7 @@ with nothing, or collides wrongly, is made to give the cover it looks like.
 ```python
 d = ctx.doc
 drift = d.at_tile('SnowDrift_A', i, j)                  # the drift's box middle on the tile's middle
-x, y = TILE_X(i), TILE_Y(j)                             # the tile's low corner, in world units
+x, y = d.x(i), d.y(j)                                   # the tile's low corner, in world units
 d.cover('low', x, y, z, 96, 96, [-12, 84], on=drift)    # one tile of low cover, breaking with the drift
 d.cover('high', x2, y2, z, 2 * 96, 96, [-12, 192])      # a high block over two tiles of scenery that can't break
 ```

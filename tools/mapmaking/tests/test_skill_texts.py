@@ -1,0 +1,170 @@
+"""The skill's pages, the workspace's starter texts and the examples against the command they describe: every
+`mapmaker ...` they show is a line the command's own parser takes, and every page a page links to is there."""
+import ast
+import contextlib
+import inspect
+import io
+import itertools
+from pathlib import Path
+import re
+import sys
+import unittest
+
+HERE = Path(__file__).resolve().parent
+if str(HERE.parents[1]) not in sys.path:
+    sys.path.insert(0, str(HERE.parents[1]))
+import paths  # noqa: E402
+paths.use('mapmaking')
+
+import mapmaker  # noqa: E402
+
+ROOT = HERE.parent
+TEXTS = sorted(itertools.chain((ROOT / 'skill').rglob('*.md'), (ROOT / 'templates').glob('*.md'),
+                               (ROOT / 'examples').rglob('*.md')))
+SHOWN = re.compile(r'`(?:\.[\\/])?mapmaker(?:\.cmd)?((?:\s[^`]*)?)`')
+NUMBERS = ('1', '2', '3')
+
+
+def shown(text):
+    """The command lines a text shows, each a list of words as written (a line may wrap inside its backticks)."""
+    return [m.group(1).split() for m in SHOWN.finditer(text)]
+
+
+def spellings(words):
+    """The lines a shown command stands for: a word of alternatives (`top|sides`) is each of them, an optional part
+    (`[w h levels]`) is there or not, a placeholder (`<key>`, `"<name>"`) is a word and `...` is nothing."""
+    line = ' '.join(words)
+    line = re.sub(r'"<[^>]*>"|<[^>]*>', 'WORD', line).replace('...', ' ')
+    def inside(m):       # an optional part's own words are placeholders too (`[w h levels]`), its flags are flags
+        return ' ' + ' '.join(w if w.startswith('-') or '|' in w else 'WORD' for w in m.group(1).split()) + ' '
+    with_optional = re.sub(r'\[([^\]]*)\]', inside, line)
+    without_optional = re.sub(r'\[[^\]]*\]', ' ', line)
+    out = []
+    for one in dict.fromkeys((with_optional, without_optional)):
+        parts = [w.strip('.,;:') for w in one.split()]
+        parts = [w for w in parts if w]
+        choices = [w.split('|') if '|' in w else [w] for w in parts]
+        out += [list(c) for c in itertools.product(*choices)]
+    return out
+
+
+def takes(parser, words, named_only=False):
+    """Whether the parser takes the line: placeholders tried as words, then as numbers (a tile, a level, a size).
+    `named_only`: the text only names the command (no arguments shown, or a line trailing off in `...`), so it is
+    enough that the parser knows it and misses nothing but arguments."""
+    for fill in ('thing', '1'):
+        line = [fill if w == 'WORD' else w for w in words]
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            try:
+                parser.parse_args(line)
+                return True
+            except SystemExit as stop:
+                if stop.code == 0:      # --help
+                    return True
+        said = err.getvalue()
+        if named_only and 'the following arguments are required' in said and 'invalid choice' not in said:
+            return True
+    return False
+
+
+class Commands(unittest.TestCase):
+    def test_there_are_texts(self):
+        names = {p.name for p in TEXTS}
+        self.assertLessEqual({'SKILL.md', 'AGENTS.md', 'README.md', 'checklist.md', 'published-projects.md'}, names)
+
+    maxDiff = None
+
+    def test_every_shown_command_is_one_the_parser_takes(self):
+        parser = mapmaker.parser()
+        wrong = []
+        for path in TEXTS:
+            for words in shown(path.read_text(encoding='utf-8')):
+                named_only = (words[-1:] == ['...'] or not any('<' in w for w in words)) and '--' not in ' '.join(words)
+                for line in spellings(words):
+                    if not line or line[0] == 'WORD':       # `mapmaker <command>`
+                        continue
+                    if not takes(parser, line, named_only):
+                        wrong.append('%s: mapmaker %s' % (path.relative_to(ROOT).as_posix(), ' '.join(line)))
+        self.assertEqual(sorted(set(wrong)), [])
+
+    def test_the_spellings_of_a_shown_line(self):
+        self.assertEqual(spellings(['shots', 'top|sides', '<key>']), [['shots', 'top', 'WORD'], ['shots', 'sides', 'WORD']])
+        self.assertEqual(spellings(['new', '<map>', '"<name>"', '[w', 'h', 'levels]']),
+                         [['new', 'WORD', 'WORD', 'WORD', 'WORD', 'WORD'], ['new', 'WORD', 'WORD']])
+        self.assertEqual(spellings(['patch', '...']), [['patch']])
+
+
+SAMPLE = re.compile(r'<!-- api -->\s*\n```\w*\n(.*?)```', re.S)
+
+
+def sample_calls(code):
+    """What a code sample asks of the generator's interface: (the object's name in the sample, the attribute, the
+    keyword arguments of its call or None when it is not called)."""
+    tree = ast.parse(code)
+    called = {id(n.func): [k.arg for k in n.keywords if k.arg] for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    out = []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name):
+            out.append((n.value.id, n.attr, called.get(id(n))))
+        elif isinstance(n, ast.Attribute) and isinstance(n.value, ast.Attribute) and isinstance(n.value.value, ast.Name) \
+                and n.value.value.id == 'ctx':
+            out.append(('ctx.' + n.value.attr, n.attr, called.get(id(n))))
+    return out
+
+
+class Samples(unittest.TestCase):
+    """Every code sample marked `api` in the skill is Python that asks only for what the generator really has: the
+    document's, the prefab's and the context's methods with the keywords they take, the shape tools' names."""
+
+    def owners(self):
+        import random
+        import map_doc
+        import map_generator
+        import piece_sources
+        import prefab_doc
+        paths.use('shapes')
+        import fit
+        import land
+        import make
+        return {'d': map_doc.Doc, 'ctx.doc': map_doc.Doc, 'p': prefab_doc.Prefab, 'ctx': map_generator.Context,
+                'ctx.sources': piece_sources.Sources, 'ctx.rng': random.Random, 'land': land, 'make': make, 'fit': fit}
+
+    def test_samples_ask_only_for_what_there_is(self):
+        owners, wrong, seen = self.owners(), [], 0
+        made = {'doc', 'sources', 'rng', 'seed', 'out', 'scene', 'key', 'name'}      # set by Context.__init__
+        for path in TEXTS:
+            for m in SAMPLE.finditer(path.read_text(encoding='utf-8')):
+                seen += 1
+                for owner, name, keywords in sample_calls(m.group(1)):
+                    if owner not in owners:
+                        continue            # a value of the sample's own (a result, a list)
+                    thing = getattr(owners[owner], name, None)
+                    if thing is None and not (owner == 'ctx' and name in made):
+                        wrong.append('%s: %s.%s' % (path.name, owner, name))
+                    elif keywords and callable(thing):
+                        takes_these = inspect.signature(thing).parameters
+                        if not any(p.kind == p.VAR_KEYWORD for p in takes_these.values()):
+                            wrong += ['%s: %s.%s(%s=)' % (path.name, owner, name, k) for k in keywords if k not in takes_these]
+        self.assertEqual(wrong, [])
+        self.assertGreater(seen, 4)
+
+
+class Pages(unittest.TestCase):
+    def test_the_two_agent_files_say_the_same(self):
+        self.assertEqual((ROOT / 'templates' / 'CLAUDE.md').read_text(encoding='utf-8').strip(), '@AGENTS.md')
+
+    def test_texts_are_plain(self):
+        for path in TEXTS:
+            data = path.read_bytes()
+            self.assertNotIn(b'\r', data, path.name)
+            self.assertEqual([c for c in data.decode('utf-8') if ord(c) > 127], [], path.name)
+
+    def test_the_skill_names_every_reference(self):
+        skill = (ROOT / 'skill' / 'SKILL.md').read_text(encoding='utf-8')
+        for page in sorted((ROOT / 'skill' / 'references').glob('*.md')):
+            self.assertIn('references/%s' % page.name, skill, page.name)
+
+
+if __name__ == '__main__':
+    unittest.main()
