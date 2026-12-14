@@ -7,9 +7,12 @@ against the workspace's own stores.
     mapmaker fetch ...                                its answer lists the saved project's needs (needs_after_fetch):
                                                       its base map and every map its pieces come from, the hashes the
                                                       prefabs it pasted name read from the user's library
+    mapmaker fetch-map <map> --sha256 <digest> --editor [<url>]
+                                                      a map the user imported into the editor copied, whole, into the
+                                                      workspace's imported maps
 
 Every request these send to the user's editor is a read (GET): its prefab list, a prefab, its preview, whether a page
-keeps unsaved changes of it. What they write is the workspace's own: a fetched prefab goes into the workspace's prefab
+keeps unsaved changes of it, an imported map's list of files and each of those files by its hash. What they write is the workspace's own: a fetched prefab goes into the workspace's prefab
 library exactly as the editor sends it (its id, name, revision and schema as the user's), its preview beside it, and a
 record of where it came from:
 
@@ -32,6 +35,9 @@ file or the workspace's imported map that a step can prepare it from.
 """
 import collections
 import json
+import re
+import shutil
+import uuid
 
 import paths
 paths.use('viewer', 'editor')
@@ -111,12 +117,6 @@ def _usable(ws, package, digest):
         return True
     except (compiler.ExportMissing, OSError, ValueError):
         return False
-
-
-def imported_there(client, package):
-    """What the user's editor says of an imported map of that name: None here (an editor that serves imported maps is
-    asked from the next step on)."""
-    return None
 
 
 def needs(ws, client, document, url, prefabs=()):
@@ -442,6 +442,169 @@ def run_prefab_fetch(args, result):
     return result
 
 
+# ---- an imported map of the user's editor ----------------------------------------------------------------------------
+# A map the user imported into the editor (not one of the game's) is read by its name and the SHA-256 of its package
+# (the editor's GET /maps/<name>/imported.json and GET /maps/<name>/imported/<file>, map_import.shared): only the files
+# its record names, each checked by its hash as the editor serves it and again as it is written here. It goes into the
+# workspace's own library of imported maps as the editor keeps it (its package's name and its companion files' names
+# and bytes, its map.json), whole or not at all.
+
+FETCHED_MAPS = 'fetched-maps'       # under the workspace's .mapmaker: <name>.json, what a fetch-map copied
+DIGEST_WORDS = 'a SHA-256 is 64 hex digits (the project\'s source.sha256, as mapmaker fetch names it)'
+
+
+def ask_imported(client, package, digest=None):
+    """What the user's editor says of its imported map `package`: ('found', its manifest), ('none', None) when it has
+    none of that name, ('changed', the package's SHA-256 now) when it is another file than `digest`, ('old', words)
+    when the editor serves no imported map (one older than this map maker), or ('no-answer', words)."""
+    try:
+        return 'found', client.get('/maps/%s/imported.json' % _q(package), query={'sha256': digest} if digest else None)
+    except EditorError as error:
+        code = error.body.get('code') if isinstance(error.body, dict) else None
+        if error.unanswered:
+            return 'no-answer', error.message
+        if error.missing and code == 'import-missing':
+            return 'none', None
+        if error.conflict and code == 'import-changed':
+            return 'changed', error.body.get('found')
+        if code is None and error.status in (404, 405):
+            return 'old', 'the editor at %s serves no imported map (an editor older than this map maker)' % client.base
+        return 'no-answer', 'the editor refused to say (%s)' % error.message
+
+
+def imported_there(client, package):
+    """The user's editor's imported map of that name for project_needs (its manifest, 'none' or 'unknown')."""
+    state, answer = ask_imported(client, package)
+    return answer if state == 'found' else 'none' if state == 'none' else 'unknown'
+
+
+def _plain(name):
+    """Whether a name the editor gives is a file name alone (no folder, no drive, no `..`): nothing else is written."""
+    return (isinstance(name, str) and name not in ('', '.', '..') and not any(c in name for c in '/\\:')
+            and name == name.strip())
+
+
+def _blocked(name):
+    return ('mapmaker prepare %s, and compile, build, the checks and the pictures of every map of this workspace on %s; '
+            'the project\'s document is still fetched, compared, patched and put back' % (name, name))
+
+
+def _same_files(folder, manifest):
+    """Whether a folder holds every file of the manifest with its bytes."""
+    for f in manifest['files']:
+        path = folder / f['file']
+        if not path.is_file() or sha256(path.read_bytes()) != f['sha256']:
+            return False
+    return True
+
+
+@answering('fetch-map')
+def run_fetch_map(args, result):
+    ws = workspace.current(args)
+    name, digest = args.map, args.sha256
+    if not map_sources.NAME.fullmatch(name or ''):
+        raise Stop(USAGE, '%r is not a map\'s name (letters, digits, _ and -)' % name, code='not-a-map')
+    if not re.fullmatch(r'[0-9a-f]{64}', digest or ''):
+        raise Stop(USAGE, '--sha256 %r: %s' % (digest, DIGEST_WORDS), code='not-a-hash')
+    client, identity = connect(ws, args.editor, result)
+    game, _ = editor_settings.game_install(ws.settings())
+    if game is not None and maplist.package_of(game, name) is not None:
+        raise Stop(USAGE, '%s is a map of the game: the workspace reads it from the game install, never from the user\'s '
+                   'editor' % name, code='game-map', next='mapmaker prepare %s' % name)
+    state, manifest = ask_imported(client, name, digest)
+    result.target = name
+    result.data.update(map=name, sha256=digest, editor=client.base)
+    provide = ('the user imports %s into the editor again (the Open window\'s Imported maps) from the file they have, '
+               'or gives you that .upk with its companion files' % name)
+    if state == 'none':
+        raise Stop(UNAVAILABLE, 'the user\'s editor has no imported map %s: nothing was copied, and nothing is taken for an '
+                   'empty map. Until it is there, these can\'t run: %s' % (name, _blocked(name)), code='no-import',
+                   next=provide, missing=[dict(file='%s.upk' % name, sha256=digest)], provide=provide, blocked=_blocked(name))
+    if state == 'changed':
+        raise Stop(CONFLICT, 'the user\'s imported %s is another file now (%s), not the one asked for (%s): nothing was '
+                   'copied' % (name, (manifest or 'none')[:12], digest[:12]), code='import-changed',
+                   next='ask the user which file the project is meant to be on; mapmaker fetch names the hash it needs',
+                   found=manifest, blocked=_blocked(name))
+    if state in ('old', 'no-answer'):
+        raise Stop(UNAVAILABLE, '%s: nothing was copied. These can\'t run until the map is here: %s' % (manifest, _blocked(name)),
+                   code='old-editor' if state == 'old' else 'no-answer',
+                   next=('ask the user to restart their editor from this installation (xcom_editor.cmd restart), then run this '
+                         'again' if state == 'old' else 'run it again when the user\'s editor answers'),
+                   missing=[dict(file='%s.upk' % name, sha256=digest)], provide=provide, blocked=_blocked(name))
+    # (what the editor answers is held to what was asked: the map's own name in another case at most, its package the
+    # hash asked for; a name it gives becomes a folder here)
+    package = next((f for f in manifest.get('files') or [] if f.get('role') == 'package'), None)
+    if (not isinstance(manifest.get('name'), str) or not map_sources.NAME.fullmatch(manifest['name'])
+            or manifest['name'].casefold() != name.casefold() or (package is not None and package.get('sha256') != digest)):
+        raise Stop(FAILED, 'the user\'s editor answered for %s with another map (%r, %s): nothing was copied'
+                   % (name, manifest.get('name'), (package or {}).get('sha256')), code='not-as-asked')
+    name = manifest['name']
+    result.target = name
+    result.data.update(map=name, files=[dict(file=f['file'], role=f['role'], sha256=f['sha256']) for f in manifest['files']],
+                       label=manifest.get('label'))
+    if manifest.get('missing'):
+        gone = ', '.join(f['file'] for f in manifest['missing'])
+        provide = ('the user puts %s back into the folder of %s in the editor\'s imported maps, or imports %s again in the '
+                   'editor (the Open window\'s Imported maps) from the file they have' % (gone, name, name))
+        raise Stop(UNAVAILABLE, 'the user\'s editor has %s, but without %s, which its record names: it is never copied in '
+                   'part, and nothing was copied. These can\'t run until it is whole: %s' % (name, gone, _blocked(name)),
+                   code='import-incomplete', next=provide, missing=manifest['missing'], provide=provide, blocked=_blocked(name))
+    here = ws.imported / name
+    local = map_sources.library_entry(ws.imported, name)
+    taken = next((c for c in (ws.imported.iterdir() if ws.imported.is_dir() else []) if c.name.casefold() == name.casefold()), None)
+    if local is not None or taken is not None:
+        if local is not None and _same_files(local['folder'], manifest):
+            result.summary = ('The workspace holds the imported map %s as the user\'s editor does (%s): nothing was copied.'
+                              % (name, digest[:12]))
+            result.next = _prepare_next(ws, name)
+            return result
+        raise Stop(CONFLICT, 'the workspace\'s imported maps have %s already, as other files than the user\'s (%s): it is '
+                   'never written over, and nothing was copied' % ((taken or here).name, (taken or here)), code='import-taken',
+                   next='compare the two; the workspace\'s is the one its maps on %s were made with' % name)
+    shell = ws.imported / ('.fetch-%s' % uuid.uuid4().hex[:12])
+    folder = shell / name
+    try:
+        folder.mkdir(parents=True)
+        for f in manifest['files']:
+            if not _plain(f['file']):
+                raise Stop(FAILED, 'the editor names %r among the files of %s: not a file name, so nothing was copied'
+                           % (f['file'], name), code='not-a-file')
+            client.download('/maps/%s/imported/%s' % (_q(name), _q(f['file'])), folder / f['file'], f['sha256'],
+                            query={'sha256': f['sha256']}, timeout=600)
+        entry = map_sources.read_entry(folder)
+        if entry is None or entry['name'] != name:
+            raise Stop(FAILED, 'the files copied of %s do not read as an imported map: nothing was kept' % name, code='not-a-map')
+        atomic_files.replace(folder, here)
+    except ValueError as error:
+        raise Stop(CONFLICT, 'a file of %s changed while it was copied (%s): nothing was kept' % (name, error), code='import-changed')
+    except EditorError as error:
+        code = error.body.get('code') if isinstance(error.body, dict) else None
+        if code == 'import-changed':
+            raise Stop(CONFLICT, 'a file of %s changed while it was copied (%s): nothing was kept' % (name, error.message),
+                       code='import-changed')
+        raise
+    finally:
+        shutil.rmtree(shell, ignore_errors=True)
+    write_json(ws.state / FETCHED_MAPS / ('%s.json' % name), dict(
+        name=name, sha256=manifest['sha256'], label=manifest.get('label'), files={f['file']: f['sha256'] for f in manifest['files']},
+        editor=_editor_record(client, identity), at=now()))
+    result.keep(here, 'the workspace\'s copy, in its own imported maps')
+    result.summary = ('Copied the imported map %s (%s) from the user\'s editor into the workspace\'s imported maps, under its '
+                      'own names: %s. Nothing was written to the user\'s editor.' % (
+                          name, digest[:12], ', '.join(f['file'] for f in manifest['files'])))
+    result.next = _prepare_next(ws, name)
+    return result
+
+
+def _prepare_next(ws, name):
+    """The step that prepares the map: the workspace's server reads its imported maps as it starts, so one running now
+    is stopped first."""
+    import workspace_server
+    running = workspace_server.status(ws).get('state') == 'running'
+    return '%smapmaker prepare %s' % ('mapmaker server stop (the running test server lists imported maps as it starts), '
+                                      'then ' if running else '', name)
+
+
 def add_commands(commands):
     p = commands.leaf('fetch', run_prefab_fetch, 'Copy a prefab of the user\'s editor\'s library into the workspace\'s (from '
                       'the user\'s editor to this workspace)', group='prefab', description=(
@@ -456,5 +619,19 @@ def add_commands(commands):
                           'the user has saved again since stops it. A generator then pastes it by its name (ctx.paste).'))
     p.add_argument('prefab', help='the prefab\'s id, or its name exactly as the user\'s library lists it (mapmaker prefab list '
                                   '--editor)')
+    editor_option(p)
+    p = commands.leaf('fetch-map', run_fetch_map, 'Copy a map the user imported into the editor into the workspace\'s imported '
+                      'maps (from the user\'s editor to this workspace)', description=(
+                          'Copy one map of the user\'s imported maps (one they brought into the editor, not a map of the '
+                          'game) into this workspace\'s own imported maps, by its name and the SHA-256 of its package, '
+                          'only reading there. It is copied whole or not at all, under its own names: its package, the '
+                          'landing copies and texture caches its record keeps beside it, and its record, each file checked '
+                          'by its hash. A file its record names that is gone, another file than the hash asked for, or a '
+                          'map of that name the workspace already has as other files stops it, with nothing copied and '
+                          'the answer saying what is missing, how the user provides it and what can\'t run without it. '
+                          'mapmaker fetch names the hash a project needs; mapmaker prepare <map> then exports it.'))
+    p.add_argument('map', help='the imported map\'s name, as the project names it (its source map, or a donor\'s package)')
+    p.add_argument('--sha256', required=True, metavar='<digest>', help='the SHA-256 of its package the project names (mapmaker '
+                                                                    'fetch gives it)')
     editor_option(p)
 

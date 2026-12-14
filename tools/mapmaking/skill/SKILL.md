@@ -25,10 +25,10 @@ take its pictures and run its checks after the build they are of has ended.
 
 - **The workspace** (this folder): its own maps, prefabs, builds and test server. Everything you make and try lives
   here. Nothing here can reach the user's editor or game.
-- **The user's editor**: their projects and prefabs. Only `fetch`, `projects`, `publish`, `put`, `recover`,
-  `prefab list --editor`, `prefab fetch`, `prefab import` and `prefab recover` talk to it. Of those, `fetch`,
-  `projects`, `prefab list --editor` and `prefab fetch` only read there, copying what they take into the workspace;
-  the others only read unless given `--apply`, and you give `--apply` only when the user has asked for that map or
+- **The user's editor**: their projects, prefabs and imported maps. Only `fetch`, `fetch-map`, `projects`,
+  `publish`, `put`, `recover`, `prefab list --editor`, `prefab fetch`, `prefab import` and `prefab recover` talk to
+  it. Of those, `fetch`, `fetch-map`, `projects`, `prefab list --editor` and `prefab fetch` only read there, copying
+  what they take into the workspace; the others only read unless given `--apply`, and you give `--apply` only when the user has asked for that map or
   prefab to be saved there.
 - **The game**: only the user plays it. A check in the workspace is not a check in the game; say which you did.
 

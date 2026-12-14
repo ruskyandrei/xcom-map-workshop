@@ -1,8 +1,10 @@
 """Import a map (map_import.py; the import map plan, M2): what the import step reads beside a package (a map pack's
 lines, DefaultMaps.ini and Long War's files, a build's folder with its manifest), the name it suggests, the copy into
 the library of imported maps (the map's own texture cache moved inside it, its own copies named for its name, records
-made where none was found), the removal, and the routes, on a scratch install and made-up packages."""
+made where none was found), the removal, the routes, and what a map maker's workspace may read of a library map to copy
+it (its files by their hashes, no other path), on a scratch install and made-up packages."""
 from functools import partial
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -409,9 +411,9 @@ class Uses(unittest.TestCase):
         self.assertEqual(map_import.pieces_of(document, 'Other'), 0)
 
 
-class Routes(Scratch):
-    """The routes through a server with the library, its catalogue gaining the map at once, and a file dialog that
-    answers with the pack's map."""
+class RouteServer(Scratch):
+    """A server with the library, its catalogue gaining the map at once, and a file dialog that answers with the pack's
+    map."""
 
     def setUp(self):
         super().setUp()
@@ -443,6 +445,10 @@ class Routes(Scratch):
                 return response.status, json.load(response)
         except HTTPError as error:
             return error.code, json.load(error)
+
+
+class Routes(RouteServer):
+    """The import's routes through that server."""
 
     def test_the_file_dialog_gives_several_files(self):
         # the dialog writes a file a line; a pick may also give a list, one path or nothing
@@ -510,6 +516,84 @@ class Routes(Scratch):
         with self.assertRaises(HTTPError) as caught:
             urlopen(request)
         self.assertEqual(caught.exception.code, 403)
+
+
+class SharedReads(RouteServer):
+    """What a map maker's workspace reads of an imported map (map_import.shared and shared_file, GET
+    /maps/<name>/imported.json and /maps/<name>/imported/<file>): the files its record names, each by its SHA-256, and no
+    other path; other bytes refused; nothing of the library written."""
+
+    def setUp(self):
+        super().setUp()
+        status, done = self.call('/maps/import', dict(file=str(self.file), name='EU_Place'))
+        self.assertEqual(status, 200, done)
+        self.folder = self.library / 'EU_Place'
+        self.digest = hashlib.sha256((self.folder / 'EU_Place.upk').read_bytes()).hexdigest()
+
+    def read(self, path, method='GET'):
+        request = Request(f'http://127.0.0.1:{self.server.server_port}{path}', method=method)
+        try:
+            with urlopen(request) as response:
+                return response.status, response.read()
+        except HTTPError as error:
+            return error.code, json.load(error)
+
+    def stored(self):
+        return {p.relative_to(self.library).as_posix(): p.read_bytes() for p in sorted(self.library.rglob('*')) if p.is_file()}
+
+    def test_the_files_its_record_names_are_read_by_their_hash(self):
+        before = self.stored()
+        status, shared = self.call('/maps/EU_Place/imported.json', method='GET')
+        self.assertEqual(status, 200, shared)
+        self.assertEqual((shared['name'], shared['sha256'], shared['recorded'], shared['licensee'], shared['missing']),
+                         ('EU_Place', self.digest, self.digest, 59, []))
+        self.assertEqual([(f['file'], f['role']) for f in shared['files']],
+                         [('EU_Place.upk', 'package'), ('CIN_DropshipIntros_EU_Place.upk', 'stream'), ('map.json', 'record')])
+        # the package's hash asked for, in any case of the name
+        self.assertEqual(self.call('/maps/eu_place/imported.json?sha256=' + self.digest, method='GET'), (200, shared))
+        for f in shared['files']:
+            data = (self.folder / f['file']).read_bytes()
+            self.assertEqual(f['sha256'], hashlib.sha256(data).hexdigest())
+            self.assertEqual(self.read('/maps/EU_Place/imported/%s?sha256=%s' % (f['file'], f['sha256'])), (200, data))
+        self.assertEqual(self.stored(), before)
+
+    def test_other_bytes_other_paths_and_writes_are_refused(self):
+        before = self.stored()
+        status, error = self.call('/maps/EU_Place/imported.json?sha256=' + '0' * 64, method='GET')
+        self.assertEqual((status, error['code'], error['found']), (409, 'import-changed', self.digest))
+        status, error = self.read('/maps/EU_Place/imported/EU_Place.upk?sha256=' + '0' * 64)
+        self.assertEqual((status, error['code'], error['found']), (409, 'import-changed', self.digest))
+        # a file is asked for by its hash, and only by one
+        for query in ('', '?sha256=abc'):
+            status, error = self.read('/maps/EU_Place/imported/EU_Place.upk' + query)
+            self.assertEqual((status, error['code']), (400, 'import-request'), query)
+        # a file of the folder its record does not name, a path out of the folder, a map the library lacks
+        (self.folder / 'notes.txt').write_text('not the map\'s', encoding='utf-8')
+        for path in ('/maps/EU_Place/imported/notes.txt', '/maps/EU_Place/imported/..%2F..%2Fgame%2Fx.upk',
+                     '/maps/EU_Place/imported/..%5CEU_Place%5Cmap.json', '/maps/EU_Place/imported/%2E%2E'):
+            status, error = self.read('%s?sha256=%s' % (path, self.digest))
+            self.assertEqual((status, error['code']), (404, 'import-file'), path)
+        for path in ('/maps/Nothing/imported.json', '/maps/..%2Fgame/imported.json'):
+            status, error = self.call(path, method='GET')
+            self.assertEqual((status, error['code']), (404, 'import-missing'), path)
+        # only read
+        for path in ('/maps/EU_Place/imported.json', '/maps/EU_Place/imported/map.json'):
+            self.assertEqual(self.read(path, method='POST')[0], 405)
+        (self.folder / 'notes.txt').unlink()
+        self.assertEqual(self.stored(), before)
+
+    def test_a_file_its_record_names_that_is_not_there_is_said_missing(self):
+        doc = json.loads((self.folder / 'map.json').read_text(encoding='utf-8'))
+        doc['streams'].append('../escape.upk')
+        (self.folder / 'map.json').write_text(json.dumps(doc, indent=1) + '\n', encoding='utf-8', newline='\n')
+        (self.folder / 'CIN_DropshipIntros_EU_Place.upk').unlink()
+        status, shared = self.call('/maps/EU_Place/imported.json', method='GET')
+        self.assertEqual(status, 200, shared)
+        self.assertEqual(shared['missing'], [dict(file='CIN_DropshipIntros_EU_Place.upk', role='stream'),
+                                             dict(file='../escape.upk', role='stream')])
+        self.assertEqual([f['file'] for f in shared['files']], ['EU_Place.upk', 'map.json'])
+        status, error = self.read('/maps/EU_Place/imported/..%2Fescape.upk?sha256=' + self.digest)
+        self.assertEqual((status, error['code']), (404, 'import-file'))
 
 
 if __name__ == '__main__':

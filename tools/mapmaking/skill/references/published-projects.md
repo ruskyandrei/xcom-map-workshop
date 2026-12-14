@@ -25,6 +25,13 @@ and nothing is written to their editor without their word.
   game's base map or a donor changed since the project took its pieces, which no step here undoes); or unavailable
   (no one supplies it). Compile, build and the checks need the base present, and a donor not present leaves its
   pieces out of the build: report a changed or unavailable map to the user, never work round it.
+- **A map the user imported** into the editor (not a map of the game) is said as one (`origin` imported), with the
+  files its record keeps. It is copied into this workspace's own imported maps by the step the answer names:
+  `mapmaker fetch-map <map> --sha256 <digest> --editor <url>`, which reads only that map's files from the editor, each
+  by its hash, and keeps its package and companion files under their own names; then `mapmaker prepare <map>`. It is
+  copied whole or not at all: a companion file gone from the user's folder, another file than the hash, or a map of
+  that name here already as other files stops it, and the answer says what is missing, how the user provides it and
+  what can't run until then. Never take a map that can't be copied for an empty one, and never rename one.
 - **The time of day and the background sound** of a fetched project are set as on any map
   (`mapmaker settings time <key> <hours>`, `mapmaker settings sound <key> <words>`): they change the working copy
   alone, keep the save in a run, and go back with the rest by diff and put.

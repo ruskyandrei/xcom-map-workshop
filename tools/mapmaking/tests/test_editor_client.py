@@ -1,9 +1,16 @@
 """Requests to an editor (editor_client.py) against a stand-in server: only a loopback address, no redirect followed,
 a refusal with the server's own words, no answer told apart from absence, and a wait that is always bounded."""
+import hashlib
+from pathlib import Path
+import tempfile
 import unittest
 
 import mapmaking_fixtures as fx
 from editor_client import EditorClient, EditorError, check_loopback
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
 
 
 class Address(unittest.TestCase):
@@ -95,6 +102,33 @@ class Requests(unittest.TestCase):
         clock = iter(range(100))
         with self.assertRaises(TimeoutError):
             self.client.follow('/job.json', lambda a: a['state'] == 'built', timeout=3, clock=lambda: next(clock), sleep=lambda s: None)
+
+    def test_a_download_is_its_hash_or_nothing(self):
+        data = b'a package ' * 1000
+        self.editor.routes[('GET', '/maps/M/imported/M.upk')] = lambda body: data
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / 'M.upk'
+            self.assertEqual(self.client.download('/maps/M/imported/M.upk', target, sha(data), query={'sha256': sha(data)}, chunk=333),
+                             sha(data))
+            self.assertEqual((target.read_bytes(), self.editor.calls[-1][1]), (data, '/maps/M/imported/M.upk?sha256=' + sha(data)))
+            # a file that is there is never written over, nor taken away
+            with self.assertRaises(FileExistsError):
+                self.client.download('/maps/M/imported/M.upk', target, sha(data))
+            self.assertEqual(target.read_bytes(), data)
+            # other bytes than the hash asked for, a refusal, no answer: no file left
+            other = Path(folder) / 'other.upk'
+            with self.assertRaises(ValueError):
+                self.client.download('/maps/M/imported/M.upk', other, '0' * 64)
+            self.assertFalse(other.exists())
+            self.editor.routes[('GET', '/maps/M/imported/M.upk')] = lambda body: (409, dict(error='Changed.', code='import-changed'))
+            with self.assertRaises(EditorError) as raised:
+                self.client.download('/maps/M/imported/M.upk', other, sha(data))
+            self.assertEqual((raised.exception.status, raised.exception.body['code'], other.exists()), (409, 'import-changed', False))
+            self.editor.close()
+            with self.assertRaises(EditorError) as raised:
+                EditorClient(self.editor.url, timeout=2).download('/maps/M/imported/M.upk', other, sha(data))
+            self.assertTrue(raised.exception.unanswered)
+            self.assertFalse(other.exists())
 
     def test_an_answer_that_is_not_json(self):
         self.editor.routes[('GET', '/maps.json')] = lambda body: b'<html>'

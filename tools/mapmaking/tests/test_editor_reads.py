@@ -1,6 +1,7 @@
 """The user's library read safely (editor_reads.py), run as an agent runs mapmaker against two stand-in editors (two
 real editor servers with stores of their own, on one made-up game): `prefab list --editor` and `prefab fetch`, a
-fetched prefab pasted by a generator, and the maps a prefab's pieces come from matched against the workspace. Each case
+fetched prefab pasted by a generator, the maps a prefab's or a fetched project's pieces come from matched against the
+workspace, and a map the user imported into the editor read by its hash (`fetch-map`). Each case
 is judged by what the workspace's library and records hold afterwards, and by the user's stores (projects, prefabs,
 imported maps: every file's name and bytes) compared whole before and after. Nothing is sent to the main editor's port."""
 import contextlib
@@ -15,7 +16,9 @@ from unittest import mock
 import mapmaking_fixtures as fx  # noqa: F401  (puts tools/ and the suite's folders on the path)
 import patch_fixtures as pf
 import spine_fixtures as sf
+from editor_client import EditorError
 from map_runs import MapFolder, read_json, write_json
+import map_sources
 import page_runner
 import page_steps
 import prefabs
@@ -355,6 +358,155 @@ class UsersLibrary(pf.Steps, pf.TwoEditors):
         self.assertIn('prefab-gone', self.codes(answer))
         row = next(r for r in answer['data']['needs'] if r['package'] == changed)
         self.assertEqual((row['state'], row['prefabs']), ('missing', []))
+
+    # ---- a map the user imported into the editor ----------------------------------------------------------------------
+    def users_import(self, name):
+        """A map the user imported into the editor: its folder in the user's imported maps as the import leaves it (the
+        package, a landing copy and a texture cache of its own beside it, map.json naming them). Its package's SHA-256."""
+        folder = self.user_ws.imported / name
+        folder.mkdir(parents=True)
+        package = ('the package of %s' % name).encode()
+        (folder / ('%s.upk' % name)).write_bytes(package)
+        streams, caches = ['CIN_DropshipIntros_%s.upk' % name], ['%s_Textures.tfc' % name]
+        (folder / streams[0]).write_bytes(('the landing copy of %s' % name).encode())
+        (folder / caches[0]).write_bytes(('the textures of %s' % name).encode())
+        record = dict(schema=map_sources.SCHEMA, schemaVersion=map_sources.SCHEMA_VERSION, name=name, label=name.replace('_', ' '),
+                      records=[], landingZones=[], miniMods=[], licensee=64, sha256=sha(package), notes=[], streams=streams,
+                      caches=caches, source=dict(file='%s.upk' % name, size=len(package), sha256=sha(package),
+                                                 importedAt='2026-12-14T10:00:00'))
+        (folder / 'map.json').write_text(json.dumps(record, indent=1) + '\n', encoding='utf-8', newline='\n')
+        return sha(package)
+
+    def folder_files(self, folder):
+        return {p.name: p.read_bytes() for p in sorted(folder.iterdir()) if p.is_file()}
+
+    def project_on(self, name, digest, tag):
+        def copied(serial, actor):
+            return dict(pf.piece(serial, actor, [96 * serial, 192, 0]), **{'from': dict(package=name, level='base', actor=P + actor)})
+        return self.users_project('On %s' % tag, source=dict(pf.SOURCE, map=name, package='%s.upk' % name, sha256=digest),
+                                  added=[copied(1, 'XComLevelActor_3')], groups=[], nextSerial=1)
+
+    def test_a_project_on_an_imported_map(self):
+        tag = uuid.uuid4().hex[:6]
+        name = 'Imp_Yard_%s' % tag
+        digest = self.users_import(name)
+        project_id = self.project_on(name, digest, tag)
+        ws, before = self.fresh(), self.stores()
+        # (the whole way an agent goes, from finding the project to the map it is on, leaves the user's stores as they were)
+        for words in (('projects', '--editor', self.editor_url), ('prefab', 'list', '--editor', self.editor_url)):
+            self.assertEqual(self.run_in(ws, *words)[0], 0, words)
+        code, answer = self.run_in(ws, 'fetch', project_id, '--editor', self.editor_url, '--key', 'on-import')
+        self.assertEqual(code, 0, answer)
+        [base] = answer['data']['needs']
+        fetch = 'mapmaker fetch-map %s --sha256 %s --editor %s' % (name, digest, self.editor_url)
+        self.assertEqual((base['role'], base['origin'], base['state'], base['next']),
+                         ('base', 'imported', 'missing', '%s, then mapmaker prepare %s' % (fetch, name)))
+        self.assertEqual(base['files'], ['%s.upk' % name, 'CIN_DropshipIntros_%s.upk' % name, '%s_Textures.tfc' % name, 'map.json'])
+        # the step its answer names copies the map whole, under its own names, and nothing else
+        code, answer = self.run_in(ws, *fetch.split()[1:])
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(self.folder_files(ws.imported / name), self.folder_files(self.user_ws.imported / name))
+        self.assertEqual([p.name for p in ws.imported.iterdir()], [name])                    # no scratch left
+        self.assertEqual(map_sources.library_entry(ws.imported, name)['package'].name, '%s.upk' % name)
+        kept = read_json(ws.state / 'fetched-maps' / ('%s.json' % name))
+        self.assertEqual((kept['sha256'], sorted(kept['files'])), (digest, sorted(self.folder_files(ws.imported / name))))
+        self.assertEqual(answer['next'], 'mapmaker prepare %s' % name)
+        self.assertEqual(self.stores(), before)
+        # now the workspace's own: prepared from there; once its export is in the cache, present
+        code, answer = self.run_in(ws, 'fetch', '--from-key', 'on-import', '--editor', self.editor_url)
+        self.assertEqual(answer['data']['needs'][0]['next'], 'mapmaker prepare %s' % name)
+        sf.write_scene(ws.cache, sf.scene_data(name=name, sha=digest))
+        code, answer = self.run_in(ws, 'fetch', '--from-key', 'on-import', '--editor', self.editor_url)
+        self.assertEqual(answer['data']['needs'][0]['state'], 'present')
+        # copied again: nothing to do, nothing written
+        held = self.folder_files(ws.imported / name)
+        code, answer = self.run_in(ws, *fetch.split()[1:])
+        self.assertEqual(code, 0, answer)
+        self.assertIn('nothing was copied', answer['summary'])
+        self.assertEqual(self.folder_files(ws.imported / name), held)
+        self.assertEqual(self.stores(), before)
+
+    def test_an_imported_map_is_read_by_its_hash_and_whole_or_not_at_all(self):
+        tag = uuid.uuid4().hex[:6]
+        name = 'Imp_Pier_%s' % tag
+        digest = self.users_import(name)
+        ws = self.fresh()
+
+        def nothing_copied():
+            self.assertEqual(sorted(p.name for p in ws.imported.iterdir()) if ws.imported.exists() else [], [])
+            self.assertFalse((ws.state / 'fetched-maps').exists())
+        before = self.stores()
+        # another hash than the map's: refused
+        code, answer = self.run_in(ws, 'fetch-map', name, '--sha256', '0' * 64, '--editor', self.editor_url)
+        self.assertEqual((code, answer['data']['code'], answer['data']['found']), (3, 'import-changed', digest), answer)
+        nothing_copied()
+        # a name that is no map's, a hash that is no hash, a map of the game: refused before anything is asked
+        for words, code_word in (((('../%s' % name), '--sha256', digest), 'not-a-map'), ((name, '--sha256', 'abc'), 'not-a-hash')):
+            code, answer = self.run_in(ws, 'fetch-map', *words, '--editor', self.editor_url)
+            self.assertEqual((code, answer['data']['code']), (2, code_word), answer)
+        game = 'URB_Game_%s' % tag
+        game_sha = self.game_map(game, b'a map of the game ' + tag.encode())
+        code, answer = self.run_in(ws, 'fetch-map', game, '--sha256', game_sha, '--editor', self.editor_url)
+        self.assertEqual((code, answer['data']['code'], answer['next']), (2, 'game-map', 'mapmaker prepare %s' % game), answer)
+        # the editor serves no other path, and no file by another hash
+        (self.user_ws.imported / name / 'notes.txt').write_text('beside it', encoding='utf-8')
+        for path in ('/maps/%s/imported/notes.txt' % name, '/maps/%s/imported/..%%2F..%%2Fsettings.json' % name):
+            with self.assertRaises(EditorError) as refused:
+                self.editor.request('GET', path, query={'sha256': digest})
+            self.assertEqual((refused.exception.status, refused.exception.body['code']), (404, 'import-file'), path)
+        (self.user_ws.imported / name / 'notes.txt').unlink()
+        # a file changed while it is copied: refused by the editor, and nothing is kept
+        package = self.user_ws.imported / name / ('%s.upk' % name)
+        proxy = self.proxy()
+        proxy.rule('GET', '/maps/%s/imported/%s.upk' % (name, name), 'pass',
+                   before=lambda: package.write_bytes(b'rewritten as it is copied'))
+        code, answer = self.run_in(ws, 'fetch-map', name, '--sha256', digest, '--editor', proxy.url)
+        self.assertEqual((code, answer['data']['code']), (3, 'import-changed'), answer)
+        nothing_copied()
+        package.write_bytes(('the package of %s' % name).encode())
+        # an editor that serves no imported map (an older one) is said so; nothing is taken for an empty map
+        older = self.proxy()
+        older.rule('GET', '/maps/%s/imported.json' % name, 'refuse', status=404, words='File not found', times=9)
+        code, answer = self.run_in(ws, 'fetch-map', name, '--sha256', digest, '--editor', older.url)
+        self.assertEqual((code, answer['data']['code']), (4, 'old-editor'), answer)
+        self.assertIn('can\'t run', answer['summary'])
+        nothing_copied()
+        project_id = self.project_on(name, digest, tag)
+        code, answer = self.run_in(ws, 'fetch', project_id, '--editor', older.url, '--key', 'pier')
+        [base] = answer['data']['needs']
+        self.assertEqual((base['state'], base['have'], base['next']), ('unavailable', None, None))
+        self.assertIn('could not say', base['why'])
+        # a companion file its record names is gone: never copied in part, and the answer says what and how
+        (self.user_ws.imported / name / ('CIN_DropshipIntros_%s.upk' % name)).unlink()
+        before = self.stores()
+        code, answer = self.run_in(ws, 'fetch-map', name, '--sha256', digest, '--editor', self.editor_url)
+        self.assertEqual((code, answer['data']['code']), (4, 'import-incomplete'), answer)
+        self.assertEqual(answer['data']['missing'], [dict(file='CIN_DropshipIntros_%s.upk' % name, role='stream')])
+        self.assertIn('imports %s again' % name, answer['data']['provide'])
+        self.assertIn('compile, build', answer['data']['blocked'])
+        nothing_copied()
+        code, answer = self.run_in(ws, 'fetch', '--from-key', 'pier', '--editor', self.editor_url)
+        [base] = answer['data']['needs']
+        self.assertEqual((base['state'], base['next']), ('unavailable', None))
+        self.assertIn('CIN_DropshipIntros_%s.upk' % name, base['provide'])
+        # one the user's editor has no imported map of
+        code, answer = self.run_in(ws, 'fetch-map', 'Imp_None_%s' % tag, '--sha256', digest, '--editor', self.editor_url)
+        self.assertEqual((code, answer['data']['code']), (4, 'no-import'), answer)
+        nothing_copied()
+        self.assertEqual(self.stores(), before)
+
+    def test_an_imported_map_of_another_file_in_the_workspace_is_never_written_over(self):
+        tag = uuid.uuid4().hex[:6]
+        name = 'Imp_Dock_%s' % tag
+        digest = self.users_import(name)
+        ws = self.fresh()
+        mine = ws.imported / name
+        mine.mkdir(parents=True)
+        (mine / ('%s.upk' % name)).write_bytes(b'the workspace\'s own file of that name')
+        held = self.folder_files(mine)
+        code, answer = self.run_in(ws, 'fetch-map', name, '--sha256', digest, '--editor', self.editor_url)
+        self.assertEqual((code, answer['data']['code']), (3, 'import-taken'), answer)
+        self.assertEqual(self.folder_files(mine), held)
 
     # ---- a generator pastes a fetched prefab -----------------------------------------------------------------------------
     def test_a_generator_pastes_a_fetched_prefab(self):
