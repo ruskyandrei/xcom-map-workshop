@@ -65,6 +65,17 @@ class PreviewTests(unittest.TestCase):
                 self.service.current(b['snapshot'])
             self.assertEqual('failed', self.prepare()['state'])
 
+    def test_releasing_a_scan_keeps_the_parent_grid(self):
+        with patch.object(Grid, 'read') as read:
+            read.return_value.flags = read.return_value.floors = {}
+            snapshot = self.prepare()['snapshot']
+            with patch('tactical_preview.query', return_value=dict(tiles=[])):
+                job = self.service.handle('POST', ['query'], dict(op='scan', snapshot=snapshot))['job']
+                self.service.worker.submit(lambda: None).result()
+                self.assertEqual('ready', self.service.status(job)['state'])
+                self.service.release(job)
+                self.assertIs(read.return_value, self.service.current(snapshot)[1])
+
     def test_save_during_decode(self):
         def decode(path):
             self.assertNotEqual(path, self.path)

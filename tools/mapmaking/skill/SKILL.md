@@ -150,6 +150,10 @@ the endpoints. Use --suggest instead of --via for a stop facing the destination 
 instead of --from to start at the second zone. Compare --basis stored with --basis predicted.
 Costs are cumulative, not action counts.
 
+Use `mapmaker tactical scan <key> --to 4 3 0 --only flanks --level 0 --json` for incoming threats.
+Use --from for outgoing visible tiles or for exposure and bottlenecks. Check the denominator and
+the matches flag. A bottleneck is a verified loss from that start. The candidate search is partial.
+
 Run `mapmaker validate <key>` to compile, check the saved project and check build, cover, play and size on
 one current attempt. It uses a verified current build or makes a quick one when needed. `--existing` forbids
 a new build. Use `mapmaker validate <key> --baked --shapes` to build with lighting and include shape checks,

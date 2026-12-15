@@ -1,4 +1,5 @@
 // The preview owns only a question and a lease on a verified grid. No authoring state.
+import { createArea } from './tactical_area.js';
 import { createMovement } from './tactical_movement.js';
 import { call } from './api.js';
 import { short, text, sentence } from './dom_words.js';
@@ -30,11 +31,14 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
   const coords = t => address(t, grid.offset);
   const rowAt = t => t && (rows.get(String(t)) ?? { tile: t, status: 'no-floor', faces: [] });
   let moving = false;
-  const movement = createMovement({ $, ask, overlay, coords, rowAt, levelOf: () => level, loadLevel, changeLevel,
+  const area = createArea({ $, overlay, release, get, post, flashHint, noReach: () => movement.noReach(),
+    current: () => ({ snapshot, level, moving, fixed: moving ? movement.start() : target,
+      metres: radii[0], occupied, basis: movement.options().basis }) });
+  const movement = createMovement({ area, $, ask, overlay, coords, rowAt, levelOf: () => level, loadLevel, changeLevel,
     zoneSoldiers, zoneState, gridOf: () => grid, onError: failure, flashHint,
     handOff: async t => { clearShot(); task(false); await changeLevel(t[2]); if (grid) inspect(t); } });
   function task(move) {
-    moving = move;
+    moving = move; area.mode(move);
     hovered = null; choosing = false;
     if (!shooter) cancelPair();
     for (const [button, on] of [[$('tacInspect'), !move], [$('tacMove'), move]]) {
@@ -55,7 +59,7 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
   }
   function reset() {
     epoch++; sequence++; clearTimeout(timer); pairId++; result = null; choosing = false; levelRequest++;
-    movement.hide(); $('tacRoute').hidden = true; panel.hidden = !tacticalOn;
+    area.cancel(); movement.hide(); $('tacRoute').hidden = true; panel.hidden = !tacticalOn;
     release(lease); lease = snapshot = source = grid = hovered = info = null;
     rows.clear(); loaded.clear(); overlay.clear();
     $('tacReady').hidden = true; $('tacActions').replaceChildren(); $('tacStatus').textContent = '';
@@ -128,6 +132,7 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
   }
   async function changeLevel(n) {
     if (!grid) return;
+    area.cancel();
     const id = ++levelRequest;
     try {
       await loadLevel(n);
@@ -260,7 +265,7 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
     } catch (error) { if (epoch === id) failure(error); }
   }
   function hover(e) {
-    if (moving || !grid || pending || shooter || choosing) return;
+    if (area.outgoing() || moving || !grid || pending || shooter || choosing) return;
     const t = e && overlay.pick(e.clientX, e.clientY);
     if (sameTile(t, hovered) || !t && !hovered) return;
     hovered = t;
@@ -274,10 +279,14 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
   }
   function pickTile(t) {
     if (!t) return back();
+    const outgoing = area.picked(t);
     if (moving) return movement.pick(t);
+    if (outgoing && target && !sameTile(t, target) && rowAt(t).status === 'stop') {
+      area.cancel(); shooter = target; inspect(t); requestPair(shooter); return;
+    }
     if (choosing) {
       if (sameTile(t,target) || sameTile(t,shooter) || rowAt(t).status !== 'stop') return flashHint('Pick another free tile');
-      occupied = t; choosing = false;
+      area.cancel(); occupied = t; choosing = false;
       if (shooter) requestPair(shooter); else render();
       return;
     }
@@ -286,7 +295,7 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
       if (rowAt(t).status !== 'stop' || sameTile(t, occupied)) return flashHint(sameTile(t, occupied) ? 'Occupied' : statuses[rowAt(t).status]);
       shooter = t; hovered = null; requestPair(t);
     } else {
-      cancelPair(); shooter = null; inspect(t);
+      area.cancel(); cancelPair(); shooter = null; inspect(t);
     }
   }
   function wheel(e) {
@@ -333,24 +342,25 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
     if (moving) { if (!movement.back()) toggle(false); return; }
     if (choosing) { choosing = false; render(); }
     else if (shooter || result) clearShot();
-    else if (target) { cancelPair(); inspect(null); }
+    else if (target) { area.cancel(); cancelPair(); inspect(null); }
     else toggle(false);
   }
   function changed() { if (tacticalOn && context !== state()) prepare(); }
   $('tacClear').onclick = clearShot;
   $('tacSwap').onclick = () => {
     if (!shooter) return;
-    [target, shooter] = [shooter, target]; radii.reverse(); cancelPair();
+    area.cancel(); [target, shooter] = [shooter, target]; radii.reverse(); cancelPair();
     inspect(target); requestPair(shooter);
   };
   $('tacOccupy').onclick = () => {
+    area.cancel();
     if (occupied) { occupied = null; if (shooter) requestPair(shooter); }
     else { choosing = !choosing; if (choosing) flashHint('Pick a temporary occupant'); }
     render();
   };
   $('tacRadius').onchange = e => {
     if (!e.target.checkValidity() || !e.target.value) { e.target.value = radii[0]; return; }
-    radii[0] = Number(e.target.value);
+    area.cancel(); radii[0] = Number(e.target.value);
     if (shooter) requestPair(shooter); else render();
   };
   $('editTactical').onclick = () => toggle(!tacticalOn);

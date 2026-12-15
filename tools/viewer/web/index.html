@@ -156,6 +156,9 @@
             <div id="tacticalFlyout" class="viewsub" role="group" aria-label="Tactical Preview">
               <div class="seg"><button id="tacInspect" type="button" class="on" aria-pressed="true">Inspect</button><button id="tacMove" type="button" aria-pressed="false">Movement</button></div>
               <label>Grid level <select id="tacLevel"></select></label>
+              <label>Show <select id="tacArea" aria-label="Area overlay"></select></label>
+              <select id="tacDirection" aria-label="Scan direction"><option value="to">Into this tile</option><option value="from">From this tile</option></select>
+              <div id="tacLegend" class="flytext" role="status"></div>
             </div>
             <button id="editPatches" type="button" hidden title="Patches view (Shift+P): the Long War patch levels the header's mission streams into the map, each with its parts (hidden cover blocks, ladders, rework areas) and what its script changes as the map loads. A level picked in its list is drawn bright over the dimmed map and its parts are picked; a change picked outlines the pieces it changes. Shown while the header's mission streams a patch level" aria-pressed="false"><svg class="i"><use href="#i-patch"/></svg><span>Patches</span><kbd>Shift+P</kbd></button>
             <div id="patchesFlyout" class="viewsub" role="group" aria-label="Patches view"></div>

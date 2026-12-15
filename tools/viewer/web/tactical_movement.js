@@ -2,7 +2,7 @@
 import { text } from './dom_words.js';
 import { probe, sameTile, statuses } from './tactical_rules.js';
 
-export function createMovement({ $, ask, overlay, coords, rowAt, levelOf, loadLevel, changeLevel, handOff,
+export function createMovement({ area, $, ask, overlay, coords, rowAt, levelOf, loadLevel, changeLevel, handOff,
                                  flashHint, zoneSoldiers, zoneState, gridOf, onError }) {
   let start, end, stop, auto = false, picking = false, reach = false;
   let trip, bands = [], serial = 0;
@@ -35,6 +35,7 @@ export function createMovement({ $, ask, overlay, coords, rowAt, levelOf, loadLe
     }
     overlay.route(start, end, via, trip);
     overlay.paint(bands, {1:0x52ecc3, 2:0x599eff});
+    area.draw();
   }
   async function solve() {
     const id = ++serial;
@@ -74,7 +75,7 @@ export function createMovement({ $, ask, overlay, coords, rowAt, levelOf, loadLe
   landing.onchange = async () => {
     if (!landing.value) return;
     const [x,y,z] = JSON.parse(landing.value), g = gridOf(), id = ++serial;
-    landing.value = '';
+    area.cancel(); landing.value = '';
     try {
       for (let k = g.dims[2]-1; k >= 0; k--) {
         const t = probe(g, x,y,k);
@@ -89,21 +90,22 @@ export function createMovement({ $, ask, overlay, coords, rowAt, levelOf, loadLe
       flashHint('No valid destination under that landing slot');
     } catch (err) { if (id === serial) onError(err); }
   };
-  function reset() { serial++; start = end = stop = trip = null; picking = auto = reach = false; bands = []; }
+  function reset() { area.cancel(); serial++; start = end = stop = trip = null; picking = auto = reach = false; bands = []; }
   function back() {
     if (picking) picking = false;
     else if (stop) stop = null;
     else if (end) end = null;
-    else if (start) start = null;
+    else if (start) { area.cancel(); start = null; }
     else return false;
     solve(); return true;
   }
   $('tacVia').onclick = () => { if (stop) stop = null; else picking = !picking; solve(); };
-  $('tacReverse').onclick = () => { [start, end] = [end, start]; picking = false; solve(); };
+  $('tacReverse').onclick = () => { area.cancel(); [start, end] = [end, start]; picking = false; solve(); };
   $('tacSuggest').onclick = () => { auto = !auto; picking = false; stop = null; solve(); };
-  $('tacReach').onclick = () => { reach = !reach; solve(); };
+  $('tacReach').onclick = () => { area.cancel(); reach = !reach; solve(); };
   $('tacInspectStop').onclick = () => handOff(stopAt() ?? end ?? start);
   $('tacRestart').onclick = () => { reset(); draw(); };
   for (const id of ['tacFirst','tacTotal','tacBasis']) $(id).onchange = solve;
-  return { show, draw, pick, back, reset, hide: () => { serial++; picking = false; }, start: () => start, options };
+  $('tacBasis').onchange = () => { area.cancel(); solve(); };
+  return { noReach: () => { reach = false; bands = []; solve(); }, show, draw, pick, back, reset, hide: () => { serial++; picking = false; }, start: () => start, options };
 }

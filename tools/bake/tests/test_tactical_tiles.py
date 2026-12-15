@@ -118,3 +118,39 @@ class TacticalMovement(unittest.TestCase):
         r = query(Grid(m), {'op':'route','from':(3,4,0),'to':(9,4,0),'suggest':True})
         self.assertEqual((4,4,0),r['via'])
         self.assertEqual(9,r['cost'])
+
+
+class TacticalScans(unittest.TestCase):
+    def test_visible_is_the_same_query_in_both_directions(self):
+        g = Grid(crossing())
+        fixed, other = (3,4,0), (4,4,0)
+        for key in ('from','to'):
+            scan = query(g, {'op':'scan',key:fixed,'only':'visible','level':0})
+            tile = next(t for t in scan['tiles'] if t['tile'] == other)
+            shot = query(g, {'op':'pair',key:fixed,('from' if key=='to' else 'to'):other})
+            for name in ('los','flank','firingTile','effectiveCover'):
+                self.assertEqual(shot[name],tile[name])
+        with self.assertRaisesRegex(ValueError, 'cancelled'):
+            query(g, {'op':'scan','to':fixed,'only':'flanks'}, lambda: True)
+
+    def test_cut_verified_with_and_without_parallel_exit(self):
+        m = grid()
+        a,b,c,d = [(i,0,0) for i in range(4)]
+        def join(x,y):
+            m.floor[x]['links'].append(tile_links.link(y))
+            m.floor[y]['links'].append(tile_links.link(x))
+        join(a,b)
+        join(b,c)
+        q = {'op':'scan','from':a,'only':'bottlenecks'}
+        r = query(Grid(m),q)
+        self.assertEqual([(b,1)], [(t['tile'],t['lost']) for t in r['tiles']])
+        join(a,d)
+        join(d,c)
+        self.assertFalse(query(Grid(m),q)['tiles'])
+
+    def test_exposure_distinguishes_an_open_patch_from_visibility(self):
+        m = grid()
+        m.cover[2,1,0] = 8
+        r = query(Grid(m),{'op':'scan','from':[0,0,0],'only':'exposure'})
+        self.assertTrue(r['openPatches'])
+        self.assertEqual('away',next(t for t in r['tiles'] if t['tile']==(2,1,0))['band'])

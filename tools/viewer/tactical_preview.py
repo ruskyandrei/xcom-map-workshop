@@ -49,7 +49,9 @@ class Preview:
     def release(self, job):
         with self.lock:
             state = self.jobs.pop(job, {})
-            self.snapshots.pop(state.get('snapshot'), None)
+            key = state.get('snapshot')
+            if key in self.snapshots and self.snapshots[key][2] == job:
+                del self.snapshots[key]
         return dict(job=job, state='cancelled')
 
     def submit(self, request, scan=False):

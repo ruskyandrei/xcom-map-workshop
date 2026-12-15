@@ -333,7 +333,7 @@ class Command(fx.Computer):
         ws = self.workspace()
         run = SimpleNamespace(upk=ws.root / 'Terrain.upk', label=lambda result: None,
                               manifest=dict(variant='Yard', buildId='A', files={}), finish=lambda result: result)
-        for op, options in [('route',['--to','4','4','0']), ('range',['--budgets','1','2'])]:
+        for op, options in [('scan',['--only','bottlenecks']), ('route',['--to','4','4','0']), ('range',['--budgets','1','2'])]:
             stdout = io.StringIO()
             with patch.object(bc.project_checks, 'BuiltRun', return_value=contextlib.nullcontext(run)), \
                     patch('tactical_commands.Grid.read') as read, contextlib.redirect_stdout(stdout):
@@ -344,7 +344,7 @@ class Command(fx.Computer):
                 code = mapmaker.main(['tactical', op, 'yard', '--from', '3', '4', '0',
                                       '--workspace', str(ws.root), '--json', *options])
             self.assertEqual(code, 0, stdout.getvalue())
-            self.assertEqual(len(json.loads(stdout.getvalue())['data']['result']['tiles']), 2)
+            self.assertEqual(len(json.loads(stdout.getvalue())['data']['result']['tiles']), 0 if op == 'scan' else 2)
 
     def test_a_map_with_no_build_is_unavailable(self):
         ws = self.workspace()

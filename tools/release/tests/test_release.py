@@ -357,7 +357,7 @@ class MapMakerShips(unittest.TestCase):
         # their 14 modules: the three run by path (check, kit, kit_land), the making libraries a generator imports
         # (make, fit, land) and what those import
         names = names_of(make_release.modules())
-        shapes = ('tactical_routes', 'tactical_grid', 'tactical_queries', 'build_tiles', 'bands', 'belong', 'check', 'fit', 'geometry', 'ground_checks', 'kit', 'kit_family', 'kit_land', 'land',
+        shapes = ('tactical_scan', 'tactical_routes', 'tactical_grid', 'tactical_queries', 'build_tiles', 'bands', 'belong', 'check', 'fit', 'geometry', 'ground_checks', 'kit', 'kit_family', 'kit_land', 'land',
                   'make', 'play_checks', 'sheets', 'texture_checks')
         self.assertEqual([s for s in shapes if 'shapes/%s.py' % s not in names], [])
         self.assertEqual(sorted(p.stem for p in (make_release.TOOLS / 'shapes').glob('*.py')), sorted(shapes))

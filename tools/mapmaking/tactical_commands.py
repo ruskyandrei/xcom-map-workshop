@@ -53,7 +53,8 @@ def run_tactical(args):
 
 def add_commands(commands):
     commands.group('tactical', 'Inspect the current built grid. Quick builds work. No save, build or game launch.')
-    for op, text in [('route', 'Least-cost directed soldier path, optionally via a stop'),
+    for op, text in [('scan', 'Review one grid level or all stops for sight, flanks, exposure or bottlenecks'),
+                     ('route', 'Least-cost directed soldier path, optionally via a stop'),
                      ('range', 'Stops reached within two movement-cost budgets'),
                      ('pair', 'Predict a grounded shot from shooter to target using stored sight and native flank rules'),
                      ('summary', 'Read grid size, level counts and source identity'),
@@ -62,6 +63,16 @@ def add_commands(commands):
         p.add_argument('key', nargs='?', help='workspace map key')
         p.add_argument('--prefab', help='newest matching ready test, in stage tile coordinates')
         p.add_argument('--mission', help='label the mission context. Only the base package is predicted')
+        if op == 'scan':
+            direction = p.add_mutually_exclusive_group(required=True)
+            direction.add_argument('--from', type=int, nargs=3, help='fixed shooter or movement start')
+            direction.add_argument('--to', type=int, nargs=3, help='fixed inspected target')
+            p.add_argument('--only', choices=('visible','flanks','bottlenecks','exposure'), required=True)
+            p.add_argument('--basis', choices=('stored','predicted','walking'), default='stored')
+            p.add_argument('--budgets', type=float, nargs=2, help='limit sight or exposure to reachable stops')
+            p.add_argument('--level', type=int, help='one zero-based grid level')
+            p.add_argument('--metres', type=float, default=27)
+            p.add_argument('--occupied', type=int, nargs=3)
         if op in ('route', 'range'):
             start = p.add_mutually_exclusive_group(required=True)
             start.add_argument('--from', type=int, nargs=3, help='starting tile')

@@ -28,6 +28,13 @@ def query(grid, request, cancelled=lambda: False):
         via = address(request['via']) if request.get('via') is not None else None
         return movement(grid, start, end, via, request.get('suggest', False), request.get('basis', 'stored'),
                         request.get('budgets', [6,14]), settings(request)[0])
+    if op == 'scan':
+        from tactical_scan import scan
+        if bool(request.get('from')) == bool(request.get('to')):
+            raise ValueError('Choose exactly one direction for the scan.')
+        return scan(grid, address(request.get('from') or request.get('to')), bool(request.get('to')),
+                    request.get('only'), request.get('level'), settings(request), request.get('basis', 'stored'),
+                    request.get('budgets'), cancelled)
     if op == 'pair':
         from tile_pair import pair
         a, b = address(request.get('from')), address(request.get('to'))
