@@ -294,7 +294,9 @@ class InstalledPacks(unittest.TestCase):
                 self.assertEqual(held['problems'], [])
                 check_lines(held['lines'])
                 written = [l for l in ini_text([(path.parent.name, held['lines'])], path.parent.name).split(b'\r\n') if l.startswith(b'+')]
-                theirs = [l for l in data.split(b'\r\n') if l.startswith(b'+')]
+                # Source packs may use LF, as read_ini accepts. Compare each record byte for byte,
+                # still requiring the writer's CRLF above.
+                theirs = [l for l in data.splitlines() if l.startswith(b'+')]
                 theirs = sorted(theirs, key=lambda l: pack_lines.ORDER.index(parse_record(l).kind))
                 self.assertEqual(len(written), len(held['lines']))
                 self.assertEqual(written, theirs)
