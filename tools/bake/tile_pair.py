@@ -73,6 +73,8 @@ def pair(grid, a, b, occupied=(), metres=27, profile='ordinary'):
 
     if a == b or a not in grid.stops or b not in grid.stops or a in occupied or b in occupied:
         return end('invalid-destination', 'no-shot', 'not-applicable', 'not-applicable')
+    if any(grid.cover.get(t, 0) & 0xF and t not in grid.locations for t in (a, b)):
+        return end('missing-cover-location')
     if profile != 'ordinary':
         return end('unsupported-profile')
     if any(grid.cover.get(t, 0) & tile_rule.DIAGONAL for t in (a, b)):

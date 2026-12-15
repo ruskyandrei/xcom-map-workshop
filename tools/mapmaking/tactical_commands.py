@@ -1,6 +1,8 @@
 """Read-only tactical queries over the workspace's current verified build or ready prefab stage."""
 import contextlib
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import uuid
 
 import paths
@@ -10,7 +12,7 @@ from command_results import CONFLICT, Result, Stop, UNAVAILABLE, USAGE
 import project_checks
 from tactical_grid import Grid
 from tactical_queries import query
-from tactical_source import identity
+from tactical_source import identity, same_prefab
 import workspace
 
 
@@ -75,9 +77,92 @@ def overlay(ws, build, args, grid, answer):
         return session.shot(folder / ('tactical-' + uuid.uuid4().hex[:12] + '.png'))
 
 
+def verify_stage(build):
+    """Also bind the recorded translation to the ready job and the saved prefab to its snapshot."""
+    import prefab_tests
+    import prefabs
+    folder = build.package.parent.parent
+    try:
+        job = prefab_tests.read(folder / 'test.json')
+        snapshot = prefab_tests.read(folder / 'snapshot.json')
+        saved = prefabs.PrefabStore(build.ws.prefabs).load(build.record['prefab']['id'])
+        placement = job.get('placement') or {}
+        if (job.get('id') == build.test and job.get('phase') == 'ready'
+                and job.get('buildId') == build.manifest['buildId']
+                and job.get('snapshotHash') == prefab_tests.sha(snapshot) == build.record['snapshotHash']
+                and job.get('projectHash') == prefab_tests.sha(build.document)
+                and placement.get('translation') == build.shift and placement.get('tile') == build.tile
+                and same_prefab(saved, snapshot)):
+            return
+    except (OSError, ValueError, KeyError, prefab_tests.ProjectError):
+        pass
+    raise Stop(CONFLICT, 'The saved prefab, test or stage placement changed. Prepare a new test.', code='stale-test')
+
+
+def stage_grid(build):
+    import installs
+    import publication
+    verify_stage(build)
+    with TemporaryDirectory(prefix='tactical-') as tmp:
+        copy = Path(tmp) / build.upk.name
+        with publication.guard(build.package.parent, build.manifest['variant']):
+            copy.write_bytes(build.upk.read_bytes())
+            if installs.sha256(copy) != build.record['files'][build.upk.name]:
+                raise Stop(CONFLICT, 'This prefab stage was replaced.', code='stale-test')
+        return Grid.read(copy)
+
+
+def local_result(value, offset, shift, field=None):
+    """Coordinates of query evidence in the builder. Normals, directions, costs and levels do not move."""
+    if isinstance(value, dict):
+        result = {}
+        for k,v in value.items():
+            # Collision probe endpoints and link traversal points are world positions.
+            name = 'world' if (field == 'probe' and k in ('start','end') or k == 'at' and 'piece' in value
+                               or k == 'via' and 'action' in value) else k
+            if (k == 'z' and field == 'ground' or k == 'floor' and 'lateral' in value) and type(v) in (float,int):
+                result[k] = v - shift[2]
+            else:
+                result[k] = local_result(v, offset, shift, name)
+        return result
+    if isinstance(value, (list,tuple)):
+        if len(value) == 3 and all(type(v) in (int,float) for v in value):
+            if field in ('tile','tiles','start','end','from','to','via','eye','next','examples','openPatches',
+                         'occupied','firingTile','failedLeg','holder','at'):
+                return [value[0]-offset[0],value[1]-offset[1],value[2]]
+            if field in ('location','coverLocation','wall','point','corner','world'):
+                return [v-shift[i] for i,v in enumerate(value)]
+        return [local_result(v, offset, shift, field) for v in value]
+    return value
+
+
+def describe(op, answer):
+    """Put the actual conclusion in the default text answer as well as the JSON evidence."""
+    if op == 'pair':
+        origin = answer.get('firingTile')
+        firing = ' · fires from %s (%s)' % (list(origin), answer['shooterLean']) if origin and answer['shooterLean'] != 'none' else ''
+        return 'sight %s · flank %s · %s (%s)%s' % (
+            answer['los'], answer['flank'], answer['effectiveCover'],
+            answer.get('selectedFace') if answer['coverReason'] == 'facing-shooter' else answer['coverReason'], firing)
+    if op == 'tile':
+        return '%s · %s' % (answer['status'], ', '.join(f['face'] + ' ' + f['height'] for f in answer.get('faces', [])) or 'no shields')
+    if op == 'route' and answer.get('legs'):
+        return 'cost ' + ' + '.join('%.2f' % l['cost'] for l in answer['legs']) + (' · over budget' if not answer['withinBudget'] else '')
+    if op == 'range' and answer.get('status') == 'ok':
+        return '%d stops within the total limit' % len(answer['tiles'])
+    if op == 'scan':
+        return '%s · %d matches from %d stops' % (answer['only'], sum(bool(r.get('matches', True)) for r in answer['tiles']),
+                                                 answer['denominator'])
+    if op == 'summary':
+        return ' × '.join(str(n) for n in answer['dims'])
+    return answer.get('reason', answer.get('status', op))
+
+
 def run_tactical(args):
     if bool(args.key) == bool(args.prefab):
         raise Stop(USAGE, 'Give one map key or --prefab <name>.')
+    if args.prefab_space and not args.prefab:
+        raise Stop(USAGE, '--prefab-space requires --prefab.')
     ws = workspace.current(args)
     context = (contextlib.nullcontext(build_checks.PrefabBuild(ws, args.prefab)) if args.prefab else
                project_checks.BuiltRun(ws, args.key))
@@ -87,10 +172,18 @@ def run_tactical(args):
         placement = dict(translation=build.shift, tile=build.tile) if args.prefab else None
         info = identity(build.manifest, args.mission, placement)
         try:
-            grid = Grid.read(build.upk)
+            grid = stage_grid(build) if args.prefab else Grid.read(build.upk)
         except (ValueError, OSError, KeyError, IndexError) as exc:
             raise Stop(UNAVAILABLE, 'Cannot read this grid: %s' % exc, code='no-grid') from exc
         params = dict(vars(args), op=args.subcommand)
+        if args.prefab_space:
+            if not build.tile:
+                raise Stop(UNAVAILABLE, 'This test has no prefab tile offset. Prepare a fresh test.')
+            for key in ('from','to','tile','via','occupied'):
+                if params.get(key):
+                    x,y,z = params[key]
+                    params[key] = [x + build.tile[0], y + build.tile[1], z]
+            info['coordinates'] = 'prefab'
         try:
             if params.get('landing'):
                 import play_checks_map
@@ -102,13 +195,28 @@ def run_tactical(args):
             answer = query(grid, params)
         except ValueError as exc:
             raise Stop(USAGE, str(exc)) from exc
-        result.data.update(source=info, current=True, gameTested=False, result=answer)
-        result.summary = '%s · %s base package · %s stops · %s' % (
-            info['variant'], info['mode'], len(grid.stops), answer.get('status', answer.get('coverReason', args.subcommand)))
-        result.next = 'mapmaker tactical tile %s %d %d %d --json' % (
-            '--prefab "%s"' % args.prefab if args.prefab else args.key, *min(grid.stops)) if grid.stops else None
+        shown = local_result(answer, build.tile, build.shift) if args.prefab_space else answer
+        inputs = {k:v for k,v in vars(args).items() if k in (
+            'tile','from','to','via','only','metres','profile','occupied','basis','level','budgets','suggest',
+            'bothDirections','explain','mission','landing','prefab_space') and v is not None}
+        result.data.update(source=info, current=True, gameTested=False, result=shown, inputs=inputs)
+        result.summary = '%s · %s %s · %s stops · %s' % (
+            info['variant'], info['mode'], 'test stage' if args.prefab else 'base package', len(grid.stops),
+            describe(args.subcommand, shown))
+        if info['omissions']:
+            result.warn('partial-build', '%d records were omitted. See source.omissions.' % len(info['omissions']))
+        if grid.stops:
+            selector = '--prefab "%s"' % args.prefab if args.prefab else args.key
+            t = params.get('tile') or params.get('to') or params.get('from') or min(grid.stops)
+            if args.prefab_space:
+                t = local_result(t, build.tile, build.shift, 'tile')
+                selector += ' --prefab-space'
+            result.next = 'mapmaker tactical tile %s %d %d %d --explain --json' % (selector, *t)
         if getattr(args, 'overlay', False):
-            result.keep(overlay(ws, build, args, grid, answer), 'Tactical Preview in the editor')
+            from argparse import Namespace
+            result.keep(overlay(ws, build, Namespace(**params), grid, answer), 'Tactical Preview in the editor')
+        if args.prefab:
+            verify_stage(build)
         build.finish(result)
         if result.status:
             result.data.update(current=False, result=None)
@@ -127,6 +235,7 @@ def add_commands(commands):
         p = commands.leaf(op, run_tactical, text, group='tactical')
         p.add_argument('key', nargs='?', help='workspace map key')
         p.add_argument('--prefab', help='newest matching ready test, in stage tile coordinates')
+        p.add_argument('--prefab-space', action='store_true', help='use builder tile numbers and world positions instead of stage coordinates')
         p.add_argument('--mission', help='label the mission context. Only the base package is predicted')
         if op in ('tile', 'pair'):
             p.add_argument('--overlay', action='store_true', help='also capture the displayed overlay in this workspace (needs a browser)')

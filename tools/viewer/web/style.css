@@ -319,6 +319,8 @@ canvas { display: block; width: 100%; height: 100%; }
 #tacFaces .applied { box-shadow: inset 3px 0 var(--accent); border-color: var(--accent); background: #122527; }
 .tacShield::before { content: ""; display: inline-block; background: #a3dbff; width: 12px; height: 13px; margin-right: 5px; vertical-align: -2px; clip-path: polygon(0 0,100% 0,94% 65%,50% 100%,6% 65%); }
 .tacShield.low::before { background: linear-gradient(#a3dbff 9%, #193145 9% 45%, #a3dbff 45%); }
+body.tactical .rail .viewrows { max-height: calc(100vh - 128px); overflow-y: auto; overflow-x: hidden; }
+body.tactical .buildrail .buildfly { display: none; }
 #tacticalFlyout .seg { display: flex; margin: 4px 0 9px; }
 #tacticalFlyout .seg button { width: auto; height: 28px; flex: 1; font-size: 12px; }
 #tacticalFlyout select { width: 100%; margin: 3px 0; padding: 4px; }

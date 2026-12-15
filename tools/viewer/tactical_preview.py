@@ -3,6 +3,7 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import json
 import threading
 import time
 import uuid
@@ -33,6 +34,7 @@ class Preview:
         self.jobs = {}
         self.snapshots = OrderedDict()
         self.timer = None
+        self.answers = OrderedDict()
 
     def expire(self):
         with self.lock:
@@ -53,8 +55,17 @@ class Preview:
             state = self.jobs.pop(job, {})
             key = state.get('snapshot')
             if key in self.snapshots and self.snapshots[key][2] == job:
-                del self.snapshots[key]
+                self.drop(key)
+            if not self.jobs and self.timer:
+                self.timer.cancel()
+                self.timer = None
         return dict(job=job, state='cancelled')
+
+    def drop(self, key):
+        self.snapshots.pop(key, None)
+        for entry in list(self.answers):
+            if entry[0] == key:
+                del self.answers[entry]
 
     def submit(self, request, scan=False):
         with self.lock:
@@ -72,14 +83,17 @@ class Preview:
                 raise ProjectError(404, 'Preview request expired.', code='missing-job')
             state = self.jobs[job]
             state['at'] = time.monotonic()
-            return dict(job=job, **{k: v for k, v in state.items() if k != 'at'})
+            answer = dict(job=job, **{k: v for k, v in state.items() if k != 'at'})
+        if answer.get('snapshot') and answer['state'] == 'ready':
+            self.current(answer['snapshot'])
+        return answer
 
     def run(self, job, request, scan):
         try:
             if job not in self.jobs:
                 return
             if scan:
-                result = self.answer(request, lambda: job not in self.jobs)
+                result = self.answer(request, lambda: job not in self.jobs or request['snapshot'] not in self.snapshots)
             else:
                 result = self.prepare(job, request)
             with self.lock:
@@ -113,12 +127,12 @@ class Preview:
                 return {}
             for key, (old, _, _) in list(self.snapshots.items()):
                 if old.key == source.key and old.token != source.token:
-                    self.snapshots.pop(key)
+                    self.drop(key)
             snapshot = token()
             self.snapshots[snapshot] = (source, grid, job)
             self.jobs[job]['snapshot'] = snapshot
             while self.over_limit():
-                self.snapshots.popitem(last=False)
+                self.drop(next(iter(self.snapshots)))
             return dict(source=source.info, grid=grid.summary(), snapshot=snapshot)
 
     def over_limit(self):
@@ -134,14 +148,35 @@ class Preview:
             source, grid, job = self.snapshots[key]
             self.snapshots.move_to_end(key)
             self.jobs[job]['at'] = time.monotonic()
-        source.check()
+        try:
+            source.check()
+        except ProjectError:
+            with self.lock:
+                self.drop(key)
+            raise
         return source, grid
 
     def answer(self, request, cancelled=lambda: False):
         key = request.get('snapshot')
         source, grid = self.current(key)
-        result = query(grid, request, cancelled)
-        self.current(key)
+        # Only small, repeatable answers. The snapshot already fixes every package and mission input.
+        cache = None
+        if request.get('op') in ('pair','tile') and not request.get('explain'):
+            args = {k:v for k,v in request.items() if k not in ('snapshot','requestId')}
+            encoded = json.dumps(args, sort_keys=True)
+            if len(encoded) <= 512:
+                cache = (key, encoded)
+        with self.lock:
+            result = self.answers.get(cache)
+        if result is None:
+            result = query(grid, request, cancelled)
+            self.current(key)
+            if cache:
+                with self.lock:
+                    if key in self.snapshots:
+                        self.answers[cache] = result
+                        if len(self.answers) > 128:
+                            self.answers.popitem(last=False)
         return dict(snapshot=key, requestId=request.get('requestId'), source=source.info, result=result)
 
     def handle(self, method, parts, body):

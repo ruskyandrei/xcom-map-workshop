@@ -98,6 +98,7 @@ export function createViews({ $, setTacticalShown, exaltServed, gizmo, patchesSe
     $('normalLights').checked = normalLights; $('boxesToggle').checked = boxesShown; $('normalEffects').checked = normalEffects;
     $('normalSpawns').checked = normalSpawns; $('normalZones').checked = normalZones;
     // (the spawn markers show with the view, or with the switch in the normal view)
+    if (tacticalOn) placeList();
     spawnLayer.visible = spawnsShown(); spawnPanel();
     $('areaToggle').checked = areaShown; $('reachToggle').checked = reachShown;
     $('areaToggle').disabled = $('reachToggle').disabled = !lightsShown;

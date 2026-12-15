@@ -139,7 +139,7 @@ compares with the source snapshot. For a shared UFO layout see [missions](refere
 Use `mapmaker tactical summary <key> --json` to verify the current package. Read one tile with
 `mapmaker tactical tile <key> 3 4 0 --explain --json`. Coordinates are zero-based. For a prefab,
 use `--prefab <name>` in place of the key and use stage tiles. Check the placement
-translation before comparing with the prefab. These are base-package predictions.
+translation before comparing with the prefab. Add --prefab-space for the builder's tile numbers. These are base-package predictions.
 
 Predict one shot with `mapmaker tactical pair <key> --from 3 8 0 --to 4 3 0 --json`.
 Add --overlay to a tile or pair for a browser picture kept with the run. Check current and
@@ -150,7 +150,7 @@ Use `mapmaker tactical range <key> --from 3 8 0 --budgets 6 14 --json` for reach
 Try `mapmaker tactical route <key> --from 3 8 0 --via 4 7 0 --to 4 3 0 --json`, then reverse
 the endpoints. Use --suggest instead of --via for a stop facing the destination or --landing 2 1
 instead of --from to start at the second zone. Compare --basis stored with --basis predicted.
-Costs are cumulative, not action counts.
+Costs are cumulative. Verify the action count in play.
 
 Use `mapmaker tactical scan <key> --to 4 3 0 --only flanks --level 0 --json` for incoming threats.
 Use --from for outgoing visible tiles or for exposure and bottlenecks. Check the denominator and

@@ -78,6 +78,13 @@ class TacticalPairs(unittest.TestCase):
         self.m.cover[self.b] |= tile_rule.DIAGONAL
         self.assertEqual('unknown', self.shot((5,5,0))['effectiveCover'])
 
+    def test_bad_points_are_never_assumed_open(self):
+        self.m.coverloc.pop(self.b)
+        self.assertEqual('unknown', self.shot((4,5,0))['effectiveCover'])
+        self.m.coverloc[self.b] = (0,float('nan'),0)
+        with self.assertRaisesRegex(ValueError, 'Malformed'):
+            Grid(self.m)
+
     def test_flank_tolerance_and_degenerate_points(self):
         test = lambda x,y: tile_flank.bypass((x,y),(0,0),(1,0))
         self.assertIsNone(test(4,0))

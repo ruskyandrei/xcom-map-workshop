@@ -148,7 +148,7 @@ class Source:
             raise stale() from None
 
     def cache_key(self):
-        return json.dumps([self.request, self.digest, self.token], sort_keys=True)
+        return json.dumps([self.request, self.digest, self.token, self.info], sort_keys=True)
 
 
 class Original:

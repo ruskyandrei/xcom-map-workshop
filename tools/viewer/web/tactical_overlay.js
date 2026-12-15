@@ -121,11 +121,26 @@ export function createTacticalOverlay({ world, rayAt, chosenStorey }) {
     if (!dashed) pins.add(surface([head,tail.clone().addScaledVector(right,10),tail.addScaledVector(right,-10)]
       .flatMap(p => p.toArray()), color, 1));
   }
+  // The two standing pins remain distinct from the dashed firing square, including from above.
+  function pin(t, color) {
+    if (!t || t[2] !== level) return;
+    const row = rows.get(String(t));
+    if (!row?.location || !visible(row)) return;
+    const p = middle(t), top = p.clone(); top.y += 55;
+    line(pins,[p,top],color);
+    const dot = new THREE.Group();
+    dot.position.copy(top); dot.userData.faceCamera = true;
+    for (const [size, shade] of [[13,0x0c1921],[9,color]]) {
+      const mesh = new THREE.Mesh(new THREE.CircleGeometry(size,20), new THREE.MeshBasicMaterial({color:shade,toneMapped:false}));
+      mesh.position.z = size === 9 ? 1 : 0; dot.add(mesh);
+    }
+    pins.add(dot);
+  }
   function shot(r) {
     if (!r || ![r.from[2],r.to[2]].includes(level)) return;
     const standing = middle(r.from), end = middle(r.to);
     for (const p of [standing,end]) p.y += 38;
-    mark(r.from, 0x78eee1);
+    mark(r.from, 0x78eee1); pin(r.from, 0x78eee1);
     if (r.los === 'blocked') arrow(standing, end, 0xff8c7c, true);
     if (!r.firingTile) return;
     const start = middle(r.firingTile); start.y += 38;
@@ -142,6 +157,7 @@ export function createTacticalOverlay({ world, rayAt, chosenStorey }) {
     if (occupied) mark(occupied, 0xff7b79, true);
     if (!row || row.tile[2] !== level || row.location && !visible(row)) return;
     mark(row.tile, 0xffca70);
+    if (row.status === 'stop') pin(row.tile, 0xffca70);
     for (const side of row.faces) shield(row, side, applied === side.face);
     for (const link of result ? [] : row.links ?? []) {
       if (link.to[2] === level) line(pins, [middle(row.tile), middle(link.to)], 0xc5d9eb, true);
@@ -162,6 +178,7 @@ export function createTacticalOverlay({ world, rayAt, chosenStorey }) {
   }
   function route(start, end, stop, trip) {
     dispose(pins); dispose(outline);
+    pin(start, 0x78eee1); pin(end, 0xffca70); pin(stop, 0xc5b6ff);
     mark(start, 0x78eee1); mark(end, 0xffca70); mark(stop, 0xc5b6ff);
     for (const part of trip?.legs ?? []) for (const step of part.steps) {
       if (step.start[2] !== level && step.to[2] !== level) continue;

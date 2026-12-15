@@ -299,6 +299,18 @@ class Command(fx.Computer):
         self.assertEqual(answer['data']['coverage']['tiles']['rebuildQueued'], 8)
         self.assertIn('8 startup tiles', answer['summary'])
 
+    def test_tactical_prefab_translation_leaves_vectors_alone(self):
+        from tactical_commands import local_result
+        r = local_result(dict(tile=[7,9,3], normal=[0,0,1], firingTile=[8,9,3],
+                              location=[350,260,100], via=[9,9,3], links=[dict(action='plain', via=[[360,260,90]])]),
+                         [7,8], [300,240,60])
+        self.assertEqual([0,1,3], r['tile'])
+        self.assertEqual([0,0,1], r['normal'])
+        self.assertEqual([1,1,3], r['firingTile'])
+        self.assertEqual([2,1,3], r['via'])
+        self.assertEqual([50,20,40], r['location'])
+        self.assertEqual([[60,20,30]], r['links'][0]['via'])
+
     def test_tactical_tile_uses_verified_workspace_build(self):
         ws = self.workspace()
         run = SimpleNamespace(upk=ws.root / 'Terrain.upk', label=lambda result: None,
@@ -344,7 +356,9 @@ class Command(fx.Computer):
                 code = mapmaker.main(['tactical', op, 'yard', '--from', '3', '4', '0',
                                       '--workspace', str(ws.root), '--json', *options])
             self.assertEqual(code, 0, stdout.getvalue())
-            self.assertEqual(len(json.loads(stdout.getvalue())['data']['result']['tiles']), 0 if op == 'scan' else 2)
+            reply = json.loads(stdout.getvalue())
+            self.assertEqual(len(reply['data']['result']['tiles']), 0 if op == 'scan' else 2)
+            self.assertIn({'range':'2 stops within','route':'cost 1.00','scan':'0 matches'}[op], reply['summary'])
 
     def test_a_map_with_no_build_is_unavailable(self):
         ws = self.workspace()

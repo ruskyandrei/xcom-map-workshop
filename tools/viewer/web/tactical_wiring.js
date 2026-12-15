@@ -23,7 +23,7 @@ export function createTacticalPreview({ $, camera, controls, world, renderer, ra
   const panel = $('tacticalPanel'), detail = $('tacDetails'), levels = $('tacLevel');
   let lease, snapshot, grid, level = null, source, context, basis, target, hovered, question, info;
   let shooter, result, occupied, choosing = false, timer, pairId = 0, radii = [27,27];
-  let sequence = 0, epoch = 0, levelRequest = 0, nextCheck = 0, pending = false, dock;
+  let tileId = 0, sequence = 0, epoch = 0, levelRequest = 0, nextCheck = 0, pending = false, dock;
   const rows = new Map(), loaded = new Set();
   const doc = () => builderMode ? builder.doc : project?.doc;
   const revision = () => builderMode ? builder.doc?.revision : project?.revision;
@@ -188,6 +188,7 @@ export function createTacticalPreview({ $, camera, controls, world, renderer, ra
     div.replaceChildren();
     if (!record) return;
     if (record.levels?.length) text(div, 'div', 'Floors here · ' + record.levels.join(', '));
+    if (record.blockers?.length) text(div, 'div', 'Overlapping pieces · ' + record.blockers.join(', '));
     if (record.floorActor) text(div, 'div', 'Floor · ' + record.floorActor);
     for (const l of record.links ?? []) text(div, 'div', l.action + ' → ' + coords(l.to) + ' · ' + l.cost.toFixed(2));
     if (!record.ways) return;
@@ -242,6 +243,11 @@ export function createTacticalPreview({ $, camera, controls, world, renderer, ra
       (o.face ? directions[o.face] + ' · ' + o.lean : 'Standing') + ' ' + coords(o.tile) + ' · ' +
       (o.visible ? 'Clear' : o.reason.replaceAll('-', ' ')));
     if (result.blocker) text($('tacOrigins'), 'div', 'Blocked edge ' + coords(result.blocker.tile) + ' → ' + coords(result.blocker.next));
+    for (const f of result.faceScores ?? []) text($('tacOrigins'), 'div', directions[f.face] + ' · ' + f.height + ' · facing score ' + f.score.toFixed(3));
+    for (const f of result.flankCandidates) text($('tacOrigins'), 'div',
+      (f.lean === 'none' ? 'Standing' : sentence(f.lean) + ' offset') + ' · ' +
+      (f.bypass === null ? 'Unresolved angle' : f.bypass ? 'Bypasses every face' : 'Protected by ' +
+        Object.keys(f.tests).filter(k => !f.tests[k]).map(k => directions[k]).join(', ')));
     for (const why of result.uncertainties) text($('tacOrigins'), 'div', why.replaceAll('-', ' '));
     return words.active;
   }
@@ -251,7 +257,7 @@ export function createTacticalPreview({ $, camera, controls, world, renderer, ra
     if (moving) { movement.draw(); return; }
     const applied = showResult();
     const row = info ?? rowAt(target ?? hovered);
-    $('tacTitle').textContent = row ? (target ? 'Target ' : 'Tile ') + coords(row.tile).split(', ').slice(0,2).join(', ') : 'Inspect a tile';
+    $('tacTitle').textContent = row ? (target && row.status === 'stop' ? 'Target ' : 'Tile ') + coords(row.tile).split(', ').slice(0,2).join(', ') : 'Inspect a tile';
     $('tacStatus').textContent = row ? statuses[row.status] ?? 'Unknown' : 'Level ' + level;
     $('tacTile').hidden = !row;
     if (row && (row !== painted || applied !== appliedSide)) {
@@ -276,10 +282,10 @@ export function createTacticalPreview({ $, camera, controls, world, renderer, ra
     delete panel.dataset.tile;
     target = t; info = hovered = null; overlay.highlight(null); evidence(null); render();
     if (!t) return;
-    const id = epoch;
+    const id = epoch, token = ++tileId;
     try {
       const record = await ask('tile', { tile: t, explain: detail.open });
-      if (!record || target !== t) return;
+      if (!record || target !== t || token !== tileId) return;
       info = localRow(record, grid); panel.dataset.tile = String(t); evidence(info); render();
     } catch (error) { if (epoch === id) failure(error); }
   }
@@ -411,6 +417,7 @@ export function createTacticalPreview({ $, camera, controls, world, renderer, ra
   renderer.domElement.addEventListener('pointerleave', () => { if (tacticalOn) hover(null); });
   window.addEventListener('focus', () => { nextCheck = 0; });
   window.addEventListener('pagehide', () => { if (tacticalOn) reset(); });
+  window.addEventListener('pageshow', e => { if (tacticalOn && e.persisted) prepare(); });
   document.addEventListener('click', e => {
     if (!tacticalOn || !e.target.closest('#rail button, #editGrid, #editUndo, #editRedo, #editResetAll')) return;
     if (e.target.closest('#viewsFly') && !e.target.closest('#editGrid')) return;

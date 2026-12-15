@@ -44,6 +44,11 @@ class Grid(BuildTiles):
             raise ValueError('No usable floor grid in this package.')
         self.m, self.cover, self.locations = m, m.cover, m.coverloc
         self.world = None
+        if (not all(math.isfinite(v) for v in self.corner)
+                or any(not all(math.isfinite(v) for v in loc) for loc in self.locations.values())
+                or any(type(f) is not int or not 0 <= f <= 0xffffffff for store in (self.flags, self.cover)
+                       for f in store.values())):
+            raise ValueError('Malformed grid, cover point or tile flags.')
         if any(not tile_sight.inside(self.dims, t) or
                not all(math.isfinite(v) for v in (*m.floor[t]['loc'], *m.floor[t]['normal'])) for t in self.standing):
             raise ValueError('Malformed floor record in the package.')

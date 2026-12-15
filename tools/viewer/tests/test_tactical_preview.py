@@ -76,6 +76,23 @@ class PreviewTests(unittest.TestCase):
                 self.service.release(job)
                 self.assertIs(read.return_value, self.service.current(snapshot)[1])
 
+    def test_cached_pair_is_bound_to_its_inputs_and_saved_bytes(self):
+        with patch.object(Grid, 'read') as read:
+            read.return_value.flags = read.return_value.floors = {}
+            snapshot = self.prepare()['snapshot']
+            q = {'op':'pair', 'snapshot':snapshot, 'from':[1,2,0], 'to':[5,6,0]}
+            with patch('tactical_preview.query', return_value=dict(los='blocked')) as pair:
+                self.service.answer(q)
+                again = self.service.answer(dict(q, requestId=123))
+                self.assertEqual(123, again['requestId'])
+                self.assertEqual(1, pair.call_count)
+                self.service.answer(dict(q, occupied=[1,3,0]))
+                self.assertEqual(2, pair.call_count)
+                self.save = b'updated'
+                with self.assertRaises(ProjectError):
+                    self.service.answer(q)
+                self.assertFalse(self.service.answers)
+
     def test_save_during_decode(self):
         def decode(path):
             self.assertNotEqual(path, self.path)
