@@ -46,7 +46,6 @@ from types import SimpleNamespace
 from typing import Callable, NamedTuple
 import urllib.request
 from urllib.parse import quote, urlsplit, urlunsplit
-from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'mapmaking'))
 import browser_choice  # noqa: E402
@@ -7628,6 +7627,7 @@ def smoke(args):
     names = {k.strip() for k in args.only.split(',') if k.strip()} if args.only else {c.name for c in CHECKS if c.full}
     args.screenshot.parent.mkdir(parents=True,exist_ok=True)
     errors = set()
+    from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         browser = browser_choice.launch(pw)
         # every page a check opens (through this browser, in any check module) records its answers of 500 and above
@@ -7709,7 +7709,7 @@ ALL_RUNS = (
                                                                         'let-go,paste-buildings,squad-read,ladder-floor,small-defects,'
                                                                         'grid-panel,made-break,made-openings,rock-corner,select-kind,diagonal,'
                                                                         'flags-gate,flags-closes-tile,prepare-routes,car-part-delete,ladders,ladder-prefab']),
-    dict(name='documents', map='URB_Bar', smoke=['--projects', '--only', 'documents']),
+    dict(name='documents', map='URB_Bar', smoke=['--projects', '--only', 'find-defaults,documents']),
     dict(name='controls', map='URB_Bar', smoke=['--projects', '--only', 'step-pick,step-views,carried-copy,same-controls,rail-lists,'
                                                                          'open-window,precache-pictures,car-parts,exalt']),
     dict(name='police', map='URB_PoliceStation', smoke=['--projects', '--only', 'walls,looks,room-buttons,light-bar,free-handles,texture-mapping,'
