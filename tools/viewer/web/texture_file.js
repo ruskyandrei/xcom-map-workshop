@@ -4,6 +4,35 @@
 // compressed texture from what this gives, or asks the server for the file's PNG (<file>.png) where the GPU lacks the
 // extension.
 
+// A scene's supported compressed files. The resolved address includes the donor's export path.
+// Each caller owns its sampler. Keep the shared source only while a view is loading or alive.
+export function compressedViews(load) {
+  const sources = new Map();
+  return async url => {
+    let source = sources.get(url);
+    if (!source) {
+      source = { ready: load(url), users: 0 };
+      sources.set(url, source);
+    }
+    source.users++;
+    const release = () => {
+      if (!--source.users && sources.get(url) === source) sources.delete(url);
+    };
+    try {
+      const view = (await source.ready).clone();
+      function disposed() {
+        view.removeEventListener('dispose', disposed);
+        release();
+      }
+      view.addEventListener('dispose', disposed);
+      return view;
+    } catch (error) {
+      release();
+      throw error;
+    }
+  };
+}
+
 const MAGIC = 0x20534444;                         // 'DDS '
 const FOURCC = { DXT1: 'DXT1', DXT3: 'DXT3', DXT5: 'DXT5', ATI2: 'BC5' };
 

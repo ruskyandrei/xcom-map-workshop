@@ -81,6 +81,9 @@ const drawnMaterial = { ...thing('drawn material'), map: drawnMap }, lostMateria
 const settled = new Map();
 const put = (map, key, value) => { const promise = Promise.resolve(value); map.set(key, promise); if (value !== undefined) settled.set(promise, value); };
 const loaded = (map, key) => settled.get(map.get(key));
+const sampler = texture('program'), effect = texture('uniform');
+drawnMaterial.userData = Object.defineProperty({}, 'programTextures', { value: [sampler] });
+drawnMaterial.uniforms = { effect: { value: effect } };
 const tables = { meshes: new Map(), materials: new Map(), textures: new Map(), records: new Map() };
 put(tables.meshes, 'old', old);
 const lines = new Map([['old', {}]]);
@@ -96,6 +99,8 @@ put(tables.materials, 'drawn', drawnMaterial);
 put(tables.materials, 'lost', lostMaterial);
 put(tables.textures, 'drawn', drawnMap);
 put(tables.textures, 'lost', lostMap);
+put(tables.textures, 'program', sampler);
+put(tables.textures, 'effect', effect);
 // (a record's load is not the tables' track: what it gives is noted as it comes, idle() waiting for it)
 tables.records.set('keeps', Promise.resolve({ sources: [{ mesh: 'drawn' }] }));
 tables.records.set('goes', Promise.resolve({ sources: [{ mesh: 'lost' }] }));
@@ -123,7 +128,7 @@ assert.equal(release.holding, false);
 assert.equal(resumed, 1);
 assert.deepEqual([...tables.meshes.keys()].sort(), ['drawn', 'loading', 'old']);
 assert.deepEqual([...tables.materials.keys()], ['drawn']);
-assert.deepEqual([...tables.textures.keys()], ['drawn']);
+assert.deepEqual([...tables.textures.keys()], ['drawn', 'program', 'effect']);
 assert.deepEqual([...tables.records.keys()].sort(), ['failing', 'keeps']);      // (a failed one drops itself: libraryTemplate)
 assert.deepEqual([...lines.keys()].sort(), ['drawn', 'old', 'placed']);
 assert.deepEqual(disposed.sort(), ['lost geometry', 'lost map', 'lost material']);

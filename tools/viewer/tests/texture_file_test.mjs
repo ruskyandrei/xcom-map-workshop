@@ -1,7 +1,7 @@
 // A DDS texture file read for the GPU (texture_file.js; game-likeness plan, A-S3b). Run:
 // node tools/viewer/tests/texture_file_test.mjs
 import assert from 'node:assert/strict';
-import { EXTENSIONS, SRGB_EXTENSION, canTake, isDds, levelBytes, missingByAddress, readDds } from '../web/texture_file.js';
+import { EXTENSIONS, SRGB_EXTENSION, canTake, compressedViews, isDds, levelBytes, missingByAddress, readDds } from '../web/texture_file.js';
 
 // a DDS file as texture.py writes it: the header, then each level from the largest
 function dds(width, height, fourcc, levels) {
@@ -63,3 +63,25 @@ assert.equal(isDds('texture-12.dds'), true);
 assert.equal(isDds('/cache-library/x/texture-12.dds?r=1'), true);
 assert.equal(isDds('texture-12.png'), false);
 console.log('texture_file: ok');
+
+// Simultaneous callers share a read, not sampling properties. Only the last view releases the file.
+let reads = 0;
+const acquire = compressedViews(async url => {
+  if (++reads === 1) throw Error('interrupted');
+  const bytes = new Uint8Array(16);
+  return { clone: () => Object.assign(new EventTarget(), { bytes, url }) };
+});
+await assert.rejects(acquire('a'), /interrupted/);
+const [first, second] = await Promise.all([acquire('a'), acquire('a')]);
+assert.equal(reads, 2);
+first.channel = 2;
+assert.equal(second.channel, undefined);
+assert.equal(first.bytes, second.bytes);
+first.dispatchEvent(new Event('dispose'));
+first.dispatchEvent(new Event('dispose'));
+const third = await acquire('a');
+assert.equal(reads, 2);
+assert.notEqual((await acquire('b')).bytes, third.bytes);
+for (const view of [second, third]) view.dispatchEvent(new Event('dispose'));
+assert.notEqual((await acquire('a')).bytes, first.bytes);
+assert.equal(reads, 4);

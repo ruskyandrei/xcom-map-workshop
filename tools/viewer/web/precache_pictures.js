@@ -144,9 +144,15 @@ export function createTableRelease({ tables, loaded, collision, world, roots, bu
       if (!m || materials.has(m)) return;
       materials.add(m);
       for (const value of Object.values(m)) if (value?.isTexture) textures.add(value);
+      // Program samplers are deliberately non-enumerable. Effects use shader uniforms.
+      for (const value of m.userData?.programTextures ?? []) if (value?.isTexture) textures.add(value);
+      for (const uniform of Object.values(m.uniforms ?? {})) {
+        for (const value of [uniform?.value].flat()) if (value?.isTexture) textures.add(value);
+      }
     };
     world.traverse(o => {
       if (o.geometry) geometries.add(o.geometry);
+      if (o.userData?.bakedFrom) geometries.add(o.userData.bakedFrom);
       for (const m of [o.material ?? []].flat()) takeMaterial(m);
       takeMaterial(o.userData?.baseMaterial);
     });

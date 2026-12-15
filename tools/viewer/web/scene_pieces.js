@@ -44,7 +44,7 @@ import { cloneBlasts, fromOf, isStream, sourceKey } from './piece_records.js';
 import { pieceGrid } from './pieces.js';
 import { memberLook, offered } from './prop_breaking.js';
 import { targetKey, tidyLocation, tidyRotator } from './project.js';
-import { canTake, isDds, missingByAddress, readDds } from './texture_file.js';
+import { canTake, compressedViews, isDds, missingByAddress, readDds } from './texture_file.js';
 import { OBJECT_BOUNDS, constantAt, inputsRead, programGlsl } from './material_program.js';
 import { madeSlabShape, madeWallShape } from './walls.js';
 
@@ -91,20 +91,20 @@ export function createScenePieces({ assetUrl, camera, content, coverVersion, dra
     if (!response.ok) throw new Error(`${url}: ${response.status}`);
     return response.arrayBuffer();
   }
-  async function compressed(url) {
+  const compressed = compressedViews(async url => {
     const file = readDds(await bytesOf(url));
     const tex = new THREE.CompressedTexture(file.mipmaps, file.width, file.height, GPU_FORMATS[file.format]);
     tex.minFilter = file.mipmaps.length > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
     tex.generateMipmaps = false;
     tex.needsUpdate = true;
     return tex;
-  }
+  });
   async function texture(id, color = true, sampling = {channel:0,scale:[1,1]}) {
     if (!id || !data.textures[id]) return null;
-    const key = `${id}:${color}:${JSON.stringify(sampling)}`;
+    const record = data.textures[id], url = assetUrl(record.url), srgb = Boolean(color && record.srgb);
+    const key = JSON.stringify([url, id, color, sampling]);
     // (a texture that failed to load is asked for again by the next material that needs it: track)
     track(texturePromises, key, async () => {
-      const record = data.textures[id], url = assetUrl(record.url), srgb = Boolean(color && record.srgb);
       const blocks = record.container === 'dds' && isDds(record.url) ? BLOCKS[record.format] : null;
       const tex = !blocks ? await textureLoader.loadAsync(url)
         : canTake(blocks, srgb, hasExtension) ? await compressed(url) : await textureLoader.loadAsync(`${url}.png`);
