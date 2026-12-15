@@ -744,7 +744,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
   }
 
   // The selected light in the panel.
-  function showLight(root) {
+  function showLight(root, reason) {
     const o = root.userData.source, viewOnly = lightViewOnly(o), v = root.userData.values;
     highlight.visible = false; ladderMarks.visible = false;
     const details = $('details');
@@ -786,7 +786,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
     if (o.emitterAttachment) field(dl, 'Glowing piece', `${o.emitterAttachment.status}${o.emitterAttachment.reason ? `: ${o.emitterAttachment.reason}` : ''}`);
     field(dl, 'Map location', o.location.map(x => x.toFixed(2)).join(', '));
     $('copyPaths').onclick = () => copyText($('copyPaths'), [`Actor: ${o.actor}`, o.component ? `Component: ${o.component}` : null].filter(Boolean).join('\n'));
-    editChanged();
+    editChanged(reason);
   }
 
   // The Add panel's lights: Point light and Spot light, from the map's first light of that kind that can be edited, its
@@ -1002,7 +1002,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
   onHub('drag', 'lights', () => { if (lightsShown) lightsChanged(); });
   // As something is picked (the edit hub's select runs): the light section shown for a light, and a light's panel.
   onHub('select-sections', 'lights', root => { $('lightBox').hidden = !root?.userData.light; });
-  onHub('select-light', 'lights', root => { showLight(root); });
+  onHub('select-light', 'lights', showLight);
 
   // The mission picked changed; a clear, a Delete or Reset all done or undone; the cleared mark set (the edit hub's
   // mission, clear and cleared runs, edit_hub.js): which lights are drawn.

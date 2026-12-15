@@ -18,6 +18,7 @@
 // lights, effects, spawn markers, floor boxes, landing zones), what a click on each calls, and the hints. Its own state
 // is inside it (the Ctrl key, the list kept, the wheel's rest).
 import { short } from './dom_words.js';
+import { PICK } from './edit_hub.js';
 import { allRoots, areaPicked, data, diagonalOn, effectsOn, gridTool, lightsOn, ownPicked, patchesOn, pickBox, pickedSpawn, pickedZone, pickTool, placing,
          spawnsOn, volumeRoots, volumesOn, wallDrawing, zonesOn } from './editor_state.js';
 import { samePlace, stackOf, standing, STEP_REST, stepIn, stepWords } from './pick_stack.js';
@@ -108,7 +109,7 @@ export function createPickStep({ areaNameOf, boxEdgesAt, camera, chooseArea, eff
     if (base) gizmo.setSelection([...base.ids.filter(id => id !== item.id), item.id], item.id, [...base.loose, ...(alone ? [item.id] : [])]);
     else gizmo.select(item.id, false, alone);
     selectStepped(Boolean(base));
-    rest = setTimeout(() => { if (gizmo.active === item.id) select(item.id, false, true); }, STEP_REST);
+    rest = setTimeout(() => { if (gizmo.active === item.id) select(item.id, false, true, PICK); }, STEP_REST);
   }
   /** A wheel event over the view: true when it was the Ctrl key's stepping (then it is done), false for the zoom. */
   function wheel(e) {
