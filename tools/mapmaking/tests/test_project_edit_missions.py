@@ -21,6 +21,13 @@ P = ef.P
 KEYS = ('added', 'overrides', 'landingZones', 'missions', 'nextSerial')
 
 
+class PodTemplates(unittest.TestCase):
+    def test_page_and_change_lists_agree_about_pod_templates(self):
+        from change_missions import copy_template_why
+        for entry, why in json.loads(Path(__file__).with_name('pod_copy_cases.json').read_bytes()):
+            self.assertEqual(copy_template_why(entry) or '', why, entry)
+
+
 class Missions(fx.Computer):
     def setUp(self):
         super().setUp()

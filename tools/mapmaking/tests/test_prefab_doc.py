@@ -81,6 +81,15 @@ class Records(fx.Computer):
         self.assertEqual((smoke['kind'], smoke['effect'], smoke['rotation']), ('effect', {'scale': 1.5}, [0, 8192, 0]))
         self.assertEqual(by[out['block']]['cover'], dict(type='low', size=[192, 96], heights=[-12.0, 84.0]))
 
+    def test_cover_rejects_invalid_dimensions_before_adding_a_piece(self):
+        p = made(pfx.kept_sources())
+        for kind, size, heights in [('block', 7.99, None), ('high', 96, [10, 11]), ('floor', 96, [0, 8])]:
+            with self.assertRaises(ValueError):
+                p.cover(kind, 0, 0, 0, size, 96, heights=heights)
+        self.assertEqual(p.pieces, [])
+        p.cover('block', 0, 0, 0, 8, 8.5)
+        self.assertEqual(p.pieces[0]['cover']['size'], [8, 8.5])
+
     def test_groups_buildings_and_cover_with_its_crates(self):
         p = made(pfx.kept_sources())
         out = layout(p)

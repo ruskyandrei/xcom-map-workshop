@@ -380,6 +380,22 @@ class CoverBlocks(Editing):
         self.assertEqual(code, 0, answer)
         return answer['data']['refs']['blocker']
 
+    def test_cover_split_preserves_yaw_and_rejects_short_segments(self):
+        target = self.add_blocker(deg=90)
+        original = self.now()[1]
+        change = dict(op='cover-split', target=target, at=7.9, axis='x', gap=24, ref='end')
+        self.assertNotEqual(self.apply([change], 'tiny')[0], 0)
+        self.assertEqual(self.now()[1], original)
+        code, answer = self.apply([dict(change, at=8.25)], 'split')
+        self.assertEqual(code, 0, answer)
+        blocks = [o for o in self.now()[0]['added'] if (o.get('cover') or {}).get('type') == 'block']
+        self.assertEqual([o['cover']['size'] for o in blocks], [[8.25, 12], [255.75, 12]])
+        self.assertEqual(blocks[0]['rotation'], blocks[1]['rotation'])
+        self.assertAlmostEqual(blocks[1]['location'][1] - blocks[0]['location'][1], 32.25)
+        code, answer = self.apply([dict(change, target=answer['data']['refs']['end'], at=101, gap=0)], 'snap', snap='tile')
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(ef.by_actor(self.now()[0], 'Blocker_copy6')['cover']['size'][0], 96)
+
     def test_a_blocker_is_added_as_d_cover_makes_one_and_inspect_shows_its_kind_and_box(self):
         before = self.now()[0]
         target = self.add_blocker()
@@ -785,6 +801,33 @@ class MapFeatures(Editing):
             dict(actor=P+'Point_0', group='capture', kind='capturePoint', location=[96, 96, 48]),
             dict(actor=P+'Agent_0', kind='operative', location=[48, 48, 48])]))
         sf.write_scene(self.ws.cache, scene)
+
+    def test_exalt_copies_belong_to_the_selected_stage_and_level(self):
+        scene = ef.scene_data()
+        scene['streams'] = dict(Depot_EXT=dict(kind='mission', missionObjects=[
+            dict(actor=P+'Drop_0', kind='dropIn', location=[0, 0, 0]),
+            dict(actor=P+'Array_0', kind='radar', location=[0, 0, 0])],
+            waveSets=[dict(system='Waves', set=4, event='SpawnArray3Reinforcements')]))
+        sf.write_scene(self.ws.cache, scene)
+        drop = dict(op='exalt-copy', target='stream:Depot_EXT:Drop_0', tile=[2, 4, 0], stage=dict(system='Waves', set=4))
+        radar = dict(op='exalt-copy', target='stream:Depot_EXT:Array_0', tile=[3, 4, 0], array=3)
+        before = self.now()[1]
+        self.assertNotEqual(self.apply([drop, dict(radar, array=6)], 'bad-array')[0], 0)
+        self.assertEqual(self.now()[1], before)
+        code, result = self.apply([drop, radar], 'waves')
+        self.assertEqual(code, 0, result)
+        _, info = self.mm('features', 'depot', 'exalt')
+        rows = {o['record']['kind']: o['record'] for o in info['data']['exalt']['Depot_EXT']['copies']}
+        self.assertEqual(rows['dropIn']['stage'], drop['stage'])
+        self.assertEqual(rows['radar']['values'], dict(array=3))
+        import game_scene
+        import map_doc
+        api = map_doc.Doc(self.saved, game_scene.scene_of(self.ws, self.saved), None)
+        api.feature(**radar)
+        api.feature(**drop)
+        self.assertEqual(len({r['id'] for r in api.added}), len(api.added))
+        self.assertEqual(len({r['actor'] for r in api.added}), len(api.added))
+        self.assertEqual(rows['dropIn']['location'][2] - rows['radar']['location'][2], 48)
 
     def test_patch_levels_identify_shared_and_mission_specific_records(self):
         scene = ef.scene_data()

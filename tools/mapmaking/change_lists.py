@@ -155,7 +155,7 @@ OPERATIONS = {
                        '`kind` low or high (cover), block (a blocker: it stops movement and gives no cover) or floor (an '
                        'invisible floor to stand on, its top at its place); its corner at `at` or on a tile\'s low corner '
                        '(`tile`), `size` across from that corner along its own x and y, `heights` below and above its floor '
-                       '(a floor takes none), turned `deg` about its corner. Held to the compiler\'s rule for a block. Pair '
+                       '(a floor takes none), turned `deg` about its corner. Minimum width, depth and block height are 8 units. Pair '
                        'it with the breakable pieces it stands for by pair-cover (block ref:<its ref>).',
                        [('ref', 'ref', 'a name for the block'), ('kind', 'text', 'low, high, block or floor'),
                         ('at', 'xyz', 'its corner, on its floor'), ('tile', 'tile', 'the tile whose low corner is its corner'),
@@ -164,6 +164,10 @@ OPERATIONS = {
                         ('heights', 'pair', '[bottom, top] about its floor (default: low -12 to 84, high and block -12 to 96)'),
                         ('deg', 'degrees', 'its turn about its corner')],
                        required=('kind', 'size'), one_of=[('at', 'tile')]),
+    'cover-split': Operation('8', 'Split a standalone blocker along its local x or y axis. Both segments must be at least 8 units.',
+                             [TARGET_FIELD, ('axis', 'text', 'x or y'), ('at', 'number', 'distance from its low corner'),
+                              ('gap', 'number', 'optional opening after the cut'), ('ref', 'ref', 'the second segment'), WAS],
+                             required=('target', 'axis', 'at')),
     'cover-set': Operation('7a', 'Size or retype a cover block, a blocker or an invisible floor, as its handles and the piece '
                            'panel do: `size` across from its corner (the corner stays: its +x and +y sides move), `heights` '
                            'about its floor, `kind` (low, high or block: a floor stays a floor), or `box`, its box in the '
@@ -290,6 +294,11 @@ OPERATIONS = {
                         ('values', 'object', 'turnsToCapture for a hold or array for an extraction radar'),
                         ('reset', 'bool', 'restore the original object and its group')], required=('target',),
                        one_of=[('tile', 'reset')]),
+    'exalt-copy': Operation('8', 'Copy a reinforcement point into one listed wave set or place an additional radar array.',
+                            [TARGET_FIELD, ('tile', 'tile', 'whole tile and level'), ('floor', 'number', 'surface height'),
+                             ('ref', 'ref', 'a name for the new copy'), ('stage', 'object', 'drop-in {system, set} from features'),
+                             ('array', 'number', 'radar array number from features')],
+                            required=('target', 'tile'), one_of=[('stage', 'array')]),
     'exalt-cleanup': Operation('8', 'Set the EXALT dressing policy and actor exceptions.',
                                [('mode', 'text', 'game or keep'), ('actors', 'object', 'full actor paths to keep, remove or null to reset')]),
     'patch-level': Operation('8', 'Change switches on one Long War patch level. Other switches stay as saved.',

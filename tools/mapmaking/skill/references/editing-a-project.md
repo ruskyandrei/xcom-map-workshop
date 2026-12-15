@@ -195,3 +195,12 @@ user's word ([published-projects.md](published-projects.md)). If the user saved 
 the key (`mapmaker fetch --from-key <key> --editor`: the baseline becomes their save, and the working copy, which holds
 the change, is kept), carry their edits onto it (`mapmaker patch carry-edits <key>`), and review and preview again.
 After a put the user reloads the project in their editor; a Build is theirs to start.
+
+## Split a blocker
+
+Use one change such as `{"op":"cover-split","target":"added:Blocker_copy5","axis":"x","at":96,"gap":96}`.
+Measure from the low corner along the blocker's own axis. The first segment ends at the cut and the
+second begins after the optional gap. Both keep the original turn and height. Choose an ungrouped
+blocker. Snap applies to the cut and gap. The width and depth of each new block or invisible floor,
+and a block's height, must each reach 8 units. Map and prefab generators check these limits too.
+Check both segments with `mapmaker inspect <key> --kind cover` before building.

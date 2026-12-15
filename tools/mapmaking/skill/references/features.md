@@ -72,3 +72,21 @@ Use the [variant commands](missions.md#variants-on-a-shared-layout). To break a 
 the crash copy, give its inspect target to damage with state damaged or destroyed, or restore to undo.
 For example, `{"op":"damage","target":"base:XComDestructibleActor_71","state":"destroyed"}`.
 Choose parts from a matching game crash layout. Check every changed hull section and diagonal mark.
+
+## Additional reinforcement points and arrays
+
+Use `mapmaker features <key> exalt --json` to choose a drop-in template and a wave system and set
+on that same level. Use the radar template and a listed array number for an extraction array.
+The examples below are fragments. Substitute actual targets, waves and tiles.
+
+```json
+[
+  {"op":"exalt-copy","target":"stream:Depot_EXT:Drop_0","tile":[8,12,0],"stage":{"system":"Waves","set":4}},
+  {"op":"exalt-copy","target":"stream:Depot_EXT:Array_0","tile":[6,8,0],"array":3}
+]
+```
+
+Use `exalt` to place an existing mission target. The new copies appear in the level's `copies`.
+A generator can use `ctx.doc.feature('exalt-copy', **fields)`. Check the saved points and compile
+before building. Ordinary base drop-ins can move on the tile grid. A base drop-in cannot be copied
+as a pod. Only a plain, listed pod with readable values and no links can serve as a pod template.

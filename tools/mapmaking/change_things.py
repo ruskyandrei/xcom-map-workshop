@@ -241,6 +241,37 @@ class ThingChanges:
             project_view.cover_words(record['cover']), ', '.join('%g' % v for v in record['location']),
             ' turned %g degrees' % c['deg'] if c.get('deg') else ''))
 
+    def op_cover_split(self, c):
+        entry = self.target(c['target'], c.get('was'))
+        r = entry.record if entry.part == 'added' and entry.kind == 'cover block' else None
+        if not r or entry.outer or (r.get('cover') or {}).get('type') != 'block':
+            raise PatchError('Select an ungrouped blocker to split.', 'not-blocker')
+        version = r['template'].get('version')
+        cover = units_cover(r['cover'], version)
+        if not cover or c['axis'] not in ('x', 'y') or c.get('gap', 0) < 0:
+            raise PatchError('Give a valid blocker, axis x or y and a nonnegative gap.', 'bad-cover')
+        k = 'xy'.index(c['axis'])
+        first = self.cover_side(0, c['at'], 'across', 'split')
+        gap = self.cover_side(0, c.get('gap', 0), 'across', 'gap')
+        second = copy.deepcopy(cover)
+        second['size'][k] = cover['size'][k] - first - gap
+        cover['size'][k] = first
+        for segment in (cover, second):
+            problem = map_doc.cover_problem(segment, version)
+            if problem:
+                raise PatchError(problem, 'bad-cover')
+        pitch, turn, roll = r.get('rotation') or [0, 0, 0]
+        if pitch or roll:
+            raise PatchError('Only upright blockers can be split.', 'bad-cover')
+        angle = turn * math.tau / TURN + k * math.pi / 2
+        x, y, z = r['location']
+        at = [x + (first + gap) * math.cos(angle), y + (first + gap) * math.sin(angle), z]
+        other = dict(copy.deepcopy(r), id=self.new_id(), actor=self.copy_actor(r['actor'].rsplit('_copy', 1)[0]),
+                     location=at, cover=second)
+        r['cover'] = cover
+        self.insert_added(other)
+        self.made_one(c, 'added:' + other['id'], 'split from %s along %s' % (entry.target, c['axis']))
+
     def op_cover_set(self, c):
         """A cover block's numbers set as its handles and the piece panel set them (cover.js resizedCover, retyped):
         sizes across from its corner, heights about its floor, its kind, or its box in the world."""

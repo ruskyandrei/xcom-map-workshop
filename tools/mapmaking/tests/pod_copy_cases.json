@@ -1,0 +1,66 @@
+[
+  [
+    {
+      "kind": "pod"
+    },
+    ""
+  ],
+  [
+    {
+      "kind": "pod",
+      "listed": false
+    },
+    "it is not in the level's list"
+  ],
+  [
+    {
+      "kind": "pod",
+      "unread": true
+    },
+    "its values could not be read"
+  ],
+  [
+    {
+      "kind": "pod",
+      "values": {
+        "commander": {
+          "value": true
+        }
+      }
+    },
+    "it is the commander's place: a copy is made only from a plain pod"
+  ],
+  [
+    {
+      "kind": "pod",
+      "values": {
+        "secondary": {
+          "value": true
+        }
+      }
+    },
+    "it is a secondary pod: a copy is made only from a plain pod"
+  ],
+  [
+    {
+      "kind": "pod",
+      "values": {
+        "forceType": {
+          "value": true
+        }
+      }
+    },
+    "it is of a forced alien type: a copy is made only from a plain pod"
+  ],
+  [
+    {
+      "kind": "pod",
+      "links": [
+        {
+          "actor": "TheWorld.PersistentLevel.Switch_1"
+        }
+      ]
+    },
+    "it is linked to Switch_1: a copy is made only from a plain pod"
+  ]
+]

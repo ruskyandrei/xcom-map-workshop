@@ -297,10 +297,16 @@ class Prefab:
         every other group)."""
         if kind not in COVER_ACTORS:
             raise ValueError('a cover block is low, high, block or floor, not %r' % (kind,))
-        actor = self._actor(COVER_ACTORS[kind])
+        import map_doc
+        if kind == 'floor' and heights is not None:
+            raise ValueError('An invisible floor takes no heights.')
         cover = {'type': kind, 'size': [sx, sy]}
         if kind != 'floor':
             cover['heights'] = list(heights if heights is not None else COVER_HEIGHTS[kind])
+        problem = map_doc.cover_problem(cover, 2)
+        if problem:
+            raise ValueError(problem)
+        actor = self._actor(COVER_ACTORS[kind])
         self.pieces.append({'actor': actor, 'template': {'kind': 'cover', 'version': 2}, 'cover': cover,
                             'location': [x, y, z], 'rotation': [0, 0, 0]})
         if on: self.pairs.append([actor] + [a for a in on if isinstance(a, str)])

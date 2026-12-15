@@ -45,7 +45,12 @@ def cover_problem(cover, version=COVER_VERSION):
     recipe = compiler.COVER_RECIPES.get(version) if isinstance(version, int) and not isinstance(version, bool) else None
     if recipe is None:
         return 'no cover recipe of version %r (they are %s)' % (version, ', '.join(str(v) for v in sorted(compiler.COVER_RECIPES)))
-    if compiler.cover_shape(cover, recipe) is not None:
+    shape = compiler.cover_shape(cover, recipe)
+    if shape is not None:
+        if min(shape[1]) < 8:
+            return 'cover must be at least 8 units across each way, as in the editor'
+        if cover.get('heights') and shape[2][1] - shape[2][0] < 8:
+            return 'cover must be at least 8 units high, as in the editor'
         return None
     return ('a cover block is %s, up to %d units across each way (an invisible floor %d), its heights below and above its '
             'floor each within %d units of it and at most %d apart, the top over the bottom (an invisible floor: a size '
@@ -336,6 +341,24 @@ class Doc:
             overrides.append(record)
         return record
 
+    def restore_base(self, actor):
+        """Restore one deleted base piece at its original pose. Pass a short actor name, for example a
+        ground panel from mapmaker scene pieces. Restoring an assembly core restores its deleted members.
+        Existing moves and other overrides survive. Returns the removed deletion records."""
+        thing = base_thing(self.scene, actor)
+        names = {thing['actor']}
+        if thing['kind'] == 'piece':
+            import compiler
+            assembly = compiler.assemblies(self.scene.s, self.scene.map).get(thing['actor'])
+            if assembly and thing['actor'] in (assembly.get('core') or [assembly['pivot']]):
+                names.update(assembly['members'])
+        rows = self.d.get('overrides') or []
+        removed = [r for r in rows if r.get('deleted') is True and
+                   any(same_target(r.get('target'), name, self.scene.map) for name in names)]
+        for row in removed:
+            rows.remove(row)
+        return removed
+
     def delete_base(self, actor):
         """One of the base map's own things deleted, as the editor's Delete and its Clear map write it: the record
         {target, deleted: true} alone, in place of the one the project had (a move of it is undone). `actor`: its short
@@ -369,23 +392,24 @@ class Doc:
 
     # ---- the document's own fields -----------------------------------------------------------------------------------
     def feature(self, op, **fields):
-        """Apply one diagonal, exalt, exalt-cleanup, patch-level, patch-part or damage operation.
+        """Apply one diagonal, exalt, exalt-copy, exalt-cleanup, patch-level, patch-part or damage operation.
         Use the fields in mapmaker patch apply --help and targets in mapmaker features <key> --json.
         Tile choices are explicit. World values use Snap off. Returns the change descriptions."""
         import change_lists
         import change_ops
         import patch_ops
         from types import SimpleNamespace
-        if op not in ('diagonal', 'exalt', 'exalt-cleanup', 'patch-level', 'patch-part', 'damage'):
+        if op not in ('diagonal', 'exalt', 'exalt-copy', 'exalt-cleanup', 'patch-level', 'patch-part', 'damage'):
             raise ValueError('Unknown feature operation %r' % op)
         item = dict(fields, op=op)
         try:
             change_lists.check_change('feature', item)
-            options = SimpleNamespace(changes=[item], snap_name='off', snap=change_lists.SNAP_STEPS['off'])
-            edit = change_ops.Edit(dict(self.d, added=self.added, groups=self.groups), options, self.scene).run()
+            options = SimpleNamespace(changes=[item], operation='generator-feature', snap_name='off', snap=change_lists.SNAP_STEPS['off'])
+            edit = change_ops.Edit(dict(self.d, added=self.added, groups=self.groups, nextSerial=self.serial), options, self.scene).run()
         except patch_ops.PatchError as error:
             raise ValueError(str(error)) from error
         self.d.update({k: v for k, v in edit.doc.items() if k in ('overrides', 'diagonalCover', 'patches', 'exaltCleanup')})
+        self.serial = edit.doc['nextSerial']
         self.added[:] = edit.doc['added']
         return edit.done
 

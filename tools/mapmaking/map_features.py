@@ -91,7 +91,9 @@ def features(args):
                                    baseMissions=uses,
                                    changes=[dict(id=c.get('id'), action=c.get('action')) for c in script.get('changes') or []])
             else:
-                rows[level] = dict(parts=[], waves=info.get('waveSets'), arrays=sorted(array_sets(info)),
+                copies = [dict(target='added:' + o['id'], record=o) for o in doc.get('added') or []
+                          if o.get('kind') in ('dropIn', 'radar') and (o.get('from') or {}).get('package') == level]
+                rows[level] = dict(parts=[], copies=copies, waves=info.get('waveSets'), arrays=sorted(array_sets(info)),
                                    landing=bool(info.get('landings')))
         for target, level, kind, obj in targets(scene, patch):
             key = view.base_target(obj['actor'], level, 'stream')
@@ -246,6 +248,33 @@ class FeatureChanges:
                     turn[1] += native(self.step_turn(c['yaw'] - turn[1] * 360 / 65536, c['target']))
                 self.store_record(record, location=to, rotation=turn)
         self.say('Edited ' + c['target'])
+
+    def op_exalt_copy(self, c):
+        from stream_edits import array_sets
+        level, kind, obj = self.level_target(c)
+        info = exalt_levels(self.scene)[level]
+        require(kind in ('dropIn', 'radar'), 'Copy a reinforcement point or radar array from features.')
+        tile = self.feature_tile(c)
+        origin = self.scene.origin
+        bottom = origin[2] + tile[2] * 64
+        floor = c.get('floor', bottom)
+        require(bottom <= floor < bottom + 64, 'The surface must be inside the chosen level.')
+        at = [origin[k] + tile[k] * 96 + 48 for k in range(2)] + [floor + (48 if kind == 'dropIn' else 0)]
+        if kind == 'dropIn':
+            stage = c.get('stage') or {}
+            require(set(stage) == {'system', 'set'} and type(stage['set']) is int and
+                    any(all(w.get(k) == v for k, v in stage.items()) for w in info.get('waveSets') or []),
+                    'Choose a listed wave system and set for this level.')
+            fields = dict(stage=stage)
+        else:
+            require(type(c.get('array')) is int and c['array'] in array_sets(info),
+                    'Choose a listed extraction array number for this level.')
+            fields = dict(values=dict(array=c['array']))
+        row = dict(id=self.new_id(), actor=self.copy_actor(obj['actor']), kind=kind, location=at,
+                   rotation=[int(v) for v in obj.get('rotation') or [0, 0, 0]], **fields)
+        row['from'] = dict(package=level, level='stream', actor=obj['actor'])
+        self.insert_added(row)
+        self.made_one(c, 'added:' + row['id'], 'Placed %s in %s' % (kind, level))
 
     def op_exalt(self, c):
         from stream_edits import TURNS_RANGE, array_sets

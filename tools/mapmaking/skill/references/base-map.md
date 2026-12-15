@@ -65,7 +65,7 @@ So pick the base for those things first, and for the layout second:
 
 - **Keep the base's hardscape where it fits** instead of laying new ground: asphalt, pavements, road paint, kerbs,
   lamp posts with their lights, parked cars and benches. Kept pieces keep their baked light and their own floors.
-  In the generator, take the deletions of what you keep out of the document again (a rule by mesh and tile box); a
+  In the generator, use [restore_base](#restore-selected-ground-after-a-clear) for the pieces you keep; a
   car stays or goes whole, with its glass and parts.
   - **Check:** `mapmaker scene plan <map>` prints the base's ground as a tile plan (asphalt, pavement, paint, lamps,
     cars, fences) so you can choose what a clear should keep.
@@ -153,3 +153,10 @@ example):
 A base's cliffs and green tree clusters past the grid can be deleted when you lay a backdrop of your own (a snow
 map on a green forest base, for example). Keep the far mountain ring and the sky. See
 [ground](ground.md#a-backdrop-of-your-own) for what to lay instead.
+
+## Restore selected ground after a clear
+
+Look up the original actor with `mapmaker scene pieces <map> --each`. In the generator, call
+`ctx.doc.restore_base('XComLevelActor_80')` with that actor's name. It removes just the deletion
+and restores the original pose. For an assembly core, deleted members come back together. Call it
+before placing new pieces. Check `mapmaker scene left <key>` and the top picture for duplicates.

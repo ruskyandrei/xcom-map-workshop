@@ -338,6 +338,14 @@ class TheBasesOwnDeleted(unittest.TestCase):
     def records(self, actor):
         return [o for o in self.doc.d['overrides'] if o['target']['actor'] == P + actor]
 
+    def test_restore_one_piece_leaves_nearby_deletions(self):
+        d = self.doc
+        d.delete_base('XComLevelActor_80')
+        self.assertEqual(len(d.restore_base('XComLevelActor_80')), 1)
+        self.assertEqual(d.restore_base('XComLevelActor_80'), [])
+        self.assertEqual(self.records('XComLevelActor_80'), [])
+        self.assertEqual(len(self.records('XComAlienPod_Abduction_0')), 1)
+
     def test_a_piece_an_effect_and_a_spawn_point(self):
         d = self.doc
         self.assertEqual(d.delete_base('XComLevelActor_80'), [dict(target=dict(package=sf.MAP, level='base', actor=P + 'XComLevelActor_80'),
