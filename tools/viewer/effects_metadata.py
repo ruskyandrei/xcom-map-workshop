@@ -22,7 +22,6 @@ both keyed `<package>|<path>`.
 """
 import hashlib
 import struct
-from pathlib import Path
 
 from package import FormatError, Reader
 

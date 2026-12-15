@@ -1,11 +1,11 @@
 """The page's names: a name in tools/viewer/web/*.js that is neither declared, imported nor a known global, and an
-import nothing uses. The check for every change to the page, a move above all: it finds what a browser check finds
+unused binding or duplicated import. The check for every change to the page, a move above all: it finds what a browser check finds
 only on the line that throws.
 
   python tools/viewer/tests/web_names.py [--scratch <folder>] [<file.js> ...]
 
-ESLint (ESLINT below, an exact version) with three rules only, no-undef, no-import-assign and an unused-import
-rule, over the page's modules (not vendor/) as ES modules in the browser; the settings and the known globals, each
+ESLint (ESLINT below, an exact version) with no-undef, no-import-assign, no-unused-vars and no-duplicate-imports,
+over the page's modules (not vendor/) as ES modules in the browser; the settings and the known globals, each
 exception with its reason, are in web_names.config.mjs beside this. ESLint and the `globals` package are installed by npm into a scratch
 folder (default <repo>/.scratch/eslint, which Git ignores; never a node_modules in the repository), made on the first
 run (that needs the network), and run from there through npx. A move that leaves a name behind throws only when its
@@ -84,6 +84,7 @@ def main():
     folder = args.scratch.resolve()
     prepare(folder, tools['npm'])
     files = [Path(f).resolve() for f in args.files] or sorted(WEB.glob('*.js'))
+    if not files: cannot('no page modules found')
     # paths relative to the repository, where ESLint runs: absolute ones pass cmd.exe's 8,191-character command line
     # for about seventy modules in a worktree's deep folder, and then nothing is checked
     done = subprocess.run([tools['npx'], '--prefix', str(folder), '--no', '--', 'eslint', '--config', str(CONFIG), '--format', 'json',
@@ -94,8 +95,9 @@ def main():
         results = json.loads(done.stdout) if done.returncode in (0, 1) else None
     except ValueError:
         results = None
-    if results is None: cannot(f'ESLint did not run (exit {done.returncode}):\n{(done.stdout + done.stderr).strip()}')
+    if not isinstance(results, list): cannot(f'ESLint did not run (exit {done.returncode}):\n{(done.stdout + done.stderr).strip()}')
     if len(results) != len(files): cannot(f'ESLint read {len(results)} of the {len(files)} files')
+    if {Path(row['filePath']).resolve() for row in results} != set(files): cannot('ESLint returned different files')
     found = []
     for result in results:      # (a file ESLint left out, or could not parse, is a finding too: its message says which)
         for m in result['messages']:

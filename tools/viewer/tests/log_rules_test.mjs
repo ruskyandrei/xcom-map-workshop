@@ -94,10 +94,9 @@ const sent = [];
 globalThis.fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return { ok: true, json: async () => ({}) }; };
 const shown = { visibilityState: 'visible', addEventListener() {} };
 globalThis.document = shown;
-globalThis.window = { addEventListener() {} };
+globalThis.window = { addEventListener() {}, screen: { width: 1200, height: 900 }, innerWidth: 800, innerHeight: 600 };
 Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node' }, configurable: true });
-globalThis.screen = { width: 1, height: 1 };
-Object.assign(globalThis, { innerWidth: 1, innerHeight: 1, devicePixelRatio: 1, location: { search: '', origin: '' } });
+Object.assign(globalThis, { devicePixelRatio: 1, location: { search: '', origin: '' } });
 const gl = { getExtension: () => null, getParameter: () => 'a graphics card', RENDERER: 1, VENDOR: 2 };
 const made = log.createEditorLog({
   renderer: { getContext: () => gl, capabilities: { isWebGL2: true, maxTextureSize: 16384 }, extensions: { has: () => true },
@@ -113,5 +112,7 @@ const open = events.find(e => e.kind === 'open');
 assert.deepEqual([open.what, open.name, open.took, open.revision], ['project', 'Bar remix', 350, 3]);
 assert.deepEqual(open.steps, [{ step: 'edits', took: 300 }]);
 assert.equal(events.find(e => e.kind === 'page').gpu, 'a graphics card');
+assert.equal(events.find(e => e.kind === 'page').screen, '1200x900');
+assert.equal(events.find(e => e.kind === 'page').window, '800x600');
 assert.equal(sent[0].tab, log.TAB);
 process.exit(0);      // (the log's timers would keep node waiting)

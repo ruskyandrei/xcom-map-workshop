@@ -835,9 +835,17 @@ canvas { display: block; width: 100%; height: 100%; }
 .pmnotes { max-height: min(120px, 14vh); overflow: auto; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--field); }
 .pmnotes > div + div { margin-top: 4px; }
 @media (max-height: 660px) {
-  .pmside, .pmactions, .pmexport, .pmpack { gap: 4px; }
-  .pmactions, .pmexport { padding-top: 4px; }
-  .pmnotes { max-height: 11vh; }
+  .pmdialog { gap: 4px; padding-block: 6px; }
+  /* Keep both columns usable when the queue also needs the footer. Scroll the dialog as a unit. */
+  .pmdialog .pmbody { min-height: 360px; }
+  .pmside, .pmactions, .pmexport, .pmpack { gap: 3px; }
+  .pmactions, .pmexport { padding-top: 3px; }
+  .pmpicked { min-height: 32px; }
+  .pmdialog .mlist { min-height: 48px; }
+  .pmdialog .pmactions button, .pmexport > button { padding-block: 3px; }
+  .pmfield select, .pmfield input { padding-block: 2px; }
+  .pmnotes { max-height: 8vh; }
+  #managerMessage summary { padding-block: 2px; }
 }
 .managerdialog .mapfoot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .managerdialog .mapfoot span.warn { color: var(--warn); }

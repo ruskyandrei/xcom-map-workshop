@@ -19,7 +19,7 @@ import time
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from browser_smoke import open_viewer, type_pose, type_project_name     # noqa: E402
+from browser_common import open_viewer, type_pose, type_project_name     # noqa: E402
 
 MAP = 'URB_Bar'
 
@@ -608,7 +608,9 @@ def check_pack_notes(browser, url):
     result = dict(name='Harbour', version=2, folder='Harbour', zip='Harbour v2.zip', size=1048576, mode='additional',
                   packed=projects[:-1], notes=notes, skipped=[dict(name='Map 59', error='Missing build')])
     page.route('**/manager.json', lambda route: route.fulfill(json=dict(projects=projects)))
-    page.route('**/manager/packs.json', lambda route: route.fulfill(json=dict(packs=[])))
+    packs = [dict(name='Harbour', folder='Harbour', version=2, source='record',
+                  maps=[dict(project=p['id']) for p in projects])]
+    page.route('**/manager/packs.json', lambda route: route.fulfill(json=dict(packs=packs)))
     page.route('**/manager/pack', lambda route: route.fulfill(json=result))
     page.locator('#projectButton').click()
     page.locator('#projectManage').click()
@@ -619,25 +621,68 @@ def check_pack_notes(browser, url):
     msg = page.locator('#managerMessage')
     msg.get_by_role('button').wait_for()
     summary = msg.locator('summary')
+    export = page.locator('#managerPack')
+    choice = page.locator('#managerPackChoice')
+    picked = page.locator('#managerPicked')
+
+    def check_fit():
+        problems = msg.evaluate("""m => {
+          const box = e => e.getBoundingClientRect(), side = box(document.querySelector('.pmside'));
+          const b = box(document.querySelector('#managerPack')), notes = m.querySelector('.pmnotes');
+          const list = box(document.querySelector('#managerList')), picked = document.querySelector('#managerPicked');
+          const bottom = Math.min(innerHeight, side.bottom, box(m).top);
+          return [
+            b.top < side.top || b.bottom > bottom || b.left < side.left || b.right > Math.min(innerWidth, side.right)
+              ? ['export', b.toJSON(), side.toJSON(), bottom] : null,
+            list.bottom > box(m).top || list.height < 40 ? ['projects', list.toJSON()] : null,
+            picked.clientHeight < 28 || picked.scrollHeight <= picked.clientHeight ? ['selected', picked.clientHeight] : null,
+            m.scrollWidth > m.clientWidth || notes.scrollWidth > notes.clientWidth || notes.scrollHeight <= notes.clientHeight
+              ? ['overflow'] : null
+          ].filter(Boolean);
+        }""")
+        assert not problems, (page.viewport_size, choice.input_value(), problems)
+
     for width, height in [(1280, 800), (1024, 768), (800, 600)]:
         page.set_viewport_size(dict(width=width, height=height))
-        assert '59 notes' in msg.inner_text() and '1 left out' in msg.inner_text()
-        assert notes[0] not in msg.inner_text()
-        summary.press('Enter')
-        text = msg.inner_text()
-        assert all(note in text for note in [*notes, 'Map 59', 'Missing build', result['zip']])
-        assert msg.evaluate("""m => {
-          const top = m.getBoundingClientRect().top;
-          const notes = m.querySelector('.pmnotes');
-          return ['managerPack', 'managerList'].every(id => document.getElementById(id).getBoundingClientRect().bottom <= top)
-            && m.scrollWidth <= m.clientWidth && notes.scrollWidth <= notes.clientWidth && notes.scrollHeight > notes.clientHeight;
-        }"""), (width, height)
-        msg.get_by_text(notes[-1], exact=True).scroll_into_view_if_needed()
-        assert msg.locator('.pmnotes').evaluate('m => m.scrollTop > 0')
-        summary.click()
-        page.locator('#managerPack').click(trial=True)
+        for enlarged in (False, True):
+            style = page.add_style_tag(content='.pmdialog, .pmdialog * { font-size: 14px !important }') if enlarged else None
+            assert '59 notes' in msg.inner_text() and '1 left out' in msg.inner_text()
+            assert notes[0] not in msg.inner_text()
+            summary.press('Enter')
+            text = msg.inner_text()
+            assert all(note in text for note in [*notes, 'Map 59', 'Missing build', result['zip']])
+            for value in ['Harbour', '']:
+                choice.select_option(value)
+                check_fit()
+                picked.locator('li').last.scroll_into_view_if_needed()
+                assert picked.evaluate('m => m.scrollTop > 0')
+            msg.get_by_text(notes[-1], exact=True).scroll_into_view_if_needed()
+            assert msg.locator('.pmnotes').evaluate('m => m.scrollTop > 0')
+            summary.press('Space')
+            assert notes[0] not in msg.inner_text()
+            summary.click()
+            page.locator('#managerPackName').fill('Harbour')
+            page.locator('#managerProjectFiles').press('Tab')
+            assert export.evaluate('b => document.activeElement === b')
+            export.press('Tab')
+            assert msg.get_by_role('button').evaluate('b => document.activeElement === b')
+            check_fit()
+            summary.click()
+            if style:
+                style.evaluate('s => s.remove()')
+    # Leave room for both lists with a queue and folder warning present together.
+    page.evaluate("""() => {
+      const queue = document.querySelector('#managerQueue'), warning = document.querySelector('#managerFolderWarning');
+      queue.hidden = warning.hidden = false;
+      document.querySelector('#managerQueueTitle').textContent = 'Building 1 of 60';
+      warning.textContent = 'Some folders could not be read.';
+    }""")
+    summary.click()
+    export.scroll_into_view_if_needed()
+    check_fit()
+    msg.get_by_role('button').click(trial=True)
     result.update(version=3, notes=[], skipped=[], packed=projects)
-    page.locator('#managerPack').click()
+    export.press('Enter')
     msg.get_by_text('Harbour v3', exact=False).wait_for()
     assert '60 maps' in msg.inner_text() and 'left out' not in msg.inner_text() and notes[0] not in msg.text_content()
     assert not msg.locator('details').evaluate('d => d.open')

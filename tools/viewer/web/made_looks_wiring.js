@@ -23,7 +23,7 @@ import { catalogued, donorLook, entryForPiece, loadLooks, lookFromEntry, lookKey
 import { freeRequest, isFree } from './made_free.js';
 import { fromOf, stateOfRoot } from './piece_records.js';
 import { recall, remember } from './storage.js';
-import { faceLooks, faceNeeds, faceOf, faceWords, matchedFace, other, ownMesh, withBody, withFace } from './wall_faces.js';
+import { faceLooks, faceNeeds, faceOf, faceWords, matchedFace, other, withBody, withFace } from './wall_faces.js';
 import { openingsInLook, SLAB_LOOKS, slabLookOf, storeysInLook, WALL_LOOKS, wallThickness, withStoreys } from './walls.js';
 import { plural, short } from './dom_words.js';
 

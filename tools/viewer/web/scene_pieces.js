@@ -148,6 +148,7 @@ export function createScenePieces({ assetUrl, camera, content, coverVersion, dra
   const programCamera = { value: new THREE.Vector4(0, 0, 0, 1) };      // the camera in the game's axes, each frame
   const PROGRAM_OUTPUTS = ['diffuse', 'specular', 'power', 'normal', 'glow'];
   // the programs' uniforms that move with time (A8): worked out each frame in the Game look, still in the Neutral one
+  // The scene keeps the animated values. A preview ending does not end the shared material's lifetime.
   const movingUniforms = [];
   const SEE_THROUGH = ['BLEND_Translucent', 'BLEND_Additive', 'BLEND_Modulate'];
   /** Whether a program draws its material: a colour, or an unlit material's glow (which may fold to black). */
@@ -254,6 +255,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   // The vertex colours a program reads: a placed piece's own painted ones (its `paint` file, export 43) on a geometry
   // of its own that shares every other buffer, else the mesh's own, else white, as the game gives a mesh with none.
   const paintBytes = new Map();             // paint file -> Promise<Uint8Array>
+  // These scene-wide views own only colour. Their other attributes and index belong to the source.
   const paintedGeometries = new Map();      // paint file + geometry -> geometry
   async function programColours(obj, part) {
     if (!part.material?.userData?.programReads?.color) return;

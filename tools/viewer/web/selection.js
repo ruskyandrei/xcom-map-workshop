@@ -127,11 +127,24 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     details.replaceChildren();
     if (obj.cover || obj.ladder) { showCover(root, reason); return; }
     runHub('select-piece', root, obj);     // a made piece's sections, the Break row (edit_hub.js)
+    const chips = pieceHeading(details, obj, mesh);
+    const others = gizmo.selection().filter(r => r !== root);
+    pieceChips(chips, obj, others);
+    runHub('select-chips', chips, root);
+    linkedChips(chips, obj);
+    sourceFields(root, obj, mesh, others);
+    editChanged(reason);
+  }
+
+  function pieceHeading(details, obj, mesh) {
     text(details, 'h2', short(mesh.name));
     text(details, 'div', `${obj.actorClass} · ${obj.sourcePackage || data.source.file.split(/[\\/]/).at(-1)}`, 'sub');
     const chips = text(details, 'div', '', 'chips');
     chips.append(groupChip);
-    const others = gizmo.selection().filter(r => r !== root);
+    return chips;
+  }
+
+  function pieceChips(chips, obj, others) {
     if (others.length) {
       const chip = text(chips, 'span', `Moves with ${selectionWords(others, 'other ')}`, 'chip');
       chip.title = [...new Set(others.map(rootName))].join('\n');
@@ -176,7 +189,9 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     if (backed) text(chips, 'span', backed.label, 'chip').title = backed.title;
     const loot = isStream(obj) ? null : lootNote(obj);
     if (loot) text(chips, 'span', loot.label, 'chip').title = loot.title;
-    runHub('select-chips', chips, root);
+  }
+
+  function linkedChips(chips, obj) {
     // the generated area lights it glows with (export 18's associations, or the project's): they follow it
     const glowActor = obj.added ? obj.added.from.actor : obj.actor;
     const glows = obj.foreign ? (obj.foreign.areaLights?.[glowActor]?.lights ?? []).map(light => short(light.actor))
@@ -206,6 +221,9 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
         + 'moves, assign each its glowing piece or keep it fixed (select the light: click to show area lights)';
       chip.onclick = () => { setAreaShown(true); remember(AREA_SHOWN, '1'); setLightsShown(true); select(unsettled[0].userData.source.id); };
     }
+  }
+
+  function sourceFields(root, obj, mesh, others) {
     // Hidden helpers are shown for inspection only; they cannot be copied.
     $('editCopy').disabled = !copyable().length;
     const dl = $('sourceFields');
@@ -237,7 +255,6 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
       : `${mesh.vertices.toLocaleString()} vertices · ${mesh.triangles.toLocaleString()} triangles`);
     const actors = [...new Set(others.filter(r => !r.userData.volume).map(r => r.userData.source.actor))].filter(a => a !== obj.actor);
     if (actors.length) field(dl, 'Moves with', actors.map(short).join('\n'));
-    editChanged(reason);
   }
   // A selection the wheel stepped to (pick_step.js, the gizmo's selection set already): what select does at once, the
   // selected id and the highlight in the plain colour (a piece picked on its own); the piece panel waits for select,

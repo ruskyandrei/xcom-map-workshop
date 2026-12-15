@@ -3,18 +3,16 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createGizmo } from './gizmo.js';
 import { createPieceBrowser } from './pieces.js';
 import { createPickStep } from './pick_step.js';
-import { anyGizmoBusy, joinGizmo } from './view_gizmo.js';
+import { createPointerWiring } from './pointer_wiring.js';
+import { joinGizmo } from './view_gizmo.js';
 import { api as projectApi, uuid } from './project.js';
 import { createProjectDialog } from './project_files.js';
 import { createProjectManager } from './manager.js';
 import { createQueueController } from './build_queue.js';
 import { createGameMaps } from './gamemaps.js';
 import { createSetupDialog, setupApi } from './setup.js';
-import { setSceneDepth, viewHeight } from './effects_preview.js';
-import { fogShared } from './atmosphere_shader.js';
-import { createPostChain } from './post_chain.js';
-import { postSettings, postUniforms } from './post_grade.js';
-import { atmosphereWith } from './atmosphere_rules.js';
+import { createGameLook } from './game_look.js';
+import { viewHeight } from './effects_preview.js';
 import { createPrecache } from './precache.js';
 import { createPicturePrecache, createTableRelease } from './precache_pictures.js';
 import { createLibraryBrowser, THUMB_SIZES, thumbKeys } from './library.js';
@@ -23,19 +21,19 @@ import { createPrefabLibrary } from './prefab_library.js';
 import { emptyPrefabScene, orderedWrites } from './prefab_document.js';
 import { fromOf, isStream } from './piece_records.js';
 import { assemblyPlace } from './link_rule.js';
-import { activeMapId, allRoots, areaShown, assigning, breaking, builderMode, cachePrefix, coverDrag, data, lighting, projectAtmosphere,
+import { activeMapId, allRoots, areaShown, assigning, builderMode, cachePrefix, coverDrag, data, lighting,
          effectsDirty, effectsOn, eventMemo, floorTileLayer, geometryCache, ghostDirty, gridDrag, gridTool, groupIndex, lastLightSync,
          leaving, library, libraryRecords, libraryScope, lightDrag, lightRoots, lightsDirty, lightsOn, likenessOn,
-         lineCollision, lookPicker, lookPicking, mapBrowser, mapCatalogue, missionPickValue, normalEffects, normalZones, pickBox, pickDrag,
+         lineCollision, lookPicker, mapBrowser, mapCatalogue, missionPickValue, normalEffects,
          pickedSpawn, pickedZone, pieces, placing, prefabLibrary, prefabParameter, prefabPictures, project, reachShown, roots, selected, setActiveMapId, snapMode,
          setAlignTarget, setAreaShown, setAskedPick, setAssigning, setBoxesShownValue, setCachePrefix, setData,
          setEffectsDirty, setEffectsOn, setEventMemo, setGhostDirty, setLibrary, setLibraryScopeValue, setLighting,
          setLightsOn, setLightsShownValue, setLiveCache, setLookPicker, setLooksReady, setMapCatalogue,
          setMergedBuildings, setNormalEffectsValue, setNormalLightsValue, setNormalSpawnsValue, setOwnGrid,
-         setPickedEffect, setPickedSpawnValue, setPieces, setPointer, setPrefabLibrary, setPrefabTab, setReachKey, setReachShown,
-         setSpawnRulesData, setSpawnsOn, setSpawnZonePick, setTileKey, setTipDirty, setZonesOn, soloOn, spawnPlacing,
-         spawnsOn, streamSet, textureDrag, tipDirty, volumeDrag, volumesOn, wallDrag, wallDrawing, zonePlacing, sizeDrag,
-         zonesOn, diagonalOn, patchesOn } from './editor_state.js';
+         setPickedEffect, setPickedSpawnValue, setPieces, setPrefabLibrary, setPrefabTab, setReachKey, setReachShown,
+         setSpawnRulesData, setSpawnsOn, setSpawnZonePick, setTileKey, setZonesOn, soloOn,
+         spawnsOn, streamSet, textureDrag, tipDirty, volumeDrag, volumesOn, wallDrag, sizeDrag,
+         zonesOn, diagonalOn } from './editor_state.js';
 import { createDocumentSession, projectsAvailable } from './document_session.js';
 import { createDocumentState } from './document_state.js';
 import { createBuildPlay } from './build_play.js';
@@ -67,7 +65,6 @@ import { createMapGrid, gridOrigin, tileCorner } from './map_grid.js';
 import { createMapFamilies } from './map_families.js';
 import { createClearMap } from './clear_map.js';
 import { createMapSettings } from './map_settings.js';
-import { sunTurned } from './sun_rules.js';
 import { createSunWiring } from './sun_wiring.js';
 import { actorPose, createScenePieces, movedMatrix } from './scene_pieces.js';
 import { isPlain, madeRequest, plainLook } from './made_requests.js';
@@ -76,7 +73,7 @@ import { createFloorListings } from './floor_listings.js';
 import { createLevelSnap } from './level_snap.js';
 import { createDeleteReset } from './delete_reset.js';
 import { createPrepare } from './prepare.js';
-import { checkHub, editChangedNow, onHub, PICK, runHub } from './edit_hub.js';
+import { checkHub, editChangedNow, PICK, runHub } from './edit_hub.js';
 import { createSelection, rootName, selectionWords } from './selection.js';
 import { createViews, VIEWS } from './views.js';
 import { createEditorLog, frameDrawn, openTimer } from './editor_log.js';
@@ -106,12 +103,7 @@ import { keepView, recall, remember, rememberView, savingDefault, viewDefault } 
 import { segButton, segmented } from './dom_words.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createMapLighting } from './lighting.js';
-import { createBakedLight } from './baked_light.js';
-import { createBuildLight } from './build_light.js';
-import { missingByAddress } from './texture_file.js';
-import { COVER_KIND } from './cover.js';
-import { LADDER_KIND } from './ladder_path.js';
-import { LEVEL, TILE } from './constants.js';
+import { TILE } from './constants.js';
 import { loadLooks, lookTags } from './looks.js';
 import { createLookPicker, PICTURE, pictureKey as lookPictureKey } from './look_picker.js';
 
@@ -621,7 +613,7 @@ const { editedKey, listingsNow, projectListings } = createFloorListings({
 // The Map grid's handles (map_grid.js, made just below) take the press first.
 renderer.domElement.addEventListener('pointerdown', e => {
   if (!startGridDrag(e)) return;
-  pointerStart = null; e.stopImmediatePropagation(); e.preventDefault();
+  clearPointerStart(); e.stopImmediatePropagation(); e.preventDefault();
 }, { capture: true });
 renderer.domElement.addEventListener('pointermove', e => {
   if (gridDrag && e.pointerId === gridDrag.pointerId) { moveGridDrag(e); e.stopImmediatePropagation(); return; }
@@ -643,101 +635,13 @@ const { drawPlayArea, endGridDrag, gridHandleAt, gridHandles, gridHit, moveGridD
   refreshGroundGrid: force => refreshGroundGrid(force), sizeNotes: (dims, zoneList) => sizeNotes(dims, zoneList),
   slabStepsOf: (root, z0, z1) => slabStepsOf(root, z0, z1) });
 
-// Take from the view (LWR map packs plan, 4.5): the 3D view as it is now, on a canvas of its own. The renderer keeps no
-// drawing buffer, so a frame is drawn here and copied at once (as pieces.paintThumbs copies its pictures), with the
-// editor's helpers hidden for that frame: everything in the world but the map's pieces, its lights and its effects'
-// likenesses (the grids, the gizmos, the handles, the markers, the play area, the selection's outline), and the pieces
-// the game never draws (cover blocks, invisible floors and invisible ladders). The next frame draws them again. (Clear map's module,
-// which makes the Map picture dialog, is given it: it reads the Effects view's likeness layer, made further down.)
-// The Game look's frame (game-likeness plan, C3: post_chain.js): the map's parts (grabView's: the pieces, the lights
-// and the effects' likenesses) drawn to a floating-point target, then bloomed, put in the game's gamma and graded by the
-// map's settings at the camera's target (a post-process volume's there), and the helpers drawn after, ungraded. A look
-// switched to Game compiles the pieces' shaders for the target first, the last frame staying meanwhile.
-const postChain = createPostChain(renderer);
-let postParts = null, postReady = false, postWarming = null, postKey = '', postValues = null;
-const gameLook = () => $('lighting').value === 'game';
-// The map's baked light (B2: baked_light.js), made as a map opens and loaded when the Game look is first on
-let bakedLight = null;
-// The project's last baked Build's own light (B4: build_light.js): the pieces as built lit by its lightmaps
-const { plan: buildLightPlan, show: showBuildLight, state: buildLightState } = createBuildLight({
-  $, editState, reachedPieces, relitPieces, bakedLight: () => bakedLight,
-  // (made just below: called through)
-  refresh: () => refreshBaked() });
-// (B4: the map's pieces moved, deleted or relit, and the added ones, lit live after each edit, and once it loads; the
-// pieces as the project's last baked Build built them by its lightmaps)
-const refreshBaked = () => { bakedLight?.refresh(buildLightPlan()); };
-onHub('edit', 'baked-light', refreshBaked);
-onHub('scene', 'baked-light', refreshBaked);
-const missingExtensions = missingByAddress(globalThis.location?.search);
-const hasExtension = name => !missingExtensions.has(name) && Boolean(renderer.extensions.has(name));
-let releaseTargets = null;
-function warmLook() {
-  clearTimeout(releaseTargets);
-  postReady = false;
-  if (!gameLook() || !data) {
-    // Preserve quick toggles. Wait for any compile using the target, including one begun
-    // immediately before switching away. Captures and resize are synchronous.
-    const pending = postWarming;
-    releaseTargets = setTimeout(async () => {
-      await pending;
-      if (!gameLook() && pending === postWarming) postChain.release();
-    }, 30000);
-    return Promise.resolve();
-  }
-  const warming = postWarming = Promise.resolve(bakedLight?.load()).then(refreshBaked).then(() => postChain.warm(world, camera))
-    .catch(error => console.warn(`Game look shaders not compiled ahead: ${error.message}`))
-    .then(() => { if (postWarming === warming && gameLook()) postReady = true; });
-  return warming;
-}
-// The map's atmosphere as the view draws it: the project's fog and colour over the map's own (C5b), one object while
-// neither changes (the frame works its values out again only for a new one)
-let viewAtmosphereKey = null, viewAtmosphereValue = null, fogDrawn = null;
-function viewAtmosphere() {
-  if (!viewAtmosphereKey || viewAtmosphereKey[0] !== data?.atmosphere || viewAtmosphereKey[1] !== projectAtmosphere) {
-    viewAtmosphereKey = [data?.atmosphere, projectAtmosphere];
-    viewAtmosphereValue = atmosphereWith(data?.atmosphere ?? null, projectAtmosphere);
-  }
-  return viewAtmosphereValue;
-}
-/** The map's grade and bloom in effect now: { settings, values } (the camera's target's volume, the Brightness). */
-function postNow() {
-  const atmosphere = viewAtmosphere();
-  const t = controls.target, settings = postSettings(atmosphere ?? null, [t.x, t.z, t.y]);
-  const key = `${settings.volume}|${renderer.toneMappingExposure}`;
-  if (key !== postKey || !postValues || postValues.atmosphere !== atmosphere) {
-    postKey = key;
-    postValues = { atmosphere, settings, uniforms: postUniforms(settings, renderer.toneMappingExposure) };
-  }
-  return postValues;
-}
-/** Draw the view: in the Game look through the chain (false while its shaders compile: nothing drawn), else as it
- *  is. `helpers` false leaves the gizmo, handles and markers out of the Game look's frame (grabView hides them). */
-function drawFrame(helpers = true) {
-  renderer.info.reset();
-  if (!gameLook() || !data) { renderer.render(world, camera); return true; }
-  if (!postReady) return false;
-  postParts ??= new Set([content, hemisphere, sun, sun.target, likenessLayer]);
-  // (the effects' likenesses after the pieces, with their depth: a soft particle's edge, E3)
-  postChain.render(world, camera, postParts, postNow().uniforms, helpers, { object: likenessLayer, depth: texture => setSceneDepth(texture, camera) });
-  return true;
-}
+// The render chain and Build light register here, after the grid and before Clear map takes grabView.
+// Effects and the sun controls are constructed later.
+const { drawFrame, gameLook, grabView, postHooks, refreshBaked, startBaked, showBuildLight, updateFog,
+        updateSunShadows, viewAtmosphere, warmLook } = createGameLook({
+  $, assetUrl, camera, content, controls, editState, hemisphere, reachedPieces, relitPieces, renderer, sun, world,
+  likenessLayer: () => likenessLayer, viewSun: () => viewSun() });
 
-function grabView() {
-  const keep = new Set([content, hemisphere, sun, sun.target, likenessLayer]), hidden = [];
-  const hide = object => { if (object.visible) { object.visible = false; hidden.push(object); } };
-  for (const child of world.children) if (!keep.has(child) && !child.isLight) hide(child);
-  for (const root of roots.values()) if ([COVER_KIND, LADDER_KIND].includes(root.userData.source.added?.template?.kind)) hide(root);
-  try {
-    if (!drawFrame(false)) renderer.render(world, camera);
-    const source = renderer.domElement;
-    if (!source.width || !source.height) return null;
-    const canvas = document.createElement('canvas');
-    canvas.width = source.width; canvas.height = source.height;
-    canvas.getContext('2d').drawImage(source, 0, 0);
-    return canvas;
-  } catch { return null; }
-  finally { for (const object of hidden) object.visible = true; }
-}
 // Clear map, the missions, the ground grid and the map picture (clear_map.js): the landing zones as the project
 // has them and the landing's pieces, the ground's height, the Clear map window and the clear, the Missions
 // panel and the header's Mission picker, the Map picture dialog, and the ground grid.
@@ -778,8 +682,7 @@ const landingLayer = new THREE.Group(); world.add(landingLayer);
 // The Spawns view and the mission moves (spawns_wiring.js): the markers, the view (and the EXALT view, its other
 // mode), the picked ones' panel and gizmo, the project's moves and edits of spawn points and mission objects, and the
 // spawn rule.
-const { addedTemplateOf, arrayTemplate, boxEdit, boxEdited, capturePointAt, deletedMoves, exaltModelAt, exaltPickedRoots, markerAt, modelShown, editLevel,
-        levelArray, movedPicks, movePicks,
+const { arrayTemplate, boxEdit, boxEdited, capturePointAt, deletedMoves, exaltModelAt, exaltPickedRoots, markerAt, modelShown, editLevel,
         pickSpawns, placeClips, placedLevel, placeHit, sequenceNow, shownSpawns, spawnDeletable, spawnDonor, spawnFacing, stateKeyOf, togglePick,
         unmirroredWhy,
         spawnClip, baseSpawnOf, bombHelperFix, copySpawn, deleteSpawn, editBaseSpawn, editedCopies,
@@ -865,7 +768,7 @@ const { zoneClip, carried, clearedChanged, copyZone, deleteZone, explicitZones, 
   setVolumesShown: on => setVolumesShown(on), stopPickBox: () => stopPickBox(), copyThing: cut => copyThing(cut) });
 // The map's one Skyranger (skyranger_wiring.js; the Skyranger place plan, stage 1): drawn on the landing zones' layer,
 // picked there as a zone is, moved and turned by its gizmo, its panel; the zones' wiring calls it through skyHooks.
-const { hiddenActors: skyrangerHidden, placeNow: skyrangerPlaceNow, refresh: refreshSkyranger, skyrangerGizmo, skyrangerGizmoWanted,
+const { hiddenActors: skyrangerHidden, placeNow: skyrangerPlaceNow, skyrangerGizmo, skyrangerGizmoWanted,
         skyrangerProxy, view: skyrangerView, flights: skyrangerFlights, zoneFlightOf: skyrangerZoneFlight,
         zoneShip: skyrangerZoneShip } = Object.assign(skyHooks, (() => {
   const w = createSkyrangerWiring({ $, camera, controls, editChanged, flashHint, floorStays, gizmo, isLanding, landingLayer,
@@ -985,7 +888,7 @@ const { applyWall, applyWallSoon, cancelPointDrag, changeWall, dropQueuedWall, e
   wallPanel: root => wallPanel(root) });
 // The made pieces' looks (made_looks_wiring.js): the look each tool draws in, the look picker's samples and choice,
 // the eyedropper, a made piece's look changed and its Look row.
-const { closeLookPicker, faceTemplate, loadFaceTemplates, lookPickAt, lookRow, matchFace, openLookPicker, prepareSample,
+const { closeLookPicker, loadFaceTemplates, lookPickAt, lookRow, matchFace, openLookPicker, prepareSample,
         setMadeLook, setWallFace, startLookPick, stopLookPick, storedLook, wantFaceTemplate } = createMadeLooksWiring({
   $, applyWall, assetUrl, boundsOf, camera, changeGroups, flashHint, gizmo, gltfLoader, isMadeGround, isMadeSlab, isMadeWall, isPlain,
   madeRequest, madeRoot, madeShape, material, materialCache, materialKey, memberOf, memberRecord, movedMatrix,
@@ -1147,8 +1050,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
   placeObjects(); floorOptions(); frame();
   opening.step('lights and effects');
   // the map's baked light (B2): nothing fetched until the Game look is first on (warmLook)
-  bakedLight?.reset();
-  bakedLight = data.scope === 'map' && !data.preview ? createBakedLight({ data, roots, assetUrl, hasExtension }) : null;
+  startBaked();
   applyLighting = applyMapLighting;
   applyLighting();
   // the pieces' shaders compiled as the map opens, off the page's thread where the browser can (no first-frame freeze);
@@ -1185,8 +1087,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
     deleteSpawn, deleteVolumes, dirty, dropTarget, editBaseSpawn, editSpawnCopy, editState, effectNow, effectShapes,
     effectViewOnly, FACES, fileDialog, floorData, frame, ghostLikenesses, gizmo, goTo, grabView, setLook, grid, gridHandleAt,
     // the Game look's frame (C3) and the map's fog (C2), for the checks and the perf probe
-    post: { now: () => postNow(), ready: () => postReady, chain: postChain, fog: fogShared, draw: helpers => drawFrame(helpers),
-            baked: () => bakedLight?.state() ?? null, setBaked: on => bakedLight?.set(on), buildLight: () => buildLightState() },
+    post: postHooks(),
     gridHandles, gridNow, groundAt, groundGrid, groundHeight, handleCover, handlePoint, handleWall, headerMissions,
     hemisphere, highlight, isPlain, keepRecovery, ladderMarks, ladderNow, landingLayer, libraryTemplate, lightPanel,
     lightRecords, lightShapes, likenesses, likenessPane, stepLikenesses, listingsNow, liveKeys, loaded, madeRoot, mapEdits, mapPicture,
@@ -1292,141 +1193,20 @@ $('wire').onchange = e => {
   for (const mat of new Set([...pickables.map(p => p.userData.baseMaterial), ...cutMaterials.values()])) mat.wireframe = e.target.checked;
 };
 $('exposure').oninput = e => { renderer.toneMappingExposure = Number(e.target.value); };
-let pointerStart;
-// The Buildings view's drags (a box's face handle, the New box tool) take the press first.
-// A cover piece's handles likewise (cover-block-handles-plan.md). A made piece's texture handles, while its Texture
-// mapping fold is open, before them all (they show alone).
-renderer.domElement.addEventListener('pointerdown', e => {
-  if (!startTextureDrag(e) && !startVolumeDrag(e) && !startCoverDrag(e) && !startWallDrag(e) && !startSizeDrag(e) && !startPickDrag(e)) return;
-  pointerStart = null; e.stopImmediatePropagation(); e.preventDefault();
-}, { capture: true });
-renderer.domElement.addEventListener('pointermove', e => {
-  if (textureDrag) { if (e.pointerId === textureDrag.pointerId) moveTextureDrag(e); e.stopImmediatePropagation(); return; }
-  if (volumeDrag) { if (e.pointerId === volumeDrag.pointerId) moveVolumeDrag(e); e.stopImmediatePropagation(); return; }
-  if (coverDrag) { if (e.pointerId === coverDrag.pointerId) moveCoverDrag(e); e.stopImmediatePropagation(); return; }
-  if (wallDrag) { if (e.pointerId === wallDrag.pointerId) moveWallDrag(e); e.stopImmediatePropagation(); return; }
-  if (sizeDrag) { if (e.pointerId === sizeDrag.pointerId) moveSizeDrag(e); e.stopImmediatePropagation(); return; }
-  if (wallDrawing?.start) { if (e.pointerId === wallDrawing.pointerId) moveWallDraw(e); e.stopImmediatePropagation(); return; }
-  if (pickDrag) { if (e.pointerId === pickDrag.pointerId) movePickDrag(e); e.stopImmediatePropagation(); return; }
-  if (diagonalOn && !gizmo.controls.dragging && e.buttons === 0) hoverDiagonal(e);
-  if ((volumesOn || pickBox || spawnVolumeHandle()) && !gizmo.controls.dragging && e.buttons === 0)
-    hoverVolumeHandle(volumeHandleNear(e.clientX, e.clientY) ?? (pickBox && pickMoveNear(e.clientX, e.clientY) ? 'move' : null));
-  else if (!gizmo.controls.dragging && e.buttons === 0) {
-    hoverCoverHandle(coverHandleNear(e.clientX, e.clientY)); hoverWallHandle(wallHandleNear(e.clientX, e.clientY));
-    hoverSizeHandle(sizeHandleNear(e.clientX, e.clientY));
-    hoverTextureHandle(textureHandleNear(e.clientX, e.clientY));
-  }
-}, { capture: true });
-renderer.domElement.addEventListener('pointerup', e => {
-  if (textureDrag && e.pointerId === textureDrag.pointerId) { e.stopImmediatePropagation(); endTextureDrag(true); return; }
-  if (pickDrag && e.pointerId === pickDrag.pointerId) { e.stopImmediatePropagation(); endPickDrag(true); return; }
-  if (coverDrag && e.pointerId === coverDrag.pointerId) { e.stopImmediatePropagation(); endCoverDrag(true); return; }
-  if (wallDrag && e.pointerId === wallDrag.pointerId) { e.stopImmediatePropagation(); endWallDrag(true); return; }
-  if (sizeDrag && e.pointerId === sizeDrag.pointerId) { e.stopImmediatePropagation(); endSizeDrag(true); return; }
-  if (wallDrawing?.start && e.pointerId === wallDrawing.pointerId) { e.stopImmediatePropagation(); endWallDraw(e.shiftKey); return; }
-  if (!volumeDrag || e.pointerId !== volumeDrag.pointerId) return;
-  e.stopImmediatePropagation(); endVolumeDrag(true);
-}, { capture: true });
-renderer.domElement.addEventListener('pointercancel', () => {
-  endTextureDrag(false); endVolumeDrag(false); endCoverDrag(false); endWallDrag(false); endSizeDrag(false); endPickDrag(false);
-  if (wallDrawing?.start) { wallDrawing.start = null; wallDrawing.pointerId = null; wallGhost.visible = false; wallHint(); }
+// Handle drags, sun and lights get capture priority before ordinary picking. The grid was registered first.
+const { clearPointerStart } = createPointerWiring({
+  assignOwner, breakAt, controls, coverHandleNear, diagonalClick, effectAt, effectsShown, endCoverDrag, endLightDrag,
+  endPickDrag, endSizeDrag, endSunDrag, endTextureDrag, endVolumeDrag, endWallDrag, endWallDraw, exaltModelAt,
+  flashHint, floorTileSelect, frameEffect, gizmo, handlesNear, hoverCoverHandle, hoverDiagonal, hoverHandle,
+  hoverSizeHandle, hoverSun, hoverTextureHandle, hoverVolumeHandle, hoverWallHandle, isLanding, lookPickAt,
+  moveCoverDrag, moveLightDrag, movePickDrag, moveSizeDrag, moveSunDrag, moveTextureDrag, moveVolumeDrag,
+  moveWallDrag, moveWallDraw, patchClick, pick, pickBoxEdge, pickEffectAt, pickLight, pickMoveNear, pickOwn,
+  pickSpawnBox, pickSpawnMarker, pickSurface, pickZone, placeAt, placeSpawn, placeZone, renderer, select,
+  setPickedSpawn, sizeHandleNear, spawnClick, spawnVolumeHandle, spawnsShown, startCoverDrag, startLightDrag,
+  startPickDrag, startSizeDrag, startSunDrag, startTextureDrag, startVolumeDrag, startWallDrag, sunDrag,
+  textureHandleNear, volumeClick, volumeHandleNear, wallGhost, wallHandleNear, wallHint, zoneHit,
+  frame: root => frame(root),     // navigation is made after the wheel handler
 });
-// The sun or moon's marker (sun_wiring.js, in the Lights view and while Map settings is open) takes a press on it first:
-// dragged along its arc it sets the time of day, one undo step.
-renderer.domElement.addEventListener('pointerdown', e => {
-  if (!startSunDrag(e)) return;
-  pointerStart = null; e.stopImmediatePropagation(); e.preventDefault();
-}, { capture: true });
-renderer.domElement.addEventListener('pointermove', e => {
-  const drag = sunDrag();
-  if (drag) { if (e.pointerId === drag.pointerId) moveSunDrag(e); e.stopImmediatePropagation(); return; }
-  hoverSun(e);
-}, { capture: true });
-renderer.domElement.addEventListener('pointerup', e => {
-  if (sunDrag()?.pointerId === e.pointerId) { e.stopImmediatePropagation(); endSunDrag(true); }
-}, { capture: true });
-renderer.domElement.addEventListener('pointercancel', () => endSunDrag(false));
-// A light's drag handle under the press takes it, ahead of the gizmo, the camera and picking (capture listeners run
-// before the controls' own on the canvas).
-renderer.domElement.addEventListener('pointerdown', e => {
-  if (!startLightDrag(e)) return;
-  pointerStart = null; e.stopImmediatePropagation(); e.preventDefault();
-}, { capture: true });
-renderer.domElement.addEventListener('pointermove', e => {
-  if (lightDrag) { if (e.pointerId === lightDrag.pointerId) moveLightDrag(e); return; }
-  if (!gizmo.controls.dragging && e.buttons === 0) hoverHandle(handlesNear(e.clientX, e.clientY)[0]?.h.key ?? null);
-}, { capture: true });
-renderer.domElement.addEventListener('pointerup', e => {
-  if (!lightDrag || e.pointerId !== lightDrag.pointerId) return;
-  e.stopImmediatePropagation(); endLightDrag(true);
-}, { capture: true });
-renderer.domElement.addEventListener('pointercancel', () => endLightDrag(false));
-// A press on a gizmo handle (any gizmo's: view_gizmo.js) never also picks the piece behind it.
-renderer.domElement.addEventListener('pointerdown', e => {
-  pointerStart = anyGizmoBusy() ? null : [e.clientX, e.clientY];
-});
-renderer.domElement.addEventListener('pointerup', e => {
-  if (!pointerStart || Math.hypot(e.clientX-pointerStart[0], e.clientY-pointerStart[1]) > 4) return;
-  // While placing (a paste, or from the piece list), a click places the piece instead of picking one.
-  if (placing) { if (e.button === 0) placeAt([e.clientX, e.clientY], e.shiftKey); return; }
-  // the Buildings view: only its boxes are picked
-  if (volumesOn) { if (e.button === 0) volumeClick(e); return; }
-  if (assigning) { const target = pick(e.clientX, e.clientY); if (target) assignOwner(target); else flashHint('Click the glowing piece'); return; }
-  if (zonePlacing) { if (e.button === 0) placeZone(e.clientX, e.clientY); return; }
-  if (spawnPlacing) { if (e.button === 0) placeSpawn(e.clientX, e.clientY); return; }
-  if (breaking) { if (e.button === 0) breakAt(e.clientX, e.clientY); return; }
-  if (lookPicking) { if (e.button === 0) lookPickAt(e.clientX, e.clientY); return; }
-  // the Landing zones view: only zones are picked; a click beside them lets the picked one go
-  if (zonesOn) { if (e.button === 0) { const z = zoneHit(e.clientX, e.clientY); pickZone(z ? z.id : null); } return; }
-  // the Effects view: only its markers are picked; a click beside them lets the picked one go
-  if (effectsOn) { if (e.button === 0) pickEffectAt(e.clientX, e.clientY, e.ctrlKey || e.shiftKey || e.metaKey); return; }
-  // the Spawns view: only its markers (and, to describe them, landing zones) are picked, never a piece
-  if (spawnsOn) { if (e.button === 0) spawnClick(e); return; }
-  // the Diagonal cover view: only its marks are picked (a picked mark's corner dot switches its corner), and a mark
-  // asked for from the Add panel is put down
-  if (diagonalOn) { if (e.button === 0) diagonalClick(e); return; }
-  // the Patches view: only the picked level's parts are picked (a piece, or a rework area)
-  if (patchesOn) { if (e.button === 0) patchClick(e); return; }
-  // a made piece's Texture mapping fold open: a click on it picks the surface it falls on
-  if (e.button === 0 && pickSurface(e)) return;
-  // with the Normal button's Effects switch, a marker is picked ahead of the light or piece behind it
-  const fx = effectsShown() && !lightsOn ? effectAt(e.clientX, e.clientY) : null;
-  if (fx) { select(fx.userData.source.id, e.ctrlKey || e.shiftKey || e.metaKey); return; }
-  // a light's marker is picked ahead of the piece behind it
-  const light = pickLight(e.clientX, e.clientY);
-  if (light) { select(light.userData.source.id, e.ctrlKey || e.shiftKey || e.metaKey); return; }
-  // the Lights view: only lights are picked
-  if (lightsOn) return;
-  // with the Normal button's Spawn points switch, a marker ahead of the piece behind it, or a no-spawn volume's box by
-  // its edge (as a floor box's); a click elsewhere lets the picked one go
-  // (and an EXALT part's model, switch or not, picked as a piece is: spawns_wiring.js exaltModelAt)
-  const spawnHit = (spawnsShown() ? pickSpawnMarker(e.clientX, e.clientY) ?? pickSpawnBox(e.clientX, e.clientY) : null)
-    ?? exaltModelAt(e.clientX, e.clientY);
-  if (spawnHit) { setPickedSpawn(spawnHit); return; }
-  if (pickedSpawn) setPickedSpawn(null);
-  // with the Normal button's Landing zones switch, a zone's number (drawn over everything) picks it, and one of its
-  // soldier points ahead of the piece behind it or lying on it lower than half a storey, a puddle or a kerb (zoneHit:
-  // the faint evac zone picks nothing here, so the floor under it stays the floor's); a click elsewhere lets the
-  // picked one go
-  const zone = zoneHit(e.clientX, e.clientY), hit = pick(e.clientX, e.clientY);
-  if (zone && (zone.badge || !hit || zone.distance <= hit.distance + LEVEL / 2)) { pickZone(zone.id); return; }
-  if (pickedZone) pickZone(null);
-  // the Normal button's Floor boxes: a box's edge picks its building
-  const edge = pickBoxEdge(e.clientX, e.clientY);
-  if (edge?.id) { select(edge.id, e.ctrlKey || e.shiftKey || e.metaKey); return; }
-  if (edge?.own) { pickOwn(edge.own, e.ctrlKey || e.shiftKey || e.metaKey); return; }
-  // a landing piece (the frame, the Skyranger) is a piece here; its zone is picked by its number
-  if (hit && isLanding(roots.get(hit.object.userData.objectId)?.userData.source ?? {}))
-    flashHint(normalZones ? "A piece of the landing: a click on its zone's number picks the zone, to move it"
-      : "A piece of the landing: its zone is moved in the Landing zones view (Shift+Z), or here with the Normal view's Landing zones switch");
-  if (floorTileSelect(e, hit)) return;
-  // Ctrl or Shift adds a piece to the selection (or takes it out again).
-  if (hit) select(hit.object.userData.objectId, e.ctrlKey || e.shiftKey || e.metaKey);
-});
-renderer.domElement.addEventListener('pointermove', e => { setPointer([e.clientX, e.clientY]); setGhostDirty(true); setTipDirty(true); });
-renderer.domElement.addEventListener('pointerleave', () => { setPointer(null); setGhostDirty(true); setTipDirty(true); });
-controls.addEventListener('change', () => { setGhostDirty(true); setTipDirty(true); });
-renderer.domElement.addEventListener('dblclick', () => (effectsOn ? frameEffect() : selected && !gizmo.busy() && frame(allRoots.get(selected))));
 // Snap and linked pieces are toggle buttons: .on and aria-pressed carry the state.
 function toggleButton(button, onChange) {
   button.onclick = () => {
@@ -1713,12 +1493,12 @@ renderer.setAnimationLoop(() => {
   lighting?.flicker(performance.now() / 1000);
   // the project's fog and colour changed (a control of the Map settings window, an undo, a project opened): the fog's
   // uniforms set again from the view's atmosphere (the Game look's frame follows it by itself)
-  if (lighting && viewAtmosphere() !== fogDrawn) { fogDrawn = viewAtmosphere(); lighting.fog?.(); }
+  updateFog();
   // the time of day changed (a drag, an undo, a project opened): the view lit again and the sun's shadows asked for, every
   // frame while the bar is dragged; its marker drawn (sun_wiring.js)
   stepSun();
   // the map's baked shadows of its sun stand for its own light alone: a turned sun takes the live shadow map (B3)
-  bakedLight?.setSunShadows(!sunTurned(viewSun(), data));
+  updateSunShadows();
   if (needsDraw(now)) {
     drawFrame();
     lastDraw = now; lastRender = renderer.info.render.frame;

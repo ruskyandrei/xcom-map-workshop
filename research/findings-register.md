@@ -12,8 +12,6 @@ Statuses:
 
 ## Open now
 
-- F-411 (15 December, [EXP-164](experiments/EXP-164-editor-performance.md)). Long pack notes
-  can clip the export button at 800 × 600 (KB-101). See Rendering below.
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
   [EXP-160](experiments/EXP-160-startup-grid.md) repeated the failure. The landed layout played up to 20.
@@ -564,9 +562,12 @@ and redo recreated all 28. The static copy issue in F-408 had a different owner.
 
 ### F-411 · Pack notes in a short window
 
-**Open** (15 December, [EXP-164](experiments/EXP-164-editor-performance.md), KB-101).
+**Fixed** (formerly KB-101, [EXP-164](experiments/EXP-164-editor-performance.md)).
 At 800 × 600 the Project manager's side column needed 375 px in 356 after expanding the notes.
-Only the top of the export button showed. Collapsing the notes brought the whole button back.
+Only the top of the export button showed. The [short-window rules](../tools/viewer/web/style.css)
+now let the selected projects scroll in the available space. The [browser check](../tools/viewer/tests/browser_documents.py)
+verified the whole button and keyboard access with 60 projects, 59 notes and one skipped project
+at 800 × 600, 1024 × 768 and 1280 × 800 with normal and enlarged text.
 
 ### F-410 · Stale height under a light
 

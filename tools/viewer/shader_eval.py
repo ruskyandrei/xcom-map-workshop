@@ -11,7 +11,6 @@ on arrays of four components (numpy), so a program runs on many samples at once.
 a particle's read of the scene's depth among them). `time`, when given, works out the constants that move with time
 again.
 """
-import math
 
 import numpy as np
 

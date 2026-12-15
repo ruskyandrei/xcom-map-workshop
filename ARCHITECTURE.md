@@ -63,12 +63,11 @@ app.js holds only what joins the modules:
 - `open`, which starts the page (the map list read, the first run's install asked for, the map browser made, the map
   the address asks for opened, or the browser shown on it to prepare it) and calls `startScene`, which starts each
   area's part of the scene in its order (section 3);
-- the event wiring: the panels' field handlers, the pointer handlers and the draw loop, each calling what the
+- the event wiring: the panels' field handlers, the grid's pointer handlers and the draw loop, each calling what the
   factories return;
 - a few helpers that join the page's own objects to the modules: `$`, the sun's shadows asked for again
   (`touchShadows`), the edit event's memo around the hub's edit run (`editChanged`, the gizmo's `onEdit`), the hub's
-  `scene` run with the state a scene change sets (`sceneChanged`), the view taken without the editor's helpers for the
-  Map picture (`grabView`), the made pieces' looks read as the page loads (`readLooks`) and a toggle button's handler
+  `scene` run with the state a scene change sets (`sceneChanged`), the made pieces' looks read as the page loads (`readLooks`) and a toggle button's handler
   (`toggleButton`);
 - and only the state its own wiring reads (section 3, "The page").
 
@@ -76,10 +75,11 @@ app.js holds only what joins the modules:
 (`createTestApi`) and set by `startScene` once the scene has opened.
 
 **The server.** `viewer.py serve` ([`tools/viewer/viewer.py`](tools/viewer/viewer.py)) serves the cache's exports, the
-page and the editor's JSON routes. Its handler's `handle_<area>` methods hand each route to its area's module:
+page and the editor's JSON routes. After special GET and HEAD replies, `Handler.ROUTES` lists each verb's areas in order. The first
+handler to answer wins. Each `handle_<area>` hands its routes to the corresponding module, including
 [`projects.py`](tools/viewer/projects.py), [`play.py`](tools/viewer/play.py), [`manager.py`](tools/viewer/manager.py),
 [`buildqueue.py`](tools/viewer/buildqueue.py), [`library.py`](tools/viewer/library.py),
-[`prefabs.py`](tools/viewer/prefabs.py) and the others. Every folder comes from
+[`prefabs.py`](tools/viewer/prefabs.py). Every folder comes from
 [`settings.py`](tools/viewer/settings.py) (`Documents\XCOM Map Workshop\settings.json`) or an argument. The server
 keeps the editor log ([`editor_log.py`](tools/viewer/editor_log.py)): its requests, its jobs, its failures, what it
 prints and the page's own events, one file per start beside the settings file, which Save a bug report
@@ -334,9 +334,13 @@ its rules, records and words go in, with their node tests in `tools/viewer/tests
 
 | Kind of work | Where it goes |
 | --- | --- |
+| Canvas input | [Pointer wiring](tools/viewer/web/pointer_wiring.js) owns the press shared by picking and drag listeners. The earlier grid handler clears it through a callback. Capture order is tool handles, sun, lights, then normal picking. Navigation and tool logic stay with their owners. |
+| Library sources and records | [Donor access](tools/viewer/library_donors.py) owns listings, package reuse and digests. [Record descriptions](tools/viewer/library_records.py) supply both scans and asset reads. |
+| Library index | [Row rules](tools/viewer/library_index.py) own ranking, merge and removal. [Scan workers](tools/viewer/library_scan.py) read donors and persist the index and retained scans. |
+| Library reads and pre-cache | [Asset reads](tools/viewer/library_assets.py) own cache generations, donor locks and exports. [Pre-cache](tools/viewer/library_precache.py) owns batch planning, workers and cancellation. [The service](tools/viewer/library.py) keeps the runner, favourites, recent items and public imports. |
 | A new area of the page (a panel, a view, a tool) | A module of its own in `tools/viewer/web`, and a row here. Its rules, records and words go in a pure module with a node test; what draws and wires its panel goes in a factory that takes what it needs of other areas as one argument object (`createProjectDialog` in [`project_files.js`](tools/viewer/web/project_files.js) and `createQueueController` in [`build_queue.js`](tools/viewer/web/build_queue.js) are the model; section 3, "The page"). |
 | Opening, saving or leaving a document, its drafts kept for recovery, whether it has changes not saved, whether projects can be had on the scene open, the banner under the header | [`document_session.js`](tools/viewer/web/document_session.js) (`createDocumentSession`; `projectsAvailable` a plain export). The prefab builder's own saving and opening are in [`builder_session.js`](tools/viewer/web/builder_session.js), and share its drafts' state in [`editor_state.js`](tools/viewer/web/editor_state.js). |
-| A new part of what a project keeps of the scene (saved, and put back when it opens) | [`document_state.js`](tools/viewer/web/document_state.js): `editStateNow` writes it into the state, `applyState` puts it back on the map. [`document_session.js`](tools/viewer/web/document_session.js) carries it between the file and those two (`openProject`, `offerProjectDraft`, `saveProject`). Then as for a field of the project document. |
+| A new part of what a project keeps of the scene (saved, and put back when it opens) | [`document_state.js`](tools/viewer/web/document_state.js): `editStateNow` writes it into the state, `applyState` waits for templates before clearing, restores settings and overrides, prepares additions, awaits the roots and publishes complete entities before resolving bindings and groups. [`document_session.js`](tools/viewer/web/document_session.js) carries it between the file and those two (`openProject`, `offerProjectDraft`, `saveProject`). Then as for a field of the project document. |
 | The prefab builder: the prefab's document as the scene holds it, opened, kept and saved; its size line and the ground under it, Align prefab to grid, missing pieces looked for by recipe, the Problems check | [`builder_session.js`](tools/viewer/web/builder_session.js) (`createBuilderSession`). A prefab document's rules (its size and limits, its records normalized onto its own grid) go in [`prefab_document.js`](tools/viewer/web/prefab_document.js), and the server's side in [`prefabs.py`](tools/viewer/prefabs.py). |
 | A prefab saved or placed: the selection as a prefab's records, the Save as prefab dialog, the save, the prefab's picture, a prefab of the Prefabs tab read and placed | [`prefab_place.js`](tools/viewer/web/prefab_place.js) (`createPrefabPlace`). The Add panel's Prefabs tab is [`prefabs.js`](tools/viewer/web/prefabs.js)'s (`createPrefabTab`, with a prefab's words and chips as plain exports); each piece's record is [`piece_records.js`](tools/viewer/web/piece_records.js)'s. |
 | The prefab library as the page holds it: its list and folder, read again after each change, and the actions on a prefab (rename, duplicate, export, delete, import), with every view of it told of a change | [`prefab_library.js`](tools/viewer/web/prefab_library.js) (`createPrefabLibrary`, given the server's routes and how to hand the user a file; `prefab_library_test.mjs`), made once by app.js and kept in editor_state.js (`prefabLibrary`). A view of the library draws from it and never asks the server for the list itself. |
@@ -377,7 +381,7 @@ its rules, records and words go in, with their node tests in `tools/viewer/tests
 | The cutaway (which pieces are drawn and how each is cut: the Floor picker, Interior, the streams shown, the clear), the tile grid round the selection, the Floor tiles overlay, the Floor picker's buttons | [`cutaway.js`](tools/viewer/web/cutaway.js) (`createCutaway`). What is pure about them (the visible bounds, a footprint, the tiles around it, Interior's planes, the overlay's tiles) goes in [`view_layout.js`](tools/viewer/web/view_layout.js), and a piece's listings in [`floor_listings.js`](tools/viewer/web/floor_listings.js). |
 | The building floors a piece is listed on (the project's buildings', the map's own), the key of the pieces' edits that the cutaway, the ground grid and Level snap follow | [`floor_listings.js`](tools/viewer/web/floor_listings.js) (`createFloorListings`). The rules (`touchedFloors`, `ruleListing`, `copyFloors`, `floorAt`, `carriedListing`, `sourceFloorMatch`) go in [`floors.js`](tools/viewer/web/floors.js), and the Build's side in [`buildings.py`](tools/bake/buildings.py). |
 | Floor pieces (which pieces carry the map's floor, a floor piece's support), the Floor picker's floor under a point | [`level_snap.js`](tools/viewer/web/level_snap.js) (`createLevelSnap`). The floor rules (`ownedFloors`, `classifyFloors`, `floorStamps`, `buildingWithFloor`, `storeyHeight`) go in [`floors.js`](tools/viewer/web/floors.js). |
-| The selection: what is picked (a piece, light, building's box or effect, or nothing), the views stepping aside for it, the piece panel filled for it (a cover block's or invisible floor's too), the selected piece's highlight, a ladder's ends and its chip, the grid chip of a piece the recipe snap holds, what some roots are in words and a selected root's name in a list, the pieces an actor name stands for, the selection's sets (what can be copied or deleted, what Align lines up, the floor boxes selected with pieces, what a group can hold) | [`selection.js`](tools/viewer/web/selection.js) (`createSelection`, which gives back `copyable`, `copyablePieces`, `selectedBoxes` and `groupables`; `selectionWords` and `rootName` plain exports); a ladder's climb ends in [`ladders.js`](tools/viewer/web/ladders.js). An area's own part of the piece panel (its section shown or hidden for what is picked, its panel, a chip) is the area's module's, registered with one of the edit hub's select runs, never called by name from `select`. |
+| The selection: what is picked (a piece, light, building's box or effect, or nothing), the views stepping aside for it, the piece panel filled for it (a cover block's or invisible floor's too), the selected piece's highlight, a ladder's ends and its chip, the grid chip of a piece the recipe snap holds, what some roots are in words and a selected root's name in a list, the pieces an actor name stands for, the selection's sets (what can be copied or deleted, what Align lines up, the floor boxes selected with pieces, what a group can hold) | [`selection.js`](tools/viewer/web/selection.js) (`createSelection`, which gives back `copyable`, `copyablePieces`, `selectedBoxes` and `groupables`; `selectionWords` and `rootName` plain exports); a ladder's climb ends in [`ladders.js`](tools/viewer/web/ladders.js). The coordinator keeps the hub order and selection reason. Heading, chips, links and source fields are local renderers. An area's own part of the piece panel (its section shown or hidden for what is picked, its panel, a chip) is the area's module's, registered with one of the edit hub's select runs, never called by name from `select`. |
 | The piece panel's pose fields and the edit status (what has changed and whether it is saved, Undo, Redo, Reset, Reset all) after an edit | [`piece_status.js`](tools/viewer/web/piece_status.js) (`createPieceStatus`), the edit hub's `piece-status` refresh. The count of changes is [`document_state.js`](tools/viewer/web/document_state.js)'s (`changes`). |
 | The camera (framing, the keys that move and turn it, the look-drag, the wheel, the speeds), the gizmo's mode buttons, the pivot and snap, a key of the editor | [`navigation.js`](tools/viewer/web/navigation.js) (`createNavigation`). A key calls the function of the area that owns what it does, given to the factory; the help panel in `index.html` lists the keys for users. |
 | Delete, Reset piece, Reset all (each one undo step), a large step under the busy mark | [`delete_reset.js`](tools/viewer/web/delete_reset.js) (`createDeleteReset`). |
@@ -406,7 +410,7 @@ its rules, records and words go in, with their node tests in `tools/viewer/tests
 | A field of an added thing's record (a copy of a piece, a cover block, an invisible ladder, a light, an effect, a sound, a lens flare) | [`piece_records.js`](tools/viewer/web/piece_records.js): `recordOf` writes it (for every writer: a project, a prefab, the builder's document), `optionsOf` reads it (a project opened, a prefab placed, a paste), and `PIECE_FIELDS` names it; a case in [`piece_record_cases.json`](tools/viewer/tests/piece_record_cases.json) or [`piece_records_test.mjs`](tools/viewer/tests/piece_records_test.mjs). Then as for a field of the project document, and the prefab's check of a piece in [`prefabs.py`](tools/viewer/prefabs.py). |
 | What a piece as the page holds it stands for: whether it is a streamed piece, the original it is or was copied from, a map's own piece's key in a project | [`piece_records.js`](tools/viewer/web/piece_records.js) (`isStream`, `fromOf`, `sourceKey`: plain exports). A target's key itself is [`project.js`](tools/viewer/web/project.js)'s (`targetKey`). |
 | A test hook (a name on `window.viewer` that a browser check, the guide's pictures or a script reads or calls) | [`test_api.js`](tools/viewer/web/test_api.js) (`createTestApi`): the shared state and a pure module's export imported there, what a factory returns given by `startScene` in its argument object. The name goes into [`viewer_api_names.json`](tools/viewer/tests/viewer_api_names.json) in the same change (`browser_smoke.py --url <test server> --write-api-names`), which the `api-names` check holds. |
-| A browser check | The table of checks (`CHECKS`) in [`browser_smoke.py`](tools/viewer/tests/browser_smoke.py). |
+| A browser check | Register in [the runner](tools/viewer/tests/browser_smoke.py) and its grouped runs. Keep each family in a neighbouring `browser_*.py` module. Import shared actions and per-run reporting state from [browser_common.py](tools/viewer/tests/browser_common.py) so running the entry point never creates a second runner. [Schedule and reporting tests](tools/viewer/tests/test_browser_runs.py) run without a browser. |
 | A route of the server | A `handle_<area>` method of `viewer.py`'s handler that hands the request to its area's module (`handle_play` and [`play.py`](tools/viewer/play.py) are the model). |
 | A setting (a folder, an install) | [`settings.py`](tools/viewer/settings.py). |
 | What the editor asks of a map that a project can be made on (its package, the records that play it, its streams, landing zones and MiniMods lines, where its readers find the game's texture caches, whether it is imported, the map list): a map of the install, or of the library of imported maps (the `imported` setting, one folder a map with its `map.json`) | [`map_sources.py`](tools/viewer/map_sources.py) (`maps`, `package_of`, `stream_file`, `records_of`, `landing_zones_of`, `mini_mods_of`, `caches_elsewhere`, `is_imported`, `library`, `library_entry`; `test_map_sources.py`). A caller that knows no library passes `None` and gets the install's answer; the game's map comes first on a shared name. The install's own records stay [`maplist.py`](tools/viewer/maplist.py)'s (`lwr_maps`). |
@@ -433,13 +437,13 @@ its rules, records and words go in, with their node tests in `tools/viewer/tests
 | The map's height fog on the page: its formula, the shared uniforms every shader drawn in it reads | [`atmosphere_shader.js`](tools/viewer/web/atmosphere_shader.js) (pure: `fogUniforms`, `fogAt`, `FOG_PARS`, `fogChunk`, `fogShared`, `setFog`; `atmosphere_shader_test.mjs`), set by [`lighting.js`](tools/viewer/web/lighting.js) with the look; a shader of its own takes `FOG_PARS` and the shared uniforms ([`effects_preview.js`](tools/viewer/web/effects_preview.js)). |
 | The map's fog and colour a project changes (its `atmosphere`): the map's values with the project's over them, the record tidied, another map's look taken, the Map settings window's Fog and colour section | The rules in [`atmosphere_rules.js`](tools/viewer/web/atmosphere_rules.js) (pure: `atmosphereWith`, `tidyAtmosphere`, `lookRecord`, `lookSwatch`, `spreadPicks`; `atmosphere_rules_test.mjs`); the section in [`atmosphere_settings.js`](tools/viewer/web/atmosphere_settings.js) (`createAtmosphereSettings`, made by map_settings.js); the view's atmosphere is app.js's `viewAtmosphere`, which lighting.js and the Game look's frame read. The game's maps' looks are [`atmospheres.json`](tools/viewer/atmospheres.json) (`atmosphere.py catalogue`, served at `/atmospheres.json`). The compiler's side is `atmosphere_edits.py`, the Build's `native_world.py`. |
 | The map's time of day a project sets (its `sun`): the curve blended at a time, the side's arc, the map's best time and the curve made the map's own, the record a time makes with the fog and colour of the hour (members changed by hand left alone), the Map settings window's Sun, moon and sky section (the time bar, the dial, More), the view's sun and sky light following, the sun or moon's marker on its arc | The rules in [`sun_rules.js`](tools/viewer/web/sun_rules.js) (pure: `curveAt`, `sideAt`, `bestTime`, `mapCurve`, `timeSet`, `handSet`, `tidySun`, `validSun`, `timeMarks`, `sunView` and the words; `sun_rules_test.mjs`); the curve is [`sun_curve.json`](tools/viewer/sun_curve.json), each row a light of the game's own maps, which the page asks for at `/sun-curve.json` and Python reads through [`sun_curve.py`](tools/viewer/sun_curve.py) (`load`, and `problem`, the record's shape, with the page's on the shared `sun_record_cases.json`; `test_sun_curve.py` holds the rows to T-S0's survey). The section is [`sun_settings.js`](tools/viewer/web/sun_settings.js) (`createSunSettings`, made by map_settings.js); the record as the view draws it, the one place a change of it is made (a drag previewed, then one undo step) and the marker's drag are [`sun_wiring.js`](tools/viewer/web/sun_wiring.js) (`createSunWiring`, made by app.js; `stepSun` each frame lights the view again through lighting.js's `sunMoved` and asks for the sun's shadows while the record changes); the marker and its arcs are drawn by [`sun_view.js`](tools/viewer/web/sun_view.js) (three.js alone). The compiler's side is `light_edits.sun_mark` (the native edit's `sun` lane, the report's `sun` with the records' TimeOfDay, which `sun_curve.game_time` resolves for `auto` as the page's `gameTime` does, both on `sun_record_cases.json`); the Build's is `native_lights.apply_sun` (the copy tool's step `sun_in_place`, read back by `verify_sun`) and build.py's `config_lines` (the records' TimeOfDay through mapsini.py). The sky (stage T-S6, the record's `dome`): the curve's `domes` (the skies offered, in groups), the rules `skyGroups`, `skyAt` (the one the time picks), `skySet`, `skyChoice`, `skyWords`, `validDome` (Python's `sun_curve.dome_shape`) and `isOwnDome` in sun_rules.js; the section's Sky row in sun_settings.js; the dome drawn in the Game look in place of the map's own by sun_wiring.js (`stepDome`: another map's piece read through library_templates.js, the own domes marked for the cutaway); the compiler's `light_edits.dome_mark` copies the chosen dome as a piece of another map (`Compiler.add`, the library asked for it as a sky) where each own dome stood and takes those out, the copies kept apart from the compiler's own (`dome_copies`) so no check of pieces reads the backdrop, and the Build makes them as any copy of another map and any hide. |
-| The Game look's frame: the map's grade and bloom in effect at a place, the passes that draw them, the helpers drawn after them ungraded | The values and the sums in [`post_grade.js`](tools/viewer/web/post_grade.js) (pure: `postSettings`, `postUniforms`, `gradePixel`, `GRADE_GLSL`; `post_grade_test.mjs`), the passes in [`post_chain.js`](tools/viewer/web/post_chain.js) (`createPostChain`, three.js and nothing of the page), called by app.js's `drawFrame`, which grabView and the draw loop go through; the effects' likenesses drawn in a pass of their own after the pieces, with the pieces' depth for a soft particle's edge (`soft`, handed to effects_preview.js' `setSceneDepth`). |
+| The Game look's frame: the map's grade and bloom in effect at a place, the passes that draw them, the helpers drawn after them ungraded | [`game_look.js`](tools/viewer/web/game_look.js) creates the chain, resets baked light on scene open, warms the shaders and draws or captures a frame. The values and the sums in [`post_grade.js`](tools/viewer/web/post_grade.js) (pure: `postSettings`, `postUniforms`, `gradePixel`, `GRADE_GLSL`; `post_grade_test.mjs`), the passes in [`post_chain.js`](tools/viewer/web/post_chain.js) (`createPostChain`, three.js and nothing of the page), called by game_look.js's `drawFrame`, which grabView and the draw loop go through; the effects' likenesses drawn in a pass of their own after the pieces, with the pieces' depth for a soft particle's edge (`soft`, handed to effects_preview.js' `setSceneDepth`). |
 | The map's placed decals in the export: a decal component's stored triangles on each surface it lies on read to its end, its frame (its actor's) and size (over the class's defaults, an archetype's members among them), what the game's decal vertex shader makes of a point; each decal's record and its mesh of parts grouped by the piece each lies on | The reader in [`decal_records.py`](tools/upk/decal_records.py) (`receivers`, `vertices`, `frame`, `coordinates`, `surface_frame`; `test_decal_records.py`, on made-up packages and the install), the records in [`decals.py`](tools/viewer/decals.py) (`records`, called by `Exporter.run` for the map and its streams); the form in [research/editor-contracts.md](research/editor-contracts.md) section 13. The survey over the install is the research tool `tools/upk/audit_decals.py` (F-210 to F-212). |
 | A piece's baked light in the export: its lightmap (two atlases, scales, UV rectangle and channel) and its shadow map of the sun | [`baked_light.py`](tools/viewer/baked_light.py) (`lightmap`, `sun_shadow`, `dominant_guid`), called by `Exporter.baked` where `Exporter.lightmaps` is set (export_map: the map's own pieces and its streams; never the library's pieces); the form in [research/editor-contracts.md](research/editor-contracts.md) section 11. |
 | A prop's looks in its damaged and destroyed states, read from its events (its archetype's where it saves none) and from its mesh component's two mesh-swap records, for the export and the Build alike | [`prop_looks.py`](tools/viewer/prop_looks.py) (`states`, `swap_records`, `patch_archetypes`), called by the export's `Exporter.prop_states`; the Build writes a state with it ([`prop_state.py`](tools/bake/prop_state.py): `apply`, `states_in_place`, `state_box`, `check`, called by the copy tool's `clone_copies`, `edits_in_place` and `write_and_verify`). |
-| The map's baked light on the page (the Game look): the atlases packed into one, each lightmapped part's own UVs and scales, the formula | The packing and the sums in [`baked_rules.js`](tools/viewer/web/baked_rules.js) (pure: `packAtlases`, `copyBlocks`, `packedUvs`, `bakedLightAt`; `baked_rules_test.mjs`); the loading and the parts' geometries in [`baked_light.js`](tools/viewer/web/baked_light.js) (`createBakedLight`, made by app.js as a map opens, loaded by `warmLook`); the formula in [`lighting.js`](tools/viewer/web/lighting.js)' shared patch (`USE_BAKED`, compiled only for the Game look's target; `bakedShared`, `bakedGeometry`). |
+| The map's baked light on the page (the Game look): the atlases packed into one, each lightmapped part's own UVs and scales, the formula | The packing and the sums in [`baked_rules.js`](tools/viewer/web/baked_rules.js) (pure: `packAtlases`, `copyBlocks`, `packedUvs`, `bakedLightAt`; `baked_rules_test.mjs`); the loading and the parts' geometries in [`baked_light.js`](tools/viewer/web/baked_light.js) (`createBakedLight`, made by game_look.js as a map opens, loaded by `warmLook`); the formula in [`lighting.js`](tools/viewer/web/lighting.js)' shared patch (`USE_BAKED`, compiled only for the Game look's target; `bakedShared`, `bakedGeometry`). |
 | A baked Build's own light in the cache: which components it holds (the pieces the Build made, the ones it relit), read from the built package with the export's reader and written under the Build's ID, served to the page with what the manifest says | [`build_light.py`](tools/viewer/build_light.py) (`has_light`, `components`, `read` on `Exporter.baked`, `export`, `light`; `test_build_light.py`), asked through `BuildRunner.light` ([`builds.py`](tools/viewer/builds.py)); the manifest's fields are the Build's ([`build.py`](tools/editor/build.py) `built_actors`, `relit_components`); the form in [research/editor-contracts.md](research/editor-contracts.md) section 11. A package told where its texture caches are when none is beside it is [`package.py`](tools/viewer/package.py)'s (`Package(caches=)`, `cache_file`'s `elsewhere`). |
-| A baked Build's own light on the page: whether a piece is as built, its built component, a light's place as built, the View options line; the Build's light asked for and handed to the baked light, the pieces lit by it or live after each edit, the lights changed since | The rules in [`build_light_rules.js`](tools/viewer/web/build_light_rules.js) (pure: `recordsByKey`, `sameRecord`, `changedSince`, `movedAsBuilt`, `builtComponent`, `lightPlace`, `buildWords`; `build_light_rules_test.mjs`); the wiring in [`build_light.js`](tools/viewer/web/build_light.js) (`createBuildLight`: `plan`, which app.js's `refreshBaked` hands to `baked_light.js`' `refresh`, and `show`); the Build's atlases packed and its pieces' geometries in [`baked_light.js`](tools/viewer/web/baked_light.js) (`setBuild`, marks 5 to 7); the lights changed since in [`editor_state.js`](tools/viewer/web/editor_state.js) (`lightsSinceBuild`), which [`lights_wiring.js`](tools/viewer/web/lights_wiring.js)' records carry (`sinceBuild`) to [`lighting.js`](tools/viewer/web/lighting.js). |
+| A baked Build's own light on the page: whether a piece is as built, its built component, a light's place as built, the View options line; the Build's light asked for and handed to the baked light, the pieces lit by it or live after each edit, the lights changed since | The rules in [`build_light_rules.js`](tools/viewer/web/build_light_rules.js) (pure: `recordsByKey`, `sameRecord`, `changedSince`, `movedAsBuilt`, `builtComponent`, `lightPlace`, `buildWords`; `build_light_rules_test.mjs`); the wiring in [`build_light.js`](tools/viewer/web/build_light.js) (`createBuildLight`: `plan`, which game_look.js's `refreshBaked` hands to `baked_light.js`' `refresh`, and `show`); the Build's atlases packed and its pieces' geometries in [`baked_light.js`](tools/viewer/web/baked_light.js) (`setBuild`, marks 5 to 7); the lights changed since in [`editor_state.js`](tools/viewer/web/editor_state.js) (`lightsSinceBuild`), which [`lights_wiring.js`](tools/viewer/web/lights_wiring.js)' records carry (`sinceBuild`) to [`lighting.js`](tools/viewer/web/lighting.js). |
 | A writer of package bytes | [`package_edit.write_edited`](tools/upk/package_edit.py) for edits in place, [`package_grow.py`](tools/upk/package_grow.py) for new exports. Both write literal LZO blocks; the Build's last stage compresses them (`package_edit.compress_package`: the bytes nothing reads zeroed by `unread_spans`, every literal block through `compress_written`, the LZO1X compressor being [`lzo1x.compress`](tools/upk/lzo1x.py) beside its decoder; F-266). |
 | A made piece's numbers in the free form (`free: 1`): whether numbers are free, their extents checked, a refusal with its code, a face's texture coordinates held in the mesh's half floats | [`free_form.py`](tools/bake/free_form.py) (`is_free`, `extents`, `NumbersError`, `held`), which each generator's free path calls ([`frac_slab.py`](tools/bake/frac_slab.py), [`ground.py`](tools/bake/ground.py)); a free slab's cells, fragments and collision are [`slab_cells.py`](tools/bake/slab_cells.py)'s (`FreeSlab`). Old numbers keep their own paths, byte for byte. |
 | A made wall in the free form: its look's outline at its faces, bottom and top, and a band of a tall stretched wall (the Bar look written as a measured one); its numbers checked, its cells' hashed lattice, its leaning (mitred) ends | The outline in [`wall_profile.py`](tools/bake/wall_profile.py) (`as_measured`, `thickened`, `heightened`, `windowed`, `free_shape`; `test_wall_profile.py`); the rest in [`frac_wall.py`](tools/bake/frac_wall.py)'s block "the free form" (`check_free`, `free_seeds`, `lean_ends`, `solid_box`), which builds on its cells and faces. A free wall or slab cut into pieces is [`made_split.py`](tools/bake/made_split.py)'s (`free_cuts`, `free_wall_pieces`, `free_slab_pieces`). |
@@ -527,6 +531,19 @@ where there is one.
 
 ### The page
 
+**Rendering resources.** Detaching an object and discarding its source are separate events.
+Release only what the owner created. Never dispose an arbitrary subtree.
+
+| Owner | What a borrower may keep and when it ends |
+|---|---|
+| [Light guides](tools/viewer/web/lights_view.js) | [Lights wiring](tools/viewer/web/lights_wiring.js) replaces emission shapes and reach lines independently, using `releaseGuide` on the old private lines. Marker resources survive a change or cancellation. |
+| [Scene pieces](tools/viewer/web/scene_pieces.js) | Instances borrow geometry, paint buffers and materials. Painted wrappers share the source index and attributes. The paint cache and animated uniform records live with the scene. Only private skeletons lose their bone texture on detach. |
+| [Baked light](tools/viewer/web/baked_light.js) | Each part borrows its source. Refresh releases detached parts, replaces build wrappers and counts users of live wrappers. Reset drops the maps and build. Wrapper disposal first unlinks shared buffers. |
+| [History](tools/viewer/web/gizmo.js) | Commands retain roots for undo and redo. [Clipboard](tools/viewer/web/clipboard.js) owns temporary stands and ghosts. A new command drops the redo branch. Detaching must allow the same roots to be drawn again. |
+| [Compressed files](tools/viewer/web/texture_file.js) | Pending reads and live samplers count as users. Failure or disposal releases one claim. The last removes the source. Scene tables evict a rejected promise only if still current. |
+| [Picture batches](tools/viewer/web/precache_pictures.js) | Pause new previews, wait for active panels and new records, then release settled additions unused by the world. Keep pending loads, placed pieces, base materials, program samplers and effect textures. A cancelled late effect picture releases its own preview. |
+| [Post chain](tools/viewer/web/post_chain.js) | Owns target allocation, resize and release. A pass restores transient renderer and world state even on error. The page waits for the last warm-up before releasing idle targets. Capture restores its own hidden objects. |
+
 **State.** Each piece of the page's state (a module-level `let`, or a collection changed in place) has one owner
 module, which declares and exports it. An imported name is a live binding that cannot be assigned to, and a copy of a
 value goes stale, so:
@@ -553,8 +570,7 @@ write sits inside an expression gives back what it set (`setWavePlayer`: `player
 logical assignment is the same test with the setter's call (`lineCollision ?? setLineCollision(new Map())` sets it
 only when it is null).
 
-app.js declares only the state its own wiring reads: the sun's shadows' timer, the draw loop's clocks, the press the
-pointer handlers share (`pointerStart`) and the Map lighting mode's `applyLighting`, which `startScene` sets. New
+app.js declares only the state its own wiring reads: the sun's shadows' timer, the draw loop's clocks and the Map lighting mode's `applyLighting`, which `startScene` sets. New
 state never goes there. An assignment to an imported name throws only when its line runs, and no browser check runs
 every line: `web_names` (section 5) finds one, and a change that moves state searches for writes to the moved names
 left behind.
@@ -606,11 +622,11 @@ The order app.js makes them in:
    placed, the map menu, Build and Play;
 5. the dialogs (the first run's setup, the file dialog, the build queue's controller, the project manager, Game maps,
    Cache everything), then the Project menu, which is given them;
-6. the floor listings, the Map grid (after its pointer listeners, which take the press first), Clear map;
+6. the floor listings, the Map grid (after its pointer listeners, which take the press first), Game look with its Build light controller, Clear map;
 7. the Spawns, Effects, Landing zones and Buildings views, the selection, the views' switching, Select all of a kind;
 8. the cover blocks, the clipboard, the made pieces (base, looks, drawing, panel, Break), Delete and Reset, the
    cutaway;
-9. `open` and `startScene`; then the event wiring, the Add panel's browsers, the wheel's stepping (before navigation,
+9. `open` and `startScene`; then event wiring including `createPointerWiring`, the Add panel's browsers, the wheel's stepping (before navigation,
    whose wheel asks it first), navigation and the draw loop.
 
 **Opening a scene.** As a map or a prefab opens, app.js's `startScene` calls each area's part of the scene in a fixed
@@ -618,9 +634,10 @@ order, and does little else: the page's title and the Map lighting mode made, th
 read (Clear map's `readLandingLines`), the play area drawn, the lighting mode's buttons (`lightingModes`), the mission
 asked for chosen, the scene's pieces built (`buildPieces`), the map's families used, the buildings set, the lights and
 effects made (`buildLights`, `buildEffects`), the lights' button, the header's Mission picker (`startMissionPicker`),
-View options' patch helpers (`sceneViewOptions`), the pieces placed, the Floor picker and the camera framed, the view
-lit (`applyMapLighting`), the ground grid, landing zones and spawn markers drawn and the spawn rules read, the import
-notes and the gizmo's Linked button, the installs asked for, the map's export checked (`prepareOpened`), and the
+View options' patch helpers (`sceneViewOptions`), the pieces placed, the Floor picker and the camera framed, baked light
+reset (`startBaked`), the view lit (`applyMapLighting`), the shaders compiled and the look warmed (`warmLook`).
+Then the ground grid, landing zones and spawn markers are drawn, the spawn rules read, the import notes and the
+gizmo's Linked button shown, the installs requested, the map's export checked (`prepareOpened`), and the
 prefab builder's page dressed (`builderPage`) or the project asked for opened. Then it makes the test hooks and calls
 the hub's `checkHub`. A part keeps its place in that order, and is given what `startScene` worked out before it (the
 streamed objects, the families' answer, the server's map list) as its parameters.
@@ -788,43 +805,60 @@ app.js's counts of `let` statements and top-level functions; the two numbers are
 - functions only in what the release ships (the modules and page files `tools/release/make_release.py` lists), and
   files among every tracked Python file and page module.
 
-What is over them today, and why (app.js: 5 `let` statements, 11 top-level functions):
-- `tools/viewer/tests/browser_smoke.py` (6,212 lines): the browser checks' runner, their table and most checks in one
-  file; some areas' checks have modules of their own (`browser_walls.py`, `browser_editing.py` and others). The rest
-  could follow them, by area; that split waits.
-- `tools/bake/native_copy.py` (3,215): the copy tool's walker, clones, tiles and volumes, building floors, flags,
-  blasts and steps, which share the map's reader and the growing writer; its lanes' makers are modules already, and
-  the fracturing pieces' columns are `frac_columns.py`'s. A split of the building floors and the flags waits.
-- `tools/editor/tests/test_compiler.py` (3,115): a test file of many cases; its classes could follow the families into
-  files of their own.
-- `tools/editor/tests/test_build.py` (2,171): a test file of many cases.
-- `tools/bake/relight.py` (2,110): one relight run over the components, with the piece cache; its codec, shadows and
-  bounce are modules already, and so is a turned sun's whole-map pass (`sun_bake.py`, called from a few lines here).
-- `tools/viewer/installs.py` (2,018): a package put into an install and taken out, with the ledger, the checks and the
-  config records that change with it; a split waits.
-- `tools/editor/build.py` (1,981): the Build's stages, its config lines and its README (its records written through
-  `mapsini.py` since 21 November 2026).
-- `tools/editor/compiler.py` (1,969): the `Compiler` and its helpers once the families left. The map's own pieces
-  moved and the added pieces (`overrides`, `added`, with the assemblies and the grid rule: about 650 lines) are the
-  next family if it grows.
-- `tools/bake/wall_measure.py` (1,619): the walls' look measurer, one format read whole: a fracturing mesh's LOD 0
-  measured into a look.
-- `tools/shapes/check.py` (1,507): the shape checks, one function a check, sharing one scene and one report.
-- `tools/bake/buildings.py::edit` (210 lines): the map's own buildings edited in place, one pass over a building's
-  floor volumes in the map's order; a split waits.
-- `tools/bake/shell.py::equip` (191): the blank map equipped with what a battle needs, one run of steps in the map's
-  order.
-- `tools/bake/native_copy.py::main` (170): the copy tool's command line, and a summary printed from the manifest that
-  could be a function of its own.
-- `tools/bake/native_copy.py::build` (169): 80 of its lines are the docstring listing its inputs, which could move
-  onto `BuildState`'s fields; the body is the steps in order.
-- `tools/viewer/effects_metadata.py::describe` (169): a package's effects, sounds and flares described, one pass over
-  their many fields.
-- `tools/editor/group_edits.py::GroupEdits.groups` (166): the groups' pass, with a docstring of its contract; a split
-  waits.
-- `tools/bake/transplant.py::stage_edit` (154): the pieces of other maps staged in a copy of the map, one run.
-- `tools/shapes/make.py::from_piece` (156): a profile read off a game piece's section, one run of steps over the cut;
-  it ships since the map maker runs the shape tools.
+The 15 December 2026 snapshot has 19 files and 21 shipped functions over the guidelines.
+`app.js` has five module-level `let` statements and 18 top-level functions. The library service
+and the browser runner are below the file guideline. The restore and selection coordinators are
+below the function guideline. Check the live report before choosing a new boundary.
+
+| File | Lines | Responsibilities |
+|---|---:|---|
+| [`tools/bake/native_copy.py`](tools/bake/native_copy.py) | 5,077 | Package reads, cross-references, copies and writes share a growing destination. |
+| [`tools/editor/tests/test_compiler.py`](tools/editor/tests/test_compiler.py) | 4,110 | Compiler fixtures and cases for multiple edit families. |
+| [`tools/editor/tests/test_build.py`](tools/editor/tests/test_build.py) | 3,321 | Build fixtures, orchestration and failure cases. |
+| [`tools/editor/build.py`](tools/editor/build.py) | 2,862 | Build stages, configuration and output records. |
+| [`tools/editor/compiler.py`](tools/editor/compiler.py) | 2,695 | Coordinates edit families and still handles base and added pieces. |
+| [`tools/release/guide/take_shots.py`](tools/release/guide/take_shots.py) | 2,517 | The guide’s screenshots and their setup sequences. |
+| [`tools/bake/relight.py`](tools/bake/relight.py) | 2,333 | One lighting run with shared component and piece caches. |
+| [`tools/bake/tests/test_native_copy.py`](tools/bake/tests/test_native_copy.py) | 2,252 | Copy and package fixtures and cases. |
+| [`tools/mapmaking/project_patch.py`](tools/mapmaking/project_patch.py) | 2,241 | Project transfers, review, conflict handling and command registration. |
+| [`tools/viewer/installs.py`](tools/viewer/installs.py) | 2,191 | Installed packages, configuration and the change ledger. |
+| [`tools/bake/frac_walls.py`](tools/bake/frac_walls.py) | 1,750 | Fracturing wall preparation and package updates. |
+| [`tools/viewer/viewer.py`](tools/viewer/viewer.py) | 1,702 | CLI, server lifecycle and area handlers. Handler.ROUTES specifies dispatch order. |
+| [`tools/bake/tests/test_frac_walls.py`](tools/bake/tests/test_frac_walls.py) | 1,661 | Cases for wall records, fragments and assemblies. |
+| [`tools/bake/wall_measure.py`](tools/bake/wall_measure.py) | 1,619 | Reads the complete fracturing mesh format to measure wall looks. |
+| [`tools/viewer/tests/browser_walls.py`](tools/viewer/tests/browser_walls.py) | 1,619 | Wall placement, shaping, materials and controls in the browser. |
+| [`tools/bake/frac_wall.py`](tools/bake/frac_wall.py) | 1,591 | Fracturing mesh construction and records. |
+| [`tools/editor/made_edits.py`](tools/editor/made_edits.py) | 1,541 | Compilation of authored shapes and their surface settings. |
+| [`tools/viewer/web/app.js`](tools/viewer/web/app.js) | 1,511 | Creates the editor areas in order, opens scenes and schedules frames. |
+| [`tools/shapes/check.py`](tools/shapes/check.py) | 1,507 | Shape checks share one scene and report. |
+
+The largest remaining functions mostly perform ordered edits or read whole records. The command
+registrations describe several commands together. Keep the order and shared state explicit
+when splitting any of these.
+
+| Shipped function | Lines |
+|---|---:|
+| [`tools/editor/native_edit.py`](tools/editor/native_edit.py) `native_split` | 264 |
+| [`tools/bake/native_copy.py`](tools/bake/native_copy.py) `build` | 244 |
+| [`tools/bake/buildings.py`](tools/bake/buildings.py) `edit` | 230 |
+| [`tools/editor/compiler.py`](tools/editor/compiler.py) `Compiler.spec` | 225 |
+| [`tools/bake/frac_walls.py`](tools/bake/frac_walls.py) `add_walls` | 221 |
+| [`tools/bake/native_copy.py`](tools/bake/native_copy.py) `clone_copies` | 213 |
+| [`tools/bake/native_copy.py`](tools/bake/native_copy.py) `main` | 200 |
+| [`tools/bake/shell.py`](tools/bake/shell.py) `equip` | 200 |
+| [`tools/editor/compiler.py`](tools/editor/compiler.py) `Compiler.add` | 198 |
+| [`tools/bake/native_copy.py`](tools/bake/native_copy.py) `clone_assembly` | 191 |
+| [`tools/bake/transplant.py`](tools/bake/transplant.py) `stage_edit` | 189 |
+| [`tools/editor/build.py`](tools/editor/build.py) `Build.package` | 184 |
+| [`tools/viewer/effects_metadata.py`](tools/viewer/effects_metadata.py) `describe` | 175 |
+| [`tools/editor/group_edits.py`](tools/editor/group_edits.py) `GroupEdits.groups` | 169 |
+| [`tools/mapmaking/project_patch.py`](tools/mapmaking/project_patch.py) `add_commands` | 168 |
+| [`tools/editor/build.py`](tools/editor/build.py) `Build.compile` | 166 |
+| [`tools/editor/building_edits.py`](tools/editor/building_edits.py) `BuildingEdits.buildings` | 165 |
+| [`tools/viewer/web/material_program.js`](tools/viewer/web/material_program.js) `programGlsl` | 160 |
+| [`tools/shapes/make.py`](tools/shapes/make.py) `from_piece` | 156 |
+| [`tools/bake/native_copy.py`](tools/bake/native_copy.py) `edits_in_place` | 153 |
+| [`tools/viewer/manager.py`](tools/viewer/manager.py) `_pack` | 153 |
 
 ### What the structure test holds
 
@@ -888,7 +922,7 @@ The tools that show a move changed nothing:
   package tools or the relight.
 - `tools/editor/tests/compile_record.py`: every compile the editor suite makes (spec, report and native edit),
   recorded and compared. Use it for a change to the compiler.
-- `tools/viewer/tests/web_names.py`: no name in the page's modules left undefined, no import left unused, and no
+- `tools/viewer/tests/web_names.py`: no undefined names, unused bindings, duplicate import sources or
   assignment to an imported name (a write that must go through its owner's setter). A moved function's missing
   import, or such a write, throws only when its line runs. It runs ESLint from a scratch folder (it needs node and
   npm), by hand: `run_tests.py` does not run it. Use it for a change to the page.

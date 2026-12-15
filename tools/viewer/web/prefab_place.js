@@ -88,7 +88,6 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
     // stays zero.
     const down = (v, o, step) => o + Math.floor((v - o + 0.5) / step) * step;
     const origin = [down(low[0], grid[0], TILE), down(low[1], grid[1], TILE), grid[2]];
-    const tiles = [0, 1].map(k => Math.max(1, Math.ceil((high[k] - origin[k]) / TILE - 1e-4)));
     const shift = new THREE.Matrix4().makeTranslation(-origin[0], -origin[2], -origin[1]);
     const pieces = [], left = [], donors = new Map(), names = new Map(), copied = [];
     let n = 0;

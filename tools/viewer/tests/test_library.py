@@ -72,7 +72,7 @@ class DonorTests(unittest.TestCase):
             with mock.patch('installs.maps_text', return_value=text):
                 found = library.donors(P(d))
                 # listed once for the install as it stands: asked again, no map is opened; a changed folder is seen
-                with mock.patch('library._list_donors', side_effect=AssertionError('listed again')):
+                with mock.patch.object(sys.modules[library.donors.__module__], '_list_donors', side_effect=AssertionError('listed again')):
                     self.assertEqual(library.donors(P(d)), found)
                 (cooked / 'URB_One_Stream.upk').unlink()
                 self.assertEqual([name for name, _, _ in library.donors(P(d))], ['Act1_IntroLevel', 'CIN_Intro', 'URB_One'])

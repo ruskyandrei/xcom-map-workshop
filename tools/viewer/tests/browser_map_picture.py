@@ -243,6 +243,15 @@ def check(page, base, map_id, shots, errors):
             # (the helpers are hidden only for the frame taken: what shows in the view is as before afterwards)
             shown = "viewer.world.children.map(c => c.visible).join()"
             before = page.evaluate(shown)
+            # Even a failed capture must leave every helper as it was for the next frame.
+            assert page.evaluate("""() => {
+              const renderer = viewer.renderer, render = renderer.render;
+              let attempted = false;
+              renderer.render = () => { attempted = true; throw Error('interrupted capture'); };
+              try { return viewer.grabView() === null && attempted; }
+              finally { renderer.render = render; }
+            }""")
+            assert page.evaluate(shown) == before
             page.locator('#mapPictureTake').click()
             page.wait_for_function("viewer.mapPicture.state() && viewer.mapPicture.state().width !== 1600")
             taken = state(page)

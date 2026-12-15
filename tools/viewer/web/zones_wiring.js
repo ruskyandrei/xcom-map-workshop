@@ -31,7 +31,7 @@ import * as THREE from 'three';
 import { LEVEL, QUARTER, TILE } from './constants.js';
 import { projectsAvailable } from './document_session.js';
 import { onHub, runHub } from './edit_hub.js';
-import { builderMode, cleared, data, diagonalOn, effectsOn, landingZones, lightsOn, missionPickValue, normalZones, patchesOn,
+import { builderMode, cleared, data, diagonalOn, effectsOn, landingZones, lightsOn, normalZones, patchesOn,
          pickedSpawn, pickedZone, pieces, placing, project, roots, selected, setEffectsDirty, setLandingZones,
          setMergedBuildings, setNormalZonesValue, setPickedZone, setPlaceBanner, setZonePlacing, setZonesOn, snapMode, spawnsOn, stage,
          streamSet, volumesOn, zonePlacing, zonesOn } from './editor_state.js';

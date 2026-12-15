@@ -231,10 +231,12 @@ class Writers(unittest.TestCase):
 
     def write_library_index(self, root):
         cache = root / 'cache'
-        with mock.patch.object(library, 'donors', return_value=[('URB_Bar', 'map', root / 'URB_Bar.upk')]), \
-                mock.patch.object(library, 'scan_donor', return_value=dict(package='URB_Bar')), \
-                mock.patch.object(library, 'build_index', return_value=dict(version=1)):
+        owner = sys.modules[library.scan.__module__]
+        with mock.patch.object(owner, 'donors', return_value=[('URB_Bar', 'map', root / 'URB_Bar.upk')]), \
+                mock.patch.object(owner, 'scan_donor', return_value=dict(package='URB_Bar')) as scan_donor, \
+                mock.patch.object(owner, 'build_index', return_value=dict(version=1)):
             library.scan(root / 'game', cache, jobs=1)
+            scan_donor.assert_called_once()
         self.assertEqual(json.loads(library.index_path(cache).read_text(encoding='utf-8')), dict(version=1))
         return [library.index_path(cache)]
 
@@ -366,14 +368,14 @@ class Scan(unittest.TestCase):
         self.assertEqual([name for name in ALLOWED if not found.get(name)], [], 'listed, and no longer moving a file')
 
     def test_the_librarys_exports_keep_their_folders_files(self):
-        # every export of library.py writes into a donor map's piece folder, which its other pieces share and the page
+        # every library export writes into a donor map's piece folder, which its other pieces share and the page
         # reads from: each is made with shared_folder=True (Exporter.put, texture.export_texture's keep)
-        calls = [node for node in ast.walk(ast.parse((VIEWER / 'library.py').read_text(encoding='utf-8')))
+        calls = [node for path in VIEWER.glob('library*.py') for node in ast.walk(ast.parse(path.read_text(encoding='utf-8')))
                  if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'Exporter']
         self.assertTrue(calls)
         shared = [any(k.arg == 'shared_folder' and isinstance(k.value, ast.Constant) and k.value.value is True for k in c.keywords)
                   for c in calls]
-        self.assertEqual([c.lineno for c, s in zip(calls, shared) if not s], [], 'an Exporter of library.py without shared_folder=True')
+        self.assertEqual([c.lineno for c, s in zip(calls, shared) if not s], [], 'a library Exporter without shared_folder=True')
 
     def test_the_scan_sees_each_form(self):
         sample = self.sample_file('import os\nos.replace(a, b)\nos.rename(a, b)\np.replace(q)\np.rename(q)\n'

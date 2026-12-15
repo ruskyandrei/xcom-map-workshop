@@ -9,15 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-101 · Expanded pack notes can hide the export button in a short window
-
-- **What happens.** At 800 × 600, expanding a large export's details clips the bottom of the
-  Project manager's right column, including the Export map pack button's label.
-- **Since.** Reproduced on 15 December 2026 with the project folder controls. Earlier builds untested.
-- **Workaround.** Collapse Export details, scroll the right column or increase the window height.
-- **Cause.** With notes open the column needs more height than the dialog gives it.
-  [F-411](research/findings-register.md#f-411--pack-notes-in-a-short-window).
-
 ### KB-76 · A battle on a tall grid can stop before the first turn
 
 - **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed

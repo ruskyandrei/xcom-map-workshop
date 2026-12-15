@@ -6,7 +6,7 @@ for the EXALT missions plan (private/plans/todo/exalt-missions-plan.md, section 
 import math
 import re
 
-from scene_metadata import SpawnReader, UNIT_KINDS, _ref_array, _unit_type, landing_metadata, rebuild_spheres, volume_bounds
+from scene_metadata import SpawnReader, UNIT_KINDS, _ref_array, _unit_type, landing_metadata, rebuild_spheres
 
 
 # private/plans/done/mission-types-plan.md, C1: the objects of a mission's stream that its script and the game's
