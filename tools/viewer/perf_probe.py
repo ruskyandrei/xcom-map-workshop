@@ -297,6 +297,45 @@ BUILDER = """async () => {
 }"""
 
 
+def click_latency(page):
+    """Send actual pointer events to two distinct ray hits. Count time to the next completed draw."""
+    candidates = """() => {
+      const v = viewer, canvas = v.renderer.domElement, r = canvas.getBoundingClientRect(), hits = new Map();
+      for (let i = 2; i < 9; i++) for (let j = 2; j < 9; j++) {
+        const x = r.left + i*r.width/10, y = r.top + j*r.height/10;
+        if (document.elementFromPoint(x, y) !== canvas) continue;
+        const id = v.pick(x,y)?.object.userData.objectId;
+        if (id && id !== v.gizmo.active) hits.set(id, [x,y]);
+      }
+      return [...hits.values()];
+    }"""
+    result = []
+    # Opening the inspector changes the viewport. Raycast again after the first click.
+    for attempt in range(5):
+        points = page.evaluate(candidates)
+        if not points:
+            break
+        x, y = points[attempt % len(points)] if attempt % 2 == 0 else points[-1]
+        page.evaluate("""() => {
+          window.probeClick = null;
+          viewer.renderer.domElement.addEventListener('pointerup', () => {
+            window.probeClick = performance.now();
+          }, { capture: true, once: true });
+        }""")
+        page.mouse.click(x, y)
+        page.wait_for_function('probeClick !== null && __probe.frames.at(-1)?.start > probeClick', timeout=10000)
+        pick = page.evaluate("""() => ({ id: viewer.gizmo.active,
+            ms: __probe.frames.find(f => f.start > probeClick).end - probeClick })""")
+        if pick['id'] and not any(p['id'] == pick['id'] for p in result):
+            result.append(pick)
+        if len(result) == 2:
+            break
+    if len(result) != 2:
+        raise AssertionError('Could not click two distinct Bar pieces')
+    page.evaluate('viewer.select(null)')
+    return result
+
+
 def mixed_copies(page):
     """The mixed Bar batch, separate from the static weak reference control."""
     page.evaluate("viewer.setLook('game')")
@@ -437,16 +476,25 @@ def main(argv=None):
     ap.add_argument('--scale', type=float, default=1, help='emulated device pixel ratio')
     ap.add_argument('--check-display', action='store_true', help='toggle the drawing limit in Game and check the canvas')
     ap.add_argument('--verify-game', action='store_true', help='compare same-frame pixels and interrupt passes')
+    ap.add_argument('--session', action='store_true', help='browse, switch looks, paste, move a light, save and reload on Bar')
     ap.add_argument('--idle', action='store_true', help='count static Neutral draws over two seconds and test wake')
-    ap.add_argument('--memory', action='store_true')
+    ap.add_argument('--memory', action='store_true', help='track discarded copies in a separate collection run')
     ap.add_argument('--check-picks', action='store_true', help='require light, serialization and draft counts on Bar')
     ap.add_argument('--picks', action='store_true', help='time ordinary picks in a saved scratch project')
     ap.add_argument('--check-skins', action='store_true', help='verify mixed Bar paste bone textures and redo')
     ap.add_argument('--check-copies', action='store_true', help='require discarded Bar batches to plateau')
     args = ap.parse_args(argv)
     args.picks |= args.check_picks
+    if sum((args.session, args.check_skins, args.idle, args.check_display, args.picks, args.memory or args.check_copies)) > 1:
+        ap.error('run one workload at a time')
+    if (args.check_copies or args.check_skins) and args.map != 'URB_Bar':
+        ap.error('the retention checks require URB_Bar')
+    if args.session and (args.map != 'URB_Bar' or args.control):
+        ap.error('session needs URB_Bar and the observer')
     if (args.idle or args.picks) and args.control:
         ap.error('idle and picks require the observer')
+    if not math.isfinite(args.scale) or args.scale <= 0:
+        ap.error('scale must be positive')
     if args.frames < 1 or args.pieces < 1:
         ap.error('frames and pieces must be positive')
     if not 8790 <= args.port <= 8799:
@@ -508,7 +556,16 @@ def main(argv=None):
                     report['loads'] = page.evaluate('__probe.resources()')
                     urls = [url for url, *_ in report['loads'] if url.lower().endswith('.dds')]
                     report['dds'] = [len(urls), len(set(urls))]
-                if args.check_skins:
+                if args.session:
+                    report['open heap'] = session.send('Runtime.getHeapUsage')
+                    report['clicks'] = click_latency(page)
+                    scenario = (Path(__file__).parent / 'tests/perf_session.js').read_text(encoding='utf-8')
+                    run = page.evaluate('''() => Promise.race([(%s)(), new Promise((_, fail) =>
+                        setTimeout(() => fail(Error("Bar session timed out")), 120000))])''' % scenario)
+                    report['edited heap'] = session.send('Runtime.getHeapUsage')
+                    run['frames'] = summary(run['frames'])
+                    report['session'] = run
+                elif args.check_skins:
                     report['mixed'] = mixed = mixed_copies(page)
                     assert mixed[-1]['textures'] <= mixed[0]['textures'], mixed
                 elif args.check_display:
@@ -566,9 +623,35 @@ def main(argv=None):
                     page.wait_for_timeout(150)
                     report['tasks'] = attribute(*page.evaluate('[__probe.tasks, __probe.phases, __probe.overlays]'))
                     report['drafts'] = page.evaluate('__probe.drafts')
+                if args.session:
+                    saved = page.evaluate('viewer.projectState()')
+                    report['reopen'] = opened('?' + page.url.split('?', 1)[1])
+                    if page.evaluate('viewer.projectState()') != saved or page.evaluate('viewer.dirty()'):
+                        raise AssertionError('Saved state differs after reopen')
+                    session.send('HeapProfiler.collectGarbage')
+                    report['reopened heap'] = session.send('Runtime.getHeapUsage')
                 if prefab_id:
                     report['builder open'] = opened('?prefab=' + prefab_id)
                     report['prefab'] = page.evaluate(BUILDER)
+                    if args.session:
+                        report['prefab pan'] = page.evaluate('''async () => {
+                          const v = viewer, records = () => {
+                            const {pieces, buildings, groups, size} = v.builderRecords();
+                            return JSON.stringify({pieces, buildings, groups, size});
+                          };
+                          const before = records();
+                          for (let i=0; i<5; i++) {
+                            v.controls.target.x += 200;
+                            await new Promise(r => setTimeout(r, 1000));
+                          }
+                          const root = [...v.roots.values()][0], m = root.matrix.clone();
+                          m.elements[12] += 96;
+                          v.gizmo.transform([root], [m], [root.userData.sizeBy ?? null], 'Move');
+                          if (before === records()) throw Error('No prefab edit');
+                          v.gizmo.undo();
+                          if (before !== records()) throw Error('Prefab records changed');
+                          return { records: v.builderRecords().pieces.length, ...v.renderer.info.memory };
+                        }''')
                 table('Map %s' % args.map, {k: v for k, v in report.items() if k not in ('loads', 'tasks')})
                 for task in report.get('tasks', []):
                     if task['ms'] > 300 and not task['overlay']:

@@ -555,6 +555,14 @@ The same module's prefab import already checks a proposal reference.
 
 ## Rendering
 
+### F-412 · Bone textures on discarded skinned copies
+
+**Fixed** (15 December, [EXP-165](experiments/EXP-165-editor-performance-checks.md)).
+The unexplained 28 textures per mixed Bar paste in EXP-164 belonged to cloned skeletons. Each
+kept its own bone texture after removal. [Scene removal](../tools/viewer/web/scene_pieces.js)
+releases just those allocations. Five paste and undo cycles reached the same renderer counts
+and redo recreated all 28. The static copy issue in F-408 had a different owner.
+
 ### F-411 · Pack notes in a short window
 
 **Open** (15 December, [EXP-164](experiments/EXP-164-editor-performance.md), KB-101).
