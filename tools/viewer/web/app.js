@@ -1196,11 +1196,12 @@ let pointerStart;
 // The Buildings view's drags (a box's face handle, the New box tool) take the press first.
 // A cover piece's handles likewise (cover-block-handles-plan.md). A made piece's texture handles, while its Texture
 // mapping fold is open, before them all (they show alone).
-renderer.domElement.addEventListener('pointerdown', e => {
+const startHandleDrag = e => {
   if (!startTextureDrag(e) && !startVolumeDrag(e) && !startCoverDrag(e) && !startWallDrag(e) && !startSizeDrag(e) && !startPickDrag(e)) return;
   pointerStart = null; e.stopImmediatePropagation(); e.preventDefault();
-}, { capture: true });
-renderer.domElement.addEventListener('pointermove', e => {
+};
+renderer.domElement.addEventListener('pointerdown', startHandleDrag, { capture: true });
+const moveHandleDrag = e => {
   if (textureDrag) { if (e.pointerId === textureDrag.pointerId) moveTextureDrag(e); e.stopImmediatePropagation(); return; }
   if (volumeDrag) { if (e.pointerId === volumeDrag.pointerId) moveVolumeDrag(e); e.stopImmediatePropagation(); return; }
   if (coverDrag) { if (e.pointerId === coverDrag.pointerId) moveCoverDrag(e); e.stopImmediatePropagation(); return; }
@@ -1216,8 +1217,9 @@ renderer.domElement.addEventListener('pointermove', e => {
     hoverSizeHandle(sizeHandleNear(e.clientX, e.clientY));
     hoverTextureHandle(textureHandleNear(e.clientX, e.clientY));
   }
-}, { capture: true });
-renderer.domElement.addEventListener('pointerup', e => {
+};
+renderer.domElement.addEventListener('pointermove', moveHandleDrag, { capture: true });
+const finishHandleDrag = e => {
   if (textureDrag && e.pointerId === textureDrag.pointerId) { e.stopImmediatePropagation(); endTextureDrag(true); return; }
   if (pickDrag && e.pointerId === pickDrag.pointerId) { e.stopImmediatePropagation(); endPickDrag(true); return; }
   if (coverDrag && e.pointerId === coverDrag.pointerId) { e.stopImmediatePropagation(); endCoverDrag(true); return; }
@@ -1226,46 +1228,57 @@ renderer.domElement.addEventListener('pointerup', e => {
   if (wallDrawing?.start && e.pointerId === wallDrawing.pointerId) { e.stopImmediatePropagation(); endWallDraw(e.shiftKey); return; }
   if (!volumeDrag || e.pointerId !== volumeDrag.pointerId) return;
   e.stopImmediatePropagation(); endVolumeDrag(true);
-}, { capture: true });
-renderer.domElement.addEventListener('pointercancel', () => {
+};
+renderer.domElement.addEventListener('pointerup', finishHandleDrag, { capture: true });
+const cancelHandleDrag = () => {
   endTextureDrag(false); endVolumeDrag(false); endCoverDrag(false); endWallDrag(false); endSizeDrag(false); endPickDrag(false);
   if (wallDrawing?.start) { wallDrawing.start = null; wallDrawing.pointerId = null; wallGhost.visible = false; wallHint(); }
-});
+};
+renderer.domElement.addEventListener('pointercancel', cancelHandleDrag);
 // The sun or moon's marker (sun_wiring.js, in the Lights view and while Map settings is open) takes a press on it first:
 // dragged along its arc it sets the time of day, one undo step.
-renderer.domElement.addEventListener('pointerdown', e => {
+const pressSun = e => {
   if (!startSunDrag(e)) return;
   pointerStart = null; e.stopImmediatePropagation(); e.preventDefault();
-}, { capture: true });
-renderer.domElement.addEventListener('pointermove', e => {
+};
+renderer.domElement.addEventListener('pointerdown', pressSun, { capture: true });
+const dragSun = e => {
   const drag = sunDrag();
   if (drag) { if (e.pointerId === drag.pointerId) moveSunDrag(e); e.stopImmediatePropagation(); return; }
   hoverSun(e);
-}, { capture: true });
-renderer.domElement.addEventListener('pointerup', e => {
+};
+renderer.domElement.addEventListener('pointermove', dragSun, { capture: true });
+const releaseSun = e => {
   if (sunDrag()?.pointerId === e.pointerId) { e.stopImmediatePropagation(); endSunDrag(true); }
-}, { capture: true });
-renderer.domElement.addEventListener('pointercancel', () => endSunDrag(false));
+};
+renderer.domElement.addEventListener('pointerup', releaseSun, { capture: true });
+const cancelSun = () => endSunDrag(false);
+renderer.domElement.addEventListener('pointercancel', cancelSun);
 // A light's drag handle under the press takes it, ahead of the gizmo, the camera and picking (capture listeners run
 // before the controls' own on the canvas).
-renderer.domElement.addEventListener('pointerdown', e => {
+const pressLight = e => {
   if (!startLightDrag(e)) return;
   pointerStart = null; e.stopImmediatePropagation(); e.preventDefault();
-}, { capture: true });
-renderer.domElement.addEventListener('pointermove', e => {
+};
+renderer.domElement.addEventListener('pointerdown', pressLight, { capture: true });
+const dragLight = e => {
   if (lightDrag) { if (e.pointerId === lightDrag.pointerId) moveLightDrag(e); return; }
   if (!gizmo.controls.dragging && e.buttons === 0) hoverHandle(handlesNear(e.clientX, e.clientY)[0]?.h.key ?? null);
-}, { capture: true });
-renderer.domElement.addEventListener('pointerup', e => {
+};
+renderer.domElement.addEventListener('pointermove', dragLight, { capture: true });
+const releaseLight = e => {
   if (!lightDrag || e.pointerId !== lightDrag.pointerId) return;
   e.stopImmediatePropagation(); endLightDrag(true);
-}, { capture: true });
-renderer.domElement.addEventListener('pointercancel', () => endLightDrag(false));
+};
+renderer.domElement.addEventListener('pointerup', releaseLight, { capture: true });
+const cancelLight = () => endLightDrag(false);
+renderer.domElement.addEventListener('pointercancel', cancelLight);
 // A press on a gizmo handle (any gizmo's: view_gizmo.js) never also picks the piece behind it.
-renderer.domElement.addEventListener('pointerdown', e => {
+const startPick = e => {
   pointerStart = anyGizmoBusy() ? null : [e.clientX, e.clientY];
-});
-renderer.domElement.addEventListener('pointerup', e => {
+};
+renderer.domElement.addEventListener('pointerdown', startPick);
+const finishPick = e => {
   if (!pointerStart || Math.hypot(e.clientX-pointerStart[0], e.clientY-pointerStart[1]) > 4) return;
   // While placing (a paste, or from the piece list), a click places the piece instead of picking one.
   if (placing) { if (e.button === 0) placeAt([e.clientX, e.clientY], e.shiftKey); return; }
@@ -1322,11 +1335,16 @@ renderer.domElement.addEventListener('pointerup', e => {
   if (floorTileSelect(e, hit)) return;
   // Ctrl or Shift adds a piece to the selection (or takes it out again).
   if (hit) select(hit.object.userData.objectId, e.ctrlKey || e.shiftKey || e.metaKey);
-});
-renderer.domElement.addEventListener('pointermove', e => { setPointer([e.clientX, e.clientY]); setGhostDirty(true); setTipDirty(true); });
-renderer.domElement.addEventListener('pointerleave', () => { setPointer(null); setGhostDirty(true); setTipDirty(true); });
-controls.addEventListener('change', () => { setGhostDirty(true); setTipDirty(true); });
-renderer.domElement.addEventListener('dblclick', () => (effectsOn ? frameEffect() : selected && !gizmo.busy() && frame(allRoots.get(selected))));
+};
+renderer.domElement.addEventListener('pointerup', finishPick);
+const trackPointer = e => { setPointer([e.clientX, e.clientY]); setGhostDirty(true); setTipDirty(true); };
+renderer.domElement.addEventListener('pointermove', trackPointer);
+const leavePointer = () => { setPointer(null); setGhostDirty(true); setTipDirty(true); };
+renderer.domElement.addEventListener('pointerleave', leavePointer);
+const cameraChanged = () => { setGhostDirty(true); setTipDirty(true); };
+controls.addEventListener('change', cameraChanged);
+const framePicked = () => (effectsOn ? frameEffect() : selected && !gizmo.busy() && frame(allRoots.get(selected)));
+renderer.domElement.addEventListener('dblclick', framePicked);
 // Snap and linked pieces are toggle buttons: .on and aria-pressed carry the state.
 function toggleButton(button, onChange) {
   button.onclick = () => {
