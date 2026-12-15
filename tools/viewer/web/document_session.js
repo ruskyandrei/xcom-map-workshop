@@ -14,7 +14,7 @@
 // editor_state.js's.
 import { cleanupOf, savedCleanup } from './exalt_cleanup.js';
 import { clearedPartsOf } from './clear_parts.js';
-import { onHub } from './edit_hub.js';
+import { onHub, PICK } from './edit_hub.js';
 import { logEvent, openTimer } from './editor_log.js';
 import { activeMapId, adoptedDraft, areaBindings, builder, builderMode, buildTimer, clearedParts, copySerial, data, groups,
          landingRead, landingZones, looksReady, patchAreas, project, projectAtmosphere, projectPatches, projectCleanup, projectBackgroundSound, projectSun, projectSkyranger, projectDiagonal, projectMapInfo, projectMissions, projectSpawnRules, recoveryKept,
@@ -276,6 +276,12 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
     setRecoveryTimer(setTimeout(keepRecovery, 1000));
   }
   async function keepRecovery() {
+    const owner = builderMode ? builder.doc : project, timer = recoveryTimer;
+    const current = () => owner === (builderMode ? builder.doc : project);
+    // Retrying must not depend on another click. A later edit owns its own timer.
+    const retry = () => {
+      if (!saving && !navigating && timer === recoveryTimer) setRecoveryTimer(setTimeout(keepRecovery, 5000));
+    };
     if (builderMode) {
       if (!builder.doc?.revision || builder.loading || saving || navigating) return;
       if (gizmo.controls.dragging) { setRecoveryTimer(setTimeout(keepRecovery, 1000)); return; }
@@ -284,9 +290,12 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
       if (!changed && !recoveryKept) return;
       try {
         const kept = await documentWrites.run(() => changed ? prefabApi.keepRecovery(id, state) : prefabApi.dropRecovery(id, SESSION));
+        if (!current()) return;
         setRecoveryKept(changed);
         if (changed) { keptDraft(kept, builder.doc.name); dropAdopted(prefabApi, id); }
       } catch (error) {
+        if (!current()) return;
+        retry();
         recoveryProblem('failed', `Unsaved changes to ${builder.doc.name} could not be kept for recovery: ${error.message}. They are still on screen; save to keep them.`);
       }
       return;
@@ -299,11 +308,14 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
       if (stateKey(state) !== project.savedKey) {
         const snapshot = { schemaVersion: PROJECT_SCHEMA_VERSION, owner: SESSION, baseRevision: project.revision, nextSerial: copySerial, ...state };
         const kept = await documentWrites.run(() => projectApi.keepRecovery(id, snapshot));
+        if (!current()) return;
         setRecoveryKept(true);
         keptDraft(kept, project.doc.name);
         dropAdopted(projectApi, id);
-      } else if (recoveryKept) { await documentWrites.run(() => projectApi.dropRecovery(id, SESSION)); setRecoveryKept(false); }
+      } else if (recoveryKept) { await documentWrites.run(() => projectApi.dropRecovery(id, SESSION)); if (current()) setRecoveryKept(false); }
     } catch (error) {
+      if (!current()) return;
+      retry();
       // (said in the page, as a prefab's is: review finding 3)
       recoveryProblem('failed', `Unsaved changes to ${project?.doc.name ?? 'the project'} could not be kept for recovery: ${error.message}. They are still on screen; save to keep them.`);
     }
@@ -440,7 +452,8 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
   }
 
   // After an edit (the edit hub, edit_hub.js).
-  onHub('edit', 'project', () => { projectChanged(); });
+  // A selection must neither postpone an outstanding write nor replay an acknowledged one.
+  onHub('edit', 'project', reason => { if (reason !== PICK) projectChanged(); });
 
   const dirty = () => builderMode ? !builder.loading && builderKey() !== builder.savedKey : Boolean(project) && currentStateKey() !== project.savedKey;
   const unsavedDocument = () => builderMode || project ? dirty() : Boolean(changes().total || savedBuildings().length || groups.size || stage || areaBindings.size

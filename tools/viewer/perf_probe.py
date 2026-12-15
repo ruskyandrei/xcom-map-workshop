@@ -353,9 +353,11 @@ def main(argv=None):
     ap.add_argument('--control', action='store_true')
     ap.add_argument('--repeat', action='store_true')
     ap.add_argument('--memory', action='store_true')
+    ap.add_argument('--check-picks', action='store_true', help='require light, serialization and draft counts on Bar')
     ap.add_argument('--picks', action='store_true', help='time ordinary picks in a saved scratch project')
     ap.add_argument('--check-copies', action='store_true', help='require discarded Bar batches to plateau')
     args = ap.parse_args(argv)
+    args.picks |= args.check_picks
     if args.picks and args.control:
         ap.error('picks requires the observer')
     if args.frames < 1 or args.pieces < 1:
@@ -420,7 +422,10 @@ def main(argv=None):
                     urls = [url for url, *_ in report['loads'] if url.lower().endswith('.dds')]
                     report['dds'] = [len(urls), len(set(urls))]
                 if args.picks:
-                    report['picking'] = page.evaluate(PICKS, args.pieces)
+                    report['picking'] = picks = page.evaluate(PICKS, args.pieces)
+                    if args.check_picks:
+                        assert picks['lights'] == 0 and max(picks['keys']) <= 1, picks
+                        assert picks['during'] == 1 and picks['repeated'] == 0, picks
                 elif args.memory or args.check_copies:
                     report['retained'] = retention(page, session)
                     if args.check_copies:
