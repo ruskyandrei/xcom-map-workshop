@@ -44,7 +44,7 @@ import { allRoots, boxesShown, builderMode, buildingMeta, buildings, buildingsVe
          setVolumesOn, setVolumeToolValue, snapMode, spawnPlacing, spawnsOn, volumeDrag, volumeRoots, volumesOn, volumeTool,
          zonesOn } from './editor_state.js';
 import { stepWords, typedStep } from './snap_steps.js';
-import { buildingProblems, buildingUnordered, CURSOR_NEAR, cursorAreas, cursorMiss, floorsAround, floorsOf, LISTED_CLASSES,
+import { newBoxBottom, newFloorBox, buildingProblems, buildingUnordered, CURSOR_NEAR, cursorAreas, cursorMiss, floorsAround, floorsOf, LISTED_CLASSES,
          STOREY_HEIGHT, storeysOver, touchedFloors, vanBuildingFate, vanCopies, vanOwnBuilding } from './floors.js';
 import { scaleMarker } from './lights_view.js';
 import { PREFAB_MAX_Z, PREFAB_MIN_Z } from './prefab_document.js';
@@ -758,16 +758,13 @@ export function createBuildingsWiring({ $, boxEdit, boxEdited, boxOf, builderBou
     else if (volumeTool === 'new') {
       const grid = volumeGrid(), hit = pick(e.clientX, e.clientY)?.point;
       if (!grid) return false;
-      // the level under the cursor: what is drawn there, to the nearest level; else the grid's lowest
-      const level = hit ? grid.origin[2] + Math.round((hit.y - grid.origin[2]) / grid.size[2]) * grid.size[2] : grid.origin[2];
-      // with a floor chosen in the Floor buttons, that floor's height in the building there
-      const storey = hit ? chosenStorey(hit.x, hit.z) : null, z0 = builderMode ? (storey ? storey.z : level) : Math.max(grid.origin[2], storey ? storey.z : level);
+      const storey = hit ? chosenStorey(hit.x, hit.z) : null;
+      const z0 = newBoxBottom(grid, hit?.y ?? grid.origin[2], snapMode, storey?.z);
       const at = rayAt(e.clientX, e.clientY).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -z0), new THREE.Vector3());
       if (!at) return false;
-      const tile = [0, 1].map(k => { const n = Math.floor(((k ? at.z : at.x) - grid.origin[k]) / grid.size[k]); return builderMode ? n : Math.max(0, Math.min(grid.dimensions[k] - 1, n)); });
-      const building = buildingForNew() ?? newBuilding();
-      const root = makeVolume(tileBox(grid, tile, tile, z0), building, floorFor(building, z0));
-      setVolumeDrag({ kind: 'new', root, grid, tile, z0, building, pointerId: e.pointerId });
+      const from = [at.x, at.z], building = buildingForNew() ?? newBuilding();
+      const root = makeVolume(newFloorBox(grid, from, from, z0, snapMode), building, floorFor(building, z0));
+      setVolumeDrag({ kind: 'new', root, grid, from, z0, building, pointerId: e.pointerId });
       refreshVolumes();
     } else return false;
     showPop(null);
@@ -775,9 +772,6 @@ export function createBuildingsWiring({ $, boxEdit, boxEdited, boxOf, builderBou
     renderer.domElement.style.cursor = 'grabbing';
     return true;
   }
-  const tileBox = (grid, a, b, z0) => [grid.origin[0] + Math.min(a[0], b[0]) * grid.size[0], grid.origin[1] + Math.min(a[1], b[1]) * grid.size[1], z0,
-                                      grid.origin[0] + (Math.max(a[0], b[0]) + 1) * grid.size[0], grid.origin[1] + (Math.max(a[1], b[1]) + 1) * grid.size[1],
-                                      grid.unbounded ? z0 + STOREY_HEIGHT : Math.min(z0 + STOREY_HEIGHT, Math.max(z0 + grid.size[2], grid.origin[2] + grid.dimensions[2] * grid.size[2]))];
   function moveVolumeDrag(e) {
     const d = volumeDrag;
     if (d.kind === 'spawn') {
@@ -820,11 +814,10 @@ export function createBuildingsWiring({ $, boxEdit, boxEdited, boxOf, builderBou
     } else {
       const at = rayAt(e.clientX, e.clientY).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -d.z0), new THREE.Vector3());
       if (!at) return;
-      const tile = [0, 1].map(k => { const n = Math.floor(((k ? at.z : at.x) - d.grid.origin[k]) / d.grid.size[k]); return builderMode ? n : Math.max(0, Math.min(d.grid.dimensions[k] - 1, n)); });
-      const box = tileBox(d.grid, d.tile, tile, d.z0);
+      const box = newFloorBox(d.grid, d.from, [at.x, at.z], d.z0, snapMode);
       setVolumeBox(d.root, box);
       const [tx, ty] = tilesOf(box);
-      volumeHint(`New box: ${tx} by ${ty} tiles at height ${Math.round(d.z0)}`);
+      volumeHint(`New box: ${tx} by ${ty} tiles at height ${Number(d.z0.toFixed(3))}`);
     }
   }
   function endVolumeDrag(keep) {
@@ -860,7 +853,7 @@ export function createBuildingsWiring({ $, boxEdit, boxEdited, boxOf, builderBou
     setVolumeToolValue(volumesOn ? tool : null);
     renderer.domElement.style.cursor = volumeTool ? 'crosshair' : '';
     $('volumeNew').classList.toggle('on', volumeTool === 'new');
-    if (volumeTool === 'new') { clearTimeout(hintTimer); const hint = $('dragHint'); hint.hidden = false; hint.replaceChildren('New box: drag over the tiles it is to cover · '); text(hint, 'kbd', 'Esc'); hint.append(' cancels'); }
+    if (volumeTool === 'new') { clearTimeout(hintTimer); const hint = $('dragHint'); hint.hidden = false; hint.replaceChildren('New box: drag from corner to corner · '); text(hint, 'kbd', 'Esc'); hint.append(' cancels'); }
     else restingHint();
   }
   // A click in the view while it is on: the box under it, never a piece or a light.

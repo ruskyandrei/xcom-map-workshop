@@ -3,7 +3,25 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { validBuilding, tidyBuilding, sortState, mapBuildingId } from '../web/project.js';
-import { carriedListing, floorMapOf, buildingProblems, vanBuildingFate, vanCopies, vanOwnBuilding } from '../web/floors.js';
+import { newBoxBottom, newFloorBox, carriedListing, floorMapOf, buildingProblems, vanBuildingFate, vanCopies, vanOwnBuilding } from '../web/floors.js';
+
+// Drawing at an offset grid and outside the prefab grid. Reversing a drag keeps its footprint.
+{
+  const grid = { origin: [-96, 96, -32], size: [96, 96, 64], dimensions: [6, 6, 8] };
+  const a = [-52.25, 148.5], b = [77.75, 280.25];
+  for (const [snap, expected] of [['off', [-52.25, 148.5, 5.125, 77.75, 280.25, 197.125]],
+                                  ['fine', [-48, 144, 16, 72, 288, 208]], ['tile', [-96, 96, 32, 96, 288, 224]]]) {
+    const z = newBoxBottom(grid, 5.125, snap);
+    assert.deepEqual(newFloorBox(grid, a, b, z, snap), expected);
+    assert.deepEqual(newFloorBox(grid, b, a, z, snap), expected);
+    assert.equal(newBoxBottom(grid, 5.125, snap, 12.25), 12.25);
+  }
+  assert.deepEqual(newFloorBox(grid, a, a, 0, 'off'), [-52.25, 148.5, 0, -28.25, 172.5, 192]);
+  assert.deepEqual(newFloorBox(grid, b, [900, 900], 0, 'fine'), [72, 288, 0, 480, 672, 192]);
+  const stage = { ...grid, unbounded: true };
+  assert.equal(newBoxBottom(stage, -43.75, 'off'), -43.75);
+  assert.deepEqual(newFloorBox(stage, [-300, -120], a, 0, 'off'), [-300, -120, 0, -52.25, 148.5, 192]);
+}
 
 const replaces = { package: 'URB_Bar', level: 'base', actor: 'TheWorld.PersistentLevel.XComBuildingVolume_2' };
 const box = [0, 0, 16, 96, 96, 208];

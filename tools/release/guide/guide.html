@@ -2535,12 +2535,13 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     appears, and pieces can no longer be selected.</li>
   <li data-n="2"><b>New box</b> (<kbd>N</kbd>) arms the tool: the cursor becomes a cross.</li>
   <li data-n="3">Press where one corner of the floor is…</li>
-  <li data-n="4">…and drag to the opposite corner. The box follows by whole tiles and stays see-through, so you can
-    see what it takes in.</li>
+  <li data-n="4">…and drag to the opposite corner. Snap off follows the pointer, 24 puts corners on
+    24-unit lines and tile Snap includes the tiles under both ends. A click alone gives a 24 by 24 box
+    or one tile with tile Snap.</li>
   <li data-n="5">The line at the top says its size in tiles and the height it starts at. <kbd>Esc</kbd> cancels.</li>
 </ol>
-<p>Let go and the box is made, one storey (192 units) high, and selected. It starts at the level under the cursor:
-  on the ground here, on a floor if you start the drag on one. With a floor chosen in the
+<p>Let go and the box is made, one storey (192 units) high, and selected. Its bottom follows
+  the surface under the cursor, using the vertical Snap step. With a floor chosen in the
   <a href="#bottom">Floors</a> buttons it starts at that floor's height. It joins the building of the box you
   selected last; with none, it starts a new building.</p>
 

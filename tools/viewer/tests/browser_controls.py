@@ -599,6 +599,25 @@ def check_same_controls(browser, url, open_viewer):
     # A floor box: Shift on its arrow copies it into its own building on its own floor; R and [ say it isn't turned
     o = page.evaluate('viewer.data.tileGrid.origin')
     spot2 = [o[0] + 960, o[1] + 960, o[2]]
+    # Draw a box from the same two mouse points in every mode and undo it in one step.
+    page.evaluate('viewer.setVolumesShown(true)')
+    bw.look_at(page, spot2)
+    snap_was = page.evaluate('viewer.gizmo.snap')
+    for snap, step in [('off', None), ('fine', 24), ('tile', 96)]:
+        page.evaluate('s => viewer.setSnapMode(s)', snap)
+        page.click('#volumeNew')
+        page.mouse.move(703, 417)
+        page.mouse.down()
+        page.mouse.move(845, 556, steps=6)
+        page.mouse.up()
+        drawn = page.evaluate('viewer.volumeBox(viewer.volumeRoots.get(viewer.gizmo.active))')
+        edges = [drawn[k] - o[k % 3] for k in (0, 1, 3, 4)]
+        if step:
+            assert all(abs(v / step - round(v / step)) < 0.0001 for v in edges), drawn
+        else:
+            assert any(v % 1 for v in edges), drawn
+        key('Control+z')
+    page.evaluate('s => viewer.setSnapMode(s)', snap_was)
     page.evaluate('b => viewer.addVolumes(b)', [dict(box=[spot2[0], spot2[1], spot2[2], spot2[0] + 192, spot2[1] + 192, spot2[2] + 192], floor=0)])
     page.evaluate('viewer.setVolumesShown(true)')
     box = page.evaluate('[...viewer.volumeRoots.values()].filter(r => !r.userData.deleted).at(-1).userData.source.id')

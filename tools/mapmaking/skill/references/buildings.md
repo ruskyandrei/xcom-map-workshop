@@ -1,5 +1,9 @@
 # Buildings: cutaway, storeys, open wells and ladders
 
+The editor's New box tool uses Snap across and up unless the user explicitly chooses a floor.
+A change list's `building` and `floors` boxes take game coordinates, including fractional corners.
+Check the saved boxes with `mapmaker inspect <key> --kind building`.
+
 Read this when a map has buildings soldiers go into: made walls and floors, a pasted game building with storeys,
 stairs, roofs, an open hall or well, ladders and drain pipes. A building plays right only when the game's cutaway
 hides the right pieces with each floor, every tile a soldier should reach is linked, and doors, stairs and ladders

@@ -13,6 +13,7 @@
 import { POSE_SLACK, moveParts, turned } from './poserule.js';
 import { LEVEL as STOREY, QUARTER } from './constants.js';
 import { plural } from './dom_words.js';
+import { stepsOf, stepped } from './snap_steps.js';
 import { shellCollides } from './piece_flags.js';
 
 const FLAT = 48;        // units: a floor piece is at most this tall
@@ -572,6 +573,40 @@ export const cursorMiss = (box, over) => over.length > 0 && !over.some(s => Math
 const LIST_MARGIN = 20;   // a piece is a floor's when its bottom is more than this under the volume's top
 const LIST_SLACK = 2;     // how near a floor's box a piece's box counts as touching it
 export const STOREY_HEIGHT = 192;
+
+/** Height and footprint of New box. An explicitly chosen floor is an alignment target. Tile mode
+ *  includes both touched tiles. Otherwise the drag gives two corners. A click gives a small box. */
+export function newBoxBottom(grid, height, snap, chosen) {
+  const base = grid.origin[2];
+  const z = chosen ?? base + stepped(height - base, stepsOf(snap).up);
+  return grid.unbounded ? z : Math.max(base, z);
+}
+
+export function newFloorBox(grid, from, to, z, snap) {
+  const step = stepsOf(snap).across;
+  const box = [0, 0, z, 0, 0, z + STOREY_HEIGHT];
+  for (const i of [0, 1]) {
+    const origin = grid.origin[i], end = origin + grid.dimensions[i] * grid.size[i];
+    const clip = v => grid.unbounded ? v : Math.max(origin, Math.min(end, v));
+    if (snap === 'tile') {
+      const edge = v => {
+        const low = origin + Math.floor((v - origin) / grid.size[i]) * grid.size[i];
+        return grid.unbounded ? low : Math.min(clip(low), end - grid.size[i]);
+      };
+      box[i] = Math.min(edge(from[i]), edge(to[i]));
+      box[i + 3] = Math.max(edge(from[i]), edge(to[i])) + grid.size[i];
+    } else {
+      const corner = v => clip(origin + stepped(v - origin, step));
+      const a = corner(from[i]), b = corner(to[i]);
+      const least = step || (from[i] === to[i] ? 24 : 1);
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      box[i + 3] = clip(Math.max(hi, lo + least));
+      box[i] = Math.min(lo, box[i + 3] - least);
+    }
+  }
+  if (!grid.unbounded) box[5] = Math.min(box[5], Math.max(z + grid.size[2], grid.origin[2] + grid.dimensions[2] * grid.size[2]));
+  return box;
+}
 /** The floors (indices) a piece's world box [x0, x1, y0, y1, z0, z1] counts for. floors: [{ boxes: [{min, max}] }]. */
 export function touchedFloors(box, floors, margin = LIST_MARGIN, slack = LIST_SLACK) {
   const out = [];

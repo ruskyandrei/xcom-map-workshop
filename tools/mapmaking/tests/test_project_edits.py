@@ -499,6 +499,13 @@ class CoverBlocks(Editing):
 
 
 class Operations(Editing):
+    def test_building_preserves_fractional_corners_and_bottom(self):
+        box = [0.125, 3000.5, -31.25, 192.625, 3192.75, 160.75]
+        code, answer = self.apply([dict(op='building', name='Raised shed', floors=[[box]])])
+        self.assertEqual(code, 0, answer)
+        shed = next(b for b in self.now()[0]['buildings'] if b.get('name') == 'Raised shed')
+        self.assertEqual(shed['floors'][0]['boxes'], [box])
+
     def test_retried_and_reused_operation_names(self):
         changes = [dict(op='move', target='group:' + ef.CRATE_GROUP, by=[12.5, 0, 0])]
         code, first = self.apply(changes, 'nudge')
