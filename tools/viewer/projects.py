@@ -1,6 +1,6 @@
 """Editor projects on disk (first-editor plan, section 3; contracts in research/editor-contracts.md).
 
-One file per project in the projects folder, named after the project, so a project is shared by sending that file:
+One file per project in the projects folder or a subfolder. State stays at the library root, keyed by ID:
 
     Bar remix.json                       the saved document (any name ending .json is read; the id inside is what counts)
     .workshop\\<id>\\project.prev.json     the revision before it, kept by every save
@@ -29,8 +29,10 @@ from pathlib import Path
 import re
 import shutil
 import threading
+import uuid
 
 import atomic_files
+import project_paths
 
 SCHEMA = 'xcom-map-workshop/project'
 # 2: pieces' flags (overrides[].flags, added[].flags; piece flags plan); 3: effects and sounds (records of their own:
@@ -365,7 +367,7 @@ class ProjectStore:
         source = document.get('source') or {}
         return dict(id=document['id'], name=document.get('name'), map=source.get('map'), file=path.name,
                     revision=document.get('revision'), savedAt=document.get('savedAt'),
-                    recovery=bool(self._drafts(document['id'])))
+                    recovery=bool(self._drafts(document['id'])), **project_paths.location(self.root, path))
 
     def live(self, summary):
         """A cached summary with what other files say brought up to date: whether drafts are kept."""
@@ -383,6 +385,18 @@ class ProjectStore:
         # ProjectError), claim ((output, owner, name) of a document of this schema, or None)}. A file is read again
         # only when its stamp changed; `reads` counts the reads.
         self.cache, self.reads = {}, 0
+        self.folders, self.folder_warnings = [], []
+
+    def folder_info(self):
+        return dict(folders=self.folders, folderWarnings=self.folder_warnings)
+
+    def directory(self, folder):
+        """Resolve only names the store listed. Never interpret a client-supplied absolute or parent path."""
+        if folder == '': return self.root
+        if isinstance(folder, str) and folder in self.folders:
+            path = self.root / folder
+            if project_paths.safe(self.root, path) and path.is_dir(): return path
+        raise ProjectError(409, 'That project folder is unavailable. Refresh the project list.')
 
     def check_output(self, document, current):
         """A project's output names as it saves, in the store's lock (output names plan 3.3): fixed once saved, so a
@@ -418,7 +432,9 @@ class ProjectStore:
         replace that another program's hold refuses again); a failure (a full disk, a file held too long, a read-only
         folder) is a ProjectError that says why, the temporary file gone (review finding 46)."""
         try:
-            atomic_files.write_text(path, json.dumps(value, indent=1, ensure_ascii=False) + '\n', sync=True)
+            # A folder can contain unrelated files, including <project>.json.tmp.
+            temp = path.with_name(f'.{uuid.uuid4().hex}.tmp')
+            atomic_files.write_text(path, json.dumps(value, indent=1, ensure_ascii=False) + '\n', temp=temp, sync=True)
         except OSError as error:
             raise ProjectError(500, f'{path.name} could not be written: {os_reason(error)}.') from None
 
@@ -501,15 +517,10 @@ class ProjectStore:
         copy. A file unchanged since it was last read is not read again (review finding 20). `strict`: a folder that
         can't be read is an OSError, not an empty listing."""
         found = []
-        if self.root.is_dir():
-            try: paths = sorted(self.root.iterdir())
-            except OSError:
-                if strict: raise
-                paths = []
-            for path in paths:
-                if path.suffix.lower() != SUFFIX or not path.is_file(): continue
-                record = self._look(path)
-                if record is not None: found.append((path, record['entry']))
+        paths, self.folders, self.folder_warnings = project_paths.scan(self.root, flat=self.schema != SCHEMA, strict=strict)
+        for path in paths:
+            record = self._look(path)
+            if record is not None: found.append((path, record['entry']))
         seen = {str(path) for path, _ in found}
         for key in [k for k in self.cache if k not in seen]: del self.cache[key]       # (files gone since)
         best = {}
@@ -523,7 +534,8 @@ class ProjectStore:
         for path, entry in found:
             if not isinstance(entry, ProjectError):
                 if not same_path(self.paths[entry['id']], path):
-                    entry = ProjectError(409, f'A copy of the {self.noun} in “{self.paths[entry["id"]].name}” (the '
+                    original = self.paths[entry['id']].relative_to(self.root).as_posix()
+                    entry = ProjectError(409, f'A copy of the {self.noun} in “{original}” (the '
                                               f'same {self.noun} id). Open that one; delete or move this copy.')
                 elif entry['problem']:
                     entry = entry['problem']
@@ -535,18 +547,33 @@ class ProjectStore:
         self.check_id(project_id)
         with self.lock:
             path = self.paths.get(project_id)
-            if path is not None and path.is_file() and self._id_of(path) == project_id: return path
+            if path is not None and project_paths.safe(self.root, path) and path.is_file() and self._id_of(path) == project_id: return path
             self._scan()
             return self.paths.get(project_id)
 
-    def _target(self, project_id, name, current):
+    def _target(self, project_id, name, current, folder=''):
         """The file a save of the project under this name writes: <name>.json, or <name> (2).json and so on when
         another project holds that name."""
         stem = file_stem(name)
+        parent = current.parent if current else self.directory(folder)
+        taken = project_paths.occupied(parent)
         for n in itertools.count(1):
-            path = self.root / f'{stem}{f" ({n})" if n > 1 else ""}{SUFFIX}'
+            path = parent / f'{stem}{f" ({n})" if n > 1 else ""}{SUFFIX}'
             if current is not None and same_path(path, current): return path
-            if not path.exists() or self._id_of(path) == project_id: return path
+            if path.name.casefold() not in taken: return path
+
+    def preview_file(self, name, target, folder):
+        with self.lock:
+            self._scan()
+            current = self.path(target) if target else None
+            if current and current.parent != self.directory(folder):
+                raise ProjectError(409, 'The project moved. Reopen Save project to see its current folder.')
+            try: return self._target(target, name, current, folder).relative_to(self.root).as_posix()
+            except OSError as error: raise ProjectError(409, f'The project folder could not be read: {os_reason(error)}.')
+
+    def _unreadable(self, path, error):
+        where = project_paths.location(self.root, path)
+        return dict(id=where['path'], name=path.name, file=path.name, error=error.message, **where)
 
     def path(self, project_id):
         """The project's file (the build reads it)."""
@@ -563,7 +590,7 @@ class ProjectStore:
         found = []
         for path, entry in rows:
             if isinstance(entry, ProjectError):
-                found.append(dict(id=path.name, name=path.name, file=path.name, error=entry.message))
+                found.append(self._unreadable(path, entry))
                 continue
             found.append(self.live(entry['summary']))
         return sorted(found, key=lambda p: str(p.get('savedAt') or ''), reverse=True)
@@ -576,7 +603,7 @@ class ProjectStore:
         found = []
         for path, entry in rows:
             if isinstance(entry, ProjectError):
-                found.append((dict(id=path.name, name=path.name, file=path.name, error=entry.message), None))
+                found.append((self._unreadable(path, entry), None))
                 continue
             try:
                 document = self._read(path)
@@ -612,7 +639,8 @@ class ProjectStore:
         self.check(document)
         return document
 
-    def save(self, project_id, document, expected, owner=None, picture_from=None, require=None):
+    def save(self, project_id, document, expected, owner=None, picture_from=None, require=None,
+             folder=None, expected_path=None):
         """Write the next revision if `expected` is the current one (0 for a new project); returns it. `owner`: the
         page session saving, whose draft for recovery the save holds now and so removes (other sessions' stay).
         `picture_from`: Save as from that project, whose kept map picture the document names: copied to this one
@@ -628,6 +656,10 @@ class ProjectStore:
         if require is not None: conditions(require)
         with self.lock:
             current_path = self._find(project_id)
+            if folder is not None:
+                parent = self.directory(folder)
+                if current_path and current_path.parent != parent:
+                    raise ProjectError(409, 'The project moved. Reopen Save project to check its folder.')
             current = self._read(current_path) if current_path else None
             revision = current.get('revision', 0) if isinstance(current, dict) else 0
             if current is not None: self.check(current)
@@ -641,8 +673,10 @@ class ProjectStore:
             # (a full disk, a locked file or a read-only folder: said, not a dropped connection, review finding 46)
             try:
                 self.root.mkdir(parents=True, exist_ok=True)
+                target = self._target(project_id, document['name'], current_path, folder or '')
+                if expected_path is not None and expected_path != target.relative_to(self.root).as_posix():
+                    raise ProjectError(409, 'That file location changed. Reopen Save project and check the destination.')
                 pictured = self._pictures(project_id, document, current, current_path, picture_from)
-                target = self._target(project_id, document['name'], current_path)
                 if current is not None:
                     # Keep the previous revision, itself written atomically, before replacing the project.
                     state = self._state_folder(project_id)

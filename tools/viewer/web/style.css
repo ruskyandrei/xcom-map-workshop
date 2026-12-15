@@ -678,6 +678,35 @@ canvas { display: block; width: 100%; height: 100%; }
 .fileoutput .why { display: block; color: #c8d7df; }
 .fileoutput.pending b { color: #7f95a1; font-weight: normal; }
 .fileoutput.warn, .fileoutput .warn { color: var(--warn); }
+/* Project folders shared by the file picker and manager. The folder tick is independent of its fold. */
+.folderbar, .folderhead, .foldertoggle, .folderbutton { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.folderbar .mapfind { flex: 1; min-width: 0; }
+.folderbutton, .folderdialog button:not(.icon), .folderedit {
+  justify-content: center; border: 1px solid var(--border); border-radius: 4px; background: #1b252e;
+  color: #d3e2e8; padding: 5px 10px; font-size: 12px; cursor: pointer; white-space: nowrap;
+}
+.folderbutton:hover:enabled, .folderdialog button:not(.primary):hover:enabled, .folderedit:hover { background: #31434d; }
+.folderbutton:disabled, .folderdialog button:disabled { opacity: .45; cursor: default; }
+.pmsidehead .folderbutton { font-size: 11px; padding: 3px 7px; }
+.lookin .folderbutton { margin-left: auto; flex-shrink: 0; }
+.folderhead { background: #1d2831; border-bottom: 1px solid var(--line); padding: 2px 9px 2px 10px; }
+.folderhead input { margin: 0; accent-color: var(--accent); cursor: pointer; }
+.foldertoggle { flex: 1; color: #dbe7ec; font-weight: 600; font-size: 12px; background: none; border: 0; padding: 6px 0; cursor: pointer; }
+.folderhead:has(.foldertoggle:hover) { background: #24333e; }
+.foldertoggle .i, .folderbutton .i { width: 16px; height: 16px; color: #94c4c6; }
+.foldertoggle[aria-expanded=false] .i:first-child { transform: rotate(-90deg); }
+.foldertoggle span, .folderdialog h2, .projectpath { overflow-wrap: anywhere; text-align: left; }
+.folderhead small, .folderdest small { color: var(--muted); font-size: 11px; font-weight: 400; }
+.folderedit { padding: 1px 8px 5px; line-height: 16px; font-size: 15px; }
+.filelist.grouped .mrow { padding-left: 32px; }
+.filelist.grouped .filerow .fname { padding-left: 24px; }
+.filedialog.folderdialog { width: 350px; font-size: 12px; color: #a9bcc6; }
+.folderdialog .icon { font-size: 18px; }
+.folderchoices, .folderchoices label { display: flex; flex-direction: column; gap: 8px; }
+.folderchoices .row { justify-content: flex-end; }
+.folderchoices input { padding: 6px 8px; background: var(--field); border: 1px solid var(--border); border-radius: 4px; color: #e3eaef; font: inherit; }
+.folderchoices button.folderdest { display: flex; justify-content: space-between; text-align: left; gap: 10px; white-space: normal; overflow-wrap: anywhere; }
+.folderchoices button.danger { color: var(--warn); }
 /* The project manager (manager.js) */
 .managerdialog { width: 980px; height: min(760px, 100%); }
 .managerdialog .filetable { flex: 1; }
@@ -702,7 +731,7 @@ canvas { display: block; width: 100%; height: 100%; }
 .pmchips button.on span { color: var(--accent-text); }
 .pmsort { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #a9bcc6; white-space: nowrap; }
 .pmsort select { background: var(--field); border: 1px solid var(--border); border-radius: 4px; color: #e3eaef; font: inherit; padding: 3px 6px; }
-.pmhead { padding: 6px 10px; }
+.pmhead { display: flex; padding: 6px 10px; }
 .pmhead label { display: flex; align-items: center; gap: 8px; color: #9fb0bb; font-size: 11px; cursor: pointer; }
 .pmhead input, .mrow input { margin: 0; accent-color: var(--accent); }
 .mrow { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 10px; align-items: center; border-bottom: 1px solid #1f2a32; color: #a9bcc6; padding: 6px 10px; cursor: pointer; font-size: 12px; user-select: none; }
@@ -718,6 +747,12 @@ canvas { display: block; width: 100%; height: 100%; }
 .pmgame.warn { background: #2b2519; color: var(--warn); }
 .pmmeta { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mbuild { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 190px; white-space: nowrap; }
+@media (max-width: 920px) {
+  .pmdialog .pmbody { grid-template-columns: minmax(0, 1fr) 250px; gap: 10px; }
+  .pmdialog .mbuild { min-width: 0; max-width: 166px; }
+  .pmdialog .pmchips { gap: 4px; }
+  .pmdialog .pmchips button { padding-inline: 7px; }
+}
 .mbuild small { color: var(--muted); font-size: 11px; }
 .mbuild small.warn { color: var(--warn); }
 .pmstate { padding: 1px 8px; border-radius: 3px; font-size: 11px; background: #2a363f; color: #b9c8d0; }

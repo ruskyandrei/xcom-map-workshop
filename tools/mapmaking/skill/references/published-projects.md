@@ -4,6 +4,26 @@ Read this before changing a map that was published to the user's editor, a map t
 their library. The rule under all of it: what the user saved is theirs, a change is a small patch on what they have,
 and nothing is written to their editor without their word.
 
+## Project folders
+
+`mapmaker projects --editor <url>` lists the real folders, including empty ones. Check each project's ID, relative
+path and revision. The empty folder string means the Projects root. Use forward slashes for nested paths.
+Moving a project keeps the ID that fetch and put use. The following commands preview changes to files on disk.
+
+- `mapmaker project-folder create "City streets" --editor <url>` creates a direct child of Projects.
+- `mapmaker project-folder move <id> --to "City streets" --editor <url>` moves one project. Give several IDs to
+  move a set together. Use `--to .` for the root.
+- `mapmaker project-folder rename "City streets" --to Downtown --editor <url>` renames the directory in place,
+  including everything in it.
+- `mapmaker project-folder remove Downtown --editor <url>` returns its projects to the root and removes the
+  empty directory. Other files, subdirectories and name collisions stop removal.
+
+Only with the user's permission for that change, repeat the command with `--apply`. List again and check the
+paths, IDs and unchanged revisions. A move back uses the same IDs and their original destination. If a project
+changed or a name is taken, inspect the list again before doing anything else. Never overwrite a conflicting file.
+
+## Editing a published map
+
 - **After the first publish the project is the user's too.** They edit and build it in the editor (pieces deleted,
   zones and missions added within hours is normal). Run the cover audit again on their saved state before any later
   update, and whenever asked how the cover stands: pieces moved with Snap off are where it finds most.

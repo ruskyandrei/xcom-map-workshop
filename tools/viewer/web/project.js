@@ -484,7 +484,7 @@ export const api = {
   list: () => call('GET', '/projects.json'),
   // the map name saving under `name` gives: a new project's ({ fresh: true, output, reason }), or with `target` (a
   // project's id: the open one, or one replaced) that project's fixed one ({ fresh: false, output, conflicts })
-  names: (name, map, target = null) => call('POST', '/projects/output-names', { name, map, target }),
+  names: (name, map, target = null, folder) => call('POST', '/projects/output-names', { name, map, target, folder }),
   load: id => call('GET', `${at(id)}/project.json`),
   // extra: { owner } (the page session saving: its draft for recovery goes), { pictureFrom } (Save as: the project
   // whose kept map picture the document names, copied with the save)

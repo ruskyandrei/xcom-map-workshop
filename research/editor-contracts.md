@@ -384,7 +384,7 @@ leave the tiles under it floors of their own).
 
   | File | Holds |
   | --- | --- |
-  | `<name>.json` | the saved document |
+  | `<name>.json` in the root or a project subfolder | the saved document |
   | `.workshop\<id>\project.prev.json` | the revision before it |
   | `.workshop\<id>\recovery-<owner>.json` | unsaved state of one page session (`owner`: the id the page makes as it loads); removed when that page saves or discards, or when another page restores or discards it |
   | `.workshop\<id>\recovery.json` | the same, kept before drafts had owners (20 November 2026) |
@@ -423,7 +423,9 @@ leave the tiles under it floors of their own).
 
   | Route | Does |
   | --- | --- |
-  | `GET /projects.json` | lists the projects |
+  | `GET /projects.json` | lists projects with relative `path` and `folder` (root is an empty string), all `folders` and `folderWarnings` |
+  | `POST /projects/folders` | preview a folder change, or make it with `apply: true`. Use `action: create` with a leaf `name`, `rename` with `folder` and a new leaf `name`, `move` with `moves` of `{id, path, revision, to}`, or `remove` with `folder` and all its moves to the root. A move returns reverse moves with content checks in `undo`. |
+  | `POST /projects/output-names` with `folder` | also previews the relative file path. Save as sends `folder` and `expectedPath` with its PUT. Ordinary Save follows the ID. |
   | `GET /projects/<id>/project.json` | opens one |
   | `PUT /projects/<id>/project.json` with `{expectedRevision, document}` | saves |
   | `PUT /projects/<id>/project.json` also takes `owner` | the page session saving: its draft goes |
@@ -1501,7 +1503,7 @@ them is seen as a change to it.
   project, picture and prefab routes and the imported maps' read routes, read only unless a command is given
   `--apply` ([project_patch.py](../tools/mapmaking/project_patch.py),
   [editor_reads.py](../tools/mapmaking/editor_reads.py)). The commands that talk to the user's editor are `fetch`,
-  `fetch-map`, `projects`, `publish`, `put`, `recover`, `needs --editor`, `prefab list --editor`, `prefab fetch`,
+  `fetch-map`, `projects`, `project-folder`, `publish`, `put`, `recover`, `needs --editor`, `prefab list --editor`, `prefab fetch`,
   `prefab import` and `prefab recover`. Of those, `fetch`, `fetch-map`, `projects`, `needs --editor`,
   `prefab list --editor` and `prefab fetch` only read there, copying what they take into the workspace (`needs`
   takes nothing: it says what a map's working copy needs of the maps it is made of).

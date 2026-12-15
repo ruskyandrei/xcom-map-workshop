@@ -18,6 +18,8 @@ import { nextStop, tabOrder } from './modal.js';
 import { call } from './api.js';
 import { recall, remember as keep } from './storage.js';
 import { plural } from './dom_words.js';
+import { folderDialog, header, focusFolder, undoMove } from './project_folders.js';
+import { folderLabel, sections } from './project_folder_rules.js';
 
 export const managerApi = {
   list: () => call('GET', '/manager.json'),
@@ -92,12 +94,15 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
   const sortKey = () => (SORTS[els.sort.value] ? els.sort.value : 'savedAt');
   const sorter = (a, b) => (DOWN[sortKey()] ? -1 : 1) * SORTS[sortKey()](a, b);
   const words = () => els.search.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const shown = () => {
+  const folded = new Set();
+  const groups = () => {
     const w = words(), keep = SHOWS[showing] ?? SHOWS.all;
     // a row with a result in the queue stays shown, though the filter would hide it now it is built
-    return projects.filter(p => (keep(p, listed?.editorVersion) || (showing !== 'all' && queued(p)))
+    const matches = projects.filter(p => (keep(p, listed?.editorVersion) || (showing !== 'all' && queued(p)))
       && w.every(x => p.haystack.includes(x))).sort(sorter);
+    return sections(listed?.folders ?? [], matches, folded, { search: Boolean(w.length), filtered: showing !== 'all' });
   };
+  const shown = () => groups().flatMap(g => g.rows);
   const queueItem = p => queue?.state?.items?.find(i => i.project === p.id) ?? null;
   const queued = p => Boolean(queueItem(p)) && !['idle', 'unavailable'].includes(queue?.state?.state);
   const chosen = () => projects.filter(p => picked.has(p.id)).sort(sorter);
@@ -248,35 +253,79 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
     finally { queueBusy = false; update(); renderStrip(); }
   }
   const removeFromQueue = item => queueAct('Not removed', 'remove', { items: [item.itemId] });
-  function render() {
-    const list = shown();
-    els.list.replaceChildren();
-    for (const p of list) {
-      const box = el('input', { type: 'checkbox', checked: picked.has(p.id), disabled: Boolean(p.error), tabIndex: -1 });
-      box.setAttribute('aria-label', `Select ${p.name ?? p.id}`);
-      const title = el('span', { className: 'pmtitle' }, el('span', { className: 'fname', textContent: p.error ? p.id : (p.name ?? p.id) }));
-      if (p.inGame) title.append(el('small', { className: `pmgame${p.inGame.current ? '' : ' warn'}`, textContent: inGameText(p.inGame),
-        title: `In ${listed?.install?.folder ?? 'the game'}${p.inGame.current ? '' : ': an older build than the last one'}` }));
-      const meta = el('small', { className: 'pmmeta', textContent: p.error ? 'Unreadable' : `${p.mapLabel} · saved ${savedWhen(p.savedAt)}${PICTURE_WORDS[p.picture] ? ` · ${PICTURE_WORDS[p.picture]}` : ''}`,
-        title: p.error ? '' : `${p.map} · revision ${p.revision}${p.missions?.length ? ` · ${p.missions.map(m => m.label + (m.inRotation ? '' : ' (out of rotation)')).join(', ')}` : ''}` });
-      const row = el('div', { className: 'mrow', tabIndex: p.error ? -1 : 0 }, box, el('span', { className: 'pmname' }, title, meta),
-        p.error ? el('span') : buildCell(p));
-      row.dataset.id = p.id; row.setAttribute('role', 'option'); row.setAttribute('aria-selected', picked.has(p.id));
-      row.classList.toggle('on', picked.has(p.id)); row.classList.toggle('off', Boolean(p.error));
-      if (p.error) row.title = `${p.file ?? p.id}: ${p.error}`;
-      else {
-        row.onclick = e => { if (e.detail > 1) return; toggle(p.id, e.shiftKey, list); };
-        row.ondblclick = () => { close(); onOpen(p); };
-        row.onkeydown = e => { if (e.key === ' ') { e.preventDefault(); toggle(p.id, e.shiftKey, list); } };
-      }
-      els.list.append(row);
+  async function folderChanged({ folder, count, action, undo, warning }) {
+    folded.delete(folder); els.search.value = ''; showing = 'all';
+    await refresh(true);
+    focusFolder(els.list, folder);
+    if (warning) { say(warning, true); return; }
+    if (action !== 'move') {
+      say(action === 'remove' ? 'Folder removed.' : (action === 'create' ? 'Created ' : 'Renamed folder to ') + folder + '.');
+      return;
     }
-    if (!list.length) {
+    const back = el('button', { type: 'button', className: 'folderbutton', textContent: 'Undo' });
+    back.onclick = async () => {
+      back.disabled = true;
+      try {
+        await undoMove(undo);
+        for (const move of undo) folded.delete(move.to);
+        await refresh(true); say('Projects moved back.');
+      } catch (error) { say(error.message, true); await refresh(true); }
+    };
+    say([el('div', { className: 'folderbar' }, 'Moved ' + plural(count, 'project') + ' to ' + folderLabel(folder) + '.', back)]);
+  }
+  function organise(action, folder) {
+    if (busy || !listed) return;
+    folderDialog({ action, folder, projects, folders: listed.folders ?? [],
+      selected: action === 'move' ? chosen() : [], done: folderChanged });
+  }
+  els.newFolder.onclick = () => organise('create');
+  els.move.onclick = () => organise('move');
+  function render() {
+    const parts = groups(), list = parts.flatMap(g => g.rows);
+    els.list.replaceChildren();
+    els.list.classList.toggle('grouped', Boolean(listed?.folders?.length && !words().length));
+    for (const group of parts) {
+      header(els.list, group, {
+        picked, manage: folder => organise('manage', folder),
+        fold(folder) {
+          if (folded.has(folder)) folded.delete(folder); else folded.add(folder);
+          redraw(); focusFolder(els.list, folder);
+        },
+        select(keys, on) {
+          for (const id of keys) on ? picked.add(id) : picked.delete(id);
+          anchor = null; redraw(); focusFolder(els.list, group.folder);
+        },
+      });
+      for (const p of group.rows) renderRow(p, list);
+    }
+    if (!els.list.childElementCount) {
       els.list.append(el('div', { className: 'empty', textContent: !projects.length ? (listed ? 'No projects yet: save one from the Project menu.' : '')
         : 'No project matches. Clear the filter to see them all.' }));
     }
     renderPicked();
     update();
+  }
+  function renderRow(p, list) {
+    const box = el('input', { type: 'checkbox', checked: picked.has(p.id), disabled: Boolean(p.error), tabIndex: -1 });
+    box.setAttribute('aria-label', `Select ${p.name ?? p.id}`);
+    const title = el('span', { className: 'pmtitle' }, el('span', { className: 'fname', textContent: p.error ? p.id : (p.name ?? p.id) }));
+    if (p.inGame) title.append(el('small', { className: `pmgame${p.inGame.current ? '' : ' warn'}`, textContent: inGameText(p.inGame),
+      title: `In ${listed?.install?.folder ?? 'the game'}${p.inGame.current ? '' : ': an older build than the last one'}` }));
+    const meta = el('small', { className: 'pmmeta', textContent: p.error ? 'Unreadable' : `${p.mapLabel} · saved ${savedWhen(p.savedAt)}${PICTURE_WORDS[p.picture] ? ` · ${PICTURE_WORDS[p.picture]}` : ''}`,
+      title: p.error ? '' : `${p.map} · revision ${p.revision}${p.missions?.length ? ` · ${p.missions.map(m => m.label + (m.inRotation ? '' : ' (out of rotation)')).join(', ')}` : ''}` });
+    const row = el('div', { className: 'mrow', tabIndex: p.error ? -1 : 0 }, box, el('span', { className: 'pmname' }, title, meta),
+      p.error ? el('span') : buildCell(p));
+    row.dataset.id = p.id; row.setAttribute('role', 'option'); row.setAttribute('aria-selected', picked.has(p.id));
+    row.classList.toggle('on', picked.has(p.id)); row.classList.toggle('off', Boolean(p.error));
+    if (words().length && listed?.folders?.length) meta.prepend(folderLabel(p.folder) + ' · ');
+    if (p.error) row.title = `${p.path ?? p.file ?? p.id}: ${p.error}`;
+    else {
+      row.title = p.path ?? p.file ?? '';
+      row.onclick = e => { if (e.detail > 1) return; toggle(p.id, e.shiftKey, list); };
+      row.ondblclick = () => { close(); onOpen(p); };
+      row.onkeydown = e => { if (e.key === ' ') { e.preventDefault(); toggle(p.id, e.shiftKey, list); } };
+    }
+    els.list.append(row);
   }
   // The selected projects on the right, in the list's order: how each goes into the game or a pack, and its warnings.
   function renderPicked() {
@@ -290,6 +339,7 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
       drop.setAttribute('aria-label', `Take ${p.name ?? p.id} out of the selection`);
       drop.onclick = () => { picked.delete(p.id); redraw(); };
       const item = el('li', { className: 'pmitem' }, el('div', { className: 'pmitemhead' }, el('span', { className: 'fname', textContent: p.name ?? p.id, title: `${p.mapLabel}` }), drop));
+      if (listed?.folders?.length) item.append(el('small', { className: 'pmmeta', textContent: folderLabel(p.folder), title: p.path }));
       if (p.build && !p.building) {
         const seg = el('div', { className: 'pmseg', role: 'radiogroup' });
         seg.setAttribute('aria-label', `How ${p.name ?? p.id} goes into the game`);
@@ -340,6 +390,8 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
     const hidden = all.length - ticked;
     els.count.textContent = all.length ? `${all.length} selected${hidden ? ` (${hidden} not shown)` : ''}` : 'Nothing selected';
     els.pickNone.hidden = !all.length;
+    els.newFolder.disabled = busy || !listed?.folders;
+    els.move.disabled = busy || !listed?.folders || !all.length;
     const built = all.filter(p => p.build && !p.building);
     const ready = listed?.install?.ready;
     els.pack.disabled = busy || !built.length;
@@ -375,9 +427,13 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
   }
   function take(value) {
     listed = value;
+    if (els.folderWarning) {
+      els.folderWarning.textContent = (value.folderWarnings ?? []).join(' ');
+      els.folderWarning.hidden = !els.folderWarning.textContent;
+    }
     projects = value.projects.map(p => {
       const label = p.error ? '' : mapLabel(p.map);
-      return { ...p, mapLabel: label, haystack: [p.name, p.map, label, p.variant, p.file, p.build ? `built ${lighting(p.build)}` : 'not built',
+      return { ...p, mapLabel: label, haystack: [p.name, p.map, label, p.variant, p.path ?? p.file, p.build ? `built ${lighting(p.build)}` : 'not built',
         inGameText(p.inGame), ...(p.missions ?? []).map(m => m.label)].filter(Boolean).join(' ').toLocaleLowerCase() };
     });
     picked = new Set([...picked].filter(id => projects.some(p => p.id === id && !p.error)));

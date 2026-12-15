@@ -1035,25 +1035,29 @@ def _fetched(result, folder, key, version, nexts=()):
 def run_projects(args, result):
     ws = workspace.current(args)
     client, identity = connect(ws, args.editor, result)
-    listing = client.get('/projects.json').get('projects') or []
+    library = client.get('/projects.json')
+    listing = library.get('projects') or []
     readable = [p for p in listing if not p.get('error')]
     names = collections.Counter(p.get('name') for p in readable)
     keys = keys_here(ws, client, identity)
     if args.filter:
         word = args.filter.casefold()
-        readable = [p for p in readable if word in p['id'].casefold() or word in (p.get('name') or '').casefold()]
+        readable = [p for p in readable if any(word in (p.get(k) or '').casefold() for k in ('id', 'name', 'path'))]
     rows = [dict(id=p['id'], name=p.get('name'), source=p.get('map'), revision=p.get('revision'), savedAt=p.get('savedAt'),
+                 path=p.get('path', p.get('file')), folder=p.get('folder', ''),
                  draft=bool(p.get('recovery')), sameName=names[p.get('name')], key=keys.get(p['id'])) for p in readable]
     # (an entry the editor lists but can't read names its file, not a project: it is said apart, never as a project)
-    unreadable = [dict(file=p.get('file'), error=p.get('error')) for p in listing if p.get('error')]
+    unreadable = [dict(file=p.get('path', p.get('file')), error=p.get('error')) for p in listing if p.get('error')]
+    for folder in library.get('folders', []): result.note('folder', folder)
+    for warning in library.get('folderWarnings', []): result.warn('folder', warning)
     for row in rows:
-        result.note('project', '%s  %r  on %s, revision %s%s%s%s' % (
-            row['id'], row['name'], row['source'], row['revision'], ', unsaved changes kept' if row['draft'] else '',
+        result.note('project', '%s  %r  [%s] on %s, revision %s%s%s%s' % (
+            row['id'], row['name'], row['path'], row['source'], row['revision'], ', unsaved changes kept' if row['draft'] else '',
             ', %d projects of this name' % row['sameName'] if row['sameName'] > 1 else '',
             ', maps/%s here' % row['key'] if row['key'] else ''))
     for entry in unreadable:
         result.warn('unreadable', 'the editor can\'t read %s: %s' % (entry['file'], entry['error']))
-    result.data.update(editor=client.base, projects=rows, unreadable=unreadable)
+    result.data.update(editor=client.base, projects=rows, unreadable=unreadable, folders=library.get('folders', []))
     result.summary = 'The editor at %s has %d project%s%s. Nothing was written.' % (
         client.base, len(rows), '' if len(rows) == 1 else 's',
         ', and %d file%s it can\'t read' % (len(unreadable), '' if len(unreadable) == 1 else 's') if unreadable else '')
@@ -1061,6 +1065,38 @@ def run_projects(args, result):
         result.summary = '%d matching project(s) for %r at %s. Nothing was written.' % (len(rows), args.filter, client.base)
     result.next = ('mapmaker fetch <id> %s --key <key> takes a project by its id; mapmaker fetch --from-key <key> %s takes a '
                    'map of this workspace again' % (editor_arg(client.base), editor_arg(client.base)))
+    return result
+
+
+@answering('project-folder')
+def run_project_folder(args, result):
+    client, _ = connect(workspace.current(args), args.editor, result, writes=args.apply)
+    library = client.get('/projects.json')
+    if 'folders' not in library:
+        raise Stop(UNAVAILABLE, 'This editor does not support project folders. Update or restart the editor.')
+    action, items = args.operation, args.items
+    if action != 'move' and len(items) != 1:
+        raise Stop(USAGE, 'Give one folder name or relative path.')
+    if (action in ('move', 'rename')) != bool(args.to):
+        raise Stop(USAGE, 'Give --to for move or rename only. Use --to . to move files back to the root.')
+    body = dict(action=action, apply=args.apply)
+    if action == 'create': body['name'] = items[0]
+    if action in ('rename', 'remove'): body['folder'] = items[0]
+    if action == 'rename': body['name'] = args.to
+    if action in ('move', 'remove'):
+        rows = {p['id']: p for p in library['projects'] if not p.get('error')}
+        ids = items if action == 'move' else [k for k, p in rows.items() if p['folder'] == items[0]]
+        for key in ids:
+            if key not in rows: raise Stop(USAGE, f'No readable project with id {key}. Use mapmaker projects to list IDs.')
+        body['moves'] = [dict(id=k, path=rows[k]['path'], revision=rows[k]['revision'],
+                              to='' if args.to in (None, '.') else args.to) for k in ids]
+    answer = client.post('/projects/folders', body)
+    result.data.update(editor=client.base, request=body, result=answer)
+    for move in body.get('moves', []):
+        result.note('move', '%s → %s' % (move['path'], move['to'] or 'Projects (root)'))
+    result.summary = ('Applied' if args.apply else 'Previewed') + ' project folder operation ' + action + '.'
+    result.next = ('mapmaker projects %s shows the current paths.' % editor_arg(client.base) if args.apply else
+                   'Nothing was written. Only with permission, repeat with --apply.')
     return result
 
 
@@ -2060,7 +2096,17 @@ def add_commands(commands):
         'on, its saved revision, whether a page keeps unsaved changes of it, how many projects share its name, and the key '
         'of the map of this workspace tied to it. A file the editor lists but can\'t read is said apart, by its file name.'))
     editor_option(p)
-    p.add_argument('--filter', help='part of a project name or id, ignoring case. Duplicate counts use the entire editor.')
+    p.add_argument('--filter', help='part of a project name, relative path or id. Use project-folder to organise files.')
+
+    p = commands.leaf('project-folder', run_project_folder, 'Preview or apply changes to project folders on disk',
+                      description='List paths and IDs with projects --editor. Create a top-level folder, rename a folder '
+                      'in place, move project IDs to an existing folder or remove a folder by moving its projects to '
+                      'the root. Use relative paths with /. Changes require permission and --apply.')
+    p.add_argument('operation', choices=['create', 'rename', 'move', 'remove'])
+    p.add_argument('items', nargs='+', help='one folder name or relative path, or one or more project IDs for move')
+    p.add_argument('--to', help='new leaf name for rename, destination folder for move (. for the root)')
+    editor_option(p)
+    p.add_argument('--apply', action='store_true', help='make this change on disk with the user’s permission')
 
     p = commands.leaf('diff', run_diff, 'Compare two project documents whole', description=(
         'Say every difference between two project documents: added pieces, overrides, groups, buildings, lights, effects '

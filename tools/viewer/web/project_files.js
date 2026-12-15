@@ -1,9 +1,12 @@
 // The Save and Load dialogs: a classic file picker over the projects folder, which the viewer's server keeps with one
 // file per project, named after it (tools/viewer/projects.py). Load lists every project; Save lists this map's, with a name box. In
-// Save a new name makes a new project, the open project's own name saves its next revision, and another project's
-// name replaces that project after a confirm. Under the name box Save shows what the project builds as: a new
+// Save a new name in the destination makes a new project. The open project's own name there saves its next revision.
+// Another project's name replaces it after confirmation. Under the name box Save shows what the project builds as: a new
 // project's map name, from the server (the project name as one word, at most 24 characters, numbered when taken), or
 // the fixed one of the project saved onto. The caller does the opening and saving (document_session.js).
+import { folderDialog, focusFolder, header } from './project_folders.js';
+import { folderLabel, inFolder, replacement, sections } from './project_folder_rules.js';
+
 const byName = (a, b) => (a.name ?? '').localeCompare(b.name ?? '', undefined, { sensitivity: 'base' });
 const SORTS = {
   name: byName,
@@ -11,14 +14,13 @@ const SORTS = {
   revision: (a, b) => (a.revision ?? 0) - (b.revision ?? 0) || byName(a, b),
   savedAt: (a, b) => (a.savedAt ?? '').localeCompare(b.savedAt ?? '') || byName(a, b),
 };
-const same = (a, b) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 export const savedWhen = iso => iso ? new Date(iso).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '';
 
 /**
  * els: the dialog's elements (root, form, title, folder, head, list, show, name, ok, cancel, close, confirm, message,
  * output). api: list() → { folder, projects }; names(name, map, target) → what saving under that name builds as (the
  * server's: output names plan). mapLabel(id): a map's display name.
- * onLoad(summary): open that project. onSave({ name, target, output }): target is the project summary to save onto, or
+ * onLoad(summary): open that project. onSave({ name, target, output, location }): target is the project summary to save onto, or
  * null for a new project, which gets `output`, the map name the dialog showed. A save the server refuses because that
  * name was taken meanwhile throws with detail.proposal: the dialog stays open and shows the name it would get now.
  */
@@ -26,6 +28,12 @@ export function createProjectDialog({ els, api, mapLabel, onLoad, onSave }) {
   let mode = 'load', context = {}, projects = [], chosen = null, sort = { key: 'savedAt', down: true };
   let lastFocus = null;
   let completion = null;
+  const folded = new Set();
+  let folders = [], destination = '';
+  function pathLine(path) {
+    els.path.hidden = !path;
+    els.path.textContent = path ? 'File · ' + path : '';
+  }
   // The map name shown (output names plan 3.3): the server's answer for a name and the project it saves onto
   // ({ key, result } or { key, error }); asked again as the name changes, an answer for an older name thrown away.
   // Save waits for the answer for what is typed now.
@@ -34,13 +42,14 @@ export function createProjectDialog({ els, api, mapLabel, onLoad, onSave }) {
   // Save that succeeds goes on with it, Cancel calls it off (review finding 34).
   async function saveAndClose(request) {
     els.ok.disabled = true;
-    try { const saved = await onSave(request); close(Boolean(saved)); }
+    const location = { folder: destination, expectedPath: preview?.result?.path };
+    try { const saved = await onSave({ ...request, location }); close(Boolean(saved)); }
     catch (error) {
       // the project replaced was saved again since the question showed it (review finding 4): asked again, with
       // its revision now
       if (request.target && error.status === 409 && Number.isInteger(error.body?.revision)) {
-        await refresh();
-        const fresh = projects.find(p => p.id === request.target.id && !p.error);
+        await refresh(location.folder);
+        const fresh = projects.find(p => p.id === request.target.id && !p.error && inFolder(p, location.folder));
         if (fresh) {
           confirmReplace(fresh, request.name, `It was saved again meanwhile, from another window or tab.`);
           return;
@@ -49,17 +58,20 @@ export function createProjectDialog({ els, api, mapLabel, onLoad, onSave }) {
       say(`Not saved: ${error.message}`);
       // the name shown was taken meanwhile: the one it would get now, for the next Save
       const proposal = error.body?.proposal;
-      if (proposal?.output && !request.target) { preview = { key: previewKey(), result: { fresh: true, notes: [], conflicts: [], ...proposal } }; showOutput(); }
+      if (proposal?.output && !request.target && location.folder === destination && request.name === els.name.value.trim()) {
+        preview = { key: previewKey(), result: { fresh: true, notes: [], conflicts: [], path: location.expectedPath, ...proposal } };
+        showOutput();
+      }
     }
     finally { update(); }
   }
-  const targetFor = name => (chosen && same(chosen.name ?? '', name) ? chosen : shown().find(p => same(p.name ?? '', name)) ?? null);
-  // what the preview depends on: the name as typed and the project it would save onto (the open one keeps its own),
+  const targetFor = name => replacement(shown(), destination, name, chosen);
+  // The preview depends on the destination folder, the name as typed and the project it would save onto,
   // known once the projects are listed
   let listed = false;
   function previewKey() {
     const name = els.name.value.trim(), target = name ? targetFor(name) : null;
-    return `${name}\n${target?.id ?? ''}`;
+    return JSON.stringify([destination, name, target?.id]);
   }
   function askPreview(soon = false) {
     if (mode !== 'save' || !api.names || !listed) return;
@@ -71,7 +83,7 @@ export function createProjectDialog({ els, api, mapLabel, onLoad, onSave }) {
     previewTimer = setTimeout(async () => {
       const mine = ++asked, target = targetFor(name);
       try {
-        const result = await api.names(name, context.mapId, target?.id ?? null);
+        const result = await api.names(name, context.mapId, target?.id ?? null, destination);
         if (mine === asked && key === previewKey()) preview = { key, result };
       } catch (error) {
         if (mine === asked && key === previewKey()) preview = { key, error: error.message };
@@ -80,6 +92,7 @@ export function createProjectDialog({ els, api, mapLabel, onLoad, onSave }) {
     }, soon ? 0 : 200);
   }
   function showOutput() {
+    if (mode === 'save') pathLine(preview?.key === previewKey() ? preview.result?.path : null);
     const box = els.output;
     if (!box) return;
     box.replaceChildren(); box.classList.remove('pending', 'warn');
@@ -104,6 +117,8 @@ export function createProjectDialog({ els, api, mapLabel, onLoad, onSave }) {
   function say(message) { els.message.textContent = message ?? ''; els.message.hidden = !message; }
   function choose(id, fill = true, focus = false) {
     chosen = projects.find(p => p.id === id) ?? null;
+    if (mode === 'load') pathLine(chosen?.path);
+    if (mode === 'save' && chosen && fill) els.destination.value = destination = chosen.folder ?? '';
     for (const row of els.list.querySelectorAll('.filerow')) {
       const on = row.dataset.id === chosen?.id;
       row.classList.toggle('on', on); row.setAttribute('aria-selected', on);
@@ -122,30 +137,16 @@ export function createProjectDialog({ els, api, mapLabel, onLoad, onSave }) {
       button.classList.toggle('down', button.dataset.sort === sort.key && sort.down);
     }
     const list = shown().sort((a, b) => (sort.down ? -1 : 1) * SORTS[sort.key](a, b));
-    for (const p of list) {
-      const row = document.createElement('button');
-      Object.assign(row, { type: 'button', className: 'filerow' });
-      row.dataset.id = p.id; row.setAttribute('role', 'option');
-      const name = document.createElement('span'); name.className = 'fname';
-      name.append(p.error ? p.id : (p.name ?? p.id));
-      const tag = (label, title) => {
-        const el = document.createElement('small'); el.textContent = label; el.title = title; name.append(el);
-      };
-      if (p.id === context.current) tag('open', 'The project open now');
-      if (p.recovery) tag('unsaved changes kept', 'Opening it offers back changes that were never saved');
-      const cells = [name, p.error ? 'unreadable' : mapLabel(p.map), p.error ? '' : String(p.revision ?? ''), savedWhen(p.savedAt)];
-      for (const cell of cells) {
-        if (typeof cell === 'string') { const el = document.createElement('span'); el.textContent = cell; row.append(el); }
-        else row.append(cell);
-      }
-      row.title = p.error ? `${p.file ?? p.id}: ${p.error}`
-        : `${p.name} · ${mapLabel(p.map)} · revision ${p.revision} · saved ${savedWhen(p.savedAt)}${p.file ? ` · ${p.file}` : ''}`;
-      row.disabled = Boolean(p.error);
-      row.onclick = () => choose(p.id);
-      row.ondblclick = () => { choose(p.id); submit(); };
-      els.list.append(row);
+    els.list.classList.toggle('grouped', Boolean(folders.length));
+    for (const part of sections(folders, list, folded, { filtered: mode === 'load' && els.show.value !== 'all' })) {
+      header(els.list, part, { fold(folder) {
+        if (folded.has(folder)) folded.delete(folder); else folded.add(folder);
+        if (mode === 'load' && chosen && folded.has(chosen.folder)) chosen = null;
+        render(); focusFolder(els.list, folder);
+      } });
+      for (const p of part.rows) addRow(p);
     }
-    if (!list.length) {
+    if (!els.list.childElementCount) {
       const empty = document.createElement('div'); empty.className = 'empty';
       empty.textContent = mode === 'save' ? 'No projects for this map yet: type a name to make one.'
         : els.show.value === 'all' ? 'No projects yet.' : 'No projects for this map. Show all maps to see the others.';
@@ -154,16 +155,47 @@ export function createProjectDialog({ els, api, mapLabel, onLoad, onSave }) {
     if (chosen && !list.includes(chosen)) chosen = null;
     choose(chosen?.id, false);
   }
-  async function refresh() {
+  function addRow(p) {
+    const row = document.createElement('button');
+    Object.assign(row, { type: 'button', className: 'filerow' });
+    row.dataset.id = p.id; row.setAttribute('role', 'option');
+    const name = document.createElement('span'); name.className = 'fname';
+    name.append(p.error ? p.id : (p.name ?? p.id));
+    const tag = (label, title) => {
+      const el = document.createElement('small'); el.textContent = label; el.title = title; name.append(el);
+    };
+    if (p.id === context.current) tag('open', 'The project open now');
+    if (p.recovery) tag('unsaved changes kept', 'Opening it offers back changes that were never saved');
+    const cells = [name, p.error ? 'unreadable' : mapLabel(p.map), p.error ? '' : String(p.revision ?? ''), savedWhen(p.savedAt)];
+    for (const cell of cells) {
+      if (typeof cell === 'string') { const el = document.createElement('span'); el.textContent = cell; row.append(el); }
+      else row.append(cell);
+    }
+    row.title = p.error ? `${p.path ?? p.id}: ${p.error}`
+      : `${p.name} · ${mapLabel(p.map)} · revision ${p.revision} · saved ${savedWhen(p.savedAt)} · ${p.path ?? p.file}`;
+    row.disabled = Boolean(p.error);
+    row.onclick = () => choose(p.id);
+    row.ondblclick = () => { choose(p.id); submit(); };
+    els.list.append(row);
+  }
+  async function refresh(wanted) {
+    listed = false; preview = null; asked++; clearTimeout(previewTimer); update();
     els.list.replaceChildren(Object.assign(document.createElement('div'), { className: 'empty', textContent: 'Reading the projects folder…' }));
     try {
       const found = await api.list();
       els.folder.textContent = found.folder; els.folder.title = found.folder;
       projects = found.projects;
+      folders = found.folders ?? [];
+      els.folderWarning.textContent = (found.folderWarnings ?? []).join(' ');
+      els.folderWarning.hidden = !els.folderWarning.textContent;
+      destination = wanted ?? projects.find(p => p.id === context.current && !p.error)?.folder ?? '';
+      folded.delete(destination);
+      els.destination.replaceChildren(...[...folders, ''].map(folder => new Option(folderLabel(folder), folder)));
+      els.destination.value = destination;
+      els.newFolder.disabled = !found.folders;
     } catch (e) {
       projects = [];
       els.list.replaceChildren(Object.assign(document.createElement('div'), { className: 'empty', textContent: `The projects could not be listed: ${e.message}` }));
-      listed = true; askPreview(true); update();
       return;
     }
     listed = true;
@@ -178,10 +210,11 @@ export function createProjectDialog({ els, api, mapLabel, onLoad, onSave }) {
     const typed = els.name.value.trim().toLocaleLowerCase(), visible = shown();
     let match = null;
     if (typed) {
-      if (mode === 'save') match = (chosen && same(chosen.name ?? '', typed) ? chosen : null) ?? visible.find(p => same(p.name ?? '', typed));
+      if (mode === 'save') match = targetFor(typed);
       else match = visible.find(p => !p.error && (p.name ?? '').toLocaleLowerCase().startsWith(typed))
         ?? visible.find(p => !p.error && (p.name ?? '').toLocaleLowerCase().includes(typed));
     }
+    if (match && folded.delete(match.folder)) render();
     choose(match?.id ?? null, false);
   }
   function hideConfirm() { els.confirm.hidden = true; els.confirm.replaceChildren(); }
@@ -190,7 +223,7 @@ export function createProjectDialog({ els, api, mapLabel, onLoad, onSave }) {
   function confirmReplace(target, name, note = null) {
     els.confirm.replaceChildren();
     const message = document.createElement('div');
-    message.textContent = `${note ? `${note} ` : ''}“${target.name}” already exists (revision ${target.revision}, saved ${savedWhen(target.savedAt)}). `
+    message.textContent = `${note ? `${note} ` : ''}“${target.name}” already exists at ${target.path ?? target.file} (revision ${target.revision}, saved ${savedWhen(target.savedAt)}). `
       + 'Replace it with what is on screen? It keeps its map name, and its revision before is kept as a backup.';
     const yes = document.createElement('button'), no = document.createElement('button');
     Object.assign(yes, { type: 'button', textContent: 'Replace', className: 'primary' });
@@ -229,6 +262,15 @@ export function createProjectDialog({ els, api, mapLabel, onLoad, onSave }) {
   els.form.addEventListener('submit', e => { e.preventDefault(); submit(); });
   els.name.addEventListener('input', () => { hideConfirm(); say(null); matchName(); askPreview(); update(); });
   els.show.addEventListener('change', render);
+  els.destination.onchange = () => {
+    destination = els.destination.value; chosen = null;
+    folded.delete(destination); render(); matchName();
+    if (!chosen) focusFolder(els.list, destination);
+    els.destination.focus();
+  };
+  els.newFolder.onclick = () => folderDialog({ action: 'create', done: async ({ folder }) => {
+    chosen = null; await refresh(folder); focusFolder(els.list, folder); els.name.focus();
+  } });
   els.cancel.onclick = () => close();
   els.close.onclick = () => close();
   for (const button of els.head.querySelectorAll('[data-sort]')) {
@@ -244,7 +286,7 @@ export function createProjectDialog({ els, api, mapLabel, onLoad, onSave }) {
     const key = e.key;
     if ((e.ctrlKey || e.metaKey) && ['s', 'o', 'f'].includes(key.toLowerCase())) e.preventDefault();
     else if (key === 'Escape') { e.preventDefault(); if (!els.confirm.hidden) { hideConfirm(); els.name.focus(); } else close(); }
-    else if (key === 'ArrowDown' || key === 'ArrowUp') { e.preventDefault(); move(key === 'ArrowDown' ? 1 : -1); }
+    else if ((key === 'ArrowDown' || key === 'ArrowUp') && !e.target.matches('select')) { e.preventDefault(); move(key === 'ArrowDown' ? 1 : -1); }
     else if (key === 'Enter' && e.target.closest('.filerow')) { e.preventDefault(); submit(); }
     e.stopPropagation();
   });
@@ -252,6 +294,9 @@ export function createProjectDialog({ els, api, mapLabel, onLoad, onSave }) {
   function show(which, given) {
     mode = which; context = given; chosen = null;
     const saving = mode === 'save';
+    els.show.hidden = els.show.labels[0].hidden = saving;
+    els.destination.hidden = els.destination.labels[0].hidden = els.newFolder.hidden = !saving;
+    els.newFolder.disabled = true; els.folderWarning.hidden = true; pathLine(null);
     els.title.textContent = saving ? 'Save project' : 'Open project';
     els.ok.textContent = saving ? 'Save' : 'Open';
     els.show.value = saving ? 'map' : 'all';

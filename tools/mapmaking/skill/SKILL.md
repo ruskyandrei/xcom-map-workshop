@@ -25,11 +25,11 @@ take its pictures and run its checks after the build they are of has ended.
 
 - **The workspace** (this folder): its own maps, prefabs, builds and test server. Everything you make and try lives
   here. Nothing here can reach the user's editor or game.
-- **The user's editor**: their projects, prefabs and imported maps. Only `fetch`, `fetch-map`, `projects`,
+- **The user's editor**: their projects, prefabs and imported maps. Only `fetch`, `fetch-map`, `projects`, `project-folder`,
   `publish`, `put`, `recover`, `needs --editor`, `prefab list --editor`, `prefab fetch`, `prefab import` and
   `prefab recover` talk to it. Of those, `fetch`, `fetch-map`, `projects`, `needs --editor`, `prefab list --editor`
-  and `prefab fetch` only read there, copying what they take (if anything) into the workspace; the others only read unless given `--apply`, and you give `--apply` only when the user has asked for that map or
-  prefab to be saved there.
+  and `prefab fetch` only read there, copying what they take (if anything) into the workspace. The others write only
+  with `--apply`. Use it only with the user's permission for that map, prefab or change to project folders.
 - **The game**: only the user plays it. A check in the workspace is not a check in the game; say which you did.
 
 ## Before the first map
@@ -60,6 +60,8 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
 1. **Study.** Use `mapmaker maps --contains dock --contains truck` to find both kinds of piece before exporting
    candidates. The first library scan takes time. For editor projects use
    `mapmaker projects --editor --filter yard` and choose the exact ID if names repeat.
+   To organise the editor's files, preview `mapmaker project-folder move <id> --to Yard --editor`.
+   See [project folders](references/published-projects.md#project-folders) for creating folders, permission and verification.
    `mapmaker maps <words>` finds game maps; `mapmaker prepare <map>` makes one readable; then
    `mapmaker scene pieces <map>`, `mapmaker scene buildings <map>`, `mapmaker scene plan <map>` and
    `mapmaker shots map <map>` show what the game itself does with such a place ([pieces.md](references/pieces.md)).

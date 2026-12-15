@@ -44,6 +44,7 @@ import gamemaps
 import manager
 import map_sources
 import pictures
+import project_folders
 import texture
 from atomic_files import write_bytes as atomic_write
 from settings import (IMPORTED_FOLDER, KEYS, doctor, editor_folder, game_config, game_cooked, game_kind, load_settings,
@@ -257,6 +258,7 @@ class Handler(SimpleHTTPRequestHandler):
     def project_route(self):
         parts = urlsplit(self.path).path.strip('/').split('/')
         if parts == ['projects.json']: return ('list', None)
+        if parts == ['projects', 'folders']: return ('folders', None)
         if parts == ['projects', 'output-names']: return ('names', None)
         if len(parts) == 3 and parts[0] == 'projects' and parts[2] in ('project.json', 'recovery.json', 'build.json'):
             return (parts[2].split('.')[0] + ('-status' if parts[2] == 'build.json' else ''), parts[1])
@@ -387,14 +389,22 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             if method != 'GET' and not self.same_origin(): raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
             if kind == 'list' and method == 'GET':
-                self.send_json(200, dict(folder=str(self.projects.root), projects=self.projects.list(), conditions=list(CONDITIONS)))
+                with self.projects.lock:
+                    listing = dict(folder=str(self.projects.root), projects=self.projects.list(),
+                                   conditions=list(CONDITIONS), **self.projects.folder_info())
+                self.send_json(200, listing)
+            elif kind == 'folders' and method == 'POST':
+                self.send_json(200, project_folders.change(self.projects, self.body_json()))
             elif kind == 'names' and method == 'POST':
                 # the Save dialog: the map name saving under {name} gives (a new project's, or the fixed one of the
                 # project {target}, the open one or one replaced), for the map {map} (outputnames.Service.preview)
                 request = self.body_json()
                 if not isinstance(request, dict): raise ProjectError(400, 'Send {name, map, target}.')
                 if self.projects.names is None: raise ProjectError(404, 'This server does not name projects.')
-                self.send_json(200, self.projects.names.preview(request.get('name'), request.get('map'), request.get('target')))
+                answer = self.projects.names.preview(request.get('name'), request.get('map'), request.get('target'))
+                if 'folder' in request:
+                    answer['path'] = self.projects.preview_file(request.get('name'), request.get('target'), request['folder'])
+                self.send_json(200, answer)
             elif kind == 'project' and method == 'GET':
                 # (a picture sent beside the project's file is found there, and taken in by its next save: a read
                 # changes no file)
@@ -440,7 +450,8 @@ class Handler(SimpleHTTPRequestHandler):
                 # whose map picture the document names (copied with the save); require: a tool's conditions
                 self.send_json(200, self.projects.save(project_id, request.get('document'), request.get('expectedRevision'),
                                                        owner=request.get('owner'), picture_from=request.get('pictureFrom'),
-                                                       require=request.get('require')))
+                                                       require=request.get('require'), folder=request.get('folder'),
+                                                       expected_path=request.get('expectedPath')))
             elif kind == 'recovery' and method == 'GET':
                 # null when nothing is kept: asking is routine, not an error.
                 self.projects.load(project_id)

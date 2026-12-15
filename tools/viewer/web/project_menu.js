@@ -61,7 +61,8 @@ export function createProjectMenu({ $, dirty, fileDialog, gameMaps, loadProject,
         button.type = 'button'; button.dataset.id = p.id;
         text(button, 'strong', p.name ?? p.id);
         text(button, 'small', `${mapLabel(p.map)} · revision ${p.revision} · ${savedWhen(p.savedAt)}${p.recovery ? ' · unsaved changes kept' : ''}`);
-        button.title = `Open ${p.name}`;
+        button.title = `Open ${p.path ?? p.name}`;
+        if (p.folder) button.querySelector('small').prepend(p.folder + ' · ');
         button.onclick = () => { showPop(null); loadProject(p); };
       }
       if (!recent.length) text(list, 'div', projects.some(p => p.id === project?.doc.id) ? 'No other projects yet.' : 'No projects yet.', 'empty');

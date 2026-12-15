@@ -32,6 +32,7 @@ import re
 import unicodedata
 
 from projects import RESERVED as DEVICES, SCHEMA as PROJECT_SCHEMA, ProjectError, valid_output  # noqa: F401
+import project_paths
 
 LIMIT = 24              # a newly allocated map name: its patch, patch_<name>, keeps to PACKAGE_LIMIT
 PACKAGE_LIMIT = 30      # UDK's Save As refuses longer package names (findings register T-09)
@@ -204,7 +205,7 @@ class Claims:
 
     def _projects(self, root):
         if not root.exists(): return
-        try: paths = sorted(p for p in root.iterdir() if p.is_file() and p.suffix.lower() == '.json')
+        try: paths, _, _ = project_paths.scan(root, strict=True)
         except OSError as error: raise NamesError(f'the projects folder {root} can\'t be read ({error})')
         for path in paths:
             try: document = json.loads(path.read_text(encoding='utf8'))

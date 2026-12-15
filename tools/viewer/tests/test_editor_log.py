@@ -18,6 +18,7 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import editor_log  # noqa: E402
 from editor_log import Log  # noqa: E402
+from projects import ProjectStore  # noqa: E402
 
 
 PROFILE = '\\'.join(('C:', 'Users', 'Someone'))       # a user's folder the scrubber was not told of
@@ -193,10 +194,9 @@ class Routes(unittest.TestCase):
         self.log = editor_log.start(Path(self.temp.name) / 'logs', {})
         self.addCleanup(editor_log.stop)
 
-        class Store:
-            root = Path(self.temp.name)
+        class Store(ProjectStore):
             def list(self): raise RuntimeError('the disk is on fire')
-        server = LocalServer(('127.0.0.1', 0), partial(Handler, catalogue=load_catalogue(Path(self.temp.name) / 'cache'), projects=Store()))
+        server = LocalServer(('127.0.0.1', 0), partial(Handler, catalogue=load_catalogue(Path(self.temp.name) / 'cache'), projects=Store(self.temp.name)))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         def stop():

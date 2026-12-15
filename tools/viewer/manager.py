@@ -167,7 +167,10 @@ def listing(projects, builds, player):
     building = builds.active_projects()
     rows = []
     # each project read once, its summary from the very document read (review finding 20)
-    for summary, document in projects.listing():
+    with projects.lock:
+        listing_rows = projects.listing()
+        folders = projects.folder_info()
+    for summary, document in listing_rows:
         if document is None:
             rows.append(summary)
             continue
@@ -203,7 +206,7 @@ def listing(projects, builds, player):
         rows.append(dict(summary, variant=variant, build=build, missions=missions, warnings=warnings,
                          modeWarnings=by_mode, inGame=in_game, picture=picture,
                          building=summary['id'] in building))
-    return dict(projects=rows, folder=str(projects.root), output=str(builds.output), editorVersion=VERSION,
+    return dict(projects=rows, folder=str(projects.root), output=str(builds.output), editorVersion=VERSION, **folders,
                 install=dict(folder=None if game is None else str(game), ready=game is not None and why is None, why=why,
                              kind=None if game is None else kind_label(game)))
 
@@ -824,13 +827,19 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
 def _project_files(projects, request, parts):
     """The packed maps' editor projects, when the request asks for them: ([one entry per project for pack.json],
     {file name: bytes}), each saved file as it is on disk, for projects/, its map picture beside it."""
-    shared, project_data = [], {}
+    shared, project_data, names = [], {}, set()
     if request.get('projectFiles') is not True: return shared, project_data
     for p in parts:
         try: document, data, digest, path = projects.capture(p['id'])
         except ProjectError as error:
             p['warnings'].append(f'Its editor project is not in the pack: {error.message}')
             continue
+        # The archive stays flat. Two projects from different folders may have the same file name.
+        original, n = path, 1
+        while path.name.casefold() in names:
+            n += 1
+            path = original.with_name(f'{original.stem} ({n}){original.suffix}')
+        names.add(path.name.casefold())
         project_data[path.name] = data
         entry = dict(id=p['id'], name=p['name'], file=path.name, revision=document.get('revision'),
                      buildRevision=p['revision'], sha256=digest)

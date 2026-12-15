@@ -28,6 +28,26 @@ TRIES = 50
 PAUSE = 0.02
 
 
+def move_new(source, target):
+    """Move a project file or directory to a free name. Never replace an existing destination."""
+    for attempt in range(TRIES):
+        try:
+            # Windows rename refuses an existing target. POSIX rename would replace a file.
+            if os.name != 'nt' and not source.is_dir():
+                os.link(source, target)
+                try: source.unlink()
+                except OSError:
+                    target.unlink()
+                    raise
+            else:
+                if source != target and os.path.lexists(target): raise FileExistsError(str(target))
+                os.rename(source, target)
+            return
+        except PermissionError:
+            if attempt == TRIES - 1: raise
+            time.sleep(PAUSE)
+
+
 def replace(temp, path):
     """os.replace(temp, path), tried again while Windows refuses it with a PermissionError (another program holds one
     of the two files for a moment), the last refusal raised after TRIES tries. Any other error is raised at once.

@@ -17,6 +17,7 @@ from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from catalogue import load_catalogue  # noqa: E402
+from projects import ProjectStore  # noqa: E402
 from viewer import Handler, LocalServer, contained  # noqa: E402
 
 
@@ -79,10 +80,7 @@ class Server(unittest.TestCase):
             self.assertEqual(self.status(base, path)[0], 404, path)
 
     def test_every_request_checks_its_host_and_origin(self):
-        class Store:
-            root = Path(self.temp.name)
-            def list(self): return []
-        base = self.serve(projects=Store())
+        base = self.serve(projects=ProjectStore(Path(self.temp.name) / 'projects'))
         own = f'127.0.0.1:{self.port}'
         self.assertEqual(self.status(base, '/projects.json')[0], 200)
         self.assertEqual(self.status(base, '/projects.json', {'Host': f'localhost:{self.port}'})[0], 200)
@@ -117,11 +115,10 @@ class Server(unittest.TestCase):
         self.assertEqual(len(sockets), 40)
 
     def test_a_failing_route_answers_a_json_500_with_its_reason(self):
-        class Store:
-            root = Path(self.temp.name)
+        class Store(ProjectStore):
             def list(self): raise RuntimeError('the disk is on fire')
             def load(self, project_id): raise OSError(28, 'No space left on device')
-        base = self.serve(projects=Store())
+        base = self.serve(projects=Store(self.temp.name))
         code, body = self.status(base, '/projects.json')
         self.assertEqual(code, 500)
         self.assertIn('the disk is on fire', json.loads(body)['error'])

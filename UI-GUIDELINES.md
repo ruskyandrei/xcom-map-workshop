@@ -104,6 +104,11 @@ for controls, a new style) writes the pattern here in the same commit.
     lasts (hints.js); a notice meanwhile shows under it.
 
   A new control goes where its kind is. A new place is a larger change (section 4).
+
+- **Project folders** use the same collapsible row in Open, Save and Manage projects. Its name folds or unfolds
+  the rows under it. In the manager its tick selects the matching projects inside, even while folded, and its
+  menu holds Rename and Remove. Select all shown applies to visible projects. Text search looks inside closed
+  folders and leaves the folds as they were when cleared.
 - **The same controls on every thing** (since 23 November 2026, Discord S18). Everything that has a place in the map
   (a piece, a light, an effect, a floor box, a landing zone, the map's Skyranger, a spawn point, a mission object, a
   diagonal cover mark)

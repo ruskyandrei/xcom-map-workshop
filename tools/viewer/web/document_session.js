@@ -321,7 +321,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
   // its id and map name; or { rename } for the open project's next revision under that name (the dialog matches names
   // regardless of case), its map name kept. A new project's save that the server refuses because its map name was
   // taken meanwhile throws, so the dialog can show the name it would get now; other failures say so in a banner.
-  async function saveProject({ name = null, replace = null, rename = null, output = null } = {}) {
+  async function saveProject({ name = null, replace = null, rename = null, output = null, location: destination = null } = {}) {
     if (builderMode) return saveBuilder({ name, replace });
     if (!projectsAvailable() || saving || gizmo.controls.dragging) return false;
     if (!project && !name) { showFileDialog('save'); return false; }
@@ -386,7 +386,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
       // saved as another project: its map picture is kept by project, so the server copies the file to the new one
       // within the save, byte for byte, before the document is written (review finding 8)
       const pictureFrom = previous && previous !== document.id && document.picture ? { pictureFrom: previous } : {};
-      const result = await projectApi.save(document.id, document, expected, { owner: SESSION, ...pictureFrom });
+      const result = await projectApi.save(document.id, document, expected, { owner: SESSION, ...pictureFrom, ...destination });
       if (result.pictureMissing)
         banner(`The map picture was not copied to ${document.name}: the project saved from keeps it no more. Choose it again in Map picture.`);
       // Saved under another project: this page's draft of the one open before is in it now, and so is a draft restored
@@ -414,6 +414,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
       return true;
     } catch (e) {
       // the map name shown was taken meanwhile: the dialog shows the one it would get now, and nothing is lost
+      if (destination) throw e;
       if (fresh && e.status === 409 && e.body?.proposal) throw e;
       // the project replaced was saved again since the dialog showed it: the dialog asks again
       if (replace && e.status === 409 && Number.isInteger(e.body?.revision)) throw e;

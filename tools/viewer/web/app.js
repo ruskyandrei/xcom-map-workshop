@@ -538,10 +538,12 @@ const setupDialog = createSetupDialog({
   onChosen: () => setTimeout(() => location.reload(), 600) });
 const fileDialog = createProjectDialog({
   els: { root: $('fileDialog'), form: $('fileForm'), title: $('fileTitle'), folder: $('fileFolder'), head: $('fileHead'),
+         destination: $('fileDestination'), newFolder: $('fileNewFolder'), folderWarning: $('fileFolderWarning'), path: $('filePath'),
          list: $('fileList'), show: $('fileShow'), name: $('fileName'), ok: $('fileOk'), cancel: $('fileCancel'),
          close: $('fileClose'), confirm: $('fileConfirm'), message: $('fileMessage'), output: $('fileOutput') },
   api: projectApi, mapLabel, onLoad: loadProject,
-  onSave: ({ name, target, output }) => saveProject(!target ? { name, output } : target.id === project?.doc.id ? { rename: name } : { name, replace: target }),
+  onSave: ({ name, target, output, location }) => saveProject({ location,
+    ...(!target ? { name, output } : target.id === project?.doc.id ? { rename: name } : { name, replace: target }) }),
 });
 // The build queue (build_queue.js, tools/viewer/buildqueue.py): one controller for the page asks the server about it,
 // for the project manager and for the chip in the top bar, which says where the queue is (and its results, until
@@ -559,6 +561,7 @@ window.addEventListener('focus', () => buildQueue.refresh());
 // The project manager (manager.js): every project and its last build, to install or zip several at once, or to build.
 const projectManager = createProjectManager({
   els: { root: $('managerDialog'), form: $('managerForm'), close: $('managerClose'), search: $('managerSearch'), show: $('managerShow'),
+         newFolder: $('managerNewFolder'), move: $('managerMove'), folderWarning: $('managerFolderWarning'),
          sort: $('managerSort'), all: $('managerAll'), shownLabel: $('managerShown'), list: $('managerList'), count: $('managerCount'),
          pickNone: $('managerPickNone'), allModes: $('managerAllModes'), picked: $('managerPicked'), message: $('managerMessage'),
          pack: $('managerPack'), projectFiles: $('managerProjectFiles'), packChoice: $('managerPackChoice'), packName: $('managerPackName'),

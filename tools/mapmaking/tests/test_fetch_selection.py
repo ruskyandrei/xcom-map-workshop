@@ -71,6 +71,30 @@ class Selection(pf.Steps, pf.TwoEditors):
     def project_file(self, store, project_id):
         return next(p for p in store.glob('*.json') if json.loads(p.read_text(encoding='utf-8')).get('id') == project_id)
 
+    def test_project_folders_are_previewed_then_applied_and_listed_by_id(self):
+        key = self.users_project('Move ' + uuid.uuid4().hex[:6])
+        folder = 'Night ' + uuid.uuid4().hex[:6]
+        def run(*args):
+            code, result = self.mm(*args, '--editor', self.editor_url)
+            self.assertEqual(code, 0, result)
+            return result['data']
+        def where():
+            return next(p for p in run('projects')['projects'] if p['id'] == key)
+        before = where()
+        run('project-folder', 'create', folder)
+        self.assertNotIn(folder, run('projects')['folders'])
+        run('project-folder', 'create', folder, '--apply')
+        self.assertIn(folder, run('projects')['folders'])
+        move = ('project-folder', 'move', key, '--to', folder)
+        run(*move)
+        self.assertEqual(where(), before)
+        run(*move, '--apply')
+        self.assertEqual(where()['path'], folder + '/' + before['path'])
+        run('project-folder', 'rename', folder, '--to', folder + ' edition', '--apply')
+        self.assertEqual(where()['folder'], folder + ' edition')
+        run('project-folder', 'remove', folder + ' edition', '--apply')
+        self.assertEqual(where(), before)
+
     def keys(self):
         return sorted(p.parent.name for p in self.ws.maps.glob('*/map.json'))
 

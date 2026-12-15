@@ -888,7 +888,8 @@ rules are in [the editor contracts](../../research/editor-contracts.md).
   with their map, revision and when they were saved; the column heads sort it. Arrow keys move through the list,
   Enter or a double-click picks, Esc cancels. Projects with changes kept for recovery are marked, unreadable ones are
   listed greyed out.
-  - **Save** lists this map's projects (a project belongs to one map) and starts on the open project's name. A new
+  - **Save** lists this map's projects and starts on the open project's name and folder. Check the destination
+    path under the name. Only a project in the selected folder can be replaced. In that folder, a new
     name makes a new project from what is on screen, with a map name of its own. The open project's name saves its
     next revision (renamed if only the case changed). Another project's name asks first ("already exists… Replace
     it?"); replacing puts what is on screen into that project as its next revision, keeping its id and map name,
@@ -921,7 +922,12 @@ rules are in [the editor contracts](../../research/editor-contracts.md).
 - **Leaving with unsaved changes:** the browser asks before leaving, and before switching map or layout or loading
   another project.
 - **Storage:**
-  - Each project is one file in the projects folder (the **projects** setting, below), named after it: `Bar remix.json`. To share a
+  - **Manage projects…** groups projects by their directories. Click the folder name to fold it or its tick to
+    select matching projects within it. **New folder…** creates a directory directly inside Projects. **Move to…**
+    moves selected files and any matching pictures beside them. Undo checks that the moved files are unchanged.
+    The folder's menu renames it or moves its projects to the root and removes the empty directory.
+    Reopen the list after moving files or creating subfolders in Explorer. Leave `.workshop` and `packs` alone.
+  - Each project is one file in the projects folder (the **projects** setting, below) or a subfolder, named after it: `Bar remix.json`. To share a
     project, send that file; to open one shared with you, put it in the projects folder under any name ending
     `.json` (Load lists it).
     - Characters Windows forbids in file names become `_`. When another project already has the file name, the

@@ -3816,8 +3816,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <h4 id="save-as">Save as… and Open…</h4>
 <p><b>Save as… and Open…</b> open a list of your projects with each one's map, revision and when it was saved.
     Click a column head to sort. Type a name, or pick one; <kbd>Enter</kbd> or a double-click chooses.
-    Saving under another project's name asks before replacing it. <b class="ui">Show</b> switches between this map's
-    projects and all of them.
+    In Open, <b class="ui">Show</b> switches between this map's projects and all of them. Typing a project name
+    opens its folder. In Save, choose a <b class="ui">Folder</b> and check the file path below the name.
+    Save as starts in the current project's folder. Only a project of this map in the chosen folder can be replaced.
+    Saving the same name in a different empty folder makes a new project with its own game name.
     </p>
 <p>Under the name, Save shows what the project <b>builds as</b>: the name its map has in the game and its package
     (<code>CommercialRestaurantFix.upk</code>, which holds its baked lighting too). A new project's is its name as one word, accents taken off, at
@@ -3832,7 +3834,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <ol class="legend">
   <li data-n="1"><b>Your projects</b>, this map's or all of them.</li>
   <li data-n="2"><b>The name</b> to save under.</li>
-  <li data-n="3"><b>Show:</b> this map's projects, or all.</li>
+  <li data-n="3"><b>Folder</b> in Save chooses the destination. <b>Show</b> in Open filters by map.</li>
   <li data-n="4"><b>Builds as:</b> the map's name in the game for that name.</li>
 </ol>
 <h3 id="build">Build</h3>
@@ -4051,6 +4053,18 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   shows. <b class="ui">Group by</b> lists the records by map or by mission, to see which maps each kind of
   mission draws from. All of it needs XCOM closed.</p>
 <h3 id="manage-projects">Manage projects</h3>
+<h4 id="project-folders">Project folders</h4>
+<p>Click <b class="ui">New folder…</b> to create a folder on disk. Tick projects, then click <b class="ui">Move to…</b>.
+  <b class="ui">Projects (root)</b> is the top level. Moving a file keeps its revision, backups and builds.
+  <b class="ui">Undo</b> moves the files back if they are unchanged and the old names are free.</p>
+<p>Click a folder name to fold or unfold it. Its tick selects the matching projects inside it even when folded.
+  <b class="ui">Select all shown</b> selects visible rows only. Searching looks inside every folder.
+  Use the <b class="ui">…</b> beside a folder to rename or remove it. Removal moves its project files to the root
+  first and stops if another file or folder would be in the way.</p>
+<p>Workshop creates folders directly under Projects. You can also organise folders in File Explorer, including
+  subfolders. Reopen the project list to see the changes. Leave <code>.workshop</code> and <code>packs</code> in place.
+  These hold backups, recovery data, project pictures and saved pack records.</p>
+<h4>Choosing projects</h4>
 <p><b class="ui">Manage projects…</b>, at the foot of the <a href="#project">Project menu</a>, opens the project manager: every project on the left, with its
   base map, when it was saved, whether it has a <a href="#map-picture">picture of its own</a>, a badge if it is in the
   game, and its last build in one word:
@@ -4430,7 +4444,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     A fetch copies what it needs into the workspace.</p>
   <p><code>publish</code> creates a project, <code>put</code> updates one and <code>prefab import</code>
     adds or replaces a prefab. <code>recover</code> and <code>prefab recover</code> finish interrupted
-    transfers. These commands write to the editor only with <code>--apply</code>. The skill tells the agent
+    transfers. <code>project-folder</code> organises saved project files on disk.
+    These commands write to the editor only with <code>--apply</code>. The skill tells the agent
     to use it only with your permission.</p>
 </details>
 
