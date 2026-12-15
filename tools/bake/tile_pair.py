@@ -1,4 +1,4 @@
-"""Ordinary grounded opponents, intact package. Only a shooter can get a firing offset."""
+"""Ordinary opponents on an intact map. A marker lifted from its floor has no cover or step-out."""
 import math
 
 import tile_flank
@@ -6,10 +6,11 @@ import tile_rule
 import tile_sight as sight
 
 
-def origins(grid, tile, towards, occupied, target=False):
+def origins(grid, tile, towards, occupied, target=False, airborne=False):
     eye = sight.eye(grid.dims, tile)
     yield dict(tile=tile, eye=eye, lean='none', face=None, mask=sight.EYE_MASK, way=(0, 0),
                available=True, reason=None)
+    if airborne: return
     word = grid.cover.get(tile, 0)
     delta = (towards[0] - tile[0], towards[1] - tile[1])
     for e in tile_rule.TABLE:
@@ -34,9 +35,9 @@ def origins(grid, tile, towards, occupied, target=False):
                        mask=sight.PEEK_MASK[way], available=not reason, reason=reason)
 
 
-def visibility(grid, a, b, occupied, metres):
-    samples = [s['eye'] for s in origins(grid, b, a, occupied, True) if s['available']]
-    sources = list(origins(grid, a, b, occupied))
+def visibility(grid, a, b, occupied, metres, lifts=(0, 0)):
+    samples = [s['eye'] for s in origins(grid, b, a, occupied, True, lifts[1]) if s['available']]
+    sources = list(origins(grid, a, b, occupied, airborne=lifts[0]))
     centre = sources[0]['eye']
     for src in sources:
         trace = []
@@ -57,9 +58,20 @@ def visibility(grid, a, b, occupied, metres):
     return sources
 
 
-def pair(grid, a, b, occupied=(), metres=27, profile='ordinary'):
+def lifted_point(grid, tile, lift):
+    """Keep the anchor's exact floor height, including on ramps."""
+    x, y, z = grid.point(tile)
+    return x, y, z + lift * 64
+
+
+def pair(grid, a, b, occupied=(), metres=27, profile='ordinary', lifts=(0, 0)):
     """Return LOS, flank and protection as separate conclusions, with the underlying evidence."""
-    faces = grid.row(b)['faces']
+    floors = a, b
+    for tile, lift in zip(floors, lifts):
+        if type(lift) is not int or (lift and not 0 <= tile[2] + lift < grid.dims[2]):
+            raise ValueError('Height offsets must be whole levels inside the grid.')
+    a, b = ((t[0], t[1], t[2] + lift) for t, lift in zip(floors, lifts))
+    faces = [] if lifts[1] else grid.row(b)['faces']
     r = {'from': a, 'to': b, 'targetFaces': faces, 'selectedFace': None, 'selectedHeight': None,
          'effectiveCover': 'unknown', 'coverReason': 'unknown', 'los': 'unknown', 'flank': 'unknown',
          'standingVisible': None, 'firingTile': None, 'shooterLean': None, 'origins': [], 'flankCandidates': [],
@@ -71,15 +83,20 @@ def pair(grid, a, b, occupied=(), metres=27, profile='ordinary'):
         r.update(coverReason=reason, effectiveCover=cover, los=los or r['los'], flank=flank or r['flank'])
         return r
 
-    if a == b or a not in grid.stops or b not in grid.stops or a in occupied or b in occupied:
+    if any(lifts):
+        r['assumptions'].update(fromLift=lifts[0], toLift=lifts[1], positions='estimated airborne offsets from the picked floors')
+    if a == b or any(t not in grid.stops for t in floors) or a in occupied or b in occupied:
         return end('invalid-destination', 'no-shot', 'not-applicable', 'not-applicable')
-    if any(grid.cover.get(t, 0) & 0xF and t not in grid.locations for t in (a, b)):
+    if any(lift and grid.status(t) == 'occupied' for t, lift in zip((a, b), lifts)):
+        return end('occupied-level', 'no-shot', 'not-applicable', 'not-applicable')
+    grounded = [t for t, lift in zip(floors, lifts) if not lift]
+    if any(grid.cover.get(t, 0) & 0xF and t not in grid.locations for t in grounded):
         return end('missing-cover-location')
     if profile != 'ordinary':
         return end('unsupported-profile')
-    if any(grid.cover.get(t, 0) & tile_rule.DIAGONAL for t in (a, b)):
+    if any(grid.cover.get(t, 0) & tile_rule.DIAGONAL for t in grounded):
         return end('diagonal-peek-unverified')
-    pa, pb = grid.point(a), grid.point(b)
+    pa, pb = (lifted_point(grid, t, lift) for t, lift in zip(floors, lifts))
     ranked = tile_flank.scores(faces, pb, pa)
     best = max(ranked, key=lambda f: f['score'], default=None)
     if best:
@@ -93,11 +110,11 @@ def pair(grid, a, b, occupied=(), metres=27, profile='ordinary'):
         r['uncertainties'].append('range-boundary')
     if distance > r['outerRadius']:
         return end('outside-sight-range', 'no-shot', 'outside-range', 'not-applicable')
-    sources = visibility(grid, a, b, occupied, metres)
+    sources = visibility(grid, a, b, occupied, metres, lifts)
     chosen = next((s for s in sources if s['visible']), None)
     r.update(origins=sources, standingVisible=sources[0]['visible'], blocker=sources[0].get('blocker'))
-    location = grid.locations.get(b)
-    checks = tile_flank.candidates(pa, pb, sources, grid.row(a)['faces'], faces, location)
+    location = None if lifts[1] else grid.locations.get(b)
+    checks = tile_flank.candidates(pa, pb, sources, [] if lifts[0] else grid.row(a)['faces'], faces, location)
     r.update(flankCandidates=checks, coverLocation=location)
     if any(s.get('boundary') for s in sources):
         r['uncertainties'].append('peek-range-boundary')

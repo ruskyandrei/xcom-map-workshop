@@ -155,10 +155,6 @@
             <button id="editTactical" type="button" aria-keyshortcuts="Shift+v" title="Inspect the current built grid" aria-pressed="false"><svg class="i"><use href="#i-tactical"/></svg><span>Tactical Preview</span><kbd>Shift+V</kbd></button>
             <div id="tacticalFlyout" class="viewsub" role="group" aria-label="Tactical Preview">
               <div class="seg"><button id="tacInspect" type="button" class="on" aria-pressed="true">Inspect</button><button id="tacMove" type="button" aria-pressed="false">Movement</button></div>
-              <label title="Pick the nearest visible floor. Choose a grid level only to probe a specific height or a missing floor.">Pick on <select id="tacLevel"></select></label>
-              <label>Show <select id="tacArea" aria-label="Area overlay"></select></label>
-              <select id="tacDirection" aria-label="Scan direction"><option value="to">Into this tile</option><option value="from">From this tile</option></select>
-              <div id="tacLegend" class="flytext" role="status"></div>
             </div>
             <button id="editPatches" type="button" hidden title="Patches view (Shift+P): the Long War patch levels the header's mission streams into the map, each with its parts (hidden cover blocks, ladders, rework areas) and what its script changes as the map loads. A level picked in its list is drawn bright over the dimmed map and its parts are picked; a change picked outlines the pieces it changes. Shown while the header's mission streams a patch level" aria-pressed="false"><svg class="i"><use href="#i-patch"/></svg><span>Patches</span><kbd>Shift+P</kbd></button>
             <div id="patchesFlyout" class="viewsub" role="group" aria-label="Patches view"></div>
@@ -416,54 +412,43 @@
       </div>
     </section>
     <section id="tacRoute" class="panel" hidden aria-label="Movement">
-      <div class="tacRow"><strong id="tacTrip" role="status"></strong><span id="tacCost"></span></div>
-      <div id="tacSteps" class="tacNote"></div>
-      <div class="tacRow">
-        <select id="tacLanding" aria-label="Start at a landing"></select>
-        <button id="tacVia" type="button">Pick stop</button>
-        <button id="tacSuggest" type="button" aria-pressed="false">Suggest stop</button>
-        <button id="tacReverse" type="button">Reverse</button>
-        <button id="tacInspectStop" type="button">Inspect tile</button>
-        <button id="tacRestart" type="button">Clear</button>
-      </div>
-      <div class="tacRow tacCosts">
-        <label>Cost limits <input type="number" min="0" step="any" id="tacFirst" value="6" aria-label="First cost limit"> /
-          <input type="number" min="0" step="any" id="tacTotal" value="14" aria-label="Total cost limit"></label>
-        <select id="tacBasis" aria-label="Walking links"><option value="stored">Stored links</option><option value="predicted">Predicted links</option><option value="walking">Reciprocal walk</option></select>
-        <button id="tacReach" type="button" aria-pressed="false">Show reach</button>
-        <small>Base package · Predicted</small>
-      </div>
+      <label title="Effective mobility after modifiers. Blue marks one move and yellow marks a dash.">Soldier mobility
+        <input type="number" min="1" max="100" step="1" id="tacMobility" value="12" required>
+      </label>
     </section>
     <section id="tacticalPanel" class="panel" aria-label="Tactical Preview" hidden>
-      <div class="tacRow"><strong id="tacTitle">Tactical Preview</strong><span id="tacStatus"></span></div>
+      <div class="tacRow" id="tacHeading"><strong id="tacTitle">Tactical Preview</strong><span id="tacStatus"></span></div>
       <div id="tacSource" class="tacNote" role="status"></div>
       <div id="tacActions" class="tacRow"></div>
       <div id="tacReady" hidden>
-        <div id="tacTile" hidden>
-          <div id="tacHeight" class="tacNote"></div>
-          <strong>Cover by side</strong><div id="tacFaces"></div>
-        </div>
-        <div id="tacShot" hidden>
-          <div class="tacRow"><strong id="tacShooter"></strong><small id="tacLock"></small></div>
-          <div id="tacCover"></div><div id="tacWhy"></div>
+        <div id="tacShot" role="status" hidden>
           <div class="tacRow">Line of sight <strong id="tacLos"></strong></div>
-          <div class="tacRow">Flank <strong id="tacFlank"></strong></div>
-          <div id="tacOrigin" class="tacRow" hidden>Fires from <strong id="tacFires"></strong></div>
+          <div class="tacRow">Shot <strong id="tacCover"></strong></div>
+        </div>
+        <div id="tacHeights" hidden>
+          <div class="tacLift" id="tacTargetHeight">
+            <label for="tacTargetLift">Target height</label>
+            <div class="seg"><button type="button" aria-label="Lower target">−</button><input type="number" id="tacTargetLift" step="1" value="0" title="Levels above or below the picked floor. Zero returns to the floor."><button type="button" aria-label="Raise target">+</button></div>
+          </div>
+          <div class="tacLift" id="tacShooterHeight" hidden>
+            <label for="tacShooterLift">Shooter height</label>
+            <div class="seg"><button type="button" aria-label="Lower shooter">−</button><input type="number" id="tacShooterLift" step="1" value="0" title="Levels above or below the picked floor. Zero returns to the floor."><button type="button" aria-label="Raise shooter">+</button></div>
+          </div>
         </div>
         <div class="tacRow" id="tacShotTools" hidden>
           <button type="button" id="tacSwap">Swap direction</button>
           <button type="button" id="tacClear">Clear shot</button>
         </div>
-        <div id="tacPrediction" class="tacNote"></div>
         <details id="tacDetails"><summary>Details</summary>
+          <div id="tacLocation" class="tacNote"></div>
           <form id="tacPick" class="tacRow">
             <input id="tacCoords" aria-label="Tile i, j, level" placeholder="i, j, level" required>
             <button type="submit">Pick tile</button>
           </form>
-          <div id="tacAssume">Ordinary grounded opponents. Standing centres estimated. Native flank prediction. LWR may choose another origin.</div>
+          <div id="tacAssume">Height is measured in grid levels from the picked floor. Zero is grounded. Other heights simulate an airborne unit without cover or a lean.</div>
           <label>Sight <input type="number" min="1" max="100" id="tacRadius" value="27"> m</label>
           <button id="tacOccupy" type="button">Occupied…</button>
-          <div id="tacOrigins"></div>
+          <div id="tacWhy" class="tacNote"></div>
           <div id="tacEvidence"></div>
           <div id="tacLimits" class="tacNote"></div>
         </details>

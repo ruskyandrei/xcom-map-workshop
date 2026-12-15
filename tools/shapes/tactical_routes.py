@@ -5,6 +5,14 @@ from math import inf, isfinite
 from tile_flank import dot
 
 
+def mobility_limits(mobility):
+    """LWR first move and full dash. SetDashing truncates in metres before conversion to link costs."""
+    if type(mobility) is not int or not 1 <= mobility <= 100:
+        raise ValueError('Soldier mobility must be a whole number from 1 to 100.')
+    dash = mobility * 12 // 5
+    return [mobility * 64 / 96, dash * 64 / 96]
+
+
 def budgets(values):
     if (not isinstance(values, (tuple, list)) or len(values) != 2 or
             not all(type(n) in (float, int) and 0 <= n <= 100000 and isfinite(n) for n in values)

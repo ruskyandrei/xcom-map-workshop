@@ -341,6 +341,30 @@ class Command(fx.Computer):
         self.assertEqual('no-shot', answer['effectiveCover'])
         self.assertEqual(answer['to'], answer['reverse']['from'])
 
+    def test_tactical_height_and_mobility_options(self):
+        ws = self.workspace()
+        run = SimpleNamespace(upk=ws.root / 'Terrain.upk', label=lambda result: None,
+                              manifest=dict(variant='Yard', buildId='A', files={}), finish=lambda result: result)
+        def ask(command, *extra):
+            stdout = io.StringIO()
+            with patch.object(bc.project_checks, 'BuiltRun', return_value=contextlib.nullcontext(run)), \
+                    patch('tactical_commands.Grid.read') as read, contextlib.redirect_stdout(stdout):
+                grid = read.return_value
+                grid.dims = (10,10,6)
+                grid.stops = {(3,4,0), (4,4,0)}
+                grid.links = grid.flags = grid.cover = grid.locations = {}
+                grid.point.side_effect = lambda t: (96*t[0], 96*t[1], 64*t[2])
+                grid.status.return_value = 'no-floor'
+                code = mapmaker.main(['tactical', command, 'yard', '--from', '3', '4', '0', *extra,
+                                      '--workspace', str(ws.root), '--json'])
+            self.assertEqual(code, 0, stdout.getvalue())
+            return json.loads(stdout.getvalue())['data']['result']
+        pair = ask('pair', '--to','4','4','0', '--from-lift','2', '--to-lift','1', '--both-directions')
+        self.assertEqual('clear', pair['los'])
+        self.assertEqual([3,4,2], pair['from'])
+        self.assertEqual([4,4,1], pair['reverse']['from'])
+        self.assertEqual([8, 28*64/96], ask('range', '--mobility','12')['budgets'])
+
     def test_tactical_range_and_route(self):
         ws = self.workspace()
         run = SimpleNamespace(upk=ws.root / 'Terrain.upk', label=lambda result: None,

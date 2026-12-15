@@ -74,10 +74,12 @@ for controls, a new style) writes the pattern here in the same commit.
     reach. What a thing with no place takes (a change of the level's script) is outlined in the accent colour, and what
     it removes drawn as a ghost; the level's list (each level with its tick, its parts counted, its changes) stands
     under the view's row, as the EXALT view's does. A piece of the map picked another way takes the view off.
-  - Tactical Preview (Shift+V) reads a built grid. Gold marks the inspected tile. Shields sit on its covered
-    edges. Pick on Any floor by default, including across heights. Ctrl+wheel cycles through the surfaces under the
-    pointer. Explicit level picks allow a probe where there is no floor. Grid levels are separate from storeys. Its picks and temporary markers stay outside selection,
-    Snap, history, the document and mission pictures. Movement replaces the inspector with a strip above the dock. Esc steps back through the question before returning to editing.
+  - Tactical Preview (Shift+V) reads a built grid. Its two modes are Inspect and Movement. Pick the nearest
+    visible floor. Ctrl+wheel cycles through surfaces under the pointer. Alt+wheel over the gold target or
+    teal shooter moves that marker by grid levels from its floor. Zero is grounded. These temporary grid
+    queries stay outside selection, Snap, history, the document and mission pictures. Inspect shows sight and
+    shot type. Movement shows reach from the start automatically, with one mobility input above the dock.
+    Esc steps back through the question before returning to editing.
   - A view that applies to some projects only (the EXALT view, while the project serves a data recovery or covert
     extraction; the Patches view, while the header's mission streams a Long War patch level) has its row in the Views
     list and its key only while it applies; when it stops, the view goes back to Normal.

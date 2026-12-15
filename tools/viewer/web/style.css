@@ -282,25 +282,29 @@ canvas { display: block; width: 100%; height: 100%; }
 .prefablist div { color: #c8d7df; }
 .libfoot { padding: 6px 12px; color: #7f95a1; font-size: 11px; border-top: 1px solid var(--line); }
 
-/* Selected piece. */
-#tacticalPanel button, #tacRoute button, #tacticalFlyout select, #tacticalPanel input, #tacRoute input, #tacRoute select {
+/* Tactical Preview uses the current floor picks. Only mobility stays on the movement strip. */
+#tacticalPanel button, #tacticalPanel input, #tacRoute input {
   color: #d8e1e8; background: #1b262f; border: 1px solid var(--border); border-radius: 4px; padding: 5px 7px; font: inherit;
 }
-#tacticalPanel button, #tacRoute button { cursor: pointer; }
-#tacticalPanel button:hover, #tacRoute button:hover { background: var(--accent-bg); border-color: var(--accent); }
-#tacRoute { width: min(730px, calc(100% - 104px)); left: 50%; transform: translateX(-50%); bottom: 65px; max-height: 40%; overflow: auto; padding: 10px 12px; font-size: 12px; }
-#tacRoute .tacCosts { margin-top: 6px; }
-#tacRoute input { width: 54px; }
-#tacRoute select { max-width: 142px; }
-#tacRoute button[aria-pressed=true] { color: var(--accent-text); border-color: var(--accent); }
-#tacTrip { font-size: 14px; }
-#tacCost { color: var(--accent-text); font-weight: 600; }
-#tacSteps:empty { margin: 5px 0; }
+#tacticalPanel button { cursor: pointer; }
+#tacticalPanel button:disabled { opacity: .45; cursor: default; }
+#tacticalPanel button:hover:enabled { background: var(--accent-bg); border-color: var(--accent); }
+#tacRoute { left: 50%; transform: translateX(-50%); bottom: 65px; padding: 7px 10px; font-size: 12px; }
+#tacRoute input { width: 58px; margin-left: 6px; }
 #tacticalPanel { font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 #tacShot { padding: 10px; border-radius: 4px; border: 1px solid var(--border); background: var(--field); margin-bottom: 8px; }
-#tacCover { margin: 5px 0 2px; font-size: 16px; font-weight: 600; color: var(--accent-text); }
-#tacWhy { padding-bottom: 8px; margin-bottom: 6px; border-bottom: 1px solid var(--border); }
-#tacAssume, #tacOrigins { margin: 8px 0; color: #acc2d1; }
+#tacShot .tacRow + .tacRow { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--line); }
+#tacShot #tacCover { font-size: 14px; color: var(--accent-text); }
+#tacAssume { margin: 8px 0; color: #acc2d1; }
+#tacHeights { display: flex; gap: 10px; margin: 8px 0; }
+.tacLift { flex: 1; min-width: 0; }
+.tacLift label { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
+.tacLift label::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #ffca70; }
+#tacShooterHeight label::before { background: #78eee1; }
+#tacHeights .seg { display: flex; max-width: 132px; }
+#tacHeights .seg button { flex: 1; min-width: 26px; padding: 2px 4px; font-size: 15px; border: 0; border-radius: 0; }
+#tacHeights .seg input { appearance: textfield; border: 0; border-inline: 1px solid var(--border); border-radius: 0; padding: 4px 1px; width: 44px; text-align: center; background: var(--field); }
+#tacHeights input::-webkit-inner-spin-button, #tacHeights input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 #tacRadius { width: 56px; }
 #tacOccupy { margin-left: 8px; }
 #tacticalPanel strong { color: #e7f4fd; }
@@ -313,20 +317,10 @@ canvas { display: block; width: 100%; height: 100%; }
 .tacRow button { flex: 1; }
 #tacPick { margin: 8px 0; }
 #tacPick input { width: 135px; }
-#tacFaces { margin: 5px 0 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
-#tacFaces > div { display: flex; justify-content: space-between; align-items: center; padding: 5px 7px; background: var(--field); border: 1px solid var(--border); border-radius: 4px; }
-#tacFaces .covered { background: #1b3040; color: #cff0ff; border-color: #385971; }
-#tacFaces .applied { box-shadow: inset 3px 0 var(--accent); border-color: var(--accent); background: #122527; }
-.tacShield::before { content: ""; display: inline-block; background: #a3dbff; width: 12px; height: 13px; margin-right: 5px; vertical-align: -2px; clip-path: polygon(0 0,100% 0,94% 65%,50% 100%,6% 65%); }
-.tacShield.low::before { background: linear-gradient(#a3dbff 9%, #193145 9% 45%, #a3dbff 45%); }
 body.tactical .rail .viewrows { max-height: calc(100vh - 128px); overflow-y: auto; overflow-x: hidden; }
 body.tactical .buildrail .buildfly { display: none; }
 #tacticalFlyout .seg { display: flex; margin: 4px 0 9px; }
 #tacticalFlyout .seg button { width: auto; height: 28px; flex: 1; font-size: 12px; }
-#tacticalFlyout select { width: 100%; margin: 3px 0; padding: 4px; }
-#tacticalFlyout #tacLevel { width: 106px; }
-#tacticalFlyout label { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-#tacLegend { white-space: normal; max-width: 165px; }
 #tacEvidence > div { margin: 5px 0; }
 #tacticalPanel, #inspector, #volumePanel, #landingPanel, #skyrangerPanel, #spawnPanel, #effectPanel, #diagonalPanel, #patchPanel, #gridPanel { right: 12px; top: 12px; width: 300px; max-height: calc(100% - 84px); overflow: auto; padding: 12px 14px; }
 #landingPanel, #skyrangerPanel, #gridPanel { display: grid; gap: 8px; }

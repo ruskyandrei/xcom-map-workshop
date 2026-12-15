@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { floorQuad } from './view_layout.js';
 import { samePlace, stackOf, stepIn } from './pick_stack.js';
-import { probe } from './tactical_rules.js';
+import { reachBatches } from './tactical_area.js';
 
 function dispose(group) {
   group.traverse(obj => { obj.geometry?.dispose(); obj.material?.dispose(); });
@@ -29,8 +29,7 @@ export function createTacticalOverlay({ camera, world, rayAt, chosenStorey }) {
   const tint = new THREE.Group();
   const layer = new THREE.Group(), base = new THREE.Group(), pins = new THREE.Group(), outline = new THREE.Group();
   layer.add(base, tint, pins, outline);
-  let grid, level, rows, floor, records, stepped;
-  const included = t => level == null || t[2] === level;
+  let grid, rows, floor, records, stepped;
   const place = (x,y) => ({ x,y,camera:camera.matrixWorld.elements.map(v => v.toFixed(2)).join(',') });
   const V = THREE.Vector3;
   function quad(t) {
@@ -46,14 +45,14 @@ export function createTacticalOverlay({ camera, world, rayAt, chosenStorey }) {
     const storey = chosenStorey(row.location[0], row.location[1]);
     return !storey || row.location[2] < storey.z + 64;
   }
-  function show(g, n, data) {
-    grid = g; level = n; rows = data; stepped = null;
+  function show(g, data) {
+    grid = g; rows = data; stepped = null;
     dispose(base); dispose(pins); dispose(outline);
     if (!layer.parent) world.add(layer);
     const vertices = [];
     records = [];
     for (const row of data.values()) {
-      if (!row.location || !included(row.tile) || !visible(row)) continue;
+      if (!row.location || !visible(row)) continue;
       records.push(row);
       const q = quad(row.tile);
       for (const i of [0,1,2,0,2,3]) vertices.push(...q[i].toArray());
@@ -68,11 +67,7 @@ export function createTacticalOverlay({ camera, world, rayAt, chosenStorey }) {
     stepped = null;
     const ray = rayAt(x, y), hit = ray.intersectObject(floor)[0];
     if (hit) return records[Math.floor(hit.faceIndex / 2)].tile;
-    if (level == null) return null;
-    // The plane is only for probing a missing floor at an explicitly chosen height.
-    const p = ray.ray.intersectPlane(new THREE.Plane(new V(0, 1, 0), -grid.corner[2] - level*64), new V());
-    const t = p && probe(grid, p.x, p.z, level);
-    return t && rows.get(String(t))?.location ? null : t;
+    return null;
   }
   function step(x, y, dir) {
     if (!floor) return null;
@@ -87,11 +82,16 @@ export function createTacticalOverlay({ camera, world, rayAt, chosenStorey }) {
     stepped = { place:here, tile };
     return tile;
   }
-  function mark(t, color, dotted = false) {
-    if (!t || !included(t)) return;
+  function mark(t, color, dotted = false, lift = 0) {
+    if (!t) return;
     const row = rows.get(String(t));
     if (row?.location && !visible(row)) return;
     const q = quad(t);
+    if (lift) {
+      const anchor = middle(t);
+      line(pins, [anchor, anchor.clone().add(new V(0, lift * grid.size[2], 0))], color, true);
+      for (const p of q) p.y = anchor.y + lift * grid.size[2];
+    }
     line(pins, [...q, q[0]], color, dotted);
     if (!dotted) pins.add(surface([0,1,2,0,2,3].flatMap(i => q[i].toArray()), color, .25));
   }
@@ -116,6 +116,7 @@ export function createTacticalOverlay({ camera, world, rayAt, chosenStorey }) {
   }
   function arrow(a, b, color, dashed = false) {
     const d = b.clone().sub(a).normalize(), right = new V(-d.z, 0, d.x).normalize();
+    if (!right.lengthSq()) right.set(1, 0, 0);
     const head = a.clone().lerp(b, .68), tail = head.clone().addScaledVector(d,-25);
     if (!dashed) {
       const edge = [a.clone().addScaledVector(right, -2), a.clone().addScaledVector(right, 2),
@@ -127,70 +128,78 @@ export function createTacticalOverlay({ camera, world, rayAt, chosenStorey }) {
       .flatMap(p => p.toArray()), color, 1));
   }
   // The two standing pins remain distinct from the dashed firing square, including from above.
-  function pin(t, color) {
-    if (!t || !included(t)) return;
+  function pin(t, color, lift = 0, role = null) {
+    if (!t) return;
     const row = rows.get(String(t));
     if (!row?.location || !visible(row)) return;
-    const p = middle(t), top = p.clone(); top.y += 55;
+    const p = middle(t); p.y += lift * grid.size[2];
+    const top = p.clone(); top.y += 55;
     line(pins,[p,top],color);
     const dot = new THREE.Group();
-    dot.position.copy(top); dot.userData.faceCamera = true;
+    dot.position.copy(top); dot.userData.faceCamera = true; dot.userData.role = role;
     for (const [size, shade] of [[13,0x0c1921],[9,color]]) {
       const mesh = new THREE.Mesh(new THREE.CircleGeometry(size,20), new THREE.MeshBasicMaterial({color:shade,toneMapped:false}));
       mesh.position.z = size === 9 ? 1 : 0; dot.add(mesh);
     }
     pins.add(dot);
   }
-  function shot(r) {
-    if (!r || !included(r.from) && !included(r.to)) return;
-    const standing = middle(r.from), end = middle(r.to);
-    for (const p of [standing,end]) p.y += 38;
-    mark(r.from, 0x78eee1); pin(r.from, 0x78eee1);
+  function markerAt(x, y, canvas) {
+    const rect = canvas.getBoundingClientRect();
+    let nearest = 22, role = null;
+    for (const dot of pins.children) {
+      if (!dot.userData.role) continue;
+      const p = dot.getWorldPosition(new V()).project(camera);
+      if (Math.abs(p.z) > 1) continue;
+      const distance = Math.hypot(x - rect.left - (1 + p.x) * rect.width / 2, y - rect.top - (1 - p.y) * rect.height / 2);
+      if (distance < nearest) { nearest = distance; role = dot.userData.role; }
+    }
+    return role;
+  }
+  function shot(r, shooter, target, fromLift, toLift) {
+    const standing = middle(shooter), end = middle(target);
+    standing.y += 38 + fromLift * grid.size[2];
+    end.y += 38 + toLift * grid.size[2];
     if (r.los === 'blocked') arrow(standing, end, 0xff8c7c, true);
     if (!r.firingTile) return;
+    if (r.shooterLean === 'none') return arrow(standing, end, 0x83ffee);
     const start = middle(r.firingTile); start.y += 38;
-    if (r.shooterLean !== 'none') {
-      mark(r.firingTile, 0x8dfce2, true);
-      line(pins,[standing,start],0x9df3ea,true);
-      if (!r.standingVisible) line(pins,[standing,end],0xd48773,true);
-    }
+    mark(r.firingTile, 0x8dfce2, true);
+    line(pins,[standing,start],0x9df3ea,true);
+    if (!r.standingVisible) line(pins,[standing,end],0xd48773,true);
     arrow(start, end, 0x83ffee);
   }
-  function draw(row, applied, result, occupied) {
+  function draw(row, applied, result, occupied, shooter, fromLift, toLift) {
     dispose(pins);
-    shot(result);
+    if (shooter) {
+      mark(shooter, 0x78eee1, false, fromLift);
+      pin(shooter, 0x78eee1, fromLift, 'shooter');
+      if (result && row) shot(result, shooter, row.tile, fromLift, toLift);
+    }
     if (occupied) mark(occupied, 0xff7b79, true);
-    if (!row || !included(row.tile) || row.location && !visible(row)) return;
-    mark(row.tile, 0xffca70);
-    if (row.status === 'stop') pin(row.tile, 0xffca70);
+    if (!row || row.location && !visible(row)) return;
+    mark(row.tile, 0xffca70, false, toLift);
+    if (row.status === 'stop') pin(row.tile, 0xffca70, toLift, 'target');
+    if (toLift) return;
     for (const side of row.faces) shield(row, side, applied === side.face);
-    for (const link of result ? [] : row.links ?? []) {
-      if (included(link.to)) line(pins, [middle(row.tile), middle(link.to)], 0xc5d9eb, true);
-    }
+    if (!shooter) for (const link of row.links ?? []) line(pins, [middle(row.tile), middle(link.to)], 0xc5d9eb, true);
   }
-  function paint(tiles, palette) {
+  function paint(tiles) {
     dispose(tint);
-    const batches = new Map();
-    for (const tile of tiles) {
-      const t = tile.tile, row = rows.get(String(t)), color = palette[tile.band];
-      if (!row?.location || !included(t) || !color || !visible(row)) continue;
-      if (!batches.has(color)) batches.set(color, []);
-      const points = batches.get(color), q = quad(t), centre = middle(t);
-      for (const p of q) p.lerp(centre, tile.leanOnly ? .24 : tile.band === 1 ? .03 : .11);
-      for (const i of [0,1,2,0,2,3]) points.push(...q[i].toArray());
-    }
+    const batches = reachBatches(tiles, t => {
+      const row = rows.get(String(t));
+      return row?.location && visible(row) ? quad(t) : null;
+    });
     for (const [color, points] of batches) tint.add(surface(points, color, .42));
   }
-  function route(start, end, stop, trip) {
+  function route(start, end, trip) {
     dispose(pins); dispose(outline);
-    pin(start, 0x78eee1); pin(end, 0xffca70); pin(stop, 0xc5b6ff);
-    mark(start, 0x78eee1); mark(end, 0xffca70); mark(stop, 0xc5b6ff);
+    pin(start, 0x78eee1); pin(end, 0xffca70);
+    mark(start, 0x78eee1); mark(end, 0xffca70);
     for (const part of trip?.legs ?? []) for (const step of part.steps) {
-      if (!included(step.start) && !included(step.to)) continue;
       const a = middle(step.start), b = middle(step.to);
       a.y += 12; b.y += 12;
       arrow(a, b, step.action === 'plain' ? 0x85ffe1 : 0xffc069);
-      if (step.to[2] !== step.start[2]) mark(included(step.to) ? step.to : step.start, 0xffc069, true);
+      if (step.to[2] !== step.start[2]) mark(step.to, 0xffc069, true);
     }
   }
   function highlight(root) {
@@ -203,5 +212,5 @@ export function createTacticalOverlay({ camera, world, rayAt, chosenStorey }) {
   function orient(camera) {
     for (const child of pins.children) if (child.userData.faceCamera) child.quaternion.copy(camera.quaternion);
   }
-  return { show, pick, step, orient, draw, clear, highlight, route, paint };
+  return { show, pick, step, markerAt, orient, draw, clear, highlight, route, paint };
 }

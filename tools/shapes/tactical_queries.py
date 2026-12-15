@@ -22,12 +22,16 @@ def query(grid, request, cancelled=lambda: False):
     if op == 'tile':
         return grid.tile(address(request.get('tile')), request.get('explain', False))
     if op in ('route', 'range'):
-        from tactical_routes import movement
+        from tactical_routes import movement, mobility_limits
         start = address(request.get('from'))
         end = address(request.get('to')) if op == 'route' else None
         via = address(request['via']) if request.get('via') is not None else None
+        limits = request.get('budgets')
+        if request.get('mobility') is not None:
+            if limits is not None: raise ValueError('Use mobility or explicit budgets, not both.')
+            limits = mobility_limits(request['mobility'])
         return movement(grid, start, end, via, request.get('suggest', False), request.get('basis', 'stored'),
-                        request.get('budgets', [6,14]), settings(request)[0])
+                        [6,14] if limits is None else limits, settings(request)[0])
     if op == 'scan':
         from tactical_scan import scan
         if bool(request.get('from')) == bool(request.get('to')):
@@ -39,8 +43,9 @@ def query(grid, request, cancelled=lambda: False):
         from tile_pair import pair
         a, b = address(request.get('from')), address(request.get('to'))
         options = settings(request)
-        answer = pair(grid, a, b, *options)
+        lifts = request.get('fromLift', 0), request.get('toLift', 0)
+        answer = pair(grid, a, b, *options, lifts=lifts)
         if request.get('bothDirections'):
-            answer['reverse'] = pair(grid, b, a, *options)
+            answer['reverse'] = pair(grid, b, a, *options, lifts=lifts[::-1])
         return answer
     raise ValueError('Unknown tactical operation.')

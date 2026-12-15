@@ -142,11 +142,16 @@ use `--prefab <name>` in place of the key and use stage tiles. Check the placeme
 translation before comparing with the prefab. Add --prefab-space for the builder's tile numbers. These are base-package predictions.
 
 Predict one shot with `mapmaker tactical pair <key> --from 3 8 0 --to 4 3 0 --json`.
+To simulate an airborne target try `mapmaker tactical pair <key> --from 3 8 0 --to 4 3 0 --to-lift 2 --json`.
+Use --from-lift for the shooter. Both offsets count whole grid levels from the picked floors.
+Zero is grounded. An offset unit gets no ground cover or lean. Check los, effectiveCover and coverReason.
 Add --overlay to a tile or pair for a browser picture kept with the run. Check current and
 source.buildId. A stale conflict needs a fresh matching build. Confirm with the user before a game test.
 See the [cover audit](references/cover-audit.md) for a corner and optional pairs assertions.
 
-Use `mapmaker tactical range <key> --from 3 8 0 --budgets 6 14 --json` for reachable stops.
+Use `mapmaker tactical range <key> --from 3 8 0 --mobility 12 --json` for reachable stops.
+Give range or route the soldier's effective mobility for move and dash. LWR truncates mobility times
+2.4 before converting the dash distance to link costs. Use --budgets for explicit cost limits instead.
 Try `mapmaker tactical route <key> --from 3 8 0 --via 4 7 0 --to 4 3 0 --json`, then reverse
 the endpoints. Use --suggest instead of --via for a stop facing the destination or --landing 2 1
 instead of --from to start at the second zone. Compare --basis stored with --basis predicted.

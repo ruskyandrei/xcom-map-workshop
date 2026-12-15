@@ -91,6 +91,25 @@ class TacticalPairs(unittest.TestCase):
         self.assertIsNone(blocked['firingTile'])
         self.assertTrue(blocked['blocker']['leaving'])
 
+    def test_airborne_offsets_change_the_actual_sight_and_remove_ground_cover(self):
+        a = (9,3,0)
+        self.m.static[9,3,1] = 0x80
+        self.assertEqual('blocked', self.shot(a)['los'])
+        air = self.shot(a, fromLift=2, bothDirections=True)
+        self.assertEqual(('clear', (9,3,2), (9,3,3)), (air['los'], air['from'], air['origins'][0]['eye']))
+        self.assertEqual(air['from'], air['reverse']['to'])
+        self.assertEqual('open', air['reverse']['coverReason'])
+        self.assertEqual([], air['reverse']['targetFaces'])
+        both = self.shot(a, fromLift=2, toLift=1)
+        self.assertEqual((5,3,1), both['to'])
+        self.assertEqual('none', both['effectiveCover'])
+        self.assertEqual('none', both['shooterLean'])
+        self.assertEqual('blocked', self.shot(a)['los'])
+        for lift in (-1, 5, 1.1, True):
+            with self.assertRaises(ValueError): self.shot(a, toLift=lift)
+        self.m.static[5,3,2] = tile_links.OCCUPIED
+        self.assertEqual('occupied-level', self.shot(a, toLift=2)['coverReason'])
+
     def test_trace_keeps_fast_result(self):
         for src in [(1,1,0), (0,2,4)]:
             for dst in [(2,1,4), (0,2,0), (1,0,1)]:
@@ -120,6 +139,19 @@ class TacticalPairs(unittest.TestCase):
 
 
 class TacticalMovement(unittest.TestCase):
+    def test_mobility_converts_truncated_lwr_dash_before_applying_link_costs(self):
+        g = Grid(crossing())
+        request = {'op':'range', 'from':(3,4,0), 'mobility':3}
+        answer = query(g, request)
+        self.assertEqual([2, 7 * 64 / 96], answer['budgets'])
+        self.assertEqual([(0,1), (1,1), (3,2), (4,2)], [(v['cost'], v['band']) for v in answer['tiles']])
+        route = dict(request, op='route', to=(9,4,0))
+        self.assertFalse(query(g, route)['withinBudget'])
+        self.assertTrue(query(g, dict(route, mobility=7))['withinBudget'])
+        self.assertEqual([8, 28 * 64 / 96], query(g, dict(request, mobility=12))['budgets'])
+        for value in (True, -1, 0, 3.5, 101):
+            with self.assertRaises(ValueError): query(g, dict(request, mobility=value))
+
     def test_directed_crossing_and_occupied_door(self):
         g = Grid(crossing())
         q = {'op':'route', 'from':(3,4,0), 'via':(6,4,0), 'to':(9,4,0)}

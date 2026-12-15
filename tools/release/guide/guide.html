@@ -3320,40 +3320,31 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   In the prefab builder, save the prefab and choose <b>Prepare quick stage</b> if needed.
   Close the ready window to inspect it. Launch test is a separate choice.</p>
 <h4>Inspect</h4>
-<p>Hover for a floor, its height and its four sides. Click to pin the target.
-  <b>Any floor</b> picks the nearest visible surface. The two units or the stops on a route can be on
-  different floors. With floors stacked under the pointer, hold Ctrl and turn the wheel to reach the one
-  underneath. Moving the pointer away restores ordinary picking. Choose a specific level under
-  <b>Pick on</b> to probe a missing floor. Grid levels count from zero.
-  The Floors buttons cut away storeys and can hide several levels together. In Details, enter
-  three tile coordinates and press Enter to make a pick from the keyboard. You can also read
-  the floor owner and walking links, compare collision with the stored faces and, for an
-  unambiguous match, highlight or select the piece in the normal tools.</p>
-<p>Hover a second destination to preview a shooter there. Click to pin the shot. The gold target
-  stays fixed and the arrow points toward it. A dashed line shows failed standing sight.
-  <b>Fires from</b> identifies a lean by the shooter. Use <b>Occupied</b> in Details to test
-  losing that origin. <b>Swap direction</b> tests the reverse with each unit's own sight radius.
+<p>Click the target floor first (gold). Hover over another tile to preview a shot from there,
+  then click to place the shooter (teal). The arrow points to the target. The inspector shows
+  line of sight and the kind of shot. A dashed line means the standing position lacks sight.
+  <b>Swap direction</b> exchanges the two markers, including their heights and sight ranges.
   Esc clears the shot, then the target, then the view. Shift+N returns directly to Normal.</p>
-<p>At a corner with high north and low east cover, a shooter mostly to the east can give a
-  low result. Look at the outlined face. A flank bypasses all faces. An open target has none.
-  The game calls high and low cover Full and Partial in the shot breakdown. Check that breakdown
-  in a fresh battle with the same mission and intact pieces. LWR may show Point Blank on adjacent
-  tiles and can pick a different origin. A shield at rest cannot confirm the result.</p>
-<p>Predictions assume ordinary grounded opponents and intact base geometry. The standing centres
-  are estimates. Streams, mission cleanup, script changes, perks, squadsight and changes during
-  play are excluded. Unverified diagonal peeks stay unknown. A partial build lists omitted pieces.
-  For an area check, pick a tile, choose <b>Show</b> and select the direction. Pick a highlighted
-  tile to inspect one answer. Choose None to cancel.</p>
+<p>Picking uses the nearest visible floor. Hold Ctrl and turn the wheel to cycle through stacked
+  floors under the pointer. The Floors buttons cut away storeys, which can span several grid levels.
+  In <b>Details</b>, enter three zero-based tile coordinates and press Enter to pick from the keyboard.
+  You can also check the build, floor owner and walking links or mark a tile occupied to test a lean.</p>
+<p>Use <b>Target height</b> or <b>Shooter height</b>, or hold Alt and turn the wheel over a placed dot.
+  Each step moves that marker one grid level from the chosen floor. Zero returns it to the floor.
+  Other heights simulate an airborne unit without ground cover or a lean. Sight and distance update
+  with height. A solid cell cannot hold a marker. These temporary positions leave the map unchanged.</p>
+<p>A flanking shot bypasses the target’s cover. An open target has none. High and low cover
+  correspond to Full and Partial in the game. A shield on the ground alone cannot confirm a shot.
+  Predictions assume intact base geometry and ordinary sight. Perks, squadsight, mission changes and
+  in-play damage are excluded. Diagonal peeks can be unknown. LWR may show Point Blank on adjacent
+  tiles or pick another origin. Check the shot breakdown in a fresh battle to confirm.</p>
 <h4>Movement</h4>
-<p>Choose Movement under the same row. Pick a start or landing slot and a destination.
-  The strip above the dock reports directed costs. Try <b>Pick stop</b> or <b>Suggest stop</b>
-  for cover facing the destination. <b>Reverse</b> solves the other way. A drop may have no way back.
-  <b>Inspect tile</b> returns the stop to Inspect. Change the first and total cost limits to
-  see reach. They do not predict actions per turn. Stored links are in the package. Predicted
-  links reconstruct a rebuild. Reciprocal walk uses the two-way walking subset.</p>
-<p>Movement's Show menu offers exposure and bottlenecks. Pick a marked tile to see how many
-  other stops become unreachable from the start. The candidate search can miss directed cuts.
-  Exposure distinguishes open ground, cover facing away and sight from the selected start.</p>
+<p>Choose <b>Movement</b> and click a start. A grounded target from Inspect can serve as the start.
+  Blue tiles are within one move. Yellow tiles need a dash. Click a destination to see the path.
+  Esc clears the destination, then the start, then the view.</p>
+<p>Enter the soldier’s effective mobility (default 12) to update both bands. LWR calculates the
+  total dash distance by multiplying mobility by 2.4 and dropping the fraction. Reach uses the
+  stored walking links and estimated costs. Obstacles and abilities in play can change the result.</p>
 <p>In an agent workspace use <code>mapmaker tactical --help</code> for the same queries.
   Use <code>--prefab-space</code> for the tile numbers in the builder.
   Tile and pair accept <code>--overlay</code> for a picture of the editor. Without it they need no browser.</p>

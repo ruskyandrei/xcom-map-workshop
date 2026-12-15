@@ -19,6 +19,7 @@ import workspace
 def overlay(ws, build, args, grid, answer):
     """Open the installed editor only by explicit request. Check the displayed build and verdict."""
     from page_runner import PageSession
+    from tile_pair import lifted_point
     import workspace_server
     target = args.tile if args.subcommand == 'tile' else args.to
     points = [target] + ([getattr(args, 'from')] if args.subcommand == 'pair' else [])
@@ -42,13 +43,15 @@ def overlay(ws, build, args, grid, answer):
         panel = page.locator('#tacticalPanel')
         if panel.get_attribute('data-build') != build.manifest['buildId']:
             raise Stop(CONFLICT, 'The editor has no matching overlay. ' + panel.inner_text())
+        lifts = [getattr(args, 'toLift', 0), getattr(args, 'fromLift', 0)]
         session.run("""
           const [a,b] = arg, v = viewer, k = v.controls, c = v.camera;
           const d = Math.max(750, 1.5*Math.hypot(...a.map((x,i)=>x-b[i])));
           k.target.set((a[0]+b[0])/2 + d*.07,(a[2]+b[2])/2,(a[1]+b[1])/2);
           c.position.copy(k.target); c.position.y += d; c.position.z += d*.48;
           k.update();
-        """, [[v-translation[i] for i,v in enumerate(grid.point(t))] for t in [target,points[-1]]])
+        """, [[v-translation[i] for i,v in enumerate(lifted_point(grid, tuple(t), lift))]
+              for t, lift in zip([target, points[-1]], lifts)])
 
         def pick(tile):
             page.fill('#tacCoords', ','.join(str(v - (offset[i] if i < 2 else 0)) for i, v in enumerate(tile)))
@@ -66,6 +69,11 @@ def overlay(ws, build, args, grid, answer):
                 page.wait_for_function("document.querySelector('#tacOccupy').textContent.startsWith('Free ')")
             pick(points[-1])
             page.wait_for_function("document.querySelector('#tacticalPanel').dataset.pair")
+            for field, lift in zip(['#tacTargetLift', '#tacShooterLift'], lifts):
+                if lift:
+                    page.fill(field, str(lift))
+                    page.locator(field).blur()
+                    page.wait_for_function("document.querySelector('#tacticalPanel').dataset.pair")
             shown = json.loads(panel.get_attribute('data-pair'))
             expected = json.loads(json.dumps({k:v for k,v in answer.items() if k != 'reverse'}))
             if shown != expected:
@@ -198,7 +206,7 @@ def run_tactical(args):
         shown = local_result(answer, build.tile, build.shift) if args.prefab_space else answer
         inputs = {k:v for k,v in vars(args).items() if k in (
             'tile','from','to','via','only','metres','profile','occupied','basis','level','budgets','suggest',
-            'bothDirections','explain','mission','landing','prefab_space') and v is not None}
+            'bothDirections','explain','mission','landing','prefab_space','fromLift','toLift','mobility') and v is not None}
         result.data.update(source=info, current=True, gameTested=False, result=shown, inputs=inputs)
         result.summary = '%s · %s %s · %s stops · %s' % (
             info['variant'], info['mode'], 'test stage' if args.prefab else 'base package', len(grid.stops),
@@ -228,8 +236,8 @@ def add_commands(commands):
     commands.group('tactical', 'Inspect the current built grid. Quick builds work. No save, build or game launch.')
     for op, text in [('scan', 'Review one grid level or all stops for sight, flanks, exposure or bottlenecks'),
                      ('route', 'Least-cost directed soldier path, optionally via a stop'),
-                     ('range', 'Stops reached within two movement-cost budgets'),
-                     ('pair', 'Predict a grounded shot from shooter to target using stored sight and native flank rules'),
+                     ('range', 'Show move and dash reach for soldier mobility or explicit cost limits'),
+                     ('pair', 'Check sight and shot type between two tiles, optionally lifting either endpoint'),
                      ('summary', 'Read grid size, level counts and source identity'),
                      ('tile', 'Read a standing surface, directional cover and soldier links')]:
         p = commands.leaf(op, run_tactical, text, group='tactical')
@@ -253,7 +261,9 @@ def add_commands(commands):
             start = p.add_mutually_exclusive_group(required=True)
             start.add_argument('--from', type=int, nargs=3, help='starting tile')
             start.add_argument('--landing', type=int, nargs=2, help='landing zone and soldier number, both from one')
-            p.add_argument('--budgets', type=float, nargs=2, default=[6,14], help='first stop and total cost limits')
+            limits = p.add_mutually_exclusive_group()
+            limits.add_argument('--mobility', type=int, help='effective soldier mobility for move and LWR dash reach')
+            limits.add_argument('--budgets', type=float, nargs=2, help='explicit cost limits (default 6 and 14)')
             p.add_argument('--basis', choices=('stored','predicted','walking'), default='stored',
                            help='package, reconstructed soldier graph or reciprocal starting links')
             p.add_argument('--occupied', nargs=3, type=int)
@@ -265,6 +275,8 @@ def add_commands(commands):
         if op == 'pair':
             p.add_argument('--from', nargs=3, type=int, required=True, help='standing shooter tile')
             p.add_argument('--to', nargs=3, type=int, required=True, help='fixed target tile')
+            p.add_argument('--from-lift', dest='fromLift', type=int, default=0, help='shooter offset in grid levels from the picked floor')
+            p.add_argument('--to-lift', dest='toLift', type=int, default=0, help='target offset in grid levels. Nonzero offsets have no cover or lean')
             p.add_argument('--both-directions', dest='bothDirections', action='store_true')
             p.add_argument('--metres', type=float, default=27, help='ordinary sight radius in metres')
             p.add_argument('--occupied', nargs=3, type=int, help='temporary blocked step-out')
