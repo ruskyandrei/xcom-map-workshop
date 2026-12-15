@@ -175,7 +175,7 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
     missionGizmo: () => ({ enabled: missionGizmo.enabled, axis: missionGizmo.axis, mode: missionGizmo.mode,
                            at: [missionProxy.position.x, missionProxy.position.z, missionProxy.position.y] }),
     missions: () => projectMissions, showMissions, missionsPanel,
-    tileGrid: () => { updateTileGrid(); return grid.children[0]?.userData ?? null; },
+    tileGrid: () => { updateTileGrid(true); return grid.children[0]?.userData ?? null; },
     // the cursor's floors as the project has them, the made slabs' own over them (map_grid.js storeysNow: [{ floor,
     // box, made, slab }], a turned slab's in steps)
     cursorStoreys: () => storeysNow(),

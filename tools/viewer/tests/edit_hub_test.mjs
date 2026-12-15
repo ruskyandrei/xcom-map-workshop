@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
-import { checkHub, editChangedNow, onHub, RUNS, runHub, STOP } from '../web/edit_hub.js';
+import { checkHub, editChangedNow, onHub, PICK, RUNS, runHub, STOP } from '../web/edit_hub.js';
 
 // each run lists its names once
 for (const [run, names] of Object.entries(RUNS)) assert.equal(new Set(names).size, names.length, run);
@@ -19,6 +19,14 @@ assert.deepEqual(called, RUNS.edit.map(name => [name, 'a', 2]));
 // editChangedNow is the edit run, given nothing
 called.length = 0;
 assert.equal(editChangedNow(), undefined);
+assert.deepEqual(called, RUNS.edit.map(name => [name]));
+
+// A plain pick skips only verified content listeners. The next ordinary run is complete.
+called.length = 0;
+editChangedNow(PICK);
+assert.deepEqual(called, RUNS.edit.filter(n => !['effects', 'diagonal', 'textures', 'cutaway', 'add-panel', 'baked-light'].includes(n)).map(n => [n, PICK]));
+called.length = 0;
+editChangedNow();
 assert.deepEqual(called, RUNS.edit.map(name => [name]));
 
 // a name not registered is passed over; STOP ends the run where it is given back

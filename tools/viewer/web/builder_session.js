@@ -21,7 +21,7 @@ import { allRoots, builder, builderMode, data, donorHashes, effectRoots, eventMe
          volumeRoots } from './editor_state.js';
 import { isStream, PIECE_FIELDS } from './piece_records.js';
 import { gridMove, nearestGridPose } from './poserule.js';
-import { PREFAB_GRID_LEVELS, PREFAB_GRID_TOP, PREFAB_MAX_Z, PREFAB_MIN_Z, PREFAB_TILES, normalizePrefab,
+import { PREFAB_GRID_LEVELS, PREFAB_GRID_TOP, PREFAB_MAX_Z, PREFAB_MIN_Z, PREFAB_TILES, measurePrefab, normalizePrefab,
          reconcilePrefab } from './prefab_document.js';
 import { api as prefabApi, newPrefab } from './prefabs.js';
 import { sizeOrNull, uuid } from './project.js';
@@ -43,9 +43,10 @@ export function createBuilderSession({ $, SESSION, actorPose, addRoots, addedObj
     if (root.userData.volume) return volumeBox(root);
     if (root.userData.effect) return null;
     const key = root.matrix.elements.join(',') + ':' + root.userData.source.mesh;
-    if (physicalBoxes.get(root)?.key === key) return physicalBoxes.get(root).box;
+    const cached = physicalBoxes.get(root);
+    if (cached?.key === key && cached.parts === root.userData.parts) return cached.box;
     const b = boxOf(root, true), box = b ? [b[0], b[2], b[4], b[1], b[3], b[5]] : null;
-    physicalBoxes.set(root, { key, box }); return box;
+    physicalBoxes.set(root, { key, box, parts: root.userData.parts }); return box;
   }
   // (PIECE_FIELDS, the record fields this editor knows, are piece_records.js's)
   function builderDocument() {
@@ -170,11 +171,16 @@ export function createBuilderSession({ $, SESSION, actorPose, addRoots, addedObj
     gizmo.setSelection(ids, ids[0]); editChanged(); frame(roots.get(ids[0]));
   };
   const builderGround = new THREE.Group(); world.add(builderGround);
-  let builderGroundKey = '';
+  let builderGroundKey = '', groundSize = null;
   function refreshBuilder() {
     if (!builderMode || builder.loading || !data) return;
-    const records = builderRecords(), { size } = records, b = size.bounds;
-    $('prefabRecover').hidden = !records.pieces.some(p => p.from && !p.kind);
+    // Same bounds as normalizePrefab at ground zero. Clipboard copies and normalized records
+    // belong to explicit queries and commands, never to a camera move.
+    const boxes = builderBounds();
+    if (builder.envelope) boxes.push(['Unresolved footprint', builder.envelope]);
+    const unknown = builder.kept.filter(p => !p.kind || p.template).map(p => p.actor);
+    const size = groundSize = measurePrefab(boxes, unknown), b = size.bounds;
+    $('prefabRecover').hidden = !builderDocument().pieces.some(p => p.from && !p.kind);
     $('prefabRecover').disabled = builder.repairing;
     $('builderSize').textContent = `${size.tiles[0]} × ${size.tiles[1]} tiles · height ${b[2].toFixed(0)}–${b[5].toFixed(0)}, grid 0–${PREFAB_GRID_TOP}`
       + (size.warnings.length ? ' · larger than a map holds' : size.unknown.length ? ' · size unverified: missing pieces kept'
@@ -186,6 +192,11 @@ export function createBuilderSession({ $, SESSION, actorPose, addRoots, addedObj
       size.outside.length ? `Out of the grid: ${size.outside.slice(0, 8).join(', ')}${size.outside.length > 8 ? ' …' : ''}.` : ''].filter(Boolean).join('\n');
     $('builderSize').classList.toggle('warn', size.warnings.length > 0 || !size.verified);
     gridWarning();
+    refreshBuilderGround();
+  }
+  function refreshBuilderGround() {
+    if (!builderMode || builder.loading || !groundSize) return;
+    const size = groundSize, b = size.bounds;
     const lo = [0, 1].map(k => Math.floor((Math.min(-576, b[k], controls.target[k ? 'z' : 'x'] - 576) - 192) / TILE) * TILE);
     const hi = [0, 1].map(k => Math.ceil((Math.max(576, b[k + 3], controls.target[k ? 'z' : 'x'] + 576) + 192) / TILE) * TILE);
     const key = [...lo, ...hi, ...size.origin, ...size.tiles, size.warnings.length].join(',');
@@ -441,5 +452,5 @@ export function createBuilderSession({ $, SESSION, actorPose, addRoots, addedObj
   };
 
   return { applyPrefabDocument, builderBounds, builderDocument, builderKey, builderPage, builderRecords, builderTitle,
-           openPrefabDocument, physicalBox, problemsPaint, recoverPrefabSources, refreshBuilder, saveBuilder };
+           openPrefabDocument, physicalBox, problemsPaint, recoverPrefabSources, refreshBuilder, refreshBuilderGround, saveBuilder };
 }

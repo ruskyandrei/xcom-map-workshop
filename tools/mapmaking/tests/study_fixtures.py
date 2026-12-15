@@ -236,7 +236,7 @@ class FakePage:
         if "getElementById('lighting')" in body:
             return getattr(self, 'look', 'neutral')
         if 'requestAnimationFrame' in body:
-            return dict(calls=12, triangles=3400)
+            return dict(calls=12, triangles=3400, pixelRatio=1)
         if 'grabView' in body:
             return 'data:image/png;base64,' + base64.b64encode(self.picture).decode()
         if '.project(viewer.camera)' in body:

@@ -76,7 +76,7 @@ import { createFloorListings } from './floor_listings.js';
 import { createLevelSnap } from './level_snap.js';
 import { createDeleteReset } from './delete_reset.js';
 import { createPrepare } from './prepare.js';
-import { checkHub, editChangedNow, onHub, runHub } from './edit_hub.js';
+import { checkHub, editChangedNow, onHub, PICK, runHub } from './edit_hub.js';
 import { createSelection, rootName, selectionWords } from './selection.js';
 import { createViews, VIEWS } from './views.js';
 import { createEditorLog, frameDrawn, openTimer } from './editor_log.js';
@@ -102,7 +102,7 @@ import { ask, call, sendPng } from './api.js';
 import { isFree } from './made_free.js';
 import { postedMeshes, waitingWords } from './made_shells.js';
 import { moveWords, typedStep } from './snap_steps.js';
-import { keepView, recall, remember, rememberView, savingDefault } from './storage.js';
+import { keepView, recall, remember, rememberView, savingDefault, viewDefault } from './storage.js';
 import { segButton, segmented } from './dom_words.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createMapLighting } from './lighting.js';
@@ -123,7 +123,10 @@ releaseAfterChange();     // (selects, tick boxes and sliders let the shortcuts 
 const documentWrites = orderedWrites();
 const viewport = $('viewport');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const limitResolution = $('limitResolution');
+limitResolution.checked = viewDefault('limitResolution') === '1';
+const drawRatio = () => Math.min(devicePixelRatio, limitResolution.checked ? 1 : 2);
+renderer.setPixelRatio(drawRatio());
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.shadowMap.enabled = true;
@@ -231,6 +234,7 @@ const { addedObject, addRoots, baseMatrix, boundsOf, boxOf, buildPieces, buildRo
         materialCache, materialKey, movedBox, originalOf, partsOf, pick, pickAll, placeObjects, programFrame, rayAt, recipeOf, removeRoots,
         templateFor, texture, track, unscaled, vertexBox } = createScenePieces({
   camera, content, gltfLoader, gridOrigin, pickables, renderer, textureLoader, texturePromises,
+  lookChanged: () => { setTileKey(null); touchShadows(); refreshBaked(); if (builderMode) refreshBuilder(); },
   // (made further down: called through, since they are not made yet while this runs)
   loadingState: (message, fraction, detail) => loadingState(message, fraction, detail),
   assetUrl: url => assetUrl(url), coverVersion: (version, type) => coverVersion(version, type),
@@ -290,11 +294,15 @@ const poseInputs = ['posX','posY','posZ','rotP','rotY','rotR'].map($);
 // builderDocument and builderKey give what they worked out first, where each was built again by every reader (the
 // save state, the title, the size line, the recovery timer: six times an event in the builder).
 // (that memo, eventMemo: editor_state.js)
-function editChanged() {
-  touchShadows();
-  if (eventMemo) return editChangedNow();
+function editChanged(reason) {
+  const nested = Boolean(eventMemo);
+  // Nested calls can finish a mutation whose outer hub run returns STOP.
+  const picking = !nested && reason === PICK && !gizmo.controls.dragging;
+  wakeView();
+  if (!picking) touchShadows();
   setEventMemo({});
-  try { return editChangedNow(); } finally { setEventMemo(null); }
+  // A nested command may have changed the document underneath the outer refresh.
+  try { return editChangedNow(picking ? PICK : undefined); } finally { setEventMemo(nested ? {} : null); }
 }
 // The hint line under the view (hints.js): while a gizmo handle is held, a short notice, and with nothing else to say
 // what is being placed; and the busy mark for slow steps (busy.js), the page giving way in a long loop and many pieces
@@ -305,7 +313,7 @@ const { dragHint, flashHint, restingHint } = createHints({
 const { BUSY_PIECES, buildRoots, busy, busyPaint, busyStart, nextFrame } = createBusy({
   $, buildRoot });
 
-function sceneChanged() { touchShadows(); setLiveCache(null); setEffectsDirty(true); runHub('scene'); }
+function sceneChanged() { touchShadows(); setLiveCache(null); setEffectsDirty(true); runHub('scene'); if (builderMode) refreshBuilder(); }
 // The pieces and effects of other maps read as templates (library_templates.js): their records read, a
 // piece's or an effect's template, the templates a project's records name, and what such a piece costs and
 // says.
@@ -412,7 +420,7 @@ const { needsPrepare, prepareOpened, showPrepare } = createPrepare({
 const SESSION = uuid();
 // The scene to and from a document (document_state.js): the edits on screen as a project records them, and a
 // project's state put on the map.
-const { applyState, changes, editState, projectNote } = createDocumentState({
+const { applyState, changes, currentStateKey, editState, projectNote } = createDocumentState({
   $, actorPose, addLightRoots, addRoots, addedLightOf, addedObject, applyLightRecord, baseMatrix, buildRoots,
   clearLightEdits, cloneGroups, editChanged, gizmo, lightEdited, lightState, liveMembers,
   // (and the donors of the looks made walls' faces show: made_looks_wiring.js, made further down, called through; and
@@ -443,7 +451,7 @@ const { applyState, changes, editState, projectNote } = createDocumentState({
 // and offered back, and the banner under the header.
 const { banner, dirty, discardAndGo, discardDraft, draftWords, dropAdopted, ensureSavedFor, goTo, keepRecovery,
         loadProject, openProject, projectChanged, saveProject, saveState, unsavedDocument } = createDocumentSession({
-  $, SESSION, applyState, camera, changes, controls, documentWrites, editChanged, editState, flashHint, gizmo,
+  $, SESSION, applyState, camera, changes, controls, currentStateKey, documentWrites, editChanged, editState, flashHint, gizmo,
   loadingState, openingProgress, projectNote,
   // (made with the clipboard, further down: called through, since it is not made yet while this runs)
   carryCopy: () => carryCopy(),
@@ -468,7 +476,7 @@ createPieceStatus({
 // The prefab builder's session (builder_session.js): the prefab's document opened, kept and saved, its size line and
 // ground, Align prefab to grid, the missing pieces looked for by recipe, and the Problems check.
 const { applyPrefabDocument, builderBounds, builderDocument, builderKey, builderPage, builderRecords, builderTitle,
-        openPrefabDocument, physicalBox, problemsPaint, recoverPrefabSources, refreshBuilder,
+        openPrefabDocument, physicalBox, problemsPaint, recoverPrefabSources, refreshBuilder, refreshBuilderGround,
         saveBuilder } = createBuilderSession({
   $, SESSION, actorPose, addRoots, addedObject, applyState, banner, boxOf, buildRoot, controls, dirty, discardAndGo,
   discardDraft, documentWrites, draftWords, dropAdopted, editChanged, editState, flashHint, gizmo, gridOrigin,
@@ -662,12 +670,23 @@ onHub('edit', 'baked-light', refreshBaked);
 onHub('scene', 'baked-light', refreshBaked);
 const missingExtensions = missingByAddress(globalThis.location?.search);
 const hasExtension = name => !missingExtensions.has(name) && Boolean(renderer.extensions.has(name));
+let releaseTargets = null;
 function warmLook() {
+  clearTimeout(releaseTargets);
   postReady = false;
-  if (!gameLook() || !data) return Promise.resolve();
+  if (!gameLook() || !data) {
+    // Preserve quick toggles. Wait for any compile using the target, including one begun
+    // immediately before switching away. Captures and resize are synchronous.
+    const pending = postWarming;
+    releaseTargets = setTimeout(async () => {
+      await pending;
+      if (!gameLook() && pending === postWarming) postChain.release();
+    }, 30000);
+    return Promise.resolve();
+  }
   const warming = postWarming = Promise.resolve(bakedLight?.load()).then(refreshBaked).then(() => postChain.warm(world, camera))
     .catch(error => console.warn(`Game look shaders not compiled ahead: ${error.message}`))
-    .then(() => { if (postWarming === warming) postReady = true; });
+    .then(() => { if (postWarming === warming && gameLook()) postReady = true; });
   return warming;
 }
 // The map's atmosphere as the view draws it: the project's fog and colour over the map's own (C5b), one object while
@@ -1197,6 +1216,7 @@ $('keepView').checked = keepView();
 $('keepView').onchange = e => {
   remember('workshop.keepView', e.target.checked ? '1' : '0');
   rememberView('snap', snapMode);
+  rememberView('limitResolution', limitResolution.checked ? '1' : '0');
   if (!$('lookGroup').hidden) rememberView('look', $('lighting').value);
   if (!$('sceneryGroup').hidden) rememberView('scene', $('scenery').value);
 };
@@ -1610,14 +1630,41 @@ const { frame, panCamera, setSnapMode, syncTools } = createNavigation({
   // (a let startScene sets: called through)
   applyLighting: () => applyLighting() });
 window.addEventListener('beforeunload', e => { if (!leaving && unsavedDocument()) e.preventDefault(); });
+function fitResolution() {
+  if (renderer.getPixelRatio() === drawRatio()) return;
+  renderer.setPixelRatio(drawRatio());
+  pieces.refit(); library.refit();
+  wakeView();
+}
+limitResolution.onchange = () => {
+  rememberView('limitResolution', limitResolution.checked ? '1' : '0');
+  fitResolution();
+};
 new ResizeObserver(() => {
   const w = viewport.clientWidth, h = viewport.clientHeight;
+  wakeView();
   renderer.setSize(w,h); camera.aspect=w/h; camera.updateProjectionMatrix();
 }).observe(viewport);
+// Keep delivering callbacks for controls, logging, animation and queued jobs. In a stationary
+// Neutral view with no moving effects, allow the last frame to stand between occasional redraws.
+// A thumbnail also draws on this canvas, so always repaint the world after one.
+let awakeUntil = 0, lastDraw = 0, lastRender = -1;
+function wakeView() { awakeUntil = performance.now() + 400; }
+for (const event of ['pointerdown', 'pointerup', 'pointermove', 'wheel', 'keydown', 'input', 'change', 'visibilitychange']) {
+  document.addEventListener(event, wakeView, { capture: true, passive: true });
+}
+controls.addEventListener('change', wakeView);
+function needsDraw(now) {
+  return now < awakeUntil || now - lastDraw >= 100 || lastRender !== renderer.info.render.frame ||
+    renderer.shadowMap.needsUpdate || gameLook() || likenesses.size || placing || gizmo.controls.dragging ||
+    lightDrag || wallDrag || gridDrag || volumeDrag || sizeDrag || textureDrag || coverDrag ||
+    !$('loading').hidden || !$('busyMark').hidden;
+}
 let lastFrame = performance.now();
 let builderRefresh = 0, builderTarget = '';
 renderer.setAnimationLoop(() => {
   const began = performance.now();
+  fitResolution();     // a monitor change need not change the CSS size
   if (zoneGizmo.enabled !== zoneGizmoWanted() && !zoneGizmo.dragging) placeZoneGizmo();     // (a view or placing began or ended)
   if (skyrangerGizmo.enabled !== skyrangerGizmoWanted() && !skyrangerGizmo.dragging) skyrangerView.place();
   if (missionGizmo.enabled !== missionGizmoWanted() && !missionGizmo.dragging) placeMissionGizmo();
@@ -1628,7 +1675,8 @@ renderer.setAnimationLoop(() => {
   controls.update();
   if (builderMode && now - builderRefresh > 250) {
     const at = `${Math.round(controls.target.x / TILE)},${Math.round(controls.target.z / TILE)}`;
-    if (at !== builderTarget || now - builderRefresh > 2000) { builderTarget = at; builderRefresh = now; refreshBuilder(); }
+    if (at !== builderTarget) { builderTarget = at; refreshBuilderGround(); }
+    builderRefresh = now;
   }
   scaleMarkers();
   scaleSpawnMarkers();
@@ -1671,7 +1719,10 @@ renderer.setAnimationLoop(() => {
   stepSun();
   // the map's baked shadows of its sun stand for its own light alone: a turned sun takes the live shadow map (B3)
   bakedLight?.setSunShadows(!sunTurned(viewSun(), data));
-  drawFrame();
+  if (needsDraw(now)) {
+    drawFrame();
+    lastDraw = now; lastRender = renderer.info.render.frame;
+  }
   frameDrawn(began, performance.now());      // (the editor log's frame times)
 });
 setInterval(() => {

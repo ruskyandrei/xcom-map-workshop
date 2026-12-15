@@ -25,7 +25,7 @@ import { viewDefault } from './storage.js';
 import { partCleared, patchesDropped } from './clear_parts.js';
 import { PL, QUARTER } from './constants.js';
 import { copyText, field, plural, sentence, short, text } from './dom_words.js';
-import { onHub } from './edit_hub.js';
+import { onHub, PICK } from './edit_hub.js';
 import { areaBindings, areaShown, assigning, clearedParts, copySerial, data, derivedCopies, effectRoots,
          effectsOn, families, handleDefs, hintTimer, lightDrag, lightIndex, lighting, lightRadius, lightRoots,
          lightsDirty, lightsOn, lightsShown, lightsSinceBuild, nextCopySerial, pickedEffect, placing, reachKey, reachNow,
@@ -35,7 +35,7 @@ import { areaBindings, areaShown, assigning, clearedParts, copySerial, data, der
 import { soundReach, VALUE_LIMITS } from './effects_rules.js';
 import { actorMatrix } from './gizmo.js';
 import { effectiveConeDegrees, LIGHT_LIMITS, lightChange, MIXED, sharedLightValues, storableCone } from './light_rules.js';
-import { boxInReach, boxLines, createSolo, emissionShape, HANDLE_COLOURS, lightHandles, makeHandle, makeMarker,
+import { boxInReach, boxLines, createSolo, emissionShape, HANDLE_COLOURS, lightHandles, makeHandle, makeMarker, releaseGuide,
          nearestValue, paintMarker, recordNow, scaleMarker, SOLO_MAX, valuesOf } from './lights_view.js';
 import { isStream, optionsOf, recordOf } from './piece_records.js';
 import { levelOff } from './patch_rules.js';
@@ -360,9 +360,9 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
   // Where the selected light emits, and the pieces it lights: for an original as exported, the pieces its bake lists it
   // in (export 18's bakedInto); for one moved, changed or added, the pieces its new reach touches, which a full build
   // relights. Box outlines, not a material change (instances share materials).
-  const boxCache = new WeakMap(), floorCache = new Map(), down = new THREE.Vector3(0, -1, 0);
+  const boxCache = new WeakMap(), down = new THREE.Vector3(0, -1, 0);
   function rootBox(r) {
-    const key = r.matrix.elements.join(',');
+    const key = r.matrix.elements.join(',') + '|' + (r.userData.parts ?? []).map(p => p.geometry.id).join(',');
     const cached = boxCache.get(r);
     if (cached?.key === key) return cached.box;
     r.updateWorldMatrix(true, true);
@@ -371,13 +371,16 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
     return box;
   }
   function floorBelow(location) {
-    const key = location.map(v => Math.round(v)).join(',');
-    if (!floorCache.has(key)) {
-      const hit = new THREE.Raycaster(new THREE.Vector3(location[0], location[2], location[1]), down).intersectObjects(pickables)
-        .find(h => { const r = roots.get(h.object.userData.objectId); return r?.visible && !r.userData.source.environment; });
-      floorCache.set(key, hit ? hit.point.y : null);
-    }
-    return floorCache.get(key);
+    // A support can move before the next render. Raycast its current pose, including cuts, even for a
+    // stationary light. A rounded position also conflates exact hits and misses on opposite sides of an edge.
+    for (const r of roots.values()) if (r.matrixWorldNeedsUpdate) r.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster(new THREE.Vector3(location[0], location[2], location[1]), down);
+    const hit = ray.intersectObjects(pickables).find(h => {
+      const r = roots.get(h.object.userData.objectId);
+      return r?.visible && !r.userData.deleted && !r.userData.source.environment &&
+        (r.userData.clippingPlanes ?? []).every(p => p.distanceToPoint(h.point) >= -0.01);
+    });
+    return hit?.point.y ?? null;
   }
   function lightReach(root) {
     const o = root.userData.source, record = lightRecordOf(root);
@@ -395,13 +398,13 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
     }
     return { changed: true, count: boxes.length, boxes };
   }
-  let shapeKey = '', reachLines = null;     // (reachKey, reachNow: editor_state.js)
+  let shapeKey = '', reachLines = null, groundRevision = 0;     // (reachKey, reachNow: editor_state.js)
   function refreshLightShapes() {
     const root = lightRoots.get(gizmo.active);
-    const key = root && root.visible ? `${root.userData.source.id}|${root.matrix.elements.join(',')}|${JSON.stringify(root.userData.values)}` : '';
+    const key = root && root.visible ? `${groundRevision}|${root.userData.source.id}|${root.matrix.elements.join(',')}|${JSON.stringify(root.userData.values)}` : '';
     const dragging = gizmo.controls.dragging || Boolean(lightDrag);
     if (key !== shapeKey || (!dragging && key && key !== reachKey)) {
-      for (const child of [...lightShapes.children]) if (child !== reachLines) lightShapes.remove(child);
+      for (const child of [...lightShapes.children]) if (child !== reachLines) releaseGuide(child);
       shapeKey = key;
       if (root && root.visible) {
         const record = lightRecordOf(root);
@@ -410,7 +413,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
     }
     if (dragging && key === shapeKey) return;
     if (key !== reachKey) {
-      if (reachLines) { lightShapes.remove(reachLines); reachLines.geometry.dispose(); reachLines = null; }
+      if (reachLines) { releaseGuide(reachLines); reachLines = null; }
       setReachKey(key); setReachNow(null);
       if (root && root.visible && !dragging) {
         setReachNow(lightReach(root));
@@ -741,7 +744,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
   }
 
   // The selected light in the panel.
-  function showLight(root) {
+  function showLight(root, reason) {
     const o = root.userData.source, viewOnly = lightViewOnly(o), v = root.userData.values;
     highlight.visible = false; ladderMarks.visible = false;
     const details = $('details');
@@ -783,7 +786,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
     if (o.emitterAttachment) field(dl, 'Glowing piece', `${o.emitterAttachment.status}${o.emitterAttachment.reason ? `: ${o.emitterAttachment.reason}` : ''}`);
     field(dl, 'Map location', o.location.map(x => x.toFixed(2)).join(', '));
     $('copyPaths').onclick = () => copyText($('copyPaths'), [`Actor: ${o.actor}`, o.component ? `Component: ${o.component}` : null].filter(Boolean).join('\n'));
-    editChanged();
+    editChanged(reason);
   }
 
   // The Add panel's lights: Point light and Spot light, from the map's first light of that kind that can be edited, its
@@ -984,23 +987,22 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
   }
   // The page's lights after any edit: markers painted for the selection, the panel, the shapes, Solo, the area lights
   // following their pieces and the Map lighting mode (throttled while a drag lasts).
-  function lightsChanged() {
+  function lightsChanged(reason) {
+    if (reason !== PICK) groundRevision++;
     const picked = new Set(gizmo.picks().ids.filter(id => lightRoots.has(id)));
     for (const id of new Set([...paintedLights, ...picked])) { const r = lightRoots.get(id); if (r) paintLight(r); }
     paintedLights = picked;
-    deriveAreaLights();
+    if (reason !== PICK) deriveAreaLights();
     refreshLightShapes();   // first: the panel says what the outlines show
     lightPanel();
     if (soloOn) updateSolo();
   }
   // After an edit, and while a gizmo handle is held (the edit hub, edit_hub.js).
-  onHub('edit', 'lights', () => {
-    lightsChanged();
-  });
+  onHub('edit', 'lights', lightsChanged);
   onHub('drag', 'lights', () => { if (lightsShown) lightsChanged(); });
   // As something is picked (the edit hub's select runs): the light section shown for a light, and a light's panel.
   onHub('select-sections', 'lights', root => { $('lightBox').hidden = !root?.userData.light; });
-  onHub('select-light', 'lights', root => { showLight(root); });
+  onHub('select-light', 'lights', showLight);
 
   // The mission picked changed; a clear, a Delete or Reset all done or undone; the cleared mark set (the edit hub's
   // mission, clear and cleared runs, edit_hub.js): which lights are drawn.

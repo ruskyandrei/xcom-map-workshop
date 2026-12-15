@@ -12,9 +12,8 @@ Statuses:
 
 ## Open now
 
-- F-408 to F-411 (15 December, [EXP-164](experiments/EXP-164-editor-performance.md)). The editor
-  retains discarded copies and light guides, can show an old height under a light and clips the
-  export button with long pack notes at 800 × 600 (KB-98 to KB-101). See Rendering below.
+- F-411 (15 December, [EXP-164](experiments/EXP-164-editor-performance.md)). Long pack notes
+  can clip the export button at 800 × 600 (KB-101). See Rendering below.
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
   [EXP-160](experiments/EXP-160-startup-grid.md) repeated the failure. The landed layout played up to 20.
@@ -555,6 +554,14 @@ The same module's prefab import already checks a proposal reference.
 
 ## Rendering
 
+### F-412 · Bone textures on discarded skinned copies
+
+**Fixed** (15 December, [EXP-165](experiments/EXP-165-editor-performance-checks.md)).
+The unexplained 28 textures per mixed Bar paste in EXP-164 belonged to cloned skeletons. Each
+kept its own bone texture after removal. [Scene removal](../tools/viewer/web/scene_pieces.js)
+releases just those allocations. Five paste and undo cycles reached the same renderer counts
+and redo recreated all 28. The static copy issue in F-408 had a different owner.
+
 ### F-411 · Pack notes in a short window
 
 **Open** (15 December, [EXP-164](experiments/EXP-164-editor-performance.md), KB-101).
@@ -563,25 +570,25 @@ Only the top of the export button showed. Collapsing the notes brought the whole
 
 ### F-410 · Stale height under a light
 
-**Open** (15 December, [EXP-164](experiments/EXP-164-editor-performance.md), KB-100).
-Moving the surface under three Bar lights changed the first downward ray hit each time. Reselecting
-each light drew its guide down to the old hit. The cache in
-[floorBelow](../tools/viewer/web/lights_wiring.js) has no record of scene changes.
+**Fixed** (formerly KB-100, [EXP-164](experiments/EXP-164-editor-performance.md)).
+[Light guides](../tools/viewer/web/lights_wiring.js) now raycast against current geometry and
+clipping instead of reusing a rounded position. In [EXP-165](experiments/EXP-165-editor-performance-checks.md)
+all three guide tips followed the supports down and returned to their previous heights on undo.
 
 ### F-409 · Light guide resources
 
-**Open** (15 December, [EXP-164](experiments/EXP-164-editor-performance.md), KB-99).
-Sixty alternating point light picks added 180 renderer geometries. Sixty piece picks added none.
-[refreshLightShapes](../tools/viewer/web/lights_wiring.js) detaches the previous
-[emissionShape](../tools/viewer/web/lights_view.js) without disposing its geometry and materials.
+**Fixed** (formerly KB-99, [EXP-164](experiments/EXP-164-editor-performance.md)).
+[Replacing a guide](../tools/viewer/web/lights_wiring.js) now [releases its lines and materials](../tools/viewer/web/lights_view.js)
+and the reach outline. Sixty alternating point light picks added zero renderer geometries in
+[EXP-165](experiments/EXP-165-editor-performance-checks.md), down from 180.
 
 ### F-408 · Discarded meshes after Game lighting
 
-**Open** (15 December, [EXP-164](experiments/EXP-164-editor-performance.md), KB-98).
-After Game had loaded, eight batches of 100 static copies all survived undo, cleared history and
-garbage collection. Neutral alone reached a plateau after one batch. The
-[baked light](../tools/viewer/web/baked_light.js) keeps added parts in `touched` until unload,
-including parts of roots the editor can no longer restore.
+**Fixed** (formerly KB-98, [EXP-164](experiments/EXP-164-editor-performance.md)).
+[Baked lighting](../tools/viewer/web/baked_light.js) now releases detached added parts and their
+lighting buffers. In [EXP-165](experiments/EXP-165-editor-performance-checks.md) repeated undo
+and collection held at 100 surviving copies, matching fresh Neutral, instead of reaching 800.
+F-412 records the separate bone texture fix.
 
 ### F-01: A borrowed mesh renders flat grey
 **Verified** (EXP-05, try 2 in game, 22:02).

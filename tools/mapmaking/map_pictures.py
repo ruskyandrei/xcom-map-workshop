@@ -104,7 +104,7 @@ if (game) {
   }
 }
 await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-return {calls: viewer.renderer.info.render.calls, triangles: viewer.renderer.info.render.triangles};
+return {calls: viewer.renderer.info.render.calls, triangles: viewer.renderer.info.render.triangles, pixelRatio: viewer.renderer.getPixelRatio()};
 """
 
 # A tile grid over an overhead: a line on each tile side, brighter every fifth, with the numbers of every fifth along
@@ -533,7 +533,7 @@ def take(page, shot, path):
         page.page.screenshot(path=str(path), clip=dict(x=c['x'], y=c['y'], width=c['width'], height=c['height']))
         page.run('(%s)()' % CLEAR_OVERLAYS)
     return dict(floor=got['floor'], scenery=got['scenery'], look=got['look'], calls=drawn.get('calls'),
-                triangles=drawn.get('triangles'))
+                triangles=drawn.get('triangles'), pixelRatio=drawn.get('pixelRatio'))
 
 
 GRID_STEP = 5
@@ -645,7 +645,7 @@ class Pictures:
             path = self.folder / shot['out']
             progress('  %s' % shot['out'])
             done = take(self.page, shot, path)
-            shot.update(lookUsed=done['look'], floorUsed=done['floor'], drawCalls=done['calls'], made=now(),
+            shot.update(lookUsed=done['look'], floorUsed=done['floor'], drawCalls=done['calls'], pixelRatio=done['pixelRatio'], made=now(),
                         file=str(path.relative_to(self.listing.parent)).replace('\\', '/'))
             if done['look'] != ('neutral' if shot['lighting'] == 'neutral' else 'game'):
                 shot['note'] = 'the %s look was asked for; the page has only the %s look here' % (shot['lighting'], done['look'])
@@ -1070,7 +1070,7 @@ def add_commands(commands):
                 fronts=' From outside each building at its middle height, the whole front in the picture.')
     for kind in SETS:
         p = commands.leaf(kind, run_set, common[kind], group='shots', description=common[kind] + '.' + more[kind] +
-                          ' The pictures go into the run of the saved project (runs/<run>/shots/), listed in its shots.json. Paths appear on stdout and in JSON evidence.')
+                          ' The pictures go into the run of the saved project (runs/<run>/shots/), listed in its shots.json. Each shot reports pixelRatio, the drawing scale of the isolated browser (1). Paths appear on stdout and in JSON evidence.')
         p.add_argument('key', help='the map\'s key')
         p.add_argument('--look', choices=('neutral', 'game'), help='the look of every picture (default: neutral for '
                        'plans, game for views)')

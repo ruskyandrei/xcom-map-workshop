@@ -95,11 +95,18 @@ export function createPostChain(renderer) {
   const copy = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), pass(COPY, { frame: { value: null } }));
   copy.frustumCulled = false; copy.renderOrder = -1e9; copy.raycast = () => {};
   let lastSoft = false;
+  function release() {
+    for (const sampler of [copy.material.uniforms.frame, gather.uniforms.frame, blur.uniforms.image,
+                           composite.uniforms.frame, composite.uniforms.depth, composite.uniforms.bloom]) sampler.value = null;
+    for (const t of [target, bloomA, bloomB]) t?.dispose();
+    target = bloomA = bloomB = null;
+    lastSoft = false;
+  }
   function fit() {
     renderer.getDrawingBufferSize(size);
     const w = Math.max(1, size.x), h = Math.max(1, size.y);
     if (target && target.width === w && target.height === h) return;
-    for (const t of [target, bloomA, bloomB]) t?.dispose();
+    release();
     target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4,
       depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType) });
     const bw = Math.max(1, Math.ceil(w / QUARTER)), bh = Math.max(1, Math.ceil(h / QUARTER));
@@ -120,7 +127,18 @@ export function createPostChain(renderer) {
 
   function render(world, camera, parts, values, helpers = true, soft = null) {
     fit();
-    const before = renderer.getRenderTarget();
+    const before = renderer.getRenderTarget(), auto = world.matrixWorldAutoUpdate;
+    try {
+      // The same scene is drawn up to three times. Sequence camera and skeleton updates as usual,
+      // but traverse the already posed world only once. The depth copy is added later.
+      if (auto === true) { world.updateMatrixWorld(); world.matrixWorldAutoUpdate = false; }
+      passes(world, camera, parts, values, helpers, soft, before);
+    } finally {
+      world.matrixWorldAutoUpdate = auto;
+      if (renderer.getRenderTarget() !== before) renderer.setRenderTarget(before);
+    }
+  }
+  function passes(world, camera, parts, values, helpers, soft, before) {
     const second = soft?.object && parts.has(soft.object) && soft.object.visible ? soft.object : null;
     // the map's pieces, in linear light: the target takes no tone curve and no colour space
     only(world, child => parts.has(child) && child !== second, () => { renderer.setRenderTarget(target); renderer.render(world, camera); });
@@ -129,10 +147,14 @@ export function createPostChain(renderer) {
       // the likenesses over them, with the pieces' depth to read: the colour written back first, nothing cleared
       const background = world.background, autoClear = renderer.autoClear;
       copy.material.uniforms.frame.value = target.texture;
-      world.background = null; renderer.autoClear = false; world.add(copy);
-      soft.depth(target.depthTexture);
-      try { only(world, child => child === second || child === copy, () => { renderer.setRenderTarget(target); renderer.render(world, camera); }); }
-      finally { world.remove(copy); world.background = background; renderer.autoClear = autoClear; soft.depth(null); }
+      try {
+        world.background = null; renderer.autoClear = false; world.add(copy);
+        copy.updateMatrixWorld(true);
+        soft.depth(target.depthTexture);
+        only(world, child => child === second || child === copy, () => { renderer.setRenderTarget(target); renderer.render(world, camera); });
+      } finally {
+        world.background = background; renderer.autoClear = autoClear; world.remove(copy); soft.depth(null);
+      }
     }
     const u = composite.uniforms;
     u.bloomOn.value = values.bloomOn;
@@ -192,5 +214,5 @@ export function createPostChain(renderer) {
     return target.width * target.height * (8 * 4 + 4 * 4 + 8 + 4) + 2 * bloomA.width * bloomA.height * 8;
   }
 
-  return { render, warm, memory, get target() { return target; }, get soft() { return lastSoft; } };
+  return { render, warm, release, memory, get target() { return target; }, get soft() { return lastSoft; } };
 }

@@ -2872,6 +2872,15 @@ def check_library(page, is_bar):
     if lights: assert f'and {lights} light' in page.locator('#libFoot').inner_text()
     # Entries are distinct: no two alike in every part.
     assert page.evaluate('new Set(viewer.pieces.entries().map(e => e.key)).size') == entries
+    # The lightweight buttons remain reachable in order, with canvases only around the viewport.
+    if is_bar:
+        mounted = page.locator('#libList canvas').count()
+        assert 0 < mounted < entries // 2, (mounted, entries)
+        page.evaluate('document.querySelector("#libList").scrollTop = 1e6')
+        page.wait_for_selector('#libList .libitem:last-child canvas[data-drawn]')
+        assert page.locator('#libList canvas').count() < entries // 2
+        page.evaluate('document.querySelector("#libList").scrollTop = 0')
+        page.wait_for_selector('#libList .libitem:first-child canvas[data-drawn]')
     # Thumbnails are drawn a few per frame; each holds a picture, not just the background.
     page.wait_for_function("[...document.querySelectorAll('.libitem canvas')].every(c => c.dataset.drawn)", timeout=60000)
     assert page.evaluate("""() => [...document.querySelectorAll('.libitem canvas')].slice(0, 20).some(c => {

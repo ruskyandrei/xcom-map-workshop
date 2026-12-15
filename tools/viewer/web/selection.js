@@ -27,12 +27,12 @@
 import { LEVEL, TILE } from './constants.js';
 import { coverWords, isBlocker, isFloor, lengthWords, patchBlocksNote, sizeWords } from './cover.js';
 import { copyText, field, plural, short, text } from './dom_words.js';
-import { onHub, runHub, STOP } from './edit_hub.js';
+import { onHub, PICK, runHub, STOP } from './edit_hub.js';
 import { recordName } from './effects_rules.js';
 import { allRoots, buildingMeta, data, effectRoots, effectsOn, families, lightRoots, lightsOn, lightsShown,
          normalEffects, ownSet, pickedEffect, pickedSpawn, pickedZone, roots, selected, setAreaShown, setEffectsDirty, setOwnPickedValue,
          setPickedEffect, setSelected, setWallFocus, volumeRoots, volumesOn, wallFocus,
-         zonesOn, diagonalOn, clearedParts } from './editor_state.js';
+         zonesOn, diagonalOn, clearedParts, patchesOn, spawnsOn } from './editor_state.js';
 import { placedPose } from './gizmo.js';
 import { changedTiles, worldBox } from './floors.js';
 import { addedFloors, fullTiles, ladderEnds, ladderHeight, pathHeight } from './ladders.js';
@@ -82,9 +82,13 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
   const groupables = () => [...copyable(), ...selectedBoxes()];
   // add: Ctrl/Shift-click toggles the piece in the selection. keep: only refresh the panel and highlight.
   // The piece panel shows only with a selection: name and what moves with it first, source paths folded away.
-  function select(id, add = false, keep = false) {
+  function select(id, add = false, keep = false, cause = null) {
+    const plain = (!keep || cause === PICK) && !volumesOn && !zonesOn && !diagonalOn && !effectsOn && !patchesOn &&
+      !spawnsOn && !pickedZone && !pickedSpawn && !pickedEffect && (!selected || roots.has(selected) || lightRoots.has(selected));
     if (!keep) gizmo.select(id, add);
     id = gizmo.active;
+    // A change of view still needs its full refresh. A deferred wheel pick already set the gizmo.
+    const reason = plain && (!id || (lightsShown && lightRoots.has(id)) || (!lightsOn && roots.has(id))) ? PICK : undefined;
     // a piece or a light selected from a list while the Buildings view is on: the view steps aside
     if (volumesOn && id && !volumeRoots.has(id)) setVolumesShown(false);
     // the Landing zones view picks zones only: anything selected another way (a list, a paste, a placed piece) leaves it;
@@ -114,14 +118,14 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     if (!root || root.userData.volume || root.userData.effect) {
       highlight.visible = false; ladderMarks.visible = false;
       if (root?.userData.effect) $('inspector').hidden = true;
-      runHub('select-none', root); editChanged(); return;
+      runHub('select-none', root); editChanged(reason); return;
     }
-    if (root.userData.light) { runHub('select-light', root); return; }
+    if (root.userData.light) { runHub('select-light', root, reason); return; }
     const obj = root.userData.source, mesh = data.meshes[obj.mesh];
     refreshHighlight(root);
     const details = $('details');
     details.replaceChildren();
-    if (obj.cover || obj.ladder) { showCover(root); return; }
+    if (obj.cover || obj.ladder) { showCover(root, reason); return; }
     runHub('select-piece', root, obj);     // a made piece's sections, the Break row (edit_hub.js)
     text(details, 'h2', short(mesh.name));
     text(details, 'div', `${obj.actorClass} · ${obj.sourcePackage || data.source.file.split(/[\\/]/).at(-1)}`, 'sub');
@@ -233,7 +237,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
       : `${mesh.vertices.toLocaleString()} vertices · ${mesh.triangles.toLocaleString()} triangles`);
     const actors = [...new Set(others.filter(r => !r.userData.volume).map(r => r.userData.source.actor))].filter(a => a !== obj.actor);
     if (actors.length) field(dl, 'Moves with', actors.map(short).join('\n'));
-    editChanged();
+    editChanged(reason);
   }
   // A selection the wheel stepped to (pick_step.js, the gizmo's selection set already): what select does at once, the
   // selected id and the highlight in the plain colour (a piece picked on its own); the piece panel waits for select,
@@ -251,9 +255,9 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
   }
   // A cover block's, invisible floor's or invisible ladder's panel: what it is, its size, height and cover (coverPanel)
   // or its animation and height (ladderPanel), its actor and place.
-  function showCover(root) {
+  function showCover(root, reason) {
     const obj = root.userData.source, details = $('details'), c = obj.cover, floor = isFloor(c);
-    if (obj.ladder) { showLadder(root); return; }
+    if (obj.ladder) { showLadder(root, reason); return; }
     text(details, 'h2', floor ? 'Invisible floor' : isBlocker(c) ? 'Blocker' : 'Cover block');
     text(details, 'div', floor ? `Invisible in the game · a floor to stand on · ${sizeWords(c.size)}`
       : `Invisible in the game · ${isBlocker(c) ? 'blocks walking, no cover' : coverWords(c)} · ${sizeWords(c.size)}, top ${lengthWords(c.heights[1])}`, 'sub');
@@ -276,11 +280,11 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     field(dl, 'Class', `${obj.actorClass} (hidden)`);
     field(dl, 'Map location', placedPose(obj, root.matrix).location.map(v => v.toFixed(2)).join(', ')).title = 'Its corner, on the floor';
     $('copyPaths').onclick = () => copyText($('copyPaths'), `Actor: ${obj.actor}`);
-    editChanged();
+    editChanged(reason);
   }
   // An invisible ladder's (the invisible ladder plan): its name, kind and height, its chips, its section (cover_wiring.js
   // ladderPanel, through the select-cover run), its actor and its foot.
-  function showLadder(root) {
+  function showLadder(root, reason) {
     const obj = root.userData.source, details = $('details'), l = obj.ladder;
     text(details, 'h2', 'Invisible ladder');
     text(details, 'div', `Invisible in the game · ${typeWords(l.type)} · ${storeyWords(l.height)}`, 'sub');
@@ -300,7 +304,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     field(dl, 'Class', `${obj.actorClass} (hidden)`);
     field(dl, 'Map location', placedPose(obj, root.matrix).location.map(v => v.toFixed(2)).join(', ')).title = 'Its foot: the point on its floor its climb is counted from';
     $('copyPaths').onclick = () => copyText($('copyPaths'), `Actor: ${obj.actor}`);
-    editChanged();
+    editChanged(reason);
   }
   // The ladder's ends where the selected ladder stands now (ladders.js against the export's original floor tiles and the
   // floor the project's own flat pieces are expected to give, as the compiler counts it), or null. `newFloor` says an

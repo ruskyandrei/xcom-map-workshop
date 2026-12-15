@@ -121,6 +121,17 @@ export function emissionShape(record, matrix, floorY = null) {
   return holder;
 }
 
+// Emission lines and the reach outline own their drawing resources. Markers are shared and live elsewhere.
+export function releaseGuide(guide) {
+  guide.removeFromParent();
+  const resources = new Set();
+  guide.traverse(o => {
+    if (o.geometry) resources.add(o.geometry);
+    for (const material of [o.material ?? []].flat()) resources.add(material);
+  });
+  for (const resource of resources) resource.dispose();
+}
+
 // A wire sphere of three great circles, in the light's frame.
 function sphereLines(radius, colour, opacity) {
   const points = [];

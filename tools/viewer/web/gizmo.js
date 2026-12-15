@@ -3,6 +3,7 @@
 // Build makes them.
 import * as THREE from 'three';
 import { logEvent } from './editor_log.js';
+import { PICK } from './edit_hub.js';
 
 // The undo step a gizmo drag makes, by the controls' mode (its name in the editor log).
 const DRAG_NAMES = { translate: 'Move', rotate: 'Rotate', scale: 'Scale' };
@@ -166,6 +167,7 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
     return find;
   }
   function expand(ids, withLinks = linked, apart = new Set()) {
+    if (!ids.length) return [];
     const all = [...roots.values()].filter(r => !r.userData.deleted && !fixed(sourceOf(r)));
     const keysOf = list => list.map(id => roots.get(id)).filter(Boolean).map(r => actorKey(sourceOf(r)));
     const whole = keysOf(ids.filter(id => !apart.has(id))), alone = keysOf(ids.filter(id => apart.has(id)));
@@ -461,13 +463,13 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
       return [...groups.values()];
     },
     get active() { return active; },
-    setMode(next) { mode = next; show(); onEdit(); },
+    setMode(next) { mode = next; show(); onEdit(PICK); },
     get mode() { return mode; },
-    toggleSpace() { controls.setSpace(controls.space === 'world' ? 'local' : 'world'); onEdit(); },
+    toggleSpace() { controls.setSpace(controls.space === 'world' ? 'local' : 'world'); onEdit(PICK); },
     get space() { return controls.space; },
     /** Pivot: 'origin', the active piece's own pivot (usually a corner); 'centre', the selection's middle. `quiet`
      *  skips onEdit (while the page starts). */
-    setPivot(next, quiet = false) { pivot = next === 'centre' ? 'centre' : 'origin'; placeProxy(); if (!quiet) onEdit(); },
+    setPivot(next, quiet = false) { pivot = next === 'centre' ? 'centre' : 'origin'; placeProxy(); if (!quiet) onEdit(PICK); },
     get pivot() { return pivot; },
     /** Snap (snap_steps.js): 'off'; 'fine', steps of 24 units and 15 degrees; 'tile', whole tiles (96 across, 64 up)
      *  and 90-degree turns; each step counted from where a drag started. */

@@ -28,7 +28,7 @@ import { handFromSaved, savedDiagonal } from './diagonal_marks.js';
 import { cloneBlasts, isStream, optionsOf, recordOf, sourceKey, stateOfRoot } from './piece_records.js';
 import { offered } from './prop_breaking.js';
 import { memberKey, pruneGroups, sizeOrNull, sortState, targetKey, tidyArea, tidyLandingZone, tidyPatches, validArea, validBuilding, validLandingZone,
-         validPicture, validPrefabMark, validStage } from './project.js';
+         validPicture, validPrefabMark, validStage, stateKey } from './project.js';
 import { areaKey } from './patch_rules.js';
 import { NEW_VOLUME, SPAWN_COPY_KINDS, copyEntryOf, levelOf, spawnEntryOf, spawnKey } from './spawns_view.js';
 import { addedArrayEntryOf, addedPointEntryOf, arrayNumbers, streamEntryOf } from './stream_records.js';
@@ -392,5 +392,11 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
                + patches + cleanup + flagged.size + broken.size };
   }
 
-  return { applyState, changes, editState, editStateNow, projectNote };
+  // Only the current document, for this synchronous event. Explicit save and recovery snapshots
+  // have their own keys, and the saved baseline can change independently.
+  function currentStateKey() {
+    if (!eventMemo) return stateKey(editState());
+    return eventMemo.projectKey ??= stateKey(editState());
+  }
+  return { applyState, changes, currentStateKey, editState, editStateNow, projectNote };
 }

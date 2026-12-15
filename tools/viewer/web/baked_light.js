@@ -147,10 +147,37 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
     scales.needsUpdate = true;
     part.userData.bakedNow = mark;
   }
-  // an added piece's part: a geometry of its own, the attributes of the one it has, its mark LIVE
+  // LIVE adds constant attributes. Only share for the exact same source, never a per-placement atlas.
+  const liveCopies = new WeakMap();
+  function disposeWrapper(geometry) {
+    // Three removes every attribute and index on dispose. Leave the source buffers and other VAOs alone.
+    geometry.setIndex(null);
+    for (const name of Object.keys(geometry.attributes)) {
+      if (!['bakedUv', 'bakedScale0', 'bakedScale1'].includes(name)) geometry.deleteAttribute(name);
+    }
+    geometry.morphAttributes = {};
+    geometry.dispose();
+  }
+  function release(part) {
+    const d = part.userData;
+    if (!d.bakedFrom) return;
+    if (part.geometry === d.bakedOwn || part.geometry === d.bakedBuilt?.geometry) part.geometry = d.bakedFrom;
+    if (d.baseGeometry && (d.baseGeometry === d.bakedOwn || d.baseGeometry === d.bakedBuilt?.geometry)) {
+      d.baseGeometry = d.bakedFrom;
+    }
+    if (d.bakedBuilt) disposeWrapper(d.bakedBuilt.geometry);
+    if (d.bakedOwn) {
+      const live = liveCopies.get(d.bakedFrom);
+      if (live?.geometry !== d.bakedOwn) disposeWrapper(d.bakedOwn);
+      else if (!--live.users) { liveCopies.delete(d.bakedFrom); disposeWrapper(live.geometry); }
+    }
+    for (const key of ['bakedFrom', 'bakedOwn', 'bakedMark', 'bakedNow', 'bakedScales', 'bakedBuilt']) delete d[key];
+  }
   function liveGeometry(part) {
     const shared = part.userData.bakedFrom, count = shared.attributes.position?.count ?? 0;
     if (!count) return null;
+    const live = liveCopies.get(shared);
+    if (live) { live.users++; return part.userData.bakedOwn = live.geometry; }
     const geometry = new THREE.BufferGeometry();
     for (const [name, attribute] of Object.entries(shared.attributes)) geometry.setAttribute(name, attribute);
     geometry.setIndex(shared.index);
@@ -162,12 +189,17 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
     geometry.setAttribute('bakedUv', new THREE.BufferAttribute(new Float32Array(count * 4), 4));
     geometry.setAttribute('bakedScale0', new THREE.BufferAttribute(marks, 4));
     geometry.setAttribute('bakedScale1', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+    if (!part.isSkinnedMesh && !part.userData.baseGeometry && !shared.attributes.bakedScale0 &&
+        Object.values(shared.attributes).every(a => (a.data ?? a).usage === THREE.StaticDrawUsage)) {
+      liveCopies.set(shared, { geometry, users: 1 });
+    }
     part.userData.bakedOwn = geometry;
     return geometry;
   }
   // a part's geometry of a Build's record (`placed`), made once for that record and kept while it stands
   function builtGeometry(part, placed) {
     if (part.userData.bakedBuilt?.placed !== placed) {
+      if (part.userData.bakedBuilt) disposeWrapper(part.userData.bakedBuilt.geometry);
       const made = litGeometry(part.userData.bakedFrom, placed, BUILT);
       part.userData.bakedBuilt = made ? { placed, geometry: made.geometry } : null;
     }
@@ -175,12 +207,12 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
   }
   // a part's drawn geometry: the shared one it was given anew since (a made piece drawn again) taken as its source
   function use(part, geometry) {
-    touched.add(part);
     if (part.geometry !== geometry) part.geometry = geometry;
   }
   function freshSource(part) {
     const now = part.geometry;
     if (part.userData.bakedFrom && (now === part.userData.bakedOwn || now === part.userData.bakedBuilt?.geometry)) return;
+    release(part);
     part.userData.bakedFrom = now;
     part.userData.bakedOwn = part.userData.bakedBuilt = null;
   }
@@ -323,11 +355,15 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
       if (lit) liveNow++;
       else if (asBuilt) { builtLit++; if (own) builtOwn++; }
     }
+    // Reconcile added parts, including replacements after a look or generated mesh finishes loading.
+    // Original map entries remain owned by parts until unload, even if temporarily hidden.
+    const attached = new Set();
     for (const root of roots.values()) {
       if (!root.userData.source?.added || root.userData.deleted) continue;
       const placed = built?.has(root.userData.source.id) ? builtPlaced.get(built.get(root.userData.source.id)) : null;
       let drawn = false;
       for (const part of root.userData.parts ?? []) {
+        attached.add(part);
         freshSource(part);
         const geometry = (placed && builtGeometry(part, placed)) || part.userData.bakedOwn || liveGeometry(part);
         if (geometry) use(part, geometry);
@@ -335,13 +371,12 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
       }
       if (drawn) { builtLit++; builtOwn++; } else liveNow++;
     }
+    for (const part of touched) if (!attached.has(part)) release(part);
+    touched = attached;
   }
   /** Nothing loaded, the light off; every part back on its shared geometry. */
   function unload() {
-    for (const part of [...parts, ...touched]) {
-      if (part.userData.bakedFrom) part.geometry = part.userData.bakedFrom;
-      for (const key of ['bakedFrom', 'bakedOwn', 'bakedMark', 'bakedNow', 'bakedScales', 'bakedBuilt']) delete part.userData[key];
-    }
+    for (const part of [...parts, ...touched]) release(part);
     entries = []; touched = new Set(); liveNow = 0; factor = null; samples = 0; builtPlaced = new Map(); builtLit = 0; builtOwn = 0;
     bakedShared.bakedLiveFactor.value = 1;
     parts = []; packed = null; shadowPacked = null; shadows = 0; darks = 0; why = null; loading = null;

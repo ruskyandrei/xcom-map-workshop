@@ -44,7 +44,7 @@ import { cloneBlasts, fromOf, isStream, sourceKey } from './piece_records.js';
 import { pieceGrid } from './pieces.js';
 import { memberLook, offered } from './prop_breaking.js';
 import { targetKey, tidyLocation, tidyRotator } from './project.js';
-import { canTake, isDds, missingByAddress, readDds } from './texture_file.js';
+import { canTake, compressedViews, isDds, missingByAddress, readDds } from './texture_file.js';
 import { OBJECT_BOUNDS, constantAt, inputsRead, programGlsl } from './material_program.js';
 import { madeSlabShape, madeWallShape } from './walls.js';
 
@@ -62,7 +62,7 @@ export { movedMatrix };
 
 export function createScenePieces({ assetUrl, camera, content, coverVersion, drawBroken, flashHint, gltfLoader,
                                     gridOrigin, isMade, loadingState, pickables, renderer, select, textureLoader,
-                                    texturePromises, wantFaceTemplate }) {
+                                    texturePromises, lookChanged, wantFaceTemplate }) {
   // Picking: the first visible, unclipped piece under a screen point, or null.
   function rayAt(clientX, clientY) {
     const rect = renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster();
@@ -91,20 +91,20 @@ export function createScenePieces({ assetUrl, camera, content, coverVersion, dra
     if (!response.ok) throw new Error(`${url}: ${response.status}`);
     return response.arrayBuffer();
   }
-  async function compressed(url) {
+  const compressed = compressedViews(async url => {
     const file = readDds(await bytesOf(url));
     const tex = new THREE.CompressedTexture(file.mipmaps, file.width, file.height, GPU_FORMATS[file.format]);
     tex.minFilter = file.mipmaps.length > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
     tex.generateMipmaps = false;
     tex.needsUpdate = true;
     return tex;
-  }
+  });
   async function texture(id, color = true, sampling = {channel:0,scale:[1,1]}) {
     if (!id || !data.textures[id]) return null;
-    const key = `${id}:${color}:${JSON.stringify(sampling)}`;
+    const record = data.textures[id], url = assetUrl(record.url), srgb = Boolean(color && record.srgb);
+    const key = JSON.stringify([url, id, color, sampling]);
     // (a texture that failed to load is asked for again by the next material that needs it: track)
     track(texturePromises, key, async () => {
-      const record = data.textures[id], url = assetUrl(record.url), srgb = Boolean(color && record.srgb);
       const blocks = record.container === 'dds' && isDds(record.url) ? BLOCKS[record.format] : null;
       const tex = !blocks ? await textureLoader.loadAsync(url)
         : canTake(blocks, srgb, hasExtension) ? await compressed(url) : await textureLoader.loadAsync(`${url}.png`);
@@ -395,6 +395,12 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   }
   // One piece's render root, built from its mesh file. Copies are built this way too: cloning a placed root
   // would also deep-copy its userData through JSON, materials and textures included.
+  const privateSkins = new WeakSet();
+  function releaseSkins(parts) {
+    // A cloned skeleton owns its bone texture. Three allocates another on the first draw
+    // after redo. Leave shared skeletons, bone matrices and the source GLTF intact.
+    for (const part of parts) if (privateSkins.has(part.skeleton)) part.skeleton.dispose();
+  }
   async function buildRoot(obj) {
     track(geometryCache, obj.mesh, () => gltfLoader.loadAsync(assetUrl(data.meshes[obj.mesh].url)));
     let base;
@@ -409,10 +415,12 @@ gl_Position.z = gl_Position.w * 0.999999;`);
       track(geometryCache, obj.mesh, () => gltfLoader.loadAsync(assetUrl(data.meshes[obj.mesh].url)));
       base = await geometryCache.get(obj.mesh);
     }
-    const root = data.meshes[obj.mesh].kind === 'skeletal' ? cloneSkeleton(base.scene) : base.scene.clone(true);
+    const skinned = data.meshes[obj.mesh].kind === 'skeletal';
+    const root = skinned ? cloneSkeleton(base.scene) : base.scene.clone(true);
     root.userData.source = obj; root.visible = !obj.hidden && !obj.environment;
     root.userData.flags = obj.initialFlags ? { ...obj.initialFlags } : null;     // its piece flags as the project sets them
     const parts = []; root.traverse(child => { if (child.isMesh) parts.push(child); });
+    if (skinned) for (const part of parts) if (part.isSkinnedMesh) privateSkins.add(part.skeleton);
     for (let i=0; i<parts.length; ++i) {
       const [plainKey, tint] = materialKey(obj, obj.materials[i]);
       // a sky dome's material is drawn at the far plane (withProgram's sky), and never picked or shadowed
@@ -471,6 +479,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     const whole = root.userData.wholeLook ??= { children: [...root.children], parts: root.userData.parts };
     const next = draw.draw === 'whole' ? whole : { children, parts };
     const old = new Set(root.userData.parts);
+    releaseSkins(old);
     root.clear();
     for (const child of next.children) root.add(child);
     root.userData.parts = next.parts;
@@ -479,6 +488,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     if (roots.get(o.id) === root) {
       pickables.splice(0, pickables.length, ...pickables.filter(p => !old.has(p)), ...next.parts);
       setLiveCache(null);
+      lookChanged();
     }
     root.updateMatrixWorld(true);
     if (selected === o.id) select(o.id, false, true);
@@ -492,6 +502,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   // Removed roots keep their geometry: an undo puts the same objects back.
   function removeRoots(list) {
     const parts = new Set(list.flatMap(root => root.userData.parts));
+    releaseSkins(parts);
     setLiveCache(null);
     for (const root of list) { roots.delete(root.userData.source.id); content.remove(root); }
     pickables.splice(0, pickables.length, ...pickables.filter(p => !parts.has(p)));

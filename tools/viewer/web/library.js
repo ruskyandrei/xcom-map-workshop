@@ -84,7 +84,15 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
   const keyOf = entry => (large ? largeKey(pictureKey(entry)) : pictureKey(entry));
   const kept = new Set(), failed = new Set(), pictures = new Map();   // thumbnails: on the server; not drawable; loaded images
   const rows = new Map(), toPaint = [];
-  let making = false;
+  let making = false, generation = 0;
+  // A pending donor read may still complete after switching size, scope or index. Let it
+  // finish before starting another, but never give its result to a replacement row.
+  function clearRows() {
+    generation++;
+    letHoverGo();
+    rows.clear(); pictures.clear(); windowed.replaceChildren();
+    readingFrom(null);
+  }
   // the effect's row the pointer is on (its preview playing beside it, or coming): let go when the list moves or is
   // drawn again under the pointer, which gives the row no mouseleave
   let hovered = null;
@@ -123,7 +131,7 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
   function take(answer) {
     status = answer.status; index = answer.index;
     kept.clear(); for (const k of answer.thumbs ?? []) kept.add(k);
-    entries = []; byKey = new Map(); rows.clear(); windowed.replaceChildren();
+    entries = []; byKey = new Map(); clearRows();
     if (!index) {
       els.home.replaceChildren(anyMap());
       setKindOptions(els.kind, recipes);
@@ -379,6 +387,12 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
     // the pointer's hover with no mouseleave (an effect's preview came up, or stayed, with the pointer elsewhere)
     const next = visible.map(e => row(e)), keep = new Set(next);
     for (const child of [...windowed.children]) if (!keep.has(child)) child.remove();
+    // Detached canvases and decoded images are not a second cache. The server keeps the pictures.
+    for (const [key, item] of rows) {
+      if (!keep.has(item) && key !== chosen?.key && !item.contains(document.activeElement)) rows.delete(key);
+    }
+    const wanted = new Set(visible.filter(e => e.library && !e.missing).map(keyOf));
+    for (const key of pictures.keys()) if (!wanted.has(key)) pictures.delete(key);
     let at = windowed.firstElementChild;
     for (const item of next) {
       if (item === at) at = at.nextElementSibling;
@@ -406,8 +420,14 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
     if (!pictures.has(k)) {
       const image = new Image();
       pictures.set(k, image);
-      image.onload = () => { for (const c of [rows.get(entry.key)?.thumb].filter(Boolean)) show(c, image); };
-      image.onerror = () => { kept.delete(k); pictures.delete(k); make(); };
+      image.onload = () => {
+        const thumb = rows.get(entry.key)?.thumb;
+        if (pictures.get(k) === image && thumb && keyOf(entry) === k) show(thumb, image);
+      };
+      image.onerror = () => {
+        if (pictures.get(k) !== image) return;
+        kept.delete(k); pictures.delete(k); make();
+      };
       image.src = `/library/thumbs/${k}.png`;
     } else if (pictures.get(k).complete) show(canvas, pictures.get(k));
   }
@@ -425,18 +445,21 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
         && !rows.get(e.key).thumb.dataset.drawn).at(0);
     if (!next) return;
     making = true;
+    const started = generation;
     readingFrom(next);
     try {
       if (next.effect) {
         // its likeness, warm and with its textures read: drawn in a frame like a piece's picture
         const paintable = await effectPicture(next);
         if (!paintable) throw Error('not drawn');
-        toPaint.push({ entry: next, paintable });
-      } else toPaint.push({ entry: next, template: await template(next.source) });
+        toPaint.push({ started, entry: next, paintable });
+      } else toPaint.push({ started, entry: next, template: await template(next.source) });
       readingFrom(null);
     }
     catch {
-      failed.add(next.key); making = false; readingFrom(null);
+      making = false; readingFrom(null);
+      if (started !== generation) { make(); return; }
+      failed.add(next.key);
       if (next.effect && rows.get(next.key)) rows.get(next.key).thumb.dataset.drawn = '1';
       make();
     }
@@ -453,7 +476,12 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
     if (!job) return;
     const canvas = rows.get(job.entry.key)?.thumb, k = keyOf(job.entry);
     making = false;
-    if (canvas && (job.paintable ? paintObject(job.paintable.object, job.paintable.box, canvas) : paint(job.template, canvas))) {
+    if (job.started !== generation || !canvas || !windowed.contains(canvas)) {
+      job.paintable?.dispose();
+      make();
+      return;
+    }
+    if ((job.paintable ? paintObject(job.paintable.object, job.paintable.box, canvas) : paint(job.template, canvas))) {
       canvas.dataset.drawn = '1';
       canvas.toBlob(blob => blob && sendPng('PUT', `/library/thumbs/${k}.png`, blob)
         .then(r => { if (r.ok) kept.add(k); }).catch(() => {}), 'image/png');
@@ -480,7 +508,7 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
     show(on) {
       els.box.hidden = !on;
       // (hidden, it leaves no rows in the page)
-      if (!on) { clearTimeout(scanTimer); windowed.replaceChildren(); hovered = null; return; }
+      if (!on) { clearTimeout(scanTimer); clearRows(); return; }
       if (!recipes) {
         recipes = recipesForScene();
         setKindOptions(els.kind, recipes);
@@ -492,9 +520,13 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
     get open() { return !els.box.hidden; },
     /** The panel made large or back (its maximise button): cards in rows, their pictures at the large size (kept by the
      *  server under keys of their own, drawn as they come into view the first time). */
+    refit() {
+      clearRows();
+      if (!els.box.hidden) draw();
+    },
     setLarge(on) {
       if (large === Boolean(on)) return;
-      large = Boolean(on); rows.clear(); toPaint.length = 0; making = false;
+      large = Boolean(on); clearRows();
       if (!els.box.hidden) { render(); make(); }
     },
     setChosen(entry) {

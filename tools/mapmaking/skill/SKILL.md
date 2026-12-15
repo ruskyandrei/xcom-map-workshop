@@ -85,7 +85,9 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
 5. **Look.** `mapmaker shots top <key>`, `mapmaker shots floors <key>`, `mapmaker shots eye <key>` and
    `mapmaker shots sides <key>`. The final paths appear on stdout. For a script, read each
    `evidence[].path` from `mapmaker shots top <key> --json`. Progress goes to stderr. Grid numbers mark the
-   starting lines of the numbered tiles. Read the eye caption for forward and picture-right directions.
+   starting lines of the numbered tiles. Each shot records its drawing scale as `pixelRatio` in
+   `shots.json`. The isolated picture browser uses a pixel ratio of 1 regardless of personal view settings.
+   Read the eye caption for forward and picture-right directions.
    Open every picture. Most faults of a first layout show here: a piece facing the
    wrong way, a roof over nothing, an empty quarter ([placement.md](references/placement.md)).
 6. **Check the saved project**: `mapmaker compile <key>` (no errors; read each warning by its code), then
