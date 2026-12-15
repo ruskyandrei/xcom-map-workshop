@@ -47,6 +47,7 @@ import paths
 paths.use('bake', 'upk', 'viewer', 'editor', 'shapes')
 
 from command_results import UNAVAILABLE, USAGE, Result, Stop, progress
+from build_tiles import BuildTiles
 import game_scene
 import map_runs
 from play_checks import (CLIMB_ONTO, CLIMB_OVER, DROP_DOWN, JUMP_UP, JUMPER, KICK_DOOR, LADDER, LINK_NAMES,  # noqa: F401
@@ -83,44 +84,6 @@ def by_level(tiles):
 
 
 # ---- a built map's tiles, as the checks read them ----------------------------------------------------------------------
-
-class BuildTiles:
-    """A built map's tiles: `flags` {tile: static flags}, `floors` {tile: dict(loc, actor (the floor piece's export),
-    links (the list the package stores))}, `rebuilt` {tile: [link dict(to, types, obj)]} (the game's link step and
-    ladder step over the stored tiles: what the battle's rebuild makes), `dims`, `corner`."""
-
-    def __init__(self, dims, corner, flags, floors, rebuilt):
-        self.dims, self.corner = tuple(dims), tuple(corner)
-        self.flags, self.floors, self.rebuilt = flags, floors, rebuilt
-        # (the floor tiles a unit can stand on, and those of them it can end a move on)
-        self.standing = {t for t in floors if self.flag(t) & FLOOR}
-        self.stops = {t for t in self.standing if self.flag(t) & VALID and not full(self.flag(t))}
-
-    def flag(self, t):
-        return self.flags.get(tuple(t), 0)
-
-    def z(self, t):
-        return self.floors[tuple(t)]['loc'][2]
-
-    def point(self, t):
-        """A floor tile's middle at its floor, in the world."""
-        return (self.corner[0] + TILE * t[0] + TILE / 2, self.corner[1] + TILE * t[1] + TILE / 2, self.z(t))
-
-    def graph(self, links, kinds, both_ways=False):
-        """{tile: [(next tile, kind)]} over `links` ({tile: [link]}) by links of `kinds` between standing tiles; with
-        `both_ways`, only steps whose way back is a link of `kinds` too."""
-        out = collections.defaultdict(list)
-        pairs = set()
-        for t, row in links.items():
-            for link in row:
-                k, n = kind_of(link), tuple(link['to'])
-                if k in kinds and t in self.standing and n in self.standing:
-                    pairs.add((t, n))
-                    out[t].append((n, k))
-        if both_ways:
-            out = {t: [(n, k) for n, k in row if (n, t) in pairs] for t, row in out.items()}
-        return out
-
 
 def walk(graph, starts):
     """{tile: (the tile it was reached from, the link's kind)} from `starts`, breadth first."""
