@@ -398,7 +398,7 @@ def check_first_open(browser, url, project_id=None, cold_url=None):
 
 
 def check_live_matches(page):
-    """The list filters without picking, reaches its last row, and picks exactly the clicked actor."""
+    """Typing only filters. Arrows and clicks select and frame actors without closing the list."""
     page.keyboard.press('Control+f')
     query = page.locator('#actorQuery')
     results = page.locator('#actorResults')
@@ -432,6 +432,7 @@ def check_live_matches(page):
     query.fill('ladder')
     assert rows.count() >= 2
     assert page.evaluate('[viewer.gizmo.active, viewer.controls.target.toArray()]') == before
+    clicked = []
     for index in (0, 1):
         row = rows.nth(index)
         actor = row.locator('small').inner_text().split(' · ')[0]
@@ -439,7 +440,13 @@ def check_live_matches(page):
         assert query.input_value() == 'ladder' and results.is_visible()
         assert row.get_attribute('aria-selected') == 'true' and query.get_attribute('aria-activedescendant') == row.get_attribute('id')
         assert page.evaluate("viewer.roots.get(viewer.gizmo.active).userData.source.actor.split('.').at(-1)") == actor
-    assert page.evaluate('viewer.controls.target.toArray()') != before[1]
+        clicked.append(page.evaluate('[viewer.gizmo.active, viewer.controls.target.toArray()]'))
+    assert clicked[1][1] != before[1] and clicked[0][1] != clicked[1][1]
+    for key, index in (('ArrowUp', 0), ('ArrowDown', 1)):
+        page.keyboard.press(key)
+        assert results.is_visible() and page.locator('#actorQuery:focus').count()
+        assert rows.nth(index).get_attribute('aria-selected') == 'true'
+        assert page.evaluate('[viewer.gizmo.active, viewer.controls.target.toArray()]') == clicked[index]
     page.click('#selected')
     assert page.is_hidden('#actorSearch') and not rows.count()
     page.keyboard.press('Control+f')
@@ -579,6 +586,8 @@ def check_find_defaults(browser, url):
     page.keyboard.press('Control+f')
     assert page.locator('#actorQuery:focus').count()
     page.fill('#actorQuery', 'PointLight_copy40')
+    page.keyboard.press('ArrowDown')
+    assert page.is_visible('#actorResults') and page.evaluate('!!viewer.gizmo.active')
     page.locator('#actorResults').get_by_role('option', name='PointLight_copy40').click()
     assert page.is_visible('#actorSearch') and page.evaluate('!!viewer.gizmo.active')
     page.click('#mapButton')

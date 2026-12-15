@@ -27,7 +27,8 @@ For a warning naming an actor, use `mapmaker inspect <key> --text XComDestructib
 with that actor's name. In the editor, use the magnifying glass on the left toolbar or Ctrl+F
 to find and frame an actor in the map or prefab. Part of the displayed mesh name works too,
 as in `mapmaker inspect <key> --text CarWagon`. After two characters the editor lists matches.
-Click rows to compare matches without closing the list. Click outside or press Esc to close it.
+Click a row or press Up or Down to select and frame a match while the list stays open.
+Click outside or press Esc to close it.
 An exact actor name takes priority in the editor.
 A finished Build log links names it recognises to the same selection.
 

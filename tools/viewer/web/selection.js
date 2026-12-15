@@ -548,12 +548,10 @@ function createActorSearch({ $, flashHint, frame, select, showPop }) {
     if (cursor >= first && cursor < end) input.setAttribute('aria-activedescendant', `actorHit${cursor}`);
     else input.removeAttribute('aria-activedescendant');
   }
-  function moveTo(i) {
-    cursor = i;
-    if (cursor < 0) list.scrollTop = 0;
-    else if (i * height < list.scrollTop) list.scrollTop = i * height;
-    else if ((i + 1) * height > list.scrollTop + list.clientHeight) list.scrollTop = (i + 1) * height - list.clientHeight;
-    draw();
+  function revealRow(i) {
+    const top = i * height;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (top + height > list.scrollTop + list.clientHeight) list.scrollTop = top + height - list.clientHeight;
   }
   function renderActorSearch() {
     term = $('actorSearch').hidden ? '' : input.value.trim().toLowerCase();
@@ -564,14 +562,19 @@ function createActorSearch({ $, flashHint, frame, select, showPop }) {
     input.setAttribute('aria-expanded', !list.hidden);
     rows.style.height = `${matches.length * height}px`;
     list.scrollTop = 0;
-    moveTo(matches.length ? nextHit(term, matches) : -1);
+    // Opening Find and typing only highlight a row. The arrow keys also select and frame it.
+    cursor = matches.length ? nextHit(term, matches) : -1;
+    if (cursor >= 0) revealRow(cursor);
+    draw();
   }
   list.onscroll = draw;
   input.oninput = () => { lastFind = null; renderActorSearch(); };
   input.onkeydown = e => {
     if (!matches.length || e.isComposing || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
     e.preventDefault();
-    moveTo((cursor + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length);
+    const index = (cursor + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length;
+    revealRow(index);
+    choose(term, matches, index, true);
   };
   $('findActor').onsubmit = e => {
     e.preventDefault();
