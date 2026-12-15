@@ -4,7 +4,7 @@ nothing here has a pass mark. The numbers go into the change's ledger entry.
 
   python -B tools/viewer/perf_probe.py --map <map id> [--prefab <prefab file.json>] [--port 8796] [--pieces 500]
       [--headed] [--cache <cache>] [--flag <name=value> ...] [--camera <x,y,z,tx,ty,tz,fov>]
-      [--frames 5]
+      [--frames 5] [--report <scratch file.json>] [--cpu 4]
 
 It starts a viewer on a test port (8790 to 8799) with scratch folders for projects, prefabs and builds, opens the
 page in Edge (Playwright), and prints:
@@ -13,21 +13,23 @@ page in Edge (Playwright), and prints:
   three seconds first, their particles counted), the draw calls, the Game look's
   frame with its chain and without (and, where the page has the baked light's spike, ?baked=on, both again with the
   baked light: the bar of the game-likeness plan's B0), the shader programs, the textures and their memory on the
-  GPU (worked out from what they hold), a pick under the cursor, selecting --pieces pieces, an edit event with them
+  GPU (worked out from what they hold), a pick under the cursor, selecting --pieces pieces, a refresh with them
   selected, pasting them, undoing the paste;
 - the prefab (copied into the scratch prefab folder): how long the builder takes to open it, an edit event, and the
   Problems check;
 - every stretch over 300 ms in which the page's thread was held with no busy mark and no loading overlay up
   (PerformanceObserver "longtask"): the steps that still freeze without saying so.
 
-A hidden or headless page draws no frames of its own, so the frame time is renderer.render with gl.finish, timed
-here. --headed shows the window. --camera times every frame from one camera of its own (its place and target in game
+Live samples measure delivered callbacks separately from direct renders with gl.finish. --control omits the
+callback wrapper. --memory collects garbage in a separate retention run. --repeat reopens the same map. --headed shows the window. --camera times every frame from one camera of its own (its place and target in game
 units, its field of view up the picture), so that looks timed in one run or in several can be set against each other;
 without it the frames are timed from the view the map opens with. --frames: how many frames each frame time is the
 mean of (5 by default).
 """
 import argparse
 import json
+import math
+import socket
 from pathlib import Path
 import shutil
 import subprocess
@@ -38,15 +40,33 @@ from urllib.request import urlopen
 
 HERE = Path(__file__).resolve().parent
 
-WATCH = """
-window.__long = [];
-new PerformanceObserver(list => {
-  for (const entry of list.getEntries()) {
-    const said = !document.getElementById('busyMark')?.hidden || !document.getElementById('loading')?.hidden;
-    if (entry.duration > 300 && !said) window.__long.push({ ms: Math.round(entry.duration), during: window.__step ?? 'idle' });
-  }
-}).observe({ entryTypes: ['longtask'] });
-"""
+WATCH = (HERE / 'tests/perf_watch.js').read_text(encoding='utf-8')
+
+
+def attribute(tasks, phases, overlays):
+    result = []
+    for task in tasks:
+        def overlaps(interval):
+            return interval['start'] < task['end'] and task['start'] < interval.get('end', math.inf)
+        result.append(dict(ms=round(task['end'] - task['start']),
+                           during=[p['label'] for p in phases if overlaps(p)], overlay=any(map(overlaps, overlays))))
+    return result
+
+
+def summary(sample):
+    frames = sample['frames']
+
+    def pair(values):
+        ordered = sorted(values)
+        if ordered:
+            return [round(ordered[math.ceil(len(ordered) * q) - 1], 2) for q in (0.5, 0.95)]
+
+    return dict(samples=len(frames), complete=len(frames) == sample['wanted'], visibility=sample['visibility'],
+                gap=pair(b['start'] - a['start'] for a, b in zip(frames, frames[1:])),
+                callback=pair(f['end'] - f['start'] for f in frames), before=pair(f['before'] for f in frames),
+                shadows=sum(f['shadow'] for f in frames), worlds=pair(f['worlds'] for f in frames),
+                calls=pair(f['calls'] for f in frames))
+
 
 MAP = """async ([pieces, camera, frames]) => {
   const v = window.viewer, THREE = await import('three'), out = {}, gl = v.renderer.getContext();
@@ -57,14 +77,14 @@ MAP = """async ([pieces, camera, frames]) => {
     v.camera.fov = fov; v.camera.updateProjectionMatrix(); v.controls.update(); v.camera.updateMatrixWorld(true);
   }
   const timed = async (name, work, times = 1) => {
-    window.__step = name;
+    const close = window.__probe?.begin(name);
     const started = performance.now();
     for (let k = 0; k < times; k++) await work();
     out[name] = +((performance.now() - started) / times).toFixed(1);
-    window.__step = null;
+    close?.();
   };
   const frame = shadow => () => { v.renderer.shadowMap.needsUpdate = shadow; v.renderer.render(v.world, v.camera); gl.finish(); };
-  // the effects' likenesses stepped as frames would step them (a headless page draws none of its own), so that a
+  // the effects' likenesses stepped as frames would step them, so that a
   // frame draws their particles
   if (v.stepLikenesses) { for (let k = 0; k < 90; k++) v.stepLikenesses(1 / 30); out['effect particles drawn'] = v.likenessState().particles; }
   frame(true)();
@@ -75,7 +95,11 @@ MAP = """async ([pieces, camera, frames]) => {
   // the Game look (game-likeness plan, C3): its frame through the chain (bloom, grade, the helpers after), and the
   // same light drawn plainly, which tells the chain's own cost
   if (v.post && v.setLook('game')) {
-    while (!v.post.ready()) await new Promise(r => setTimeout(r, 50));
+    const start = performance.now();
+    while (!v.post.ready() && performance.now() - start < 60000) await new Promise(r => setTimeout(r, 50));
+    if (!v.post.ready()) return { ...out, game: 'readiness timed out' };
+    out['Game ready (ms)'] = performance.now() - start;
+    if (window.__probe) out.game = await __probe.sample('Game', frames);
     const game = shadow => () => { v.renderer.shadowMap.needsUpdate = shadow; v.post.draw(true); gl.finish(); };
     // the map's baked light (game-likeness plan, B2), where the export has lightmaps: the map's lights live first, then
     // the baked light, from the same camera (only its uniform changes between the two)
@@ -94,12 +118,12 @@ MAP = """async ([pieces, camera, frames]) => {
     }
     out["the Game look's frame buffers (MB)"] = +(v.post.chain.memory() / 1048576).toFixed(1);
     v.setLook('neutral');
-  }
+  } else out.game = 'unsupported';
   out['pieces drawn'] = v.roots.size;
   out['shader programs'] = v.renderer.info.programs?.length ?? null;
   // texture memory on the GPU: a compressed texture's levels as stored, a picture's 4 bytes a pixel and a third more
   // for the mips the GPU makes
-  const seen = new Set();
+  const seen = new Set(), buffers = new Set();
   let bytes = 0;
   v.world.traverse(o => {
     for (const m of [o.material].flat()) {
@@ -107,11 +131,13 @@ MAP = """async ([pieces, camera, frames]) => {
       for (const value of [...Object.values(m), ...(m.userData?.programTextures ?? [])]) {
         if (!value?.isTexture || seen.has(value)) continue;
         seen.add(value);
+        if (value.isCompressedTexture) for (const m of value.mipmaps) buffers.add(m.data.buffer);
         if (value.isCompressedTexture) bytes += value.mipmaps.reduce((sum, level) => sum + level.data.byteLength, 0);
         else if (value.image?.width) bytes += value.image.width * value.image.height * 4 * 4 / 3;
       }
     }
   });
+  out['compressed buffers'] = buffers.size;
   out['textures'] = seen.size;
   out['texture memory (MB)'] = +(bytes / 1048576).toFixed(1);
   v.frame('playable'); v.camera.updateMatrixWorld(true);
@@ -121,23 +147,48 @@ MAP = """async ([pieces, camera, frames]) => {
   await timed('a pick (ms)', () => { for (const p of points) v.pick(...p); });
   out['a pick (ms)'] = +(out['a pick (ms)'] / points.length).toFixed(2);
   const ids = [...v.roots.values()].filter(r => r.visible && !r.userData.source.hidden).slice(0, pieces).map(r => r.userData.source.id);
-  out['pieces selected'] = ids.length;
+  out.picks = [];
+  const baseline = v.projectState();
+  const root = [...v.roots.values()].find(r => r.visible && !r.userData.source.hidden && !r.userData.source.environment);
+  if (!root) throw Error('No movable piece');
+  const move = () => v.gizmo.transform([root], [root.matrix.clone().premultiply(new THREE.Matrix4().makeTranslation(96,0,0))],
+                                      [root.userData.sizeBy ?? null], 'Probe');
+  v.select(root.userData.source.id);
+  await timed('move', move);
+  if (baseline === v.projectState()) throw Error('Move did not change the project');
+  await timed('undo move', () => v.gizmo.undo());
+  if (baseline !== v.projectState()) throw Error('Undo changed the project');
+  for (const n of new Set([0, 1, Math.min(100,ids.length), ids.length])) {
+    const start = performance.now();
+    if (n < 2) v.select(n ? ids[0] : null);
+    else { v.gizmo.setSelection(ids.slice(0,n),ids[0]); v.select(ids[0],false,true); }
+    const sync = performance.now() - start, sample = await window.__probe?.sample('pick '+n, 1);
+    out.picks.push({ n, actual: v.gizmo.selection().length, sync, drawn: sample?.frames.length ? sample.frames[0].end - start : null });
+  }
   await timed('select them (ms)', () => { v.gizmo.setSelection(ids, ids[0]); v.select(ids[0], false, true); });
-  await timed('an edit event with them selected (ms)', () => v.select(ids[0], false, true), 5);
+  await timed('a refresh with them selected (ms)', () => v.select(ids[0], false, true), 5);
+  out['pieces selected'] = v.gizmo.selection().length;
+  if (window.__probe) out.selected = await __probe.sample('selected', frames);
   const clip = v.snapshot();
   await timed('paste them (ms)', () => v.pasteSnapshot(clip, new THREE.Matrix4().makeTranslation(960, 0, 960)));
+  for (let i=0; i<8; i++) await timed('ordinary pick '+i, () => v.select(ids[i%ids.length]));
   await timed('undo the paste (ms)', () => { v.gizmo.undo(); });
+  await timed('redo', () => v.gizmo.redo());
+  v.gizmo.undo();
+  await timed('branch after undo', move);
+  v.gizmo.undo();
+  if (baseline !== v.projectState()) throw Error('History did not restore the project');
   return out;
 }"""
 
 BUILDER = """async () => {
   const v = window.viewer, out = {}, ids = [...v.roots.keys()];
   out['pieces'] = ids.length;
-  window.__step = 'an edit event in the builder';
+  const close = window.__probe?.begin('a pick in the builder');
   const started = performance.now();
   for (let k = 0; k < 10; k++) v.select(ids[(k * 7) % ids.length]);
-  out['an edit event in the builder (ms)'] = +((performance.now() - started) / 10).toFixed(1);
-  window.__step = null;
+  out['a pick in the builder (ms)'] = +((performance.now() - started) / 10).toFixed(1);
+  close?.();
   const chip = document.getElementById('problemsChip'), began = performance.now();
   while (['Checking…', 'Check for problems', ''].includes(chip.textContent) && performance.now() - began < 60000) await new Promise(r => setTimeout(r, 50));
   out['the Problems chip'] = chip.textContent;
@@ -145,9 +196,81 @@ BUILDER = """async () => {
 }"""
 
 
-def wait_for(url, seconds=60):
+def retention(page, session):
+    """Track only weak references to copies. Run outside the latency comparison."""
+    def collect():
+        session.send('HeapProfiler.collectGarbage')
+        return {**session.send('Runtime.getHeapUsage'), **page.evaluate("""() => ({
+          ...viewer.renderer.info.memory, roots: viewer.roots.size,
+          surviving: weak.filter(ref => ref.deref()).length })""")}
+
+    page.evaluate("""async () => {
+      const v = viewer, ids = [];
+      v.gizmo.setLinked(false);
+      for (const [id, r] of v.roots) {
+        if (!r.visible || r.userData.source.hidden || r.userData.source.environment ||
+            r.userData.parts.length !== 1 || r.userData.parts[0].isSkinnedMesh) continue;
+        v.gizmo.setSelection([id]);
+        if (v.gizmo.selection().length === 1) ids.push(id);
+        if (ids.length === 100) break;
+      }
+      v.gizmo.setSelection(ids);
+      window.clip = v.snapshot();
+      window.weak = [];
+      v.select(null);
+    }""")
+    readings = {'initial': collect()}
+    for label, look in [('fresh', 'neutral'), ('game', 'game'), ('back', 'neutral')]:
+        page.evaluate('look => viewer.setLook(look)', look)
+        if look == 'game':
+            page.wait_for_function('viewer.post.ready()', timeout=60000)
+        readings[label] = []
+        for _ in range(4):
+            page.evaluate("""async () => {
+              const THREE = await import('three');
+              const copies = await viewer.pasteSnapshot(clip, new THREE.Matrix4().makeTranslation(200,0,200));
+              for (const root of copies) weak.push(new WeakRef(root));
+            }""")
+            page.wait_for_timeout(350)
+            page.evaluate('viewer.gizmo.undo(); viewer.gizmo.clearHistory(); viewer.select(null)')
+            page.wait_for_timeout(350)
+            readings[label].append(collect())
+    if page.evaluate('viewer.mapId === "URB_Bar"'):
+        readings['lights'] = page.evaluate("""async () => {
+          const v = viewer, result = { guides: [], floors: [] };
+          const frame = () => new Promise(requestAnimationFrame);
+          v.setLightsShown(true);
+          v.frame();
+          for (let batch=0; batch<4; batch++) {
+            for (let i=0; i<20; i++) { v.select('light:' + (6779+i%2)); await frame(); }
+            v.select(null); await frame();
+            result.guides.push(v.renderer.info.memory.geometries);
+          }
+          for (const [id, piece] of [[6779,'13889:10285'],[6781,'13764:10160'],[6782,'13873:10269']]) {
+            const r = v.roots.get(piece), key = v.projectState(), m = r.matrix.clone();
+            const tip = async () => {
+              v.select('light:'+id); await frame();
+              return v.lightShapes.children[0]?.children[1]?.geometry.attributes.position.getY(1) ?? null;
+            };
+            const before = await tip();
+            m.elements[13] -= 96;
+            v.gizmo.transform([r],[m],[null],'Lower');
+            await frame();
+            const after = await tip();
+            v.gizmo.undo(); await frame();
+            result.floors.push([before, after, await tip()]);
+            if (v.projectState() !== key) throw Error('Floor undo changed the project');
+          }
+          return result;
+        }""")
+    return readings
+
+
+def wait_for(url, server, seconds=60):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
+        if server.poll() is not None:
+            raise SystemExit('test server stopped during startup')
         try:
             with urlopen(url, timeout=2):
                 return
@@ -174,7 +297,14 @@ def main(argv=None):
     ap.add_argument('--flag', action='append', default=[], help='a page address flag (name=value), as texfallback=all')
     ap.add_argument('--frames', type=int, default=5, help='the frames each frame time is the mean of')
     ap.add_argument('--camera', help='x,y,z,tx,ty,tz,fov: the camera every frame is timed from (game units, degrees)')
+    ap.add_argument('--report', type=Path, help='save JSON measurements in scratch')
+    ap.add_argument('--cpu', type=int, choices=(1, 4), default=1)
+    ap.add_argument('--control', action='store_true')
+    ap.add_argument('--repeat', action='store_true')
+    ap.add_argument('--memory', action='store_true')
     args = ap.parse_args(argv)
+    if args.frames < 1 or args.pieces < 1:
+        ap.error('frames and pieces must be positive')
     if not 8790 <= args.port <= 8799:
         raise SystemExit('use a test port, 8790 to 8799')
     camera = [float(v) for v in args.camera.split(',')] if args.camera else None
@@ -194,35 +324,69 @@ def main(argv=None):
                    '--port', str(args.port), '--no-open', '--projects', str(scratch / 'projects'),
                    '--prefabs', str(scratch / 'prefabs'), '--builds', str(scratch / 'builds'), '--dry-play',
                    '--logs', str(scratch / 'logs')]      # (the editor log kept, in the scratch folder)
+        with socket.socket() as check:
+            check.bind(('127.0.0.1', args.port))
+        started = time.monotonic()
         server = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             base = 'http://127.0.0.1:%d/' % args.port
-            wait_for(base + 'prefabs.json')
+            wait_for(base + 'prefabs.json', server)
+            report = dict(server=round(time.monotonic() - started, 3), cpu=args.cpu, map=args.map, flags=args.flag)
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(channel='msedge', headless=not args.headed)
                 page = browser.new_page(viewport=dict(width=1600, height=1000))
-                page.add_init_script(WATCH)
-                held = []
+                if not args.control:
+                    page.add_init_script(WATCH)
+                errors = report['errors'] = []
+                page.on('pageerror', lambda e: errors.append(str(e)))
+                page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+                session = page.context.new_cdp_session(page)
+                session.send('Emulation.setCPUThrottlingRate', {'rate': args.cpu})
+                report['browser'] = browser.version
 
                 def opened(query):
                     began = time.monotonic()
                     page.goto(base + query)
                     page.wait_for_function('window.viewer && document.querySelector("#loading").hidden && window.viewer.roots.size > 0',
                                            timeout=600000)
-                    return round(time.monotonic() - began, 1)
+                    page.evaluate('window.__probe?.opened()')
+                    return round(time.monotonic() - began, 3)
 
-                seconds = opened('?map=' + args.map + ''.join('&' + f for f in args.flag))
+                query = '?map=' + args.map + ''.join('&' + f for f in args.flag)
+                report['open'] = opened(query)
+                if args.repeat:
+                    report['repeat'] = opened(query)
                 page.wait_for_timeout(1500)
-                rows = {'open the map (s)': seconds, **page.evaluate(MAP, [args.pieces, camera, max(1, args.frames)])}
-                table('Map %s' % args.map, rows)
-                held += page.evaluate('window.__long')
+                report['view'] = page.evaluate("""() => ({ size:viewer.renderer.getDrawingBufferSize(viewer.camera.position.clone()).toArray().slice(0,2),
+                    ratio: viewer.renderer.getPixelRatio(), camera:viewer.camera.position.toArray(), target:viewer.controls.target.toArray() })""")
+                if not args.control:
+                    report['neutral'] = summary(page.evaluate('n => __probe.sample("Neutral", n)', args.frames))
+                    report['loads'] = page.evaluate('__probe.resources()')
+                    urls = [url for url, *_ in report['loads'] if url.lower().endswith('.dds')]
+                    report['dds'] = [len(urls), len(set(urls))]
+                if args.memory:
+                    report['retained'] = retention(page, session)
+                else:
+                    rows = page.evaluate(MAP, [args.pieces, camera, args.frames])
+                    for name in ('selected', 'game'):
+                        if isinstance(rows.get(name), dict):
+                            rows[name] = summary(rows[name])
+                    report.update(rows)
+                if not args.control:
+                    page.wait_for_timeout(150)
+                    report['tasks'] = attribute(*page.evaluate('[__probe.tasks, __probe.phases, __probe.overlays]'))
+                    report['drafts'] = page.evaluate('__probe.drafts')
                 if prefab_id:
-                    seconds = opened('?prefab=' + prefab_id)
-                    rows = {'open it in the builder (s)': seconds, **page.evaluate(BUILDER)}
-                    table('Prefab %s' % args.prefab.name, rows)
-                    held += page.evaluate('window.__long')
-                print('\nHeld over 300 ms with nothing said: %s' % (
-                    'none' if not held else ''.join('\n  %d ms during %s' % (h['ms'], h['during']) for h in held)))
+                    report['builder open'] = opened('?prefab=' + prefab_id)
+                    report['prefab'] = page.evaluate(BUILDER)
+                table('Map %s' % args.map, {k: v for k, v in report.items() if k not in ('loads', 'tasks')})
+                for task in report.get('tasks', []):
+                    if task['ms'] > 300 and not task['overlay']:
+                        print('  %(ms)d ms during %(during)s' % task)
+                if args.report:
+                    args.report.parent.mkdir(parents=True, exist_ok=True)
+                    args.report.write_text(json.dumps(report, indent=2), encoding='utf-8', newline='\
+')
                 browser.close()
         finally:
             server.terminate()
@@ -230,6 +394,7 @@ def main(argv=None):
                 server.wait(10)
             except subprocess.TimeoutExpired:
                 server.kill()
+                server.wait()
 
 
 if __name__ == '__main__':
