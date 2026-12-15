@@ -371,6 +371,8 @@ def main(argv=None):
                         after = report['retained']['game'] + report['retained']['back']
                         assert all(r['surviving'] <= 100 for r in after), after
                         assert after[-1]['geometries'] <= after[0]['geometries'], after
+                        guides = report['retained']['lights']['guides']
+                        assert len(set(guides)) == 1, guides
                 else:
                     rows = page.evaluate(MAP, [args.pieces, camera, args.frames])
                     for name in ('selected', 'game'):

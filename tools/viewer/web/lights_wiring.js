@@ -35,7 +35,7 @@ import { areaBindings, areaShown, assigning, clearedParts, copySerial, data, der
 import { soundReach, VALUE_LIMITS } from './effects_rules.js';
 import { actorMatrix } from './gizmo.js';
 import { effectiveConeDegrees, LIGHT_LIMITS, lightChange, MIXED, sharedLightValues, storableCone } from './light_rules.js';
-import { boxInReach, boxLines, createSolo, emissionShape, HANDLE_COLOURS, lightHandles, makeHandle, makeMarker,
+import { boxInReach, boxLines, createSolo, emissionShape, HANDLE_COLOURS, lightHandles, makeHandle, makeMarker, releaseGuide,
          nearestValue, paintMarker, recordNow, scaleMarker, SOLO_MAX, valuesOf } from './lights_view.js';
 import { isStream, optionsOf, recordOf } from './piece_records.js';
 import { levelOff } from './patch_rules.js';
@@ -401,7 +401,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
     const key = root && root.visible ? `${root.userData.source.id}|${root.matrix.elements.join(',')}|${JSON.stringify(root.userData.values)}` : '';
     const dragging = gizmo.controls.dragging || Boolean(lightDrag);
     if (key !== shapeKey || (!dragging && key && key !== reachKey)) {
-      for (const child of [...lightShapes.children]) if (child !== reachLines) lightShapes.remove(child);
+      for (const child of [...lightShapes.children]) if (child !== reachLines) releaseGuide(child);
       shapeKey = key;
       if (root && root.visible) {
         const record = lightRecordOf(root);
@@ -410,7 +410,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
     }
     if (dragging && key === shapeKey) return;
     if (key !== reachKey) {
-      if (reachLines) { lightShapes.remove(reachLines); reachLines.geometry.dispose(); reachLines = null; }
+      if (reachLines) { releaseGuide(reachLines); reachLines = null; }
       setReachKey(key); setReachNow(null);
       if (root && root.visible && !dragging) {
         setReachNow(lightReach(root));
