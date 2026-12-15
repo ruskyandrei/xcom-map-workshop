@@ -41,9 +41,10 @@ class Plans(unittest.TestCase):
                                   dict(package='URB_Two', sha256='b' * 64, size=1, mtime=1)],
                           entries=[entry('URB_One', 'Crate_1'), entry('URB_One', 'Crate_2'), entry('URB_Two', 'Wall_1'),
                                    entry('URB_Gone', 'Lamp_1')])
-        patches = [mock.patch('library.donors', lambda game, imported=None: [(n, 'base', p) for n, p in self.maps.items()]),
-                   mock.patch('library.load_index', lambda cache: self.index),
-                   mock.patch('library.piece', self.fake_piece)]
+        owner = sys.modules[library.precache.__module__]
+        patches = [mock.patch.object(owner, 'donors', lambda game, imported=None: [(n, 'base', p) for n, p in self.maps.items()]),
+                   mock.patch.object(owner, 'load_index', lambda cache: self.index),
+                   mock.patch.object(owner, 'piece', self.fake_piece)]
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
@@ -140,7 +141,7 @@ class Stops(Plans):
         def piece_then_stop(cache, game, source, shared=None):
             plain(cache, game, source, shared)
             stop.write_text('stop')
-        with mock.patch('library.piece', piece_then_stop):
+        with mock.patch.object(sys.modules[library.precache_donor.__module__], 'piece', piece_then_stop):
             result = library.precache(self.game, self.cache, jobs=1, stop=stop)
         # the piece in hand was finished; the others wait for the next run, and the old generation stays till then
         self.assertEqual((len(self.made), result['stopped'], result['pruned'], old.exists()), (1, True, 0, True))

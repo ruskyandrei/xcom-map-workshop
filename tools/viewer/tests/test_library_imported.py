@@ -164,11 +164,12 @@ class ScanTests(unittest.TestCase):
         self.cache, self.game, self.imported = self.root / 'cache', self.root / 'game', self.root / 'Imported maps'
         self.scans = {r['package']: r for r in game_maps() + [map_a(), map_b()]}
         self.lent = ['Imp_A']
-        patches = [mock.patch('library.donors', lambda game, imported=None: [
+        owner = sys.modules[library.scan.__module__]
+        patches = [mock.patch.object(owner, 'donors', lambda game, imported=None: [
                        (n, 'base', self.root / (n + '.upk')) for n in ['URB_One', 'URB_Two'] + self.lent]),
-                   mock.patch('library.imported_donors', lambda imported: [
+                   mock.patch.object(owner, 'imported_donors', lambda imported: [
                        (n, self.root / (n + '.upk'), 59 if n.startswith('EU_') else 64) for n in self.lent]),
-                   mock.patch('library.scan_donor', self.scan_donor)]
+                   mock.patch.object(owner, 'scan_donor', self.scan_donor)]
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
@@ -294,7 +295,7 @@ class DonorTests(unittest.TestCase):
                                  ('EU_New', 'base', self.imported / 'EU_New' / 'EU_New.upk'),
                                  ('Imp_A', 'base', self.imported / 'Imp_A' / 'Imp_A.upk')])
         # listed once for the library as it stands; a map imported or removed is seen
-        with mock.patch('library._list_donors', side_effect=AssertionError('listed again')):
+        with mock.patch.object(sys.modules[library.donors.__module__], '_list_donors', side_effect=AssertionError('listed again')):
             self.assertEqual(library.donors(self.game, self.imported), found)
         library_map(self.imported, 'Imp_B')
         self.assertEqual([n for n, _, _ in library.donors(self.game, self.imported)], ['URB_One', 'EU_New', 'Imp_A', 'Imp_B'])
