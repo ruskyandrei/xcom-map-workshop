@@ -115,6 +115,21 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     for (const message of await loadForeignTemplates(state.added, progress))
       if (!foreignNoted.has(message)) { foreignNoted.add(message); projectNote(`${message}: its copies are kept and saved back unchanged.`); }
     clearEdits();
+    const unknownBuildings = restoreSettings(state);
+    const { actors, carried, streamMoves, areas } = restoreOverrides(state, unknownBuildings);
+    const added = prepareAdded(state, carried, streamMoves);
+    const { objs } = added;
+    // A piece that can't be drawn (its mesh, a material or a texture not had: review finding 29) is a display error, as
+    // in the map's own load: its record is kept and saved back unchanged, and none of its parts is drawn.
+    const failed = [], built = await buildRoots(objs, progress && ((done, total) => progress('making', done, total)), failed);
+    const lost = publishRoots(built, failed, added, carried, streamMoves, areas);
+    restoreMembership(state, carried, actors, added, lost);
+    setCopySerial(Math.max(copySerial, Number.isInteger(state.nextSerial) ? state.nextSerial : 0));
+    gizmo.setSelection([]); gizmo.clearHistory(); sceneChanged(); editChanged();
+    return carried;
+  }
+
+  function restoreSettings(state) {
     setClearedParts(clearedPartsOf(state)); setMergedBuildings(null);
     setProjectBackgroundSound(state.backgroundSound ?? null);
     setProjectMapInfo(state.lwrMapInfo ?? null);
@@ -135,6 +150,10 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     clearedChanged();
     // (a record for a map building this export can't edit is kept and saved back unchanged)
     const unknownBuildings = setBuildings((state.buildings ?? []).filter(validBuilding));
+    return unknownBuildings;
+  }
+
+  function restoreOverrides(state, unknownBuildings) {
     const actors = new Map(), carried = { overrides: [], added: [], groups: [], areaLightBindings: [], buildings: unknownBuildings };
     for (const r of roots.values()) {
       const key = sourceKey(r.userData.source);
@@ -196,6 +215,10 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
       }
     }
     if (stated.length) redrawStates(stated);
+    return { actors, carried, streamMoves, areas };
+  }
+
+  function prepareAdded(state, carried, streamMoves) {
     const objs = [], lights = [], effects = [], entityOf = new Map();     // (each made piece's record: entityOf)
     for (const entity of state.added) {
       if (entity.kind === 'radar' || (entity.kind === 'dropIn' && entity.from?.level === 'stream')) {
@@ -263,9 +286,10 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
         entityOf.set(objs.at(-1), entity);
       }
     }
-    // A piece that can't be drawn (its mesh, a material or a texture not had: review finding 29) is a display error, as
-    // in the map's own load: its record is kept and saved back unchanged, and none of its parts is drawn.
-    const failed = [], built = await buildRoots(objs, progress && ((done, total) => progress('making', done, total)), failed);
+    return { objs, lights, effects, entityOf };
+  }
+
+  function publishRoots(built, failed, { entityOf, lights, effects }, carried, streamMoves, areas) {
     const lost = new Set(failed.map(f => entityOf.get(f.obj)));
     addRoots(built.filter(r => !lost.has(entityOf.get(r.userData.source))));
     if (lost.size) {
@@ -279,6 +303,10 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     addEffectRoots(effects);
     setMissionMoves(streamMoves);
     setPatchAreas(areas);
+    return lost;
+  }
+
+  function restoreMembership(state, carried, actors, { objs, entityOf }, lost) {
     // Area lights' glowing pieces as the project sets them; one naming a light this export lacks is carried.
     for (const b of state.areaLightBindings ?? []) {
       const root = lightIndex.get(targetKey(b.target));
@@ -308,9 +336,6 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
                        members: new Map(g.members.map(m => [memberKey(m), m])) });
     }
     setGroups(next);
-    setCopySerial(Math.max(copySerial, Number.isInteger(state.nextSerial) ? state.nextSerial : 0));
-    gizmo.setSelection([]); gizmo.clearHistory(); sceneChanged(); editChanged();
-    return carried;
   }
 
   // The edits on screen, as a project records them: overrides of original actors and added actors, sorted.
