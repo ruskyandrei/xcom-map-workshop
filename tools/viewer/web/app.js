@@ -10,11 +10,8 @@ import { createProjectManager } from './manager.js';
 import { createQueueController } from './build_queue.js';
 import { createGameMaps } from './gamemaps.js';
 import { createSetupDialog, setupApi } from './setup.js';
-import { setSceneDepth, viewHeight } from './effects_preview.js';
-import { fogShared } from './atmosphere_shader.js';
-import { createPostChain } from './post_chain.js';
-import { postSettings, postUniforms } from './post_grade.js';
-import { atmosphereWith } from './atmosphere_rules.js';
+import { createGameLook } from './game_look.js';
+import { viewHeight } from './effects_preview.js';
 import { createPrecache } from './precache.js';
 import { createPicturePrecache, createTableRelease } from './precache_pictures.js';
 import { createLibraryBrowser, THUMB_SIZES, thumbKeys } from './library.js';
@@ -23,7 +20,7 @@ import { createPrefabLibrary } from './prefab_library.js';
 import { emptyPrefabScene, orderedWrites } from './prefab_document.js';
 import { fromOf, isStream } from './piece_records.js';
 import { assemblyPlace } from './link_rule.js';
-import { activeMapId, allRoots, areaShown, assigning, breaking, builderMode, cachePrefix, coverDrag, data, lighting, projectAtmosphere,
+import { activeMapId, allRoots, areaShown, assigning, breaking, builderMode, cachePrefix, coverDrag, data, lighting,
          effectsDirty, effectsOn, eventMemo, floorTileLayer, geometryCache, ghostDirty, gridDrag, gridTool, groupIndex, lastLightSync,
          leaving, library, libraryRecords, libraryScope, lightDrag, lightRoots, lightsDirty, lightsOn, likenessOn,
          lineCollision, lookPicker, lookPicking, mapBrowser, mapCatalogue, missionPickValue, normalEffects, normalZones, pickBox, pickDrag,
@@ -67,7 +64,6 @@ import { createMapGrid, gridOrigin, tileCorner } from './map_grid.js';
 import { createMapFamilies } from './map_families.js';
 import { createClearMap } from './clear_map.js';
 import { createMapSettings } from './map_settings.js';
-import { sunTurned } from './sun_rules.js';
 import { createSunWiring } from './sun_wiring.js';
 import { actorPose, createScenePieces, movedMatrix } from './scene_pieces.js';
 import { isPlain, madeRequest, plainLook } from './made_requests.js';
@@ -76,7 +72,7 @@ import { createFloorListings } from './floor_listings.js';
 import { createLevelSnap } from './level_snap.js';
 import { createDeleteReset } from './delete_reset.js';
 import { createPrepare } from './prepare.js';
-import { checkHub, editChangedNow, onHub, PICK, runHub } from './edit_hub.js';
+import { checkHub, editChangedNow, PICK, runHub } from './edit_hub.js';
 import { createSelection, rootName, selectionWords } from './selection.js';
 import { createViews, VIEWS } from './views.js';
 import { createEditorLog, frameDrawn, openTimer } from './editor_log.js';
@@ -106,11 +102,6 @@ import { keepView, recall, remember, rememberView, savingDefault, viewDefault } 
 import { segButton, segmented } from './dom_words.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createMapLighting } from './lighting.js';
-import { createBakedLight } from './baked_light.js';
-import { createBuildLight } from './build_light.js';
-import { missingByAddress } from './texture_file.js';
-import { COVER_KIND } from './cover.js';
-import { LADDER_KIND } from './ladder_path.js';
 import { LEVEL, TILE } from './constants.js';
 import { loadLooks, lookTags } from './looks.js';
 import { createLookPicker, PICTURE, pictureKey as lookPictureKey } from './look_picker.js';
@@ -643,101 +634,13 @@ const { drawPlayArea, endGridDrag, gridHandleAt, gridHandles, gridHit, moveGridD
   refreshGroundGrid: force => refreshGroundGrid(force), sizeNotes: (dims, zoneList) => sizeNotes(dims, zoneList),
   slabStepsOf: (root, z0, z1) => slabStepsOf(root, z0, z1) });
 
-// Take from the view (LWR map packs plan, 4.5): the 3D view as it is now, on a canvas of its own. The renderer keeps no
-// drawing buffer, so a frame is drawn here and copied at once (as pieces.paintThumbs copies its pictures), with the
-// editor's helpers hidden for that frame: everything in the world but the map's pieces, its lights and its effects'
-// likenesses (the grids, the gizmos, the handles, the markers, the play area, the selection's outline), and the pieces
-// the game never draws (cover blocks, invisible floors and invisible ladders). The next frame draws them again. (Clear map's module,
-// which makes the Map picture dialog, is given it: it reads the Effects view's likeness layer, made further down.)
-// The Game look's frame (game-likeness plan, C3: post_chain.js): the map's parts (grabView's: the pieces, the lights
-// and the effects' likenesses) drawn to a floating-point target, then bloomed, put in the game's gamma and graded by the
-// map's settings at the camera's target (a post-process volume's there), and the helpers drawn after, ungraded. A look
-// switched to Game compiles the pieces' shaders for the target first, the last frame staying meanwhile.
-const postChain = createPostChain(renderer);
-let postParts = null, postReady = false, postWarming = null, postKey = '', postValues = null;
-const gameLook = () => $('lighting').value === 'game';
-// The map's baked light (B2: baked_light.js), made as a map opens and loaded when the Game look is first on
-let bakedLight = null;
-// The project's last baked Build's own light (B4: build_light.js): the pieces as built lit by its lightmaps
-const { plan: buildLightPlan, show: showBuildLight, state: buildLightState } = createBuildLight({
-  $, editState, reachedPieces, relitPieces, bakedLight: () => bakedLight,
-  // (made just below: called through)
-  refresh: () => refreshBaked() });
-// (B4: the map's pieces moved, deleted or relit, and the added ones, lit live after each edit, and once it loads; the
-// pieces as the project's last baked Build built them by its lightmaps)
-const refreshBaked = () => { bakedLight?.refresh(buildLightPlan()); };
-onHub('edit', 'baked-light', refreshBaked);
-onHub('scene', 'baked-light', refreshBaked);
-const missingExtensions = missingByAddress(globalThis.location?.search);
-const hasExtension = name => !missingExtensions.has(name) && Boolean(renderer.extensions.has(name));
-let releaseTargets = null;
-function warmLook() {
-  clearTimeout(releaseTargets);
-  postReady = false;
-  if (!gameLook() || !data) {
-    // Preserve quick toggles. Wait for any compile using the target, including one begun
-    // immediately before switching away. Captures and resize are synchronous.
-    const pending = postWarming;
-    releaseTargets = setTimeout(async () => {
-      await pending;
-      if (!gameLook() && pending === postWarming) postChain.release();
-    }, 30000);
-    return Promise.resolve();
-  }
-  const warming = postWarming = Promise.resolve(bakedLight?.load()).then(refreshBaked).then(() => postChain.warm(world, camera))
-    .catch(error => console.warn(`Game look shaders not compiled ahead: ${error.message}`))
-    .then(() => { if (postWarming === warming && gameLook()) postReady = true; });
-  return warming;
-}
-// The map's atmosphere as the view draws it: the project's fog and colour over the map's own (C5b), one object while
-// neither changes (the frame works its values out again only for a new one)
-let viewAtmosphereKey = null, viewAtmosphereValue = null, fogDrawn = null;
-function viewAtmosphere() {
-  if (!viewAtmosphereKey || viewAtmosphereKey[0] !== data?.atmosphere || viewAtmosphereKey[1] !== projectAtmosphere) {
-    viewAtmosphereKey = [data?.atmosphere, projectAtmosphere];
-    viewAtmosphereValue = atmosphereWith(data?.atmosphere ?? null, projectAtmosphere);
-  }
-  return viewAtmosphereValue;
-}
-/** The map's grade and bloom in effect now: { settings, values } (the camera's target's volume, the Brightness). */
-function postNow() {
-  const atmosphere = viewAtmosphere();
-  const t = controls.target, settings = postSettings(atmosphere ?? null, [t.x, t.z, t.y]);
-  const key = `${settings.volume}|${renderer.toneMappingExposure}`;
-  if (key !== postKey || !postValues || postValues.atmosphere !== atmosphere) {
-    postKey = key;
-    postValues = { atmosphere, settings, uniforms: postUniforms(settings, renderer.toneMappingExposure) };
-  }
-  return postValues;
-}
-/** Draw the view: in the Game look through the chain (false while its shaders compile: nothing drawn), else as it
- *  is. `helpers` false leaves the gizmo, handles and markers out of the Game look's frame (grabView hides them). */
-function drawFrame(helpers = true) {
-  renderer.info.reset();
-  if (!gameLook() || !data) { renderer.render(world, camera); return true; }
-  if (!postReady) return false;
-  postParts ??= new Set([content, hemisphere, sun, sun.target, likenessLayer]);
-  // (the effects' likenesses after the pieces, with their depth: a soft particle's edge, E3)
-  postChain.render(world, camera, postParts, postNow().uniforms, helpers, { object: likenessLayer, depth: texture => setSceneDepth(texture, camera) });
-  return true;
-}
+// The render chain and Build light register here, after the grid and before Clear map takes grabView.
+// Effects and the sun controls are constructed later.
+const { drawFrame, gameLook, grabView, postHooks, refreshBaked, startBaked, showBuildLight, updateFog,
+        updateSunShadows, viewAtmosphere, warmLook } = createGameLook({
+  $, assetUrl, camera, content, controls, editState, hemisphere, reachedPieces, relitPieces, renderer, sun, world,
+  likenessLayer: () => likenessLayer, viewSun: () => viewSun() });
 
-function grabView() {
-  const keep = new Set([content, hemisphere, sun, sun.target, likenessLayer]), hidden = [];
-  const hide = object => { if (object.visible) { object.visible = false; hidden.push(object); } };
-  for (const child of world.children) if (!keep.has(child) && !child.isLight) hide(child);
-  for (const root of roots.values()) if ([COVER_KIND, LADDER_KIND].includes(root.userData.source.added?.template?.kind)) hide(root);
-  try {
-    if (!drawFrame(false)) renderer.render(world, camera);
-    const source = renderer.domElement;
-    if (!source.width || !source.height) return null;
-    const canvas = document.createElement('canvas');
-    canvas.width = source.width; canvas.height = source.height;
-    canvas.getContext('2d').drawImage(source, 0, 0);
-    return canvas;
-  } catch { return null; }
-  finally { for (const object of hidden) object.visible = true; }
-}
 // Clear map, the missions, the ground grid and the map picture (clear_map.js): the landing zones as the project
 // has them and the landing's pieces, the ground's height, the Clear map window and the clear, the Missions
 // panel and the header's Mission picker, the Map picture dialog, and the ground grid.
@@ -1146,8 +1049,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
   placeObjects(); floorOptions(); frame();
   opening.step('lights and effects');
   // the map's baked light (B2): nothing fetched until the Game look is first on (warmLook)
-  bakedLight?.reset();
-  bakedLight = data.scope === 'map' && !data.preview ? createBakedLight({ data, roots, assetUrl, hasExtension }) : null;
+  startBaked();
   applyLighting = applyMapLighting;
   applyLighting();
   // the pieces' shaders compiled as the map opens, off the page's thread where the browser can (no first-frame freeze);
@@ -1184,8 +1086,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
     deleteSpawn, deleteVolumes, dirty, dropTarget, editBaseSpawn, editSpawnCopy, editState, effectNow, effectShapes,
     effectViewOnly, FACES, fileDialog, floorData, frame, ghostLikenesses, gizmo, goTo, grabView, setLook, grid, gridHandleAt,
     // the Game look's frame (C3) and the map's fog (C2), for the checks and the perf probe
-    post: { now: () => postNow(), ready: () => postReady, chain: postChain, fog: fogShared, draw: helpers => drawFrame(helpers),
-            baked: () => bakedLight?.state() ?? null, setBaked: on => bakedLight?.set(on), buildLight: () => buildLightState() },
+    post: postHooks(),
     gridHandles, gridNow, groundAt, groundGrid, groundHeight, handleCover, handlePoint, handleWall, headerMissions,
     hemisphere, highlight, isPlain, keepRecovery, ladderMarks, ladderNow, landingLayer, libraryTemplate, lightPanel,
     lightRecords, lightShapes, likenesses, likenessPane, stepLikenesses, listingsNow, liveKeys, loaded, madeRoot, mapEdits, mapPicture,
@@ -1712,12 +1613,12 @@ renderer.setAnimationLoop(() => {
   lighting?.flicker(performance.now() / 1000);
   // the project's fog and colour changed (a control of the Map settings window, an undo, a project opened): the fog's
   // uniforms set again from the view's atmosphere (the Game look's frame follows it by itself)
-  if (lighting && viewAtmosphere() !== fogDrawn) { fogDrawn = viewAtmosphere(); lighting.fog?.(); }
+  updateFog();
   // the time of day changed (a drag, an undo, a project opened): the view lit again and the sun's shadows asked for, every
   // frame while the bar is dragged; its marker drawn (sun_wiring.js)
   stepSun();
   // the map's baked shadows of its sun stand for its own light alone: a turned sun takes the live shadow map (B3)
-  bakedLight?.setSunShadows(!sunTurned(viewSun(), data));
+  updateSunShadows();
   if (needsDraw(now)) {
     drawFrame();
     lastDraw = now; lastRender = renderer.info.render.frame;
