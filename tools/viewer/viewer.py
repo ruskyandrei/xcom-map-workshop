@@ -573,8 +573,28 @@ class Handler(SimpleHTTPRequestHandler):
             self.drain_body()
         return True
 
-    # Test in game for a prefab (prefab_tests.py): POST /prefab-tests starts one, POST /prefab-tests/check says what
-    # one would say, GET /prefab-tests/<id>.json follows it, POST /prefab-tests/<id>/cancel and /play act on it.
+    def handle_tactical(self, method):
+        parts = urlsplit(self.path).path.strip('/').split('/')
+        if parts[0] != 'tactical':
+            return False
+        self.body_read = False
+        try:
+            if method == 'POST' and not self.same_origin():
+                raise ProjectError(403, 'Use the editor to prepare a preview.', code='origin')
+            service = getattr(self.server, 'tactical', None)
+            if service is None:
+                raise ProjectError(404, 'This server has no preview service.', code='unavailable')
+            body = self.body_json() if method == 'POST' else None
+            self.send_json(200, service.handle(method, parts[1:], body), store=False)
+        except ProjectError as error:
+            self.send_json(error.status, dict(error=error.message, **error.extra))
+        except (ValueError, TypeError, IndexError, KeyError) as error:
+            self.send_json(400, dict(error=str(error), code='invalid-query'))
+        finally:
+            if method == 'POST':
+                self.drain_body()
+        return True
+
     def handle_prefab_tests(self, method):
         parts = urlsplit(self.path).path.strip('/').split('/')
         if parts[0] != 'prefab-tests': return False
@@ -1302,12 +1322,12 @@ class Handler(SimpleHTTPRequestHandler):
     # The first area to answer owns the response. DELETE tries prefabs before the manager,
     # unlike GET and POST. HEAD has a separate, deliberately narrow set of routes.
     ROUTES = {
-        'GET': ('imports', 'map', 'families', 'collision', 'wave', 'background_sound', 'atmospheres', 'sun_curve',
+        'GET': ('tactical', 'imports', 'map', 'families', 'collision', 'wave', 'background_sound', 'atmospheres', 'sun_curve',
                 'flights', 'patch_actions', 'generated', 'looks', 'play', 'squad', 'manager', 'queue', 'setup',
                 'precache', 'library', 'prefabs', 'prefab_tests', 'log', 'project'),
         'HEAD': ('wave', 'background_sound'),
         'PUT': ('squad', 'library', 'prefabs', 'project'),
-        'POST': ('stop', 'imports', 'map', 'generated', 'play', 'squad', 'manager', 'queue', 'setup', 'precache',
+        'POST': ('tactical', 'stop', 'imports', 'map', 'generated', 'play', 'squad', 'manager', 'queue', 'setup', 'precache',
                  'library', 'prefabs', 'prefab_tests', 'log', 'project'),
         'DELETE': ('squad', 'prefabs', 'manager', 'project'),
     }
@@ -1629,6 +1649,8 @@ def serve_cache(args, ap, server, exact):
     live.player.squads = SquadService(SquadStore(args.squad or store_path()), lambda: live.player.target(),
                                       cache=Path(cache_root) / '.gamedata')
     prefab_tests = PrefabTests(builds, live)
+    from tactical_preview import Preview
+    server.tactical = Preview(projects, builds.output, prefab_tests)
     precache = None if exact else PrecacheRunner(live, cache_root)
     # a new project's map name (outputnames.py): checked against the projects, the builds, the game install the
     # editor reads and the one Play in game uses (both followed when the page picks another install)

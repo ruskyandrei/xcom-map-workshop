@@ -299,6 +299,20 @@ class Command(fx.Computer):
         self.assertEqual(answer['data']['coverage']['tiles']['rebuildQueued'], 8)
         self.assertIn('8 startup tiles', answer['summary'])
 
+    def test_tactical_tile_uses_verified_workspace_build(self):
+        ws = self.workspace()
+        run = SimpleNamespace(upk=ws.root / 'Terrain.upk', label=lambda result: None,
+                              manifest=dict(variant='Yard', buildId='A', files={}), finish=lambda result: result)
+        stdout = io.StringIO()
+        with patch.object(bc.project_checks, 'BuiltRun', return_value=contextlib.nullcontext(run)), \
+                patch('tactical_commands.Grid.read') as read, contextlib.redirect_stdout(stdout):
+            read.return_value.stops = {(3, 4, 0)}
+            read.return_value.tile.return_value = dict(status='stop')
+            code = mapmaker.main(['tactical', 'tile', 'yard', '3', '4', '0', '--workspace', str(ws.root), '--json'])
+        self.assertEqual(code, 0, stdout.getvalue())
+        self.assertEqual('stop', json.loads(stdout.getvalue())['data']['result']['status'])
+        read.return_value.tile.assert_called_with((3, 4, 0), False)
+
     def test_a_map_with_no_build_is_unavailable(self):
         ws = self.workspace()
         (ws.maps / 'yard').mkdir(parents=True)

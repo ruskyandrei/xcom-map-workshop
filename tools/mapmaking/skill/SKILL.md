@@ -136,6 +136,11 @@ saved map with `mapmaker variant bar evening`. This includes hand edits. Its pro
 are new, its picture starts empty and the original keeps its editor binding. `mapmaker diff evening@parent evening`
 compares with the source snapshot. For a shared UFO layout see [missions](references/missions.md).
 
+Use `mapmaker tactical summary <key> --json` to verify the current package. Read one tile with
+`mapmaker tactical tile <key> 3 4 0 --explain --json`. Coordinates are zero-based. For a prefab,
+use `--prefab <name>` in place of the key and use stage tiles. Check the placement
+translation before comparing with the prefab. These are base-package predictions.
+
 Run `mapmaker validate <key>` to compile, check the saved project and check build, cover, play and size on
 one current attempt. It uses a verified current build or makes a quick one when needed. `--existing` forbids
 a new build. Use `mapmaker validate <key> --baked --shapes` to build with lighting and include shape checks,

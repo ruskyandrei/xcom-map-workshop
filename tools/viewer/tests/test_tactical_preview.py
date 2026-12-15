@@ -1,0 +1,81 @@
+"""The worker consumes verified copies, shares reads and revokes stale answers."""
+from pathlib import Path
+import hashlib
+import json
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import viewer
+import installs
+from tactical_preview import Preview, Grid
+from tactical_source import ProjectError
+
+
+class PreviewTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.source = dict(map='Base', sha256='b' * 64, exporterVersion=59)
+        self.document = dict(id='a', revision=2, source=self.source, output=dict(shipAs='Yard'))
+        self.save = b'project'
+        folder = self.root / 'Yard'
+        self.path = folder / 'CookedPCConsole/Yard.upk'
+        self.path.parent.mkdir(parents=True)
+        self.path.write_bytes(b'grid')
+        manifest = dict(schema=installs.PACKAGE_SCHEMA, source=self.source, variant='Yard', quick=True,
+                        buildId='built', project=dict(id='a', revision=2, sha256=self.capture('a')[2]),
+                        files={'CookedPCConsole/Yard.upk': installs.sha256(self.path)})
+        (folder / 'manifest.json').write_bytes(json.dumps(manifest).encode())
+        self.service = Preview(self, self.root, None)
+        self.addCleanup(self.close)
+
+    def close(self):
+        self.service.worker.shutdown()
+        if self.service.timer:
+            self.service.timer.cancel()
+
+    def capture(self, key):
+        return self.document, self.save, hashlib.sha256(self.save).hexdigest(), self.path
+
+    def prepare(self):
+        job = self.service.submit(dict(project='a', revision=2))['job']
+        for _ in range(300):
+            status = self.service.status(job)
+            if status['state'] in ('failed', 'ready'):
+                return status
+            time.sleep(.01)
+        self.fail('preview did not complete')
+
+    def test_independent_leases_and_replacement(self):
+        with patch.object(Grid, 'read') as read:
+            read.return_value.flags = read.return_value.floors = {}
+            a, b = self.prepare(), self.prepare()
+            self.assertEqual('ready', a['state'], a)
+            self.assertEqual(1, read.call_count)
+            self.service.release(a['job'])
+            self.service.current(b['snapshot'])
+            self.assertEqual(b'grid', self.path.read_bytes())
+            self.path.write_bytes(b'changed')
+            with self.assertRaises(ProjectError):
+                self.service.current(b['snapshot'])
+            self.assertEqual('failed', self.prepare()['state'])
+
+    def test_save_during_decode(self):
+        def decode(path):
+            self.assertNotEqual(path, self.path)
+            self.assertEqual(b'grid', path.read_bytes())
+            self.save = b'new'
+            return type('Stub', (), dict(flags={}, floors={}))()
+        with patch.object(Grid, 'read', decode):
+            self.assertEqual(409, self.prepare()['status'])
+
+    def test_no_paths_or_arbitrary_packages(self):
+        self.assertIn('tactical', viewer.Handler.ROUTES['POST'])
+        with self.assertRaises(ValueError):
+            from tactical_source import Source
+            Source(self, self.root, None, dict(project='a', revision=2, path='elsewhere'))
