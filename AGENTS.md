@@ -51,7 +51,9 @@
   (`private/plans/todo` for the ones not built yet, `private/plans/done` for the ones built or replaced), and every
   picture of an experiment or check (`private/shots/`, where `mark_shots.py` writes). A note says in words what a
   picture showed. The `repo` suite checks this; run it before a commit that adds notes or documents.
-- **Run the suites with [tools/run_tests.py](tools/run_tests.py)** (all, or by name; `-k` for some tests). It prints
+- **Use targeted tests during development.** Run the full suite only when the user explicitly requests it or
+  immediately before merging a large feature branch. Use [tools/run_tests.py](tools/run_tests.py) with suite
+  names and `-k` to select the relevant tests. It prints
   each failure with its traceback and keeps the full logs, so a failure never needs a second run to be found. Run a
   test file on its own only through it or `unittest discover`: some test files import their neighbours.
 - **New code follows [ARCHITECTURE.md](ARCHITECTURE.md):** where it goes, the rules, the guideline sizes. Read its
