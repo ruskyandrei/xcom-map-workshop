@@ -85,3 +85,14 @@ assert.notEqual((await acquire('b')).bytes, third.bytes);
 for (const view of [second, third]) view.dispatchEvent(new Event('dispose'));
 assert.notEqual((await acquire('a')).bytes, first.bytes);
 assert.equal(reads, 4);
+
+// Two waiters on the same failed source must both release their claims before a retry.
+let attempts = 0;
+const retry = compressedViews(async () => {
+  if (++attempts === 1) throw Error('missing');
+  return { clone: () => new EventTarget() };
+});
+await Promise.all([assert.rejects(retry('missing'), /missing/), assert.rejects(retry('missing'), /missing/)]);
+assert.equal(attempts, 1);
+(await retry('missing')).dispatchEvent(new Event('dispose'));
+assert.equal(attempts, 2);

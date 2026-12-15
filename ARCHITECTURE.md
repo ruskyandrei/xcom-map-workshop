@@ -527,6 +527,19 @@ where there is one.
 
 ### The page
 
+**Rendering resources.** Detaching an object and discarding its source are separate events.
+Release only what the owner created. Never dispose an arbitrary subtree.
+
+| Owner | What a borrower may keep and when it ends |
+|---|---|
+| [Light guides](tools/viewer/web/lights_view.js) | [Lights wiring](tools/viewer/web/lights_wiring.js) replaces emission shapes and reach lines independently, using `releaseGuide` on the old private lines. Marker resources survive a change or cancellation. |
+| [Scene pieces](tools/viewer/web/scene_pieces.js) | Instances borrow geometry, paint buffers and materials. Painted wrappers share the source index and attributes. The paint cache and animated uniform records live with the scene. Only private skeletons lose their bone texture on detach. |
+| [Baked light](tools/viewer/web/baked_light.js) | Each part borrows its source. Refresh releases detached parts, replaces build wrappers and counts users of live wrappers. Reset drops the maps and build. Wrapper disposal first unlinks shared buffers. |
+| [History](tools/viewer/web/gizmo.js) | Commands retain roots for undo and redo. [Clipboard](tools/viewer/web/clipboard.js) owns temporary stands and ghosts. A new command drops the redo branch. Detaching must allow the same roots to be drawn again. |
+| [Compressed files](tools/viewer/web/texture_file.js) | Pending reads and live samplers count as users. Failure or disposal releases one claim. The last removes the source. Scene tables evict a rejected promise only if still current. |
+| [Picture batches](tools/viewer/web/precache_pictures.js) | Pause new previews, wait for active panels and new records, then release settled additions unused by the world. Keep pending loads, placed pieces, base materials, program samplers and effect textures. A cancelled late effect picture releases its own preview. |
+| [Post chain](tools/viewer/web/post_chain.js) | Owns target allocation, resize and release. A pass restores transient renderer and world state even on error. The page waits for the last warm-up before releasing idle targets. Capture restores its own hidden objects. |
+
 **State.** Each piece of the page's state (a module-level `let`, or a collection changed in place) has one owner
 module, which declares and exports it. An imported name is a live binding that cannot be assigned to, and a copy of a
 value goes stale, so:

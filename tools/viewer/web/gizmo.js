@@ -136,6 +136,8 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
   let loose = new Set();
   const holds = new Set();     // who holds the handles aside now (hold)
   let snap = 'off', rule = null, pivot = 'origin';
+  // Commands keep detached roots available for redo. A new branch drops those references.
+  // GPU resources that can be recreated belong to the part's detach path, never a recursive history cleanup.
   const undo = [], redo = [];
 
   const sourceOf = root => root.userData.source;
