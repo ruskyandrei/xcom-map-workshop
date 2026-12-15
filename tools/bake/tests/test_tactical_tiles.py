@@ -85,3 +85,36 @@ class TacticalPairs(unittest.TestCase):
         self.assertTrue(test(55.99,1100))
         self.assertFalse(test(56,1100))
         self.assertFalse(test(55,100))
+
+
+class TacticalMovement(unittest.TestCase):
+    def test_directed_crossing_and_occupied_door(self):
+        g = Grid(crossing())
+        q = {'op':'route', 'from':(3,4,0), 'via':(6,4,0), 'to':(9,4,0)}
+        r = query(g, q)
+        self.assertEqual([4,5], [l['cost'] for l in r['legs']])
+        self.assertEqual(['KickDoor','ClimbOver','plain','ClimbLadder','plain','DropDown'],
+                         [s['action'] for l in r['legs'] for s in l['steps']])
+        self.assertEqual('unreachable', query(g, dict(q, occupied=[4,4,0]))['status'])
+        self.assertEqual('unreachable', query(g, {**q,'from':q['to'],'to':q['from']})['status'])
+        self.assertEqual('unreachable', query(g, dict(q, basis='walking'))['status'])
+
+    def test_range_and_illegal_stop(self):
+        m = crossing()
+        m.static[4,4,0] &= ~0x400000
+        g = Grid(m)
+        r = query(g, {'op':'range', 'from':(3,4,0), 'budgets':[1,4]})
+        self.assertEqual([1,2,2], [v['band'] for v in r['tiles']])
+        self.assertEqual('pass-through',g.status((4,4,0)))
+        self.assertEqual('invalid-stop',query(g,{'op':'route','from':(3,4,0),'via':(4,4,0),'to':(9,4,0)})['status'])
+        m.floor[3,4,0]['links'][0]['cost'] = -1
+        with self.assertRaises(ValueError):
+            Grid(m)
+
+    def test_shortest_weighted_route_and_suggested_stop(self):
+        m = crossing()
+        m.floor[3,4,0]['links'].append(tile_links.link((6,4,0), 9))
+        m.cover[4,4,0] = 8
+        r = query(Grid(m), {'op':'route','from':(3,4,0),'to':(9,4,0),'suggest':True})
+        self.assertEqual((4,4,0),r['via'])
+        self.assertEqual(9,r['cost'])

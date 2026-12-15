@@ -24,8 +24,9 @@ function line(group, points, color, dashed = false) {
 }
 
 export function createTacticalOverlay({ world, rayAt, chosenStorey }) {
+  const tint = new THREE.Group();
   const layer = new THREE.Group(), base = new THREE.Group(), pins = new THREE.Group(), outline = new THREE.Group();
-  layer.add(base, pins, outline);
+  layer.add(base, tint, pins, outline);
   let grid, level, rows, floor, records;
   const V = THREE.Vector3;
   function quad(t) {
@@ -120,12 +121,36 @@ export function createTacticalOverlay({ world, rayAt, chosenStorey }) {
       if (link.to[2] === level) line(pins, [middle(row.tile), middle(link.to)], 0xc5d9eb, true);
     }
   }
+  function paint(tiles, palette) {
+    dispose(tint);
+    const batches = new Map();
+    for (const tile of tiles) {
+      const t = tile.tile, row = rows.get(String(t)), color = palette[tile.band];
+      if (!row?.location || t[2] !== level || !color || !visible(row)) continue;
+      if (!batches.has(color)) batches.set(color, []);
+      const points = batches.get(color), q = quad(t), centre = middle(t);
+      for (const p of q) p.lerp(centre, tile.leanOnly ? .24 : tile.band === 1 ? .03 : .11);
+      for (const i of [0,1,2,0,2,3]) points.push(...q[i].toArray());
+    }
+    for (const [color, points] of batches) tint.add(surface(points, color, .42));
+  }
+  function route(start, end, stop, trip) {
+    dispose(pins); dispose(outline);
+    mark(start, 0x78eee1); mark(end, 0xffca70); mark(stop, 0xc5b6ff);
+    for (const part of trip?.legs ?? []) for (const step of part.steps) {
+      if (step.start[2] !== level && step.to[2] !== level) continue;
+      const a = middle(step.start), b = middle(step.to);
+      a.y += 12; b.y += 12;
+      arrow(a, b, step.action === 'plain' ? 0x85ffe1 : 0xffc069);
+      if (step.to[2] !== step.start[2]) mark(step.to[2] === level ? step.to : step.start, 0xffc069, true);
+    }
+  }
   function highlight(root) {
     dispose(outline);
     if (root) outline.add(new THREE.BoxHelper(root, 0xffce73));
   }
   function clear() {
-    world.remove(layer); dispose(base); dispose(pins); dispose(outline); floor = rows = records = grid = null;
+    world.remove(layer); dispose(tint); dispose(base); dispose(pins); dispose(outline); floor = rows = records = grid = null;
   }
-  return { show, pick, draw, clear, highlight };
+  return { show, pick, draw, clear, highlight, route, paint };
 }

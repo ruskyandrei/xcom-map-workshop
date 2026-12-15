@@ -329,6 +329,23 @@ class Command(fx.Computer):
         self.assertEqual('no-shot', answer['effectiveCover'])
         self.assertEqual(answer['to'], answer['reverse']['from'])
 
+    def test_tactical_range_and_route(self):
+        ws = self.workspace()
+        run = SimpleNamespace(upk=ws.root / 'Terrain.upk', label=lambda result: None,
+                              manifest=dict(variant='Yard', buildId='A', files={}), finish=lambda result: result)
+        for op, options in [('route',['--to','4','4','0']), ('range',['--budgets','1','2'])]:
+            stdout = io.StringIO()
+            with patch.object(bc.project_checks, 'BuiltRun', return_value=contextlib.nullcontext(run)), \
+                    patch('tactical_commands.Grid.read') as read, contextlib.redirect_stdout(stdout):
+                grid = read.return_value
+                grid.stops = {(3, 4, 0), (4, 4, 0)}
+                grid.row.return_value = dict(faces=[])
+                grid.links = {(3,4,0):[dict(to=(4,4,0),cost=1,action='plain')]}
+                code = mapmaker.main(['tactical', op, 'yard', '--from', '3', '4', '0',
+                                      '--workspace', str(ws.root), '--json', *options])
+            self.assertEqual(code, 0, stdout.getvalue())
+            self.assertEqual(len(json.loads(stdout.getvalue())['data']['result']['tiles']), 2)
+
     def test_a_map_with_no_build_is_unavailable(self):
         ws = self.workspace()
         (ws.maps / 'yard').mkdir(parents=True)

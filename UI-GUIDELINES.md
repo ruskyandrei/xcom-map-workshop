@@ -76,7 +76,7 @@ for controls, a new style) writes the pattern here in the same commit.
     under the view's row, as the EXALT view's does. A piece of the map picked another way takes the view off.
   - Tactical Preview (Shift+V) reads a built grid. Gold marks the inspected tile. Shields sit on its covered
     edges. Grid levels are separate from storeys. Its picks and temporary markers stay outside selection,
-    Snap, history, the document and mission pictures. Esc steps back through the question before returning to editing.
+    Snap, history, the document and mission pictures. Movement replaces the inspector with a strip above the dock. Esc steps back through the question before returning to editing.
   - A view that applies to some projects only (the EXALT view, while the project serves a data recovery or covert
     extraction; the Patches view, while the header's mission streams a Long War patch level) has its row in the Views
     list and its key only while it applies; when it stops, the view goes back to Normal.

@@ -29,6 +29,13 @@ def run_tactical(args):
             raise Stop(UNAVAILABLE, 'Cannot read this grid: %s' % exc, code='no-grid') from exc
         params = dict(vars(args), op=args.subcommand)
         try:
+            if params.get('landing'):
+                import play_checks_map
+                from types import SimpleNamespace
+                spots = play_checks_map.landing_tiles(build.document, build.scene, SimpleNamespace(m=grid.m, floors=grid.standing))
+                params['from'] = next((t for z,n,t,_ in spots if [z,n] == params['landing']), None)
+                if not params['from']:
+                    raise ValueError('No floor under this landing slot.')
             answer = query(grid, params)
         except ValueError as exc:
             raise Stop(USAGE, str(exc)) from exc
@@ -46,13 +53,28 @@ def run_tactical(args):
 
 def add_commands(commands):
     commands.group('tactical', 'Inspect the current built grid. Quick builds work. No save, build or game launch.')
-    for op, text in [('pair', 'Predict a grounded shot from shooter to target using stored sight and native flank rules'),
+    for op, text in [('route', 'Least-cost directed soldier path, optionally via a stop'),
+                     ('range', 'Stops reached within two movement-cost budgets'),
+                     ('pair', 'Predict a grounded shot from shooter to target using stored sight and native flank rules'),
                      ('summary', 'Read grid size, level counts and source identity'),
                      ('tile', 'Read a standing surface, directional cover and soldier links')]:
         p = commands.leaf(op, run_tactical, text, group='tactical')
         p.add_argument('key', nargs='?', help='workspace map key')
         p.add_argument('--prefab', help='newest matching ready test, in stage tile coordinates')
         p.add_argument('--mission', help='label the mission context. Only the base package is predicted')
+        if op in ('route', 'range'):
+            start = p.add_mutually_exclusive_group(required=True)
+            start.add_argument('--from', type=int, nargs=3, help='starting tile')
+            start.add_argument('--landing', type=int, nargs=2, help='landing zone and soldier number, both from one')
+            p.add_argument('--budgets', type=float, nargs=2, default=[6,14], help='first stop and total cost limits')
+            p.add_argument('--basis', choices=('stored','predicted','walking'), default='stored',
+                           help='package, reconstructed soldier graph or reciprocal starting links')
+            p.add_argument('--occupied', nargs=3, type=int)
+        if op == 'route':
+            p.add_argument('--to', nargs=3, type=int, required=True)
+            stops = p.add_mutually_exclusive_group()
+            stops.add_argument('--via', nargs=3, type=int, help='require this legal stop')
+            stops.add_argument('--suggest', action='store_true', help='look for cover facing the destination')
         if op == 'pair':
             p.add_argument('--from', nargs=3, type=int, required=True, help='standing shooter tile')
             p.add_argument('--to', nargs=3, type=int, required=True, help='fixed target tile')

@@ -144,6 +144,12 @@ translation before comparing with the prefab. These are base-package predictions
 Predict one shot with `mapmaker tactical pair <key> --from 3 8 0 --to 4 3 0 --json`.
 See the [cover audit](references/cover-audit.md) for a corner and optional pairs assertions.
 
+Use `mapmaker tactical range <key> --from 3 8 0 --budgets 6 14 --json` for reachable stops.
+Try `mapmaker tactical route <key> --from 3 8 0 --via 4 7 0 --to 4 3 0 --json`, then reverse
+the endpoints. Use --suggest instead of --via for a stop facing the destination or --landing 2 1
+instead of --from to start at the second zone. Compare --basis stored with --basis predicted.
+Costs are cumulative, not action counts.
+
 Run `mapmaker validate <key>` to compile, check the saved project and check build, cover, play and size on
 one current attempt. It uses a verified current build or makes a quick one when needed. `--existing` forbids
 a new build. Use `mapmaker validate <key> --baked --shapes` to build with lighting and include shape checks,

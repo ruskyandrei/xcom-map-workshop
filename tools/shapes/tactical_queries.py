@@ -21,6 +21,13 @@ def query(grid, request, cancelled=lambda: False):
         return grid.summary()
     if op == 'tile':
         return grid.tile(address(request.get('tile')), request.get('explain', False))
+    if op in ('route', 'range'):
+        from tactical_routes import movement
+        start = address(request.get('from'))
+        end = address(request.get('to')) if op == 'route' else None
+        via = address(request['via']) if request.get('via') is not None else None
+        return movement(grid, start, end, via, request.get('suggest', False), request.get('basis', 'stored'),
+                        request.get('budgets', [6,14]), settings(request)[0])
     if op == 'pair':
         from tile_pair import pair
         a, b = address(request.get('from')), address(request.get('to'))

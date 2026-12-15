@@ -1201,7 +1201,7 @@ $('exposure').oninput = e => { renderer.toneMappingExposure = Number(e.target.va
 const tactical = createTacticalPreview({
   $, controls, world, renderer, rayAt, chosenStorey, flashHint, restingHint, dirty, drawFloorTiles,
   setNormalView, setGridTool, setPickTool, select, lightButton, showPop, saveProject, openBuild, openPrefabTest,
-  actorPose, showPieces, stopPickBox });
+  actorPose, showPieces, stopPickBox, zoneSoldiers, zoneState });
 const { clearPointerStart } = createPointerWiring({
   tactical,
   assignOwner, breakAt, controls, coverHandleNear, diagonalClick, effectAt, effectsShown, endCoverDrag, endLightDrag,

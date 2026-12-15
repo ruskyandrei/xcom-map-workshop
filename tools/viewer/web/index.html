@@ -154,7 +154,7 @@
             </div>
             <button id="editTactical" type="button" title="Inspect the current built grid" aria-pressed="false"><svg class="i"><use href="#i-tactical"/></svg><span>Tactical Preview</span><kbd>Shift+V</kbd></button>
             <div id="tacticalFlyout" class="viewsub" role="group" aria-label="Tactical Preview">
-              <div class="seg"><button id="tacInspect" type="button" class="on" aria-pressed="true">Inspect</button></div>
+              <div class="seg"><button id="tacInspect" type="button" class="on" aria-pressed="true">Inspect</button><button id="tacMove" type="button" aria-pressed="false">Movement</button></div>
               <label>Grid level <select id="tacLevel"></select></label>
             </div>
             <button id="editPatches" type="button" hidden title="Patches view (Shift+P): the Long War patch levels the header's mission streams into the map, each with its parts (hidden cover blocks, ladders, rework areas) and what its script changes as the map loads. A level picked in its list is drawn bright over the dimmed map and its parts are picked; a change picked outlines the pieces it changes. Shown while the header's mission streams a patch level" aria-pressed="false"><svg class="i"><use href="#i-patch"/></svg><span>Patches</span><kbd>Shift+P</kbd></button>
@@ -410,6 +410,25 @@
           <button id="volumePrefab" type="button" hidden title="Save what is selected as a prefab: the building with the pieces, lights and groups selected with it, to place in any map as one thing">Save as prefab…</button>
         </div>
         <div class="row alignto mirrorrow" role="group" aria-label="Mirror"><span class="alignlabel">Mirror</span><button id="volumeMirrorX" type="button" class="x" title="Mirror X (Alt+X): what is picked (the building's boxes, with its pieces when they are picked too) mirrored across the plane through the tile line or tile middle nearest the pivot, square to the world's X. Shift+click: a mirrored copy, the original staying. One undo step"><svg class="i"><use href="#i-mirror"/></svg>X</button><button id="volumeMirrorY" type="button" class="y" title="Mirror Y (Alt+Y): what is picked (the building's boxes, with its pieces when they are picked too) mirrored across the plane through the tile line or tile middle nearest the pivot, square to the world's Y. Shift+click: a mirrored copy, the original staying. One undo step"><svg class="i"><use href="#i-mirror"/></svg>Y</button></div>
+      </div>
+    </section>
+    <section id="tacRoute" class="panel" hidden aria-label="Movement">
+      <div class="tacRow"><strong id="tacTrip" role="status"></strong><span id="tacCost"></span></div>
+      <div id="tacSteps" class="tacNote"></div>
+      <div class="tacRow">
+        <select id="tacLanding" aria-label="Start at a landing"></select>
+        <button id="tacVia" type="button">Pick stop</button>
+        <button id="tacSuggest" type="button" aria-pressed="false">Suggest stop</button>
+        <button id="tacReverse" type="button">Reverse</button>
+        <button id="tacInspectStop" type="button">Inspect tile</button>
+        <button id="tacRestart" type="button">Clear</button>
+      </div>
+      <div class="tacRow tacCosts">
+        <label>Cost limits <input type="number" min="0" step="any" id="tacFirst" value="6" aria-label="First cost limit"> /
+          <input type="number" min="0" step="any" id="tacTotal" value="14" aria-label="Total cost limit"></label>
+        <select id="tacBasis" aria-label="Walking links"><option value="stored">Stored links</option><option value="predicted">Predicted links</option><option value="walking">Reciprocal walk</option></select>
+        <button id="tacReach" type="button" aria-pressed="false">Show reach</button>
+        <small>Base package · Predicted</small>
       </div>
     </section>
     <section id="tacticalPanel" class="panel" aria-label="Tactical Preview" hidden>
