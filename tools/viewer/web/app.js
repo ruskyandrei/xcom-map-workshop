@@ -231,7 +231,7 @@ const { addedObject, addRoots, baseMatrix, boundsOf, boxOf, buildPieces, buildRo
         materialCache, materialKey, movedBox, originalOf, partsOf, pick, pickAll, placeObjects, programFrame, rayAt, recipeOf, removeRoots,
         templateFor, texture, track, unscaled, vertexBox } = createScenePieces({
   camera, content, gltfLoader, gridOrigin, pickables, renderer, textureLoader, texturePromises,
-  lookChanged: () => { setTileKey(null); touchShadows(); refreshBaked(); },
+  lookChanged: () => { setTileKey(null); touchShadows(); refreshBaked(); if (builderMode) refreshBuilder(); },
   // (made further down: called through, since they are not made yet while this runs)
   loadingState: (message, fraction, detail) => loadingState(message, fraction, detail),
   assetUrl: url => assetUrl(url), coverVersion: (version, type) => coverVersion(version, type),
@@ -309,7 +309,7 @@ const { dragHint, flashHint, restingHint } = createHints({
 const { BUSY_PIECES, buildRoots, busy, busyPaint, busyStart, nextFrame } = createBusy({
   $, buildRoot });
 
-function sceneChanged() { touchShadows(); setLiveCache(null); setEffectsDirty(true); runHub('scene'); }
+function sceneChanged() { touchShadows(); setLiveCache(null); setEffectsDirty(true); runHub('scene'); if (builderMode) refreshBuilder(); }
 // The pieces and effects of other maps read as templates (library_templates.js): their records read, a
 // piece's or an effect's template, the templates a project's records name, and what such a piece costs and
 // says.
@@ -472,7 +472,7 @@ createPieceStatus({
 // The prefab builder's session (builder_session.js): the prefab's document opened, kept and saved, its size line and
 // ground, Align prefab to grid, the missing pieces looked for by recipe, and the Problems check.
 const { applyPrefabDocument, builderBounds, builderDocument, builderKey, builderPage, builderRecords, builderTitle,
-        openPrefabDocument, physicalBox, problemsPaint, recoverPrefabSources, refreshBuilder,
+        openPrefabDocument, physicalBox, problemsPaint, recoverPrefabSources, refreshBuilder, refreshBuilderGround,
         saveBuilder } = createBuilderSession({
   $, SESSION, actorPose, addRoots, addedObject, applyState, banner, boxOf, buildRoot, controls, dirty, discardAndGo,
   discardDraft, documentWrites, draftWords, dropAdopted, editChanged, editState, flashHint, gizmo, gridOrigin,
@@ -1632,7 +1632,8 @@ renderer.setAnimationLoop(() => {
   controls.update();
   if (builderMode && now - builderRefresh > 250) {
     const at = `${Math.round(controls.target.x / TILE)},${Math.round(controls.target.z / TILE)}`;
-    if (at !== builderTarget || now - builderRefresh > 2000) { builderTarget = at; builderRefresh = now; refreshBuilder(); }
+    if (at !== builderTarget) { builderTarget = at; refreshBuilderGround(); }
+    builderRefresh = now;
   }
   scaleMarkers();
   scaleSpawnMarkers();
