@@ -397,7 +397,56 @@ def check_first_open(browser, url, project_id=None, cold_url=None):
     return result
 
 
+def check_pack_notes(browser, url):
+    """A large export's notes stay available without covering the controls. No files are packed or installed."""
+    errors = []
+    page = open_viewer(browser, base(url) + '?map=' + MAP, errors)
+    projects = [dict(id=str(i), name=f'Map {i}', map=MAP, revision=1, build=dict(revision=1)) for i in range(60)]
+    notes = [f'Map{i}.upk is also in another pack. The game uses one of the two files.' for i in range(59)]
+    notes[-1] += ' ' + 'long-folder-' * 20
+    result = dict(name='Harbour', version=2, folder='Harbour', zip='Harbour v2.zip', size=1048576, mode='additional',
+                  packed=projects[:-1], notes=notes, skipped=[dict(name='Map 59', error='Missing build')])
+    page.route('**/manager.json', lambda route: route.fulfill(json=dict(projects=projects)))
+    page.route('**/manager/packs.json', lambda route: route.fulfill(json=dict(packs=[])))
+    page.route('**/manager/pack', lambda route: route.fulfill(json=result))
+    page.locator('#projectButton').click()
+    page.locator('#projectManage').click()
+    page.wait_for_selector('#managerList .mrow')
+    page.locator('#managerAll').check()
+    page.locator('#managerPackName').fill('Harbour')
+    page.locator('#managerPack').click()
+    msg = page.locator('#managerMessage')
+    msg.get_by_role('button').wait_for()
+    summary = msg.locator('summary')
+    for width, height in [(1280, 800), (1024, 768), (800, 600)]:
+        page.set_viewport_size(dict(width=width, height=height))
+        assert '59 notes' in msg.inner_text() and '1 left out' in msg.inner_text()
+        assert notes[0] not in msg.inner_text()
+        summary.press('Enter')
+        text = msg.inner_text()
+        assert all(note in text for note in [*notes, 'Map 59', 'Missing build', result['zip']])
+        assert msg.evaluate("""m => {
+          const top = m.getBoundingClientRect().top;
+          const notes = m.querySelector('.pmnotes');
+          return ['managerPack', 'managerList'].every(id => document.getElementById(id).getBoundingClientRect().bottom <= top)
+            && m.scrollWidth <= m.clientWidth && notes.scrollWidth <= notes.clientWidth && notes.scrollHeight > notes.clientHeight;
+        }"""), (width, height)
+        msg.get_by_text(notes[-1], exact=True).scroll_into_view_if_needed()
+        assert msg.locator('.pmnotes').evaluate('m => m.scrollTop > 0')
+        summary.click()
+        page.locator('#managerPack').click(trial=True)
+    result.update(version=3, notes=[], skipped=[], packed=projects)
+    page.locator('#managerPack').click()
+    msg.get_by_text('Harbour v3', exact=False).wait_for()
+    assert '60 maps' in msg.inner_text() and 'left out' not in msg.inner_text() and notes[0] not in msg.text_content()
+    assert not msg.locator('details').evaluate('d => d.open')
+    assert not errors, errors
+    page.close()
+    return len(notes)
+
+
 CHECKS = {'two-windows': ('twoWindows', check_two_windows), 'replace': ('replace', check_replace_confirmed),
+          'pack-notes': ('packNotes', check_pack_notes),
           'waiting-save': ('waitingSave', check_failed_save_waits), 'build-binding': ('buildBinding', check_build_binding),
           'first-open': ('firstOpen', check_first_open)}
 
@@ -412,7 +461,7 @@ def main():
     ap.add_argument('--url', required=True, help='a test server with scratch projects (never the main one, 8768)')
     ap.add_argument('--cold-url', help='a test server on the same projects folder with an empty scratch cache')
     ap.add_argument('--screenshot', type=Path, required=True)
-    ap.add_argument('--only', help='two-windows, replace, waiting-save, build-binding, first-open (comma-separated)')
+    ap.add_argument('--only', help=', '.join(CHECKS) + ' (comma-separated)')
     args = ap.parse_args()
     assert ':8768' not in args.url, 'only against a test server'
     only = set(args.only.split(',')) if args.only else None

@@ -155,6 +155,7 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
 
   function say(content, warn = false) {
     els.message.replaceChildren(...(content == null ? [] : [].concat(content)));
+    els.message.scrollTop = 0;
     els.message.hidden = content == null; els.message.classList.toggle('warn', warn);
   }
   // The row's place in the build queue, above its last build's state (a failed attempt hides no usable last build).
@@ -420,15 +421,22 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
     const r = await api.pack(ids(), 'additional', modes(ids()), saved ? undefined : (els.packName?.value.trim() || undefined),
       els.projectFiles.checked, saved?.folder, els.packAuthor ? els.packAuthor.value.trim() : undefined);
     await loadPacks(r.folder);
-    const show = el('button', { type: 'button', className: 'link', textContent: 'Show it in its folder' });
+    const show = el('button', { type: 'button', textContent: 'Show in folder' });
     show.onclick = () => reveal(r.zip).catch(e => say(e.message, true));
-    const n = r.projects?.length ?? 0;
-    const shared = !n ? '' : n === r.packed.length ? `${n === 1 ? 'Its editor project is' : 'Their editor projects are'} in its projects folder. `
-      : `${plural(n, 'editor project')} ${n === 1 ? 'is' : 'are'} in its projects folder. `;
-    const lines = [el('div', {}, `Exported ${r.name} version ${r.version}: ${plural(r.packed.length, 'map')} into ${r.zip} (${(r.size / 1048576).toFixed(1)} MB). Its folder ${r.folder}, with its lines in XComLWRMapPacks.ini, is the pack for Long War Rebalance 3.00.00 beta 18 or later (copied into CookedPCConsole\\LWRMapPacks); Install.cmd and Uninstall.cmd ${r.mode === 'mixed' ? `put them into any game (${r.packed.filter(x => x.mode === 'replace').length} replacing their originals, ${r.packed.filter(x => x.mode !== 'replace').length} added to the rotation)` : r.mode === 'replace' ? 'put them into any game in place of the original maps' : 'add them to any game\'s rotation'} and undo it. ${shared}`, show)];
-    for (const note of r.notes ?? []) lines.push(el('div', { textContent: note }));
-    if (r.skipped.length) lines.push(el('div', { textContent: `Left out: ${r.skipped.map(s => `${s.name}: ${s.error}`).join(' ')}` }));
-    say(lines, Boolean(r.skipped.length));
+    const notes = r.notes ?? [], skipped = r.skipped, count = r.packed.length, projects = r.projects?.length ?? 0;
+    const totals = [plural(count, 'map'), projects && plural(projects, 'editor project'), `${(r.size / 1048576).toFixed(1)} MB`];
+    const head = el('div', { className: 'pmresult' }, `Exported ${r.name} v${r.version} · ${totals.filter(Boolean).join(' · ')}`, show);
+    const caption = ['Export details', skipped.length && `${skipped.length} left out`, notes.length && plural(notes.length, 'note')];
+    const summary = el('summary', { tabIndex: 0, textContent: caption.filter(Boolean).join(' · ') });
+    const replaced = r.packed.filter(x => (x.mode ?? r.mode) === 'replace').length;
+    const report = el('div', { className: 'pmnotes', tabIndex: 0 },
+      ...skipped.map(s => el('div', { className: 'warn', textContent: `Left out ${s.name} — ${s.error}` })),
+      ...notes.map(textContent => el('div', { textContent })),
+      el('div', { textContent: r.zip }),
+      el('div', { textContent: `${replaced} replacing originals · ${count - replaced} added to the rotation` }),
+      el('div', { textContent: `For Long War Rebalance 3.00.00 beta 18 or later, copy the ${r.folder} folder with XComLWRMapPacks.ini `
+        + 'into CookedPCConsole\\LWRMapPacks. The zip also includes Install.cmd and Uninstall.cmd for all versions.' }));
+    say([head, el('details', {}, summary, report)], Boolean(skipped.length));
   });
   els.projectFiles.onchange = () => remember(els.projectFiles.checked);
   // Build: the open project saved first if it is ticked and changed, then the ticked readable projects queued in the
