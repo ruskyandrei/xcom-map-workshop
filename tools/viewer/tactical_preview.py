@@ -10,7 +10,7 @@ import uuid
 import paths
 paths.use('shapes', 'bake', 'upk', 'editor')
 from projects import ProjectError
-from tactical_source import Source, stale
+from tactical_source import Original, Source, stale
 from tactical_grid import Grid
 from tactical_queries import query
 
@@ -24,7 +24,9 @@ class Preview:
     MAX_JOBS = 32
     MAX_CELLS = 400000
 
-    def __init__(self, projects, output, tests):
+    def __init__(self, projects, output, tests, prefabs=None, live=None):
+        self.live = live
+        self.prefabs = prefabs
         self.inputs = projects, output, tests
         self.lock = threading.RLock()
         self.worker = ThreadPoolExecutor(1, thread_name_prefix='preview')
@@ -90,7 +92,7 @@ class Preview:
                                           code=getattr(exc, 'extra', {}).get('code', 'unavailable'))
 
     def prepare(self, job, request):
-        source = Source(*self.inputs, request)
+        source = Original(self.live, request) if 'original' in request else Source(*self.inputs, request, self.prefabs)
         with TemporaryDirectory(prefix='preview-') as tmp:
             path = Path(tmp) / 'map.upk'
             source.read(path)

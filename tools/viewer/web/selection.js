@@ -64,7 +64,7 @@ export const rootName = r => (r.userData.volume ? `Floor box of ${buildingMeta.g
 export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOwner, boxOf, editChanged,
                                   effectViewOnly, flagContract, flagSource, flashHint, foreignCost, foreignNote, frame,
                                   gizmo, gridOrigin, groupChip, highlight, isLanding, ladderMarks, lightViewOnly,
-                                  listingsNow, missionName, ownSize, patchesAside, pickEffect, pickZone, recipeOf,
+                                  listingsNow, missionName, ownSize, patchesAside, tacticalAside, pickEffect, pickZone, recipeOf,
                                   setDiagonalShown, setEffectsShown, setLightsShown, setPickedSpawn, setVolumesShown,
                                   setZonesShown, showPop, tileCorner }) {
   // The floor boxes selected with pieces in the normal view (View options' Floor boxes): each building's, whole.
@@ -99,6 +99,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     if (pickedSpawn && id) setPickedSpawn(null);
     // (the Diagonal cover view picks its marks only: anything selected another way leaves it)
     if (diagonalOn && id) setDiagonalShown(false);
+    tacticalAside(id);
     patchesAside(id);       // (the Patches view picks its level's parts only: anything else picked leaves it)
     // (the Effects view picks its markers only; an effect selected another way, a paste or an undo, opens it unless the
     // normal view draws effects)

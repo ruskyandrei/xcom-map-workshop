@@ -11,9 +11,10 @@ export function createMovement({ area, $, ask, overlay, coords, rowAt, levelOf, 
   const options = () => ({ budgets: [Number($('tacFirst').value), Number($('tacTotal').value)], basis: $('tacBasis').value });
   function draw() {
     if (strip.hidden) return;
+    const stopWord = t => t && rowAt(t).status !== 'stop' ? ' (unavailable)' : '';
     const via = stopAt();
-    $('tacTrip').textContent = !start ? 'Pick a start' : coords(start) + ' → ' +
-      (via ? coords(via) + ' → ' : '') + (end ? coords(end) : 'Pick a destination');
+    $('tacTrip').textContent = !start ? 'Pick a start' : coords(start) + stopWord(start) + ' → ' +
+      (via ? coords(via) + stopWord(via) + ' → ' : '') + (end ? coords(end) + stopWord(end) : 'Pick a destination');
     $('tacCost').textContent = trip?.legs ? 'Cost ' + trip.legs.map(l => Number(l.cost.toFixed(2))).join(' + ') +
       (trip.withinBudget ? '' : ' · Over budget') : reach ? 'Reach · ' + bands.length + ' stops' : '';
     $('tacVia').textContent = picking ? 'Cancel pick' : stop ? 'Remove stop' : 'Pick stop';
@@ -107,5 +108,5 @@ export function createMovement({ area, $, ask, overlay, coords, rowAt, levelOf, 
   $('tacRestart').onclick = () => { reset(); draw(); };
   for (const id of ['tacFirst','tacTotal','tacBasis']) $(id).onchange = solve;
   $('tacBasis').onchange = () => { area.cancel(); solve(); };
-  return { noReach: () => { reach = false; bands = []; solve(); }, show, draw, pick, back, reset, hide: () => { serial++; picking = false; }, start: () => start, options };
+  return { noReach: () => { reach = false; bands = []; solve(); }, show, draw, pick, back, reset, hide: () => { serial++; picking = false; }, start: () => start, pins: () => [start,end,stop].filter(Boolean), options };
 }

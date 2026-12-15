@@ -421,6 +421,13 @@ def generate(ctx):
         self.assertEqual(play['status'], 'ok', play['findings'])
         self.assertEqual(play['data']['coverage']['rooms'], dict(declared=1, checked=1))
         self.assertEqual(self.mm('cover', 'map', 'yard', '--level', '0')['status'], 'ok')
+        preview = self.mm('tactical', 'summary', 'yard', ok=(0,))['data']
+        self.assertTrue(preview['current'])
+        self.assertEqual('quick', preview['source']['mode'])
+        shot = self.mm('tactical', 'pair', 'yard', '--from', '6','5','0', '--to', '4','5','0',
+                       '--both-directions', ok=(0,))['data']['result']
+        self.assertEqual('clear', shot['los'])
+        self.assertEqual('clear', shot['reverse']['los'])
         broken = ("d.at_tile(crate, 20, 20, tag='second crate')\n"
                   "    d.at_tile(crate, 30, 14, tag='crate in the door')\n"
                   "    d.cover('low', d.x(24) + 20, d.y(25), d.z(0), TILE, TILE, [0, 64], on=d.at_tile(crate, 24, 25))\n"

@@ -745,7 +745,8 @@ def run_check_play(args):
         result.summary = project_checks.summary_line([
             ('destinations', land.get('destinations')), ('reached from the landing and back', land.get('reached')),
             ('rooms', declared('rooms')), ('doors', declared('doors')), ('routes', declared('routes')),
-            ('sight pairs', declared('sight')), ('clearances', declared('clearances'))], result)
+            ('sight pairs', declared('sight')), ('clearances', declared('clearances'))] +
+            ([('tactical pairs', declared('pairs'))] if 'pairs' in c else []), result)
         if result.count('error'):
             result.next = 'mapmaker cover why %s <i> <j> <level> --hits names what stands at a tile; fix, build again and check again' % args.key
         if getattr(args, 'control', False):
@@ -762,6 +763,7 @@ def add_commands(commands):
     commands.group('check', 'Check a map: its saved project, or its build')
     p = commands.leaf('play', run_check_play, 'Routes, doors, rooms, sight and clearance on the newest build, by the game\'s '
                       'own links', group='check', description=__doc__.split('\n\n', 1)[1].replace('    mapmaker check play <key> [--intent <file>]\n\n', ''))
+    p.epilog = 'Use mapmaker tactical --help for built tile, pair, route and area queries.'
     p.add_argument('key', help='the map\'s key')
     p.add_argument('--control', action='store_true', help='record a separate control report, retaining failures and leaving the main play result intact')
     p.add_argument('--intent', metavar='<file>', help='an intent file (default: the generator\'s intent.json beside the run, '

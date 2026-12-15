@@ -126,6 +126,25 @@ class Tests(unittest.TestCase):
             action()
         self.assertEqual(caught.exception.extra['code'], code)
 
+    def test_tactical_stage_rechecks_saved_revision_and_stays_read_only(self):
+        from tactical_source import Source
+        request = self.request(unsaved=False)
+        doc = request['snapshot']
+        doc['revision'] = 1
+        job = self.tests.start(request)
+        self.gate.write_text('ok')
+        self.wait(job['id'], 'ready')
+        selector = dict(prefab=doc['id'], revision=1, test=job['id'])
+        library = SimpleNamespace(capture=lambda key: (doc, None, str(doc['revision']), None))
+        source = Source(None, None, self.tests, selector, library)
+        source.read(self.root / 'private.upk')
+        self.assertEqual(job['id'], source.info['test'])
+        self.assertEqual('stage',source.info['coordinates'])
+        self.assertFalse(self.launches)
+        doc['revision'] = 2
+        with self.assertRaises(ProjectError):
+            source.check()
+
     def test_routes_require_a_complete_snapshot_and_are_same_origin(self):
         server = LocalServer(('127.0.0.1', 0), partial(Handler, prefab_tests=self.tests))
         thread = threading.Thread(target=server.serve_forever, daemon=True)

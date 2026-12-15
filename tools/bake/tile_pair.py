@@ -100,7 +100,7 @@ def pair(grid, a, b, occupied=(), metres=27, profile='ordinary'):
     if any(s.get('boundary') for s in sources):
         r['uncertainties'].append('peek-range-boundary')
     if not chosen:
-        if r['uncertainties'] and 'peek-range-boundary' in r['uncertainties']:
+        if 'peek-range-boundary' in r['uncertainties']:
             return end('peek-range-boundary')
         if all(s.get('reason') == 'outside-viewer-map' for s in sources if s['available']):
             return end('outside-viewer-map', 'no-shot', 'outside-range', 'not-applicable')
@@ -117,9 +117,6 @@ def pair(grid, a, b, occupied=(), metres=27, profile='ordinary'):
                 r['uncertainties'].append('lean-flank-unverified-in-lwr')
             r.update(firingTile=candidate['tile'], shooterLean=candidate['lean'])
             return end('flanked', 'none', flank='yes')
-    if checks[0]['bypass']:
-        # Standing geometry bypasses all faces and LOS is possible only by stepping out.
-        return end('flanked', 'none', flank='yes')
     if any(c['bypass'] is not False for c in checks):
         return end('incompatible-origins')
     return end('facing-shooter', best['height'], flank='no')

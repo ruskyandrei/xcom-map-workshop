@@ -87,11 +87,13 @@ export function createPointerWiring({
   // A light's drag handle under the press takes it, ahead of the gizmo, the camera and picking (capture listeners run
   // before the controls' own on the canvas).
   const pressLight = e => {
+    if (tacticalOn) return;
     if (!startLightDrag(e)) return;
     pointerStart = null; e.stopImmediatePropagation(); e.preventDefault();
   };
   renderer.domElement.addEventListener('pointerdown', pressLight, { capture: true });
   const dragLight = e => {
+    if (tacticalOn) return;
     if (lightDrag) { if (e.pointerId === lightDrag.pointerId) moveLightDrag(e); return; }
     if (!gizmo.controls.dragging && e.buttons === 0) hoverHandle(handlesNear(e.clientX, e.clientY)[0]?.h.key ?? null);
   };

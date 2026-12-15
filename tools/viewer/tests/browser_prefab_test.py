@@ -94,6 +94,19 @@ def check_prefab_test(browser, url, screenshot=None):
     page.get_by_text('Prefab test cancelled', exact=True).wait_for()
     assert cancellations == [test_id]
     close()
+    # Preparing a preview must never authorize Play, even with no omitted records.
+    prior = len(attempts)
+    page.keyboard.press('Shift+v')
+    page.get_by_text('Prepare quick stage', exact=True).click()
+    page.wait_for_function("document.querySelector('#prefabTestCancel').offsetWidth>0")
+    assert starts[-1]['quick'] and not starts[-1]['unsaved']
+    response.update(phase='ready', buildId='preview-only')
+    page.get_by_text('Ready to launch', exact=True).wait_for()
+    assert len(attempts) == prior
+    page.locator('#prefabTestCancel').click()
+    page.get_by_text('Prefab test cancelled', exact=True).wait_for()
+    close()
+    page.keyboard.press('Shift+n')
     page.evaluate('viewer.addVolumes([{box:[192,0,0,384,192,192],floor:0}]); viewer.keepRecovery()')
     before = page.evaluate('viewer.builderDocument()')
     recovery = page.evaluate('id => viewer.prefabApi.recovery(id)', prefab_id)

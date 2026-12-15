@@ -1,15 +1,78 @@
 """Read-only tactical queries over the workspace's current verified build or ready prefab stage."""
 import contextlib
+import json
+import uuid
 
 import paths
 paths.use('shapes', 'bake', 'upk', 'viewer', 'editor')
 import build_checks
-from command_results import Result, Stop, UNAVAILABLE, USAGE
+from command_results import CONFLICT, Result, Stop, UNAVAILABLE, USAGE
 import project_checks
 from tactical_grid import Grid
 from tactical_queries import query
 from tactical_source import identity
 import workspace
+
+
+def overlay(ws, build, args, grid, answer):
+    """Open the installed editor only by explicit request. Check the displayed build and verdict."""
+    from page_runner import PageSession
+    import workspace_server
+    target = args.tile if args.subcommand == 'tile' else args.to
+    points = [target] + ([getattr(args, 'from')] if args.subcommand == 'pair' else [])
+    if any(tuple(t) not in grid.standing for t in points):
+        raise Stop(USAGE, 'Overlay capture needs a floor at each endpoint.')
+    if args.subcommand == 'pair' and answer['coverReason'] == 'invalid-destination':
+        raise Stop(USAGE, 'Overlay capture needs two distinct destinations.')
+    offset = build.tile if args.prefab else [0,0]
+    translation = build.shift if args.prefab else [0,0,0]
+    with workspace_server.session(ws, timeout=600) as client, PageSession(client) as session:
+        if args.prefab:
+            session.open(None, prefab=build.record['prefab']['id'])
+            folder = build.folder
+        else:
+            session.open(build.document['source']['map'], project=build.document['id'], mission=args.mission)
+            folder = build.run.folder
+        page = session.page
+        page.keyboard.press('Shift+v')
+        page.wait_for_function("!document.querySelector('#tacReady').hidden || document.querySelector('#tacActions').innerText.includes('Retry')",
+                               timeout=60000)
+        panel = page.locator('#tacticalPanel')
+        if panel.get_attribute('data-build') != build.manifest['buildId']:
+            raise Stop(CONFLICT, 'The editor has no matching overlay. ' + panel.inner_text())
+        session.run("""
+          const [a,b] = arg, v = viewer, k = v.controls, c = v.camera;
+          const d = Math.max(750, 1.5*Math.hypot(...a.map((x,i)=>x-b[i])));
+          k.target.set((a[0]+b[0])/2 + d*.07,(a[2]+b[2])/2,(a[1]+b[1])/2);
+          c.position.copy(k.target); c.position.y += d; c.position.z += d*.48;
+          k.update();
+        """, [[v-translation[i] for i,v in enumerate(grid.point(t))] for t in [target,points[-1]]])
+
+        def pick(tile):
+            page.fill('#tacCoords', ','.join(str(v - (offset[i] if i < 2 else 0)) for i, v in enumerate(tile)))
+            page.press('#tacCoords','Enter')
+
+        page.click('#tacDetails summary')
+        pick(target)
+        page.wait_for_function("t=>document.querySelector('#tacticalPanel').dataset.tile===String(t)", arg=target)
+        if args.subcommand == 'pair':
+            page.fill('#tacRadius',str(args.metres))
+            page.locator('#tacRadius').blur()
+            if args.occupied:
+                page.click('#tacOccupy')
+                pick(args.occupied)
+                page.wait_for_function("document.querySelector('#tacOccupy').textContent.startsWith('Free ')")
+            pick(points[-1])
+            page.wait_for_function("document.querySelector('#tacticalPanel').dataset.pair")
+            shown = json.loads(panel.get_attribute('data-pair'))
+            expected = json.loads(json.dumps({k:v for k,v in answer.items() if k != 'reverse'}))
+            if shown != expected:
+                raise Stop(CONFLICT, 'The displayed shot changed. No overlay captured.')
+        page.click('#tacDetails summary')
+        session.settle()
+        if panel.get_attribute('data-build') != build.manifest['buildId']:
+            raise Stop(CONFLICT, 'The displayed package changed.')
+        return session.shot(folder / ('tactical-' + uuid.uuid4().hex[:12] + '.png'))
 
 
 def run_tactical(args):
@@ -44,6 +107,8 @@ def run_tactical(args):
             info['variant'], info['mode'], len(grid.stops), answer.get('status', answer.get('coverReason', args.subcommand)))
         result.next = 'mapmaker tactical tile %s %d %d %d --json' % (
             '--prefab "%s"' % args.prefab if args.prefab else args.key, *min(grid.stops)) if grid.stops else None
+        if getattr(args, 'overlay', False):
+            result.keep(overlay(ws, build, args, grid, answer), 'Tactical Preview in the editor')
         build.finish(result)
         if result.status:
             result.data.update(current=False, result=None)
@@ -63,6 +128,8 @@ def add_commands(commands):
         p.add_argument('key', nargs='?', help='workspace map key')
         p.add_argument('--prefab', help='newest matching ready test, in stage tile coordinates')
         p.add_argument('--mission', help='label the mission context. Only the base package is predicted')
+        if op in ('tile', 'pair'):
+            p.add_argument('--overlay', action='store_true', help='also capture the displayed overlay in this workspace (needs a browser)')
         if op == 'scan':
             direction = p.add_mutually_exclusive_group(required=True)
             direction.add_argument('--from', type=int, nargs=3, help='fixed shooter or movement start')

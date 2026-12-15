@@ -1,6 +1,7 @@
 // All points stay in three.js coordinates here. One batched surface per active level.
 import * as THREE from 'three';
 import { floorQuad } from './view_layout.js';
+import { stepIn } from './pick_stack.js';
 import { probe } from './tactical_rules.js';
 
 function dispose(group) {
@@ -63,10 +64,28 @@ export function createTacticalOverlay({ world, rayAt, chosenStorey }) {
     const ray = rayAt(x, y), hit = ray.intersectObject(floor)[0];
     if (hit) return records[Math.floor(hit.faceIndex / 2)].tile;
     const p = ray.ray.intersectPlane(new THREE.Plane(new V(0, 1, 0), -grid.corner[2] - level*64), new V());
-    return p && probe(grid, p.x, p.z, level);
+    const t = p && probe(grid, p.x, p.z, level);
+    return t && rows.get(String(t))?.location ? null : t;
+  }
+  // Only Ctrl+wheel requests other occupied levels. Intersect their actual sloped quads,
+  // ordered by camera distance. A storey cut never creates another selectable floor.
+  function step(x, y, dir) {
+    if (!floor) return null;
+    const ray = rayAt(x,y).ray, hits = [];
+    for (const row of rows.values()) {
+      if (!row.location) continue;
+      const q = quad(row.tile), p = new V();
+      if ((ray.intersectTriangle(q[0],q[1],q[2],false,p) || ray.intersectTriangle(q[0],q[2],q[3],false,p)) && visible(row))
+        hits.push({ tile:row.tile, distance:p.distanceTo(ray.origin) });
+    }
+    hits.sort((a,b) => a.distance-b.distance);
+    const at = hits.findIndex(h => h.tile[2] === level);
+    return hits[stepIn(hits.length, dir, at)]?.tile;
   }
   function mark(t, color, dotted = false) {
     if (!t || t[2] !== level) return;
+    const row = rows.get(String(t));
+    if (row?.location && !visible(row)) return;
     const q = quad(t);
     line(pins, [...q, q[0]], color, dotted);
     if (!dotted) pins.add(surface([0,1,2,0,2,3].flatMap(i => q[i].toArray()), color, .25));
@@ -76,10 +95,17 @@ export function createTacticalOverlay({ world, rayAt, chosenStorey }) {
     const at = middle(row.tile).add(new V(dx*44, 0, dz*44));
     const pos = (x, y) => at.clone().addScaledVector(across, x).add(new V(0, y, 0));
     const color = active ? 0x72ffd5 : 0x92d3ff;
-    const q = [pos(-13,30), pos(13,30), pos(11,13), pos(0,4), pos(-11,13)];
-    line(pins, [...q, q[0]], color);
-    const filled = side.height === 'low' ? [pos(-12,19),pos(12,19),...q.slice(2)] : q;
-    pins.add(surface([0,1,2,0,2,3,0,3,4].flatMap(i => filled[i].toArray()), color, 1));
+    const badge = new THREE.Group();
+    badge.position.copy(at).y += 22;
+    badge.userData.faceCamera = true;
+    pins.add(badge);
+    const q = [new V(-14,13), new V(14,13), new V(12,-4), new V(0,-15), new V(-12,-4)];
+    const indices = [0,1,2,0,2,3,0,3,4];
+    const backing = surface(indices.flatMap(i => q[i].clone().multiplyScalar(1.17).toArray()), 0x10212b, .95);
+    backing.position.z = -.5; badge.add(backing);
+    line(badge, [...q,q[0]], color);
+    const filled = side.height === 'low' ? [new V(-13,2), new V(13,2), ...q.slice(2)] : q;
+    badge.add(surface(indices.flatMap(i => filled[i].toArray()), color, 1));
     const edge = [pos(-36,3),pos(36,3),pos(36,active ? 11 : 6),pos(-36,active ? 11 : 6)];
     pins.add(surface([0,1,2,0,2,3].flatMap(i => edge[i].toArray()), color, 1));
   }
@@ -96,7 +122,7 @@ export function createTacticalOverlay({ world, rayAt, chosenStorey }) {
       .flatMap(p => p.toArray()), color, 1));
   }
   function shot(r) {
-    if (!r) return;
+    if (!r || ![r.from[2],r.to[2]].includes(level)) return;
     const standing = middle(r.from), end = middle(r.to);
     for (const p of [standing,end]) p.y += 38;
     mark(r.from, 0x78eee1);
@@ -152,5 +178,8 @@ export function createTacticalOverlay({ world, rayAt, chosenStorey }) {
   function clear() {
     world.remove(layer); dispose(tint); dispose(base); dispose(pins); dispose(outline); floor = rows = records = grid = null;
   }
-  return { show, pick, draw, clear, highlight, route, paint };
+  function orient(camera) {
+    for (const child of pins.children) if (child.userData.faceCamera) child.quaternion.copy(camera.quaternion);
+  }
+  return { show, pick, step, orient, draw, clear, highlight, route, paint };
 }

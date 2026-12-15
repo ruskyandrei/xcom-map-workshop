@@ -4,6 +4,7 @@ import { createMovement } from './tactical_movement.js';
 import { call } from './api.js';
 import { short, text, sentence } from './dom_words.js';
 import { assigning, breaking, builder, builderMode, data, gridDrag, gridTool, lastBuild, lookPicking,
+  coverDrag, lightDrag, pickDrag, sizeDrag, textureDrag, volumeDrag, wallDrag,
   missionPickValue, pickBox, pickTool, placing, project, roots, setTacticalOn, spawnPlacing, streamSet,
   tacticalOn, wallDrawing, zonePlacing } from './editor_state.js';
 import { anyGizmoBusy } from './view_gizmo.js';
@@ -15,9 +16,9 @@ const get = part => call('GET', '/tactical/' + part, undefined, { init: { cache:
 const release = id => id && post('jobs/' + id + '/cancel', {}).catch(() => {});
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-export function createTacticalPreview({ $, controls, world, renderer, rayAt, chosenStorey, flashHint, restingHint, dirty,
+export function createTacticalPreview({ $, camera, controls, world, renderer, rayAt, chosenStorey, flashHint, restingHint, dirty,
   drawFloorTiles, setNormalView, setGridTool, setPickTool, select, lightButton, showPop, saveProject, openBuild,
-  openPrefabTest, zoneSoldiers, zoneState, actorPose, showPieces, stopPickBox }) {
+  prefabTest, zoneSoldiers, zoneState, actorPose, showPieces, stopPickBox }) {
   const overlay = createTacticalOverlay({ world, rayAt, chosenStorey });
   const panel = $('tacticalPanel'), detail = $('tacDetails'), levels = $('tacLevel');
   let lease, snapshot, grid, level = null, source, context, basis, target, hovered, question, info;
@@ -27,7 +28,7 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
   const doc = () => builderMode ? builder.doc : project?.doc;
   const revision = () => builderMode ? builder.doc?.revision : project?.revision;
   const state = () => JSON.stringify([doc()?.id, revision(), missionPickValue, [...streamSet], lastBuild?.state,
-    lastBuild?.package?.buildId, lastBuild?.package?.builtAt, dirty()]);
+    lastBuild?.package?.buildId, lastBuild?.package?.builtAt, builderMode ? prefabTest.previewState() : null, dirty()]);
   const coords = t => address(t, grid.offset);
   const rowAt = t => t && (rows.get(String(t)) ?? { tile: t, status: 'no-floor', faces: [] });
   let moving = false;
@@ -61,6 +62,8 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
     epoch++; sequence++; clearTimeout(timer); pairId++; result = null; choosing = false; levelRequest++;
     area.cancel(); movement.hide(); $('tacRoute').hidden = true; panel.hidden = !tacticalOn;
     release(lease); lease = snapshot = source = grid = hovered = info = null;
+    delete panel.dataset.build; delete panel.dataset.tile; delete panel.dataset.pair;
+    painted = appliedSide = null;
     rows.clear(); loaded.clear(); overlay.clear();
     $('tacReady').hidden = true; $('tacActions').replaceChildren(); $('tacStatus').textContent = '';
     $('tacTitle').textContent = 'Tactical Preview'; levels.replaceChildren();
@@ -70,7 +73,10 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
     $('tacSource').textContent = message;
     if (retry) action($('tacActions'), 'Retry', prepare);
     if (!doc()?.revision || dirty()) action($('tacActions'), builderMode ? 'Save prefab…' : 'Save project…', () => saveProject());
-    else action($('tacActions'), builderMode ? 'Test in game…' : 'Build…', builderMode ? openPrefabTest : openBuild);
+    else if (builderMode) action($('tacActions'), 'Prepare quick stage', () => {
+      if (!dirty() && builder.doc?.revision) prefabTest.start(builder.doc, true, false, false, false);
+    });
+    else action($('tacActions'), 'Build…', openBuild);
   }
   function failure(error) {
     if (tacticalOn) unavailable(error.message);
@@ -78,13 +84,19 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
   async function prepare() {
     reset(); pending = true; context = state(); nextCheck = performance.now() + 3000;
     if (doc()?.id !== question) { question = doc()?.id; target = basis = level = null; }
-    if (!revision() || dirty()) return unavailable('Save changes first. A quick build is enough.', false);
+    if (dirty() || builderMode && !revision()) return unavailable('Save changes first. A quick build is enough.', false);
+    if (builderMode && ['preparing','building'].includes(prefabTest.previewState()[1])) {
+      $('tacSource').textContent = 'Preparing the prefab stage…';
+      return;
+    }
     const token = epoch;
     $('tacSource').textContent = 'Checking the saved package…';
     action($('tacActions'), 'Cancel', () => toggle(false));
     try {
-      const selector = builderMode ? { prefab: doc().id } : { project: doc().id };
-      let job = await post('prepare', { ...selector, revision: revision(), mission: String(missionPickValue) });
+      const selector = builderMode ? { prefab: doc().id, revision: revision() } :
+        project ? { project: doc().id, revision: revision() } : { original:data.name, sha256:data.source.sha256 };
+      if (project && data.source.sha256 !== doc().source.sha256) throw new Error('This project belongs to another base export.');
+      let job = await post('prepare', { ...selector, mission: String(missionPickValue) });
       if (epoch !== token) return release(job.job);
       lease = job.job;
       while (job.state !== 'ready') {
@@ -95,15 +107,15 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
         job = await get('jobs/' + lease);
         if (epoch !== token) return;
       }
-      snapshot = job.snapshot; source = job.source; grid = viewGrid(job.grid, source.placement);
+      snapshot = job.snapshot; source = job.source; panel.dataset.build = source.buildId; grid = viewGrid(job.grid, source.placement);
       const key = JSON.stringify([grid.corner, grid.dims, grid.offset, source.source?.sha256]);
       if (basis !== key) { movement.reset(); target = shooter = occupied = null; level = null; radii = [27,27]; }
       basis = key;
       grid.levels.forEach((n, i) => levels.add(new Option(String(i), String(i))));
       $('tacActions').replaceChildren();
-      $('tacSource').textContent = (source.omissions.length ? 'Partial · ' : '') +
+      $('tacSource').textContent = source.original ? 'Original package · ' + source.variant : (source.omissions.length ? 'Partial · ' : '') +
         (builderMode ? 'Stage' : 'Base package') + ' · Built ' + new Date(source.builtAt).toLocaleString();
-      $('tacLimits').textContent = 'Revision ' + revision() + ' · ' + source.variant + ' · ' + source.mode +
+      $('tacLimits').textContent = (source.original ? '' : 'Revision ' + revision() + ' · ') + source.variant + ' · ' + source.mode +
         '. ' + source.exclusions.join(' ') + (source.omissions.length ? ' Omitted ' + JSON.stringify(source.omissions) : '');
       await changeLevel(level ?? pickLevel(grid, controls.target.y));
       if (epoch !== token) return;
@@ -120,7 +132,11 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
           else requestPair(shooter);
         }
       }
-      if (epoch === token) { pending = false; task(moving); }
+      if (epoch === token) {
+        const pins = movement.pins();
+        await Promise.all([...new Set(pins.map(t => t[2]))].map(loadLevel));
+        if (epoch === token) { pending = false; task(moving); }
+      }
     } catch (error) { if (epoch === token) failure(error); }
   }
   async function loadLevel(n) {
@@ -186,7 +202,7 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
     pieces(div, record);
   }
   function cancelPair() {
-    clearTimeout(timer); pairId++; result = null;
+    clearTimeout(timer); pairId++; result = null; delete panel.dataset.pair;
   }
   function clearShot() {
     cancelPair(); hovered = shooter = null; render();
@@ -199,7 +215,7 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
       try {
         const answer = await ask('pair', { from: t, to: target, metres: radii[0], occupied });
         if (id !== pairId || !answer) return;
-        result = answer; render();
+        result = answer; panel.dataset.pair = JSON.stringify(answer); render();
       } catch (error) { if (id === pairId) failure(error); }
     }, delay);
   }
@@ -209,7 +225,7 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
     $('tacOrigins').replaceChildren();
     $('tacPrediction').textContent = 'Predicted · Ordinary units · ' + radii[0] + ' m sight';
     $('tacOccupy').textContent = choosing ? 'Cancel pick' : occupied ? 'Free ' + coords(occupied) : 'Occupied…';
-    $('tacRadius').value = radii[0];
+    if (document.activeElement !== $('tacRadius')) $('tacRadius').value = radii[0];
     if (!result) return;
     const words = shotWords(result);
     $('tacShooter').textContent = 'Shooter ' + coords(result.from);
@@ -229,6 +245,7 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
     for (const why of result.uncertainties) text($('tacOrigins'), 'div', why.replaceAll('-', ' '));
     return words.active;
   }
+  let painted = null, appliedSide = null;
   function render() {
     if (!grid) return;
     if (moving) { movement.draw(); return; }
@@ -237,7 +254,8 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
     $('tacTitle').textContent = row ? (target ? 'Target ' : 'Tile ') + coords(row.tile).split(', ').slice(0,2).join(', ') : 'Inspect a tile';
     $('tacStatus').textContent = row ? statuses[row.status] ?? 'Unknown' : 'Level ' + level;
     $('tacTile').hidden = !row;
-    if (row) {
+    if (row && (row !== painted || applied !== appliedSide)) {
+      painted = row; appliedSide = applied;
       $('tacHeight').textContent = 'Level ' + row.tile[2] + (row.location ? ' · Height ' + Number(row.location[2].toFixed(2)) : '');
       const box = $('tacFaces'); box.replaceChildren();
       for (const [key, name] of Object.entries(directions)) {
@@ -255,13 +273,14 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
     return reply.snapshot === snapshot ? reply.result : null;
   }
   async function inspect(t) {
+    delete panel.dataset.tile;
     target = t; info = hovered = null; overlay.highlight(null); evidence(null); render();
     if (!t) return;
     const id = epoch;
     try {
       const record = await ask('tile', { tile: t, explain: detail.open });
       if (!record || target !== t) return;
-      info = localRow(record, grid); evidence(info); render();
+      info = localRow(record, grid); panel.dataset.tile = String(t); evidence(info); render();
     } catch (error) { if (epoch === id) failure(error); }
   }
   function hover(e) {
@@ -274,7 +293,7 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
     else { cancelPair(); render(); }
   }
   function click(e) {
-    if (!grid) return;
+    if (!grid || pending) return;
     pickTile(overlay.pick(e.clientX, e.clientY));
   }
   function pickTile(t) {
@@ -298,18 +317,34 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
       area.cancel(); cancelPair(); shooter = null; inspect(t);
     }
   }
+  let wheelDelta = 0, wheelId = 0;
+  async function stepProbe(x,y,dir) {
+    const id = ++wheelId, token = epoch;
+    try {
+      const list = grid.levels.flatMap((n,i) => n ? [i] : []);
+      await Promise.all(list.map(loadLevel));
+      if (epoch !== token || id !== wheelId) return;
+      const t = overlay.step(x,y,dir);
+      if (!t) return flashHint('No visible floor here');
+      await changeLevel(t[2]);
+      if (epoch !== token || id !== wheelId) return;
+      hover({ clientX:x, clientY:y }); flashHint('Grid level ' + t[2] + ' · ' + coords(t));
+    } catch (error) { if (epoch === token) failure(error); }
+  }
   function wheel(e) {
     if (!tacticalOn || !e.ctrlKey) return false;
     e.preventDefault();
-    if (!grid) return true;
-    const list = grid.levels.flatMap((n,i) => n ? [i] : []);
-    if (list.length) changeLevel(list[(list.indexOf(level) + (e.deltaY > 0 ? 1 : -1) + list.length) % list.length]);
+    if (!grid || pending) return true;
+    wheelDelta += e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 800 : 1);
+    if (Math.abs(wheelDelta) >= 50) {
+      stepProbe(e.clientX, e.clientY, Math.sign(wheelDelta)); wheelDelta = 0;
+    }
     return true;
   }
   function toggle(on) {
     if (on === tacticalOn || !data) return;
     if (on) {
-      if (anyGizmoBusy() || placing || gridDrag || lookPicking || breaking || assigning || wallDrawing || spawnPlacing || zonePlacing)
+      if (anyGizmoBusy() || coverDrag || lightDrag || pickDrag || sizeDrag || textureDrag || volumeDrag || wallDrag || placing || gridDrag || lookPicking || breaking || assigning || wallDrawing || spawnPlacing || zonePlacing)
         return flashHint('Finish the current tool first');
       setNormalView(); showPop(null); showPieces(false);
       if (gridTool) setGridTool(false);
@@ -324,6 +359,7 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
   }
   function tick(now) {
     if (!tacticalOn) return;
+    if (grid) overlay.orient(camera);
     if (grid && !pending && level !== null && $('floor').value !== dock) {
       dock = $('floor').value;
       const chosen = chosenStorey(controls.target.x, controls.target.z);
@@ -376,7 +412,7 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
   window.addEventListener('focus', () => { nextCheck = 0; });
   window.addEventListener('pagehide', () => { if (tacticalOn) reset(); });
   document.addEventListener('click', e => {
-    if (!tacticalOn || !e.target.closest('#rail button, #editGrid, #undo, #redo, #resetAll')) return;
+    if (!tacticalOn || !e.target.closest('#rail button, #editGrid, #editUndo, #editRedo, #editResetAll')) return;
     if (e.target.closest('#viewsFly') && !e.target.closest('#editGrid')) return;
     if (e.target.closest('#frame')) return;
     e.preventDefault(); e.stopImmediatePropagation(); flashHint('Leave Tactical Preview to edit');

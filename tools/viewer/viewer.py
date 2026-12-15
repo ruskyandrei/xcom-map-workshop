@@ -1650,7 +1650,7 @@ def serve_cache(args, ap, server, exact):
                                       cache=Path(cache_root) / '.gamedata')
     prefab_tests = PrefabTests(builds, live)
     from tactical_preview import Preview
-    server.tactical = Preview(projects, builds.output, prefab_tests)
+    server.tactical = Preview(projects, builds.output, prefab_tests, prefabs, live)
     precache = None if exact else PrecacheRunner(live, cache_root)
     # a new project's map name (outputnames.py): checked against the projects, the builds, the game install the
     # editor reads and the one Play in game uses (both followed when the page picks another install)

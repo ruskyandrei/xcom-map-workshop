@@ -855,6 +855,7 @@ def add_commands(commands):
                           'With --prefab <name> it audits a prefab\'s newest ready test build instead (mapmaker prefab test '
                           '<name> --quick): the pieces under the prefab\'s own names, the tiles the test stage\'s, compared '
                           'with the prefab\'s test before it.'))
+    p.epilog = 'Use mapmaker tactical --help for built tile, pair, route and area queries.'
     p.add_argument('key', nargs='?', help='the map\'s key')
     p.add_argument('--prefab', metavar='<name>', help='a prefab\'s newest ready test build instead of a map\'s')
     p.add_argument('--build-run', metavar='<run>', help=project_checks.BUILD_RUN_HELP)
@@ -886,6 +887,7 @@ def add_commands(commands):
                           'project names them where the build\'s piece is one of its records. --hits lists what each way\'s '
                           'sweep meets; --diagonal adds the diagonals. With --prefab <name> it reads the prefab\'s newest '
                           'ready test build, tiles counted on the test stage (check cover --prefab lists them).'))
+    p.epilog = 'Use mapmaker tactical --help for built tile, pair, route and area queries.'
     p.add_argument('key', nargs='?', help='the map\'s key')
     p.add_argument('tile', type=int, nargs='+', metavar='i j level', help='a tile\'s numbers (several tiles: three numbers each)')
     p.add_argument('--prefab', metavar='<name>', help='a prefab\'s newest ready test build instead of a map\'s')

@@ -20,7 +20,7 @@ class PreviewTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.source = dict(map='Base', sha256='b' * 64, exporterVersion=59)
+        self.source = dict(map='Base', sha256='b' * 64, exporterVersion=viewer.EXPORT_VERSION)
         self.document = dict(id='a', revision=2, source=self.source, output=dict(shipAs='Yard'))
         self.save = b'project'
         folder = self.root / 'Yard'
@@ -84,6 +84,18 @@ class PreviewTests(unittest.TestCase):
             return type('Stub', (), dict(flags={}, floors={}))()
         with patch.object(Grid, 'read', decode):
             self.assertEqual(409, self.prepare()['status'])
+
+    def test_original_must_match_the_export(self):
+        from tactical_source import Original
+        from types import SimpleNamespace
+        digest = installs.sha256(self.path)
+        entry = dict(scope='map', root=self.root, priority=[viewer.EXPORT_VERSION], sha256=digest)
+        live = SimpleNamespace(catalogue={'maps':{'Yard':entry}}, exports=SimpleNamespace(package=lambda key:self.path))
+        original = Original(live, dict(original='Yard', sha256=digest, mission='0'))
+        original.read(self.root / 'copy.upk')
+        self.path.write_bytes(b'other')
+        with self.assertRaises(ProjectError):
+            original.check()
 
     def test_no_paths_or_arbitrary_packages(self):
         self.assertIn('tactical', viewer.Handler.ROUTES['POST'])

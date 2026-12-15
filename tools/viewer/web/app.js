@@ -522,7 +522,7 @@ const { followBuild, followQueueForProject, landHere, openBuild, openPrefabTest,
   $, bakeNote, banner, builderDocument, builderRecords, dirty, dragHint, flashHint, gizmo, mapLabel,
   needsPrepare, openBugReport, projectsAvailable, saveProject, showPop, showPrepare,
   // (the baked light, made further down: the project's last Build's own light follows its build status)
-  buildChanged: () => refreshBaked(),
+  buildChanged: () => { refreshBaked(); if (data) tactical.changed(); },
   // (made with Clear map, further down: called through, since they are not made yet while this runs)
   headerMissions: () => headerMissions(), zonesNow: () => zonesNow(),
   // (made with the selection, further down: called through, since it is not made yet while this runs)
@@ -813,7 +813,7 @@ const { actorIndex, findActor, renderActorSearch, copyable, copyablePieces, grid
   listingsNow, missionName, ownSize, pickEffect, pickZone, recipeOf, setEffectsShown, setLightsShown, setPickedSpawn,
   setVolumesShown, setZonesShown, showPop, tileCorner,
   // (the Diagonal cover view and the Patches view are made after the views: called through)
-  setDiagonalShown: on => setDiagonalShown(on), patchesAside: id => patchesAside(id),
+  setDiagonalShown: on => setDiagonalShown(on), patchesAside: id => patchesAside(id), tacticalAside: id => { if (id) tactical.toggle(false); },
   // (made with the camera, further down: called through, since it is not made yet while this runs)
   frame: root => frame(root) });
 // Switching the views (views.js): the normal view, whether lights are drawn and what stays selected after a view or a
@@ -1171,7 +1171,7 @@ poseInputs.forEach((input, i) => {
   });
 });
 $('mission').onchange = e => {
-  chooseMission(e.target.value);
+  chooseMission(e.target.value); tactical.changed();
   const parameters = new URLSearchParams(location.search);
   if (missionPickValue !== '0') parameters.set('mission', missionPickValue); else parameters.delete('mission');
   history.replaceState(null, '', `${location.pathname}?${parameters}`);
@@ -1199,9 +1199,9 @@ $('wire').onchange = e => {
 $('exposure').oninput = e => { renderer.toneMappingExposure = Number(e.target.value); };
 // Handle drags, sun and lights get capture priority before ordinary picking. The grid was registered first.
 const tactical = createTacticalPreview({
-  $, controls, world, renderer, rayAt, chosenStorey, flashHint, restingHint, dirty, drawFloorTiles,
-  setNormalView, setGridTool, setPickTool, select, lightButton, showPop, saveProject, openBuild, openPrefabTest,
-  actorPose, showPieces, stopPickBox, zoneSoldiers, zoneState });
+  $, camera, controls, world, renderer, rayAt, chosenStorey, flashHint, restingHint, dirty: unsavedDocument, drawFloorTiles,
+  setNormalView, setGridTool, setPickTool, select, lightButton, showPop, saveProject, openBuild,
+  actorPose, showPieces, stopPickBox, zoneSoldiers, zoneState, prefabTest });
 const { clearPointerStart } = createPointerWiring({
   tactical,
   assignOwner, breakAt, controls, coverHandleNear, diagonalClick, effectAt, effectsShown, endCoverDrag, endLightDrag,

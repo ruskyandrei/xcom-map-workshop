@@ -12,6 +12,13 @@ it may not open in a later version.
 and what the editor can't do yet. Setup offers to open it when it finishes; later it is in the Start menu
 (**XCOM Map Workshop guide**) and in the editor's **?** menu.
 
+## Check a map before playing
+
+Open **Views → Tactical Preview** (Shift+V). For edits, save and build first. A quick build works.
+Inspect a target, then hover or click a shooter. Choose Movement under the same row to try a route.
+The predictions read intact package data and exclude mission scripts. See Tactical Preview in the guide
+or use `mapmaker tactical --help` in an agent workspace.
+
 ## What you need
 
 - Windows 10 or 11, 64-bit.

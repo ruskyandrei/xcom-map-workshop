@@ -167,18 +167,19 @@ export function createPrefabTest({ els, uuid, onPick = null }) {
     else if ((event.ctrlKey || event.metaKey) && !['c', 'r'].includes(event.key.toLowerCase())) event.preventDefault();
   }, true);
   return {
+    previewState: () => [state?.id, state?.phase],
     showExisting() {
       if (!(sending || state && (ACTIVE.has(state.phase) || state.phase === 'ready' || state.retryable))) return false;
       show();
       return true;
     },
     // saving: the test's Enable saving (the Build panel's): the game opens at its main menu and a key there starts it
-    start(snapshot, quick, unsaved, saving = false) {
+    start(snapshot, quick, unsaved, saving = false, launchWhenReady = true) {
       if (sending) return;
       generation++;
       state = null;
       launchId = null;
-      authorize = true;
+      authorize = launchWhenReady;
       pending = { snapshot: structuredClone(snapshot), quick, unsaved, ...(saving ? { saving: true } : {}), requestId: uuid() };
       submit();
     },

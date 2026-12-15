@@ -104,7 +104,7 @@
       </div>
       <hr>
       <div id="viewsFly" class="railfly viewsfly">
-        <button id="viewsButton" class="modifier" type="button" title="Views: the Normal view is on. Shift+N, B, L, Z, X, U and C switch them" aria-label="Views" aria-haspopup="true" aria-expanded="false"><svg class="i"><use id="viewsIcon" href="#i-normal"/></svg></button>
+        <button id="viewsButton" class="modifier" type="button" title="Views: the Normal view is on. Shift+N, B, L, Z, X, U, C and V switch them" aria-label="Views" aria-haspopup="true" aria-expanded="false"><svg class="i"><use id="viewsIcon" href="#i-normal"/></svg></button>
         <div id="viewsFlyout" class="panel flyout viewsflyout" role="group" aria-label="Views">
           <div class="flyhead">Views</div>
           <div class="viewrows">
@@ -152,7 +152,7 @@
             <div id="diagonalFlyout" class="viewsub" role="group" aria-label="Diagonal cover view">
               <label class="check" title="The map's marks the project deletes, drawn pale and dashed: pick one to put it back (Reset)"><input id="diagonalShowDeleted" type="checkbox"> Deleted marks</label>
             </div>
-            <button id="editTactical" type="button" title="Inspect the current built grid" aria-pressed="false"><svg class="i"><use href="#i-tactical"/></svg><span>Tactical Preview</span><kbd>Shift+V</kbd></button>
+            <button id="editTactical" type="button" aria-keyshortcuts="Shift+v" title="Inspect the current built grid" aria-pressed="false"><svg class="i"><use href="#i-tactical"/></svg><span>Tactical Preview</span><kbd>Shift+V</kbd></button>
             <div id="tacticalFlyout" class="viewsub" role="group" aria-label="Tactical Preview">
               <div class="seg"><button id="tacInspect" type="button" class="on" aria-pressed="true">Inspect</button><button id="tacMove" type="button" aria-pressed="false">Movement</button></div>
               <label>Grid level <select id="tacLevel"></select></label>

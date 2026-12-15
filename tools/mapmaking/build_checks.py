@@ -889,6 +889,7 @@ def add_commands(commands):
                       'destinations', group='check', description=__doc__.split('\n\n', 1)[1].replace(
                           '    mapmaker check build <key> [--only <part> ...] [--build-run <run>]\n'
                           '    mapmaker check build --prefab <name> [--only <part> ...]\n\n', ''))
+    p.epilog = 'Use mapmaker tactical --help for built tile, pair, route and area queries.'
     p.add_argument('key', nargs='?', help='the map\'s key')
     p.add_argument('--prefab', metavar='<name>', help='a prefab\'s newest ready test build instead of a map\'s '
                    '(mapmaker prefab test <name> --quick)')
