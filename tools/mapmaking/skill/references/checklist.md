@@ -5,6 +5,11 @@ or the picture that shows it. The pages beside this one say why each matters ([b
 [placement.md](placement.md), [cover-audit.md](cover-audit.md), [in-the-game.md](in-the-game.md)).
 
 - **Compiler:** no errors; read every warning kind, by code.
+- **Wait after the dropship intro.** Compare the startup tiles in `mapmaker check build <key>`
+  (`coverage.tiles.rebuildQueued`) across builds. The count covers the main map's rebuild volumes.
+  Mission scripts and streamed levels can add work. On cleared maps the Build can reuse stored tiles
+  inside stacked ground plates. Rebuild older packages to benefit. Check the landing routes and
+  ladders in the same report. Only a timed battle can establish the actual wait.
 - **Pictures:** an overview; each building roof-off at each Floors setting (every storey must show its own floor);
   each furnished room from above (one picture a room); the streets at eye height; every building from all four sides
   and corners; a kept ship or building beside the base map's own, the same camera. Look at every picture.

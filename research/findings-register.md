@@ -12,9 +12,6 @@ Statuses:
 
 ## Open now
 
-- F-400 (14 December, [EXP-157](experiments/EXP-157-quarry-intro-wait.md)). The Quarry's
-  startup rebuild queues about 80,600 tiles. The camera stays black while the battle
-  finishes rebuilding after the intro (KB-91).
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
 - F-393 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A drawn top with no thickness
@@ -568,14 +565,20 @@ The same module's prefab import already checks a proposal reference.
 **Verified** (EXP-05 run 5).
 - Fix: set `TintColor` and call `UpdateTintColor()` on both the car and its glass.
 
-### F-400 · The Quarry queues more than 42,000 tiles under its terraces
-**Open** (14 December 2026, [EXP-157](experiments/EXP-157-quarry-intro-wait.md), KB-91).
+### F-400 · The Quarry queued more than 42,000 tiles under its terraces
+**Verified** (15 December 2026, [EXP-159](experiments/EXP-159-quarry-rebuild.md), formerly KB-91).
+[The Build](../tools/bake/rebuild_ground.py) now keeps the stored data inside solid terrain
+where the ground plates fill a column from the bottom. The two Quarry variants each shed over
+31,000 startup tiles. In direct battles on both, time from intro end to control fell from about
+10.4 to 6.1 seconds. The camera still waits for the remaining work. The landed battle also
+resumed from a new tactical save. Rebuild old packages to get the change.
+
+As found on 14 December ([EXP-157](experiments/EXP-157-quarry-intro-wait.md)).
 Three direct Quarry Crash launches reached the HUD check about 8.4 to 8.6 seconds after the
 intro and returned control in 9.9 to 10.2 seconds. The battle fades to black and waits for
 remaining tile work. [The package reader](../tools/bake/native_copy.py) reproduced the
 log's 80,645 tiles. Of those, 42,065 were occupied tiles below the ground plates with no
-movement links. Both later full builds have similar queues. The exact rebuild duration
-and the effect of omitting work inside solid terrain are unmeasured.
+movement links. Both full builds that day had similar queues.
 
 ### F-399 · Kismet can still toggle a decal after clearing the level
 **Verified** (14 December 2026, [EXP-155](experiments/EXP-155-frostbite-reload.md)

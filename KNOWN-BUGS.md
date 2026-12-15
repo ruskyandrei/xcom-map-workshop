@@ -9,17 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-91 · Red Cut Quarry stays black for several seconds after the dropship intro
-
-- **What happens.** In three direct Quarry Crash battles, the tactical HUD took about eight
-  seconds to become ready and control returned about ten seconds after the intro. A landed
-  Quarry test also had a long wait.
-- **Since.** Seen in Long War Rebalance on 13–14 December 2026. Earlier versions are untested.
-- **Workaround.** Wait for the first turn. All three battles reached player control.
-- **Cause.** The game holds the camera black while it finishes rebuilding tiles. Both
-  variants queue about 80,600 tiles, over half of them inside the terraces.
-- **Finding.** [F-400](research/findings-register.md), [EXP-157](research/experiments/EXP-157-quarry-intro-wait.md).
-
 ### KB-76 · A battle on a tall grid can stop before the first turn
 
 - **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed

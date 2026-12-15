@@ -78,6 +78,50 @@ def tiles(cube):
     return (x, x + w - 1, y, y + w - 1, z, z + levels(k) - 1)
 
 
+def terraces(reach, buried, dims):
+    """Cover the original reach above buried ground. Never extend into a hole in the original
+    reach (e.g. a diagonal mark). A square may keep extra ground in the rebuild at a step.
+    A column with holes is covered separately, in pairs of levels and single tiles."""
+    nx, ny, nz = dims
+    masks = {}
+    for x, y, z in reach:
+        masks[x, y] = masks.get((x, y), 0) | (1 << z)
+    full = (1 << nz) - 1
+    low = {}
+    for x, y in masks:
+        z = 0
+        while z < nz and (x, y, z) in buried:
+            z += 1
+        low[x, y] = z
+
+    def square(x, y, width):
+        if x >= nx or y >= ny:
+            return
+        if width == 1:
+            mask = masks.get((x, y), 0)
+            z = low.get((x, y), 0)
+            while z < nz:
+                if mask & (1 << z):
+                    pair = int(bool(mask & (2 << z)))
+                    yield x, y, z, pair
+                    z += pair
+                z += 1
+            return
+        block = [(i, j) for i in range(x, min(x + width, nx)) for j in range(y, min(y + width, ny))]
+        if all(masks.get(t) == full for t in block):
+            bottom = min(low[t] for t in block)
+            if width <= 4 or all(low[t] == bottom for t in block):
+                for z in range(bottom, nz, levels(width)):
+                    yield x, y, z, width
+                return
+        half = width // 2
+        for i in (x, x + half):
+            for j in (y, y + half):
+                yield from square(i, j, half)
+
+    return [cube for x in range(0, nx, 8) for y in range(0, ny, 8) for cube in square(x, y, 8)]
+
+
 def fit(need, forbidden):
     """Cubes that between them take every tile of the tile box `need` (x0, x1, y0, y1, z0, z1, each end counted in)
     that is not forbidden, and none of the `forbidden` tiles ((x, y, z), inside the box or not), in the order made:

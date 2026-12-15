@@ -25,6 +25,21 @@ def cells(ranges, cut=None):
     return {(x, y, z) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1) for z in range(z0, z1 + 1)}
 
 
+class Terraces(unittest.TestCase):
+    def test_keep_the_surface_and_never_reach_a_diagonal_hole(self):
+        dims = (19, 13, 17)
+        grid = (0, 18, 0, 12, 0, 16)
+        holes = {(10, 7, z) for z in (7, 8, 9)} | {(8, 12, 0), (18, 4, 16)}
+        reach = cells(grid) - holes
+        buried = {t for t in reach if t[2] < (6 if t[0] < 9 else 3)}
+        cubes = rebuild_fit.terraces(reach, buried, dims)
+        self.assertEqual(cubes, rebuild_fit.terraces(reversed(sorted(reach)), buried, dims))
+        after = set().union(*(cells(taken(c), grid) for c in cubes))
+        self.assertFalse(after & holes)
+        self.assertTrue(reach - buried <= after)
+        self.assertTrue(cells((0, 7, 0, 7, 0, 5)).isdisjoint(after))
+
+
 class Cubes(unittest.TestCase):
     def test_a_cubes_volume_takes_its_tiles_and_no_others(self):
         for k in range(0, 130):

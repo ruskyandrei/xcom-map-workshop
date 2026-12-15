@@ -5,6 +5,10 @@ them, and what fills the tiles.
     mapmaker check build <key> [--only <part> ...] [--build-run <run>]
     mapmaker check build --prefab <name> [--only <part> ...]
 
+The summary and coverage.tiles.rebuildQueued count distinct tiles queued by the main map's startup
+rebuild volumes. A smaller queue can shorten the wait after the dropship intro. Mission scripts
+and streamed levels can add tiles in play.
+
 The package is the newest build attempt's, of the project as it is saved now (a build of an earlier save is refused;
 --build-run reads a named attempt, one of an earlier save as historical, while its package is still in place),
 copied under its guard and proven to be that attempt's build (project_checks.BuiltRun: a build a later one replaced is
@@ -767,7 +771,8 @@ def check_build(result, built, parts=PARTS):
     for note in built.notes:
         result.warn('ladders-unread', note)
     coverage['tiles'] = dict(floors=len(tiles.standing), destinations=len(tiles.stops), buildings=len(built.buildings),
-                             areas=len(built.areas), groundStarts=len(built.starts), landing=len(built.landing))
+                             areas=len(built.areas), groundStarts=len(built.starts), landing=len(built.landing),
+                             rebuildQueued=len(built.order))
     return coverage
 
 
@@ -876,7 +881,7 @@ def finish(result, built, parts, where, key):
     result.summary = project_checks.summary_line([
         ('buildings', len(built.buildings)), ('floor tiles', len(built.tiles.standing)),
         ('destinations', len(built.tiles.stops)), ('areas checked for reach', len(reach.get('areas') or [])),
-        ('ladders', (c.get('ladders') or {}).get('ladders'))], result)
+        ('ladders', (c.get('ladders') or {}).get('ladders')), ('startup tiles', len(built.order))], result)
     if result.count('error') or result.count('warning'):
         result.next = ('mapmaker cover why %s <i> <j> <level> --hits names what stands at a tile; fix the generator, '
                        'generate, build again and check again' % key if key else

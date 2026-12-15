@@ -4471,6 +4471,14 @@ def write_and_verify(st):
     st.start_tiles, st.forgot = rewrite_tiles(dst, getattr(g, 'change_boxes', []),
                                               pieces_cleared=st.pieces_cleared, loaded=loaded)
     del loaded
+    if st.pieces_cleared and st.start_tiles:
+        import rebuild_ground
+        saved = rebuild_ground.trim(dst, rebuild_ground.ground_plates(made),
+                                    {l['topVolume']['export'] for l in ladders})
+        if saved:
+            st.start_tiles['rebuild'] = saved
+            print('Startup rebuild: %s tiles instead of %s. Kept the stored data for %s tiles inside solid ground.'
+                  % (saved['after'], saved['before'], saved['skipped']))
     # the climbs over a parapet: the game's line at each top looked for in the written map, and an invisible ladder's
     # or a sized copy's loops set again where it changes them (ladder_parapets)
     bt.phase('ladders', 'Checking ladder exits')
@@ -4478,7 +4486,7 @@ def write_and_verify(st):
     if st.start_tiles:
         print('tiles: %s near the changes written as the battle\'s rebuild will leave them (%s)'
               % (st.start_tiles['written'], ', '.join('%s %s' % (k, v) for k, v in st.start_tiles.items()
-                                                      if k not in ('written',))))
+                                                      if k not in ('written', 'rebuild'))))
     if st.forgot:
         print('tiles: %s' % ', '.join('%s %d' % (k, v) for k, v in st.forgot.items()) + ' named actors taken out of '
               'the level: cleared (a link or interact point dropped)')
@@ -4917,11 +4925,13 @@ def main():
     made_shell.MADE_KEPT = made_shell.BUILD_KEPT
     m = build(st)
     # one line per copy; the whole record is the manifest's nativeCopies section
+    volume_label = ('volume before ground refit' if (m['nativeCopies'].get('startTiles') or {}).get('rebuild')
+                    else 'rebuild volume')
     for c in m['nativeCopies']['copies']:
         t = c['tiles']
         print(f"{c['actor']} -> {c['copy'].split('.')[-1]} at {[round(v, 1) for v in c['location']]} {c['rotation']}: "
               f"{len(c['exports'])} exports, {len(c['textures'])} lighting textures"
-              + (f", tiles {t['tiles']} ({t['seeded']} seeded, {t['alreadyMarked']} already marked), rebuild volume "
+              + (f", tiles {t['tiles']} ({t['seeded']} seeded, {t['alreadyMarked']} already marked), {volume_label} "
                  f"{t['volume']['export']}{diagonal_words(t['volume'])}" if t
                  else ', tiles with its assembly' if c.get('assembly') else ', no tiles')
               + (f" (a {c['family']}, {c['assembly']})" if c.get('assembly') else '')

@@ -1,6 +1,11 @@
 """The checks of a built map (build_checks.py) on made-up tiles, links, buildings and pieces: each part's finding on a
 broken case and none on a sound one, and the command's wiring on a scratch workspace. No game install is read."""
+import contextlib
+import io
+import json
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import build_check_fixtures as fx
 import build_checks as bc
@@ -276,6 +281,24 @@ class FloorLists(unittest.TestCase):
 
 
 class Command(fx.Computer):
+    def test_startup_count_is_the_distinct_queue_even_when_more_tiles_are_in_reach(self):
+        ws = self.workspace()
+        run = SimpleNamespace(document={}, scene=None, upk=ws.root / 'Terrain.upk',
+                              run=SimpleNamespace(name='test', folder=ws.root),
+                              label=lambda result: None, finish=lambda result, *args: result)
+        tiles = fx.tiles(GROUND)
+        built = SimpleNamespace(run=run, tiles=tiles, notes=[], buildings=[], areas=[], starts=GROUND[:1],
+                                landing=[], live={1}, names={}, order={t: i for i, t in enumerate(GROUND[:8])},
+                                reach=set(GROUND))
+        stdout = io.StringIO()
+        with patch.object(bc.project_checks, 'BuiltRun', return_value=contextlib.nullcontext(run)), \
+                patch.object(bc, 'BuiltMap', return_value=built), contextlib.redirect_stdout(stdout):
+            code = mapmaker.main(['check', 'build', 'yard', '--only', 'start', '--workspace', str(ws.root), '--json'])
+        answer = json.loads(stdout.getvalue())
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(answer['data']['coverage']['tiles']['rebuildQueued'], 8)
+        self.assertIn('8 startup tiles', answer['summary'])
+
     def test_a_map_with_no_build_is_unavailable(self):
         ws = self.workspace()
         (ws.maps / 'yard').mkdir(parents=True)
@@ -291,6 +314,7 @@ class Command(fx.Computer):
     def test_its_help_names_every_part(self):
         parser = mapmaker.parser()
         help_text = parser._subparsers._group_actions[0].choices['check']._subparsers._group_actions[0].choices['build'].format_help()
+        self.assertIn('rebuildQueued', help_text)
         for part in bc.PARTS:
             self.assertIn(part, help_text)
 
