@@ -188,13 +188,20 @@ export function createCutaway({ $, cleanupGhostly, cleanupHidden, allBuildings, 
     const picked = gizmo.selection().filter(root => root.visible && !root.userData.light && !root.userData.volume && !root.userData.effect);
     return picked.length ? picked : exaltPickedRoots();
   }
+  // Regroup replaces the selection array, even for deferred wheel picks. Edits and floor changes
+  // invalidate tileKey. Ghosts, zones and EXALT use independent poses and keep their live checks.
+  let stationary = null;
   function updateTileGrid() {
+    const group = gizmo.selection();
+    const stable = group.length && !placing && !gizmo.controls.dragging && $('grid').checked;
+    if (stable && stationary === group && tileKey !== null) return;
     const targets = tileTargets();
+    stationary = stable && targets.length && group.includes(targets[0]) ? group : null;
     // Children too: the footprint is read from each mesh's own world matrix.
     for (const t of targets) t.updateWorldMatrix(true, true);
     const zone = !targets.length && !placing && $('grid').checked && data ? zoneFootprint() : null;
     // (a made piece's numbers too: a made floor's tiles follow them)
-    const key = zone ? zone.key : targets.map(t => t.uuid + ':' + t.matrixWorld.elements.map(v => v.toFixed(2)).join(',')
+    const key = zone ? zone.key : targets.map(t => t.uuid + ':' + t.matrixWorld.elements.join(',')
       + (t.userData.source?.added?.generated ? `:${JSON.stringify(t.userData.source.added.generated)}` : '')).join('|');
     if (key === tileKey) return;
     setTileKey(key);
@@ -322,6 +329,7 @@ export function createCutaway({ $, cleanupGhostly, cleanupHidden, allBuildings, 
 
   // After an edit (the edit hub, edit_hub.js).
   onHub('edit', 'cutaway', () => {
+    stationary = null;
     // pieces moved, deleted or brought back: the cutaway follows once a drag ends
     if (data && !gizmo.controls.dragging && editedKey() !== cutKey) { cutaway(); if (selected) return STOP; }   // (cutaway's select ran the hub)
   });

@@ -166,6 +166,7 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
     return find;
   }
   function expand(ids, withLinks = linked, apart = new Set()) {
+    if (!ids.length) return [];
     const all = [...roots.values()].filter(r => !r.userData.deleted && !fixed(sourceOf(r)));
     const keysOf = list => list.map(id => roots.get(id)).filter(Boolean).map(r => actorKey(sourceOf(r)));
     const whole = keysOf(ids.filter(id => !apart.has(id))), alone = keysOf(ids.filter(id => apart.has(id)));
