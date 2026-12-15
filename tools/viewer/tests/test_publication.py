@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -71,6 +72,45 @@ class Publication(unittest.TestCase):
                                            dict(buildId='new', attempt='a1', project='p1'))
         self.assertEqual((warnings, self.built(), self.leftovers()), ([], 'new', []))
         self.assertIsNone(publication.recover(self.output, V))
+
+    def test_busy_package_retries_both_moves_and_keeps_a_finished_build(self):
+        old = self.output / V
+        package(old, 'old', b'old map')
+        ready = self.staging()
+        identity = dict(buildId='new', attempt='a1', project='p1')
+        rename = Path.rename
+        for blocked in (old, ready):
+            calls = []
+
+            def locked(path, dest):
+                if path == blocked:
+                    calls.append(path)
+                    raise PermissionError('busy')
+                return rename(path, dest)
+
+            with publication.guard(self.output, V), patch.object(Path, 'rename', locked), \
+                    patch.object(publication, 'MOVE_TRIES', 3), patch.object(time, 'sleep'):
+                with self.assertRaisesRegex(publication.PublishError, 'finished package') as caught:
+                    publication.publish(self.output, V, ready, old, identity)
+                self.assertEqual(len(calls), 3)
+                self.assertEqual(self.built(), 'old')
+                self.assertEqual(publication.pending(self.output), [])
+                import builds
+                builds._strip(ready.parent)
+                self.assertIn(str(ready), str(caught.exception))
+                self.assertTrue(publication.verified(ready, identity))
+                self.assertTrue((ready.parent / 'keep-package').exists())
+        refused = {old, ready}
+
+        def moment(path, dest):
+            if path in refused:
+                refused.remove(path)
+                raise PermissionError('busy')
+            return rename(path, dest)
+
+        with publication.guard(self.output, V), patch.object(Path, 'rename', moment), patch.object(time, 'sleep'):
+            self.assertEqual(publication.publish(self.output, V, ready, old, identity), [])
+        self.assertEqual((self.built(), self.leftovers()), ('new', []))
 
     def die_at(self, step, existing=True):
         if existing:

@@ -177,6 +177,8 @@ def _strip(folder):
         return 0
     for child in children:
         try:
+            if child.name == 'package' and (folder / 'keep-package').exists():
+                continue   # finished package held back by a lock during publication (KB-47)
             if child.is_dir() and child.name != 'logs':
                 size = _size(child)
                 shutil.rmtree(child)

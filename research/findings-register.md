@@ -42,9 +42,6 @@ Statuses:
   piece two floors of one building both list stays drawn while the cursor is on the lower one. The game's own maps
   save decks and roofs so, the Build's rule gives the same for a piece whose box starts under the lower floor's top,
   and nothing in the editor says which floor a piece hides with (KB-48). Not fixed; three ways round it played.
-- F-275 (29 November, two baked Builds of 10 minutes that ended with a traceback): the Build's last step moves the
-  last build's folder aside, and stops with Windows' "Access is denied" while anything holds that folder; what held
-  it was not found (KB-47). Not fixed.
 - F-274 (29 November, three built maps of 90 to 130 MB read offline): half to two thirds of a large built map is
   lightmaps and shadow maps, of which most texels are read by no record, and a fifth is bytes nothing reads at all;
   both compress to little only once zeroed. Fixed for the file the same day (the compressed builds plan's S5 and S7:
@@ -3563,7 +3560,7 @@ same day, played in [EXP-108](experiments/EXP-108-zeroed-built-map.md)).
   blocks of the game's that ours would not make smaller.
 
 ### F-275: A Build stops at its last step when a file of the last build is open elsewhere
-**Open** (29 November 2026: two baked Builds of one project, fifteen minutes apart; read from the tracebacks and
+**Fixed** (29 November 2026: two baked Builds of one project, fifteen minutes apart; read from the tracebacks and
 `publication.publish`, and from rename tests of the folder).
 - **Seen.** After ten minutes of relighting each Build ended with `PermissionError: [WinError 5] Access is
   denied` from `Path(existing).rename(backup)` in [publication.py](../tools/viewer/publication.py), a traceback and
@@ -3579,9 +3576,9 @@ same day, played in [EXP-108](experiments/EXP-108-zeroed-built-map.md)).
   sentence); this one is not, and neither waits and tries again.
 - **What a user would meet.** A Build's time lost whenever anything holds the last build's folder at that
   moment: this hold of several minutes, or shorter ones (a copy or a zip of the folder, a scanner reading it).
-- **A fix would be** a few tries over some seconds, then a `PublishError` that says the last build's folder is in
-  use and that the new package is kept in the work folder, with the journal cleared.
-- **Known bug** KB-47.
+- **15 December.** Each move retries permission errors for 15 seconds. A failure names the completed
+  package, which work pruning keeps. A failed rollback retains the journal for recovery. Checked with
+  simulated locks on both moves and the interrupted swap tests (KB-47).
 
 ### F-290: The compiler says a copy inside a building the project adds stands in no building floor
 **Open** (1 December 2026: a prefab of a small ship with a building of its own, two floors of three boxes each,

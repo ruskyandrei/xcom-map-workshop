@@ -3847,6 +3847,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <a href="#report">bug report</a> window with this build's project. Click the folder's path to open it in
   Windows Explorer, or <b class="ui">Copy the folder path</b>. Once built, <b class="ui">Play in game</b> installs the
   build and starts XCOM in a battle on it, as the header's Play does.</p>
+<p>If a file is open during the final swap, Build tries again for 15 seconds. If it still cannot finish, the
+  message gives the finished package’s location. You can copy it out intact. Close the files or pause the sync
+  before building again. After a successful rollback the editor still uses the previous build.</p>
 <p><b>What a build holds.</b> The map, with its baked lighting inside it, its time of day, sky, fog and colour, its
   mission records and its <a href="#map-picture">map picture</a> if the project has one, and a README that lists the
   config lines the game needs.</p>

@@ -37,6 +37,7 @@ import atomic_files
 
 SCHEMA = 'xcom-map-workshop/publication'
 SCHEMA_VERSION = 1
+MOVE_TRIES = 61             # up to 15 seconds for a scanner or a copy to let go
 PUBLISH_WAIT = 1800.0       # a build waits this long for readers copying the package it replaces
 READ_WAIT = 120.0           # a reader waits this long for a build putting its package in place
 VARIANT = re.compile(r'[A-Za-z][A-Za-z0-9_]*')
@@ -178,6 +179,17 @@ def verified(folder, identity):
     return True
 
 
+def _move(source, target):
+    """Retry only a refusal to rename. Never replace a conflicting destination on Windows."""
+    for attempt in range(MOVE_TRIES):
+        try:
+            return Path(source).rename(target)
+        except PermissionError:
+            if attempt + 1 == MOVE_TRIES:
+                raise
+            time.sleep(0.25)
+
+
 def publish(output, variant, staging, existing, identity, boundary=None):
     """Put `staging` in place as <output>/<variant>, the variant's guard held by the caller. `existing`: the builds
     folder's package of the variant (its own folder, maybe in another case) or None; identity: {buildId, attempt,
@@ -200,16 +212,28 @@ def publish(output, variant, staging, existing, identity, boundary=None):
                          staging=str(staging), build=dict(identity),
                          previous=(previous or {}).get('buildId'), at=time.time()))
     boundary('journal')
-    if existing is not None:
-        Path(existing).rename(backup)
-        boundary('old-aside')
+    aside = False
     try:
-        staging.rename(final)
-    except OSError as error:
         if existing is not None:
-            backup.rename(existing)
-        journal.unlink(missing_ok=True)
-        raise PublishError('the new package could not be put in place (%s); the last one is as it was' % error)
+            _move(existing, backup)
+            aside = True
+            boundary('old-aside')
+        _move(staging, final)
+    except OSError as error:
+        # Keep the finished folder through work pruning. If rollback fails the journal must stay for recovery.
+        with contextlib.suppress(OSError):
+            (staging.parent / 'keep-package').touch()
+        try:
+            if aside:
+                _move(backup, existing)
+            journal.unlink(missing_ok=True)
+        except OSError as rollback:
+            raise Blocked('The swap needs recovery (%s). Close files in %s and restart the editor. '
+                          'The finished package is at %s.' % (rollback, final, staging)) from error
+        why = ('Close files in %s and pause any copy or sync.' % final if isinstance(error, PermissionError)
+               else 'Check the builds folder.')
+        raise PublishError('Could not put %s in place. %s The finished package is at %s. '
+                           'The previous output is unchanged (%s).' % (variant, why, staging, error)) from error
     boundary('new-in-place')
     data = json.loads(journal.read_text(encoding='utf-8'))
     _write(journal, dict(data, state='committed'))
@@ -256,7 +280,7 @@ def recover(output, variant):
             rejected = journals(output) / ('%s-%s.rejected' % (variant.lower(), uuid.uuid4().hex[:12]))
             final.rename(rejected)
             if backup.is_dir():
-                backup.rename(home)
+                _move(backup, home)
                 journal.unlink(missing_ok=True)
                 return dict(state='restored', reason='the new package did not match its manifest (kept in %s)' % rejected)
             journal.unlink(missing_ok=True)
@@ -276,7 +300,7 @@ def recover(output, variant):
         if home.exists():
             return dict(state='blocked', reason='%s and the last package\'s copy %s are both there: the builds of %s wait '
                                                 'until one is moved away' % (home, backup, variant))
-        backup.rename(home)
+        _move(backup, home)
         journal.unlink(missing_ok=True)
         return dict(state='restored', reason='the last package (%s) is back in place' % data.get('previous'))
     if existing is not None and not existing.exists():

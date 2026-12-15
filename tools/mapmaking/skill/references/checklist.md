@@ -57,6 +57,7 @@ or the picture that shows it. The pages beside this one say why each matters ([b
   with a route from "landing" or target "landing:2" for the second zone alone. For each attempt: run the checks on the baked build too. An earlier attempt named with
   `--build-run` is read only while its package is still in place, and a build of an earlier save is historical,
   never a check of the map as it is.
-- **A Build that fails at its very end with "Access is denied"** found the last build's folder held by something:
-  build again a few minutes later.
+- **If another program holds the output**, the build retries for 15 seconds. On failure report the finished
+  package path from the error. The editor still lists the earlier build after a successful rollback. Keep the
+  new folder for inspection and get permission before changing any editor output.
 - **Report** passes separately: saved project, quick build, cover, routes and sight, baked build, in game.

@@ -209,19 +209,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   lightmap sheet; where the map's bake put those rectangles in far corners of one sheet, the box is the whole sheet.
 - **Finding.** [F-273](research/findings-register.md).
 
-### KB-47: A Build fails at its last step if a file of the map's last build is open
-
-- **What happens.** A Build runs to its end and then stops with "Access is denied" and no new package, when
-  something holds the folder of the same map's last build at that moment. Met twice in a row on one map, the folder
-  held for some minutes by something that was not found (no file in it was open). The last build stays as it was;
-  the time of the Build is lost.
-- **Since.** The builds' journals (the last package moved aside before the new one is put in place).
-- **Workaround.** Build once more a few minutes later. If it keeps happening, close what may have the last
-  build's folder open (a file manager's copy, a zip, a sync of the Documents folder).
-- **Cause.** The move of the last package's folder aside is not guarded and not tried again; Windows refuses it
-  while anything holds the folder or a file inside.
-- **Finding.** [F-275](research/findings-register.md).
-
 ### KB-48: A deck or roof that two floors of a building both list never hides
 
 - **What happens.** A piece that the floor it roofs lists as well as the floor above (a mezzanine's deck over a
