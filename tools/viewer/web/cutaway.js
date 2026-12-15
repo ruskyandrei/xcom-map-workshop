@@ -191,10 +191,10 @@ export function createCutaway({ $, cleanupGhostly, cleanupHidden, allBuildings, 
   // Regroup replaces the selection array, even for deferred wheel picks. Edits and floor changes
   // invalidate tileKey. Ghosts, zones and EXALT use independent poses and keep their live checks.
   let stationary = null;
-  function updateTileGrid() {
+  function updateTileGrid(flush = false) {
     const group = gizmo.selection();
     const stable = group.length && !placing && !gizmo.controls.dragging && $('grid').checked;
-    if (stable && stationary === group && tileKey !== null) return;
+    if (!flush && stable && stationary === group && tileKey !== null) return;
     const targets = tileTargets();
     stationary = stable && targets.length && group.includes(targets[0]) ? group : null;
     // Children too: the footprint is read from each mesh's own world matrix.
