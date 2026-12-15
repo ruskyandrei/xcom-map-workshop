@@ -364,6 +364,7 @@ class Command(fx.Computer):
         self.assertEqual([3,4,2], pair['from'])
         self.assertEqual([4,4,1], pair['reverse']['from'])
         self.assertEqual([8, 28*64/96], ask('range', '--mobility','12')['budgets'])
+        self.assertEqual(ask('range', '--mobility','13'), ask('range', '--mobility-tiles','8.6'))
 
     def test_tactical_range_and_route(self):
         ws = self.workspace()

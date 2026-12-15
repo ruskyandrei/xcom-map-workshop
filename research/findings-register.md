@@ -552,6 +552,16 @@ The same module's prefab import already checks a proposal reference.
 
 ## Rendering
 
+### F-414 · Movement and sight limits in Tactical Preview
+
+**Verified** (15 December, [EXP-167](experiments/EXP-167-tactical-limits.md)). LWR showed
+8.6 Mobility for internal mobility 13. The soldier's movement limits were 13 and 31.
+All nine destination bands matched the preview, including an unreachable tile whose
+integer path cost equalled the dash limit. Use the out-of-range flag as well as the band.
+On a clear lane the target was available at 17 tiles and hidden at 18. Raising either
+unit three levels cleared an obstruction, and an elevated target lost the ground cover
+penalty. Occupying the predicted left step-out blocked the bridge shot until the other soldier left.
+
 ### F-413 · Cover for a shot and the shield at rest
 
 **Verified** (15 December, [EXP-166](experiments/EXP-166-tactical-preview.md)).

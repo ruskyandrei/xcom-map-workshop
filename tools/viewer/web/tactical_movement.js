@@ -1,9 +1,13 @@
 // One effective mobility input. The server converts it to normal and dash costs for both range and route.
 import { sameTile, statuses } from './tactical_rules.js';
 
+// LWR displays one decimal place, truncated. Only offer values the game can show.
+const values = Array.from({ length: 100 }, (_, i) => Math.floor((i + 1) * 20 / 3) / 10);
+
 export function createMovement({ $, ask, overlay, rowAt, flashHint, onError }) {
   const strip = $('tacRoute'), input = $('tacMobility');
-  let start, end, trip, bands = [], mobility = input.valueAsNumber, rangeId = 0, routeId = 0;
+  const readMobility = () => Number(input.value.trim().replace(',', '.'));
+  let start, end, trip, bands = [], mobilityTiles = readMobility(), rangeId = 0, routeId = 0;
   function draw() {
     if (strip.hidden) return;
     overlay.route(start, end, trip);
@@ -15,7 +19,7 @@ export function createMovement({ $, ask, overlay, rowAt, flashHint, onError }) {
     overlay.route(start, end, trip);
     if (!end) return;
     try {
-      const answer = await ask('route', { from: start, to: end, mobility });
+      const answer = await ask('route', { from: start, to: end, mobilityTiles });
       if (!answer || token !== routeId) return;
       trip = answer;
       overlay.route(start, end, trip);
@@ -29,7 +33,7 @@ export function createMovement({ $, ask, overlay, rowAt, flashHint, onError }) {
     route();
     if (!start || strip.hidden) return;
     try {
-      const answer = await ask('range', { from: start, mobility });
+      const answer = await ask('range', { from: start, mobilityTiles });
       if (!answer || token !== rangeId) return;
       bands = answer.tiles ?? [];
       draw();
@@ -54,12 +58,22 @@ export function createMovement({ $, ask, overlay, rowAt, flashHint, onError }) {
     else return false;
     return true;
   }
-  input.oninput = () => {
-    if (!input.validity.valid || input.valueAsNumber === mobility) return;
-    mobility = input.valueAsNumber;
+  function update(value) {
+    if (!values.includes(value) || value === mobilityTiles) return;
+    mobilityTiles = value;
     range();
+  }
+  input.oninput = () => update(readMobility());
+  input.onchange = () => {
+    if (!values.includes(readMobility())) flashHint('Use the Mobility shown in LWR, or step with ↑ and ↓');
+    input.value = mobilityTiles.toFixed(1);
   };
-  input.onchange = () => { input.value = mobility; };
-  input.onkeydown = e => { if (e.key === 'Enter' || e.key === 'Escape') input.blur(); };
+  input.onkeydown = e => {
+    if (e.key === 'Enter' || e.key === 'Escape') input.blur();
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    update(values[values.indexOf(mobilityTiles) + (e.key === 'ArrowUp' ? 1 : -1)]);
+    input.value = mobilityTiles.toFixed(1);
+  };
   return { show, draw, pick, back, reset, hide };
 }

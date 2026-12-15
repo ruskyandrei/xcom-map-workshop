@@ -66,9 +66,17 @@ def check_tactical(page):
         }""")
         assert page.locator('#tacRoute button, #tacRoute select').count() == 0
         assert page.locator('#tacRoute input').count() == 1
+        assert page.input_value('#tacMobility') == '8.0'
         with page.expect_response('**/tactical/query') as updated:
-            page.fill('#tacMobility', '7')
-        assert updated.value.json()['result']['budgets'] == [7 * 64 / 96, 16 * 64 / 96]
+            page.fill('#tacMobility', '8.6')
+        assert updated.value.json()['result']['budgets'] == [13 * 64 / 96, 31 * 64 / 96]
+        with page.expect_response('**/tactical/query') as stepped:
+            page.press('#tacMobility', 'ArrowUp')
+        assert page.input_value('#tacMobility') == '9.3'
+        assert stepped.value.json()['result']['budgets'] == [14 * 64 / 96, 33 * 64 / 96]
+        page.fill('#tacMobility', '9.5')
+        page.press('#tacMobility', 'Enter')
+        assert page.input_value('#tacMobility') == '9.3'
         if not page.is_visible('#tacInspect'): page.click('#viewsButton')
         page.click('#tacInspect')
         wait_levels(0, 0)

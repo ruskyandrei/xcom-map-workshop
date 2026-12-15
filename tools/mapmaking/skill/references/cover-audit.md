@@ -13,6 +13,9 @@ a high side present. Compare targetFaces, selectedFace, effectiveCover and cover
 moves only the firing origin. Native flank geometry can disagree with the LWR flanker list,
 especially up close. Adjacent shots may show Point Blank instead of Flanking in LWR. Ask for a fresh battle on the same build, mission and intact tiles and compare
 the actual shot summary. Do not infer cover from a shield or hit chance alone.
+If only a lean gives sight, repeat the query with --occupied on its firingTile. A teammate there
+can remove the shot even when the squad sees the target. For an elevated check confirm the
+height in the shot view. Selecting a different unit can return a test flyer to the ground.
 
 An intent can add `"pairs":[{"from":[3,8,0],"to":[4,3,0],"los":"clear","effectiveCover":"low"}]`.
 This uses the package. The existing sight assertions still trace collision. Unknown evidence is skipped.

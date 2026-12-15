@@ -206,7 +206,7 @@ def run_tactical(args):
         shown = local_result(answer, build.tile, build.shift) if args.prefab_space else answer
         inputs = {k:v for k,v in vars(args).items() if k in (
             'tile','from','to','via','only','metres','profile','occupied','basis','level','budgets','suggest',
-            'bothDirections','explain','mission','landing','prefab_space','fromLift','toLift','mobility') and v is not None}
+            'bothDirections','explain','mission','landing','prefab_space','fromLift','toLift','mobility','mobilityTiles') and v is not None}
         result.data.update(source=info, current=True, gameTested=False, result=shown, inputs=inputs)
         result.summary = '%s · %s %s · %s stops · %s' % (
             info['variant'], info['mode'], 'test stage' if args.prefab else 'base package', len(grid.stops),
@@ -262,7 +262,9 @@ def add_commands(commands):
             start.add_argument('--from', type=int, nargs=3, help='starting tile')
             start.add_argument('--landing', type=int, nargs=2, help='landing zone and soldier number, both from one')
             limits = p.add_mutually_exclusive_group()
-            limits.add_argument('--mobility', type=int, help='effective soldier mobility for move and LWR dash reach')
+            limits.add_argument('--mobility-tiles', dest='mobilityTiles', type=float,
+                                help='Mobility shown in LWR and Tactical Preview, for example 8.6')
+            limits.add_argument('--mobility', type=int, help='internal mobility stat, for example 13 for a displayed 8.6')
             limits.add_argument('--budgets', type=float, nargs=2, help='explicit cost limits (default 6 and 14)')
             p.add_argument('--basis', choices=('stored','predicted','walking'), default='stored',
                            help='package, reconstructed soldier graph or reciprocal starting links')

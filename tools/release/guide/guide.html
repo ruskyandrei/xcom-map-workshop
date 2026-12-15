@@ -3342,9 +3342,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <p>Choose <b>Movement</b> and click a start. A grounded target from Inspect can serve as the start.
   Blue tiles are within one move. Yellow tiles need a dash. Click a destination to see the path.
   Esc clears the destination, then the start, then the view.</p>
-<p>Enter the soldier’s effective mobility (default 12) to update both bands. LWR calculates the
-  total dash distance by multiplying mobility by 2.4 and dropping the fraction. Reach uses the
-  stored walking links and estimated costs. Obstacles and abilities in play can change the result.</p>
+<p>Enter the <b>Mobility</b> shown in LWR (default 8.0), or use ↑ and ↓ in the field to step
+  through game values. The game displays 8.6 for an internal stat of 13. That gives eight
+  straight tiles in one move or twenty in a dash on clear ground. The preview recovers the
+  internal stat before applying LWR’s 2.4 multiplier and dropping the fraction. Obstacles,
+  special moves and abilities can change the result.</p>
 <p>In an agent workspace use <code>mapmaker tactical --help</code> for the same queries.
   Use <code>--prefab-space</code> for the tile numbers in the builder.
   Tile and pair accept <code>--overlay</code> for a picture of the editor. Without it they need no browser.</p>

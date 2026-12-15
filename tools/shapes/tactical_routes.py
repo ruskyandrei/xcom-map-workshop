@@ -5,6 +5,15 @@ from math import inf, isfinite
 from tile_flank import dot
 
 
+def mobility_from_tiles(tiles):
+    """Invert LWR's one-decimal Mobility display without losing the fractional part of reach."""
+    if type(tiles) in (int, float) and 0 < tiles <= 66.6:
+        mobility = round(tiles * 1.5)
+        if mobility * 20 // 3 / 10 == tiles:
+            return mobility
+    raise ValueError('Use Mobility as displayed in LWR, for example 8.0, 8.6 or 9.3.')
+
+
 def mobility_limits(mobility):
     """LWR first move and full dash. SetDashing truncates in metres before conversion to link costs."""
     if type(mobility) is not int or not 1 <= mobility <= 100:

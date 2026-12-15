@@ -122,6 +122,30 @@ class TacticalPairs(unittest.TestCase):
         self.m.cover[self.b] |= tile_rule.DIAGONAL
         self.assertEqual('unknown', self.shot((5,5,0))['effectiveCover'])
 
+    def test_default_sight_along_an_open_lane(self):
+        # EXP-167. At 27 metres both distances pass the outer 3D radius test,
+        # but the visibility map stops before the 18th tile.
+        g = Grid(grid())
+        request = {'op':'pair', 'from':(17,0,0), 'to':(0,0,0)}
+        near = query(g, request)
+        self.assertEqual(('clear', 'open'), (near['los'], near['coverReason']))
+        request['from'] = (18,0,0)
+        far = query(g, request)
+        self.assertLess(far['distance'], far['outerRadius'])
+        self.assertEqual(('outside-range', 'no-shot'), (far['los'], far['effectiveCover']))
+
+    def test_three_levels_clear_an_obstruction_in_both_directions(self):
+        m = grid()
+        m.static[3,3,1] = 0x180
+        g = Grid(m)
+        request = {'op':'pair', 'from':(0,3,0), 'to':(7,3,0), 'bothDirections':True}
+        low = query(g, request)
+        high = query(g, dict(request, fromLift=3))
+        for shot in (low, low['reverse']):
+            self.assertEqual(('blocked', 'no-shot'), (shot['los'], shot['effectiveCover']))
+        for shot in (high, high['reverse']):
+            self.assertEqual(('clear', 'open'), (shot['los'], shot['coverReason']))
+            self.assertEqual(7.3, round(shot['distance'] / 96, 1))
     def test_bad_points_are_never_assumed_open(self):
         self.m.coverloc.pop(self.b)
         self.assertEqual('unknown', self.shot((4,5,0))['effectiveCover'])
@@ -139,6 +163,39 @@ class TacticalPairs(unittest.TestCase):
 
 
 class TacticalMovement(unittest.TestCase):
+    def test_move_and_dash_boundaries_in_battle(self):
+        # EXP-167. A clear lane and two lanes beside it. Keep the fractional diagonal costs
+        # even when the path's reported integer cost equals the dash limit.
+        m = grid((22, 3, 2))
+        for x in range(21):
+            for y in range(3):
+                links = m.floor[x,y,0]['links']
+                links.append(tile_links.link((x+1,y,0), 1, []))
+                if y < 2:
+                    links.append(tile_links.link((x+1,y+1,0), 1.414, []))
+        g = Grid(m)
+        request = {'op':'range', 'from':(0,0,0), 'mobilityTiles':8.6}
+        reach = query(g, request)
+        self.assertEqual(reach, query(g, {'op':'range', 'from':(0,0,0), 'mobility':13}))
+        bands = {row['tile']:row['band'] for row in reach['tiles']}
+        for x, y, expected in [(8,0,1), (9,0,2), (17,0,2), (20,0,2), (21,0,None),
+                               (8,1,1), (9,1,2), (20,2,None), (21,2,None)]:
+            t = (x,y,0)
+            with self.subTest(tile=t):
+                self.assertEqual(expected, bands.get(t))
+                route = query(g, dict(request, op='route', to=t))
+                self.assertEqual(expected is not None, route['withinBudget'])
+
+    def test_mobility_display_round_trip(self):
+        from tactical_routes import mobility_from_tiles
+        for raw in range(1,101):
+            displayed = int(raw / 1.5 * 10) / 10
+            self.assertEqual(raw, mobility_from_tiles(displayed))
+        for invalid in (0, -1, 8.5, 8.66, 67, True, '8.6'):
+            with self.assertRaises(ValueError): mobility_from_tiles(invalid)
+        with self.assertRaises(ValueError):
+            query(Grid(crossing()), {'op':'range', 'from':(3,4,0), 'mobility':13, 'mobilityTiles':8.6})
+
     def test_mobility_converts_truncated_lwr_dash_before_applying_link_costs(self):
         g = Grid(crossing())
         request = {'op':'range', 'from':(3,4,0), 'mobility':3}
