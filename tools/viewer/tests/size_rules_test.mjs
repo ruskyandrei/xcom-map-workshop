@@ -48,7 +48,8 @@ assert.equal(unsizedKeepingMirror([2, 1, 0.5]), null);
 // the panel's words: units to 1/100, a factor to 1/1000 with its sign aside
 assert.equal(lengthText(72.638), '72.64');
 assert.equal(lengthText(96), '96');
-assert.equal(factorText(2.3214), '×2.321');
-assert.equal(factorText(-1), '×1.000');
+assert.equal(factorText(2.3214), '2.3214');
+assert.equal(factorText(-0.00005), '0.00005');
+assert.equal(factorText(-1), '1');
 
 console.log('size rules: a face drag in steps and never through zero, a typed length, factors on own axes or shear, words');

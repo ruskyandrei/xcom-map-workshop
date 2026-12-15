@@ -124,6 +124,9 @@ game keeps per tile. A copy keeps it only on its original's grid.
 
 ## Sized and mirrored pieces
 
+In the editor, type a positive Scale factor for a single piece. Snap applies to its resulting change
+in length. A change list's `resize` uses absolute factors in `sizeBy`. Keep the signs to preserve mirrors.
+
 A record can size and mirror a game piece with `sizeBy: [x, y, z]`: a multiplier over the piece's own scale on its
 own axes (X forward, Y right, Z up), three finite non-zero numbers. A negative factor mirrors that axis; the pose
 stays a plain rotation. The editor's Size tool and Mirror command write the same field.

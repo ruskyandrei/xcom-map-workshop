@@ -162,6 +162,7 @@ viewer.gizmo.setSelection(ids, ids[0]);
 const records = viewer.prefabRecords();
 if (!records) return {refused: 'the selection gives no prefab', ...out};
 out.base = records.base;        // the map's point the prefab's own corner stands at (game axes)
+out.bottom = Math.min(records.size.bounds[2], lo[2] - records.base[2]);
 out.left = records.left ?? [];
 out.counts = records.counts ?? null;
 // (`replace`: the library's prefab of that name, {id, revision}, saved over as its next revision)
@@ -225,7 +226,7 @@ def building_ground(scene, volume):
 
 
 def prefab_from_building(page, map_id, volume, name, skip=(), pad=10, dry=False, replace=None, keep_height=False, cursor=False,
-                         ground=None):
+                         ground=None, ground_bottom=False):
     """Everything standing in a building's floor boxes of a game map saved as a prefab by the page's own Save as
     prefab: the pieces whose pivots are inside the boxes (`pad` units wider), but those of the meshes in `skip`.
     `volume`: the building volume's short name (mapmaker scene buildings lists them). Its height 0 is the building's
@@ -246,6 +247,8 @@ def prefab_from_building(page, map_id, volume, name, skip=(), pad=10, dry=False,
     path = '/prefabs/%s/prefab.json' % out['saved']['id']
     saved = page.client.get(path)
     base = out['base']
+    if ground_bottom:
+        ground = out['bottom']  # lowest measured piece or building box, relative to the map grid
     step = 0.0 if keep_height or ground is None else float(ground)
     corner = [base[0], base[1], base[2] + step]
     document = {k: v for k, v in saved.items() if k not in ('revision', 'savedAt', 'file')}
@@ -473,7 +476,8 @@ def run_from_building(args):
         ground = building_ground(scene, args.volume)
         with PageSession(client) as page:
             out = prefab_from_building(page, entry['id'], args.volume, args.name, skip_names(args.skip), args.pad,
-                                       args.dry, replace=replace, keep_height=args.keep_height, cursor=args.cursor, ground=ground)
+                                       args.dry, replace=replace, keep_height=args.keep_height, cursor=args.cursor,
+                                       ground=ground, ground_bottom=args.ground_bottom)
     result.data.update(out)
     kinds = ', '.join('%d %s' % (n, k) for k, n in sorted(out['kinds'].items(), key=lambda kv: -kv[1]))
     skipped = {m.lower() for m in out.get('skipped') or {}}
@@ -494,7 +498,9 @@ def run_from_building(args):
     saved, height = out['saved'], out['height']
     result.revision = saved.get('revision')
     floor_at = height['lowestFloor'] - height['gridBottom'] - height['step']
-    if height['kept'] or not height['found']:
+    if args.ground_bottom:
+        where = 'its lowest piece or floor box is at height 0 (%g above the source grid bottom)' % height['step']
+    elif height['kept'] or not height['found']:
         where = ('its height 0 is %s\'s grid bottom, as the editor\'s Save as prefab has it%s; its lowest floor box starts %g '
                  'over it' % (entry['id'], '' if height['kept'] else ' (no floor tile of the map is round it to find its ground)',
                               round(floor_at, 2)))
@@ -588,7 +594,10 @@ def add_commands(commands):
     p.add_argument('--cursor', action='store_true', help='make the building\'s floors the cursor\'s (cursorFloors): the mouse '
                    'wheel stops at each of its floors where it is pasted, as the editor\'s Buildings view sets it')
     p.add_argument('--replace', action='store_true', help='save over the library\'s prefab of that name, as its next revision')
-    p.add_argument('--keep-height', action='store_true', help='keep the editor\'s height 0, the map\'s grid bottom, under '
+    heights = p.add_mutually_exclusive_group()
+    heights.add_argument('--ground-bottom', action='store_true', help='set the lowest piece or floor box to height 0, '
+                         'moving the whole saved selection together')
+    heights.add_argument('--keep-height', action='store_true', help='keep the editor\'s height 0, the map\'s grid bottom, under '
                    'the building (a building whose floor is a level over that stands a level over any ground it is pasted on)')
     p.add_argument('--dry', action='store_true', help='only say what would be selected')
     p = commands.leaf('list', run_prefab_list, 'List the workspace\'s prefab library: each prefab\'s size, pieces, lights, '

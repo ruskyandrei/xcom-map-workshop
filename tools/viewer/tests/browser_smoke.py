@@ -6287,6 +6287,10 @@ def prefab_library(browser, url):
     assert page.locator('#prefabLeft').is_hidden() and page.locator('#prefabOk').inner_text() == 'Save'
     page.locator('#prefabName').fill('')
     assert page.locator('#prefabOk').is_disabled()
+    assert not page.is_checked('#prefabBottom')
+    original = page.evaluate('viewer.editState()')
+    shift = page.evaluate('viewer.prefabRecords().size.bounds[2]')
+    page.check('#prefabBottom')
     page.locator('#prefabName').fill('Smoke prefab')
     page.locator('#prefabName').press('Enter')
     page.wait_for_selector('#prefabDialog', state='hidden')
@@ -6297,11 +6301,18 @@ def prefab_library(browser, url):
     listed = lambda: page.evaluate("fetch('/prefabs.json').then(r => r.json())")['prefabs']
     saved, = listed()
     assert (saved['name'], saved['revision'], saved['pieces'], saved['lights'], saved['buildings'], saved['maps']) == ('Smoke prefab', 1, ids['cars'] + 1, lights, 1, [here]), saved
+    doc = page.evaluate('id => viewer.prefabApi.load(id)', saved['id'])
+    assert page.evaluate('viewer.editState()') == original
+    assert page.evaluate('viewer.prefabRecords({groundBottom: true}).size.bounds[2]') == 0
+    for p, q in zip(doc['pieces'], records['pieces']):
+        assert abs(p['location'][2] - (q['location'][2] - shift)) < 0.001
+    assert abs(doc['buildings'][0]['floors'][0]['boxes'][0][2] - (records['buildings'][0]['floors'][0]['boxes'][0][2] - shift)) < 0.001
     # its picture is drawn from the selection and kept
     page.wait_for_function("fetch('/prefabs.json').then(r => r.json()).then(a => a.prefabs[0].picture)", timeout=20000)
     # the same name again offers to replace it: the next revision of the same prefab
     page.locator('#volumePrefab').click()
     page.wait_for_selector('#prefabDialog:not([hidden])')
+    assert not page.is_checked('#prefabBottom')
     page.locator('#prefabName').fill('smoke PREFAB')
     page.wait_for_function("document.getElementById('prefabOk').textContent === 'Replace'")
     assert 'revision 1' in page.locator('#prefabStatus').inner_text()

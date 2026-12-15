@@ -510,9 +510,9 @@ canvas { display: block; width: 100%; height: 100%; }
 .mirrorrow button.x { color: #e06c6c; } .mirrorrow button.y { color: #6c9de0; } .mirrorrow button.z { color: #6cc47d; }
 /* the Size fold (the size tool plan): the factors under the dimension fields, read only, one under each, the accent
    colour where it is not the map's own; Link axes and Reset size on one row */
-.sizefactors small { font: 11px Consolas, monospace; color: #7f95a1; padding-left: 7px; }
-.sizefactors small.changed, #sizeSum.changed { color: var(--accent); }
-#sizeBox .xyz.sizefactors { margin-top: 2px; }
+.sizefactors input.changed, #sizeSum.changed { color: var(--accent); }
+#sizeBox .xyz.sizefactors { margin-top: 5px; }
+#sizeBox .xyz { grid-template-columns: 32px repeat(3, minmax(0, 1fr)); }
 .sizefoot { align-items: center; }
 .sizefoot .check { margin: 0; }
 /* the Texture mapping fold of a made piece's section: its rows of two fields (U and V) after the row's name, as the Place

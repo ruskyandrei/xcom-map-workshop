@@ -337,6 +337,21 @@ def check_size_tool(browser, url, open_viewer):
     # a mirror alone is no size to reset (the button off); a mirror sized resets to the mirror alone
     assert page.evaluate('id => viewer.sizePiece(id, [-1, 1, 1])', pid)
     assert page.locator('#sizeReset').is_disabled(), 'a mirror alone: nothing to reset'
+    page.check('#sizeLink')
+    for value in ['2', '1.375']:
+        page.fill('#sizeKX', value)
+        page.press('#sizeKX', 'Enter')
+        assert close(page.evaluate('id => viewer.sizeOf(id)', pid), [-float(value), float(value), float(value)], 1e-5)
+    page.fill('#sizeKX', '7')
+    page.press('#sizeKX', 'Escape')
+    assert page.locator('#sizeKX').input_value() == '1.375'
+    page.uncheck('#sizeLink')
+    page.click('#sizeReset')
+    page.evaluate("viewer.setSnapMode('tile')")
+    page.fill('#sizeKZ', str(1 + 72 / before[2]))
+    page.press('#sizeKZ', 'Enter')
+    assert abs(page.evaluate(PANEL)[2] - before[2] - 64) < 0.05
+    page.evaluate("viewer.setSnapMode('off')")
     assert page.evaluate('id => viewer.sizePiece(id, [-2, 1, 1])', pid)
     assert page.locator('#sizeReset').is_enabled()
     page.click('#sizeReset')

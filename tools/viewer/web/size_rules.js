@@ -54,5 +54,5 @@ export function unsizedKeepingMirror(k) {
 
 /** A dimension as the panel shows it: units to 1/100, whole where it is whole. */
 export const lengthText = v => String(Math.round(v * 100) / 100);
-/** A size's factor as the panel shows it (its sign aside: a mirror is the Mirror command's): "×1.000". */
-export const factorText = k => `×${Math.abs(k).toFixed(3)}`;
+/** The editable magnitude. Keep small factors nonzero and ignore the separate mirror sign. */
+export const factorText = k => String(Number(Math.abs(k).toPrecision(12)));

@@ -9,7 +9,10 @@ in the saved project after the paste.
 
 - **Capture a whole building:** `mapmaker prefab from-building <map> <building> "<name>"` saves everything standing in a game
   building's volume as a prefab, with its floors. `mapmaker scene buildings <map>` lists a map's buildings.
-- **Its height 0 is the building's own ground:** the level most of the map's floor tiles round it are on. The
+- **To put the bottom of the selection at height 0**, use
+  `mapmaker prefab from-building <map> <building> "<name>" --ground-bottom`. The lowest piece or
+  floor box sets the height for the entire saved copy. The editor offers the same option for a selection.
+- **By default its height 0 is the building's own ground:** the level most of the map's floor tiles round it are on. The
   editor's own Save as prefab puts height 0 at the map's grid bottom, and a building on a deck a level over that (the
   pier office of `URB_PierA`) then stood a level over any ground it was pasted on, its roof unreached. Its own floor
   is not always its ground: a boxcar's floor box starts on the car's deck, most of a level over the yard. The answer

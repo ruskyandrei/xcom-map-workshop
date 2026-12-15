@@ -111,7 +111,7 @@ def building(prefab_id, left=(), deck=0.0):
                    outside=[dict(actor='XComDestructibleActor_20', mesh='SedanBody', location=[200, 2600, z])] if pad > 10 else [])
         if dry:
             return out
-        out.update(base=[192.0, 2544.0, -32.0], left=list(left),
+        out.update(base=[192.0, 2544.0, -32.0], bottom=deck - 4.5, left=list(left),
                    saved=dict(id=replace['id'] if replace else prefab_id, revision=1, name=name))
         return out
     return answer
@@ -477,6 +477,16 @@ class StepCommands(fx.Computer):
         kept = next(f for f in answer['findings'] if f['code'] == 'old-project-kept')
         self.assertEqual(kept['level'], 'warning')
         self.assertIn('a page keeps unsaved changes of it', kept['message'])
+
+    def test_prefab_ground_bottom_includes_geometry_below_the_floor_box(self):
+        prefab_id = self.shelf.add('Roof shed')
+        with self.page([building(prefab_id, deck=192)]):
+            code, answer, _ = sf.run_main('prefab', 'from-building', sf.MAP, 'XComBuildingVolume_3', 'Roof Copy',
+                                          '--ground-bottom', '--workspace', self.ws.root)
+        self.assertEqual(code, 0, answer)
+        self.assertIn('lowest piece or floor box is at height 0', answer['summary'])
+        self.assertEqual(answer['data']['corner']['at'][2], 155.5)
+        self.assertEqual(self.shelf.docs[prefab_id]['buildings'][-1]['floors'][0]['boxes'][0][2], 4.5)
 
     def test_prefab_from_building_and_list(self):
         made = building(self.shelf.add('Yard Shed'))

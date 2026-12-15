@@ -651,7 +651,10 @@
           <label class="z">Z<input id="sizeZ" type="number" step="any" aria-label="Size Z"></label>
         </div>
         <div class="xyz sizefactors" title="Its size as a factor of the map's own (1: as the map has it). The mesh other pieces share is not changed">
-          <span></span><small id="sizeKX"></small><small id="sizeKY"></small><small id="sizeKZ"></small>
+          <span class="xyzname">Scale</span>
+          <label>×<input id="sizeKX" type="number" step="any" min="0" aria-label="Scale X"></label>
+          <label>×<input id="sizeKY" type="number" step="any" min="0" aria-label="Scale Y"></label>
+          <label>×<input id="sizeKZ" type="number" step="any" min="0" aria-label="Scale Z"></label>
         </div>
         <div class="row sizefoot">
           <label class="check" title="Link axes: a handle or a typed size sizes it in proportion about the pivot"><input id="sizeLink" type="checkbox"> Link axes</label>
@@ -1010,6 +1013,7 @@
       <div class="dialoghead"><h2 id="prefabTitle">Save as prefab</h2><button id="prefabClose" class="icon" type="button" title="Cancel (Esc)" aria-label="Cancel"><svg class="i"><use href="#i-close"/></svg></button></div>
       <p id="prefabWhat" class="optionsnote"></p>
       <label class="prefabname" for="prefabName">Name<input id="prefabName" type="text" maxlength="120" autocomplete="off" spellcheck="false"></label>
+      <label class="check" id="prefabBottomRow" title="Move all saved pieces and floor boxes together. The selection in the map stays where it is."><input id="prefabBottom" type="checkbox"> Set the selection’s bottom to ground level (Z = 0)</label>
       <div id="prefabLeft" class="prefablist" hidden></div>
       <div id="prefabOff" class="prefablist" hidden></div>
       <div id="prefabProgress" class="prefabprogress" hidden><span class="busyring"></span><span id="prefabProgressBar" class="loadbar" hidden><span></span></span><span id="prefabProgressCount"></span></div>

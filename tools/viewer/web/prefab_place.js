@@ -64,7 +64,7 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
   // map's point the records' 0 stands at), names (each copied actor's record name) }, or null with nothing to save.
   // `clip`: a copy's own clip in place of the selection (the copy carried to another map, clipboard.js carryCopy): its
   // entries are read as they were copied, their roots gone or not (a cut), and its footprint goes by where they stand.
-  function prefabRecords({ complete = false, clip: given = null } = {}) {
+  function prefabRecords({ complete = false, clip: given = null, groundBottom = false } = {}) {
     if (complete) return builderRecords();
     const clip = given ?? snapshot();
     if (!clip) return null;
@@ -177,7 +177,8 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
                             floors: numbers.map(f => ({ boxes: list.filter(x => x.floor === f).map(x => x.box) })) });
     });
     const groups = [...groupTree(copied, mapChain).values()].map(g => ({ id: g.id, breakTogether: g.breakTogether === true, members: [...g.members.values()] }));
-    const normalized = normalizePrefab({ pieces, groups, buildings }, [['Selection', [...low, ...high].map((v, k) => v - origin[k % 3])]]);
+    const bounds = [...low, ...high].map((v, k) => v - origin[k % 3]);
+    const normalized = normalizePrefab({ pieces, groups, buildings }, [['Selection', bounds]], { ground: groundBottom ? bounds[2] : 0 });
     return { ...normalized, groups, donors: [...donors.values()].sort((a, b) => a.package.localeCompare(b.package)), left, offGrid, clip,
              base: [0, 1, 2].map(k => origin[k] + normalized.origin[k]), names,
       counts: { pieces: pieces.length - lights - effects - sounds - flares, lights, effects, sounds, flares, buildings: buildings.length, tiles: normalized.tiles },
@@ -380,6 +381,11 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
       return;
     }
     prefabDialog.records = records; prefabDialog.replace = null;
+    $('prefabBottomRow').hidden = whole;
+    $('prefabBottom').checked = false;
+    $('prefabBottom').onchange = e => {
+      prefabDialog.records = e.target.checked ? prefabRecords({ groundBottom: true }) : records;
+    };
     prefabDialog.builder = whole; prefabDialog.confirmed = null;
     const maps = records.donors.map(d => d.package);
     $('prefabWhat').textContent = `${prefabWords(records.counts)}${records.groups.length ? ` · ${plural(records.groups.length, 'group')}` : ''}`
@@ -421,6 +427,7 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
     $('prefabProgressBar').firstElementChild.style.width = total > 0 ? `${Math.round(100 * Math.min(1, done / total))}%` : '0';
     $('prefabProgressCount').textContent = on && total > 0 ? `${Math.min(done, total)} of ${total}` : '';
     $('prefabName').disabled = on;
+    $('prefabBottom').disabled = on;
   }
   function hidePrefabDialog(saved = false) { prefabProgress(false); prefabDialog.root.hidden = true; prefabDialog.records = null; prefabDialog.resolve?.(saved === true); prefabDialog.resolve = null; }
   $('prefabName').oninput = () => { prefabDialog.confirmed = null; prefabNameCheck(); };

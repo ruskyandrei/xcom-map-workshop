@@ -236,19 +236,29 @@ export function createSizeTool({ $, alongLine, camera, editChanged, flashHint, g
     fields.forEach((input, g) => { if (document.activeElement !== input) input.value = lengthText(dims[g]); input.disabled = dims[g] < FLAT; });
     // (one piece's factors on its own axes; several pieces' differ, so none is shown)
     const k = one ? (list[0].userData.sizeBy ?? [1, 1, 1]) : null;
-    factorsShown.forEach((el, g) => { el.textContent = k ? factorText(k[g]) : ''; el.classList.toggle('changed', Boolean(k) && Math.abs(Math.abs(k[g]) - 1) > 1e-6); });
+    factorsShown[0].closest('.sizefactors').hidden = !one;
+    factorsShown.forEach((input, g) => {
+      if (document.activeElement !== input) input.value = k ? factorText(k[g]) : '';
+      input.disabled = !one || dims[g] < FLAT;
+      input.classList.toggle('changed', Boolean(k) && Math.abs(Math.abs(k[g]) - 1) > 1e-6);
+    });
     $('sizeSum').textContent = dimsText(state.box);
     $('sizeSum').classList.toggle('changed', list.some(r => r.userData.sizeBy));
     $('sizeReset').disabled = !list.some(r => resized(r.userData.sizeBy));
   }
   // A typed dimension (game axis `g`): the pieces sized along it about the gizmo's pivot (with Link axes, in proportion),
   // the value taken in Snap's steps as a drag is. One undo step.
-  function typedSize(g, typed) {
+  function typedSize(g, typed, factor = false) {
     const list = targetsNow();
     if (!list.length || !sizable(list) || !Number.isFinite(typed)) { sizePanel(); return false; }
     const state = stateOf(list), axis = VIEW[g], length = state.box.getSize(new THREE.Vector3()).getComponent(axis);
     if (length < FLAT) { sizePanel(); return false; }
     const dir = new THREE.Vector3(); dir.setComponent(axis, 1); dir.applyQuaternion(state.frame.q);
+    if (factor) {
+      if (!state.frame.one || typed <= 0) return false;
+      typed = length * typed / Math.abs(state.sizesBefore[0]?.[g] ?? 1);
+      if (!Number.isFinite(typed)) return false;
+    }
     const f = typedLength(typed, length, stepOf(dir)) / length;
     const out = sized(state, $('sizeLink').checked ? [f, f, f] : [0, 1, 2].map(a => (a === axis ? f : 1)), gizmo.pivotFrame()?.position ?? new THREE.Vector3());
     if (out.shear) { flashHint('These pieces are turned differently: sized along one axis they would need shear. Tick Link axes, or size them one at a time'); sizePanel(); return false; }
@@ -264,9 +274,17 @@ export function createSizeTool({ $, alongLine, camera, editChanged, flashHint, g
     return gizmo.transform(list, list.map((r, i) => sizedMatrix(r.userData.source, unsizedActor(r.userData.source, r.matrix, r.userData.sizeBy), sizes[i])),
                            sizes, 'Reset size');
   }
-  fields.forEach((input, g) => {
-    input.addEventListener('change', () => { if (input.value.trim() === '' || !typedSize(g, Number(input.value))) sizePanel(); });
-    input.addEventListener('keydown', e => { if (e.key === 'Enter') input.blur(); else if (e.key === 'Escape') { input.blur(); sizePanel(); } });
+  for (const row of [fields, factorsShown]) row.forEach((input, g) => {
+    let initial;
+    input.onfocus = () => { initial = input.value; };
+    input.onchange = () => {
+      if (input.value !== initial && input.value.trim()) typedSize(g, Number(input.value), row === factorsShown);
+    };
+    input.onblur = sizePanel;
+    input.onkeydown = e => {
+      if (e.key === 'Escape') input.value = initial;
+      if (e.key === 'Enter' || e.key === 'Escape') input.blur();
+    };
   });
   $('sizeReset').onclick = () => resetSize();
   onHub('edit', 'size-panel', () => { if (!gizmo.controls.dragging) sizePanel(); });
