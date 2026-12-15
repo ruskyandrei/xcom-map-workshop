@@ -155,7 +155,7 @@
             <button id="editTactical" type="button" aria-keyshortcuts="Shift+v" title="Inspect the current built grid" aria-pressed="false"><svg class="i"><use href="#i-tactical"/></svg><span>Tactical Preview</span><kbd>Shift+V</kbd></button>
             <div id="tacticalFlyout" class="viewsub" role="group" aria-label="Tactical Preview">
               <div class="seg"><button id="tacInspect" type="button" class="on" aria-pressed="true">Inspect</button><button id="tacMove" type="button" aria-pressed="false">Movement</button></div>
-              <label>Grid level <select id="tacLevel"></select></label>
+              <label title="Pick the nearest visible floor. Choose a grid level only to probe a specific height or a missing floor.">Pick on <select id="tacLevel"></select></label>
               <label>Show <select id="tacArea" aria-label="Area overlay"></select></label>
               <select id="tacDirection" aria-label="Scan direction"><option value="to">Into this tile</option><option value="from">From this tile</option></select>
               <div id="tacLegend" class="flytext" role="status"></div>

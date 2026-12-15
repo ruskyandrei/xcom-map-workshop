@@ -72,7 +72,8 @@ class Grid(BuildTiles):
         for t in self.stops:
             levels[t[2]] += 1
         return dict(dims=self.dims, corner=self.corner, stops=len(self.stops), floors=len(self.standing),
-                    levels=levels, links=sum(len(row['links']) for row in self.floors.values()),
+                    levels=levels, floorLevels=sorted({t[2] for t in self.standing}),
+                    links=sum(len(row['links']) for row in self.floors.values()),
                     rules=1, size=tile_links.TILE)
 
     def status(self, t):

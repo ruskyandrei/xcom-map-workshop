@@ -1,7 +1,7 @@
-// All points stay in three.js coordinates here. One batched surface per active level.
+// All points stay in three.js coordinates here. One surface for every floor that can be picked.
 import * as THREE from 'three';
 import { floorQuad } from './view_layout.js';
-import { stepIn } from './pick_stack.js';
+import { samePlace, stackOf, stepIn } from './pick_stack.js';
 import { probe } from './tactical_rules.js';
 
 function dispose(group) {
@@ -24,11 +24,13 @@ function line(group, points, color, dashed = false) {
   group.add(stroke);
 }
 
-export function createTacticalOverlay({ world, rayAt, chosenStorey }) {
+export function createTacticalOverlay({ camera, world, rayAt, chosenStorey }) {
   const tint = new THREE.Group();
   const layer = new THREE.Group(), base = new THREE.Group(), pins = new THREE.Group(), outline = new THREE.Group();
   layer.add(base, tint, pins, outline);
-  let grid, level, rows, floor, records;
+  let grid, level, rows, floor, records, stepped;
+  const included = t => level == null || t[2] === level;
+  const place = (x,y) => ({ x,y,camera:camera.matrixWorld.elements.map(v => v.toFixed(2)).join(',') });
   const V = THREE.Vector3;
   function quad(t) {
     const row = rows.get(String(t));
@@ -44,13 +46,13 @@ export function createTacticalOverlay({ world, rayAt, chosenStorey }) {
     return !storey || row.location[2] < storey.z + 64;
   }
   function show(g, n, data) {
-    grid = g; level = n; rows = data;
+    grid = g; level = n; rows = data; stepped = null;
     dispose(base); dispose(pins); dispose(outline);
     if (!layer.parent) world.add(layer);
     const vertices = [];
     records = [];
     for (const row of data.values()) {
-      if (!row.location || row.tile[2] !== n || !visible(row)) continue;
+      if (!row.location || !included(row.tile) || !visible(row)) continue;
       records.push(row);
       const q = quad(row.tile);
       for (const i of [0,1,2,0,2,3]) vertices.push(...q[i].toArray());
@@ -61,29 +63,31 @@ export function createTacticalOverlay({ world, rayAt, chosenStorey }) {
   }
   function pick(x, y) {
     if (!floor) return null;
+    if (stepped && samePlace(stepped.place, place(x,y))) return stepped.tile;
+    stepped = null;
     const ray = rayAt(x, y), hit = ray.intersectObject(floor)[0];
     if (hit) return records[Math.floor(hit.faceIndex / 2)].tile;
+    if (level == null) return null;
+    // The plane is only for probing a missing floor at an explicitly chosen height.
     const p = ray.ray.intersectPlane(new THREE.Plane(new V(0, 1, 0), -grid.corner[2] - level*64), new V());
     const t = p && probe(grid, p.x, p.z, level);
     return t && rows.get(String(t))?.location ? null : t;
   }
-  // Only Ctrl+wheel requests other occupied levels. Intersect their actual sloped quads,
-  // ordered by camera distance. A storey cut never creates another selectable floor.
   function step(x, y, dir) {
     if (!floor) return null;
-    const ray = rayAt(x,y).ray, hits = [];
-    for (const row of rows.values()) {
-      if (!row.location) continue;
-      const q = quad(row.tile), p = new V();
-      if ((ray.intersectTriangle(q[0],q[1],q[2],false,p) || ray.intersectTriangle(q[0],q[2],q[3],false,p)) && visible(row))
-        hits.push({ tile:row.tile, distance:p.distanceTo(ray.origin) });
-    }
-    hits.sort((a,b) => a.distance-b.distance);
-    const at = hits.findIndex(h => h.tile[2] === level);
-    return hits[stepIn(hits.length, dir, at)]?.tile;
+    const here = place(x,y);
+    const hits = rayAt(x,y).intersectObject(floor).map(hit => ({
+      distance:hit.distance, tile:records[Math.floor(hit.faceIndex / 2)].tile,
+    }));
+    const stack = stackOf(hits, h => h.tile.join(','));
+    if (!stack.length) return null;
+    const at = stepped && samePlace(stepped.place, here) ? stack.findIndex(h => h.tile === stepped.tile) : 0;
+    const tile = stack[stepIn(stack.length, dir, at)]?.tile;
+    stepped = { place:here, tile };
+    return tile;
   }
   function mark(t, color, dotted = false) {
-    if (!t || t[2] !== level) return;
+    if (!t || !included(t)) return;
     const row = rows.get(String(t));
     if (row?.location && !visible(row)) return;
     const q = quad(t);
@@ -123,7 +127,7 @@ export function createTacticalOverlay({ world, rayAt, chosenStorey }) {
   }
   // The two standing pins remain distinct from the dashed firing square, including from above.
   function pin(t, color) {
-    if (!t || t[2] !== level) return;
+    if (!t || !included(t)) return;
     const row = rows.get(String(t));
     if (!row?.location || !visible(row)) return;
     const p = middle(t), top = p.clone(); top.y += 55;
@@ -137,7 +141,7 @@ export function createTacticalOverlay({ world, rayAt, chosenStorey }) {
     pins.add(dot);
   }
   function shot(r) {
-    if (!r || ![r.from[2],r.to[2]].includes(level)) return;
+    if (!r || !included(r.from) && !included(r.to)) return;
     const standing = middle(r.from), end = middle(r.to);
     for (const p of [standing,end]) p.y += 38;
     mark(r.from, 0x78eee1); pin(r.from, 0x78eee1);
@@ -155,12 +159,12 @@ export function createTacticalOverlay({ world, rayAt, chosenStorey }) {
     dispose(pins);
     shot(result);
     if (occupied) mark(occupied, 0xff7b79, true);
-    if (!row || row.tile[2] !== level || row.location && !visible(row)) return;
+    if (!row || !included(row.tile) || row.location && !visible(row)) return;
     mark(row.tile, 0xffca70);
     if (row.status === 'stop') pin(row.tile, 0xffca70);
     for (const side of row.faces) shield(row, side, applied === side.face);
     for (const link of result ? [] : row.links ?? []) {
-      if (link.to[2] === level) line(pins, [middle(row.tile), middle(link.to)], 0xc5d9eb, true);
+      if (included(link.to)) line(pins, [middle(row.tile), middle(link.to)], 0xc5d9eb, true);
     }
   }
   function paint(tiles, palette) {
@@ -168,7 +172,7 @@ export function createTacticalOverlay({ world, rayAt, chosenStorey }) {
     const batches = new Map();
     for (const tile of tiles) {
       const t = tile.tile, row = rows.get(String(t)), color = palette[tile.band];
-      if (!row?.location || t[2] !== level || !color || !visible(row)) continue;
+      if (!row?.location || !included(t) || !color || !visible(row)) continue;
       if (!batches.has(color)) batches.set(color, []);
       const points = batches.get(color), q = quad(t), centre = middle(t);
       for (const p of q) p.lerp(centre, tile.leanOnly ? .24 : tile.band === 1 ? .03 : .11);
@@ -181,11 +185,11 @@ export function createTacticalOverlay({ world, rayAt, chosenStorey }) {
     pin(start, 0x78eee1); pin(end, 0xffca70); pin(stop, 0xc5b6ff);
     mark(start, 0x78eee1); mark(end, 0xffca70); mark(stop, 0xc5b6ff);
     for (const part of trip?.legs ?? []) for (const step of part.steps) {
-      if (step.start[2] !== level && step.to[2] !== level) continue;
+      if (!included(step.start) && !included(step.to)) continue;
       const a = middle(step.start), b = middle(step.to);
       a.y += 12; b.y += 12;
       arrow(a, b, step.action === 'plain' ? 0x85ffe1 : 0xffc069);
-      if (step.to[2] !== step.start[2]) mark(step.to[2] === level ? step.to : step.start, 0xffc069, true);
+      if (step.to[2] !== step.start[2]) mark(included(step.to) ? step.to : step.start, 0xffc069, true);
     }
   }
   function highlight(root) {
@@ -193,7 +197,7 @@ export function createTacticalOverlay({ world, rayAt, chosenStorey }) {
     if (root) outline.add(new THREE.BoxHelper(root, 0xffce73));
   }
   function clear() {
-    world.remove(layer); dispose(tint); dispose(base); dispose(pins); dispose(outline); floor = rows = records = grid = null;
+    stepped = null; world.remove(layer); dispose(tint); dispose(base); dispose(pins); dispose(outline); floor = rows = records = grid = null;
   }
   function orient(camera) {
     for (const child of pins.children) if (child.userData.faceCamera) child.quaternion.copy(camera.quaternion);

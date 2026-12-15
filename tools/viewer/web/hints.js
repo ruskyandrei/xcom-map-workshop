@@ -69,8 +69,8 @@ export function createHints({ $, gizmo }) {
     const hint = $('dragHint'), mode = bannerNow();
     if (mode) { banner(hint, mode); return; }
     hint.classList.remove('place');
-    if (tacticalOn) { hint.hidden = false; hint.replaceChildren($('tacRoute').hidden ? 'Inspect · Pick target, then shooter · Ctrl+wheel changes level · Esc backs out'
-      : 'Movement · Pick start and destination · Ctrl+wheel changes level · Esc backs out'); return; }
+    if (tacticalOn) { hint.hidden = false; hint.replaceChildren($('tacRoute').hidden ? 'Inspect · Pick target, then shooter · Ctrl+wheel steps through floors · Esc backs out'
+      : 'Movement · Pick start and destination · Ctrl+wheel steps through floors · Esc backs out'); return; }
     if (pickTool) {
       hint.hidden = false; hint.replaceChildren('Box select: drag over the ground, around the pieces to take · ');
       text(hint, 'kbd', 'Esc'); hint.append(' cancels');

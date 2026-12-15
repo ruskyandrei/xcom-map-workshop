@@ -324,7 +324,7 @@ body.tactical .buildrail .buildfly { display: none; }
 #tacticalFlyout .seg { display: flex; margin: 4px 0 9px; }
 #tacticalFlyout .seg button { width: auto; height: 28px; flex: 1; font-size: 12px; }
 #tacticalFlyout select { width: 100%; margin: 3px 0; padding: 4px; }
-#tacticalFlyout #tacLevel { width: 60px; }
+#tacticalFlyout #tacLevel { width: 106px; }
 #tacticalFlyout label { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 #tacLegend { white-space: normal; max-width: 165px; }
 #tacEvidence > div { margin: 5px 0; }

@@ -9,6 +9,7 @@ def check_tactical(page):
     if page.evaluate('!viewer.project() && !viewer.dirty() && viewer.data.name === "URB_Bar"'):
         page.wait_for_function("!document.querySelector('#tacReady').hidden || document.querySelector('#tacActions').innerText.includes('Retry')")
         assert 'Original package' in page.inner_text('#tacSource'), page.inner_text('#tacticalPanel')
+        assert page.input_value('#tacLevel') == 'auto'
         page.click('#tacDetails summary')
         page.fill('#tacCoords', '12,12,0')
         page.press('#tacCoords', 'Enter')
@@ -18,6 +19,7 @@ def check_tactical(page):
         page.wait_for_selector('#tacShot')
         page.click('#tacDetails summary')
         assert page.inner_text('#tacLos') == 'Clear'
+        assert page.input_value('#tacLevel') == 'auto'
         page.click('#tacSwap')
         page.wait_for_function("document.querySelector('#tacTitle').textContent === 'Target 0, 8'")
         page.click('#tacClear')

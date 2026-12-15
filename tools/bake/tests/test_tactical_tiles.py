@@ -41,6 +41,15 @@ class TacticalReference(unittest.TestCase):
             row = query(g,dict(op='tile', tile=t, explain=True))
         self.assertEqual((1,2,3),row['poses'][row['floorActor']]['location'])
 
+    def test_floor_list_includes_layers_without_stops(self):
+        m = crossing()
+        for t in ((7,4,3),(8,4,3)):
+            m.static[t] |= tile_links.OCCUPIED
+        g = Grid(m)
+        self.assertEqual(0, g.summary()['levels'][3])
+        self.assertEqual([0,3], g.summary()['floorLevels'])
+        self.assertEqual('occupied', g.level(3)[0]['status'])
+
     def test_window_then_wall(self):
         m = grid()
         m.static[3, 4, 0] |= 0x100

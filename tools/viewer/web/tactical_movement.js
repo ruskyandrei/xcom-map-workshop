@@ -32,7 +32,7 @@ export function createMovement({ area, $, ask, overlay, coords, rowAt, levelOf, 
       if (step.action !== 'plain') detail.append(' ' + step.action + ' → ' + coords(step.to) + ' ');
     }
     for (const n of new Set(trip?.tiles?.map(t => t[2]))) {
-      if (n !== levelOf()) text(detail, 'button', 'Reveal level ' + n).onclick = () => changeLevel(n);
+      if (levelOf() != null && n !== levelOf()) text(detail, 'button', 'Reveal level ' + n).onclick = () => changeLevel(n);
     }
     overlay.route(start, end, via, trip);
     overlay.paint(bands, {1:0x52ecc3, 2:0x599eff});
@@ -85,7 +85,7 @@ export function createMovement({ area, $, ask, overlay, coords, rowAt, levelOf, 
         if (id !== serial) return;
         const r = rowAt(t);
         if (r.status === 'stop' && r.location[2] >= z-112 && r.location[2] <= z+16) {
-          start = t; await changeLevel(k); solve(); return;
+          start = t; if (levelOf() != null) await changeLevel(k); solve(); return;
         }
       }
       flashHint('No valid destination under that landing slot');

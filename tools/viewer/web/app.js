@@ -1199,7 +1199,7 @@ $('wire').onchange = e => {
 $('exposure').oninput = e => { renderer.toneMappingExposure = Number(e.target.value); };
 // Handle drags, sun and lights get capture priority before ordinary picking. The grid was registered first.
 const tactical = createTacticalPreview({
-  $, camera, controls, world, renderer, rayAt, chosenStorey, flashHint, restingHint, dirty: unsavedDocument, drawFloorTiles,
+  $, camera, world, renderer, rayAt, chosenStorey, flashHint, restingHint, dirty: unsavedDocument, drawFloorTiles,
   setNormalView, setGridTool, setPickTool, select, lightButton, showPop, saveProject, openBuild,
   actorPose, showPieces, stopPickBox, zoneSoldiers, zoneState, prefabTest });
 const { clearPointerStart } = createPointerWiring({

@@ -9,17 +9,17 @@ import { assigning, breaking, builder, builderMode, data, gridDrag, gridTool, la
   tacticalOn, wallDrawing, zonePlacing } from './editor_state.js';
 import { anyGizmoBusy } from './view_gizmo.js';
 import { createTacticalOverlay } from './tactical_overlay.js';
-import { address, directions, localRow, pickLevel, sameTile, statuses, viewGrid, shotWords } from './tactical_rules.js';
+import { address, directions, localRow, sameTile, statuses, viewGrid, shotWords } from './tactical_rules.js';
 
 const post = (part, body) => call('POST', '/tactical/' + part, body);
 const get = part => call('GET', '/tactical/' + part, undefined, { init: { cache: 'no-store' } });
 const release = id => id && post('jobs/' + id + '/cancel', {}).catch(() => {});
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-export function createTacticalPreview({ $, camera, controls, world, renderer, rayAt, chosenStorey, flashHint, restingHint, dirty,
+export function createTacticalPreview({ $, camera, world, renderer, rayAt, chosenStorey, flashHint, restingHint, dirty,
   drawFloorTiles, setNormalView, setGridTool, setPickTool, select, lightButton, showPop, saveProject, openBuild,
   prefabTest, zoneSoldiers, zoneState, actorPose, showPieces, stopPickBox }) {
-  const overlay = createTacticalOverlay({ world, rayAt, chosenStorey });
+  const overlay = createTacticalOverlay({ camera, world, rayAt, chosenStorey });
   const panel = $('tacticalPanel'), detail = $('tacDetails'), levels = $('tacLevel');
   let lease, snapshot, grid, level = null, source, context, basis, target, hovered, question, info;
   let shooter, result, occupied, choosing = false, timer, pairId = 0, radii = [27,27];
@@ -33,11 +33,11 @@ export function createTacticalPreview({ $, camera, controls, world, renderer, ra
   const rowAt = t => t && (rows.get(String(t)) ?? { tile: t, status: 'no-floor', faces: [] });
   let moving = false;
   const area = createArea({ $, overlay, release, get, post, flashHint, noReach: () => movement.noReach(),
-    current: () => ({ snapshot, level, moving, fixed: moving ? movement.start() : target,
+    current: () => ({ snapshot, level: level ?? (moving ? movement.start() : target)?.[2], moving, fixed: moving ? movement.start() : target,
       metres: radii[0], occupied, basis: movement.options().basis }) });
   const movement = createMovement({ area, $, ask, overlay, coords, rowAt, levelOf: () => level, loadLevel, changeLevel,
     zoneSoldiers, zoneState, gridOf: () => grid, onError: failure, flashHint,
-    handOff: async t => { clearShot(); task(false); await changeLevel(t[2]); if (grid) inspect(t); } });
+    handOff: async t => { clearShot(); task(false); if (level != null) await changeLevel(t[2]); if (grid) inspect(t); } });
   function task(move) {
     moving = move; area.mode(move);
     hovered = null; choosing = false;
@@ -111,13 +111,14 @@ export function createTacticalPreview({ $, camera, controls, world, renderer, ra
       const key = JSON.stringify([grid.corner, grid.dims, grid.offset, source.source?.sha256]);
       if (basis !== key) { movement.reset(); target = shooter = occupied = null; level = null; radii = [27,27]; }
       basis = key;
-      grid.levels.forEach((n, i) => levels.add(new Option(String(i), String(i))));
+      levels.add(new Option('Any floor', 'auto'));
+      grid.levels.forEach((n, i) => levels.add(new Option('Level ' + i, String(i))));
       $('tacActions').replaceChildren();
       $('tacSource').textContent = source.original ? 'Original package · ' + source.variant : (source.omissions.length ? 'Partial · ' : '') +
         (builderMode ? 'Stage' : 'Base package') + ' · Built ' + new Date(source.builtAt).toLocaleString();
       $('tacLimits').textContent = (source.original ? '' : 'Revision ' + revision() + ' · ') + source.variant + ' · ' + source.mode +
         '. ' + source.exclusions.join(' ') + (source.omissions.length ? ' Omitted ' + JSON.stringify(source.omissions) : '');
-      await changeLevel(level ?? pickLevel(grid, controls.target.y));
+      await changeLevel(level);
       if (epoch !== token) return;
       if (target) {
         await loadLevel(target[2]);
@@ -151,10 +152,11 @@ export function createTacticalPreview({ $, camera, controls, world, renderer, ra
     area.cancel();
     const id = ++levelRequest;
     try {
-      await loadLevel(n);
+      if (n === null) await Promise.all(grid.floorLevels.map(loadLevel));
+      else await loadLevel(n);
       if (id !== levelRequest) return;
       if (!shooter) cancelPair();
-      level = n; levels.value = String(n); hovered = null; dock = $('floor').value;
+      level = n; levels.value = n == null ? 'auto' : String(n); hovered = null; dock = $('floor').value;
       overlay.show(grid, n, rows); $('tacReady').hidden = false;
       render();
     } catch (error) { if (id === levelRequest) failure(error); }
@@ -259,7 +261,7 @@ export function createTacticalPreview({ $, camera, controls, world, renderer, ra
     const applied = showResult();
     const row = info ?? rowAt(target ?? hovered);
     $('tacTitle').textContent = row ? (target && row.status === 'stop' ? 'Target ' : 'Tile ') + coords(row.tile).split(', ').slice(0,2).join(', ') : 'Inspect a tile';
-    $('tacStatus').textContent = row ? statuses[row.status] ?? 'Unknown' : 'Level ' + level;
+    $('tacStatus').textContent = row ? statuses[row.status] ?? 'Unknown' : level == null ? 'Any floor' : 'Level ' + level;
     $('tacTile').hidden = !row;
     if (row && (row !== painted || applied !== appliedSide)) {
       painted = row; appliedSide = applied;
@@ -324,19 +326,15 @@ export function createTacticalPreview({ $, camera, controls, world, renderer, ra
       area.cancel(); cancelPair(); shooter = null; inspect(t);
     }
   }
-  let wheelDelta = 0, wheelId = 0;
+  let wheelDelta = 0;
   async function stepProbe(x,y,dir) {
-    const id = ++wheelId, token = epoch;
-    try {
-      const list = grid.levels.flatMap((n,i) => n ? [i] : []);
-      await Promise.all(list.map(loadLevel));
-      if (epoch !== token || id !== wheelId) return;
-      const t = overlay.step(x,y,dir);
-      if (!t) return flashHint('No visible floor here');
-      await changeLevel(t[2]);
-      if (epoch !== token || id !== wheelId) return;
-      hover({ clientX:x, clientY:y }); flashHint('Grid level ' + t[2] + ' · ' + coords(t));
-    } catch (error) { if (epoch === token) failure(error); }
+    const token = epoch;
+    if (level != null) await changeLevel(null);
+    if (epoch !== token) return;
+    const t = overlay.step(x,y,dir);
+    if (!t) return flashHint('No visible floor here');
+    hover({ clientX:x, clientY:y });
+    flashHint('Tile ' + coords(t) + ' · Ctrl+wheel for the next floor');
   }
   function wheel(e) {
     if (!tacticalOn || !e.ctrlKey) return false;
@@ -367,11 +365,7 @@ export function createTacticalPreview({ $, camera, controls, world, renderer, ra
   function tick(now) {
     if (!tacticalOn) return;
     if (grid) overlay.orient(camera);
-    if (grid && !pending && level !== null && $('floor').value !== dock) {
-      dock = $('floor').value;
-      const chosen = chosenStorey(controls.target.x, controls.target.z);
-      changeLevel(chosen ? pickLevel(grid, chosen.z) : level);
-    }
+    if (grid && !pending && $('floor').value !== dock) changeLevel(null);
     if (now < nextCheck) return;
     nextCheck = now + 2500;
     if (state() !== context) return prepare();
@@ -407,12 +401,13 @@ export function createTacticalPreview({ $, camera, controls, world, renderer, ra
     if (shooter) requestPair(shooter); else render();
   };
   $('editTactical').onclick = () => toggle(!tacticalOn);
-  levels.onchange = () => { changeLevel(Number(levels.value)); levels.blur(); };
+  levels.onchange = () => { changeLevel(levels.value === 'auto' ? null : Number(levels.value)); levels.blur(); };
   detail.ontoggle = () => { if (detail.open && grid && target && !info?.ways) inspect(target); };
   $('tacPick').onsubmit = e => {
     e.preventDefault();
     const t = $('tacCoords').value.trim().split(/[, ]+/).map((v,i) => Number(v) + (grid.offset[i] ?? 0));
     if (t.length !== 3 || !t.every((v,i) => Number.isInteger(v) && v >= 0 && v < grid.dims[i])) return flashHint('Outside grid');
+    if (level === null && loaded.has(t[2])) return pickTile(t);
     changeLevel(t[2]).then(() => { if (grid) pickTile(t); });
   };
   renderer.domElement.addEventListener('pointerleave', () => { if (tacticalOn) hover(null); });

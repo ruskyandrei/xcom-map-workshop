@@ -3320,8 +3320,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   In the prefab builder, save the prefab and choose <b>Prepare quick stage</b> if needed.
   Close the ready window to inspect it. Launch test is a separate choice.</p>
 <h4>Inspect</h4>
-<p>Hover for a floor, its height and its four sides. Click to pin the target. Use the grid level
-  under the view's row or Ctrl+wheel to distinguish stacked tiles. Grid levels count from zero.
+<p>Hover for a floor, its height and its four sides. Click to pin the target.
+  <b>Any floor</b> picks the nearest visible surface. The two units or the stops on a route can be on
+  different floors. With floors stacked under the pointer, hold Ctrl and turn the wheel to reach the one
+  underneath. Moving the pointer away restores ordinary picking. Choose a specific level under
+  <b>Pick on</b> to probe a missing floor. Grid levels count from zero.
   The Floors buttons cut away storeys and can hide several levels together. In Details, enter
   three tile coordinates and press Enter to make a pick from the keyboard. You can also read
   the floor owner and walking links, compare collision with the stored faces and, for an

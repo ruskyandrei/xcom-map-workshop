@@ -19,11 +19,6 @@ export function localRow(row, grid) {
   return { ...row, location: row.location?.map((v, i) => v - grid.shift[i]) };
 }
 
-export function pickLevel(grid, height) {
-  const occupied = grid.levels.flatMap((n, i) => n ? [i] : []);
-  return occupied.sort((a, b) => Math.abs(grid.corner[2] + 64*a - height) - Math.abs(grid.corner[2] + 64*b - height))[0] ?? 0;
-}
-
 export function shotWords(r) {
   const lean = r.shooterLean && r.shooterLean !== 'none' ? r.shooterLean + ' lean' : '';
   const covered = ['low','high'].includes(r.effectiveCover);
