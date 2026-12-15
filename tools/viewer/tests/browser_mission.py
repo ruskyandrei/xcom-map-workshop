@@ -51,7 +51,9 @@ def check_streams(page):
     found = page.evaluate("""() => {
       for (const [k, m] of (viewer.data.missions ?? []).entries())
         for (const s of m.streams ?? []) {
-          const o = (viewer.data.streams[s]?.missionObjects ?? []).find(x => x.group && ['powerNode', 'bomb', 'capturePoint'].includes(x.kind));
+          // A capture point moves inside its hold area. Pick the volume to move the whole group.
+          const o = (viewer.data.streams[s]?.missionObjects ?? []).find(x => x.group &&
+            (['powerNode', 'bomb'].includes(x.kind) || (x.kind === 'capturePoint' && x.role === 'volume')));
           if (o) return { mission: k, stream: s, actor: o.actor, parts: viewer.data.streams[s].missionObjects.filter(x => x.group === o.group).length };
         }
       return null; }""")
