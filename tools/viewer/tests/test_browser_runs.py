@@ -1,5 +1,13 @@
 """Check the smoke schedule without a cache, server or browser."""
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
+from io import StringIO
+import json
+from pathlib import Path
+import sys
+import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 import browser_smoke as smoke
 
@@ -28,3 +36,51 @@ class BrowserRuns(unittest.TestCase):
                         if flag:
                             self.assertIn('--' + flag, args, name)
                 self.assertEqual('--play' in args, bool(run.get('play')))
+
+
+class Reports(unittest.TestCase):
+    def run_cases(self, only, error=None):
+        # A new browser process normally owns these collections for one run.
+        self.addCleanup(smoke.SKIPPED.clear)
+        self.addCleanup(smoke.SERVER_ERRORS.clear)
+        self.addCleanup(smoke.CURRENT.update, check=None)
+        browser = mock.Mock()
+        page = browser.new_page.return_value
+        page.locator.return_value.is_visible.return_value = False
+        page.evaluate.side_effect = ['Bar', 'urb_bar.upk', 59, 'map', True, 'full', True, dict(objects=1)]
+        responses = []
+        page.on.side_effect = lambda event, fn: responses.append(fn) if event == 'response' else None
+
+        def broken(ctx):
+            for send in responses:
+                send(SimpleNamespace(status=503, request=SimpleNamespace(method='GET'), url='/sample'))
+            raise AssertionError('deliberate failure')
+
+        cases = (smoke.Check('pass', lambda ctx: 12, 'works'),
+                 smoke.Check('omit', lambda ctx: smoke.skip('omit', 'no sample', whole=True), 'skip'),
+                 smoke.Check('broken', broken, 'error', full=False))
+        driver = SimpleNamespace(sync_playwright=nullcontext)
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(sys.modules, {'playwright.sync_api': driver}), \
+                mock.patch.object(smoke.browser_choice, 'launch', return_value=browser), \
+                mock.patch.object(smoke, 'CHECKS', cases), redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            shot = Path(folder) / 'check.png'
+            with self.assertRaisesRegex(*error) if error else nullcontext():
+                smoke.smoke(SimpleNamespace(url='about:blank', screenshot=shot, only=only))
+            self.assertEqual(page.screenshot.called, only != 'broken')
+            return json.loads(shot.with_suffix('.json').read_text(encoding='utf-8'))
+
+    def test_default_report_distinguishes_a_whole_skip(self):
+        report = self.run_cases(None)
+        self.assertEqual(report['ran'], ['pass'])
+        self.assertEqual(report['results'], {'pass': 12})
+        self.assertEqual(report['skipped'], [dict(check='omit', reason='no sample')])
+        self.assertNotIn('failed', report)
+
+    def test_requested_skip_fails_even_when_nothing_ran(self):
+        report = self.run_cases('omit', (SystemExit, 'asked for and skipped: omit: no sample'))
+        self.assertEqual(report['ran'], [])
+
+    def test_failure_and_http_answer_are_attributed_to_the_case(self):
+        report = self.run_cases('broken', (AssertionError, 'deliberate failure'))
+        self.assertEqual(report['failed'], dict(check='broken', error='deliberate failure'))
+        self.assertEqual(report['serverErrors'], [dict(check='broken', method='GET', status=503, url='/sample')])
