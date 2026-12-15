@@ -232,7 +232,7 @@ def publish(output, variant, staging, existing, identity, boundary=None):
                           'The finished package is at %s.' % (rollback, final, staging)) from error
         why = ('Close files in %s and pause any copy or sync.' % final if isinstance(error, PermissionError)
                else 'Check the builds folder.')
-        raise PublishError('Could not put %s in place. %s The finished package is at %s. '
+        raise PublishError('The new package for %s could not be put in place. %s The finished package is at %s. '
                            'The previous output is unchanged (%s).' % (variant, why, staging, error)) from error
     boundary('new-in-place')
     data = json.loads(journal.read_text(encoding='utf-8'))

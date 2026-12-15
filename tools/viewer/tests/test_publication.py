@@ -112,6 +112,28 @@ class Publication(unittest.TestCase):
             self.assertEqual(publication.publish(self.output, V, ready, old, identity), [])
         self.assertEqual((self.built(), self.leftovers()), ('new', []))
 
+    def test_a_blocked_rollback_leaves_the_journal_and_finished_package(self):
+        old = self.output / V
+        package(old, 'old', b'old map')
+        ready = self.staging()
+        identity = dict(buildId='new', attempt='a1', project='p1')
+        rename = Path.rename
+
+        def locked(path, dest):
+            if dest == old:
+                raise PermissionError('busy')
+            return rename(path, dest)
+
+        with publication.guard(self.output, V):
+            with patch.object(Path, 'rename', locked), patch.object(publication, 'MOVE_TRIES', 1):
+                with self.assertRaisesRegex(publication.Blocked, 'needs recovery'):
+                    publication.publish(self.output, V, ready, old, identity)
+            self.assertEqual(publication.pending(self.output), [V])
+            self.assertEqual(publication.recover(self.output, V)['state'], 'restored')
+            self.assertEqual(self.built(), 'old')
+            self.assertTrue(publication.verified(ready, identity))
+            self.assertEqual(self.leftovers(), [])
+
     def die_at(self, step, existing=True):
         if existing:
             package(self.output / V, 'old', b'old map')
