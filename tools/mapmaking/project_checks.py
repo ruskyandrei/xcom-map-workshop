@@ -425,9 +425,10 @@ def check_support(result, pieces, origin, floors=(), pasted=None):
                 continue
             o = overlap(b, box)
             # A narrow wall can support a much wider roof. Keep checking the lower part itself.
-            if (id(box) in supported and box[4] < b[4] and min(o) >= -TOUCH and max(o[:2]) > 0
+            if (id(box) in supported and box[4] < b[4] and min(o[:2]) >= -TOUCH and max(o[:2]) > 0
+                    and (o[2] >= -TOUCH or (min(o[:2]) > 0 and 0 < b[4] - box[5] <= 12))
                     and copied_together(p, originals[id(box)])):
-                neighbour = label
+                neighbour = (label, max(0, b[4] - box[5]))
             if o[0] > 0 and o[1] > 0 and o[0] * o[1] >= 0.2 * max(footprint(b), 1.0) and box[5] <= b[4] + 30.0:
                 best = box[5] if best is None else max(best, box[5])
             elif thin and o[2] > 0 and min(o[0], o[1]) > -TOUCH and (o[0] > 0 or o[1] > 0):
@@ -455,8 +456,10 @@ def check_support(result, pieces, origin, floors=(), pasted=None):
                              where_of(origin, b, origin[2]), actor=p['actor'])
                 continue
             if neighbour:
-                result.judge('support-source', '%s touches %s as in their source map. Check the support in the pictures.'
-                             % (p['label'], neighbour), where_of(origin, b, origin[2]), actor=p['actor'])
+                label, separation = neighbour
+                relation = 'stands %g units above' % separation if separation else 'touches'
+                result.judge('support-source', '%s %s %s as in their source map. Check the support in the pictures.'
+                             % (p['label'], relation, label), where_of(origin, b, origin[2]), actor=p['actor'])
                 continue
             floating += 1
             result.error('floats', '%s has %s: its bottom is at %.0f' % (p['label'], what, b[4]), where_of(origin, b, origin[2]),

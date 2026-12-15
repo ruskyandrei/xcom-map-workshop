@@ -275,6 +275,12 @@ def run_prepare(args):
         for map_id in args.map:
             entry = ensure_export(client, map_id)
             scene = open_scene(ws, entry['id'])
+            import map_sources
+            import library
+            local = map_sources.library_entry(ws.imported, entry['id'])
+            if local and local.get('licensee') == 59 and not library.lends(local):
+                result.warn('unconverted-donor', '%s is an unconverted Enemy Unknown map. Its export can be studied, '
+                            'but conversion for Enemy Within is required before it can lend pieces.' % entry['id'])
             result.note('prepared', '%s (%s): %d by %d tiles, %d levels, %d pieces' % (
                 entry['id'], entry.get('label') or '', *scene.dimensions, len(scene.objs)), entry['id'])
         if not args.no_library:

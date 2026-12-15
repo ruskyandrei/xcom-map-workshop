@@ -2002,6 +2002,18 @@ class MapBuildingTests(unittest.TestCase):
         edits = compiler.native_split(spec)[1].get('buildingEdits', []) if spec else None
         return spec, report, edits
 
+    def test_clear_preserves_restored_floor_groups_only(self):
+        s = map_building_scene()
+        s['buildings'][0]['floors'][0]['members'] = [dict(actor=PL + 'XComLevelActor_1')]
+        for buildings in ([], [self.shed()]):
+            spec, report, edits = self.compiled(buildings, s, cleared=dict(pieces={}))
+            self.assertTrue(report['ok'], refused(report))
+            keep = compiler.native_split(spec)[1]['cleared']['keepVolumes']
+            self.assertEqual(keep, ['XComBuildingVolume_2', 'XComFloorVolume_3', 'XComFloorVolume_4'])
+        s['buildings'][0]['floors'][0]['members'] = []
+        spec, _, _ = self.compiled([], s, cleared=dict(pieces={}))
+        self.assertNotIn('keepVolumes', compiler.native_split(spec)[1]['cleared'])
+
     def test_unchanged_builds_nothing(self):
         spec, report, edits = self.compiled([self.shed()])
         self.assertEqual((codes(report), report['warnings'], edits), ([], [], []))
@@ -2725,6 +2737,21 @@ class FamilyTests(unittest.TestCase):
         # a plain piece of a building, the skid mark under the van and the inherited level's pieces are in none
         for name in ('XComLevelActor_1', 'XComLevelActor_34', 'XComFracLevelActor_11'):
             self.assertNotIn(PL + name, found)
+
+    def test_deleted_van_floor_identifies_its_cab(self):
+        s = assembly_scene()
+        s['exporterVersion'] = max(21, s.get('exporterVersion') or 0)
+        van = next(a for a in compiler.assemblies(s, 'URB_Bar').values() if a['family'] == 'van')
+        b = next(b for b in s['buildings'] if b['id'] == '1')
+        b['van'] = True
+        cc = compiler.Compiler(document([dict(target=target(short(van['pivot'])), deleted=True)]), s)
+        cc.package = cc.map = 'URB_Bar'
+        cc.index_export()
+        cc.floor_boxes = [(b['name'], 0, [])]
+        from unittest.mock import patch
+        with patch.object(cc.floor_edits, 'floor_at', return_value=(b['name'], 0)):
+            cc.floor_edits.floor_note('copy', {}, [], {}, [])
+        self.assertIn('deleted van ' + short(van['pivot']), cc.warnings[-1]['message'])
 
     def test_a_vans_own_building(self):
         # export 21's `van`: the building most of whose listed pieces are one van's goes with the van; a building

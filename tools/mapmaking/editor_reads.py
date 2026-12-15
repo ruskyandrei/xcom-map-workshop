@@ -81,6 +81,9 @@ def observe(ws, rows, client=None):
         if path is None:
             entry = map_sources.library_entry(ws.imported, package)
             seen['local'] = _digest(digests, entry['package']) if entry else None
+            if entry and entry.get('licensee') == 59:
+                import library
+                seen['unconverted'] = not library.lends(entry)
             seen['editor'] = imported_there(client, package) if client is not None else None
         if row['role'] == 'base':
             entry = next((e for name, e in maps.items() if name.casefold() == package.casefold()), None)

@@ -69,6 +69,12 @@ class Judging(unittest.TestCase):
     def rows(self, **more):
         return {r['package']: r for r in pn.requirements(project(**more))}
 
+    def test_unconverted_donor_does_not_suggest_another_prepare(self):
+        row = self.judge(self.rows()['Imp_Yard'], local=IMP, unconverted=True)
+        self.assertEqual(row['state'], pn.UNAVAILABLE)
+        self.assertIsNone(row['next'])
+        self.assertIn('Enemy Unknown', row['why'])
+
     def test_a_base_from_the_game(self):
         base = self.rows()['URB_Bar']
         self.assertEqual(self.judge(base, game=BAR, usable=[BAR], exports=[BAR])['state'], pn.PRESENT)

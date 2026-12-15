@@ -32,7 +32,7 @@ Statuses:
   note only, nothing is built differently.
 - F-277 (29 November, a cleared project that keeps the map's landed scout): a cleared map's Build takes every
   building volume of the map out but those the project edits in place, so a map building with no record, or with its
-  own boxes, is gone from the build with its floors' lists (KB-49). Not fixed; got round by a box a unit taller.
+  own boxes, was gone with its floor lists (KB-49). Fixed for buildings with surviving members in EXP-163.
 - F-276 (29 November, a player's report on a built map: a mezzanine that never cut away over a soldier under it): a
   piece two floors of one building both list stays drawn while the cursor is on the lower one. The game's own maps
   save decks and roofs so, the Build's rule gives the same for a piece whose box starts under the lower floor's top,
@@ -505,6 +505,11 @@ Statuses:
   tile would settle the sight walk.
 
 ## Map making
+
+### F-407 · A stored high cover word lacks a lean predicted on readback
+
+**Open** (KB-97, [EXP-163](experiments/EXP-163-map-checks.md)). The installed build and a fresh quick build
+both had a single disagreement at the same tile. Use the stored value until the cause is established.
 
 ### F-406 · Long War falls back to the original landing without its frame
 
@@ -3668,7 +3673,7 @@ with `tools/bake/buildings.py`; the ways round it played unattended in the LWR 2
 - **Known bug** KB-48.
 
 ### F-277: A cleared map's Build takes out the map's own buildings the project does not edit
-**Open** (29 November 2026: a quick Build of a cleared project with no record for the map's scout building, read
+**Fixed** ([EXP-163](experiments/EXP-163-map-checks.md), originally 29 November 2026: a quick Build of a cleared project with no record for the map's scout building, read
 back with `tools/bake/buildings.py`; the Build's `native_copy.clear_level`).
 - **Seen.** The project's clear had deleted the scout's building; with that record taken out again (the building
   as the map has it, its pieces kept), the built map still had `XComBuildingVolume_2` out of the level's list: no
@@ -3681,9 +3686,8 @@ back with `tools/bake/buildings.py`; the Build's `native_copy.clear_level`).
   saved listing and 2 take the rule's.
 - **Whether the page can leave a project so** (a deleted map building restored after a clear) was not tried; the
   project here was written by a script.
-- **A fix would be** the clear keeping a building whose record is absent or unchanged while pieces its floors list
-  are kept, or the page writing a kept building as an edit.
-- **Known bug** KB-49.
+- **Fix.** The compiler lists original building and floor volumes to keep when at least one listed member
+  survives the clear. Explicit building edits and deletions still control the result. Formerly KB-49.
 
 ### F-278: The page hid a made floor with the wrong storey when its look's donor stands in a building
 **Fixed** (29 November 2026: seen in the editor on a made two-storey building; the page's listing read headless,

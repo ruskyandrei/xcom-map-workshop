@@ -2034,6 +2034,9 @@ class Build:
                 out['TheWorld.PersistentLevel.' + label[len('move:'):]] = copy
             elif label in added:
                 out[added[label]] = copy
+            elif re.fullmatch(r'SkyDome_time[1-9]\d*', label):
+                # light_edits synthesises these project pieces from the time-of-day selection.
+                out['TheWorld.PersistentLevel.' + label] = copy
             elif (part := re.fullmatch(r'(.+)_part(\d+)', label)) and part.group(1) in added:
                 parts.setdefault(added[part.group(1)], []).append((int(part.group(2)), copy))
         out.update({actor: [copy for _, copy in sorted(found)] for actor, found in parts.items()})

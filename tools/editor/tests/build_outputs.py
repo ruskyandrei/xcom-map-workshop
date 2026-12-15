@@ -96,6 +96,10 @@ OUT = ('{out}', '--compile')            # a generator that takes its scratch fol
 STORE = ('--store', '{store}', '--builds', '{builds}')      # one that saves into a scratch store and builds nothing
 CACHE = ('--cache', '{cache}')          # one that saves into the settings' projects (the scratch ones)
 INPUTS = [
+    dict(name='bar-changes', maps=BAR, parts=[part('grid_bar_project.py', '{out}', '--grid', '56', '43', '--compile')],
+         extras=['patch changes'], what='Bar with a changed patch area, disabled script, dropped patch, deleted reference and broken prop'),
+    dict(name='bar-extraction', maps=BAR, parts=[part('grid_bar_project.py', '{out}', '--grid', '56', '43', '--compile')],
+         extras=['extraction'], what='Bar with an extraction landing, moved arrays, extra wave points and cleared speech'),
     dict(name='bar-pieces', maps=BAR, parts=[part('exp24_cars_project.py', *CACHE), part('exp26_projects.py', *CACHE)],
          what='URB_Bar: pieces copied, moved and deleted, cars among them (assemblies); lights changed, added, deleted'),
     dict(name='bar-effects', maps=BAR, parts=[part('exp68_project.py', *OUT), part('exp71_project.py', *OUT)],
@@ -504,7 +508,50 @@ def floor_listing(doc, scene):
     doc['schemaVersion'] = max(doc.get('schemaVersion') or 0, 11)
 
 
-EXTRAS = {'spawn rule': spawn_rule, 'invisible floor': invisible_floor, 'invisible ladder': invisible_ladder,
+def patch_changes(doc, scene):
+    import projects
+    doc.pop('stage', None)
+    doc['schemaVersion'] = projects.SCHEMA_VERSION
+    doc['patches'] = dict(patch_bar=dict(script=False), patch_hide_randomized_objects=dict(off=True))
+    sphere = scene['streams']['patch_bar']['rebuildSpheres'][0]
+    def own(actor):
+        return dict(package='URB_Bar', level='base', actor='TheWorld.PersistentLevel.' + actor)
+    doc['overrides'] = [dict(target=dict(package='patch_bar', level='stream', actor=sphere['actor']),
+                             area=dict(centre=sphere['centre'], radius=190)),
+                        dict(target=own('XComLevelActor_138'), deleted=True),
+                        dict(target=own('XComDestructibleActor_0'), state='destroyed')]
+
+
+def extraction(doc, scene):
+    import projects
+    import spawns
+    doc.pop('stage', None)
+    doc.update(schemaVersion=projects.SCHEMA_VERSION, missions=[dict(record=0), dict(kind='CovertOpsExtraction')],
+               cleared=dict(triggers={}))
+    donor = scene['donors']['CovertOpsExtraction']
+    level = donor['stream']
+    zone = spawns.own_landings(scene)[0]['zone']
+    doc['landingZones'] = [dict(zone, id='extract', mission=level)]
+    def target(o):
+        return dict(package=level, level='stream', actor=o['actor'])
+    def actors(kind):
+        return [o for o in donor['missionObjects'] if o.get('kind') == kind]
+    doc['overrides'] = [dict(target=target(actors('operative')[0]), location=[-816, -624, 48], rotation=[0, 0, 0])]
+    sets = donor['waveSets']
+    for i, obj in enumerate(actors('radar')[:3]):
+        doc['overrides'].append(dict(target=target(obj), location=[-816 + 576*i, 144, 0], rotation=[0, 0, 0],
+                                     values=dict(array=sets[i]['set'])))
+    template = actors('dropIn')[0]
+    for i, wave in enumerate(sets):
+        row = dict(id='extra-point-%d' % i, kind='dropIn', actor=template['actor'] + '_copy%d' % (i+1),
+                   location=[-816 + 384*i, 912, 48], rotation=[0, 0, 0],
+                   stage=dict(system=wave['system'], set=wave['set']))
+        row['from'] = target(template)
+        doc['added'].append(row)
+    doc['nextSerial'] = len(sets) + 1
+
+
+EXTRAS = {'patch changes': patch_changes, 'extraction': extraction, 'spawn rule': spawn_rule, 'invisible floor': invisible_floor, 'invisible ladder': invisible_ladder,
           'floor listing': floor_listing}
 
 
@@ -514,7 +561,8 @@ def make_input(entry, folder, settings_path, cache):
              for k, part in enumerate(entry['parts'])]
     doc = merged(entry['name'], [c['doc'] for c in calls]) if len(calls) > 1 else copy.deepcopy(calls[0]['doc'])
     for extra in entry.get('extras') or ():
-        EXTRAS[extra](doc, None)
+        import compiler
+        EXTRAS[extra](doc, compiler.find_export(cache, doc)[1] if extra in ('patch changes', 'extraction') else None)
     enable = list(dict.fromkeys(f for c in calls for f in c['enable']))
     foreign = list(dict.fromkeys(f for c in calls for f in c['foreign']))
     return dict(doc=doc, enable=enable, foreign=foreign)

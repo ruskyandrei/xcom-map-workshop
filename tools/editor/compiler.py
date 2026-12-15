@@ -2379,6 +2379,8 @@ class Compiler:
             grid = self.mission_edits.stage_grid or list(((self.scene.get('tileGrid') or {}).get('dimensions') or [])[:3])
             extra['cleared'] = dict(**({'grid': grid} if grid else {}),
                                     parts={k: (dict(keepOutside=box) if keep and box else {}) for k, keep in parts.items()})
+            if self.building_edits.keep_volumes:
+                extra['cleared']['keepVolumes'] = sorted(self.building_edits.keep_volumes)
         # the effects the map's pieces carry (export 23; tools/bake/native_effects.py): each follows its piece's move,
         # copy or delete in the Build ({piece: [effect]}, short names), but for one the project moves, deletes or
         # detaches itself (the effects and sounds plan, Part C: a record of its own takes it from its piece)

@@ -399,6 +399,18 @@ class FloorEdits:
             self.c.note('building-floor', "%s is in a building floor's cutaway; its copy stands in no building floor, so no "
                       "cutaway hides it" % name, **where)
         elif not src.get('floors') and there is not None:
+            building = next((b for b in self.c.scene.get('buildings') or [] if b.get('name') == there[0] and b.get('van')), None)
+            if building:
+                members = [m['actor'] for f in building.get('floors') or [] for m in f.get('members') or []]
+                cab = next((self.c.assemblies[a]['pivot'] for a in members
+                            if (self.c.assemblies.get(a) or {}).get('family') == 'van'), None)
+                if cab:
+                    deleted = any(o.get('deleted') and (o.get('target') or {}).get('actor') == cab
+                                  for o in self.c.doc.get('overrides') or [] if isinstance(o, dict) and isinstance(o.get('target'), dict))
+                    self.c.warn('building-floor', '%s stands in the original volume %s of %s van %s. %s' %
+                                (name, short(there[0]), 'deleted' if deleted else 'the', short(cab),
+                                 'Its building goes with the van.' if deleted else 'The copy has no floor component.'), **where)
+                    return
             self.c.warn('building-floor', "%s is in no building floor's cutaway (it has no floor component); its copy stands "
                       "in floor %d of %s but won't hide or cut down with it" % (name, there[1] + 1, short(there[0])),
                       **where)

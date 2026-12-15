@@ -167,6 +167,9 @@ def judge(row, seen, editor):
     if len(row['wants']) > 1:
         return done(CHANGED, 'two files of %s are named: %s' % (package, '; '.join(
             '%s by %s' % (_short(d), ', '.join(who)) for d, who in row['wants'].items())))
+    if role == 'donor' and seen.get('unconverted') and not game:
+        return done(UNAVAILABLE, '%s is an unconverted Enemy Unknown map. The piece library requires conversion '
+                    'for Enemy Within. Preparing it again cannot add these pieces.' % package)
     supply = game or local
     expected = row['want'] or supply or (remote.get('sha256') if isinstance(remote, dict) else None)
     # what the workspace holds of it

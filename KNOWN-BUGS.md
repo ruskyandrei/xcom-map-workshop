@@ -9,6 +9,16 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-97 · A predicted step-out is absent from the built tiles
+
+- **What happens.** A south-facing high cover tile can have no left lean even though the offline geometry
+  check sees a clear step. The cover audit reports `lean-stored-differs`.
+- **Since.** Observed during the December map-making trials and reproduced with 0.10.0.
+- **Workaround.** Use the stored lean for planning. Check the tile with `mapmaker cover why`
+  and review that lane after editing the surrounding cover.
+- **Cause.** The audit and the saved cover word disagree on one side. The build step responsible is unresolved.
+- **Finding.** [F-407](research/findings-register.md).
+
 ### KB-76 · A battle on a tall grid can stop before the first turn
 
 - **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed
@@ -184,21 +194,10 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Since.** Buildings made in the Buildings view, and copies that keep their map's listing.
 - **Workaround.** One of: delete the piece and lay a made floor or roof at its height (a made floor is listed on
   the upper floor alone); copy the piece from another place in its map where it hides rightly; keep the map's own
-  building instead of making one over its pieces (on a cleared map, see KB-49).
+  building instead of making one over its pieces.
 - **Cause.** The floor a piece hides with is the game editor's rule or what the map saved, and neither can be set
   for a piece.
 - **Finding.** [F-276](research/findings-register.md).
-
-### KB-49: A cleared map loses a building of the map that the project keeps as it is
-
-- **What happens.** On a map whose pieces are cleared, a building of the map with no record in the project, or one
-  whose boxes are unchanged, is not in the built map: its pieces stand, and nothing of it hides or cuts away.
-- **Since.** Clear map.
-- **Workaround.** Change one of the building's boxes by a unit or more in the Buildings view (a floor's top a
-  little higher): the Build then keeps it and its floors' lists.
-- **Cause.** The Build's clear takes out every building volume the project does not edit in place, and a building
-  left as the map has it is no edit.
-- **Finding.** [F-277](research/findings-register.md).
 
 ### KB-50: A made outside wall that is cut away leaves a grey strip along the floor's edge
 

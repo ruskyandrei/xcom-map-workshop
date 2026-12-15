@@ -188,6 +188,8 @@ class BuildingEdits:
         # made the first time each is asked for (map_buildings, building_records), then kept: the groups, the floors
         # and buildings() all read them
         self._map_buildings = None
+        self.keep_volumes = set()
+        self.cleared_buildings = set()
         self._building_records = None
 
     def map_buildings(self):
@@ -236,6 +238,25 @@ class BuildingEdits:
             self._building_records = (kept, dropped)
         return self._building_records
 
+    def kept_on_clear(self):
+        # A restored building can have no override at all. Keep only surviving floor groups.
+        if not self.c.mission_edits.pieces_cleared:
+            return
+        edited = {e['actor'] for e in self.edits}
+        for path, (b, _) in self.map_buildings().items():
+            if b['actor'] in edited or not str(b.get('id')).isdigit():
+                continue
+            floors = b.get('floors') or []
+            members = {m['actor'] for f in floors for m in f.get('members') or []}
+            surviving = members.difference(self.c.originals_gone)
+            if b.get('van'):
+                surviving = {a for a in surviving if (self.c.assemblies.get(a) or {}).get('family') == 'van'}
+            if not surviving:
+                self.cleared_buildings.add(map_building_id(b))
+                continue
+            self.keep_volumes.add(b['actor'])
+            self.keep_volumes.update(short(v) for f in floors for v in f.get('volumes') or [] if v)
+
     def buildings(self):
         """The project's `buildings` (optional; prefab plan 5.1; map buildings plan, sections 2 and 3).
         - Buildings made from nothing, each {id, name, kind: 'building' | 'ufo', floors: [{boxes: [[x0, y0, z0, x1,
@@ -263,6 +284,7 @@ class BuildingEdits:
             self.c.leave_out('building-shape', '%s, so it is left out (a building of the map\'s stays as the map has it): %s'
                            % (why, BUILDING_SHAPE), **where)
         if not items:
+            self.kept_on_clear()
             return
         if not self.c.builds('building'):
             self.c.error('family', 'the project has %s. %s' % (FAMILIES['building']['what'], FAMILIES['building']['note']),
@@ -361,6 +383,11 @@ class BuildingEdits:
                 for x in xs:
                     boxes.append(dict(building='map|' + name, label=short(name), floor=index, own=True, authored=False,
                                       box=list(x['min']) + list(x['max']) if isinstance(x, dict) else list(x), changed=False))
+        self.kept_on_clear()
+        if self.cleared_buildings:
+            aliases = {b['id'] for b in items if b.get('replaces') and b['replaces']['actor'] in exported
+                       and map_building_id(exported[b['replaces']['actor']][0]) in self.cleared_buildings}
+            boxes = [x for x in boxes if x['building'] not in self.cleared_buildings | aliases]
         # the warnings, for each changed or new box
         said = set()
         for n, item in enumerate(boxes):

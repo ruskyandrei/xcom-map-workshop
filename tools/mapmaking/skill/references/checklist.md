@@ -79,3 +79,14 @@ or the picture that shows it. The pages beside this one say why each matters ([b
 - For a deliberate negative test use `mapmaker check play <key> --control --intent <file>`.
   Read the separate play-control report. Failures still return a failing exit code. The normal
   play result and comparison tiles stay intact.
+
+## Review cleared maps and donors
+
+- Restore the pieces a building lists if you want its original floors to keep cutting away after a clear.
+  An explicit building deletion still takes precedence. Rebuild older saves and read the volumes from
+  `mapmaker check build <key>`. A deleted van takes its cutaway with it.
+- If `mapmaker needs <key>` reports an unconverted Enemy Unknown donor, use a compatible converted
+  source. Preparing the same file again cannot make it lend pieces.
+- Check a reported source gap by eye. A copied panel up to 12 units above a supported neighbour with
+  the same original placement can be intentional. A missing stored lean remains missing for planning,
+  even when the geometry suggests a clear step.

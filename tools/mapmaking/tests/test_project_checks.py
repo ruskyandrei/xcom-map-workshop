@@ -27,12 +27,12 @@ def codes(result, level=None):
     return [f['code'] for f in result.findings if level is None or f['level'] == level]
 
 
-def trailer(lift=0, shift=0, size=None):
+def trailer(lift=0, shift=0, size=None, position=(62, 0, 98)):
     """Two individual sources copied as a truck side and its roof. Only a narrow strip supports the roof."""
     side = fx.source('side', 'XComLevelActor_71', box=[-6, 6, -96, 96, 0, 120])
     roof = fx.source('roof', 'XComLevelActor_72', box=[-70, 70, -96, 96, 0, 32])
     side['parts'][0]['loc'] = [0, 0, 0]
-    roof['parts'][0]['loc'] = [62, 0, 98]
+    roof['parts'][0]['loc'] = list(position)
     d = fx.doc(sources=fx.Sources([side, roof]))
     fx.ground(d, d.sources)
     d.like('side', 400, 400, 3 + lift, flags={'cover': False})
@@ -50,6 +50,15 @@ class Overlaps(unittest.TestCase):
         for d in (trailer(shift=1), trailer(size=[1.1, 1, 1])):
             self.assertIn('overlap', codes(check(d, parts), 'error'))
             self.assertIn('floats', codes(check(d, parts), 'error'))
+
+    def test_original_panel_gap_and_wall_bracket(self):
+        for position in [(62, 0, 132), (76, 0, 82)]:
+            r = check(trailer(position=position), ('support',))
+            self.assertIn('support-source', codes(r, 'judge'))
+            self.assertFalse(codes(r, 'error'))
+            for changes in (dict(shift=1), dict(lift=100), dict(size=[1.05, 1, 1])):
+                self.assertIn('floats', codes(check(trailer(position=position, **changes), ('support',)), 'error'))
+        self.assertIn('floats', codes(check(trailer(position=(62, 0, 133)), ('support',)), 'error'))
 
     def test_two_crates_on_one_tile(self):
         d = fx.doc()

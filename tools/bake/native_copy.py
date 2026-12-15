@@ -4164,6 +4164,10 @@ def edits_in_place(st):
                 for n in [e['actor']] + [v for f in e.get('floors') or [] for v in f.get('volumes') or [] if v]
                 if PL + n in p.by_name} | effect_moved      # a moved piece's effects stay with it
         parts = {k: (v or {}).get('keepOutside') for k, v in (cleared.get('parts') or {}).items()}
+        for name in cleared.get('keepVolumes') or []:
+            actor = p.by_name.get(PL + name)
+            if actor and p.cls(actor) in ('XComBuildingVolume', 'XComFloorVolume'):
+                keep.add(actor)
         cleared_record, clear_volume = clear_level(g, p, taken, keep, parts, talk=cleared.get('talk'))
         st.cleared_record = cleared_record
         if clear_volume:
