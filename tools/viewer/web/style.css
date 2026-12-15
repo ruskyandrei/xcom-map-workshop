@@ -579,7 +579,18 @@ canvas { display: block; width: 100%; height: 100%; }
 /* The project menu: Save, Save as, Load and Close as a classic menu, the recent projects under it. */
 .pop.projectmenu { width: 300px; }
 .pop.mapmenu { width: 300px; }
-#actorSearch { left: calc(100% + 6px); right: auto; top: auto; bottom: -1px; width: min(308px, 100vw - 80px); padding: 9px; }
+/* Leave room for matches below Find. Keep the field still as the list grows and shrinks. */
+#actorSearch { left: calc(100% + 6px); right: auto; top: min(100% - 47px, 100vh - 360px); width: min(308px, 100vw - 80px); padding: 9px; }
+#actorCount, #actorMiss { margin: 7px 2px 0; }
+#actorResults { margin-top: 5px; max-height: 220px; overflow-y: auto; overscroll-behavior: contain; }
+#actorRows { position: relative; }
+#actorRows button { position: absolute; width: 100%; display: flex; flex-direction: column; align-items: stretch; justify-content: center;
+  gap: 1px; padding: 3px 8px; text-align: left; border: 1px solid var(--line); background: var(--field); }
+#actorRows button[aria-selected=true] { border-color: var(--accent); background: var(--accent-bg); }
+#actorRows button:hover { border-color: var(--accent); background: #31434d; }
+#actorRows strong, #actorRows small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#actorRows strong { color: #e3eaef; font-size: 12px; font-weight: 500; }
+#actorRows small { font-size: 11px; color: #a9bcc6; }
 #findActor { margin: 0; }
 #findActor button { width: auto; height: auto; }
 #actorQuery:focus { outline: none; border-color: var(--accent); }

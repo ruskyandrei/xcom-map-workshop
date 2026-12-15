@@ -363,7 +363,7 @@ const { showPop } = createPopups({
   $, viewport,
   // (made further down: called through, since they are not made yet while this runs)
   refreshInstalls: () => refreshInstalls(), refreshSquadLine: () => refreshSquadLine(),
-  renderMapMenu: () => renderMapMenu(), renderProjectMenu: () => renderProjectMenu() });
+  renderActorSearch: () => renderActorSearch(), renderMapMenu: () => renderMapMenu(), renderProjectMenu: () => renderProjectMenu() });
 // Save a bug report (bug_report.js): the ? menu's window, the build window's way into it and Settings' Record in detail
 const { openBugReport } = createBugReport({ $, editorLog, flashHint, showPop, projectId: () => project?.doc.id ?? null });
 // The Lights view (lights_wiring.js): the map's lights as roots, the view, the panel's light section, Solo, the
@@ -877,7 +877,7 @@ const { addVolumes, allBuildings, buildingsFromVolumes, copyVolumes, deleteVolum
 // The selection (selection.js): select and the piece panel it fills, a cover piece's too, the selected piece's marks
 // (its highlight, its ladder's ends, its grid chip), and the selection's pieces that can be copied, lined up or
 // grouped; after the Buildings view, the last factory whose functions it calls (nothing of it runs as the page loads).
-const { actorIndex, findActor, copyable, copyablePieces, gridNow, groupables, ladderNow, refreshHighlight, select, selectActors,
+const { actorIndex, findActor, renderActorSearch, copyable, copyablePieces, gridNow, groupables, ladderNow, refreshHighlight, select, selectActors,
         selectedBoxes, selectStepped } = createSelection({
   $, actorPose, allBuildings, AREA_SHOWN, areaOwner, boxOf, editChanged, effectViewOnly, flagContract, flagSource,
   flashHint, foreignCost, foreignNote, gizmo, gridOrigin, groupChip, highlight, isLanding, ladderMarks, lightViewOnly,

@@ -442,48 +442,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     if (selected && roots.get(selected)) { refreshHighlight(roots.get(selected)); refreshLadder(roots.get(selected)); refreshGrid(roots.get(selected)); }
   });
 
-  // Match before grouping components so a mesh hit selects the part whose name was entered.
-  // With no term the finished Build log only needs the actor names.
-  function actorIndex(term = '') {
-    const found = new Map();
-    for (const [id, root] of [...roots, ...lightRoots, ...effectRoots]) {
-      const { source: s, deleted, volume } = root.userData;
-      if (!s?.actor || deleted || volume) continue;
-      const key = [s.sourcePackage, s.layer, s.actor].join('|');
-      if (found.has(key)) continue;
-      const name = short(s.actor);
-      const path = term && data.meshes?.[s.mesh]?.name;
-      const mesh = path ? short(path) : '';
-      if (term && s.actor.toLowerCase() !== term && !name.toLowerCase().includes(term)
-          && !mesh.toLowerCase().includes(term)) continue;
-      found.set(key, { id, actor: s.actor, name, mesh, root });
-    }
-    return [...found.values()];
-  }
-  let lastFind = null;
-  function findActor(query, exact = false) {
-    const term = query.trim().toLowerCase();
-    if (!term) return false;
-    const entries = actorIndex(exact ? '' : term);
-    const actors = entries.filter(e => e.name.toLowerCase() === term || e.actor.toLowerCase() === term);
-    const hits = exact || actors.length ? actors : entries;
-    if (!hits.length) return false;
-    const index = lastFind?.term === term ? (hits.findIndex(e => e.id === lastFind.id) + 1) % hits.length : 0;
-    const hit = hits[index];
-    lastFind = { term, id: hit.id };
-    showPop(null);
-    select(hit.id);
-    frame(hit.root);
-    const label = hit.mesh.toLowerCase().includes(term) ? `${hit.mesh} · ${hit.name}` : hit.name;
-    flashHint(`${label}${hits.length > 1 ? ` · ${index + 1} of ${hits.length}` : ''}${hit.root.visible ? '' : ' · hidden in this view'}`);
-    return true;
-  }
-  $('actorQuery').oninput = () => { $('actorMiss').hidden = true; lastFind = null; };
-  $('findActor').onsubmit = e => {
-    e.preventDefault();
-    $('actorMiss').hidden = findActor($('actorQuery').value);
-    if (!$('actorMiss').hidden) $('actorQuery').select();
-  };
+  const { actorIndex, findActor, renderActorSearch } = createActorSearch({ $, flashHint, frame, select, showPop });
 
   // The pieces and lights an actor name stands for (a compile report's entity or target, a prefab test's actor),
   // selected and framed. False when none is in the view.
@@ -500,6 +459,118 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
   // The snap setting changed (the edit hub's snap run, edit_hub.js): the selected piece's grid chip.
   onHub('snap', 'grid', root => { refreshGrid(root); });
 
-  return { actorIndex, findActor, copyable, copyablePieces, gridNow, groupables, ladderNow, refreshGrid, refreshHighlight, select,
+  return { actorIndex, findActor, renderActorSearch, copyable, copyablePieces, gridNow, groupables, ladderNow, refreshGrid, refreshHighlight, select,
            selectActors, selectedBoxes, selectStepped };
+}
+
+// Ctrl+F and the finished build log use the same lookup and camera action. Only the popup
+// holds a result list. Closing it releases the roots and keeps the last chosen ID for Find next.
+function createActorSearch({ $, flashHint, frame, select, showPop }) {
+  // Match before grouping components so a mesh hit selects the part whose name was entered.
+  // With no term the finished Build log only needs the actor names.
+  function actorIndex(term = '') {
+    const found = new Map();
+    for (const pool of [roots, lightRoots, effectRoots]) for (const [id, root] of pool) {
+      const { source: s, deleted, volume } = root.userData;
+      if (!s?.actor || deleted || volume) continue;
+      const key = [s.sourcePackage, s.layer, s.actor].join('|');
+      if (found.has(key)) continue;
+      const name = short(s.actor);
+      const path = term && data.meshes?.[s.mesh]?.name;
+      const mesh = path ? short(path) : '';
+      if (term && s.actor.toLowerCase() !== term && !name.toLowerCase().includes(term)
+          && !mesh.toLowerCase().includes(term)) continue;
+      found.set(key, { id, actor: s.actor, name, mesh, root });
+    }
+    return [...found.values()];
+  }
+
+  const input = $('actorQuery'), list = $('actorResults'), rows = $('actorRows');
+  let lastFind = null, term = '', matches = [], cursor = -1;
+  function search(word, exact = false) {
+    const entries = actorIndex(exact ? '' : word);
+    const actors = entries.filter(e => e.name.toLowerCase() === word || e.actor.toLowerCase() === word);
+    return exact || actors.length ? actors : entries;
+  }
+  function nextHit(term, hits) {
+    return lastFind?.term === term ? (hits.findIndex(e => e.id === lastFind.id) + 1) % hits.length : 0;
+  }
+  function choose(term, hits, index) {
+    const hit = hits[index];
+    lastFind = { term, id: hit.id };
+    showPop(null);
+    select(hit.id);
+    frame(hit.root);
+    const label = hit.mesh.toLowerCase().includes(term) ? `${hit.mesh} · ${hit.name}` : hit.name;
+    flashHint(`${label}${hits.length > 1 ? ` · ${index + 1} of ${hits.length}` : ''}${hit.root.visible ? '' : ' · hidden in this view'}`);
+    return true;
+  }
+  function findActor(query, exact = false) {
+    const word = query.trim().toLowerCase();
+    if (!word) return false;
+    const hits = search(word, exact);
+    return hits.length > 0 && choose(word, hits, nextHit(word, hits));
+  }
+
+  // Short terms can match thousands of actors. Keep just the visible rows and a few either side.
+  const height = 44;
+  function draw() {
+    const first = Math.max(0, Math.floor(list.scrollTop / height) - 4);
+    const end = Math.min(matches.length, Math.ceil((list.scrollTop + list.clientHeight) / height) + 4);
+    const visible = document.createDocumentFragment();
+    for (let i = first; i < end; i++) {
+      const hit = matches[i], source = hit.root.userData.source;
+      const row = text(visible, 'button', '');
+      row.id = `actorHit${i}`;
+      row.type = 'button';
+      row.tabIndex = -1;
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', i === cursor);
+      row.setAttribute('aria-posinset', i + 1);
+      row.setAttribute('aria-setsize', matches.length);
+      row.style.top = `${i * height}px`;
+      row.style.height = `${height - 2}px`;
+      const label = hit.mesh || hit.name;
+      const detail = hit.mesh ? hit.name : source.actorClass || source.kind || source.sourcePackage || hit.actor;
+      text(row, 'strong', label);
+      text(row, 'small', detail + (hit.root.visible ? '' : ' · hidden in this view'));
+      row.title = [hit.mesh, hit.actor, source.sourcePackage].filter(Boolean).join('\n');
+      row.onmousedown = e => e.preventDefault();   // keep focus in the search field
+      row.onclick = () => choose(term, matches, i);
+    }
+    rows.replaceChildren(visible);
+    if (cursor >= first && cursor < end) input.setAttribute('aria-activedescendant', `actorHit${cursor}`);
+    else input.removeAttribute('aria-activedescendant');
+  }
+  function moveTo(i) {
+    cursor = i;
+    if (cursor < 0) list.scrollTop = 0;
+    else if (i * height < list.scrollTop) list.scrollTop = i * height;
+    else if ((i + 1) * height > list.scrollTop + list.clientHeight) list.scrollTop = (i + 1) * height - list.clientHeight;
+    draw();
+  }
+  function renderActorSearch() {
+    term = $('actorSearch').hidden ? '' : input.value.trim().toLowerCase();
+    matches = term.length >= 2 ? search(term) : [];
+    $('actorMiss').hidden = term.length < 2 || matches.length > 0;
+    $('actorCount').hidden = list.hidden = !matches.length;
+    $('actorCount').textContent = matches.length ? plural(matches.length, 'result') : '';
+    input.setAttribute('aria-expanded', !list.hidden);
+    rows.style.height = `${matches.length * height}px`;
+    list.scrollTop = 0;
+    moveTo(matches.length ? nextHit(term, matches) : -1);
+  }
+  list.onscroll = draw;
+  input.oninput = () => { lastFind = null; renderActorSearch(); };
+  input.onkeydown = e => {
+    if (!matches.length || e.isComposing || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    moveTo((cursor + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length);
+  };
+  $('findActor').onsubmit = e => {
+    e.preventDefault();
+    if (matches.length) choose(term, matches, cursor);
+    else if (!findActor(input.value)) { $('actorMiss').hidden = false; input.select(); }
+  };
+  return { actorIndex, findActor, renderActorSearch };
 }

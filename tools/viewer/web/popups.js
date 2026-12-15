@@ -7,17 +7,18 @@
 // createPopups takes what it needs of app.js as one argument object, when app.js makes it, before the first area that
 // is given showPop: its buttons' handlers and the press that closes a menu are set then; it keeps no state.
 
-export function createPopups({ $, refreshInstalls, refreshSquadLine, renderMapMenu, renderProjectMenu, viewport }) {
+export function createPopups({ $, refreshInstalls, refreshSquadLine, renderActorSearch, renderMapMenu, renderProjectMenu, viewport }) {
   // One popup at a time. A press elsewhere or Escape closes it.
   function showPop(id) {
+    const searching = !$('actorSearch').hidden;
     for (const button of document.querySelectorAll('[data-pop]')) {
       const on = button.dataset.pop === id, pop = $(button.dataset.pop);
       pop.hidden = !on;
       button.setAttribute('aria-expanded', on);
       if (on && pop.classList.contains('left')) pop.style.left = `${button.getBoundingClientRect().left - viewport.getBoundingClientRect().left}px`;
     }
+    if (searching || id === 'actorSearch') renderActorSearch();
     if (id === 'actorSearch') {
-      $('actorMiss').hidden = true;
       $('actorQuery').focus({ preventScroll: true });
       $('actorQuery').select();
     }

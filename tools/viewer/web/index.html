@@ -166,10 +166,12 @@
       <button id="findButton" type="button" title="Find by actor or mesh name (Ctrl+F)" aria-label="Find by actor or mesh name" aria-keyshortcuts="Control+f" aria-expanded="false" aria-controls="actorSearch" data-pop="actorSearch"><svg class="i"><use href="#i-search"/></svg><kbd>Ctrl+F</kbd></button>
       <div id="actorSearch" class="panel pop" hidden>
         <form id="findActor" class="row" role="search" aria-label="Find by actor or mesh name">
-          <input id="actorQuery" type="search" placeholder="Actor or mesh name" aria-label="Actor or mesh name" autocomplete="off" spellcheck="false" required>
+          <input id="actorQuery" type="search" role="combobox" placeholder="Actor or mesh name" aria-label="Actor or mesh name" aria-autocomplete="list" aria-controls="actorResults" aria-expanded="false" autocomplete="off" spellcheck="false" required>
           <button type="submit" title="Select and frame the actor. Repeat to find the next match.">Find</button>
         </form>
         <div id="actorMiss" class="lightnote" role="status" hidden>No matching piece, light or effect.</div>
+        <div id="actorCount" class="lightnote" role="status" hidden></div>
+        <div id="actorResults" role="listbox" aria-label="Matching actors" hidden><div id="actorRows" role="presentation"></div></div>
       </div>
     </div>
     <div id="dragHint" class="panel hint" hidden></div>

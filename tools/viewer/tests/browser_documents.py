@@ -397,12 +397,57 @@ def check_first_open(browser, url, project_id=None, cold_url=None):
     return result
 
 
+def check_live_matches(page):
+    """The list filters without picking, reaches its last row, and picks exactly the clicked actor."""
+    page.keyboard.press('Control+f')
+    query = page.locator('#actorQuery')
+    results = page.locator('#actorResults')
+    rows = results.get_by_role('option')
+    before = page.evaluate('[viewer.gizmo.active, viewer.controls.target.toArray()]')
+    query.fill('  x ')
+    assert results.is_hidden() and page.is_hidden('#actorMiss') and rows.count() == 0
+    query.fill('xc')
+    count = int(page.locator('#actorCount').inner_text().split()[0])
+    assert count > 50 and 0 < rows.count() < count
+    assert query.get_attribute('aria-expanded') == 'true'
+    assert page.evaluate('[viewer.gizmo.active, viewer.controls.target.toArray()]') == before
+    assert results.bounding_box()['y'] >= query.bounding_box()['y'] + query.bounding_box()['height']
+    assert results.bounding_box()['y'] + results.bounding_box()['height'] <= page.viewport_size['height']
+    query.press('ArrowUp')
+    assert rows.last.get_attribute('aria-posinset') == str(count)
+    assert rows.last.get_attribute('aria-selected') == 'true'
+    assert results.evaluate('el => el.scrollTop > 0')
+    query.fill('NoSuchActor_999')
+    assert page.is_visible('#actorMiss') and results.is_hidden() and rows.count() == 0
+    query.fill('l')
+    assert page.is_hidden('#actorMiss') and results.is_hidden()
+    query.press('a')
+    assert results.is_visible()
+    query.fill('ladder')
+    assert rows.count() >= 2
+    assert page.evaluate('[viewer.gizmo.active, viewer.controls.target.toArray()]') == before
+    actor = rows.nth(1).locator('small').inner_text().split(' · ')[0]
+    rows.nth(1).click()
+    assert page.is_hidden('#actorSearch') and not rows.count()
+    assert page.evaluate("viewer.roots.get(viewer.gizmo.active).userData.source.actor.split('.').at(-1)") == actor
+    assert page.evaluate('viewer.controls.target.toArray()') != before[1]
+    page.keyboard.press('Control+f')
+    assert query.input_value() == 'ladder' and results.is_visible()
+    query.press('ArrowDown')
+    active = query.get_attribute('aria-activedescendant')
+    expected = page.locator('#' + active + ' small').inner_text().split(' · ')[0]
+    query.press('Enter')
+    assert page.evaluate("viewer.roots.get(viewer.gizmo.active).userData.source.actor.split('.').at(-1)") == expected
+
+
 def check_mesh_search(browser, url, page, errors):
     """A displayed mesh name works both on the map and in a prefab saved from the match."""
     def find(p, query):
         p.keyboard.press('Control+f')
         p.fill('#actorQuery', query)
-        p.keyboard.press('Enter')
+        option = p.locator('#actorResults').get_by_role('option').first
+        assert option.locator('strong').inner_text() == 'Dumpster_A'
+        option.click()
         assert p.is_hidden('#actorSearch'), query
         return p.locator('#details h2').inner_text()
 
@@ -446,6 +491,7 @@ def check_find_defaults(browser, url):
         assert page.is_hidden('#actorSearch') and page.get_attribute('#findButton', 'aria-expanded') == 'false'
         assert page.evaluate('viewer.roots.get(viewer.gizmo.active).userData.source.actor') == actor
     assert page.evaluate('viewer.controls.target.toArray()') != target
+    check_live_matches(page)
     check_mesh_search(browser, url, page, errors)
     page.keyboard.press('Control+f')
     page.fill('#actorQuery', 'ladder')
@@ -520,7 +566,7 @@ def check_find_defaults(browser, url):
     page.keyboard.press('Control+f')
     assert page.locator('#actorQuery:focus').count()
     page.fill('#actorQuery', 'PointLight_copy40')
-    page.keyboard.press('Enter')
+    page.locator('#actorResults').get_by_role('option', name='PointLight_copy40').click()
     assert page.is_hidden('#actorSearch') and page.evaluate('!!viewer.gizmo.active')
     assert page.evaluate('viewer.builderRecords()') == before
     page.close()
