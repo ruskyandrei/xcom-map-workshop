@@ -22,6 +22,10 @@ near(lightAt(sun, [0, 0, 0], [0, -1, 0]), [0, 0, 0]);
 // a point light: (1 - (d / R)^2)^F, by the cosine; nothing past its radius
 const point = { position: [0, 100, 0], radius: 200, colour: [1, 0.5, 0.25], falloff: 2, direction: [0, -1, 0], cosOuter: -2, coneScale: 0 };
 near(lightAt({ locals: [point] }, [0, 0, 0], [0, 1, 0]), [0.5625, 0.28125, 0.140625]);     // (1 - 1/4)^2 = 0.5625
+// At half the radius a lower Falloff keeps more of the light, with the same outer limit.
+const gentle = { ...point, falloff: 1 };
+near(lightAt({ locals: [gentle] }, [0, 0, 0], up), [0.75, 0.375, 0.1875]);
+near(lightAt({ locals: [gentle] }, [0, -100, 0], up), [0, 0, 0]);
 near(lightAt({ locals: [point] }, [0, -150, 0], [0, 1, 0]), [0, 0, 0]);
 near(lightAt({ locals: [point] }, [0, 0, 0], [1, 0, 0]), [0, 0, 0]);                       // side on
 

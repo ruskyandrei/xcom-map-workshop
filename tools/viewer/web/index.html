@@ -435,7 +435,7 @@
         <div class="lightfields">
           <label title="The light's brightness, 0 to 100">Brightness<input id="lightBrightness" type="number" min="0" max="100" step="any"></label>
           <label title="How far it reaches, in game units (1 to 16384): nothing past it is lit">Radius<input id="lightRadius" type="number" min="1" max="16384" step="any"></label>
-          <label title="How fast it fades towards its radius (0.1 to 64): higher keeps it bright for longer, then drops">Falloff<input id="lightFalloff" type="number" min="0.1" max="64" step="any"></label>
+          <label title="Lower values keep the light brighter farther from the source. Higher values make it fade faster. Range 0.1 to 64.">Falloff<input id="lightFalloff" type="number" min="0.1" max="64" step="any"></label>
           <label id="lightInnerRow" title="Full brightness inside this angle from the spot's axis (0 to 89 degrees)">Inner cone<input id="lightInner" type="number" min="0" max="89" step="any"></label>
           <label id="lightOuterRow" title="Nothing lit outside this angle from the spot's axis (up to 89.99 degrees)">Outer cone<input id="lightOuter" type="number" min="0" max="89.99" step="any"></label>
         </div>

@@ -291,7 +291,7 @@ class Acceptance7b(Editing):
         self.prefab = ef.prefab(self.ws)
         ef.serve_pastes(self.stand, self.ws, self.id, ['dock', 'dock-again'])
 
-    CHANGES = [dict(op='light', ref='lamp', at=[-480, 2900, 200], color=[255, 210, 160], brightness=2.5, radius=700),
+    CHANGES = [dict(op='light', ref='lamp', at=[-480, 2900, 200], color=[255, 210, 160], brightness=2.5, radius=700, falloffExponent=0.5),
                dict(op='light', ref='spot', kind='spot', at=[-300, 2900, 320], pitch=-60, deg=90, outerConeAngle=30),
                dict(op='opening', target='added:' + WALL, index=0, by=[48, 0]),
                dict(op='paste', ref='dock', prefab='Loading Dock', tile=[20, 20])]
@@ -308,7 +308,7 @@ class Acceptance7b(Editing):
         spot = next(r for r in after['added'] if 'added:' + r['id'] == refs['spot'])
         self.assertEqual((lamp['template'], lamp['location'], lamp['light']),
                          (dict(kind='point', version=1), [-480, 2900, 200],
-                          dict(color=[255, 210, 160], brightness=2.5, radius=700, falloffExponent=2.0, enabled=True)))
+                          dict(color=[255, 210, 160], brightness=2.5, radius=700, falloffExponent=0.5, enabled=True)))
         self.assertEqual((spot['template']['kind'], spot['rotation'], spot['light']['outerConeAngle'], spot['light']['innerConeAngle']),
                          ('spot', [-10923, 16384, 0], 30, 0.0))
         self.assertTrue(lamp['actor'].endswith('PointLight_copy5') and spot['actor'].endswith('SpotLight_copy6'))
@@ -862,6 +862,7 @@ class Lists(unittest.TestCase):
 
     def test_the_help_is_made_from_the_table(self):
         words = change_lists.help_text()
+        self.assertRegex(words, r'falloffExponent: .*lower values keep the light brighter')
         for name, op in change_lists.OPERATIONS.items():
             self.assertIn('  %s: ' % name, words)
             for field, _, _ in op.fields:

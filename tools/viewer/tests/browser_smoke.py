@@ -4041,6 +4041,7 @@ def check_lights(page, is_bar):
     page.mouse.click(*at)
     assert page.evaluate('viewer.gizmo.active') == light, page.evaluate('viewer.gizmo.active')
     assert page.locator('#lightBox').is_visible() and 'Baked into' in page.locator('#lightReach').inner_text()
+    assert 'Lower values keep the light brighter' in page.locator('label:has(#lightFalloff)').get_attribute('title')
     # the outlines of the pieces it reaches are View options' choice, off at first
     shapes, reach_toggle = 'viewer.lightShapes.children.length', "document.getElementById('reachToggle')"
     assert not page.evaluate(reach_toggle + '.checked') and page.evaluate(shapes) == 1

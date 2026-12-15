@@ -60,6 +60,9 @@ a baked build or the game.
 
 ## Lamps and room lights
 
+- **Set the radius for reach and Falloff for the fade.** Lower values keep a point or spot light brighter farther
+  from the source. Higher values make it fade faster within the same radius. Use `falloffExponent` in a change
+  list or `falloff` in a generator (0.1 to 64). Compare at the same distance with brightness and radius fixed.
 - **Indoors every room gets a light; outdoors every lamp post gets one.** Write brightness, radius and colour per kind
   of lamp once and reuse them.
 - **A building's lights don't come with a paste** (see [prefabs](prefabs.md#pasting-a-game-building)).

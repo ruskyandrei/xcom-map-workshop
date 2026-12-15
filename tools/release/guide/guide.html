@@ -2306,8 +2306,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="4"><b>Inner cone handle:</b> the smaller dot on the right. Inside this cone the light is at full brightness.</li>
   <li data-n="5"><b>Colour:</b> the picker, or red, green and blue from 0 to 255.</li>
   <li data-n="6"><b>Brightness</b> (0 to 100) and <b>Radius</b> in game units.</li>
-  <li data-n="7"><b>Falloff</b> (how fast it fades towards its radius: higher stays bright for longer, then drops) and,
-    for a spot light, the <b>inner and outer cones</b> in degrees.</li>
+  <li data-n="7"><b>Falloff</b> sets how quickly light fades within its radius. Lower values keep the light brighter
+    farther from the source. Higher values make it fade faster. For a spot light, set the <b>inner and outer cones</b>
+    in degrees.</li>
   <li data-n="8"><b>On:</b> unticked, the light stays in the map but lights nothing.</li>
   <li data-n="9"><b>What it lights:</b> how many pieces the light is baked into, or reaches now that you changed it. A
     baked build relights those.</li>
