@@ -5107,8 +5107,8 @@ def check_wave_preview(page):
 
 def check_streams(page):
     """The packages the map's missions stream (export 13): their pieces show with the chosen mission only, LWR's hidden
-    helpers hidden by default (Hide patch helpers) and as a wireframe when it is unticked, and a streamed piece can be
-    inspected but never moved, deleted or saved."""
+    helpers hidden by default (Hide patch helpers) and as a wireframe when it is unticked. In Normal view a streamed
+    piece can be inspected only. A Long War part opens its level in the Patches view for edits."""
     if page.evaluate('!viewer.data.streams || Boolean(viewer.data.preview)'):
         return skip('streams', 'the map (or preview) has no streamed packages', whole=True)
     shown = """() => [...viewer.roots.values()].filter(r => r.userData.source.layer === 'stream' && r.visible)
@@ -5139,7 +5139,11 @@ def check_streams(page):
     page.evaluate('id => viewer.select(id)', piece)
     assert page.evaluate('viewer.gizmo.selection().length') == 0
     assert page.locator('#posX').is_disabled() and page.locator('#editDelete').is_disabled()
-    assert 'not editable' in ' '.join(page.locator('#details .chip').all_text_contents())
+    chips = ' '.join(page.locator('#details .chip').all_text_contents())
+    if page.evaluate("id => viewer.data.streams[viewer.roots.get(id).userData.source.stream].kind === 'lwr'", piece):
+        assert 'Long War patch' in chips and page.locator('#patchShow').is_visible(), chips
+    else:
+        assert 'Mission stream' in chips and 'not editable' in chips, chips
     page.evaluate('document.activeElement && document.activeElement.blur()')
     page.keyboard.press('Delete')
     assert page.evaluate('viewer.changes().total') == before
@@ -7502,7 +7506,7 @@ CHECKS = (
           '(its levels, parts, lights line, changes in words and counts, the landing intro), the level isolated, a hidden '
           "cover block picked through its dumpster with its section's words, the fences' change outlining nine fences with "
           'its panel, an area, the whole script as one row, the view left for a map piece; Show in the Patches view; the '
-          "Barrens' removed pieces as ghosts", full=False),
+          "Barrens' removed pieces as ghosts, Nuked City's patch selection across mission changes", full=False),
     Check('select-kind', editing('select_kind'), 'Select all of a kind on pieces, and their flags set together', when=ON_MAP, full=False),
     Check('car-part-delete', editing('car_part_delete'), "a car's door deleted alone with Linked pieces off, the project compiled "
           'with one delete and no warning; the whole car with it on (Bar)', needs=('projects',), full=False),

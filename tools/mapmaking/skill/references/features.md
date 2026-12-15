@@ -26,6 +26,9 @@ door beside it. A patch area can override cover in the game.
 ## Long War patches
 
 `mapmaker features <key> patches --json` lists the switches, script change IDs and editable actors.
+Check each level's `baseMissions` before editing. Its record numbers distinguish missions with the same label.
+Compare them with the project's mission choices. A shared level's edits affect every mission that loads it.
+The editor remembers the selected level separately for each mission while the map is open.
 A whole script can only be switched as a whole. A cleared map can already omit all patches.
 Review the compiler's patch notes and the rework area after changing a part.
 

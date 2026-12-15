@@ -84,7 +84,11 @@ def features(args):
         for level, info in levels.items():
             if patch:
                 script = info.get('script') or {}
+                # Match the Patches view's list by record, since several missions may have the same label.
+                uses = [dict(record=i, label=m.get('label') or m.get('type'))
+                        for i, m in enumerate(scene.s.get('missions') or []) if level in (m.get('streams') or [])]
                 rows[level] = dict(parts=[], switches=(doc.get('patches') or {}).get(level), whole=script.get('whole'),
+                                   baseMissions=uses,
                                    changes=[dict(id=c.get('id'), action=c.get('action')) for c in script.get('changes') or []])
             else:
                 rows[level] = dict(parts=[], waves=info.get('waveSets'), arrays=sorted(array_sets(info)),
@@ -339,6 +343,7 @@ class FeatureChanges:
 def add_commands(commands):
     p = commands.leaf('features', features, 'Inspect EXALT objectives and waves, diagonal cover marks and Long War patch targets',
                       description='Read one saved project and its prepared base. Use --json for original records, project edits, '
-                      'zone assignments, wave sets and script change IDs. Use these targets in patch apply.')
+                      'zone assignments, wave sets and script change IDs. Each patch level lists the base map mission '
+                      'records that use it (baseMissions), including records the project omits. Use these targets in patch apply.')
     p.add_argument('key')
     p.add_argument('kind', nargs='?', choices=('diagonal', 'patches', 'exalt'))

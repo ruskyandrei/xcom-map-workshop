@@ -1,5 +1,5 @@
 """The Patches view in the browser (the patch levels plan, Parts C and D), on a test server: run through
-browser_smoke.py --only patches (it opens the blank multiplayer map, URB_Bar twice and, where the install has it,
+browser_smoke.py --only patches (it opens the blank multiplayer map, URB_Bar, Nuked City, the Police Station and
 COverseer_TheBarrens, each on a page of its own: the server exports a map the first time; the test server's
 --projects is a scratch folder, where Part D's project is saved).
 
@@ -222,6 +222,8 @@ def check_patches(browser, url, open_viewer):
     assert not errors, errors
     page.close()
 
+    out['missions'] = check_patch_missions(browser, base, open_viewer)
+
     # ---- the Barrens: a change that removes pieces by name draws them as ghosts
     page = open_viewer(browser, base + '?map=COverseer_TheBarrens', errors)
     if page.evaluate('viewer.data.name').lower() == 'coverseer_thebarrens':
@@ -252,6 +254,64 @@ def check_patches(browser, url, open_viewer):
     out.update(check_patch_edits(browser, base, open_viewer))
     out.update(check_patch_switches(browser, base, open_viewer))
     return out
+
+
+def check_patch_missions(browser, base, open_viewer):
+    """Nuked City (B34): the Terror car's level and a crash's level each survive a trip to the other mission."""
+    errors = []
+    page = open_viewer(browser, base + '?map=CSmallScout_NukedCity', errors)
+    shared, terror, crash = 'patch_nukedcity', 'patch_clean_nukedcity', 'patch_hide_randomized_objects'
+    mission = page.locator('#mission')
+    records = page.evaluate('viewer.data.missions.map(m => m.streams ?? [])')
+    if not all(any(level in streams for streams in records) for level in (shared, terror, crash)):
+        page.close()
+        return 'Nuked City patch levels unavailable'
+    terror_id, crash_id = (str(next(i for i, streams in enumerate(records) if level in streams)) for level in (terror, crash))
+    mission.select_option(terror_id)
+    car = page.evaluate("""level => viewer.data.streams[level].objects.find(o =>
+      viewer.data.meshes[o.mesh]?.name.includes('MercSUVTipped')).id""", terror)
+    page.evaluate('id => viewer.select(id)', car)
+    page.locator('#patchShow').click()
+    page.wait_for_function('viewer.patches().on && viewer.patches().actions')
+
+    def check(level):
+        state = page.evaluate('viewer.patches()')
+        assert state['on'] and state['level'] == level, (level, state['level'])
+        assert [r['level'] for r in state['rows'] if r['level'] and r['on']] == [level]
+        areas = next(r['value'] for r in state['rows'] if r['text'] == 'Rework areas')
+        assert state['areas'] and int(areas) == page.evaluate('l => viewer.data.streams[l].rebuildSpheres.length', level)
+        return int(areas)
+
+    count = check(terror)
+    mission.select_option(crash_id)
+    check(shared)
+    assert not page.evaluate('viewer.gizmo.active')
+    # A part of the shared level still exists on Terror, but is no longer in the isolated level.
+    page.evaluate('level => viewer.select(viewer.data.streams[level].objects[0].id)', shared)
+    assert page.evaluate('viewer.patches().editable')
+    mission.select_option(terror_id)
+    assert check(terror) == count
+    assert not page.evaluate('viewer.gizmo.active')
+    mission.select_option(crash_id)
+    page.evaluate('level => viewer.pickPatchLevel(level)', crash)
+    page.evaluate("viewer.pickPatchArea('TheWorld.PersistentLevel.XComRebuildWorldDataVolume_0')")
+    assert page.evaluate('viewer.patches().areaGizmo.enabled')
+    mission.select_option(terror_id)
+    check(terror)
+    assert page.evaluate('!viewer.patches().area && !viewer.patches().areaGizmo.enabled')
+    mission.select_option(crash_id)
+    check(crash)
+    # An explicit choice on Terror wins over the remembered one, without changing the crash's choice.
+    mission.select_option(terror_id)
+    page.evaluate('level => viewer.pickPatchLevel(level)', shared)
+    mission.select_option(crash_id)
+    check(crash)
+    mission.select_option(terror_id)
+    check(shared)
+    assert page.evaluate('viewer.changes().total') == 0
+    assert not errors, errors
+    page.close()
+    return dict(terrorAreas=count, crashLevel=crash)
 
 
 def _hint(page):

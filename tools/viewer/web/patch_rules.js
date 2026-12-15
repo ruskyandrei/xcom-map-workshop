@@ -93,6 +93,12 @@ export function patchLevels(data, record) {
   return { lwr, firaxis };
 }
 
+/** A piece can ask for its own level. On a return trip restore this mission's last level, even if the
+ *  one still picked from the other mission is shared. Only levels streamed by this record are eligible. */
+export function preferredLevel(levels, requested, remembered, current) {
+  return [requested, remembered, current].find(name => levels.some(l => l.name === name)) ?? levels[0]?.name ?? null;
+}
+
 // Long War's cover blocks: a hidden actor on a CoverPatch mesh that is no floor, its cover by its mesh's name
 // (tools/viewer/cover_helpers.py kind_of and COVER_WORDS, with the cases both read: tests/patch_part_cases.json)
 const COVER_PATCH = 'CoverPatch.';

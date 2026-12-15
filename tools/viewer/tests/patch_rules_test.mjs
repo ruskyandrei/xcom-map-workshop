@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { actorsOf, addedActor, areaAs, areaKey, areaName, areaNeeded, PATCH_HINTS, changeSwitch, changeWords, changesNaming, chooserAreas, chooserTargets, commonWords, coverKind,
          footStorey, keptWords, kindsWords, levelOff, levelWords, lowBlock, needs, needWords, nounOf, OFF_WORDS, offWords, partAdds, partChip, partsAs, partsOf, patchEditable,
          runsFor, runsWords,
-         patchLevels, piecesIn, reworkCubes, reworkedBox, stepWords, switchedPatches, targetsOf, tilesUnder, tilesWords, unreworked, WORDS, whoOf, wordsOf } from '../web/patch_rules.js';
+         patchLevels, piecesIn, preferredLevel, reworkCubes, reworkedBox, stepWords, switchedPatches, targetsOf, tilesUnder, tilesWords, unreworked, WORDS, whoOf, wordsOf } from '../web/patch_rules.js';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const PL = 'TheWorld.PersistentLevel.';
@@ -129,6 +129,14 @@ assert.deepEqual(bomb.lwr.map(l => l.name), ['patch_test']);
 assert.deepEqual(bomb.firaxis.map(l => [l.name, l.kind]), [['URB_Test_Stream', 'mission'], ['CIN_DropshipIntros', 'intro']]);
 assert.deepEqual(patchLevels(data, null), { lwr: [], firaxis: [{ name: 'CIN_DropshipIntros', kind: 'intro', entry: null }] });
 assert.deepEqual(patchLevels({ ...data, preview: true }, data.missions[0]).lwr.map(l => l.missions), [0, 0]);
+
+// A shared first level must not replace a mission's own pick on return. An explicit pick wins.
+const shared = 'patch_test', extra = 'patch_hide_randomized_objects';
+assert.equal(preferredLevel(bomb.lwr, null, null, extra), shared);
+assert.equal(preferredLevel(abduction.lwr, null, extra, shared), extra);
+assert.equal(preferredLevel(abduction.lwr, shared, extra, extra), shared);
+assert.equal(preferredLevel(abduction.lwr, null, 'removed', extra), extra);
+assert.equal(preferredLevel([], shared, extra, shared), null);
 
 // ---- a level's parts: its pieces by kind, its rework areas, its lights apart (each actor once)
 const parts = partsOf(data.streams.patch_test, meshes);

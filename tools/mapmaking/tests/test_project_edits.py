@@ -777,6 +777,21 @@ class MapFeatures(Editing):
             dict(actor=P+'Agent_0', kind='operative', location=[48, 48, 48])]))
         sf.write_scene(self.ws.cache, scene)
 
+    def test_patch_levels_identify_shared_and_mission_specific_records(self):
+        scene = ef.scene_data()
+        scene['missions'] = [dict(label='Terror', streams=['shared', 'clean']),
+                             dict(label='Crash', streams=['shared', 'hide']),
+                             dict(label='Crash', streams=['shared'])]
+        scene['streams'] = {name: dict(kind='lwr') for name in ('shared', 'clean', 'hide')}
+        sf.write_scene(self.ws.cache, scene)
+        before = self.now()[1]
+        code, info = self.mm('features', 'depot', 'patches')
+        self.assertEqual(code, 0, info)
+        uses = {name: row['baseMissions'] for name, row in info['data']['patches'].items()}
+        records = [dict(record=i, label=label) for i, label in enumerate(('Terror', 'Crash', 'Crash'))]
+        self.assertEqual(uses, dict(shared=records, clean=records[:1], hide=records[1:2]))
+        self.assertEqual(self.now()[1], before)
+
     def test_new_operations_and_defaults(self):
         import map_doc
         import game_scene

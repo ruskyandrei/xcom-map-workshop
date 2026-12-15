@@ -58,7 +58,7 @@ import { areaPicked, changePicked, clearedParts, data, diagonalOn, effectsOn, fa
          setPatchPicked, setProjectPatches, snapMode, spawnsOn, volumesOn, zonesOn } from './editor_state.js';
 import { actorsOf, addedActor, areaAs, areaKey, areaName, areaNeeded, changesNaming, changeSwitch, changeWords, chooserAreas, commonWords, joined,
          keptWords, kindsWords, levelOff, levelWords, needs, needWords, offWords, partAdds, partChip, partsAs, partsOf, partTitle, PATCH_HINTS, runsFor, runsWords,
-         patchEditable, patchLevels, piecesIn, reworkCubes, reworkedBox, stepWords, switchedPatches, targetsOf, whyWords, wordsOf } from './patch_rules.js';
+         patchEditable, patchLevels, piecesIn, preferredLevel, reworkCubes, reworkedBox, stepWords, switchedPatches, targetsOf, whyWords, wordsOf } from './patch_rules.js';
 import { labelTexture, reworkLines } from './rework_draw.js';
 import { boxLines, scaleMarker } from './lights_view.js';
 import { fullTiles } from './ladders.js';
@@ -239,11 +239,19 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     + `no area reworks ${lost.length === 1 ? 'its' : 'their'} tiles`;
 
   // ---------------------------------------------------------------- the view on and off
+  // Only the view remembers each mission's level, for the lifetime of this map on the page.
+  const levelByMission = new WeakMap();
   function setPatchesShown(on, level = null) {
-    on = Boolean(on) && patchesServed();
-    const { lwr } = levelsNow();
-    if (on && level && lwr.some(l => l.name === level) && level !== patchPicked) { setPatchPicked(level); setChangePicked(null); setAreaPicked(null); }
-    if (on && !lwr.some(l => l.name === patchPicked)) { setPatchPicked(lwr[0]?.name ?? null); setChangePicked(null); setAreaPicked(null); }
+    const mission = recordNow(), { lwr } = patchLevels(data, mission);
+    on = Boolean(on && lwr.length);
+    if (on) {
+      const next = preferredLevel(lwr, level, levelByMission.get(mission), patchPicked);
+      levelByMission.set(mission, next);
+      if (next !== patchPicked) {
+        setPatchPicked(next); setChangePicked(null); setAreaPicked(null);
+        if (patchesOn && selected && !isPart(selected)) select(null);
+      }
+    }
     if (on === patchesOn) { refresh(); return; }
     if (on) {
       if (diagonalOn) setDiagonalShown(false);
@@ -255,7 +263,7 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
       stopPickBox();
       askActions();
     } else {
-      setChangePicked(null); setAreaPicked(null);
+      setChangePicked(null); setAreaPicked(null); targetsNow = null;
       $('dragHint').hidden = true; restingHint?.();
     }
     setPatchesOnValue(on);
@@ -279,11 +287,8 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
     hint();
   }
   function pickLevel(name) {
-    if (!patchesOn) { setPatchesShown(true, name); return; }
-    if (name === patchPicked) { if (changePicked || areaPicked) { setChangePicked(null); setAreaPicked(null); refresh(); } return; }
-    setPatchPicked(name); setChangePicked(null); setAreaPicked(null);
-    if (selected) select(null);
-    refresh();
+    if (!patchesOn || name !== patchPicked) { setPatchesShown(true, name); return; }
+    if (changePicked || areaPicked) { setChangePicked(null); setAreaPicked(null); refresh(); }
   }
   function pickChange(id) {
     setChangePicked(changePicked?.level === patchPicked && changePicked.id === id ? null : { level: patchPicked, id });
@@ -1089,15 +1094,13 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
   };
 
   // ---------------------------------------------------------------- the row, and the header's mission
-  /** The row and its key shown only while the header's mission streams a patch level; the view off when it stops,
-   *  its picked level another of the record's when it is no longer one. */
+  /** Show the row only for missions with patches. Restore the mission's own choice even after a shared level. */
   function syncPatchesRow() {
     const served = patchesServed();
     $('editPatches').hidden = !served;
     if (!served && patchesOn) { setPatchesShown(false); return; }
-    if (patchesOn && !levelsNow().lwr.some(l => l.name === patchPicked)) { setPatchesShown(true); return; }
     lightButton();
-    if (patchesOn) refresh();
+    if (patchesOn) setPatchesShown(true);
   }
   $('editPatches').onclick = () => data && setPatchesShown(!patchesOn);
   // After an edit (a piece moved, copied or deleted changes what a change takes; an undo of the view's own edits) and
