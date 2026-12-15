@@ -76,7 +76,7 @@ import { createFloorListings } from './floor_listings.js';
 import { createLevelSnap } from './level_snap.js';
 import { createDeleteReset } from './delete_reset.js';
 import { createPrepare } from './prepare.js';
-import { checkHub, editChangedNow, onHub, runHub } from './edit_hub.js';
+import { checkHub, editChangedNow, onHub, PICK, runHub } from './edit_hub.js';
 import { createSelection, rootName, selectionWords } from './selection.js';
 import { createViews, VIEWS } from './views.js';
 import { createEditorLog, frameDrawn, openTimer } from './editor_log.js';
@@ -291,12 +291,14 @@ const poseInputs = ['posX','posY','posZ','rotP','rotY','rotR'].map($);
 // builderDocument and builderKey give what they worked out first, where each was built again by every reader (the
 // save state, the title, the size line, the recovery timer: six times an event in the builder).
 // (that memo, eventMemo: editor_state.js)
-function editChanged() {
+function editChanged(reason) {
   touchShadows();
   const nested = Boolean(eventMemo);
+  // Nested calls can finish a mutation whose outer hub run returns STOP.
+  const picking = !nested && reason === PICK && !gizmo.controls.dragging;
   setEventMemo({});
   // A nested command may have changed the document underneath the outer refresh.
-  try { return editChangedNow(); } finally { setEventMemo(nested ? {} : null); }
+  try { return editChangedNow(picking ? PICK : undefined); } finally { setEventMemo(nested ? {} : null); }
 }
 // The hint line under the view (hints.js): while a gizmo handle is held, a short notice, and with nothing else to say
 // what is being placed; and the busy mark for slow steps (busy.js), the page giving way in a long loop and many pieces

@@ -27,12 +27,12 @@
 import { LEVEL, TILE } from './constants.js';
 import { coverWords, isBlocker, isFloor, lengthWords, patchBlocksNote, sizeWords } from './cover.js';
 import { copyText, field, plural, short, text } from './dom_words.js';
-import { onHub, runHub, STOP } from './edit_hub.js';
+import { onHub, PICK, runHub, STOP } from './edit_hub.js';
 import { recordName } from './effects_rules.js';
 import { allRoots, buildingMeta, data, effectRoots, effectsOn, families, lightRoots, lightsOn, lightsShown,
          normalEffects, ownSet, pickedEffect, pickedSpawn, pickedZone, roots, selected, setAreaShown, setEffectsDirty, setOwnPickedValue,
          setPickedEffect, setSelected, setWallFocus, volumeRoots, volumesOn, wallFocus,
-         zonesOn, diagonalOn, clearedParts } from './editor_state.js';
+         zonesOn, diagonalOn, clearedParts, patchesOn, spawnsOn } from './editor_state.js';
 import { placedPose } from './gizmo.js';
 import { changedTiles, worldBox } from './floors.js';
 import { addedFloors, fullTiles, ladderEnds, ladderHeight, pathHeight } from './ladders.js';
@@ -83,8 +83,11 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
   // add: Ctrl/Shift-click toggles the piece in the selection. keep: only refresh the panel and highlight.
   // The piece panel shows only with a selection: name and what moves with it first, source paths folded away.
   function select(id, add = false, keep = false) {
+    const plain = !keep && !volumesOn && !zonesOn && !diagonalOn && !effectsOn && !lightsOn && !patchesOn &&
+      !spawnsOn && !pickedZone && !pickedSpawn && !pickedEffect && (!selected || roots.has(selected));
     if (!keep) gizmo.select(id, add);
     id = gizmo.active;
+    const reason = plain && (!id || roots.has(id)) ? PICK : undefined;
     // a piece or a light selected from a list while the Buildings view is on: the view steps aside
     if (volumesOn && id && !volumeRoots.has(id)) setVolumesShown(false);
     // the Landing zones view picks zones only: anything selected another way (a list, a paste, a placed piece) leaves it;
@@ -114,7 +117,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     if (!root || root.userData.volume || root.userData.effect) {
       highlight.visible = false; ladderMarks.visible = false;
       if (root?.userData.effect) $('inspector').hidden = true;
-      runHub('select-none', root); editChanged(); return;
+      runHub('select-none', root); editChanged(reason); return;
     }
     if (root.userData.light) { runHub('select-light', root); return; }
     const obj = root.userData.source, mesh = data.meshes[obj.mesh];
@@ -233,7 +236,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
       : `${mesh.vertices.toLocaleString()} vertices · ${mesh.triangles.toLocaleString()} triangles`);
     const actors = [...new Set(others.filter(r => !r.userData.volume).map(r => r.userData.source.actor))].filter(a => a !== obj.actor);
     if (actors.length) field(dl, 'Moves with', actors.map(short).join('\n'));
-    editChanged();
+    editChanged(reason);
   }
   // A selection the wheel stepped to (pick_step.js, the gizmo's selection set already): what select does at once, the
   // selected id and the highlight in the plain colour (a piece picked on its own); the piece panel waits for select,

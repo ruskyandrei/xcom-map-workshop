@@ -11,6 +11,10 @@ import { hubRun } from './editor_log.js';
 // What a refresh gives back to end its run.
 export const STOP = Symbol('STOP');
 
+// Only verified selection paths opt in. A command's reselection and every unknown caller remain full edits.
+export const PICK = Symbol('PICK');
+const contentOnly = new Set(['textures', 'cutaway', 'add-panel']);
+
 // Each run, its refreshes in their order, and whose each is.
 export const RUNS = {
   // After any edit, undo or selection (editChangedNow, which app.js's editChanged calls: the gizmo calls it after
@@ -172,7 +176,7 @@ export function runHub(run, ...args) {
   const began = performance.now(), names = RUNS[run], parts = [];
   let stopped = false;
   for (const [k, refresh] of registered.get(run).entries()) {
-    if (!refresh) continue;
+    if (!refresh || (run === 'edit' && args[0] === PICK && contentOnly.has(names[k]))) continue;
     const at = performance.now();
     stopped = refresh(...args) === STOP;
     parts.push([names[k], performance.now() - at]);
@@ -189,6 +193,6 @@ export function checkHub() {
   if (missing.length) throw new Error(`The edit hub has no refresh registered for ${missing.join(', ')}`);
 }
 // The edit run (app.js's editChanged calls it once it has made the edit event's memo).
-export function editChangedNow() {
-  runHub('edit');
+export function editChangedNow(...args) {
+  runHub('edit', ...args);
 }
