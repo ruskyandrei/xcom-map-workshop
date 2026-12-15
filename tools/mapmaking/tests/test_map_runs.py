@@ -496,6 +496,17 @@ class Building(fx.Computer):
         self.assertEqual(stop.exception.status, CONFLICT)
 
     # ---- compile, and the runs command ----------------------------------------------------------------------------
+    def test_compile_reports_the_quarry_height_without_lowering_it(self):
+        grid = [86, 80, 21]
+        path = game_scene_path(self.ws)
+        scene = map_runs.read_json(path)
+        map_runs.write_json(path, dict(scene, lights=[], lightMetadata=dict(version=1, areaMatcher=1), diagnostics=[]))
+        self.stand.projects.store.save(self.id, dict(self.base, stage=dict(grid=grid)), self.base['revision'])
+        with self.stand.serving():
+            code, answer, _ = sf.run_main('compile', 'yard', '--workspace', self.ws.root)
+        self.assertIn('stage-levels-tall', [f['code'] for f in answer['findings'] if f['level'] == 'warning'], answer)
+        self.assertEqual(json.loads(self.project_bytes())['stage']['grid'], grid)
+
     def test_compile_keeps_its_report_and_an_error_fails_it(self):
         calls = []
         report = dict(errors=[dict(code='missing-piece', message='a piece has no source', entity='Crate_copy3')],

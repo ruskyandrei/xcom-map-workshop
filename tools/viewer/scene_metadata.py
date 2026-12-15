@@ -270,7 +270,9 @@ def changed_tiles(boxes, origin, dims, size=(96.0, 96.0, 64.0), margin=CHANGE_MA
         y0 = max(0, math.floor((b[2] - margin - origin[1]) / size[1] + e))
         y1 = min(dims[1] - 1, math.ceil((b[3] + margin - origin[1]) / size[1] - e) - 1)
         z0 = max(0, math.floor((b[4] - origin[2]) / size[2] + e))
-        z1 = min(dims[2] - 1, math.ceil((b[5] - origin[2]) / size[2] - e) - 1)
+        # A top-only face on a level line occupies the level starting there (KB-75).
+        last = z0 if b[4] == b[5] and b[4] >= origin[2] else math.ceil((b[5] - origin[2]) / size[2] - e) - 1
+        z1 = min(dims[2] - 1, last)
         out |= {(x, y, z) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1) for z in range(z0, z1 + 1)}
     return out
 

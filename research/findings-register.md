@@ -14,11 +14,7 @@ Statuses:
 
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
-- F-393 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A drawn top with no thickness
-  exactly on a level boundary can leave the initial movement graph without a floor (KB-75).
-- F-392 (13 December, [EXP-148](experiments/EXP-148-river-scout-cover.md)). A kept floor can still
-  list a step to a neighbour's old level after a terrain edit. Seen in two built packages before the
-  battle rebuild. Its effect on the initial spawn check is unknown (KB-74).
+  [EXP-160](experiments/EXP-160-startup-grid.md) repeated the failure. The landed layout played up to 20.
 - F-357 (7 December, a play of a quick build of a generated map, then its tiles read offline and a hidden run): a
   backdrop fence copied onto a ledge with Blocks walking on let soldiers stand in it and walk across it. Its mesh has
   a BodySetup with no collision element, so no sweep of the game's meets it, while the Build's own tile model calls
@@ -636,15 +632,20 @@ measure should use. Not played: a size is an editor matter.
 An 86 × 80 × 21 quarry failed twice with a landed Scout and once with a crashed Scout. All three
 launches passed the spawn searches. On the landed layout changing only the height to 18 preserved the
 extracted movement and cover data and reached player control. The exact limit and cause are unknown.
+[EXP-160](experiments/EXP-160-startup-grid.md) on 15 December reproduced the crash at 21 and reached
+control at 18 through 20. The editor warns from 21 levels. Other dimensions may behave differently.
 
 ### F-393 · A flat top on a level boundary can be absent from the initial floor data
-**Open** (13 December 2026, [EXP-150](experiments/EXP-150-quarry-heights.md), KB-75).
+**Fixed** (13 December 2026, [EXP-150](experiments/EXP-150-quarry-heights.md), KB-75).
+On 15 December flat faces began including the level starting at their height. Verified offline in a built package.
 The drawn box of a top-only plate at Z 832 on a grid starting at 192 gives `changed_tiles` a first
 level of 10 and a last level of 9. The floor trace hit its solid under the landing, yet all six
 starts lacked stored floors. At 832.5 the box includes level 10 and all six starts worked.
 
 ### F-392 · A kept floor can still link to a neighbour's old level
-**Open** (13 December 2026, [EXP-148](experiments/EXP-148-river-scout-cover.md), KB-74).
+**Fixed** (13 December 2026, [EXP-148](experiments/EXP-148-river-scout-cover.md), KB-74).
+On 15 December the initial pass began rechecking plain steps into a column whose floor changed levels.
+The regression test checks the new route and the encoded bytes of every unrelated link.
 After a rock shelf moved up six units, the standing tile at (40,5) moved from level 0 to 1. The package
 still lists a plain step from (40,4,1) to (40,5,0), which no longer has the floor flag. Its new neighbour
 at (40,5,1) has the correct step back. The initial link pass (F-386) fills empty lists and keeps existing

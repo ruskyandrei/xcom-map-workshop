@@ -14,33 +14,11 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed
   version reported that virtual memory had run out. The crash-site version reported a fatal error.
 - **Since.** Seen on 13 December 2026 in direct Long War Rebalance battles. Earlier builds are untested.
-- **Workaround.** Remove unused height levels. At 18 levels the landed version reached player control
-  with the same terrain and movement graph. Keep space above the highest walkable roof.
+- **Workaround.** Remove unused height levels. The landed version reached player control at 18, 19
+  and 20 levels. Keep space above the highest walkable roof. Map grid and Build now warn from 21.
 - **Cause.** The failure depends on the grid dimensions in this example. The engine limit is unknown.
-- **Finding.** [F-394](research/findings-register.md), [EXP-150](research/experiments/EXP-150-quarry-heights.md).
-
-### KB-75 · A made plate can have no initial floor under a landing
-
-- **What happens.** A top-only plate can look continuous and pass the landing check while the built
-  map lacks the floor used by the initial route searches. Patches near other pieces can still work.
-- **Since.** Seen on 13 December 2026 on a cleared map with a resized grid. Earlier builds are untested.
-- **Workaround.** Move the surface and connecting slopes half a unit off the exact 64-unit height boundary.
-  Check the saved movement links at the landing.
-- **Cause.** At a level boundary the drawn box of a flat face selects an empty height interval for the
-  initial tile pass, even when the plate has a solid below it.
-- **Finding.** [F-393](research/findings-register.md), [EXP-150](research/experiments/EXP-150-quarry-heights.md).
-
-### KB-74 · Moving a floor to another level can leave an old route in the initial spawn check
-
-- **What happens.** Before the battle rebuilds movement, a route to a raised floor can be missing in
-  one direction. Seen in the stored movement data. No failed spawn has been traced to it.
-- **Since.** Seen on 13 December 2026 on two cleared maps with the initial movement links added after
-  0.9.3. Earlier builds have not been checked for this case.
-- **Workaround.** None verified. Check the startup log for rejected routes if a spawn is affected.
-- **Cause.** An unchanged floor keeps its existing links even when a neighbour's floor changes level.
-  The new floor gets a link back to it, but the old step still points to the former level.
-- **Finding.** [F-392](research/findings-register.md), seen in
-  [EXP-148](research/experiments/EXP-148-river-scout-cover.md#build-check).
+- **Finding.** [F-394](research/findings-register.md), [EXP-150](research/experiments/EXP-150-quarry-heights.md)
+  and [EXP-160](research/experiments/EXP-160-startup-grid.md).
 
 ### KB-1: A cover block grouped with a made wall keeps its cover when the wall is destroyed
 

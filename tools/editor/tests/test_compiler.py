@@ -1327,17 +1327,17 @@ class StageTests(unittest.TestCase):
 
     def test_levels_up_to_the_tallest_maps(self):
         """A third number, the levels (prefab plan 5.6b): from the map's own up to 30 (18 until 14 November 2026),
-        upward from its bottom; over 18, the tallest of the game's own maps, with no warning (16 November 2026)."""
+        upward from its bottom. Warn at the first observed crash height without changing the requested grid."""
         _, report = self.run_stage({'grid': [52, 39, 18]})
         self.assertTrue(report['ok'])
         self.assertEqual(report['stageGrid'], [52, 39, 18])
         self.assertNotIn('stage-levels-tall', warned(report))
         _, report = self.run_stage({'grid': [52, 39, 12]})
         self.assertIsNone(report['stageGrid'])
-        for levels in (19, 30):
+        for levels in (19, 20, 21, 30):
             _, report = self.run_stage({'grid': [52, 39, levels]})
             self.assertEqual((report['ok'], report['stageGrid']), (True, [52, 39, levels]))
-            self.assertEqual(warned(report, 'stage-'), [])
+            self.assertEqual(warned(report, 'stage-'), ['stage-levels-tall'] if levels >= 21 else [])
         for levels in (11, 31):
             _, report = self.run_stage({'grid': [52, 39, levels]})
             self.assertEqual(codes(report), ['stage-grid'], levels)

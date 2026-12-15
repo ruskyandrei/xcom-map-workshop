@@ -217,6 +217,12 @@ class DiagonalCoverTests(unittest.TestCase):
     """The map's diagonal cover tiles in the export (export 38, scene_metadata.saved_diagonal_tiles) and the tiles a
     change stands on (changed_tiles, web/floors.js changedTiles' twin; findings register F-149)."""
 
+    def test_a_flat_plate_on_a_level_line(self):
+        from scene_metadata import changed_tiles
+        for z, levels in [(191, []), (192, [0]), (831.5, [9]), (832, [10]), (832.5, [10]), (1344, [])]:
+            got = changed_tiles([[96, 192, 96, 192, z, z]], (0, 0, 192), (4, 4, 18), margin=0)
+            self.assertEqual(got, {(1, 1, level) for level in levels}, z)
+
     def test_the_tiles_a_change_stands_on(self):
         from scene_metadata import changed_tiles
         farm = ((-2496.0, -3552.0, -128.0), (67, 70, 17))

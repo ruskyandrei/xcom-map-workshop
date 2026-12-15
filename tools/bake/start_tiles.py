@@ -21,7 +21,8 @@ volume's reach (native_copy.rebuild_spares) and are never written here: diagonal
 
 A written tile keeps the static bits no pass makes (the seed, the edge bits, water; the 2-by-2 and drop bits while
 it has a floor), and its floor's links, ramp byte and floor volume while its floor stays where it was. A cleared map's
-new floors also need links at load. Long War Rebalance checks routes to the landing while picking spawns,
+new floors also need links at load. A step to a lost level in a replaced column is rechecked even on
+an otherwise untouched floor. Long War Rebalance checks routes to the landing while picking spawns,
 before the battle works the links out again. No cover and no floor take the bake's form: no element.
 
   apply(p, boxes, pieces_cleared=False)   the updated container model and record for native_copy.rewrite_tiles
@@ -136,8 +137,34 @@ def plan(ld, tiles):
     return out
 
 
+def relink_steps(m, planned, fresh, predictor):
+    """Revisit only steps into a column whose old floor went and a new one appeared. Keep unrelated
+    baked links and all special moves. Let the predictor decide whether the new step is possible."""
+    columns = {t[:2] for t in fresh}
+    lost = {t for t in planned if t[:2] in columns and not m.flag(t) & tile_rule.FLOOR}
+    if not lost:
+        return 0
+    made = 0
+    for t, floor in m.floor.items():
+        if t in fresh or not m.flag(t) & tile_rule.FLOOR:
+            continue
+        old = floor['links']
+        stale = {a['to'] for a in old if not a['types'] and a['to'] in lost}
+        if not stale:
+            continue
+        moved = {dest[:2] for dest in stale}
+        keep = [a for a in old if a['types'] or a['to'] not in stale]
+        present = {a['to'] for a in keep if not a['types']}
+        add = [a for a in predictor.tile(t) if not a['types'] and a['to'] in fresh
+               and a['to'][:2] in moved and a['to'] not in present]
+        record = planned.setdefault(t, dict(static=m.flag(t), linksOnly=True))
+        record['floor'] = dict(floor, links=keep + add)
+        made += len(add)
+    return made
+
+
 def link_new_floors(ld, planned):
-    """On a cleared map, join the new floors in time for the spawn check. Keep existing links intact.
+    """On a cleared map, join the new floors in time for the spawn check. Repair stale steps (KB-74).
     Overlay all the changes before predicting any link, including both ends of stairs and ladders."""
     fresh = {t: r['floor'] for t, r in planned.items()
              if r['static'] & tile_rule.FLOOR and r['floor'] is not None and not r['floor']['links']}
@@ -170,7 +197,7 @@ def link_new_floors(ld, planned):
     predictor.ladders(links)
     for t, floor in fresh.items():
         floor['links'] = [a for a in links[t] if a['to'] in m.floor and m.flag(a['to']) & tile_rule.FLOOR]
-    return sum(len(f['links']) for f in fresh.values())
+    return sum(len(f['links']) for f in fresh.values()) + relink_steps(m, planned, fresh, predictor)
 
 
 def _store(model, planned):
@@ -185,6 +212,9 @@ def _store(model, planned):
             stores[k][t] = (bytes(world_grid.SIZES[world_links.KINDS[k]]), 0)
 
     for t, r in planned.items():
+        if r.get('linksOnly'):
+            put(FLOOR_STORE, t, world_links.encode_floor(r['floor']))
+            continue
         put(STATIC, t, struct.pack('<I', r['static']))
         put(COVER, t, struct.pack('<I', r['cover']) if r['cover'] else None)
         put(LOCATION, t, struct.pack('<3f', *r['location']) if r['location'] is not None else None)
@@ -244,6 +274,7 @@ def apply(p, boxes, *, pieces_cleared=False, loaded=None):
         if links:
             record['linksMade'] = links
     bt.phase('tileStore', 'Saving gameplay tiles')
+    record['written'] = len(planned)
     for name, n in record.items():
         bt.count(name, n)
     _store(ld.model, planned)

@@ -56,7 +56,8 @@ So pick the base for those things first, and for the layout second:
   old project it stays in the store with its names, and the answer warns of it. Check that the generator's tiles
   still fit the new grid.
 - **Leave headroom above the highest roof, but no more than needed.** A very tall grid can stop a battle before the
-  first turn (seen at 21 levels on an 86 by 80 grid; the same map at 18 levels played). Keep a storey or two over the
+  first turn. `mapmaker compile <key>` warns with `stage-levels-tall` from 21 levels. One 86 by 80 grid
+  played at 18, 19 and 20 levels and failed at 21. The limit may vary. Keep a storey or two over the
   highest walkable roof and remove the rest. Test the grid height with an early quick build and a play of the bare
   structure, before dressing it.
 

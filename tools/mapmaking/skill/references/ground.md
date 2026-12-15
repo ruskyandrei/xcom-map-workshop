@@ -41,10 +41,10 @@ the game shows.
   face below it a separate piece.
 - **Measure floor levels on both sides of each change of material.** A garage finish from another kit left a second
   standing surface under the bank top. Compare the built floor heights and links against the levels you meant.
-- **Keep ground surfaces off the exact 64-unit level boundaries.** A top-only plate exactly on a level boundary can
-  look continuous and pass the landing check while the built map has no starting floor under it: all six starts of
-  one landing had none. Move the terrain, its cut faces and roads up 0.5 together. Check the landing's links after a
-  quick build (`mapmaker check build <key>`).
+- **Rebuild older maps with flat plates on level boundaries or moved terrain.** A top-only plate on a
+  64-unit boundary now counts on the level starting there. Check the landing's stored links after a quick
+  build (`mapmaker check build <key>`) and the floor under each start (`mapmaker check play <key>`).
+  Check movement in both directions across any terrain step.
 - **A level piece with step-up is climbed 64 at a time:** a top at 128 needs a shelf at 64 or a ramp beside it.
 - **A made ground block one storey high can be climbed onto from its side** without a ramp; nothing found stops
   it yet. Don't rely on a single-storey block to keep units off its top.

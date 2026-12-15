@@ -1548,6 +1548,7 @@ def check_clear_map(page):
         assert higher[2] > dims[2] and higher[:2] == dims[:2], (higher, dims)
         assert page.evaluate('viewer.stage()') == dict(grid=higher), page.evaluate('viewer.stage()')
         assert 'storeys the Build adds' in page.locator('#gridNotes').inner_text()
+        assert ('crash before the first turn' in page.locator('#gridNotes').inner_text()) == (higher[2] >= 21)
         page.keyboard.press('Control+z')
         assert page.evaluate('viewer.gridTool().dims') == dims and page.evaluate('viewer.stage()') is None
         assert drag_grid(2, -120) == dims and page.evaluate('viewer.stage()') is None

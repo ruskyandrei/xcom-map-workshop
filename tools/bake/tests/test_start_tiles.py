@@ -122,11 +122,24 @@ class StartTiles(unittest.TestCase):
 class ClearedGround(unittest.TestCase):
     """LWR checks a route to the landing before the battle has rebuilt any of the made ground."""
 
+    def test_a_flat_top_on_a_level_line_has_its_floor_and_links_at_load(self):
+        self.check_deck(192.0, plate=True)
+
     def test_a_new_deck_has_its_walk_links_at_load(self):
+        self.check_deck(208.0)
+
+    def check_deck(self, height, plate=False):
         grid = native_copy.level_grid(lighting.Package(BAR))
         x, y, _ = OPEN
-        at = [grid['ox'] + 96 * (x - 1), grid['oy'] + 96 * (y - 1), grid['oz'] + 208.0]
+        at = [grid['ox'] + 96 * (x - 1), grid['oy'] + 96 * (y - 1), grid['oz'] + height]
         patch = dict(kind='ground', version=1, ground=dict(shape='patch', x0=0.0, x1=288.0, y0=0.0, y1=288.0))
+        if plate:
+            p = lighting.Package(BAR)
+            comp = p.own(p.by_name['TheWorld.PersistentLevel.XComLevelActor_131'], 'StaticMeshComponent')
+            material = p.name(p.refs(p.effective(comp, 'Materials'))[0])
+            skin = dict(look=dict(mesh='x', material=material), map=dict(mode='box', repeat=256))
+            top = dict(kind='plate', outline=[[0, 0], [288, 0], [288, 288], [0, 288]], z0=-64, z1=0, faces=['top'])
+            patch = dict(kind='shell', version=1, shell=dict(role='ground', skins=[skin], parts=[top]))
         copies = [dict(actor='XComLevelActor_131', label='Deck', location=at, rotation=[0, 0, 0], generated=patch)]
         cleared = dict(grid=[grid[k] for k in ('nx', 'ny', 'nz')], parts={'pieces': {}})
         with tempfile.TemporaryDirectory() as d:
@@ -160,6 +173,27 @@ class ClearedGround(unittest.TestCase):
         self.assertNotIn(removed, moves)
         self.assertIn(kept, moves)
         self.assertEqual(patch[kept]['floor']['links'], original)
+
+    def test_a_kept_floor_relinks_only_its_step_to_a_changed_level(self):
+        import diagonal_keep
+        ld = diagonal_keep.Loaded(lighting.Package(BAR))
+        x, y, z = OPEN
+        old, new = (x + 1, y, z), (x + 1, y, z + 1)
+        original = ld.floors[OPEN]['record']['links']
+        self.assertIn(old, {a['to'] for a in original})
+        moved = dict(ld.floors[old]['record'], links=[])
+        # Cross a storey index by a short step, with the old tile no longer a floor.
+        moved['loc'] = (*moved['loc'][:2], moved['loc'][2] + 6)
+        patch = {old: dict(static=start_tiles.SEED, floor=None, cover=0, location=None),
+                 new: dict(static=FLOOR, floor=moved, cover=0, location=None)}
+        start_tiles.link_new_floors(ld, patch)
+        self.assertIn(OPEN, {a['to'] for a in moved['links']})
+        repaired = patch[OPEN]['floor']['links']
+        self.assertIn(new, {a['to'] for a in repaired})
+        self.assertNotIn(old, {a['to'] for a in repaired})
+        self.assertEqual([world_links.encode_link(a) for a in repaired if a['to'] != new],
+                         [world_links.encode_link(a) for a in original if a['to'] != old])
+        self.assertEqual(patch[OPEN]['static'], ld.flags[OPEN])
 
     def test_a_floor_flag_without_a_record_is_not_a_destination(self):
         import diagonal_keep

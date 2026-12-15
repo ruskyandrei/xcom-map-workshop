@@ -811,7 +811,8 @@ export function changedTiles(boxes, origin, dims, tile = [96, 96, 64], margin = 
     const y0 = Math.max(0, Math.floor((b[1] - margin - origin[1]) / tile[1] + e));
     const y1 = Math.min(dims[1] - 1, Math.ceil((b[4] + margin - origin[1]) / tile[1] - e) - 1);
     const z0 = Math.max(0, Math.floor((b[2] - origin[2]) / tile[2] + e));
-    const z1 = Math.min(dims[2] - 1, Math.ceil((b[5] - origin[2]) / tile[2] - e) - 1);
+    const last = b[2] === b[5] && b[2] >= origin[2] ? z0 : Math.ceil((b[5] - origin[2]) / tile[2] - e) - 1;
+    const z1 = Math.min(dims[2] - 1, last);
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) out.add(`${x},${y},${z}`);
   }
   return out;

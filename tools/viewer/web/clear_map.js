@@ -111,6 +111,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
   function sizeNotes([nx, ny, nz], zoneList = null) {
     const notes = [], [ox, oy, oz] = data.tileGrid.origin, [sx, sy, sz] = data.tileGrid.size ?? [TILE, TILE, LEVEL];
     const box = [ox, oy, oz, ox + nx * sx, oy + ny * sy, oz + nz * sz];
+    if (nz >= 21) notes.push('A tall grid can crash before the first turn (seen at 86 × 80 × 21). Remove unused levels above the highest roof and test a Quick Build in game.');
     const zones = zoneList ?? zonesNow();
     const inside = p => p[0] >= box[0] && p[0] <= box[3] && p[1] >= box[1] && p[1] <= box[4] && p[2] >= box[2] && p[2] <= box[5];
     const st = zoneState(), outside = zones.filter(z => !zoneSoldiers(z, st).every(s => inside(s.location)));

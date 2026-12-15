@@ -180,6 +180,10 @@ class MissionEdits:
             self.c.note('stage-ground', '"ground" does nothing on a cleared map: it lays no ground')
         if grid != list(own[:3]):
             self.stage_grid = grid
+            if grid[2] >= 21:  # EXP-160: advisory only, not a known engine limit
+                self.c.warn('stage-levels-tall', 'A tall grid can crash before the first turn (seen at 86 × 80 × 21). '
+                            'Remove unused levels above the highest roof and test a Quick Build in game.',
+                            grid=grid, own=own[:3])
             if grows_only and not bare:
                 words = []
                 if grid[:2] != list(own[:2]):

@@ -118,6 +118,10 @@ console.log('floor rules: ok');
   assert.ok(!got.has('39,12,0'));
   const on = changedTiles([[2228, -1420, -117, 2282, -1366, -53]], farm.origin, farm.dims);
   assert.ok(on.has('49,22,0'));
+  for (const [z, levels] of [[191, []], [192, [0]], [831.5, [9]], [832, [10]], [832.5, [10]], [1344, []]]) {
+    const flat = changedTiles([[96, 96, z, 192, 192, z]], [0, 0, 192], [4, 4, 18], [96, 96, 64], 0);
+    assert.deepEqual([...flat], levels.map(level => '1,1,' + level));
+  }
   // a box over two levels, cut to the grid
   const tall = changedTiles([[-2496, -3552, -128, -2400, -3456, 10]], farm.origin, farm.dims);
   assert.deepEqual([...tall].filter(k => k.startsWith('0,0,')).sort(), ['0,0,0', '0,0,1', '0,0,2']);
