@@ -327,12 +327,17 @@ export function createNavigation({ $, applyLighting, breakable, builderRecords, 
   // made piece's Texture mapping fold open and nothing focused, picks its next surface (Shift+Tab the one before); Ctrl+Z /
   // Ctrl+Y (or Ctrl+Shift+Z) undo and redo, Ctrl+C / X / V copy, cut and paste, Ctrl+G groups the selection and
   // Ctrl+Shift+G ungroups the selected group, Delete deletes; a picked landing zone or spawn point takes Delete, Ctrl+D
-  // (a copy) and [ ] (a quarter turn); Ctrl+S saves, Ctrl+B builds and Ctrl+O loads a project. Typing in a field never
-  // triggers them (Ctrl+S, B and O aside), and Ctrl+C with nothing selected is the browser's own copy. An open dialog
+  // (a copy) and [ ] (a quarter turn); Ctrl+S saves, Ctrl+B builds, Ctrl+F finds an actor and Ctrl+O loads a project.
+  // Typing keeps the other keys, and Ctrl+C with nothing selected is the browser's own copy. An open dialog
   // (modalOpen) keeps the keys.
   document.addEventListener('keydown', e => {
     const key = e.key.toLowerCase();
     if (modalOpen()) { if ((e.ctrlKey || e.metaKey) && ['s', 'o', 'f', 'b'].includes(key)) e.preventDefault(); return; }
+    if ((e.ctrlKey || e.metaKey) && key === 'f' && !e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      if (!e.repeat) showPop('actorSearch');
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && key === 's') { e.preventDefault(); if (!e.repeat) saveProject(); return; }
     // Ctrl+O: the project dialog; in the prefab builder the Open window on its Prefabs side (the prefab menus plan, P3)
     if ((e.ctrlKey || e.metaKey) && key === 'o') { e.preventDefault(); if (!e.repeat) { if (builderMode) showOpen('prefabs'); else showFileDialog('load'); } return; }

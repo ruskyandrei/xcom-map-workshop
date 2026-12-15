@@ -371,7 +371,7 @@ class Shots:
         self.page.mouse.move(WIDTH / 2, HEIGHT / 2)      # (off the Views button, whose list shows under the pointer)
         self.page.wait_for_timeout(300)
         controls = ('#editOff', '#editMove', '#editRotate', '#editSize', '#editBox', '#editAdd', '#viewsButton', '#editSpace',
-                    '#editPivot', '#editSnap', '#editLinked', '#selected')
+                    '#editPivot', '#editSnap', '#editLinked', '#selected', '#findButton')
         marks = [dict(n=k + 1, sel=s, side='right', gap=20) for k, s in enumerate(controls)]
         self.shot('rail', marks, clip=self.around('#rail', pad=(8, 8, 40, 8)))
 

@@ -719,10 +719,6 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     everything….</td></tr>
 </table>
 <h4 id="map-menu">The Map menu</h4>
-<p><b>Find</b> selects a piece, light or effect and moves the camera to it. Enter its actor name
-  or paste its full path. A partial name works too. Reopen the menu and use Find again for the next
-  match. The Prefab menu has the same search. You can also click recognised actor names in the
-  finished Build log.</p>
 <div class="split">
   <figure><img src="shots/map-menu.webp" width="354" height="414" alt="The Map menu: This map and its name, the map's five items, Open with A map and A prefab side by side, and New prefab"></figure>
   <ol class="legend">
@@ -747,7 +743,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 
 <h3 id="tools">Tool strip</h3>
 <div class="split">
-  <figure><img src="shots/rail.webp" width="94" height="516" alt="The tool strip, its twelve buttons numbered"></figure>
+  <figure><img src="shots/rail.webp" width="94" height="554" alt="The tool strip, its thirteen buttons numbered"></figure>
   <ol class="legend">
     <li data-n="1"><b>Select</b> (<kbd>V</kbd>): click pieces without any handles in the way.</li>
     <li data-n="2"><b>Move</b> (<kbd>G</kbd>): arrows on the selection. Drag an arrow to move along it, or a small
@@ -778,6 +774,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       parts. Turn it off to pick, move, copy or delete one of them on its own: a part moved away stands as a prop of its
       own, and the rest of the car is still a car. A car's or van's body and its glass always go together.</li>
     <li data-n="12"><b>Frame the selection</b> (<kbd>F</kbd>, or double-click a piece): the camera goes to it.</li>
+    <li data-n="13" id="find-actor"><b>Find an actor</b> (<kbd>Ctrl</kbd>+<kbd>F</kbd>) opens the search beside
+      the magnifying glass. In a map or prefab, type part of an actor name or paste its full path.
+      Press <kbd>Enter</kbd> or click <b class="ui">Find</b> to select the piece, light or effect and move
+      the camera to it. Press <kbd>Ctrl</kbd>+<kbd>F</kbd> then <kbd>Enter</kbd> for the next match.
+      <kbd>Esc</kbd> closes the search. You can also click recognised actor names in the finished Build log.</li>
   </ol>
 </div>
 <p>A lit button with an outline is on. Hover any button for a reminder of what it does.</p>
@@ -4598,6 +4599,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td><kbd>Alt</kbd>+drag</td><td>In the Buildings view: stretch a box by steps of 8 units. On a gap's handle: steps of 8</td></tr>
   <tr><td><kbd>O</kbd></td><td>Solo the selected lights</td></tr>
   <tr><td><kbd>F</kbd>, double-click</td><td>Frame the selection</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td><a href="#find-actor">Find an actor</a> in the map or prefab</td></tr>
   <tr><td><kbd>M</kbd></td><td>The Open window's <a href="#maps">Maps side</a>, the map browser</td></tr>
   <tr><td><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>, arrow keys</td><td>Move the camera: across the map, or along the view with View options' Keys move along the view (<kbd>Shift</kbd>: faster)</td></tr>
   <tr><td><kbd>Q</kbd> · <kbd>E</kbd></td><td>Turn the camera left or right (<kbd>Shift</kbd>: faster)</td></tr>

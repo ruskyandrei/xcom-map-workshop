@@ -405,18 +405,48 @@ def check_find_defaults(browser, url):
     actor = page.evaluate('id => viewer.roots.get(id).userData.source.actor', piece)
     short = actor.split('.')[-1]
     target = page.evaluate('viewer.controls.target.toArray()')
-    for width in (1280, 1024, 800):
-        page.set_viewport_size(dict(width=width, height=760))
-        page.click('#mapButton')
+    assert not page.locator('#mapMenu #actorQuery').count()
+    assert page.locator('#rail #findButton use').get_attribute('href') == '#i-search'
+    for width, height in ((1280, 760), (1024, 640), (800, 560)):
+        page.set_viewport_size(dict(width=width, height=height))
+        if width == 1280:
+            page.click('#findButton')
+        else:
+            page.keyboard.press('Control+f')
+        assert page.locator('#actorQuery:focus').count()
+        assert page.get_attribute('#findButton', 'aria-expanded') == 'true'
         assert page.eval_on_selector('#findActor', 'e => e.scrollWidth <= e.clientWidth')
+        for selector in ('#findButton', '#actorSearch'):
+            rect = page.locator(selector).bounding_box()
+            assert rect['y'] + rect['height'] <= height and rect['x'] + rect['width'] <= width, rect
         page.fill('#actorQuery', 'NoSuchActor_999')
         page.press('#actorQuery', 'Enter')
         assert page.is_visible('#actorMiss')
         page.fill('#actorQuery', short.lower() if width == 1280 else actor)
         page.press('#actorQuery', 'Enter')
-        assert page.is_hidden('#mapMenu')
+        assert page.is_hidden('#actorSearch') and page.get_attribute('#findButton', 'aria-expanded') == 'false'
         assert page.evaluate('viewer.roots.get(viewer.gizmo.active).userData.source.actor') == actor
     assert page.evaluate('viewer.controls.target.toArray()') != target
+    page.keyboard.press('Control+f')
+    page.fill('#actorQuery', 'ladder')
+    page.keyboard.press('Enter')
+    first = page.evaluate('viewer.gizmo.active')
+    page.keyboard.press('Control+f')
+    assert page.eval_on_selector('#actorQuery', "e => e.value === 'ladder' && e.selectionStart === 0 && e.selectionEnd === 6")
+    page.click('#findActor button')
+    second = page.evaluate('viewer.gizmo.active')
+    assert first and second and first != second
+    page.keyboard.press('Control+f')
+    page.keyboard.press('Escape')
+    assert page.is_hidden('#actorSearch') and page.locator('#findButton:focus').count()
+    assert page.evaluate('viewer.gizmo.active') == second
+    page.click('#mapButton')
+    page.click('#openMaps')
+    page.wait_for_selector('#mapDialog')
+    page.keyboard.press('Control+f')
+    assert page.locator('#mapSearch:focus').count() and page.is_hidden('#actorSearch')
+    page.keyboard.press('Escape')
+    page.wait_for_selector('#mapDialog', state='hidden')
     assert page.evaluate('viewer.changes().total') == 0
     page.set_viewport_size(dict(width=1280, height=800))
     page.click('#settingsButton')
@@ -458,6 +488,21 @@ def check_find_defaults(browser, url):
     page.locator('#buildLog button', has_text=short).click(timeout=12000)
     assert page.is_hidden('#buildModal')
     assert page.evaluate('viewer.roots.get(viewer.gizmo.active).userData.source.actor') == actor
+    page.close()
+    page = open_viewer(browser, base(url) + '?prefab=new', errors)
+    page.evaluate("""async () => {
+      const doc = viewer.builderDocument();
+      doc.pieces = [{actor:'TheWorld.PersistentLevel.PointLight_copy40',template:{kind:'point',version:1},
+        light:structuredClone(viewer.families().lightRecipes.point.values),location:[0,0,160],rotation:[0,0,0]}];
+      await viewer.applyPrefabDocument(doc);
+    }""")
+    before = page.evaluate('viewer.builderRecords()')
+    page.keyboard.press('Control+f')
+    assert page.locator('#actorQuery:focus').count()
+    page.fill('#actorQuery', 'PointLight_copy40')
+    page.keyboard.press('Enter')
+    assert page.is_hidden('#actorSearch') and page.evaluate('!!viewer.gizmo.active')
+    assert page.evaluate('viewer.builderRecords()') == before
     page.close()
     assert not errors, errors
     return dict(actor=short)

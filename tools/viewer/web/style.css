@@ -79,7 +79,7 @@ canvas { display: block; width: 100%; height: 100%; }
 .rail { left: 12px; top: 12px; display: flex; flex-direction: column; gap: 2px; padding: 4px; z-index: 5; }
 .rail button { position: relative; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 4px; background: none; color: #c8d7df; cursor: pointer; }
 .rail button:hover:not(:disabled) { background: #25313a; }
-.rail button.on { background: var(--accent-bg); color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent); }
+.rail button.on, #findButton[aria-expanded=true] { background: var(--accent-bg); color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent); }
 .rail button:disabled { opacity: .35; cursor: default; }
 /* a rail button whose action what is picked can't take (Rotate on a thing that doesn't turn): dimmed, and its click says
    why (navigation.js toolButtons); so is a piece panel's button (Save as prefab and Mirror on a Long War level's part:
@@ -88,6 +88,11 @@ canvas { display: block; width: 100%; height: 100%; }
 .actions button.dim, .row button.dim { opacity: .4; }
 .rail.idle .modifier:not(.on) { opacity: .5; }
 .rail kbd { position: absolute; right: 2px; bottom: 0; font-size: 8px; }
+/* Keep Frame and Find reachable in a short editor window. */
+@media (max-height: 608px) {
+  .rail > button, .rail > .railfly > button { height: max(24px, calc((100vh - 140px) / 13)); }
+  #findButton kbd { display: none; }
+}
 .rail .badge { position: absolute; right: 1px; bottom: 0; font-size: 8px; font-weight: 600; color: var(--accent-text); }
 /* The Normal view button's flyout, shown while the pointer is over the button or the flyout: its two switches */
 .railfly { position: relative; }
@@ -574,7 +579,10 @@ canvas { display: block; width: 100%; height: 100%; }
 /* The project menu: Save, Save as, Load and Close as a classic menu, the recent projects under it. */
 .pop.projectmenu { width: 300px; }
 .pop.mapmenu { width: 300px; }
-#findActor { margin-top: 9px; }
+#actorSearch { left: calc(100% + 6px); right: auto; top: auto; bottom: -1px; width: min(308px, 100vw - 80px); padding: 9px; }
+#findActor { margin: 0; }
+#findActor button { width: auto; height: auto; }
+#actorQuery:focus { outline: none; border-color: var(--accent); }
 #actorQuery { flex: 1; min-width: 0; padding: 5px 7px; background: var(--field); border: 1px solid var(--border); border-radius: 3px; color: inherit; }
 .buildlog button { font: inherit; color: var(--accent); background: var(--field); padding: 0 3px; border: 1px solid var(--border); border-radius: 3px; cursor: pointer; }
 .buildlog button:hover { border-color: var(--accent); }
