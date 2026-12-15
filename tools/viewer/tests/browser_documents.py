@@ -416,7 +416,13 @@ def check_live_matches(page):
     query.press('ArrowUp')
     assert rows.last.get_attribute('aria-posinset') == str(count)
     assert rows.last.get_attribute('aria-selected') == 'true'
-    assert results.evaluate('el => el.scrollTop > 0')
+    offset = results.evaluate('el => el.scrollTop')
+    assert offset > 0
+    rows.nth(-2).click()
+    assert results.is_visible() and results.evaluate('el => el.scrollTop') == offset
+    assert rows.nth(-2).get_attribute('aria-selected') == 'true'
+    assert query.input_value() == 'xc' and page.locator('#actorQuery:focus').count()
+    before = page.evaluate('[viewer.gizmo.active, viewer.controls.target.toArray()]')
     query.fill('NoSuchActor_999')
     assert page.is_visible('#actorMiss') and results.is_hidden() and rows.count() == 0
     query.fill('l')
@@ -426,11 +432,16 @@ def check_live_matches(page):
     query.fill('ladder')
     assert rows.count() >= 2
     assert page.evaluate('[viewer.gizmo.active, viewer.controls.target.toArray()]') == before
-    actor = rows.nth(1).locator('small').inner_text().split(' · ')[0]
-    rows.nth(1).click()
-    assert page.is_hidden('#actorSearch') and not rows.count()
-    assert page.evaluate("viewer.roots.get(viewer.gizmo.active).userData.source.actor.split('.').at(-1)") == actor
+    for index in (0, 1):
+        row = rows.nth(index)
+        actor = row.locator('small').inner_text().split(' · ')[0]
+        row.click()
+        assert query.input_value() == 'ladder' and results.is_visible()
+        assert row.get_attribute('aria-selected') == 'true' and query.get_attribute('aria-activedescendant') == row.get_attribute('id')
+        assert page.evaluate("viewer.roots.get(viewer.gizmo.active).userData.source.actor.split('.').at(-1)") == actor
     assert page.evaluate('viewer.controls.target.toArray()') != before[1]
+    page.click('#selected')
+    assert page.is_hidden('#actorSearch') and not rows.count()
     page.keyboard.press('Control+f')
     assert query.input_value() == 'ladder' and results.is_visible()
     query.press('ArrowDown')
@@ -448,6 +459,8 @@ def check_mesh_search(browser, url, page, errors):
         option = p.locator('#actorResults').get_by_role('option').first
         assert option.locator('strong').inner_text() == 'Dumpster_A'
         option.click()
+        assert p.is_visible('#actorSearch') and option.get_attribute('aria-selected') == 'true', query
+        p.keyboard.press('Escape')
         assert p.is_hidden('#actorSearch'), query
         return p.locator('#details h2').inner_text()
 
@@ -567,7 +580,9 @@ def check_find_defaults(browser, url):
     assert page.locator('#actorQuery:focus').count()
     page.fill('#actorQuery', 'PointLight_copy40')
     page.locator('#actorResults').get_by_role('option', name='PointLight_copy40').click()
-    assert page.is_hidden('#actorSearch') and page.evaluate('!!viewer.gizmo.active')
+    assert page.is_visible('#actorSearch') and page.evaluate('!!viewer.gizmo.active')
+    page.click('#mapButton')
+    assert page.is_hidden('#actorSearch') and page.is_visible('#mapMenu')
     assert page.evaluate('viewer.builderRecords()') == before
     page.close()
     assert not errors, errors

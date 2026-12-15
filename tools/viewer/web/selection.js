@@ -495,12 +495,18 @@ function createActorSearch({ $, flashHint, frame, select, showPop }) {
   function nextHit(term, hits) {
     return lastFind?.term === term ? (hits.findIndex(e => e.id === lastFind.id) + 1) % hits.length : 0;
   }
-  function choose(term, hits, index) {
+  function choose(term, hits, index, keepOpen = false) {
     const hit = hits[index];
     lastFind = { term, id: hit.id };
-    showPop(null);
+    if (!keepOpen) showPop(null);
     select(hit.id);
     frame(hit.root);
+    if (keepOpen) {
+      // Refresh the highlight and visibility labels in place, even for a partially visible row.
+      cursor = index;
+      draw();
+      input.focus({ preventScroll: true });
+    }
     const label = hit.mesh.toLowerCase().includes(term) ? `${hit.mesh} · ${hit.name}` : hit.name;
     flashHint(`${label}${hits.length > 1 ? ` · ${index + 1} of ${hits.length}` : ''}${hit.root.visible ? '' : ' · hidden in this view'}`);
     return true;
@@ -536,7 +542,7 @@ function createActorSearch({ $, flashHint, frame, select, showPop }) {
       text(row, 'small', detail + (hit.root.visible ? '' : ' · hidden in this view'));
       row.title = [hit.mesh, hit.actor, source.sourcePackage].filter(Boolean).join('\n');
       row.onmousedown = e => e.preventDefault();   // keep focus in the search field
-      row.onclick = () => choose(term, matches, i);
+      row.onclick = () => choose(term, matches, i, true);
     }
     rows.replaceChildren(visible);
     if (cursor >= first && cursor < end) input.setAttribute('aria-activedescendant', `actorHit${cursor}`);
