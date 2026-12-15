@@ -1815,8 +1815,14 @@ class ClearTests(unittest.TestCase):
         # a piece of the landing that goes, deleted, is no warning; one of the landing kept is (F-45)
         _, report = compile_project(document([dict(target=target('XComLevelActor_70'), deleted=True)], landingZones=one), s)
         self.assertNotIn('landing-zone', warned(report))
-        _, report = compile_project(document([dict(target=target('XComLevelActor_60'), deleted=True)], landingZones=one), s)
-        self.assertIn('landing-zone', warned(report))
+        for edit in (dict(deleted=True), dict(location=[0, 96, 0], rotation=[0, 0, 0])):
+            doc = document([dict(target=target('XComLevelActor_60'), **edit)], landingZones=one)
+            spec, report = compile_project(doc, s)
+            self.assertIn('landing-zone', warned(report))
+            self.assertFalse(any(e.get('target') == PL + 'XComLevelActor_60' and e['kind'] in ('delete', 'move')
+                                 for e in report['entities']))
+            self.assertIsNotNone(spec)
+            self.assertEqual(doc['overrides'][0], dict(target=target('XComLevelActor_60'), **edit))
         # both landings held: nothing goes
         second = dict(ZONE, id='z2', location=[-1199, 599, 64], ew=True)
         spec, report = compile_project(document(landingZones=one + [second]), s)

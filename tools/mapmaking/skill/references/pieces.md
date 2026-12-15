@@ -91,7 +91,9 @@ A piece's look says nothing certain about its collision, cover or whether it bre
   a far wall) often have no collision the game's movement and cover sweeps can meet, even with Blocks walking on in
   the panel; a plain `StaticMeshActor` is never counted for walking, cover or sight whatever its flags. Before a
   fence, railing or barrier goes inside the play area, check that its source stands inside its own map's grid and
-  is a level actor or prop that collides. To make a see-through barrier stop units, lay a Blocker along it (see
+  is a level actor or prop that collides. Check `mapmaker compile <key>` for `flags-walking-risk` once per
+  suspect mesh. A tile marked occupied offline can still be crossed in battle. Test the crossing in game.
+  To make a see-through barrier stop units, lay a Blocker along it (see
   [cover audit](cover-audit.md#blockers-and-invisible-floors)).
 - **A piece with cover switched off in its own map** gives none as a copy: `URB_StreetOverpass` has a Jersey wall
   saved with Gives cover off. Set the copy's flags as the ordinary ones have them, or copy an ordinary one.

@@ -1526,6 +1526,14 @@ class Compiler:
         extra = extra or {}
         src = parts[0]
         name = short(target['actor'])
+        # The LWR mutator needs the original drop frame even for a different selected line.
+        # Keep the saved override intact. Only the landing plan can move or retire a held frame.
+        if (self.doc.get('landingZones') and spawns.frame_archetype(src.get('archetype'))
+                and target['actor'] not in self.mission_edits.unheld_paths()
+                and any(l.get('frame') == target['actor'] for l in spawns.own_landings(self.scene))):
+            self.warn('landing-zone', "%s is a required landing frame. The Build keeps it so Long War can use "
+                      "the selected landing. Move the zone in Landing zones instead." % name, **where)
+            return
         named = sorted({r for o in parts for r in o.get('referencedBy') or []})
         if named:
             self.kismet_named(target, rec, name, named, where)

@@ -507,6 +507,28 @@ class Building(fx.Computer):
         self.assertIn('stage-levels-tall', [f['code'] for f in answer['findings'] if f['level'] == 'warning'], answer)
         self.assertEqual(json.loads(self.project_bytes())['stage']['grid'], grid)
 
+    def test_compile_warns_on_a_deleted_frame_and_a_backdrop_fence(self):
+        path = game_scene_path(self.ws)
+        scene = map_runs.read_json(path)
+        loc = scene['objects'][1]['location']
+        frame = sf.placed('XComLevelActor_601', '10', 'XComLevelActor', loc, layer='base', sourcePackage=sf.MAP,
+                          archetype='DGN_DropShipSoldierSpawn.Prefabs.SoldierSpawns_DrpshipVol_12Arc0')
+        fence = dict(frame, actor=sf.P + 'XComLevelActor_602', archetype='', component=sf.P + 'Fence.Mesh',
+                     pieceFlags=dict(collides=False, bodySetup=True, roles=dict(walking='on')))
+        scene['objects'].extend([frame, fence])
+        map_runs.write_json(path, dict(scene, lights=[], lightMetadata=dict(version=1, areaMatcher=1), diagnostics=[]))
+        target = lambda o: dict(package=sf.MAP, level='base', actor=o['actor'])
+        zone = dict(id='start-1', location=loc, kind='inside', direction='east', ew=True)
+        copy = dict(id='00000000-0000-4000-8000-000000000001', actor=fence['actor'] + '_copy1',
+                    components=[fence['component']], location=loc, rotation=[0, 0, 0], **{'from': target(fence)})
+        doc = dict(self.base, added=[copy], overrides=[dict(target=target(frame), deleted=True)], landingZones=[zone])
+        self.stand.projects.store.save(self.id, doc, self.base['revision'])
+        with self.stand.serving():
+            code, answer, _ = sf.run_main('compile', 'yard', '--workspace', self.ws.root)
+        warnings = {f['code'] for f in answer['findings'] if f['level'] == 'warning'}
+        self.assertTrue({'landing-zone', 'flags-walking-risk'} <= warnings, answer['findings'])
+        self.assertEqual(code, 0, answer['findings'])
+
     def test_compile_keeps_its_report_and_an_error_fails_it(self):
         calls = []
         report = dict(errors=[dict(code='missing-piece', message='a piece has no source', entity='Crate_copy3')],

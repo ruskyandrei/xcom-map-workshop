@@ -16,9 +16,8 @@ Statuses:
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
   [EXP-160](experiments/EXP-160-startup-grid.md) repeated the failure. The landed layout played up to 20.
 - F-357 (7 December, a play of a quick build of a generated map, then its tiles read offline and a hidden run): a
-  backdrop fence copied onto a ledge with Blocks walking on let soldiers stand in it and walk across it. Its mesh has
-  a BodySetup with no collision element, so no sweep of the game's meets it, while the Build's own tile model calls
-  its row occupied (KB-66). Not fixed; got round by Blockers along the fence.
+  backdrop fence copied onto a ledge with Blocks walking on let soldiers walk across it. Its collision is
+  off even though its mesh has a hull. Build warns about these copies (KB-66). Use Blockers along the fence.
 - F-314 (4 December, the made shells S8 high ground's dressing, compile reports read offline): the compiler's
   floor-headroom counts a thin copied bush or rubble pile as a floor and warns when another copy hangs within 150
   over one of its tile middles. The game's bushes and rubble piles give no floor and block no one (KB-55). Not fixed;
@@ -506,6 +505,12 @@ Statuses:
   tile would settle the sight walk.
 
 ## Map making
+
+### F-406 · Long War falls back to the original landing without its frame
+
+**Verified** (15 December 2026, [EXP-161](experiments/EXP-161-landing-frame.md)). A deleted frame
+prevented the landing mutator placing a requested zone. With zones set the compiler now keeps a held
+frame and reports the override. An unheld landing can still be taken out whole. Rebuild older projects.
 
 ### F-401 · Two files can be different baselines at the same revision
 
@@ -3379,13 +3384,14 @@ offline, then one hidden run on the LWR v3 lab copy with Blockers along the fenc
   terrace's ledge, one tile row, with Blocks walking on and Gives cover and Blocks sight off. In the play soldiers
   pathed onto the fence's tiles and across them.
 - **The piece.** In its own map the panel stands 288 units outside the grid: a backdrop piece that no unit ever
-  reaches. Its mesh has a BodySetup with no box, sphere or hull element, and the world the Build reads for its tiles
-  has no solid of it for a box sweep or a line (box solids 0, line solids 0); only the occupancy test has it.
+  reaches. A 15 December reread corrects the original diagnosis. The source BodySetup contains one
+  convex hull with eight vertices. Both the actor and the component switch off collision. The world the
+  Build reads has no solid for a box sweep or line. Only the occupancy test has it. Build now warns
+  once per suspect copied mesh, including those with no simple body.
 - **The Build's tiles disagree with the game.** The quick build's tile data had the fence's row marked occupied
   and without the floor bit before any Blocker was laid (the rows beside it: floor, not occupied), and the pathing
   and sight sweeps from the row and its neighbours (64 over the floor, 96 to each side) met nothing. The battle rebuilds those tiles as it starts, and its result let units stand there: so the game's
-  occupancy test does not count this mesh, and the Build's model of it does. Which step of the game's test passes
-  over a BodySetup with no element was not read.
+  occupancy test and the Build's model disagree here. The exact difference remains unknown.
 - **Got round.** A Blocker (cover block of type `block`: hidden, tiles occupied, no cover, seen past) 16 thick and
   200 high along each panel, turned as the panel is. On a quick build with them the pathing sweep from both rows
   beside the fence meets the Blocker and the sight sweep stays free.

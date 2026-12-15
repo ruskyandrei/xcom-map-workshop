@@ -169,8 +169,8 @@ LIMITS = {
     'interactive': 'an interactive prop is never cover by the game\'s normal test (it saves bInteractive)',
     'gate': 'it saves bIgnoreForPathing: every pathing, cover and sight sweep passes it by; the occupancy step does not',
     'no-collision': 'it collides with nothing, so no trace meets it: the setting takes effect only if it gets collision',
-    'no-collision-walking': 'it collides with nothing, but the game still counts it for walking: on, units can\'t enter '
-                            'the tiles it fills; shots and the cover and sight sweeps pass it all the same',
+    'no-collision-walking': 'collision is off. It may close tiles and still let units through. '
+                            'Use a Blocker to stop movement. Shots, cover and sight checks pass through',
     'no-body-setup': 'its mesh has no simple collision (BodySetup): the pathing, cover and sight sweeps pass through it',
     'destination': 'it saves bIsValidDestination off: a unit may not end its move on it',
     'assumed': 'part of it comes from an archetype in another package that could not be read: the class default is '

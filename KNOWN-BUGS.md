@@ -368,12 +368,12 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 - **What happens.** A piece copied from outside its own map's play area (a boundary fence panel, a far wall) can be
   stood in and walked across in the game though Blocks walking is on in its panel: the editor shows the flag as on
-  and the Build warns of nothing.
+  and Build now warns once per suspect mesh.
 - **Since.** Copies of any piece of a map (the first versions). Met on 7 December 2026 with URB_ResearchOutpost_EWI's
   chain-link fence panels along a ledge.
 - **Workaround.** Lay a Blocker (a cover block that gives no cover) along the piece, as thin as the piece: units can't stand in it or cross it, and it is seen and shot past.
-- **Cause.** The piece's mesh has a collision body with nothing in it, so the game's walking test never meets it; the
-  Build's own tile model counts it as filling its tiles.
+- **Cause.** The original fence has collision switched off on both the actor and its component.
+  Its hull can count toward offline occupancy. The exact in-game difference is unresolved.
 - **Finding.** F-357.
 
 ### KB-68: A map imported while All maps is reading the maps lends nothing until they are read again

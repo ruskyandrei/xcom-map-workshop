@@ -34,6 +34,7 @@ class FlagEdits:
         # pieces' flags (piece flags plan): the map's own pieces whose flags change where they stand (the spec's
         # `pieceFlags` object), the actors whose floor such an edit takes away or gives, and the report's counts
         self.edits = []
+        self.warned_collision = set()
         self.floor_off, self.floor_on = set(), {}
         self.counts = dict(requested=0, applied=0, leftOut=0, roles={r: 0 for r in piece_flags.ROLES}, companions=0)
 
@@ -116,8 +117,8 @@ class FlagEdits:
                           'effect only if it gets collision' % (name, ' and '.join(piece_flags.LABELS[r] for r in none)),
                             **where)
             if 'walking' in changed and occupies:
-                self.c.note('flags-no-collision-walking', '%s collides with nothing, but the game counts it for walking all '
-                          'the same: with Blocks walking %s' % (name, 'on, units can\'t enter the tiles it fills'
+                self.c.note('flags-no-collision-walking', '%s collides with nothing. With Blocks walking %s'
+                          % (name, 'on, it may close tiles but still allow a crossing'
                                                                if plan['after']['walking'] in ('on', 'partial')
                                                                else 'off, units walk through it'), **where)
         elif record.get('bodySetup') is False and any(r in changed for r in ('walking', 'cover', 'sight')):
@@ -197,22 +198,25 @@ class FlagEdits:
                                   companions=plan['companions'], tiles=plan['tiles']))
 
     def copy_fills_tiles(self, copy, src, name, where):
-        """An added copy of a piece that collides with nothing but fills its tiles all the same, by its walking
-        (piece_flags.fills_tiles; KB-43: a field of LAbductor_FarmOutskirts's corn closed its tiles), noted so that it is
-        not taken for scenery units walk through. Its walking is the copy's flags' (copy_flags first), else its own; a
-        made piece has collision of its own, and a low one stops no one."""
+        """Warn once per mesh. Occupancy sometimes shuts the tile (KB-43), but a copy with
+        collision off can still be crossed in battle (KB-66). The flags alone cannot tell which."""
         record = src.get('pieceFlags') or {}
-        if record.get('collides') is not False or copy.get('generated') or record.get('bodySetup') is not True \
-                or piece_flags.family_of(src.get('actorClass')) not in piece_flags.OCCUPYING:
+        if (copy.get('generated') or piece_flags.family_of(src.get('actorClass')) not in piece_flags.OCCUPYING
+                or not (record.get('collides') is False or record.get('bodySetup') is False)):
             return
         walking = ((copy.get('flagPlan') or {}).get('after') or record.get('roles') or {}).get('walking')
         if walking not in ('on', 'partial'):
             return
         if piece_flags.low_piece(copy.get('box'), (tile_corner(self.c.scene.get('tileGrid')) or [None] * 3)[2]):
             return
-        self.c.note('flags-fills-tiles', '%s collides with nothing, but the game counts it for walking: units can\'t enter '
-                    'the tiles it fills (with its Blocks walking off they walk through it; shots and the cover and sight '
-                    'sweeps pass it either way)' % name, **where)
+        key = (src.get('sourcePackage'), src.get('mesh'))
+        if key in self.warned_collision:
+            return
+        self.warned_collision.add(key)
+        why = 'has no simple collision' if record.get('bodySetup') is False else 'has collision switched off'
+        self.c.warn('flags-walking-risk', '%s %s. With Blocks walking on, copies of this mesh may close tiles '
+                    'yet allow units through in battle. Test the crossing or add a thin Blocker along the barrier.'
+                    % (name, why), **where)
 
     def copy_flags(self, copy, src, flags, name, where):
         """A copy's flags (a moved original's, an added piece's): its request goes with the copy, which the Build

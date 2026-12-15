@@ -104,7 +104,10 @@ of them are checked in the compile report first and confirmed in the game.
   stands where its squad stood.
 - **Zones beyond the base map's own landings are Long War's alone** (`landing-lwr-only`). A zone that takes a base
   landing is marked Plain EW, and that landing's grounded Skyranger must not be deleted in the project
-  (`landing-zone`). Plain Enemy Within lands at the map's own landings; Long War draws from all the project's zones.
+  (`landing-zone`). With zones set the Build keeps a required frame even when an older project deletes it.
+  Move the zone itself. Rebuild before trying Land here. In Normal the evac area is behind the rear pair.
+  Inside moves the squad back three tiles and can leave the front soldier outside.
+  Plain Enemy Within lands at the map's own landings. Long War draws from all the project's zones.
 - **Finding more zones on a dressed map:** try candidate places tile by tile along an edge and keep those where the
   compile reports no `landing-blocked`.
 - **Let all six leave the landing.** For each start, hold the other five tiles and count the covered stops nearby;

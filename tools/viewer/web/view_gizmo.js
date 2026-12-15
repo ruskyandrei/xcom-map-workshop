@@ -42,7 +42,22 @@ export function createViewGizmo({ camera, dom, world, orbit, at, modes = ['trans
   controls.attach(proxy); controls.enabled = false; controls.setRotationSnap(QUARTER_TURN); controls.setSize(size);
   const helper = controls.getHelper(); helper.visible = false; world.add(helper);
   let mode = 'translate', drag = null, shift = false, up = false;     // (up: something picked it stands for)
-  dom.addEventListener('pointerdown', e => { shift = e.shiftKey; }, true);
+  let pointerId = null;
+  dom.addEventListener('pointerdown', e => {
+    if (!controls.dragging && e.button === 0) { shift = e.shiftKey; pointerId = e.pointerId; }
+  }, true);
+  // TransformControls finishes only on pointerup. Losing capture or focus can swallow that event.
+  function interrupted(e) {
+    if (!controls.dragging || (e.pointerId != null && e.pointerId !== pointerId)) return;
+    cancel();
+    dom.removeEventListener('pointermove', controls._onPointerMove);
+    controls.pointerUp(null);
+    if (dom.hasPointerCapture(pointerId)) dom.releasePointerCapture(pointerId);
+    pointerId = null;
+  }
+  dom.addEventListener('lostpointercapture', interrupted);
+  dom.addEventListener('pointercancel', interrupted);
+  window.addEventListener('blur', interrupted);
   // Where it stands for what is picked, in the mode it is in ('off': picked, no handles: the rail's Select, V)
   function place() {
     const point = at();

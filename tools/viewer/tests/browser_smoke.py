@@ -1857,6 +1857,21 @@ def check_clear_map(page):
         pt = grab('X', [[p0[0] + d[0] * r, p0[1] + d[1] * r] for r in range(20, 200, 5)])
         page.mouse.down(); page.mouse.move(pt[0] + d[0] * length, pt[1] + d[1] * length, steps=10); page.mouse.up()
         return page.evaluate('viewer.zones()[0]')
+    # Losing capture (a cancelled drag) must not leave the zone stuck to the cursor.
+    pt = grab('X', [[p0[0] + d[0] * r, p0[1] + d[1] * r] for r in range(20, 200, 5)])
+    page.evaluate("""window.addEventListener('pointerdown', e => { window.testPointer = e.pointerId; },
+                    { capture: true, once: true })""")
+    page.mouse.down()
+    try:
+        page.mouse.move(pt[0] + d[0] * 90, pt[1] + d[1] * 90, steps=5)
+        assert page.evaluate('viewer.zoneGizmo().dragging')
+        page.evaluate("""[...document.querySelectorAll('canvas')].find(el => el.hasPointerCapture(window.testPointer))
+                         .releasePointerCapture(window.testPointer)""")
+        page.mouse.move(*pt)
+        assert not page.evaluate('viewer.zoneGizmo().dragging'), 'lost capture left a landing handle active'
+    finally:
+        page.mouse.up()
+    assert page.evaluate('viewer.zones()[0]')['location'] == z0['location']
     moved = drag_x('tile', 160)
     dx = moved['location'][0] - z0['location'][0]
     assert dx > 0 and dx % 96 == 0 and moved['location'][1:] == z0['location'][1:], (moved, z0)

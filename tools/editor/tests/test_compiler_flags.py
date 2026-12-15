@@ -123,19 +123,15 @@ class FlagsInPlaceTests(unittest.TestCase):
         self.assertEqual([o['type'] for o in spec['objects']], ['copy', 'hide'])
         self.assertNotIn('flags', spec['objects'][0])
 
-    def test_a_copy_of_a_piece_that_collides_with_nothing_but_fills_its_tiles_is_noted(self):
-        """KB-43: an added copy of a level piece that collides with nothing, with walking on and simple collision,
-        closes its tiles in the game: noted; with walking off, with no simple collision, or of a piece that collides,
-        not."""
-        _, report = compiled([], [add('XComLevelActor_1', 1, (0, 400, 0))], s=flagged(scene(), collides=False))
-        self.assertEqual(noted(report, 'flags-fills-tiles'), ['flags-fills-tiles'])
-        self.assertIn("units can't enter the tiles it fills", report['notes'][-1]['message'])
-        _, report = compiled([], [dict(add('XComLevelActor_1', 1, (0, 400, 0)), flags=dict(walking=False))],
-                             s=flagged(scene(), collides=False))
-        self.assertEqual(noted(report, 'flags-fills-tiles'), [])
-        for s in (flagged(scene(), collides=False, body=False), flagged(scene())):
-            _, report = compiled([], [add('XComLevelActor_1', 1, (0, 400, 0))], s=s)
-            self.assertEqual(noted(report, 'flags-fills-tiles'), [])
+    def test_a_noncolliding_copy_can_fill_tiles_or_let_units_through(self):
+        copies = [add('XComLevelActor_1', i, (0, i * 400, 0)) for i in (1, 2)]
+        for s in (flagged(scene(), collides=False), flagged(scene(), body=False)):
+            _, report = compiled([], copies, s=s)
+            self.assertEqual(warned(report, 'flags-walking-risk'), ['flags-walking-risk'])
+            self.assertIn('Blocker', report['warnings'][-1]['message'])
+            _, report = compiled([], [dict(copies[0], flags=dict(walking=False))], s=s)
+            self.assertEqual(warned(report, 'flags-walking-risk'), [])
+        self.assertEqual(warned(compiled([], copies)[1], 'flags-walking-risk'), [])
 
     def test_a_door_a_wall_and_a_piece_that_collides_with_nothing_are_noted(self):
         s = flagged(scene())
