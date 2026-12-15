@@ -169,6 +169,11 @@ conflict too: inspect again and write the list against the copy as it is.
   them) or gone.
 - `mapmaker diff <key>@baseline <key>` gives the whole difference; it must hold the asked changes and what they need
   (a deletion's group links, a new piece's serial) and nothing else.
+- Review automatically keeps matching before and after pictures with a numbered overview and a closer view.
+  The comparison also marks cover (C), soldier movement (M) or both (*) when both exact saves have play evidence.
+  Run the play check before editing the fetched copy and after rebuilding the edited one for that comparison.
+  Read comparison.json for all positions and changed tiles. A missing comparison is never proof the routes stayed
+  the same. Compare two variants with `mapmaker review crash --against landed`. Use --no-pictures for data alone.
 - Look: `mapmaker shots top <key>` and the shots of the places changed.
 - `mapmaker build <key> --quick`, then the checks the change touches: `mapmaker check build <key>`,
   `mapmaker check cover <key>` and `mapmaker check play <key>`. The baked build (`mapmaker build <key>`) for the light.
@@ -176,7 +181,7 @@ conflict too: inspect again and write the list against the copy as it is.
 
 ## 5. Return
 
-`mapmaker put <key> --editor` shows what would be sent, and `mapmaker put <key> --editor --apply` sends it on the
+`mapmaker put <key> --editor` shows what would be sent, and `mapmaker put <key> --editor --proposal <reference> --apply` sends it on the
 user's word ([published-projects.md](published-projects.md)). If the user saved in between it stops: fetch again by
 the key (`mapmaker fetch --from-key <key> --editor`: the baseline becomes their save, and the working copy, which holds
 the change, is kept), carry their edits onto it (`mapmaker patch carry-edits <key>`), and review and preview again.

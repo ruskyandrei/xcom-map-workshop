@@ -206,6 +206,10 @@ New in 0.5.0:
 
 ## Making a map with an AI agent
 
+Choose **Help → Working with AI agents** in the editor for a step-by-step setup, prompts you can copy,
+instructions for reviewing and saving a draft, and help with common problems. The same chapter is in
+`User Guide.html` under **Making maps with an AI agent**.
+
 An AI coding agent (Codex, Claude Code) can make a map for you from a few lines of description, with the editor's
 own tools. It works in a folder of its own, a workspace, and shows you pictures and a report. It saves a project into
 your editor only when you tell it to.
@@ -235,14 +239,21 @@ putting in your editor's folder and your map:
 > Read AGENTS.md in my XCOM Map Workshop folder, `<the editor's folder>`, and follow it to make or find my map
 > workspace. Then make me a map: a small freight yard at dusk with a workshop and a loading apron.
 
+**Editing a saved project.** Save it, leave the editor running and give the agent the project name.
+For example, "Change the gate in Depot, keep my missions and show me the proposed edits." The workspace
+includes an editing example in `examples/depot-gate`. Ask for an independent variant to keep the original
+unchanged. The agent can use `mapmaker validate <key>` to check the result and report any skips. Publish
+and put require the proposal reference from the preview. The agent passes that reference for you.
+
 **Looking at a draft again later.** The report of a map not yet saved to your editor ends with how to open it again;
 `mapmaker.cmd open <key>` in the workspace says it at any time: the command that starts the workspace's test server,
 the address of the project there, and `mapmaker.cmd server stop` for when you are done looking.
 
 What to know:
 
-- **What it can't do.** It doesn't start the game: you play the map and say what you saw. A check in the workspace
-  is not a check in the game, and its report says which checks ran.
+- **You start the test battle.** The installed `map-making` skill checks the map offline. Open the saved project,
+  build it and choose **Play** to try the agent's checklist. The unattended `game-test` skill is available
+  separately in the source repository and needs a dedicated lab copy of the game.
 - **An agent that runs its commands in a sandbox** (Codex does) must be allowed to write in the workspace's folder
   and to reach addresses on this computer: the commands talk to the test server the workspace starts here. In
   Codex that is the workspace-write sandbox with network access on. Nothing is fetched from the internet. When

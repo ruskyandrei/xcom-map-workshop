@@ -97,9 +97,34 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
 9. **Report** (below) with pictures, and the short list of what to look at in the game
    ([in-the-game.md](references/in-the-game.md)). Run [checklist.md](references/checklist.md) before calling it done.
 10. **Publish only on the user's word**: `mapmaker publish <key> --editor` shows what would be saved to their editor;
-    `mapmaker publish <key> --editor --apply` saves it. After that the project is theirs too. A publish that ends in
+    `mapmaker publish <key> --editor --proposal <reference> --apply` saves it. After that the project is theirs too. A publish that ends in
     part, or whose outcome it calls unknown, is finished by `mapmaker recover <key> --editor` (then `--apply`), never
     by publishing or putting it again.
+
+For publish and put, use the reference from the preview (data.proposal) for exactly the work approved.
+An existing instruction to save is enough. After a conflict preview again, review the difference and check
+that it still matches the request. Save or discard any open workspace draft before editing.
+
+## Mission objects, patch levels and diagonal cover
+
+`mapmaker features <key> --json` lists available objectives and their groups, stage destinations,
+Long War patch levels, change IDs and original diagonal marks. See [features](references/features.md)
+for the change list operations or use `mapmaker api feature` in a generator.
+
+## An intact layout, variants and validation
+
+For edits to a game map, use `mapmaker new URB_Bar "Evening Bar" --key bar --keep-layout` then inspect
+and patch it. The intact map needs an edit before the editor will build it. Make an independent copy of a
+saved map with `mapmaker variant bar evening`. This includes hand edits. Its project ID and output names
+are new, its picture starts empty and the original keeps its editor binding. `mapmaker diff evening@parent evening`
+compares with the source snapshot. For a shared UFO layout see [missions](references/missions.md).
+
+Run `mapmaker validate <key>` to compile, check the saved project and check build, cover, play and size on
+one current attempt. It uses a verified current build or makes a quick one when needed. `--existing` forbids
+a new build. Use `mapmaker validate <key> --baked --shapes` to build with lighting and include shape checks,
+or `--quick` to rebuild quickly. Give `--intent <file>` for the rooms and routes on a fetched map. Read the
+validation.json report and its skipped findings. `--strict` fails on skips too. Still check the pictures and
+report what needs a game test.
 
 ## The generator
 
@@ -173,16 +198,18 @@ a fetched or published key, and one with a transfer under way, before the genera
 1. **Fetch it.** A map the workspace holds by its key (`mapmaker fetch --from-key <key> --editor`); one it does not
    hold yet by its id (`mapmaker projects --editor` lists them, `mapmaker fetch <id> --editor --key <key>` takes one).
    Make what the answer says it needs (`mapmaker prepare <map>`), then `mapmaker needs <key>` asks again, fetching
-   nothing, until it says all of it is here.
+   nothing, until it says all of it is here. For a measured comparison, build and run
+   `mapmaker check play <key>` on this copy before changing it.
 2. **Change the copy with a change list.** Find the targets with `mapmaker inspect <key>` and apply the whole list, or
    nothing of it, with `mapmaker patch apply <key> <changes.json>`: pieces, lights, made pieces, prefabs, buildings,
    spawn points, landing zones and missions ([editing-a-project.md](references/editing-a-project.md)). The
    `mapmaker patch ...` commands each do one named job beside it.
-3. **Review it.** `mapmaker review <key>` compiles both sides and tells the warnings that were there from the new ones;
+3. **Review it.** Build and check play on the result. `mapmaker review <key>` compiles both sides,
+   separates new warnings from existing ones and shows cover and movement changes when both checks ran.
    `mapmaker diff <key>@baseline <key>` is the whole difference. Whenever a fetched project changes (your change, or
    their save fetched again), build it and run `mapmaker check cover <key>` before you hand it back; a corner lean it
    lists is fixed only on their word ([cover-audit.md](references/cover-audit.md#corner-leans)).
-4. **Put it back on their word.** `mapmaker put <key> --editor` shows what would be sent, and `--apply` sends it. It
+4. **Put it back on their word.** `mapmaker put <key> --editor` shows what would be sent, and `--proposal <reference> --apply` sends it. It
    stops if they saved in between: fetch again by the key and carry your change onto their save
    (`mapmaker patch carry-edits <key>`). A put cut short is settled with `mapmaker recover <key> --editor`, never sent
    again whole.

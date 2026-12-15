@@ -459,6 +459,7 @@ def set_sound(ws, client, key, words=None, none=False, percent=None, again=None)
     command line that finishes what a partial answer left."""
     folder = map_runs.MapFolder(ws, key)
     owner = owner_of(folder, 'settings sound')
+    map_ownership.require_no_draft(ws, owner.record['id'], key)
     record = owner.record
     before = Saved(ws, folder, owner)
     current = before.document
@@ -488,7 +489,7 @@ def set_sound(ws, client, key, words=None, none=False, percent=None, again=None)
     if after is None: body.pop('backgroundSound', None)     # (the map's own: left out, as the page leaves it out)
     else: body['backgroundSound'] = after
     try:
-        saved = client.save_project(record['id'], body, current['revision'])
+        saved = client.save_project(record['id'], body, current['revision'], require=dict(drafts='none'))
     except EditorError as error:
         if error.conflict:
             raise Stop(CONFLICT, 'the project was saved since it was read (revision %s): not changed' % current['revision'],
@@ -640,6 +641,7 @@ def run_time(args):
     heading = None if args.heading is None else args.heading % 360
     folder = map_runs.MapFolder(ws, args.key)
     owner = owner_of(folder, 'settings time')
+    map_ownership.require_no_draft(ws, owner.record['id'], args.key)
     record = owner.record
     asked = int(round(hours * 60)) % 1440
     result = Result('settings time', args.key)

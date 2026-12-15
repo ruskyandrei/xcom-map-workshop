@@ -483,6 +483,26 @@ class MapMakerShips(unittest.TestCase):
         self.assertIsNone(make_release.refused('tools/mapmaking/skill/references/missions.md'))
         self.assertIsNotNone(make_release.refused('tools/upk/x/Lighting_1.tfc'))
 
+    def test_agent_help_reaches_both_workflows(self):
+        page = (RELEASE.parent / 'viewer/web/index.html').read_text(encoding='utf-8')
+        guide = (RELEASE / 'guide/guide.html').read_text(encoding='utf-8')
+        self.assertIn('href="guide.html#agent-maps"', page)
+        self.assertIn('<h2 id="agent-maps">', guide)
+        agents = guide.split('<h2 id="agent-maps">', 1)[1].split('<h2', 1)[0]
+        contents = guide.split('</nav>', 1)[0]
+        for slug in ('maps', 'setup', 'first', 'edit', 'prompts', 'review', 'resume'):
+            self.assertIn('href="#agent-%s"' % slug, contents)
+            self.assertEqual(guide.count('id="agent-%s"' % slug), 1)
+        for phrase in ('mapmaker.cmd init', 'mapmaker.cmd doctor', 'freight-yard', 'depot-gate',
+                       'mapmaker validate', 'prefab recover', 'open yard --start', 'skill update --apply'):
+            self.assertIn(phrase, agents)
+        for slug in ('setup', 'first', 'edit', 'prompts', 'review', 'resume'):
+            section = agents.split('id="agent-%s"' % slug, 1)[1].split('<h3', 1)[0]
+            self.assertIn('<div class="prompt"><p>', section)
+        self.assertNotIn('Only four commands reach', guide)
+        for phrase in ('game-test', 'separate lab setup', 'href="#play">Play</a>', 'offline'):
+            self.assertIn(phrase, agents)
+
     def test_the_installed_folder_has_an_agents_entry_point(self):
         # an agent given only the installed folder: a short AGENTS.md there, and a CLAUDE.md importing it
         self.assertEqual(make_release.TEMPLATES['AGENTS.md'], 'INSTALLED-AGENTS.md')

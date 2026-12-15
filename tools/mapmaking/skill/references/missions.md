@@ -26,8 +26,9 @@ of them are checked in the compile report first and confirmed in the game.
   its landing ticked on a zone (the zone's mission tick, on a zone of kind normal or inside); a data recovery's two
   hold areas and the operative's start placed; at least three radar arrays for a covert extraction; a point in every
   wave set.
-- **Place the parts in the editor's EXALT view** (Points onto the map, then Place), not by script. Donor parts left
-  unplaced are taken out of the variant's copy (`mission-exalt-unplaced`). Hold areas go by whole tiles.
+- **Place the parts** with the [feature operations](features.md) or in the EXALT view. Use
+  `mapmaker features <key> exalt --json` to find objectives and wave sets. Unplaced donor parts leave
+  the variant's copy (`mission-exalt-unplaced`). Hold areas go by whole tiles.
 - **A hold area on a floor the project adds** shows no floor tiles in the EXALT view's panel, though the Build counts
   the added floor. Trust the compile's check (`mission-capture` warns only where a hold area has no floor tile).
 - **What EXALT removes:** the map's terror dressing and fog pods are tagged for removal by every EXALT level's
@@ -109,7 +110,9 @@ of them are checked in the compile report first and confirmed in the game.
 - **Let all six leave the landing.** For each start, hold the other five tiles and count the covered stops nearby;
   count how many separate paths lead from the squad to the main approach, each tile used once. Repeat with only one
   kind of way down where there are several. `mapmaker check play <key> --intent <file>` checks routes named in an
-  intent file; say which starts and approaches were actually checked.
+  intent file. A route from "landing" runs once per zone, and "landing:2" means only zone 2.
+  Read coverage.landing.byZone and the zone names on route failures. Use a named zone only when
+  the mission actually restricts the landing. Report which starts and approaches you checked.
 - **Check the starting routes the game uses before it rebuilds them.** Long War's spawn picker tests walking routes
   on the map's stored links, before the battle remakes them; after eight misses in a row its test switches off. A
   kept car park can keep old routes round cars the project moved or removed: two of six starts once had only four
@@ -149,6 +152,15 @@ The map's one Skyranger is a record of the project, `skyranger: {location, yaw, 
     move the zone (the ship and its flight move with it), turn it so the ship stands over open ground, move the
     pieces that stand behind it, or give the ship a place of its own with `d.set('skyranger', {...})`. As a note,
     seen only while the ship lands, it may also be accepted: say so in the report with the pieces it names.
+
+## Variants on a shared layout
+
+From a saved layout with a matching hull, use
+`mapmaker variant scout landed --mission landed --ship eShip_UFOSmallScout` and
+`mapmaker variant scout crash --mission crash --ship eShip_UFOSmallScout`. Each gets one mission.
+The mission choice does not damage a hull. Author the crash changes below on the crash copy only.
+For later edits to the original use `mapmaker patch carry-edits crash --base crash@parent --edited scout`
+and check the diff for conflicts. Keep the variant's intended mission and review each build independently.
 
 ## Crashed UFOs
 

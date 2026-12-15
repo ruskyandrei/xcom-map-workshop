@@ -6,6 +6,9 @@ presses **Play in game** for a map or **Test in game** in the prefab builder, pl
 part is to check everything you can offline first, ask the game only what it alone can answer, make each question
 easy to answer, and record the answers honestly.
 
+The installed editor ships the `map-making` skill. The source repository's separate `game-test` skill needs a
+dedicated lab copy of the game. Never count an offline validation as a battle or start the game for the user.
+
 ## Offline first, then only what is left
 
 - **Check offline everything a build can tell:** the compile, floors and links, cover, routes, shapes, size. Ask the

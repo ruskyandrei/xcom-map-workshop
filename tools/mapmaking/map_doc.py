@@ -368,6 +368,27 @@ class Doc:
         return out
 
     # ---- the document's own fields -----------------------------------------------------------------------------------
+    def feature(self, op, **fields):
+        """Apply one diagonal, exalt, exalt-cleanup, patch-level, patch-part or damage operation.
+        Use the fields in mapmaker patch apply --help and targets in mapmaker features <key> --json.
+        Tile choices are explicit. World values use Snap off. Returns the change descriptions."""
+        import change_lists
+        import change_ops
+        import patch_ops
+        from types import SimpleNamespace
+        if op not in ('diagonal', 'exalt', 'exalt-cleanup', 'patch-level', 'patch-part', 'damage'):
+            raise ValueError('Unknown feature operation %r' % op)
+        item = dict(fields, op=op)
+        try:
+            change_lists.check_change('feature', item)
+            options = SimpleNamespace(changes=[item], snap_name='off', snap=change_lists.SNAP_STEPS['off'])
+            edit = change_ops.Edit(dict(self.d, added=self.added, groups=self.groups), options, self.scene).run()
+        except patch_ops.PatchError as error:
+            raise ValueError(str(error)) from error
+        self.d.update({k: v for k, v in edit.doc.items() if k in ('overrides', 'diagonalCover', 'patches', 'exaltCleanup')})
+        self.added[:] = edit.doc['added']
+        return edit.done
+
     def set(self, key, value):
         """A top-level field of the project (landingZones, missions, sun, atmosphere, ...), as the editor writes it."""
         self.d[key] = copy.deepcopy(value)

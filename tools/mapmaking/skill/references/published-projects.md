@@ -44,7 +44,9 @@ and nothing is written to their editor without their word.
   one, and `mapmaker diff <key> <new key>` compares the two. After many edits, retire the generator for that map and
   patch only.
 - **The revision moves while the user plays and saves.** Check it again right before writing; on a conflict stop,
-  fetch and diff; never force.
+  fetch and diff. A different file can have the same revision. Follow the carry step even then.
+  Publish and put use the exact preview reference from data.proposal with --proposal and --apply.
+  If a workspace edit or destination change invalidates it, review again before sending.
 - **A publish or put cut short is recovered, never sent again whole.** A lost answer, a refused picture or an outcome
   the command calls unknown leaves the transfer under way in `maps/<key>/published` (what it was sending, and what
   the editor was read back as holding). Run `mapmaker recover <key> --editor <url>`: it reads the editor and says

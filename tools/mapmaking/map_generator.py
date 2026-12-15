@@ -456,7 +456,7 @@ def run_generation(ws, client, folder, owner, script, seed, python, result):
     document['created'] = current.get('created')
     try:
         # (the revision the file had when it was found a known state: a save made since is refused, never overwritten)
-        saved = client.save_project(record['id'], document, current['revision'])
+        saved = client.save_project(record['id'], document, current['revision'], require=dict(drafts='none'))
     except EditorError as error:
         if error.unanswered: raise
         raise Stop(CONFLICT if error.conflict else FAILED, 'the server refused the generated project: %s' % error.message,
@@ -519,7 +519,56 @@ def run_generate(args):
     return generate(workspace.current(args), args.key, args.script, args.seed, into=args.into, name=args.name)
 
 
+def run_variant(args):
+    """Fork a saved project, including manual changes but never its editor binding or picture."""
+    import missions
+    import patch_ops
+    ws = workspace.current(args)
+    folder = map_runs.map_of(ws, args.key)
+    target = map_runs.MapFolder(ws, args.into)
+    record = folder.record()
+    if target.folder.exists():
+        raise Stop(CONFLICT, 'This variant key already exists. Choose a new key.', code='key-taken')
+    map_ownership.require_no_draft(ws, record['id'], args.key)
+    original, _, digest = map_ownership.saved_file(ws, record['id'])
+    base = dict(original)
+    if bool(args.mission) != bool(args.ship):
+        raise Stop(USAGE, 'Choose both --mission and --ship for a UFO variant.')
+    if args.mission:
+        entry = dict(kind='Crash' if args.mission == 'crash' else 'LandedUFO', ship=args.ship)
+        if not missions.valid_entry(entry, 0):
+            raise Stop(USAGE, 'Unknown ship. Choose one from ' + ', '.join(missions.UFO_TYPES))
+        base['missions'] = [entry]
+    with workspace_server.session(ws) as client:
+        made = make_candidate(client, folder, record, base, target, args.name)
+    target.write_record(parent=dict(key=folder.key, id=record['id'], revision=original['revision'], sha256=digest))
+    map_runs.write_json(target.folder / 'parent.json', original)
+    result = Result('variant', target.key)
+    result.revision = made['revision']
+    result.data.update(id=made['id'], name=made['name'], output=made['output'], parent=target.record()['parent'],
+                       diff=patch_ops.diff(original, made))
+    result.summary = 'Created %s from %s revision %d with an independent id and output names.' % (
+        made['name'], folder.key, original['revision'])
+    if original.get('picture'):
+        result.note('picture', 'The new project starts without a map picture.')
+    if args.mission:
+        result.note('layout', 'The mission changed. The layout is shared at creation. Check the hull and author damage and dressing separately.')
+    result.next = 'mapmaker diff %s@parent %s, then mapmaker validate %s' % (target.key, target.key, target.key)
+    return result
+
+
 def add_commands(commands):
+    import missions
+    variant = commands.leaf('variant', run_variant, 'Copy a saved map to an independent workspace project with optional UFO mission',
+                            description='Copy all saved edits and the layout into a new key. The picture and editor binding stay '
+                            'with the original. Use --mission with --ship to set a single UFO mission. The hull and damage are '
+                            'authored separately. Compare with <new key>@parent. No editor write.')
+    variant.add_argument('key', help='source key')
+    variant.add_argument('into', help='unused workspace key')
+    variant.add_argument('--name', help='new project name')
+    variant.add_argument('--mission', choices=['crash', 'landed'])
+    variant.add_argument('--ship', choices=missions.UFO_TYPES)
+
     p = commands.leaf('generate', run_generate, 'Run a map\'s generator and save the result on the workspace\'s server',
                       description='Run maps/<key>/generator.py (or the script named) with the editor\'s Python: its generate(ctx) '
                       'lays the map out on the cleared base. The document is saved on the workspace\'s server, the prefabs it '

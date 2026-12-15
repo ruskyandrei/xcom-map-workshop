@@ -1582,6 +1582,23 @@ them is seen as a change to it.
 - **Records a generator writes** are the project document's own (sections 4, 15 to 20): copies, made pieces, cover
   blocks, invisible floors and ladders, lights, effects, groups ([map_doc.py](../tools/mapmaking/map_doc.py)). The
   document starts from the cleared base as the server saved it, so its schema is the server's.
+- **Intact layouts and variants.** New with --keep-layout saves the original grid and layout through the page.
+  Variant starts from the saved copy with independent identity and keeps the source as @parent.
+  Validate combines the existing checks for the saved revision and one verified attempt. Its report includes
+  steps, complete and remaining, with gameTested false.
+- **Comparison.** Review opens temporary snapshots on the workspace server and removes them afterwards.
+  The picture pair uses the same camera. Check play keeps the measured floor and link data compressed
+  with the attempt for comparison only. Review needs both snapshots for tile deltas. The comparison is
+  historical evidence and never makes an older check current.
+- **Map features.** Features reads the prepared source, imported mission donors, original patches,
+  current overrides, diagonal cover and copy hash. The same operations in patch apply and Doc.feature
+  write the existing project schema. Hold areas include the capture group. A patch script switch and
+  a part override are independent. A project's compile remains the check of the effective mission.
+- **Project previews.** The receipt under the workspace's .mapmaker/project-proposals identifies
+  the specific source bytes, destination, content and picture decision. Publish and put require
+  the preview's data.proposal with --proposal and --apply. Fetch and carry keep the baseline hash
+  beside its revision. A second file with the same revision must be reconciled too. Resolve any
+  workspace draft before editing, fetching or proposing a write.
 - **A change list** (`mapmaker patch apply`, [change_lists.py](../tools/mapmaking/change_lists.py)) edits a working copy
   in the document's own records, as the editor's operations write them: an override `{target, location, rotation}`
   with the record's other values kept for a move or turn of one of the map's things (a map's assembly moved whole, as

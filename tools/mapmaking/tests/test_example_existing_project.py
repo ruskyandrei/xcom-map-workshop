@@ -67,6 +67,7 @@ def comparable(lines, url=None):
     out = []
     for line in lines:
         if url: line = line.replace(url, '<url>')
+        line = re.sub(r'--proposal [0-9a-f]{64}', '--proposal <reference>', line)
         line = line.replace(ef.MAP, '<map>')
         line = re.sub(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z', '<time>', line)
         line = line.replace(', savedAt <time> -> <time>', '')      # (two saves within a second have one time)
@@ -256,7 +257,7 @@ class DepotGate(pf.Steps, pf.TwoEditors):
         # user's edit carried onto the copy, the same change previewed on their new save
         later = self.edit(self.editor, self.project_id, lambda d: self.crate(d, CRATE2).update(location=list(LATER)))
         before = self.editor_files()
-        code, stopped = self.run_line('put depot --editor <url> --apply', url=url)
+        code, stopped = self.run_line('put depot --editor <url> --proposal <reference> --apply', url=url, reference=preview['data']['proposal'])
         self.assertEqual((code, stopped['data']['code']), (3, 'moved'), stopped)
         self.assertEqual(self.editor_files(), before)
         self.assertEqual(proxy.writes(), [])
@@ -269,7 +270,7 @@ class DepotGate(pf.Steps, pf.TwoEditors):
         self.assertEqual((code, carried['data']['left']), (0, []), carried)
         self.assertEqual(folder.record()['copy']['base'], 4)
         self.asked_in(self.working_copy(), later)
-        code, review = self.mm_here('review', 'depot')
+        code, review = self.mm_here('review', 'depot', '--no-pictures')
         self.assertEqual((code, review['data']['new']), (0, []), review)
         code, diff = self.mm_here('diff', 'depot@baseline', 'depot')
         self.assertEqual(self.parts(diff['data']['diff']), ASKED)
@@ -284,11 +285,11 @@ class DepotGate(pf.Steps, pf.TwoEditors):
         proxy.rule('GET', path, 'pass')                     # the read before the put
         proxy.rule('PUT', path, 'drop-after')               # the save made, its answer lost
         proxy.rule('GET', path, 'drop-before')              # the read after the lost answer
-        code, lost = self.mm_here('put', 'depot', '--editor', url, '--apply')
+        code, lost = self.mm_here('put', 'depot', '--editor', url, '--proposal', preview['data']['proposal'], '--apply')
         self.assertEqual((code, lost['data']['code'], lost['data']['outcome']), (4, 'unknown-outcome', 'unknown'), lost)
         self.assertTrue(lost['next'].startswith('mapmaker recover depot --editor %s ' % url), lost['next'])
         self.assertEqual(self.editor_project()['revision'], 5)
-        code, again = self.mm_here('put', 'depot', '--editor', url, '--apply')
+        code, again = self.mm_here('put', 'depot', '--editor', url, '--proposal', preview['data']['proposal'], '--apply')
         self.assertEqual((code, again['data']['code']), (3, 'pending'), again)
         code, said = self.run_line('recover depot --editor', url=url)
         self.assertEqual((code, said['data']['decision']['action']), (0, 'finalize'), said)

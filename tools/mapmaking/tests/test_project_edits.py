@@ -761,6 +761,64 @@ class EachOperation(Editing):
                 self.assertIn(words, answer['summary'])
 
 
+class MapFeatures(Editing):
+    def setUp(self):
+        super().setUp()
+        scene = ef.scene_data()
+        self.obj = P + 'XComLadder_1'
+        scene['streams'] = dict(patch_yard=dict(kind='lwr', script=dict(whole=False, changes=[dict(id='Change_1')]),
+                                                objects=[dict(actor=self.obj, actorClass='XComLadder', location=[0, 0, 0],
+                                                              rotation=[0, 0, 0])],
+                                                rebuildSpheres=[dict(actor=P+'Volume_1', centre=[0, 0, 0], radius=150)]))
+        scene['donors'] = dict(CaptureAndHold=dict(stream='Depot_CNH', missionObjects=[
+            dict(actor=P+'Hold_0', actorClass='XComCapturePointVolume', group='capture', kind='capturePoint',
+                 box=dict(min=[0, 0, 0], max=[192, 192, 256]), location=[96, 96, 128]),
+            dict(actor=P+'Point_0', group='capture', kind='capturePoint', location=[96, 96, 48]),
+            dict(actor=P+'Agent_0', kind='operative', location=[48, 48, 48])]))
+        sf.write_scene(self.ws.cache, scene)
+
+    def test_new_operations_and_defaults(self):
+        import map_doc
+        import game_scene
+        code, info = self.mm('features', 'depot')
+        self.assertEqual(code, 0, info)
+        self.assertEqual(info['data']['patches']['patch_yard']['changes'][0]['id'], 'Change_1')
+        change = dict(op='diagonal', tile=[4, 6, 0], toward=[[1, -1]], low=[[1, -1]])
+        steps = [change, dict(op='patch-level', level='patch_yard', skip=['Change_1']),
+                 dict(op='patch-part', target='stream:patch_yard:XComLadder_1', at=[.25, -2.25, 1.75]),
+                 dict(op='patch-part', target='stream:patch_yard:Volume_1', radius=181.75),
+                 dict(op='exalt', target='stream:Depot_CNH:Hold_0', tile=[3, 4, 0], values=dict(turnsToCapture=3)),
+                 dict(op='exalt', target='stream:Depot_CNH:Agent_0', tile=[5, 7, 0]),
+                 dict(op='exalt-cleanup', mode='keep')]
+        with mock.patch.object(project_edits, 'check_compile'):
+            code, answer = self.apply(steps)
+        self.assertEqual(code, 0, answer)
+        doc = self.now()[0]
+        by = {r['target']['actor']: r for r in doc['overrides']}
+        self.assertEqual(by[self.obj]['location'], [.25, -2.25, 1.75])
+        self.assertEqual(by[P+'Volume_1']['area']['radius'], 181.75)
+        self.assertEqual(by[P+'Hold_0']['values'], dict(turnsToCapture=3))
+        self.assertEqual(by[P+'Point_0']['location'], [ef.ORIGIN[0]+4*96, ef.ORIGIN[1]+5*96, ef.ORIGIN[2]+48])
+        self.assertEqual(doc['exaltCleanup']['mode'], 'keep')
+        self.assertEqual(doc['patches']['patch_yard']['skip'], ['Change_1'])
+        api = map_doc.Doc(self.saved, game_scene.scene_of(self.ws, self.saved), None)
+        api.feature(**change)
+        self.assertEqual(doc['diagonalCover'], api.document()['diagonalCover'])
+        code, info = self.mm('features', 'depot', 'exalt')
+        self.assertEqual(info['data']['exalt']['Depot_CNH']['parts'][0]['edit']['values']['turnsToCapture'], 3)
+
+    def test_refusal_preserves_whole_document(self):
+        original = self.now()[1]
+        for item in [dict(op='diagonal', tile=[1.25, 2], toward=[[1, 1]]),
+                     dict(op='diagonal', tile=[1, 2], toward=[[1, 1]], low=[[1, -1]]),
+                     dict(op='patch-level', level='patch_yard', skip=['missing']),
+                     dict(op='exalt', target='stream:Depot_CNH:Hold_0', tile=[1, 2], size=[2.5, 2, 2]),
+                     dict(op='patch-part', target='stream:patch_yard:XComLadder_1', radius=4)]:
+            code, answer = self.apply([dict(op='exalt-cleanup', mode='keep'), item])
+            self.assertNotEqual(code, 0, answer)
+            self.assertEqual(self.now()[1], original)
+
+
 class Review(Editing):
     """The copy and its baseline compiled by the editor's compiler; a warning the change brought told from one there
     before and one gone."""
@@ -776,7 +834,7 @@ class Review(Editing):
         def compiled(ws, document):
             return dict(reports[document['revision']], compiled=True)
         with mock.patch.object(project_edits, 'compile_document', compiled):
-            code, answer = self.mm('review', 'depot')
+            code, answer = self.mm('review', 'depot', '--no-pictures')
         self.assertEqual(code, 1, answer)          # (a record left out with the change is an error of it)
         found = {(f['level'], f['code']) for f in answer['findings']}
         self.assertLessEqual({('warning', 'trees-on-landing'), ('error', 'unknown-template'), ('note', 'old-off-grid'),
@@ -789,7 +847,7 @@ class Review(Editing):
     def test_a_map_with_no_baseline_needs_a_side_to_compare_with(self):
         import shutil
         shutil.rmtree(self.folder.published)
-        code, answer = self.mm('review', 'depot')
+        code, answer = self.mm('review', 'depot', '--no-pictures')
         self.assertEqual((code, answer['data']['code']), (2, 'no-baseline'))
 
 

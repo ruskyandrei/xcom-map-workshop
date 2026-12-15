@@ -263,6 +263,9 @@ d.cover('high', x2, y2, z, 2 * 96, 96, [-12, 192])      # a high block over two 
 
 ## Diagonal cover
 
+Use `mapmaker features <key> diagonal --json` to inspect original and saved marks. Author or remove
+them with the [diagonal operation](features.md). Check the build before reporting their effect.
+
 - **A cleared map loses a kept ship's diagonal cover.** The Build reworks the tiles round every change and the
   battle's rebuild never gives diagonal cover back; the compiler notes `diagonal-cover-rewritten`. Mark the base's own
   diagonal cover in the project (the Diagonal cover view; each mark on a tile's middle, toward one to four corners,

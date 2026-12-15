@@ -111,7 +111,7 @@ user's editor. Given again, the same list answers what it did and changes nothin
 
 ### 4. Review (seconds here; the builds take minutes)
 
-- `mapmaker review depot`: the editor's compiler on the baseline and on the copy. Here: 0 new errors or warnings.
+- `mapmaker review depot --no-pictures`: the editor's compiler on the baseline and on the copy. Here: 0 new errors or warnings.
   What it lists as there before is the user's project's own: report it, don't change it.
 - Look and build, as for any change: `mapmaker shots top depot`, then `mapmaker build depot --quick`,
   `mapmaker check build depot`, `mapmaker check cover depot` (the gate and the block are cover) and
@@ -151,7 +151,7 @@ user's editor. Given again, the same list answers what it did and changes nothin
     [groups] group c0000000 removed (it held XComDestructibleActor_71, XComDestructibleActor_72, CoverBlock_copy3) @ c0000000-0000-4000-8000-000000000002
     [groups] group 32ac111f added, breaks together: CoverBlock_copy3, XComDestructibleActor_80_copy5, XComDestructibleActor_72 @ 32ac111f-d746-5187-b4e7-218e4f9b9147
     [nextSerial] nextSerial 4 -> 7 @ nextSerial
-  Next: mapmaker put depot --editor <url> --apply
+  Next: mapmaker put depot --editor <url> --proposal <reference> --apply
   ```
 
   The editor's picture is kept (a put sends the copy's only with `--picture`, which this change has no reason for),
@@ -163,7 +163,7 @@ user's editor. Given again, the same list answers what it did and changes nothin
 While the change was being reviewed, the user moved the other crate in the editor and saved (revision 4); then they
 said yes to the preview they had seen.
 
-- `mapmaker put depot --editor <url> --apply` ends with 3, a conflict, and writes nothing: "the editor's project
+- `mapmaker put depot --editor <url> --proposal <reference> --apply` ends with 3, a conflict, and writes nothing: "the editor's project
   changed since the baseline (revision 3 -> 4): added 1 moved ... Nothing was written." It names the user's edit
   (`XComLevelActor_7_copy2 moved by (+12.5, +11.75, +0)`) and keeps the editor's project as it is now in a run. Never
   force it: the user's save is theirs.
@@ -182,7 +182,7 @@ said yes to the preview they had seen.
 
 The user said yes to the second preview.
 
-- `mapmaker put depot --editor <url> --apply`: the editor saved revision 5, but its answer never came back, and the
+- `mapmaker put depot --editor <url> --proposal <reference> --apply`: the editor saved revision 5, but its answer never came back, and the
   read that follows a lost answer failed too (the editor was closed as it saved). The put ends with 4, its outcome
   unknown: "may or may not have been made ... nothing is sent again until the editor is read", and keeps the transfer.
   A put given again meanwhile stops (`pending`); never send it again.

@@ -26,7 +26,8 @@ import workspace
 import workspace_server
 
 CLEAR = """
-const [name, dims] = arg;
+const [name, dims, keepLayout] = arg;
+if (!keepLayout) {
 const size = dims ?? [...viewer.data.tileGrid.dimensions];
 viewer.clearMap(size, true);
 await new Promise((resolve, reject) => {
@@ -34,6 +35,7 @@ await new Promise((resolve, reject) => {
   const tick = () => viewer.cleared() ? resolve() : Date.now() > end ? reject(Error('Clear map did not finish')) : setTimeout(tick, 100);
   tick();
 });
+}
 const map = viewer.data.name;
 const asked = await fetch('/projects/output-names', {method: 'POST', headers: {'Content-Type': 'application/json'},
                                                      body: JSON.stringify({name, map, target: null})});
@@ -63,14 +65,14 @@ def _refused(out, what):
     return out
 
 
-def clear_map(page, map_id, name, size=None):
+def clear_map(page, map_id, name, size=None, keep_layout=False):
     """A new project of `map_id`: the map cleared by the page's own Clear map (every part, the scenery outside the
     grid kept) at `size` ([width, height, levels] in tiles; None keeps the map's own), named and saved. Gives
     {id, revision, names, ...}; the saved project is then read through the server by the caller."""
     page.open(map_id)
     if size is not None and (len(size) != 3 or not all(isinstance(v, int) and v > 0 for v in size)):
         raise Stop(FAILED, 'a grid size is three whole numbers of tiles (width, height, levels): %r' % (size,))
-    out = _refused(page.run(CLEAR, [name, size]), 'the cleared map was not saved')
+    out = _refused(page.run(CLEAR, [name, size, True] if keep_layout else [name, size]), 'the map was not saved')
     saved = page.client.project(out['id'])
     if saved.get('revision') != out['revision'] or saved.get('name') != name:
         raise Stop(FAILED, 'the server holds revision %s of %r, not the revision %s the page saved'
@@ -363,13 +365,18 @@ def run_new(args):
                        next='choose another --key, work on that map, or start its base over with --replace (its '
                        'generator, sources, marks and runs are kept)')
         old = replaceable(folder)
+    if args.keep_layout and args.size:
+        raise Stop('usage', '--keep-layout keeps the original grid. Omit the size or start a cleared map.')
     result = Result('new', key)
     aside = SetAside(ws, folder, old) if old is not None else None      # (its map names freed for the new project)
     try:
         with workspace_server.session(ws) as client:
             entry = game_scene.ensure_export(client, args.map)
             with PageSession(client) as page:
-                made = clear_map(page, entry['id'], args.name, args.size or None)
+                if args.keep_layout:
+                    made = clear_map(page, entry['id'], args.name, keep_layout=True)
+                else:
+                    made = clear_map(page, entry['id'], args.name, args.size or None)
             document = client.project(made['id'])
             kept = old is not None and client.project_or_none(old['id']) is not None
     except BaseException:
@@ -387,9 +394,12 @@ def run_new(args):
                             'replacedIds': list(old.get('replacedIds') or []) + [old['id']]} if old else {}))
     result.revision = document.get('revision')
     result.data.update(id=document['id'], map=entry['id'], output=document.get('output'), folder=str(folder.folder))
-    result.keep(folder.base_file, 'the cleared base')
+    result.keep(folder.base_file, 'the original layout' if args.keep_layout else 'the cleared base')
     result.summary = '%s: a cleared project of %s (%s), kept as the base every generation starts from.' % (
         document['name'], entry['id'], entry.get('label') or '')
+    if args.keep_layout:
+        result.summary = '%s keeps the original layout of %s.' % (document['name'], entry['id'])
+    result.data['keptLayout'] = args.keep_layout
     if old is not None:
         names = ', '.join(str(v) for v in (document.get('output') or {}).values()) or 'not set'
         result.data['replaced'] = dict(id=old['id'], name=old.get('name'), kept=kept,
@@ -408,6 +418,8 @@ def run_new(args):
         result.summary = '%s It replaces the base of maps/%s.' % (result.summary, key)
     result.next = ('mapmaker generate %s (the generator is kept: check that its tiles fit the new grid)' % key if old is not None
                    else 'write maps/%s/generator.py, then mapmaker generate %s' % (key, key))
+    if args.keep_layout:
+        result.next = 'mapmaker inspect %s, then mapmaker patch apply %s <changes.json>' % (key, key)
     return result
 
 
@@ -549,6 +561,7 @@ def add_commands(commands):
     p.add_argument('map', help='the base map\'s id, as mapmaker maps lists it')
     p.add_argument('name', help='the new project\'s name (the map\'s name in the game is made from it)')
     p.add_argument('size', nargs='*', type=int, metavar='tiles', help='the cleared grid: width height levels, in tiles (default: the map\'s own)')
+    p.add_argument('--keep-layout', action='store_true', help='save the intact game map for edits, keeping its grid')
     p.add_argument('--key', help='the map\'s folder name under maps/ (default: made from the name)')
     p.add_argument('--replace', action='store_true', help='start an existing map\'s base over (another base map or grid): a '
                    'new cleared project, which maps/<key> then names, its generator.py, sources.json, marks.json and runs '

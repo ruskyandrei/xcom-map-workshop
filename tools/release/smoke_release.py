@@ -508,11 +508,13 @@ def existing_project_steps(app, trial, env, taken, step):
                    want=lambda a: [c['part'] for c in a['data']['diff']['changes']] == ['added', 'nextSerial'] or
                    'not the lamp alone: %s' % [c['part'] for c in a['data']['diff']['changes']]):
             return
-        if not run('put depot --editor <url> (the preview)', ['put', 'depot', '--editor', url],
+        preview = run('put depot --editor <url> (the preview)', ['put', 'depot', '--editor', url],
                    want=lambda a: (send(base, 'GET', '/projects/%s/project.json' % project_id) == saved and 'Nothing was written'
-                                   in a.get('summary', '')) or 'the editor\'s project changed'):
+                                   in a.get('summary', '')) or 'the editor\'s project changed')
+        if not preview:
             return
-        if not run('put depot --editor <url> --apply', ['put', 'depot', '--editor', url, '--apply'],
+        if not run('put depot --editor <url> --proposal <reference> --apply',
+                   ['put', 'depot', '--editor', url, '--proposal', preview['data']['proposal'], '--apply'],
                    want=lambda a: a.get('revision') == saved['revision'] + 1 or 'revision %s' % a.get('revision')):
             return
         final = send(base, 'GET', '/projects/%s/project.json' % project_id)

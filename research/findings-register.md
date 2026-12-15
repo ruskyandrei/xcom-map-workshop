@@ -515,6 +515,39 @@ Statuses:
   November, checked against baked data). Not compared with a battle yet: one short run of a soldier on a known
   tile would settle the sight walk.
 
+## Map making
+
+### F-401 · Two files can be different baselines at the same revision
+
+**Fixed** (formerly KB-92, [EXP-158](experiments/EXP-158-mapmaker-review.md)). In
+[project transfers](../tools/mapmaking/project_patch.py), `run_fetch` spots a change in the hash
+and the baseline archive now keeps both files by hash. Carry and put compare that hash alongside the revision.
+
+### F-402 · Project approval does not identify the reviewed copy
+
+**Fixed** (formerly KB-93, [EXP-158](experiments/EXP-158-mapmaker-review.md)). Each invocation of
+[`publish` or `put`](../tools/mapmaking/project_patch.py) reads the current workspace file.
+The reference binds approval to the editor, project, baseline, proposed content, output names and picture.
+The same module's prefab import already checks a proposal reference.
+
+### F-403 · Two ways to move a piece disagree about an open workspace draft
+
+**Fixed** (formerly KB-94, [EXP-158](experiments/EXP-158-mapmaker-review.md)).
+[`patch apply`](../tools/mapmaking/project_edits.py) checks for a local draft.
+[`run_patch`](../tools/mapmaking/project_patch.py) now checks for drafts too. Both require no drafts at save time.
+
+### F-404 · Pooled starts hide a disconnected landing zone
+
+**Fixed** (formerly KB-95, [EXP-158](experiments/EXP-158-mapmaker-review.md)).
+[The play checker](../tools/mapmaking/play_checks_map.py) now separates the zones in both
+`check_landing` and `Places`. The result gives reach per zone. A route can name one zone or require all of them.
+
+### F-405 · The run listing drops coverage information
+
+**Fixed** (formerly KB-96, [EXP-158](experiments/EXP-158-mapmaker-review.md)).
+[Run records](../tools/mapmaking/map_runs.py) keep `complete` and finding counts in
+`Run.note_check`. The listing now retains those details in JSON and labels incomplete checks in the human summary.
+
 ## Rendering
 
 ### F-01: A borrowed mesh renders flat grey

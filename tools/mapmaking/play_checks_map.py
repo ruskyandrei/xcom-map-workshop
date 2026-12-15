@@ -11,7 +11,8 @@ A destination that is not reached is listed to judge: it can be the top of a thi
 
 What the map is meant to give is said in an intent: a JSON file (--intent), or the one the generator declared with
 ctx.intent(...) beside the run (intent.json). Tiles are [i, j, level] in the build's tile numbers; a box of tiles is
-[i0, j0, i1, j1, level], ends included. A place is "landing" (the soldiers' spots of every landing zone), "room:<name>"
+[i0, j0, i1, j1, level], ends included. A place is "landing" (each zone tested independently),
+"landing:2" (only the second zone, counted from 1), "room:<name>"
 (a room's destinations), a tile, or {"tiles": a box or a list of tiles}.
 
     {"start": "landing",                                   where rooms are reached from (default: the landing)
@@ -50,7 +51,7 @@ import numpy as np
 import paths
 paths.use('bake', 'upk', 'viewer', 'editor', 'shapes')
 
-from command_results import USAGE, Result, Stop, progress
+from command_results import CONFLICT, USAGE, Result, Stop, progress
 import cover_checks
 import project_checks
 import workspace
@@ -224,6 +225,8 @@ def landing_tiles(document, scene, play):
     import spawns
     zones = document.get('landingZones') or []
     found = spawns.own_landings(scene.s) if scene is not None else []
+    if document.get('landingZones') is None:
+        zones = [row['zone'] for row in found]
     mine = {k: found[j] for j, k in enumerate(spawns.own_slots(zones, len(found)))} if found else {}
     out = []
     m = play.m
@@ -245,15 +248,20 @@ class Places:
 
     def __init__(self, play, document, scene, rooms):
         self.play = play
-        self.landing = [t for _, _, t, _ in landing_tiles(document, scene, play) if t is not None] if document else []
+        self.zones = collections.defaultdict(list)
+        for zone, _, tile, _ in landing_tiles(document, scene, play) if document else []:
+            if tile in play.stops:
+                self.zones[zone].append(tile)
+        self.zone_count = max(len((document or {}).get('landingZones') or []), max(self.zones, default=0))
         self.rooms = {r['name']: r for r in rooms if isinstance(r, dict) and isinstance(r.get('name'), str)}
 
     def tiles(self, place):
         """(tiles, words for it) of a place, or raise ValueError saying what is wrong with it."""
-        if place == 'landing':
-            if not self.landing:
+        if place == 'landing' or isinstance(place, str) and place.startswith('landing:'):
+            zone = 1 if place == 'landing' else int(place[8:])
+            if not self.zones.get(zone):
                 raise ValueError('the project has no landing zone with a soldier\'s spot on a floor')
-            return list(self.landing), 'the landing'
+            return self.zones[zone], 'the landing' if place == 'landing' else 'landing zone %d' % zone
         if isinstance(place, str) and place.startswith('room:'):
             room = self.rooms.get(place[5:])
             if room is None:
@@ -327,8 +335,9 @@ def check_landing(result, play, document, scene):
     if not spots:
         result.skip('no-landing', 'the project has no landing zone: the squad\'s reach was not checked')
         return dict(zones=0)
-    starts = []
+    starts = collections.defaultdict(list)
     for zone, n, t, spot in spots:
+        starts.setdefault(zone, [])
         if t is None:
             result.error('landing-no-floor', 'landing zone %d: soldier %d\'s spot %s has no floor of the build under it'
                          % (zone, n, spot), spot)
@@ -336,9 +345,20 @@ def check_landing(result, play, document, scene):
             result.error('landing-not-destination', 'landing zone %d: soldier %d stands on %s, a floor no unit can end a move '
                          'on (filled, or not a valid destination)' % (zone, n, list(t)), list(t))
         else:
-            starts.append(t)
-    if not starts:
-        return dict(zones=len({z for z, _, _, _ in spots}), spots=len(spots), onFloor=0)
+            starts[zone].append(t)
+    reached, unreachable, stranded, rows = set(play.stops), set(), set(), []
+    for zone, tiles in starts.items():
+        missed, stuck = reach_zone(result, play, tiles, zone)
+        reached.difference_update(missed, stuck)
+        unreachable.update(missed)
+        stranded.update(stuck)
+        rows.append(dict(zone=zone, onFloor=len(tiles), reached=len(play.stops) - len(missed) - len(stuck),
+                         unreached=len(missed), stranded=len(stuck)))
+    return dict(zones=len(rows), spots=len(spots), onFloor=sum(map(len, starts.values())), destinations=len(play.stops),
+                reached=len(reached), unreached=len(unreachable), stranded=len(stranded - unreachable), byZone=rows)
+
+
+def reach_zone(result, play, starts, zone):
     out = play.walk(starts)
     back = play.walk(starts, backward=True)
     unreached = sorted(play.stops - set(out))
@@ -348,12 +368,11 @@ def check_landing(result, play, document, scene):
         if not tiles:
             continue
         levels = collections.Counter(t[2] for t in tiles)
-        result.judge(code, '%d destination(s) with %s (%s): each must be the top of a thing, never the floor of a room or '
+        result.judge(code, ('zone %d: ' % zone) + '%d destination(s) with %s (%s): each must be the top of a thing, never the floor of a room or '
                      'a roof meant to be reached; the first: %s' % (
                          len(tiles), words, ', '.join('%d on level %d' % (v, k) for k, v in sorted(levels.items())),
                          ', '.join(str(list(t)) for t in tiles[:LIST_AT_MOST])), [list(t) for t in tiles[:LIST_AT_MOST]])
-    return dict(zones=len({z for z, _, _, _ in spots}), spots=len(spots), onFloor=len(starts), destinations=len(play.stops),
-                reached=sum(1 for t in play.stops if t in out and t in back), unreached=len(unreached), stranded=len(stranded))
+    return unreached, stranded
 
 
 def way_words(play, reached, tile):
@@ -433,12 +452,28 @@ def nearest(reached, targets):
     return best
 
 
+def per_zone(places, assertions, start=None):
+    # A route with several references to the landing must use the same zone for all of them.
+    for entry in assertions:
+        points = [entry.get('from', start), entry.get('to')] + (entry.get('via') or [])
+        if places.zone_count < 2 or 'landing' not in points:
+            yield entry
+            continue
+        for zone in range(1, places.zone_count + 1):
+            replace = lambda p: 'landing:%d' % zone if p == 'landing' else p
+            row = dict(entry, name='%s (zone %d)' % (entry.get('name') or 'route', zone),
+                       **{'from': replace(points[0])})
+            if 'to' in entry:
+                row.update(to=replace(points[1]), via=[replace(p) for p in points[2:]])
+            yield row
+
+
 def check_rooms(result, play, places, rooms, start):
     if not rooms:
         result.skip('no-rooms', 'the intent declares no rooms: no claim about any room\'s reach is made')
         return dict(declared=0)
     checked = 0
-    for n, room in enumerate(rooms):
+    for n, room in enumerate(per_zone(places, rooms, start)):
         name = name_of('rooms', room, n)
         box = tile_set(room['tiles'])
         stops = [t for t in box if t in play.stops]
@@ -451,7 +486,7 @@ def check_rooms(result, play, places, rooms, start):
         try:
             starts, words = places.tiles(room.get('from', start))
         except ValueError as error:
-            result.skip('room-no-start', 'room %s: its start can\'t be found (%s)' % (name, error), where)
+            (result.error if str(room.get('from', start)).startswith('landing:') else result.skip)('room-no-start', 'room %s: its start can\'t be found (%s)' % (name, error), where)
             continue
         checked += 1
         out, back = play.walk(starts), play.walk(starts, backward=True)
@@ -501,12 +536,12 @@ def check_routes(result, play, places, routes, cover=None):
     if not routes:
         return dict(declared=0)
     checked, ways = 0, []
-    for n, route in enumerate(routes):
+    for n, route in enumerate(per_zone(places, routes)):
         name = name_of('routes', route, n)
         try:
             stops = [places.tiles(p) for p in [route['from']] + list(route.get('via') or []) + [route['to']]]
         except ValueError as error:
-            result.skip('route-place', '%s: %s' % (name, error))
+            (result.error if any(str(p).startswith('landing:') for p in [route['from'], route['to']] + list(route.get('via') or [])) else result.skip)('route-place', '%s: %s' % (name, error))
             continue
         empty = False
         for k, (tiles, words) in enumerate(stops):
@@ -680,7 +715,11 @@ def run_check_play(args):
             ('sight pairs', declared('sight')), ('clearances', declared('clearances'))], result)
         if result.count('error'):
             result.next = 'mapmaker cover why %s <i> <j> <level> --hits names what stands at a tile; fix, build again and check again' % args.key
-        return run.finish(result, 'play', 'play-check-report.json')
+        answer = run.finish(result, 'play', 'play-check-report.json')
+        if answer.outcome() != CONFLICT and not run.historical:
+            import visual_review
+            visual_review.save_tiles(run, play)
+        return answer
 
 
 def add_commands(commands):

@@ -238,6 +238,34 @@ class Landing(unittest.TestCase):
         self.assertEqual(codes(r, 'judge'), ['unreached'])
         self.assertIn('no-intent', codes(r, 'skipped'))
 
+    def test_an_intact_map_inherits_its_original_landing(self):
+        from unittest.mock import patch
+        only = self.zone(1200, 400)['landingZones'][0]
+        with patch('spawns.own_landings', return_value=[dict(zone=only)]):
+            result = run(play_of(shed()), None, dict(mode='edit'))
+            self.assertEqual(result.data['coverage']['landing']['onFloor'], 6)
+
+    def test_a_second_landing_cannot_hide_a_sealed_half(self):
+        b = fx.Build(dims=(16, 16, 2))
+        b.ground()
+        b.wall(768, 0, 768, 1536, name='Divider')
+        graph = play_of(b)
+        zones = self.zone(720, 624)
+        zones['landingZones'].append(dict(self.zone(1440, 624)['landingZones'][0], id='start-2', ew=False))
+        room = dict(name='exit', tiles=[12, 10, 13, 11, 0])
+        route = {'from': 'landing', 'to': 'room:exit'}
+        intent = dict(rooms=[room], routes=[route])
+        result = run(graph, intent, zones)
+        self.assertIn('room-unreached', codes(result, 'error'))
+        self.assertIn('route-none', codes(result, 'error'))
+        land = result.data['coverage']['landing']
+        self.assertEqual([z['reached'] for z in land['byZone']], [128, 128])
+        self.assertEqual(land['reached'], 0)
+        room['from'] = route['from'] = 'landing:2'
+        self.assertFalse(codes(run(graph, intent, zones), 'error'))
+        route['from'] = 'landing:3'
+        self.assertIn('route-place', codes(run(graph, intent, zones), 'error'))
+
     def test_a_landing_off_the_floor(self):
         r = run(play_of(shed()), None, self.zone(4000, 400))
         self.assertEqual(set(codes(r, 'error')), {'landing-no-floor'})

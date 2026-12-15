@@ -380,7 +380,7 @@ def link_key(link):
     return (tuple(link['to']), tuple(link.get('types') or ()))
 
 
-def check_start(result, tiles, starts, live, reach, names):
+def check_start(result, tiles, starts, live, reach, names, zones=None):
     """The stored links against the rebuilt ones: links to a piece out of the level or to a tile with no floor; the
     destinations cut off from `starts` over the stored links; stored lists that differ where no rebuild reaches
     (`reach`: the tiles a rebuild volume reaches)."""
@@ -424,11 +424,26 @@ def check_start(result, tiles, starts, live, reach, names):
     if not starts:
         result.skip('start-no-start', 'no landing and no ground tile to walk from: the links at the start were not walked')
         return out
-    by_stored = walk(tiles.graph(stored, WALKING, both_ways=True), starts)
-    by_rebuilt = walk(tiles.graph(tiles.rebuilt, WALKING, both_ways=True), starts)
+    saved_graph = tiles.graph(stored, WALKING, both_ways=True)
+    rebuilt_graph = tiles.graph(tiles.rebuilt, WALKING, both_ways=True)
+    if zones and len(zones) > 1:
+        rows = []
+        for index, group in sorted(zones.items()):
+            rows.append(dict(zone=index, **start_paths(result, tiles, saved_graph, rebuilt_graph, group, 'Zone %d. ' % index)))
+        out.update(byZone=rows, starts=len(starts), cutOff=sum(r['cutOff'] for r in rows),
+                   reachedStored=min(r['reachedStored'] for r in rows), reachedRebuilt=min(r['reachedRebuilt'] for r in rows))
+    else:
+        out.update(start_paths(result, tiles, saved_graph, rebuilt_graph, starts, ''))
+    return out
+
+
+def start_paths(result, tiles, saved_graph, rebuilt_graph, starts, prefix):
+    by_stored = walk(saved_graph, starts)
+    by_rebuilt = walk(rebuilt_graph, starts)
+    out = {}
     cut = sorted(t for t in tiles.stops if t in by_rebuilt and t not in by_stored)
     if cut:
-        result.warn('start-cut-off', 'before the battle rebuilds its links, %d destination(s) that its links join to the '
+        result.warn('start-cut-off', prefix + 'before the battle rebuilds its links, %d destination(s) that its links join to the '
                     'start are cut off from it over the stored links (%s: %s): Long War\'s spawn check walks the stored '
                     'links to the squad, and gives up its route test when its tries fail' % (len(cut), by_level(cut), tile_list(cut)),
                     list(cut[0]))
@@ -715,7 +730,11 @@ class BuiltMap:
             if item['kind'] in ('fracSlab', 'shell') or item['kind'] == 'cover' and (item['record'].get('cover') or {}).get('type') == 'floor':
                 made[a] = item['label']
         self.made = made
-        landing = [t for _, _, t, _ in play_checks_map.landing_tiles(run.document, run.scene, play) if t is not None]
+        self.zones = collections.defaultdict(list)
+        for index, _, tile, _ in play_checks_map.landing_tiles(run.document, run.scene, play):
+            if tile is not None:
+                self.zones[index].append(tile)
+        landing = [tile for group in self.zones.values() for tile in group]
         roofs = {b['name']: {self.p.by_name.get(P + m['actor']) for m in b['floors'][-1]['members']}
                  for b in self.buildings if len(b['floors']) > 1}
         self.areas = regions(self.tiles, self.buildings, run.document.get('buildings'), made, landing, roofs)
@@ -734,7 +753,7 @@ def check_build(result, built, parts=PARTS):
         'reach': lambda: check_reach(result, tiles, built.areas, built.starts),
         'ladders': lambda: check_ladders(result, read_ladders(built.p, built.m, built.world, built.names), tiles, built.order),
         'destinations': lambda: check_destinations(result, tiles, built.areas, built.names),
-        'start': lambda: check_start(result, tiles, built.landing or built.starts, built.live, built.reach, built.names),
+        'start': lambda: check_start(result, tiles, built.landing or built.starts, built.live, built.reach, built.names, getattr(built, 'zones', None)),
         'occupancy': lambda: check_occupancy(result, tiles, built.areas, built.names),
     }
     for part in parts:

@@ -175,6 +175,14 @@ def draft(ws, project_id):
     return dict(owner=kept.get('owner'), savedAt=kept.get('savedAt'), baseRevision=kept.get('baseRevision'))
 
 
+def require_no_draft(ws, project_id, key):
+    """Check before editing or replacing a working copy, including edits made by the page."""
+    kept = draft(ws, project_id)
+    if kept:
+        raise Stop(CONFLICT, "The workspace page has unsaved changes from %s. Nothing was changed." % kept.get('savedAt'),
+                   code='draft', next='save or discard the draft in the workspace page (mapmaker open %s), then retry' % key)
+
+
 def saved_state(folder, owner, document, digest):
     """Which known state the saved project is (its document and its file's SHA-256): 'generation', 'settings' or
     'base', or None when it is none of them (changed by hand, or put there from elsewhere)."""

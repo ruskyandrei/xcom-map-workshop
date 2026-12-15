@@ -211,6 +211,12 @@ class Steps:
         self.assertNotEqual(answer.get('data', {}).get('code'), 'internal', err.getvalue())
         return code, answer
 
+    def approved(self, *args):
+        """Run both halves of a reviewed transfer. Negative tests use mm directly."""
+        code, preview = self.mm(*args)
+        self.assertEqual(code, 0, preview)
+        return self.mm(*args, '--proposal', preview['data']['proposal'], '--apply')
+
     def codes(self, answer):
         return [f['code'] for f in answer['findings']]
 
@@ -228,7 +234,7 @@ class Steps:
 
     def published(self, name):
         key, project_id = self.made_here(name)
-        code, answer = self.mm('publish', key, '--editor', self.editor_url, '--apply')
+        code, answer = self.approved('publish', key, '--editor', self.editor_url)
         self.assertEqual(code, 0, answer)
         return key, project_id
 

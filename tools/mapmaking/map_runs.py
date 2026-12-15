@@ -786,6 +786,7 @@ def run_row(record, current_sha, package):
     row = dict(run=record.get('run'), kind='attempt' if 'input' in record else 'build' if build else 'save',
                revision=project.get('revision'), sha256=project.get('sha256'), compile=(record.get('compile') or {}).get('errors'),
                build=build.get('mode'), state=state, attempt=build.get('attempt'), verified=verified, input=record.get('input'),
+               checkDetails=record.get('checks') or {},
                checks={k: v.get('status') for k, v in (record.get('checks') or {}).items()},
                historical=sorted(k for k, v in (record.get('checks') or {}).items() if v.get('historical')))
     same = bool(current_sha) and project.get('sha256') == current_sha
@@ -810,7 +811,14 @@ def row_words(r):
 
 def checks_words(r):
     """A run's checks and how each ended; one that read a build of an earlier save is marked historical."""
-    return ', '.join('%s: %s%s' % (name, status, ' (historical)' if name in r['historical'] else '') for name, status in r['checks'].items())
+    words = []
+    for name, status in r['checks'].items():
+        detail = r['checkDetails'][name]
+        suffix = ' (historical)' if name in r['historical'] else ''
+        if detail.get('complete') is False:
+            suffix += ' (incomplete, %d skipped)' % detail.get('counts', {}).get('skipped', 0)
+        words.append('%s: %s%s' % (name, status, suffix))
+    return ', '.join(words)
 
 
 def run_runs(args):
@@ -875,7 +883,7 @@ def add_commands(commands):
                       description='List a map\'s runs, newest first: each save\'s run (its revision, its compile, its project '
                       'check) and each build attempt\'s (quick or baked, its attempt, how it ended, the save\'s run it was '
                       'built from, and the checks of that build alone). The newest quick and the newest baked build are '
-                      'named apart, and [current] marks the save as it is now and the attempt whose package is in the '
+                      'named apart. Incomplete checks show skips (checkDetails in JSON), and [current] marks the save as it is now and the attempt whose package is in the '
                       'builds folder for it.')
     p.add_argument('key', help='the map\'s key')
     p.add_argument('--limit', type=int, default=20)
