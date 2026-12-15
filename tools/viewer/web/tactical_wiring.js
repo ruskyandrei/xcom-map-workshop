@@ -21,14 +21,16 @@ export function createTacticalPreview({ $, camera, world, renderer, rayAt, chose
   prefabTest, zoneSoldiers, zoneState, actorPose, showPieces, stopPickBox }) {
   const overlay = createTacticalOverlay({ camera, world, rayAt, chosenStorey });
   const panel = $('tacticalPanel'), detail = $('tacDetails'), levels = $('tacLevel');
-  let lease, snapshot, grid, level = null, source, context, basis, target, hovered, question, info;
+  let lease, snapshot, grid, level = null, source, context, unsaved, checking, basis, target, hovered, question, info;
   let shooter, result, occupied, choosing = false, timer, pairId = 0, radii = [27,27];
   let tileId = 0, sequence = 0, epoch = 0, levelRequest = 0, nextCheck = 0, pending = false, dock;
   const rows = new Map(), loaded = new Set();
   const doc = () => builderMode ? builder.doc : project?.doc;
   const revision = () => builderMode ? builder.doc?.revision : project?.revision;
+  // Only the small selection and build identity can change between edit notifications. Comparing a
+  // document to its saved state serialises the entire map or prefab and must stay out of the frame loop.
   const state = () => JSON.stringify([doc()?.id, revision(), missionPickValue, [...streamSet], lastBuild?.state,
-    lastBuild?.package?.buildId, lastBuild?.package?.builtAt, builderMode ? prefabTest.previewState() : null, dirty()]);
+    lastBuild?.package?.buildId, lastBuild?.package?.builtAt, builderMode ? prefabTest.previewState() : null]);
   const coords = t => address(t, grid.offset);
   const rowAt = t => t && (rows.get(String(t)) ?? { tile: t, status: 'no-floor', faces: [] });
   let moving = false;
@@ -71,8 +73,8 @@ export function createTacticalPreview({ $, camera, world, renderer, rayAt, chose
   function unavailable(message, retry = true) {
     reset(); pending = false;
     $('tacSource').textContent = message;
-    if (retry) action($('tacActions'), 'Retry', prepare);
-    if (!doc()?.revision || dirty()) action($('tacActions'), builderMode ? 'Save prefab…' : 'Save project…', () => saveProject());
+    if (retry) action($('tacActions'), 'Retry', () => prepare());
+    if (!doc()?.revision || unsaved) action($('tacActions'), builderMode ? 'Save prefab…' : 'Save project…', () => saveProject());
     else if (builderMode) action($('tacActions'), 'Prepare quick stage', () => {
       if (!dirty() && builder.doc?.revision) prefabTest.start(builder.doc, true, false, false, false);
     });
@@ -81,10 +83,10 @@ export function createTacticalPreview({ $, camera, world, renderer, rayAt, chose
   function failure(error) {
     if (tacticalOn) unavailable(error.message);
   }
-  async function prepare() {
-    reset(); pending = true; context = state(); nextCheck = performance.now() + 3000;
+  async function prepare(hasEdits = dirty()) {
+    reset(); pending = true; context = state(); unsaved = hasEdits; nextCheck = performance.now() + 3000;
     if (doc()?.id !== question) { question = doc()?.id; target = basis = level = null; }
-    if (dirty() || builderMode && !revision()) return unavailable('Save changes first. A quick build is enough.', false);
+    if (unsaved || builderMode && !revision()) return unavailable('Save changes first. A quick build is enough.', false);
     if (builderMode && ['preparing','building'].includes(prefabTest.previewState()[1])) {
       $('tacSource').textContent = 'Preparing the prefab stage…';
       return;
@@ -369,9 +371,12 @@ export function createTacticalPreview({ $, camera, world, renderer, rayAt, chose
     if (now < nextCheck) return;
     nextCheck = now + 2500;
     if (state() !== context) return prepare();
-    if (snapshot && !pending) {
-      const id = epoch;
-      ask('summary', {}).catch(() => { if (epoch === id) prepare(); });
+    if (snapshot && !pending && checking !== lease) {
+      // Job status verifies the saved bytes and package, and already has the grid summary. A fresh
+      // summary query would walk the grid and verify the same source twice on every heartbeat.
+      const job = checking = lease;
+      get('jobs/' + job).catch(() => { if (lease === job) prepare(); })
+        .finally(() => { if (checking === job) checking = null; });
     }
   }
   function back() {
@@ -382,7 +387,11 @@ export function createTacticalPreview({ $, camera, world, renderer, rayAt, chose
     else if (target) { area.cancel(); cancelPair(); inspect(null); }
     else toggle(false);
   }
-  function changed() { if (tacticalOn && context !== state()) prepare(); }
+  function changed() {
+    if (!tacticalOn) return;
+    const hasEdits = dirty();
+    if (unsaved !== hasEdits || context !== state()) prepare(hasEdits);
+  }
   $('tacClear').onclick = clearShot;
   $('tacSwap').onclick = () => {
     if (!shooter) return;

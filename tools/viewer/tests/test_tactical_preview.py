@@ -65,6 +65,23 @@ class PreviewTests(unittest.TestCase):
                 self.service.current(b['snapshot'])
             self.assertEqual('failed', self.prepare()['state'])
 
+    def test_ready_heartbeat_checks_the_saved_bytes_once_without_recounting_the_grid(self):
+        with patch.object(Grid, 'read') as read:
+            grid = read.return_value
+            grid.flags = grid.floors = {}
+            grid.summary.return_value = dict(stops=3)
+            ready = self.prepare()
+            path = ['jobs', ready['job']]
+            with patch.object(self, 'capture', wraps=self.capture) as capture:
+                status = self.service.handle('GET', path, None)
+                capture.assert_called_once_with('a')
+            self.assertEqual(status['snapshot'], ready['snapshot'])
+            self.assertEqual(status['grid'], dict(stops=3))
+            grid.summary.assert_called_once_with()
+            self.save = b'changed elsewhere'
+            with self.assertRaises(ProjectError): self.service.handle('GET', path, None)
+            self.assertNotIn(ready['snapshot'], self.service.snapshots)
+
     def test_releasing_a_scan_keeps_the_parent_grid(self):
         with patch.object(Grid, 'read') as read:
             read.return_value.flags = read.return_value.floors = {}

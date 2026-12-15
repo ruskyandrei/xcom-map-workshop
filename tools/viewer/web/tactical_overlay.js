@@ -18,8 +18,9 @@ function surface(points, color, opacity) {
 
 function line(group, points, color, dashed = false) {
   const geometry = new THREE.BufferGeometry().setFromPoints(points);
-  const opts = { color, toneMapped: false, depthWrite: false, transparent: true, dashSize: 12, gapSize: 8 };
-  const stroke = new THREE.Line(geometry, dashed ? new THREE.LineDashedMaterial(opts) : new THREE.LineBasicMaterial(opts));
+  const opts = { color, toneMapped: false, depthWrite: false, transparent: true };
+  const stroke = new THREE.Line(geometry, dashed ? new THREE.LineDashedMaterial({ ...opts, dashSize: 12, gapSize: 8 })
+    : new THREE.LineBasicMaterial(opts));
   if (dashed) stroke.computeLineDistances();
   group.add(stroke);
 }
