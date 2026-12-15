@@ -12,6 +12,9 @@ Statuses:
 
 ## Open now
 
+- F-408 to F-411 (15 December, [EXP-164](experiments/EXP-164-editor-performance.md)). The editor
+  retains discarded copies and light guides, can show an old height under a light and clips the
+  export button with long pack notes at 800 × 600 (KB-98 to KB-101). See Rendering below.
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
   [EXP-160](experiments/EXP-160-startup-grid.md) repeated the failure. The landed layout played up to 20.
@@ -551,6 +554,34 @@ The same module's prefab import already checks a proposal reference.
 `Run.note_check`. The listing now retains those details in JSON and labels incomplete checks in the human summary.
 
 ## Rendering
+
+### F-411 · Pack notes in a short window
+
+**Open** (15 December, [EXP-164](experiments/EXP-164-editor-performance.md), KB-101).
+At 800 × 600 the Project manager's side column needed 375 px in 356 after expanding the notes.
+Only the top of the export button showed. Collapsing the notes brought the whole button back.
+
+### F-410 · Stale height under a light
+
+**Open** (15 December, [EXP-164](experiments/EXP-164-editor-performance.md), KB-100).
+Moving the surface under three Bar lights changed the first downward ray hit each time. Reselecting
+each light drew its guide down to the old hit. The cache in
+[floorBelow](../tools/viewer/web/lights_wiring.js) has no record of scene changes.
+
+### F-409 · Light guide resources
+
+**Open** (15 December, [EXP-164](experiments/EXP-164-editor-performance.md), KB-99).
+Sixty alternating point light picks added 180 renderer geometries. Sixty piece picks added none.
+[refreshLightShapes](../tools/viewer/web/lights_wiring.js) detaches the previous
+[emissionShape](../tools/viewer/web/lights_view.js) without disposing its geometry and materials.
+
+### F-408 · Discarded meshes after Game lighting
+
+**Open** (15 December, [EXP-164](experiments/EXP-164-editor-performance.md), KB-98).
+After Game had loaded, eight batches of 100 static copies all survived undo, cleared history and
+garbage collection. Neutral alone reached a plateau after one batch. The
+[baked light](../tools/viewer/web/baked_light.js) keeps added parts in `touched` until unload,
+including parts of roots the editor can no longer restore.
 
 ### F-01: A borrowed mesh renders flat grey
 **Verified** (EXP-05, try 2 in game, 22:02).

@@ -9,6 +9,43 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-98 · Discarded copies stay in memory after using the Game look
+
+- **What happens.** Repeatedly pasting, undoing and making a new edit grows the tab's memory even
+  when the map returns to the same pieces. Returning to Neutral after using Game does not stop it.
+- **Since.** Reproduced on 15 December 2026. The set retaining the copies dates to 27 November.
+- **Workaround.** Save and reload the project to release the tab's scene. Staying in Neutral from
+  a fresh load avoids this particular growth while trying many placements.
+- **Cause.** Baked lighting keeps references to added mesh parts after their undo history is gone.
+  [F-408](research/findings-register.md#f-408--discarded-meshes-after-game-lighting).
+
+### KB-99 · Repeated light selections accumulate drawing resources
+
+- **What happens.** Selecting lights repeatedly increases the renderer's geometry count even after
+  deselecting. A long session can consume extra graphics resources.
+- **Since.** Seen on 15 December 2026. The removal code was present on 15 November.
+- **Workaround.** Save and reload after a long lighting session if memory becomes tight.
+- **Cause.** Removing the old light guide skips disposal of its lines and materials.
+  [F-409](research/findings-register.md#f-409--light-guide-resources).
+
+### KB-100 · A light's guide can still point to a surface that moved
+
+- **What happens.** After moving the piece under a light, selecting that light again can show its
+  dashed guide ending in empty space.
+- **Since.** Seen on 15 December 2026. The location cache was present on 15 November.
+- **Workaround.** Save and reopen the project to refresh the guide. Check the light's position fields.
+- **Cause.** The cached height depends only on the light's location and survives changes below it.
+  [F-410](research/findings-register.md#f-410--stale-height-under-a-light).
+
+### KB-101 · Expanded pack notes can hide the export button in a short window
+
+- **What happens.** At 800 × 600, expanding a large export's details clips the bottom of the
+  Project manager's right column, including the Export map pack button's label.
+- **Since.** Reproduced on 15 December 2026 with the project folder controls. Earlier builds untested.
+- **Workaround.** Collapse Export details, scroll the right column or increase the window height.
+- **Cause.** With notes open the column needs more height than the dialog gives it.
+  [F-411](research/findings-register.md#f-411--pack-notes-in-a-short-window).
+
 ### KB-76 · A battle on a tall grid can stop before the first turn
 
 - **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed
