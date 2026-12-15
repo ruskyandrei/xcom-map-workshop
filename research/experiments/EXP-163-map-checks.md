@@ -20,5 +20,20 @@ The older trial reported revision 16. The original project and package for that 
 The [audit](../../tools/mapmaking/corner_leans.py) found one disagreement in each revision 17 package.
 At (31, 6, 1), south face, left toward (30, 6, 1), the stored word 0x6 has high cover and no lean.
 The lateral and forward probes were clear. The supporting floor and the probe ground were both at 75.05.
-The step would reveal six more tiles in the offline lane check. No change to the game's rule follows
-from a disagreement alone. Compare the construction-time collision and floor inputs with readback next.
+The step would reveal six more tiles in the offline lane check.
+
+Tracing the startup pass showed that (31, 6, 1) was in reach but absent from the selected tiles.
+The floor remained after removing XComDestructibleActor_85 beside it. A clear supplies one shared
+rebuild volume. Removing props therefore bypassed the individual volume code that records their bounds.
+
+| Startup selection | Tiles considered | Cover at (31, 6, 1) | Disagreements |
+| --- | ---: | --- | ---: |
+| Original | 35,640 | 0x006 | 1 |
+| Include removed colliding props | 40,585 | 0x202 | 2 |
+| Also include old cover in reach | 41,994 | 0x202 | 0 |
+
+The second build exposed stale cover at (35, 4, 1) and (35, 6, 1). Neither direction hit a wall on
+readback. The final selection includes existing cover and the neighbours needed for step-outs, intersected
+with the rebuild volume reach so protected diagonals remain excluded. The stored word and the independently
+recalculated word both read 0x202, south high cover with a left lean. The rule itself was unchanged.
+These are offline results. The last check used a fresh package in scratch and left the original project alone.

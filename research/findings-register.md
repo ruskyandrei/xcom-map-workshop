@@ -508,8 +508,10 @@ Statuses:
 
 ### F-407 · A stored high cover word lacks a lean predicted on readback
 
-**Open** (KB-97, [EXP-163](experiments/EXP-163-map-checks.md)). The installed build and a fresh quick build
-both had a single disagreement at the same tile. Use the stored value until the cause is established.
+**Fixed** (formerly KB-97, [EXP-163](experiments/EXP-163-map-checks.md)). A pieces clear shared
+one rebuild volume but omitted removed props from the startup tile selection. An old cover point on a
+retained floor could survive until the battle rebuilt it. Startup checks now include those bounds and
+old cover points within reach. The rebuilt site had no remaining lean disagreement.
 
 ### F-406 · Long War falls back to the original landing without its frame
 

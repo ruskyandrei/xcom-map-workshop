@@ -65,6 +65,19 @@ class StartTiles(unittest.TestCase):
         cls.strip_tiles = sorted(t for t, (raw, present) in cls.before[2].items()
                                  if present and world_links.parse_element('floor', raw, 0)[0]['actor'] == strip)
 
+    def test_clear_revisits_existing_cover_even_without_a_deleted_floor(self):
+        import diagonal_keep
+        from unittest.mock import patch
+        ld = diagonal_keep.Loaded(self.p)
+        tile = next(t for t, word in ld.cover.items() if word and t in ld.floors)
+        with patch.object(native_copy, 'rebuild_order', return_value={tile: 1}), \
+                patch.object(native_copy, 'taken_out', return_value=set()), \
+                patch.object(start_tiles, 'plan', return_value={}) as planned:
+            start_tiles.apply(self.p, [], loaded=ld)
+            planned.assert_not_called()
+            start_tiles.apply(self.p, [], pieces_cleared=True, loaded=ld)
+            planned.assert_called_once_with(ld, {tile})
+
     def test_rebuild_uses_the_same_geometry_after_an_unchanged_diagonal_pass(self):
         import diagonal_keep
         from unittest.mock import patch
@@ -121,6 +134,21 @@ class StartTiles(unittest.TestCase):
 @unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
 class ClearedGround(unittest.TestCase):
     """LWR checks a route to the landing before the battle has rebuilt any of the made ground."""
+
+    def test_clear_rechecks_cover_beside_a_deleted_prop_on_retained_ground(self):
+        grid = native_copy.level_grid(lighting.Package(BAR))
+        cleared = dict(grid=[grid[k] for k in ('nx', 'ny', 'nz')], parts={'pieces': {}})
+        with tempfile.TemporaryDirectory() as d:
+            state = native_copy.BuildState(BAR, d, 'MissingProp', [], hides=[dict(name=DUMPSTER)], cleared=cleared)
+            record = native_copy.build(state)
+            after = stores(lighting.Package(Path(d) / 'MissingProp.upk'))
+        before = stores(lighting.Package(BAR))
+        box = record['nativeCopies']['hidden'][0]['box']
+        near = native_copy.changed_tiles([box], grid)
+        around = start_tiles.around(near, [grid[k] for k in ('nx', 'ny', 'nz')])
+        changed = [t for t in around if value(before[1], t) and value(before[1], t) != value(after[1], t)
+                   and value(before[2], t) and value(after[2], t)]
+        self.assertTrue(changed, 'The old prop still gives cover on the retained ground.')
 
     def test_a_flat_top_on_a_level_line_has_its_floor_and_links_at_load(self):
         self.check_deck(192.0, plate=True)

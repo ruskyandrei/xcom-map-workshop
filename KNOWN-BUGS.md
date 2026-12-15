@@ -9,16 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-97 · A predicted step-out is absent from the built tiles
-
-- **What happens.** A south-facing high cover tile can have no left lean even though the offline geometry
-  check sees a clear step. The cover audit reports `lean-stored-differs`.
-- **Since.** Observed during the December map-making trials and reproduced with 0.10.0.
-- **Workaround.** Use the stored lean for planning. Check the tile with `mapmaker cover why`
-  and review that lane after editing the surrounding cover.
-- **Cause.** The audit and the saved cover word disagree on one side. The build step responsible is unresolved.
-- **Finding.** [F-407](research/findings-register.md).
-
 ### KB-76 · A battle on a tall grid can stop before the first turn
 
 - **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed

@@ -12,9 +12,10 @@ reads), so the battle's rebuild still works it out and has the last word.
 
 Which tiles: those a rebuild volume reaches (native_copy.rebuild_order, every tile of its reach) that lie
 - near a change: the tiles a change's box stands on (native_copy.changed_tiles; the boxes the Build's rebuild volumes
-  were made for, the grower's `change_boxes`), with a tile round them in x and y, a level under and two over (the
+  were made for, including deleted pieces sharing the clear volume, the grower's `change_boxes`), with a tile round them in x and y, a level under and two over (the
   cover, the blocking bits and the standing room a piece alters reach that far), or
-- round a floor whose piece the Build took out of the level (a cleared map's pieces have no box of their own),
+- round a floor whose piece the Build took out of the level (including removals without a measured box), or
+- on a pieces clear, round existing cover points inside the shared rebuild volume,
 and whose stored state the passes change (the static flags but the seed bit, the floor's place and piece, the cover
 flags and place); the others keep their bytes. The diagonal tiles and the two tiles over each lie outside every
 volume's reach (native_copy.rebuild_spares) and are never written here: diagonal_keep writes those it must.
@@ -258,6 +259,11 @@ def apply(p, boxes, *, pieces_cleared=False, loaded=None):
     stale = {t for t, f in ld.floors.items() if f['record']['actor'] in gone}
     grid = native_copy.level_grid(p)
     near = native_copy.changed_tiles(boxes, grid) if boxes else set()
+    if pieces_cleared:
+        # A hand-placed cover point can be beyond the old actor's box. Its floor may survive.
+        # Include its neighbours for the pass-one occupancy and step-out tests. Reach still
+        # excludes the authored diagonals and the cells the volume refit protects.
+        stale.update(t for t, word in ld.cover.items() if word and t in reach)
     tiles = around(near | stale, ld.dims) & set(reach)
     bt.count('tilesConsidered', len(tiles))
     planned = plan(ld, tiles) if tiles else {}

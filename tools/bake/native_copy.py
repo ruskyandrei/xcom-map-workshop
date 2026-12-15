@@ -2008,6 +2008,10 @@ def hide_pieces(g, p, hides, volumes=True):
         gone.add(i)
         box = [float(v) for v in h['box']] if h.get('box') else piece_box(p, i, *placed_pose(p, i))
         touches = touches_tiles(p, i)
+        if touches and not rebuild:
+            # The shared clear volume replaces the individual volumes, but a deleted wall can
+            # change cover on a surviving floor. Include its old bounds in the startup pass.
+            g.__dict__.setdefault('change_boxes', []).append(box)
         tiles = hide_tiles(g, p, box, grid) if rebuild and touches else None
         if tiles:
             volumes.append(tiles['volume']['export'])

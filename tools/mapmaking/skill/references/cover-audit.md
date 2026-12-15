@@ -141,6 +141,8 @@ few units too long, a joint off the tile line or a ship's corner panel does it.
    - a side held by a lateral obstruction, a floor test (missing ground, a floor the build's visiting order
      rejects, a height difference) or a probe still blocked at 96 is counted under the note's "Left out", never
      listed as a corner; `lean-stored-differs` items are sides where the stored tiles and the rule disagree.
+     Rebuild older cleared maps so deleted props no longer leave their old cover on floors that remain.
+     Run `mapmaker check cover <key>` again and review any remaining differences against the stored tiles.
    The scan reads low and diagonal cover as left out. A unit standing on the lean's tile, destruction, sight range
    and where an enemy really stands are the battle's: the lane count is no promise of a shot.
 3. **Explain each with `mapmaker cover why <key> <i> <j> <level>`** (`mapmaker cover why --prefab <prefab> <i> <j>
