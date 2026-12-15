@@ -642,7 +642,8 @@ control at 18 through 20. The editor warns from 21 levels. Other dimensions may 
 
 ### F-393 · A flat top on a level boundary can be absent from the initial floor data
 **Fixed** (13 December 2026, [EXP-150](experiments/EXP-150-quarry-heights.md), KB-75).
-On 15 December flat faces began including the level starting at their height. Verified offline in a built package.
+On 15 December flat faces began including the level starting at their height.
+[EXP-162](experiments/EXP-162-startup-readback.md) verified all six starts on the isolated plate.
 The drawn box of a top-only plate at Z 832 on a grid starting at 192 gives `changed_tiles` a first
 level of 10 and a last level of 9. The floor trace hit its solid under the landing, yet all six
 starts lacked stored floors. At 832.5 the box includes level 10 and all six starts worked.
@@ -651,6 +652,7 @@ starts lacked stored floors. At 832.5 the box includes level 10 and all six star
 **Fixed** (13 December 2026, [EXP-148](experiments/EXP-148-river-scout-cover.md), KB-74).
 On 15 December the initial pass began rechecking plain steps into a column whose floor changed levels.
 The regression test checks the new route and the encoded bytes of every unrelated link.
+[EXP-162](experiments/EXP-162-startup-readback.md) verified both directions on both rebuilt variants.
 After a rock shelf moved up six units, the standing tile at (40,5) moved from level 0 to 1. The package
 still lists a plain step from (40,4,1) to (40,5,0), which no longer has the floor flag. Its new neighbour
 at (40,5,1) has the correct step back. The initial link pass (F-386) fills empty lists and keeps existing
