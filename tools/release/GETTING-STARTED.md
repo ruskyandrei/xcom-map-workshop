@@ -61,6 +61,18 @@ checks, if something seems wrong.
 
 Each of these has its own section in the user guide, most with pictures.
 
+New in 0.10.0:
+- **Make or edit maps with a coding agent.** Open **Help → Working with AI agents** for setup and sample prompts.
+  Review the draft, pictures and route checks before saving the project in your editor.
+- **Find an actor** with **Ctrl+F** in a map or prefab. Type part of an actor or mesh name and use ↑ or ↓ to
+  frame each match. You can also click recognised actor names in a finished Build log.
+- **Scale** in the Size panel takes a factor of the piece's original length on each axis. Turn Snap off for an
+  exact factor. When saving a selection as a prefab, you can put the copy's lowest point at ground level.
+- **Settings** can remember Snap, Look and Scene in this browser. A separate switch enables saving by default
+  for Play and prefab tests.
+- **Faster builds** show progress as Workshop copies pieces, makes shapes and works out floors, cover and movement.
+  Rebuild older cleared maps to get the fixes for save reloads and movement at the start of a battle.
+
 New in 0.9.3:
 - **The Patches view** (Shift+P): Long War's patch levels of the header's mission listed with what their scripts
   change; their hidden cover blocks and ladders moved or deleted, their rework areas moved and sized, and a level,
