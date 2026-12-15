@@ -180,8 +180,16 @@ class Server(unittest.TestCase):
         connection = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
         connection.request('POST', '/play/start', body=b'{"map": "URB_Bar"}',
                            headers={'Host': 'evil.example', 'Content-Type': 'application/json'})
-        self.assertEqual(connection.getresponse().status, 403)
-        connection.close()
+        self.addCleanup(connection.close)
+        refused = connection.getresponse()
+        self.assertEqual(refused.status, 403)
+        self.assertIn('error', json.loads(refused.read()))
+        original = connection.sock
+        self.assertIsNotNone(original)
+        connection.request('GET', '/cache/URB_Bar/mesh-1.glb')
+        following = connection.getresponse()
+        self.assertEqual((following.status, following.read()), (200, b'bar'))
+        self.assertIs(connection.sock, original)
 
     def test_connections_that_come_at_once_wait_to_be_served(self):
         """A page (or a script) that opens many connections at once, fetching the page's modules, has them wait in
