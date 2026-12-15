@@ -206,6 +206,10 @@ New in 0.5.0:
 
 ## Making a map with an AI agent
 
+Choose **Help → Working with AI agents** in the editor for a step-by-step setup, prompts you can copy,
+instructions for reviewing and saving a draft, and help with common problems. The same chapter is in
+`User Guide.html` under **Making maps with an AI agent**.
+
 An AI coding agent (Codex, Claude Code) can make a map for you from a few lines of description, with the editor's
 own tools. It works in a folder of its own, a workspace, and shows you pictures and a report. It saves a project into
 your editor only when you tell it to.

@@ -72,6 +72,14 @@ nav.toc li.part > ol { margin-bottom: 6px; }
 .note { border: 1px solid var(--line); border-left: 3px solid var(--accent); background: var(--surface); border-radius: 6px; padding: 10px 16px; margin: 16px 0; }
 .note.warn { border-left-color: #d9a021; background: var(--warn-soft); }
 .note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.prompt { display: flex; align-items: start; gap: 16px; max-width: 46em; margin: 10px 0 18px;
+  background: var(--accent-soft); border-radius: 6px; padding: 14px 16px; break-inside: avoid; }
+.prompt p { margin: 0; min-width: 0; }
+.prompt button { font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; color: var(--accent); min-width: 8em;
+  background: var(--surface); border: 1px solid var(--accent); border-radius: 5px; padding: 5px 10px; flex: none; }
+.prompt button:hover { color: var(--surface); background: var(--accent); }
+@media (max-width: 560px) { .prompt { flex-direction: column; gap: 10px; } }
+@media print { .prompt button { display: none; } .prompt { border-left: 2px solid; } }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 18px 0; padding: 0; list-style: none; max-width: none; }
 .cards li { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 14px 16px; margin: 0; }
 .cards b { display: block; margin-bottom: 2px; }
@@ -177,7 +185,16 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
           <li><a href="#map-packs">Map packs</a></li>
           <li><a href="#settings">Settings</a></li>
           <li><a href="#dialogs">Other windows</a></li>
-          <li><a href="#agent-maps">Maps made by an AI agent</a></li>
+        </ol>
+      </li>
+      <li class="part"><a href="#agent-maps">Making maps with an AI agent</a>
+        <ol>
+          <li><a href="#agent-setup">Set up a workspace</a></li>
+          <li><a href="#agent-first">Make your first map</a></li>
+          <li><a href="#agent-edit">Edit a saved project</a></li>
+          <li><a href="#agent-prompts">Prompts to try</a></li>
+          <li><a href="#agent-review">Review, save and play</a></li>
+          <li><a href="#agent-resume">Resume a map and solve problems</a></li>
         </ol>
       </li>
       <li><a href="#rules">How pieces move and what builds</a></li>
@@ -218,7 +235,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     the editor is developed and tested mainly with Long War Rebalance.</li>
   <li>Free disk space: each map you open is kept (about 50 to 200 MB each) in <code>Documents\XCOM Map Workshop\cache</code>.</li>
 </ul>
-<p>Everything else comes with the editor. It needs no internet connection and no Unreal tools.</p>
+<p>The editor runs offline and needs no Unreal tools. To <a href="#agent-maps">make maps with an AI agent</a>,
+  bring your own coding agent. It may need an internet connection.</p>
 <h3>Installing and starting</h3>
 <ol class="steps">
   <li>Run <b>XCOM-Map-Workshop-&lt;version&gt;-Setup.exe</b>. The installer isn't signed yet: if Windows says "Windows
@@ -680,7 +698,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="11"><b>Import notes:</b> what the editor couldn't read exactly from the map (a material drawn in an
     approximate colour, say), with their count. They are about the picture, not about your edits.</li>
   <li data-n="12"><b>View options:</b> the look's options, the camera, the tile grid and more. <a href="#viewoptions">More</a></li>
-  <li data-n="13"><b>Help</b> (?): a link to this guide, <a href="#report">Save a bug report…</a> and the editor's version.</li>
+  <li data-n="13"><b>Help</b> (?) opens this guide or <a href="#agent-maps">Working with AI agents</a>.
+    It also shows the editor's version and <a href="#report">Save a bug report…</a>.</li>
 </ol>
 <p>Items 3 to 6 show once something has changed. While the project manager's <a href="#build-queue">build queue</a>
   runs, a chip beside the count follows it (<i>Building 2 of 5</i>, <i>Queue stopped</i>, <i>5 built, 1 failed</i>);
@@ -4171,85 +4190,247 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     reason has a <b class="ui">Prepare the map</b> button in its window.</li>
 </ul>
 
-<h3 id="agent-maps">Maps made by an AI agent</h3>
-<p>An AI coding agent (Codex, Claude Code) can make a whole map for you from a few lines of description, with the
-  editor's own tools. It works in a folder of its own, a <b>workspace</b>, on a test copy of the editor that the
-  workspace starts and stops by itself. Your editor, your projects and prefabs and your game are not touched until
-  you tell the agent to save the map into your editor. From then on the project is yours as any other.</p>
+<h2 id="agent-maps">Making maps with an AI agent</h2>
+<p class="partintro">Describe a place and how you want it to play. A coding agent such as Codex or Claude Code
+  can build a first draft, show you the routes and cover, then change the map as you give feedback.
+  You decide when the work goes into your editor.</p>
+<p>Start with <a href="#agent-setup">setup</a>, then <a href="#agent-first">make a new map</a> or
+  <a href="#agent-edit">edit a saved project</a>. If you already have a workspace, jump to
+  <a href="#agent-prompts">prompts to try</a>, <a href="#agent-review">review and save a draft</a>
+  or <a href="#agent-resume">pick up where you left off</a>.</p>
+
+<h3 id="agent-setup">Set up a workspace</h3>
+<p>You need a coding agent that can open a folder on this computer, read and write files and run commands.
+  You give it prompts in its own chat. Workshop supplies the map tools, Python, examples and a set of
+  instructions called the <b>map-making skill</b>. You can use them without writing code.</p>
+<ol class="steps">
+  <li><b>Check Workshop first.</b> <a href="#start">Install or unpack the editor</a>, start it and open a game
+    map such as Urban Bar. If it asks for the game folder, choose the one containing <code>XEW</code>.
+    Keep Microsoft Edge installed. The agent uses it in the background for pictures and actions such as
+    clearing a map, even if you use a different browser.</li>
+  <li><b>Find the editor folder.</b> Look for <code>mapmaker.cmd</code> beside <code>AGENTS.md</code>.
+    For a default installation, paste <code>%LOCALAPPDATA%\Programs\XCOM Map Workshop</code> into File Explorer's
+    address bar. For the zip, open the folder you unpacked. If you chose another location, see
+    <a href="#files">Where things are</a>.</li>
+  <li><b>Choose a workspace.</b> This is a separate folder for drafts, pictures, builds and a test copy of the
+    editor. One workspace can hold many maps. The default is <code>Documents\XCOM map workspace</code>.
+    For a different location use a new or empty folder outside the editor and its projects, or reuse a
+    workspace you already have.</li>
+</ol>
+
+<h4>Let the agent set it up</h4>
+<p>Open the editor folder in your coding agent and paste this prompt. If you already have a workspace in
+  another location, give its full path in place of “the default workspace”.</p>
+<div class="prompt"><p>Read AGENTS.md in this XCOM Map Workshop installation. Use its mapmaker.cmd to create
+  or find the default workspace. Tell me the full folder path. From that workspace, read AGENTS.md and the
+  map-making skill, then run the workspace's doctor check. Explain any warnings. Stop before making a map.</p></div>
+<p>If the agent can write only inside the folder you opened, use the PowerShell steps below. For future
+  sessions, open the <b>workspace</b> as the agent's project folder. Keep your own files there so they
+  survive editor upgrades.</p>
+
+<h4>Or set it up yourself in PowerShell</h4>
+<ol class="steps">
+  <li>In File Explorer, open the editor folder. Type <code>powershell</code> into the address bar and press
+    <kbd>Enter</kbd>. Run <code>.\mapmaker.cmd init</code> for the default workspace. For a different folder,
+    run <code>.\mapmaker.cmd init "&lt;workspace folder&gt;"</code> with the full path between the quotes,
+    replacing the angle brackets and the words inside them.</li>
+  <li>Open the folder named in the answer. Look for its own <code>mapmaker.cmd</code>, <code>AGENTS.md</code>,
+    <code>CLAUDE.md</code>, <code>examples</code> and <code>maps</code>. Open PowerShell in <b>this folder</b>
+    the same way and run <code>.\mapmaker.cmd doctor</code>.</li>
+  <li>Open that same folder in your agent. Ask it to read <code>AGENTS.md</code> and follow the
+    <code>map-making</code> skill. The workspace includes copies for both Codex and Claude Code.</li>
+</ol>
+<div class="note">
+  <p><b>Ready to start?</b> Look for “The workspace is ready.” If the check lists warnings, read which
+    tasks they affect. A stopped workspace server is normal. The tools start one when needed.</p>
+  <p>The agent needs to read the editor and game files, write in the workspace, run Edge and connect
+    to local addresses on this computer (<code>127.0.0.1</code>). If a check works in PowerShell but fails
+    in the agent, check its folder and permissions. See <a href="#agent-resume">common problems</a>.</p>
+</div>
+
+<h3 id="agent-first">Make your first map</h3>
+<p>Open the workspace in the agent and try this small project. You can specify a mission, the feel of the
+  place, the routes you want and the point where the agent should pause. Leave details such as the base map
+  and exact size to the agent if you have no preference.</p>
+<div class="prompt"><p>Follow this workspace's map-making skill. Make a small Abduction map called Freight Yard,
+  with the key yard. At dusk the squad lands beside the tracks. Give them a sheltered route through a workshop
+  to the loading apron and a faster, exposed route along the fence. Start with a simple layout. Quick-build it,
+  measure both routes and show me an overhead view and the view from the landing. Keep it in the workspace
+  for review.</p></div>
 <figure class="zoom">
   <img src="shots/agent-map.webp" width="1080" height="675" alt="The editor with a freight yard at dusk open: a workshop, rails, a boxcar, a loading apron and a landing zone">
-  <figcaption>The worked example every workspace comes with, a freight yard at dusk, open in the editor after the
-    agent saved it there.</figcaption>
+  <figcaption>The worked example in <code>examples\freight-yard</code>. Its README shows how the agent laid
+    out the workshop and measured both approaches. Your draft may use a different layout.</figcaption>
 </figure>
+<p>The <b>key</b> is a short name for the map's folder, here <code>maps\yard</code>. For a new layout the
+  agent usually clears a game map and writes a <b>generator</b>, a Python script that places the pieces.
+  It runs on your computer. You can read it in <code>maps\yard\generator.py</code> before it runs.
+  The first draft is a good time to move a building or change a route, while there is little detail to redo.</p>
+<h4>Give feedback on what you can see</h4>
+<div class="prompt"><p>Keep the workshop and the landing. In the overhead view the fence route looks too safe.
+  Move the two middle crates towards the loading apron. Leave a gap in cover, then check the route still works
+  from each landing. Show me the same views again and explain what changed. Keep this a draft.</p></div>
+<p>Once the layout works, ask for props, lighting and a <a href="#agent-review">final review</a>.
+  Want to explore the draft yourself? Ask the agent to open it on the workspace server or follow the
+  <a href="#agent-resume">reopening steps</a>. If you edit it there, save your changes and tell the agent.
+  Hand edits can stop the generator from running over them.</p>
+
+<h3 id="agent-edit">Edit a saved project</h3>
 <ol class="steps">
-  <li><b>Make a workspace.</b> In the editor's folder run <code>mapmaker.cmd init "&lt;a new folder&gt;"</code>, or
-    <code>mapmaker.cmd init</code> alone for the default one, <code>XCOM map workspace</code> in your Documents. The
-    folder gets the instructions the agent reads (<code>AGENTS.md</code>), the <i>map-making</i> skill it follows, a
-    worked example (<code>examples\freight-yard</code>) and a <code>mapmaker.cmd</code> of its own. Run on a
-    workspace, the same command finds it and brings it up to date, keeping what you changed in it.</li>
-  <li><b>Open your agent in that folder and describe the place and the mission</b> in a few lines, for example:
-    <i>Make a small freight yard at dusk with a workshop and a loading apron. Give the squad a sheltered route
-    through the building and a faster exposed route outside. Show me the view from the landing and both approaches
-    before you publish anything.</i></li>
-  <li><b>The agent does the work in the workspace.</b> It chooses a game map to start from and clears it, writes a
-    <i>generator</i> (a script that lays the ground, buildings, cover, lights, the landing and the aliens' places),
-    takes pictures, compiles, builds and checks the result: cover as the game computes it, every room reached, the
-    routes you asked for. It then shows you pictures and a report that says what was checked and what was not.</li>
-  <li><b>Tell it to publish</b> when you like what you see. It saves the project into your editor
-    (<code>mapmaker publish</code>), where you open, change, <a href="#build">build</a> and <a href="#play">play</a>
-    it as any project.</li>
-  <li><b>Ask for changes whenever you like.</b> The agent first reads the project as you saved it, changes only what
-    you asked for and keeps your own edits, a piece moved off the grid included. If you saved in between, it stops and
-    reads again; it never writes over your work.</li>
+  <li>Open your project in the main editor. Press <kbd>Ctrl</kbd>+<kbd>S</kbd> and check the name and revision
+    in the <a href="#project">Project menu</a>. Leave the editor running so the agent can read the save.
+    The agent sees the saved project, so describe a selected object by its surroundings or attach a picture.</li>
+  <li>Open the workspace in the agent. Replace “Depot” and the details below with yours. Name anything you
+    want kept, especially changes you made by hand. If two projects share a name, have the agent list them
+    with their base maps and revisions so you can pick the right one.</li>
 </ol>
-<p><b>Change the map you have open.</b> Save your changes first. Keep the editor open and name the saved project
-  in your request. For example, <i>In my Depot project, replace the middle fence section with a gate. Keep my
-  missions, show me both sides of the change and check the route through it before saving to my editor.</i>
-  The agent can follow <code>examples\depot-gate</code> to work on a copy. Reopen the project after the update.</p>
-<p><b>Try a variant.</b> Ask for a separate project with the same layout, or a new project that keeps the layout
-  of a game map. The agent can run <code>mapmaker validate</code> for an offline report that names the build,
-  skipped checks and things to try in the game. A game map with no edits needs a change before it can build.</p>
-<p><b>What to know:</b></p>
-<ul>
-  <li><b>You start the test battle.</b> The agent checks the map offline and gives you a short list of things
-    to try. Open the saved project, build it and choose <a href="#play">Play</a>. Tell the agent what you saw.
-    The unattended <code>game-test</code> skill requires a separate lab setup from the source repository.
-    The installed editor includes the <code>map-making</code> skill only.</li>
-  <li><b>Keep the editor open for transfers.</b> Projects, fetch, fetch-map, needs, prefab list and prefab fetch
-    can read from your editor. Publish, put, recover, prefab import and prefab recover can write to it only with
-    <code>--apply</code> and your permission. A project publish or update also needs the exact preview reference.
-    The agent supplies it automatically. A changed proposal requires a fresh preview.</li>
-  <li><b>A generator is a Python script</b> the agent writes and the editor's own Python runs on your computer, as any
-    script you run. It lives in the workspace (<code>maps\&lt;name&gt;\generator.py</code>), where you can read it.</li>
-  <li><b>Pictures and the steps the editor's page does</b> (clearing a map, pasting a prefab, the time of day) need
-    Microsoft Edge. <code>mapmaker.cmd doctor</code> in the workspace says what is missing.</li>
-  <li><b>An agent that runs its commands in a sandbox</b> (Codex does) must be allowed to write in the workspace's
-    folder and to reach addresses on this computer: the commands talk to the test server the workspace starts here.
-    In Codex that is the workspace-write sandbox with network access on. Nothing is fetched from the internet.</li>
-  <li><b>What is yours in the workspace:</b> <code>LESSONS.md</code> (what your maps taught the agent, read before the
-    next one) and everything under <code>maps</code>. The instructions, the skill, the example and the launcher are
-    the editor's: after an upgrade run <code>mapmaker.cmd skill update</code> in the workspace to see what would
-    change, and again with <code>--apply</code>.</li>
-  <li><b>If the editor was moved or installed elsewhere,</b> run the new editor's
-    <code>mapmaker.cmd init "&lt;the workspace&gt;"</code> once.</li>
-  <li><b>If something stops half way,</b> nothing of yours is lost: each saved state has its folder under
-    <code>maps\&lt;name&gt;\runs</code> with what was built and checked from it, and
-    <code>mapmaker.cmd server status</code> and <code>server stop</code> deal with a test server left running.</li>
-  <li><b>If the agent doesn't find the skill,</b> tell it: <i>Read AGENTS.md in this folder and follow the map-making
-    skill it names.</i></li>
-  <li><b>Starting from the editor's folder alone.</b> The editor's folder has an <code>AGENTS.md</code> of its own
-    (and a <code>CLAUDE.md</code> pointing to it) for an agent told only where the editor is: it has the agent make
-    or find the workspace with <code>mapmaker.cmd init</code>, never inside the editor's folder, and read the
-    workspace's instructions and skill. An agent opened elsewhere may not find it by itself; start it with: <i>Read
-    AGENTS.md in my XCOM Map Workshop folder, &lt;the editor's folder&gt;, and follow it to make or find my map
-    workspace. Then make me a map: ...</i></li>
-  <li><b>To look at a draft again later,</b> run <code>mapmaker.cmd open &lt;key&gt;</code> in the workspace (the
-    agent's report of a draft ends with the same): it gives the command that starts the workspace's test server, the
-    address of the project on it, and <code>mapmaker.cmd server stop</code> for when you are done looking.</li>
-  <li><b>When <code>mapmaker.cmd doctor</code> can't tell</b> whether a failure is the agent's sandbox (Edge not
-    starting, this computer's address blocked, workspace files another session wrote that this one can't read), it
-    says what it saw and to check the agent's permissions before reinstalling anything.</li>
-</ul>
+<div class="prompt"><p>Fetch my saved project Depot from the running editor. Replace the middle section of
+  the fence behind the shed with a gate and put a lamp on each side. Keep my crate positions, missions and
+  map picture. Check movement and cover before and after the edit. Show matching views of the gate, list
+  any new warnings and preview the update. Wait for me before writing to the editor.</p></div>
+<p>The agent works on a copy of your latest save and changes just the parts you asked for. This also works
+  for a project you built by hand or edited after the agent made it. The example in
+  <code>examples\depot-gate</code> walks through this kind of edit. If you want to keep both versions,
+  ask for an independent project before the agent starts.</p>
+
+<h3 id="agent-prompts">Prompts to try</h3>
+<p>Choose a starting point and change the names to match your maps. A useful prompt says what to
+  change, what to preserve, how to check it and where to stop. A marked screenshot helps when a map
+  has several similar doors, corners or buildings.</p>
+
+<h4>Explore ideas before building</h4>
+<div class="prompt"><p>Look through the maps and pieces in my install. Suggest two ways to make a compact
+  riverside market with a high walkway and a risky shortcut through the stalls. For each, describe the landing,
+  the first cover the squad can reach and the trade-off between the two routes. Let me choose a plan before
+  you build.</p></div>
+
+<h4>Start with a game map and keep its layout</h4>
+<div class="prompt"><p>Start a new project called Evening Bar from Urban Bar with its original layout intact.
+  Set it at dusk and add two lamps at the entrance. Keep the buildings, parking spaces, missions and landing
+  zones. Show the entrance from street level and check the route from the landing. Leave it in the workspace.</p></div>
+<p>The agent can use <code>--keep-layout</code> for this. A game map needs an edit before it can build.</p>
+
+<h4>Make a second version of a project</h4>
+<div class="prompt"><p>Make an independent variant of my saved Depot project called Depot North. Keep the
+  original untouched. Move the landing to the north side on the copy and recheck the route to the gate.
+  Compare the first few moves on both maps and show me the new project before publishing it.</p></div>
+<p>A variant starts with the saved layout and hand edits. It has its own project ID and build names
+  and starts without a map picture. Later edits to one copy stay on that copy.</p>
+
+<h4>Make landed and crashed versions of the same UFO</h4>
+<div class="prompt"><p>Use my saved Small Scout layout as the shared starting point. Check that it has the
+  right hull, then make separate landed and crash projects. Use a matching game crash site as a reference for
+  damage on the crash copy. Keep the terrain and approach routes in common. Build and review each version
+  separately. Show me both before saving either to my editor.</p></div>
+<p>Choosing a crash mission alone leaves the hull intact. Ask for the damage you want to see.</p>
+
+<h4>Reuse a building from your <a href="#prefabs">prefab library</a></h4>
+<div class="prompt"><p>Find my Watchtower prefab in the running editor and copy it into the workspace.
+  Try it beside the west gate on a copy of Depot. Face the door into the yard and keep the road clear.
+  Check the ladder and the view from the top. Show me the placement without changing my library or the
+  saved project.</p></div>
+
+<h4>Design an <a href="#exalt">EXALT data recovery</a> mission</h4>
+<div class="prompt"><p>Try a data recovery mission on a separate version of Freight Yard. Put one hold
+  area inside the workshop and the other on the apron. Show the operative, reinforcement destinations
+  and the route between the two areas. Check the mission setup, then tell me which events I should
+  check when I play it. Keep the original mission on the original map.</p></div>
+
+<h4>Investigate a problem without changing the project</h4>
+<div class="prompt"><p>Review my saved Depot project without editing it. I can get through the gate from
+  the east landing but the squad seems trapped at the west landing. Check each landing separately, including
+  the return trip. Mark any blocked tiles and suspicious cover on a picture and suggest the smallest fix.
+  Tell me which parts I need to confirm in a battle.</p></div>
+
+<h3 id="agent-review">Review, save and play</h3>
+<p>Before you accept a draft, ask for evidence from the version you are looking at. A quick build is useful
+  for trying layouts. A baked build includes lighting and needs its own checks.</p>
+<div class="prompt"><p>Review the latest saved draft. Build with lighting and validate that build. Show
+  the overhead view, the landing and each approach at eye level. Report the project revision, build attempt,
+  which routes passed, any warnings and anything skipped. Give me three things to try in a battle.
+  Preview what you would save and wait for my reply.</p></div>
+
+<table class="wrapfirst">
+  <thead><tr><th>In the report</th><th>What to look for</th></tr></thead>
+  <tbody>
+    <tr><td>Pictures</td><td>Can you see both approaches from the landing? Is the entrance obvious?
+      For an edit, ask for the same camera position before and after.</td></tr>
+    <tr><td>Changed tiles</td><td>On a comparison sheet, numbers mark objects. <b>C</b> marks a change in
+      cover, <b>M</b> a change in movement and <b>*</b> both. The agent needs play checks on both saved
+      versions to measure these differences.</td></tr>
+    <tr><td>Checks</td><td><code>mapmaker validate &lt;key&gt;</code> checks the saved project and a current
+      build, including cover, movement and size. A skipped check leaves a question open. Ask the agent
+      to define the rooms and routes you care about if the report says they were skipped.</td></tr>
+    <tr><td>Save preview</td><td>Check the project name and whether this makes a new project or updates an
+      existing one. For an update, look for unexpected changes to missions, the map picture or your own edits.</td></tr>
+  </tbody>
+</table>
+
+<h4>Tell the agent exactly what to save</h4>
+<p>Keep the main editor running. Choose the instruction that matches the preview. Here <b>publish</b>
+  means creating a project in your local editor. It does not put the map online or install it in the game.</p>
+<div class="prompt"><p>Publish the Freight Yard draft you just showed me as a new project in my editor.
+  If anything has changed since the preview, show me the difference first.</p></div>
+<div class="prompt"><p>Apply the reviewed gate and lamp changes to my existing Depot project. If I have saved
+  a newer revision or the proposed changes differ, stop and show me an updated comparison first.</p></div>
+<p>The agent passes the preview reference for you. It identifies the exact proposed save. If the copy,
+  destination or picture changes, the agent needs a fresh preview. You can also give permission up front
+  for a specific change. Use “wait for my reply” when you want to see the result first.</p>
+<details class="note">
+  <summary><b>Which commands can reach my editor?</b></summary>
+  <p>With <code>--editor</code>, <code>projects</code>, <code>fetch</code>, <code>fetch-map</code>,
+    <code>needs</code>, <code>prefab list</code> and <code>prefab fetch</code> only read from the editor.
+    A fetch copies what it needs into the workspace.</p>
+  <p><code>publish</code> creates a project, <code>put</code> updates one and <code>prefab import</code>
+    adds or replaces a prefab. <code>recover</code> and <code>prefab recover</code> finish interrupted
+    transfers. These commands write to the editor only with <code>--apply</code>. The skill tells the agent
+    to use it only with your permission.</p>
+</details>
+
+<h4>Try it in the game</h4>
+<p>After the transfer, reload the main editor page and open the project with <kbd>Ctrl</kbd>+<kbd>O</kbd>.
+  <a href="#build">Build</a> the saved project there, choose the mission and press <a href="#play">Play</a>.
+  Try the agent's checklist. If something goes wrong, give the agent the project name, mission, landing,
+  a picture and what happened when you tried the move.</p>
+<p>The installed <code>map-making</code> skill checks the map offline. You start the battle.
+  The unattended <code>game-test</code> skill needs a separate lab setup from the source repository.</p>
+
+<h3 id="agent-resume">Resume a map and solve problems</h3>
+<p>Open the same workspace in a new session. Keep the map's key and project name in your notes.
+  <code>LESSONS.md</code> is a good place for preferences you want the next session to remember.</p>
+<div class="prompt"><p>Read AGENTS.md, the map-making skill and LESSONS.md. Resume Freight Yard, key yard.
+  Check which version is current and whether there are any pending transfers. Summarise the last build and
+  skipped checks. Give me the link to inspect the draft in my browser. Wait for feedback before editing.</p></div>
+<p>To look on your own, run <code>.\mapmaker.cmd open yard --start</code> in the workspace's PowerShell
+  window, using your key in place of <code>yard</code>. Open the address it prints. When finished,
+  run <code>.\mapmaker.cmd server stop</code> in that folder. This stops the workspace server only.</p>
+<table class="wrapfirst">
+  <thead><tr><th>If this happens</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr><td>The agent cannot find the skill</td><td>Open the folder with <code>maps</code> and
+      <code>AGENTS.md</code>. Ask the agent to read that file and the skill it names. In PowerShell,
+      use the leading <code>.\</code> to run the launcher in the current folder.</td></tr>
+    <tr><td>Setup cannot find XCOM</td><td>Check <a href="#settings">Settings</a> in the editor.
+      To set a workspace's game explicitly, run
+      <code>.\mapmaker.cmd init "&lt;workspace folder&gt;" --game "&lt;game folder&gt;"</code>
+      in the editor folder. Use the folder containing <code>XEW</code>.</td></tr>
+    <tr><td>Edge, pictures or the local server fail</td><td>Run <code>.\mapmaker.cmd doctor</code>
+      in the workspace from the same agent session. Check its access to files, Edge and local connections.
+      <code>.\mapmaker.cmd server status</code> tells you whether the workspace server is running.</td></tr>
+    <tr><td>The agent cannot see a project</td><td>Save the project and leave the main editor running.
+      Ask the agent to list the editor's saved projects. A draft in the workspace has its own link
+      until you publish it.</td></tr>
+    <tr><td>A draft or a newer save blocks an update</td><td>Save any edits you want to keep in the
+      window that holds them. Ask the agent to fetch the latest save, carry across just the requested
+      edits and show a fresh comparison. Review any conflicts before continuing.</td></tr>
+    <tr><td>A transfer was interrupted</td><td>Ask the agent to check recovery for that map or prefab
+      before sending anything again. It can show which part reached the editor and what remains.</td></tr>
+    <tr><td>You upgraded or moved Workshop</td><td>In the workspace, preview changes with
+      <code>.\mapmaker.cmd skill update</code> and install them with <code>.\mapmaker.cmd skill update --apply</code>.
+      If Workshop moved, run <code>.\mapmaker.cmd init "&lt;workspace folder&gt;"</code> from the new installation
+      to reconnect it. Your maps and <code>LESSONS.md</code> stay in place.</td></tr>
+  </tbody>
+</table>
 
 <h2 id="rules">How pieces move and what builds</h2>
 <h3>Kinds of pieces</h3>
@@ -4901,8 +5082,33 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     img.addEventListener('click', () => { big.src = img.src; big.alt = img.alt; box.hidden = false; });
   box.addEventListener('click', close);
   addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  // Keep prompts readable in the offline file and selectable when clipboard access is unavailable.
+  for (const text of document.querySelectorAll('.prompt > p')) {
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.textContent = 'Copy prompt';
+    copy.setAttribute('aria-live', 'polite');
+    let reset;
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(text.textContent.trim().replace(/\s+/g, ' '));
+        copy.textContent = 'Copied';
+      } catch {
+        window.getSelection().selectAllChildren(text);
+        copy.textContent = 'Press Ctrl+C';
+      }
+      clearTimeout(reset);
+      reset = setTimeout(() => { copy.textContent = 'Copy prompt'; }, 3000);
+    });
+    text.after(copy);
+  }
   // the contents list marks the section being read
   const links = new Map([...document.querySelectorAll('nav.toc a')].map(a => [a.getAttribute('href').slice(1), a]));
+  // A link from Help can land well below the first screen of the desktop contents.
+  const toc = document.querySelector('nav.toc'), entry = links.get(location.hash.slice(1));
+  if (entry && toc.scrollHeight > toc.clientHeight && entry.offsetTop >= toc.clientHeight) {
+    toc.scrollTop = entry.offsetTop - toc.clientHeight / 3;
+  }
   if (!('IntersectionObserver' in window)) return;
   const seen = new IntersectionObserver(entries => {
     for (const e of entries) if (e.isIntersecting) { links.forEach(a => a.classList.remove('on')); links.get(e.target.id)?.classList.add('on'); }

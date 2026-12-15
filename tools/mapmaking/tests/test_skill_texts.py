@@ -2,6 +2,7 @@
 `mapmaker ...` they show is a line the command's own parser takes, and every page a page links to is there."""
 import ast
 import contextlib
+import html
 import inspect
 import io
 import itertools
@@ -103,6 +104,19 @@ class Commands(unittest.TestCase):
                     if not takes(parser, line, named_only):
                         wrong.append('%s: mapmaker %s' % (path.relative_to(ROOT.parent).as_posix(), ' '.join(line)))
         self.assertEqual(sorted(set(wrong)), [])
+
+    def test_guide_examples_are_complete_mapmaker_commands(self):
+        guide = (ROOT.parent / 'release/guide/guide.html').read_text(encoding='utf-8')
+        chapter = guide.split('id="agent-maps"', 1)[1].split('<h2', 1)[0]
+        parser = mapmaker.parser()
+        checked = []
+        for example in re.findall(r'<code>(.*?)</code>', chapter, re.S):
+            for words in shown('`' + html.unescape(example) + '`'):
+                if words:  # the launcher filename on its own is not a command
+                    for line in spellings(words):
+                        self.assertTrue(takes(parser, line), example)
+                        checked.append(line[0])
+        self.assertLessEqual({'init', 'doctor', 'open', 'server', 'skill', 'validate'}, set(checked))
 
     def test_the_spellings_of_a_shown_line(self):
         self.assertEqual(spellings(['shots', 'top|sides', '<key>']), [['shots', 'top', 'WORD'], ['shots', 'sides', 'WORD']])

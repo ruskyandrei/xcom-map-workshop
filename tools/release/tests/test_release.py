@@ -487,10 +487,19 @@ class MapMakerShips(unittest.TestCase):
         page = (RELEASE.parent / 'viewer/web/index.html').read_text(encoding='utf-8')
         guide = (RELEASE / 'guide/guide.html').read_text(encoding='utf-8')
         self.assertIn('href="guide.html#agent-maps"', page)
-        for phrase in ('id="agent-maps"', 'depot-gate', 'mapmaker validate', 'prefab recover'):
-            self.assertIn(phrase, guide)
+        self.assertIn('<h2 id="agent-maps">', guide)
+        agents = guide.split('<h2 id="agent-maps">', 1)[1].split('<h2', 1)[0]
+        contents = guide.split('</nav>', 1)[0]
+        for slug in ('maps', 'setup', 'first', 'edit', 'prompts', 'review', 'resume'):
+            self.assertIn('href="#agent-%s"' % slug, contents)
+            self.assertEqual(guide.count('id="agent-%s"' % slug), 1)
+        for phrase in ('mapmaker.cmd init', 'mapmaker.cmd doctor', 'freight-yard', 'depot-gate',
+                       'mapmaker validate', 'prefab recover', 'open yard --start', 'skill update --apply'):
+            self.assertIn(phrase, agents)
+        for slug in ('setup', 'first', 'edit', 'prompts', 'review', 'resume'):
+            section = agents.split('id="agent-%s"' % slug, 1)[1].split('<h3', 1)[0]
+            self.assertIn('<div class="prompt"><p>', section)
         self.assertNotIn('Only four commands reach', guide)
-        agents = guide.split('id="agent-maps"', 1)[1].split('<h3', 1)[0]
         for phrase in ('game-test', 'separate lab setup', 'href="#play">Play</a>', 'offline'):
             self.assertIn(phrase, agents)
 
