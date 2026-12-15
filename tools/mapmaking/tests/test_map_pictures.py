@@ -124,6 +124,9 @@ class Cameras(unittest.TestCase):
         self.assertEqual(eye, [0, 0, 10 + mp.EYE])
         self.assertTrue(inside(s, [960, 0, 0]))
         self.assertTrue(s['grab'])
+        self.assertEqual(s['orientation'], dict(forward='+X', right='+Y'))
+        other = mp.eye_shots(froms, [dict(name='down', words='down', at=[0, 960, 0])])[0]
+        self.assertIn('Looking +Y    |    Right -X', other['caption'])
 
     def test_fronts_are_square_on_and_whole(self):
         shed = dict(name='The Shed', floors=[[[0, 0, 0, 480, 192, 192]], [[0, 0, 192, 480, 192, 384]]])
@@ -157,6 +160,8 @@ class Overlay(unittest.TestCase):
         self.assertEqual(len(lines), 13 + 11)
         self.assertEqual([n for _, _, strong in lines[:13] for n in [strong]].count(True), 3)     # tiles 0, 5, 10
         self.assertEqual([t for _, t in labels], ['0', '5', '10', '0', '5'])
+        self.assertEqual(labels[1][0][0], lines[5][0][0])
+        self.assertEqual(labels[-1][0][1], lines[13+5][0][1])
         part = [ORIGIN[0] + 96 * 4, ORIGIN[1] + 96 * 2, ORIGIN[0] + 96 * 9, ORIGIN[1] + 96 * 6]
         lines, labels = mp.grid_lines(ORIGIN, [12, 10], part, 0)
         self.assertEqual(len(lines), 6 + 5)
@@ -251,6 +256,9 @@ class Sheets(unittest.TestCase):
         self.assertEqual(len(page.page.shots), 2)                               # the overheads: the canvas with the grid
         grid = next(arg for body, arg in page.ran if body.startswith('(([lines'))
         self.assertEqual(len(grid[0]), 13 + 11)
+        bounds = dict(x=120, y=320, width=640, height=480)
+        _, texts, _, _ = mp.grid_overlay(page, top[0], bounds)
+        self.assertTrue(all(p[0] >= 135 and p[1] >= 331 for p, _ in texts))
         self.assertEqual([letter for _, letter, _ in grid[2]], ['P'])
         result = Result('shots top', 'study')
         mp.report(result, pictures)

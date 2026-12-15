@@ -333,8 +333,14 @@ def counts(found):
 
 def summary(found):
     """One line: how many changes of each part, and the server's keys that moved."""
-    parts = ['%s %s' % (part, ', '.join('%d %s' % (n, change) for change, n in sorted(v.items()))) for part, v in counts(found).items()]
-    line = '; '.join(parts) if parts else 'no difference of content'
+    labels = {'added': 'project piece', 'overrides': 'base override', 'groups': 'group', 'buildings': 'building',
+              'landingZones': 'landing zone', 'missions': 'mission', 'nextSerial': 'piece counter'}
+    parts = []
+    for part, values in counts(found).items():
+        noun = labels.get(part, part)
+        for action, n in sorted(values.items()):
+            parts.append('%d %s%s %s' % (n, noun, 's' if n != 1 and part in labels else '', action))
+    line = ', '.join(parts) if parts else 'no difference of content'
     moved = server_keys(found)
     if moved:
         line += ' (the server\'s own: %s)' % ', '.join(moved)

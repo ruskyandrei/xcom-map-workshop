@@ -252,12 +252,36 @@ def entry_line(e):
 
 # ---- commands ------------------------------------------------------------------------------------------------------
 
+def maps_with_pieces(index, words):
+    """Join all matching library entries to their placing maps, including other copies of the exemplar."""
+    donors = index.get('donors') or []
+    found = {}
+    for e in search(index, words, placeable=False):
+        ids = (e.get('placed') or {}).get('in')
+        packages = [donors[i]['package'] for i in ids if type(i) is int and 0 <= i < len(donors)] if ids is not None else [
+            (e.get('source') or {}).get('package')]
+        for package in packages:
+            if package:
+                found.setdefault(package.casefold(), set()).add(e['name'])
+    return {k: sorted(v, key=str.casefold) for k, v in found.items()}
+
+
 def run_maps(args):
     ws = workspace.current(args)
     result = Result('maps')
     with workspace_server.session(ws) as client:
         maps = client.get('/maps.json').get('maps') or []
+        held = None
+        if args.contains:
+            index = library_index(client)
+            for term in args.contains:
+                matches_here = maps_with_pieces(index, term)
+                held = matches_here if held is None else {
+                    name: sorted(set(held[name] + matches_here[name]), key=str.casefold)
+                    for name in held.keys() & matches_here.keys()}
     rows = [m for m in maps if not args.words or matches(' '.join(args.words), '%s %s' % (m['id'], m.get('label') or ''))]
+    if held is not None:
+        rows = [m for m in rows if m['id'].casefold() in held]
     result.data['maps'] = [dict(id=m['id'], label=m.get('label'), prepared=bool(m.get('ready') and not m.get('outdated')),
                                 missions=[x.get('type') for x in m.get('missions') or []]) for m in rows]
     result.summary = '\n'.join('%-34s %-28s %s%s' % (m['id'], (m.get('label') or '')[:28], 'prepared' if m.get('ready') and not m.get('outdated') else '-',
@@ -265,6 +289,13 @@ def run_maps(args):
                                for m in rows) or (
         'No map\'s name or title has %r: the words are matched against each map\'s file name and its title in the game '
         '(a pier, not "docks"). mapmaker maps alone lists all %d.' % (' '.join(args.words), len(maps)))
+    if held is not None:
+        for row in result.data['maps']:
+            row['matches'] = held[row['id'].casefold()]
+        result.summary = '\n'.join('%s  %s  %s' % (m['id'], m['label'] or '', ', '.join(m['matches'][:8]))
+                                   for m in result.data['maps']) or 'No listed map contains a matching indexed piece.'
+    elif not rows:
+        result.next = 'Try mapmaker maps --contains "<piece words>" to search the piece library.'
     return result
 
 
@@ -344,6 +375,7 @@ def run_scene_buildings(args):
 
 def add_commands(commands):
     p = commands.leaf('maps', run_maps, 'List the maps of the game install, and which are prepared here')
+    p.add_argument('--contains', action='append', metavar='WORDS', help='find maps by indexed piece or mesh name without exporting them. Repeat for different pieces on the same map')
     p.add_argument('words', nargs='*', help='only maps whose id or label holds every word (any case)')
     p = commands.leaf('prepare', run_prepare, 'Export a map into the workspace and read the piece library, if not done',
                       description='Make sure each named map is exported into this workspace\'s cache by the current exporter '

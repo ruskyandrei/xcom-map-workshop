@@ -213,6 +213,18 @@ class Probe(unittest.TestCase):
                 mock.patch.object(browser_choice.os, 'environ', self.env if env is None else env):
             return page_runner.probe()
 
+    def test_local_page_requires_the_browser_to_reach_it(self):
+        from urllib.request import urlopen
+        def local(url, timeout):
+            with urlopen(url, timeout=timeout / 1000) as response:
+                value = response.read().decode()
+            return SimpleNamespace(text=lambda: value)
+        browser = SimpleNamespace(new_page=lambda: SimpleNamespace(goto=local))
+        page_runner.browser_loopback(browser)
+        with self.assertRaises(Stop) as fail:
+            page_runner.browser_loopback(SimpleNamespace(new_page=lambda: None))
+        self.assertEqual(fail.exception.code, 'browser-loopback')
+
     def test_each_cause_has_its_code(self):
         with mock.patch.object(page_runner, 'driver', side_effect=Stop(UNAVAILABLE, 'missing', code='no-driver')):
             self.assertEqual(page_runner.probe()['code'], 'no-driver')

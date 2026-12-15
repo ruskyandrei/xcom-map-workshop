@@ -232,10 +232,10 @@ class DepotGate(pf.Steps, pf.TwoEditors):
         self.assertEqual((code, applied['revision']), (0, 4), applied)
         code, again = self.mm_here('patch', 'apply', 'depot', listed)                  # given again: answered, nothing changed
         self.assertEqual((code, again['data']['retried'], again['revision']), (0, True, 4), again)
-        self.assertIn('Operation fence-gate saved in the working copy as revision 4: added 3 added; overrides 1 deleted; groups 1 added, '
-                      '1 removed; nextSerial 1 changed.', self.readme.replace('\n', ' '))
-        self.assertTrue(applied['summary'].startswith('Operation fence-gate saved in the working copy as revision 4: added 3 added; '
-                                                      'overrides 1 deleted; groups 1 added, 1 removed; nextSerial 1 changed'), applied['summary'])
+        expected = ('Operation fence-gate saved in the working copy as revision 4: 3 project pieces added, '
+                    '1 base override deleted, 1 group added, 1 group removed, 1 piece counter changed')
+        self.assertIn(expected + '.', self.readme.replace('\n', ' '))
+        self.assertTrue(applied['summary'].startswith(expected), applied['summary'])
         self.asked_in(self.working_copy(), users)
         self.assertEqual(proxy.writes(), [])
 

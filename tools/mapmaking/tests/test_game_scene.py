@@ -287,6 +287,19 @@ class Commands(fx.Computer):
             code, answer, _ = sf.run_main('maps', '--workspace', self.ws.root)
         self.assertEqual([m['prepared'] for m in answer['data']['maps']], [False, True])
 
+    def test_maps_by_piece_use_all_indexed_placements(self):
+        from unittest.mock import patch
+        entry = dict(name='Loading Dock', mesh='DepotMesh', placed={'count': 2, 'in': [0, 1]})
+        van = dict(name='Panel Van', placed={'count': 1, 'in': [1]})
+        index = dict(entries=[entry, van], donors=[dict(package=sf.MAP), dict(package='URB_Bar')])
+        with self.stand.serving(), patch('game_scene.library_index', return_value=index):
+            code, answer, _ = sf.run_main('maps', '--contains', 'depot', '--workspace', self.ws.root)
+            _, both, _ = sf.run_main('maps', '--contains', 'dock', '--contains', 'van', '--workspace', self.ws.root)
+            self.assertEqual([r['id'] for r in both['data']['maps']], ['URB_Bar'])
+        self.assertEqual(code, 0, answer)
+        self.assertEqual([r['matches'] for r in answer['data']['maps']], [['Loading Dock']] * 2)
+        self.assertFalse(self.maps[0]['ready'])
+
     def test_prepare(self):
         with self.stand.serving():
             code, answer, _ = sf.run_main('prepare', sf.MAP, '--workspace', self.ws.root)

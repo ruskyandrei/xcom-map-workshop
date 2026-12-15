@@ -84,7 +84,7 @@ def run_doctor(args):
     import page_runner
     import workspace_doctor
     # (its record not read first: the doctor reports a record this session can't read, and still checks the rest)
-    return workspace_doctor.doctor(workspace.located(args), browser=None if args.no_browser else page_runner.probe,
+    return workspace_doctor.doctor(workspace.located(args), browser=None if args.no_browser else lambda: page_runner.probe(check_local=True),
                                    server=workspace_server.status)
 
 
@@ -132,7 +132,7 @@ def add_commands(commands):
                       description='Check what the workspace needs, by trying each thing in this session: the editor its '
                       'launcher runs and the files it manages, the game, this computer\'s own address (which the test '
                       'server needs), every file of the workspace read and each of its folders written, the browser '
-                      '(the driver, a page and WebGL2) and the test server. Tries installed Edge, Chrome, Brave, '
+                      '(the driver, WebGL2 and a local page reached by the browser) and the test server. Tries installed Edge, Chrome, Brave, '
                       'Chromium, Vivaldi, Opera and local Playwright Chromium, Firefox or WebKit builds. '
                       'XCOM_MAP_BROWSER selects a name '
                       'or the full path of a Chromium browser. No downloads. It changes nothing. Where a failure could '
@@ -141,7 +141,7 @@ def add_commands(commands):
     p.add_argument('--no-browser', action='store_true', help='leave the headless browser out of the checks')
     commands.group('server', 'The workspace\'s own test server (ports 8790-8799)')
     commands.leaf('start', run_server_start, 'Start the workspace\'s test server and leave it running', group='server',
-                  description='Start the workspace\'s own editor server on a free test port and leave it running, so later '
+                  description='Start the workspace\'s own editor server on a free test port, skip occupied ports and leave it running, so later '
                   'commands are quick and the project can be opened in a browser at the address it prints. Commands start '
                   'and stop one themselves when none runs.')
     commands.leaf('status', run_server_status, 'Say whether the workspace\'s test server runs, and where', group='server')

@@ -7,6 +7,9 @@ same text. Read it before the first command.
 - Run the map maker from this folder: `.\mapmaker.cmd <command>` (PowerShell) or `./mapmaker.cmd <command>` (bash).
   `.\mapmaker.cmd --help` lists the commands and `.\mapmaker.cmd doctor` checks what they need. Where the doctor
   says a sandbox may be the cause, check this session's permissions before reinstalling anything.
+- The launcher runs the editor's bundled Python even if the sandbox has no python on PATH.
+  Use the launcher for generators too. The workspace chooses a free test port in 8790-8799 and
+  skips any other editor already there. Read the workspace address from the server start result.
 - A draft you stop at, unpublished, ends with how to open it again: `.\mapmaker.cmd open <key>` says it (the
   workspace, the project, the server to start, the address, when to stop it). Give that to the user.
 - Everything is tried in this workspace's own stores and on its own test server. Nothing here reaches the user's

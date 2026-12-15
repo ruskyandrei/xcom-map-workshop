@@ -83,6 +83,12 @@ class Inspect(Editing):
         self.assertEqual({e['target']: e.get('status') for e in every['data']['entries']}['base:XComLevelActor_60'], 'deleted')
         self.assertIn(sha, answer['next'])
 
+    def test_chain_link_offers_a_broader_filter_without_false_hits(self):
+        code, answer = self.mm('inspect', 'depot', '--text', 'chain-link')
+        self.assertEqual(code, 0, answer)
+        self.assertFalse(answer['data']['entries'])
+        self.assertIn('--text fence', answer['next'])
+
     def test_filters_by_kind_text_tiles_and_box_and_targets_in_full(self):
         def listed(*more):
             code, answer = self.mm('inspect', 'depot', *more)
@@ -801,6 +807,27 @@ class MapFeatures(Editing):
             dict(actor=P+'Point_0', group='capture', kind='capturePoint', location=[96, 96, 48]),
             dict(actor=P+'Agent_0', kind='operative', location=[48, 48, 48])]))
         sf.write_scene(self.ws.cache, scene)
+
+    def test_mission_level_drop_in_is_discoverable_and_moves_by_tiles(self):
+        scene = ef.scene_data()
+        scene['streams'] = dict(Depot_Night=dict(kind='mission', missionObjects=[
+            dict(actor=P+'Drop_1', kind='dropIn', location=[48, 144, 48], rotation=[0, 0, 0]),
+            dict(actor=P+'Exit_0', group='evac', location=[64, 200, 48])]))
+        sf.write_scene(self.ws.cache, scene)
+        code, info = self.mm('inspect', 'depot', '--kind', 'mission')
+        self.assertEqual(code, 0, info)
+        targets = [e['target'] for e in info['data']['entries'] if e['part'] == 'stream']
+        self.assertEqual(targets, ['stream:Depot_Night:Drop_1'])
+        before = self.now()[1]
+        change = dict(op='move', target=targets[0], by=[0, 2.75, 0])
+        code, refused = self.apply([change], 'off-tile')
+        self.assertEqual(refused['data']['code'], 'per-tile')
+        self.assertEqual(self.now()[1], before)
+        with mock.patch.object(project_edits, 'check_compile'):
+            code, result = self.apply([dict(change, by=[96, 0, 64])], 'move-stream')
+        self.assertEqual(code, 0, result)
+        _, info = self.mm('inspect', 'depot', '--target', targets[0])
+        self.assertEqual(info['data']['entries'][0]['location'], [144, 144, 112])
 
     def test_exalt_copies_belong_to_the_selected_stage_and_level(self):
         scene = ef.scene_data()

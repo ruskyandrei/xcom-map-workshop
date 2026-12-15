@@ -44,6 +44,10 @@ STAMPED = ''.join(run_tests.stamp(*line) + '\n' for line in LOG)
 
 
 class Runner(unittest.TestCase):
+    def test_skip_with_an_apostrophe(self):
+        output = 'case (tests.T.case) ... skipped "can\'t find the editor"'
+        self.assertEqual(run_tests.skip_reasons(output), [("can't find the editor", 1)])
+
     def test_skips_are_counted_by_reason(self):
         out = '\n'.join([
             "test_a (m.C.test_a) ... skipped 'no install'",

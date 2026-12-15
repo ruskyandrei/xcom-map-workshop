@@ -97,6 +97,12 @@ class Selection(pf.Steps, pf.TwoEditors):
         listed = [p for p in answer['data']['projects'] if p.get('name') == name]
         self.assertEqual(sorted(p['id'] for p in listed), sorted([first, second]))
         self.assertTrue(all(p['sameName'] == 2 for p in listed))
+        for word, ids in [(name.upper(), [first, second]), (first, [first]), ('no-such-project', [])]:
+            code, answer = self.mm('projects', '--editor', self.editor_url, '--filter', word)
+            self.assertEqual(code, 0, answer)
+            matches = answer['data']['projects']
+            self.assertEqual(sorted(p['id'] for p in matches), sorted(ids))
+            self.assertTrue(all(p['sameName'] == 2 for p in matches))
         key = 'twin-' + uuid.uuid4().hex[:6]
         code, answer = self.step('fetch <id>', id=second, url=self.editor_url, key=key)
         self.assertEqual((code, answer['data']['id'], answer['data']['key']), (0, second, key), answer)

@@ -139,6 +139,8 @@ class RealServer(fx.Computer):
         self.addCleanup(foreign.close)
         result = workspace_server.start(self.ws, ports=ports)
         self.assertEqual(result.data['port'], ports[1])
+        self.assertIn(ports[0], result.data['occupied'])
+        self.assertIn('occupied-ports', [f['code'] for f in result.findings])
         self.assertFalse([c for c in foreign.calls if c[0] != 'GET'])
         workspace_server.stop(self.ws)
         # the foreign listener still answers

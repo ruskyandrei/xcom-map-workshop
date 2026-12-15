@@ -57,7 +57,7 @@ PYTHON_SUITES = ('viewer', 'editor', 'upk', 'bake', 'lab', 'shapes', 'mapmaking'
 SUITES = PYTHON_SUITES + ('node',)
 HEADER = re.compile(r'^(FAIL|ERROR): (\S+) \((\S+)\)')
 SUMMARY = re.compile(r'^Ran (\d+) tests? in ([\d.]+)s$')
-SKIPPED = re.compile(r" \.\.\. skipped '(.*)'$")
+SKIPPED = re.compile(r''' \.\.\. skipped (['"])(.*)\1$''')
 STAMP = re.compile(r'^\[ *(\d+\.\d+) +(\d+\.\d+)\] ')
 # a test's line in unittest's verbose output: name (module.Class.name) [... verdict]; a docstring's first line, when
 # the test has one, comes on the next line before the verdict
@@ -254,7 +254,7 @@ def unstamped(output):
 
 def skip_reasons(output):
     """[(reason, count)] of the skipped tests (and skipped classes) in unittest's verbose output, commonest first."""
-    return Counter(m.group(1) for line in unstamped(output).splitlines() if (m := SKIPPED.search(line))).most_common()
+    return Counter(m.group(2) for line in unstamped(output).splitlines() if (m := SKIPPED.search(line))).most_common()
 
 
 def failure_blocks(output):

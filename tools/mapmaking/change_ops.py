@@ -215,6 +215,8 @@ class Edit(ThingChanges, MissionChanges, FeatureChanges):
 
     def per_tile(self, items):
         for kind, key in items:
+            if kind == 'stream' and (project_view.mission_object(self.scene, key['package'], key['actor']) or {}).get('kind') in SPAWN_KINDS:
+                return True
             if kind == 'added' and self.added_record(key).get('kind') in SPAWN_KINDS:
                 return True
             if kind == 'base' and self.scene is not None and any(
@@ -235,8 +237,7 @@ class Edit(ThingChanges, MissionChanges, FeatureChanges):
             except ValueError:
                 thing = None
         elif self.scene is not None:
-            stream = (self.scene.s.get('streams') or {}).get(target.get('package')) or {}
-            thing = next((o for o in stream.get('missionObjects') or [] if short(o.get('actor')) == short(target['actor'])), None)
+            thing = project_view.mission_object(self.scene, target.get('package'), target['actor'])
         location = (record or {}).get('location') or (thing or {}).get('location')
         rotation = (record or {}).get('rotation') or (thing or {}).get('rotation') or [0, 0, 0]
         if not (isinstance(location, list) and len(location) == 3):

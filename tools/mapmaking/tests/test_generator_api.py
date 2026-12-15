@@ -34,6 +34,12 @@ class Listing(unittest.TestCase):
         for name, _ in generator_api.FIELDS:
             self.assertTrue(hasattr(ctx, name), name)
 
+    def test_scene_records(self):
+        records = self.rows('scene')['data']['records']
+        self.assertIn('system', records['effects'])
+        self.assertIn('brightness', records['lights'])
+        self.assertEqual(list(self.rows('ctx.scene.s', 'brightness')['data']['records']), ['lights'])
+
     def test_one_line_each_without_words(self):
         answer = self.rows()
         lines = answer['summary'].splitlines()

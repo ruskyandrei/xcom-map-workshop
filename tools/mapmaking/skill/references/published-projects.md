@@ -99,3 +99,8 @@ and nothing is written to their editor without their word.
   finished by `mapmaker prefab recover <prefab> --editor <url>` (then `--apply`), which sends the preview picture
   alone, never the prefab again; when the user has saved, renamed, drafted or redrawn it since, it stops, and a new
   review is the way on.
+
+Filter the editor list with `mapmaker projects --editor --filter yard`. Pasted pieces are already
+in the map. Import their source prefabs separately only if the user wants reusable copies. For a
+mission picture, use `mapmaker open <key>`, then choose Map, then Map picture, then Take from the view in the workspace
+and save. Always preview again after a change.

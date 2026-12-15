@@ -37,7 +37,7 @@ take its pictures and run its checks after the build they are of has ended.
 Outside a workspace, run `mapmaker init [<folder>]` with the editor's own `mapmaker.cmd` to make or find one.
 Read its `AGENTS.md` and this skill there, then work from that workspace.
 
-1. Run `mapmaker doctor` first. It names the headless browser that passed WebGL2. The tools try installed
+1. Run `mapmaker doctor` first. It checks Python loopback and the selected WebGL2 browser's access to a local page separately. The tools try installed
    Edge, Chrome, Brave, Chromium, Vivaldi and Opera, then local Playwright Chromium, Firefox and WebKit builds.
    Regular Firefox and Safari installations cannot drive the agent page. No browser is downloaded.
    To select one, set `XCOM_MAP_BROWSER` to its name or a Chromium browser's absolute executable path in this
@@ -57,7 +57,10 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
 
 ## The order of work
 
-1. **Study.** `mapmaker maps <words>` finds game maps; `mapmaker prepare <map>` makes one readable; then
+1. **Study.** Use `mapmaker maps --contains dock --contains truck` to find both kinds of piece before exporting
+   candidates. The first library scan takes time. For editor projects use
+   `mapmaker projects --editor --filter yard` and choose the exact ID if names repeat.
+   `mapmaker maps <words>` finds game maps; `mapmaker prepare <map>` makes one readable; then
    `mapmaker scene pieces <map>`, `mapmaker scene buildings <map>`, `mapmaker scene plan <map>` and
    `mapmaker shots map <map>` show what the game itself does with such a place ([pieces.md](references/pieces.md)).
 2. **Choose and clear a base** ([base-map.md](references/base-map.md)): `mapmaker new <map> "<name>" --key <key>`.
@@ -78,7 +81,10 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    `mapmaker settings sound <key> <sound>`) whenever the brief makes them plain, once: each writes into the base
    too, so every later generation keeps it (on a project the user already has, into its working copy alone).
 5. **Look.** `mapmaker shots top <key>`, `mapmaker shots floors <key>`, `mapmaker shots eye <key>` and
-   `mapmaker shots sides <key>`. Open every picture. Most faults of a first layout show here: a piece facing the
+   `mapmaker shots sides <key>`. The final paths appear on stdout. For a script, read each
+   `evidence[].path` from `mapmaker shots top <key> --json`. Progress goes to stderr. Grid numbers mark the
+   starting lines of the numbered tiles. Read the eye caption for forward and picture-right directions.
+   Open every picture. Most faults of a first layout show here: a piece facing the
    wrong way, a roof over nothing, an empty quarter ([placement.md](references/placement.md)).
 6. **Check the saved project**: `mapmaker compile <key>` (no errors; read each warning by its code), then
    `mapmaker check project <key>`.
@@ -134,6 +140,9 @@ validation.json report and its skipped findings. `--strict` fails on skips too. 
 report what needs a game test.
 
 ## The generator
+
+Use `mapmaker api scene` for common records in `ctx.scene.s`. Narrow it with
+`mapmaker api scene lights` or `mapmaker api scene effects`. Check optional fields before use.
 
 One function in one file; helpers may lie beside it. `mapmaker api` lists everything a generator can call (`ctx`,
 `ctx.doc`, `ctx.sources`, a prefab's), read from the code with each signature; `mapmaker api <word>` gives those

@@ -104,7 +104,7 @@ given:
 
 `mapmaker patch apply depot changes.json` makes the list on the working copy, whole or not at all, and saves it in
 the workspace as the copy's revision 4 (the workspace's revision, not the editor's): "Operation fence-gate saved in the
-working copy as revision 4: added 3 added; overrides 1 deleted; groups 1 added, 1 removed; nextSerial 1 changed." Each
+working copy as revision 4: 3 project pieces added, 1 base override deleted, 1 group added, 1 group removed, 1 piece counter changed." Each
 change says what it did (the section deleted and replaced by the gate, the old group ended, the new one made, each
 lamp), and one warning says the last section is the map's own, checked when the project compiles. Nothing reached the
 user's editor. Given again, the same list answers what it did and changes nothing.
@@ -121,7 +121,7 @@ user's editor. Given again, the same list answers what it did and changes nothin
 
   ```
   diff: ok (depot@baseline -> depot (working copy))
-  added 3 added; overrides 1 deleted; groups 1 added, 1 removed; nextSerial 1 changed (the server's own: revision 3 -> 4, savedAt 2026-12-14T12:07:01Z -> 2026-12-14T12:07:02Z)
+  3 project pieces added, 1 base override deleted, 1 group added, 1 group removed, 1 piece counter changed (the server's own: revision 3 -> 4, savedAt 2026-12-14T12:07:01Z -> 2026-12-14T12:07:02Z)
   Notes (8):
     [added] a new light PointLight_copy6 at (-864, 3312, 192) @ TheWorld.PersistentLevel.PointLight_copy6
     [added] a new light PointLight_copy7 at (-672, 3312, 192) @ TheWorld.PersistentLevel.PointLight_copy7
@@ -140,7 +140,7 @@ user's editor. Given again, the same list answers what it did and changes nothin
 
   ```
   put: ok (depot (6f2b8c1e-4d7a-4e3b-9c5f-2a1d8e7b6c40)), revision 3
-  Would update the project in the editor at <url>: added 3 added; overrides 1 deleted; groups 1 added, 1 removed; nextSerial 1 changed. Nothing was written.
+  Would update the project in the editor at <url>: 3 project pieces added, 1 base override deleted, 1 group added, 1 group removed, 1 piece counter changed. Nothing was written.
   Notes (9):
     [id] project 6f2b8c1e-4d7a-4e3b-9c5f-2a1d8e7b6c40, 'Depot', on the editor's revision 3
     [picture] the editor's picture kept (7fb5b4b45f2d)

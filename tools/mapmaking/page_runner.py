@@ -52,7 +52,46 @@ def driver():
     return sync_playwright
 
 
-def probe():
+def browser_loopback(browser):
+    """Ask the selected browser to read a one-use local page. No workspace data is served."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+    import secrets
+    token = secrets.token_hex(16)
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/plain')
+            self.send_header('Content-Length', str(len(token)))
+            self.end_headers()
+            self.wfile.write(token.encode('ascii'))
+
+    try:
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    except OSError as error:
+        raise Stop(UNAVAILABLE, 'Python could not open the local test page (%s)' % error, code='listener-failed')
+    with server:
+        thread = Thread(target=server.serve_forever, args=(0.05,), daemon=True)
+        thread.start()
+        try:
+            page = browser.new_page()
+            response = page.goto('http://127.0.0.1:%d/' % server.server_port, timeout=5000)
+            if response is None or response.text() != token:
+                raise ValueError('unexpected reply from local page')
+        except Exception as error:
+            raise Stop(UNAVAILABLE, 'The selected browser could not read the local page (%s).' %
+                       browser_choice.first_line(error), code='browser-loopback',
+                       next='Check browser access to 127.0.0.1 and local proxy settings.')
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def probe(check_local=False):
     """The same browser and WebGL2 test as a real session, with diagnostics for mapmaker doctor."""
     try:
         start = driver()
@@ -61,8 +100,13 @@ def probe():
     try:
         with start() as playwright:
             browser, info = browser_choice.choose(playwright)
-            browser_choice.close(browser)
-            return dict(ok=True, code='browser', **info)
+            try:
+                if check_local:
+                    browser_loopback(browser)
+                    info.update(loopback=True, detail=info['detail'] + ', local page reached')
+                return dict(ok=True, code='browser', **info)
+            finally:
+                browser_choice.close(browser)
     except Stop as stop:
         return dict(ok=False, code=stop.code, detail=stop.message, next=stop.next, **stop.data)
     except Exception as error:

@@ -323,6 +323,14 @@ def eye_shots(froms, tos):
             toward = [b['at'][0], b['at'][1], b['at'][2] + (b.get('high') or EYE)]
             shot = look_from('eye-%s-to-%s' % (a['name'], b['name']), eye, toward, 'eye height from %s toward %s' % (a['words'], b['words']))
             shot['from'] = a['name']
+            dx, dy = -shot['camera'][0], -shot['camera'][1]
+            # The editor camera uses X right, Z up and Y into the top view.
+            def direction(x, y):
+                return ('+X', '+X +Y', '+Y', '-X +Y', '-X', '-X -Y', '-Y', '+X -Y')[
+                    round(math.atan2(y, x) / (math.pi / 4)) % 8]
+            shot['orientation'] = dict(forward=direction(dx, dy), right=direction(-dy, dx))
+            shot['caption'] = '%s to %s    |    Looking %s    |    Right %s' % (
+                a['words'], b['words'], shot['orientation']['forward'], shot['orientation']['right'])
             shots.append(shot)
     return shots
 
@@ -458,14 +466,33 @@ def wrap(text, width):
     return lines + ([line] if line else [])
 
 
-def plain(path):
+def plain(path, caption=False):
     """Whether a picture is all of one colour (a black or empty frame): its brightness hardly varies."""
     from PIL import Image, ImageStat
     with Image.open(path) as im:
-        return ImageStat.Stat(im.convert('L')).stddev[0] < 2.0
+        body = im.crop((0, 50, im.width, im.height)) if caption and im.height > 50 else im
+        return ImageStat.Stat(body.convert('L')).stddev[0] < 2.0
 
 
 # ---- taking pictures in the page -----------------------------------------------------------------------------------
+
+EYE_CAPTURE = """
+const image = new Image();
+image.src = await viewer.grabView();
+await image.decode();
+const canvas = document.createElement('canvas');
+canvas.width = image.width;
+canvas.height = image.height;
+const ctx = canvas.getContext('2d');
+ctx.drawImage(image, 0, 0);
+ctx.font = '600 16px Segoe UI, sans-serif';
+ctx.fillStyle = 'rgba(12, 20, 26, 0.87)';
+ctx.fillRect(12, 12, Math.min(canvas.width - 24, ctx.measureText(arg).width + 28), 36);
+ctx.fillStyle = '#ffe14a';
+ctx.fillText(arg, 26, 36, canvas.width - 52);
+return canvas.toDataURL('image/png');
+"""
+
 
 def take(page, shot, path):
     """One picture: the view set as the shot says, waited for, and kept as `path`. `grab` shots are the view as the
@@ -483,13 +510,16 @@ def take(page, shot, path):
         raise Stop(FAILED, '%s: %s' % (shot['out'], drawn['late']))
     path.parent.mkdir(parents=True, exist_ok=True)
     if shot.get('grab'):
-        url = page.run('return viewer.grabView();')
+        if shot.get('caption'):
+            url = page.run(EYE_CAPTURE, shot['caption'])
+        else:
+            url = page.run('return viewer.grabView();')
         if not url or ',' not in url:
             raise Stop(FAILED, '%s: the page gave no picture of its view' % shot['out'])
         path.write_bytes(base64.b64decode(url.split(',', 1)[1]))
     else:
         if shot.get('grid') and shot.get('gridOrigin'):
-            page.run('(%s)(arg)' % GRID, grid_overlay(page, shot))
+            page.run('(%s)(arg)' % GRID, grid_overlay(page, shot, got['canvas']))
         if shot.get('marks') is not None or shot.get('box'):
             marks = shot.get('marks') or []
             points = page.run('return await (%s)(arg);' % mark_shots.PROJECT, [[m['at'] for m in marks]])
@@ -518,8 +548,8 @@ def grid_lines(origin, dims, area, z):
     xa, xb, ya, yb = ox + TILE * i0, ox + TILE * i1, oy + TILE * j0, oy + TILE * j1
     lines = [([ox + TILE * i, ya, z], [ox + TILE * i, yb, z], i % GRID_STEP == 0) for i in range(i0, i1 + 1)] \
         + [([xa, oy + TILE * j, z], [xb, oy + TILE * j, z], j % GRID_STEP == 0) for j in range(j0, j1 + 1)]
-    labels = [([ox + TILE * (i + 0.5), ya - TILE * 0.6, z], str(i)) for i in range(i0, i1) if i % GRID_STEP == 0] \
-        + [([xa - TILE * 0.6, oy + TILE * (j + 0.5), z], str(j)) for j in range(j0, j1) if j % GRID_STEP == 0]
+    labels = [([ox + TILE * i, ya - TILE * 0.6, z], str(i)) for i in range(i0, i1) if i % GRID_STEP == 0] \
+        + [([xa - TILE * 0.6, oy + TILE * j, z], str(j)) for j in range(j0, j1) if j % GRID_STEP == 0]
     return lines, labels
 
 
@@ -564,7 +594,7 @@ def spawn_spots(spawns, area, margin=TILE):
     return spots, areas
 
 
-def grid_overlay(page, shot):
+def grid_overlay(page, shot, canvas=None):
     """The tile grid's lines and numbers and the spawn markers for an overhead, projected through the camera: [lines,
     labels, spots, areas] in page pixels, as GRID draws them."""
     area = shot.get('area') or grid_box(shot['gridOrigin'], shot['gridDims'])
@@ -574,7 +604,14 @@ def grid_overlay(page, shot):
     projected = page.run('return await (%s)(arg);' % mark_shots.PROJECT, [points])
     n = 2 * len(lines)
     drawn = [[projected[2 * k], projected[2 * k + 1], strong] for k, (_, _, strong) in enumerate(lines)]
-    texts = [[projected[n + k], text] for k, (_, text) in enumerate(labels)]
+    texts = []
+    for k, (_, text) in enumerate(labels):
+        x, y = projected[n + k][:2]
+        if canvas:
+            # Coordinates are page pixels, but the saved image clips to the canvas.
+            x = max(canvas['x'] + 15, min(x, canvas['x'] + canvas['width'] - 15))
+            y = max(canvas['y'] + 11, min(y, canvas['y'] + canvas['height'] - 11))
+        texts.append([[x, y], text])
     n += len(labels)
     dots = [[projected[n + k], letter, colour] for k, (_, letter, colour) in enumerate(spots)]
     n += len(spots)
@@ -634,7 +671,7 @@ def report(result, pictures, kept_list=True):
     for shot, path in pictures.taken:
         result.keep(path, '%s (%s look%s)' % (shot['what'], shot['lookUsed'], ', floor %s' % shot['floorUsed']
                                              if shot.get('floor', 'all') != 'all' else ''))
-        if plain(path):
+        if plain(path, bool(shot.get('caption'))):
             result.warn('blank-picture', '%s is all of one colour: the view drew nothing there' % path.name, shot['out'])
         if shot.get('note'):
             result.note('picture', shot['note'], shot['out'])
@@ -1029,11 +1066,11 @@ def add_commands(commands):
                 sides=' The camera stands over the grid looking out, the whole edge in the picture.',
                 floors=' The page\'s floors control cuts each storey; a project with no building has none.',
                 eye=' From each place --from names toward each --to names, at a soldier\'s eyes; an eye inside a piece '
-                    'is raised over it, and the shot list says so.',
+                    'is raised over it. Each caption names the view and the approximate forward and right directions.',
                 fronts=' From outside each building at its middle height, the whole front in the picture.')
     for kind in SETS:
         p = commands.leaf(kind, run_set, common[kind], group='shots', description=common[kind] + '.' + more[kind] +
-                          ' The pictures go into the run of the saved project (runs/<run>/shots/), listed in its shots.json.')
+                          ' The pictures go into the run of the saved project (runs/<run>/shots/), listed in its shots.json. Paths appear on stdout and in JSON evidence.')
         p.add_argument('key', help='the map\'s key')
         p.add_argument('--look', choices=('neutral', 'game'), help='the look of every picture (default: neutral for '
                        'plans, game for views)')

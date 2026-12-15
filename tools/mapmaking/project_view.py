@@ -87,6 +87,21 @@ def turned_box(box, location, rotation, scale=(1, 1, 1)):
     return [round(v, 2) for v in (min(xs), min(ys), location[2] + z0, max(xs), max(ys), location[2] + z1)]
 
 
+def mission_levels(scene):
+    """Levels with their own mission targets. Prefer an existing stream to a donor of the same name."""
+    if scene is None:
+        return {}
+    levels = {d['stream']: d for d in (scene.s.get('donors') or {}).values()
+              if d.get('stream') and d.get('missionObjects')}
+    levels.update({name: d for name, d in (scene.s.get('streams') or {}).items() if d.get('missionObjects')})
+    return levels
+
+
+def mission_object(scene, level, actor):
+    info = mission_levels(scene).get(level) or {}
+    return next((o for o in info.get('missionObjects') or [] if short(o.get('actor')) == short(actor)), None)
+
+
 class Entry:
     """One thing of the project (see the module's notes). `record` is the document's own record of it (an added
     record, an override, a group, a building, a zone, a mission entry), None for a base thing the project leaves as the
@@ -486,20 +501,28 @@ class View:
             return self.one(text, found, lambda e: e.target)
         raise PatchError('%s: no kind of target %r (added, base, stream, group, building, zone, mission, ref)' % (text, kind), 'usage')
 
+    def stream_entries(self, deleted=False):
+        for level, info in mission_levels(self.scene).items():
+            landing = {a['path'] for z in info.get('landings') or [] for a in z.get('actors') or [] if a.get('path')}
+            for obj in info['missionObjects']:
+                actor = obj.get('actor')
+                if not actor or actor in landing or obj.get('group') == 'evac':
+                    continue
+                entry = self.stream_entry('stream:%s:%s' % (level, short(actor)), level, actor)
+                if deleted or entry.status != 'deleted':
+                    yield entry
+
     def stream_entry(self, text, package, actor):
         target = self.base_target(actor, package, 'stream')
         record = self.base_override(target)
-        objects = []
-        if self.scene is not None:
-            stream = (self.scene.s.get('streams') or {}).get(package) or {}
-            objects = [o for o in stream.get('missionObjects') or [] if short(o.get('actor')) == short(actor)]
-        if not objects and record is None:
+        o = mission_object(self.scene, package, actor) or {}
+        if not o and record is None:
             raise PatchError('%s: the project has no record of it and the export lists no such object of %s' % (text, package), 'no-target')
-        o = objects[0] if objects else {}
         location = list((record or {}).get('location') or o.get('location') or []) or None
         rotation = list((record or {}).get('rotation') or o.get('rotation') or [0, 0, 0])
-        return Entry(text, 'stream', 'mission object', actor=short(actor), location=location, rotation=rotation, record=record,
-                     key=target, export=o or None, status='moved' if record and record.get('location') else 'kept')
+        status = 'deleted' if (record or {}).get('deleted') else 'moved' if (record or {}).get('location') else 'kept'
+        return Entry(text, 'stream', 'mission object', actor=short(actor), name=o.get('kind'), location=location,
+                     rotation=rotation, record=record, key=target, export=o or None, status=status)
 
     @staticmethod
     def one(text, hits, word):

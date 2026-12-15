@@ -204,3 +204,11 @@ second begins after the optional gap. Both keep the original turn and height. Ch
 blocker. Snap applies to the cut and gap. The width and depth of each new block or invisible floor,
 and a block's height, must each reach 8 units. Map and prefab generators check these limits too.
 Check both segments with `mapmaker inspect <key> --kind cover` before building.
+
+When an exact description such as chain-link finds nothing, try a broader mesh term with
+`mapmaker inspect <key> --text fence`. Check each result before choosing its target.
+
+Use `mapmaker inspect <key> --kind mission` to list mission entries and the prepared levels' own
+targets. Check that the mission uses the selected level. A `stream:<level>:<actor>` drop-in moves
+by whole tiles and levels with `move`. Use [EXALT](features.md) for grouped hold areas and extra
+wave points. Landing and evacuation groups follow their zone.

@@ -22,6 +22,12 @@ PL = pf.PL
 
 class Transfers(pf.Steps, pf.TwoEditors):
     # ---- publish ------------------------------------------------------------------------------------------------------
+    def test_publish_preview_explains_workspace_prefabs(self):
+        key, pid = self.made_here('Guide ' + uuid.uuid4().hex[:6])
+        code, answer = self.mm('publish', key, '--editor', self.editor_url)
+        self.assertEqual(code, 0, answer)
+        self.assertIn('prefabs', [f['code'] for f in answer['findings']])
+
     def test_a_new_project_opens_with_its_picture_and_nothing_is_written_without_apply(self):
         key, project_id = self.made_here('Yard %s' % uuid.uuid4().hex[:6])
         before = self.editor_files()

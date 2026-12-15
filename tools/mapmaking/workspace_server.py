@@ -217,8 +217,11 @@ def _start(ws, python=None, ports=TEST_PORTS, wait=START_SECONDS, spawn=_spawn, 
         getattr(ws, name).mkdir(parents=True, exist_ok=True)
     log = ws.logs / 'server.out.txt'
     last = None
+    busy = []
     for port in ports:
-        if port_taken(port): continue
+        if port_taken(port):
+            busy.append(port)
+            continue
         token = secrets.token_hex(16)
         child = spawn(command(ws, port, token, python), ws.environment(), log)
         created = procs.identity(child.pid)
@@ -238,6 +241,10 @@ def _start(ws, python=None, ports=TEST_PORTS, wait=START_SECONDS, spawn=_spawn, 
             atomic_files.write_text(ws.server_record, json.dumps(record, indent=2) + '\n')
             result.summary = 'The test server runs at %s (process %d).' % (client.base, child.pid)
             result.data.update(url=client.base, port=port, started=True)
+            if busy:
+                result.data['occupied'] = busy
+                result.note('occupied-ports', 'Left occupied ports %s alone. This workspace uses %s.' %
+                            (', '.join(map(str, busy)), client.base))
             result.keep(log, 'server output')
             return result
         if child.poll() is None:            # it runs but never answered as ours: ended, since nothing else knows it

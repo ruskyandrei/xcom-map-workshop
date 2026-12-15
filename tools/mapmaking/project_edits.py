@@ -215,9 +215,18 @@ def run_inspect(args):
         if unknown:
             raise Stop(USAGE, 'no kind %s (kinds: %s)' % (', '.join(unknown), ', '.join(project_view.KIND_WORDS)))
         everything = view.entries(deleted=args.all)
+        if 'mission' in (args.kind or []):
+            everything.extend(view.stream_entries(deleted=args.all))
         found = project_view.filtered(everything, args.kind or (), ' '.join(args.text or []) or None, area)
         if args.text:
             unprepared_copies(result, everything)
+            if not found:
+                query = ' '.join(args.text).casefold()
+                related = 'fence' if query.replace('-', ' ') in ('chain link', 'chainlink') else None
+                if related:
+                    result.note('search-hint', 'No literal match. Try the broader mesh term %r.' % related)
+                result.next = ('mapmaker inspect %s --text %s' % (args.key, related) if related else
+                               'Try part of a mesh name or list candidates with mapmaker inspect %s --kind piece' % args.key)
     origin = scene.origin if scene is not None else None
     for e in found[:args.limit]:
         result.note('thing', e.line(origin), where=e.target)
@@ -698,7 +707,7 @@ def add_commands(commands):
                       description=(
                           'List what the working copy of a map holds, as things a change list (mapmaker patch apply) can name: '
                           'each with its target (added:<id> for what the project added, base:<actor> for one of the base '
-                          'map\'s own, group:<id>, building:<id>, zone:<id>, mission:<n>), what it is, its names (a piece\'s '
+                          'map\'s own, group:<id>, building:<id>, zone:<id>, mission:<n>, or stream:<level>:<actor> with --kind mission), what it is, its names (a piece\'s '
                           'mesh and archetype, a copy\'s those of the piece it copies), its place, '
                           'turn and tile, its box in the world where it is known (or why not), the group holding it (and the outermost), '
                           'the assembly it is part of, its flags, state and size, and whether the project keeps, moves or '

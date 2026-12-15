@@ -1039,6 +1039,9 @@ def run_projects(args, result):
     readable = [p for p in listing if not p.get('error')]
     names = collections.Counter(p.get('name') for p in readable)
     keys = keys_here(ws, client, identity)
+    if args.filter:
+        word = args.filter.casefold()
+        readable = [p for p in readable if word in p['id'].casefold() or word in (p.get('name') or '').casefold()]
     rows = [dict(id=p['id'], name=p.get('name'), source=p.get('map'), revision=p.get('revision'), savedAt=p.get('savedAt'),
                  draft=bool(p.get('recovery')), sameName=names[p.get('name')], key=keys.get(p['id'])) for p in readable]
     # (an entry the editor lists but can't read names its file, not a project: it is said apart, never as a project)
@@ -1054,6 +1057,8 @@ def run_projects(args, result):
     result.summary = 'The editor at %s has %d project%s%s. Nothing was written.' % (
         client.base, len(rows), '' if len(rows) == 1 else 's',
         ', and %d file%s it can\'t read' % (len(unreadable), '' if len(unreadable) == 1 else 's') if unreadable else '')
+    if args.filter:
+        result.summary = '%d matching project(s) for %r at %s. Nothing was written.' % (len(rows), args.filter, client.base)
     result.next = ('mapmaker fetch <id> %s --key <key> takes a project by its id; mapmaker fetch --from-key <key> %s takes a '
                    'map of this workspace again' % (editor_arg(client.base), editor_arg(client.base)))
     return result
@@ -1206,6 +1211,11 @@ def run_publish(args, result):
     result.target = '%s (%s)' % (args.key, doc['id'])
     result.note('id', 'project %s, %r, builds as %s (%s)' % (doc['id'], name, output['shipAs'], output['patch']))
     result.note('picture', 'map picture: %s' % picture_words(doc, work.picture))
+    if not args.apply:
+        result.note('prefabs', 'Pasted pieces are stored in the project. Their workspace prefabs need no separate import.')
+        if not pictures.named(doc):
+            result.note('add-picture', 'For a mission picture before publishing, open this workspace copy with '
+                        'mapmaker open %s, choose Map > Map picture > Take from the view, save, then preview again.' % args.key)
     hint = project_proposal(args, result, client, identity, work, intended, upload=work.picture)
     if not args.apply:
         result.summary = 'Would make a new project in the editor at %s. Nothing was written.' % client.base
@@ -2050,6 +2060,7 @@ def add_commands(commands):
         'on, its saved revision, whether a page keeps unsaved changes of it, how many projects share its name, and the key '
         'of the map of this workspace tied to it. A file the editor lists but can\'t read is said apart, by its file name.'))
     editor_option(p)
+    p.add_argument('--filter', help='part of a project name or id, ignoring case. Duplicate counts use the entire editor.')
 
     p = commands.leaf('diff', run_diff, 'Compare two project documents whole', description=(
         'Say every difference between two project documents: added pieces, overrides, groups, buildings, lights, effects '

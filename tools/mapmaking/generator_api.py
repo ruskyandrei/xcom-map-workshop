@@ -27,11 +27,24 @@ OWNERS = (
          'ctx.prefab(name, tiles)', module='prefab_doc', cls='Prefab', hidden=('document',)),
 )
 
+SCENE = {
+    'objects': 'actor, actorClass, component, mesh, materials, location, rotation, scale, hidden, floors. Use ctx.scene.mesh(obj) for the name.',
+    'meshes': 'Lookup by the object mesh key. Each mesh record has a name.',
+    'effects': 'actor, component, kind, system, template, location, rotation, scale, startsOn, parameters, attachedTo.',
+    'lights': 'actor, component, kind, role, location, rotation, direction, color, brightness, enabled, castShadows, channels.',
+    'spawns': 'actor, kind, location, rotation, listed, values, links, box, landing.',
+    'buildings': 'id, actor, name, isUfo, van, floors. Floors contain boxes, members and volumes.',
+    'tileGrid': 'origin, dimensions, size. World coordinates use game units. Tile indices start at zero.',
+    'streams': 'Level names to records. Check kind, missionObjects, objects and waveSets where present.',
+    'donors': 'Mission kind to donor record with stream, missionObjects, waveSets and landings.',
+}
+
+
 # ctx's own values (set by Context.__init__), with what each is
 FIELDS = (
     ('doc', 'the project as a document (map_doc.Doc), starting from the cleared base'),
     ('sources', 'the map\'s pieces and looks by name (piece_sources.Sources)'),
-    ('scene', 'the base map\'s export (game_scene.Scene): .objs, .by, .by_mesh, .origin, .dimensions, .tile(), .box()'),
+    ('scene', 'the base map\'s export (game_scene.Scene): .objs, .by, .by_mesh, .origin, .dimensions, .tile(), .box(). See mapmaker api scene for record fields'),
     ('seed', 'the run\'s seed (mapmaker generate <key> --seed <n>)'),
     ('rng', 'random.Random(seed): the only randomness a generator may use, so a run repeats'),
     ('out', 'this run\'s folder (pathlib.Path), for files of the generator\'s own'),
@@ -134,6 +147,15 @@ def shown_name(row):
 def run_api(args):
     rows = listing()
     result = Result('api', ' '.join(args.words) or None)
+    if args.words and args.words[0].lower() in ('scene', 'ctx.scene', 'ctx.scene.s'):
+        names = [w.casefold() for w in args.words[1:]]
+        fields = {k: v for k, v in SCENE.items() if not names or any(w in (k + ' ' + v).casefold() for w in names)}
+        result.data.update(methods=[r for r in rows if r['owner'] == 'ctx' and r['name'] == 'scene'], records=fields)
+        result.summary = 'Common export fields vary by map and actor. Check optional keys with .get().\n' + '\n'.join(
+            "ctx.scene.s[%r]  %s" % (k, v) for k, v in fields.items())
+        if not fields:
+            result.next = 'mapmaker api scene'
+        return result
     if args.words:
         rows = [r for r in rows if wanted(r, args.words)]
     result.data['methods'] = rows
@@ -167,6 +189,7 @@ def add_commands(commands):
                           'and of a prefab of the generator\'s own (prefab_doc.Prefab, p = ctx.prefab(name, tiles)), each '
                           'with its signature and docstring.\n'
                           '  mapmaker api                  every one, a line each: its signature and first sentence\n'
+                          '  mapmaker api scene lights    common scene records and optional fields\n'
                           '  mapmaker api paste at_tile    those whose name holds a word, each with its whole docstring\n'
                           '  mapmaker api d.piece p        owner.name for one owner\'s; an owner alone for all of it\n'
                           '--json gives them as data (owner, name, kind, signature, doc, summary).'))
