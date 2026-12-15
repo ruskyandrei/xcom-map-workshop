@@ -62,7 +62,7 @@ export { movedMatrix };
 
 export function createScenePieces({ assetUrl, camera, content, coverVersion, drawBroken, flashHint, gltfLoader,
                                     gridOrigin, isMade, loadingState, pickables, renderer, select, textureLoader,
-                                    texturePromises, wantFaceTemplate }) {
+                                    texturePromises, lookChanged, wantFaceTemplate }) {
   // Picking: the first visible, unclipped piece under a screen point, or null.
   function rayAt(clientX, clientY) {
     const rect = renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster();
@@ -479,6 +479,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     if (roots.get(o.id) === root) {
       pickables.splice(0, pickables.length, ...pickables.filter(p => !old.has(p)), ...next.parts);
       setLiveCache(null);
+      lookChanged();
     }
     root.updateMatrixWorld(true);
     if (selected === o.id) select(o.id, false, true);

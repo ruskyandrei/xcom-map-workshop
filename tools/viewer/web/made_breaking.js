@@ -220,7 +220,8 @@ export function createMadeBreaking({ $, assemblyOf, changeWall, drawLook, flashH
   function drawBroken(root) {
     const mesh = data.meshes[root.userData.source.mesh], gone = new Set(knockedOut(root));
     for (const { section, part } of sectionParts(root)) {
-      const base = part.userData.baseGeometry ?? part.geometry;
+      // A copy can lose its lighting wrapper while undone. Keep the unlit source for repair.
+      const base = part.userData.baseGeometry ?? (root.userData.source.added && part.userData.bakedFrom || part.geometry);
       if (!gone.size) { part.geometry = base; delete part.userData.baseGeometry; continue; }
       part.userData.baseGeometry = base;
       const idx = base.index.array, kept = [];

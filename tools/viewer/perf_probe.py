@@ -302,6 +302,7 @@ def main(argv=None):
     ap.add_argument('--control', action='store_true')
     ap.add_argument('--repeat', action='store_true')
     ap.add_argument('--memory', action='store_true')
+    ap.add_argument('--check-copies', action='store_true', help='require discarded Bar batches to plateau')
     args = ap.parse_args(argv)
     if args.frames < 1 or args.pieces < 1:
         ap.error('frames and pieces must be positive')
@@ -364,8 +365,12 @@ def main(argv=None):
                     report['loads'] = page.evaluate('__probe.resources()')
                     urls = [url for url, *_ in report['loads'] if url.lower().endswith('.dds')]
                     report['dds'] = [len(urls), len(set(urls))]
-                if args.memory:
+                if args.memory or args.check_copies:
                     report['retained'] = retention(page, session)
+                    if args.check_copies:
+                        after = report['retained']['game'] + report['retained']['back']
+                        assert all(r['surviving'] <= 100 for r in after), after
+                        assert after[-1]['geometries'] <= after[0]['geometries'], after
                 else:
                     rows = page.evaluate(MAP, [args.pieces, camera, args.frames])
                     for name in ('selected', 'game'):
