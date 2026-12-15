@@ -295,6 +295,7 @@ function editChanged(reason) {
   const nested = Boolean(eventMemo);
   // Nested calls can finish a mutation whose outer hub run returns STOP.
   const picking = !nested && reason === PICK && !gizmo.controls.dragging;
+  wakeView();
   if (!picking) touchShadows();
   setEventMemo({});
   // A nested command may have changed the document underneath the outer refresh.
@@ -1616,8 +1617,24 @@ const { frame, panCamera, setSnapMode, syncTools } = createNavigation({
 window.addEventListener('beforeunload', e => { if (!leaving && unsavedDocument()) e.preventDefault(); });
 new ResizeObserver(() => {
   const w = viewport.clientWidth, h = viewport.clientHeight;
+  wakeView();
   renderer.setSize(w,h); camera.aspect=w/h; camera.updateProjectionMatrix();
 }).observe(viewport);
+// Keep delivering callbacks for controls, logging, animation and queued jobs. In a stationary
+// Neutral view with no moving effects, allow the last frame to stand between occasional redraws.
+// A thumbnail also draws on this canvas, so always repaint the world after one.
+let awakeUntil = 0, lastDraw = 0, lastRender = -1;
+function wakeView() { awakeUntil = performance.now() + 400; }
+for (const event of ['pointerdown', 'pointerup', 'pointermove', 'wheel', 'keydown', 'input', 'change', 'visibilitychange']) {
+  document.addEventListener(event, wakeView, { capture: true, passive: true });
+}
+controls.addEventListener('change', wakeView);
+function needsDraw(now) {
+  return now < awakeUntil || now - lastDraw >= 100 || lastRender !== renderer.info.render.frame ||
+    renderer.shadowMap.needsUpdate || gameLook() || likenesses.size || placing || gizmo.controls.dragging ||
+    lightDrag || wallDrag || gridDrag || volumeDrag || sizeDrag || textureDrag || coverDrag ||
+    !$('loading').hidden || !$('busyMark').hidden;
+}
 let lastFrame = performance.now();
 let builderRefresh = 0, builderTarget = '';
 renderer.setAnimationLoop(() => {
@@ -1676,7 +1693,10 @@ renderer.setAnimationLoop(() => {
   stepSun();
   // the map's baked shadows of its sun stand for its own light alone: a turned sun takes the live shadow map (B3)
   bakedLight?.setSunShadows(!sunTurned(viewSun(), data));
-  drawFrame();
+  if (needsDraw(now)) {
+    drawFrame();
+    lastDraw = now; lastRender = renderer.info.render.frame;
+  }
   frameDrawn(began, performance.now());      // (the editor log's frame times)
 });
 setInterval(() => {
