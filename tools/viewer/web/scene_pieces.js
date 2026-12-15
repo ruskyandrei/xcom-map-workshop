@@ -395,6 +395,12 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   }
   // One piece's render root, built from its mesh file. Copies are built this way too: cloning a placed root
   // would also deep-copy its userData through JSON, materials and textures included.
+  const privateSkins = new WeakSet();
+  function releaseSkins(parts) {
+    // A cloned skeleton owns its bone texture. Three allocates another on the first draw
+    // after redo. Leave shared skeletons, bone matrices and the source GLTF intact.
+    for (const part of parts) if (privateSkins.has(part.skeleton)) part.skeleton.dispose();
+  }
   async function buildRoot(obj) {
     track(geometryCache, obj.mesh, () => gltfLoader.loadAsync(assetUrl(data.meshes[obj.mesh].url)));
     let base;
@@ -409,10 +415,12 @@ gl_Position.z = gl_Position.w * 0.999999;`);
       track(geometryCache, obj.mesh, () => gltfLoader.loadAsync(assetUrl(data.meshes[obj.mesh].url)));
       base = await geometryCache.get(obj.mesh);
     }
-    const root = data.meshes[obj.mesh].kind === 'skeletal' ? cloneSkeleton(base.scene) : base.scene.clone(true);
+    const skinned = data.meshes[obj.mesh].kind === 'skeletal';
+    const root = skinned ? cloneSkeleton(base.scene) : base.scene.clone(true);
     root.userData.source = obj; root.visible = !obj.hidden && !obj.environment;
     root.userData.flags = obj.initialFlags ? { ...obj.initialFlags } : null;     // its piece flags as the project sets them
     const parts = []; root.traverse(child => { if (child.isMesh) parts.push(child); });
+    if (skinned) for (const part of parts) if (part.isSkinnedMesh) privateSkins.add(part.skeleton);
     for (let i=0; i<parts.length; ++i) {
       const [plainKey, tint] = materialKey(obj, obj.materials[i]);
       // a sky dome's material is drawn at the far plane (withProgram's sky), and never picked or shadowed
@@ -471,6 +479,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     const whole = root.userData.wholeLook ??= { children: [...root.children], parts: root.userData.parts };
     const next = draw.draw === 'whole' ? whole : { children, parts };
     const old = new Set(root.userData.parts);
+    releaseSkins(old);
     root.clear();
     for (const child of next.children) root.add(child);
     root.userData.parts = next.parts;
@@ -493,6 +502,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   // Removed roots keep their geometry: an undo puts the same objects back.
   function removeRoots(list) {
     const parts = new Set(list.flatMap(root => root.userData.parts));
+    releaseSkins(parts);
     setLiveCache(null);
     for (const root of list) { roots.delete(root.userData.source.id); content.remove(root); }
     pickables.splice(0, pickables.length, ...pickables.filter(p => !parts.has(p)));

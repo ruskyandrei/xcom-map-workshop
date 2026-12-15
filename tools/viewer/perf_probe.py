@@ -297,6 +297,38 @@ BUILDER = """async () => {
 }"""
 
 
+def mixed_copies(page):
+    """The mixed Bar batch, separate from the static weak reference control."""
+    page.evaluate("viewer.setLook('game')")
+    page.wait_for_function('viewer.post.ready()', timeout=60000)
+    page.wait_for_timeout(500)
+    return page.evaluate("""async () => {
+      const v = viewer, T = await import('three'), wait = () => new Promise(r => setTimeout(r, 350));
+      const ids = [...v.roots].filter(([,r]) => r.visible && !r.userData.source.hidden).slice(0,250).map(([id]) => id);
+      v.gizmo.setSelection(ids, ids[0]); v.select(ids[0], false, true);
+      const clip = v.snapshot(), rows = [], original = new Set();
+      v.world.traverse(o => { if (o.isSkinnedMesh) original.add(o.skeleton); });
+      for (let k = 0; k < 5; k++) {
+        const made = await v.pasteSnapshot(clip, new T.Matrix4().makeTranslation(200,0,200));
+        await wait();
+        const skins = new Set(made.flatMap(r => r.userData.parts).filter(p => p.isSkinnedMesh).map(p => p.skeleton));
+        const live = () => [...skins].filter(s => s.boneTexture).length;
+        if ([...skins].some(s => original.has(s))) throw Error('Copy shares a skeleton');
+        const drawn = live();
+        v.gizmo.undo(); v.select(null); await wait();
+        if (!drawn || live()) throw Error('Missing skin or retained bone texture');
+        if (!k) {
+          v.gizmo.redo(); await wait();
+          if (live() !== drawn) throw Error('Missing bone texture after redo');
+          v.gizmo.undo(); v.select(null);
+        }
+        v.gizmo.clearHistory(); await wait();
+        rows.push({ copies: made.length, drawn, live: live(), ...v.renderer.info.memory });
+      }
+      return rows;
+    }""")
+
+
 def retention(page, session):
     """Track only weak references to copies. Run outside the latency comparison."""
     def collect():
@@ -409,6 +441,7 @@ def main(argv=None):
     ap.add_argument('--memory', action='store_true')
     ap.add_argument('--check-picks', action='store_true', help='require light, serialization and draft counts on Bar')
     ap.add_argument('--picks', action='store_true', help='time ordinary picks in a saved scratch project')
+    ap.add_argument('--check-skins', action='store_true', help='verify mixed Bar paste bone textures and redo')
     ap.add_argument('--check-copies', action='store_true', help='require discarded Bar batches to plateau')
     args = ap.parse_args(argv)
     args.picks |= args.check_picks
@@ -475,7 +508,10 @@ def main(argv=None):
                     report['loads'] = page.evaluate('__probe.resources()')
                     urls = [url for url, *_ in report['loads'] if url.lower().endswith('.dds')]
                     report['dds'] = [len(urls), len(set(urls))]
-                if args.check_display:
+                if args.check_skins:
+                    report['mixed'] = mixed = mixed_copies(page)
+                    assert mixed[-1]['textures'] <= mixed[0]['textures'], mixed
+                elif args.check_display:
                     page.evaluate("viewer.setLook('game')")
                     page.wait_for_function('viewer.post.ready()', timeout=60000)
                     report['display'] = page.evaluate('''() => {
@@ -539,8 +575,7 @@ def main(argv=None):
                         print('  %(ms)d ms during %(during)s' % task)
                 if args.report:
                     args.report.parent.mkdir(parents=True, exist_ok=True)
-                    args.report.write_text(json.dumps(report, indent=2), encoding='utf-8', newline='\
-')
+                    args.report.write_text(json.dumps(report, indent=2), encoding='utf-8', newline='\n')
                 browser.close()
         finally:
             server.terminate()
