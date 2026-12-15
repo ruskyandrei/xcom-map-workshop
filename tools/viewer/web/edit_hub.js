@@ -13,7 +13,7 @@ export const STOP = Symbol('STOP');
 
 // Only verified selection paths opt in. A command's reselection and every unknown caller remain full edits.
 export const PICK = Symbol('PICK');
-const contentOnly = new Set(['textures', 'cutaway', 'add-panel']);
+const contentOnly = new Set(['effects', 'diagonal', 'textures', 'cutaway', 'add-panel', 'baked-light']);
 
 // Each run, its refreshes in their order, and whose each is.
 export const RUNS = {

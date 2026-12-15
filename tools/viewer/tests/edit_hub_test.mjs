@@ -24,7 +24,7 @@ assert.deepEqual(called, RUNS.edit.map(name => [name]));
 // A plain pick skips only verified content listeners. The next ordinary run is complete.
 called.length = 0;
 editChangedNow(PICK);
-assert.deepEqual(called, RUNS.edit.filter(n => !['textures', 'cutaway', 'add-panel'].includes(n)).map(n => [n, PICK]));
+assert.deepEqual(called, RUNS.edit.filter(n => !['effects', 'diagonal', 'textures', 'cutaway', 'add-panel', 'baked-light'].includes(n)).map(n => [n, PICK]));
 called.length = 0;
 editChangedNow();
 assert.deepEqual(called, RUNS.edit.map(name => [name]));

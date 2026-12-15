@@ -25,7 +25,7 @@ import { viewDefault } from './storage.js';
 import { partCleared, patchesDropped } from './clear_parts.js';
 import { PL, QUARTER } from './constants.js';
 import { copyText, field, plural, sentence, short, text } from './dom_words.js';
-import { onHub } from './edit_hub.js';
+import { onHub, PICK } from './edit_hub.js';
 import { areaBindings, areaShown, assigning, clearedParts, copySerial, data, derivedCopies, effectRoots,
          effectsOn, families, handleDefs, hintTimer, lightDrag, lightIndex, lighting, lightRadius, lightRoots,
          lightsDirty, lightsOn, lightsShown, lightsSinceBuild, nextCopySerial, pickedEffect, placing, reachKey, reachNow,
@@ -987,20 +987,18 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
   }
   // The page's lights after any edit: markers painted for the selection, the panel, the shapes, Solo, the area lights
   // following their pieces and the Map lighting mode (throttled while a drag lasts).
-  function lightsChanged() {
-    groundRevision++;
+  function lightsChanged(reason) {
+    if (reason !== PICK) groundRevision++;
     const picked = new Set(gizmo.picks().ids.filter(id => lightRoots.has(id)));
     for (const id of new Set([...paintedLights, ...picked])) { const r = lightRoots.get(id); if (r) paintLight(r); }
     paintedLights = picked;
-    deriveAreaLights();
+    if (reason !== PICK) deriveAreaLights();
     refreshLightShapes();   // first: the panel says what the outlines show
     lightPanel();
     if (soloOn) updateSolo();
   }
   // After an edit, and while a gizmo handle is held (the edit hub, edit_hub.js).
-  onHub('edit', 'lights', () => {
-    lightsChanged();
-  });
+  onHub('edit', 'lights', lightsChanged);
   onHub('drag', 'lights', () => { if (lightsShown) lightsChanged(); });
   // As something is picked (the edit hub's select runs): the light section shown for a light, and a light's panel.
   onHub('select-sections', 'lights', root => { $('lightBox').hidden = !root?.userData.light; });

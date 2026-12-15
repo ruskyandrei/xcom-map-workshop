@@ -292,10 +292,10 @@ const poseInputs = ['posX','posY','posZ','rotP','rotY','rotR'].map($);
 // save state, the title, the size line, the recovery timer: six times an event in the builder).
 // (that memo, eventMemo: editor_state.js)
 function editChanged(reason) {
-  touchShadows();
   const nested = Boolean(eventMemo);
   // Nested calls can finish a mutation whose outer hub run returns STOP.
   const picking = !nested && reason === PICK && !gizmo.controls.dragging;
+  if (!picking) touchShadows();
   setEventMemo({});
   // A nested command may have changed the document underneath the outer refresh.
   try { return editChangedNow(picking ? PICK : undefined); } finally { setEventMemo(nested ? {} : null); }
