@@ -5,6 +5,18 @@ again on the saved state of a project the user has edited by hand (pieces moved 
 most). It answers one question: will each thing that looks like cover give the cover a player expects, on every
 side? It also covers cover blocks, Blockers and invisible floors, groups that break together, and diagonal cover.
 
+## A shot into a corner
+
+Use `mapmaker tactical pair <key> --from 3 8 0 --to 4 3 0 --both-directions --json`.
+Keep the target fixed and change the standing shooter. The best-facing side can be low even with
+a high side present. Compare targetFaces, selectedFace, effectiveCover and coverReason. A lean
+moves only the firing origin. Native flank geometry can disagree with the LWR flanker list,
+especially up close. Ask for a fresh battle on the same build, mission and intact tiles and compare
+the actual shot summary. Do not infer cover from a shield or hit chance alone.
+
+An intent can add `"pairs":[{"from":[3,8,0],"to":[4,3,0],"los":"clear","effectiveCover":"low"}]`.
+This uses the package. The existing sight assertions still trace collision. Unknown evidence is skipped.
+
 ## The procedure
 
 1. **Build the project as it is saved,** quick: `mapmaker build <key> --quick`. For a prefab, its test build

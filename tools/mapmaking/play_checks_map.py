@@ -59,7 +59,8 @@ import workspace
 FLOOR, RAMP, OCCUPIED, PARTLY, VALID = 0x2000, 0x4000, 0x8000, 0x10000, 0x400000
 EYES = {'standing': 99.0, 'crouching': 52.0}
 BODY = (19.0, 23.0, 123.0)          # a soldier's room: half its width, from and to over the floor (a layout figure)
-KINDS = ('rooms', 'doors', 'routes', 'sight', 'clearances')
+KINDS = ('rooms', 'doors', 'routes', 'sight', 'clearances', 'pairs')
+PAIR_FIELDS = ('los', 'flank', 'shooterLean', 'firingTile', 'effectiveCover', 'selectedFace', 'selectedHeight', 'coverReason')
 LIST_AT_MOST = 12
 
 
@@ -311,6 +312,15 @@ def entry_problem(kind, e):
             return 'a route needs from and to'
         if 'via' in e and not isinstance(e['via'], list):
             return 'a route\'s via is a list of places, in the order they are passed'
+    elif kind == 'pairs':
+        if not all(is_tile(e.get(k)) for k in ('from', 'to')) or not any(k in e for k in PAIR_FIELDS):
+            return 'a pair needs from and to tiles and at least one expected result'
+        if 'occupied' in e and not is_tile(e['occupied']):
+            return 'occupied must be one tile'
+        if 'firingTile' in e and e['firingTile'] is not None and not is_tile(e['firingTile']):
+            return 'firingTile must be a tile or null'
+        if set(e) - set(PAIR_FIELDS) - {'name', 'from', 'to', 'occupied'}:
+            return 'unknown pair assertion field'
     elif kind == 'sight':
         if not (is_tile(e.get('from')) and is_tile(e.get('to')) and isinstance(e.get('sees'), bool)):
             return 'a sight pair needs from and to as [i, j, level] and sees (true or false)'
@@ -585,6 +595,27 @@ def eye(play, t, height):
     return p
 
 
+def check_pairs(result, play, pairs):
+    from tactical_grid import Grid
+    from tactical_queries import query
+    grid = Grid(play.m)
+    checked = 0
+    for n, pair in enumerate(pairs):
+        label = name_of('pairs', pair, n)
+        answer = query(grid, dict(pair, op='pair'))
+        if answer['effectiveCover'] == 'unknown' or answer['coverReason'] == 'invalid-destination':
+            result.skip('pair-unresolved', '%s: %s' % (label, answer['coverReason']))
+            continue
+        checked += 1
+        for key in PAIR_FIELDS:
+            actual = answer[key]
+            if isinstance(actual, tuple):
+                actual = list(actual)
+            if key in pair and pair[key] != actual:
+                result.error('pair', '%s: expected %s %s, got %s' % (label, key, pair[key], actual), pair['to'])
+    return dict(declared=len(pairs), checked=checked)
+
+
 def check_sight(result, play, pairs):
     if not pairs:
         return dict(declared=0)
@@ -657,6 +688,8 @@ def check_play(result, play, document, scene, intent=None, cover=None):
              ('routes', lambda: check_routes(result, play, places, assertions.get('routes') or [], cover)),
              ('sight', lambda: check_sight(result, play, assertions.get('sight') or [])),
              ('clearances', lambda: check_clearances(result, play, assertions.get('clearances') or [])))
+    if assertions.get('pairs'):
+        parts += (('pairs', lambda: check_pairs(result, play, assertions['pairs'])),)
     for part, run in parts:
         try:
             coverage[part] = run()

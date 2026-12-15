@@ -7,10 +7,26 @@ def address(value):
     return tuple(value)
 
 
+def settings(request):
+    metres = request.get('metres', 27)
+    if type(metres) not in (int, float) or not 1 <= metres <= 100:
+        raise ValueError('Sight must be between 1 and 100 metres.')
+    occupied = request.get('occupied')
+    return ([address(occupied)] if occupied is not None else [], metres, request.get('profile', 'ordinary'))
+
+
 def query(grid, request, cancelled=lambda: False):
     op = request.get('op')
     if op == 'summary':
         return grid.summary()
     if op == 'tile':
         return grid.tile(address(request.get('tile')), request.get('explain', False))
+    if op == 'pair':
+        from tile_pair import pair
+        a, b = address(request.get('from')), address(request.get('to'))
+        options = settings(request)
+        answer = pair(grid, a, b, *options)
+        if request.get('bothDirections'):
+            answer['reverse'] = pair(grid, b, a, *options)
+        return answer
     raise ValueError('Unknown tactical operation.')

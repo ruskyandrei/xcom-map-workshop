@@ -81,6 +81,20 @@ def first(result, code):
     return next((f['message'] for f in result.findings if f['code'] == code), None)
 
 
+class TacticalAssertions(unittest.TestCase):
+    def test_pairs_are_optional_and_independent_of_geometry_sight(self):
+        play = play_of(shed())
+        for f in play.m.floor.values():
+            f['links'] = []
+        entry = {'from': [2, 2, 0], 'to': [3, 2, 0], 'los': 'clear', 'effectiveCover': 'none'}
+        self.assertNotIn('pairs', run(play, {}).data['coverage'])
+        result = run(play, {'pairs': [entry]})
+        self.assertEqual(result.data['coverage']['pairs']['checked'], 1)
+        self.assertNotIn('pair', codes(result))
+        self.assertIn('pair', codes(run(play, {'pairs': [dict(entry, los='blocked')]})))
+        self.assertIn('pair-unresolved', codes(run(play, {'pairs': [dict(entry, to=[-1,0,0])]})))
+
+
 class Rooms(unittest.TestCase):
     INTENT = {'start': [2, 2, 0], 'rooms': [{'name': 'shed', 'tiles': [8, 8, 11, 11, 0]}]}
 

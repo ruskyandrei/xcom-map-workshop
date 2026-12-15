@@ -1,5 +1,14 @@
 """Regression cases for the static preview. The game alone can confirm unit outcomes."""
+import sys
+from pathlib import Path
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import paths
+paths.use('shapes', 'bake', 'upk', 'viewer')
+from tactical_grid import Grid
+from tactical_queries import query
+import tile_flank
 
 from tactical_fixtures import crossing, grid, tile_links, tile_rule
 import tile_sight
@@ -23,3 +32,54 @@ class TacticalReference(unittest.TestCase):
         self.assertTrue(tile_sight.sees(m.static, m.dims, a, b))
         m.static[a] = 0x100
         self.assertFalse(tile_sight.sees(m.static, m.dims, a, b))
+
+
+class TacticalPairs(unittest.TestCase):
+    def setUp(self):
+        m = self.m = grid()
+        self.b = (5, 3, 0)
+        m.cover[self.b] = 1 | 4 | 64
+        self.grid = Grid(m)
+
+    def shot(self, a, **options):
+        return query(self.grid, {'op':'pair', 'from':a, 'to':self.b, **options})
+
+    def test_corner_and_unchanged_target(self):
+        for a, height, face in [((4,10,0),'high','N'), ((0,4,0),'low','E'), ((2,6,0),'high','N')]:
+            answer = self.shot(a, bothDirections=True)
+            self.assertEqual((height, face), (answer['effectiveCover'], answer['selectedFace']))
+            self.assertEqual('open', answer['reverse']['coverReason'])
+            self.assertEqual(self.b, answer['to'])
+        self.assertIn('pawn-offset-may-change-height', answer['uncertainties'])
+        self.assertEqual('flanked', self.shot((6,2,0))['coverReason'])
+
+    def test_only_one_lean_available(self):
+        a = (9,3,0)
+        self.m.cover[a] = 4 | 0x400
+        self.m.static[9,3,1] = 0x80
+        self.assertEqual('left', self.shot(a)['shooterLean'])
+        blocked = self.shot(a, occupied=[9,4,0])
+        self.assertEqual('blocked', blocked['los'])
+        self.assertEqual('no-shot', blocked['effectiveCover'])
+        self.assertIsNone(blocked['firingTile'])
+        self.assertTrue(blocked['blocker']['leaving'])
+
+    def test_trace_keeps_fast_result(self):
+        for src in [(1,1,0), (0,2,4)]:
+            for dst in [(2,1,4), (0,2,0), (1,0,1)]:
+                for flags in [{}, {src: 0x1f80}, {dst: 0x1f80}]:
+                    self.assertEqual(tile_sight.walk(flags, src, dst), tile_sight.walk(flags, src, dst, []))
+
+    def test_unknown_and_range(self):
+        self.assertEqual('outside-range', self.shot((23,3,0))['los'])
+        self.assertEqual('unknown', self.shot((3,4,0), profile='flying')['los'])
+        self.m.cover[self.b] |= tile_rule.DIAGONAL
+        self.assertEqual('unknown', self.shot((5,5,0))['effectiveCover'])
+
+    def test_flank_tolerance_and_degenerate_points(self):
+        test = lambda x,y: tile_flank.bypass((x,y),(0,0),(1,0))
+        self.assertIsNone(test(4,0))
+        self.assertTrue(test(4,1))
+        self.assertTrue(test(55.99,1100))
+        self.assertFalse(test(56,1100))
+        self.assertFalse(test(55,100))

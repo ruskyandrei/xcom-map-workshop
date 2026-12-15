@@ -141,6 +141,9 @@ Use `mapmaker tactical summary <key> --json` to verify the current package. Read
 use `--prefab <name>` in place of the key and use stage tiles. Check the placement
 translation before comparing with the prefab. These are base-package predictions.
 
+Predict one shot with `mapmaker tactical pair <key> --from 3 8 0 --to 4 3 0 --json`.
+See the [cover audit](references/cover-audit.md) for a corner and optional pairs assertions.
+
 Run `mapmaker validate <key>` to compile, check the saved project and check build, cover, play and size on
 one current attempt. It uses a verified current build or makes a quick one when needed. `--existing` forbids
 a new build. Use `mapmaker validate <key> --baked --shapes` to build with lighting and include shape checks,

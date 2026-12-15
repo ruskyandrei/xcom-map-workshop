@@ -34,7 +34,7 @@ def run_tactical(args):
             raise Stop(USAGE, str(exc)) from exc
         result.data.update(source=info, current=True, gameTested=False, result=answer)
         result.summary = '%s · %s base package · %s stops · %s' % (
-            info['variant'], info['mode'], len(grid.stops), answer.get('status', args.subcommand))
+            info['variant'], info['mode'], len(grid.stops), answer.get('status', answer.get('coverReason', args.subcommand)))
         result.next = 'mapmaker tactical tile %s %d %d %d --json' % (
             '--prefab "%s"' % args.prefab if args.prefab else args.key, *min(grid.stops)) if grid.stops else None
         build.finish(result)
@@ -46,12 +46,19 @@ def run_tactical(args):
 
 def add_commands(commands):
     commands.group('tactical', 'Inspect the current built grid. Quick builds work. No save, build or game launch.')
-    for op, text in [('summary', 'Read grid size, level counts and source identity'),
+    for op, text in [('pair', 'Predict a grounded shot from shooter to target using stored sight and native flank rules'),
+                     ('summary', 'Read grid size, level counts and source identity'),
                      ('tile', 'Read a standing surface, directional cover and soldier links')]:
         p = commands.leaf(op, run_tactical, text, group='tactical')
         p.add_argument('key', nargs='?', help='workspace map key')
         p.add_argument('--prefab', help='newest matching ready test, in stage tile coordinates')
         p.add_argument('--mission', help='label the mission context. Only the base package is predicted')
+        if op == 'pair':
+            p.add_argument('--from', nargs=3, type=int, required=True, help='standing shooter tile')
+            p.add_argument('--to', nargs=3, type=int, required=True, help='fixed target tile')
+            p.add_argument('--both-directions', dest='bothDirections', action='store_true')
+            p.add_argument('--metres', type=float, default=27, help='ordinary sight radius in metres')
+            p.add_argument('--occupied', nargs=3, type=int, help='temporary blocked step-out')
         if op == 'tile':
             p.add_argument('tile', nargs=3, type=int, metavar='N', help='i j level (zero based)')
             p.add_argument('--explain', action='store_true', help='trace collision and compare predicted links')

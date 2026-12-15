@@ -27,7 +27,7 @@ def _sign(v):
     return (v > 0) - (v < 0)
 
 
-def walk(flags, src, dst):
+def walk(flags, src, dst, trace=None):
     """Whether a ray from tile `src` to tile `dst` is open: the walk in eighths of a tile (0xFA9870), each step into
     a new tile stopped when the tile left has its sight bit that way or the tile entered has the opposite one."""
     dx, dy, dz = (dst[k] - src[k] for k in range(3))
@@ -60,6 +60,9 @@ def walk(flags, src, dst):
         if tuple(new) != cur:
             back = (-step[0], -step[1], -step[2])
             if flags.get(cur, 0) & SIGHT[step] or flags.get(tuple(new), 0) & SIGHT[back]:
+                if trace is not None:
+                    trace.append(dict(tile=cur, next=tuple(new), leaving=bool(flags.get(cur, 0) & SIGHT[step]),
+                                      entering=bool(flags.get(tuple(new), 0) & SIGHT[back])))
                 return False
             cur = tuple(new)
     return True
@@ -78,13 +81,13 @@ def in_reach(src, target, metres=SIGHT_METRES):
     return max(abs(v) for v in d) <= tiles - 1 and (96 * d[0]) ** 2 + (96 * d[1]) ** 2 < radius * radius
 
 
-def sees(flags, dims, src, target, metres=SIGHT_METRES):
+def sees(flags, dims, src, target, metres=SIGHT_METRES, trace=None):
     """Whether a ray from `src` marks `target` with its mask (the low byte of the viewer's word there): the ray to the
     target is open, or, the target being a floor tile, the ray to the tile under or over it is open and the floor
     between them lets it down or up (the marking of section 2.3)."""
     if not inside(dims, target) or not in_reach(src, target, metres):
         return False
-    if walk(flags, src, target):
+    if walk(flags, src, target, trace):
         return True
     f = flags.get(tuple(target), 0)
     if not f & FLOOR:
