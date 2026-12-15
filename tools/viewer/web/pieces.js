@@ -191,9 +191,22 @@ export function collectPieces({ roots, data, groups, frameOf, boundsOf, live = n
 function listRow(entry, pixelRatio, choose, { draw = null, sub, detail, tags, title, size = THUMB }) {
   const button = document.createElement('button');
   button.type = 'button'; button.className = 'libitem'; button.dataset.id = entry.id;
-  const thumb = document.createElement('canvas');
-  thumb.width = thumb.height = Math.round(size * pixelRatio);
-  if (draw) { draw(thumb); thumb.dataset.drawn = '1'; }
+  const slot = document.createElement('span');
+  slot.className = 'thumbSlot';
+  button.mountThumb = ratio => {
+    if (!ratio) {
+      if (button.thumb) button.thumb.replaceWith(slot);
+      button.thumb = null;
+      return;
+    }
+    const px = Math.round(size * ratio);
+    if (button.thumb?.width === px) return;
+    const thumb = document.createElement('canvas');
+    thumb.width = thumb.height = px;
+    if (draw) { draw(thumb); thumb.dataset.drawn = '1'; }
+    (button.thumb ?? slot).replaceWith(thumb);
+    button.thumb = thumb;
+  };
   const label = document.createElement('span');
   label.append(Object.assign(document.createElement('strong'), { textContent: entry.name }),
     Object.assign(document.createElement('small'), { textContent: sub }),
@@ -201,9 +214,9 @@ function listRow(entry, pixelRatio, choose, { draw = null, sub, detail, tags, ti
   const box = Object.assign(document.createElement('span'), { className: 'tags' });
   box.append(...tags.map(tag => Object.assign(document.createElement('span'), { className: 'tag', ...tag })));
   button.title = title;
-  button.append(thumb, label, box);
+  button.append(slot, label, box);
   button.onclick = choose;
-  button.thumb = thumb;
+  button.mountThumb(pixelRatio);
   return button;
 }
 
@@ -255,7 +268,7 @@ export function pieceRow(entry, pixelRatio, choose, size = THUMB) {
 /** The panel: filter, kind, where and sort; rows with a thumbnail, name, kind, size and count.
  *  preview(entry) gives a drawn-only copy in the entry's frame (or null); onChoose(entry or null) on a click. */
 export function createPieceBrowser({ els, renderer, preview, onChoose }) {
-  let entries = null, chosen = null, queue = [], large = false;
+  let entries = null, chosen = null, queue = [], large = false, shown = [], mounted = new Set();
   const rows = new Map();
   // Thumbnails use the main renderer so they share the view's tone mapping and colour.
   const scene = new THREE.Scene();
@@ -282,7 +295,7 @@ export function createPieceBrowser({ els, renderer, preview, onChoose }) {
     if (!rows.has(entry.key)) {
       // (a row stands for its key: a click chooses that key's entry as the list has it now)
       const current = () => entries?.find(e => e.key === entry.key) ?? entry;
-      rows.set(entry.key, pieceRow(entry, renderer.getPixelRatio(), () => onChoose(chosen?.key === entry.key ? null : current()), large ? LARGE_THUMB : THUMB));
+      rows.set(entry.key, pieceRow(entry, null, () => onChoose(chosen?.key === entry.key ? null : current()), large ? LARGE_THUMB : THUMB));
     }
     return rows.get(entry.key);
   }
@@ -290,7 +303,7 @@ export function createPieceBrowser({ els, renderer, preview, onChoose }) {
     if (!entries) return;
     const words = els.filter.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const kind = els.kind.value;
-    const shown = entries.filter(e => inKind(e, kind)
+    shown = entries.filter(e => inKind(e, kind)
       && (els.where.value === 'all' || e.light || e.zone || e.spawnAdd || e.role === els.where.value) && words.every(w => e.text.includes(w)));
     shown.sort(SORTS[els.sort.value]);
     els.list.replaceChildren(...shown.map(row));
@@ -302,8 +315,34 @@ export function createPieceBrowser({ els, renderer, preview, onChoose }) {
                    count(shown, 'light') && say(count(shown, 'light'), count(entries, 'light'), 'light')].filter(Boolean).join(' and ');
     els.foot.textContent = builderMode && !entries.some(e => e.inPrefab) ?'Nothing in the prefab yet: All maps has every piece of the game'
       : shown.length ? `${total} · click one, then click in the view to place it` : 'No piece matches';
-    queue = shown.filter(e => !row(e).thumb.dataset.drawn);
+    windowPictures();
   }
+  // Keep the lightweight buttons in keyboard and search order. Only the visible rows and
+  // one row on each side get a canvas. Binary search works for both rows and the card grid.
+  function windowPictures() {
+    const next = new Set(), visible = [], nearby = [], ratio = renderer.getPixelRatio();
+    if (!els.panel.hidden && shown.length && els.list.clientHeight) {
+      const bounds = els.list.getBoundingClientRect(), extra = large ? 250 : 75;
+      let first = 0, end = shown.length;
+      while (first < end) {
+        const mid = (first + end) >> 1;
+        if (row(shown[mid]).getBoundingClientRect().bottom < bounds.top - extra) first = mid + 1;
+        else end = mid;
+      }
+      for (let i = first; i < shown.length; i++) {
+        const entry = shown[i], item = row(entry), rect = item.getBoundingClientRect();
+        if (rect.top > bounds.bottom + extra) break;
+        next.add(item);
+        (rect.bottom > bounds.top && rect.top < bounds.bottom ? visible : nearby).push(entry);
+      }
+    }
+    for (const item of mounted) if (!next.has(item)) item.mountThumb(null);
+    mounted = next;
+    for (const item of mounted) item.mountThumb(ratio);
+    queue = [...visible, ...nearby].filter(e => !row(e).thumb.dataset.drawn);
+  }
+  els.list.addEventListener('scroll', windowPictures, { passive: true });
+  new ResizeObserver(windowPictures).observe(els.list);
   /** Draw pictures ({ object, box, thumb: a canvas } each) as the list's own are drawn, each at its canvas's size; only
    *  while a frame is drawn, before the view. False when the view is too small to draw in. */
   function paintThumbs(jobs) {
@@ -384,7 +423,7 @@ export function createPieceBrowser({ els, renderer, preview, onChoose }) {
     show(on, collect, fresh = false) {
       if (on && (!entries || fresh)) load(collect());
       els.panel.hidden = !on;
-      if (on) render();
+      if (on) render(); else windowPictures();
     },
     /** The panel made large or back (its maximise button): the rows' pictures drawn again at their size. */
     setLarge(on) {
@@ -398,6 +437,6 @@ export function createPieceBrowser({ els, renderer, preview, onChoose }) {
       for (const [k, b] of rows) b.classList.toggle('on', k === entry?.key);
     },
     entries: () => entries ?? [],
-    drawThumbs, paintThumbs, paintPicture,
+    drawThumbs, paintThumbs, paintPicture, refit: windowPictures,
   };
 }
