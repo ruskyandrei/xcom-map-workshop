@@ -61,3 +61,21 @@ or the picture that shows it. The pages beside this one say why each matters ([b
   package path from the error. The editor still lists the earlier build after a successful rollback. Keep the
   new folder for inspection and get permission before changing any editor output.
 - **Report** passes separately: saved project, quick build, cover, routes and sight, baked build, in game.
+
+## Check the save and recover local work
+
+- A failed paste leaves an incomplete generation. Read the error in `mapmaker check project <key>`
+  or `mapmaker validate <key>`. Fix the paste and generate again on the generator's own map.
+- `mapmaker sources lightest <key>` weighs the current save. Recheck after editing. Mesh lookups
+  follow the prepared export. Read `mapmaker needs <key>` for materials from other maps too.
+- After a local write failed on a new variant or candidate, use `mapmaker recover-candidate <key>`
+  on the new key. Inspect the recovered base before generating. For a stopped replacement, preview
+  `mapmaker restore-replaced <key>` and use `mapmaker restore-replaced <key> --apply` only to
+  restore the missing project. Preserve later edits. If the workspace record is corrupt, repair
+  it or restore it from backup. Keep the maps and stores.
+- A settings retry can rely on the run or the saved hash. If both writes failed, compare a separate
+  candidate and retain any hand edits. Check the workspace queue before retrying an unconfirmed bake.
+  Build progress goes to stderr.
+- For a deliberate negative test use `mapmaker check play <key> --control --intent <file>`.
+  Read the separate play-control report. Failures still return a failing exit code. The normal
+  play result and comparison tiles stay intact.

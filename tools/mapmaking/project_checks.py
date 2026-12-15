@@ -1222,6 +1222,11 @@ def run_check_project(args):
     result = Result('check project', args.key)
     result.revision, result.run = saved.document.get('revision'), saved.run.name
     result.data['inspected'] = dict(run=saved.run.name, revision=saved.document.get('revision'), sha256=saved.sha256, current=True)
+    generation = saved.folder.record().get('generated') or {}
+    if generation.get('complete') is False and generation.get('sha256') == saved.sha256:
+        result.error('generation-incomplete', 'Generation %s stopped before all prefab pastes finished. '
+                     'Correct the paste and run mapmaker generate %s again before handoff.' %
+                     (generation.get('run'), args.key))
     if saved.sources is None:
         result.skip('no-sources', 'the map has no sources.json (a fetched project): pieces are boxed by prepared maps\' '
                     'exports only')
@@ -1251,7 +1256,7 @@ def add_commands(commands):
     commands.group('check', 'Check a map: its saved project, or its build')
     p = commands.leaf('project', run_check_project, 'Check the saved project\'s document: overlaps, support, doors, grid, '
                       'cover blocks, groups, wall faces, leftovers', group='check', description=(
-                          'Check the project as it is saved on the workspace\'s server, without a build. Parts:\n'
+                          'Check the project as it is saved on the workspace\'s server, without a build. A failed generation on this save is an error. Parts:\n'
                           '  overlaps    two solid things in one place (copies, made walls, the base map\'s pieces left)\n'
                           '  support     a thing with nothing under, beside or over it (it floats; one a paste made\n'
                           '              stands as its prefab has it: to judge)\n'

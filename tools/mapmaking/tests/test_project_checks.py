@@ -424,6 +424,18 @@ class Command(mfx.Computer):
         self.assertEqual(json.loads(report.read_text(encoding='utf-8'))['counts'], {'error': 1, 'judge': 2})
         self.assertEqual(answer['data']['inspected'], dict(run=run.name, revision=None, sha256=run.record['project']['sha256'], current=True))
 
+    def test_incomplete_generation_is_bound_to_the_save(self):
+        import study_fixtures as sf
+        ws = self.workspace()
+        sf.write_scene(ws.cache)
+        doc = sf.cleared_project(ws)
+        folder = map_runs.map_of(ws, 'study')
+        digest = map_runs.sha256(map_runs.saved_file(ws, None, doc['id'])[1])
+        for complete, sha, expected in [(False, digest, True), (True, digest, False), (False, 'old', False)]:
+            folder.write_record(generated=dict(run='trial', complete=complete, sha256=sha))
+            _, answer, _ = sf.run_main('check', 'project', 'study', '--workspace', ws.root)
+            self.assertEqual('generation-incomplete' in [f['code'] for f in answer['findings']], expected, answer)
+
     def test_help_says_each_part(self):
         text = mapmaker.parser()._subparsers._group_actions[0].choices['check']._subparsers._group_actions[0].choices['project'].format_help()
         for part in pc.PARTS:

@@ -93,7 +93,9 @@ class Workspace:
                        'another session or its server wrote), then mapmaker doctor' % self.root)
         except (OSError, ValueError) as error:
             raise Stop(UNAVAILABLE, '%s is not a workspace this mapmaker can read (%s)' % (self.root, error),
-                       next='mapmaker init "%s"' % self.root)
+                       next=('Keep the maps and stores. Restore %s from a known good backup or repair the JSON, '
+                             'then run mapmaker doctor.' % self.manifest_file if self.manifest_file.exists() else
+                             'mapmaker init "%s"' % self.root))
         if not isinstance(manifest, dict) or not isinstance(manifest.get('format'), int):
             raise Stop(UNAVAILABLE, '%s does not hold a workspace record' % self.manifest_file)
         if manifest['format'] > FORMAT:

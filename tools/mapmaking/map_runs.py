@@ -635,7 +635,25 @@ def _follow_queue(client, view, run, project_id, key, wait):
     except EditorError as error:
         if error.unanswered:
             # the answer was lost, not the request: the same request again is taken once
-            client.post('/manager/queue', request)
+            try:
+                client.post('/manager/queue', request)
+            except EditorError as retry:
+                # Only an exact receipt on the active row can identify a lost submission.
+                try:
+                    seen = client.get('/manager/queue.json') if retry.unanswered else {}
+                except EditorError:
+                    seen = {}
+                match = next((r for r in seen.get('items', []) if r.get('project') == project_id
+                              and r.get('requestId') == request['requestId'] and r.get('itemId')), None)
+                if not match:
+                    build.update(state='unconfirmed', error='No queue row proves receipt of this request.')
+                    run.save()
+                    raise Stop(CONFLICT, build['error'], code='queue-unconfirmed',
+                               next='Check the workspace build queue before scheduling another build.') from retry
+                build['request']['itemId'] = match['itemId']
+                build['request']['recovered'] = True
+                if match.get('attempt'):
+                    build['attempt'] = match['attempt']
         elif error.conflict:
             build.update(state='refused', error=error.message)
             run.save()
@@ -646,6 +664,8 @@ def _follow_queue(client, view, run, project_id, key, wait):
     run.save()
     progress('a full build of revision %s is queued (the lighting bake takes minutes to an hour)' % (run.record.get('project') or {}).get('revision'))
 
+    last_progress = []
+
     def ended(state, why, next_step):
         build.update(state=state, error=why)
         run.save()
@@ -655,6 +675,15 @@ def _follow_queue(client, view, run, project_id, key, wait):
         row = next((i for i in answer.get('items') or [] if i.get('project') == project_id), None)
         if row is None:
             ended('replaced', 'the project left the build queue before it was built', 'mapmaker build %s' % key)
+        if build['request'].get('recovered') and row.get('requestId') != request['requestId']:
+            ended('replaced', 'The recovered queue request was replaced.', 'Check the workspace queue.')
+        job = row.get('job') or {}
+        line = '%s %s' % (row.get('state'), job.get('stage') or '')
+        elapsed = int(row.get('elapsed') or 0)
+        marker = (line, elapsed // 30)
+        if last_progress != [marker]:
+            progress('  %s (%ds)' % (line.strip(), elapsed))
+            last_progress[:] = [marker]
         item = build['request'].get('itemId')
         if item is None and row.get('itemId'):
             build['request']['itemId'] = row['itemId']
@@ -870,7 +899,7 @@ def add_commands(commands):
                       description='Build the saved project into the workspace\'s own builds folder and wait for it. --quick makes '
                       'the edit without baking its lighting (a minute or two): enough for the build, cover and play checks. '
                       'Without it the build queue makes a full build with the lighting baked (minutes to an hour): what '
-                      'the final pictures and a game check need. Both modes clear mission script references to removed '
+                      'the final pictures and a game check need. Queue stages go to stderr. Both modes clear mission script references to removed '
                       'base actors and check the written level for stale links. Every build is an attempt with a run of its own (its '
                       'checks are its own: a baked build starts unchecked beside a checked quick one). The package is '
                       'recorded on the run only when its manifest proves it to be that attempt\'s build of the bytes '

@@ -371,7 +371,11 @@ def finish(folder, owner, command, fields, before, after, result, again):
     result.data.update(owner=owner.kind, saved=saved.document.get('revision'), keptInBase=kept)
     if failed:
         result.data['partial'] = dict(saved=saved.document.get('revision'), notDone=failed)
-        result.next = '%s (the project has it: nothing is saved again, and the steps left are done)' % again
+        if 'run' in failed and 'record' in failed:
+            result.next = ('No save receipt survived. Preserve this copy and inspect its edits. '
+                           'Use mapmaker generate %s --into <new-key> for a separate candidate.' % folder.key)
+        else:
+            result.next = '%s (the project has it: nothing is saved again, and the steps left are done)' % again
     return kept
 
 

@@ -15,6 +15,14 @@ import workspace
 
 
 class Init(fx.Computer):
+    def test_corrupt_manifest_has_no_init_loop(self):
+        ws = self.workspace()
+        ws.manifest_file.write_bytes(b'{')
+        with self.assertRaises(Stop) as error:
+            ws.load()
+        self.assertIn('Restore', error.exception.next)
+        self.assertNotIn('mapmaker init', error.exception.next)
+
     def test_a_new_folder_becomes_a_workspace(self):
         ws = self.workspace()
         manifest = ws.load()

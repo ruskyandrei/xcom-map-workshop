@@ -438,6 +438,28 @@ class StepCommands(fx.Computer):
             project=dict(id=project['id'], name=project['name']), files={})), encoding='utf-8', newline='\n')
         return folder
 
+    def test_preview_and_restore_interrupted_replacement(self):
+        with self.page([self.named]):
+            _, answer, _ = sf.run_main('new', sf.MAP, 'Spine Yard', '--key', 'yard', '--workspace', self.ws.root)
+        old = self.store.load(answer['data']['id'])
+        built = self.build_of(old)
+        path = self.store.path(old['id'])
+        original = path.read_bytes()
+        folder = map_runs.map_of(self.ws, 'yard')
+        page_steps.SetAside(self.ws, folder, folder.record())
+        args = ['restore-replaced', 'yard', '--workspace', self.ws.root]
+        code, preview, _ = sf.run_main(*args)
+        self.assertEqual(code, 0, preview)
+        self.assertFalse(path.exists())
+        built.mkdir()
+        self.assertEqual(sf.run_main(*args, '--apply')[0], 3)
+        built.rmdir()
+        code, result, _ = sf.run_main(*args, '--apply')
+        self.assertEqual(code, 0, result)
+        self.assertEqual(path.read_bytes(), original)
+        self.assertTrue((built / 'manifest.json').is_file())
+        self.assertEqual(sf.run_main(*args, '--apply')[0], 3)
+
     def test_new_replace_frees_the_old_projects_map_names(self):
         with self.page([self.named]):
             code, answer, _ = sf.run_main('new', sf.MAP, 'Spine Yard', '--key', 'yard', '--workspace', self.ws.root)

@@ -273,6 +273,25 @@ class Evidence(fx.Computer):
                 mock.patch.object(cover_checks, 'keep_words', lambda *args: None):
             yield
 
+    def test_play_control_has_an_independent_failure_report(self):
+        import play_checks_map as checks
+        self.quick_route()
+        attempt = self.build()
+        run = self.folder.run(attempt.run)
+        run.note_check('play', Result('play'))
+        def fail(result, *args, **kwargs):
+            result.error('blocked', 'closed as expected')
+            return {}
+        with mock.patch('tile_links.Map'), mock.patch('cover_checks.Built'), \
+                mock.patch('cover_checks.built_names', return_value={}), mock.patch.object(checks, 'PlayMap'), \
+                mock.patch.object(checks, 'check_play', fail):
+            code, answer = self.mapmaker('check', 'play', 'yard', '--control')
+        self.assertEqual(code, 1, answer)
+        statuses = self.folder.run(attempt.run).record['checks']
+        self.assertEqual(statuses['play']['status'], 'ok')
+        self.assertEqual(statuses['play-control']['status'], 'failed')
+        self.assertTrue(run.path('play-control-report.json').is_file())
+
     def test_quick_cover_then_baked_on_one_save_keep_their_own_reports(self):
         self.quick_route()
         quick = self.build()

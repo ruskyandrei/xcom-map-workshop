@@ -25,6 +25,17 @@ def project(**more):
 
 
 class Requirements(unittest.TestCase):
+    def test_material_only_maps(self):
+        import paths
+        paths.use('bake')
+        from unittest.mock import patch
+        skin = dict(look=dict(map='Imp_Skin', material='Pkg.Grass'))
+        records = [dict(generated=dict(kind='shell', shell=dict(skins=[skin, skin]))),
+                   dict(generated=dict(kind='fracWall', wall={}))]
+        with patch('wall_faces.face_donors', side_effect=lambda g: [dict(map='Imp_Face')] if 'wall' in g else []):
+            rows = pn.named_packages(dict(added=records))
+        self.assertEqual(rows, {'imp_skin': ['Imp_Skin', 1], 'imp_face': ['Imp_Face', 1]})
+
     def test_a_projects_base_and_donors(self):
         rows = pn.requirements(project())
         self.assertEqual([(r['package'], r['role'], r['records']) for r in rows],

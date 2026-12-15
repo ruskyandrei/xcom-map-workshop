@@ -443,6 +443,29 @@ class Building(fx.Computer):
         first, second = [c[2] for c in self.stand.asked('POST', '/manager/queue')]
         self.assertEqual(first, second)
 
+    def test_two_lost_queue_replies_require_the_exact_request(self):
+        from unittest.mock import patch
+        for exact in (False, True):
+            row = self.row('built', attempt='att-q', revision=1)
+            view = dict(state='finished', queueId='q-1', revision=7, items=[row])
+            self.queue([self.idle(), view, view])
+            real = self.stand.client.post
+            requests = []
+
+            def lost(path, body=None, **more):
+                real(path, body, **more)
+                requests.append(body)
+                row['requestId'] = body['requestId'] if exact else 'other'
+                raise EditorError(0, 'no reply', None, 'POST', path)
+            with patch.object(self.stand.client, 'post', lost):
+                if exact:
+                    self.assertEqual(self.build(quick=False).outcome(), OK)
+                else:
+                    with self.assertRaises(Stop) as stop:
+                        self.build(quick=False)
+                    self.assertEqual(stop.exception.code, 'queue-unconfirmed')
+            self.assertEqual(requests, [requests[0]] * 2)
+
     def test_a_stopped_queue_is_a_conflict(self):
         stopped = dict(self.idle(), state='stopped', notice='Stopped by the user.', items=[self.row('waiting')])
         self.queue([stopped])

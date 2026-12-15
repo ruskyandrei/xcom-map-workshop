@@ -336,6 +336,18 @@ class KeptAgainstFresh(fx.Computer):
         self.assertIn('RailFar: URB_Spine places none', kept.fallbacks['RailFar@URB_Spine'])
         self.assertEqual(len(self.library.measured) - measured, 1)      # (the fresh lookup's alone: the same donor keeps its box)
 
+    def test_mesh_follows_the_prepared_export(self):
+        sf.write_scene(self.ws.cache)
+        sources = self.kept()
+        first = sources.mesh(sf.MAP, 'CrateA')
+        data = sf.scene_data()
+        data['objects'] = [o for o in data['objects'] if not o['actor'].endswith('XComDestructibleActor_3')]
+        for old in (self.ws.cache / sf.MAP).glob('*-map'):
+            shutil.rmtree(old)
+        sf.write_scene(self.ws.cache, data, version=sf.EXPORTER + 1)
+        second = sources.mesh(sf.MAP, 'CrateA')
+        self.assertNotEqual(first['meshLookup']['actor'], second['meshLookup']['actor'])
+
     def test_another_export_of_the_preferred_map_is_looked_at_again(self):
         sf.write_scene(self.ws.cache)
         self.as_fresh('CrateFar')

@@ -391,7 +391,7 @@ def generate_into(ws, folder, owner, into, name, script, seed, python):
     return result
 
 
-def make_candidate(client, folder, record, base, target, name):
+def make_candidate(client, folder, record, base, target, name, parent=None, original=None):
     """A new project on the workspace's server from the map's cleared base (the settings kept in it with it), under a
     name of its own and the map names the server gives that name; its map folder written. Gives the saved project."""
     from projects import valid_output
@@ -404,19 +404,66 @@ def make_candidate(client, folder, record, base, target, name):
     project_id = str(uuid.uuid4())
     document = {k: copy.deepcopy(v) for k, v in base.items() if k not in map_doc.SERVER_KEYS + ('picture',)}
     document.update(id=project_id, name=name, output=output)
+    # Reserve the key and journal the exact document before a server can persist a new project.
     try:
-        client.save_project(project_id, document, 0)
-    except EditorError as error:
-        if error.unanswered: raise
-        raise Stop(CONFLICT if error.conflict else FAILED, 'the server refused the candidate project: %s' % error.message, code='not-made')
-    saved = client.project(project_id)
-    map_runs.write_json(target.base_file, saved)
+        target.folder.mkdir(parents=True, exist_ok=False)
+    except FileExistsError:
+        raise Stop(CONFLICT, 'This candidate key is taken.', code='key-taken')
+    fields = dict(id=project_id, name=name, map=record.get('map'), sha256=record.get('sha256'), output=output,
+                  seed=record.get('seed', 0), candidateOf=dict(key=folder.key, id=record['id'], at=map_runs.now()))
+    if parent:
+        fields['parent'] = parent
+        map_runs.write_json(target.folder / 'parent.json', original)
     for part in ('sources.json', 'marks.json'):
         if (folder.folder / part).is_file():
             (target.folder / part).write_bytes((folder.folder / part).read_bytes())
-    target.write_record(id=project_id, name=name, map=record.get('map'), sha256=record.get('sha256'), output=output,
-                        seed=record.get('seed', 0), candidateOf=dict(key=folder.key, id=record['id'], at=map_runs.now()))
+    map_runs.write_json(target.folder / 'candidate.json', dict(document=document, fields=fields))
+    try:
+        client.save_project(project_id, document, 0)
+    except EditorError as error:
+        if not error.unanswered:
+            raise Stop(CONFLICT if error.conflict else FAILED, 'The server refused the candidate: %s' % error.message,
+                       code='not-made', next='Use another key after fixing the cause.')
+    return finish_candidate(target)
+
+
+def finish_candidate(target):
+    journal = target.folder / 'candidate.json'
+    hint = 'mapmaker recover-candidate %s' % target.key
+    if target.exists() or not journal.is_file():
+        raise Stop(CONFLICT, 'No unfinished candidate for this key.', code='no-candidate')
+    pending = map_runs.read_json(journal)
+    fields = pending['fields']
+    pid = fields['id']
+    current = map_runs.current_save(target.ws, pid)
+    if not current:
+        raise Stop(CONFLICT, 'The candidate %s has no confirmed save.' % pid, next=hint)
+    saved = current[0]
+    plain = {k: v for k, v in saved.items() if k not in map_doc.SERVER_KEYS}
+    if saved.get('revision') != 1 or plain != pending['document'] or pid != plain.get('id'):
+        raise Stop(CONFLICT, 'The saved candidate changed. Preserve it and inspect the workspace project.')
+    map_ownership.require_no_draft(target.ws, pid, target.key)
+    try:
+        if target.base_file.exists() and map_runs.read_json(target.base_file) != saved:
+            raise Stop(CONFLICT, 'The candidate base was changed. Preserve it.')
+        map_runs.write_json(target.base_file, saved)
+        target.write_record(**fields)
+    except OSError as error:
+        raise Stop(FAILED, 'Saved candidate %s needs its folder finished (%s).' % (pid, error), next=hint)
+    try:
+        journal.unlink()
+    except OSError:
+        pass  # The completed map record prevents further recovery.
     return saved
+
+
+def recover_candidate(args):
+    target = map_runs.MapFolder(workspace.current(args), args.key)
+    saved = finish_candidate(target)
+    result = Result('recover-candidate', target.key)
+    result.summary = 'Finished the workspace folder for %s. No generator ran.' % saved['id']
+    result.next = 'mapmaker inspect %s' % target.key
+    return result
 
 
 def run_generation(ws, client, folder, owner, script, seed, python, result):
@@ -540,9 +587,8 @@ def run_variant(args):
             raise Stop(USAGE, 'Unknown ship. Choose one from ' + ', '.join(missions.UFO_TYPES))
         base['missions'] = [entry]
     with workspace_server.session(ws) as client:
-        made = make_candidate(client, folder, record, base, target, args.name)
-    target.write_record(parent=dict(key=folder.key, id=record['id'], revision=original['revision'], sha256=digest))
-    map_runs.write_json(target.folder / 'parent.json', original)
+        parent = dict(key=folder.key, id=record['id'], revision=original['revision'], sha256=digest)
+        made = make_candidate(client, folder, record, base, target, args.name, parent, original)
     result = Result('variant', target.key)
     result.revision = made['revision']
     result.data.update(id=made['id'], name=made['name'], output=made['output'], parent=target.record()['parent'],
@@ -559,6 +605,8 @@ def run_variant(args):
 
 def add_commands(commands):
     import missions
+    recover = commands.leaf('recover-candidate', recover_candidate, 'Finish the local folder of an interrupted variant or generate --into')
+    recover.add_argument('key', help='the unfinished new key')
     variant = commands.leaf('variant', run_variant, 'Copy a saved map to an independent workspace project with optional UFO mission',
                             description='Copy all saved edits and the layout into a new key. The picture and editor binding stay '
                             'with the original. Use --mission with --ship to set a single UFO mission. The hull and damage are '

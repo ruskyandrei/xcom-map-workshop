@@ -384,6 +384,27 @@ class Classified(fx.Computer):
         self.assertNotIn('backgroundSound', self.folder.base())
         self.assertNotIn('settingsSaved', self.folder.record())
 
+    def test_no_run_and_no_record_cannot_authorize_overwriting_an_edit(self):
+        from unittest import mock
+        with mock.patch('map_settings.keep_run', side_effect=OSError('disk full')), \
+                mock.patch.object(map_runs.MapFolder, 'write_record', side_effect=OSError('disk full')):
+            code, answer, _ = self.mm('settings', 'sound', 'plaza', 'Rooftop', 'wind')
+        self.assertEqual(answer['data']['partial']['notDone'], ['run', 'record'])
+        doc = self.saved()
+        doc['view']['camera'][0] += 15
+        self.stand.projects.save(doc['id'], doc, doc['revision'])
+        retry = self.mm('settings', 'sound', 'plaza', 'Rooftop', 'wind')[1]
+        self.assertIn('not-generated-state', [f['code'] for f in retry['findings']])
+        self.assertEqual(self.saved()['view'], doc['view'])
+
+    def test_missing_run_alone_keeps_the_saved_identity(self):
+        from unittest import mock
+        with mock.patch('map_settings.keep_run', side_effect=OSError('disk full')):
+            code, answer, _ = self.mm('settings', 'sound', 'plaza', 'Rooftop', 'wind')
+        self.assertEqual(answer['data']['partial']['notDone'], ['run'])
+        self.assertEqual(self.folder.record()['settingsSaved']['sha256'], pfx.sha256(self.file.read_bytes()))
+        self.assertEqual(self.mm('settings', 'sound', 'plaza', 'Rooftop', 'wind')[0], 0)
+
     def test_a_failed_local_step_after_the_save_is_partial_and_the_same_command_finishes_it(self):
         from unittest import mock
         real = map_runs.write_json

@@ -715,6 +715,9 @@ def run_check_play(args):
             ('sight pairs', declared('sight')), ('clearances', declared('clearances'))], result)
         if result.count('error'):
             result.next = 'mapmaker cover why %s <i> <j> <level> --hits names what stands at a tile; fix, build again and check again' % args.key
+        if getattr(args, 'control', False):
+            result.note('control', 'Separate control check. The ordinary play report and tiles are unchanged.')
+            return run.finish(result, 'play-control', 'play-control-report.json')
         answer = run.finish(result, 'play', 'play-check-report.json')
         if answer.outcome() != CONFLICT and not run.historical:
             import visual_review
@@ -727,6 +730,7 @@ def add_commands(commands):
     p = commands.leaf('play', run_check_play, 'Routes, doors, rooms, sight and clearance on the newest build, by the game\'s '
                       'own links', group='check', description=__doc__.split('\n\n', 1)[1].replace('    mapmaker check play <key> [--intent <file>]\n\n', ''))
     p.add_argument('key', help='the map\'s key')
+    p.add_argument('--control', action='store_true', help='record a separate control report, retaining failures and leaving the main play result intact')
     p.add_argument('--intent', metavar='<file>', help='an intent file (default: the generator\'s intent.json beside the run, '
                    'else beside the generation the run stands on)')
     p.add_argument('--build-run', metavar='<run>', help=project_checks.BUILD_RUN_HELP)

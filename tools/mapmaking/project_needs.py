@@ -55,6 +55,19 @@ def named_packages(document):
 
     def walk(value):
         if isinstance(value, dict):
+            generated = value.get('generated')
+            if isinstance(generated, dict) and generated.get('kind') in ('shell', 'fracWall'):
+                import paths
+                paths.use('bake')
+                import made_shell
+                import wall_faces
+                for look in made_shell.skin_looks(generated, (document.get('source') or {}).get('map')):
+                    count(look['map'])
+                try:
+                    for face in wall_faces.face_donors(generated):
+                        count(face['map'])
+                except wall_faces.FaceError:
+                    pass  # The compiler diagnoses an unknown mesh.
             for key in REFERENCES:
                 ref = value.get(key)
                 if isinstance(ref, dict) and isinstance(ref.get('package'), str):

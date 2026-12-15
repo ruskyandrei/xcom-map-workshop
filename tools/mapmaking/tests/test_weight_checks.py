@@ -141,7 +141,12 @@ class Commands(fx.Computer):
     def test_lightest_with_nothing_prepared_skips_each_placing(self):
         ws = self.workspace()
         doc = dict(id='p1', revision=3, added=[dict(actor=P + 'X', **{'from': dict(package='URB_A', level='base', actor=P + 'Crate_1')})])
-        self.map_with_a_run(ws, doc)
+        import study_fixtures as sf
+        self.map_with_a_run(ws, dict(doc, added=[]))
+        current = sf.cleared_project(ws, key='yard', added=doc['added'])
+        applied = self.answer(['sources', 'lightest', 'yard', '--apply', '--workspace', str(ws.root), '--json'])
+        self.assertEqual(applied['revision'], current['revision'])
+        self.assertIn('not-weighed', [f['code'] for f in applied['findings']])
         out = self.answer(['sources', 'lightest', 'yard', '--workspace', str(ws.root), '--json'])
         self.assertEqual(out['status'], 'ok')
         self.assertEqual([f['code'] for f in out['findings']], ['not-weighed'])

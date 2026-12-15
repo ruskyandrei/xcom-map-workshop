@@ -588,6 +588,18 @@ class KeepsTheUsersWork(fx.Computer):
                 answer = self.refused('owner-unknown')
                 self.assertIn('mapmaker runs yard', answer['next'])
 
+    def test_interrupted_candidate_can_finish_without_a_second_save(self):
+        from unittest import mock
+        original = self.file.read_bytes()
+        with mock.patch.object(map_runs.MapFolder, 'write_record', side_effect=OSError('disk full')):
+            code, out, _ = self.generate('--into', 'spare')
+        self.assertEqual(out['next'], 'mapmaker recover-candidate spare')
+        code, out, _ = sf.run_main('recover-candidate', 'spare', '--workspace', self.ws.root)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(map_runs.map_of(self.ws, 'spare').base()['revision'], 1)
+        self.assertEqual(self.file.read_bytes(), original)
+        self.assertEqual(sf.run_main('recover-candidate', 'spare', '--workspace', self.ws.root)[0], 3)
+
     def test_a_save_by_hand_is_kept_and_a_candidate_generated_beside_it(self):
         first = self.generated_once()
         generated = self.file.read_bytes()

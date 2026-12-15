@@ -518,8 +518,9 @@ def run_lightest(args):
     import piece_sources
     ws = workspace.current(args)
     folder = map_runs.map_of(ws, args.key)
-    run = folder.run()
-    document = run.project()
+    pid = folder.record()['id']
+    document, data = map_runs.saved_file(ws, None, pid)
+    run = map_runs.run_for(folder, document, data)
     result = Result('sources lightest', args.key)
     result.revision, result.run = document.get('revision'), run.name
     sources = piece_sources.Sources(folder.sources_file)
@@ -565,6 +566,9 @@ def run_lightest(args):
                 r['package'], r['actor'], r['copies'], r['now'], b['package'], b['actor'], b['texels'], r['saving'] / 1e6),
                 '%s:%s' % (r['package'], r['actor']))
     if args.apply:
+        if folder.record()['id'] != pid or map_runs.saved_file(ws, None, pid)[1] != data:
+            from command_results import CONFLICT
+            raise Stop(CONFLICT, 'The save changed while weighing pieces. Run sources lightest again.')
         applied = keep_lighter(sources.kept, rows)
     if applied:
         sources.save()

@@ -331,18 +331,20 @@ class SetAside:
         home = self.run.folder / 'replaced'
         builds = [p for p in sorted(ws.builds.iterdir()) if p.is_dir() and not p.name.startswith('.')
                   and ((outputnames.read_manifest(p) or {}).get('project') or {}).get('id') == old['id']] if ws.builds.is_dir() else []
+        moves = [(path, home / 'project' / path.name), (store.state(old['id']), home / 'state')]
+        moves.extend((b, home / 'builds' / b.name) for b in builds)
+        # Persist the whole journal before moving the first file.
+        moves = [(src, dst) for src, dst in moves if src.exists()]
+        self.run.record['setAside'] = [dict(was=str(src), now=str(dst.relative_to(self.run.folder))) for src, dst in moves]
+        self.run.save()
         try:
-            for src, dst in [(path, home / 'project' / path.name), (store.state(old['id']), home / 'state')] + \
-                    [(b, home / 'builds' / b.name) for b in builds]:
-                if src.exists():
-                    dst.parent.mkdir(parents=True, exist_ok=True)
-                    src.replace(dst)
-                    self.moved.append((src, dst))
+            for src, dst in moves:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                src.rename(dst)
+                self.moved.append((src, dst))
         except OSError:
             self.restore()
             raise
-        self.run.record['setAside'] = [dict(was=str(src), now=str(dst.relative_to(self.run.folder))) for src, dst in self.moved]
-        self.run.save()
 
     def restore(self):
         """Everything moved put back where it was (the new base was not made)."""
@@ -355,6 +357,59 @@ class SetAside:
             self.run.record['setAside'] = []
             self.run.record['restored'] = True
             self.run.save()
+
+
+def restore_replaced(args):
+    from pathlib import Path
+    ws = workspace.current(args)
+    folder = map_runs.map_of(ws, args.key)
+    old = replaceable(folder)
+    pid = old['id']
+    run = next((r for r in folder.all_runs() if r.record.get('command') == 'new --replace'
+                and (r.record.get('replaced') or {}).get('id') == pid and r.record.get('setAside')), None)
+    if not run or map_runs.current_save(ws, pid) is not None:
+        raise Stop(CONFLICT, 'No interrupted replacement of the current project to restore.')
+    store = projects.ProjectStore(ws.projects)
+    claims = outputnames.Claims(store, ws.builds, project_id=pid)
+    if claims.conflicts(list((old.get('output') or {}).values())):
+        raise Stop(CONFLICT, 'Another project or build now uses these output names.')
+    home = run.folder / 'replaced'
+    moves = []
+    for entry in run.record['setAside']:
+        src, dst = Path(entry['was']), run.folder / entry['now']
+        if dst.parent == home / 'project' and dst.suffix == '.json':
+            expected = ws.projects / dst.name
+            if not dst.is_file() or map_runs.sha256(dst.read_bytes()) != run.record['project']['sha256']:
+                raise Stop(CONFLICT, 'The set-aside project is missing or changed.')
+        elif dst == home / 'state':
+            expected = store.state(pid)
+        elif dst.parent == home / 'builds':
+            expected = ws.builds / dst.name
+        else:
+            raise Stop(CONFLICT, 'Unknown set-aside location.')
+        if (src != expected or src.name in ('', '.', '..') or src.resolve() != src.absolute()
+                or dst.resolve() != dst.absolute() or dst.exists() == src.exists()):
+            raise Stop(CONFLICT, 'Restore would replace newer work or use an unexpected path.')
+        if dst.exists():
+            moves.append((dst, src))
+    if not moves or moves[0][0].parent != home / 'project':
+        raise Stop(CONFLICT, 'The project file is not in the replacement journal.')
+    result = Result('restore-replaced', args.key)
+    result.run = run.name
+    result.data['files'] = [str(src) for dst, src in moves]
+    if not args.apply:
+        result.summary = 'Would restore %s and its saved files from run %s.' % (old['name'], run.name)
+        result.next = 'mapmaker restore-replaced %s --apply' % args.key
+        return result
+    for dst, src in reversed(moves):
+        src.parent.mkdir(parents=True, exist_ok=True)
+        if src.exists():
+            raise Stop(CONFLICT, 'Restore stopped because a destination is now occupied.')
+        dst.rename(src)
+    run.record.update(setAside=[], restored=True)
+    run.save()
+    result.summary = 'Restored the original project and its set-aside files.'
+    return result
 
 
 def run_new(args):
@@ -558,6 +613,9 @@ def run_prefab_list(args):
 
 
 def add_commands(commands):
+    p = commands.leaf('restore-replaced', restore_replaced, 'Preview restoration after new --replace was interrupted before saving')
+    p.add_argument('key')
+    p.add_argument('--apply', action='store_true', help='restore the missing workspace project and builds')
     p = commands.leaf('new', run_new, 'Start a map: a base map cleared by the editor\'s own Clear map and saved here',
                       description='Open the base map headless on this workspace\'s server, clear it with the editor\'s own Clear '
                       'map (every part of the map\'s whole play area, its ground pieces too, even past a smaller grid; the scenery '

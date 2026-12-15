@@ -288,14 +288,23 @@ class Sources:
         """A placing of a mesh in a map that is prepared here (game_scene.Scene.first chooses which)."""
         key = '%s/%s%s' % (package, mesh, '' if cls is None else '/' + cls)
 
-        def make():
-            scene = game_scene.open_scene(workspace_of(self), package) if self.path is not None else None
-            placed = scene.first(mesh, cls) if scene else None
-            if placed is None:
-                raise Stop(FAILED, 'the map %s places no mesh called %r' % (package, mesh), code='no-piece',
-                           next='mapmaker scene pieces %s' % package)
-            return self._made(key, 'piece', [(scene.map, placed['actor'])])
-        return self._get(key, make)
+        self.used.add(key)
+        kept = self.kept['sources'].get(key)
+        if kept and self.client is None:
+            return kept
+        scene = game_scene.open_scene(workspace_of(self), package) if self.path is not None else None
+        placed = scene.first(mesh, cls) if scene else None
+        if placed is None:
+            raise Stop(FAILED, 'the map %s places no mesh called %r' % (package, mesh), code='no-piece',
+                       next='mapmaker scene pieces %s' % package)
+        lookup = dict(package=package, mesh=mesh, cls=cls, sha256=scene.sha256, exporter=scene.exporter,
+                      actor=placed['actor'])
+        if kept and kept.get('meshLookup') == lookup and self._current(kept):
+            return kept
+        source = self._made(key, 'piece', [(scene.map, placed['actor'])], dict(meshLookup=lookup))
+        if kept:
+            self._drop_lighter(key, kept, source)
+        return source
 
     def set(self, name, members):
         """Several placings kept as they stand to one another, about the first one's pivot: [(map, actor), ...]."""
@@ -311,6 +320,9 @@ class Sources:
         if not isinstance(ref, str):
             raise Stop(USAGE, 'not a piece: %r (a library name, "Map:Actor", or a source)' % (ref,))
         kept = self.kept['sources'].get(ref)
+        if isinstance(kept, dict) and kept.get('meshLookup'):
+            query = kept['meshLookup']
+            return self.mesh(query['package'], query['mesh'], query.get('cls'))
         if isinstance(kept, dict) and (kept.get('lookup') or kept.get('library')):
             # (a source found by its library name stands only while its lookup does: asked as name() asks it)
             asked, _, prefer = ref.partition('@')

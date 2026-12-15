@@ -418,6 +418,8 @@ class BuildQueue:
                     q['items'].append(item)
                     rows[project_id] = item
                     appended.append(project_id)
+                if project_id not in already:
+                    item['requestId'] = request['requestId']
                 self.estimates[item['itemId']] = self._estimate(item)
             if len(q['items']) > MAX_ROWS:
                 raise problem(409, f'A queue holds at most {MAX_ROWS} rows.', 'queue-full', queue=self._view())
@@ -919,7 +921,7 @@ class BuildQueue:
         running_id, job = (self.active[0], self.builds.pinned_status(self.active[1].job)) if self.active else (None, None)
         items, position = [], 0
         for item in q['items']:
-            row = {k: item.get(k) for k in ('itemId', 'project', 'name', 'variant', 'state', 'attempts', 'queuedAt', 'startedAt',
+            row = {k: item.get(k) for k in ('itemId', 'requestId', 'project', 'name', 'variant', 'state', 'attempts', 'queuedAt', 'startedAt',
                                             'endedAt', 'seconds', 'result', 'error', 'interrupted')}
             row['revision'] = (item.get('attempt') or {}).get('revision')
             row['attempt'] = (item.get('attempt') or {}).get('id')
