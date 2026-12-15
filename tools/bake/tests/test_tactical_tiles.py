@@ -25,6 +25,22 @@ class TacticalReference(unittest.TestCase):
                                        for l in row['links'] if l['types']])
         self.assertFalse(m.floor[9, 4, 0]['links'])
 
+    def test_floor_export_keeps_its_qualified_name(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        m = grid()
+        t = (1,1,0)
+        actor = 'Level.Deck'
+        m.p = SimpleNamespace(name=lambda i: actor)
+        m.floor[t]['actor'] = 5
+        g = Grid(m)
+        g.world = Mock(pieces=[], overlaps=Mock(return_value=[]))
+        g.rebuilt = {}
+        with patch('native_copy.placed_pose', return_value=((1,2,3),(0,0,0))), \
+                patch('tile_rule.direction', return_value=None):
+            row = query(g,dict(op='tile', tile=t, explain=True))
+        self.assertEqual((1,2,3),row['poses'][row['floorActor']]['location'])
+
     def test_window_then_wall(self):
         m = grid()
         m.static[3, 4, 0] |= 0x100

@@ -175,7 +175,8 @@ export function createTacticalPreview({ $, camera, controls, world, renderer, ra
             placed.rotation.every((v,i) => Math.abs(((v - pose.rotation[i] + 98304) % 65536) - 32768) <= 2))
           matches.push([id,root]);
       }
-      text(parent, 'div', name + (matches.length > 1 ? ' · several matches' : ''));
+      const candidates = matches.map(([,root]) => short(root.userData.source.actor ?? 'unnamed'));
+      text(parent, 'div', name + (matches.length > 1 ? ' · Possible matches · ' + candidates.join(', ') : ''));
       if (matches.length !== 1) continue;
       const [[id, root]] = matches;
       const buttons = text(parent, 'div', '', 'tacRow');

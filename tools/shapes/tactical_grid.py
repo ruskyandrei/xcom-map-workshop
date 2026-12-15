@@ -147,12 +147,17 @@ class Grid(BuildTiles):
         actor = self.floors.get(t, {}).get('actor')
         poses = {}
         for pc in world.pieces:
-            if pc.name not in names and pc.actor != actor:
+            if pc.name not in names:
                 continue
             if pc.name in poses:
                 poses[pc.name] = None
                 continue
             location, rotation = native_copy.placed_pose(self.m.p, pc.actor)
             poses[pc.name] = dict(location=location, rotation=rotation)
+        # The floor store identifies an export by index. Its public name includes its outer,
+        # whereas collision traces report a short name. Only the exact export owns the floor.
+        if actor and actor > 0:
+            location, rotation = native_copy.placed_pose(self.m.p, actor)
+            poses[self.m.p.name(actor)] = dict(location=location, rotation=rotation)
         return dict(blockers=blockers if t not in self.stops else [], ways=ways, poses=poses,
                     predictedLinks=self.predicted().get(t, []))
