@@ -63,7 +63,7 @@ app.js holds only what joins the modules:
 - `open`, which starts the page (the map list read, the first run's install asked for, the map browser made, the map
   the address asks for opened, or the browser shown on it to prepare it) and calls `startScene`, which starts each
   area's part of the scene in its order (section 3);
-- the event wiring: the panels' field handlers, the pointer handlers and the draw loop, each calling what the
+- the event wiring: the panels' field handlers, the grid's pointer handlers and the draw loop, each calling what the
   factories return;
 - a few helpers that join the page's own objects to the modules: `$`, the sun's shadows asked for again
   (`touchShadows`), the edit event's memo around the hub's edit run (`editChanged`, the gizmo's `onEdit`), the hub's
@@ -333,6 +333,7 @@ its rules, records and words go in, with their node tests in `tools/viewer/tests
 
 | Kind of work | Where it goes |
 | --- | --- |
+| Canvas input | [Pointer wiring](tools/viewer/web/pointer_wiring.js) owns the press shared by picking and drag listeners. The earlier grid handler clears it through a callback. Capture order is tool handles, sun, lights, then normal picking. Navigation and tool logic stay with their owners. |
 | A new area of the page (a panel, a view, a tool) | A module of its own in `tools/viewer/web`, and a row here. Its rules, records and words go in a pure module with a node test; what draws and wires its panel goes in a factory that takes what it needs of other areas as one argument object (`createProjectDialog` in [`project_files.js`](tools/viewer/web/project_files.js) and `createQueueController` in [`build_queue.js`](tools/viewer/web/build_queue.js) are the model; section 3, "The page"). |
 | Opening, saving or leaving a document, its drafts kept for recovery, whether it has changes not saved, whether projects can be had on the scene open, the banner under the header | [`document_session.js`](tools/viewer/web/document_session.js) (`createDocumentSession`; `projectsAvailable` a plain export). The prefab builder's own saving and opening are in [`builder_session.js`](tools/viewer/web/builder_session.js), and share its drafts' state in [`editor_state.js`](tools/viewer/web/editor_state.js). |
 | A new part of what a project keeps of the scene (saved, and put back when it opens) | [`document_state.js`](tools/viewer/web/document_state.js): `editStateNow` writes it into the state, `applyState` puts it back on the map. [`document_session.js`](tools/viewer/web/document_session.js) carries it between the file and those two (`openProject`, `offerProjectDraft`, `saveProject`). Then as for a field of the project document. |
@@ -565,8 +566,7 @@ write sits inside an expression gives back what it set (`setWavePlayer`: `player
 logical assignment is the same test with the setter's call (`lineCollision ?? setLineCollision(new Map())` sets it
 only when it is null).
 
-app.js declares only the state its own wiring reads: the sun's shadows' timer, the draw loop's clocks, the press the
-pointer handlers share (`pointerStart`) and the Map lighting mode's `applyLighting`, which `startScene` sets. New
+app.js declares only the state its own wiring reads: the sun's shadows' timer, the draw loop's clocks and the Map lighting mode's `applyLighting`, which `startScene` sets. New
 state never goes there. An assignment to an imported name throws only when its line runs, and no browser check runs
 every line: `web_names` (section 5) finds one, and a change that moves state searches for writes to the moved names
 left behind.
@@ -622,7 +622,7 @@ The order app.js makes them in:
 7. the Spawns, Effects, Landing zones and Buildings views, the selection, the views' switching, Select all of a kind;
 8. the cover blocks, the clipboard, the made pieces (base, looks, drawing, panel, Break), Delete and Reset, the
    cutaway;
-9. `open` and `startScene`; then the event wiring, the Add panel's browsers, the wheel's stepping (before navigation,
+9. `open` and `startScene`; then event wiring including `createPointerWiring`, the Add panel's browsers, the wheel's stepping (before navigation,
    whose wheel asks it first), navigation and the draw loop.
 
 **Opening a scene.** As a map or a prefab opens, app.js's `startScene` calls each area's part of the scene in a fixed
