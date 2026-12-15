@@ -125,7 +125,7 @@ class SourceBoxes:
             if not parts or not source.get('box') or source.get('kind') == 'look':
                 continue
             first = parts[0]
-            self.by[(first['package'].lower(), short(first['actor']))] = dict(box=source['box'], cls=first.get('cls'),
+            self.by[(first['package'].lower(), short(first['actor']))] = dict(box=source['box'], cls=first.get('cls'), original=first,
                                                                                name=source.get('name'), parts=len(parts))
             for part in parts[1:]:
                 key = (part['package'].lower(), short(part['actor']))
@@ -139,6 +139,30 @@ class SourceBoxes:
     def get(self, record):
         f = record.get('from') or {}
         return self.by.get((str(f.get('package', '')).lower(), short(f.get('actor'))))
+
+
+def original_offset(record, source):
+    """The translation from an individual measured placing, or None if the original fit is unknown."""
+    part = source.get('original')
+    if not part or source['parts'] != 1 or record.get('sizeBy') or record.get('state') or not record.get('rotation'):
+        return None
+    donor = record['from']
+    if (donor.get('package') != part['package'] or donor.get('actor') != part['actor']
+            or donor.get('level') != 'base' or record.get('components') != [part.get('component')]
+            or not part.get('loc') or not part.get('rot')
+            or any((a - b) % 65536 for a, b in zip(record['rotation'], part['rot']))):
+        return None
+    return tuple(a - b for a, b in zip(record['location'], part['loc']))
+
+
+def copied_together(a, b):
+    """Distinct actors from one map, still in their original relative positions (copy_records keeps four decimals)."""
+    x, y = a.get('offset'), b.get('offset')
+    if x is None or y is None:
+        return False
+    left, right = a['record'], b['record']
+    return (left['from']['package'] == right['from']['package'] and left['from']['actor'] != right['from']['actor']
+            and left['location'] != right['location'] and all(abs(i - j) <= 0.00011 for i, j in zip(x, y)))
 
 
 def made_box(record):
@@ -211,6 +235,7 @@ class Pieces:
             found = self.sources.get(record)
             if found:
                 item['cls'] = found['cls']
+                item['offset'] = original_offset(record, found)
                 if found['box']:
                     local = sized(found['box'], record.get('sizeBy'))
                     x, y, z = record['location']
@@ -349,7 +374,10 @@ def check_overlaps(result, pieces, origin):
             through = wall is not None and min(o[0], o[1]) >= min(min(wall['box'][1] - wall['box'][0], wall['box'][3] - wall['box'][2]),
                                                                   2 * OVERLAP_SLACK) - 1
             where = where_of(origin, a['box'], origin[2])
-            if tall and through and share < SAME_PLACE:
+            if tall and share >= SAME_PLACE and copied_together(a, b):
+                result.judge('overlap-source', '%s and %s overlap as in their source map. Check their fit in the pictures.'
+                             % (a['label'], b['label']), where, actors=[a['actor'], b['actor']])
+            elif tall and through and share < SAME_PLACE:
                 thing = b if wall is a else a
                 result.error('overlap', '%s stands in %s (%.0f by %.0f by %.0f of their boxes shared): move it out, against it'
                              % (thing['label'], wall['label'], *o), where, actors=[a['actor'], b['actor']])
@@ -380,20 +408,26 @@ def check_support(result, pieces, origin, floors=(), pasted=None):
     pasted = pasted or {}
     things = [p for p in pieces.boxed(('copy',)) if p['box'][5] - p['box'][4] >= 4.0 and p['cls'] not in DOOR_CLASSES]
     under = surfaces(pieces)
+    originals = {id(p['box']): p for p in things if p.get('offset') is not None}
     index = grid_index([dict(box=b) for b, _ in under]) if under else None
     columns = collections.defaultdict(list)
     for x, y, z in floors:
         columns[(int(math.floor((x - origin[0]) / TILE)), int(math.floor((y - origin[1]) / TILE)))].append(z)
     floating = held_by_prefab = 0
-    for p in things:
+    supported = set()
+    for p in sorted(things, key=lambda p: p['box'][4]):
         b = p['box']
         thin = min(b[1] - b[0], b[3] - b[2]) <= 30.0       # (a picture, a sign, a wall lamp: what hangs on a wall)
-        best, held = None, False
+        best, held, neighbour = None, False, None
         for k in (near(index, [b[0] - TOUCH, b[1] + TOUCH, b[2] - TOUCH, b[3] + TOUCH]) if index else ()):
             box, label = under[k]
             if box is b:
                 continue
             o = overlap(b, box)
+            # A narrow wall can support a much wider roof. Keep checking the lower part itself.
+            if (id(box) in supported and box[4] < b[4] and min(o) >= -TOUCH and max(o[:2]) > 0
+                    and copied_together(p, originals[id(box)])):
+                neighbour = label
             if o[0] > 0 and o[1] > 0 and o[0] * o[1] >= 0.2 * max(footprint(b), 1.0) and box[5] <= b[4] + 30.0:
                 best = box[5] if best is None else max(best, box[5])
             elif thin and o[2] > 0 and min(o[0], o[1]) > -TOUCH and (o[0] > 0 or o[1] > 0):
@@ -404,9 +438,12 @@ def check_support(result, pieces, origin, floors=(), pasted=None):
         for z in columns.get((i, j), ()):
             if z <= b[4] + 30.0:
                 best = z if best is None else max(best, z)
+        gap = None if best is None else b[4] - best
+        # A suspended cluster cannot vouch for itself. Require a path down to a measured surface.
+        if id(b) in originals and (neighbour or gap is not None and gap <= SUPPORT_GAP):
+            supported.add(id(b))
         if held:
             continue
-        gap = None if best is None else b[4] - best
         if best is None or gap > SUPPORT_GAP:
             what = 'nothing under it' if best is None else 'nothing under it for %.0f units (the surface under it is at %.0f)' % (gap, best)
             if p['actor'] in pasted:
@@ -416,6 +453,10 @@ def check_support(result, pieces, origin, floors=(), pasted=None):
                              'mapmaker check build --prefab "%s" and its test build are the verdict'
                              % (p['label'], what, pasted[p['actor']], pasted[p['actor']]),
                              where_of(origin, b, origin[2]), actor=p['actor'])
+                continue
+            if neighbour:
+                result.judge('support-source', '%s touches %s as in their source map. Check the support in the pictures.'
+                             % (p['label'], neighbour), where_of(origin, b, origin[2]), actor=p['actor'])
                 continue
             floating += 1
             result.error('floats', '%s has %s: its bottom is at %.0f' % (p['label'], what, b[4]), where_of(origin, b, origin[2]),
@@ -1214,6 +1255,8 @@ def add_commands(commands):
                           '  overlaps    two solid things in one place (copies, made walls, the base map\'s pieces left)\n'
                           '  support     a thing with nothing under, beside or over it (it floats; one a paste made\n'
                           '              stands as its prefab has it: to judge)\n'
+                          '              Original overlaps and support by a lower neighbour copied with the same\n'
+                          '              offset from one measured map need visual review.\n'
                           '  doors       a solid thing in a made wall\'s doorway or the tile before it, either side\n'
                           '  grid        a piece that looks like cover off its tiles, turned or tipped (to judge: by its\n'
                           '              drawn box; mapmaker check cover on a build is the verdict)\n'

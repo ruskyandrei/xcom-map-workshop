@@ -45,6 +45,11 @@ own maps answer both, if you read them first.
   wrong instance ran 768 units past each corner and through the gap meant for a road.
   - **Check:** after placing, read the placed piece's box back and assert it lies where you meant (the generator's
     measured boxes are per instance). `mapmaker check project <key>` lists pieces off their tiles and overlaps.
+- **Check parts copied together against the donor.** With individual measured sources placed by
+  `d.like` at a common offset, `mapmaker check project <key>` can report `overlap-source` or
+  `support-source` for parts that fit as they did on the donor map. Inspect the fit and ground
+  contact in pictures. A vehicle roof can sit on narrow side panels. Moving or resizing just one
+  piece can break that fit.
 - **A piece's colour is its instance's.** Vertex-painted meshes (names with `VertPaint`) take their colour from the
   map they are copied from: a base map's rocks had moss painted on them, green on a snow map. The library's thumbnails
   show the mesh unpainted, so they don't tell. Read the donor's paint and material in its scene and copy an instance

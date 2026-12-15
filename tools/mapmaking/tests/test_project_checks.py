@@ -27,7 +27,30 @@ def codes(result, level=None):
     return [f['code'] for f in result.findings if level is None or f['level'] == level]
 
 
+def trailer(lift=0, shift=0, size=None):
+    """Two individual sources copied as a truck side and its roof. Only a narrow strip supports the roof."""
+    side = fx.source('side', 'XComLevelActor_71', box=[-6, 6, -96, 96, 0, 120])
+    roof = fx.source('roof', 'XComLevelActor_72', box=[-70, 70, -96, 96, 0, 32])
+    side['parts'][0]['loc'] = [0, 0, 0]
+    roof['parts'][0]['loc'] = [62, 0, 98]
+    d = fx.doc(sources=fx.Sources([side, roof]))
+    fx.ground(d, d.sources)
+    d.like('side', 400, 400, 3 + lift, flags={'cover': False})
+    d.like('roof', 400 + shift, 400, 3 + lift, extra={'sizeBy': size} if size else None)
+    return d
+
+
 class Overlaps(unittest.TestCase):
+    def test_parts_in_their_original_positions_relative_to_each_other(self):
+        parts = ('overlaps', 'support')
+        r = check(trailer(), parts)
+        self.assertEqual(codes(r, 'error'), [])
+        self.assertEqual(codes(r, 'judge'), ['overlap-source', 'support-source'])
+        self.assertIn('floats', codes(check(trailer(lift=100), parts), 'error'))
+        for d in (trailer(shift=1), trailer(size=[1.1, 1, 1])):
+            self.assertIn('overlap', codes(check(d, parts), 'error'))
+            self.assertIn('floats', codes(check(d, parts), 'error'))
+
     def test_two_crates_on_one_tile(self):
         d = fx.doc()
         d.at_tile('crate', 3, 3)
@@ -370,8 +393,7 @@ class Runs(unittest.TestCase):
 class Command(mfx.Computer):
     def test_the_report_is_kept_and_noted_on_the_run(self):
         ws = self.workspace()
-        d = fx.doc()
-        fx.ground(d, d.sources)
+        d = trailer()
         d.at_tile('crate', 3, 3)
         d.at_tile('crate', 3, 3)
         document = d.document()
@@ -394,11 +416,12 @@ class Command(mfx.Computer):
         answer = json.loads(out.getvalue())
         self.assertEqual((code, answer['status'], answer['command']), (1, 'failed', 'check project'))
         self.assertEqual([f['code'] for f in answer['findings'] if f['level'] == 'error'], ['overlap'])
-        self.assertIn('3 pieces, 3 boxed', answer['summary'])
+        self.assertIn('5 pieces, 5 boxed', answer['summary'])
+        self.assertIn('support-source', [f['code'] for f in answer['findings']])
         report = run.path('project-check-report.json')
         self.assertTrue(report.is_file())
         self.assertEqual(map_runs.read_json(run.file)['checks']['project']['status'], 'failed')
-        self.assertEqual(json.loads(report.read_text(encoding='utf-8'))['counts'], {'error': 1})
+        self.assertEqual(json.loads(report.read_text(encoding='utf-8'))['counts'], {'error': 1, 'judge': 2})
         self.assertEqual(answer['data']['inspected'], dict(run=run.name, revision=None, sha256=run.record['project']['sha256'], current=True))
 
     def test_help_says_each_part(self):
