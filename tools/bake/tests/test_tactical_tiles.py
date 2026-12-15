@@ -52,6 +52,8 @@ class TacticalPairs(unittest.TestCase):
             self.assertEqual(self.b, answer['to'])
         self.assertIn('pawn-offset-may-change-height', answer['uncertainties'])
         self.assertEqual('flanked', self.shot((6,2,0))['coverReason'])
+        self.assertTrue(self.shot((6,2,0))['possiblePointBlank'])
+        self.assertFalse(self.shot((6,1,0))['possiblePointBlank'])
 
     def test_only_one_lean_available(self):
         a = (9,3,0)

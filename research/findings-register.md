@@ -552,6 +552,14 @@ The same module's prefab import already checks a proposal reference.
 
 ## Rendering
 
+### F-413 · Cover for a shot and the shield at rest
+
+**Verified** (15 December, [EXP-166](experiments/EXP-166-tactical-preview.md)).
+With two facing sides of different heights on the same tile, changing the attacker changed the
+shot breakdown between full and partial cover even while the shield icon stayed full. Read the
+breakdown for the selected shot. The step-out log at selection can also differ from an earlier
+flank check at placement. The preview keeps its native prediction apart from the live list.
+
 ### F-412 · Bone textures on discarded skinned copies
 
 **Fixed** (15 December, [EXP-165](experiments/EXP-165-editor-performance-checks.md)).

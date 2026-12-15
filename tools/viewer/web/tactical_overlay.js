@@ -82,12 +82,41 @@ export function createTacticalOverlay({ world, rayAt, chosenStorey }) {
     const edge = [pos(-36,3),pos(36,3),pos(36,active ? 11 : 6),pos(-36,active ? 11 : 6)];
     pins.add(surface([0,1,2,0,2,3].flatMap(i => edge[i].toArray()), color, 1));
   }
-  function draw(row, applied) {
+  function arrow(a, b, color, dashed = false) {
+    const d = b.clone().sub(a).normalize(), right = new V(-d.z, 0, d.x).normalize();
+    const head = a.clone().lerp(b, .68), tail = head.clone().addScaledVector(d,-25);
+    if (!dashed) {
+      const edge = [a.clone().addScaledVector(right, -2), a.clone().addScaledVector(right, 2),
+                    b.clone().addScaledVector(right, 2), b.clone().addScaledVector(right, -2)];
+      pins.add(surface([0,1,2,0,2,3].flatMap(i => edge[i].toArray()), color, 1));
+    }
+    line(pins, [a,b], color, dashed);
+    if (!dashed) pins.add(surface([head,tail.clone().addScaledVector(right,10),tail.addScaledVector(right,-10)]
+      .flatMap(p => p.toArray()), color, 1));
+  }
+  function shot(r) {
+    if (!r) return;
+    const standing = middle(r.from), end = middle(r.to);
+    for (const p of [standing,end]) p.y += 38;
+    mark(r.from, 0x78eee1);
+    if (r.los === 'blocked') arrow(standing, end, 0xff8c7c, true);
+    if (!r.firingTile) return;
+    const start = middle(r.firingTile); start.y += 38;
+    if (r.shooterLean !== 'none') {
+      mark(r.firingTile, 0x8dfce2, true);
+      line(pins,[standing,start],0x9df3ea,true);
+      if (!r.standingVisible) line(pins,[standing,end],0xd48773,true);
+    }
+    arrow(start, end, 0x83ffee);
+  }
+  function draw(row, applied, result, occupied) {
     dispose(pins);
+    shot(result);
+    if (occupied) mark(occupied, 0xff7b79, true);
     if (!row || row.tile[2] !== level || row.location && !visible(row)) return;
     mark(row.tile, 0xffca70);
     for (const side of row.faces) shield(row, side, applied === side.face);
-    for (const link of row.links ?? []) {
+    for (const link of result ? [] : row.links ?? []) {
       if (link.to[2] === level) line(pins, [middle(row.tile), middle(link.to)], 0xc5d9eb, true);
     }
   }

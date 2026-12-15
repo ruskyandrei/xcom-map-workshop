@@ -6,7 +6,7 @@ import { assigning, breaking, builder, builderMode, data, gridDrag, gridTool, la
   tacticalOn, wallDrawing, zonePlacing } from './editor_state.js';
 import { anyGizmoBusy } from './view_gizmo.js';
 import { createTacticalOverlay } from './tactical_overlay.js';
-import { address, directions, localRow, pickLevel, sameTile, statuses, viewGrid } from './tactical_rules.js';
+import { address, directions, localRow, pickLevel, sameTile, statuses, viewGrid, shotWords } from './tactical_rules.js';
 
 const post = (part, body) => call('POST', '/tactical/' + part, body);
 const get = part => call('GET', '/tactical/' + part, undefined, { init: { cache: 'no-store' } });
@@ -19,6 +19,7 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
   const overlay = createTacticalOverlay({ world, rayAt, chosenStorey });
   const panel = $('tacticalPanel'), detail = $('tacDetails'), levels = $('tacLevel');
   let lease, snapshot, grid, level = null, source, context, basis, target, hovered, question, info;
+  let shooter, result, occupied, choosing = false, timer, pairId = 0, radii = [27,27];
   let sequence = 0, epoch = 0, levelRequest = 0, nextCheck = 0, pending = false, dock;
   const rows = new Map(), loaded = new Set();
   const doc = () => builderMode ? builder.doc : project?.doc;
@@ -33,7 +34,7 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
     return button;
   }
   function reset() {
-    epoch++; sequence++; levelRequest++;
+    epoch++; sequence++; clearTimeout(timer); pairId++; result = null; choosing = false; levelRequest++;
     release(lease); lease = snapshot = source = grid = hovered = info = null;
     rows.clear(); loaded.clear(); overlay.clear();
     $('tacReady').hidden = true; $('tacActions').replaceChildren(); $('tacStatus').textContent = '';
@@ -71,7 +72,7 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
       }
       snapshot = job.snapshot; source = job.source; grid = viewGrid(job.grid, source.placement);
       const key = JSON.stringify([grid.corner, grid.dims, grid.offset, source.source?.sha256]);
-      if (basis !== key) { target = null; level = null; }
+      if (basis !== key) { target = shooter = occupied = null; level = null; radii = [27,27]; }
       basis = key;
       grid.levels.forEach((n, i) => levels.add(new Option(String(i), String(i))));
       $('tacActions').replaceChildren();
@@ -81,7 +82,19 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
         '. ' + source.exclusions.join(' ') + (source.omissions.length ? ' Omitted ' + JSON.stringify(source.omissions) : '');
       await changeLevel(level ?? pickLevel(grid, controls.target.y));
       if (epoch !== token) return;
-      if (target) await inspect(target);
+      if (target) {
+        await loadLevel(target[2]);
+        if (epoch !== token) return;
+        await inspect(target);
+        if (epoch !== token) return;
+        if (shooter) {
+          await loadLevel(shooter[2]);
+          if (epoch !== token) return;
+          if (rowAt(target).status !== 'stop' || rowAt(shooter).status !== 'stop')
+            flashHint('An endpoint can no longer be used. Clear the shot to pick again.');
+          else requestPair(shooter);
+        }
+      }
       if (epoch === token) pending = false;
     } catch (error) { if (epoch === token) failure(error); }
   }
@@ -98,6 +111,7 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
     try {
       await loadLevel(n);
       if (id !== levelRequest) return;
+      if (!shooter) cancelPair();
       level = n; levels.value = String(n); hovered = null; dock = $('floor').value;
       overlay.show(grid, n, rows); $('tacReady').hidden = false;
       render();
@@ -145,8 +159,53 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
       text(div, 'div', 'Rebuilt links differ · ' + record.predictedLinks.map(l => l.action + ' ' + coords(l.to)).join(' / '));
     pieces(div, record);
   }
+  function cancelPair() {
+    clearTimeout(timer); pairId++; result = null;
+  }
+  function clearShot() {
+    cancelPair(); hovered = shooter = null; render();
+  }
+  function requestPair(t, delay = 0) {
+    cancelPair();
+    const id = pairId;
+    render();
+    timer = setTimeout(async () => {
+      try {
+        const answer = await ask('pair', { from: t, to: target, metres: radii[0], occupied });
+        if (id !== pairId || !answer) return;
+        result = answer; render();
+      } catch (error) { if (id === pairId) failure(error); }
+    }, delay);
+  }
+  function showResult() {
+    $('tacShot').hidden = !result;
+    $('tacShotTools').hidden = !shooter;
+    $('tacOrigins').replaceChildren();
+    $('tacPrediction').textContent = 'Predicted · Ordinary units · ' + radii[0] + ' m sight';
+    $('tacOccupy').textContent = choosing ? 'Cancel pick' : occupied ? 'Free ' + coords(occupied) : 'Occupied…';
+    $('tacRadius').value = radii[0];
+    if (!result) return;
+    const words = shotWords(result);
+    $('tacShooter').textContent = 'Shooter ' + coords(result.from);
+    $('tacLock').textContent = shooter ? 'Pinned' : 'Hover';
+    $('tacCover').textContent = words.cover;
+    $('tacWhy').textContent = words.why + (result.uncertainties.includes('pawn-offset-may-change-height') ?
+      ' Close call. Pawn offsets could change the height.' : '');
+    if (result.possiblePointBlank) $('tacWhy').append(' Adjacent tiles · LWR may show Point Blank.');
+    $('tacLos').textContent = words.los;
+    $('tacFlank').textContent = words.flank;
+    $('tacOrigin').hidden = !words.lean;
+    $('tacFires').textContent = words.lean ? coords(result.firingTile) : '';
+    for (const o of result.origins) text($('tacOrigins'), 'div',
+      (o.face ? directions[o.face] + ' · ' + o.lean : 'Standing') + ' ' + coords(o.tile) + ' · ' +
+      (o.visible ? 'Clear' : o.reason.replaceAll('-', ' ')));
+    if (result.blocker) text($('tacOrigins'), 'div', 'Blocked edge ' + coords(result.blocker.tile) + ' → ' + coords(result.blocker.next));
+    for (const why of result.uncertainties) text($('tacOrigins'), 'div', why.replaceAll('-', ' '));
+    return words.active;
+  }
   function render() {
     if (!grid) return;
+    const applied = showResult();
     const row = info ?? rowAt(target ?? hovered);
     $('tacTitle').textContent = row ? (target ? 'Target ' : 'Tile ') + coords(row.tile).split(', ').slice(0,2).join(', ') : 'Inspect a tile';
     $('tacStatus').textContent = row ? statuses[row.status] ?? 'Unknown' : 'Level ' + level;
@@ -157,11 +216,11 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
       for (const [key, name] of Object.entries(directions)) {
         const side = row.faces.find(s => s.face === key);
         const cell = text(box, 'div', row.diagonal ? ({N:'North-east',S:'South-west',E:'South-east',W:'North-west'})[key] : name,
-                          side ? 'covered' : '');
+                          side ? 'covered' + (applied === key ? ' applied' : '') : '');
         text(cell, 'span', side ? sentence(side.height) : '—', side ? 'tacShield ' + side.height : '');
       }
     }
-    overlay.draw(row);
+    overlay.draw(row, applied, result, occupied);
     restingHint();
   }
   async function ask(op, params) {
@@ -179,13 +238,33 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
     } catch (error) { if (epoch === id) failure(error); }
   }
   function hover(e) {
-    if (!grid || pending || target) return;
+    if (!grid || pending || shooter || choosing) return;
     const t = e && overlay.pick(e.clientX, e.clientY);
-    if (!sameTile(t, hovered)) { hovered = t; render(); }
+    if (sameTile(t, hovered) || !t && !hovered) return;
+    hovered = t;
+    if (target && t && !sameTile(t, target) && rowAt(t).status === 'stop' && rowAt(target).status === 'stop')
+      requestPair(t, 95);
+    else { cancelPair(); render(); }
   }
   function click(e) {
     if (!grid) return;
-    inspect(overlay.pick(e.clientX, e.clientY));
+    pickTile(overlay.pick(e.clientX, e.clientY));
+  }
+  function pickTile(t) {
+    if (!t) return back();
+    if (choosing) {
+      if (sameTile(t,target) || sameTile(t,shooter) || rowAt(t).status !== 'stop') return flashHint('Pick another free tile');
+      occupied = t; choosing = false;
+      if (shooter) requestPair(shooter); else render();
+      return;
+    }
+    if (target && rowAt(target).status === 'stop') {
+      if (sameTile(t, target)) return;
+      if (rowAt(t).status !== 'stop' || sameTile(t, occupied)) return flashHint(sameTile(t, occupied) ? 'Occupied' : statuses[rowAt(t).status]);
+      shooter = t; hovered = null; requestPair(t);
+    } else {
+      cancelPair(); shooter = null; inspect(t);
+    }
   }
   function wheel(e) {
     if (!tacticalOn || !e.ctrlKey) return false;
@@ -227,9 +306,28 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
     }
   }
   function back() {
-    if (target) inspect(null); else toggle(false);
+    if (choosing) { choosing = false; render(); }
+    else if (shooter || result) clearShot();
+    else if (target) { cancelPair(); inspect(null); }
+    else toggle(false);
   }
   function changed() { if (tacticalOn && context !== state()) prepare(); }
+  $('tacClear').onclick = clearShot;
+  $('tacSwap').onclick = () => {
+    if (!shooter) return;
+    [target, shooter] = [shooter, target]; radii.reverse(); cancelPair();
+    inspect(target); requestPair(shooter);
+  };
+  $('tacOccupy').onclick = () => {
+    if (occupied) { occupied = null; if (shooter) requestPair(shooter); }
+    else { choosing = !choosing; if (choosing) flashHint('Pick a temporary occupant'); }
+    render();
+  };
+  $('tacRadius').onchange = e => {
+    if (!e.target.checkValidity() || !e.target.value) { e.target.value = radii[0]; return; }
+    radii[0] = Number(e.target.value);
+    if (shooter) requestPair(shooter); else render();
+  };
   $('editTactical').onclick = () => toggle(!tacticalOn);
   levels.onchange = () => { changeLevel(Number(levels.value)); levels.blur(); };
   detail.ontoggle = () => { if (detail.open && grid && target && !info?.ways) inspect(target); };
@@ -237,7 +335,7 @@ export function createTacticalPreview({ $, controls, world, renderer, rayAt, cho
     e.preventDefault();
     const t = $('tacCoords').value.trim().split(/[, ]+/).map((v,i) => Number(v) + (grid.offset[i] ?? 0));
     if (t.length !== 3 || !t.every((v,i) => Number.isInteger(v) && v >= 0 && v < grid.dims[i])) return flashHint('Outside grid');
-    changeLevel(t[2]).then(() => { if (grid) inspect(t); });
+    changeLevel(t[2]).then(() => { if (grid) pickTile(t); });
   };
   renderer.domElement.addEventListener('pointerleave', () => { if (tacticalOn) hover(null); });
   window.addEventListener('focus', () => { nextCheck = 0; });

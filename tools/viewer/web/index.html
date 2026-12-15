@@ -421,11 +421,27 @@
           <div id="tacHeight" class="tacNote"></div>
           <strong>Cover by side</strong><div id="tacFaces"></div>
         </div>
+        <div id="tacShot" hidden>
+          <div class="tacRow"><strong id="tacShooter"></strong><small id="tacLock"></small></div>
+          <div id="tacCover"></div><div id="tacWhy"></div>
+          <div class="tacRow">Line of sight <strong id="tacLos"></strong></div>
+          <div class="tacRow">Flank <strong id="tacFlank"></strong></div>
+          <div id="tacOrigin" class="tacRow" hidden>Fires from <strong id="tacFires"></strong></div>
+        </div>
+        <div class="tacRow" id="tacShotTools" hidden>
+          <button type="button" id="tacSwap">Swap direction</button>
+          <button type="button" id="tacClear">Clear shot</button>
+        </div>
+        <div id="tacPrediction" class="tacNote"></div>
         <details id="tacDetails"><summary>Details</summary>
           <form id="tacPick" class="tacRow">
             <input id="tacCoords" aria-label="Tile i, j, level" placeholder="i, j, level" required>
             <button type="submit">Pick tile</button>
           </form>
+          <div id="tacAssume">Ordinary grounded opponents. Standing centres estimated. Native flank prediction. LWR may choose another origin.</div>
+          <label>Sight <input type="number" min="1" max="100" id="tacRadius" value="27"> m</label>
+          <button id="tacOccupy" type="button">Occupied…</button>
+          <div id="tacOrigins"></div>
           <div id="tacEvidence"></div>
           <div id="tacLimits" class="tacNote"></div>
         </details>

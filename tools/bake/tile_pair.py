@@ -105,7 +105,8 @@ def pair(grid, a, b, occupied=(), metres=27, profile='ordinary'):
         if all(s.get('reason') == 'outside-viewer-map' for s in sources if s['available']):
             return end('outside-viewer-map', 'no-shot', 'outside-range', 'not-applicable')
         return end('blocked', 'no-shot', 'blocked', 'not-applicable')
-    r.update(los='clear', firingTile=chosen['tile'], shooterLean=chosen['lean'])
+    r.update(los='clear', firingTile=chosen['tile'], shooterLean=chosen['lean'],
+             possiblePointBlank=a[2] == b[2] and max(abs(a[i]-b[i]) for i in (0, 1)) == 1)
     if not faces:
         return end('open', 'none', flank='not-applicable')
     if not checks:

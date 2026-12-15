@@ -23,3 +23,26 @@ export function pickLevel(grid, height) {
   const occupied = grid.levels.flatMap((n, i) => n ? [i] : []);
   return occupied.sort((a, b) => Math.abs(grid.corner[2] + 64*a - height) - Math.abs(grid.corner[2] + 64*b - height))[0] ?? 0;
 }
+
+export function shotWords(r) {
+  const lean = r.shooterLean && r.shooterLean !== 'none' ? r.shooterLean + ' lean' : '';
+  const covered = ['low','high'].includes(r.effectiveCover);
+  const active = covered ? r.selectedFace : null;
+  const why = {
+    flanked: 'The firing position bypasses every covered side.',
+    open: 'The target has no usable cover.',
+    blocked: 'No available origin has sight.',
+    'outside-viewer-map': 'Outside the ordinary visibility map.',
+    'outside-sight-range': 'Outside sight range. Squadsight is excluded.',
+    'incompatible-origins': 'The flanking position has no confirmed sight.',
+    'diagonal-peek-unverified': 'Diagonal step-outs are unverified.',
+  };
+  const cover = covered ? (r.effectiveCover === 'high' ? 'High' : 'Low') + ' cover · ' + directions[active]
+    : r.effectiveCover === 'none' ? 'None · ' + r.coverReason : r.effectiveCover === 'no-shot' ? 'No shot' : 'Unknown';
+  const los = r.los === 'clear' ? r.standingVisible ? 'Clear' : 'Via ' + lean
+    : ({ 'outside-range': 'Outside sight range', blocked: 'Blocked', 'not-applicable': 'No shot' })[r.los] ?? 'Unknown';
+  const flank = r.flank === 'yes' ? 'Yes' + (lean && r.standingVisible ? ' via ' + lean : '')
+    : ({no:'No', unknown:'Unknown'})[r.flank] ?? (r.los === 'clear' ? 'Not applicable' : 'No valid shot');
+  return { cover, active, lean, los, flank, why: covered ? 'The ' + directions[active].toLowerCase() +
+    ' side faces the shooter most directly.' : why[r.coverReason] ?? r.coverReason.replaceAll('-', ' ') };
+}

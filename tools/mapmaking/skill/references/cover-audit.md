@@ -11,7 +11,7 @@ Use `mapmaker tactical pair <key> --from 3 8 0 --to 4 3 0 --both-directions --js
 Keep the target fixed and change the standing shooter. The best-facing side can be low even with
 a high side present. Compare targetFaces, selectedFace, effectiveCover and coverReason. A lean
 moves only the firing origin. Native flank geometry can disagree with the LWR flanker list,
-especially up close. Ask for a fresh battle on the same build, mission and intact tiles and compare
+especially up close. Adjacent shots may show Point Blank instead of Flanking in LWR. Ask for a fresh battle on the same build, mission and intact tiles and compare
 the actual shot summary. Do not infer cover from a shield or hit chance alone.
 
 An intent can add `"pairs":[{"from":[3,8,0],"to":[4,3,0],"los":"clear","effectiveCover":"low"}]`.
