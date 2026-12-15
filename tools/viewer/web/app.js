@@ -778,8 +778,7 @@ const landingLayer = new THREE.Group(); world.add(landingLayer);
 // The Spawns view and the mission moves (spawns_wiring.js): the markers, the view (and the EXALT view, its other
 // mode), the picked ones' panel and gizmo, the project's moves and edits of spawn points and mission objects, and the
 // spawn rule.
-const { addedTemplateOf, arrayTemplate, boxEdit, boxEdited, capturePointAt, deletedMoves, exaltModelAt, exaltPickedRoots, markerAt, modelShown, editLevel,
-        levelArray, movedPicks, movePicks,
+const { arrayTemplate, boxEdit, boxEdited, capturePointAt, deletedMoves, exaltModelAt, exaltPickedRoots, markerAt, modelShown, editLevel,
         pickSpawns, placeClips, placedLevel, placeHit, sequenceNow, shownSpawns, spawnDeletable, spawnDonor, spawnFacing, stateKeyOf, togglePick,
         unmirroredWhy,
         spawnClip, baseSpawnOf, bombHelperFix, copySpawn, deleteSpawn, editBaseSpawn, editedCopies,
@@ -865,7 +864,7 @@ const { zoneClip, carried, clearedChanged, copyZone, deleteZone, explicitZones, 
   setVolumesShown: on => setVolumesShown(on), stopPickBox: () => stopPickBox(), copyThing: cut => copyThing(cut) });
 // The map's one Skyranger (skyranger_wiring.js; the Skyranger place plan, stage 1): drawn on the landing zones' layer,
 // picked there as a zone is, moved and turned by its gizmo, its panel; the zones' wiring calls it through skyHooks.
-const { hiddenActors: skyrangerHidden, placeNow: skyrangerPlaceNow, refresh: refreshSkyranger, skyrangerGizmo, skyrangerGizmoWanted,
+const { hiddenActors: skyrangerHidden, placeNow: skyrangerPlaceNow, skyrangerGizmo, skyrangerGizmoWanted,
         skyrangerProxy, view: skyrangerView, flights: skyrangerFlights, zoneFlightOf: skyrangerZoneFlight,
         zoneShip: skyrangerZoneShip } = Object.assign(skyHooks, (() => {
   const w = createSkyrangerWiring({ $, camera, controls, editChanged, flashHint, floorStays, gizmo, isLanding, landingLayer,
@@ -985,7 +984,7 @@ const { applyWall, applyWallSoon, cancelPointDrag, changeWall, dropQueuedWall, e
   wallPanel: root => wallPanel(root) });
 // The made pieces' looks (made_looks_wiring.js): the look each tool draws in, the look picker's samples and choice,
 // the eyedropper, a made piece's look changed and its Look row.
-const { closeLookPicker, faceTemplate, loadFaceTemplates, lookPickAt, lookRow, matchFace, openLookPicker, prepareSample,
+const { closeLookPicker, loadFaceTemplates, lookPickAt, lookRow, matchFace, openLookPicker, prepareSample,
         setMadeLook, setWallFace, startLookPick, stopLookPick, storedLook, wantFaceTemplate } = createMadeLooksWiring({
   $, applyWall, assetUrl, boundsOf, camera, changeGroups, flashHint, gizmo, gltfLoader, isMadeGround, isMadeSlab, isMadeWall, isPlain,
   madeRequest, madeRoot, madeShape, material, materialCache, materialKey, memberOf, memberRecord, movedMatrix,

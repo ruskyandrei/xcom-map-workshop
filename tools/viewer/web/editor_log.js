@@ -157,7 +157,7 @@ export function createEditorLog({ renderer, camera, controls, view, selection })
       gpuVendor: debug ? gl.getParameter(debug.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR),
       webgl2: renderer.capabilities.isWebGL2, maxTexture: renderer.capabilities.maxTextureSize,
       compressedTextures: renderer.extensions.has('WEBGL_compressed_texture_s3tc'),
-      screen: `${screen.width}x${screen.height}`, window: `${innerWidth}x${innerHeight}`, pixelRatio: devicePixelRatio,
+      screen: `${window.screen.width}x${window.screen.height}`, window: `${window.innerWidth}x${window.innerHeight}`, pixelRatio: devicePixelRatio,
       memoryGb: navigator.deviceMemory ?? null, cpus: navigator.hardwareConcurrency ?? null, address: location.search });
   }
 

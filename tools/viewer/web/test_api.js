@@ -9,13 +9,13 @@ import * as THREE from 'three';
 import { TILE } from './constants.js';
 import { normalCover } from './cover.js';
 import { activeMapId, areaBindings, boxesShown, builderMode, buildings, buildTool, cleared, clearedParts,
-         clipboard, copySerial, data, derivedCopies, effectMarkers, effectRoots, effectsDirty, effectsOn, families,
+         clipboard, copySerial, data, derivedCopies, diagonalCarried, diagonalOn, effectMarkers, effectRoots, effectsDirty, effectsOn, families,
          floorTileLayer, geometryCache, gridTool, groupIndex, groups, handleDefs, landingLines, lastBuild, lastClearMs,
          library, lightDrag, lighting, lightRoots, lightsOn, lightsShown, likenessCount, likenessOn,
          likenessThin, lineCollision, lineCollisionFailed, lookPicker, lookPicking, missionIndex, missionMoves,
          missionPickValue, normalEffects, normalLights, normalSpawns, normalZones, ownPicked, ownSet, pickBox, pickedEffect,
          pickedSpawn, pickedZone, pickHits, pickTool, pieces, placing, prefabLibrary, prefabTab, project, projectMissions,
-         projectBackgroundSound, projectMapInfo, projectSkyranger, projectSpawnRules, reachNow, rockPoint, roots, selected, setPickBoxValue, setPickToolValue, setSpawnFilters,
+         projectBackgroundSound, projectDiagonal, projectMapInfo, projectSkyranger, projectSpawnRules, reachNow, rockPoint, roots, selected, setPickBoxValue, setPickToolValue, setSpawnFilters,
          soloOn, spawnEntriesNow, spawnFilters, spawnPicks, spawnPlacing, spawnRulesData, spawnsOn, stage, textureDrag, pickedWaveSet,
          texturePicked, volumeRoots, volumesOn, wallDrawing, wavePlayer, zonesOn } from './editor_state.js';
 import { catalogued, lookFromEntry } from './looks.js';
@@ -26,7 +26,6 @@ import { ownLandings } from './spawns.js';
 import { spawnKey } from './spawns_view.js';
 import { sizedByBox } from './stream_records.js';
 import { gameToView } from './handles.js';
-import { diagonalCarried, diagonalOn, projectDiagonal } from './editor_state.js';
 import { CORNERS, marksNow, middleOf } from './diagonal_marks.js';
 import { tileCorner } from './map_grid.js';
 

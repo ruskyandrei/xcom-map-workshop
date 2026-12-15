@@ -350,7 +350,8 @@ export function createMapLighting({ world, sun, hemisphere, scene, maxTextureSiz
     }
     shown = lights;
     // The first directional light drives the shadow-mapped sun; any others light without shadows.
-    for (const l of lights.filter(l => l.kind === 'directional').slice(1)) {
+    const sunCount = lights.filter(l => l.kind === 'directional').length;
+    for (let i = 1; i < sunCount; i++) {
       const light = new THREE.DirectionalLight();
       world.add(light, light.target); extraSuns.push(light);
     }

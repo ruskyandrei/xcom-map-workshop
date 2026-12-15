@@ -59,7 +59,7 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
   }
   async function answer(key, fits = () => true) {
     let failure = new Error(`texture ${key} is not in the export`);
-    for (const [record, url] of sources(key).filter(([record]) => fits(record))) {
+    for (const [, url] of sources(key).filter(([record]) => fits(record))) {
       try {
         const response = await fetch(url);
         if (response.ok) return response;

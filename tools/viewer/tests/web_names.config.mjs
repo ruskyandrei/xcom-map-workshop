@@ -1,8 +1,6 @@
 // ESLint's settings for web_names.py (run it through that script, which names the scratch folder holding ESLint and
 // the `globals` package): the page's modules (tools/viewer/web/*.js, not vendor/) as ES modules in the browser, checked
-// for three things only: a name neither declared, imported nor a known global (no-undef), an import nothing uses, and
-// an assignment to an imported name (no-import-assign: a write that must go through the owner's setter, which would
-// throw only when its line runs).
+// for missing, unused, duplicate and read-only bindings.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -27,24 +25,6 @@ const known = Object.fromEntries(Object.entries(browser).filter(([n]) => !CONFUS
 known.location = 'readonly';    // the address's map, project or prefab read, set, and the page reloaded
 known.history = 'readonly';     // the address changed without a reload (replaceState: app.js and the two sessions)
 
-// An import binding no code of its module reads (ESLint's no-unused-vars covers every name; this is its import part).
-// `export { name }` of an imported name counts as a use.
-const unusedImport = {
-  meta: { type: 'problem', schema: [], messages: { unused: "'{{name}}' is imported but never used" } },
-  create(context) {
-    return {
-      'Program:exit'(node) {
-        const scopes = [context.sourceCode.getScope(node)];
-        for (let k = 0; k < scopes.length; k++) scopes.push(...scopes[k].childScopes.filter(s => s.type === 'module'));
-        for (const scope of scopes.filter(s => s.type === 'module'))
-          for (const variable of scope.variables)
-            if (variable.defs.some(d => d.type === 'ImportBinding') && variable.references.length === 0)
-              context.report({ node: variable.identifiers[0], messageId: 'unused', data: { name: variable.name } });
-      },
-    };
-  },
-};
-
 export default [
   { ignores: ['**/vendor/**'] },      // (three.js, the page's own copy: not the page's code)
   {
@@ -54,11 +34,11 @@ export default [
     // ES modules of the latest syntax (its built-in globals come with it); `three` and `three/addons/` are the import
     // map's (index.html), which no rule here resolves
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: known },
-    plugins: { 'web-names': { rules: { 'unused-import': unusedImport } } },
     rules: {
       'no-undef': 'error',
       'no-import-assign': 'error',
-      'web-names/unused-import': 'error',
+      'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none', ignoreRestSiblings: true }],
+      'no-duplicate-imports': 'error',
     },
   },
 ];

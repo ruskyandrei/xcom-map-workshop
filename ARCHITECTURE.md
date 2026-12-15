@@ -888,7 +888,7 @@ The tools that show a move changed nothing:
   package tools or the relight.
 - `tools/editor/tests/compile_record.py`: every compile the editor suite makes (spec, report and native edit),
   recorded and compared. Use it for a change to the compiler.
-- `tools/viewer/tests/web_names.py`: no name in the page's modules left undefined, no import left unused, and no
+- `tools/viewer/tests/web_names.py`: no undefined names, unused bindings, duplicate import sources or
   assignment to an imported name (a write that must go through its owner's setter). A moved function's missing
   import, or such a write, throws only when its line runs. It runs ESLint from a scratch folder (it needs node and
   npm), by hand: `run_tests.py` does not run it. Use it for a change to the page.

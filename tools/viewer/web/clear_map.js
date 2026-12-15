@@ -8,7 +8,7 @@
 //   points and effects (clearPlan, clearedSpawns, clearedEffects), its window (showClearMap, clearWords) and the clear
 //   itself, any parts in one undo step (clearParts; clearMap, all of them);
 // - the missions: the Missions panel and the project's missions set (showMissions, setMissions), which game is set
-//   (lwrInstall, plainEw, gameUnknownWhy), a cleared map's missions (clearedMissions) and the header's Mission picker
+//   (plainEw, gameUnknownWhy), a cleared map's missions (clearedMissions) and the header's Mission picker
 //   (headerMissions, headerMission, refreshMissionPicker, chooseMission);
 // - the Map picture dialog and its Map menu item (the view taken by app.js's grabView);
 // - the ground grid: a faint grid on the ground's plane where the map has no floor (refreshGroundGrid, setGroundGrid),
@@ -25,7 +25,7 @@ import * as THREE from 'three';
 import { call } from './api.js';
 import { LEVEL, TILE } from './constants.js';
 import { onHub, runHub } from './edit_hub.js';
-import { CLEAR_PARTS, PART_LABELS, WINDOW_PARTS, keepsOutside, partCleared, partsAfter, patchLevels, patchesDropped, triggerCount,
+import { PART_LABELS, WINDOW_PARTS, keepsOutside, partCleared, partsAfter, patchLevels, patchesDropped, triggerCount,
          triggerWords } from './clear_parts.js';
 import { activeMapId, areaBindings, askedPick, builderMode, cleared, clearedParts, data, effectRoots,
          landingActors, landingLines, landingZones, lightRoots, missionIndex, missionMoves, missionPickValue,
@@ -420,7 +420,6 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     els: { root: $('missionsDialog'), form: $('missionsForm'), title: $('missionsTitle'), note: $('missionsNote'), list: $('missionsList'),
            warn: $('missionsWarn'), ok: $('missionsOk'), close: $('missionsClose'), cancel: $('missionsCancel') } });
   // Which game is set (review finding 31): Long War, plain Enemy Within, or neither known, a state of its own
-  const lwrInstall = () => ['lwr', 'longwar'].includes(landingLines?.kind);
   const plainEw = () => landingLines?.kind === 'ew';
   const gameUnknownWhy = () => (landingLines?.kind ? null : landingLines?.failed
     ? `the editor couldn't read it: ${landingLines.failed}` : 'the settings name no game folder the editor recognises');
