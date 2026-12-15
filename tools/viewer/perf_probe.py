@@ -68,7 +68,7 @@ def summary(sample):
                 calls=pair(f['calls'] for f in frames))
 
 
-MAP = """async ([pieces, camera, frames]) => {
+MAP = """async ([pieces, camera, frames, verify]) => {
   const v = window.viewer, THREE = await import('three'), out = {}, gl = v.renderer.getContext();
   if (camera) {
     const [x, y, z, tx, ty, tz, fov] = camera;
@@ -100,6 +100,56 @@ MAP = """async ([pieces, camera, frames]) => {
     if (!v.post.ready()) return { ...out, game: 'readiness timed out' };
     out['Game ready (ms)'] = performance.now() - start;
     if (window.__probe) out.game = await __probe.sample('Game', frames);
+    if (verify) {
+      // Within one callback, animation time and camera are fixed. Force the usual auto-update
+      // on every pass for the control, then compare RGBA including helpers and without.
+      const w = v.world, r = v.renderer, render = r.render, values = [];
+      const clock = performance.now, fixed = clock.call(performance);
+      performance.now = () => fixed;
+      const capture = helpers => {
+        v.post.draw(helpers);
+        const pixels = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+        gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        return pixels;
+      };
+      for (const helpers of [false, true]) {
+        let first, control;
+        try {
+          r.render = function(scene, ...args) {
+            if (scene === w) w.updateMatrixWorld();
+            return render.call(this, scene, ...args);
+          };
+          capture(helpers);
+          first = capture(helpers); control = capture(helpers);
+        } finally { r.render = render; }
+        const candidate = capture(helpers), repeat = capture(helpers);
+        let noise = 0, changed = 0, repeatNoise = 0, max = 0;
+        for (let i=0; i<control.length; i++) {
+          if (control[i] !== first[i]) noise++;
+          if (candidate[i] !== control[i]) { changed++; max = Math.max(max, Math.abs(candidate[i]-control[i])); }
+          if (repeat[i] !== candidate[i]) repeatNoise++;
+        }
+        values.push({ helpers, noise, changed, repeatNoise, max });
+      }
+      performance.now = clock;
+      out.pixels = values;
+      const flags = w.children.map(c=>c.visible), auto = w.matrixWorldAutoUpdate;
+      const bg = w.background, clear = r.autoClear, target = r.getRenderTarget();
+      for (const fail of [1,2]) {
+        let passes = 0;
+        try {
+          r.render = function(scene,...args) {
+            if (scene === w && ++passes === fail) throw Error('probe interruption');
+            return render.call(this,scene,...args);
+          };
+          v.post.draw(true);
+        } catch (e) { if (e.message !== 'probe interruption') throw e; }
+        finally { r.render = render; }
+        if (w.matrixWorldAutoUpdate !== auto || bg !== w.background || r.autoClear !== clear ||
+            target !== r.getRenderTarget() || flags.length !== w.children.length ||
+            flags.some((f,i)=>w.children[i].visible !== f)) throw Error('Game pass leaked state');
+      }
+    }
     const game = shadow => () => { v.renderer.shadowMap.needsUpdate = shadow; v.post.draw(true); gl.finish(); };
     // the map's baked light (game-likeness plan, B2), where the export has lightmaps: the map's lights live first, then
     // the baked light, from the same camera (only its uniform changes between the two)
@@ -352,6 +402,7 @@ def main(argv=None):
     ap.add_argument('--cpu', type=int, choices=(1, 4), default=1)
     ap.add_argument('--control', action='store_true')
     ap.add_argument('--repeat', action='store_true')
+    ap.add_argument('--verify-game', action='store_true', help='compare same-frame pixels and interrupt passes')
     ap.add_argument('--memory', action='store_true')
     ap.add_argument('--check-picks', action='store_true', help='require light, serialization and draft counts on Bar')
     ap.add_argument('--picks', action='store_true', help='time ordinary picks in a saved scratch project')
@@ -437,7 +488,7 @@ def main(argv=None):
                         floors = report['retained']['lights']['floors']
                         assert [[round(y) for y in row] for row in floors] == [[18, 0, 18], [16, 0, 16], [0, -96, 0]], floors
                 else:
-                    rows = page.evaluate(MAP, [args.pieces, camera, args.frames])
+                    rows = page.evaluate(MAP, [args.pieces, camera, args.frames, args.verify_game])
                     for name in ('selected', 'game'):
                         if isinstance(rows.get(name), dict):
                             rows[name] = summary(rows[name])

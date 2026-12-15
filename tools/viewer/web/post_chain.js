@@ -120,7 +120,18 @@ export function createPostChain(renderer) {
 
   function render(world, camera, parts, values, helpers = true, soft = null) {
     fit();
-    const before = renderer.getRenderTarget();
+    const before = renderer.getRenderTarget(), auto = world.matrixWorldAutoUpdate;
+    try {
+      // The same scene is drawn up to three times. Sequence camera and skeleton updates as usual,
+      // but traverse the already posed world only once. The depth copy is added later.
+      if (auto === true) { world.updateMatrixWorld(); world.matrixWorldAutoUpdate = false; }
+      passes(world, camera, parts, values, helpers, soft, before);
+    } finally {
+      world.matrixWorldAutoUpdate = auto;
+      if (renderer.getRenderTarget() !== before) renderer.setRenderTarget(before);
+    }
+  }
+  function passes(world, camera, parts, values, helpers, soft, before) {
     const second = soft?.object && parts.has(soft.object) && soft.object.visible ? soft.object : null;
     // the map's pieces, in linear light: the target takes no tone curve and no colour space
     only(world, child => parts.has(child) && child !== second, () => { renderer.setRenderTarget(target); renderer.render(world, camera); });
@@ -129,10 +140,14 @@ export function createPostChain(renderer) {
       // the likenesses over them, with the pieces' depth to read: the colour written back first, nothing cleared
       const background = world.background, autoClear = renderer.autoClear;
       copy.material.uniforms.frame.value = target.texture;
-      world.background = null; renderer.autoClear = false; world.add(copy);
-      soft.depth(target.depthTexture);
-      try { only(world, child => child === second || child === copy, () => { renderer.setRenderTarget(target); renderer.render(world, camera); }); }
-      finally { world.remove(copy); world.background = background; renderer.autoClear = autoClear; soft.depth(null); }
+      try {
+        world.background = null; renderer.autoClear = false; world.add(copy);
+        copy.updateMatrixWorld(true);
+        soft.depth(target.depthTexture);
+        only(world, child => child === second || child === copy, () => { renderer.setRenderTarget(target); renderer.render(world, camera); });
+      } finally {
+        world.background = background; renderer.autoClear = autoClear; world.remove(copy); soft.depth(null);
+      }
     }
     const u = composite.uniforms;
     u.bloomOn.value = values.bloomOn;
