@@ -95,11 +95,18 @@ export function createPostChain(renderer) {
   const copy = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), pass(COPY, { frame: { value: null } }));
   copy.frustumCulled = false; copy.renderOrder = -1e9; copy.raycast = () => {};
   let lastSoft = false;
+  function release() {
+    for (const sampler of [copy.material.uniforms.frame, gather.uniforms.frame, blur.uniforms.image,
+                           composite.uniforms.frame, composite.uniforms.depth, composite.uniforms.bloom]) sampler.value = null;
+    for (const t of [target, bloomA, bloomB]) t?.dispose();
+    target = bloomA = bloomB = null;
+    lastSoft = false;
+  }
   function fit() {
     renderer.getDrawingBufferSize(size);
     const w = Math.max(1, size.x), h = Math.max(1, size.y);
     if (target && target.width === w && target.height === h) return;
-    for (const t of [target, bloomA, bloomB]) t?.dispose();
+    release();
     target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4,
       depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType) });
     const bw = Math.max(1, Math.ceil(w / QUARTER)), bh = Math.max(1, Math.ceil(h / QUARTER));
@@ -207,5 +214,5 @@ export function createPostChain(renderer) {
     return target.width * target.height * (8 * 4 + 4 * 4 + 8 + 4) + 2 * bloomA.width * bloomA.height * 8;
   }
 
-  return { render, warm, memory, get target() { return target; }, get soft() { return lastSoft; } };
+  return { render, warm, release, memory, get target() { return target; }, get soft() { return lastSoft; } };
 }

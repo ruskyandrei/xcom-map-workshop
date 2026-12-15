@@ -667,12 +667,23 @@ onHub('edit', 'baked-light', refreshBaked);
 onHub('scene', 'baked-light', refreshBaked);
 const missingExtensions = missingByAddress(globalThis.location?.search);
 const hasExtension = name => !missingExtensions.has(name) && Boolean(renderer.extensions.has(name));
+let releaseTargets = null;
 function warmLook() {
+  clearTimeout(releaseTargets);
   postReady = false;
-  if (!gameLook() || !data) return Promise.resolve();
+  if (!gameLook() || !data) {
+    // Preserve quick toggles. Wait for any compile using the target, including one begun
+    // immediately before switching away. Captures and resize are synchronous.
+    const pending = postWarming;
+    releaseTargets = setTimeout(async () => {
+      await pending;
+      if (!gameLook() && pending === postWarming) postChain.release();
+    }, 30000);
+    return Promise.resolve();
+  }
   const warming = postWarming = Promise.resolve(bakedLight?.load()).then(refreshBaked).then(() => postChain.warm(world, camera))
     .catch(error => console.warn(`Game look shaders not compiled ahead: ${error.message}`))
-    .then(() => { if (postWarming === warming) postReady = true; });
+    .then(() => { if (postWarming === warming && gameLook()) postReady = true; });
   return warming;
 }
 // The map's atmosphere as the view draws it: the project's fog and colour over the map's own (C5b), one object while
