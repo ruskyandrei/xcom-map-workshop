@@ -66,7 +66,7 @@ New in 0.10.0:
   Review the draft, pictures and route checks before saving the project in your editor.
 - **Find an actor** with **Ctrl+F** in a map or prefab. Type part of an actor or mesh name and use ↑ or ↓ to
   frame each match. You can also click recognised actor names in a finished Build log.
-- **Scale** in the Size panel takes a factor of the piece's original length on each axis. Turn Snap off for an
+- **The Size panel now accepts typed scale factors** for a single piece. Turn Snap off for an
   exact factor. When saving a selection as a prefab, you can put the copy's lowest point at ground level.
 - **Settings** can remember Snap, Look and Scene in this browser. A separate switch enables saving by default
   for Play and prefab tests.
@@ -269,13 +269,18 @@ What to know:
 - **An agent that runs its commands in a sandbox** (Codex does) must be allowed to write in the workspace's folder
   and to reach addresses on this computer: the commands talk to the test server the workspace starts here. In
   Codex that is the workspace-write sandbox with network access on. Nothing is fetched from the internet. When
-  `mapmaker.cmd doctor` can't tell whether a failure is the sandbox's (Edge not starting, this computer's address
+  `mapmaker.cmd doctor` can't tell whether a failure is the sandbox's (the browser not starting, this computer's address
   blocked, workspace files another session wrote that this one can't read), it says what it saw and to check the
   agent's permissions before reinstalling anything.
 - **A generator is a Python script** the agent writes and the map maker runs on your computer, as any script you
   run. It lives in the workspace (`maps/<name>/generator.py`), where you can read it.
-- **Pictures and the steps the editor's page does** (clearing a map, pasting a prefab) need Microsoft Edge.
-  `mapmaker.cmd doctor` in the workspace says what is missing.
+- **The agent's browser** runs in the background for pictures, starting a map, pasting a prefab and other
+  page actions. `mapmaker.cmd doctor` names the first browser that passes WebGL2. Workshop tries installed
+  Edge, Chrome, Brave, Chromium, Vivaldi and Opera, then any local Playwright Chromium, Firefox or WebKit
+  builds. Regular Firefox works for the editor itself. Automating Firefox requires Playwright's build.
+  Nothing is downloaded. To choose a browser, set `XCOM_MAP_BROWSER` to a name from this list or the full
+  path to a compatible Chromium browser executable. Clear it to go back to automatic selection.
+  Without a browser you can still edit and build a saved project and review changes as text.
 - **After an upgrade** of the editor, run `mapmaker.cmd skill update` in the workspace to see what would change in
   the instructions and the skill, and again with `--apply`. `LESSONS.md` and everything under `maps` are yours and
   are never changed.

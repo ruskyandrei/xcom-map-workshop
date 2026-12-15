@@ -4,7 +4,7 @@ Offline: the page's scripts are valid JavaScript (with node), and each step, giv
 editor, checks through the server what the page says it did (a refused save, a revision that did not move, a paste
 that did not arrive, a building's pieces left out); the new, prefab from-building and prefab list commands.
 
-On the game (when the editor's settings name a game install and the installed Edge starts headless): one workspace
+On the game (when the editor's settings name a game install and a local browser starts headless): one workspace
 in a temporary folder with its own test server, through the commands: prepare, new, prefab from-building, a small
 generator run twice (the same layout; the pasted pieces where the paste's place and turn put them), compile, a quick
 build recorded on its run, and that build's evidence going stale only when a later build replaces its package."""
@@ -600,7 +600,7 @@ class OnTheGame(unittest.TestCase):
             raise unittest.SkipTest('the page\'s three.js is not installed (python tools/viewer/setup_vendor.py)')
         probe = page_runner.probe()
         if not probe['ok']:
-            raise unittest.SkipTest('the installed Edge does not start headless: %s' % probe['detail'])
+            raise unittest.SkipTest('a local browser does not start headless: %s' % probe['detail'])
         cls.started, cls.steps = time.monotonic(), []
         cls.home = Path(tempfile.mkdtemp(prefix='spine-'))
         cls.addClassCleanup(shutil.rmtree, cls.home, True)

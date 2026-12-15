@@ -98,6 +98,9 @@ ENVIRONMENT = (
             "the editor lists, on a plain Enemy Within install, say) and test_patchtool_record.py (the editor suite: "
             'Set-ShipConfig on copies of its two config files).',
             'the configured install. With none, those tests skip.'),
+        Var('XCOM_MAP_BROWSER',
+            'A browser name or the full path to a Chromium browser for mapmaker and its browser checks.',
+            'Try installed browsers and local Playwright engines in order, checking WebGL2.'),
         Var('XCOM_MAP_PACKS',
             "A game's CookedPCConsole\\LWRMapPacks folder read by test_pack_lines.py (the upk suite): each map pack in "
             'it (one the game has read) has an XComLWRMapPacks.ini with no problem, whose lines the pack writer gives '

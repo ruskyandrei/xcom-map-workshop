@@ -7,7 +7,7 @@ tells one cause from another.
   command that talks to it must (loopback_check);
 - the workspace's files: each read, and a file made and removed in each folder the map maker writes in, so that a
   file another session wrote and this one may not read is named (file_access);
-- the browser (page_runner.probe): its driver, Edge, a page, WebGL2;
+- the browser (page_runner.probe): its driver, an available browser, a page, WebGL2;
 - the workspace's test server (workspace_server.status).
 
 What it cannot tell apart it reports as it saw it. An agent that runs its commands in a sandbox can be kept from
@@ -34,13 +34,13 @@ READ_FILES = 50000          # the most files one check reads (a workspace's cach
 READ_SECONDS = 30           # and for how long
 WRITTEN = ('projects', 'builds', 'prefabs', 'imported', 'cache', 'logs')     # the stores the server writes in
 SHARING_VIOLATION = 32      # Windows: the file is open in another program for a moment; not a permission
-BROWSER_COMMANDS = ('new, generate with pasted buildings, prefab from-building and paste, shots and upgrade can\'t '
-                    'run; the other commands can')
+BROWSER_COMMANDS = ('new, prefab from-building, settings time, shots, upgrade and any prefab paste need a browser. '
+                    'Use review --no-pictures for text comparisons. The other commands can run without a browser')
 # what a sandbox may keep the session from, for each browser failure whose cause the probe can't be sure of
 UNCERTAIN = {'driver-failed': 'start programs (the browser driver)',
-             'no-browser': 'start Microsoft Edge',
-             'page-failed': 'start Microsoft Edge and open a page in it',
-             'no-webgl2': 'use the graphics card from Microsoft Edge'}
+             'no-browser': 'start a browser',
+             'page-failed': 'start a browser and open a page in it',
+             'no-webgl2': 'use WebGL2 in a browser'}
 
 
 def sandbox_first(what, otherwise):
@@ -200,7 +200,7 @@ def _browser(result, probe):
     code = probe.get('code') or 'no-browser'
     next_step = probe.get('next')
     if code in UNCERTAIN:
-        next_step = sandbox_first(UNCERTAIN[code], next_step or 'install or repair Microsoft Edge')
+        next_step = sandbox_first(UNCERTAIN[code], next_step or 'check the browser installation')
     result.warn(code, '%s. Without it: %s' % (probe.get('detail'), BROWSER_COMMANDS), next=next_step)
 
 

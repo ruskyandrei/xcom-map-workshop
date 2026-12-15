@@ -132,8 +132,11 @@ def add_commands(commands):
                       description='Check what the workspace needs, by trying each thing in this session: the editor its '
                       'launcher runs and the files it manages, the game, this computer\'s own address (which the test '
                       'server needs), every file of the workspace read and each of its folders written, the browser '
-                      '(the driver, Edge, a page, WebGL2) and the test server. It changes nothing. Where a failure could '
-                      'be an agent\'s sandbox (Edge not starting, the address blocked, files another session wrote), it '
+                      '(the driver, a page and WebGL2) and the test server. Tries installed Edge, Chrome, Brave, '
+                      'Chromium, Vivaldi, Opera and local Playwright Chromium, Firefox or WebKit builds. '
+                      'XCOM_MAP_BROWSER selects a name '
+                      'or the full path of a Chromium browser. No downloads. It changes nothing. Where a failure could '
+                      'be an agent\'s sandbox (a browser not starting, the address blocked, files another session wrote), it '
                       'says what it saw and to check the agent\'s permissions before reinstalling anything.')
     p.add_argument('--no-browser', action='store_true', help='leave the headless browser out of the checks')
     commands.group('server', 'The workspace\'s own test server (ports 8790-8799)')

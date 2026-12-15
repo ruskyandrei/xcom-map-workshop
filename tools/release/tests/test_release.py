@@ -494,7 +494,8 @@ class MapMakerShips(unittest.TestCase):
             self.assertIn('href="#agent-%s"' % slug, contents)
             self.assertEqual(guide.count('id="agent-%s"' % slug), 1)
         for phrase in ('mapmaker.cmd init', 'mapmaker.cmd doctor', 'freight-yard', 'depot-gate',
-                       'mapmaker validate', 'prefab recover', 'open yard --start', 'skill update --apply'):
+                       'mapmaker validate', 'prefab recover', 'open yard --start', 'skill update --apply',
+                       'XCOM_MAP_BROWSER', 'Brave', 'WebGL2'):
             self.assertIn(phrase, agents)
         for slug in ('setup', 'first', 'edit', 'prompts', 'review', 'resume'):
             section = agents.split('id="agent-%s"' % slug, 1)[1].split('<h3', 1)[0]
@@ -640,25 +641,18 @@ class MapMakerShips(unittest.TestCase):
             self.assertIn(needed, found)
 
     def test_the_browser_probe_stops_the_release_only_for_what_it_ships(self):
-        ok = dict(ok=True, code='browser', detail='Edge 140, WebGL2')
-        self.assertEqual(make_release.browser_verdict(ok, Path('msedge.exe'))[0], False)
-        stop, words = make_release.browser_verdict(dict(ok=False, code='no-driver', detail='No module named playwright'), Path('msedge.exe'))
-        self.assertTrue(stop)
-        self.assertIn('driver', words)
-        # Edge absent from the computer that makes the release: a note, saying what was not proved
-        stop, words = make_release.browser_verdict(dict(ok=False, code='no-browser', detail='not found'), None)
+        self.assertIn(make_release.TOOLS / 'mapmaking/browser_choice.py', make_release.modules())
+        for name in ('Edge', 'Chrome', 'Brave', 'Chromium', 'Playwright Firefox', 'Playwright WebKit'):
+            stop, words = make_release.browser_verdict(dict(ok=True, code='browser', detail=name + ' 140, WebGL2'))
+            self.assertFalse(stop)
+            self.assertIn(name, words)
+        stop, words = make_release.browser_verdict(dict(ok=False, code='no-browser-installed', detail='not found'))
         self.assertFalse(stop)
-        self.assertTrue(words.startswith('note: Microsoft Edge is not installed'))
-        for code in ('no-browser', 'no-webgl2', 'page-failed'):
-            self.assertTrue(make_release.browser_verdict(dict(ok=False, code=code, detail='x'), Path('msedge.exe'))[0], code)
-        # a driver that is there and does not start stops it, Edge or none; the probe's own no-edge is the note
-        self.assertTrue(make_release.browser_verdict(dict(ok=False, code='driver-failed', detail='spawn EPERM'), None)[0])
-        self.assertFalse(make_release.browser_verdict(dict(ok=False, code='no-edge', detail='not found'), None)[0])
-        # the Edge it looks for is the map maker's own answer (none where no folder is named)
-        self.assertIsNone(make_release.edge_installed({}))
-        import page_runner
-        self.assertIs(sys.modules['page_runner'], page_runner)
-        self.assertEqual(make_release.edge_installed(dict(os.environ)), page_runner.installed_edge())
+        self.assertTrue(words.startswith('note: no supported browser'))
+        for code in ('no-driver', 'driver-failed', 'browser-choice', 'no-browser', 'no-webgl2', 'page-failed', 'unknown'):
+            stop, words = make_release.browser_verdict(dict(ok=False, code=code, detail='reason'))
+            self.assertTrue(stop, code)
+            self.assertIn('reason', words)
         self.assertEqual(make_release.staged_env({'PYTHONPATH': 'a', 'PythonHome': 'b', 'PATH': 'p', 'ISCC': 'i'}),
                          {'PATH': 'p', 'ISCC': 'i'})
 

@@ -2,7 +2,7 @@ Pillow==12.3.0
 numpy==2.5.3
 scipy==1.18.1
 embreex==4.4.0.post1
-# the browser driver the map maker's headless page runs on, in the installed Microsoft Edge (no browser is installed),
+# the browser driver the map maker's headless page runs on, with a local WebGL2 browser (no browser is installed),
 # and its own packages, pinned to the versions it resolves to for the release's Python (3.12, 64-bit Windows)
 playwright==1.64.1
 greenlet==3.5.6

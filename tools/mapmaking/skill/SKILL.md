@@ -34,11 +34,18 @@ take its pictures and run its checks after the build they are of has ended.
 
 ## Before the first map
 
-1. `mapmaker doctor` once. Fix what it names before going on; a missing browser only switches off the pictures and
-   the steps a page does (say so in the report). Where it says a sandbox may be the cause (Edge not starting, this
-   computer's address blocked, files this session can't read or write), ask the user to check your permissions
-   before anything is reinstalled. Outside a workspace, `mapmaker init [<folder>]` run with the editor's own
-   `mapmaker.cmd` makes or finds one; read its `AGENTS.md` and this skill there, then work from it.
+Outside a workspace, run `mapmaker init [<folder>]` with the editor's own `mapmaker.cmd` to make or find one.
+Read its `AGENTS.md` and this skill there, then work from that workspace.
+
+1. Run `mapmaker doctor` first. It names the headless browser that passed WebGL2. The tools try installed
+   Edge, Chrome, Brave, Chromium, Vivaldi and Opera, then local Playwright Chromium, Firefox and WebKit builds.
+   Regular Firefox and Safari installations cannot drive the agent page. No browser is downloaded.
+   To select one, set `XCOM_MAP_BROWSER` to its name or a Chromium browser's absolute executable path in this
+   session. Clear the variable to restore automatic choice. Run the doctor again after a change.
+   Without a browser you can still fetch, inspect, edit and build an existing project. Use
+   `mapmaker review <key> --no-pictures` for text. Report missing visual checks. New maps, prefab pastes,
+   extracting buildings as prefabs, time changes, upgrades and pictures need a browser. If the doctor
+   mentions a sandbox, check permissions before reinstalling anything.
 2. Read `LESSONS.md` in the workspace: what earlier maps here taught.
 3. Read the worked example, `examples/freight-yard` in the workspace: a brief, its generator and the commands it was
    made with. Run it once on a new workspace if a first map seems long; it takes a few minutes.

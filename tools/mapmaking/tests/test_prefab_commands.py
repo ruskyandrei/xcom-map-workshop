@@ -374,7 +374,7 @@ class RealGame(unittest.TestCase):
     """Against the real game, on a workspace's own test server: a prefab made from numbers (copies and a made wall)
     saved, checked and tested quick on the editor's stage, pasted into a new cleared map and taken out again (the
     project as it was but for the server's metadata and counters), and the time set to 19:30 and read back. Skips
-    without a game install or a headless Edge."""
+    without a game install or a headless browser."""
     MAP = 'URB_Trainyard'
 
     @classmethod

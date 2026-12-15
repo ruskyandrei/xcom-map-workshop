@@ -1,4 +1,4 @@
-"""The editor's page in a headless browser (Playwright and Edge), against a test server, never the main one (8768).
+"""The editor's page in a headless browser (Playwright with the map maker’s browser selection), against a test server, never the main one (8768).
 
   python tools/viewer/tests/browser_smoke.py --url http://127.0.0.1:<port>/?map=URB_Bar --screenshot <png>
          [--projects] [--squad] [--play [--play-project <id>]] [--only <checks>]
@@ -47,6 +47,9 @@ from typing import Callable, NamedTuple
 import urllib.request
 from urllib.parse import quote, urlsplit, urlunsplit
 from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'mapmaking'))
+import browser_choice  # noqa: E402
 
 MAIN_PORT = 8768        # the user's own server: never checked against
 # the camera's place and target, for settled()
@@ -7617,7 +7620,7 @@ def smoke(args):
     args.screenshot.parent.mkdir(parents=True,exist_ok=True)
     errors = set()
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="msedge",headless=True)
+        browser = browser_choice.launch(pw)
         # every page a check opens (through this browser, in any check module) records its answers of 500 and above
         new_page = browser.new_page
         browser.new_page = lambda *a, **k: watch_answers(new_page(*a, **k))

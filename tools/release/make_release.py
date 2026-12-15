@@ -30,7 +30,7 @@ What goes in (dist/release/XCOM-Map-Workshop-<version>/, then the zip and the in
   the tools' folders (an embedded Python adds no script folder to the path), and requirements.txt's packages installed
   into it as Windows wheels (pip --only-binary, from PyPI): numpy, SciPy, Pillow, embreex, and Playwright, the
   browser driver the map maker's headless page runs on (its own Node.js driver inside it; no browser: the page runs
-  in the installed Microsoft Edge);
+  in a compatible local browser);
 - the launchers and the getting-started README (tools/release/): "XCOM Map Workshop.cmd" and mapmaker.cmd, the map
   maker's command (both staged with CRLF line ends, whatever their source's); the agent's entry point, an AGENTS.md
   and a CLAUDE.md that imports it (INSTALLED-AGENTS.md, INSTALLED-CLAUDE.md: what the folder is and how an agent
@@ -47,7 +47,7 @@ What goes in (dist/release/XCOM-Map-Workshop-<version>/, then the zip and the in
 
 Before the zip is made, check() runs the staged Python alone: its packages and our modules import from the stage, the
 editor's first-run doctor, the map maker's help, and the browser probe the map maker's doctor runs (Playwright starts
-the installed Edge headless and gets WebGL2). A computer without Edge gets a note saying the browser commands were not
+a local headless browser and gets WebGL2). A computer with no candidate gets a note saying the browser commands were not
 proved there; a driver that will not import or start stops the release.
 
 Nothing from a game install or decoded from one goes in: the modules, the page and the tables of names and
@@ -476,33 +476,19 @@ def staged_env(base=None):
     return {k: v for k, v in (os.environ if base is None else base).items() if not k.upper().startswith('PYTHON')}
 
 
-def edge_installed(env=None):
-    """The installed Microsoft Edge where Playwright's msedge channel looks for it, or None: the map maker's own
-    answer (page_runner.installed_edge), which its doctor gives too."""
-    if str(TOOLS / 'mapmaking') not in sys.path:
-        sys.path.insert(0, str(TOOLS / 'mapmaking'))
-    import page_runner
-    return page_runner.installed_edge(env)
-
-
-def browser_verdict(probe, edge):
-    """(stop, words) for the staged browser probe's answer (page_runner.probe's dict) on a computer whose Edge is
-    `edge` (a path, or None): a driver that is missing or does not start stops the release; an Edge that is installed
-    and fails, or gives no WebGL2, stops it too, since the release is then not proved; an Edge that is absent is a
-    note, the map maker's other commands needing no browser."""
+def browser_verdict(probe):
+    """Only an absent browser is optional. A failed driver, explicit choice or installed browser stops packaging."""
     if probe.get('ok'):
-        return False, 'the browser driver starts the installed Edge headless with WebGL2 (%s)' % probe.get('detail')
-    if probe.get('code') in ('no-driver', 'driver-failed'):
-        return True, 'the staged Python has no working browser driver: %s' % probe.get('detail')
-    if edge is None:
-        return False, ('note: Microsoft Edge is not installed on this computer, so the browser commands (new, generate '
-                       'with pasted prefabs, shots) were not proved here; the rest of the release was (%s)' % probe.get('detail'))
-    return True, 'Microsoft Edge is installed (%s) but the staged driver could not use it: %s' % (edge, probe.get('detail'))
+        return False, 'the staged browser check passed (%s)' % probe.get('detail')
+    if probe.get('code') == 'no-browser-installed':
+        return False, ('note: no supported browser found. Browser commands were not verified here (%s)' %
+                       probe.get('detail'))
+    return True, 'the staged browser driver or browser failed (%s): %s' % (probe.get('code'), probe.get('detail'))
 
 
 def check(stage):
     """The bundled Python imports the packages and the editor's modules, the doctor runs, the map maker answers, and
-    the browser driver starts the installed Edge headless with WebGL2 (a note when Edge is absent)."""
+    the browser driver starts a local browser headless with WebGL2 when available."""
     exe = stage / 'python' / 'python.exe'
     env = staged_env()
     subprocess.run([str(exe), '-B', '-c', 'import numpy, scipy.ndimage, scipy.spatial, PIL.Image, embreex.rtcore_scene; '
@@ -530,7 +516,7 @@ def check(stage):
         probe = json.loads(out.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
         raise SystemExit('the staged browser probe failed (the driver itself): %s' % (out.stderr.strip() or out.stdout))
-    stop, words = browser_verdict(probe, edge_installed())
+    stop, words = browser_verdict(probe)
     if stop:
         raise SystemExit(words)
     print(words)

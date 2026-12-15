@@ -4238,8 +4238,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <ol class="steps">
   <li><b>Check Workshop first.</b> <a href="#start">Install or unpack the editor</a>, start it and open a game
     map such as Urban Bar. If it asks for the game folder, choose the one containing <code>XEW</code>.
-    Keep Microsoft Edge installed. The agent uses it in the background for pictures and actions such as
-    clearing a map, even if you use a different browser.</li>
+    Your usual browser can stay the default. The agent opens its own temporary browser for pictures and for
+    actions such as clearing a map or pasting a prefab.</li>
   <li><b>Find the editor folder.</b> Look for <code>mapmaker.cmd</code> beside <code>AGENTS.md</code>.
     For a default installation, paste <code>%LOCALAPPDATA%\Programs\XCOM Map Workshop</code> into File Explorer's
     address bar. For the zip, open the folder you unpacked. If you chose another location, see
@@ -4275,10 +4275,25 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <div class="note">
   <p><b>Ready to start?</b> Look for “The workspace is ready.” If the check lists warnings, read which
     tasks they affect. A stopped workspace server is normal. The tools start one when needed.</p>
-  <p>The agent needs to read the editor and game files, write in the workspace, run Edge and connect
+  <p>The agent needs to read the editor and game files, write in the workspace, start a browser and connect
     to local addresses on this computer (<code>127.0.0.1</code>). If a check works in PowerShell but fails
     in the agent, check its folder and permissions. See <a href="#agent-resume">common problems</a>.</p>
 </div>
+
+<h4 id="agent-browser">Which browser does the agent use?</h4>
+<p><code>.\mapmaker.cmd doctor</code> names the browser that passed the WebGL2 check.
+  Workshop tries Edge, Chrome, Brave, Chromium, Vivaldi and Opera in standard Windows folders, then
+  any compatible Chromium, Firefox and WebKit builds already installed for Playwright. It skips a browser
+  that fails its startup check. It never downloads a browser or opens your personal profile.</p>
+<p>The editor itself can run in regular Firefox. For automation, Firefox and WebKit need Playwright's own
+  builds. The regular Firefox and Safari applications cannot take their place.</p>
+<p>To select a browser, set <code>XCOM_MAP_BROWSER</code> in the session that runs the commands.
+  Use a name from the list or the full path of a compatible Chromium browser executable.
+  In PowerShell, for example, run <code>$env:XCOM_MAP_BROWSER = 'Brave'</code>, then run the doctor again.
+  A choice is binding. Use <code>Remove-Item Env:XCOM_MAP_BROWSER</code> to return to automatic selection.</p>
+<p>Without a working browser the agent can still inspect, edit and build a saved project and review
+  changes as text. Creating a map, pasting a prefab, saving a building as a prefab, changing the time of day,
+  upgrading an older project and taking pictures need a browser.</p>
 
 <h3 id="agent-first">Make your first map</h3>
 <p>Open the workspace in the agent and try this small project. You can specify a mission, the feel of the
@@ -4446,8 +4461,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       To set a workspace's game explicitly, run
       <code>.\mapmaker.cmd init "&lt;workspace folder&gt;" --game "&lt;game folder&gt;"</code>
       in the editor folder. Use the folder containing <code>XEW</code>.</td></tr>
-    <tr><td>Edge, pictures or the local server fail</td><td>Run <code>.\mapmaker.cmd doctor</code>
-      in the workspace from the same agent session. Check its access to files, Edge and local connections.
+    <tr><td>Pictures or the local server fail</td><td>Run <code>.\mapmaker.cmd doctor</code>
+      in the workspace from the same agent session. Check access to files, the <a href="#agent-browser">browser</a> and local connections.
       <code>.\mapmaker.cmd server status</code> tells you whether the workspace server is running.</td></tr>
     <tr><td>The agent cannot see a project</td><td>Save the project and leave the main editor running.
       Ask the agent to list the editor's saved projects. A draft in the workspace has its own link
@@ -4781,11 +4796,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><th>New in 0.10.0</th><th>What it is</th></tr>
   <tr><td><a href="#agent-maps">Making maps with an AI agent</a></td><td>Set up a workspace, describe a new map
     or an edit to a saved project and <a href="#agent-review">review the result</a> before saving it in your editor.
-    Start with the <a href="#agent-prompts">sample prompts</a>.</td></tr>
+    Try the <a href="#agent-prompts">sample prompts</a>. The agent <a href="#agent-browser">chooses a browser</a> automatically.</td></tr>
   <tr><td><a href="#find-actor">Find an actor</a></td><td>Press <kbd>Ctrl</kbd>+<kbd>F</kbd> in a map or prefab.
     Type part of an actor or mesh name. Click a result or use <kbd>↑</kbd> and <kbd>↓</kbd> to frame each match.
     A finished Build log also links recognised actor names.</td></tr>
-  <tr><td><a href="#size">Scale</a></td><td>Enter a factor of a piece's original length on each axis.
+  <tr><td><a href="#size">Editable scale factors</a></td><td>Type a factor in the Size panel for each axis of a single piece.
     Turn Snap off for an exact factor.</td></tr>
   <tr><td><a href="#prefabs">Save a prefab at ground level</a></td><td>Take a selection from a roof and put its
     lowest point at ground level in the saved copy. The pieces on the map stay where they are.</td></tr>

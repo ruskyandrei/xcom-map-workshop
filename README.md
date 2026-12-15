@@ -111,10 +111,10 @@ each one is.
 
 ## Working from a clone
 
-1. Python 3.12, then `pip install -r tools/viewer/requirements.txt` (numpy, SciPy, Pillow, embreex, and Playwright,
-   which drives the installed Edge for the map maker's pictures and page steps, the browser checks, the guide's
-   pictures and the release's smoke tests; `tools/requirements-dev.txt` names the same file). The node tests need
-   Node.js.
+1. Python 3.12, then `pip install -r tools/viewer/requirements.txt` for numpy, SciPy, Pillow, embreex and Playwright.
+   Playwright drives a local WebGL2 browser for the map maker and release checks. Run `mapmaker doctor` in a
+   workspace to see the selected browser. The guide's picture tools use Edge.
+   `tools/requirements-dev.txt` names the same file. The node tests need Node.js.
 2. `python tools/viewer/setup_vendor.py` fetches the page's three.js, pinned and checked.
 3. `python tools/viewer/viewer.py settings` shows the settings, which hold every folder the editor uses; set **game**
    to your Steam `common` folder or the game's own folder. `python tools/viewer/viewer.py doctor` checks them.
@@ -133,6 +133,7 @@ the tools read, what it does and what skips without it; these are the ones for r
 | `XCOM_MAP_WORKSHOP_SETTINGS` | Another settings file: every folder at once. | The settings file in Documents. |
 | `XCOM_COOKED` | Another CookedPCConsole folder, for the tests that read the install's packages through `tools/lab/labpaths.py` (most of the bake and upk suites, and the viewer suite's tests of a map), and the default of each `XCOM_<MAP>_UPK`. | The configured install's; those tests skip without one. |
 | `XCOM_GAME` | Another game folder, for the checks of every map the editor lists and the patch tool's config test. | The configured install; those tests skip without one. |
+| `XCOM_MAP_BROWSER` | Select Edge, Chrome, Brave, Chromium, Vivaldi, Opera, Playwright Firefox or WebKit by name, or give the full path of a Chromium browser executable. Use `firefox` or `webkit` for those Playwright builds. | Try standard Windows installations in that order, then compatible local Playwright engines. The first page with WebGL2 wins. |
 | `XCOM_VIEWER_CACHE` | Another viewer cache, for the compiler tests on the export of URB_Bar they pin. | The cache setting's folder; those tests skip without the export. |
 | `XCOM_<MAP>_UPK` (22 of them, `--help` names each with its file) | One package of the install at a path of its own. | The file in the folder `XCOM_COOKED` names, or the configured install's; the tests that read it skip without the file. |
 | `XCOM_INSTALL_TESTS` | The checks over every map of the install: `run_tests.py` sets it with `--install`, and when every suite runs. | Those checks skip. |

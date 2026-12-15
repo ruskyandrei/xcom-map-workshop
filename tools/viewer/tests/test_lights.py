@@ -12,6 +12,8 @@ from scene_metadata import kismet_references
 from viewer_fixtures import scene
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'lab'))
 import labpaths
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'mapmaking'))
+import browser_choice  # noqa: E402
 
 # URB_Bar of the configured install, or of the folder XCOM_COOKED names; without it the package tests skip
 BAR,NO_BAR=labpaths.install_map('URB_Bar')
@@ -143,7 +145,7 @@ class EffectiveConeTests(unittest.TestCase):
         # the module's functions, evaluated in a page with the cases as the argument
         script='cases => {%s; return cases.map(c => effectiveCone(c.inner, c.outer)); }' % source
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(channel="msedge",headless=True)
+            browser=browser_choice.launch(pw)
             try:
                 got=browser.new_page().evaluate(script,CONES)
             finally:
@@ -181,7 +183,7 @@ class StorableConeTests(unittest.TestCase):
         source=(Path(__file__).resolve().parents[1]/'web'/'light_rules.js').read_text(encoding='utf-8').replace('export function','function').replace('export const','const')
         script='cases => {%s; return cases.map(([i, o]) => storableCone(i, o)); }' % source
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(channel="msedge",headless=True)
+            browser=browser_choice.launch(pw)
             try:
                 got=browser.new_page().evaluate(script,[list(c) for c,_ in STORABLE])
             finally:

@@ -24,7 +24,7 @@ anything is published. Nothing is installed in the game and nothing outside dist
    map is first exported into dist/smoke-<v>/cache by the release's own Python (about half a minute). /setup.json
    names the version and the editor; / and /maps.json answer; the map is listed, and ready when the browser checks
    are asked for (a map that isn't fails them, saying why).
-4. In a headless browser (Playwright, Edge, as the browser smoke): the map opens, the help names
+4. In a headless browser (the same selection as mapmaker doctor): the map opens, the help names
    "XCOM Map Workshop <v> (preview)", and the page logs no errors; then tools/viewer/tests/browser_smoke.py --only
    <checks> (read-only checks: light-grid and text-select by default) against the same server.
 5. The map maker, as an agent runs it: the unpacked mapmaker.cmd, from folders outside the release, in an
@@ -67,6 +67,8 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(REPO / 'tools' / 'viewer'))
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(REPO / 'tools' / 'mapmaking'))
+import browser_choice  # noqa: E402
 from version import NAME, VERSION  # noqa: E402
 from make_release import refused  # noqa: E402
 
@@ -168,11 +170,11 @@ def wait_up(base, proc, seconds=60):
 
 
 def browser_check(url, version):
-    """Open the map in headless Edge: the scene opens, the help names the version, no page errors."""
+    """Open the map in a headless browser: the scene opens, the help names the version, no page errors."""
     from playwright.sync_api import sync_playwright
     errors = []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel='msedge', headless=True)
+        browser = browser_choice.launch(pw)
         page = browser.new_page(viewport=dict(width=1600, height=1000))
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)

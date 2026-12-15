@@ -273,8 +273,10 @@ whose commands it offers). It never imports the page and never starts the game.
   workspace's own test server, which it tells from any other by its process, settings file and projects folder, and
   says how to open a map on it again (`open`).
 - It talks to a server only through [`editor_client.py`](tools/mapmaking/editor_client.py) (this computer only), and
-  has the page do what only the page can through [`page_runner.py`](tools/mapmaking/page_runner.py) (a headless Edge
-  on the workspace's server) and the named steps of [`page_steps.py`](tools/mapmaking/page_steps.py).
+  has the page do what only the page can through [`page_runner.py`](tools/mapmaking/page_runner.py) (a headless browser
+  on the workspace's server). [Browser selection](tools/mapmaking/browser_choice.py) checks for WebGL2
+  before the first editor action. The doctor, agent and release smoke use the same choice.
+  The agent runs the named steps of [`page_steps.py`](tools/mapmaking/page_steps.py).
 - A map is a folder ([`map_runs.py`](tools/mapmaking/map_runs.py): its record, its cleared base, its sources, and a
   run folder for each saved state with what was compiled, built and checked from it). A generator
   ([`map_generator.py`](tools/mapmaking/map_generator.py)) is the user's script, run in a process of its own; it

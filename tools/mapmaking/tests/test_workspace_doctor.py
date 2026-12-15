@@ -1,9 +1,10 @@
 """`mapmaker doctor` (workspace_doctor.py, page_runner.probe): each cause it tells apart, from the evidence it has (no
-game, the browser driver missing or not starting, Edge not installed or not starting, a page or WebGL2 failing, this
+game, the browser driver missing or not starting, no working browser, a page or WebGL2 failing, this
 computer's address blocked, workspace files this session can't read or write), the sandbox named first where it
 could be the cause, and files one run writes read by a later run in a process of its own. On a scratch computer; no
 game install is read, no sandbox or browser setting is changed."""
-import contextlib
+import tempfile
+from types import SimpleNamespace
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,7 @@ from unittest import mock
 
 import mapmaking_fixtures as fx
 from command_results import UNAVAILABLE, Stop
+import browser_choice
 import page_runner
 import workspace
 import workspace_doctor
@@ -62,12 +64,12 @@ class Doctor(fx.Computer):
         manifest['editor'] = '0.0.1'
         ws.manifest_file.write_text(json.dumps(manifest), encoding='utf-8')
         shutil.rmtree(self.game)
-        result = workspace_doctor.doctor(ws, browser=lambda: dict(ok=False, code='no-edge', detail='Edge is not installed'),
+        result = workspace_doctor.doctor(ws, browser=lambda: dict(ok=False, code='no-browser-installed', detail='no supported browser'),
                                          server=lambda w: dict(state='stopped', detail='no test server'))
         found = {code: f['level'] for code, f in codes(result).items()}
         self.assertEqual(found.get('no-game'), 'error')
         self.assertEqual(found.get('skill-outdated'), 'warning')
-        self.assertEqual(found.get('no-edge'), 'warning')
+        self.assertEqual(found.get('no-browser-installed'), 'warning')
         self.assertEqual(found.get('server-stopped'), 'note')
 
     def test_this_computers_address_works_here(self):
@@ -90,7 +92,7 @@ class Doctor(fx.Computer):
 
     def test_each_browser_failure_is_told_apart(self):
         ws = self.workspace()
-        certain = {'no-driver': 'install the editor again', 'no-edge': 'install Microsoft Edge'}
+        certain = {'no-driver': 'install the editor again', 'no-browser-installed': 'choose a browser'}
         uncertain = ('driver-failed', 'no-browser', 'page-failed', 'no-webgl2')
         for code in list(certain) + list(uncertain):
             probe = dict(ok=False, code=code, detail='seen: %s' % code, next=certain.get(code))
@@ -98,7 +100,7 @@ class Doctor(fx.Computer):
             finding = codes(result)[code]
             self.assertEqual(finding['level'], 'warning', code)
             self.assertIn('seen: %s' % code, finding['message'])
-            self.assertIn('the other commands can', finding['message'])
+            self.assertIn('review --no-pictures', finding['message'])
             if code in certain:
                 self.assertEqual(finding['next'], certain[code])
             else:
@@ -152,84 +154,131 @@ class Doctor(fx.Computer):
 
 
 class FakeDriver:
-    """Playwright as the probe sees it, failing where a test says: the driver's start, Edge's launch, a page, WebGL2."""
+    """Record each launch, page check and cleanup without depending on installed browsers."""
 
-    def __init__(self, start=None, launch=None, page=None, webgl=True):
-        self.start, self.launch_error, self.page_error, self.webgl = start, launch, page, webgl
-        self.closed = []
-        outer = self
+    def __init__(self, start=None, outcomes=()):
+        self.calls, self.closed = [], []
+        owner = self
+        results = iter(outcomes)
 
-        class Page:
-            def evaluate(self, script): return outer.webgl
+        class Engine:
+            def __init__(self, name):
+                self.name = name
+                self.executable_path = 'missing'
 
-        class Context:
-            def new_page(self):
-                if outer.page_error: raise outer.page_error
-                return Page()
+            def launch(self, *, executable_path, headless):
+                owner.calls.append((self.name, Path(executable_path), headless))
+                outcome = next(results, 'ok')
+                if outcome == 'launch':
+                    raise RuntimeError('browser closed unexpectedly')
 
-        class Browser:
-            version = '140.0'
-            def new_context(self): return Context()
-            def close(self): outer.closed.append('browser')
+                def page():
+                    if outcome == 'page':
+                        raise RuntimeError('target crashed')
+                    return SimpleNamespace(evaluate=lambda script: outcome != 'webgl')
 
-        class Chromium:
-            def launch(self, channel, headless):
-                if outer.launch_error: raise outer.launch_error
-                return Browser()
+                context = SimpleNamespace(new_page=page, close=lambda: owner.closed.append('context'))
+                return SimpleNamespace(version='140', new_context=lambda: context,
+                                       close=lambda: owner.closed.append('browser'))
 
-        class Playwright:
-            chromium = Chromium()
+        self.pw = SimpleNamespace(**{name: Engine(name) for name in ('chromium', 'firefox', 'webkit')})
 
         class Manager:
             def __enter__(self):
-                if outer.start: raise outer.start
-                return Playwright()
+                if start: raise start
+                return owner.pw
 
-            def __exit__(self, *exc): outer.closed.append('driver')
-        self.factory = lambda: Manager()
+            def __exit__(self, *exc): owner.closed.append('driver')
+        self.factory = Manager
 
 
 class Probe(unittest.TestCase):
-    def probe(self, fake=None, edge=Path('installed edge', 'msedge.exe'), missing=False):
-        def driver():
-            if missing:
-                raise Stop(UNAVAILABLE, 'the browser driver (Playwright) is not installed', code='no-driver', next='install it')
-            return fake.factory
-        with mock.patch.object(page_runner, 'driver', driver), mock.patch.object(page_runner, 'installed_edge', lambda env=None: edge):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.env = {'ProgramFiles': str(self.root)}
+        self.edge = self.root / 'Microsoft/Edge/Application/msedge.exe'
+        self.chrome = self.root / 'Google/Chrome/Application/chrome.exe'
+        self.brave = self.root / 'BraveSoftware/Brave-Browser/Application/brave.exe'
+        self.chromium = self.root / 'Chromium/Application/chrome.exe'
+
+    def install(self, *paths):
+        for path in paths:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+
+    def probe(self, fake, env=None):
+        with mock.patch.object(page_runner, 'driver', return_value=fake.factory), \
+                mock.patch.object(browser_choice.os, 'environ', self.env if env is None else env):
             return page_runner.probe()
 
     def test_each_cause_has_its_code(self):
-        self.assertEqual(self.probe(missing=True)['code'], 'no-driver')
-        started = FakeDriver(start=RuntimeError('spawn EPERM'))
-        said = self.probe(started)
+        with mock.patch.object(page_runner, 'driver', side_effect=Stop(UNAVAILABLE, 'missing', code='no-driver')):
+            self.assertEqual(page_runner.probe()['code'], 'no-driver')
+        said = self.probe(FakeDriver(start=RuntimeError('spawn EPERM')))
         self.assertEqual((said['code'], said['ok']), ('driver-failed', False))
         self.assertIn('spawn EPERM', said['detail'])
-        # Edge failing to start: absent where it is looked for, or installed and failing
-        said = self.probe(FakeDriver(launch=RuntimeError('Chromium distribution msedge is not found')), edge=None)
-        self.assertEqual((said['code'], said['edge']), ('no-edge', None))
-        fake = FakeDriver(launch=RuntimeError('Browser closed unexpectedly'))
-        said = self.probe(fake)
-        self.assertEqual(said['code'], 'no-browser')
-        self.assertIn('msedge.exe', said['detail'])
-        self.assertEqual(fake.closed, ['driver'])
-        fake = FakeDriver(page=RuntimeError('Target crashed'))
-        self.assertEqual(self.probe(fake)['code'], 'page-failed')
-        self.assertEqual(fake.closed, ['browser', 'driver'])
-        self.assertEqual(self.probe(FakeDriver(webgl=False))['code'], 'no-webgl2')
-        said = self.probe(FakeDriver())
-        self.assertEqual((said['ok'], said['code']), (True, 'browser'))
+        self.assertEqual(self.probe(FakeDriver())['code'], 'no-browser-installed')
+        self.install(self.edge)
+        for outcome, code in [('launch', 'no-browser'), ('page', 'page-failed'), ('webgl', 'no-webgl2')]:
+            fake = FakeDriver(outcomes=[outcome])
+            said = self.probe(fake)
+            self.assertEqual(said['code'], code)
+            self.assertIn('msedge.exe', said['detail'])
+            self.assertEqual(fake.closed, ['driver'] if outcome == 'launch' else ['browser', 'driver'])
 
-    def test_the_installed_edge_is_found_where_the_driver_looks(self):
-        with contextlib.ExitStack() as stack:
-            import tempfile
-            root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
-            edge = root / 'Microsoft' / 'Edge' / 'Application' / 'msedge.exe'
-            self.assertIsNone(page_runner.installed_edge({'ProgramFiles': str(root)}))
-            edge.parent.mkdir(parents=True)
-            edge.write_bytes(b'')
-            self.assertEqual(page_runner.installed_edge({'LOCALAPPDATA': str(root / 'none'), 'ProgramFiles': str(root)}), edge)
-            # an environment copied into a plain dict on Windows has its names in capitals: still found
-            self.assertEqual(page_runner.installed_edge({'PROGRAMFILES': str(root)}), edge)
+    def test_automatic_order_skips_absent_and_closes_broken_browsers(self):
+        self.install(self.edge, self.chrome, self.brave, self.chromium)
+        fake = FakeDriver(outcomes=['launch', 'page', 'webgl', 'ok'])
+        said = self.probe(fake, dict(self.env, LOCALAPPDATA=str(self.root)))
+        self.assertTrue(said['ok'])
+        self.assertEqual(said['name'], 'Chromium')
+        self.assertEqual([f['code'] for f in said['attempts']], ['no-browser', 'page-failed', 'no-webgl2'])
+        self.assertEqual(fake.calls, [('chromium', p, True) for p in (self.edge, self.chrome, self.brave, self.chromium)])
+        self.assertEqual(fake.closed, ['browser', 'browser', 'context', 'browser', 'driver'])
+        fake = FakeDriver()
+        self.assertEqual(self.probe(fake)['name'], 'Edge')
+        self.assertEqual(len(fake.calls), 1)
+
+    def test_chrome_and_brave_with_no_edge_and_an_explicit_choice(self):
+        self.install(self.chrome, self.brave)
+        self.assertEqual(self.probe(FakeDriver(), {'PROGRAMFILES(X86)': str(self.root)})['name'], 'Chrome')
+        self.assertEqual(self.probe(FakeDriver(), {'LOCALAPPDATA': str(self.root), 'XCOM_MAP_BROWSER': 'brAVe'})['name'], 'Brave')
+        fake = FakeDriver(outcomes=['launch'])
+        said = self.probe(fake, dict(self.env, XCOM_MAP_BROWSER='chrome'))
+        self.assertEqual(said['code'], 'no-browser')
+        self.assertEqual(len(fake.calls), 1)
+
+    def test_custom_absolute_path_and_invalid_override(self):
+        self.install(self.edge)
+        portable = self.root / 'other browser' / 'browse.exe'
+        self.install(portable)
+        self.assertEqual(self.probe(FakeDriver(), {'XCOM_MAP_BROWSER': str(portable)})['path'], str(portable))
+        for path in ('browser.exe', 'chrome', str(self.root / 'missing.exe'), str(self.root)):
+            fake = FakeDriver()
+            self.assertEqual(self.probe(fake, dict(self.env, XCOM_MAP_BROWSER=path))['code'], 'browser-choice')
+            self.assertFalse(fake.calls)
+
+    def test_locally_available_playwright_engines(self):
+        for engine in ('chromium', 'firefox', 'webkit'):
+            fake = FakeDriver()
+            path = self.root / engine / 'browser.exe'
+            self.install(path)
+            getattr(fake.pw, engine).executable_path = str(path)
+            self.assertEqual(self.probe(fake)['engine'], engine)
+            self.assertEqual(fake.calls, [(engine, path, True)])
+
+    def test_session_launcher_uses_the_same_fallback_and_keeps_the_test_server_boundary(self):
+        self.install(self.chrome, self.brave)
+        fake = FakeDriver(outcomes=['webgl', 'ok'])
+        with mock.patch.object(browser_choice.os, 'environ', self.env):
+            browser = browser_choice.launch(fake.pw)
+        self.assertEqual([c[1] for c in fake.calls], [self.chrome, self.brave])
+        browser.close()
+        self.assertEqual(fake.closed, ['browser', 'context', 'browser'])
+        with self.assertRaises(Stop):
+            page_runner.PageSession(SimpleNamespace(base=page_runner.MAIN))
 
 
 class Sessions(fx.Computer):

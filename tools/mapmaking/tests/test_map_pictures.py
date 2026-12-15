@@ -1,7 +1,7 @@
 """The pictures (map_pictures.py): the cameras worked out from a map's grid, checked through a pinhole camera as the
 page's is (axes x, up, y); the tile grid and spawn marks of an overhead; places on the command line; the shot list and
-the contact sheet; each command on a made-up workspace with a stand-in page; and, where the game's Trainyard and the
-installed Edge are there, a real workspace's pictures of it."""
+the contact sheet; each command on a made-up workspace with a stand-in page; and, where the game's Trainyard and
+a compatible browser are available, a real workspace's pictures of it."""
 import contextlib
 import json
 import os
@@ -415,7 +415,7 @@ class Commands(fx.Computer):
 
 @unittest.skipUnless(TRAINYARD and TRAINYARD.exists(), NO_TRAINYARD)
 class RealPictures(unittest.TestCase):
-    """The Trainyard prepared in a scratch workspace and pictured as the game ships it, in the installed Edge on the
+    """The Trainyard prepared in a scratch workspace and pictured as the game ships it, in a local browser on the
     workspace's own test server: every picture drawn (none of one colour), the overheads with their grid."""
 
     @classmethod
