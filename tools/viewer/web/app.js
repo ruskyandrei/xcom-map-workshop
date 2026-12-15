@@ -293,9 +293,10 @@ const poseInputs = ['posX','posY','posZ','rotP','rotY','rotR'].map($);
 // (that memo, eventMemo: editor_state.js)
 function editChanged() {
   touchShadows();
-  if (eventMemo) return editChangedNow();
+  const nested = Boolean(eventMemo);
   setEventMemo({});
-  try { return editChangedNow(); } finally { setEventMemo(null); }
+  // A nested command may have changed the document underneath the outer refresh.
+  try { return editChangedNow(); } finally { setEventMemo(nested ? {} : null); }
 }
 // The hint line under the view (hints.js): while a gizmo handle is held, a short notice, and with nothing else to say
 // what is being placed; and the busy mark for slow steps (busy.js), the page giving way in a long loop and many pieces
@@ -413,7 +414,7 @@ const { needsPrepare, prepareOpened, showPrepare } = createPrepare({
 const SESSION = uuid();
 // The scene to and from a document (document_state.js): the edits on screen as a project records them, and a
 // project's state put on the map.
-const { applyState, changes, editState, projectNote } = createDocumentState({
+const { applyState, changes, currentStateKey, editState, projectNote } = createDocumentState({
   $, actorPose, addLightRoots, addRoots, addedLightOf, addedObject, applyLightRecord, baseMatrix, buildRoots,
   clearLightEdits, cloneGroups, editChanged, gizmo, lightEdited, lightState, liveMembers,
   // (and the donors of the looks made walls' faces show: made_looks_wiring.js, made further down, called through; and
@@ -444,7 +445,7 @@ const { applyState, changes, editState, projectNote } = createDocumentState({
 // and offered back, and the banner under the header.
 const { banner, dirty, discardAndGo, discardDraft, draftWords, dropAdopted, ensureSavedFor, goTo, keepRecovery,
         loadProject, openProject, projectChanged, saveProject, saveState, unsavedDocument } = createDocumentSession({
-  $, SESSION, applyState, camera, changes, controls, documentWrites, editChanged, editState, flashHint, gizmo,
+  $, SESSION, applyState, camera, changes, controls, currentStateKey, documentWrites, editChanged, editState, flashHint, gizmo,
   loadingState, openingProgress, projectNote,
   // (made with the clipboard, further down: called through, since it is not made yet while this runs)
   carryCopy: () => carryCopy(),

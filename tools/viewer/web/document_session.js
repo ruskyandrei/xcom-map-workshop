@@ -30,7 +30,7 @@ import { plural, text } from './dom_words.js';
 export const projectsAvailable = () => !builderMode && Boolean(data) && data.scope === 'map' && !data.preview;
 
 export function createDocumentSession({ $, applyState, bombHelperFix, builderDocument, builderKey, builderTitle, camera,
-                                        changes, controls, documentWrites, editChanged, editState, flashHint,
+                                        changes, controls, currentStateKey, documentWrites, editChanged, editState, flashHint,
                                         carryCopy, followBuild, gizmo, loadingState, openingProgress, ownSize, problemsPaint,
                                         projectNote, refreshBuilder, renderPlayItems, saveBuilder, savedBuildings,
                                         SESSION, setLastBuild, setMissionMoves, showFileDialog, touchRecent }) {
@@ -442,7 +442,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
   // After an edit (the edit hub, edit_hub.js).
   onHub('edit', 'project', () => { projectChanged(); });
 
-  const dirty = () => builderMode ? !builder.loading && builderKey() !== builder.savedKey : Boolean(project) && stateKey(editState()) !== project.savedKey;
+  const dirty = () => builderMode ? !builder.loading && builderKey() !== builder.savedKey : Boolean(project) && currentStateKey() !== project.savedKey;
   const unsavedDocument = () => builderMode || project ? dirty() : Boolean(changes().total || savedBuildings().length || groups.size || stage || areaBindings.size
     || clearedParts || landingZones || projectMissions || projectSpawnRules || projectBackgroundSound || projectMapInfo || projectAtmosphere || projectSun
     || projectSkyranger || projectDiagonal || projectPatches || projectCleanup || patchAreas.size);

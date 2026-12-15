@@ -17,7 +17,7 @@ export function createPieceStatus({ $, changes, gizmo, lightPose, lightViewOnly,
                                     valuesEdited }) {
   // After an edit, an undo or a selection (the edit hub, edit_hub.js).
   onHub('edit', 'piece-status', () => {
-    const pose = gizmo.pose(), count = changes();
+    const pose = gizmo.pose();
     if (pose) [...pose.location, ...pose.rotation].forEach((v, i) => {
       if (document.activeElement !== poseInputs[i]) poseInputs[i].value = (Math.abs(v) < 0.005 ? 0 : v).toFixed(2);
     });
@@ -25,6 +25,7 @@ export function createPieceStatus({ $, changes, gizmo, lightPose, lightViewOnly,
     // grid chip. The status, the save state, the panels, the size line and the warnings wait for the drag's end, which
     // runs this again in full (the gizmo's dragging-changed).
     if (gizmo.controls.dragging) { runHub('drag'); return STOP; }
+    const count = changes(), status = saveState();
     // a streamed piece, or a view-only light, is shown, not edited: its place, read only (a Long War level's part the
     // Patches view lets the gizmo take is edited: the patch levels plan, Part D)
     const pickedRoot = allRoots.get(selected), pickedSource = pickedRoot?.userData.source;
@@ -42,15 +43,15 @@ export function createPieceStatus({ $, changes, gizmo, lightPose, lightViewOnly,
     $('editCount').hidden = builderMode ? !count.total && !builder.doc?.revision : !count.total;
     // a hidden chip keeps no words: with nothing changed it kept "not saved", which a test reading the page's text
     // took for shown
-    $('editCount').textContent = $('editCount').hidden ? '' : builderMode ? saveState() : [count.moved && `${count.moved} moved`, count.added && `${count.added} added`,
+    $('editCount').textContent = $('editCount').hidden ? '' : builderMode ? status : [count.moved && `${count.moved} moved`, count.added && `${count.added} added`,
       count.deleted && `${count.deleted} deleted`, count.lights && plural(count.lights, 'light edit'),
       count.effects && plural(count.effects, 'effect or sound edit'),
       count.grid && `grid ${data.tileGrid.dimensions[0]} × ${data.tileGrid.dimensions[1]}${cleared ? ` × ${data.tileGrid.dimensions[2]}` : ''}`,
       count.zones && 'landing zones changed', count.sound && 'background sound changed', count.info && 'Long War Rebalance map info set', count.atmosphere && 'fog and colour changed', count.sun && 'time of day set', count.skyranger && 'Skyranger set', count.buildings && plural(count.buildings, 'building'),
       count.missions && `${plural(count.missions, 'mission object')} moved`, count.patches && plural(count.patches, 'Long War level edit'), count.cleanup && 'EXALT cleanup changed', count.spawns && plural(count.spawns, 'spawn point edit'), count.flags && `${plural(count.flags, 'piece')} with flags changed`, count.broken && `${plural(count.broken, 'piece')} broken`,
-      saveState()].filter(Boolean).join(' · ');
+      status].filter(Boolean).join(' · ');
     $('editCount').title = $('editCount').textContent;        // (whole, where a narrow header cuts the chip's words)
-    $('editCount').classList.toggle('warn', saveState() !== 'saved');
+    $('editCount').classList.toggle('warn', status !== 'saved');
     $('editUndo').hidden = $('editRedo').hidden = !(count.total || gizmo.canUndo() || gizmo.canRedo());
     $('editUndo').disabled = !gizmo.canUndo(); $('editRedo').disabled = !gizmo.canRedo();
     $('editReset').disabled = !gizmo.selection().some(r => r.userData.edit || (r.userData.light && valuesEdited(r)) || (r.userData.effect && r.userData.values));

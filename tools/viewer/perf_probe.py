@@ -181,6 +181,57 @@ MAP = """async ([pieces, camera, frames]) => {
   return out;
 }"""
 
+PICKS = """async pieces => {
+  const v = viewer, THREE = await import('three'), delay = ms => new Promise(r => setTimeout(r, ms));
+  const name = 'Performance check';
+  const names = await fetch('/projects/output-names', {method: 'POST', headers: {'Content-Type':'application/json'},
+    body:JSON.stringify({name, map:v.mapId,target:null})}).then(r => r.json());
+  if (!await v.saveProject({name,output:names.output})) throw Error('Could not save scratch project');
+  const ids = [...v.roots].filter(([,r]) => r.visible && !r.userData.source.hidden).slice(0,pieces).map(([id])=>id);
+  v.gizmo.setSelection(ids,ids[0]); v.select(ids[0],false,true);
+  const clip = v.snapshot(), baseline = v.projectState();
+  v.setLook('game');
+  const until = performance.now()+60000;
+  while (!v.post.ready() && performance.now()<until) await delay(50);
+  if (!v.post.ready()) throw Error('Game unavailable');
+  await delay(500);
+  const before = __probe.drafts;
+  const copies = await v.pasteSnapshot(clip, new THREE.Matrix4().makeTranslation(960,0,960));
+  const changed = v.projectState();
+  if (changed === baseline || !v.dirty()) throw Error('Paste did not change the project');
+  await delay(450);
+  const setLights = v.lighting.setLights, stringify = JSON.stringify;
+  const report = {added:copies.length, lights:0, keys:[], times:[]};
+  v.lighting.setLights = function(...args) { report.lights++; return setLights.apply(this,args); };
+  const first = __probe.frames.length;
+  try {
+    for (let i=0; i<8; i++) {
+      let count = 0;
+      JSON.stringify = function(value,...args) {
+        if (Array.isArray(value) && value.length===19 && Array.isArray(value[0]) && Array.isArray(value[1])) count++;
+        return stringify(value,...args);
+      };
+      const start = performance.now();
+      v.select(ids[i%ids.length]);
+      report.times.push(performance.now()-start);
+      report.keys.push(count);
+      JSON.stringify = stringify;
+      await delay(280);
+    }
+    report.shadows = __probe.frames.slice(first).filter(f=>f.shadow).length;
+    report.during = __probe.drafts-before;
+    await delay(1200);
+    const acknowledged = __probe.drafts;
+    for (let i=0; i<3; i++) { v.select(ids[i%ids.length]); await delay(1300); }
+    report.repeated = __probe.drafts-acknowledged;
+  } finally { v.lighting.setLights = setLights; JSON.stringify = stringify; }
+  if (changed !== v.projectState()) throw Error('Picking changed content');
+  v.gizmo.undo();
+  if (baseline !== v.projectState() || v.dirty()) throw Error('Undo did not restore saved project');
+  return report;
+}"""
+
+
 BUILDER = """async () => {
   const v = window.viewer, out = {}, ids = [...v.roots.keys()];
   out['pieces'] = ids.length;
@@ -302,8 +353,11 @@ def main(argv=None):
     ap.add_argument('--control', action='store_true')
     ap.add_argument('--repeat', action='store_true')
     ap.add_argument('--memory', action='store_true')
+    ap.add_argument('--picks', action='store_true', help='time ordinary picks in a saved scratch project')
     ap.add_argument('--check-copies', action='store_true', help='require discarded Bar batches to plateau')
     args = ap.parse_args(argv)
+    if args.picks and args.control:
+        ap.error('picks requires the observer')
     if args.frames < 1 or args.pieces < 1:
         ap.error('frames and pieces must be positive')
     if not 8790 <= args.port <= 8799:
@@ -365,7 +419,9 @@ def main(argv=None):
                     report['loads'] = page.evaluate('__probe.resources()')
                     urls = [url for url, *_ in report['loads'] if url.lower().endswith('.dds')]
                     report['dds'] = [len(urls), len(set(urls))]
-                if args.memory or args.check_copies:
+                if args.picks:
+                    report['picking'] = page.evaluate(PICKS, args.pieces)
+                elif args.memory or args.check_copies:
                     report['retained'] = retention(page, session)
                     if args.check_copies:
                         after = report['retained']['game'] + report['retained']['back']

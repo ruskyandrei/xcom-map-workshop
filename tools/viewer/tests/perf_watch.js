@@ -11,7 +11,7 @@
   performance.setResourceTimingBufferSize(30000);
   const fetch = window.fetch;
   window.fetch = function(url, options) {
-    if (options?.method === 'PUT' && String(url).includes('draft')) watch.drafts++;
+    if (options?.method === 'PUT' && String(url).includes('recovery.json')) watch.drafts++;
     return fetch.call(this, url, options);
   };
   const observer = new PerformanceObserver(list => tasks.push(...list.getEntries().map(t =>
