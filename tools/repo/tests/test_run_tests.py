@@ -185,7 +185,9 @@ class LongerChecks(unittest.TestCase):
             return dict(name=name, passed=True, line='OK', count=0, took=0, failures=[], skips=[], log=None)
 
         clean = {k: v for k, v in run_tests.os.environ.items() if k not in self.NAMES}
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(run_tests.os.environ, clean, clear=True), \
+        # Clearing and restoring the process environment can drop empty Git values on Windows.
+        # Only the simulated runner needs a private set of switches.
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(run_tests.os, 'environ', clean), \
                 mock.patch.object(run_tests, 'python_suite', suite), \
                 mock.patch.object(run_tests, 'node_suite', lambda *rest: suite('node')), \
                 contextlib.redirect_stdout(io.StringIO()):
