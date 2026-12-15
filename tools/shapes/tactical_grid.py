@@ -137,4 +137,17 @@ class Grid(BuildTiles):
                 rule = ('low' if hit['low'] else 'high') if hit else None
                 ways.append(dict(face=e['name'], stored=stored, rule=rule, agrees=stored == rule,
                                  reason=why[0] if why else None, hit=hit, sides=sides))
-        return dict(blockers=blockers if t not in self.stops else [], ways=ways, predictedLinks=self.predicted().get(t, []))
+        import native_copy
+        names = {w['hit']['hit'] for w in ways if w['hit']} | set(blockers)
+        actor = self.floors.get(t, {}).get('actor')
+        poses = {}
+        for pc in world.pieces:
+            if pc.name not in names and pc.actor != actor:
+                continue
+            if pc.name in poses:
+                poses[pc.name] = None
+                continue
+            location, rotation = native_copy.placed_pose(self.m.p, pc.actor)
+            poses[pc.name] = dict(location=location, rotation=rotation)
+        return dict(blockers=blockers if t not in self.stops else [], ways=ways, poses=poses,
+                    predictedLinks=self.predicted().get(t, []))

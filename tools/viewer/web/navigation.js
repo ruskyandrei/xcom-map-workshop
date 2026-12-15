@@ -19,7 +19,7 @@ import { allRoots, assigning, breaking, builder, builderMode, coverDrag, data, d
          lightDrag, lightRadius, lightRoots, lightsOn, lookPicking, ownPicked, ownSet, pickBox, pickDrag,
          pickedEffect, pickedSpawn, pickedZone, pickTool, pieces, placing, rockPoint, roots, selected, setAssigning,
          setGhostDirty, setLightRadius, setOwnPickedValue, setSnapModeValue, snapMode, soloOn, spawnPicks, spawnPlacing, spawnZonePick, textureDrag, texturePicked, volumeDrag, volumesOn, volumeTool, wallDrag, wallDrawing, sizeDrag,
-         zonePlacing } from './editor_state.js';
+         zonePlacing, tacticalOn } from './editor_state.js';
 import { recall, remember, rememberView, viewDefault } from './storage.js';
 import { activeGizmo, cancelGizmoDrag } from './view_gizmo.js';
 import { focusBounds, visibleBounds } from './view_layout.js';
@@ -35,7 +35,7 @@ const SNAPS = {
   tile: ['off', '96', 'Snap: whole tiles (96 across, 64 up) from where the piece stood, and 90° turns. Click to turn snap off'],
 };
 
-export function createNavigation({ $, applyLighting, breakable, builderRecords, camera, cancelPointDrag,
+export function createNavigation({ $, tactical, applyLighting, breakable, builderRecords, camera, cancelPointDrag,
                                    content, controls, copyPicks, copySelection, copySpawn, copyZone, deletePicks,
                                    deleteSelection, deleteSpawn, deleteWallOpening, deleteZone, dragHint, editBaseSpawn,
                                    editSpawnCopy, endCoverDrag, endGridDrag, endLightDrag, endPickDrag, endTextureDrag,
@@ -343,6 +343,19 @@ export function createNavigation({ $, applyLighting, breakable, builderRecords, 
     if ((e.ctrlKey || e.metaKey) && key === 'o') { e.preventDefault(); if (!e.repeat) { if (builderMode) showOpen('prefabs'); else showFileDialog('load'); } return; }
     if ((e.ctrlKey || e.metaKey) && key === 'b') { e.preventDefault(); if (!e.repeat) openBuild(); return; }
     if (e.target.closest?.('input, select, textarea, [contenteditable]')) return;
+    if (tacticalOn) {
+      if (key === 'escape') {
+        if (document.querySelector('.pop:not([hidden])')) showPop(null);
+        else tactical.back();
+      } else if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && viewByKey(key)) {
+        // The selected view owns the next input.
+      } else if (e.ctrlKey || e.metaKey || e.altKey) flashHint('Leave Tactical Preview to edit');
+      else if (PAN_KEYS[key] || TURN_KEYS[key]) { panKeys.add(key); panFast = e.shiftKey; }
+      else if (key === 'f') frame();
+      else if (['enter', ' ', 'tab', 'shift', 'control'].includes(key)) return;
+      else flashHint('Leave Tactical Preview to edit');
+      e.preventDefault(); return;
+    }
     // while a light's handle is dragged, Escape puts it back and other keys wait
     if (lightDrag) { if (key === 'escape') endLightDrag(false); e.preventDefault(); return; }
     if (volumeDrag) { if (key === 'escape') endVolumeDrag(false); e.preventDefault(); return; }

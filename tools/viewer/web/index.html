@@ -7,6 +7,7 @@
 </head>
 <body>
   <svg class="sprite" aria-hidden="true">
+    <symbol id="i-tactical" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
     <symbol id="i-gridsize" viewBox="0 0 24 24"><path d="M4.5 19.5v-11h11v11z"/><path d="M4.5 14h11M10 8.5v11"/><path d="M15.5 8.5l4-4M15 4.5h4.5V9"/></symbol>
     <symbol id="i-select" viewBox="0 0 24 24"><path d="M6 3.5l12.5 8-5.6 1.6-3 5.4z"/></symbol>
     <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></symbol>
@@ -150,6 +151,11 @@
             <button id="editDiagonal" type="button" title="Diagonal cover view (Shift+C): the map's diagonal cover marks (a unit on a marked tile gets cover toward its corners, along the tile's diagonals), drawn over everything, to pick, turn, move and delete; new ones come from the Add panel (Diagonal cover). While it is on only marks are picked, never a piece" aria-pressed="false"><svg class="i"><use href="#i-diag"/></svg><span>Diagonal cover</span><kbd>Shift+C</kbd></button>
             <div id="diagonalFlyout" class="viewsub" role="group" aria-label="Diagonal cover view">
               <label class="check" title="The map's marks the project deletes, drawn pale and dashed: pick one to put it back (Reset)"><input id="diagonalShowDeleted" type="checkbox"> Deleted marks</label>
+            </div>
+            <button id="editTactical" type="button" title="Inspect the current built grid" aria-pressed="false"><svg class="i"><use href="#i-tactical"/></svg><span>Tactical Preview</span><kbd>Shift+V</kbd></button>
+            <div id="tacticalFlyout" class="viewsub" role="group" aria-label="Tactical Preview">
+              <div class="seg"><button id="tacInspect" type="button" class="on" aria-pressed="true">Inspect</button></div>
+              <label>Grid level <select id="tacLevel"></select></label>
             </div>
             <button id="editPatches" type="button" hidden title="Patches view (Shift+P): the Long War patch levels the header's mission streams into the map, each with its parts (hidden cover blocks, ladders, rework areas) and what its script changes as the map loads. A level picked in its list is drawn bright over the dimmed map and its parts are picked; a change picked outlines the pieces it changes. Shown while the header's mission streams a patch level" aria-pressed="false"><svg class="i"><use href="#i-patch"/></svg><span>Patches</span><kbd>Shift+P</kbd></button>
             <div id="patchesFlyout" class="viewsub" role="group" aria-label="Patches view"></div>
@@ -404,6 +410,25 @@
           <button id="volumePrefab" type="button" hidden title="Save what is selected as a prefab: the building with the pieces, lights and groups selected with it, to place in any map as one thing">Save as prefab…</button>
         </div>
         <div class="row alignto mirrorrow" role="group" aria-label="Mirror"><span class="alignlabel">Mirror</span><button id="volumeMirrorX" type="button" class="x" title="Mirror X (Alt+X): what is picked (the building's boxes, with its pieces when they are picked too) mirrored across the plane through the tile line or tile middle nearest the pivot, square to the world's X. Shift+click: a mirrored copy, the original staying. One undo step"><svg class="i"><use href="#i-mirror"/></svg>X</button><button id="volumeMirrorY" type="button" class="y" title="Mirror Y (Alt+Y): what is picked (the building's boxes, with its pieces when they are picked too) mirrored across the plane through the tile line or tile middle nearest the pivot, square to the world's Y. Shift+click: a mirrored copy, the original staying. One undo step"><svg class="i"><use href="#i-mirror"/></svg>Y</button></div>
+      </div>
+    </section>
+    <section id="tacticalPanel" class="panel" aria-label="Tactical Preview" hidden>
+      <div class="tacRow"><strong id="tacTitle">Tactical Preview</strong><span id="tacStatus"></span></div>
+      <div id="tacSource" class="tacNote" role="status"></div>
+      <div id="tacActions" class="tacRow"></div>
+      <div id="tacReady" hidden>
+        <div id="tacTile" hidden>
+          <div id="tacHeight" class="tacNote"></div>
+          <strong>Cover by side</strong><div id="tacFaces"></div>
+        </div>
+        <details id="tacDetails"><summary>Details</summary>
+          <form id="tacPick" class="tacRow">
+            <input id="tacCoords" aria-label="Tile i, j, level" placeholder="i, j, level" required>
+            <button type="submit">Pick tile</button>
+          </form>
+          <div id="tacEvidence"></div>
+          <div id="tacLimits" class="tacNote"></div>
+        </details>
       </div>
     </section>
     <section id="inspector" class="panel" aria-label="Selected piece" hidden>

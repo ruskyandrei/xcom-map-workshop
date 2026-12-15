@@ -112,6 +112,8 @@ export function setDiagonalOnValue(next) { diagonalOn = next; }
 // The Patches view (patches_wiring.js setPatchesShown; the patch levels plan, Part C): whether it is on, the Long War
 // level picked in it (its stream's name, or null), the change picked in its list ({ level, id }: the level's name and
 // the change's id, 'script' for a script read as one; or null), and the rework area picked ({ level, actor }, or null)
+export let tacticalOn = false;
+export function setTacticalOn(next) { tacticalOn = next; }
 export let patchesOn = false;
 export function setPatchesOnValue(next) { patchesOn = next; }
 export let patchPicked = null;

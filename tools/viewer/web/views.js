@@ -17,12 +17,12 @@
 // whether a landing zone can be picked in the view that is on. It keeps no state: which view is on and the switches are editor_state.js's.
 import { areaShown, boxesShown, data, diagonalOn, effectsOn, lightRoots, lightsOn, lightsShown, normalEffects, normalLights,
          normalSpawns, normalZones, ownSet, patchesOn, pickBox, pickedZone, reachShown, setLightsShownValue, setOwnPickedValue,
-         spawnsMode, spawnsOn, volumeRoots, volumesOn, zonesOn } from './editor_state.js';
+         spawnsMode, tacticalOn, spawnsOn, volumeRoots, volumesOn, zonesOn } from './editor_state.js';
 
 // The views, in the list's order: the row's id, its name, its icon, its key (with Shift), whether it is on, and the
 // name of its switch among createViews' arguments (the normal view's: setNormalView).
 export const VIEWS = [
-  { id: 'editNormal', name: 'Normal', icon: 'i-normal', key: 'n', on: () => !volumesOn && !lightsOn && !zonesOn && !effectsOn && !spawnsOn && !diagonalOn && !patchesOn,
+  { id: 'editNormal', name: 'Normal', icon: 'i-normal', key: 'n', on: () => !volumesOn && !lightsOn && !zonesOn && !effectsOn && !spawnsOn && !diagonalOn && !patchesOn && !tacticalOn,
     switch: null },
   { id: 'editBuildings', name: 'Buildings', icon: 'i-building', key: 'b', on: () => volumesOn, switch: 'setVolumesShown' },
   { id: 'editLights', name: 'Lights', icon: 'i-light', key: 'l', on: () => lightsOn, switch: 'setLightsShown' },
@@ -34,6 +34,7 @@ export const VIEWS = [
     shown: 'exaltServed' },
   // (C for cover: Shift+D is the camera's fast pan right)
   { id: 'editDiagonal', name: 'Diagonal cover', icon: 'i-diag', key: 'c', on: () => diagonalOn, switch: 'setDiagonalShown' },
+  { id: 'editTactical', name: 'Tactical Preview', icon: 'i-tactical', key: 'v', on: () => tacticalOn, switch: 'setTacticalShown' },
   // (shown while the header's mission streams a Long War patch level: patches_wiring.js)
   { id: 'editPatches', name: 'Patches', icon: 'i-patch', key: 'p', on: () => patchesOn, switch: 'setPatchesShown', shown: 'patchesServed' },
 ];
@@ -44,11 +45,11 @@ export function viewsTitle(view, views = VIEWS) {
   return `Views: the ${view.name} view is on. Shift+${keys.slice(0, -1).join(', ')} and ${keys.at(-1)} switch them`;
 }
 
-export function createViews({ $, exaltServed, gizmo, patchesServed, pickZone, refreshLightShapes, refreshLightVisibility, refreshPickBox,
+export function createViews({ $, setTacticalShown, exaltServed, gizmo, patchesServed, pickZone, refreshLightShapes, refreshLightVisibility, refreshPickBox,
                               refreshVolumes, select, setDiagonalShown, setEffectsShown, setExaltShown, setLightsShown,
                               setPatchesShown, setSpawnsShown, setVolumesShown, setZonesShown, spawnLayer, spawnPanel, spawnsShown,
                               zonesPickedHere }) {
-  const switches = { setDiagonalShown, setEffectsShown, setExaltShown, setLightsShown, setPatchesShown, setSpawnsShown, setVolumesShown,
+  const switches = { setTacticalShown, setDiagonalShown, setEffectsShown, setExaltShown, setLightsShown, setPatchesShown, setSpawnsShown, setVolumesShown,
                      setZonesShown };
   const tests = { exaltServed, patchesServed };
   const viewShown = v => !v.shown || Boolean(tests[v.shown]());
@@ -83,6 +84,7 @@ export function createViews({ $, exaltServed, gizmo, patchesServed, pickZone, re
     if (diagonalOn && (volumesOn || lightsOn || zonesOn || effectsOn || spawnsOn)) { setDiagonalShown(false); return; }
     // (and so does the Patches view)
     if (patchesOn && (volumesOn || lightsOn || zonesOn || effectsOn || spawnsOn || diagonalOn)) { setPatchesShown(false); return; }
+    if (tacticalOn && VIEWS.some(v => v.id !== 'editTactical' && v.on())) { setTacticalShown(false); return; }
     for (const v of VIEWS) {
       const on = v.on();
       $(v.id).classList.toggle('on', on); $(v.id).setAttribute('aria-pressed', on);

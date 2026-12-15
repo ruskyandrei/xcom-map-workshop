@@ -75,6 +75,7 @@ import { createDeleteReset } from './delete_reset.js';
 import { createPrepare } from './prepare.js';
 import { checkHub, editChangedNow, PICK, runHub } from './edit_hub.js';
 import { createSelection, rootName, selectionWords } from './selection.js';
+import { createTacticalPreview } from './tactical_wiring.js';
 import { createViews, VIEWS } from './views.js';
 import { createEditorLog, frameDrawn, openTimer } from './editor_log.js';
 import { createBugReport } from './bug_report.js';
@@ -294,7 +295,10 @@ function editChanged(reason) {
   if (!picking) touchShadows();
   setEventMemo({});
   // A nested command may have changed the document underneath the outer refresh.
-  try { return editChangedNow(picking ? PICK : undefined); } finally { setEventMemo(nested ? {} : null); }
+  try { return editChangedNow(picking ? PICK : undefined); } finally {
+    setEventMemo(nested ? {} : null);
+    if (!nested && !picking && data) tactical.changed();
+  }
 }
 // The hint line under the view (hints.js): while a gizmo handle is held, a short notice, and with nothing else to say
 // what is being placed; and the busy mark for slow steps (busy.js), the page giving way in a long loop and many pieces
@@ -819,7 +823,7 @@ const { lightButton, setNormalView, syncLights, viewByKey } = createViews({
   $, exaltServed, gizmo, pickZone, refreshLightShapes, refreshLightVisibility, refreshPickBox, refreshVolumes, select,
   setEffectsShown, setExaltShown, setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, spawnLayer, spawnPanel, spawnsShown,
   zonesPickedHere, setDiagonalShown: on => setDiagonalShown(on), patchesServed: () => patchesServed(),
-  setPatchesShown: on => setPatchesShown(on) });
+  setPatchesShown: on => setPatchesShown(on), setTacticalShown: on => tactical.toggle(on) });
 // The Diagonal cover view (diagonal_wiring.js): the marks drawn, picked, switched, turned, moved with its gizmo and
 // deleted, the Add panel's Diagonal cover entry and its placing, its panel; after
 // the views, whose switches it calls.
@@ -1194,7 +1198,12 @@ $('wire').onchange = e => {
 };
 $('exposure').oninput = e => { renderer.toneMappingExposure = Number(e.target.value); };
 // Handle drags, sun and lights get capture priority before ordinary picking. The grid was registered first.
+const tactical = createTacticalPreview({
+  $, controls, world, renderer, rayAt, chosenStorey, flashHint, restingHint, dirty, drawFloorTiles,
+  setNormalView, setGridTool, setPickTool, select, lightButton, showPop, saveProject, openBuild, openPrefabTest,
+  actorPose, showPieces, stopPickBox });
 const { clearPointerStart } = createPointerWiring({
+  tactical,
   assignOwner, breakAt, controls, coverHandleNear, diagonalClick, effectAt, effectsShown, endCoverDrag, endLightDrag,
   endPickDrag, endSizeDrag, endSunDrag, endTextureDrag, endVolumeDrag, endWallDrag, endWallDraw, exaltModelAt,
   flashHint, floorTileSelect, frameEffect, gizmo, handlesNear, hoverCoverHandle, hoverDiagonal, hoverHandle,
@@ -1394,7 +1403,7 @@ const { wheel: stepWheel } = createPickStep({
 // buttons with the pivot and snap (and the edit hub's tools refresh), and the editor's keys; made where the camera's
 // keys were, the last of its runs, after every factory whose functions the keys call.
 const { frame, panCamera, setSnapMode, syncTools } = createNavigation({
-  $, builderRecords, camera, cancelPointDrag, content, controls,
+  $, tactical, builderRecords, camera, cancelPointDrag, content, controls,
   copyPicks, copySelection, copySpawn, copyZone, deletePicks, deleteSelection, deleteSpawn, deleteWallOpening, deleteZone, dragHint,
   editBaseSpawn, editSpawnCopy, endCoverDrag, endGridDrag, endLightDrag, endPickDrag, endTextureDrag, endVolumeDrag,
   endWallDrag, flashHint, frameEffect, gizmo, groupShortcut, isMadeSlab, isMadeWall, lightPanel, madeRoot,
@@ -1402,7 +1411,7 @@ const { frame, panCamera, setSnapMode, syncTools } = createNavigation({
   openBuild, paste, pick, pickEffect, pickZone, playArea, projectsAvailable, rayAt,
   refreshVolumes, releaseRockPoint, renderer, restingHint, saveProject, select, setEffectsShown,
   alignToGrid, toggleLook, setGridTool, setLightsShown, setNormalView, setOwnPicked, setPickedSpawn, setPickTool, setPlayArea,
-  setSolo, setSpawnsShown, setVolumesShown, setVolumeTool, setZonesShown, showFileDialog, stepWheel, addLarge, setAddLarge,
+  setSolo, setSpawnsShown, setVolumesShown, setVolumeTool, setZonesShown, showFileDialog, stepWheel: e => tactical.wheel(e) || stepWheel(e), addLarge, setAddLarge,
   showOpen, showPieces, showPop, spawnDeletable, spawnDeleted, spawnEntry, spawnMovable, startBreak, startLookPick, stepSurface, stopBreak,
   stopLookPick, stopPickBox, stopPlacing, stopSpawnPlacing, stopWallDrawing, stopZonePlacing, sun, takePickBox,
   TURNED_KINDS, turnPicks, turnZone, undoStep, viewByKey, volumePanel, wallGhost, wallHint, diagonalKey, patchKey, mirror, sizeWhy,
@@ -1499,6 +1508,7 @@ renderer.setAnimationLoop(() => {
   stepSun();
   // the map's baked shadows of its sun stand for its own light alone: a turned sun takes the live shadow map (B3)
   updateSunShadows();
+  tactical.tick(now);
   if (needsDraw(now)) {
     drawFrame();
     lastDraw = now; lastRender = renderer.info.render.frame;

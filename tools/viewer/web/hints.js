@@ -12,7 +12,7 @@
 // it too.
 import { plural, text } from './dom_words.js';
 import { logEvent } from './editor_log.js';
-import { hintTimer, ownSet, pickTool, placeBanner, placing, setHintTimer, spawnPlacing, zonePlacing } from './editor_state.js';
+import { tacticalOn, hintTimer, ownSet, pickTool, placeBanner, placing, setHintTimer, spawnPlacing, zonePlacing } from './editor_state.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -69,6 +69,7 @@ export function createHints({ $, gizmo }) {
     const hint = $('dragHint'), mode = bannerNow();
     if (mode) { banner(hint, mode); return; }
     hint.classList.remove('place');
+    if (tacticalOn) { hint.hidden = false; hint.replaceChildren('Tactical Preview · Pick a tile · Ctrl+wheel changes level · Esc backs out'); return; }
     if (pickTool) {
       hint.hidden = false; hint.replaceChildren('Box select: drag over the ground, around the pieces to take · ');
       text(hint, 'kbd', 'Esc'); hint.append(' cancels');

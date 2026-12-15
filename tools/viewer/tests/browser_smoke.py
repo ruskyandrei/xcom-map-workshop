@@ -166,6 +166,7 @@ CHECKS = (
           when=all_of(ON_TEMPLE, version(11))),
     Check('api-names', lambda c: __import__('api_names').check(c), 'window.viewer\'s names on the Bar, the blank map and in the '
           'builder, as viewer_api_names.json records them (pages of its own)'),
+    Check('tactical', on_page(__import__('browser_tactical').check_tactical), 'Tactical Preview on the rail, read-only keys and exit'),
     Check('streams', on_page(check_streams), 'the missions\' streamed packages, their mission select and pieces'),
     Check('spawns', on_page(check_spawns_view, check_spawn_edits), 'the Spawns view and spawn edits'),
     Check('skins', check_skins, 'skinned meshes posed by their own skeletons; a door and a prop pictured', when=version(7)),

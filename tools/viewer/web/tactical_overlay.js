@@ -1,0 +1,102 @@
+// All points stay in three.js coordinates here. One batched surface per active level.
+import * as THREE from 'three';
+import { floorQuad } from './view_layout.js';
+import { probe } from './tactical_rules.js';
+
+function dispose(group) {
+  group.traverse(obj => { obj.geometry?.dispose(); obj.material?.dispose(); });
+  group.clear();
+}
+
+function surface(points, color, opacity) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, opacity, transparent: true,
+    depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+}
+
+function line(group, points, color, dashed = false) {
+  const geometry = new THREE.BufferGeometry().setFromPoints(points);
+  const opts = { color, toneMapped: false, depthWrite: false, transparent: true, dashSize: 12, gapSize: 8 };
+  const stroke = new THREE.Line(geometry, dashed ? new THREE.LineDashedMaterial(opts) : new THREE.LineBasicMaterial(opts));
+  if (dashed) stroke.computeLineDistances();
+  group.add(stroke);
+}
+
+export function createTacticalOverlay({ world, rayAt, chosenStorey }) {
+  const layer = new THREE.Group(), base = new THREE.Group(), pins = new THREE.Group(), outline = new THREE.Group();
+  layer.add(base, pins, outline);
+  let grid, level, rows, floor, records;
+  const V = THREE.Vector3;
+  function quad(t) {
+    const row = rows.get(String(t));
+    return floorQuad(row?.location ? row : { tile: t, normal: [0,0,1], location: [0,0,grid.corner[2] + t[2]*64] },
+                     grid.corner, grid.size, 3).map(p => new V(...p));
+  }
+  function middle(t) {
+    const q = quad(t);
+    return q[0].lerp(q[2], .5);
+  }
+  function visible(row) {
+    const storey = chosenStorey(row.location[0], row.location[1]);
+    return !storey || row.location[2] < storey.z + 64;
+  }
+  function show(g, n, data) {
+    grid = g; level = n; rows = data;
+    dispose(base); dispose(pins); dispose(outline);
+    if (!layer.parent) world.add(layer);
+    const vertices = [];
+    records = [];
+    for (const row of data.values()) {
+      if (!row.location || row.tile[2] !== n || !visible(row)) continue;
+      records.push(row);
+      const q = quad(row.tile);
+      for (const i of [0,1,2,0,2,3]) vertices.push(...q[i].toArray());
+    }
+    floor = surface(vertices, 0x73e5e0, .045);
+    base.add(floor);
+    layer.updateMatrixWorld(true);
+  }
+  function pick(x, y) {
+    if (!floor) return null;
+    const ray = rayAt(x, y), hit = ray.intersectObject(floor)[0];
+    if (hit) return records[Math.floor(hit.faceIndex / 2)].tile;
+    const p = ray.ray.intersectPlane(new THREE.Plane(new V(0, 1, 0), -grid.corner[2] - level*64), new V());
+    return p && probe(grid, p.x, p.z, level);
+  }
+  function mark(t, color, dotted = false) {
+    if (!t || t[2] !== level) return;
+    const q = quad(t);
+    line(pins, [...q, q[0]], color, dotted);
+    if (!dotted) pins.add(surface([0,1,2,0,2,3].flatMap(i => q[i].toArray()), color, .25));
+  }
+  function shield(row, side, active) {
+    const [dx, dz] = side.direction, across = new V(-dz, 0, dx);
+    const at = middle(row.tile).add(new V(dx*44, 0, dz*44));
+    const pos = (x, y) => at.clone().addScaledVector(across, x).add(new V(0, y, 0));
+    const color = active ? 0x72ffd5 : 0x92d3ff;
+    const q = [pos(-13,30), pos(13,30), pos(11,13), pos(0,4), pos(-11,13)];
+    line(pins, [...q, q[0]], color);
+    const filled = side.height === 'low' ? [pos(-12,19),pos(12,19),...q.slice(2)] : q;
+    pins.add(surface([0,1,2,0,2,3,0,3,4].flatMap(i => filled[i].toArray()), color, 1));
+    const edge = [pos(-36,3),pos(36,3),pos(36,active ? 11 : 6),pos(-36,active ? 11 : 6)];
+    pins.add(surface([0,1,2,0,2,3].flatMap(i => edge[i].toArray()), color, 1));
+  }
+  function draw(row, applied) {
+    dispose(pins);
+    if (!row || row.tile[2] !== level || row.location && !visible(row)) return;
+    mark(row.tile, 0xffca70);
+    for (const side of row.faces) shield(row, side, applied === side.face);
+    for (const link of row.links ?? []) {
+      if (link.to[2] === level) line(pins, [middle(row.tile), middle(link.to)], 0xc5d9eb, true);
+    }
+  }
+  function highlight(root) {
+    dispose(outline);
+    if (root) outline.add(new THREE.BoxHelper(root, 0xffce73));
+  }
+  function clear() {
+    world.remove(layer); dispose(base); dispose(pins); dispose(outline); floor = rows = records = grid = null;
+  }
+  return { show, pick, draw, clear, highlight };
+}

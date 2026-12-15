@@ -3,13 +3,13 @@ import { LEVEL } from './constants.js';
 import { anyGizmoBusy } from './view_gizmo.js';
 import {
   allRoots, assigning, breaking, coverDrag, diagonalOn, effectsOn, lightDrag, lightsOn, lookPicking, normalZones,
-  patchesOn, pickBox, pickDrag, pickedSpawn, pickedZone, placing, roots, selected, setGhostDirty, setPointer,
+  tacticalOn, patchesOn, pickBox, pickDrag, pickedSpawn, pickedZone, placing, roots, selected, setGhostDirty, setPointer,
   setTipDirty, sizeDrag, spawnPlacing, spawnsOn, textureDrag, volumeDrag, volumesOn, wallDrag, wallDrawing,
   zonePlacing, zonesOn
 } from './editor_state.js';
 
 export function createPointerWiring({
-  assignOwner, breakAt, controls, coverHandleNear, diagonalClick, effectAt, effectsShown, endCoverDrag, endLightDrag,
+  tactical, assignOwner, breakAt, controls, coverHandleNear, diagonalClick, effectAt, effectsShown, endCoverDrag, endLightDrag,
   endPickDrag, endSizeDrag, endSunDrag, endTextureDrag, endVolumeDrag, endWallDrag, endWallDraw, exaltModelAt,
   flashHint, floorTileSelect, frame, frameEffect, gizmo, handlesNear, hoverCoverHandle, hoverDiagonal, hoverHandle,
   hoverSizeHandle, hoverSun, hoverTextureHandle, hoverVolumeHandle, hoverWallHandle, isLanding, lookPickAt,
@@ -25,11 +25,13 @@ export function createPointerWiring({
   // A cover piece's handles likewise (cover-block-handles-plan.md). A made piece's texture handles, while its Texture
   // mapping fold is open, before them all (they show alone).
   const startHandleDrag = e => {
+    if (tacticalOn) return;
     if (!startTextureDrag(e) && !startVolumeDrag(e) && !startCoverDrag(e) && !startWallDrag(e) && !startSizeDrag(e) && !startPickDrag(e)) return;
     pointerStart = null; e.stopImmediatePropagation(); e.preventDefault();
   };
   renderer.domElement.addEventListener('pointerdown', startHandleDrag, { capture: true });
   const moveHandleDrag = e => {
+    if (tacticalOn) { if (!e.buttons) tactical.hover(e); return; }
     if (textureDrag) { if (e.pointerId === textureDrag.pointerId) moveTextureDrag(e); e.stopImmediatePropagation(); return; }
     if (volumeDrag) { if (e.pointerId === volumeDrag.pointerId) moveVolumeDrag(e); e.stopImmediatePropagation(); return; }
     if (coverDrag) { if (e.pointerId === coverDrag.pointerId) moveCoverDrag(e); e.stopImmediatePropagation(); return; }
@@ -108,6 +110,7 @@ export function createPointerWiring({
   renderer.domElement.addEventListener('pointerdown', startPick);
   const finishPick = e => {
     if (!pointerStart || Math.hypot(e.clientX-pointerStart[0], e.clientY-pointerStart[1]) > 4) return;
+    if (tacticalOn) { if (e.button === 0) tactical.click(e); return; }
     // While placing (a paste, or from the piece list), a click places the piece instead of picking one.
     if (placing) { if (e.button === 0) placeAt([e.clientX, e.clientY], e.shiftKey); return; }
     // the Buildings view: only its boxes are picked

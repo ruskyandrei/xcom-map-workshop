@@ -1,0 +1,252 @@
+// The preview owns only a question and a lease on a verified grid. No authoring state.
+import { call } from './api.js';
+import { short, text, sentence } from './dom_words.js';
+import { assigning, breaking, builder, builderMode, data, gridDrag, gridTool, lastBuild, lookPicking,
+  missionPickValue, pickBox, pickTool, placing, project, roots, setTacticalOn, spawnPlacing, streamSet,
+  tacticalOn, wallDrawing, zonePlacing } from './editor_state.js';
+import { anyGizmoBusy } from './view_gizmo.js';
+import { createTacticalOverlay } from './tactical_overlay.js';
+import { address, directions, localRow, pickLevel, sameTile, statuses, viewGrid } from './tactical_rules.js';
+
+const post = (part, body) => call('POST', '/tactical/' + part, body);
+const get = part => call('GET', '/tactical/' + part, undefined, { init: { cache: 'no-store' } });
+const release = id => id && post('jobs/' + id + '/cancel', {}).catch(() => {});
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+export function createTacticalPreview({ $, controls, world, renderer, rayAt, chosenStorey, flashHint, restingHint, dirty,
+  drawFloorTiles, setNormalView, setGridTool, setPickTool, select, lightButton, showPop, saveProject, openBuild,
+  openPrefabTest, actorPose, showPieces, stopPickBox }) {
+  const overlay = createTacticalOverlay({ world, rayAt, chosenStorey });
+  const panel = $('tacticalPanel'), detail = $('tacDetails'), levels = $('tacLevel');
+  let lease, snapshot, grid, level = null, source, context, basis, target, hovered, question, info;
+  let sequence = 0, epoch = 0, levelRequest = 0, nextCheck = 0, pending = false, dock;
+  const rows = new Map(), loaded = new Set();
+  const doc = () => builderMode ? builder.doc : project?.doc;
+  const revision = () => builderMode ? builder.doc?.revision : project?.revision;
+  const state = () => JSON.stringify([doc()?.id, revision(), missionPickValue, [...streamSet], lastBuild?.state,
+    lastBuild?.package?.buildId, lastBuild?.package?.builtAt, dirty()]);
+  const coords = t => address(t, grid.offset);
+  const rowAt = t => t && (rows.get(String(t)) ?? { tile: t, status: 'no-floor', faces: [] });
+  function action(parent, label, fn) {
+    const button = text(parent, 'button', label);
+    button.type = 'button'; button.onclick = fn;
+    return button;
+  }
+  function reset() {
+    epoch++; sequence++; levelRequest++;
+    release(lease); lease = snapshot = source = grid = hovered = info = null;
+    rows.clear(); loaded.clear(); overlay.clear();
+    $('tacReady').hidden = true; $('tacActions').replaceChildren(); $('tacStatus').textContent = '';
+    $('tacTitle').textContent = 'Tactical Preview'; levels.replaceChildren();
+  }
+  function unavailable(message, retry = true) {
+    reset(); pending = false;
+    $('tacSource').textContent = message;
+    if (retry) action($('tacActions'), 'Retry', prepare);
+    if (!doc()?.revision || dirty()) action($('tacActions'), builderMode ? 'Save prefab…' : 'Save project…', () => saveProject());
+    else action($('tacActions'), builderMode ? 'Test in game…' : 'Build…', builderMode ? openPrefabTest : openBuild);
+  }
+  function failure(error) {
+    if (tacticalOn) unavailable(error.message);
+  }
+  async function prepare() {
+    reset(); pending = true; context = state(); nextCheck = performance.now() + 3000;
+    if (doc()?.id !== question) { question = doc()?.id; target = basis = level = null; }
+    if (!revision() || dirty()) return unavailable('Save changes first. A quick build is enough.', false);
+    const token = epoch;
+    $('tacSource').textContent = 'Checking the saved package…';
+    action($('tacActions'), 'Cancel', () => toggle(false));
+    try {
+      const selector = builderMode ? { prefab: doc().id } : { project: doc().id };
+      let job = await post('prepare', { ...selector, revision: revision(), mission: String(missionPickValue) });
+      if (epoch !== token) return release(job.job);
+      lease = job.job;
+      while (job.state !== 'ready') {
+        if (job.state === 'failed') throw new Error(job.error);
+        if (job.state === 'reading') $('tacSource').textContent = 'Reading floors and cover…';
+        await sleep(140);
+        if (epoch !== token) return;
+        job = await get('jobs/' + lease);
+        if (epoch !== token) return;
+      }
+      snapshot = job.snapshot; source = job.source; grid = viewGrid(job.grid, source.placement);
+      const key = JSON.stringify([grid.corner, grid.dims, grid.offset, source.source?.sha256]);
+      if (basis !== key) { target = null; level = null; }
+      basis = key;
+      grid.levels.forEach((n, i) => levels.add(new Option(String(i), String(i))));
+      $('tacActions').replaceChildren();
+      $('tacSource').textContent = (source.omissions.length ? 'Partial · ' : '') +
+        (builderMode ? 'Stage' : 'Base package') + ' · Built ' + new Date(source.builtAt).toLocaleString();
+      $('tacLimits').textContent = 'Revision ' + revision() + ' · ' + source.variant + ' · ' + source.mode +
+        '. ' + source.exclusions.join(' ') + (source.omissions.length ? ' Omitted ' + JSON.stringify(source.omissions) : '');
+      await changeLevel(level ?? pickLevel(grid, controls.target.y));
+      if (epoch !== token) return;
+      if (target) await inspect(target);
+      if (epoch === token) pending = false;
+    } catch (error) { if (epoch === token) failure(error); }
+  }
+  async function loadLevel(n) {
+    if (loaded.has(n)) return;
+    const reply = await get('snapshots/' + snapshot + '/levels/' + n);
+    if (reply.snapshot !== snapshot) return;
+    for (const r of reply.rows) rows.set(String(r.tile), localRow(r, grid));
+    loaded.add(n);
+  }
+  async function changeLevel(n) {
+    if (!grid) return;
+    const id = ++levelRequest;
+    try {
+      await loadLevel(n);
+      if (id !== levelRequest) return;
+      level = n; levels.value = String(n); hovered = null; dock = $('floor').value;
+      overlay.show(grid, n, rows); $('tacReady').hidden = false;
+      render();
+    } catch (error) { if (id === levelRequest) failure(error); }
+  }
+  function pieces(parent, record) {
+    const names = [...new Set([...record.ways.map(w => w.hit?.hit), ...record.blockers, record.floorActor].filter(Boolean))];
+    for (const name of names) {
+      const pose = record.poses?.[name];
+      const matches = [];
+      for (const [id, root] of roots) {
+        const obj = root.userData.source;
+        if (!obj || obj.environment || !obj.location || !obj.rotation) continue;
+        const own = !obj.added && short(obj.actor ?? '') === short(name);
+        if (!own && !obj.added) continue;
+        if (!pose || !pose.location) continue;
+        const placed = actorPose(obj, root.matrix);
+        if (placed.location.every((v,i) => Math.abs(v + grid.shift[i] - pose.location[i]) <= .6) &&
+            placed.rotation.every((v,i) => Math.abs(((v - pose.rotation[i] + 98304) % 65536) - 32768) <= 2))
+          matches.push([id,root]);
+      }
+      text(parent, 'div', name + (matches.length > 1 ? ' · several matches' : ''));
+      if (matches.length !== 1) continue;
+      const [[id, root]] = matches;
+      const buttons = text(parent, 'div', '', 'tacRow');
+      action(buttons, 'Highlight', () => overlay.highlight(root));
+      action(buttons, 'Select piece', () => { toggle(false); select(id); });
+    }
+  }
+  function evidence(record) {
+    const div = $('tacEvidence');
+    div.replaceChildren();
+    if (!record) return;
+    if (record.levels?.length) text(div, 'div', 'Floors here · ' + record.levels.join(', '));
+    if (record.floorActor) text(div, 'div', 'Floor · ' + record.floorActor);
+    for (const l of record.links ?? []) text(div, 'div', l.action + ' → ' + coords(l.to) + ' · ' + l.cost.toFixed(2));
+    if (!record.ways) return;
+    for (const w of record.ways) {
+      text(div, 'div', directions[w.face] + ' · ' + (w.hit?.hit ?? w.reason ?? 'No hit') +
+        (w.agrees ? '' : ' · Predicted ' + (w.rule ?? 'none') + ' differs from stored'));
+      for (const [side, test] of Object.entries(w.sides)) text(div, 'small', side + ' ' + test.reason + '  ');
+    }
+    const steps = links => links.map(l => [l.action, l.to, l.cost.toFixed(3)].join(':')).sort().join('|');
+    if (steps(record.links) !== steps(record.predictedLinks))
+      text(div, 'div', 'Rebuilt links differ · ' + record.predictedLinks.map(l => l.action + ' ' + coords(l.to)).join(' / '));
+    pieces(div, record);
+  }
+  function render() {
+    if (!grid) return;
+    const row = info ?? rowAt(target ?? hovered);
+    $('tacTitle').textContent = row ? (target ? 'Target ' : 'Tile ') + coords(row.tile).split(', ').slice(0,2).join(', ') : 'Inspect a tile';
+    $('tacStatus').textContent = row ? statuses[row.status] ?? 'Unknown' : 'Level ' + level;
+    $('tacTile').hidden = !row;
+    if (row) {
+      $('tacHeight').textContent = 'Level ' + row.tile[2] + (row.location ? ' · Height ' + Number(row.location[2].toFixed(2)) : '');
+      const box = $('tacFaces'); box.replaceChildren();
+      for (const [key, name] of Object.entries(directions)) {
+        const side = row.faces.find(s => s.face === key);
+        const cell = text(box, 'div', row.diagonal ? ({N:'North-east',S:'South-west',E:'South-east',W:'North-west'})[key] : name,
+                          side ? 'covered' : '');
+        text(cell, 'span', side ? sentence(side.height) : '—', side ? 'tacShield ' + side.height : '');
+      }
+    }
+    overlay.draw(row);
+    restingHint();
+  }
+  async function ask(op, params) {
+    const reply = await post('query', { snapshot, requestId: ++sequence, op, ...params });
+    return reply.snapshot === snapshot ? reply.result : null;
+  }
+  async function inspect(t) {
+    target = t; info = hovered = null; overlay.highlight(null); evidence(null); render();
+    if (!t) return;
+    const id = epoch;
+    try {
+      const record = await ask('tile', { tile: t, explain: detail.open });
+      if (!record || target !== t) return;
+      info = localRow(record, grid); evidence(info); render();
+    } catch (error) { if (epoch === id) failure(error); }
+  }
+  function hover(e) {
+    if (!grid || pending || target) return;
+    const t = e && overlay.pick(e.clientX, e.clientY);
+    if (!sameTile(t, hovered)) { hovered = t; render(); }
+  }
+  function click(e) {
+    if (!grid) return;
+    inspect(overlay.pick(e.clientX, e.clientY));
+  }
+  function wheel(e) {
+    if (!tacticalOn || !e.ctrlKey) return false;
+    e.preventDefault();
+    if (!grid) return true;
+    const list = grid.levels.flatMap((n,i) => n ? [i] : []);
+    if (list.length) changeLevel(list[(list.indexOf(level) + (e.deltaY > 0 ? 1 : -1) + list.length) % list.length]);
+    return true;
+  }
+  function toggle(on) {
+    if (on === tacticalOn || !data) return;
+    if (on) {
+      if (anyGizmoBusy() || placing || gridDrag || lookPicking || breaking || assigning || wallDrawing || spawnPlacing || zonePlacing)
+        return flashHint('Finish the current tool first');
+      setNormalView(); showPop(null); showPieces(false);
+      if (gridTool) setGridTool(false);
+      if (pickBox) stopPickBox();
+      if (pickTool) setPickTool(false);
+      select(null);
+    }
+    setTacticalOn(on); panel.hidden = !on;
+    document.body.classList.toggle('tactical', on);
+    drawFloorTiles(); lightButton(); restingHint();
+    if (on) prepare(); else reset();
+  }
+  function tick(now) {
+    if (!tacticalOn) return;
+    if (grid && !pending && level !== null && $('floor').value !== dock) {
+      dock = $('floor').value;
+      const chosen = chosenStorey(controls.target.x, controls.target.z);
+      changeLevel(chosen ? pickLevel(grid, chosen.z) : level);
+    }
+    if (now < nextCheck) return;
+    nextCheck = now + 2500;
+    if (state() !== context) return prepare();
+    if (snapshot && !pending) {
+      const id = epoch;
+      ask('summary', {}).catch(() => { if (epoch === id) prepare(); });
+    }
+  }
+  function back() {
+    if (target) inspect(null); else toggle(false);
+  }
+  function changed() { if (tacticalOn && context !== state()) prepare(); }
+  $('editTactical').onclick = () => toggle(!tacticalOn);
+  levels.onchange = () => { changeLevel(Number(levels.value)); levels.blur(); };
+  detail.ontoggle = () => { if (detail.open && grid && target && !info?.ways) inspect(target); };
+  $('tacPick').onsubmit = e => {
+    e.preventDefault();
+    const t = $('tacCoords').value.trim().split(/[, ]+/).map((v,i) => Number(v) + (grid.offset[i] ?? 0));
+    if (t.length !== 3 || !t.every((v,i) => Number.isInteger(v) && v >= 0 && v < grid.dims[i])) return flashHint('Outside grid');
+    changeLevel(t[2]).then(() => { if (grid) inspect(t); });
+  };
+  renderer.domElement.addEventListener('pointerleave', () => { if (tacticalOn) hover(null); });
+  window.addEventListener('focus', () => { nextCheck = 0; });
+  window.addEventListener('pagehide', () => { if (tacticalOn) reset(); });
+  document.addEventListener('click', e => {
+    if (!tacticalOn || !e.target.closest('#rail button, #editGrid, #undo, #redo, #resetAll')) return;
+    if (e.target.closest('#viewsFly') && !e.target.closest('#editGrid')) return;
+    if (e.target.closest('#frame')) return;
+    e.preventDefault(); e.stopImmediatePropagation(); flashHint('Leave Tactical Preview to edit');
+  }, true);
+  return { toggle, back, hover, click, wheel, tick, changed };
+}

@@ -19,7 +19,7 @@
 import * as THREE from 'three';
 import { TILE } from './constants.js';
 import { onHub, STOP } from './edit_hub.js';
-import { builderMode, cleared, clearedParts, data, floorTileLayer, loadErrorCount, pickBox, pickDrag, placing, pointer,
+import { tacticalOn, builderMode, cleared, clearedParts, data, floorTileLayer, loadErrorCount, pickBox, pickDrag, placing, pointer,
          projectPatches, roots, selected, setFloorTileLayer, setTileKey, setTipDirty, streamSet, tileKey } from './editor_state.js';
 import { stampSignature } from './floors.js';
 import { withLocalLights } from './lighting.js';
@@ -254,7 +254,7 @@ export function createCutaway({ $, cleanupGhostly, cleanupHidden, allBuildings, 
       setFloorTileLayer(null);
     }
     $('floorTip').hidden = true;
-    if (!data || !$('floorTiles').checked) return;
+    if (tacticalOn || !data || !$('floorTiles').checked) return;
     const owners = new Map();     // an original's actor -> { roots, sources, gone, color }
     for (const r of roots.values()) {
       const o = r.userData.source;
