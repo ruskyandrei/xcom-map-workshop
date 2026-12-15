@@ -20,7 +20,7 @@ import { allRoots, assigning, breaking, builder, builderMode, coverDrag, data, d
          pickedEffect, pickedSpawn, pickedZone, pickTool, pieces, placing, rockPoint, roots, selected, setAssigning,
          setGhostDirty, setLightRadius, setOwnPickedValue, setSnapModeValue, snapMode, soloOn, spawnPicks, spawnPlacing, spawnZonePick, textureDrag, texturePicked, volumeDrag, volumesOn, volumeTool, wallDrag, wallDrawing, sizeDrag,
          zonePlacing } from './editor_state.js';
-import { recall, remember } from './storage.js';
+import { recall, remember, rememberView, viewDefault } from './storage.js';
 import { activeGizmo, cancelGizmoDrag } from './view_gizmo.js';
 import { focusBounds, visibleBounds } from './view_layout.js';
 import { modalOpen } from './modal.js';
@@ -150,10 +150,13 @@ export function createNavigation({ $, applyLighting, breakable, builderRecords, 
     setSnapModeValue(next); gizmo.setSnap(next); setGhostDirty(true);
     snapButton(); runHub('snap', roots.get(selected));
   }
+  const preferredSnap = viewDefault('snap');
+  if (Object.hasOwn(SNAPS, preferredSnap)) { setSnapModeValue(preferredSnap); gizmo.setSnap(preferredSnap); }
   $('editSnap').onclick = () => {
     const g = activeGizmo();
     if (g && g.snap() !== snapMode) { flashHint(heldWords(g)); return; }       // (the step in force is what is picked's)
     setSnapMode(SNAPS[snapMode][0]);
+    rememberView('snap', snapMode);
   };
   // The arrow keys and WASD move the camera while held. By default they pan across the map: Up/W and Down/S along the
   // view's direction laid flat, Left/A and Right/D across it, so the camera keeps its height and angle. With View

@@ -21,6 +21,7 @@
 // AREA_SHOWN, REACH_SHOWN) are plain exports at the top, before the factory: app.js reads the
 // switches from them as the page loads and its View options' handlers write them.
 import * as THREE from 'three';
+import { viewDefault } from './storage.js';
 import { partCleared, patchesDropped } from './clear_parts.js';
 import { PL, QUARTER } from './constants.js';
 import { copyText, field, plural, sentence, short, text } from './dom_words.js';
@@ -936,7 +937,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
   // 7 November: the Game look is an approximation until its baked light).
   function lightingModes() {
     for (const button of $('lighting').querySelectorAll('button')) button.disabled = button.dataset.value !== 'neutral' && !lighting.available;
-    $('lighting').value = 'neutral';
+    $('lighting').value = lighting.available && !data.preview && viewDefault('look') === 'game' ? 'game' : 'neutral';
     lookOptions();
   }
   // the Game look's options, which have no say in the Neutral look

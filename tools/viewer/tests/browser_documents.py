@@ -397,6 +397,72 @@ def check_first_open(browser, url, project_id=None, cold_url=None):
     return result
 
 
+def check_find_defaults(browser, url):
+    """Search and the finished log frame real actors. Preferences stay in this browser context."""
+    errors = []
+    page = open_viewer(browser, base(url) + '?map=URB_Bar', errors)
+    piece = pieces(page)[0]
+    actor = page.evaluate('id => viewer.roots.get(id).userData.source.actor', piece)
+    short = actor.split('.')[-1]
+    target = page.evaluate('viewer.controls.target.toArray()')
+    for width in (1280, 1024, 800):
+        page.set_viewport_size(dict(width=width, height=760))
+        page.click('#mapButton')
+        assert page.eval_on_selector('#findActor', 'e => e.scrollWidth <= e.clientWidth')
+        page.fill('#actorQuery', 'NoSuchActor_999')
+        page.press('#actorQuery', 'Enter')
+        assert page.is_visible('#actorMiss')
+        page.fill('#actorQuery', short.lower() if width == 1280 else actor)
+        page.press('#actorQuery', 'Enter')
+        assert page.is_hidden('#mapMenu')
+        assert page.evaluate('viewer.roots.get(viewer.gizmo.active).userData.source.actor') == actor
+    assert page.evaluate('viewer.controls.target.toArray()') != target
+    assert page.evaluate('viewer.changes().total') == 0
+    page.set_viewport_size(dict(width=1280, height=800))
+    page.click('#settingsButton')
+    assert not page.is_checked('#keepView') and not page.is_checked('#saveDefault')
+    page.check('#keepView')
+    page.check('#saveDefault')
+    page.click('#settingsButton')
+    page.click('#editSnap')
+    page.click('#scenery [data-value="interior"]')
+    page.click('#lighting [data-value="game"]')
+    page.reload()
+    ready(page)
+    assert page.evaluate('viewer.gizmo.snap') == 'fine'
+    assert page.eval_on_selector('#lighting', 'e => e.value') == 'game'
+    assert page.eval_on_selector('#scenery', 'e => e.value') == 'interior'
+    page.click('#projectPlay')
+    page.wait_for_selector('#buildSaving')
+    assert page.is_checked('#buildSaving')
+    page.click('#buildOptionsCancel')
+    page.click('#settingsButton')
+    page.uncheck('#keepView')
+    page.uncheck('#saveDefault')
+    page.reload()
+    ready(page)
+    assert page.evaluate('viewer.gizmo.snap') == 'off'
+    assert page.eval_on_selector('#lighting', 'e => e.value') == 'neutral'
+    page.click('#projectPlay')
+    page.wait_for_selector('#buildSaving')
+    assert not page.is_checked('#buildSaving')
+    page.click('#buildOptionsCancel')
+    edit(page, pieces(page)[2])
+    pid = save_new(page, f'Actor lookup {time.time_ns()}')
+    job = dict(project=pid, name='Actor lookup', attempt='a1', startedAt='2026-12-15T01:00:00',
+               quick=True, revision=1, lines=['warning: ' + short + ' has no collision'])
+    page.route(f'**/projects/{pid}/build', lambda route: route.fulfill(status=202, json=dict(state='running', job=job)))
+    page.route(f'**/projects/{pid}/build.json', lambda route: route.fulfill(json=dict(state='failed', job=job)))
+    page.click('#projectBuild')
+    page.click('#buildOptionsOk')
+    page.locator('#buildLog button', has_text=short).click(timeout=12000)
+    assert page.is_hidden('#buildModal')
+    assert page.evaluate('viewer.roots.get(viewer.gizmo.active).userData.source.actor') == actor
+    page.close()
+    assert not errors, errors
+    return dict(actor=short)
+
+
 def check_pack_notes(browser, url):
     """A large export's notes stay available without covering the controls. No files are packed or installed."""
     errors = []

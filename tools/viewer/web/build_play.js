@@ -15,6 +15,7 @@
 // state (builder) are editor_state.js's.
 import { activeMapId, builder, builderMode, buildTimer, landingZones, lastBuild, mapCatalogue, missionPickValue, pickedZone,
          playStatus, project, saving, setBuildTimer, setLastBuildValue, setPlayStatus } from './editor_state.js';
+import { savingDefault } from './storage.js';
 import { createBuildOptions, savingHelp } from './build_options.js';
 import { chipWords, clock } from './build_queue.js';
 import { buildBar, buildSteps, leftOutList, logText, missionWarnings, secondsBetween } from './build_window.js';
@@ -26,7 +27,7 @@ import { api as projectApi, uuid } from './project.js';
 import { createSquadDialog, squadLine } from './squad.js';
 import { plural, short, text } from './dom_words.js';
 
-export function createBuildPlay({ $, bakeNote, banner, buildChanged, builderDocument, builderRecords, dirty, dragHint,
+export function createBuildPlay({ $, actorIndex, findActor, bakeNote, banner, buildChanged, builderDocument, builderRecords, dirty, dragHint,
                                   flashHint, gizmo, headerMissions, mapLabel, needsPrepare, openBugReport, projectsAvailable, saveProject,
                                   selectActors, setZones, showFileDialog, showPop, showPrepare, showSpawn, zonesNow }) {
   // Build (Ctrl+B, the header's Build): a panel first asks whether to bake the lighting (build_options.js; off by default),
@@ -93,7 +94,7 @@ export function createBuildPlay({ $, bakeNote, banner, buildChanged, builderDocu
       const times = status.package?.times;
       buildView = { attempt: job.attempt ?? job.startedAt, started: job.startedAt, estimate: (job.quick ? times?.quick : times?.full) || null,
                     failures: 0, fullLog: false, thenInstall: Boolean(job.attempt) && playAfterBuild?.attempt === job.attempt, install: null };
-      $('buildPlaySaving').checked = false;           // the window's Enable saving: off for each build
+      $('buildPlaySaving').checked = savingDefault();
       openBuildWindow();
     }
     Object.assign(buildView, { status, failures: 0 });
@@ -203,7 +204,21 @@ export function createBuildPlay({ $, bakeNote, banner, buildChanged, builderDocu
     // (written only when it changes; the full log follows its end unless it was scrolled up to read)
     const log = $('buildLog'), shown = logText(job, buildView.fullLog);
     const wasFull = log.classList.contains('full'), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
-    if (log.textContent !== shown) log.textContent = shown;
+    if (log.textContent !== shown || log.dataset.finished !== String(!running)) {
+      log.dataset.finished = String(!running);
+      if (running) log.textContent = shown;
+      else {
+        const names = new Set(actorIndex().map(e => e.name));
+        log.replaceChildren();
+        for (const word of shown.split(/([A-Za-z_][A-Za-z0-9_]*)/)) {
+          if (!names.has(word)) { log.append(word); continue; }
+          const button = text(log, 'button', word);
+          button.type = 'button';
+          button.title = 'Select and frame ' + word;
+          button.onclick = () => { if (findActor(word)) closeBuildWindow(); };
+        }
+      }
+    }
     log.classList.toggle('full', buildView.fullLog);
     if (buildView.fullLog && (atEnd || !wasFull)) log.scrollTop = log.scrollHeight;
     $('buildLogToggle').textContent = buildView.fullLog ? 'Latest lines only' : 'Show the log';
@@ -232,11 +247,11 @@ export function createBuildPlay({ $, bakeNote, banner, buildChanged, builderDocu
     const play = $('buildPlay'), cantPlay = playBlocked(playStatus);
     play.hidden = !playable;
     play.disabled = install?.state === 'running' || Boolean(cantPlay);
-    // Enable saving beside it: off unless ticked, fixed on for a mission that needs it (the header's)
+    // A mission that needs saving overrides the preference temporarily.
     const savingRow = $('buildPlaySavingRow'), saving = $('buildPlaySaving'), forced = savingFor(missionPickValue);
     savingRow.hidden = !playable;
     if (forced) saving.checked = true;
-    else if (saving.dataset.forced) saving.checked = false;   // fixed on for the mission before: off again
+    else if (saving.dataset.forced) saving.checked = savingDefault();
     saving.dataset.forced = forced ? '1' : '';
     saving.disabled = Boolean(forced) || play.disabled;
     savingRow.title = forced ?? savingHelp(playStatus?.saveKey ?? 'F5');

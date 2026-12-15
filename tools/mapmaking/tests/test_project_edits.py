@@ -90,6 +90,7 @@ class Inspect(Editing):
             return sorted(e['target'] for e in answer['data']['entries'])
         self.assertEqual(listed('--kind', 'cover'), ['added:' + BLOCK])
         self.assertEqual(listed('--kind', 'spawn'), ['base:XComAlienPod_0', 'base:XComAlienPod_1'])
+        self.assertEqual(listed('--text', 'XComDestructibleActor_70'), ['base:XComDestructibleActor_70'])
         self.assertEqual(listed('--text', 'fence', 'section'), ['base:XComDestructibleActor_70', 'base:XComDestructibleActor_71',
                                                                 'base:XComDestructibleActor_72'])
         self.assertEqual(listed('--tiles', '2,10,3,10', '--kind', 'base'), ['base:XComDestructibleActor_70', 'base:XComDestructibleActor_71'])

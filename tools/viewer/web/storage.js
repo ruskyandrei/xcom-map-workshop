@@ -25,6 +25,15 @@ export function recall(key) {
 export const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* not kept */ } };
 export const forget = key => { try { localStorage.removeItem(key); } catch { /* not kept */ } };
 
+// Opt-in browser defaults. Only explicit changes update the values, so a map with no
+// lighting or a mission with mandatory saving cannot reset the user's preferences.
+export const keepView = () => recall('workshop.keepView') === '1';
+export const savingDefault = () => recall('workshop.saveDefault') === '1';
+export const viewDefault = field => keepView() ? recall('workshop.default.' + field) : null;
+export function rememberView(field, value) {
+  if (keepView() && value) remember('workshop.default.' + field, value);
+}
+
 // Kept for this tab alone, while it stays open (follow-up 3.20): which prefab test it follows, whether a map was
 // prepared again once already. The same keys, and missing or blocked storage alike: null read, a write dropped.
 /** The value this tab keeps under `key`, or null. */

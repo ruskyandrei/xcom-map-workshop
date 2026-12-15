@@ -7,11 +7,12 @@
 // Play in game also names the mission it plays (private/plans/done/mission-types-plan.md, A4): the header's Mission
 // picker's, with a select to change it here and a line on what is known of that kind of mission when played this way.
 // A map alone opens the panel for that choice only (no build, nothing to bake).
-// Enable saving (play.py, F-89): off each time the panel opens; on, the game starts at its main menu, whose login
+// Enable saving (play.py, F-89): initially off unless the browser preference says otherwise; on, the game starts at its main menu, whose login
 // readies saving, and a key there opens the battle. A mission that needs it (Long War's EXALT missions, F-109) has it
 // on and fixed, its reason as the tooltip.
 // A play also names the test squad it lands with (squad.js): a line under the mission that opens Test squad setup,
 // refreshed when the squad is saved there (setSquad).
+import { savingDefault } from './storage.js';
 import { setParagraphs } from './missions.js';
 // (the queue's clock: whole seconds down, so 119.6 s is 1:59, not 1:60; review finding 34)
 import { clock } from './build_queue.js';
@@ -84,7 +85,7 @@ export function createBuildOptions({ els, onSquad = null }) {
                   build = true, saving = null, squad = null }) {
     lastFocus = document.activeElement;
     times = seconds; onBuild = buildIt; onLast = skip; noteOf = missionNote; building = build;
-    savingOf = saving; savingWanted = false;
+    savingOf = saving; savingWanted = savingDefault();
     if (els.savingRow) els.savingRow.hidden = !saving;
     setSquad(squad);
     els.title.textContent = title;

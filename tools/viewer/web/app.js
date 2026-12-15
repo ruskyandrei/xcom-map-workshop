@@ -102,7 +102,7 @@ import { ask, call, sendPng } from './api.js';
 import { isFree } from './made_free.js';
 import { postedMeshes, waitingWords } from './made_shells.js';
 import { moveWords, typedStep } from './snap_steps.js';
-import { recall, remember } from './storage.js';
+import { keepView, recall, remember, rememberView, savingDefault } from './storage.js';
 import { segButton, segmented } from './dom_words.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createMapLighting } from './lighting.js';
@@ -382,7 +382,7 @@ const { addedLight, addedLightOf, addLightRoots, applyLightRecord, applyMapLight
   pickables, projector, renderer, restingHint, showPop, sun, world,
   // (made further down: called through, since they are not made yet while this runs)
   applyLighting: () => applyLighting(), banner: (message, actions, options) => banner(message, actions, options),
-  lookChanged: () => { cutaway(); warmLook(); showBuildLight(); },
+  lookChanged: () => { rememberView('look', $('lighting').value); cutaway(); warmLook(); showBuildLight(); },
   // (made with the views' switching, further down: called through)
   syncLights: () => syncLights(),
   // (made with Clear map, further down: called through)
@@ -523,6 +523,7 @@ const { followBuild, followQueueForProject, landHere, openBuild, openPrefabTest,
   headerMissions: () => headerMissions(), zonesNow: () => zonesNow(),
   // (made with the selection, further down: called through, since it is not made yet while this runs)
   selectActors: names => selectActors(names),
+  actorIndex: () => actorIndex(), findActor: name => findActor(name, true),
   // (made with the Project menu, further down: called through, since it is not made yet while this runs)
   showFileDialog: (mode, waitForSave) => showFileDialog(mode, waitForSave),
   // (made with the Spawns and Landing zones views, further down: called through, since they are not made yet while
@@ -876,12 +877,12 @@ const { addVolumes, allBuildings, buildingsFromVolumes, copyVolumes, deleteVolum
 // The selection (selection.js): select and the piece panel it fills, a cover piece's too, the selected piece's marks
 // (its highlight, its ladder's ends, its grid chip), and the selection's pieces that can be copied, lined up or
 // grouped; after the Buildings view, the last factory whose functions it calls (nothing of it runs as the page loads).
-const { copyable, copyablePieces, gridNow, groupables, ladderNow, refreshHighlight, select, selectActors,
+const { actorIndex, findActor, copyable, copyablePieces, gridNow, groupables, ladderNow, refreshHighlight, select, selectActors,
         selectedBoxes, selectStepped } = createSelection({
   $, actorPose, allBuildings, AREA_SHOWN, areaOwner, boxOf, editChanged, effectViewOnly, flagContract, flagSource,
   flashHint, foreignCost, foreignNote, gizmo, gridOrigin, groupChip, highlight, isLanding, ladderMarks, lightViewOnly,
   listingsNow, missionName, ownSize, pickEffect, pickZone, recipeOf, setEffectsShown, setLightsShown, setPickedSpawn,
-  setVolumesShown, setZonesShown, tileCorner,
+  setVolumesShown, setZonesShown, showPop, tileCorner,
   // (the Diagonal cover view and the Patches view are made after the views: called through)
   setDiagonalShown: on => setDiagonalShown(on), patchesAside: id => patchesAside(id),
   // (made with the camera, further down: called through, since it is not made yet while this runs)
@@ -1189,6 +1190,15 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
   checkHub();
 }
 
+$('keepView').checked = keepView();
+$('keepView').onchange = e => {
+  remember('workshop.keepView', e.target.checked ? '1' : '0');
+  rememberView('snap', snapMode);
+  if (!$('lookGroup').hidden) rememberView('look', $('lighting').value);
+  if (!$('sceneryGroup').hidden) rememberView('scene', $('scenery').value);
+};
+$('saveDefault').checked = savingDefault();
+$('saveDefault').onchange = e => remember('workshop.saveDefault', e.target.checked ? '1' : '0');
 $('statsToggle').checked = recall('workshop.stats') === '1';
 $('statsLine').hidden = !$('statsToggle').checked;
 $('statsToggle').onchange = e => { $('statsLine').hidden = !e.target.checked; remember('workshop.stats', e.target.checked ? '1' : '0'); };
@@ -1246,12 +1256,12 @@ $('mission').onchange = e => {
 };
 segmented($('floor'), () => { cutaway(); setGhostDirty(true); restingHint(); });
 $('hideHelpers').onchange = () => cutaway();
-segmented($('scenery'), () => {cutaway();frame();refreshLightVisibility();setEffectsDirty(true);});
+segmented($('scenery'), () => { rememberView('scene', $('scenery').value); cutaway(); frame(); refreshLightVisibility(); setEffectsDirty(true); });
 $('frame').onclick = () => frame();
 $('selected').onclick = () => selected && frame(allRoots.get(selected));
 $('grid').onchange = e => { grid.visible = e.target.checked; setTileKey(null); };
 let applyLighting = () => {};
-segmented($('lighting'), () => { lookOptions(); applyLighting(); cutaway(); warmLook(); showBuildLight(); });
+segmented($('lighting'), () => { rememberView('look', $('lighting').value); lookOptions(); applyLighting(); cutaway(); warmLook(); showBuildLight(); });
 $('areaLights').onchange = () => applyLighting();
 // Update every base and cutaway material, not only those currently assigned, so
 // changing the floor cut afterwards keeps the chosen wireframe state.

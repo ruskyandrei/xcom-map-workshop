@@ -66,7 +66,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
                                   gizmo, gridOrigin, groupChip, highlight, isLanding, ladderMarks, lightViewOnly,
                                   listingsNow, missionName, ownSize, patchesAside, pickEffect, pickZone, recipeOf,
                                   setDiagonalShown, setEffectsShown, setLightsShown, setPickedSpawn, setVolumesShown,
-                                  setZonesShown, tileCorner }) {
+                                  setZonesShown, showPop, tileCorner }) {
   // The floor boxes selected with pieces in the normal view (View options' Floor boxes): each building's, whole.
   const selectedBoxes = () => (volumesOn ? [] : gizmo.selection().filter(r => r.userData.volume && !r.userData.deleted));
   // The selection's pieces that can be copied or deleted: hidden helpers shown for inspection are left out, and a Long
@@ -442,6 +442,41 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     if (selected && roots.get(selected)) { refreshHighlight(roots.get(selected)); refreshLadder(roots.get(selected)); refreshGrid(roots.get(selected)); }
   });
 
+  // A multi-component actor is one search hit. Prefer an exact name to its copies.
+  function actorIndex() {
+    const found = new Map();
+    for (const [id, root] of [...roots, ...lightRoots, ...effectRoots]) {
+      const { source: s, deleted, volume } = root.userData;
+      if (!s?.actor || deleted || volume) continue;
+      const key = [s.sourcePackage, s.layer, s.actor].join('|');
+      if (!found.has(key)) found.set(key, { id, actor: s.actor, name: short(s.actor), root });
+    }
+    return [...found.values()];
+  }
+  let lastFind = null;
+  function findActor(query, exact = false) {
+    const term = query.trim().toLowerCase();
+    if (!term) return false;
+    const entries = actorIndex();
+    let hits = entries.filter(e => e.name.toLowerCase() === term || e.actor.toLowerCase() === term);
+    if (!exact && !hits.length) hits = entries.filter(e => e.name.toLowerCase().includes(term));
+    if (!hits.length) return false;
+    const index = lastFind?.term === term ? (hits.findIndex(e => e.id === lastFind.id) + 1) % hits.length : 0;
+    const hit = hits[index];
+    lastFind = { term, id: hit.id };
+    showPop(null);
+    select(hit.id);
+    frame(hit.root);
+    flashHint(`${hit.name}${hits.length > 1 ? ` · ${index + 1} of ${hits.length}` : ''}${hit.root.visible ? '' : ' · hidden in this view'}`);
+    return true;
+  }
+  $('actorQuery').oninput = () => { $('actorMiss').hidden = true; lastFind = null; };
+  $('findActor').onsubmit = e => {
+    e.preventDefault();
+    $('actorMiss').hidden = findActor($('actorQuery').value);
+    if (!$('actorMiss').hidden) $('actorQuery').select();
+  };
+
   // The pieces and lights an actor name stands for (a compile report's entity or target, a prefab test's actor),
   // selected and framed. False when none is in the view.
   function selectActors(names) {
@@ -457,6 +492,6 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
   // The snap setting changed (the edit hub's snap run, edit_hub.js): the selected piece's grid chip.
   onHub('snap', 'grid', root => { refreshGrid(root); });
 
-  return { copyable, copyablePieces, gridNow, groupables, ladderNow, refreshGrid, refreshHighlight, select,
+  return { actorIndex, findActor, copyable, copyablePieces, gridNow, groupables, ladderNow, refreshGrid, refreshHighlight, select,
            selectActors, selectedBoxes, selectStepped };
 }

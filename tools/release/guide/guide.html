@@ -719,6 +719,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     everything….</td></tr>
 </table>
 <h4 id="map-menu">The Map menu</h4>
+<p><b>Find</b> selects a piece, light or effect and moves the camera to it. Enter its actor name
+  or paste its full path. A partial name works too. Reopen the menu and use Find again for the next
+  match. The Prefab menu has the same search. You can also click recognised actor names in the
+  finished Build log.</p>
 <div class="split">
   <figure><img src="shots/map-menu.webp" width="354" height="414" alt="The Map menu: This map and its name, the map's five items, Open with A map and A prefab side by side, and New prefab"></figure>
   <ol class="legend">
@@ -3904,7 +3908,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     that zone.</li>
 </ul>
 <h4 id="play-saving">Enable saving</h4>
-<p>A test battle starts by itself and can't be saved. Tick <b>Enable saving</b> to save and load in it. The tick is
+<p>By default a test battle starts by itself and can't be saved. Tick <b>Enable saving</b> to save and load in it. The tick is
   in the play window, in a prefab's Build and test, and in the tab on a finished build's Play in game button (its
   words show when you point at it).</p>
 <ul>
@@ -4180,6 +4184,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>Game install and checks</b> lists the game installs found in Steam, takes another folder typed in or picked with
     <b class="ui">Browse…</b>, and <b class="ui">Use this install</b> switches to it without a restart. Below, the editor's
     checks: each one is OK, or says what to do.</li>
+  <li><b>Remember Snap, Look and Scene</b> keeps your current choices and later changes in this browser.
+    Untick it to use the original defaults on the next open. Game lighting and Interior need a map that supports them.</li>
+  <li><b>Enable saving by default</b> starts Play and prefab tests with saving ticked. Change it for one
+    test in the Play window. A mission that needs saving keeps it on. <a href="#play-saving">More</a></li>
   <li id="cache-everything"><b>Cache everything…</b>
     reads every piece of the game's maps into the editor's cache now, so placing a piece of another map or opening a
     prefab never waits for it. Tick <b class="ui">Every map, ready to open</b> to prepare every map as well, which

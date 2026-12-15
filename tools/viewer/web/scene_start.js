@@ -4,6 +4,7 @@
 // export allows it (showLinked). The areas start their own parts of the scene in their modules; startScene calls each
 // in the order the page always started them. Plain exports, each given what it needs of app.js; nothing here runs as
 // the page loads.
+import { viewDefault } from './storage.js';
 import { projectsAvailable } from './document_session.js';
 import { plural, short, text } from './dom_words.js';
 import { builderMode, data, loadErrorCount } from './editor_state.js';
@@ -15,7 +16,8 @@ export function showSceneTitle($) {
 }
 // View options' Full or Interior, and the Map menu's own items.
 export function showSceneMenus($) {
-  $('scenery').value=data.preview ? 'full' : data.tactical?.recommendedView || 'full';
+  const scene = data.playableBounds && data.scope === 'map' && viewDefault('scene');
+  $('scenery').value = data.preview ? 'full' : ['full', 'interior'].includes(scene) ? scene : data.tactical?.recommendedView || 'full';
   $('sceneryGroup').hidden=!data.playableBounds || data.scope!=='map';
   showMapMenu($);
 }

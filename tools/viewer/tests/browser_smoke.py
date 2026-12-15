@@ -7383,6 +7383,8 @@ CHECKS = (
     Check('flares', on_page(check_flares), 'lens flares'),
     Check('likeness', lambda c: check_likeness(c.page), 'effects drawn by their likeness'),
     Check('project-menu', on_page(check_project_menu), 'the Project menu'),
+    Check('find-defaults', lambda c: __import__('browser_documents').check_find_defaults(c.browser, c.page.url),
+          'map actor lookup, finished log and browser defaults', needs=('projects',), full=False),
     Check('squad', check_squad_run, 'the test squad (it saves only with --squad)'),
     Check('projects', lambda c: check_projects(c.browser, c.page.url), 'projects saved, reopened and recovered', needs=('projects',)),
     Check('prefabs', lambda c: check_prefabs(c.browser, c.page.url), 'the prefab library', needs=('projects',)),

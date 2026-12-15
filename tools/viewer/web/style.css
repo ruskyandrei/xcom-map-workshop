@@ -574,6 +574,10 @@ canvas { display: block; width: 100%; height: 100%; }
 /* The project menu: Save, Save as, Load and Close as a classic menu, the recent projects under it. */
 .pop.projectmenu { width: 300px; }
 .pop.mapmenu { width: 300px; }
+#findActor { margin-top: 9px; }
+#actorQuery { flex: 1; min-width: 0; padding: 5px 7px; background: var(--field); border: 1px solid var(--border); border-radius: 3px; color: inherit; }
+.buildlog button { font: inherit; color: var(--accent); background: var(--field); padding: 0 3px; border: 1px solid var(--border); border-radius: 3px; cursor: pointer; }
+.buildlog button:hover { border-color: var(--accent); }
 /* The menu of the map or prefab that is open (map_menu.js): Open's two buttons, a map or a prefab, side by side, each
    with its key and how many there are; each opens its side of the Open window */
 .openpair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }

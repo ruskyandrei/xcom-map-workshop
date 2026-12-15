@@ -3,7 +3,7 @@
 // (recallSession, rememberSession, forgetSession; follow-up 3.20) the same, with no older names.
 // Run: node tools/viewer/tests/storage_test.mjs
 import assert from 'node:assert/strict';
-import { forget, forgetSession, oldKey, recall, recallSession, remember, rememberSession } from '../web/storage.js';
+import { forget, forgetSession, keepView, oldKey, recall, recallSession, remember, rememberSession, rememberView, savingDefault, viewDefault } from '../web/storage.js';
 
 const kept = new Map();
 globalThis.localStorage = { getItem: k => (kept.has(k) ? kept.get(k) : null), setItem: (k, v) => kept.set(k, String(v)),
@@ -30,10 +30,26 @@ assert.equal(recall('workshop.playArea'), '1');
 forget('workshop.playArea');
 assert.equal(recall('workshop.playArea'), null);
 
+// Preferences are independent and opt-in.
+rememberView('snap', 'fine');
+assert.equal(viewDefault('snap'), null);
+remember('workshop.keepView', '1');
+for (const [key, choice] of [['snap', 'fine'], ['look', 'game'], ['scene', 'interior']]) {
+  rememberView(key, choice);
+  assert.equal(viewDefault(key), choice);
+}
+assert.equal(savingDefault(), false);
+remember('workshop.saveDefault', '1');
+remember('workshop.keepView', '0');
+assert.equal(viewDefault('look'), null);
+assert.equal(savingDefault(), true);
+
 // blocked storage: nothing read, nothing thrown
 globalThis.localStorage = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); },
                             removeItem: () => { throw new Error('blocked'); } };
 assert.equal(recall('workshop.flyKeys'), null);
+assert.equal(keepView(), false);
+assert.equal(savingDefault(), false);
 remember('workshop.flyKeys', '1');
 forget('workshop.flyKeys');
 

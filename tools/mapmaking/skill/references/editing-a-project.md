@@ -23,6 +23,10 @@ assembly it is part of, its flags, and whether the project keeps, moves or delet
 `mapmaker inspect <key> --kind cover`, `mapmaker inspect <key> --text fence`, `mapmaker inspect <key> --tiles
 2,10,5,10` (tiles i0,j0,i1,j1) or `mapmaker inspect <key> --box x0,y0,z0,x1,y1,z1`.
 
+For a warning naming an actor, use `mapmaker inspect <key> --text XComDestructibleActor_70`
+with that actor's name. The editor's Map or Prefab menu also finds actors and frames them.
+A finished Build log links names it recognises to the same selection.
+
 `--text` reads a piece's mesh and archetype too, and a copy's are those of the piece it copies (a copy is named after
 its source actor, such as `XComDestructibleActor_1_copy9`, and shows its mesh in its row); a word may drop a plural or
 -e ending, so `fence` finds `Urb_PG_FencingD`. A copy of a map not prepared here is matched by its own names alone,
