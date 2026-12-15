@@ -442,14 +442,21 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     if (selected && roots.get(selected)) { refreshHighlight(roots.get(selected)); refreshLadder(roots.get(selected)); refreshGrid(roots.get(selected)); }
   });
 
-  // A multi-component actor is one search hit. Prefer an exact name to its copies.
-  function actorIndex() {
+  // Match before grouping components so a mesh hit selects the part whose name was entered.
+  // With no term the finished Build log only needs the actor names.
+  function actorIndex(term = '') {
     const found = new Map();
     for (const [id, root] of [...roots, ...lightRoots, ...effectRoots]) {
       const { source: s, deleted, volume } = root.userData;
       if (!s?.actor || deleted || volume) continue;
       const key = [s.sourcePackage, s.layer, s.actor].join('|');
-      if (!found.has(key)) found.set(key, { id, actor: s.actor, name: short(s.actor), root });
+      if (found.has(key)) continue;
+      const name = short(s.actor);
+      const path = term && data.meshes?.[s.mesh]?.name;
+      const mesh = path ? short(path) : '';
+      if (term && s.actor.toLowerCase() !== term && !name.toLowerCase().includes(term)
+          && !mesh.toLowerCase().includes(term)) continue;
+      found.set(key, { id, actor: s.actor, name, mesh, root });
     }
     return [...found.values()];
   }
@@ -457,9 +464,9 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
   function findActor(query, exact = false) {
     const term = query.trim().toLowerCase();
     if (!term) return false;
-    const entries = actorIndex();
-    let hits = entries.filter(e => e.name.toLowerCase() === term || e.actor.toLowerCase() === term);
-    if (!exact && !hits.length) hits = entries.filter(e => e.name.toLowerCase().includes(term));
+    const entries = actorIndex(exact ? '' : term);
+    const actors = entries.filter(e => e.name.toLowerCase() === term || e.actor.toLowerCase() === term);
+    const hits = exact || actors.length ? actors : entries;
     if (!hits.length) return false;
     const index = lastFind?.term === term ? (hits.findIndex(e => e.id === lastFind.id) + 1) % hits.length : 0;
     const hit = hits[index];
@@ -467,7 +474,8 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     showPop(null);
     select(hit.id);
     frame(hit.root);
-    flashHint(`${hit.name}${hits.length > 1 ? ` · ${index + 1} of ${hits.length}` : ''}${hit.root.visible ? '' : ' · hidden in this view'}`);
+    const label = hit.mesh.toLowerCase().includes(term) ? `${hit.mesh} · ${hit.name}` : hit.name;
+    flashHint(`${label}${hits.length > 1 ? ` · ${index + 1} of ${hits.length}` : ''}${hit.root.visible ? '' : ' · hidden in this view'}`);
     return true;
   }
   $('actorQuery').oninput = () => { $('actorMiss').hidden = true; lastFind = null; };

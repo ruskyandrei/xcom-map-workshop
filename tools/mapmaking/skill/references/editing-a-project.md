@@ -25,7 +25,8 @@ assembly it is part of, its flags, and whether the project keeps, moves or delet
 
 For a warning naming an actor, use `mapmaker inspect <key> --text XComDestructibleActor_70`
 with that actor's name. In the editor, use the magnifying glass on the left toolbar or Ctrl+F
-to find and frame an actor in the map or prefab.
+to find and frame an actor in the map or prefab. Part of the displayed mesh name works too,
+as in `mapmaker inspect <key> --text CarWagon`. An exact actor name takes priority in the editor.
 A finished Build log links names it recognises to the same selection.
 
 `--text` reads a piece's mesh and archetype too, and a copy's are those of the piece it copies (a copy is named after

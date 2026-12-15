@@ -397,6 +397,25 @@ def check_first_open(browser, url, project_id=None, cold_url=None):
     return result
 
 
+def check_mesh_search(browser, url, page, errors):
+    """A displayed mesh name works both on the map and in a prefab saved from the match."""
+    def find(p, query):
+        p.keyboard.press('Control+f')
+        p.fill('#actorQuery', query)
+        p.keyboard.press('Enter')
+        assert p.is_hidden('#actorSearch'), query
+        return p.locator('#details h2').inner_text()
+
+    assert find(page, 'dUmPsTeR_a') == 'Dumpster_A'
+    assert 'dumpster' not in page.evaluate('viewer.roots.get(viewer.gizmo.active).userData.source.actor').lower()
+    prefab = page.evaluate("name => viewer.savePrefab(name)", f'Mesh lookup {time.time_ns()}')
+    assert page.evaluate('viewer.changes().total') == 0
+    builder = open_viewer(browser, base(url) + '?prefab=' + prefab['id'], errors)
+    assert find(builder, 'umpste') == 'Dumpster_A'
+    assert builder.evaluate('!viewer.dirty()')
+    builder.close()
+
+
 def check_find_defaults(browser, url):
     """Search and the finished log frame real actors. Preferences stay in this browser context."""
     errors = []
@@ -427,6 +446,7 @@ def check_find_defaults(browser, url):
         assert page.is_hidden('#actorSearch') and page.get_attribute('#findButton', 'aria-expanded') == 'false'
         assert page.evaluate('viewer.roots.get(viewer.gizmo.active).userData.source.actor') == actor
     assert page.evaluate('viewer.controls.target.toArray()') != target
+    check_mesh_search(browser, url, page, errors)
     page.keyboard.press('Control+f')
     page.fill('#actorQuery', 'ladder')
     page.keyboard.press('Enter')
