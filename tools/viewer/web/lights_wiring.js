@@ -360,9 +360,9 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
   // Where the selected light emits, and the pieces it lights: for an original as exported, the pieces its bake lists it
   // in (export 18's bakedInto); for one moved, changed or added, the pieces its new reach touches, which a full build
   // relights. Box outlines, not a material change (instances share materials).
-  const boxCache = new WeakMap(), floorCache = new Map(), down = new THREE.Vector3(0, -1, 0);
+  const boxCache = new WeakMap(), down = new THREE.Vector3(0, -1, 0);
   function rootBox(r) {
-    const key = r.matrix.elements.join(',');
+    const key = r.matrix.elements.join(',') + '|' + (r.userData.parts ?? []).map(p => p.geometry.id).join(',');
     const cached = boxCache.get(r);
     if (cached?.key === key) return cached.box;
     r.updateWorldMatrix(true, true);
@@ -371,13 +371,16 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
     return box;
   }
   function floorBelow(location) {
-    const key = location.map(v => Math.round(v)).join(',');
-    if (!floorCache.has(key)) {
-      const hit = new THREE.Raycaster(new THREE.Vector3(location[0], location[2], location[1]), down).intersectObjects(pickables)
-        .find(h => { const r = roots.get(h.object.userData.objectId); return r?.visible && !r.userData.source.environment; });
-      floorCache.set(key, hit ? hit.point.y : null);
-    }
-    return floorCache.get(key);
+    // A support can move before the next render. Raycast its current pose, including cuts, even for a
+    // stationary light. A rounded position also conflates exact hits and misses on opposite sides of an edge.
+    for (const r of roots.values()) if (r.matrixWorldNeedsUpdate) r.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster(new THREE.Vector3(location[0], location[2], location[1]), down);
+    const hit = ray.intersectObjects(pickables).find(h => {
+      const r = roots.get(h.object.userData.objectId);
+      return r?.visible && !r.userData.deleted && !r.userData.source.environment &&
+        (r.userData.clippingPlanes ?? []).every(p => p.distanceToPoint(h.point) >= -0.01);
+    });
+    return hit?.point.y ?? null;
   }
   function lightReach(root) {
     const o = root.userData.source, record = lightRecordOf(root);
@@ -395,10 +398,10 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
     }
     return { changed: true, count: boxes.length, boxes };
   }
-  let shapeKey = '', reachLines = null;     // (reachKey, reachNow: editor_state.js)
+  let shapeKey = '', reachLines = null, groundRevision = 0;     // (reachKey, reachNow: editor_state.js)
   function refreshLightShapes() {
     const root = lightRoots.get(gizmo.active);
-    const key = root && root.visible ? `${root.userData.source.id}|${root.matrix.elements.join(',')}|${JSON.stringify(root.userData.values)}` : '';
+    const key = root && root.visible ? `${groundRevision}|${root.userData.source.id}|${root.matrix.elements.join(',')}|${JSON.stringify(root.userData.values)}` : '';
     const dragging = gizmo.controls.dragging || Boolean(lightDrag);
     if (key !== shapeKey || (!dragging && key && key !== reachKey)) {
       for (const child of [...lightShapes.children]) if (child !== reachLines) releaseGuide(child);
@@ -985,6 +988,7 @@ export function createLightsWiring({ $, actorPose, applyLighting, banner, baseMa
   // The page's lights after any edit: markers painted for the selection, the panel, the shapes, Solo, the area lights
   // following their pieces and the Map lighting mode (throttled while a drag lasts).
   function lightsChanged() {
+    groundRevision++;
     const picked = new Set(gizmo.picks().ids.filter(id => lightRoots.has(id)));
     for (const id of new Set([...paintedLights, ...picked])) { const r = lightRoots.get(id); if (r) paintLight(r); }
     paintedLights = picked;

@@ -373,6 +373,8 @@ def main(argv=None):
                         assert after[-1]['geometries'] <= after[0]['geometries'], after
                         guides = report['retained']['lights']['guides']
                         assert len(set(guides)) == 1, guides
+                        floors = report['retained']['lights']['floors']
+                        assert [[round(y) for y in row] for row in floors] == [[18, 0, 18], [16, 0, 16], [0, -96, 0]], floors
                 else:
                     rows = page.evaluate(MAP, [args.pieces, camera, args.frames])
                     for name in ('selected', 'game'):
