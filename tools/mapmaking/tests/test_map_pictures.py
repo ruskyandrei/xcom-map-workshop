@@ -248,6 +248,7 @@ class Sheets(unittest.TestCase):
         listing = pictures.save()
         self.assertEqual([(s['out'], s['lookUsed'], s['set']) for s in listing['shots']],
                          [('top.png', 'neutral', 'top'), ('side-y0.png', 'neutral', 'sides'), ('floors-3-above.png', 'neutral', 'floors')])
+        self.assertEqual([s['pixelRatio'] for s in listing['shots']], [1, 1, 1])
         self.assertIn('only the neutral look', listing['shots'][1]['note'])
         self.assertIn('no 3 here', listing['shots'][2]['note'])
         self.assertEqual(listing['shots'][0]['file'], 'shots/top.png')
@@ -460,6 +461,7 @@ class RealPictures(unittest.TestCase):
         for s in shots:
             self.assertFalse(mp.plain(folder / s['file']), s['out'])
             self.assertGreater(s['drawCalls'], 0, s['out'])
+            self.assertEqual(s['pixelRatio'], 1)
         self.assertEqual({s['lookUsed'] for s in shots[5:]}, {'game'})
         self.assertTrue((folder / 'sheet.png').is_file())
 

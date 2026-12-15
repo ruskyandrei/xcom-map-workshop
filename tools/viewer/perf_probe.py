@@ -402,6 +402,8 @@ def main(argv=None):
     ap.add_argument('--cpu', type=int, choices=(1, 4), default=1)
     ap.add_argument('--control', action='store_true')
     ap.add_argument('--repeat', action='store_true')
+    ap.add_argument('--scale', type=float, default=1, help='emulated device pixel ratio')
+    ap.add_argument('--check-display', action='store_true', help='toggle the drawing limit in Game and check the canvas')
     ap.add_argument('--verify-game', action='store_true', help='compare same-frame pixels and interrupt passes')
     ap.add_argument('--idle', action='store_true', help='count static Neutral draws over two seconds and test wake')
     ap.add_argument('--memory', action='store_true')
@@ -443,7 +445,7 @@ def main(argv=None):
             report = dict(server=round(time.monotonic() - started, 3), cpu=args.cpu, map=args.map, flags=args.flag)
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(channel='msedge', headless=not args.headed)
-                page = browser.new_page(viewport=dict(width=1600, height=1000))
+                page = browser.new_page(viewport=dict(width=1600, height=1000), device_scale_factor=args.scale)
                 if not args.control:
                     page.add_init_script(WATCH)
                 errors = report['errors'] = []
@@ -473,7 +475,26 @@ def main(argv=None):
                     report['loads'] = page.evaluate('__probe.resources()')
                     urls = [url for url, *_ in report['loads'] if url.lower().endswith('.dds')]
                     report['dds'] = [len(urls), len(set(urls))]
-                if args.idle:
+                if args.check_display:
+                    page.evaluate("viewer.setLook('game')")
+                    page.wait_for_function('viewer.post.ready()', timeout=60000)
+                    report['display'] = page.evaluate('''() => {
+                      const v = viewer, toggle = document.getElementById('limitResolution'), key = v.projectState();
+                      const measure = () => {
+                        v.post.draw(true);
+                        const canvas = v.renderer.domElement, rect = canvas.getBoundingClientRect();
+                        return { ratio:v.renderer.getPixelRatio(), css:[rect.width,rect.height],
+                                 width:canvas.width, height:canvas.height, bytes:v.post.chain.memory() };
+                      };
+                      const before=measure(); toggle.click(); const limited=measure(); toggle.click();
+                      const back=measure();
+                      if (key !== v.projectState() || JSON.stringify(before)!==JSON.stringify(back) ||
+                          JSON.stringify(limited.css)!==JSON.stringify(before.css) ||
+                          limited.ratio!==Math.min(devicePixelRatio,1) || before.ratio!==Math.min(devicePixelRatio,2) ||
+                          (before.ratio>1 && limited.bytes>=before.bytes)) throw Error('Incorrect display scale');
+                      return {before,limited,back};
+                    }''')
+                elif args.idle:
                     report['idle'] = page.evaluate("""async () => {
                       viewer.setLikeness(false);
                       await new Promise(r => setTimeout(r, 800));

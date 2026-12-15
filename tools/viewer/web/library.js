@@ -492,6 +492,10 @@ export function createLibraryBrowser({ els, mapName, pixelRatio, template, paint
     get open() { return !els.box.hidden; },
     /** The panel made large or back (its maximise button): cards in rows, their pictures at the large size (kept by the
      *  server under keys of their own, drawn as they come into view the first time). */
+    refit() {
+      rows.clear();
+      if (!els.box.hidden) draw();
+    },
     setLarge(on) {
       if (large === Boolean(on)) return;
       large = Boolean(on); rows.clear(); toPaint.length = 0; making = false;

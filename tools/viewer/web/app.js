@@ -102,7 +102,7 @@ import { ask, call, sendPng } from './api.js';
 import { isFree } from './made_free.js';
 import { postedMeshes, waitingWords } from './made_shells.js';
 import { moveWords, typedStep } from './snap_steps.js';
-import { keepView, recall, remember, rememberView, savingDefault } from './storage.js';
+import { keepView, recall, remember, rememberView, savingDefault, viewDefault } from './storage.js';
 import { segButton, segmented } from './dom_words.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createMapLighting } from './lighting.js';
@@ -123,7 +123,10 @@ releaseAfterChange();     // (selects, tick boxes and sliders let the shortcuts 
 const documentWrites = orderedWrites();
 const viewport = $('viewport');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const limitResolution = $('limitResolution');
+limitResolution.checked = viewDefault('limitResolution') === '1';
+const drawRatio = () => Math.min(devicePixelRatio, limitResolution.checked ? 1 : 2);
+renderer.setPixelRatio(drawRatio());
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.shadowMap.enabled = true;
@@ -1213,6 +1216,7 @@ $('keepView').checked = keepView();
 $('keepView').onchange = e => {
   remember('workshop.keepView', e.target.checked ? '1' : '0');
   rememberView('snap', snapMode);
+  rememberView('limitResolution', limitResolution.checked ? '1' : '0');
   if (!$('lookGroup').hidden) rememberView('look', $('lighting').value);
   if (!$('sceneryGroup').hidden) rememberView('scene', $('scenery').value);
 };
@@ -1626,6 +1630,16 @@ const { frame, panCamera, setSnapMode, syncTools } = createNavigation({
   // (a let startScene sets: called through)
   applyLighting: () => applyLighting() });
 window.addEventListener('beforeunload', e => { if (!leaving && unsavedDocument()) e.preventDefault(); });
+function fitResolution() {
+  if (renderer.getPixelRatio() === drawRatio()) return;
+  renderer.setPixelRatio(drawRatio());
+  pieces.refit(); library.refit();
+  wakeView();
+}
+limitResolution.onchange = () => {
+  rememberView('limitResolution', limitResolution.checked ? '1' : '0');
+  fitResolution();
+};
 new ResizeObserver(() => {
   const w = viewport.clientWidth, h = viewport.clientHeight;
   wakeView();
@@ -1650,6 +1664,7 @@ let lastFrame = performance.now();
 let builderRefresh = 0, builderTarget = '';
 renderer.setAnimationLoop(() => {
   const began = performance.now();
+  fitResolution();     // a monitor change need not change the CSS size
   if (zoneGizmo.enabled !== zoneGizmoWanted() && !zoneGizmo.dragging) placeZoneGizmo();     // (a view or placing began or ended)
   if (skyrangerGizmo.enabled !== skyrangerGizmoWanted() && !skyrangerGizmo.dragging) skyrangerView.place();
   if (missionGizmo.enabled !== missionGizmoWanted() && !missionGizmo.dragging) placeMissionGizmo();
