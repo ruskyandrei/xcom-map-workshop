@@ -75,7 +75,8 @@ app.js holds only what joins the modules:
 (`createTestApi`) and set by `startScene` once the scene has opened.
 
 **The server.** `viewer.py serve` ([`tools/viewer/viewer.py`](tools/viewer/viewer.py)) serves the cache's exports, the
-page and the editor's JSON routes. Its handler's `handle_<area>` methods hand each route to its area's module:
+page and the editor's JSON routes. After special GET and HEAD replies, `Handler.ROUTES` lists each verb's areas in order. The first
+handler to answer wins. Each `handle_<area>` hands its routes to its module.
 [`projects.py`](tools/viewer/projects.py), [`play.py`](tools/viewer/play.py), [`manager.py`](tools/viewer/manager.py),
 [`buildqueue.py`](tools/viewer/buildqueue.py), [`library.py`](tools/viewer/library.py),
 [`prefabs.py`](tools/viewer/prefabs.py) and the others. Every folder comes from

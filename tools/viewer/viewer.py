@@ -1299,6 +1299,22 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         if body: self.wfile.write(payload)
 
+    # The first area to answer owns the response. DELETE tries prefabs before the manager,
+    # unlike GET and POST. HEAD has a separate, deliberately narrow set of routes.
+    ROUTES = {
+        'GET': ('imports', 'map', 'families', 'collision', 'wave', 'background_sound', 'atmospheres', 'sun_curve',
+                'flights', 'patch_actions', 'generated', 'looks', 'play', 'squad', 'manager', 'queue', 'setup',
+                'precache', 'library', 'prefabs', 'prefab_tests', 'log', 'project'),
+        'HEAD': ('wave', 'background_sound'),
+        'PUT': ('squad', 'library', 'prefabs', 'project'),
+        'POST': ('stop', 'imports', 'map', 'generated', 'play', 'squad', 'manager', 'queue', 'setup', 'precache',
+                 'library', 'prefabs', 'prefab_tests', 'log', 'project'),
+        'DELETE': ('squad', 'prefabs', 'manager', 'project'),
+    }
+
+    def dispatch(self, method):
+        return any(getattr(self, 'handle_' + area)(method) for area in self.ROUTES[method])
+
     def do_GET(self): self.answer('GET', self.route_GET)
 
     def route_GET(self):
@@ -1306,30 +1322,30 @@ class Handler(SimpleHTTPRequestHandler):
         elif urlsplit(self.path).path.endswith('.swatch.png'): self.dds_png(swatch=True)
         elif urlsplit(self.path).path.endswith('.dds.png'): self.dds_png()
         elif urlsplit(self.path).path == '/guide.html': self.user_guide()
-        elif not any(handle('GET') for handle in (self.handle_imports, self.handle_map, self.handle_families, self.handle_collision, self.handle_wave, self.handle_background_sound, self.handle_atmospheres, self.handle_sun_curve, self.handle_flights, self.handle_patch_actions, self.handle_generated, self.handle_looks, self.handle_play, self.handle_squad, self.handle_manager, self.handle_queue, self.handle_setup, self.handle_precache, self.handle_library, self.handle_prefabs, self.handle_prefab_tests, self.handle_log, self.handle_project)):
+        elif not self.dispatch('GET'):
             super().do_GET()
 
     def do_PUT(self): self.answer('PUT', self.route_PUT)
 
     def route_PUT(self):
-        if not any(handle('PUT') for handle in (self.handle_squad, self.handle_library, self.handle_prefabs, self.handle_project)): self.send_error(405)
+        if not self.dispatch('PUT'): self.send_error(405)
 
     def do_POST(self): self.answer('POST', self.route_POST)
 
     def route_POST(self):
-        if not any(handle('POST') for handle in (self.handle_stop, self.handle_imports, self.handle_map, self.handle_generated, self.handle_play, self.handle_squad, self.handle_manager, self.handle_queue, self.handle_setup, self.handle_precache, self.handle_library, self.handle_prefabs, self.handle_prefab_tests, self.handle_log, self.handle_project)): self.send_error(405)
+        if not self.dispatch('POST'): self.send_error(405)
 
     def do_DELETE(self): self.answer('DELETE', self.route_DELETE)
 
     def route_DELETE(self):
-        if not any(handle('DELETE') for handle in (self.handle_squad, self.handle_prefabs, self.handle_manager, self.handle_project)): self.send_error(405)
+        if not self.dispatch('DELETE'): self.send_error(405)
 
     def do_HEAD(self): self.answer('HEAD', self.route_HEAD)
 
     def route_HEAD(self):
         if urlsplit(self.path).path == '/maps.json': self.map_catalogue(body=False)
         elif urlsplit(self.path).path == '/guide.html': self.user_guide(body=False)
-        elif not (self.handle_wave('HEAD') or self.handle_background_sound('HEAD')): super().do_HEAD()
+        elif not self.dispatch('HEAD'): super().do_HEAD()
 
     # A texture the export wrote as DDS, as a PNG, for a GPU without the block formats (texture_file.js asks for it):
     # GET <the .dds file's path>.png. Made from the DDS file when first asked for and kept beside it. `swatch`: a

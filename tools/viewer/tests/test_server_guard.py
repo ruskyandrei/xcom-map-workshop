@@ -72,6 +72,91 @@ class Server(unittest.TestCase):
         except HTTPError as error:
             return error.code, error.read()
 
+    def test_dispatch_order_and_first_answer(self):
+        orders = {
+            'GET': ('imports map families collision wave background_sound atmospheres sun_curve flights patch_actions '
+                    'generated looks play squad manager queue setup precache library prefabs prefab_tests log project'),
+            'HEAD': 'wave background_sound',
+            'POST': ('stop imports map generated play squad manager queue setup precache library prefabs prefab_tests '
+                     'log project'),
+            'PUT': 'squad library prefabs project',
+            'DELETE': 'squad prefabs manager project',
+        }
+        for method, names in orders.items():
+            order = names.split()
+            for stop in order + [None]:
+                with self.subTest(method=method, stop=stop):
+                    handler = object.__new__(Handler)
+                    handler.path = '/unknown?item=/maps.json'
+                    called = []
+
+                    def answer(name, verb):
+                        self.assertEqual(verb, method)
+                        called.append(name)
+                        return name == stop
+
+                    for name in set(' '.join(orders.values()).split()):
+                        setattr(handler, 'handle_' + name, partial(answer, name))
+                    handler.send_error = mock.Mock()
+                    with mock.patch('http.server.SimpleHTTPRequestHandler.do_GET') as get, \
+                            mock.patch('http.server.SimpleHTTPRequestHandler.do_HEAD') as head:
+                        getattr(handler, 'route_' + method)()
+                    self.assertEqual(called, order[:order.index(stop) + 1] if stop else order)
+                    self.assertEqual(get.called, not stop and method == 'GET')
+                    self.assertEqual(head.called, not stop and method == 'HEAD')
+                    if not stop and method not in ('GET', 'HEAD'):
+                        handler.send_error.assert_called_once_with(405)
+                    else:
+                        handler.send_error.assert_not_called()
+
+    def test_special_paths_with_queries(self):
+        for method, path, target, kwargs in [
+                ('GET', '/maps.json', 'map_catalogue', {}), ('HEAD', '/maps.json', 'map_catalogue', dict(body=False)),
+                ('GET', '/guide.html', 'user_guide', {}), ('HEAD', '/guide.html', 'user_guide', dict(body=False)),
+                ('GET', '/a.dds.png', 'dds_png', {}), ('GET', '/a.swatch.png', 'dds_png', dict(swatch=True))]:
+            with self.subTest(method=method, path=path):
+                handler = object.__new__(Handler)
+                handler.path = path + '?cache=1'
+                action = mock.Mock()
+                setattr(handler, target, action)
+                getattr(handler, 'route_' + method)()
+                action.assert_called_once_with(**kwargs)
+
+    def test_http_fallback_and_head_on_one_connection(self):
+        self.serve()
+        conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
+        self.addCleanup(conn.close)
+        path = '/cache/URB_Bar/mesh-1.glb?cache=1'
+
+        def request(method, path, headers=None):
+            conn.request(method, path, headers=headers or {})
+            response = conn.getresponse()
+            return response.status, response.headers, response.read()
+
+        with mock.patch('viewer.editor_log.request') as log:
+            for method in ('POST', 'PUT', 'DELETE'):
+                self.assertEqual(request(method, '/unknown')[0], 405)
+            code, headers, body = request('GET', path)
+            self.assertEqual((code, body), (200, b'bar'))
+            self.assertEqual(headers['Content-Length'], '3')
+            self.assertEqual(request('GET', path, {'If-Modified-Since': headers['Last-Modified']})[0], 304)
+            for target in (path, '/maps.json?q=1'):
+                code, headers, body = request('GET', target)
+                self.assertEqual(code, 200)
+                self.assertEqual(int(headers['Content-Length']), len(body))
+                status, meta, empty = request('HEAD', target)
+                self.assertEqual((status, empty), (200, b''))
+                for key in ('Content-Length', 'Content-Type', 'Cache-Control'):
+                    self.assertEqual(meta[key], headers[key])
+            self.assertEqual(request('GET', '/missing')[0], 404)
+            conn.close()
+            # The handler logs after it writes the last byte.
+            for _ in range(100):
+                if log.call_count == 10:
+                    break
+                threading.Event().wait(.01)
+            self.assertEqual(log.call_count, 10)
+
     def test_static_routes_refuse_absolute_drive_and_network_paths(self):
         base = self.serve()
         self.assertEqual(self.status(base, '/cache/URB_Bar/mesh-1.glb'), (200, b'bar'))
