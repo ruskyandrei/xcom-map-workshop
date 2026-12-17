@@ -136,6 +136,7 @@ def check_skyranger(browser, url, open_viewer):
     page.locator('#landingIntro').select_option('rope')
     assert sky(page)['record'] == {'rope': True} and sky(page)['place'] is None
     assert page.locator('#landingFlightRow').is_hidden() and mesh['path'] in sky(page)['hidden']
+    assert 'follows the squad' in page.locator('#landingFlightLine').inner_text()
     page.evaluate(f"viewer.pickZone('{first['id']}')")
     assert page.locator('#landingIntro').input_value() == 'rope'
     key(page, 'Control+z')
@@ -152,6 +153,9 @@ def check_skyranger(browser, url, open_viewer):
     page.evaluate("viewer.pickZone('near')")
     f = page.evaluate('viewer.zoneFlight()')
     assert f and not f['row'] and not f['drawn'] and "stands where zone 2's does" in f['line'], f
+    page.locator('#landingIntro').select_option('rope')
+    assert 'another landing has an evac' in page.locator('#landingFlightLine').inner_text()
+    key(page, 'Control+z')
     page.evaluate('zs => viewer.setZones(zs)', [dict(first, ew=True), east])
     # landing 1's zone: its flight lands at the Skyranger, whose panel picks it
     page.evaluate(f"viewer.pickZone('{first['id']}')")

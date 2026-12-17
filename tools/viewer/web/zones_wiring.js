@@ -526,10 +526,6 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
       : `This zone is kept for another mission than the one the header shows (${mission?.label}): pick that mission in the header to land here`;
     // the intro's flight for this zone (skyranger_wiring.js: its row, and a note where it lands in pieces)
     const notes = [...zoneNotes(z, k, { zones, own, slots }), ...(sky.zoneFlightPanel?.(z, k, zones, slots) ?? [])];
-    if (rope) {
-      $('landingFlightLine').hidden = false;
-      $('landingFlightLine').textContent = 'Rope replaces the dropship scene at landing 1, even when play starts at another zone.';
-    }
     // (an added mission landing here: every record of the variant shares one intro, whose dropship lands at the
     // Skyranger, Long War landing it by no line: the compiler notes it, landing-exalt-intro)
     const apart = !rope && zoneLevels(z).some(l => !data.streams?.[l]) ? introApart(z, zones) : null;

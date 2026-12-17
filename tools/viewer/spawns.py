@@ -742,6 +742,16 @@ def flight_clashes(scene, zones, k):
                 zones=[j for j, z in enumerate(zones) if j != k and lands_by_line(z) and in_box(box, line_volume(z))])
 
 
+def rope_frame(zone):
+    """The normal landing frame that puts the six points at this zone's soldier starts.
+    An inside or alternate landing moves the soldiers relative to the evac. Recover the frame
+    from the first soldier using the same layout as place(), including an alternate direction."""
+    start, facing = place(zone)['soldiers'][0]
+    yaw = (facing - QUARTER) % TURN
+    offset = turn([OFFSETS['frame'][i] - SOLDIERS[0][i] for i in range(3)], yaw)
+    return [start[i] + offset[i] for i in range(3)], yaw
+
+
 def zone_flight_place(scene, zone):
     """Where the intro's flight lands for `zone` (the Skyranger place plan, stage 2: F1): the game's own layout behind
     it, landing 1's grounded Skyranger (else the intro's flight place for group 0) carried by the rigid move from landing

@@ -287,6 +287,11 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
   function zoneFlightPanel(z, k, zones = null) {
     const f = zoneFlightOf(z?.id, zones), row = $('landingFlightRow'), line = $('landingFlightLine');
     row.hidden = !f?.place; line.hidden = !f;
+    if (ropeIntro()) {
+      line.hidden = false;
+      line.textContent = ropeLine(z, k, zones);
+      return [];
+    }
     if (!f) return [];
     if (f.first) { line.textContent = 'The intro lands at the Skyranger when the squad lands here: its panel picks the place and the flight.'; return []; }
     if (f.clash) {
@@ -305,6 +310,16 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
     line.textContent = `The ship lands behind the zone, as the game lays a landing out.${flight?.line ? ` ${flight.line}` : ''}`;
     const met = piecesIn(f.place);
     return met.length ? [`The intro's ship lands in ${met.length === 1 ? 'a piece' : `${met.length} pieces`} behind this zone (${met.slice(0, 4).join(', ')}${met.length > 4 ? ', ...' : ''}): seen during the landing only.`] : [];
+  }
+
+  // Only project lines with an identifiable evac can redirect the rope scene (skyranger_edits.py chain).
+  function ropeLine(z, k, zones) {
+    if (!landingZones) return 'Rope plays at landing 1 while the map uses its original landing lines.';
+    if (!landsByLine(z)) return 'Rope plays at landing 1 because this zone has no Long War evac to follow.';
+    const clash = flightClashes(data, zones, k);
+    if (clash.plain.length || clash.zones.length)
+      return 'Rope plays at landing 1 because another landing has an evac at the same position.';
+    return 'Rope follows the squad when Long War uses this zone’s evac. Otherwise it plays at landing 1.';
   }
 
   // ---------------------------------------------------------------- its panel (design A)

@@ -70,11 +70,39 @@ class SkyrangerLane(unittest.TestCase):
             spec, report = compile_project(doc, scene)
         self.assertTrue(report['ok'], refused(report))
         location, yaw = spawns.place(moved)['frame']
-        self.assertEqual(lane(spec), dict(shown=False, flight='rope', rope=dict(location=location, yaw=yaw),
+        self.assertEqual(lane1(spec), dict(shown=False, flight='rope', rope=dict(location=location, yaw=yaw),
                                          takenOut=['PrefabInstance_11', 'PrefabInstance_10']))
+        self.assertEqual(lane(spec)['chain'], [dict(zone='z2', box=spawns.volume_box(ZONES[1]),
+                                                   location=[-1199, 599, 0], yaw=0)])
         self.assertEqual(report['skyranger'], lane(spec))
         self.assertTrue(doc['skyranger']['shown'])
         self.assertEqual(doc['skyranger']['flight'], '06')
+
+    def test_rope_follows_soldiers_but_identifies_the_zone_by_its_evac(self):
+        base = dict(ZONES[0], location=[1500, -700, 64], kind='inside')
+        inside = dict(ZONES[1], kind='inside', direction='east', flight='06')
+        alt = dict(ZONE, id='alt', location=[2639, 599, 64], kind='alternate',
+                   alternate=dict(location=[900, 1500, 128], direction='south'))
+        doc = document(landingZones=[base, inside, alt], skyranger=dict(rope=True))
+        spec, report = compile_project(doc, two_landings())
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(lane(spec)['rope'], dict(location=[1500, -988, 0], yaw=0))
+        self.assertEqual(lane(spec)['chain'], [
+            dict(zone='z2', box=spawns.volume_box(inside), location=[-911, 599, 0], yaw=16384),
+            dict(zone='alt', box=spawns.volume_box(alt), location=[900, 1788, 64], yaw=32768)])
+
+    def test_rope_falls_back_on_shared_or_missing_evac(self):
+        base = dict(ZONES[0], location=[1500, -700, 64])
+        near = dict(ZONE, id='near', location=[-1198, 599, 64])
+        missing = dict(ZONE, id='missing', kind='noEvac')
+        plain = dict(ZONE, id='plain', lwr=False, location=[1200, 500, 64])
+        doc = document(landingZones=[base, ZONES[1], near, missing, plain], skyranger=dict(rope=True))
+        spec, report = compile_project(doc, two_landings())
+        self.assertTrue(report['ok'], refused(report))
+        self.assertNotIn('chain', lane(spec))
+        notes = [d for d in report['notes'] if d['code'] == 'zone-flight-shared']
+        self.assertEqual([d['zones'][0] for d in notes], [2, 3])
+        self.assertTrue(all('rope scene plays at landing 1' in d['message'] for d in notes))
 
     def test_rope_needs_a_landing_and_a_dropship_intro(self):
         scene = two_landings()

@@ -1,8 +1,8 @@
 """The map's one Skyranger (the Skyranger place plan, stage 1: S1, S2, S5 to S7, S9, S10), for the compiler.
 
 The project's `skyranger` (schema 18; spawns.valid_skyranger): {location?, yaw?, flight?, shown?, rope?}, every key optional.
-With rope, the Build replaces the dropship intro across the map. Its frame follows landing 1, independent of
-the ship's place. The ordinary flight, placement and visibility settings stay in the project for switching back.
+With rope, the Build replaces the dropship intro across the map. Its frame follows the squad's starts at each
+identifiable Long War evac, falling back to landing 1. The ordinary settings stay in the project for switching back.
 Where the Skyranger stands is spawns.skyranger_place's reckoning (S2): the place set by hand, else landing 1's grounded
 Skyranger carried with the zone that holds that landing (or where the map has it), else the intro's flight place for
 group 0 moved as the landing is. A record of another shape is left out (skyranger-shape) and the map builds as though
@@ -177,7 +177,7 @@ class SkyrangerEdits:
             self.chain_checks(chain)
 
     def rope(self, zones, own, prefabs):
-        """The fast-rope stream has one place for the map, at the first landing's frame after any move."""
+        """The fast-rope stream falls back to the first landing and follows identifiable Long War zones."""
         if not self.c.doc.get('blankBase') and not self.can_replace_intro():
             self.c.error('rope-intro', 'None of the selected missions uses a dropship intro. Choose Map default in Landing zones.')
             return
@@ -188,17 +188,20 @@ class SkyrangerEdits:
         if frame and slots:
             move = spawns.landing_move(landing, zones[slots[0]], bottom)
             if move:
-                frame = move['frame']['new']
+                frame = spawns.rope_frame(zones[slots[0]])
         elif zones and not frame:
-            frame = spawns.place(zones[0])['frame']
+            frame = spawns.rope_frame(zones[0])
         if not frame:
             self.c.error('rope-landing', 'Rope needs a landing. Add a landing zone or choose Map default.')
             return
         at = dict(location=[round(v, 4) for v in frame[0]], yaw=int(round(frame[1])))
         self.lane = dict(shown=False, takenOut=prefabs, flight='rope', rope=at)
+        chain = self.chain(zones, own, rope=at) if zones else []
+        if chain:
+            self.lane['chain'] = chain
         self.report = dict(self.lane)
-        self.c.note('rope-intro', 'Rope replaces the dropship intro at landing 1 for all zones. '
-                    'The Skyranger leaves after the squad descends.')
+        self.c.note('rope-intro', 'Rope follows the squad where a project zone has a distinct Long War evac. '
+                    'Otherwise the scene plays at landing 1.')
 
     def can_replace_intro(self):
         """The export omits CIN streams. Check the mission records when compiling against the install."""
@@ -211,14 +214,15 @@ class SkyrangerEdits:
         names = ('cin_dropshipintros', 'cin_dropshipintros_' + self.c.map.lower())
         return any(name.lower() in names for e in picked for name in mapsini.slot_streams(records[e.get('record', template)]))
 
-    def chain(self, zones, own):
+    def chain(self, zones, own, rope=None):
         """Stage 2 (F1, F2; F-356): the zones the intro's flight lands at by the evac volume Long War spawns for their
         lines, every zone that lands by its line (spawns.lands_by_line): [dict(zone (its id), box (spawns.volume_box),
         location, yaw, flight?)]. The zone that holds landing 1 lands at the Skyranger place with the Skyranger's flight
         (none of its own: the case's); another at its flight place (spawns.zone_flight_place) with its own flight, left
         out where it has none (a map with no landing of its own, or neither a grounded Skyranger nor a flight place for
         group 0). A zone whose box holds a volume plain EW plays, or another zone's volume (spawns.flight_clashes), is
-        left out, noted: there the intro could not tell them (zone-flight-plain-ew, zone-flight-shared)."""
+        left out, noted: there the intro could not tell them (zone-flight-plain-ew, zone-flight-shared).
+        Rope uses the squad frame instead of the ship's place and skips a frame reached by falling through."""
         slots = spawns.own_slots(zones, len(own)) if own else []
         first = slots[0] if slots else None
         # (landing 1's zone needs no entry where the intro has one place for the map: what falls through lands there;
@@ -226,11 +230,17 @@ class SkyrangerEdits:
         # map's play count, not the line the squad lands at: F-356)
         grouped = any(x.get('group') is not None for x in (self.c.scene.get('intro') or {}).get('places') or [])
         number = self.numbers()
+        fallback = 'the rope scene plays at landing 1' if rope else 'it lands as the Skyranger place has it'
         out = []
         for k, z in enumerate(zones):
             if not spawns.lands_by_line(z):
                 continue
-            if k == first:
+            if rope:
+                location, yaw = spawns.rope_frame(z)
+                at, flight = dict(location=[round(v, 4) for v in location], yaw=yaw), None
+                if at == rope:
+                    continue
+            elif k == first:
                 if not self.place or not grouped:
                     continue
                 at, flight = self.place, None
@@ -241,15 +251,15 @@ class SkyrangerEdits:
             clash = spawns.flight_clashes(self.c.scene, zones, k)
             if clash['plain']:
                 self.c.note('zone-flight-plain-ew', "landing zone %d: its evac volume under Long War stands where landing %s's "
-                            "does under plain EW, so the intro can't tell them: it lands as the Skyranger place has it"
-                            % (number.get(z['id'], k + 1), ' and '.join(str(n) for n in clash['plain'])),
+                            "does under plain EW, so the intro can't tell them: %s"
+                            % (number.get(z['id'], k + 1), ' and '.join(str(n) for n in clash['plain']), fallback),
                             zones=[number.get(z['id'], k + 1)])
                 continue
             if clash['zones']:
                 them = [number.get(zones[j]['id'], j + 1) for j in clash['zones']]
                 self.c.note('zone-flight-shared', "landing zone %d: its evac volume under Long War stands where zone %s's "
-                            "does, so the intro can't tell them: it lands as the Skyranger place has it"
-                            % (number.get(z['id'], k + 1), ' and '.join(str(n) for n in them)),
+                            "does, so the intro can't tell them: %s"
+                            % (number.get(z['id'], k + 1), ' and '.join(str(n) for n in them), fallback),
                             zones=[number.get(z['id'], k + 1)] + them)
                 continue
             out.append(dict(zone=z['id'], box=spawns.volume_box(z),
