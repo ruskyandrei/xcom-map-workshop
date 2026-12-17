@@ -1,5 +1,9 @@
 # Working in this repository (for any coding agent: Codex, Claude Code)
 
+- **Use subagents whenever possible.** Delegate independent implementation, investigation, review
+  or testing work when the environment supports it. Cap every subagent's reasoning effort at
+  **Extra High** (`xhigh`), including any further delegation. Assign clear ownership, coordinate
+  shared files and test servers, and verify the integrated result.
 - **Keep the change ledger.** Each change adds one entry file to [changelog/entries](changelog/entries/README.md) in
   the same commit: `<YYYY-MM-DD>-<what>.md`, starting with a `### <title>` line. Say what changed, where (link the
   files, relative to the entry file: `../../tools/...`), how it was checked, and any known gaps. Never edit another
