@@ -79,7 +79,7 @@ export function createIdentitySettings({ $, gizmo, projectsAvailable, zonesNow }
     $('identityOptions').hidden = !current;
     $('identityBorrow').hidden = blank;
     $('identityNote').textContent = blank
-      ? 'New maps have their own game family. Install as Additional. Campaign play is unverified.'
+      ? 'New maps have their own game family. Install as Additional. Keep the family name stable for existing saves.'
       : current ? 'The output name becomes the game family. Install as Additional. Changing published names may affect existing saves.'
         : 'The game keeps the original map family. The project name and its source stay separate.';
     preview();

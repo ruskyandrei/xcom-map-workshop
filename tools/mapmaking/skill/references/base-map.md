@@ -6,12 +6,14 @@ before a single piece is placed. Choosing well saves relighting, rebuilding a ba
 
 ## Starting on flat ground
 
-**New map is experimental.** It starts with flat ground, the Bar's night sky, one editable landing zone,
+**New map** starts with flat ground, the Bar's night sky, one editable landing zone,
 six soldier starts and one Abduction mission. The [Skyranger](missions.md#the-skyranger) flies to
 the landing by default. Adjust the backdrop in [Sun, moon and sky](light-weather.md#time-of-day-fog-and-colour).
 Preparing an older starter adds the landing to its working copy and keeps the saved source unchanged.
 Check the six starts and evacuation area against existing scenery before building again.
-Campaign selection and saves still need game tests. Keep the game under the user's control.
+Check the independent Abduction record under Additional. A direct battle skips campaign selection.
+To check rotation, keep the build installed and look for its family in the game's map selection
+log. Keep installation and game tests under the user's control.
 
 1. Check an unused workspace key and the local files without writing anything with
    `mapmaker blank "Pier 7" --key pier --size 54 54 12 --ground flat --mission Abduction --preview --json`.

@@ -92,6 +92,15 @@ class Manager(ManagerInstalls, unittest.TestCase):
         path.write_text(json.dumps(manifest), encoding='utf-8')
         return manifest
 
+    def test_new_map_listing_has_no_warning_for_a_matching_build(self):
+        manifest = self.independent()
+        manifest['blankBase'] = dict(version=2)
+        path = self.output / VARIANT / 'manifest.json'
+        path.write_bytes(json.dumps(manifest).encode())
+        with mock.patch.object(manager.map_identity, 'same_binding', return_value=True):
+            row = self.row(manager.listing(self.store, self.builds, self.player()))
+        self.assertEqual(row['warnings'], [])
+
     def test_independent_play_additional_removal_and_no_replace_in_a_mixed_selection(self):
         m = self.independent()
         self.second()

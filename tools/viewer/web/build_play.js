@@ -59,7 +59,6 @@ export function createBuildPlay({ $, actorIndex, findActor, bakeNote, banner, bu
       note: `${dirty() ? 'What is on screen, saved first as a new revision' : `Revision ${revision}, as saved`}, into ${doc.output?.shipAs} in the builds folder. It replaces the last package and installs nothing.`,
       identity: {
         imported: mapCatalogue?.maps.find(m => m.id === activeMapId)?.imported,
-        blank: Boolean(doc.blankBase),
         preview: async () => {
           const [plan, status] = await Promise.all([projectApi.identity(request),
             lastBuild?.project === doc.id ? lastBuild : projectApi.buildStatus(doc.id).catch(() => null)]);

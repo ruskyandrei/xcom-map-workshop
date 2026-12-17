@@ -55,7 +55,10 @@ def run_blank(args):
         if pending['request'] != request or args.preview:
             raise Stop(CONFLICT, 'An interrupted New map owns this key. Repeat its original command or use a fresh key.',
                        code='blank-pending', request=pending['request'])
+        # An interrupted command may have recorded an older editor's status text.
+        import new_map
         plan = pending['plan']
+        plan['note'] = new_map.NOTE
     else:
         plan = source_check(ws, request)
         if args.preview:
@@ -63,7 +66,7 @@ def run_blank(args):
             result.summary = 'Would start %s on a %s grid as %s. No files changed.' % (
                 plan['name'], ' x '.join(map(str, plan['grid'])), plan['output']['shipAs'])
             if plan.get('note'):
-                result.warn('blank-status', plan['note'])
+                result.note('blank-status', plan['note'])
             return result
         pending = dict(request=request, plan=plan, id=str(uuid.uuid4()))
         try:
@@ -90,7 +93,7 @@ def run_blank(args):
     result.keep(folder.base_file, 'starter layout for generation')
     result.summary = 'Created %s in this workspace with an independent Abduction record.' % saved['name']
     if plan.get('note'):
-        result.warn('blank-status', plan['note'])
+        result.note('blank-status', plan['note'])
     result.next = 'mapmaker settings show %s, then mapmaker inspect %s' % (key, key)
     return result
 
@@ -139,9 +142,10 @@ def restore(ws, client, key, result):
 
 
 def add_command(commands):
-    p = commands.leaf('blank', run_blank, 'Start an experimental independent Abduction map with a flat floor',
-                      description='Create an experimental New map from the installed game in this workspace only. '
-                      'The starter includes one editable landing with six soldier starts and a Skyranger intro. '
+    p = commands.leaf('blank', run_blank, 'Start an independent Abduction map with a flat floor',
+                      description='Create an independent Abduction map from the installed game in this workspace only. '
+                      'The flat layout includes one editable landing zone with six soldier starts. '
+                      'Choose Skyranger or Rope in Landing zones. '
                       'Use an unused key. The saved starter is kept for generation. Repeat the same command '
                       'after an interruption. Use new <map> instead to start from an existing layout.')
     p.add_argument('name', help='project name')

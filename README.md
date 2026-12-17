@@ -4,10 +4,10 @@ A map editor for **XCOM: Enemy Within**, made for **Long War Rebalance**. It ope
 browser, lets you change it, and builds the result into a new map, a *variant*, that the game plays like its own.
 The editor builds into a separate folder and leaves the game's files alone until you choose a game action.
 
-- **New map…** in the map browser creates an experimental flat layout from local game files. It starts
+- **New map…** in the map browser creates a flat layout from local game files. It starts
   with a landing zone, six soldier positions, a sky and one Abduction mission. Pick a zone in the
-  **Landing zones** view to choose the default Skyranger or **Rope** intro. Both have been tested
-  in direct LWR battles. Campaign selection and saves still need testing.
+  **Landing zones** view to choose the default Skyranger or **Rope** intro. Install the build as
+  **Additional** for [campaign rotation](research/experiments/EXP-174-relay-yard-campaign.md).
 - **Map settings → Map identity** lets a project use its own game family and mission title. Existing
   maps stay variants by default, even after Clear map. Check the preview for mission restrictions
   and use Additional when installing an independent map.

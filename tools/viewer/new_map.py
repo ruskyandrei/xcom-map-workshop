@@ -1,4 +1,4 @@
-"""Create an experimental New map project or restore its reproducible local source (EXP-170).
+"""Create a New map project or restore its reproducible local source (EXP-170).
 
 An ordinary project, including one on the game's own blank stage, never takes this path.
 The portable part is the versioned recipe. The generated package stays on this computer.
@@ -24,11 +24,15 @@ import spawns
 
 SIZES = (45, 54, 63)
 INPUTS = (blank_source.STOCK, blank_source.DONOR)
-NOTE = ('Experimental. The starter has flat ground, one landing zone, six soldier starts and one Abduction mission. '
-        'Choose a Skyranger flight in Landing zones. Campaign selection and saves are unverified.')
-# The exact text in an original sidecar helps establish ownership when restoring a missing package.
-OLD_NOTE = ('Experimental. The starter has flat ground, six soldier starts and one Abduction mission. '
-            'It has no landing intro. Deployment, enemies, campaign selection and saves are unverified.')
+NOTE = ('The starter has flat ground, one landing zone, six soldier starts and one Abduction mission. '
+        'Choose Skyranger or Rope in Landing zones.')
+# Keep the exact historical text for each recipe when checking ownership of a missing package.
+OLD_NOTES = {
+    1: ('Experimental. The starter has flat ground, six soldier starts and one Abduction mission. '
+        'It has no landing intro. Deployment, enemies, campaign selection and saves are unverified.'),
+    2: ('Experimental. The starter has flat ground, one landing zone, six soldier starts and one Abduction mission. '
+        'Choose a Skyranger flight in Landing zones. Campaign selection and saves are unverified.'),
+}
 RECEIPT = '.blank-landing.sha256'
 
 
@@ -117,7 +121,7 @@ def _metadata(game, recipe, digest):
     return dict(schema=map_sources.SCHEMA, schemaVersion=map_sources.SCHEMA_VERSION,
                 name=source_name(recipe), label=f'Flat ground {x} × {y} × {z}', blankBase=recipe,
                 licensee=64, sha256=digest, records=[record(game, recipe, original=True)],
-                streams=[], landingZones=[], miniMods=[], notes=[OLD_NOTE if recipe['version'] == 1 else NOTE], caches=[])
+                streams=[], landingZones=[], miniMods=[], notes=[NOTE], caches=[])
 
 
 def _missing_package(folder, game, recipe, source):
@@ -129,7 +133,9 @@ def _missing_package(folder, game, recipe, source):
     if package.exists() or package.is_symlink() or sidecar.is_symlink() or folder.is_symlink():
         return False
     try:
-        return json.loads(sidecar.read_bytes()) == _metadata(game, recipe, source['sha256'])
+        saved = json.loads(sidecar.read_bytes())
+        expected = _metadata(game, recipe, source['sha256'])
+        return saved == expected or saved == dict(expected, notes=[OLD_NOTES[recipe['version']]])
     except (OSError, ValueError):
         return False
 

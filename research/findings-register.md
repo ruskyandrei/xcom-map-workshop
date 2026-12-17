@@ -12,10 +12,6 @@ Statuses:
 
 ## Open now
 
-- F-416 (17 December, [EXP-169](experiments/EXP-169-new-map-foundation.md),
-  [EXP-170](experiments/EXP-170-reusable-stage.md) and [EXP-172](experiments/EXP-172-independent-starter.md)).
-  [EXP-173](experiments/EXP-173-new-map-battle.md) reached turn two in direct LWR battles with
-  both intro choices. Campaign selection, mission completion and saves are still open.
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
   [EXP-160](experiments/EXP-160-startup-grid.md) repeated the failure. The landed layout played up to 20.
@@ -8296,7 +8292,9 @@ The source digest stayed unchanged. The final battle showed no repeated dark mar
 
 ### F-416 · An empty scene on the blank stage retains multiplayer content
 
-**Open** (17 December 2026, [EXP-169](experiments/EXP-169-new-map-foundation.md), offline).
+**Verified** for the independent LWR 3 Abduction starter in
+[EXP-174](experiments/EXP-174-relay-yard-campaign.md) on 17 December 2026.
+The original test was [EXP-169](experiments/EXP-169-new-map-foundation.md), offline.
 Quick Build on `CB2_MP_Blank` at 54 × 54 × 12 with all 22 scenery actors deleted gave a fresh
 export with one level volume and one light. All 22 actors remained stored outside the live list.
 The equipped level had six soldier starts and four cursor volumes alongside the twelve original
@@ -8325,6 +8323,12 @@ six soldier points and gave the map a private intro in stream slot zero. In LWR 
 both the Skyranger and Rope cinematics completed and the six soldiers deployed at the requested
 zone. A move, alien activity and XCOM turn two succeeded. The rope branch followed the second,
 east-facing zone. Campaign selection, extraction, mission completion and save recovery remain open.
+
+[EXP-174](experiments/EXP-174-relay-yard-campaign.md) then verified rotation and a turn-two
+reload on a 63 × 63 Rope map. Combat continued through turn nine. On a separate copy of the
+save, the lab command to defeat the aliens triggered the victory screens, squad debrief and
+rewards. HQ reflected the four additional scientists and saved again. This leaves evacuation,
+an unaided win and wider campaign coverage outside the evidence.
 
 ### F-415 · Two bare stream names hide Research Outpost's extraction level
 

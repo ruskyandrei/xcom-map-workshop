@@ -84,7 +84,8 @@ class NewMap(unittest.TestCase):
         self.assertIsNone(plan['source']['sha256'])
         self.assertEqual(plan['output']['shipAs'], 'Pier')
         self.assertEqual(plan['identityPreview']['rows'][0]['display'], 'Pier (Harbour, Abduction) |0')
-        self.assertIn('Experimental', plan['note'])
+        self.assertIn('Skyranger or Rope', plan['note'])
+        self.assertNotRegex(plan['note'].lower(), 'experimental|unverified')
         with self.assertRaisesRegex(projects.ProjectError, 'output name changed'):
             self.make(expectedOutput='Pier_2')
         self.generator.assert_not_called()
@@ -232,6 +233,36 @@ class NewMap(unittest.TestCase):
         self.assertFalse(entry['package'].exists())
         self.assertEqual(meta.read_bytes(), b'{}')
         self.assertEqual(self.generator.call_count, 2)
+
+    def test_missing_package_recovery_accepts_only_the_exact_historical_note_for_each_recipe(self):
+        notes = {
+            1: ('Experimental. The starter has flat ground, six soldier starts and one Abduction mission. '
+                'It has no landing intro. Deployment, enemies, campaign selection and saves are unverified.'),
+            2: ('Experimental. The starter has flat ground, one landing zone, six soldier starts and one Abduction mission. '
+                'Choose a Skyranger flight in Landing zones. Campaign selection and saves are unverified.'),
+        }
+        current = self.ask(**self.options, preview=True)['blankBase']
+        for version, note in notes.items():
+            with self.subTest(version=version), mock.patch.object(blank_source, 'equip'):
+                recipe = dict(current, version=version)
+                entry = new_map.ensure(self.game, self.library, self.cache, recipe)
+                package = entry['package']
+                source = new_map._source(package.stem, export.sha256(package))
+                meta = entry['folder'] / map_sources.MAP_FILE
+                original = json.loads(meta.read_bytes())
+                self.assertEqual(original['notes'], [new_map.NOTE])
+                package.unlink()
+                for wrong in (notes[3 - version], note + ' '):
+                    meta.write_bytes(json.dumps(dict(original, notes=[wrong])).encode())
+                    with self.assertRaisesRegex(projects.ProjectError, 'existing files were kept'):
+                        self.ask(prepare=True, blankBase=recipe, source=source)
+                    self.assertFalse(package.exists())
+                historical = json.dumps(dict(original, notes=[note])).encode()
+                meta.write_bytes(historical)
+                restored = self.ask(prepare=True, blankBase=recipe, source=source)
+                self.assertEqual(restored['note'], new_map.NOTE)
+                self.assertEqual(meta.read_bytes(), historical)
+                self.assertEqual(export.sha256(package), source['sha256'])
 
     def test_changed_inputs_foreign_sources_and_wrong_digests_cannot_rebind_a_project(self):
         doc = self.make()['project']

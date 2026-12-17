@@ -22,11 +22,11 @@ export const savingHelp = key => `XCOM opens at its main menu: press ${key} ther
 const SAVING_OFF = 'Off: the battle starts by itself and can\'t be saved.';
 
 /** Compare actual package names. An added mission alone does not break an older name. */
-export function identitySummary({ plan, previous = [] }, { imported, blank }) {
+export function identitySummary({ plan, previous = [] }, { imported }) {
   const own = plan.mode === 'independent';
   const mode = own || imported ? 'Additional only' : 'Additional or Replace original';
   const heading = `${own ? 'Independent' : 'Variant'} · ${mode}`;
-  const warning = plan.errors[0] || plan.warnings[0] || (blank ? 'New map is experimental. Campaign play is unverified.' : '');
+  const warning = plan.errors[0] || plan.warnings[0] || '';
   if (!plan.rows.length) return { heading, warning };
   const changed = previous.find(old => !plan.rows.some(r => old.display === r.display && (!old.family || old.family === r.family)));
   const row = plan.rows.find(r => changed?.missions.includes(r.id)) ?? plan.rows[0];

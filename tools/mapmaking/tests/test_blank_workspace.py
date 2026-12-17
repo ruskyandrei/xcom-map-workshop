@@ -1,4 +1,4 @@
-"""Real local New map creation, workspace variants and handoff on two isolated test ports.
+"""New map command results, plus real creation, workspace variants and handoff on two isolated test ports.
 
 Run through tools/run_tests.py mapmaking --pre-release -k test_blank_workspace. Both ends
 are disposable workspaces. No user project, installation or campaign receives anything.
@@ -24,6 +24,52 @@ import workspace_server
 
 def inventory(folder):
     return {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in folder.rglob('*') if path.is_file()}
+
+
+class BlankCommand(fx.Computer):
+    def test_help_describes_the_starter_and_landing_choices(self):
+        import io
+        import mapmaker
+        parser = mapmaker.parser()
+        self.assertIn('Start an independent Abduction map', parser.format_help())
+        with mock.patch('sys.stdout', new_callable=io.StringIO) as out, self.assertRaises(SystemExit) as shown:
+            parser.parse_args(['blank', '--help'])
+        self.assertEqual(shown.exception.code, 0)
+        self.assertIn('Skyranger or Rope', out.getvalue())
+        self.assertNotIn('experimental', out.getvalue().lower())
+
+    def test_preview_and_interrupted_create_give_current_landing_guidance_as_a_note(self):
+        ws = self.workspace()
+        for name in ('CB2_MP_Blank', 'URB_Bar'):
+            (settings.game_cooked(self.game) / (name + '.upk')).write_bytes(name.encode('ascii'))
+        (self.game / 'XEW/XComGame/Config/DefaultMaps.ini').write_bytes(
+            b'Maps=(MapFamily="CB2_MP_Blank", Name="CB2_MP_Blank", DisplayName="CB2_MP_Blank", '
+            b'MissionType=eMission_MPDeathmatch, bInRotation=False, TimeOfDay=eMissionTime_Day, '
+            b'ShipType=eShip_None, CouncilType=eFCMType_None, NewMap=True)')
+        args = ('blank', 'Jetty', '--key', 'jetty', '--workspace', ws.root)
+        code, preview, err = sf.run_main(*args, '--preview')
+        self.assertEqual(code, 0, (preview, err))
+        plan = preview['data']
+        request = dict(name='Jetty', grid=plan['grid'], ground='flat', mission='Abduction')
+        journal = ws.maps / 'jetty' / 'blank.json'
+        map_runs.write_json(journal, dict(request=request, id='jetty', plan=dict(plan, note='Experimental.')))
+        code, conflict, err = sf.run_main(*args, '--preview')
+        self.assertEqual((code, conflict['data']['code']), (3, 'blank-pending'), err)
+        saved = dict(id='jetty', revision=1, name='Jetty', blankBase=plan['blankBase'], output=plan['output'],
+                     mapIdentity=plan['mapIdentity'], source=dict(plan['source'], sha256='a' * 64))
+        with mock.patch.object(workspace_server, 'session') as session:
+            client = session.return_value.__enter__.return_value
+            client.project_or_none.return_value = saved
+            client.post.return_value = dict(requirements=dict(ready=True, sha256=saved['source']['sha256']))
+            code, resumed, err = sf.run_main(*args)
+        self.assertEqual(code, 0, (resumed, err))
+        self.assertFalse(journal.exists())
+        for answer in (preview, resumed):
+            note = answer['data']['note']
+            self.assertIn('Skyranger or Rope', note)
+            self.assertNotIn('experimental', note.lower())
+            self.assertNotIn('warning', answer['counts'])
+            self.assertIn(dict(level='note', code='blank-status', message=note), answer['findings'])
 
 
 @unittest.skipUnless(os.environ.get('XCOM_PRE_RELEASE_TESTS'), 'New map on real packages, run with --pre-release')

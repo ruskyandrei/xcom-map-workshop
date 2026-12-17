@@ -2359,6 +2359,9 @@ class Builds(unittest.TestCase):
         readme = (self.output / VARIANT / 'README.txt').read_text(encoding='latin-1')
         self.assertIn(line, readme)
         self.assertIn('Use Additional', readme)
+        starter = build.readme(dict(m, blankBase=dict(version=2)))
+        self.assertIn('Use Additional', starter)
+        self.assertNotRegex(starter.lower(), 'experimental|unverified')
         self.assertNotIn('DefaultMiniMods', readme)
         self.assertNotIn('To play it instead of', readme)
 

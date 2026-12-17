@@ -197,8 +197,6 @@ def listing(projects, builds, player):
         warnings = []
         if m and not map_identity.same_binding(document, m):
             warnings.append('The saved identity or source differs from the last build. Build again before installing or exporting.')
-        if m and m.get('blankBase'):
-            warnings.append('New map is experimental. Campaign deployment and saves are unverified.')
         if build and build['quick']: warnings.append('Its last build is a quick one: its lighting is not baked.')
         if build and build['stale']:
             warnings.append(f'Its last build is of revision {build["revision"]}; the project is at revision {summary.get("revision")}.')

@@ -822,8 +822,6 @@ def readme(m):
     slots = sorted(set(s for s in c['streamSlots'] if s is not None))
     if identity:
         lines += ['', 'Use Additional for campaigns. The map family is %s.' % identity['family']]
-        if m.get('blankBase'):
-            lines += ['This starting layout is experimental. Campaign play and saves are unverified.']
         for row in identity['rows']:
             lines += ['- %s uses "%s" in place of "%s".' % (row['label'], row['display'], row['oldDisplay'])]
     lines += [

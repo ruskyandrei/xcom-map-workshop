@@ -1,4 +1,4 @@
-"""Equip an experimental flat starter with a real landing assembly.
+"""Equip a flat starter with a landing assembly.
 
 The generated stage already has Bar's six soldier points. Reuse them in Bar's prefab map, bring
 its evacuation volume, frame, player start and point, then place the complete group as one zone.
