@@ -124,11 +124,25 @@ def _usable(ws, package, digest):
         return False
 
 
-def needs(ws, client, document, url, prefabs=()):
+def needs(ws, client, document, url, prefabs=(), key=None):
     """The judged requirements of a document (project_needs.requirements and judge) against the workspace."""
     rows = project_needs.requirements(document, prefabs)
-    seen = observe(ws, rows, client)
-    return [project_needs.judge(row, seen[row['package'].casefold()], editor_arg(url)) for row in rows]
+    judged = []
+    if rows and 'blankBase' in rows[0]:
+        import new_map
+        blank = rows.pop(0)
+        game, why = editor_settings.game_install(ws.settings())
+        requirements, error = None, why if not game else None
+        if game:
+            try:
+                requirements = new_map.requirements(game, ws.imported, ws.cache, blank['blankBase'], document['source'])
+            except ProjectError as issue:
+                error = issue.message
+        judged.append(project_needs.blank_status(blank, requirements, error, key))
+    if rows:
+        seen = observe(ws, rows, client)
+        judged += [project_needs.judge(row, seen[row['package'].casefold()], editor_arg(url)) for row in rows]
+    return judged
 
 
 def pasted_prefabs(client, document, result):
@@ -154,7 +168,8 @@ def needs_after_fetch(ws, client, document, result):
     Gives the next steps that make what is missing, in order. What could not be worked out is said, and none of it
     is taken as there."""
     try:
-        judged = needs(ws, client, document, client.base, pasted_prefabs(client, document, result))
+        judged = needs(ws, client, document, client.base, pasted_prefabs(client, document, result),
+                       key=result.data.get('key') or result.target)
     except (EditorError, OSError, ValueError) as error:
         result.data['needs'] = None
         result.warn('needs-unknown', 'what the project needs of the maps it is made of could not be worked out (%s): none '
@@ -205,7 +220,7 @@ def run_needs(args, result):
         prefabs = workspace_prefabs(ws, document, result)
     # (a step that copies an imported map names the editor the map is tied to, or the one asked)
     url = client.base if client is not None else record.get('editor')
-    judged = needs(ws, client, document, url, prefabs)
+    judged = needs(ws, client, document, url, prefabs, key=args.key)
     words, nexts = report_needs(result, judged, 'maps/%s' % args.key)
     settled = all(r['state'] == project_needs.PRESENT for r in judged)
     result.data.update(key=args.key, id=record['id'], revision=document.get('revision'), sha256=digest, settled=settled,
@@ -214,7 +229,8 @@ def run_needs(args, result):
         document.get('name'), document.get('revision'), words,
         'All of it is here: compile, build and the checks can run.' if settled else
         'What is not present keeps what it names from running (each finding says what).')
-    unasked = [r['package'] for r in judged if r['state'] == project_needs.UNAVAILABLE and client is None]
+    unasked = [r['package'] for r in judged if r['state'] == project_needs.UNAVAILABLE and client is None
+               and r['origin'] != 'generated']
     if unasked:
         # (a map neither the game nor the workspace has may be one the user imported into their editor: only it can say)
         ask = 'mapmaker needs %s %s' % (args.key, editor_arg(url))

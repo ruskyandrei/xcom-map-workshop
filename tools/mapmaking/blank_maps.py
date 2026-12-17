@@ -1,0 +1,153 @@
+"""Create and restore New map projects in a private mapmaker workspace.
+
+Only the local editor builds the derived stage. The agent stores the same saved project as
+the page and keeps base.json alongside it for generators. The recipe travels with the
+document. Its UPK and export can be regenerated from the specified game files.
+"""
+import uuid
+
+import paths
+paths.use('viewer')
+import outputnames  # noqa: E402
+import projects  # noqa: E402
+import settings  # noqa: E402
+
+from command_results import CONFLICT, FAILED, UNAVAILABLE, USAGE, Result, Stop
+from editor_client import EditorError
+import map_ownership
+import map_runs
+import workspace
+import workspace_server
+
+ROUTE = '/projects/new-map'
+
+
+def source_check(ws, request):
+    """Use the server's planner without starting a server or writing a cache or log."""
+    import new_map
+    game, why = settings.game_install(ws.settings())
+    if not game:
+        raise Stop(UNAVAILABLE, why, code='no-game')
+    store = projects.ProjectStore(ws.projects)
+    store.names = outputnames.Service(store, ws.builds, lambda: [(game, 'the game install')], imported=ws.imported)
+    try:
+        return new_map.preview(game, ws.imported, ws.cache, store, request)
+    except projects.ProjectError as error:
+        extra = dict(error.extra)
+        code = extra.pop('code', 'blank-unavailable')
+        raise Stop(CONFLICT if error.status == 409 else USAGE if error.status in (400, 422) else UNAVAILABLE,
+                   error.message, code=code, **extra)
+
+
+def run_blank(args):
+    ws = workspace.current(args)
+    key = args.key or ''.join(c for c in args.name.lower().replace(' ', '-') if (c.isascii() and c.isalnum()) or c in '-_')[:40]
+    folder = map_runs.MapFolder(ws, key)
+    request = dict(name=args.name, grid=args.size, ground=args.ground, mission=args.mission)
+    if args.title is not None:
+        request['title'] = args.title
+    journal = folder.folder / 'blank.json'
+    if folder.exists() or (folder.folder.exists() and not journal.is_file()):
+        raise Stop(CONFLICT, 'This workspace key is taken. Choose another key.', code='key-taken')
+    result = Result('blank', folder.key)
+    if journal.is_file():
+        pending = map_runs.read_json(journal)
+        if pending['request'] != request or args.preview:
+            raise Stop(CONFLICT, 'An interrupted New map owns this key. Repeat its original command or use a fresh key.',
+                       code='blank-pending', request=pending['request'])
+        plan = pending['plan']
+    else:
+        plan = source_check(ws, request)
+        if args.preview:
+            result.data.update(plan, preview=True)
+            result.summary = 'Would start %s on a %s grid as %s. No files changed.' % (
+                plan['name'], ' x '.join(map(str, plan['grid'])), plan['output']['shipAs'])
+            if plan.get('note'):
+                result.warn('blank-status', plan['note'])
+            return result
+        pending = dict(request=request, plan=plan, id=str(uuid.uuid4()))
+        try:
+            folder.folder.mkdir(parents=True, exist_ok=False)
+        except FileExistsError:
+            raise Stop(CONFLICT, 'Another command took this workspace key.', code='key-taken')
+        map_runs.write_json(journal, pending)
+    saved = create_or_resume(folder, pending)
+    source = saved['source']
+    if folder.base_file.exists() and folder.base() != saved:
+        raise Stop(CONFLICT, 'The starter document was edited. Inspect it before continuing.', code='blank-changed')
+    try:
+        map_runs.write_json(folder.base_file, saved)
+        folder.write_record(id=saved['id'], name=saved['name'], map=source['map'], sha256=source['sha256'], output=saved['output'])
+    except OSError as error:
+        raise Stop(FAILED, 'The starter was saved, but its workspace record was interrupted (%s).' % error,
+                   code='blank-pending', next='Repeat the original blank command with the same key.')
+    try:
+        journal.unlink(missing_ok=True)
+    except OSError:
+        result.warn('blank-receipt', 'The completed workspace record prevents further retries. Its temporary receipt remains.')
+    result.data.update(plan, id=saved['id'], source=source, output=saved['output'], preview=False, folder=str(folder.folder))
+    result.revision = saved['revision']
+    result.keep(folder.base_file, 'starter layout for generation')
+    result.summary = 'Created %s in this workspace with an independent Abduction record.' % saved['name']
+    if plan.get('note'):
+        result.warn('blank-status', plan['note'])
+    result.next = 'mapmaker settings show %s, then mapmaker inspect %s' % (key, key)
+    return result
+
+
+def create_or_resume(folder, pending):
+    """A lost reply may still have created a project. Never bind another or an edited one."""
+    pid, plan = pending['id'], pending['plan']
+    with workspace_server.session(folder.ws, timeout=600) as client:
+        saved = client.project_or_none(pid)
+        resuming = saved is not None
+        if saved is None:
+            try:
+                made = client.post(ROUTE, dict(pending['request'], id=pid, preview=False,
+                                               expectedOutput=plan['output']['shipAs']))
+            except EditorError as error:
+                raise Stop(UNAVAILABLE if error.unanswered else CONFLICT if error.conflict else FAILED, error.message,
+                           code='blank-pending', next='Repeat the same blank command to resume this key.')
+            if made.get('id') != pid:
+                raise Stop(CONFLICT, 'The editor returned a different project ID. Check the workspace.', code='blank-changed')
+            plan['requirements'] = made['requirements']
+            saved = client.project(pid)
+        if (saved['id'] != pid or saved['revision'] != 1 or saved['name'] != plan['name'] or
+                saved['source']['map'] != plan['map'] or saved.get('blankBase') != plan['blankBase'] or
+                saved.get('mapIdentity') != plan['mapIdentity'] or saved['output'] != plan['output']):
+            raise Stop(CONFLICT, 'The saved project differs from the requested starter. Inspect it before continuing.',
+                       code='blank-changed')
+        map_ownership.require_no_draft(folder.ws, pid, folder.key)
+        if resuming:
+            plan['requirements'] = client.post(ROUTE, dict(restore=pid))['requirements']
+    if saved['source']['sha256'] != plan['requirements']['sha256'] or not plan['requirements']['ready']:
+        raise Stop(CONFLICT, 'The prepared map differs from the project source.', code='blank-changed')
+    return saved
+
+
+def restore(ws, client, key, result):
+    """Prepare the exact starting package and export for a fetched or cold project."""
+    folder = map_runs.map_of(ws, key)
+    doc, _, _ = map_ownership.saved_file(ws, folder.record()['id'])
+    if 'blankBase' not in doc:
+        raise Stop(USAGE, 'This is an ordinary map. Prepare its source by map ID.', code='not-blank')
+    restored = client.post(ROUTE, dict(restore=doc['id']), timeout=600)
+    if restored['source']['sha256'] != doc['source']['sha256'] or restored['map'] != doc['source']['map']:
+        raise Stop(CONFLICT, 'The restored starting package does not match this project.', code='blank-changed')
+    result.data.update(key=key, source=restored['source'], requirements=restored['requirements'], blankBase=doc['blankBase'])
+    result.note('blank-prepared', 'Prepared the matching New map package and export.', restored['map'])
+
+
+def add_command(commands):
+    p = commands.leaf('blank', run_blank, 'Start an experimental independent Abduction map with a flat floor',
+                      description='Create an experimental New map from the installed game in this workspace only. '
+                      'Use an unused key. The saved starter is kept for generation. Repeat the same command '
+                      'after an interruption. Use new <map> instead to start from an existing layout.')
+    p.add_argument('name', help='project name')
+    p.add_argument('--key', help='new workspace key, otherwise derived from the project name')
+    p.add_argument('--title', help='optional mission title in the game')
+    p.add_argument('--size', type=int, nargs=3, default=[54, 54, 12], metavar=('WIDTH', 'DEPTH', 'LEVELS'),
+                   help='45, 54 or 63 tiles per side and 12 levels (default 54 54 12)')
+    p.add_argument('--ground', default='flat', choices=['flat'])
+    p.add_argument('--mission', default='Abduction', choices=['Abduction'])
+    p.add_argument('--preview', action='store_true', help='check local inputs and names without writing any files')

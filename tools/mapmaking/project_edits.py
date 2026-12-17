@@ -190,10 +190,15 @@ def run_inspect(args):
     result.revision = document.get('revision')
     copy_now = copy_record(folder, owner, document, digest)
     result.data['copy'] = copy_now
+    if 'mapIdentity' in document or 'blankBase' in document:
+        import identity_settings
+        identity_settings.show(result, ws, document)
     if scene is None:
+        prepare = ('mapmaker prepare --blank %s --no-library' % args.key if 'blankBase' in document else
+                   'mapmaker prepare %s' % copy_now['map'])
         result.skip('no-export', 'the base map\'s own things are not listed and can\'t be targeted: %s' % why,
-                    next='mapmaker prepare %s' % copy_now['map'])
-        result.next = 'mapmaker prepare %s, then mapmaker inspect %s again' % (copy_now['map'], args.key)
+                    next=prepare)
+        result.next = '%s, then mapmaker inspect %s again' % (prepare, args.key)
     else:
         result.data['grid'] = dict(origin=scene.origin, dimensions=scene.dimensions, tile=game_scene.TILE, level=game_scene.LEVEL)
     area = None
@@ -663,6 +668,10 @@ def run_review(args, result):
                    code='no-baseline')
     label, old = project_patch.load_side(ws, against)
     result.revision = document.get('revision')
+    if any('mapIdentity' in d or 'blankBase' in d for d in (document, old)):
+        import identity_settings
+        result.data['previousIdentity'] = identity_settings.preview(ws, old)
+        identity_settings.show(result, ws, document)
     found = patch_ops.diff(old, document)
     before, after = compile_document(ws, old), compile_document(ws, document)
     new, kept, gone = compare_reports(before, after)

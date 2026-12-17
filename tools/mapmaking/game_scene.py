@@ -125,7 +125,8 @@ def scene_of(ws, document):
         path, data = compiler.find_export(ws.cache, document)
     except compiler.ExportMissing as error:
         raise Stop(UNAVAILABLE, str(error).split(': prepare')[0] + ' (this workspace\'s cache)', code='not-prepared',
-                   next='mapmaker prepare %s' % (document.get('source') or {}).get('map'))
+                   next='mapmaker prepare --blank <key> --no-library' if 'blankBase' in document else
+                   'mapmaker prepare %s' % (document.get('source') or {}).get('map'))
     return Scene(data, path)
 
 
@@ -270,7 +271,7 @@ def run_maps(args):
     ws = workspace.current(args)
     result = Result('maps')
     with workspace_server.session(ws) as client:
-        maps = client.get('/maps.json').get('maps') or []
+        maps = [m for m in client.get('/maps.json').get('maps') or [] if not m.get('blankBase')]
         held = None
         if args.contains:
             index = library_index(client)
@@ -301,8 +302,11 @@ def run_maps(args):
 
 def run_prepare(args):
     ws = workspace.current(args)
-    result = Result('prepare', ', '.join(args.map) or 'the piece library')
+    result = Result('prepare', args.blank or ', '.join(args.map) or 'the piece library')
     with workspace_server.session(ws) as client:
+        if args.blank:
+            import blank_maps
+            blank_maps.restore(ws, client, args.blank, result)
         for map_id in args.map:
             entry = ensure_export(client, map_id)
             scene = open_scene(ws, entry['id'])
@@ -385,6 +389,7 @@ def add_commands(commands):
                       'quick afterwards. A map the install does not have is named, and nothing is prepared in its place. '
                       'Check the warnings if Import could not verify which objects are active.')
     p.add_argument('map', nargs='*', help='map ids as mapmaker maps lists them (the base map, and maps to study or copy from)')
+    p.add_argument('--blank', metavar='KEY', help='restore the local New map package and export from this project recipe')
     p.add_argument('--no-library', action='store_true', help='leave the piece library as it is')
     p = commands.leaf('library', run_library, 'Search the pieces of every map of the game by name and kind',
                       description='Search the library of pieces across the game\'s maps. Each line gives the kind, the name, the '

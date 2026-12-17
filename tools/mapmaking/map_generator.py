@@ -53,7 +53,7 @@ if str(Path(__file__).resolve().parents[1]) not in sys.path:      # run by path 
 import paths  # noqa: E402
 paths.use('mapmaking', 'viewer', 'editor', 'shapes')      # (shapes: a generator may import land, make and fit)
 
-from command_results import CONFLICT, FAILED, USAGE, Result, Stop, progress  # noqa: E402
+from command_results import CONFLICT, FAILED, UNAVAILABLE, USAGE, Result, Stop, progress  # noqa: E402
 from editor_client import EditorClient, EditorError  # noqa: E402
 import game_scene  # noqa: E402
 import map_doc  # noqa: E402
@@ -391,10 +391,19 @@ def generate_into(ws, folder, owner, into, name, script, seed, python):
     return result
 
 
+def require_current(folder, document):
+    """Do not reserve a new key or run a generator whose starting document the server cannot save."""
+    from projects import SCHEMA_VERSION
+    if document.get('schemaVersion') != SCHEMA_VERSION:
+        raise Stop(UNAVAILABLE, 'The project or its starter needs an upgrade before generation or copying.',
+                   code='older-schema', next='mapmaker upgrade %s' % folder.key)
+
+
 def make_candidate(client, folder, record, base, target, name, parent=None, original=None):
     """A new project on the workspace's server from the map's cleared base (the settings kept in it with it), under a
     name of its own and the map names the server gives that name; its map folder written. Gives the saved project."""
     from projects import valid_output
+    require_current(folder, base)
     name = name or '%s (%s)' % (record.get('name') or folder.key, target.key)
     offer = client.post('/projects/output-names', dict(name=name, map=record.get('map') or (base.get('source') or {}).get('map'), target=None))
     output = offer.get('output')
@@ -482,6 +491,8 @@ def run_generation(ws, client, folder, owner, script, seed, python, result):
                         'then generate again; or mapmaker generate %s --into <new key>' % key)
     if map_ownership.saved_state(folder, owner, current, digest) is None:
         raise changed_by_hand(folder, record, current, digest)
+    require_current(folder, current)
+    require_current(folder, owner.base)
     last = record.get('generated') or {}
     run = folder.new_run()
     result.run = run.name

@@ -18,7 +18,7 @@ from command_results import Result
 OWNERS = (
     dict(owner='ctx', shown='ctx', words=('ctx',), what='the generator\'s context (map_generator.Context): def generate(ctx)',
          module='map_generator', cls='Context', hidden=()),
-    dict(owner='ctx.doc', shown='d', words=('d', 'doc', 'ctx.doc'), what='the project, starting from the cleared base '
+    dict(owner='ctx.doc', shown='d', words=('d', 'doc', 'ctx.doc'), what='the project, starting from its saved base '
          '(map_doc.Doc): d = ctx.doc', module='map_doc', cls='Doc', hidden=('document',)),
     dict(owner='ctx.sources', shown='ctx.sources', words=('sources', 'ctx.sources'), what='pieces and looks by name, '
          'resolved and measured (piece_sources.Sources)', module='piece_sources', cls='Sources',
@@ -42,7 +42,7 @@ SCENE = {
 
 # ctx's own values (set by Context.__init__), with what each is
 FIELDS = (
-    ('doc', 'the project as a document (map_doc.Doc), starting from the cleared base'),
+    ('doc', 'the project as a document (map_doc.Doc), starting from its saved base'),
     ('sources', 'the map\'s pieces and looks by name (piece_sources.Sources)'),
     ('scene', 'the base map\'s export (game_scene.Scene): .objs, .by, .by_mesh, .origin, .dimensions, .tile(), .box(). See mapmaker api scene for record fields'),
     ('seed', 'the run\'s seed (mapmaker generate <key> --seed <n>)'),

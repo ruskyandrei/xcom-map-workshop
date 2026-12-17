@@ -21,7 +21,10 @@ What is observed of a package (editor_reads.observe):
     library   a donor's: the SHA-256 the workspace's piece library read it at, None when the library lists it not, or
               'none' when the library was never read
 
-A judged row adds origin ('game' or 'imported': a map the user brought into the editor, which keeps its own package
+A New map's base names a recipe (`blankBase`). blank_status reports it as 'generated', checked
+against the local inputs and export. It never needs a remote map file.
+
+A normal judged row adds origin ('game' or 'imported': a map the user brought into the editor, which keeps its own package
 name and companion files), have (the hash the workspace holds it at, or None), state, why (words), next (the command
 that makes it, or None) and blocked (what can't run in the workspace while it is not present):
     present      the workspace holds it at the hash wanted
@@ -108,6 +111,8 @@ def requirements(document, prefabs=()):
     base_key = None
     if source is not None and isinstance(source.get('map'), str) and source['map']:
         base = _row(source['map'], 'base')
+        if 'blankBase' in document:
+            base['blankBase'] = document['blankBase']
         _named(base, source.get('sha256'), 'the project')
         base_key = source['map'].casefold()
         rows.append(base)
@@ -136,6 +141,21 @@ def requirements(document, prefabs=()):
             if name not in row['prefabs']: row['prefabs'].append(name)
     rows += sorted((r for r in by.values() if r['role'] == 'donor'), key=lambda r: r['package'].casefold())
     return _settle(rows)
+
+
+def blank_status(row, requirements, error, key):
+    """A recipe is satisfied by matching local game files and a prepared derived package.
+    It must never suggest copying game-derived assets from another editor."""
+    out = dict(row, origin='generated', requirements=requirements, have=None, next=None,
+               blocked='opening, compiling and building the New map project')
+    if error:
+        return dict(out, state=UNAVAILABLE, why=error)
+    if requirements.get('package'):
+        out['have'] = requirements.get('sha256')
+    if requirements['ready']:
+        return dict(out, state=PRESENT, blocked=None, why='matching starting package and export are ready')
+    return dict(out, state=MISSING, why='the local starting package or its export needs preparing',
+                next='mapmaker prepare --blank %s --no-library' % (key or '<key>'))
 
 
 def _blocked(row):

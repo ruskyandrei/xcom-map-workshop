@@ -65,8 +65,11 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    `mapmaker maps <words>` finds game maps; `mapmaker prepare <map>` makes one readable; then
    `mapmaker scene pieces <map>`, `mapmaker scene buildings <map>`, `mapmaker scene plan <map>` and
    `mapmaker shots map <map>` show what the game itself does with such a place ([pieces.md](references/pieces.md)).
-2. **Choose and clear a base** ([base-map.md](references/base-map.md)): `mapmaker new <map> "<name>" --key <key>`.
-   The key names the map's folder, `maps/<key>`. `mapmaker scene left <key>` shows what the clear kept.
+2. **Choose a starting layout** in [base-map.md](references/base-map.md).
+   Use `mapmaker new <map> "<name>" --key <key>` to clear an existing map. The key names the map's folder,
+   `maps/<key>`. `mapmaker scene left <key>` shows what the clear kept. For an experimental flat starter,
+   preview `mapmaker blank "Pier 7" --key pier --preview`. On an existing project,
+   `mapmaker settings identity <key> --independent --preview` checks its own game family without changing its base.
 3. **Find the pieces** you will place: `mapmaker library <words>` finds them by name; `mapmaker sources resolve
    <key> <piece>...` shows what a name gives (the map and actor it is copied from) and its measured box, which is
    worth reading before you lay a piece out (`--prefer <map>` as a generator's `prefer`). A generator resolves a
@@ -74,7 +77,7 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    finds the looks of made walls, floors and ground. Save whole buildings as prefabs:
    `mapmaker prefab from-building <map> <building> "<name>"` ([prefabs.md](references/prefabs.md)).
 4. **Write the generator**, `maps/<key>/generator.py` (below), and run it: `mapmaker generate <key>`. Each run
-   starts from the cleared base, so the same generator and seed give the same map. It saves over the map's project
+   starts from the saved base, so the same generator and seed give the same map. It saves over the map's project
    only while that project is as the last generation, settings command or `new` left it: a change made by hand in
    the workspace's page (or an unsaved draft there) stops it before the generator runs, and the change is kept.
    `mapmaker generate <key> --into <new key>` then generates into a new map of its own beside it (its own key,

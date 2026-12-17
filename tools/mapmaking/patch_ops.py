@@ -279,7 +279,7 @@ RECORD_PARTS = {
     'landingZones': (lambda r, k: str(r.get('id') or '#%d' % k), 'landing zone', False),
     'areaLightBindings': (lambda r, k: target_key(r.get('target')), 'area light', False),
 }
-ORDER = ('name', 'source', 'output', 'added', 'overrides', 'groups', 'buildings', 'landingZones', 'skyranger', 'missions',
+ORDER = ('name', 'source', 'blankBase', 'output', 'mapIdentity', 'added', 'overrides', 'groups', 'buildings', 'landingZones', 'skyranger', 'missions',
          'spawnRules', 'lwrMapInfo', 'cleared', 'stage', 'patches', 'exaltCleanup', 'sun', 'atmosphere', 'backgroundSound',
          'diagonalCover', 'areaLightBindings', 'picture', 'view')
 

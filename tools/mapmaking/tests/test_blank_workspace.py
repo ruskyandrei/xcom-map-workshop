@@ -1,0 +1,165 @@
+"""Real local New map creation, workspace variants and handoff on two isolated test ports.
+
+Run through tools/run_tests.py mapmaking --pre-release -k test_blank_workspace. Both ends
+are disposable workspaces. No user project, installation or campaign receives anything.
+"""
+import hashlib
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest import mock
+
+import mapmaking_fixtures as fx
+import spine_fixtures as sf
+import game_scene
+import map_ownership
+import map_runs
+import map_sources
+import projects
+import settings
+import workspace
+import workspace_server
+
+
+def inventory(folder):
+    return {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in folder.rglob('*') if path.is_file()}
+
+
+@unittest.skipUnless(os.environ.get('XCOM_PRE_RELEASE_TESTS'), 'New map on real packages, run with --pre-release')
+class NewMap(unittest.TestCase):
+    def setUp(self):
+        game, why = settings.game_install(settings.load_settings())
+        if not game or settings.game_kind(game) not in ('lwr', 'ew'):
+            self.skipTest('requires Enemy Within or Long War Rebalance (%s)' % why)
+        for name in ('CB2_MP_Blank', 'URB_Bar'):
+            if not (settings.game_cooked(game) / (name + '.upk')).is_file():
+                self.skipTest('requires the blank stage and Bar on the selected install')
+        if not fx.VENDOR.is_file() or any(workspace_server.port_taken(p) for p in (8794, 8795)):
+            self.skipTest('requires installed viewer files and test ports 8794 and 8795')
+        tmp = tempfile.TemporaryDirectory(prefix='blank-workspace-')
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        self.ws = self.fresh('source')
+
+    def fresh(self, name):
+        workspace.init(self.home / name)
+        ws = workspace.Workspace(self.home / name)
+        self.addCleanup(workspace_server.stop, ws, wait=600)
+        return ws
+
+    def command(self, *args, code=0):
+        got, result, err = sf.run_main(*args, '--workspace', self.ws.root)
+        self.assertEqual(got, code, '%s\n%s\n%s' % (args, str(result)[:1700], err[-1200:]))
+        return result.get('data', {})
+
+    def test_two_scratch_editors(self):
+        args = ('blank', 'Jetty Park', '--key', 'jetty', '--title', 'Pier 7')
+        before = inventory(self.ws.root)
+        self.command(*args, '--size', '48', '54', '12', '--preview', code=2)
+        plan = self.command(*args, '--preview')
+        self.assertEqual(inventory(self.ws.root), before)
+        workspace_server.start(self.ws, ports=[8794])
+        client = workspace_server.client_of(self.ws)
+        with mock.patch.object(map_runs.MapFolder, 'write_record', side_effect=OSError('interrupted')):
+            self.assertEqual(self.command(*args, code=1)['code'], 'blank-pending')
+        journal = self.ws.maps / 'jetty' / 'blank.json'
+        pending = map_runs.read_json(journal)
+        self.assertEqual(self.command('blank', 'Different', '--key', 'jetty', code=3)['code'], 'blank-pending')
+        made = self.command(*args)
+        self.assertEqual(made['id'], pending['id'])
+        self.assertFalse(journal.exists())
+        self.assertEqual(made['map'], plan['map'])
+        self.assertFalse(self.command('maps', plan['map'])['maps'])
+        self.assertTrue(made['requirements']['ready'])
+        self.assertTrue(self.command('needs', 'jetty')['settled'])
+        self.assertEqual(self.command(*args, code=3)['code'], 'key-taken')
+        doc = client.project(made['id'])
+        preview = self.command('settings', 'show', 'jetty')['identity']
+        self.assertEqual(preview, client.post('/projects/map-identity', dict(document=doc)))
+        self.assertEqual(preview['family'], doc['output']['shipAs'])
+        self.assertEqual([r['kind'] for r in preview['rows']], ['Abduction'])
+        self.command('settings', 'identity', 'jetty', '--variant', code=2)
+        self.assertEqual(client.project(doc['id']), doc)
+        self.command('settings', 'identity', 'jetty', '--independent', '--title', 'Pier 8')
+        project = client.project(doc['id'])
+        folder = map_runs.map_of(self.ws, 'jetty')
+        self.assertEqual(folder.base()['mapIdentity'], project['mapIdentity'])
+        self.assertEqual(self.command('inspect', 'jetty')['identity']['family'], project['output']['shipAs'])
+        self.command('compile', 'jetty')
+        built = self.command('build', 'jetty', '--quick')
+        self.assertEqual(built['mapIdentity'], project['mapIdentity'])
+        self.assertEqual(built['identity']['family'], project['output']['shipAs'])
+        folder.generator.write_text('def generate(ctx):\n    pass\n', encoding='utf-8', newline='\n')
+        self.command('generate', 'jetty', '--into', 'sister')
+        self.command('variant', 'jetty', 'seawall')
+        for key in ('sister', 'seawall'):
+            copy = client.project(map_runs.map_of(self.ws, key).record()['id'])
+            self.assertEqual(copy['mapIdentity'], project['mapIdentity'])
+            self.assertEqual(copy['blankBase'], project['blankBase'])
+            self.assertNotEqual(copy['output'], project['output'])
+        self.transfer(project)
+
+    def transfer(self, project):
+        # Only a confirmed proposal can create a package on the receiving test server.
+        dest = self.fresh('other')
+        workspace_server.start(dest, ports=[8795])
+        editor = workspace_server.client_of(dest)
+        name = project['source']['map']
+        send = ('publish', 'jetty', '--editor', editor.base)
+        proposal = self.command(*send)
+        self.assertEqual(proposal['identity']['family'], project['output']['shipAs'])
+        self.assertFalse(proposal['blankRequirements']['ready'])
+        self.command(*send, '--apply', '--proposal', 'wrong', code=3)
+        self.assertIsNone(map_sources.library_entry(dest.imported, name))
+        self.assertIsNone(editor.project_or_none(project['id']))
+        self.command(*send, '--apply', '--proposal', proposal['proposal'])
+        saved = editor.project(project['id'])
+        self.assertEqual(saved['blankBase'], project['blankBase'])
+        self.assertEqual(game_scene.scene_of(dest, saved).sha256, project['source']['sha256'])
+        # A cold agent workspace rebuilds the source from the original recipe after fetch.
+        workspace_server.stop(self.ws, wait=600)
+        self.ws = self.fresh('cold')
+        workspace_server.start(self.ws, ports=[8794])
+        got = self.command('fetch', saved['id'], '--key', 'copy', '--editor', editor.base)
+        base = got['needs'][0]
+        self.assertEqual((base['origin'], base['state']), ('generated', 'missing'))
+        self.assertEqual(base['next'], 'mapmaker prepare --blank copy --no-library')
+        self.assertIsNone(map_sources.library_entry(self.ws.imported, name))
+        self.command('prepare', '--blank', 'copy', '--no-library')
+        self.assertTrue(self.command('needs', 'copy')['settled'])
+        result = self.command('settings', 'identity', 'copy', '--independent', '--title', 'Pier 9')
+        self.assertEqual((result['owner'], result['keptInBase']), ('user', []))
+        send = ('put', 'copy', '--editor', editor.base)
+        answer = self.command(*send)
+        self.assertEqual(editor.project(project['id']), saved)
+        self.command(*send, '--proposal', answer['proposal'], '--apply')
+        self.assertEqual(editor.project(saved['id'])['mapIdentity']['title'], 'Pier 9')
+
+    def test_upgrade_keeps_the_generator_base_separate(self):
+        import page_runner
+        if not page_runner.probe()['ok']:
+            self.skipTest('needs a headless browser for the page migration')
+        workspace_server.start(self.ws, ports=[8794])
+        source = 'CB2_MP_Blank'
+        result = self.command('new', source, 'Before', '--key', 'before', '--keep-layout')
+        folder = map_runs.map_of(self.ws, 'before')
+        old = dict(folder.base(), schemaVersion=20)
+        map_runs.write_json(folder.base_file, old)
+        # Simulate a later generated save with one removal. The starter must never acquire it.
+        path = projects.ProjectStore(self.ws.projects).path(result['id'])
+        target = dict(package=source, level='base', actor='TheWorld.PersistentLevel.XComDecoFracLevelActor_0')
+        map_runs.write_json(path, dict(old, overrides=[dict(target=target, deleted=True)], revision=2))
+        folder.write_record(generated=dict(sha256=map_runs.sha256(path.read_bytes()), revision=2))
+        # The temporary starter's server uses the other test port.
+        start = workspace_server._start
+        with mock.patch.object(workspace_server, '_start', lambda ws, **kw: start(ws, ports=[8795], **kw)):
+            self.command('upgrade', 'before')
+        document, _, digest = map_ownership.saved_file(self.ws, result['id'])
+        self.assertEqual(document['schemaVersion'], projects.SCHEMA_VERSION)
+        self.assertEqual(document['overrides'], [dict(target=target, deleted=True)])
+        self.assertTrue(map_ownership.saved_state(folder, map_ownership.classify(folder), document, digest))
+        self.assertEqual(folder.base()['schemaVersion'], projects.SCHEMA_VERSION)
+        self.assertEqual(folder.base()['overrides'], [])
+        self.command('settings', 'identity', 'before', '--independent', '--title', 'Harbor')
+        self.assertEqual(folder.base()['mapIdentity'], dict(mode='independent', title='Harbor'))

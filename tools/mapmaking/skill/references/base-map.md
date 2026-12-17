@@ -1,9 +1,55 @@
 # Choosing the base map
 
-Read this when you choose the game map a new project starts from, decide how much of it to clear, and look over
-what the clear leaves behind. A map made here is a cleared base map plus the records a generator adds, so the base
+Read this when you choose a new project's starting layout. For a project based on a game map, the base
 decides the sky, the far scenery, the sun or moon, the fog, the background sound, the landing intro and the missions
 before a single piece is placed. Choosing well saves relighting, rebuilding a backdrop and fighting leftovers.
+
+## Starting on flat ground
+
+**New map is experimental.** It starts with flat ground, six soldier starts and one Abduction mission.
+It has no landing intro. Deployment, enemies, campaign selection and saves still need game tests.
+Keep the game under the user's control.
+
+1. Check an unused workspace key and the local files without writing anything with
+   `mapmaker blank "Pier 7" --key pier --size 54 54 12 --ground flat --mission Abduction --preview --json`.
+   Each side takes 45, 54 or 63 tiles. The starter has 12 levels.
+2. Create it with `mapmaker blank "Pier 7" --key pier --size 54 54 12`. After an interruption repeat
+   the same command. The starter is kept in `maps/pier/base.json` for later generations.
+3. Use `mapmaker settings show pier --json` and `mapmaker inspect pier` to check the grid, mission,
+   floor and identity. Build over the existing floor. Check any replaced floor for gaps, collision and
+   accessible starts. Use `mapmaker compile pier`, `mapmaker build pier --quick` and `mapmaker check build pier`.
+4. For a fetched starter, check `mapmaker needs <key> --json`. The recipe requires matching local game
+   files, including the blank level and Bar. Restore it with `mapmaker prepare --blank <key> --no-library`
+   and check the needs again. Never copy the generated package from another installation. If an input
+   differs, report the file and keep the original document.
+
+## Choosing a game identity
+
+An ordinary project starts as a variant. Clear map preserves its choice. Setting an independent family
+keeps the saved layout and source references. New map always has an independent family.
+
+- Use `mapmaker settings identity <key> --independent --title "Pier 7" --preview --json` to see each
+  proposed mission record and any blockers. The family follows the allocated output name. Unsupported
+  missions block Build. Resolve them before packaging. A valid work in progress can still be saved.
+- Apply in the workspace with `mapmaker settings identity <key> --independent --title "Pier 7"`.
+  `--clear-title` removes the optional title. `--borrow-picture` and `--include-minimods` opt into the source
+  picture fallback and matching rules in the build notes. Use `--no-borrow-picture` and `--no-include-minimods`
+  to turn them off. Omitted settings keep their previous values. Independent uses Additional distribution.
+- To return an ordinary map to its original naming policy, use `mapmaker settings identity <key> --variant`.
+  Check `mapmaker settings show <key> --json` afterwards. On a generator map the setting survives generation.
+  On a fetched map only the working copy changes. Follow the [handoff steps](published-projects.md) for
+  any write to the user's editor. Review the final names again if the receiving editor allocates a new one.
+- If a command reports an older schema, run `mapmaker upgrade <key>` and inspect its migration report.
+  A generator's starter is upgraded separately from the generated layout. A fetched project's working
+  copy stays local until a reviewed transfer.
+
+A generator normally keeps the choice in the starter. Only if the generator should replace that
+choice on every run, supply the complete setting through `mapmaker api d.set`.
+
+<!-- api -->
+```python
+d.set('mapIdentity', {'mode': 'independent', 'title': 'Pier 7'})
+```
 
 ## What a clear keeps
 

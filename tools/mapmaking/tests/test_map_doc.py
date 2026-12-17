@@ -34,6 +34,20 @@ class Placing(unittest.TestCase):
     def record(self, actor):
         return next(a for a in self.doc.added if a['actor'] == actor)
 
+    def test_identity_can_be_authored_but_the_starter_cannot_be_replaced(self):
+        identity = dict(mode='independent', title='Pier 7')
+        self.doc.set('mapIdentity', identity)
+        self.assertEqual(self.doc.document()['mapIdentity'], identity)
+        self.doc.set('mapIdentity', None)
+        self.assertNotIn('mapIdentity', self.doc.document())
+        with self.assertRaises(ValueError):
+            self.doc.set('mapIdentity', dict(identity, title='Bad |0'))
+        blank = Doc(base(blankBase={'version': 1}, mapIdentity=identity), self.scene, sf.kept_sources())
+        for key, value in [('mapIdentity', None), ('blankBase', {'version': 2})]:
+            with self.assertRaises(ValueError):
+                blank.set(key, value)
+        self.assertEqual(blank.document()['mapIdentity'], identity)
+
     def assertClose(self, got, want, places=6):
         self.assertEqual(len(got), len(want))
         for a, b in zip(got, want):

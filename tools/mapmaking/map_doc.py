@@ -414,7 +414,18 @@ class Doc:
         return edit.done
 
     def set(self, key, value):
-        """A top-level field of the project (landingZones, missions, sun, atmosphere, ...), as the editor writes it."""
+        """A top-level project field such as landingZones, missions, mapIdentity, sun or atmosphere.
+        mapIdentity takes a complete independent setting, or None for an ordinary map's variant.
+        Leave it unset to keep the starter's choice. Only New map creates a blankBase recipe."""
+        if key == 'blankBase':
+            raise ValueError('Start a New map to choose another starting layout.')
+        if key == 'mapIdentity':
+            import map_identity
+            if issue := map_identity.problem(value, blank='blankBase' in self.d):
+                raise ValueError(issue)
+            if value is None:
+                self.d.pop(key, None)
+                return
         self.d[key] = copy.deepcopy(value)
 
     def fog(self, **members):

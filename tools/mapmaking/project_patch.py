@@ -285,6 +285,7 @@ class Copy:
                 raise Stop(UNAVAILABLE, 'the workspace holds no copy of the project %s' % project_id, code='no-copy')
             raise Stop(FAILED, 'the workspace\'s copy of %s can\'t be read: %s' % (project_id, error.message), code='copy-unreadable')
         self.receipts = ws.state / 'project-proposals'
+        self.ws = ws
         found = pictures.project_picture(ws.projects, self.document)
         self.picture = found.read_bytes() if found is not None else None
 
@@ -790,6 +791,9 @@ def project_proposal(args, result, client, identity, work, sent, baseline=None, 
                   proposed=sha256(_canonical(sent)), baseline=base_hash(baseline) if baseline else None,
                   keptPicture=kept, upload=sha256(upload) if upload is not None else None,
                   replacePicture=bool(getattr(args, 'picture', False)))
+    if 'mapIdentity' in sent or 'blankBase' in sent or (baseline and 'mapIdentity' in baseline[0]):
+        import identity_settings
+        review['identity'] = identity_settings.transfer_preview(work.ws, client, sent, result)
     reference = sha256(_canonical(review))
     home = work.receipts
     # Store only a receipt. A failed apply must never authorize a different proposal.
@@ -800,6 +804,13 @@ def project_proposal(args, result, client, identity, work, sent, baseline=None, 
                        code='proposal-changed' if args.proposal else 'no-proposal',
                        next='preview again with mapmaker %s %s %s and use its --proposal reference' %
                             (args.command_name, args.key, editor_arg(client.base)))
+        if 'blankBase' in sent and not result.data['blankRequirements']['ready']:
+            import blank_maps
+            ready = client.post(blank_maps.ROUTE, dict(prepare=True, blankBase=sent['blankBase'], source=sent['source']),
+                                timeout=600)
+            if ready['source']['sha256'] != sent['source']['sha256'] or ready['map'] != sent['source']['map']:
+                raise Stop(CONFLICT, 'The prepared map differs from the reviewed source.', code='blank-changed')
+            result.data['blankRequirements'] = ready['requirements']
     else:
         write_json(home / (reference + '.json'), review)
         result.data.update(proposal=reference, review=review)
@@ -1163,6 +1174,36 @@ def save_on_page(client, map_id, project_id):
         return page_steps.save_in_current_schema(page, map_id, project_id)
 
 
+def upgrade_base(ws, folder, owner, run):
+    """Resave the generator's starter separately. Its working copy may include an entire generated layout."""
+    import tempfile
+    base = owner.base
+    if not base or owner.kind != map_ownership.GENERATOR or base.get('schemaVersion') == SCHEMA_VERSION:
+        return
+    game, why = editor_settings.game_install(ws.settings())
+    if not game:
+        raise Stop(UNAVAILABLE, why, code='no-game')
+    run.keep_json('base-before.json', base)
+    with tempfile.TemporaryDirectory(prefix='upgrade-base-') as root:
+        isolated = workspace.Workspace(root)
+        workspace.init(isolated.root, game=game)
+        # The page needs the same map and donors. Only the projects and server state are temporary.
+        isolated.cache, isolated.imported = ws.cache, ws.imported
+        write_json(isolated.projects / 'Base.json', base)
+        with workspace_server.session(isolated) as client:
+            save_on_page(client, base['source']['map'], base['id'])
+        updated = Copy(isolated, base['id']).document
+    if (updated.get('schemaVersion') != SCHEMA_VERSION or updated.get('output') != base.get('output')
+            or updated['source']['sha256'] != base['source']['sha256']):
+        raise Stop(CONFLICT, 'The upgraded starter changed its source or output. The old base is kept.',
+                   code='base-changed')
+    if folder.record() != owner.record or folder.base() != base:
+        raise Stop(CONFLICT, 'The generator base changed during upgrade. Check the workspace before retrying.',
+                   code='base-changed')
+    run.keep_json('base-after.json', updated)
+    write_json(folder.base_file, updated)
+
+
 @answering('upgrade')
 def run_upgrade(args, result):
     ws = workspace.current(args)
@@ -1171,20 +1212,38 @@ def run_upgrade(args, result):
     map_ownership.require_no_draft(ws, record['id'], args.key)
     before = Copy(ws, record['id'])
     version = before.document.get('schemaVersion')
-    if version == SCHEMA_VERSION:
+    owner = map_ownership.classify(folder)
+    generator = owner.kind == map_ownership.GENERATOR
+    old_base = generator and owner.base.get('schemaVersion') != SCHEMA_VERSION
+    known = generator and map_ownership.saved_state(folder, owner, before.document, before.sha256)
+    if version == SCHEMA_VERSION and not old_base:
         result.summary = 'The working copy is of schema %d already: nothing to do.' % SCHEMA_VERSION
         return result
     run = folder.new_run()
     run.record.update(command='upgrade', schemaVersion=[version, None])
     atomic_files.write_bytes(run.path('before.json'), before.data)
+    if old_base:
+        upgrade_base(ws, folder, owner, run)
+        result.note('base-upgrade', 'The starter was upgraded separately. The run keeps both versions of base.json.')
+    if version == SCHEMA_VERSION:
+        run.record['schemaVersion'][1] = SCHEMA_VERSION
+        run.keep_project(before.document, before.data)
+        result.revision, result.run = before.document['revision'], run.name
+        result.summary = 'Upgraded the generator base. The working project was already current.'
+        return result
     map_id = (before.document.get('source') or {}).get('map')
     with workspace_server.session(ws) as client:
         saved = save_on_page(client, map_id, record['id'])
     after = Copy(ws, record['id'])
+    if after.document.get('revision') != saved.get('revision'):
+        raise Stop(CONFLICT, 'The working project changed after the upgrade. Inspect it before generating.',
+                   code='project-moved')
     if after.document.get('schemaVersion') != SCHEMA_VERSION:
         raise Stop(FAILED, 'the page saved schema %s, not %d' % (after.document.get('schemaVersion'), SCHEMA_VERSION), code='not-upgraded')
     run.record['schemaVersion'][1] = SCHEMA_VERSION
     run.keep_project(after.document, after.data)
+    if known and saved.get('before') == before.document.get('revision') and folder.record() == record:
+        folder.write_record(settingsSaved=dict(revision=after.document['revision'], fields=['schemaVersion'], sha256=after.sha256))
     found = patch_ops.diff(before.document, after.document)
     run.keep_json('migration.json', found)
     report_diff(result, found, prefix='migration-')
@@ -2117,10 +2176,11 @@ def add_commands(commands):
     p.add_argument('old', help='the side before')
     p.add_argument('new', help='the side after')
 
-    p = commands.leaf('upgrade', run_upgrade, 'Save a fetched project of an older schema in the editor\'s own', description=(
+    p = commands.leaf('upgrade', run_upgrade, 'Save an older workspace project in the current schema', description=(
         'Let the editor\'s page, headless on the workspace\'s own server, open the working copy and save it, so a project '
         'of an older schema is written in the one the editor writes now. Its changes are listed apart, and the copy before '
-        'and after are kept in a new run. The schema number is never changed by hand.'))
+        'and after are kept in a new run. A generator-owned starter is migrated separately through the same page. '
+        'The schema number is never changed by hand.'))
     p.add_argument('key', help='the map folder')
 
     p = commands.leaf('publish', run_publish, 'Make the working copy a new project in the user\'s editor', description=(

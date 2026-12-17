@@ -257,7 +257,7 @@ def hour_members(document):
 
 # what is no setting of the map: who the project is, what the server writes, the page's view, and the pieces and what
 # names them (each generation writes those anew from the base)
-NOT_SETTINGS = SERVER_KEYS + ('created', 'schema', 'schemaVersion', 'id', 'name', 'mode', 'source', 'output', 'view', 'picture',
+NOT_SETTINGS = SERVER_KEYS + ('created', 'schema', 'schemaVersion', 'id', 'name', 'mode', 'source', 'output', 'blankBase', 'view', 'picture',
                               'added', 'overrides', 'groups', 'buildings', 'nextSerial', 'areaLightBindings', 'diagonalCover',
                               'exaltCleanup')
 
@@ -686,6 +686,7 @@ def run_time(args):
 
 
 def run_show(args):
+    import identity_settings
     ws = workspace.current(args)
     folder = map_runs.map_of(ws, args.key)
     document = saved_project(ws, folder.record()['id'])
@@ -694,6 +695,7 @@ def run_show(args):
     result = Result('settings show', args.key)
     result.revision = document.get('revision')
     result.data.update(s)
+    identity_settings.show(result, ws, document)
     result.summary = '\n'.join(settings_lines(s))
     return result
 
@@ -719,7 +721,9 @@ def run_sounds(args):
 
 
 def add_commands(commands):
-    commands.group('settings', 'The map\'s settings: time of day, background sound, and what the project sets')
+    import identity_settings
+    commands.group('settings', 'Map identity, time of day, background sound and the saved project settings')
+    identity_settings.add_command(commands)
     p = commands.leaf('time', run_time, 'Set the time of day with the page\'s own Sun, moon and sky controls, and save',
                       group='settings', description='Open the project headless, drag the Map settings window\'s time bar to the hour '
                       '(then its arrow keys, five minutes a press): the sun or moon, the sky light and the fog and colour of that '
@@ -737,7 +741,7 @@ def add_commands(commands):
                    'light (night while the moon is up); day or night whatever the light')
     p = commands.leaf('show', run_show, 'Say what the saved project sets, beside the base map\'s own',
                       group='settings', description='Read the saved project and say its time of day, fog and colour, background sound, '
-                      'missions, landing zones, spawn rule and Long War Rebalance map info, with the base map\'s own values beside '
+                      'identity, missions, landing zones, spawn rule and Long War Rebalance map info, with the base map\'s own values beside '
                       'them where its export has them.')
     p.add_argument('key', help='the map\'s key')
     p = commands.leaf('sound', run_sound, 'Choose the map\'s background sound from the editor\'s list, as the Map settings window does',

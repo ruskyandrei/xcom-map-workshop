@@ -561,6 +561,9 @@ def compile_saved(ws, key, client):
                                  compiled=spec is not None, at=now())
     run.save()
     result.data.update(counts=counts, notes=notes)
+    if 'mapIdentity' in document or 'blankBase' in document:
+        import identity_settings
+        identity_settings.show(result, ws, document)
     result.keep(kept, 'the compile report')
     result.summary = ('Compiled: %s; %d note(s).' % (count_words(counts), sum(notes.values()))
                       if spec is not None else 'Not compiled: its errors stop a Build.')
@@ -766,6 +769,9 @@ def build_saved(ws, key, client, quick=True, wait=None):
     result.data.update(mode=run.record['build']['mode'], attempt=attempt, variant=expected['variant'], folder=str(package),
                        input=run.record['input'], buildId=manifest.get('buildId'), sha256=expected['sha256'],
                        megabytes=round(sum(f.stat().st_size for f in package.rglob('*') if f.is_file()) / 1e6, 1))
+    if 'mapIdentity' in document or 'blankBase' in document:
+        result.data.update(mapIdentity=document.get('mapIdentity'), identity=(manifest.get('config') or {}).get('identity'),
+                           blankBase=document.get('blankBase'))
     if expected['picture'] and not (manifest.get('picture') or {}).get('sha256'):
         result.warn('picture-left-out', 'the build has no map picture of its own, though the project names one: %s'
                     % (manifest.get('pictureNote') or 'the Build gave no reason'))

@@ -430,6 +430,9 @@ def run_new(args):
     try:
         with workspace_server.session(ws) as client:
             entry = game_scene.ensure_export(client, args.map)
+            if entry.get('blankBase'):
+                raise Stop('usage', 'This package belongs to a New map project. Use blank or variant to start another.',
+                           code='managed-base')
             with PageSession(client) as page:
                 if args.keep_layout:
                     made = clear_map(page, entry['id'], args.name, keep_layout=True)
@@ -613,6 +616,8 @@ def run_prefab_list(args):
 
 
 def add_commands(commands):
+    import blank_maps
+    blank_maps.add_command(commands)
     p = commands.leaf('restore-replaced', restore_replaced, 'Preview restoration after new --replace was interrupted before saving')
     p.add_argument('key')
     p.add_argument('--apply', action='store_true', help='restore the missing workspace project and builds')
