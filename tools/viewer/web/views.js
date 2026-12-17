@@ -16,8 +16,20 @@
 // gizmo, the views' switches and refreshes, the Spawns view's layer and its panel (made before it: follow-up 3.24), and
 // whether a landing zone can be picked in the view that is on. It keeps no state: which view is on and the switches are editor_state.js's.
 import { areaShown, boxesShown, data, diagonalOn, effectsOn, lightRoots, lightsOn, lightsShown, normalEffects, normalLights,
-         normalSpawns, normalZones, ownSet, patchesOn, pickBox, pickedZone, reachShown, setLightsShownValue, setOwnPickedValue,
-         spawnsMode, tacticalOn, spawnsOn, volumeRoots, volumesOn, zonesOn } from './editor_state.js';
+         normalSpawns, normalZones, ownSet, patchesOn, pickBox, pickedZone, reachShown, setBoxesShownValue, setLightsShownValue,
+         setNormalEffectsValue, setNormalLightsValue, setOwnPickedValue, spawnsMode, tacticalOn, spawnsOn, volumeRoots,
+         volumesOn, zonesOn } from './editor_state.js';
+import { rememberView, viewDefault } from './storage.js';
+
+// The Normal switches that follow Settings' Remember option. Spawns and landing zones keep their own preferences.
+const NORMAL_SWITCHES = { normalLights: setNormalLightsValue, boxesToggle: setBoxesShownValue, normalEffects: setNormalEffectsValue };
+const normalSwitchesAvailable = () => data?.scope === 'map' && !data.preview;
+
+// Restore before building the layers so their first drawing and picking agree, in maps and the prefab editor alike.
+export function restoreNormalSwitches() {
+  for (const [id, set] of Object.entries(NORMAL_SWITCHES)) set(normalSwitchesAvailable() && viewDefault(id) === '1');
+  setLightsShownValue(normalLights);
+}
 
 // The views, in the list's order: the row's id, its name, its icon, its key (with Shift), whether it is on, and the
 // name of its switch among createViews' arguments (the normal view's: setNormalView).
@@ -53,6 +65,11 @@ export function createViews({ $, setTacticalShown, exaltServed, gizmo, patchesSe
                      setZonesShown };
   const tests = { exaltServed, patchesServed };
   const viewShown = v => !v.shown || Boolean(tests[v.shown]());
+  // Capture all three when opting in, then only the switch the user changed. Pasting can show lights temporarily.
+  function rememberNormalSwitches(ids = Object.keys(NORMAL_SWITCHES)) {
+    if (normalSwitchesAvailable()) for (const id of ids) rememberView(id, $(id).checked ? '1' : '0');
+  }
+  for (const id of Object.keys(NORMAL_SWITCHES)) $(id).addEventListener('change', () => rememberNormalSwitches([id]));
   // The normal view: out of the Buildings view, the Lights view, the Landing zones view and the Effects view.
   function setNormalView() {
     for (const v of VIEWS) if (v.switch && v.on()) switches[v.switch](false);
@@ -122,5 +139,5 @@ export function createViews({ $, setTacticalShown, exaltServed, gizmo, patchesSe
   window.addEventListener('resize', () => { if (fly.classList.contains('pinned')) placeList(); });
   document.addEventListener('pointerdown', e => { if (fly.classList.contains('pinned') && !fly.contains(e.target)) pin(false); });
 
-  return { lightButton, setNormalView, syncLights, viewByKey };
+  return { lightButton, rememberNormalSwitches, setNormalView, syncLights, viewByKey };
 }

@@ -420,7 +420,7 @@ export function setPlaceBanner(next) { placeBanner = next; }
 // selection.js; the views' switching, views.js; the map's buildings' records, the clipboard, Select all of a kind, the
 // keys, app.js's pointer handlers and draw loop, and the test hooks):
 // - boxesShown: the Normal button's Floor boxes switch, the project's boxes drawn and picked in the normal view (off
-//   whenever a map opens; setBoxesShownValue, beside the view's setBoxesShown, which also draws);
+//   by default; setBoxesShownValue, beside the view's setBoxesShown, which also draws);
 // - buildingMeta: building id -> { name, kind }, and for one of the map's own its record (map); changed in place;
 // - ownSet: the map's own buildings selected with pieces in the normal view (a copy of the selection gets a building
 //   of the project with the same boxes); ownPicked: one of the map's own boxes picked to be read, its fill mesh, or

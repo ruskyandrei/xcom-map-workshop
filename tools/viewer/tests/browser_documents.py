@@ -481,6 +481,14 @@ def check_mesh_search(browser, url, page, errors):
     builder.close()
 
 
+def check_normal_switches(page, lights, boxes, effects):
+    """Check the controls and what the scene shows, even before opening the Views list."""
+    switches = ['#normalLights', '#boxesToggle', '#normalEffects']
+    assert [page.is_checked(s) for s in switches] == [lights, boxes, effects]
+    assert page.evaluate('[viewer.normalLights(), viewer.boxesShown(), viewer.normalEffects()]') == [lights, boxes, effects]
+    assert page.evaluate('viewer.lightsShown()') == lights
+
+
 def check_find_defaults(browser, url):
     """Search and the finished log frame real actors. Preferences stay in this browser context."""
     errors = []
@@ -535,11 +543,20 @@ def check_find_defaults(browser, url):
     page.wait_for_selector('#mapDialog', state='hidden')
     assert page.evaluate('viewer.changes().total') == 0
     page.set_viewport_size(dict(width=1280, height=800))
+    check_normal_switches(page, False, False, False)
+    page.click('#viewsButton')
+    page.check('#normalLights')
+    page.check('#normalSpawns')
+    page.uncheck('#normalZones')
     page.click('#settingsButton')
     assert not page.is_checked('#keepView') and not page.is_checked('#saveDefault')
     page.check('#keepView')
     page.check('#saveDefault')
     page.click('#settingsButton')
+    # Lights was already on at opt-in. The other two change afterwards.
+    page.click('#viewsButton')
+    page.check('#boxesToggle')
+    page.check('#normalEffects')
     page.click('#editSnap')
     page.click('#scenery [data-value="interior"]')
     page.click('#lighting [data-value="game"]')
@@ -548,17 +565,34 @@ def check_find_defaults(browser, url):
     assert page.evaluate('viewer.gizmo.snap') == 'fine'
     assert page.eval_on_selector('#lighting', 'e => e.value') == 'game'
     assert page.eval_on_selector('#scenery', 'e => e.value') == 'interior'
+    check_normal_switches(page, True, True, True)
+    assert page.evaluate('viewer.effectMarkers().length > 0 && [...viewer.volumeRoots.values()].some(r => r.visible)')
+    assert page.evaluate('[...viewer.lightRoots.values()].some(r => r.visible && r.parent.visible)')
+    assert page.evaluate('viewer.changes().total') == 0
     page.click('#projectPlay')
     page.wait_for_selector('#buildSaving')
     assert page.is_checked('#buildSaving')
     page.click('#buildOptionsCancel')
+    # Same browser, another document. Only the switch changes the default, even if a paste shows lights.
+    map_url = page.url
+    page.goto(base(url) + '?prefab=new')
+    ready(page)
+    check_normal_switches(page, True, True, True)
+    page.click('#viewsButton')
+    page.uncheck('#normalLights')
+    page.evaluate('viewer.setNormalLights(true)')
+    page.reload()
+    ready(page)
+    check_normal_switches(page, False, True, True)
     page.click('#settingsButton')
     page.uncheck('#keepView')
     page.uncheck('#saveDefault')
-    page.reload()
+    page.goto(map_url)
     ready(page)
     assert page.evaluate('viewer.gizmo.snap') == 'off'
     assert page.eval_on_selector('#lighting', 'e => e.value') == 'neutral'
+    check_normal_switches(page, False, False, False)
+    assert page.is_checked('#normalSpawns') and not page.is_checked('#normalZones')
     page.click('#projectPlay')
     page.wait_for_selector('#buildSaving')
     assert not page.is_checked('#buildSaving')

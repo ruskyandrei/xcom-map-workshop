@@ -26,10 +26,10 @@ import { activeMapId, allRoots, areaShown, assigning, builderMode, cachePrefix, 
          leaving, library, libraryRecords, libraryScope, lightDrag, lightRoots, lightsDirty, lightsOn, likenessOn,
          lineCollision, lookPicker, mapBrowser, mapCatalogue, missionPickValue, normalEffects,
          pickedSpawn, pickedZone, pieces, placing, prefabLibrary, prefabParameter, prefabPictures, project, reachShown, roots, selected, setActiveMapId, snapMode,
-         setAlignTarget, setAreaShown, setAskedPick, setAssigning, setBoxesShownValue, setCachePrefix, setData,
+         setAlignTarget, setAreaShown, setAskedPick, setAssigning, setCachePrefix, setData,
          setEffectsDirty, setEffectsOn, setEventMemo, setGhostDirty, setLibrary, setLibraryScopeValue, setLighting,
-         setLightsOn, setLightsShownValue, setLiveCache, setLookPicker, setLooksReady, setMapCatalogue,
-         setMergedBuildings, setNormalEffectsValue, setNormalLightsValue, setNormalSpawnsValue, setOwnGrid,
+         setLightsOn, setLiveCache, setLookPicker, setLooksReady, setMapCatalogue,
+         setMergedBuildings, setNormalSpawnsValue, setOwnGrid,
          setPickedEffect, setPickedSpawnValue, setPieces, setPrefabLibrary, setPrefabTab, setReachKey, setReachShown,
          setSpawnRulesData, setSpawnsOn, setSpawnZonePick, setTileKey, setZonesOn, soloOn,
          spawnsOn, streamSet, textureDrag, tipDirty, volumeDrag, volumesOn, wallDrag, sizeDrag,
@@ -77,7 +77,7 @@ import { createPrepare } from './prepare.js';
 import { checkHub, editChangedNow, PICK, runHub } from './edit_hub.js';
 import { createSelection, rootName, selectionWords } from './selection.js';
 import { createTacticalPreview } from './tactical_wiring.js';
-import { createViews, VIEWS } from './views.js';
+import { createViews, restoreNormalSwitches, VIEWS } from './views.js';
 import { createEditorLog, frameDrawn, openTimer } from './editor_log.js';
 import { createBugReport } from './bug_report.js';
 import { kindCounts } from './log_rules.js';
@@ -181,9 +181,9 @@ const volumeLayer = new THREE.Group();
 // box would take, and the pieces' middles while it is up.
 // (pickTool, pickBox, pickDrag, pickHits, pickCentres: editor_state.js)
 // The three views (11 November 2026): Normal, Buildings (volumesOn) and Lights (lightsOn), one at a time.
-// In the Buildings view only boxes are picked, in the Lights view only lights. In the normal view pieces are, and
-// with the Normal button's two switches also lights (normalLights) and the project's floor boxes (boxesShown), a
-// building whole. Both switches are off whenever a map opens.
+// In the Buildings view only boxes are picked, in the Lights view only lights. The Normal view can also pick
+// lights (normalLights) and whole buildings by their floor boxes (boxesShown). Both switches default to off
+// unless remembered with the other Normal view preferences (views.js).
 // (lightsOn, normalLights, boxesShown: editor_state.js)
 // the Effects view (effects and sounds plan, FX1; effects_wiring.js): its markers, and only they are picked.
 // Since FX3 each effect, sound and lens flare is a root of its own (effectRoots, an original's also by its key in
@@ -839,7 +839,7 @@ const { actorIndex, findActor, renderActorSearch, copyable, copyablePieces, grid
 // Switching the views (views.js): the normal view, whether lights are drawn and what stays selected after a view or a
 // switch changed, and the views' buttons; after the selection, the last factory whose functions it calls (nothing of
 // it runs as the page loads), so the five views made before it are given its functions as functions that call them.
-const { lightButton, setNormalView, syncLights, viewByKey } = createViews({
+const { lightButton, rememberNormalSwitches, setNormalView, syncLights, viewByKey } = createViews({
   $, exaltServed, gizmo, pickZone, refreshLightShapes, refreshLightVisibility, refreshPickBox, refreshVolumes, select,
   setEffectsShown, setExaltShown, setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, spawnLayer, spawnPanel, spawnsShown,
   zonesPickedHere, setDiagonalShown: on => setDiagonalShown(on), patchesServed: () => patchesServed(),
@@ -994,8 +994,8 @@ function holdProject(hold) {
 window.addEventListener('keydown', event => { if (restoringProject || loadingOriginals) event.stopImmediatePropagation(); }, true);
 async function open() {
   stopPickBox();
-  setBoxesShownValue(false); setNormalLightsValue(false); setLightsOn(false); setLightsShownValue(false); setZonesOn(false);
-  setEffectsOn(false); setPickedEffect(null); setNormalEffectsValue(false); effectLayer.visible = false; setEffectsDirty(true); stopWave();
+  setLightsOn(false); setZonesOn(false);
+  setEffectsOn(false); setPickedEffect(null); effectLayer.visible = false; setEffectsDirty(true); stopWave();
   setSpawnsOn(false); setPickedSpawnValue(null); setSpawnZonePick(null); setNormalSpawnsValue(recall(NORMAL_SPAWNS) === '1'); setSpawnRulesData(null);
   const parameters=new URLSearchParams(location.search);
   loadingState('Opening the map list…');
@@ -1076,6 +1076,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening, read = 
   setLighting(createMapLighting({ world, sun, hemisphere, scene: data, maxTextureSize:renderer.capabilities.maxTextureSize,
                                   atmosphere: () => viewAtmosphere(), timeOfDay: () => viewSun() }));
   showSceneMenus($);
+  restoreNormalSwitches();
   startMapSettings();
   setOwnGrid(null);
   readLandingLines();
@@ -1195,6 +1196,7 @@ $('keepView').onchange = e => {
   remember('workshop.keepView', e.target.checked ? '1' : '0');
   rememberView('snap', snapMode);
   rememberView('limitResolution', limitResolution.checked ? '1' : '0');
+  rememberNormalSwitches();
   if (!$('lookGroup').hidden) rememberView('look', $('lighting').value);
   if (!$('sceneryGroup').hidden) rememberView('scene', $('scenery').value);
 };
