@@ -5,8 +5,9 @@ browser, lets you change it, and builds the result into a new map, a *variant*, 
 The editor builds into a separate folder and leaves the game's files alone until you choose a game action.
 
 - **New map…** in the map browser creates an experimental flat layout from local game files. It starts
-  with six soldier positions and one Abduction mission. It has no landing intro. Deployment, enemy
-  placement and campaign saves still need game testing.
+  with a landing zone, six soldier positions, a sky and one Abduction mission. Pick a zone in the
+  **Landing zones** view to choose the default Skyranger or **Rope** intro. Both have been tested
+  in direct LWR battles. Campaign selection and saves still need testing.
 - **Map settings → Map identity** lets a project use its own game family and mission title. Existing
   maps stay variants by default, even after Clear map. Check the preview for mission restrictions
   and use Additional when installing an independent map.

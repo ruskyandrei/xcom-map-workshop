@@ -172,6 +172,10 @@ class Donor:
     def entry(self, index):
         return self.entries[index - 1]
 
+    def native_fields(self, index, start):
+        """References after the property list. A specialised donor may know a narrower layout."""
+        return native_fields.fields(self.p, index, start)
+
     def fields(self, index):
         """(fields [(offset, kind)], net index offset) of export `index`: every name, object reference and bulk
         record of its data. Refused when one can't be found."""
@@ -183,7 +187,7 @@ class Donor:
                 if bad:
                     raise Refused('%s (%s): the array %s has no element type in the script packages'
                                   % (p.name(index), p.cls(index), bad[0][0]))
-                native = native_fields.fields(p, index, f.end)
+                native = self.native_fields(index, f.end)
             except (typed_props.WalkError, native_fields.NativeError) as error:
                 raise Refused(str(error)) from None
             self._fields[index] = (f.fields + native, f.net_index)

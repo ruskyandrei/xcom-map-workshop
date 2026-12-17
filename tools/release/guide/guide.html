@@ -1038,15 +1038,18 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 
 <h3 id="new-map">New map</h3>
 <p>Press <kbd>M</kbd> and choose <b class="ui">New map…</b> beside <b class="ui">Import…</b>.
-  The editor makes a flat floor from your local game files. It includes six soldier starts and one Abduction
-  mission. <b>This starter is experimental.</b> It has no landing intro. Deployment, enemy placement,
-  campaign selection and saves still need testing in the game.</p>
+  The editor makes a flat floor, a sky and an editable landing zone from your local game files. It includes
+  six soldier starts, an evacuation area and one Abduction mission. <b>This starter is experimental.</b>
+  Both landing intros have been tested in direct Long War Rebalance battles. Campaign selection and saves
+  still need testing.</p>
 <ol>
   <li>Name the project and optionally give it a title to show in mission names. Choose 45, 54 or 63 tiles
     for each side. The starting map has 12 levels.</li>
   <li>Check the proposed family and mission name. <b class="ui">Back</b> returns to your filtered list.
     <b class="ui">Create map</b> saves the new project and opens it. If you have unsaved changes on the
     current map, you can save, discard or cancel before creating anything.</li>
+  <li>Pick the zone in <a href="#landingzones">Landing zones</a>. Keep the Skyranger or choose
+    <a href="#rope-intro">Rope</a>. With several zones, use <b class="ui">Land here</b> to test one.</li>
   <li>Build on the existing floor. Leave room around the soldier starts and check the walkable area before
     a Quick Build. Reopen the saved project through <b class="ui">Project</b>. The editor can recreate its
     starting package from matching game files on another computer.</li>
@@ -3009,6 +3012,15 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </ol>
 <p>Until you change one, the zones are the map's original ones. The first change makes them the
   project's.</p>
+<h4 id="rope-intro">Choosing a rope landing</h4>
+<p>In the <b class="ui">Landing zones</b> view, pick a numbered zone and set
+  <b class="ui">Intro (all zones)</b> to <b class="ui">Rope</b>. The squad descends on ropes.
+  This replaces the dropship intro across the map. A mission with its own separate intro keeps it.
+  Choose <b class="ui">Map default</b> to restore the Skyranger, its position and flight choices.</p>
+<p>In Long War Rebalance, the rope cinematic follows the selected landing when the project has an
+  identifiable evacuation area for that zone. Zones with overlapping evacuation positions, zones without
+  an evacuation area, inherited landing lines and plain Enemy Within use the first landing for the
+  cinematic. The mission still controls where the soldiers deploy.</p>
 <h4 id="skyranger">The Skyranger</h4>
 <p>A map has one Skyranger: the ship the landing intro flies in, whose ramp the squad walks down. It is drawn where it
   lands, as a box with its nose and the map's grounded Skyranger in it, in the Landing zones view and in the normal

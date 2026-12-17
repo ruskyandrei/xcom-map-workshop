@@ -163,12 +163,19 @@ version notes below describe when each field first appeared.
   be saved while a mission is being changed. Incompatible missions stop compilation. A build carries the
   policy and the resolved `config.identity` rows, tied to `config.maps` through `config.recordMissions`.
   Use Additional for independent records. Replace is refused before installation or packing.
-* Only a New map project carries `blankBase`. Recipe version 1 records `game` (`lwr` or `ew`), `grid`
+* Only a New map project carries `blankBase`. Recipes 1 and 2 record `game` (`lwr` or `ew`), `grid`
   (45, 54 or 63 tiles on each horizontal axis and 12 levels), `ground` (`flat`), `mission` (`Abduction`)
   and `inputs` (the two package SHA-256 values keyed by stem). Its canonical JSON determines the source
   name. The SHA-256 in `source` belongs to the generated package. Restoring it checks both the inputs and
   the resulting package before use. Reset keeps the recipe, the starting mission and independent mode.
   Save as retains the recipe and policy and allocates a new output.
+* Recipe 2 includes a landing prefab with six soldier starts, a sky and ambient light. The initial
+  project names one editable landing. A recipe 1 source keeps its original digest. Its export and Build
+  use a temporary copy equipped with the landing. The effective mission uses the first stream slot.
+* `skyranger.rope: true` selects the rope cinematic for missions that would use the dropship. Omit it
+  for the map default. Keep the authored ship and flight settings in either mode. The compiler emits the
+  first landing frame and any LWR branches keyed to distinct evacuation positions. The build places
+  the cinematic relative to each frame and keeps separate mission-specific rope streams.
 
 A JSON file, named after the project (`Bar remix.json`, section 5). The server ([projects.py](../tools/viewer/projects.py)) refuses any other `schema` or
 `schemaVersion`, with a message naming the version. Schema 2 (16 November 2026; piece flags plan) adds pieces' `flags`;

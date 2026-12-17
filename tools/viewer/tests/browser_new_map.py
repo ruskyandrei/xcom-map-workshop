@@ -115,7 +115,9 @@ def create(page, preview):
     assert result['identityPreview']['rows'][0]['display'] in preview
     assert page.evaluate('viewer.data.tileGrid.dimensions') == [45, 54, 12]
     assert page.evaluate('viewer.data.source.sha256') == doc['source']['sha256']
-    assert page.evaluate('viewer.data.objects.length') == 32
+    assert page.evaluate('viewer.data.objects.length') == 34
+    assert page.evaluate('viewer.data.objects.filter(o => o.environment).length') == 2
+    assert page.evaluate("viewer.data.lights.some(light => light.kind === 'sky')")
     assert len(doc['landingZones']) == 1
     page.evaluate('viewer.setZonesShown(true)')
     assert page.evaluate('viewer.skyranger().place.how') == 'flight'
