@@ -859,6 +859,13 @@ class Play(PlayInstalls, unittest.TestCase):
         (self.copy / 'XEW/XComGame/CookedPCConsole/URB_Bar.upk').write_bytes(b'seeded bar')
         self.assertIn('differs', player.play(dict(map='URB_Bar'))['played']['note'])
 
+    def test_fixture_joins_a_watch_still_waiting_for_the_game(self):
+        player = self.player(appear=30)
+        player.play(dict(map='URB_Bar'))
+        self.assertTrue(player.watching.is_alive())
+        self.doCleanups()
+        self.assertFalse(player.watching.is_alive())
+
     def test_what_changed_since_is_left_alone(self):
         player = self.player()
         self.package()

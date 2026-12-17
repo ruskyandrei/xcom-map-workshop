@@ -120,9 +120,19 @@ class PlayInstalls:
     def player(self, install=None, **more):
         # cleanup off: these tests look at what a play installs, which a real play takes out again once the game has
         # closed (the tests of that pass cleanup=True)
-        return Player(dict(self.settings, install=install), self.builds, self.catalogue, self.store,
-                      start=lambda argv, cwd=None, how=None: self.started.append((argv, cwd)), steam=lambda: Path('steam.exe'),
-                      user_documents=self.documents, **dict(dict(appear=0, every=0.01, cleanup=False), **more))
+        player = Player(dict(self.settings, install=install), self.builds, self.catalogue, self.store,
+                        start=lambda argv, cwd=None, how=None: self.started.append((argv, cwd)), steam=lambda: Path('steam.exe'),
+                        user_documents=self.documents, **dict(dict(appear=0, every=0.01, cleanup=False), **more))
+
+        # Even with cleanup off the watch can rewrite the ledgers as it restores the config.
+        # Cleanups run in reverse order, so finish the watch before removing its temporary game.
+        def stop_watch():
+            if player.watching is not None:
+                player.stop_watch.set()
+                self.settle(player)
+
+        self.addCleanup(stop_watch)
+        return player
 
     def package(self, revision=1, quick=False, zones=None, ids=None, groups=None, maps=None, record_missions=None, exclusion=False,
                 map_info=None):
