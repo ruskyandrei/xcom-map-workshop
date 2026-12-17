@@ -151,6 +151,64 @@ class Manager(ManagerInstalls, unittest.TestCase):
             installs.rotation_plan(dep.lines_of(before['DefaultMaps.ini']), m)
         self.assertEqual(self.files(self.lwr), before)
 
+    def test_guarded_install_and_pack_recheck_both_the_selection_and_the_current_identity(self):
+        """While waiting for a guard another editor can save, publish a build, or do both. A changed
+        selection fails on its own. The other project in the batch can still be installed or packed."""
+        self.second()
+        before = self.files(self.lwr)
+        guard = manager.publication.guard
+
+        def interleave(output, variant, *args, **kwargs):
+            if variant == VARIANT:
+                if change in ('save', 'both'):
+                    doc = self.store.load(ID)
+                    doc.pop('mapIdentity')
+                    self.store.save(ID, doc, doc['revision'])
+                if change in ('publish', 'both'):
+                    self.package()       # a regular variant of the same project
+            return guard(output, variant, *args, **kwargs)
+
+        for action in (manager.install, manager.pack):
+            for change in ('save', 'publish', 'both'):
+                with self.subTest(action=action.__name__, change=change):
+                    self.independent()
+                    request = dict(projects=[ID, OTHER_ID], mode='additional', name='Checked ' + change)
+                    with mock.patch.object(manager.publication, 'guard', interleave):
+                        result = action(self.store, self.builds, self.player(), request)
+                    if action is manager.install:
+                        stale, other = result['results']
+                        self.assertFalse(stale['ok'])
+                        self.assertTrue(other['ok'])
+                        self.assertFalse(self.records(self.lwr, VARIANT))
+                        self.assertTrue(self.records(self.lwr, OTHER))
+                        installs.remove_rotation(self.lwr, [OTHER], everything=True)
+                    else:
+                        stale, = result['skipped']
+                        self.assertEqual([p['id'] for p in result['packed']], [OTHER_ID])
+                    self.assertEqual(stale['id'], ID)
+                    self.assertIn('identity or source changed', stale['error'])
+                    self.assertEqual(self.files(self.lwr), before)
+                    self.assertEqual((self.builds.leases, self.busy(VARIANT), self.busy(OTHER)), ({}, False, False))
+
+    def test_guarded_pack_shares_the_same_project_snapshot_it_checked(self):
+        self.independent()
+        original = self.store.path(ID)
+        saved = original.read_bytes()
+        collect = manager._project_files
+
+        def later_save(*args):
+            doc = self.store.load(ID)
+            doc.pop('mapIdentity')
+            self.store.save(ID, doc, doc['revision'])
+            return collect(*args)
+
+        with mock.patch.object(manager, '_project_files', later_save):
+            result = manager.pack(self.store, self.builds, self.player(),
+                                  dict(projects=[ID], mode='additional', name='Snapshot', projectFiles=True))
+        self.assertNotEqual(original.read_bytes(), saved)
+        with zipfile.ZipFile(result['zip']) as z:
+            self.assertEqual(z.read('projects/' + original.name), saved)
+
     def row(self, listed, project_id=ID):
         return next(p for p in listed['projects'] if p['id'] == project_id)
 

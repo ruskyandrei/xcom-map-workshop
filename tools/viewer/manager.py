@@ -268,6 +268,20 @@ def _game(player, what):
     return game
 
 
+def _guarded_project(projects, project_id, selected, current):
+    """Recheck the selection under the package guard. Its lease cannot prevent a separate build process
+    or a project save. The store lock is held only for capture, never while waiting for a guard or copying.
+    A change at this stage affects just this item in a batch."""
+    try:
+        document, data, digest, path = projects.capture(project_id)
+    except ProjectError as error:
+        raise installs.InstallError(error.message) from None
+    if not all(map_identity.same_binding(document, manifest) for manifest in (selected, current)):
+        raise installs.InstallError('The project identity or source changed. Check the project and build it again.')
+    # _project_files needs only these fields alongside the raw bytes. Release the decoded layout now.
+    return {k: document.get(k) for k in ('id', 'revision', 'picture')}, data, digest, path
+
+
 def install(projects, builds, player, request):
     """Each chosen project's last build installed for campaigns (installs.install_rotation); the results, one per
     project, and the listing afterwards."""
@@ -286,6 +300,8 @@ def install(projects, builds, player, request):
                 try:
                     # the package's guard held while it is read and copied: no build swaps it meanwhile
                     with publication.guard(folder.parent, folder.name):
+                        current, _ = _manifest(builds, project_id, folder.name)
+                        _guarded_project(projects, project_id, m, current)
                         done = installs.install_rotation(game, folder, its)
                     # (the way it went in: beside, whatever was asked, for a build on an imported map the game has
                     # no record of)
@@ -710,7 +726,9 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
             skipped.append(dict(id=project_id, name=name, error=why))
             continue
         try:
+            selected = m
             m, package_files = installs.read_package(folder)
+            saved = _guarded_project(projects, project_id, selected, m)
             # a build on a map of the library of imported maps: the game has no record of its base to replace
             imported = bool((m.get('source') or {}).get('imported')) and not installs.base_records(lines, m['source']['map'])
             installs.check_independent(m, its)
@@ -789,6 +807,9 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
             continue
         built.update(as_built)
         files.update(staged)
+        if request.get('projectFiles') is True:
+            # A later save must not put a different identity beside the package checked above.
+            part['savedProject'] = saved
         parts.append(part)
     if not parts:
         raise ProjectError(409, 'Not made: none of the chosen projects has a build to pack. '
@@ -851,7 +872,7 @@ def _project_files(projects, request, parts):
     shared, project_data, names = [], {}, set()
     if request.get('projectFiles') is not True: return shared, project_data
     for p in parts:
-        try: document, data, digest, path = projects.capture(p['id'])
+        try: document, data, digest, path = p.pop('savedProject', None) or projects.capture(p['id'])
         except ProjectError as error:
             p['warnings'].append(f'Its editor project is not in the pack: {error.message}')
             continue
