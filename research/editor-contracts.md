@@ -1162,7 +1162,7 @@ post; another kind is dropped and counted; texts are cut to 8,000 characters):
 | Kind | Fields |
 | --- | --- |
 | `page` | `browser`, `gpu`, `gpuVendor`, `webgl2`, `maxTexture`, `compressedTextures`, `screen`, `window`, `pixelRatio`, `memoryGb`, `cpus`, `address` (the page's query) |
-| `open` | `what` (map, prefab builder, prefab, project), `name`, `took` (a map's from the page's start), `steps` [{step, took}], `counts`, `files` {n, bytes, took, slowest: [{route, took}]}, and a project's `revision`, a map's `look` |
+| `open` | `what` (map, prefab builder, prefab, project), `name`, `took` (map and saved project from the page's start), `steps` [{step, took}], `counts`, `files` {n, bytes, took, slowest: [{route, took}]}, `look`. A saved project has one combined event including `map`, `baseCounts`, `revision`, `schema`, `readMs` (overlaps layout), `early` (eligible before assembly) and `deferred` (components). An unsuccessful project read can give a map event with `projectFallback` and `readMs`. Earlier pages emitted separate map and project events. |
 | `save` | `what` (project, prefab), `name`, `revision`, `took`, `as` (new, replace, rename) |
 | `edit` | `step` (an undo step's name: its `label`, or Move, Rotate, Scale, Align, Reset pose for the gizmo's own), `count` (the things picked), `do` (undo, redo; absent for a new step) |
 | `select` | `count`, `kinds` {kind: n}: the selection, joined over half a second |

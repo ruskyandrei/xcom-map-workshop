@@ -35,7 +35,7 @@ import { activeMapId, allRoots, areaShown, assigning, builderMode, cachePrefix, 
          spawnsOn, streamSet, textureDrag, tipDirty, volumeDrag, volumesOn, wallDrag, sizeDrag,
          zonesOn, diagonalOn } from './editor_state.js';
 import { createDocumentSession, projectsAvailable } from './document_session.js';
-import { earlyProject, readProject, startTemplates } from './project_open.js';
+import { deferredPieces, earlyProject, readProject, startTemplates } from './project_open.js';
 import { createDocumentState } from './document_state.js';
 import { createBuildPlay } from './build_play.js';
 import { createBuilderSession } from './builder_session.js';
@@ -226,7 +226,7 @@ function readLooks() {
 // (nothing of it runs as the page loads but a few tables and vectors made).
 const { addedObject, addRoots, baseMatrix, boundsOf, boxOf, buildPieces, buildRoot, drawLook, loaded, madeShape, material,
         materialCache, materialKey, movedBox, originalOf, partsOf, pick, pickAll, placeObjects, programFrame, rayAt, recipeOf, removeRoots,
-        templateFor, texture, track, unscaled, vertexBox } = createScenePieces({
+        prepareShapes, previewMaterials, restoreGraphics, templateFor, texture, track, unscaled, vertexBox } = createScenePieces({
   camera, content, gltfLoader, gridOrigin, pickables, renderer, textureLoader, texturePromises,
   lookChanged: () => { setTileKey(null); touchShadows(); refreshBaked(); if (builderMode) refreshBuilder(); },
   // (made further down: called through, since they are not made yet while this runs)
@@ -311,6 +311,24 @@ const { BUSY_PIECES, buildRoots, busy, busyPaint, busyStart, nextFrame } = creat
   $, buildRoot });
 
 function sceneChanged() { touchShadows(); setLiveCache(null); setEffectsDirty(true); runHub('scene'); if (builderMode) refreshBuilder(); }
+
+// Reset all, recovering another state and the Game look can each need the original drawings.
+// Share their preparation and keep the edit and undo state intact if it fails.
+let loadingOriginals = null;
+function restoreOriginals() {
+  if (loadingOriginals) return loadingOriginals;
+  const pending = restoreGraphics(objects => busy('Loading the original pieces…', step => buildRoots(objects, step),
+    { total: objects.length, now: true }), () => $('wire').checked);
+  if (!pending) return true;
+  // The busy mark protects canvas gestures. Also hold commands such as Save as, which could
+  // otherwise bind an in-flight reset or an older draft to a different document.
+  const held = document.body.inert;
+  document.body.inert = true;
+  return loadingOriginals = pending.then(() => true, error => {
+    flashHint(`Could not load the original pieces. Try again. ${error.message}`);
+    return false;
+  }).finally(() => { loadingOriginals = null; document.body.inert = held; });
+}
 // The pieces and effects of other maps read as templates (library_templates.js): their records read, a
 // piece's or an effect's template, the templates a project's records name, and what such a piece costs and
 // says.
@@ -423,9 +441,9 @@ const { applyState, changes, currentStateKey, editState, projectNote } = createD
   // (and the donors of the looks made walls' faces show: made_looks_wiring.js, made further down, called through; and
   // the materials made shapes' skins name: library_templates.js loadSkinMaterials)
   loadForeignTemplates: async (added, progress, templates) => [
-    ...(await templates ?? await loadForeignTemplates(added, progress)), ...await loadFaceTemplates(added),
+    ...(await templates?.(progress) ?? await loadForeignTemplates(added, progress)), ...await loadFaceTemplates(added),
     ...await loadSkinMaterials(shellsOf(added))],
-  memberOf, movedMatrix, removeRoots, sceneChanged, templateFor,
+  memberOf, movedMatrix, prepareShapes, removeRoots, sceneChanged, templateFor,
   // (made with the map grid, further down: called through, since they are not made yet while this runs)
   ownSize: () => ownSize(), setStage: next => setStage(next),
   // (made with the cover blocks, further down: called through, since they are not made yet while this runs)
@@ -450,7 +468,7 @@ const { applyState, changes, currentStateKey, editState, projectNote } = createD
 const { banner, dirty, discardAndGo, discardDraft, draftWords, dropAdopted, ensureSavedFor, goTo, keepRecovery,
         loadProject, openProject, projectChanged, saveProject, saveState, unsavedDocument } = createDocumentSession({
   $, SESSION, applyState, camera, changes, controls, currentStateKey, documentWrites, editChanged, editState, flashHint, gizmo,
-  loadingState, openingProgress, projectNote,
+  loadingState, openingProgress, projectNote, restoreOriginals,
   // (made with the clipboard, further down: called through, since it is not made yet while this runs)
   carryCopy: () => carryCopy(),
   // (made with the Project menu, further down: called through, since it is not made yet while this runs)
@@ -645,7 +663,7 @@ const { drawPlayArea, endGridDrag, gridHandleAt, gridHandles, gridHit, moveGridD
 // Effects and the sun controls are constructed later.
 const { drawFrame, gameLook, grabView, loadBaked, postHooks, refreshBaked, startBaked, showBuildLight, updateFog,
         updateSunShadows, viewAtmosphere, warmLook } = createGameLook({
-  $, assetUrl, camera, content, controls, editState, hemisphere, reachedPieces, relitPieces, renderer, sun, world,
+  $, assetUrl, camera, content, controls, editState, hemisphere, reachedPieces, relitPieces, renderer, restoreOriginals, sun, world,
   likenessLayer: () => likenessLayer, viewSun: () => viewSun() });
 
 // Clear map, the missions, the ground grid and the map picture (clear_map.js): the landing zones as the project
@@ -973,7 +991,7 @@ function holdProject(hold) {
   restoringProject = hold;
   document.body.inert = hold;
 }
-window.addEventListener('keydown', event => { if (restoringProject) event.stopImmediatePropagation(); }, true);
+window.addEventListener('keydown', event => { if (restoringProject || loadingOriginals) event.stopImmediatePropagation(); }, true);
 async function open() {
   stopPickBox();
   setBoxesShownValue(false); setNormalLightsValue(false); setLightsOn(false); setLightsShownValue(false); setZonesOn(false);
@@ -1028,6 +1046,10 @@ async function open() {
   const familiesAsked = ask(`/maps/${encodeURIComponent(activeMapId)}/families.json`);
   setData(await fetchJson(cachePrefix+requestedScene, share => loadingState(`Opening ${mapName}: reading its layout…`, 0.1 * share)));
   opening.step('layout');
+  // A cached layout can beat the document by a frame. Give it a short head start without
+  // blocking map construction on a slow read. openProject always awaits that same request.
+  if (read && !read.result && !activeMap.outdated)
+    await Promise.race([read.done, new Promise(resolve => setTimeout(resolve, 80))]);
   await startScene({ parameters, familiesAsked, mapName, opening, read, early: earlyProject(read, activeMap, data) });
 }
 // Both maps and the prefab workspace start the same editor on a scene. Each part of the scene is started by the
@@ -1051,7 +1073,8 @@ async function startScene({ parameters, familiesAsked, mapName, opening, read = 
   chooseMission(parameters.get('mission') ?? '0');
   if (parameters.get('project') && parameters.get('mission')?.startsWith('kind:')) setAskedPick(parameters.get('mission'));
   const templates = startTemplates(early, loadForeignTemplates);
-  await buildPieces(streamObjects, mapName);
+  const skip = early && !gameLook() ? deferredPieces(early, data, await familiesAsked) : new Set();
+  await buildPieces(streamObjects, mapName, skip);
   opening.step('pieces');
   const streamLights = data.preview ? [] : Object.values(data.streams || {}).flatMap(s => s.lights || []);
   // A patch preview's layout is not the map's: its pieces keep their classes' families, without assemblies.
@@ -1090,7 +1113,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening, read = 
       applyLighting();
       opening.step('saved view');
     }
-    await finishOpening(opening, counts, saved ? { ...saved, baseCounts: counts, early: Boolean(early) }
+    await finishOpening(opening, counts, saved ? { ...saved, baseCounts: counts, early: Boolean(early), deferred: skip.size }
       : { projectFallback: read.result?.error ? 'read failed' : 'not applicable', readMs: read.result?.ms });
     holdProject(false);
   }
@@ -1106,7 +1129,11 @@ async function startScene({ parameters, familiesAsked, mapName, opening, read = 
     setDiagonalShown, pickedMarks, pickMarks, diagonalGizmo, diagonalWarnings, showOpen, precachePictures,
     setPatchesShown, patchesState, patchPartsAt, pickLevel, pickChange, pickArea,
     pageTables: () => ({ meshes: geometryCache.size, materials: materialCache.size, textures: texturePromises.size, records: libraryRecords.size }),
-    $, addVolumes, addWallOpening, allBuildings, applyPrefabDocument, applyState, bombHelperFix, boxOf, BUILD_TOOLS, pickAll, sizeHandleScreens, typedSize, resetSize, sizeWhy,
+    $, addVolumes, addWallOpening, allBuildings, applyPrefabDocument, bombHelperFix, boxOf, BUILD_TOOLS, pickAll, sizeHandleScreens, typedSize, resetSize, sizeWhy,
+    applyState: async (...args) => {
+      if (!await restoreOriginals()) throw Error('Could not restore the original pieces.');
+      return applyState(...args);
+    },
     builderDocument, builderRecords, buildingsFromVolumes, camera, changes, choosePrefab, chosenStorey, clearMap,
     clearParts, clearPlan, closeLookPicker, controls, copySpawn, copyVolumes, coverFacesNow, coverHandlePoint, coverRecipe,
     deleteSpawn, deleteVolumes, dirty, dropTarget, editBaseSpawn, editSpawnCopy, editState, effectNow, effectShapes,
@@ -1260,7 +1287,7 @@ function toggleButton(button, onChange) {
 setPieces(createPieceBrowser({
   els: { panel: $('library'), list: $('libList'), filter: $('libFilter'), kind: $('libKind'), where: $('libWhere'),
          sort: $('libSort'), foot: $('libFoot') },
-  renderer, preview: entry => previewGroup(entryParts(entry), null, entry.frame), onChoose: chooseEntry,
+  renderer, prepare: previewMaterials, preview: entry => previewGroup(entryParts(entry), null, entry.frame), onChoose: chooseEntry,
 }));
 // What Cache everything's pictures loaded, let go between its batches (precache_pictures.js createTableRelease); the
 // panels that draw pictures of their own begin none while it does, and carry on after
@@ -1357,7 +1384,12 @@ $('projectSetup').onclick = () => { showPop(null); setupDialog.show(); };
 $('editUndo').onclick = () => undoStep();
 $('editRedo').onclick = () => undoStep(true);
 $('editReset').onclick = () => resetSelected();
-$('editResetAll').onclick = () => resetAll();
+$('editResetAll').onclick = () => {
+  const active = project;
+  const ready = restoreOriginals();
+  if (ready === true) resetAll();
+  else ready.then(ok => { if (ok && project === active) resetAll(); });
+};
 $('flagsReset').onclick = () => resetFlags();
 $('editKind').onclick = e => selectKind(e.shiftKey);
 $('effectKind').onclick = e => { selectKind(e.shiftKey); e.target.blur(); };

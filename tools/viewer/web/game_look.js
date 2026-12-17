@@ -14,7 +14,7 @@ import { COVER_KIND } from './cover.js';
 import { LADDER_KIND } from './ladder_path.js';
 
 export function createGameLook({ $, assetUrl, camera, content, controls, editState, hemisphere, likenessLayer,
-                                 reachedPieces, relitPieces, renderer, sun, viewSun, world }) {
+                                 reachedPieces, relitPieces, renderer, restoreOriginals, sun, viewSun, world }) {
   // Take from the view (LWR map packs plan, 4.5): the 3D view as it is now, on a canvas of its own. The renderer keeps no
   // drawing buffer, so a frame is drawn here and copied at once (as pieces.paintThumbs copies its pictures), with the
   // editor's helpers hidden for that frame: everything in the world but the map's pieces, its lights and its effects'
@@ -45,7 +45,13 @@ export function createGameLook({ $, assetUrl, camera, content, controls, editSta
   let releaseTargets = null;
   // Game at startup samples the original lightmapped parts before the project's moves and
   // broken states. Loading the atlases does not require drawing or compiling the original scene.
-  const loadBaked = () => Promise.resolve(bakedLight?.load()).then(refreshBaked);
+  async function loadBaked() {
+    // The light calibration samples even deleted original meshes. Have their actual parts ready
+    // before the first atlas load. On failure leave lighting live and let a later switch retry.
+    if (bakedLight && !bakedLight.asked() && !await restoreOriginals()) return;
+    await bakedLight?.load();
+    refreshBaked();
+  }
   function warmLook() {
     clearTimeout(releaseTargets);
     postReady = false;

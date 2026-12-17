@@ -33,7 +33,7 @@ export const projectsAvailable = () => !builderMode && Boolean(data) && data.sco
 export function createDocumentSession({ $, applyState, bombHelperFix, builderDocument, builderKey, builderTitle, camera,
                                         changes, controls, currentStateKey, documentWrites, editChanged, editState, flashHint,
                                         carryCopy, followBuild, gizmo, loadingState, openingProgress, ownSize, problemsPaint,
-                                        projectNote, refreshBuilder, renderPlayItems, saveBuilder, savedBuildings,
+                                        projectNote, refreshBuilder, renderPlayItems, restoreOriginals, saveBuilder, savedBuildings,
                                         SESSION, setLastBuild, setMissionMoves, showFileDialog, touchRecent }) {
   // a switch of document under way (asking, saving, leaving): no other starts, and no draft is kept meanwhile
   let navigating = false;
@@ -242,6 +242,9 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
         const when = new Date(recovery.savedAt).toLocaleString();
         banner(`Unsaved changes to ${doc.name} from ${when} were kept.${draftWords(recovery, project.revision)}`, [
           ['Restore them', async () => {
+            const restored = await restoreOriginals();
+            if (project?.doc.id !== id || project.revision !== doc.revision) return;
+            if (!restored) { await offerProjectDraft(id, doc); return; }
             await applyState(state);
             setAdoptedDraft({ owner: recovery.owner, savedAt: recovery.savedAt });
             setRecoveryKept(true); projectChanged();

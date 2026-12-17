@@ -31,7 +31,7 @@ import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { TILE } from './constants.js';
 import { COVER_KIND } from './cover.js';
 import { LADDER_KIND, LADDER_VERSION } from './ladder_path.js';
-import { builderMode, cachePrefix, data, faceTemplates, foreignTemplates, geometryCache, loadErrorCount, roots, selected, setLiveCache,
+import { builderMode, data, faceTemplates, foreignTemplates, geometryCache, loadErrorCount, roots, selected, setLiveCache,
          setLoadErrorCount } from './editor_state.js';
 import { actorMatrix, movedMatrix, placedPose, sizeMatrix, unsizedActor } from './gizmo.js';
 import { madeGroundShape } from './ground.js';
@@ -43,6 +43,7 @@ import { isPlain } from './made_requests.js';
 import { cloneBlasts, fromOf, isStream, sourceKey } from './piece_records.js';
 import { pieceGrid } from './pieces.js';
 import { memberLook, offered } from './prop_breaking.js';
+import { warmShapes } from './project_open.js';
 import { targetKey, tidyLocation, tidyRotator } from './project.js';
 import { canTake, compressedViews, isDds, missingByAddress, readDds } from './texture_file.js';
 import { OBJECT_BOUNDS, constantAt, inputsRead, programGlsl } from './material_program.js';
@@ -403,10 +404,14 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     // after redo. Leave shared skeletons, bone matrices and the source GLTF intact.
     for (const part of parts) if (privateSkins.has(part.skeleton)) part.skeleton.dispose();
   }
-  async function buildRoot(obj) {
+  function geometryOf(obj) {
     track(geometryCache, obj.mesh, () => gltfLoader.loadAsync(assetUrl(data.meshes[obj.mesh].url)));
+    return geometryCache.get(obj.mesh);
+  }
+  const prepareShapes = objects => warmShapes(objects, data.meshes, geometryCache, geometryOf);
+  async function buildRoot(obj) {
     let base;
-    try { base = await geometryCache.get(obj.mesh); }
+    try { base = await geometryOf(obj); }
     catch (error) {
       // a made piece the server can't draw (a look it can't make here): its donor's own mesh, as numbers this page
       // doesn't draw are; the Build makes it all the same
@@ -414,8 +419,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
       if (!made?.made || !made.fallback) throw error;
       if (!made.warned) { made.warned = true; flashHint(`${made.name}: the editor can't draw it in its look here, so it shows its donor; the Build makes it`); }
       obj.mesh = made.fallback.mesh; obj.materials = [...made.fallback.materials];
-      track(geometryCache, obj.mesh, () => gltfLoader.loadAsync(assetUrl(data.meshes[obj.mesh].url)));
-      base = await geometryCache.get(obj.mesh);
+      base = await geometryOf(obj);
     }
     const skinned = data.meshes[obj.mesh].kind === 'skeletal';
     const root = skinned ? cloneSkeleton(base.scene) : base.scene.clone(true);
@@ -522,25 +526,78 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     content.updateMatrixWorld(true);
     if (selected) select(selected, false, true);
   }
+  // A deleted original still supplies a template, exact vertex boxes and a stable root for its
+  // actor. Keep the shared GLTF but skip its private clone, paint, materials and pick targets.
+  const deferred = new Map();
+  async function deletedRoot(obj) {
+    await geometryOf(obj);
+    const box = boundsOf([obj], new THREE.Matrix4());
+    const root = new THREE.Group();
+    root.matrix.fromArray(obj.matrix); root.matrixAutoUpdate = false; root.matrixWorldNeedsUpdate = true;
+    root.userData = { source: obj, parts: [], pendingGraphics: box };
+    deferred.set(obj.id, root);
+    return root;
+  }
+  // Add → This map draws pictures of the original layout. Prime only the requested rows and
+  // keep their materials in the same cache used by a placed copy and Reset all.
+  function previewMaterials(sources) {
+    const waits = [];
+    for (const o of sources) if (deferred.has(o.id)) for (const id of o.materials) {
+      const [key, tint] = materialKey(o, id);
+      if (loaded(materialCache, key)) continue;
+      track(materialCache, key, () => material(id, tint));
+      waits.push(materialCache.get(key));
+    }
+    return waits.length ? Promise.all(waits) : null;
+  }
+  let preparing = null;
+  function restoreGraphics(build, wire) {
+    if (!deferred.size) return null;
+    return preparing ??= restore().finally(() => { preparing = null; });
+
+    async function restore() {
+      const pending = [...deferred.values()], objects = pending.map(r => r.userData.source);
+      // Finish every load before mutating any existing root or creating a history entry. A failed
+      // request leaves the saved scene intact. track() drops the failed cache entry for retry.
+      const built = await build(objects);
+      if (pending.some((r, i) => roots.get(objects[i].id) !== r)) throw Error('The scene changed during loading.');
+      const wireframe = wire();
+      for (let i = 0; i < pending.length; i++) {
+        const r = pending[i], fresh = built[i];
+        for (const child of [...fresh.children]) r.add(child);
+        r.userData.parts = fresh.userData.parts;
+        for (const part of r.userData.parts) part.userData.baseMaterial.wireframe = wireframe;
+        delete r.userData.pendingGraphics;
+        r.updateMatrixWorld(true);
+      }
+      deferred.clear();
+      pickables.length = 0;
+      for (const r of roots.values()) pickables.push(...r.userData.parts);
+      setLiveCache(null);
+    }
+  }
+
   // The scene's pieces built as a map or a prefab's scene opens (app.js's startScene): the map's own and the streamed
   // missions' objects, counted on the loading overlay.
-  async function buildPieces(streamObjects, mapName) {
-    // Request every mesh and material up front so downloads overlap; pieces are
+  async function buildPieces(streamObjects, mapName, skip = new Set()) {
+    // Request every mesh and the needed materials up front so downloads overlap. Pieces are
     // still assembled in scene order below.
     const everything = [...data.objects, ...streamObjects];
     for (const obj of everything) {
-      track(geometryCache, obj.mesh, () => gltfLoader.loadAsync(cachePrefix+data.meshes[obj.mesh].url));
+      geometryOf(obj);
+      if (skip.has(obj.id)) continue;
       for (const id of obj.materials) { const [key, tint] = materialKey(obj, id); track(materialCache, key, () => material(id, tint)); }
     }
     let built = 0;
     for (const obj of everything) {
-      try { addRoots([await buildRoot(obj)]); }
+      try { addRoots([await (skip.has(obj.id) ? deletedRoot(obj) : buildRoot(obj))]); }
       catch (e) { console.error(obj.actor, e); setLoadErrorCount(loadErrorCount + 1); }
       built++;
       if (built % 8 === 0 || built === everything.length)
         loadingState(`Opening ${mapName}: building its pieces…`, 0.1 + 0.9 * built / everything.length,
                      `${built} of ${everything.length} pieces · meshes and textures load as they are needed`);
     }
+    // A cleared layout can legitimately have no eager pieces. Its additions still follow.
     if (!roots.size && !builderMode) throw Error('No meshes could be displayed. See import notes and browser console.');
   }
   // Building-floor listings as the Build gives them (floors.js copyFloors, the Build's native_copy.copy_floors, which
@@ -692,5 +749,5 @@ gl_Position.z = gl_Position.w * 0.999999;`);
 
   return { addedObject, addRoots, baseMatrix, boundsOf, boxOf, buildPieces, buildRoot, drawLook, loaded, madeShape, material, programFrame,
            materialCache, materialKey, movedBox, originalOf, partsOf, pick, pickAll, placeObjects, PLAIN_MATERIAL, rayAt,
-           recipeOf, removeRoots, templateFor, texture, track, unscaled, vertexBox };
+           prepareShapes, previewMaterials, recipeOf, removeRoots, restoreGraphics, templateFor, texture, track, unscaled, vertexBox };
 }

@@ -555,6 +555,16 @@ The same module's prefab import already checks a proposal reference.
 
 ## Rendering
 
+### F-417 · The opening page used to render deleted originals before reading the project
+
+**Fixed** (17 December 2026, [EXP-171](experiments/EXP-171-saved-project-opening.md)).
+The earlier page fetched the map's materials and compiled the full scene before asking for
+the saved document. The updated page reads it with the layout. For a matching source,
+unambiguous saved deletions can skip their drawing work in Neutral. Original geometry still
+supplies exact placement and floor data. The Game look uses the original parts to calibrate
+its light. On a schema 14 partial clear the median first open went from 5.33 to 4.26 seconds.
+Projects dominated by made pieces also benefit from overlapping their geometry requests.
+
 ### F-414 · Movement and sight limits in Tactical Preview
 
 **Verified** (15 December, [EXP-167](experiments/EXP-167-tactical-limits.md)). LWR showed

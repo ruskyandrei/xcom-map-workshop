@@ -4,7 +4,10 @@ export function visibleBounds(roots, fallback = null) {
   const box = new THREE.Box3();
   for (const root of roots.values()) {
     const source=root.userData.source;
-    if (root.visible && !source?.environment && !source?.hidden) box.union(new THREE.Box3().setFromObject(root));
+    // The first frame sets camera clipping and the sun's range from the original layout.
+    // An original without its own clone has the same world bounds from the shared mesh.
+    if (root.visible && !source?.environment && !source?.hidden)
+      box.union(root.userData.pendingGraphics ?? new THREE.Box3().setFromObject(root));
   }
   if (box.isEmpty() && fallback) box.set(new THREE.Vector3(...fallback.min),new THREE.Vector3(...fallback.max));
   return box;

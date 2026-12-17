@@ -269,7 +269,7 @@ export function pieceRow(entry, pixelRatio, choose, size = THUMB) {
 
 /** The panel: filter, kind, where and sort; rows with a thumbnail, name, kind, size and count.
  *  preview(entry) gives a drawn-only copy in the entry's frame (or null); onChoose(entry or null) on a click. */
-export function createPieceBrowser({ els, renderer, preview, onChoose }) {
+export function createPieceBrowser({ els, renderer, preview, onChoose, prepare = () => null }) {
   let entries = null, chosen = null, queue = [], large = false, shown = [], mounted = new Set();
   const rows = new Map();
   // Thumbnails use the main renderer so they share the view's tone mapping and colour.
@@ -399,13 +399,27 @@ export function createPieceBrowser({ els, renderer, preview, onChoose }) {
     renderer.setScissorTest(false); renderer.setViewport(0, 0, size.x, size.y);
     return true;
   }
+  // A pending row has geometry for placement but its picture needs the actual materials.
+  // Limit concurrent requests and let a scroll, close or filter change discard its draw.
+  const waiting = new Set(), failed = new Set();
   // Called each frame before the view is drawn.
   function drawThumbs() {
     if (!queue.length || els.panel.hidden) return;
     const size = renderer.getSize(new THREE.Vector2()), jobs = [], need = large ? LARGE_THUMB : THUMB;
     if (size.x < need || size.y < need) return;
-    for (let n = 0; n < 4 && queue.length; n++) {
-      const entry = queue.shift(), object = preview(entry);
+    for (let n = 0; n < 4 && queue.length && waiting.size < 4; n++) {
+      const entry = queue.shift();
+      if (waiting.has(entry) || failed.has(entry)) continue;
+      const pending = prepare(entry.sources ?? []);
+      if (pending) {
+        waiting.add(entry);
+        pending.catch(() => failed.add(entry)).finally(() => {
+          waiting.delete(entry);
+          if (!els.panel.hidden && mounted.has(rows.get(entry.key))) windowPictures();
+        });
+        continue;
+      }
+      const object = preview(entry);
       if (object) jobs.push({ object, box: entry.box, thumb: row(entry).thumb });
     }
     paintThumbs(jobs);
@@ -423,6 +437,7 @@ export function createPieceBrowser({ els, renderer, preview, onChoose }) {
     /** Show or hide the panel; collect() gives the entries the first time it opens, and again with `fresh` (This
      *  prefab: the prefab's pieces as they are now). */
     show(on, collect, fresh = false) {
+      if (on) failed.clear();
       if (on && (!entries || fresh)) load(collect());
       els.panel.hidden = !on;
       if (on) render(); else windowPictures();

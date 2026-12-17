@@ -1,6 +1,7 @@
 // Read one saved snapshot per navigation. The read runs alongside scene.json. A late reply still
 // supplies the document to restore, even when we have already started building the entire map.
-import { SCHEMA, SCHEMA_VERSION, validAdded } from './project.js';
+import { SCHEMA, SCHEMA_VERSION, targetKey, validAdded, validOverride } from './project.js';
+import { isStream, sourceKey } from './piece_records.js';
 
 export function readProject(id, load) {
   const started = performance.now();
@@ -28,5 +29,79 @@ export function earlyProject(read, map, scene) {
 // A failed batch can be retried by the usual restore. Individual failures keep the usual notices.
 export function startTemplates(doc, load) {
   if (!doc?.added?.length) return null;
-  return load(doc.added.filter(validAdded)).catch(() => null);
+  let last, report;
+  const pending = load(doc.added.filter(validAdded), (...args) => {
+    last = args;
+    report?.(...args);
+  }).catch(() => null);
+  // Base progress owns the overlay until applyState takes it over. Report the last batch
+  // there as well, so a slow donor read still shows meaningful progress.
+  return progress => {
+    report = progress;
+    if (last) report?.(...last);
+    return pending;
+  };
+}
+
+// Use the same deletion predicate as the saved override reader. A hidden mesh of a base actor
+// remains a helper even when its other components are deleted.
+export const deletedPart = o => isStream(o) || (!o.hidden && !o.environment);
+
+// A clear mark alone never hides a piece. Only defer an unambiguous base deletion, all its
+// components together. Keep dependencies that need a real render root during restoration eager.
+export function deferredPieces(doc, scene, families) {
+  const pending = new Set();
+  if (!doc?.overrides?.length || !families || families.map !== scene.name || families.exportProblem
+      || !Array.isArray(families.assemblies) || !Array.isArray(families.landing)) return pending;
+  const deleted = new Set(), seen = new Set();
+  for (const r of doc.overrides) {
+    const t = r?.target;
+    if (t?.package !== scene.name || t.level !== 'base') continue;
+    const key = targetKey(t);
+    if (seen.has(key)) deleted.delete(key);
+    else if (r.deleted === true && validOverride(r) && Object.keys(r).length === 2 && Object.keys(t).length === 3)
+      deleted.add(key);
+    seen.add(key);
+  }
+  if (!deleted.size) return pending;
+
+  const blocked = new Set(families.landing);
+  for (const group of families.assemblies) {
+    if (!Array.isArray(group?.members)) return pending;
+    for (const name of group.members) blocked.add(name);
+  }
+  for (const list of [scene.spawns, scene.lights, scene.effects, scene.sounds, scene.flares]) {
+    if (list != null && !Array.isArray(list)) return pending;
+    for (const entity of list ?? []) blocked.add(entity?.actor);
+  }
+  for (const e of doc.added ?? []) if (e?.from?.package === scene.name) blocked.add(e.from.actor);
+  if (Array.isArray(doc.groups)) for (const g of doc.groups)
+    if (Array.isArray(g?.members)) for (const m of g.members) if (m?.package === scene.name) blocked.add(m.actor);
+  if (Array.isArray(doc.areaLightBindings)) for (const b of doc.areaLightBindings) blocked.add(b?.owner?.target?.actor);
+  for (const o of scene.objects) {
+    if (o.layer !== 'base' || o.sourcePackage !== scene.name || !deleted.has(sourceKey(o))) continue;
+    if (!deletedPart(o) || o.prefab || o.partner || o.areaLights?.length || o.referencedBy?.length
+        || o.sceneryRole === 'helper' || o.provenance || !o.component || !scene.meshes?.[o.mesh]
+        || scene.meshes[o.mesh].kind === 'skeletal' || o.initialState || o.initialBlasts || o.initialFlags || o.sizeBy)
+      blocked.add(o.actor);
+  }
+  for (const o of scene.objects)
+    if (o.layer === 'base' && o.sourcePackage === scene.name && !blocked.has(o.actor) && deleted.has(sourceKey(o)))
+      pending.add(o.id);
+  return pending;
+}
+
+// Ask for made shapes in advance of the normal assembly batches. Demand reads use the same
+// cache. They still own retry, donor fallback and error reporting. Never reorder the pieces.
+export async function warmShapes(objects, meshes, cache, load) {
+  const needed = new Map();
+  for (const obj of objects) if (meshes[obj.mesh]?.made && !cache.has(obj.mesh)) needed.set(obj.mesh, obj);
+  const next = needed.values();
+  async function worker() {
+    for (const obj of next) {
+      if (cache.has(obj.mesh)) continue;
+      try { await load(obj); } catch { /* buildRoot retries when it reaches this piece */ }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, needed.size) }, worker));
 }

@@ -27,6 +27,7 @@ import { areaBindings, builder, builderMode, clearedParts, copySerial, data, eff
 import { handFromSaved, savedDiagonal } from './diagonal_marks.js';
 import { cloneBlasts, isStream, optionsOf, recordOf, sourceKey, stateOfRoot } from './piece_records.js';
 import { offered } from './prop_breaking.js';
+import { deletedPart } from './project_open.js';
 import { memberKey, pruneGroups, sizeOrNull, sortState, targetKey, tidyArea, tidyLandingZone, tidyPatches, validArea, validBuilding, validLandingZone,
          validPicture, validPrefabMark, validStage, stateKey } from './project.js';
 import { areaKey } from './patch_rules.js';
@@ -40,7 +41,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
                                       cloneGroups, coverOf, coverVersion, drawBroken, editChanged, effectEdited,
                                       effectState, gizmo, ladderOf, lightEdited, lightState, liveMembers, loadForeignTemplates,
                                       mapBreakable, memberOf, missionKey, missionOverrides, movedMatrix, ownSize,
-                                      redrawStates, removeRoots, savedBuildings, sceneChanged, setBuildings, setMissionMoves,
+                                      prepareShapes, redrawStates, removeRoots, savedBuildings, sceneChanged, setBuildings, setMissionMoves,
                                       setStage, spawnCopyRecords, streamObjects, syncSpawnRule, templateFor }) {
   function editStateNow() {
     const overrides = new Map(), added = new Map();     // (`added`: units while the roots are read, then their records)
@@ -119,6 +120,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     const { actors, carried, streamMoves, areas } = restoreOverrides(state, unknownBuildings);
     const added = prepareAdded(state, carried, streamMoves);
     const { objs } = added;
+    if (!builderMode && progress) prepareShapes(objs);
     // A piece that can't be drawn (its mesh, a material or a texture not had: review finding 29) is a display error, as
     // in the map's own load: its record is kept and saved back unchanged, and none of its parts is drawn.
     const failed = [], built = await buildRoots(objs, progress && ((done, total) => progress('making', done, total)), failed);
@@ -194,7 +196,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
       const list = actors.get(targetKey(record.target));
       if (!list) { carried.overrides.push(record); continue; }
       // (a patch level's hidden block or ladder is deleted as any of its parts: the patch levels plan, Part D)
-      if (record.deleted) { for (const r of list) if (isStream(r.userData.source) || (!r.userData.source.hidden && !r.userData.source.environment)) r.userData.deleted = true; }
+      if (record.deleted) { for (const r of list) if (deletedPart(r.userData.source)) r.userData.deleted = true; }
       else {
         // (its pose, its size or both: a size alone keeps the piece where the map has it; the size tool plan)
         if (record.location !== undefined || record.sizeBy !== undefined) {

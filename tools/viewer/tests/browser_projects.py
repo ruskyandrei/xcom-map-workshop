@@ -427,6 +427,118 @@ def check_projects(browser, url):
     assert page.evaluate('viewer.projectState()') == replaced
     page.close()
     assert not errors, errors
+    if doc['source']['map'] == 'URB_Bar':
+        check_reopened_clear(browser, url, errors)
+
+
+def check_reopened_clear(browser, url, errors):
+    """Deleted originals keep their exact Add entries. Reset restores the same roots in one undo step."""
+    page = open_viewer(browser, url, errors)
+    try:
+        def entries():
+            return page.evaluate("""() => {
+              viewer.setLibraryScope('map'); viewer.showPieces(true);
+              return viewer.pieces.entries().filter(e => e.sources?.length)
+                .map(e => [e.key, e.size, e.count, e.floor ?? false]);
+            }""")
+        initial = entries()
+        original = page.evaluate('viewer.pickables.length')
+        page.evaluate("""() => {
+          viewer.showPieces(false);
+          viewer.clearMap([...viewer.data.tileGrid.dimensions], true);
+        }""")
+        page.wait_for_function('viewer.cleared() && document.querySelector("#busyMark").hidden')
+        save_dialog(page, f'Reopen clear {RUN}')
+        page.locator('#fileName').press('Enter')
+        page.wait_for_function('viewer.project()?.revision === 1')
+        saved = page.evaluate('viewer.projectState()')
+        page.reload()
+        page.wait_for_function("window.viewer && document.querySelector('#loading').hidden", timeout=120000)
+        assert page.evaluate('viewer.projectState()') == saved
+        assert not page.evaluate('viewer.dirty() || viewer.gizmo.canUndo()')
+        assert page.evaluate("""() => {
+          const pending = [...viewer.roots.values()].filter(r => r.userData.pendingGraphics);
+          return pending.length > 0 && pending.every(r => !r.visible && r.userData.deleted && !r.userData.parts.length);
+        }""")
+        assert entries() == initial
+        item = page.evaluate("""() => {
+          const e = viewer.pieces.entries().find(e => e.sources?.length === 1 &&
+            viewer.roots.get(e.sources[0].id)?.userData.pendingGraphics);
+          return { row: e.id, piece: e.sources[0].id };
+        }""")
+        row = page.locator(f'#libList [data-id="{item["row"]}"]')
+        row.scroll_into_view_if_needed()
+        row.locator('canvas[data-drawn]').wait_for(timeout=30000)
+        row.click()
+        assert page.evaluate('viewer.placing().fromList')
+        made = page.evaluate("""async () => {
+          const clip = viewer.clipboard(), { Matrix4 } = await import('three');
+          viewer.showPieces(false);
+          return (await viewer.pasteSnapshot(clip, new Matrix4().makeTranslation(96,0,0))).length;
+        }""")
+        assert made and page.evaluate('id => viewer.roots.get(id).userData.deleted', item['piece'])
+        page.evaluate('viewer.gizmo.undo()')
+        assert page.evaluate('viewer.projectState()') == saved
+        # Replacing the scene through the page API can bring every deleted original back too.
+        assert page.evaluate("""async () => {
+          const previous = viewer.editState();
+          await viewer.applyState({ overrides: [], added: [], groups: [] });
+          const count = viewer.pickables.length;
+          await viewer.applyState(previous);
+          return count;
+        }""") == original
+        assert page.evaluate('viewer.projectState()') == saved
+        # Reload with no in-session undo entries. A Reset is the first operation to ask for all the materials.
+        page.reload()
+        page.wait_for_function("window.viewer && document.querySelector('#loading').hidden", timeout=120000)
+        # A failed material request must not half-restore the map or leave a broken undo entry.
+        if page.evaluate("viewer.renderer.extensions.has('WEBGL_compressed_texture_s3tc')"):
+            page.evaluate("""() => {
+              window.savedFetch = window.fetch;
+              window.fetch = (url, ...args) => String(url).endsWith('.dds')
+                ? Promise.reject(Error('unavailable texture')) : savedFetch(url, ...args);
+            }""")
+            page.locator('#editResetAll').click()
+            page.wait_for_function("document.querySelector('#dragHint').textContent.includes('Could not load the original pieces')")
+            assert not page.evaluate('document.body.inert')
+            assert page.evaluate('viewer.projectState()') == saved and not page.evaluate('viewer.gizmo.canUndo()')
+            page.evaluate('() => { window.fetch = window.savedFetch; delete window.savedFetch; }')
+        page.locator('#editResetAll').click()
+        page.wait_for_function('!viewer.cleared() && document.querySelector("#busyMark").hidden', timeout=120000)
+        assert not page.evaluate('document.body.inert')
+        assert page.evaluate('viewer.changes().total') == 0
+        assert page.evaluate('viewer.pickables.length') == original == page.evaluate('new Set(viewer.pickables).size')
+        assert page.evaluate("""id => {
+          const r = viewer.roots.get(id);
+          return !r.userData.pendingGraphics && !r.userData.deleted && r.userData.parts.length > 0 &&
+            r.userData.parts.every(p => viewer.pickables.includes(p) && p.userData.baseMaterial);
+        }""", item['piece'])
+        page.evaluate('viewer.gizmo.undo()')
+        assert page.evaluate('viewer.projectState()') == saved and not page.evaluate('viewer.dirty()')
+        page.evaluate('viewer.gizmo.redo()')
+        assert page.evaluate('viewer.changes().total') == 0
+        page.evaluate('viewer.gizmo.undo()')
+        assert page.evaluate('viewer.projectState()') == saved
+        # Game switched on after reopening must have all original parts for the baked-light samples.
+        page.reload()
+        page.wait_for_function("window.viewer && document.querySelector('#loading').hidden", timeout=120000)
+        page.evaluate("viewer.setLook('game')")
+        page.wait_for_function('viewer.post.ready()', timeout=120000)
+        assert page.evaluate('viewer.pickables.length') == original
+        assert page.evaluate('viewer.projectState()') == saved and not page.evaluate('viewer.dirty()')
+        # A later recovery draft restores the originals from that same saved deletion set.
+        page.evaluate("viewer.setLook('neutral')")
+        page.locator('#editResetAll').click()
+        wait_recovery(page, True)
+        page.reload()
+        page.wait_for_function("window.viewer && document.querySelector('#loading').hidden", timeout=120000)
+        assert page.evaluate('viewer.projectState()') == saved
+        page.locator('#projectBanner button', has_text='Restore them').click()
+        page.wait_for_function('viewer.changes().total === 0 && viewer.dirty()', timeout=120000)
+        assert page.evaluate('new Set(viewer.pickables).size') == original
+        assert not errors, errors
+    finally:
+        page.close()
 
 
 def stand_in_export(page, old, asked):
