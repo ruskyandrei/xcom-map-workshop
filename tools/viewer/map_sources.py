@@ -32,10 +32,26 @@ SCHEMA = 'xcom-map-workshop/imported-map'
 SCHEMA_VERSION = 1
 MAP_FILE = 'map.json'
 NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_-]*')
+GENERATED = ('.workshop', 'new-maps')
+GENERATED_NAME = re.compile(r'NMap_[0-9a-f]{20}', re.IGNORECASE)
 # how the import's note on an unconverted map of Enemy Unknown begins (an import made before map.json's `unconverted`)
 UNCONVERTED_NOTE = 'It looks like a map of Enemy Unknown that was not converted'
 ACTOR_LIST_NOTE = ("The editor could not read this map's list of active objects. Removed pieces or lights may "
                    "appear again. Check the layout against the original project before using it as a base.")
+
+
+def generated_folder(imported):
+    return Path(imported).joinpath(*GENERATED)
+
+
+def generated_entry(folder):
+    """A locally built starting layout. Only entries in the managed folder can mark a source as generated."""
+    if not GENERATED_NAME.fullmatch(folder.name):
+        return None
+    entry = read_entry(folder)
+    if entry and isinstance(entry.get('blankBase'), dict):
+        return dict(entry, generated=True)
+    return None
 
 
 def _key(name):
@@ -60,6 +76,7 @@ def read_entry(folder):
     if not package.is_file():
         return None
     entry = dict(data, folder=folder, package=package)
+    entry.pop('generated', None)
     for key in ('records', 'landingZones', 'miniMods', 'notes', 'streams', 'caches'):
         value = entry.get(key)
         entry[key] = [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
@@ -81,6 +98,14 @@ def library(imported):
     for child in children:
         entry = read_entry(child)
         if entry is not None:
+            out[entry['name']] = entry
+    try:
+        sources = sorted(generated_folder(imported).iterdir())
+    except OSError:
+        sources = []
+    keys = {_key(name) for name in out}
+    for folder in sources:
+        if _key(folder.name) not in keys and (entry := generated_entry(folder)):
             out[entry['name']] = entry
     return out
 
@@ -108,7 +133,11 @@ def library_entry(imported, name):
         folder = next((c for c in Path(imported).iterdir() if c.is_dir() and _key(c.name) == _key(name)), None)
     except OSError:
         return None
-    return read_entry(folder) if folder is not None else None
+    if folder is not None:
+        return read_entry(folder)
+    if GENERATED_NAME.fullmatch(name):
+        return generated_entry(generated_folder(imported) / ('NMap_' + name[5:].lower()))
+    return None
 
 
 def listing(entry):
@@ -125,7 +154,8 @@ def listing(entry):
     groups.sort(key=[g for g, _ in maplist.GROUPS].index)
     family = next((mapsini.field(r, 'MapFamily') for r in entry['records'] if mapsini.field(r, 'MapFamily')), None)
     return dict(name=entry['name'], family=family or entry['name'], label=entry['label'], groups=groups,
-                missions=missions, package=entry['package'], imported=True)
+                missions=missions, package=entry['package'], imported=True,
+                **({'blankBase': True} if entry.get('generated') else {}))
 
 
 def maps(game, imported):

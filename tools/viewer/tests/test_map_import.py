@@ -276,6 +276,27 @@ class Reading(Scratch):
 
 
 class Importing(Scratch):
+    def test_only_an_explicit_independent_build_renames_its_own_family(self):
+        path = self.put(self.root / 'published', 'NorthQuay')
+        line = map_record('NorthQuay', (), display='NorthQuay (Pier 7, Abduction) |0')
+        own = dep.set_field(line, 'MapFamily', 'NorthQuay')
+        manifest = dict(schema=map_import.BUILD_SCHEMA, variant='NorthQuay', config=dict(maps=[own, line]))
+        for name, policy, family in [('QuayOne', {}, 'NorthQuay'),
+                                     ('QuayTwo', dict(mapIdentity=dict(mode='independent')), 'QuayTwo'),
+                                     ('QuayThree', dict(mapIdentity=dict(mode='independent', typo=True)), 'NorthQuay')]:
+            with self.subTest(name=name):
+                (path.parent / 'manifest.json').write_text(json.dumps(dict(manifest, **policy)), encoding='utf-8')
+                entry = map_import.import_map(path, dict(name=name), None, self.library)
+                renamed, foreign = entry['records']
+                self.assertEqual(dep.field(renamed, 'MapFamily'), family)
+                self.assertEqual(dep.field(renamed, 'DisplayName'), f'{name} (Pier 7, Abduction) |0')
+                self.assertEqual(dep.field(foreign, 'MapFamily'), 'URB_Shop')
+        (path.parent / 'manifest.json').write_text(json.dumps(dict(manifest, mapIdentity=dict(mode='independent'),
+                                                                   config=dict(maps=[]))), encoding='utf-8')
+        (path.parent / 'DefaultMaps.ini').write_text(own, encoding='latin-1')
+        entry = map_import.import_map(path, dict(name='FromIni'), None, self.library)
+        self.assertEqual(dep.field(entry['records'][0], 'MapFamily'), 'NorthQuay')
+
     def test_a_map_packs_map_is_copied_with_its_lines(self):
         path = self.pack()
         entry = map_import.import_map(path, {}, self.game, self.library)

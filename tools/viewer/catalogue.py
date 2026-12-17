@@ -182,9 +182,13 @@ def with_install(catalogue, installed, digests=None):
         # (a map of the library of imported maps is one the user can open as an install's: installed, and imported)
         entry.update(label=info['label'],groups=list(info['groups']),missions=[dict(m) for m in info['missions']],installed=True,
                      imported=bool(info.get('imported')))
-    if default is not None and not (maps.get(default) or {}).get('root'):
+        if info.get('blankBase'):
+            entry['blankBase'] = True
+        else:
+            entry.pop('blankBase', None)
+    if default is not None and (not (maps.get(default) or {}).get('root') or maps[default].get('blankBase')):
         default=next((name for name,entry in sorted(maps.items(),key=lambda pair:pair[1]['label'].casefold())
-                      if entry.get('root')),None)
+                      if entry.get('root') and not entry.get('blankBase')),None)
     maps=dict(sorted(maps.items(),key=lambda pair:pair[1]['label'].casefold()))
     return dict(catalogue,defaultMap=default,maps=maps)
 
@@ -203,7 +207,8 @@ def public_catalogue(catalogue, current=None):
         dict(id=entry['id'],name=entry['name'],label=entry['label'],ready=bool(entry.get('ready')),
              checked=bool(entry.get('checked')),groups=entry.get('groups') or ['other'],
              missions=entry.get('missions') or [],**({'outdated':True} if outdated(entry) else {}),
-             **({'imported':True} if entry.get('imported') else {}))
+             **({'imported':True} if entry.get('imported') else {}),
+             **({'blankBase':True} if entry.get('blankBase') else {}))
         for entry in list(catalogue['maps'].values())])
 
 

@@ -78,6 +78,8 @@ def lends(entry):
     an empty top mip, materials with Enemy Unknown's shader Ids): the import's check says which (map.json's
     `unconverted`, and before that field its note, map_sources.UNCONVERTED_NOTE)."""
     import map_sources
+    if entry.get('generated'):
+        return False
     if entry.get('licensee') == 64:
         return True
     if entry.get('licensee') != 59:

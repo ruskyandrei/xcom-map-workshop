@@ -305,6 +305,12 @@ def records_beside(path, name, game=None):
     for source, (_, zones, rules) in sources:
         if zones and not out['landingZones']: out.update(landingZones=zones, zonesSource=source)
         if rules and not out['miniMods']: out.update(miniMods=rules, modsSource=source)
+    # A matching build may explicitly own its family. A bare UPK, INI or pack gives no such authority.
+    if found and out['records'] and out['source'] == sources[0][0]:
+        import map_identity
+        identity = m.get('mapIdentity')
+        if isinstance(identity, dict) and identity.get('mode') == 'independent' and not map_identity.problem(identity):
+            out['independent'] = True
     return out
 
 
@@ -476,7 +482,7 @@ def read(file, game, imported, taken=None):
 
 
 # ------------------------------------------------------------------------------------------------- the import
-def renamed(line, old, new, copies=None):
+def renamed(line, old, new, copies=None, *, independent=False):
     """A config line with the map's name `old` set to `new`: a record's Name (and the head of its display name, where
     it is the map's name: '<old> (Fast Food) |0'; the rest as it was), a zone's MapName, a rule's Map, and the streams of
     `copies` ({old name: new name}: the map's own copies) as named there."""
@@ -485,6 +491,8 @@ def renamed(line, old, new, copies=None):
     out = line
     if out.lstrip().startswith('Maps=('):
         out = mapsini.set_field(out, 'Name', new)
+        if independent and (mapsini.field(out, 'MapFamily') or '').casefold() == old.casefold():
+            out = mapsini.set_field(out, 'MapFamily', new)
         display = mapsini.field(out, 'DisplayName') or ''
         if display.casefold().startswith(f'{old} ('.casefold()):
             out = mapsini.set_field(out, 'DisplayName', new + display[len(old):])
@@ -576,7 +584,7 @@ def import_map(file, request, game, imported, taken=None):
     beside = records_beside(path, old, game)
     notes = list(found['notes'])
     if beside['records']:
-        records = [renamed(r, old, name, own) for r in beside['records']]
+        records = [renamed(r, old, name, own, independent=beside.get('independent', False)) for r in beside['records']]
     else:
         picked = [k for k in request.get('missions') or [] if isinstance(k, str) and k in missions.ADDED_KINDS]
         records = made_records(game, name, list(dict.fromkeys(picked))) if picked else []
@@ -673,6 +681,8 @@ def remove(imported, name):
     entry = map_sources.library_entry(imported, name)
     if entry is None:
         refuse(404, f'No imported map is called {name}.', 'import-missing')
+    if entry.get('generated'):
+        refuse(409, 'This starting layout belongs to New map projects and cannot be removed as an import.', 'blank-source')
     kept = Path(imported).joinpath(*map_sources.REMOVED)
     with LOCK:
         kept.mkdir(parents=True, exist_ok=True)
@@ -727,6 +737,8 @@ def shared(imported, name, digest=None):
     entry = map_sources.library_entry(imported, name)
     if entry is None:
         refuse(404, f'Your imported maps have no {name}.', 'import-missing')
+    if entry.get('generated'):
+        refuse(409, 'Recreate this New map source locally from the project recipe.', 'blank-source')
     digest = _asked_digest(digest, False)
     files, missing = [], []
     for file, role in shared_files(entry):
@@ -749,6 +761,8 @@ def shared_file(imported, name, file, digest):
     entry = map_sources.library_entry(imported, name)
     if entry is None:
         refuse(404, f'Your imported maps have no {name}.', 'import-missing')
+    if entry.get('generated'):
+        refuse(409, 'Recreate this New map source locally from the project recipe.', 'blank-source')
     digest = _asked_digest(digest, True)
     named = {f.casefold(): f for f, _ in shared_files(entry) if plain_file(f)}
     found = named.get(file.casefold()) if isinstance(file, str) else None
@@ -848,7 +862,7 @@ class Imports:
         job = runner.merge(entry['name'])
         return dict(merging=bool(job))
 
-    def listed(self, entry):
+    def listed(self, entry, prepared=None):
         """The library's new map put into the live catalogue (catalogue.with_install, as the server lists a map of the
         library), in label order: its catalogue entry."""
         import catalogue
@@ -867,6 +881,8 @@ class Imports:
             maps = self.live.catalogue['maps']
             known = next((n for n in maps if n.casefold() == entry['name'].casefold()), None)
             was = maps[known] if known else self.removed.pop(entry['name'].casefold(), None)
+            if prepared is not None:
+                was = dict(prepared, candidates={prepared['sha256']: prepared})
             base = dict(defaultMap=None, maps={(known or was['id']): was} if was else {})
             fresh = catalogue.with_install(base, {entry['name']: info}, digest if digests is not None else None)['maps'][entry['name']]
             if known and known != entry['name']:

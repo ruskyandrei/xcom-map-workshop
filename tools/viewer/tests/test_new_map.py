@@ -1,0 +1,276 @@
+"""Local New map recipes, first save and recovery using the installed service with temporary stores."""
+from concurrent.futures import ThreadPoolExecutor
+import json
+from pathlib import Path
+import sys
+import tempfile
+import threading
+from types import SimpleNamespace
+import unittest
+from unittest import mock
+from uuid import uuid4
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from viewer_fixtures import game_folder, library_map  # noqa: E402
+import blank_source  # noqa: E402
+import catalogue  # noqa: E402
+import export  # noqa: E402
+import library_donors  # noqa: E402
+import map_import  # noqa: E402
+import map_sources  # noqa: E402
+import mapsini  # noqa: E402
+import new_map  # noqa: E402
+import outputnames  # noqa: E402
+import projects  # noqa: E402
+import settings  # noqa: E402
+
+MP = ('Maps=( MapFamily="CB2_MP_Blank", Name="CB2_MP_Blank", DisplayName="CB2_MP_Blank", '
+      'MissionType=eMission_MPDeathmatch, bInRotation=False, TimeOfDay=eMissionTime_Day, '
+      'ShipType=eShip_None, CouncilType=eFCMType_None, NewMap=True )')
+
+
+def pretend_package(game, recipe, target):
+    target.write_bytes(json.dumps(recipe, sort_keys=True).encode('ascii'))
+
+
+def pretend_export(src, cache, scope, game, records):
+    data = json.loads(src.read_bytes())
+    sha = export.sha256(src)
+    folder = cache / src.stem / f'{sha[:16]}-v{export.EXPORT_VERSION}-map-{uuid4().hex[:6]}'
+    folder.mkdir(parents=True)
+    scene = dict(name=src.stem, schemaVersion=1, scope=scope, source=dict(sha256=sha),
+                 exporterVersion=export.EXPORT_VERSION, tileGrid=dict(dimensions=data['grid']),
+                 missions=[dict(kind='Abduction')])
+    (folder / 'scene.json').write_bytes(json.dumps(scene).encode('ascii'))
+    (folder / 'plane.glb').write_bytes(b'ground')
+    return folder, scene
+
+
+class NewMap(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.game, self.library, self.cache = self.root / 'game', self.root / 'imports', self.root / 'cache'
+        game_folder(self.game, MP.encode('ascii'))
+        self.stock = settings.game_cooked(self.game) / 'CB2_MP_Blank.upk'
+        self.stock.write_bytes(b'blank')
+        self.store = projects.ProjectStore(self.root / 'projects')
+        self.store.names = outputnames.Service(self.store, self.root / 'builds',
+                                               lambda: [(self.game, 'game')], imported=self.library)
+        self.live = SimpleNamespace(catalogue=dict(defaultMap=None, maps={}),
+                                    exports=SimpleNamespace(cache=self.cache),
+                                    player=SimpleNamespace(settings=dict(game=self.game), lock=threading.Lock()))
+        self.imports = map_import.Imports(self.live, self.library, self.store)
+        self.generator = self.enterContext(mock.patch.object(blank_source, 'generate', side_effect=pretend_package))
+        self.exporter = self.enterContext(mock.patch.object(export, 'export_map', side_effect=pretend_export))
+        self.options = dict(name='Pier', title='Harbour', grid=[54, 45, 12])
+
+    def ask(self, **request):
+        return new_map.handle(self.imports, request)
+
+    def make(self, **kwargs):
+        return self.ask(**dict(self.options, preview=False, **kwargs))
+
+    def test_preview_reads_without_writing_or_reserving_and_records_the_real_requirements(self):
+        before = sorted(self.root.rglob('*'))
+        plan = self.ask(**self.options, preview=True)
+        self.assertEqual(sorted(self.root.rglob('*')), before)
+        self.assertFalse(plan['requirements']['ready'])
+        self.assertEqual(set(plan['blankBase']['inputs']), set(new_map.INPUTS))
+        self.assertIsNone(plan['source']['sha256'])
+        self.assertEqual(plan['output']['shipAs'], 'Pier')
+        self.assertEqual(plan['identityPreview']['rows'][0]['display'], 'Pier (Harbour, Abduction) |0')
+        self.assertIn('Experimental', plan['note'])
+        with self.assertRaisesRegex(projects.ProjectError, 'output name changed'):
+            self.make(expectedOutput='Pier_2')
+        self.generator.assert_not_called()
+        self.exporter.assert_not_called()
+
+    def test_plain_ew_template_with_no_rotation_or_intro_borrowed_from_multiplayer(self):
+        for name in ('DefaultLZMutator.ini', 'DefaultLWRebalance.ini'):
+            (settings.game_config(self.game) / name).unlink()
+        recipe = self.ask(**self.options, preview=True)['blankBase']
+        self.assertEqual(recipe['game'], 'ew')
+        line = new_map.record(self.game, recipe)
+        self.assertEqual(mapsini.unquoted(line, 'bInRotation'), 'True')
+        self.assertEqual(mapsini.unquoted(line, 'MissionType'), 'eMission_Abduction')
+        self.assertEqual(mapsini.slot_streams(line), [])
+        self.assertFalse('|' in mapsini.field(line, 'DisplayName'))
+
+    def test_bad_inputs_and_implicit_writes_fail_before_preparing_any_files(self):
+        for values in ({'grid': [36, 36, 12]}, {'grid': [54, 54, 12.0]}, {'grid': [45, True, 12]},
+                       {'mission': 'MPDeathmatch'}, {'ground': 'hidden'}, {'name': '   '}, {'title': 7},
+                       {'id': '../x'}, {'source': {}}, {'output': {'shipAs': 'X'}}, {'foo': 'X'}):
+            with self.subTest(values=values), self.assertRaises(projects.ProjectError):
+                self.ask(**dict(self.options, **values, preview=False))
+        for request in (self.options, dict(self.options, preview=0), {'prepare': False}, {'restore': 2}):
+            with self.assertRaises(projects.ProjectError):
+                self.ask(**request)
+        self.stock.unlink()
+        with self.assertRaisesRegex(projects.ProjectError, 'CB2_MP_Blank'):
+            self.make()
+        self.generator.assert_not_called()
+        self.assertFalse(self.library.exists())
+
+    def test_one_source_for_two_independent_projects_no_user_edits_or_multiplayer_record(self):
+        project_id = str(uuid4())
+        first = self.make(id=project_id)
+        self.assertEqual(first['id'], project_id)
+        self.assertEqual(first['project'], self.store.load(project_id))
+        self.assertEqual(first['project']['missions'], [{'record': 0}])
+        self.assertEqual(first['project']['mapIdentity'], dict(mode='independent', title='Harbour'))
+        self.assertEqual(first['project']['overrides'], [])
+        self.assertTrue(first['requirements']['ready'])
+        with self.assertRaises(projects.ProjectError):
+            self.make(id=project_id)
+        second = self.make()
+        self.assertEqual(first['source'], second['source'])
+        self.assertNotEqual(first['output'], second['output'])
+        self.assertEqual(self.generator.call_count, 1)
+        self.assertEqual(self.exporter.call_count, 1)
+        entry = map_sources.library_entry(self.library, first['map'].lower())
+        self.assertTrue(entry['generated'])
+        self.assertFalse(library_donors.lends(entry))
+        self.assertIn(first['map'], map_sources.library_names(self.library))
+        self.assertEqual(map_sources.records_of(self.game, self.library, first['map']), entry['records'])
+        self.assertEqual(map_sources.install_records(self.game, blank_source.STOCK), [MP])
+        [row] = catalogue.public_catalogue(self.live.catalogue)['maps']
+        self.assertTrue(row['ready'] and row['blankBase'])
+        restored = catalogue.with_install(catalogue.load_catalogue(self.cache), map_sources.maps(self.game, self.library))
+        self.assertTrue(restored['maps'][first['map']]['blankBase'])
+        self.assertIsNone(restored['defaultMap'])
+        for action in (map_import.remove, map_import.shared):
+            with self.assertRaisesRegex(projects.ProjectError, 'New map'):
+                action(self.library, first['map'])
+        with self.assertRaisesRegex(projects.ProjectError, 'New map'):
+            map_import.shared_file(self.library, first['map'], entry['package'].name, entry['sha256'])
+        self.assertTrue(entry['package'].is_file())
+
+    def test_restore_after_cache_loss_and_transfer_to_an_empty_library(self):
+        doc = self.make()['project']
+        first = self.live.catalogue['maps'][doc['source']['map']]['root']
+        (first / 'plane.glb').unlink()
+        self.assertFalse(self.ask(preview=True, source=doc['source'], blankBase=doc['blankBase'])['requirements']['ready'])
+        self.assertTrue(self.ask(restore=doc['id'])['requirements']['ready'])
+        self.assertEqual(self.generator.call_count, 1)
+        self.assertEqual(self.exporter.call_count, 2)
+        self.assertEqual(self.store.load(doc['id']), doc)
+        self.imports.imported = self.root / 'second'
+        self.live.exports.cache = self.root / 'second-cache'
+        bound = dict(source=doc['source'], blankBase=doc['blankBase'])
+        self.assertFalse(self.ask(preview=True, **bound)['requirements']['ready'])
+        self.assertFalse(self.imports.imported.exists())
+        self.assertTrue(self.ask(prepare=True, **bound)['requirements']['ready'])
+        self.assertEqual(self.generator.call_count, 2)
+        self.assertEqual(self.exporter.call_count, 3)
+        self.assertEqual(self.store.load(doc['id']), doc)
+
+    def test_an_intact_sidecar_and_saved_project_can_restore_just_the_missing_package(self):
+        result = self.make()
+        entry = map_sources.library_entry(self.library, result['map'])
+        meta = entry['folder'] / map_sources.MAP_FILE
+        original = meta.read_bytes()
+        entry['package'].unlink()
+        self.ask(restore=result['id'])
+        self.assertEqual(meta.read_bytes(), original)
+        self.assertEqual(export.sha256(entry['package']), result['source']['sha256'])
+        self.assertEqual(self.generator.call_count, 2)
+        entry['package'].unlink()
+        meta.write_bytes(b'{}')
+        with self.assertRaisesRegex(projects.ProjectError, 'existing files were kept'):
+            self.ask(restore=result['id'])
+        self.assertFalse(entry['package'].exists())
+        self.assertEqual(meta.read_bytes(), b'{}')
+        self.assertEqual(self.generator.call_count, 2)
+
+    def test_changed_inputs_foreign_sources_and_wrong_digests_cannot_rebind_a_project(self):
+        doc = self.make()['project']
+        binding = dict(source=doc['source'], blankBase=doc['blankBase'])
+        self.stock.write_bytes(b'changed')
+        with self.assertRaisesRegex(projects.ProjectError, 'original CB2_MP_Blank'):
+            self.ask(restore=doc['id'])
+        self.stock.write_bytes(b'blank')
+        for change in ({'map': '../x'}, {'package': 'Other.upk'}, {'sha256': None}):
+            with self.assertRaisesRegex(projects.ProjectError, 'does not match'):
+                self.ask(prepare=True, **dict(binding, source=dict(doc['source'], **change)))
+        self.imports.imported = self.root / 'second'
+        with self.assertRaisesRegex(projects.ProjectError, 'different package'):
+            self.ask(prepare=True, **dict(binding, source=dict(doc['source'], sha256='a' * 64)))
+        self.assertFalse(map_sources.library(self.imports.imported))
+        library_map(self.imports.imported, doc['source']['map'], generated=True, blankBase=doc['blankBase'])
+        with self.assertRaisesRegex(projects.ProjectError, 'existing files were kept'):
+            self.ask(prepare=True, **binding)
+        self.assertFalse(map_sources.library_entry(self.imports.imported, doc['source']['map']).get('generated'))
+        self.assertEqual(self.store.load(doc['id']), doc)
+
+    def test_simultaneous_preparations_publish_only_one_copy(self):
+        recipe = self.ask(**self.options, preview=True)['blankBase']
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            entries = list(pool.map(lambda _: new_map.ensure(self.game, self.library, self.cache, recipe), range(2)))
+        self.assertEqual(entries[0]['exportPath'], entries[1]['exportPath'])
+        self.assertEqual(self.generator.call_count, 1)
+        self.assertEqual(self.exporter.call_count, 1)
+
+    def test_two_creators_cannot_take_the_same_previewed_name(self):
+        barrier = threading.Barrier(2)
+        original = new_map.ensure
+
+        def simultaneous(*args):
+            barrier.wait(timeout=10)  # both requests have already checked the same proposed name
+            return original(*args)
+
+        def save(_):
+            try:
+                return self.make(expectedOutput='Pier')['output']['shipAs']
+            except projects.ProjectError as error:
+                return error.status
+
+        with mock.patch.object(new_map, 'ensure', simultaneous), ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertCountEqual(list(pool.map(save, range(2))), ['Pier', 409])
+        self.assertEqual(len(self.store.list()), 1)
+        self.assertEqual(self.generator.call_count, 1)
+
+    def test_interrupted_creation_never_publishes_a_partial_package_or_project(self):
+        self.generator.side_effect = OSError('no space')
+        with self.assertRaisesRegex(projects.ProjectError, 'no space'):
+            self.make()
+        self.assertFalse(map_sources.library(self.library))
+        self.assertFalse(self.store.list())
+        self.generator.side_effect = pretend_package
+        self.exporter.side_effect = OSError('out of space')
+        with self.assertRaisesRegex(projects.ProjectError, 'out of space'):
+            self.make()
+        self.assertFalse(self.store.list())
+        self.exporter.side_effect = pretend_export
+        self.assertTrue(self.make()['requirements']['ready'])
+        self.assertEqual(self.generator.call_count, 2)
+
+
+class InstalledSource(unittest.TestCase):
+    def test_real_rectangular_starter_builds_and_reopens_in_disposable_stores(self):
+        game, _ = settings.game_install(settings.load_settings())
+        if (not game or settings.game_kind(game) not in ('lwr', 'ew')
+                or not all((settings.game_cooked(game) / (name + '.upk')).is_file() for name in new_map.INPUTS)):
+            self.skipTest('The stock blank map and Bar are needed for the package readback.')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store = projects.ProjectStore(root / 'projects')
+            library = root / 'library'
+            store.names = outputnames.Service(store, root / 'builds', lambda: [(game, 'game')], imported=library)
+            live = SimpleNamespace(catalogue=dict(defaultMap=None, maps={}),
+                                   exports=SimpleNamespace(cache=root / 'cache'),
+                                   player=SimpleNamespace(settings=dict(game=game), lock=threading.Lock()))
+            imports = map_import.Imports(live, library, store)
+            doc = new_map.handle(imports, dict(name='New Map Test', grid=[45, 54, 12], preview=False))['project']
+            name = doc['source']['map']
+            item, scene = catalogue.read_scene(live.catalogue['maps'][name]['root'])
+            self.assertEqual(item['sha256'], doc['source']['sha256'])
+            self.assertEqual(scene['tileGrid']['dimensions'], [45, 54, 12])
+            self.assertEqual([m['kind'] for m in scene['missions']], ['Abduction'])
+            self.assertEqual(len(scene['objects']), 31)  # thirty planes and the level volume
+            self.assertEqual(map_sources.records_of(game, library, name), [new_map.record(game, doc['blankBase'])])
+            with mock.patch.object(blank_source, 'generate', side_effect=AssertionError('unexpected rebuild')):
+                restored = new_map.handle(imports, dict(restore=doc['id']))
+            self.assertTrue(restored['requirements']['ready'])
+            self.assertEqual(store.load(doc['id']), doc)
