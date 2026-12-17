@@ -1,6 +1,8 @@
 """Timing accounting uses intervals, even when an observer delivers a task late."""
 import sys
 from pathlib import Path
+import tempfile
+from unittest.mock import Mock
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -8,6 +10,30 @@ import perf_probe as probe
 
 
 class ProbeTest(unittest.TestCase):
+    def test_old_saved_file_is_measured_without_resaving(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'Existing.json'
+            old = (b'{"id":"saved", "revision":17, "schemaVersion":8, "cleared":true,\r\n'
+                   b'"source":{"map":"Map", "sha256":"original"}}\r\n')
+            src.write_bytes(old)
+            with self.assertRaises(ValueError):
+                probe.project_fixture(src, Path(tmp), 'Other')
+            path, expected = fixture = probe.project_fixture(src, Path(tmp), 'Map')
+            self.assertEqual(path.read_bytes(), old)
+            self.assertEqual(expected['schema'], 8)
+            page = Mock()
+            page.evaluate.return_value = dict(expected, reads=1, drafts=0)
+            self.assertEqual(probe.project_sample(page, fixture)['revision'], 17)
+            for changed in [dict(reads=2), dict(drafts=1), dict(source='different'), dict(revision=18)]:
+                page.evaluate.return_value = dict(expected, reads=1, drafts=0) | changed
+                with self.assertRaises(AssertionError):
+                    probe.project_sample(page, fixture)
+            page.evaluate.return_value = dict(expected, reads=1, drafts=0)
+            path.write_bytes(old.rstrip())
+            with self.assertRaisesRegex(AssertionError, 'file'):
+                probe.project_sample(page, fixture)
+            self.assertEqual(src.read_bytes(), old)
+
     def test_delayed(self):
         task = dict(start=8, end=32)
         report = probe.attribute([task], [dict(start=3, end=12, label='open'),

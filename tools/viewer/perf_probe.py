@@ -4,7 +4,7 @@ nothing here has a pass mark. The numbers go into the change's ledger entry.
 
   python -B tools/viewer/perf_probe.py --map <map id> [--prefab <prefab file.json>] [--port 8796] [--pieces 500]
       [--headed] [--cache <cache>] [--flag <name=value> ...] [--camera <x,y,z,tx,ty,tz,fov>]
-      [--frames 5] [--report <scratch file.json>] [--cpu 4]
+      [--frames 5] [--report <scratch file.json>] [--cpu 4] [--project <saved file.json> --repeat]
 
 It starts a viewer on a test port (8790 to 8799) with scratch folders for projects, prefabs and builds, opens the
 page in Edge (Playwright), and prints:
@@ -20,6 +20,10 @@ page in Edge (Playwright), and prints:
 - every stretch over 300 ms in which the page's thread was held with no busy mark and no loading overlay up
   (PerformanceObserver "longtask"): the steps that still freeze without saying so.
 
+--project copies a saved document byte for byte into the isolated store. It measures the first usable scene,
+including the project read, and checks the saved state and source again on --repeat. Use an already prepared
+scratch cache. Time generation of that cache separately. A first open can still populate donor caches.
+
 Live samples measure delivered callbacks separately from direct renders with gl.finish. --control omits the
 callback wrapper. --memory collects garbage in a separate retention run. --repeat reopens the same map. --headed shows the window. --camera times every frame from one camera of its own (its place and target in game
 units, its field of view up the picture), so that looks timed in one run or in several can be set against each other;
@@ -27,6 +31,7 @@ without it the frames are timed from the view the map opens with. --frames: how 
 mean of (5 by default).
 """
 import argparse
+import hashlib
 import json
 import math
 import socket
@@ -37,6 +42,7 @@ import sys
 import tempfile
 import time
 from urllib.request import urlopen
+from urllib.parse import urlencode
 
 HERE = Path(__file__).resolve().parent
 
@@ -458,6 +464,32 @@ def table(title, rows):
         print('  %-*s  %s' % (width, key, value))
 
 
+def project_fixture(source, folder, name):
+    """Keep the old format, revision and exact bytes. The filename in the scratch store is ours."""
+    raw = source.read_bytes()
+    doc = json.loads(raw)
+    if doc['source']['map'] != name:
+        raise ValueError('The saved project uses a different --map')
+    target = folder / 'Sample.json'
+    with target.open('xb') as out:
+        out.write(raw)
+    return target, dict(id=doc['id'], revision=doc['revision'], schema=doc['schemaVersion'],
+                        source=doc['source']['sha256'], file=hashlib.sha256(raw).hexdigest())
+
+
+def project_sample(page, fixture):
+    """Read only. The browser reports serialised edits and visible placements as digests."""
+    path, expected = fixture
+    sample = page.evaluate((HERE / 'tests/perf_project.js').read_text(encoding='utf-8'))
+    sample['file'] = hashlib.sha256(path.read_bytes()).hexdigest()
+    for key, value in expected.items():
+        if sample[key] != value:
+            raise AssertionError(f'Unexpected project {key}: {sample[key]} instead of {value}')
+    if sample['reads'] != 1 or sample['drafts']:
+        raise AssertionError(f"Project reads: {sample['reads']}, draft writes: {sample['drafts']}")
+    return sample
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--map', required=True, help='the map to open (its id in the map browser, such as URB_Bar)')
@@ -473,6 +505,7 @@ def main(argv=None):
     ap.add_argument('--cpu', type=int, choices=(1, 4), default=1)
     ap.add_argument('--control', action='store_true')
     ap.add_argument('--repeat', action='store_true')
+    ap.add_argument('--project', type=Path, help='measure opening a copy of an existing project on --map')
     ap.add_argument('--scale', type=float, default=1, help='emulated device pixel ratio')
     ap.add_argument('--check-display', action='store_true', help='toggle the drawing limit in Game and check the canvas')
     ap.add_argument('--verify-game', action='store_true', help='compare same-frame pixels and interrupt passes')
@@ -485,8 +518,10 @@ def main(argv=None):
     ap.add_argument('--check-copies', action='store_true', help='require discarded Bar batches to plateau')
     args = ap.parse_args(argv)
     args.picks |= args.check_picks
-    if sum((args.session, args.check_skins, args.idle, args.check_display, args.picks, args.memory or args.check_copies)) > 1:
+    if sum((bool(args.project), args.session, args.check_skins, args.idle, args.check_display, args.picks, args.memory or args.check_copies)) > 1:
         ap.error('run one workload at a time')
+    if args.project and (args.control or args.prefab or args.verify_game or args.camera):
+        ap.error('--project needs the observer and uses the saved view alone')
     if (args.check_copies or args.check_skins) and args.map != 'URB_Bar':
         ap.error('the retention checks require URB_Bar')
     if args.session and (args.map != 'URB_Bar' or args.control):
@@ -507,6 +542,7 @@ def main(argv=None):
         scratch = Path(scratch)
         for name in ('projects', 'prefabs', 'builds'):
             (scratch / name).mkdir()
+        fixture = project_fixture(args.project, scratch / 'projects', args.map) if args.project else None
         prefab_id = None
         if args.prefab:
             document = json.loads(args.prefab.read_text(encoding='utf-8'))
@@ -545,9 +581,18 @@ def main(argv=None):
                     return round(time.monotonic() - began, 3)
 
                 query = '?map=' + args.map + ''.join('&' + f for f in args.flag)
+                if fixture:
+                    query += '&' + urlencode({'project': fixture[1]['id']})
                 report['open'] = opened(query)
+                if fixture:
+                    report['project'] = project_sample(page, fixture)
                 if args.repeat:
                     report['repeat'] = opened(query)
+                    if fixture:
+                        other = report['project repeat'] = project_sample(page, fixture)
+                        for key in ('state', 'visible', 'dirty', 'view', 'carried'):
+                            if report['project'][key] != other[key]:
+                                raise AssertionError(f'Project {key} differs on repeat')
                 page.wait_for_timeout(1500)
                 report['view'] = page.evaluate("""() => ({ size:viewer.renderer.getDrawingBufferSize(viewer.camera.position.clone()).toArray().slice(0,2),
                     ratio: viewer.renderer.getPixelRatio(), camera:viewer.camera.position.toArray(), target:viewer.controls.target.toArray() })""")
@@ -613,7 +658,7 @@ def main(argv=None):
                         assert len(set(guides)) == 1, guides
                         floors = report['retained']['lights']['floors']
                         assert [[round(y) for y in row] for row in floors] == [[18, 0, 18], [16, 0, 16], [0, -96, 0]], floors
-                else:
+                elif not fixture:
                     rows = page.evaluate(MAP, [args.pieces, camera, args.frames, args.verify_game])
                     for name in ('selected', 'game'):
                         if isinstance(rows.get(name), dict):
