@@ -43,17 +43,48 @@ class RopeIntro(unittest.TestCase):
         with self.assertRaisesRegex(build.BuildError, 'Fast-rope needs a landing'):
             self.b.intro_copies(self.b.work, self.records)
 
-    def test_rope_intro_writes_the_variant_case_and_moves_the_rig_with_the_squad(self):
+    def test_rope_intro_reports_a_damaged_donor_before_writing_the_chain(self):
+        bad = self.b.work / 'bad.upk'
+        bad.write_bytes(b'')
+        self.b.skyranger['chain'] = [dict(zone='north')]
+        self.b.stream_file = lambda stream: bad
+        with self.assertRaisesRegex(build.BuildError, 'Cannot read the fast-rope rig'):
+            self.b.intro_copies(self.b.work, self.records)
+
+    def make_intro(self):
         sys.path.insert(0, str(HERE.parents[1] / 'lab'))
         import labpaths
-        import intro_copy
         src, why = labpaths.test_file('XCOM_FASTROPE_UPK', labpaths.lwr_cooked('CIN_FastropeIntros.upk'),
                                       'CIN_FastropeIntros.upk')
         if not src or not src.is_file():
             self.skipTest(why)
         b = self.b
         b.stream_file = lambda stream: {rope_intro.FASTROPE: src}[stream]
-        copies = b.intro_copies(b.work, self.records)
+        return b.intro_copies(b.work, self.records)
+
+    def test_rope_intro_routes_evac_volumes_to_their_own_squad_frames(self):
+        import intro_chain
+        import intro_copy
+        b = self.b
+        b.skyranger['chain'] = [
+            dict(zone='east', box=[1, 2, 3, 4, 5, 6], location=[330.25, -71.5, 0], yaw=16384),
+            dict(zone='north', box=[91, 92, 13, 14, 25, 26], location=[-18.5, 64, 192], yaw=0)]
+        name = self.make_intro()[rope_intro.DROPSHIP]
+        path = b.work / (name + '.upk')
+        targets = intro_chain.copy_chain(path, b.variant)
+        self.assertEqual([z['box'] for z in targets], [z['box'] for z in b.skyranger['chain']])
+        self.assertEqual([z['location'] for z in targets], [[362.25, -55.5, 0], [-2.5, 32, 192]])
+        self.assertEqual([z['yaw'] for z in targets], [16384, 0])
+        self.assertEqual({z['event'] for z in targets}, {'CIN_Play_FastropeIntro'})
+        fallback, = intro_copy.anchors(intro_copy.lighting.Package(path), b.variant)
+        self.assertEqual(fallback['location'], [-316.5, 672.25, 192.0])
+        self.assertEqual(fallback['flight'], 'CIN_Play_FastropeIntro')
+        self.assertEqual(len(b.stages[0]['chain'][0]['zones']), 2)
+
+    def test_rope_intro_writes_the_variant_case_and_moves_the_rig_with_the_squad(self):
+        import intro_copy
+        b = self.b
+        copies = self.make_intro()
         name = 'CIN_FastropeIntros_RopeCheck'
         self.assertEqual(copies, {rope_intro.DROPSHIP: name})
         intro = intro_copy.lighting.Package(b.work / (name + '.upk'))
