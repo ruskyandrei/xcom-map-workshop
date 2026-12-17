@@ -115,7 +115,20 @@ def create(page, preview):
     assert result['identityPreview']['rows'][0]['display'] in preview
     assert page.evaluate('viewer.data.tileGrid.dimensions') == [45, 54, 12]
     assert page.evaluate('viewer.data.source.sha256') == doc['source']['sha256']
-    assert page.evaluate('viewer.data.objects.length') == 31
+    assert page.evaluate('viewer.data.objects.length') == 32
+    assert len(doc['landingZones']) == 1
+    page.evaluate('viewer.setZonesShown(true)')
+    assert page.evaluate('viewer.skyranger().place.how') == 'flight'
+    page.evaluate("viewer.pickZone('skyranger')")
+    assert page.locator('#skyrangerFlight').is_visible()
+    page.evaluate("id => viewer.pickZone(id)", doc['landingZones'][0]['id'])
+    page.locator('#landingIntro').select_option('rope')
+    assert page.evaluate('viewer.skyranger().record') == dict(rope=True)
+    assert page.evaluate('viewer.skyranger().place') is None
+    page.keyboard.press('Control+z')
+    assert page.locator('#landingIntro').input_value() == 'default'
+    page.evaluate('viewer.setZonesShown(false)')
+    assert not page.evaluate('viewer.project().dirty')
     return doc
 
 

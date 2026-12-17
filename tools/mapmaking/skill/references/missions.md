@@ -129,7 +129,12 @@ of them are checked in the compile report first and confirmed in the game.
 
 ## The Skyranger
 
-The map's one Skyranger is a record of the project, `skyranger: {location, yaw, flight, shown}`, every key optional.
+The map's one Skyranger is a record of the project, `skyranger: {location, yaw, flight, shown, rope}`, every key optional.
+
+Use the change `{"op":"intro","kind":"rope"}` to replace the dropship intro for all zones. The project keeps
+`skyranger.rope: true` alongside its usual settings. The rope scene plays at the first landing even when the
+squad starts at another zone. Check `skyranger.flight` is `rope` in the compile report and inspect the frame
+in `skyranger.rope`. Use `{"op":"intro","kind":"default"}` to restore the saved dropship settings below.
 
 - **Without `location` and `yaw` it stands beside zone 1:** landing 1's grounded Skyranger carried with its zone,
   else the intro's place. Carried means the base map's own layout kept: the ship stands about zone 1's place as the

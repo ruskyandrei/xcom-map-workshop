@@ -39,6 +39,8 @@ assert.ok(cases.valid.length >= 15);
 for (const c of cases.valid) assert.equal(validSkyranger(c.skyranger), c.valid, c.why);
 assert.equal(tidySkyranger({}), null);
 assert.equal(tidySkyranger({ shown: false }), null);
+assert.equal(tidySkyranger({ rope: false }), null);
+assert.deepEqual(tidySkyranger({ rope: true, shown: true, flight: '05' }), { rope: true, shown: true, flight: '05' });
 assert.deepEqual(tidySkyranger({ location: [1.123456, 2, 3], yaw: -16384.4, flight: '05', shown: true }),
                  { location: [1.1235, 2, 3], yaw: -16384.4, flight: '05', shown: true });
 

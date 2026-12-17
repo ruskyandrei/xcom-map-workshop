@@ -64,9 +64,16 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
   const editing = () => Boolean(data) && data.scope === 'map' && !data.preview && !builderMode;
   // (a record of another shape, which the compiler leaves out, is none here too: the Codex review)
   const sky = () => (projectSkyranger && validSkyranger(projectSkyranger) ? projectSkyranger : {});
+  const ropeIntro = () => sky().rope === true;
+  $('landingIntro').onchange = e => {
+    const { rope, ...kept } = sky();
+    const use = e.target.value === 'rope';
+    setSky(use ? { ...kept, rope: true } : kept, use ? 'Rope replaces the dropship intro for all zones' : 'Restored the map’s landing intros');
+    e.target.blur();
+  };
   /** Where it stands now: { location, yaw, how } (spawns.js skyrangerPlace; a drag's place while one goes on), or null. */
   function placeNow() {
-    if (!editing()) return null;
+    if (!editing() || ropeIntro()) return null;
     const at = skyrangerPlace(data, zonesNow(), sky());
     return at && drag ? { ...at, location: drag.location, yaw: drag.yaw } : at;
   }
@@ -218,7 +225,7 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
   function hiddenActors() {
     const out = new Set();
     if (!editing()) return out;
-    const shown = sky().shown === true, hand = Boolean(sky().location);
+    const shown = !ropeIntro() && sky().shown === true, hand = Boolean(sky().location);
     ownLandings(data).forEach((o, k) => {
       if (shown && k === 0 && !hand) return;
       for (const a of o.landing?.skyranger?.actors ?? []) out.add(a.path);
@@ -236,7 +243,7 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
     if (!editing()) return out;
     for (const path of hiddenActors()) out.set(path, null);
     const s = sky(), mesh = groundedMesh(landing1());
-    if (s.shown === true && s.location && mesh) {
+    if (!s.rope && s.shown === true && s.location && mesh) {
       const frame = { old: [mesh.location, mesh.rotation[1]], new: [s.location, s.yaw] };
       for (const a of landing1()?.skyranger?.actors ?? []) out.set(a.path, { frame });
     }
@@ -252,7 +259,7 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
   // A zone whose volume the intro can't tell from plain EW's or another zone's (flightClashes) has `clash` and no place.
   // `zones`: the list as a drag shows it (zonesNow's else)
   function zoneFlightOf(id, zones = null) {
-    if (!editing() || !landingZones || !id || id === SKYRANGER) return null;
+    if (!editing() || ropeIntro() || !landingZones || !id || id === SKYRANGER) return null;
     zones = zones ?? zonesNow();
     const k = zones.findIndex(z => z.id === id);
     if (k < 0) return null;
@@ -384,5 +391,5 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
 
   return { actorShifts, draw, hiddenActors, mirror, placeGizmo, placeNow, refresh, skyrangerGizmo: view.controls, skyrangerGizmoWanted: wanted,
            skyrangerProxy: view.proxy, skyrangerWhy, turnQuarter, view, flights: () => flights, zoneFlightOf, zoneFlightPanel,
-           zoneShip: () => zoneShip };
+           ropeIntro, zoneShip: () => zoneShip };
 }

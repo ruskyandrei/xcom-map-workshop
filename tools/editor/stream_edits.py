@@ -677,7 +677,7 @@ class StreamEdits:
         level = (self.levels.get(stream) or {})
         # (where the zone that ticks it lays the landing out, moved or where its level has it: the Codex review)
         here = level.get('here')
-        if here is None:
+        if here is None or self.c.skyranger_edits.sky.get('rope'):
             return
         ship = self.c.skyranger_edits.place
         if ship:

@@ -127,6 +127,21 @@ def check_skyranger(browser, url, open_viewer):
     page.locator('#landingFlight').select_option('05')
     assert next(z for z in page.evaluate('viewer.zones()') if z['id'] == 'east').get('flight') == '05'
     assert page.evaluate('viewer.zoneFlight()')['value'] == '05'
+    # Rope changes the map's intro, leaving the zone's own dropship flight intact for switching back.
+    viewport = page.viewport_size
+    for width in (1280, 1024, 800):
+        page.set_viewport_size(dict(width=width, height=720))
+        assert page.locator('#landingIntro').evaluate('el => el.getBoundingClientRect().right <= el.closest("section").getBoundingClientRect().right')
+    page.set_viewport_size(viewport)
+    page.locator('#landingIntro').select_option('rope')
+    assert sky(page)['record'] == {'rope': True} and sky(page)['place'] is None
+    assert page.locator('#landingFlightRow').is_hidden() and mesh['path'] in sky(page)['hidden']
+    page.evaluate(f"viewer.pickZone('{first['id']}')")
+    assert page.locator('#landingIntro').input_value() == 'rope'
+    key(page, 'Control+z')
+    assert sky(page)['record'] is None and page.locator('#landingIntro').input_value() == 'default'
+    page.evaluate("viewer.pickZone('east')")
+    assert page.evaluate('viewer.zoneFlight()')['value'] == '05'
     key(page, 'Control+z')
     assert 'flight' not in next(z for z in page.evaluate('viewer.zones()') if z['id'] == 'east')
     out['zoneFlight'] = f['place']
@@ -147,11 +162,16 @@ def check_skyranger(browser, url, open_viewer):
     page.locator('#skyrangerFlight').select_option('02')
     key(page, ']')
     record = sky(page)['record']
+    page.evaluate(f"viewer.pickZone('{first['id']}')")
+    page.locator('#landingIntro').select_option('rope')
     project = bd.save_new(page, 'Skyranger check')
     page.close()
     page = bd.open_project(browser, url, project, errors)
-    assert page.evaluate('viewer.project().doc.skyranger') == record, (page.evaluate('viewer.project().doc.skyranger'), record)
+    assert page.evaluate('viewer.project().doc.skyranger') == dict(record, rope=True)
     page.evaluate('viewer.setZonesShown(true)')
+    page.evaluate(f"viewer.pickZone('{first['id']}')")
+    assert page.locator('#landingIntro').input_value() == 'rope'
+    page.locator('#landingIntro').select_option('default')
     assert sky(page)['record'] == record and sky(page)['place']['how'] == 'hand'
     out['saved'] = record
     page.close()

@@ -18,7 +18,7 @@ import spine_fixtures as sf
 import change_lists
 
 P = ef.P
-KEYS = ('added', 'overrides', 'landingZones', 'missions', 'nextSerial')
+KEYS = ('added', 'overrides', 'landingZones', 'missions', 'nextSerial', 'skyranger')
 
 
 class PodTemplates(unittest.TestCase):
@@ -103,6 +103,7 @@ class EachMissionOperation(Missions):
          dict(op='zone', at=[0, 2000, 32], kind='sideways'), 'bad-zone'),
         ('zone-set', dict(op='zone-set', target='zone:lz1', set=dict(flight='02', kind='inside')),
          dict(op='zone-set', target='zone:lz1', set=dict(direction='up')), 'bad-zone'),
+        ('intro', dict(op='intro', kind='rope'), dict(op='intro', kind='unknown'), 'bad-intro'),
         ('missions', dict(op='missions', add=[dict(kind='Abduction')]), dict(op='missions', add=[dict(record=5)]), 'bad-mission'),
     ]
 
@@ -121,6 +122,17 @@ class EachMissionOperation(Missions):
                 self.assertTrue(answer['data']['diff']['changes'])
                 self.assertEqual(ef.unrelated(after, KEYS), ef.unrelated(before, KEYS))
                 self.assertEqual(after['futureField'], dict(kept=[1, 2.5, 'three']))
+
+    def test_rope_intro_round_trip_preserves_zones(self):
+        before = self.now()[0]
+        code, answer = self.apply([dict(op='intro', kind='rope')], 'rope')
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(self.now()[0]['skyranger'], dict(rope=True))
+        self.assertEqual(self.now()[0]['landingZones'], before['landingZones'])
+        code, answer = self.apply([dict(op='intro', kind='default')], 'back')
+        self.assertEqual(code, 0, answer)
+        self.assertNotIn('skyranger', self.now()[0])
+        self.assertEqual(self.now()[0]['landingZones'], before['landingZones'])
 
     def test_spawn_values_by_the_compilers_rule(self):
         code, answer = self.apply([dict(op='values', target='base:XComAlienPod_0', values=dict(difficulty='Easy'))], 'pod-meld-value')

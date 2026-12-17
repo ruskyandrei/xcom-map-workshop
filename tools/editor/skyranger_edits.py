@@ -1,6 +1,8 @@
 """The map's one Skyranger (the Skyranger place plan, stage 1: S1, S2, S5 to S7, S9, S10), for the compiler.
 
-The project's `skyranger` (schema 18; spawns.valid_skyranger): {location?, yaw?, flight?, shown?}, every key optional.
+The project's `skyranger` (schema 18; spawns.valid_skyranger): {location?, yaw?, flight?, shown?, rope?}, every key optional.
+With rope, the Build replaces the dropship intro across the map. Its frame follows landing 1, independent of
+the ship's place. The ordinary flight, placement and visibility settings stay in the project for switching back.
 Where the Skyranger stands is spawns.skyranger_place's reckoning (S2): the place set by hand, else landing 1's grounded
 Skyranger carried with the zone that holds that landing (or where the map has it), else the intro's flight place for
 group 0 moved as the landing is. A record of another shape is left out (skyranger-shape) and the map builds as though
@@ -42,6 +44,9 @@ import math
 from pathlib import Path
 
 from compiler_tables import FLOOR_THICK, tile_corner, world_box
+import map_identity
+import map_sources
+import mapsini
 import spawns
 
 FLIGHTS_FILE = Path(__file__).resolve().parents[1] / 'viewer' / 'dropship_flights.json'
@@ -98,7 +103,7 @@ class SkyrangerEdits:
         elif spawns.valid_skyranger(raw):
             self.sky = dict(raw)
         else:
-            self.c.leave_out('skyranger-shape', '"skyranger" is not {location: [x, y, z], yaw, flight, shown}: it is '
+            self.c.leave_out('skyranger-shape', '"skyranger" is not {location: [x, y, z], yaw, flight, shown, rope}: it is '
                              'left out, and the Skyranger lands as it would with none', record='skyranger')
             self.sky = {}
         return self.sky
@@ -113,7 +118,6 @@ class SkyrangerEdits:
         if self.c.map is None:
             return
         zones = self.c.mission_edits.zones
-        self.place = spawns.skyranger_place(self.c.scene, zones, sky)
         shown = sky.get('shown') is True
         own = self.own()
         prefabs = []
@@ -125,6 +129,10 @@ class SkyrangerEdits:
         for s in self.c.scene.get('skyrangers') or []:
             if s.get('prefab') and s['prefab'] not in prefabs:
                 prefabs.append(s['prefab'])
+        if sky.get('rope'):
+            self.rope(zones, own, prefabs)
+            return
+        self.place = spawns.skyranger_place(self.c.scene, zones, sky)
         keep = prefabs[0] if shown and own and prefabs and spawns.grounded_mesh((own[0] or {}).get('landing')) else None
         taken = [x for x in prefabs if x != keep]
         hand = self.place if self.place and self.place['how'] == 'hand' else None
@@ -147,7 +155,7 @@ class SkyrangerEdits:
             self.report['chain'] = [dict(z) for z in chain]
         if end:
             self.report['end'] = dict(end)
-        if taken or keep or hand or flight or shown or chain:
+        if taken or keep or hand or flight or shown or chain or (self.c.doc.get('blankBase') and self.place):
             self.lane = dict(shown=shown, takenOut=taken, **({'keep': keep} if keep else {}),
                              **({'place': dict(location=[round(v, 4) for v in hand['location']], yaw=int(round(hand['yaw'])))}
                                 if hand else {}),
@@ -167,6 +175,41 @@ class SkyrangerEdits:
             self.checks(shown, keep)
         if chain:
             self.chain_checks(chain)
+
+    def rope(self, zones, own, prefabs):
+        """The fast-rope stream has one place for the map, at the first landing's frame after any move."""
+        if not self.c.doc.get('blankBase') and not self.can_replace_intro():
+            self.c.error('rope-intro', 'None of the selected missions uses a dropship intro. Choose Map default in Landing zones.')
+            return
+        landing = own[0]['landing'] if own else None
+        bottom = ((self.c.scene.get('tileGrid') or {}).get('origin') or [None, None, None])[2]
+        frame = spawns.frame_of(landing, bottom) if landing else None
+        slots = spawns.own_slots(zones, len(own)) if zones else []
+        if frame and slots:
+            move = spawns.landing_move(landing, zones[slots[0]], bottom)
+            if move:
+                frame = move['frame']['new']
+        elif zones and not frame:
+            frame = spawns.place(zones[0])['frame']
+        if not frame:
+            self.c.error('rope-landing', 'Rope needs a landing. Add a landing zone or choose Map default.')
+            return
+        at = dict(location=[round(v, 4) for v in frame[0]], yaw=int(round(frame[1])))
+        self.lane = dict(shown=False, takenOut=prefabs, flight='rope', rope=at)
+        self.report = dict(self.lane)
+        self.c.note('rope-intro', 'Rope replaces the dropship intro at landing 1 for all zones. '
+                    'The Skyranger leaves after the squad descends.')
+
+    def can_replace_intro(self):
+        """The export omits CIN streams. Check the mission records when compiling against the install."""
+        lib = self.c.library
+        records = map_sources.records_of(getattr(lib, 'game', None), getattr(lib, 'imported', None), self.c.map)
+        if not records:
+            return True
+        picked = map_identity.entries(records, self.c.mission_edits.missions_kept()[0])
+        template = mapsini.slot_record(records, range(len(records)))
+        names = ('cin_dropshipintros', 'cin_dropshipintros_' + self.c.map.lower())
+        return any(name.lower() in names for e in picked for name in mapsini.slot_streams(records[e.get('record', template)]))
 
     def chain(self, zones, own):
         """Stage 2 (F1, F2; F-356): the zones the intro's flight lands at by the evac volume Long War spawns for their

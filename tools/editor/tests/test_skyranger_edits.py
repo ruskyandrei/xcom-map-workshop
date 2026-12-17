@@ -60,6 +60,33 @@ def lane1(spec):
 
 
 class SkyrangerLane(unittest.TestCase):
+    def test_rope_uses_first_moved_frame_and_keeps_flight_settings_out_of_spec(self):
+        scene = two_landings()
+        scene['missions'] = [dict(streams=[])]
+        moved = dict(ZONES[0], location=[1000.25, 900, 64], direction='east', flight='04')
+        doc = document(landingZones=[moved, ZONES[1]], skyranger=dict(PLACE, flight='06', shown=True, rope=True))
+        line = 'Maps=(Name="URB_Bar", StreamingMaps[0]=(MapName="CIN_DropshipIntros"))'
+        with mock.patch.object(skyranger_edits.map_sources, 'records_of', return_value=[line]):
+            spec, report = compile_project(doc, scene)
+        self.assertTrue(report['ok'], refused(report))
+        location, yaw = spawns.place(moved)['frame']
+        self.assertEqual(lane(spec), dict(shown=False, flight='rope', rope=dict(location=location, yaw=yaw),
+                                         takenOut=['PrefabInstance_11', 'PrefabInstance_10']))
+        self.assertEqual(report['skyranger'], lane(spec))
+        self.assertTrue(doc['skyranger']['shown'])
+        self.assertEqual(doc['skyranger']['flight'], '06')
+
+    def test_rope_needs_a_landing_and_a_dropship_intro(self):
+        scene = two_landings()
+        doc = document(skyranger=dict(rope=True))
+        line = 'Maps=(Name="URB_Bar", StreamingMaps[0]=(MapName="CIN_FastropeIntros"))'
+        with mock.patch.object(skyranger_edits.map_sources, 'records_of', return_value=[line]):
+            _, report = compile_project(doc, scene)
+        self.assertIn('rope-intro', [d['code'] for d in report['errors']])
+        scene['landings'] = []
+        _, report = compile_project(doc, scene)
+        self.assertIn('rope-landing', [d['code'] for d in report['errors']])
+
     def test_hidden_by_default_every_grounded_skyranger_goes(self):
         # S10: a project that says nothing of its Skyranger hides it after the landing: both landings' grounded
         # Skyrangers are taken out, and the intro's end takes its ship away

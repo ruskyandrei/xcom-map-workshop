@@ -574,7 +574,8 @@ def unheld_actors(own, zones):
 # A project's `skyranger` (schema 18): {location?: [x, y, z], yaw?, flight?, shown?}, every key optional; `location`
 # and `yaw` together are a place set by hand (the grounded Skyranger's mesh's pivot and yaw), `flight` the flight the
 # intro plays there, `shown: true` keeps the Skyranger on the map after the landing (S10). web/spawns.js has the twins.
-SKYRANGER_KEYS = ('location', 'yaw', 'flight', 'shown')
+# Rope replaces the dropship intro for the map. Keep its settings so switching back restores them.
+SKYRANGER_KEYS = ('location', 'yaw', 'flight', 'shown', 'rope')
 FLIGHTS = ('01', '02', '03', '04', '05', '06', '07', '08')
 # the grounded Skyranger's mesh (VEH_Skyranger_Grounded_REV) across and along, about its pivot (F-287); its box's
 # middle and half sizes in its own axes (its bounds: 317 ahead of the pivot along its own y, from about the ground up)
@@ -597,13 +598,13 @@ def skyranger_footprint(place, box=SKYRANGER_BOX):
 def valid_skyranger(s):
     """Whether a project's `skyranger` has its shape (web/project.js validSkyranger is the twin; tests/
     skyranger_cases.json holds the cases both pass): a record of the keys above alone, `location` three finite numbers
-    and `yaw` a finite number, given together or not at all, `flight` one of FLIGHTS, `shown` true or false."""
+    and `yaw` a finite number, given together or not at all, `flight` one of FLIGHTS, `shown` and `rope` booleans."""
     if not isinstance(s, dict) or set(s) - set(SKYRANGER_KEYS) or ('location' in s) != ('yaw' in s):
         return False
     if 'location' in s and not (_finite3(s['location']) and isinstance(s['yaw'], (int, float))
                                 and not isinstance(s['yaw'], bool) and math.isfinite(s['yaw'])):
         return False
-    return s.get('flight', '01') in FLIGHTS and isinstance(s.get('shown', False), bool)
+    return s.get('flight', '01') in FLIGHTS and all(isinstance(s.get(k, False), bool) for k in ('shown', 'rope'))
 
 
 def grounded_mesh(landing):

@@ -234,6 +234,24 @@ class MissionChanges:
     # ---- landing zones -----------------------------------------------------------------------------------------------
     ZONE_FIELDS = ('direction', 'kind', 'missionType', 'councilType', 'mission', 'flight', 'alternate', 'other', 'lwr', 'ew')
 
+    def op_intro(self, c):
+        """Switch the landing intro without changing the Skyranger or zone flight settings."""
+        if c['kind'] not in ('rope', 'default'):
+            raise PatchError('The landing intro must be rope or default.', 'bad-intro')
+        sky = self.doc.get('skyranger')
+        if sky is not None and not spawns.valid_skyranger(sky):
+            raise PatchError('Check the existing skyranger settings before changing the intro.', 'bad-skyranger')
+        sky = dict(sky or {})
+        if c['kind'] == 'rope':
+            sky['rope'] = True
+        else:
+            sky.pop('rope', None)
+        if sky:
+            self.doc['skyranger'] = sky
+        else:
+            self.doc.pop('skyranger', None)
+        self.say('Landing intro for all zones set to %s' % c['kind'])
+
     def zone_record(self, z, where):
         tidy = {k: z[k] for k in ('id', 'location', 'direction', 'kind') if k in z}
         tidy.update({k: copy.deepcopy(z[k]) for k in self.ZONE_FIELDS if k in z and k not in tidy})

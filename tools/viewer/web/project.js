@@ -232,17 +232,19 @@ export const validLandingZone = z => Boolean(z) && typeof z === 'object' && !Arr
 // every key optional: `location` and `yaw` together (the place set by hand), `flight` one of the game's eight flights,
 // `shown` true keeps it on the map after the landing (spawns.py valid_skyranger is the twin: tests/skyranger_cases.json
 // holds the cases both pass)
-export const SKYRANGER_KEYS = ['location', 'yaw', 'flight', 'shown'];
+// Rope replaces the dropship intro for the map. Keep its settings so switching back restores them.
+export const SKYRANGER_KEYS = ['location', 'yaw', 'flight', 'shown', 'rope'];
 export const SKYRANGER_FLIGHTS = ['01', '02', '03', '04', '05', '06', '07', '08'];
 export const validSkyranger = s => Boolean(s) && typeof s === 'object' && !Array.isArray(s)
   && Object.keys(s).every(k => SKYRANGER_KEYS.includes(k)) && ('location' in s) === ('yaw' in s)
   && (!('location' in s) || (Array.isArray(s.location) && s.location.length === 3 && s.location.every(v => typeof v === 'number' && Number.isFinite(v))
                              && typeof s.yaw === 'number' && Number.isFinite(s.yaw)))
-  && (!('flight' in s) || SKYRANGER_FLIGHTS.includes(s.flight)) && (!('shown' in s) || typeof s.shown === 'boolean');
+  && (!('flight' in s) || SKYRANGER_FLIGHTS.includes(s.flight)) && ['shown', 'rope'].every(k => !(k in s) || typeof s[k] === 'boolean');
 // (a record that says nothing is none: hidden after the landing, beside zone 1, the map's own flight)
 export const tidySkyranger = s => {
   const out = { ...(s.location ? { location: s.location.map(tidyLocation), yaw: tidyLocation(s.yaw) } : {}),
-                ...(s.flight ? { flight: s.flight } : {}), ...(s.shown === true ? { shown: true } : {}) };
+                ...(s.flight ? { flight: s.flight } : {}), ...(s.shown === true ? { shown: true } : {}),
+                ...(s.rope === true ? { rope: true } : {}) };
   return Object.keys(out).length ? out : null;
 };
 // a zone saved before schema 18 (`mission` one level's name) of a kind a tick can't have: the tick kind that lays its

@@ -99,7 +99,8 @@ What the editor does is what a change does:
   secondary, use; a Meld point's difficulty, destroyedOnTurn, spawnGroup; a volume's aliens, civilians), held to the
   compiler's own rule. `zone` adds a landing zone and `zone-set` sets its fields (a mission level lands at one zone at
   most); move, rotate (quarter turns) and delete take zones too. `missions` sets the missions the map serves, or adds
-  and drops entries.
+  and drops entries. Use `{"op":"intro","kind":"rope"}` to replace dropship intros for all landing zones.
+  Switch back with `{"op":"intro","kind":"default"}`. Check the compile report's `skyranger.flight`.
 - Snap is the list's (`off`, `fine` or `tile`, the editor's settings). Off, every value stays as given; on, a move, a
   turn or a cover block's side is taken in the setting's steps from where it stood, and every value a step changed is
   said. A spawn

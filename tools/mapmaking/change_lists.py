@@ -283,6 +283,9 @@ OPERATIONS = {
     'zone-set': Operation('7c', 'Set a landing zone\'s fields (direction, kind, missionType, councilType, mission, flight, '
                           'alternate, other, lwr, ew); null takes one out. move and rotate place it.',
                           [TARGET_FIELD, ('set', 'object', '{field: value or null}'), WAS], required=('target', 'set')),
+    'intro': Operation('7c', 'Choose the landing intro for all zones. Rope replaces dropship intros and keeps the '
+                       'Skyranger settings for switching back.',
+                       [('kind', 'text', 'rope or default')], required=('kind',)),
     'diagonal': Operation('8', 'Replace, remove or restore diagonal cover on one whole tile.',
                           [('tile', 'tile', 'whole tile and level'), ('toward', 'list', 'corner pairs [sx, sy], each sign -1 or 1'),
                            ('low', 'array', 'the half-cover subset of toward'), ('action', 'text', 'remove or restore')],

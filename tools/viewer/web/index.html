@@ -341,6 +341,7 @@
       <div id="landingInfo" class="lightnote"></div>
       <div class="lightfields">
         <label title="Normal: the squad lands in front of the drop zone. Inside: the six soldier points 288 units further back, inside the evac zone (58 of LWR's lines)">Kind<select id="landingKind"><option value="normal">Normal</option><option value="inside">Inside</option></select></label>
+        <label title="Rope replaces the dropship intro for every mission that uses it. Map default restores your Skyranger and flight choices.">Intro (all zones)<select id="landingIntro"><option value="default">Map default</option><option value="rope">Rope</option></select></label>
       </div>
       <div class="landingusers"><span>Used by</span>
         <label class="check" title="Long War Rebalance lands here: the zone gets a line in the variant's landing zones"><input id="landingLwr" type="checkbox"> Long War</label>
@@ -913,7 +914,7 @@
         <span>tiles · 12 levels</span>
       </div>
       <div class="identityrecords"><strong>Independent · Additional only</strong><div id="newMapPreview" role="status" aria-live="polite"></div></div>
-      <p class="optionsnote warn">Experimental. No landing intro. Deployment, enemy placement and campaign saves still need game testing.</p>
+      <p class="optionsnote warn">Experimental. Campaign selection and saves still need game testing.</p>
       <div class="buildoptionsfoot"><button type="button" id="newMapBack">Back</button><span class="buildestimate"></span><button type="submit" class="primary" id="newMapCreate" disabled>Create map</button></div>
     </form>
   </div>

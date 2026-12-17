@@ -894,6 +894,16 @@
  ],
  "valid": [
   {
+   "why": "rope keeps the dropship settings",
+   "valid": true,
+   "skyranger": {"rope": true, "shown": true, "flight": "05"}
+  },
+  {
+   "why": "rope requires a boolean",
+   "valid": false,
+   "skyranger": {"rope": 1}
+  },
+  {
    "why": "none of its keys: the defaults",
    "valid": true,
    "skyranger": {}
