@@ -12,9 +12,9 @@ Statuses:
 
 ## Open now
 
-- F-416 (17 December, [EXP-169](experiments/EXP-169-new-map-foundation.md)). A blank layout on
-  the multiplayer stage builds with an Abduction record. The minimum package for a playable
-  single-player starting map is still open.
+- F-416 (17 December, [EXP-169](experiments/EXP-169-new-map-foundation.md) and
+  [EXP-170](experiments/EXP-170-reusable-stage.md)). A small derived package regenerated and
+  accepted a building offline. Single-player deployment and campaign use are still open.
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
   [EXP-160](experiments/EXP-160-startup-grid.md) repeated the failure. The landed layout played up to 20.
@@ -8285,6 +8285,15 @@ spawn points. Selecting just Abduction produced one Abduction record with the mu
 map's family. No Skyranger was found. A grounded version stripped of the five test props kept
 the same spawn and identity constraints. Check the minimum live and stored dependencies, landing,
 campaign selection and saves before using a derived package as a single-player starting map.
+
+[EXP-170](experiments/EXP-170-reusable-stage.md) kept the ground and equipped the level
+before removing the twelve multiplayer points, their two prefab instances, two vehicle prefabs,
+two markers and the original pod. The 54 × 54 × 12 source kept six soldier starts, four cursor
+volumes and 2,916 floor cells. A fresh workspace reproduced the same package digest. Adding a
+two-floor platform then gave the same floor membership and tile counts as building the edit
+directly on stock. A cleared campaign control also had twelve multiplayer points. Their presence
+alone cannot diagnose a play failure. The trimmed stage still needs a verified landing and
+encounter setup. No campaign was run.
 
 ### F-415 · Two bare stream names hide Research Outpost's extraction level
 
