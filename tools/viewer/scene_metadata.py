@@ -37,6 +37,13 @@ class _Everything:
         return True
 
 
+def listed_actors(p):
+    """Membership in the persistent level. A build keeps removed actors' exports, but clears their slots
+    in this list. An empty list is conclusive. Only an unreadable list falls back to all actors."""
+    listed = level_list(p)
+    return _Everything() if listed is None else listed
+
+
 def tile_header(p, container):
     """The tile counts [nx, ny, nz] in the header of a world data container's first store."""
     r = p.native(container)
@@ -357,9 +364,10 @@ def rebuild_spheres(p, warn=None):
     an actor against when it chooses by the volume (F-369), smaller than the cube the battle reworks. A volume turned
     about an off-centre brush, or one that can't be read, is left out and said to `warn`."""
     level = p.by_name.get("TheWorld.PersistentLevel")
+    listed = listed_actors(p)
     out = []
     for index, name in enumerate(p.paths, 1):
-        if p.cls(index) != "XComRebuildWorldDataVolume" or p.exports[index - 1]["outer"] != level:
+        if index not in listed or p.cls(index) != "XComRebuildWorldDataVolume" or p.exports[index - 1]["outer"] != level:
             continue
         try:
             brush = p.effective(index, "Brush", 0) or 0
@@ -555,9 +563,10 @@ def cursor_volumes(p):
     """The level's cursor volumes (XComCursorVolume): [dict(name, floor: its m_iFloorNumber, box: its world box,
     stair: m_bTreatAsStair)], by floor and height. They tell the cursor which floor a height is (the mouse wheel's
     floors; findings register F-88), apart from any building's floor volumes."""
+    listed = listed_actors(p)
     out = []
     for index, name in enumerate(p.paths, 1):
-        if p.cls(index) != "XComCursorVolume" or not name.startswith("TheWorld.PersistentLevel."):
+        if index not in listed or p.cls(index) != "XComCursorVolume" or not name.startswith("TheWorld.PersistentLevel."):
             continue
         box = volume_bounds(p, index)
         if box:
@@ -594,8 +603,7 @@ def effect_metadata(p):
     level = p.by_name.get("TheWorld.PersistentLevel")
     if level is None:
         return []
-    listed = level_list(p)      # None (not read): every effect counts as listed, as effects_metadata.describe has it
-    listed = _Everything() if listed is None else listed
+    listed = listed_actors(p)
     members = prefab_members(p)
     pieces, effects = [], []
     for index, name in enumerate(p.paths, 1):
@@ -683,9 +691,10 @@ def skyranger_metadata(p, warn=None):
 def _landing_records(p, warn=None):
     """(landing_metadata's landings, every grounded Skyranger's record) of one pass over the map."""
     level = "TheWorld.PersistentLevel."
+    listed = listed_actors(p)
     landings, skyrangers = [], []
     for index, name in enumerate(p.paths, 1):
-        if p.cls(index) != "PrefabInstance" or not name.startswith(level) or name.count(".") != 2:
+        if index not in listed or p.cls(index) != "PrefabInstance" or not name.startswith(level) or name.count(".") != 2:
             continue
         template = p.effective(index, "TemplatePrefab")
         template = p.name(template) if isinstance(template, int) and template else ""
@@ -699,7 +708,7 @@ def _landing_records(p, warn=None):
             continue
         actors = []
         for arch, inst in pairs:
-            if inst <= 0 or not p.name(inst).startswith(level) or p.name(inst).count(".") != 2:
+            if inst <= 0 or inst not in listed or not p.name(inst).startswith(level) or p.name(inst).count(".") != 2:
                 continue
             cls, short = p.cls(inst), p.name(arch).split(".")[-1] if arch else ""
             role = LANDING_ROLES.get(short) if template.startswith(LANDING_TEMPLATE) else \
@@ -719,7 +728,7 @@ def _landing_records(p, warn=None):
         (landings if template.startswith(LANDING_TEMPLATE) else skyrangers).append(record)
     # each Skyranger's dust (18 November 2026: the Skyranger and its effects stay or go together)
     for index, name in enumerate(p.paths, 1):
-        if not skyrangers or p.cls(index) != "Emitter" or not name.startswith(level) or name.count(".") != 2:
+        if not skyrangers or index not in listed or p.cls(index) != "Emitter" or not name.startswith(level) or name.count(".") != 2:
             continue
         arch = p.exports[index - 1]["arch"]
         if not arch or p.name(arch).split(".")[-1] not in SKYRANGER_EXTRA:
@@ -793,18 +802,19 @@ def building_metadata(p, objects, kismet=None):
     `floors` gets its listings. Export 21 added actor, level, isUfo, referencedBy and plain (the editor's map buildings,
     private/plans/done/map-buildings-editable-plan.md, E0b); the export adds `van` (compiler.van_buildings)."""
     kismet = kismet or {}
+    listed = listed_actors(p)
     buildings = []
     by_actor = {}
     for obj in objects:
         obj["floors"] = []
         by_actor.setdefault(obj["actor"],[]).append(obj)
     for index,name in enumerate(p.paths,1):
-        if p.cls(index) != "XComBuildingVolume" or not name.startswith("TheWorld.PersistentLevel."):
+        if index not in listed or p.cls(index) != "XComBuildingVolume" or not name.startswith("TheWorld.PersistentLevel."):
             continue
         floors, named = [], set(kismet.get(index, []))
         for fi,row in enumerate(p.structs(p.effective(index,"Floors"))):
             def value(key, default=None): return row.get((key,0),{}).get("value",default)
-            refs = [r for r in p.refs(value("FloorVolumes")) if r > 0] if value("FloorVolumes") else []
+            refs = [r for r in p.refs(value("FloorVolumes")) if r > 0 and r in listed] if value("FloorVolumes") else []
             for ref in refs: named.update(kismet.get(ref, []))
             boxes = [b for ref in refs if ref>0 and (b:=volume_bounds(p,ref))]
             top = max(b["max"][2] for b in boxes) if boxes else None
@@ -812,7 +822,7 @@ def building_metadata(p, objects, kismet=None):
             members = []
             for entry in p.structs(value("m_aCachedActors")):
                 ref = entry.get(("ResidentActor",0),{}).get("value",0)
-                if ref<=0: continue
+                if ref <= 0 or ref not in listed: continue
                 cutdown = entry.get(("CutdownFloor",0),{}).get("value",0)
                 member = dict(actor=p.name(ref),cutdownFloor=cutdown)
                 members.append(member)

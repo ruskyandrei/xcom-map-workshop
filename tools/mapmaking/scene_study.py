@@ -94,7 +94,7 @@ def things(scene, kinds=KINDS):
     for kind, key in (('light', 'lights'), ('effect', 'effects'), ('sound', 'sounds'), ('flare', 'flares'), ('decal', 'decals')):
         if kind not in kinds: continue
         for r in s.get(key) or []:
-            if r.get('layer', 'base') != 'base' or r.get('stream'): continue
+            if r.get('layer', 'base') != 'base' or r.get('stream') or r.get('listed') is False: continue
             extra = []
             if kind == 'light':
                 name, extra = '%s light' % r.get('kind'), [r.get('role') or '']
@@ -368,6 +368,7 @@ def plan_levels(scene):
             if str(a.get('role') or '').startswith('soldier'):
                 mark('landing', a.get('path'), a['location'], 'S')
     for sp in scene.s.get('spawns') or []:
+        if sp.get('listed') is False: continue
         if sp.get('kind') == 'noSpawn' and sp.get('box'):
             lo, hi = sp['box']['min'], sp['box']['max']
             for level in levels_of(scene, lo[2] - LEVEL, hi[2]):
@@ -969,7 +970,9 @@ def add_commands(commands):
                       group='scene', description='List what a prepared map places, one row for each kind (mesh, effect, sound, '
                       'light, decal): how many, its class, its size at no turn (x by y by z), the turns and levels it stands '
                       'at, the tiles it spans and the roles it plays (cover, walking, sight, floor). --each lists every '
-                      'placing instead, with its tile, level, turn and building floor.')
+                      'placing instead, with its tile, level, turn and building floor. For an imported build, run '
+                      'mapmaker prepare <map> after updating. Removed actors still stored in the package are omitted '
+                      'when the level actor list can be read.')
     p.add_argument('map', help='a prepared map')
     p.add_argument('words', nargs='*', help='only things whose name, actor or class holds every word (any case)')
     p.add_argument('--kind', help='only things one of whose kind words holds this (any case, part of a word). Each thing\'s '

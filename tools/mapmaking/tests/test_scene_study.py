@@ -2,6 +2,8 @@
 what it says when nothing matches; a map that is not prepared; and what a cleared project still has of its base map.
 No game install is read; `scene find`'s library is a stand-in server."""
 import contextlib
+import struct
+import sys
 import unittest
 from unittest import mock
 
@@ -31,6 +33,59 @@ class Study(fx.Computer):
 
 
 class Pieces(Study):
+    def test_built_map_uses_the_levels_actors_when_imported(self):
+        """Build leaves deleted actors in the package and zeros their slots in the level."""
+        import export
+        import map_import
+        with mock.patch.object(sys, 'path', [str(fx.REPO / 'tools/tests'), *sys.path]):
+            from shared_fixtures import made_up_package
+
+        none = bytes(12)  # net index and end of properties
+        level = none + struct.pack('<8i', 2, 6, 0, 5, 0, 9, 0, 12)
+        objects = [('World', 'TheWorld', 0, none), ('Level', 'PersistentLevel', 1, level),
+                   ('StaticMeshActor', 'OldCrate', 2, none), ('StaticMeshComponent', 'Mesh', 3, none),
+                   ('StaticMeshActor', 'NewCrate', 2, none), ('StaticMeshComponent', 'Mesh', 5, none),
+                   ('PointLight', 'OldLamp', 2, none), ('PointLightComponent', 'Light', 7, none),
+                   ('PointLight', 'NewLamp', 2, none), ('PointLightComponent', 'Light', 9, none),
+                   ('XComBuildingVolume', 'OldBuilding', 2, none), ('XComBuildingVolume', 'NewBuilding', 2, none)]
+        names = ('LightComponent', 'ObjectProperty')
+        index = made_up_package(objects, extra_names=names)[1]['index']
+        for i in (7, 9):
+            prop = struct.pack('<7i', index['LightComponent'], 0, index['ObjectProperty'], 0, 4, 0, i + 1)
+            objects[i - 1] = (*objects[i - 1][:3], none[:4] + prop + none[4:])
+        path = self.home / 'Rebuilt.upk'
+        path.write_bytes(made_up_package(objects, extra_names=names)[0])
+        entry = map_import.import_map(path, {}, self.game, self.home / 'imports')
+        package = export.Package(entry['package'])
+        exporter = export.Exporter(package, self.home)
+        # Use the study's crate mesh and grid in place of real game assets.
+        study = sf.study_scene()
+        exporter.meshes['1'] = study['meshes']['1']
+
+        def crate(actor, component):
+            return sf.placed(package.name(actor).split('.')[-1], '1', package.cls(actor), sf.at(1, 1))
+
+        with mock.patch.object(exporter, 'component', crate):
+            data = exporter.run()
+        data['tileGrid'] = study['tileGrid']
+        sf.write_scene(self.ws.cache, data, version=export.EXPORT_VERSION)
+        rows = self.ok('pieces', 'Rebuilt', '--each')['data']['groups']
+        self.assertCountEqual([p['actor'] for g in rows for p in g['placings']], ['NewCrate', 'NewLamp'])
+        self.assertEqual([b['actor'] for b in data['buildings']], ['NewBuilding'])
+
+    def test_not_loaded_records_are_not_placements(self):
+        data = sf.study_scene()
+        for key in ('effects', 'sounds', 'decals', 'spawns'):
+            data[key][0]['listed'] = False
+        sf.write_scene(self.ws.cache, data)
+        groups = self.ok('pieces', sf.MAP)['data']['groups']
+        self.assertEqual({g['kind'] for g in groups}, {'piece', 'light'})
+        self.assertNotIn('P', self.ok('plan', sf.MAP)['data']['levels'][0]['rows'][1])
+        sf.cleared_project(self.ws, cleared={})
+        left = self.ok('left', 'study')['data']
+        self.assertNotIn('pod', {sp['kind'] for sp in left['spawnPoints']})
+        self.assertEqual(left['effects'], [])
+
     def test_kinds_counts_and_places(self):
         a = self.ok('pieces', sf.MAP)
         rows = {(g['kind'], g['name']): g for g in a['data']['groups']}

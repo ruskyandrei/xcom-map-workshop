@@ -31,7 +31,7 @@ import { activeMapId, lighting, clearedParts, copySerial, data, effectIndex, eff
          setTipDirty, setWavePlayer, spawnsOn, streamSet, volumesOn, wavePlayer, zonesOn } from './editor_state.js';
 import { drawable, leftOut, makeLikeness, SWAP, viewHeight } from './effects_preview.js';
 import { effectFloors, effectRecords, keptValues, KIND_LABEL, parameterControls, parameterRows, particleSoundLine, recordChips, recordLines, recordName,
-         savedValues, shownOnFloor, soundReach, survivesClear, tintOf, tintVector, VALUE_LIMITS, valuesViewOnly, withValues } from './effects_rules.js';
+         savedValues, shownOnFloor, showParticles, soundReach, survivesClear, tintOf, tintVector, VALUE_LIMITS, valuesViewOnly, withValues } from './effects_rules.js';
 import { LIMITS as LIKENESS_LIMITS, parametersOf } from './effects_sim.js';
 import { boxShape, makeEffectMarker, markersNear, nearestMarker, paintEffectMarker, reachShape } from './effects_view.js';
 import { actorMatrix } from './gizmo.js';
@@ -271,13 +271,11 @@ export function createEffectsWiring({ $, cleanupGhostly, cleanupHidden, actorPos
         const o = root.userData.source;
         if (o.kind !== 'effect' || !root.userData.there) continue;
         const now = effectNow(root, o);
-        // (one saved hidden, as one that starts off, is drawn only while it is picked: the game draws neither, E5)
-        if ((now.startsOn === false || now.hidden) && pickedEffect !== o.id) continue;
-        want(root, now, o.id);
+        if (showParticles(now, pickedEffect === o.id)) want(root, now, o.id);
       }
       for (const m of derivedEffects.children) {
         const r = m.userData.record;
-        if (m.userData.there && r.kind === 'effect' && r.startsOn !== false && !r.hidden) want(m, r, `derived:${m.id}`);
+        if (m.userData.there && showParticles(r)) want(m, r, `derived:${m.id}`);
       }
     }
     for (const owner of [...likenesses.keys()]) if (!wanted.has(owner)) dropLikeness(owner);

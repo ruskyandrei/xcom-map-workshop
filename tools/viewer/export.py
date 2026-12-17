@@ -27,7 +27,7 @@ from PIL import Image
 from export_math import multiply, transform, view_matrix
 import background_sound
 from scene_metadata import (building_metadata, cursor_volumes, effect_metadata, landing_metadata, skyranger_metadata, destruction, fragment_breaks, kismet_references, prefab_members, tile_grid,
-                            tactical_metadata, spawn_metadata, trigger_counts)
+                            tactical_metadata, spawn_metadata, trigger_counts, listed_actors)
 from mission_metadata import donor_objects
 import missions as mission_kinds
 from resolver import resolve_scene
@@ -182,10 +182,11 @@ import settings
 #     on every actor's record (chooser_fields: `tag` where it is not the class's name, and a light's, effect's,
 #     sound's, flare's or decal's `archetype` and `editorLayers`)
 # 60: include mission levels and intros named without quotes, including EW's bare map records (F-415).
+# 61: use the level's actor list for pieces, lights, decals, buildings, volumes and landings when reopening a build.
 # The library's pieces are not kept by this version (since 24 November 2026: library.piece_folder): a change here to
 # what a piece of another map carries (its meshes, materials or textures as written, or a field of its record) raises
 # library.PIECE_VERSION as well, and tests/test_piece_version.py's fingerprints are written again.
-EXPORT_VERSION = 60
+EXPORT_VERSION = 61
 LIGHT_METADATA_VERSION = 1
 # What reading one piece, texture, record or streamed package of a damaged or modded package can raise, caught alike by
 # every per-piece guard of the export so one unreadable actor never ends the whole map's (review finding 50): the
@@ -844,8 +845,9 @@ class Exporter:
         (`content`), which a layer keeps for stream_layers' and compose_scene's counts."""
         p = self.p
         stream = self.prefix.startswith('stream-')
-        actors = [i for i,n in enumerate(p.paths,1) if n.startswith("TheWorld.PersistentLevel.") and n.count(".")==2
-                  and not n.rsplit(".",1)[-1].startswith("Default__")]
+        listed = listed_actors(p)
+        actors = [i for i, n in enumerate(p.paths, 1) if i in listed and n.startswith("TheWorld.PersistentLevel.")
+                  and n.count(".") == 2 and not n.rsplit(".", 1)[-1].startswith("Default__")]
         selected = set(actors)
         self.prefabs = prefab_members(p, self.warn)
         self.kismet = kismet_references(p, self.warn)

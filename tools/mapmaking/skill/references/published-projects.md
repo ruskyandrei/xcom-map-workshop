@@ -55,6 +55,11 @@ changed or a name is taken, inspect the list again before doing anything else. N
   copied whole or not at all: a companion file gone from the user's folder, another file than the hash, or a map of
   that name here already as other files stops it, and the answer says what is missing, how the user provides it and
   what can't run until then. Never take a map that can't be copied for an empty one, and never rename one.
+- **For an imported build**, run `mapmaker prepare <map>` after an editor update, then check
+  `mapmaker scene pieces <map> --each` and `mapmaker scene buildings <map>`. Check a known removal and a
+  replacement by actor name. A package can retain both, but only actors still in the level belong in the scene.
+  Import keeps the build's mission records when it finds them. To continue editing the original groups, fetch the
+  saved project instead. A project's saved changes are applied once over its base map when it opens.
 - **The time of day and the background sound** of a fetched project are set as on any map
   (`mapmaker settings time <key> <hours>`, `mapmaker settings sound <key> <words>`): they change the working copy
   alone, keep the save in a run, and go back with the rest by diff and put.

@@ -1053,6 +1053,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   goes into the game. The map is listed at once with an <b>imported</b> tag by its name, under its missions and under
   the <b>Imported</b> chip, and is read from the file the first time you open it, as a game map is. Of several files
   picked together, those that need nothing from you are imported without the step, and one line tells of them all.</p>
+<p><b>When you import your own build, keep the original project.</b> The built map becomes a new base.
+  You can edit the pieces the game loads, but the file does not restore your project groups or the steps used
+  to make them. Leave the build folder together so Import can read the mission records in <code>manifest.json</code>
+  and find the other packages. Those records can still name the original map family and use its mission descriptions.
+  <b class="ui">Shown as</b> changes the label in the map browser only.</p>
 <p>A project on an imported map is edited, built, played (<a href="#play">Play in game</a>), installed for campaigns
   and packed like one on a game map. In a campaign install it always goes in beside the game's maps (Additional), since
   there is no game map for it to replace. <b class="ui">Play in game</b> also plays an imported map by itself, with no
@@ -3850,7 +3855,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>Unsaved changes are kept for you.</b> If the browser closes, reopening the project offers them back:
     <b class="ui">Restore them</b> or <b class="ui">Discard them</b>.</li>
   <li>Each save is a new revision, and the one before is kept as a backup beside it.</li>
-  <li>Opening a project starts with an empty undo history.</li>
+  <li>Opening a project starts with an empty undo history. The editor loads the base map, then applies the saved
+    changes once. Even after <b class="ui">Clear map</b>, loading a large base can take time.
+    Use <b class="ui">Save as…</b> with a new name to keep a separate copy of your work on the same base.
+    <a href="#import-map">Importing a build</a> lets you start a new project from the built layout.</li>
 </ul>
 
 <h4 id="save-as">Save as… and Open…</h4>

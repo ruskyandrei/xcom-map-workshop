@@ -5,7 +5,7 @@
 // Run: node tools/viewer/tests/effects_rules_test.mjs
 import assert from 'node:assert/strict';
 import { colourNamed, effectFloors, effectRecords, keptValues, parameterControls, parameterRows, particleSoundLine, recordChips, recordLines, recordName, savedValues, soundReach,
-         shownOnFloor, survivesClear, tintOf, tintVector, valuesViewOnly, withValues } from '../web/effects_rules.js';
+         shownOnFloor, showParticles, survivesClear, tintOf, tintVector, valuesViewOnly, withValues } from '../web/effects_rules.js';
 
 const PL = 'TheWorld.PersistentLevel.';
 const beam = {
@@ -25,6 +25,14 @@ const data = {
   soundWaves: { 'URB_Bar|SoundParticleObjects.DropshipIdle': { path: 'SoundParticleObjects.DropshipIdle', name: 'DropshipIdle', seconds: 12.5, channels: 1, rate: 44100, playable: true } },
 };
 data.effects = [beam];
+
+assert.equal(showParticles(beam), true);
+assert.equal(showParticles({ ...beam, listed: undefined }), true);
+for (const flags of [{ listed: false }, { startsOn: false }, { hidden: true }]) {
+  assert.equal(showParticles({ ...beam, ...flags }), false);
+  assert.equal(showParticles({ ...beam, ...flags }, true), true);
+}
+assert.equal(showParticles({ ...beam, kind: 'sound' }, true), false);
 
 // ---- names and chips
 assert.equal(recordName(beam, data), 'HeadLight_Beam_Cheap');

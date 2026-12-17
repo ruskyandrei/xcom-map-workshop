@@ -110,6 +110,7 @@ def item(value): return {'value':value}
 class FloorTests(unittest.TestCase):
     def test_cursor_volumes_by_floor_with_their_boxes(self):
         class P:
+            by_name = {}
             paths=['TheWorld.PersistentLevel.XComCursorVolume_1','TheWorld.PersistentLevel.XComCursorVolume_0',
                    'TheWorld.PersistentLevel.XComLevelActor_0','Other.XComCursorVolume_9']
             def cls(self,i): return 'XComLevelActor' if i==3 else 'XComCursorVolume'
@@ -118,6 +119,10 @@ class FloorTests(unittest.TestCase):
         boxes={1:{'min':[0,0,210],'max':[9,9,402]},2:{'min':[0,0,0],'max':[9,9,210]}}
         with patch('scene_metadata.volume_bounds',side_effect=lambda p,i:boxes[i]):
             result=cursor_volumes(P())
+            with patch('scene_metadata.level_list', return_value={0, 1, 3}):
+                self.assertEqual(cursor_volumes(P()), [result[1]])
+            with patch('scene_metadata.level_list', return_value=set()):
+                self.assertEqual(cursor_volumes(P()), [])
         self.assertEqual(result,[dict(name=P.paths[1],floor=1,box=boxes[2],stair=False),
                                  dict(name=P.paths[0],floor=2,box=boxes[1],stair=True)])
 
@@ -185,6 +190,7 @@ class FloorTests(unittest.TestCase):
 
     def test_only_source_cache_membership_is_used(self):
         class P:
+            by_name = {}
             paths=['TheWorld.PersistentLevel.Building','TheWorld.PersistentLevel.Roof','TheWorld.PersistentLevel.Other']
             def cls(self,i): return 'XComBuildingVolume' if i==1 else 'XComLevelActor'
             def name(self,i): return self.paths[i-1] if i<=len(self.paths) else f'FloorVolume_{i}'
@@ -208,6 +214,11 @@ class FloorTests(unittest.TestCase):
         self.assertEqual(result[0]['floors'][1]['top'],402)
         # export 15: each floor's volume boxes, for a copy's floor
         self.assertEqual(result[0]['floors'][1]['boxes'],[{'min':[0,0,210],'max':[1,1,402]}])
+        with patch('scene_metadata.level_list', return_value={1, 3, 10}), \
+             patch('scene_metadata.volume_bounds', return_value=None), patch('scene_metadata.plain_box', return_value=True):
+            floors = building_metadata(P(), objects)[0]['floors']
+        self.assertEqual(floors[0]['volumes'], ['FloorVolume_10'])
+        self.assertEqual((floors[1]['volumes'], floors[1]['members'], objects[0]['floors']), ([], [], []))
 
 
 if __name__=='__main__': unittest.main()

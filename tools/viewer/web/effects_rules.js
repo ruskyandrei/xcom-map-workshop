@@ -285,6 +285,11 @@ export function valuesViewOnly(r) {
   return r?.can?.values ? null : (r?.why?.values ?? 'the map\'s export doesn\'t say its values can change');
 }
 
+/** A removed emitter stays inspectable in Effects. Only a deliberate pick previews its particles. */
+export function showParticles(r, picked = false) {
+  return r.kind === 'effect' && (picked || (r.listed !== false && r.startsOn !== false && !r.hidden));
+}
+
 /** Whether a cleared map keeps a record (tools/bake/native_copy.py clear_level): an effect, a sound or a flare goes
  *  unless it is the landing's (the Skyranger's lights, dust and sound stay with it), the project moved it itself or
  *  its carrying piece survives the clear moved (the Build keeps both), or the clear keeps the scenery outside the play

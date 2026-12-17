@@ -516,7 +516,7 @@ def base_spawns(scene, document, origin, kinds=None):
             records[game_scene.short(t.get('actor'))] = o
     out = []
     for sp in scene.s.get('spawns') or []:
-        if kinds is not None and sp.get('kind') not in kinds:
+        if sp.get('listed') is False or (kinds is not None and sp.get('kind') not in kinds):
             continue
         name = game_scene.short(sp.get('actor'))
         box = sp.get('box')

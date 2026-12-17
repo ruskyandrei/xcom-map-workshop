@@ -23,7 +23,7 @@ import decal_records  # noqa: E402
 from export_math import multiply, transform  # noqa: E402
 from mesh import write_glb  # noqa: E402
 from package import FormatError  # noqa: E402
-from scene_metadata import level_list  # noqa: E402
+from scene_metadata import listed_actors  # noqa: E402
 
 OWNERS = decal_records.OWNERS
 
@@ -75,16 +75,17 @@ def records(exporter, objects):
     decal-<id>.glb in the export's folder. `objects` are the package's pieces as the export made them."""
     p = exporter.p
     pieces = {o['id']: o for o in objects}
-    listed = level_list(p)          # (None: not read, every actor taken as listed)
+    listed = listed_actors(p)
     out = []
     for actor, name in enumerate(p.paths, 1):
-        if not name.startswith('TheWorld.PersistentLevel.') or name.count('.') != 2 or p.cls(actor) not in OWNERS:
+        if (actor not in listed or not name.startswith('TheWorld.PersistentLevel.')
+                or name.count('.') != 2 or p.cls(actor) not in OWNERS):
             continue
         for component in p.children.get(actor, []):
             if p.cls(component) != 'DecalComponent':
                 continue
             try:
-                record = one(exporter, actor, component, pieces, listed is None or actor in listed)
+                record = one(exporter, actor, component, pieces)
             except (FormatError, ValueError, IndexError, KeyError, np.linalg.LinAlgError) as error:
                 exporter.warn(p.name(component), f'Decal not read: {error}')
                 continue
@@ -93,9 +94,8 @@ def records(exporter, objects):
     return out
 
 
-def one(exporter, actor, component, pieces, listed):
-    """One decal's record (records' form), or None for a component with no receivers. `listed`: whether its actor is
-    in the level's actor list (the Build's clear takes only what is)."""
+def one(exporter, actor, component, pieces):
+    """One listed decal's record (records' form), or None for a component with no receivers."""
     p, prefix = exporter.p, exporter.prefix
     found = decal_records.receivers(p.native(component), p)
     if not found:
@@ -133,7 +133,7 @@ def one(exporter, actor, component, pieces, listed):
                 location=_round(p.effective(actor, 'Location', [0, 0, 0])),
                 rotation=[int(v) for v in p.effective(actor, 'Rotation', [0, 0, 0])],
                 hidden=bool(p.effective(actor, 'bHidden', False) or p.effective(component, 'HiddenGame', False)),
-                listed=listed,
+                listed=True,
                 prefab=exporter.prefabs.get(actor), liesOn=lies_on,
                 material=exporter.section_material(material, 0) if material else None,
                 size=dict(width=round(f['width'], 4), height=round(f['height'], 4), nearPlane=round(f['nearPlane'], 4),

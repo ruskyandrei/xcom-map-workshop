@@ -116,6 +116,12 @@ class Sources(unittest.TestCase):
         self.assertEqual(command[command.index('--game') + 1], str(self.game))
         self.assertNotIn('--records', runner.export_command('URB_Bar'))
 
+        # An imported build prepared before the actor-list fix is offered for re-export on open.
+        import export
+        listed['maps']['EU_Place'].update(ready=True, priority=(60,))
+        shown = {m['id']: m for m in catalogue.public_catalogue(listed, export.EXPORT_VERSION)['maps']}
+        self.assertTrue(shown['EU_Place']['outdated'])
+
     def test_a_map_taken_out_is_not_listed_again(self):
         """Its exports stay in the cache; the server's list, made at its start, leaves them out (map_import.remove keeps
         the map's folder under .workshop/deleted)."""

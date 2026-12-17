@@ -9,6 +9,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -137,6 +138,13 @@ class OnTheInstall(unittest.TestCase):
         self.assertFalse(any(part['piece'] == gone for r in found for part in r['receivers']))
         self.assertTrue(any('is left out' in d['message'] for d in ex.diagnostics))
         self.assertLess(sum(r['mesh']['triangles'] for r in found if r['mesh']), 4434)
+
+    def test_removed_decals_do_not_report_their_missing_receivers(self):
+        import export
+        ex = export.Exporter(self.p, Path(self.folder.name))
+        with patch('scene_metadata.level_list', return_value={0}):
+            self.assertEqual(decals.records(ex, []), [])
+        self.assertEqual(ex.diagnostics, [])
 
 
 if __name__ == '__main__':

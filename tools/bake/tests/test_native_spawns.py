@@ -238,6 +238,9 @@ class FarmLandingTakenOut(unittest.TestCase):
                      'Emitter_8', 'AmbientSoundSimpleToggleable_9', 'XComBuildingVolume_9', 'PlayerStart_7', 'XComSpawnPoint_47'):
             self.assertIn(name, self.record['taken'])
         native_spawns.verify_taken(self.q, self.record)
+        # Reopening the built package must not put back the second landing or its ship.
+        self.assertEqual([l['group'] for l in scene_metadata.landing_metadata(self.q)], ['Group0'])
+        self.assertEqual(len(scene_metadata.skyranger_metadata(self.q)), 1)
         listed = {self.q.name(i).split('.')[-1] for i in native_copy.level_actors(self.q) if i > 0}
         for name in self.KEPT:
             self.assertIn(name, listed)
