@@ -4,6 +4,7 @@ Only the local editor builds the derived stage. The agent stores the same saved 
 the page and keeps base.json alongside it for generators. The recipe travels with the
 document. Its UPK and export can be regenerated from the specified game files.
 """
+import argparse
 import uuid
 
 import paths
@@ -149,6 +150,7 @@ def restore(ws, client, key, result):
 def add_command(commands):
     p = commands.leaf('blank', run_blank, 'Start an independent Abduction map with a flat floor',
                       description='Create an independent Abduction map from the installed game in this workspace only. '
+                      'The editor generates mission names automatically. For LWR loadout text see settings identity --help. '
                       'The flat layout includes one editable landing zone with six soldier starts. '
                       'Choose Skyranger or Rope in Landing zones. Change missions and resize the grid later '
                       'in the editor or set missions and stage in a generator. '
@@ -156,7 +158,8 @@ def add_command(commands):
                       'after an interruption. Use new <map> instead to start from an existing layout.')
     p.add_argument('name', help='project name')
     p.add_argument('--key', help='new workspace key, otherwise derived from the project name')
-    p.add_argument('--title', help='optional title in mission records. For LWR loadout text see settings identity --help')
+    # Older scripts and interrupted creation receipts can still supply the original name.
+    p.add_argument('--title', help=argparse.SUPPRESS)
     p.add_argument('--size', type=int, nargs=3, default=[54, 54, 12], metavar=('WIDTH', 'DEPTH', 'LEVELS'),
                    help='5 to 256 tiles per side, at least one side 8 or more, and 3 to 30 levels '
                         '(default 54 54 12). Grids of 21 levels or more can crash at mission start.')

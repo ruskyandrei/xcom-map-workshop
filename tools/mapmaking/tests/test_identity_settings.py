@@ -45,6 +45,20 @@ class Identity(fx.Computer):
     def saved(self):
         return self.stand.projects.load(self.doc['id'])
 
+    def test_identity_help_offers_automatic_names_and_loadout_descriptions(self):
+        import io
+        import mapmaker
+        parser = mapmaker.parser()
+        with mock.patch('sys.stdout', new_callable=io.StringIO) as out, self.assertRaises(SystemExit) as shown:
+            parser.parse_args(['settings', 'identity', '--help'])
+        self.assertEqual(shown.exception.code, 0)
+        self.assertIn('generates mission names automatically', out.getvalue())
+        self.assertIn('--loadout-area', out.getvalue())
+        self.assertNotIn('title', out.getvalue().lower())
+        proposal = self.identity('--independent', '--preview')['data']
+        self.assertEqual(proposal['mapIdentity'], dict(mode='independent'))
+        self.assertEqual(proposal['identity']['rows'][0]['display'], self.doc['output']['shipAs'] + ' (Abduction) |0')
+
     def test_preview_uses_real_mission_rules_without_a_server_or_a_write(self):
         before = {p: p.read_bytes() for p in self.ws.root.rglob('*') if p.is_file()}
         with mock.patch.object(workspace_server, 'session', side_effect=AssertionError('server started')):
@@ -93,7 +107,11 @@ class Identity(fx.Computer):
             self.assertEqual(self.folder.base(), dict(self.doc, mapIdentity=doc['mapIdentity']))
             self.assertEqual(self.identity('--independent')['revision'], doc['revision'])
             self.assertEqual(self.saved(), doc)
-            self.identity('--independent', '--clear-title', '--no-borrow-picture')
+            self.identity('--independent', '--no-borrow-picture')
+            retained = dict(mode='independent', title='Pier 7', includeMiniMods=True)
+            self.assertEqual(self.saved()['mapIdentity'], retained)
+            self.assertEqual(self.folder.base()['mapIdentity'], retained)
+            self.identity('--independent', '--clear-title')
             self.assertEqual(self.saved()['mapIdentity'], dict(mode='independent', includeMiniMods=True))
             self.identity('--independent', '--no-include-minimods')
             self.assertEqual(self.saved()['mapIdentity'], dict(mode='independent'))

@@ -4,15 +4,15 @@ import { api, uuid, STAGE_GRID_MAX, STAGE_LEVELS_MAX } from './project.js';
 
 export function connectNewMap({ $, goTo }) {
   const dialog = $('mapDialog'), browser = $('mapForm'), form = $('newMapForm');
-  const name = $('newMapName'), title = $('newMapTitle'), width = $('newMapWidth'), depth = $('newMapDepth');
+  const name = $('newMapName'), width = $('newMapWidth'), depth = $('newMapDepth');
   const levels = $('newMapLevels'), warnings = $('newMapWarnings');
   width.max = depth.max = String(STAGE_GRID_MAX);
   levels.max = String(STAGE_LEVELS_MAX);
   const sizes = [width, depth, levels], presets = form.querySelectorAll('[data-map-size]');
   const back = $('newMapBack'), submit = $('newMapCreate'), result = $('newMapPreview');
   let sequence = 0, timer = null, approved = null, busy = false, id;
-  const fields = [name, title, ...sizes];
-  const request = () => ({ name: name.value.trim(), title: title.value, grid: sizes.map(f => f.valueAsNumber),
+  const fields = [name, ...sizes];
+  const request = () => ({ name: name.value.trim(), grid: sizes.map(f => f.valueAsNumber),
                            mission: 'Abduction', ground: 'flat' });
   function state(message, warn = false) {
     result.textContent = message;

@@ -94,6 +94,10 @@ export const stateKey = state => JSON.stringify([state.overrides, state.added, s
 
 // A project from a script may store the same keys in a different order.
 export const identityKey = value => value ? [value.mode, value.title, value.borrowPicture, value.includeMiniMods] : null;
+
+// Older projects can have a title embedded in mission names used by campaign saves.
+export const independentIdentity = previous => previous?.title
+  ? { mode: 'independent', title: previous.title } : { mode: 'independent' };
 // Long War's patch levels as the project switches them (schema 19; the patch levels plan, Part D): { <level>: { off?:
 // true (the level off: its records stream it no more), script?: false (its script off, Part E), skip?: [change ids]
 // (changes off, Part E) } }, only the levels the project changes; projects.py valid_patches and patch_problem are the

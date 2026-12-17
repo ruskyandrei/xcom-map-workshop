@@ -54,17 +54,18 @@ before adding EXALT, UFO or Council bomb missions.
 An ordinary project starts as a variant. Clear map preserves its choice. Setting an independent family
 keeps the saved layout and source references. New map always has an independent family.
 
-- Use `mapmaker settings identity <key> --independent --title "Pier 7" --preview --json` to see each
-  proposed mission record and any blockers. The family follows the allocated output name. Unsupported
-  missions block Build. Resolve them before packaging. A valid work in progress can still be saved.
-- Apply in the workspace with `mapmaker settings identity <key> --independent --title "Pier 7"`.
-  `--clear-title` removes the optional title. `--borrow-picture` and `--include-minimods` opt into the source
+- Use `mapmaker settings identity <key> --independent --preview --json` to see each proposed mission
+  record and any blockers. The editor generates mission names automatically from the output name and
+  mission type. Check the names before replacing a published build. Campaign saves may use the previous
+  names. Unsupported missions block Build. Resolve them before packaging.
+- Apply in the workspace with `mapmaker settings identity <key> --independent`.
+  `--borrow-picture` and `--include-minimods` opt into the source
   picture fallback and matching rules in the build notes. Use `--no-borrow-picture` and `--no-include-minimods`
   to turn them off. Omitted settings keep their previous values. Independent uses Additional distribution.
 - For LWR, preview the squad screen's Area of Operations with
   `mapmaker settings identity pier --loadout-area railway --preview`. Check each name ends in `|8`.
-  Use `mapmaker settings identity pier --loadout-area railway` to apply to all missions. The map title and
-  picture are separate. See `mapmaker settings identity --help` for all ten choices. Omit the flag to keep
+  Use `mapmaker settings identity pier --loadout-area railway` to apply to all missions. The map picture
+  stays the same. See `mapmaker settings identity --help` for all ten choices. Omit the flag to keep
   the setting or use `mapmaker settings identity pier --loadout-area default` to restore per-mission text.
   In generators, `loadoutArea` takes a number from 0 to 9. Zero means Commercial District. Clear with None.
 - To return an ordinary map to its original naming policy, use `mapmaker settings identity <key> --variant`.
@@ -80,7 +81,7 @@ choice on every run, supply the complete setting through `mapmaker api d.set`.
 
 <!-- api -->
 ```python
-d.set('mapIdentity', {'mode': 'independent', 'title': 'Pier 7'})
+d.set('mapIdentity', {'mode': 'independent'})
 ```
 
 ## What a clear keeps

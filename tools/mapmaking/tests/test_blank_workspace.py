@@ -38,6 +38,8 @@ class BlankCommand(fx.Computer):
         self.assertIn('Skyranger or Rope', out.getvalue())
         self.assertIn('5 to 256 tiles', ' '.join(out.getvalue().split()))
         self.assertNotIn('experimental', out.getvalue().lower())
+        self.assertIn('generates mission names automatically', out.getvalue())
+        self.assertNotIn('title', out.getvalue().lower())
 
     def test_preview_and_interrupted_create_give_current_landing_guidance_as_a_note(self):
         ws = self.workspace()
@@ -50,6 +52,13 @@ class BlankCommand(fx.Computer):
         args = ('blank', 'Jetty', '--key', 'jetty', '--workspace', ws.root)
         code, preview, err = sf.run_main(*args, '--preview')
         self.assertEqual(code, 0, (preview, err))
+        self.assertEqual(preview['data']['mapIdentity'], dict(mode='independent'))
+        self.assertEqual(preview['data']['identityPreview']['rows'][0]['display'],
+                         preview['data']['output']['shipAs'] + ' (Abduction) |0')
+        code, legacy, err = sf.run_main(*args, '--title', 'Pier 7', '--preview')
+        self.assertEqual(code, 0, (legacy, err))
+        self.assertEqual(legacy['data']['mapIdentity'], dict(mode='independent', title='Pier 7'))
+        self.assertIn('(Pier 7, Abduction)', legacy['data']['identityPreview']['rows'][0]['display'])
         code, tall, err = sf.run_main(*args, '--size', '47', '53', '21', '--preview')
         self.assertEqual(code, 0, (tall, err))
         self.assertEqual(tall['data']['grid'], [47, 53, 21])

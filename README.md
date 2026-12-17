@@ -11,7 +11,7 @@ The editor builds into a separate folder and leaves the game's files alone until
   You can remove Abduction once another mission is selected. In **Landing zones** choose
   the default Skyranger or **Rope** intro. Install as **Additional** for
   [campaign rotation](research/experiments/EXP-174-relay-yard-campaign.md).
-- **Map settings → Map identity** lets a project use its own game family and mission title. Existing
+- **Map settings → Map identity** lets a project use its own game family. The editor generates mission names. Existing
   maps stay variants by default, even after Clear map. Check the preview for mission restrictions
   and use Additional when installing an independent map. In LWR, **Loadout description** lets
   you choose one of ten built-in Area of Operations descriptions for the squad screen.

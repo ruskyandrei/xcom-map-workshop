@@ -70,7 +70,7 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    `maps/<key>`. `mapmaker scene left <key>` shows what the clear kept. For a flat starter,
    preview `mapmaker blank "Pier 7" --key pier --size 47 53 14 --preview`. Change the grid and
    missions later in the generator. On an existing project,
-   `mapmaker settings identity <key> --independent --preview` checks its own game family without changing its base.
+   `mapmaker settings identity <key> --independent --preview` shows the proposed family and automatic mission names.
    For LWR loadout text use `mapmaker settings identity <key> --loadout-area railway --preview`.
    Check [mission requirements](references/missions.md) before adding a UFO, bomb or EXALT mission.
 3. **Find the pieces** you will place: `mapmaker library <words>` finds them by name; `mapmaker sources resolve

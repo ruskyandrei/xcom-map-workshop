@@ -20,6 +20,7 @@ def settings(page):
     if not page.locator('#mapIdentity').evaluate('fold => fold.open'):
         page.locator('#mapIdentity summary').click()
     page.wait_for_selector('#identityIndependent:visible')
+    assert page.locator('#identityTitle').count() == 0
 
 
 def done(page):
@@ -48,29 +49,60 @@ def reload_project(page, doc):
     assert identity(page) == doc['mapIdentity']
 
 
+def legacy_project(page, doc, title):
+    """Seed a previous editor's saved title in the scratch store, then open it normally."""
+    status = page.evaluate("""async ([document, title]) => {
+      document.mapIdentity.title = title;
+      const result = await fetch('/projects/' + document.id + '/project.json', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expectedRevision: document.revision, document })
+      });
+      return result.status;
+    }""", [doc, title])
+    assert status == 200
+    legacy = saved(page, doc['id'])
+    assert legacy['mapIdentity'] == dict(doc['mapIdentity'], title=title)
+    reload_project(page, legacy)
+    return legacy
+
+
 def ordinary(page):
     assert identity(page) is None
     settings(page)
     box = page.locator('#identityIndependent')
     assert not box.is_checked() and box.is_enabled()
     box.check()
-    page.locator('#identityTitle').fill('Old Docks')
-    page.locator('#identityTitle').press('Tab')
     page.locator('#identityRules').check()
-    page.wait_for_function("document.querySelector('#identityRecords').textContent.includes('Old Docks')")
+    page.wait_for_function("document.querySelector('#identityRecords').textContent.includes('ExampleMap (Abduction)')")
     done(page)
-    expected = dict(mode='independent', title='Old Docks', includeMiniMods=True)
-    assert identity(page) == expected
+    assert identity(page) == dict(mode='independent', includeMiniMods=True)
+    doc = save_copy(page, 'Test docks ' + RUN)
+    assert 'blankBase' not in doc and doc['source']['map'] == 'URB_Bar'
+    assert doc['mapIdentity'] == dict(mode='independent', includeMiniMods=True)
+
+    # Changing a different identity option must preserve the old record name.
+    legacy = legacy_project(page, doc, 'Old Docks')
+    settings(page)
+    page.locator('#identityRules').uncheck()
+    page.wait_for_function("document.querySelector('#identityRecords').textContent.includes('(Old Docks, Abduction)')")
+    done(page)
+    expected = dict(mode='independent', title='Old Docks')
+    assert identity(page) == expected and page.evaluate('viewer.project().dirty')
+    page.keyboard.press('Control+s')
+    page.wait_for_function('n => viewer.project().revision === n', arg=legacy['revision'] + 1)
+    doc = saved(page, legacy['id'])
+    assert doc['mapIdentity'] == expected
+    reload_project(page, doc)
     page.locator('#editResetAll').click()
     assert identity(page) is None
     page.keyboard.press('Control+z')
     assert identity(page) == expected
-    doc = save_copy(page, 'Test docks ' + RUN)
-    assert 'blankBase' not in doc and doc['source']['map'] == 'URB_Bar'
-    reload_project(page, doc)
 
     # A settings-only edit must still trigger the leave prompt.
     settings(page)
+    box.uncheck()
+    box.check()
+    assert identity(page) == expected and not page.evaluate('viewer.project().dirty')
     box.uncheck()
     done(page)
     assert identity(page) is None and page.evaluate('viewer.project().dirty')
@@ -82,6 +114,7 @@ def new_dialog(page, old):
     search = page.locator('#mapSearch')
     search.fill('Bar')
     page.locator('#mapNew').click()
+    assert page.locator('#newMapTitle').count() == 0
     assert page.locator('#newMapCreate').is_disabled()
     page.locator('#newMapName').fill('Discarded preview')
     page.locator('#newMapBack').click()
@@ -89,7 +122,6 @@ def new_dialog(page, old):
     page.locator('#mapNew').click()
     assert page.locator('#newMapName').input_value() == ''
     page.locator('#newMapName').fill('Fresh docks ' + RUN)
-    page.locator('#newMapTitle').fill('East Quay')
     fields = [page.locator('#newMap' + part) for part in ('Width', 'Depth', 'Levels')]
     assert [int(f.input_value()) for f in fields] == [54, 54, 12]
     fields[2].fill('21')
@@ -105,7 +137,7 @@ def new_dialog(page, old):
     page.wait_for_selector('#newMapCreate:enabled')
     assert page.locator('#newMapWarnings').is_hidden()
     preview = page.locator('#newMapPreview').inner_text()
-    assert 'East Quay, Abduction' in preview, preview
+    assert ' (Abduction)' in preview, preview
     page.locator('#newMapCreate').click()
     page.locator('#leaveCancel').click()
     page.wait_for_selector('#newMapCreate:enabled')
@@ -125,7 +157,7 @@ def create(page, preview):
     wait_opened(page, doc['id'])
     assert doc['blankBase']['grid'] == SIZE
     assert doc['missions'] == [{'record': 0}] and doc['overrides'] == [] and doc['added'] == []
-    assert doc['mapIdentity'] == dict(mode='independent', title='East Quay')
+    assert doc['mapIdentity'] == dict(mode='independent')
     assert page.evaluate('viewer.project().doc') == doc and not page.evaluate('viewer.project().dirty')
     assert result['identityPreview']['rows'][0]['display'] in preview
     assert page.evaluate('viewer.data.tileGrid.dimensions') == SIZE
@@ -254,12 +286,11 @@ def verify_copy(page, starter):
     settings(page)
     box = page.locator('#identityIndependent')
     assert box.is_checked() and box.is_disabled()
-    assert page.locator('#identityBorrow').is_hidden()
-    assert page.locator('#identityTitle').input_value() == 'East Quay'
+    assert page.locator('#identityPicture').is_hidden() and page.locator('#identityRules').is_hidden()
     page.wait_for_function("document.querySelector('#identityRecords').textContent.includes('East Quay, Abduction')")
     done(page)
     page.locator('#editResetAll').click()
-    assert identity(page) == dict(mode='independent')
+    assert identity(page) == starter['mapIdentity']
     assert page.evaluate('viewer.editState().missions') == [{'record': 0}]
     page.keyboard.press('Control+z')
     assert identity(page) == starter['mapIdentity'] and not page.evaluate('viewer.project().dirty')
@@ -301,6 +332,8 @@ def check_new_map(browser, url):
         assert not writes, 'Back and Cancel must leave the old document open without creating a project'
         starter = create(page, preview)
         assert len(writes) == 1 and writes[0]['expectedOutput'] == starter['output']['shipAs']
+        assert 'title' not in writes[0]
+        starter = legacy_project(page, starter, 'East Quay')
         copy = verify_copy(page, starter)
         for doc in (old, starter, copy):
             assert saved(page, doc['id']) == doc

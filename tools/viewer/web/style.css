@@ -978,7 +978,7 @@ body.tactical .buildrail .buildfly { display: none; }
 .identityfields { display: grid; gap: 8px; }
 #mapIdentity { flex: none; }
 #mapIdentity > .identityfields { padding: 9px 2px 3px; }
-.identityfields .lwrrow input, .newmap .lwrrow input { flex: 1; min-width: 0; border: 1px solid var(--border); background: var(--field); color: inherit; border-radius: 4px; padding: 6px 8px; font: inherit; }
+.newmap .lwrrow input { flex: 1; min-width: 0; border: 1px solid var(--border); background: var(--field); color: inherit; border-radius: 4px; padding: 6px 8px; font: inherit; }
 .identityrecords { display: grid; gap: 6px; color: #bacbd6; background: var(--field); font-size: 12px; line-height: 1.45; padding: 9px 11px; border-radius: 5px; overflow-wrap: anywhere; }
 .identityrecords strong { color: var(--accent-text); font-weight: 600; }
 .identityrecord { border-top: 1px solid var(--border); padding-top: 6px; }

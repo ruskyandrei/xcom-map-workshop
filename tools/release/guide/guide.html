@@ -1043,7 +1043,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   Use <b class="ui">Additional</b> to put it in campaign rotation. Keep the installed package
   and its name available to reload battles saved on this map.</p>
 <ol>
-  <li>Name the project and optionally give it a title to show in mission names. Enter width and depth
+  <li>Name the project. The editor generates its mission names. Enter width and depth
     in whole tiles, or pick a square preset. Each side can be 5 to 256 tiles. One side needs at
     least 8 tiles for the squad and evacuation area. Choose 3 to 30 levels. The default is
     54 × 54 × 12. Small grids can leave too little room for enemies. At 21 levels and above,
@@ -3724,10 +3724,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <p>Open <b class="ui">Map settings…</b> and expand <b class="ui">Map identity</b>.
   Existing projects start as <b>Variant</b>. They keep the original map family even after Clear map.
   Tick <b class="ui">Independent map</b> to give the project its own family in the game. The family uses
-  the output package name. An optional title appears beside the mission type. The preview shows each name
-  before you build. Save the project to replace the example output name with the actual one.</p>
-<p>For example, a project with output <code>Quays</code> and title <code>Pier 7</code> can show
-  <code>Quays (Pier 7, Abduction) |0</code> in Long War Rebalance. The game still uses the source assets,
+  the output package name. The preview shows the generated mission names. Save the project to replace
+  the example output name with the actual one.</p>
+<p>For example, a project with output <code>Quays</code> gets an Abduction record named
+  <code>Quays (Abduction) |0</code> in Long War Rebalance. The editor keeps any title already in
+  an older project's mission names because campaign saves can refer to them. The game still uses the source assets,
   mission streams and landing assignments. Your picture takes priority. You can opt in to borrowing the
   base picture in a pack or copying MiniMods suggestions into the build notes.</p>
 <p>A <a href="#new-map">New map</a> always keeps its independent family and can use all seven kinds
@@ -3738,8 +3739,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   text on the squad loadout screen. It works on variants too. Leave <b class="ui">Mission default</b>
   to keep each mission's own description, or choose one of ten built-in descriptions for the whole map.
   For example, choosing Railway gives each mission name the ending <code>|8</code>. The editor previews
-  the English wording when it can read it from your game. The game uses its own translation. The map
-  title belongs to the mission record and the map picture is a separate setting.</p>
+  the English wording when it can read it from your game. The game uses its own translation.
+  The map picture is a separate setting.</p>
 <p>Build again after a change and choose <b class="ui">Additional</b> in Manage projects. Changing published
   names can affect existing saves. Use <b class="ui">Save as…</b> for a separate output if an existing campaign
   needs the previous one. In an agent workspace see <code>mapmaker settings identity --help</code>.</p>

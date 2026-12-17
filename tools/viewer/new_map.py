@@ -329,7 +329,7 @@ def preview(game, imported, cache, projects, request):
     import map_identity
     fields = {'id', 'name', 'title', 'grid', 'ground', 'mission', 'preview', 'expectedOutput'}
     if not isinstance(request, dict) or set(request) - fields:
-        raise ProjectError(400, 'Send a name, grid and optional map title.', code='blank-request')
+        raise ProjectError(400, 'Send the project name and grid using the New map options.', code='blank-request')
     if 'id' in request:
         project_id = projects.check_id(request['id'])
         try:
@@ -347,6 +347,7 @@ def preview(game, imported, cache, projects, request):
                   ground=request.get('ground', 'flat'), mission=request.get('mission', 'Abduction'), inputs=inputs)
     _check(recipe)
     identity = dict(mode='independent')
+    # Older clients and interrupted creations can still supply an existing mission title.
     if request.get('title') not in (None, ''):
         identity['title'] = request['title']
     if why := map_identity.problem(identity, blank=True):

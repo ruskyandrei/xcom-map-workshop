@@ -68,10 +68,10 @@ def problem(identity, *, blank=False):
         title = identity['title']
         if (not isinstance(title, str) or not _TITLE.fullmatch(title)
                 or title != title.strip() or not re.search('[A-Za-z0-9]', title)):
-            return ('Use 1 to 48 letters A-Z, digits, spaces, periods, apostrophes or hyphens for the map title. '
-                    'Include a letter or digit and remove leading or trailing spaces, or omit the title.')
+            return ('A legacy mapIdentity.title must contain 1 to 48 letters A-Z, digits, spaces, periods, '
+                    'apostrophes or hyphens. Include a letter or digit and remove leading or trailing spaces.')
         if word := _reserved(title):
-            return f'Change the map title. The game looks for "{word}" in mission names.'
+            return f'The saved mapIdentity.title contains "{word}", which the game reserves for mission names.'
     return None
 
 
@@ -232,7 +232,7 @@ def collision(plan, lines):
     displays = {(mapsini.field(line, 'DisplayName') or '').lower() for line in maplist.live_records('\n'.join(lines))}
     for row in plan['rows']:
         if row['display'].lower() in displays:
-            return f'Another map already uses "{row["display"]}". Choose a different map title or output name.'
+            return f'Another map already uses "{row["display"]}". Choose a different output name.'
     return None
 
 
@@ -267,10 +267,11 @@ def _row(source, entry, output, tail, number, independent, title, lwr, blank):
             row['errors'].append(why)
         # Check names before adding the editor's own required marker or ship words.
         if word := _reserved(plain):
-            row['errors'].append(f'The output name or title adds the reserved text "{word}".')
+            row['errors'].append(f'The mission name contains the reserved text "{word}". Choose a different output name.')
         if lwr and starter and kind in ('Crash', 'LandedUFO'):
             if ship := next((s for s in _OTHER_SHIPS if s.lower() in plain.lower()), None):
-                row['errors'].append(f'Change the title. The game reads "{ship.strip()}" as another UFO type.')
+                row['errors'].append(f'The game reads "{ship.strip()}" in this saved mission name as another UFO type. '
+                                     'Remove the conflicting UFO mission or use a new project.')
     return row
 
 

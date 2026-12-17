@@ -18,6 +18,7 @@ import { areaBindings, buildingMeta, clearedParts, effectRoots, groups, hintTime
          setClearedParts, setGroups, setLandingZones, setLightsDirty, setMergedBuildings, setPickedZone,
          setProjectMissions, setProjectSpawnRules, stage, volumesOn } from './editor_state.js';
 import { runHub } from './edit_hub.js';
+import { independentIdentity } from './project.js';
 import { cloneGroups } from './groups.js';
 import { cloneBlasts, isStream } from './piece_records.js';
 import { selectionWords } from './selection.js';
@@ -175,7 +176,7 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
         for (const r of ownBoxes) r.userData.deleted = true;
         const blank = Boolean(project?.doc.blankBase);
         mapState({ stage: null, zones: null, parts: null, missions: blank ? [{ record: 0 }] : null,
-                   identity: blank ? { mode: 'independent' } : null, rules: null });
+                   identity: blank ? independentIdentity(map.identity) : null, rules: null });
         setAreaBindings(new Map()); setGroups(new Map()); runHub('clear'); setLightsDirty(true); sceneChanged();
       },
       undo: () => {

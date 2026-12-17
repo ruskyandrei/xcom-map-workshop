@@ -4,6 +4,7 @@ The planner in the editor owns every game-record rule. Read-only previews read t
 saved bytes and game inputs directly. A save uses the same ownership, revision, draft and
 interruption checks as the other settings commands.
 """
+import argparse
 import subprocess
 
 import paths
@@ -103,15 +104,13 @@ def show(result, ws, doc, strict=False):
 
 def requested(args, current):
     import map_identity
+    if not args.independent and any(v is not None for v in (args.title, args.borrow_picture, args.include_minimods)):
+        raise Stop(USAGE, 'These map identity options require --independent.', code='identity-options')
     if not args.variant and not args.independent:
         if args.loadout_area is None:
             raise Stop(USAGE, 'Choose --variant, --independent or --loadout-area.', code='identity-options')
-        if any(v is not None for v in (args.title, args.borrow_picture, args.include_minimods)):
-            raise Stop(USAGE, 'Title, picture and MiniMods options need --independent.', code='identity-options')
         return current.get('mapIdentity')
     if args.variant:
-        if any(v is not None for v in (args.title, args.borrow_picture, args.include_minimods)):
-            raise Stop(USAGE, 'Title, picture and MiniMods options apply only with --independent.', code='identity-options')
         value = None
     else:
         value = dict(current.get('mapIdentity') or {}, mode='independent')
@@ -199,8 +198,9 @@ def run_identity(args):
 
 
 def add_command(commands):
-    p = commands.leaf('identity', run_identity, 'Preview or set mission names, map family and LWR loadout description', group='settings',
-                      description='Keep this source and all saved edits. Independent uses its own game family for '
+    p = commands.leaf('identity', run_identity, 'Preview automatic mission names and choose a map family or LWR loadout description',
+                      group='settings',
+                      description='The editor generates mission names automatically. Independent uses its own game family for '
                       'Additional installs. A blank map requires Independent. Omitted options keep their values. '
                       'Changes stay in the workspace. For generator maps the setting also survives generation.')
     p.add_argument('key', help='workspace map key')
@@ -209,9 +209,10 @@ def add_command(commands):
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('--variant', action='store_true', help='restore the original mission naming rules')
     mode.add_argument('--independent', action='store_true', help='give the map its own game family')
+    # Accept old command lines without offering manual titles on new maps.
     title = p.add_mutually_exclusive_group()
-    title.add_argument('--title', help='optional mission title')
-    title.add_argument('--clear-title', action='store_const', const='', dest='title', help='use just the mission labels')
+    title.add_argument('--title', help=argparse.SUPPRESS)
+    title.add_argument('--clear-title', action='store_const', const='', dest='title', help=argparse.SUPPRESS)
     for flag, help_text in [('borrow-picture', 'allow the source map picture when the project has none'),
                             ('include-minimods', 'include matching MiniMods rules in the build notes')]:
         pair = p.add_mutually_exclusive_group()

@@ -2,18 +2,14 @@
 // Every preview is read only. Discard replies for a different draft or a closed section.
 import { activeMapId, landingLines, landingZones, project, projectIdentity, projectLoadoutArea, projectMapInfo,
          projectMissions, projectPicture, setProjectIdentity, setProjectLoadoutArea } from './editor_state.js';
-import { api, identityKey } from './project.js';
+import { api, identityKey, independentIdentity } from './project.js';
 import { plural, text } from './dom_words.js';
 
 export function createIdentitySettings({ $, gizmo, projectsAvailable, zonesNow }) {
-  const fold = $('mapIdentity'), independent = $('identityIndependent'), title = $('identityTitle');
+  const fold = $('mapIdentity'), independent = $('identityIndependent');
   const picture = $('identityPicture'), rules = $('identityRules'), result = $('identityRecords');
   const area = $('loadoutArea'), areaOptions = $('loadoutAreaOptions'), areaText = $('loadoutAreaText');
-  let token = 0, timer = null;
-  const draft = () => independent.checked
-    ? { mode: 'independent', ...(title.value ? { title: title.value } : {}),
-        ...(picture.checked ? { borrowPicture: true } : {}), ...(rules.checked ? { includeMiniMods: true } : {}) }
-    : null;
+  let token = 0;
 
   function sources(answer) {
     const info = text(result, 'details', '', 'fold');
@@ -65,22 +61,19 @@ export function createIdentitySettings({ $, gizmo, projectsAvailable, zonesNow }
     if (answer.rows.length) sources(answer);
   }
 
-  function preview(wait = 0) {
+  async function preview() {
     const key = ++token;
-    clearTimeout(timer);
     if (!fold.open || fold.hidden || $('mapSettings').hidden) return;
     result.textContent = 'Checking mission records…';
     const doc = project?.doc;
     const request = { id: doc?.id, revision: project?.revision, source: doc?.source ?? { map: activeMapId }, output: doc?.output,
-      mapIdentity: draft(), loadoutArea: projectLoadoutArea, missions: projectMissions, blankBase: doc?.blankBase };
-    timer = setTimeout(async () => {
-      try {
-        const answer = await api.identity(request, !doc?.output?.shipAs, true);
-        if (key === token) render(answer);
-      } catch (e) {
-        if (key === token) result.textContent = `Could not check the mission records. ${e.message}`;
-      }
-    }, wait);
+      mapIdentity: projectIdentity, loadoutArea: projectLoadoutArea, missions: projectMissions, blankBase: doc?.blankBase };
+    try {
+      const answer = await api.identity(request, !doc?.output?.shipAs, true);
+      if (key === token) render(answer);
+    } catch (e) {
+      if (key === token) result.textContent = `Could not check the mission records. ${e.message}`;
+    }
   }
 
   function paint() {
@@ -91,11 +84,9 @@ export function createIdentitySettings({ $, gizmo, projectsAvailable, zonesNow }
     $('identitySummary').textContent = current ? 'Independent' : 'Variant';
     independent.checked = Boolean(current);
     independent.disabled = blank;
-    title.value = current?.title ?? '';
     picture.checked = Boolean(current?.borrowPicture);
     rules.checked = Boolean(current?.includeMiniMods);
-    $('identityOptions').hidden = !current;
-    $('identityBorrow').hidden = blank;
+    $('identityBorrow').hidden = !current || blank;
     $('identityNote').textContent = blank
       ? 'New maps have their own game family. Install as Additional. Keep the family name stable for existing saves.'
       : current ? 'The output name becomes the game family. Install as Additional. Changing published names may affect existing saves.'
@@ -103,22 +94,22 @@ export function createIdentitySettings({ $, gizmo, projectsAvailable, zonesNow }
     preview();
   }
   function commit() {
-    const next = draft(), before = projectIdentity;
+    const before = projectIdentity;
+    const next = independent.checked
+      ? { ...independentIdentity(before ?? project?.doc.mapIdentity),
+          ...(picture.checked ? { borrowPicture: true } : {}), ...(rules.checked ? { includeMiniMods: true } : {}) }
+      : null;
     if (JSON.stringify(identityKey(next)) === JSON.stringify(identityKey(before))) return;
     const set = value => { setProjectIdentity(value); paint(); };
     gizmo.record({ label: 'Change map identity', redo: () => set(next), undo: () => set(before) });
   }
-  for (const input of [independent, title, picture, rules]) input.onchange = commit;
+  for (const input of [independent, picture, rules]) input.onchange = commit;
   area.onchange = () => {
     const next = area.value === '' ? null : Number(area.value), before = projectLoadoutArea;
     if (before === next) return;
     const set = value => { setProjectLoadoutArea(value); paint(); };
     gizmo.record({ label: 'Change loadout description', redo: () => set(next), undo: () => set(before) });
   };
-  title.oninput = () => preview(180);
-  fold.ontoggle = () => preview();
-  return { paint, close() {
-    if (document.activeElement === title) commit();
-    token++; clearTimeout(timer);
-  } };
+  fold.ontoggle = preview;
+  return { paint, close() { token++; } };
 }
