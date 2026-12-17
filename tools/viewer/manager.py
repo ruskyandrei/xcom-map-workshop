@@ -603,7 +603,12 @@ def _intros_of(m):
     listed = [(i.get('stream'), i.get('copy')) for i in m.get('intros') or [] if isinstance(i, dict)]
     if not listed:
         listed = list((m.get('replaceStreams') or {}).items())
-    return [(s, c) for s, c in listed if isinstance(s, str) and isinstance(c, str) and s in outputnames.INTROS]
+    # Rebuilding a donor's case from the base map would restore the wrong flight, or the wrong cinematic.
+    donors = {stage.get('stream') for stage in m.get('stages') or []
+              if isinstance(stage, dict) and stage.get('stage') == 'intro' and stage.get('donor')
+              and isinstance(stage.get('stream'), str)}
+    return [(s, c) for s, c in listed if isinstance(s, str) and isinstance(c, str)
+            and s in outputnames.INTROS and s not in donors]
 
 
 def intro_file(stream, record):

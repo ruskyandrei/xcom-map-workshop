@@ -40,6 +40,38 @@ UNBUILT_ID, MISSING_ID = '2b3c4d5e-1d2a-4b6c-8e9f-123456789abc', '3c4d5e6f-1d2a-
 
 
 class Manager(ManagerInstalls, unittest.TestCase):
+    def test_rope_intro_pack_preserves_donor_and_shares_only_the_original_mission_landing(self):
+        drop, rope = 'CIN_DropshipIntros', 'CIN_FastropeIntros'
+        for donor, own in [('URB_PoliceStation', rope + '_Rope_Map'), ('URB_Bar', drop + '_Map')]:
+            manifest = dict(replaceStreams={drop: own, rope: rope + '_Map'},
+                            stages=[dict(stage='intro', stream=drop, donor=donor)])
+            self.assertEqual(manager._intros_of(manifest), [(rope, rope + '_Map')])
+
+    def test_rope_intro_reaches_the_pack_file_and_mission_lines(self):
+        self.package()
+        root = self.output / VARIANT
+        manifest = root / 'manifest.json'
+        m = json.loads(manifest.read_text(encoding='utf-8'))
+        stream = 'CIN_DropshipIntros'
+        copy = 'CIN_FastropeIntros_' + VARIANT
+        old = f'CookedPCConsole/{stream}_{VARIANT}.upk'
+        new = f'CookedPCConsole/{copy}.upk'
+        (root / old).rename(root / new)
+        m['files'][new] = m['files'].pop(old)
+        m.update(replaceStreams={stream: copy}, intros=[dict(stream=stream, copy=copy)],
+                 stages=[dict(stage='intro', stream=stream, donor='URB_PoliceStation')])
+        manifest.write_text(json.dumps(m), encoding='utf-8')
+        result = manager.pack(self.store, self.builds, self.player(),
+                              dict(projects=[ID], mode='additional', name='Ropes'))
+        with zipfile.ZipFile(result['zip']) as z:
+            plan = json.loads(z.read('pack.json'))
+            self.assertIn(copy + '.upk', plan['maps'][0]['files'])
+            self.assertEqual(z.read(f'CookedPCConsole/LWRMapPacks/Ropes/{copy}.upk'), b'intro copy')
+            records = pack_ini(z, plan)['Maps']
+            self.assertTrue(records)
+            for row in records:
+                self.assertIn(copy, [s['MapName'] for s in row['StreamingMaps']])
+
     def independent(self, **flags):
         import map_identity
         policy = dict(mode='independent', title='Quays', **flags)

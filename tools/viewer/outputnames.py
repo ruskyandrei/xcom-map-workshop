@@ -39,6 +39,8 @@ PACKAGE_LIMIT = 30      # UDK's Save As refuses longer package names (findings r
 CACHE_SUFFIX = '_Lighting'
 # the streamed intros a build copies under the variant's name (tools/editor/build.py and tools/bake/intro_copy.py)
 INTROS = ('CIN_DropshipIntros', 'CIN_FastropeIntros', 'CIN_TP05A_EnteringAlienBase')
+# A map which already has a mission-specific fast-rope stream needs a distinct copy for its dropship missions.
+ROPE_INTRO = 'CIN_FastropeIntros_Rope'
 # the beginnings kept for other files: edit patches, a prefab test's map and patch, and the intro copies
 RESERVED_PREFIXES = ('patch_', 'pt_', 'pp_') + tuple(f'{i}_' for i in INTROS)
 PACKAGE = re.compile(r'[A-Za-z][A-Za-z0-9_]*')

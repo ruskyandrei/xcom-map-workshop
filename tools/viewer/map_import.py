@@ -374,6 +374,9 @@ def copy_heads(streams, name):
 def own_intro(stream, name):
     """The landing intro a stream is when it is the map's own copy (<intro>_<map>: a converted map's, a build's), else
     None."""
+    import outputnames
+    if stream.casefold() == outputnames.copy_name(outputnames.ROPE_INTRO, name).casefold():
+        return 'CIN_FastropeIntros'
     return next((i for i in INTROS if stream.casefold() == f'{i}_{name}'.casefold()), None)
 
 

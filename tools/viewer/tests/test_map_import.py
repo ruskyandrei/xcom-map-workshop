@@ -102,6 +102,11 @@ class Scratch(unittest.TestCase):
 
 
 class Lines(unittest.TestCase):
+    def test_rope_intro_for_a_map_with_two_different_fast_rope_landings(self):
+        for name in ('CIN_FastropeIntros_Map', 'CIN_FastropeIntros_Rope_Map'):
+            self.assertEqual(map_import.own_intro(name, 'Map'), 'CIN_FastropeIntros')
+            self.assertIsNone(map_import.own_intro(name, 'Other'))
+
     def test_the_lines_naming_the_map(self):
         text = '\r\n'.join(['; the pack', '+Maps=( Name="EU_Place", MissionType=eMission_Abduction )', '+Maps=( Name="EU_Other" )',
                             ';Maps=( Name="EU_Place", MissionType=eMission_TerrorSite )', '+LZArray=(MapName="EU_Place",X=1)',
