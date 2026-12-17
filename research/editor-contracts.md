@@ -148,7 +148,27 @@ together in the editor and saved in the project (`groups`, section 4).
   - The rules for boxes keep `origin`, as they were played: the floor a flat piece gives, the cover block panel's
     tiles, the Build's seeds and rebuild volumes.
 
-## 4. The project document (schema 5)
+## 4. The project document
+
+**Current contract, schema 21.** Read versions 1 through 21 without rewriting the file. Write 21 on an
+explicit save. A page that still writes an earlier version gets a conflict and must reload. The older
+version notes below describe when each field first appeared.
+
+* Omit `mapIdentity` to keep the Variant naming rules. For an independent map use
+  `{"mode":"independent","title":"Pier 7","borrowPicture":true,"includeMiniMods":true}`. The title
+  and the two true flags are optional. A false flag or a blank title is omitted. Neither flag affects
+  assignments of landing zones or authored pictures. MiniMods lines are suggestions in the build notes.
+* The family is always the allocated `output.shipAs`. The shared [mission planner](../tools/viewer/map_identity.py)
+  checks the exact source records, selection, title and display markers. A structurally valid policy can
+  be saved while a mission is being changed. Incompatible missions stop compilation. A build carries the
+  policy and the resolved `config.identity` rows, tied to `config.maps` through `config.recordMissions`.
+  Use Additional for independent records. Replace is refused before installation or packing.
+* Only a New map project carries `blankBase`. Recipe version 1 records `game` (`lwr` or `ew`), `grid`
+  (45, 54 or 63 tiles on each horizontal axis and 12 levels), `ground` (`flat`), `mission` (`Abduction`)
+  and `inputs` (the two package SHA-256 values keyed by stem). Its canonical JSON determines the source
+  name. The SHA-256 in `source` belongs to the generated package. Restoring it checks both the inputs and
+  the resulting package before use. Reset keeps the recipe, the starting mission and independent mode.
+  Save as retains the recipe and policy and allocates a new output.
 
 A JSON file, named after the project (`Bar remix.json`, section 5). The server ([projects.py](../tools/viewer/projects.py)) refuses any other `schema` or
 `schemaVersion`, with a message naming the version. Schema 2 (16 November 2026; piece flags plan) adds pieces' `flags`;
@@ -426,6 +446,8 @@ leave the tiles under it floors of their own).
   | `GET /projects.json` | lists projects with relative `path` and `folder` (root is an empty string), all `folders` and `folderWarnings` |
   | `POST /projects/folders` | preview a folder change, or make it with `apply: true`. Use `action: create` with a leaf `name`, `rename` with `folder` and a new leaf `name`, `move` with `moves` of `{id, path, revision, to}`, or `remove` with `folder` and all its moves to the root. A move returns reverse moves with content checks in `undo`. |
   | `POST /projects/output-names` with `folder` | also previews the relative file path. Save as sends `folder` and `expectedPath` with its PUT. Ordinary Save follows the ID. |
+  | `POST /projects/map-identity` | A read-only `document` draft with source, output, policy, missions and optional blank recipe. Include both ID and revision for a saved page. A stale binding returns 409. With `provisional: true` an unsaved map can show an example. The result lists old and proposed records, reasons for refusals and the source record digest. |
+  | `POST /projects/new-map` | Send a name, optional title and grid, and an explicit `preview` boolean. Preview creates nothing. On creation pass `expectedOutput` from the preview and a fresh project ID. `restore` with a saved ID rebuilds a missing source. Transfers can send a recipe and source with `preview: true` or `prepare: true`. |
   | `GET /projects/<id>/project.json` | opens one |
   | `PUT /projects/<id>/project.json` with `{expectedRevision, document}` | saves |
   | `PUT /projects/<id>/project.json` also takes `owner` | the page session saving: its draft goes |

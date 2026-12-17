@@ -40,6 +40,117 @@ UNBUILT_ID, MISSING_ID = '2b3c4d5e-1d2a-4b6c-8e9f-123456789abc', '3c4d5e6f-1d2a-
 
 
 class Manager(ManagerInstalls, unittest.TestCase):
+    def independent(self, **flags):
+        import map_identity
+        policy = dict(mode='independent', title='Quays', **flags)
+        doc = self.store.load(ID)
+        self.store.save(ID, dict(doc, mapIdentity=policy), doc['revision'])
+        line = record('bar').decode('latin-1')
+        plan = map_identity.preview([line], VARIANT, policy, lwr=True)
+        self.assertTrue(plan['ok'], plan)
+        for key, value in [('Name', VARIANT), ('MapFamily', VARIANT), ('DisplayName', plan['rows'][0]['display'])]:
+            line = dep.set_field(line, key, value)
+        line = dep.set_field(line, 'bInRotation', 'False', quoted=False)
+        self.package(revision=doc['revision'] + 1, maps=[line], record_missions=[[0]])
+        path = self.output / VARIANT / 'manifest.json'
+        manifest = json.loads(path.read_text(encoding='utf-8'))
+        manifest['config']['identity'] = plan
+        manifest['source']['sha256'] = doc['source']['sha256']
+        manifest['mapIdentity'] = policy
+        path.write_text(json.dumps(manifest), encoding='utf-8')
+        return manifest
+
+    def test_independent_play_additional_removal_and_no_replace_in_a_mixed_selection(self):
+        m = self.independent()
+        self.second()
+        before = self.files(self.lwr)
+        original = self.records(self.lwr, 'URB_Bar')
+        player = self.player()
+        row = self.row(manager.listing(self.store, self.builds, player))
+        self.assertTrue(row['build']['independent'])
+        self.assertIn('Additional', str(row['modeWarnings']['replace']))
+        for action in (manager.install, manager.pack):
+            with self.assertRaisesRegex(ProjectError, 'Additional'):
+                action(self.store, self.builds, player, dict(projects=[OTHER_ID, ID], mode='additional',
+                                                            modes={ID: 'replace'}, name='Mixed'))
+        self.assertEqual(self.files(self.lwr), before)
+        self.assertFalse(self.records(self.lwr, OTHER))
+        with self.assertRaisesRegex(installs.InstallError, 'Additional'):
+            installs.install_rotation(self.lwr, self.output / VARIANT, 'replace')
+        self.assertEqual(self.files(self.lwr), before)
+        play = installs.build_record(m, dep.lines_of(before['DefaultMaps.ini']), 0)[0]
+        self.assertEqual(dep.field(play, 'MapFamily'), VARIANT)
+        self.assertEqual(dep.unquoted(play, 'bInRotation'), 'False')
+        result = manager.install(self.store, self.builds, player, dict(projects=[ID], mode='additional'))
+        self.assertTrue(result['results'][0]['ok'], result['results'])
+        added, = self.records(self.lwr, VARIANT)
+        self.assertEqual(dep.field(added, 'DisplayName'), m['config']['identity']['rows'][0]['display'])
+        self.assertEqual(dep.field(added, 'MapFamily'), VARIANT)
+        self.assertEqual(dep.unquoted(added, 'bInRotation'), 'True')
+        self.assertEqual(self.records(self.lwr, 'URB_Bar'), original)
+        installs.remove_rotation(self.lwr, [VARIANT], everything=True)
+        self.assertEqual(self.files(self.lwr), before)
+
+    def test_independent_rotation_rechecks_target_records_before_writing(self):
+        manifest = self.independent()
+        original = self.files(self.lwr)
+        lines = dep.lines_of(original['DefaultMaps.ini'])
+        collision = dep.set_field(record('liquorstore'), 'DisplayName',
+                                  manifest['config']['identity']['rows'][0]['display'].swapcase())
+        with self.assertRaisesRegex(installs.InstallError, 'already uses'):
+            installs.rotation_plan(lines + [collision], manifest)
+        lines[lines.index(record('bar'))] = dep.set_field(record('bar'), 'bInRotation', 'False', quoted=False)
+        with self.assertRaisesRegex(installs.InstallError, 'missions have changed'):
+            installs.rotation_plan(lines, manifest)
+        self.assertEqual(self.files(self.lwr), original)
+
+    def test_independent_pack_records_and_picture_opt_in(self):
+        import pictures
+        for borrow in (False, True):
+            m = self.independent(**({'borrowPicture': True} if borrow else {}))
+            with mock.patch.object(pictures, 'base_library', return_value='UILibrary_MapImages'):
+                self.assertEqual(pictures.status(self.store, self.store.load(ID)), 'base' if borrow else 'none')
+                result = manager.pack(self.store, self.builds, self.player(),
+                                      dict(projects=[ID], mode='additional', name='Wharf' if borrow else 'Quays'))
+            with zipfile.ZipFile(result['zip']) as z:
+                describes = json.loads(z.read('pack.json'))
+                held = pack_ini(z, describes)
+                public = json.loads(z.read(f'packages/{VARIANT}/manifest.json'))
+            item, = describes['maps']
+            self.assertEqual(item['mapIdentity'], m['mapIdentity'])
+            saved = manager.pack_list(self.store, self.builds)['packs']
+            packed = next(p for p in saved if p['folder'] == describes['folder'])
+            self.assertEqual(packed['maps'][0]['mapIdentity'], m['mapIdentity'])
+            self.assertFalse(packed['maps'][0].get('identityChanged'))
+            if borrow:
+                previous = next(p for p in saved if p['folder'] != describes['folder'])
+                self.assertTrue(previous['maps'][0]['identityChanged'])
+            self.assertEqual(public['mapIdentity'], m['mapIdentity'])
+            self.assertEqual(public['config']['identity'], m['config']['identity'])
+            self.assertEqual((item['switch'], item['keep']), ([], []))
+            self.assertEqual(bool(item['pictureFrom']), borrow)
+            self.assertEqual(len(held['Pictures']), int(borrow))
+            added, = held['Maps']
+            self.assertEqual(added['MapFamily'], VARIANT)
+            self.assertEqual(added['DisplayName'], m['config']['identity']['rows'][0]['display'])
+
+    def test_independent_stale_or_inconsistent_build_never_overwrites_a_project_or_an_install(self):
+        m = self.independent()
+        before = self.files(self.lwr)
+        part = dict(variant=VARIANT, name='First', base='URB_Bar', mode='additional', packLines=m['config']['maps'])
+        with self.assertRaisesRegex(ValueError, 'Two maps'):
+            manager._ini([part, dict(part, name='Second', mapIdentity=m['mapIdentity'])], 'Conflict')
+        doc = self.store.load(ID)
+        doc.pop('mapIdentity')
+        self.store.save(ID, doc, doc['revision'])
+        for action in (manager.install, manager.pack):
+            with self.assertRaisesRegex(ProjectError, 'changed identity'):
+                action(self.store, self.builds, self.player(), dict(projects=[ID], mode='additional', name='Outdated'))
+        m['config']['maps'][0] = dep.set_field(m['config']['maps'][0], 'MapFamily', 'URB_Bar')
+        with self.assertRaisesRegex(installs.InstallError, 'disagree'):
+            installs.rotation_plan(dep.lines_of(before['DefaultMaps.ini']), m)
+        self.assertEqual(self.files(self.lwr), before)
+
     def row(self, listed, project_id=ID):
         return next(p for p in listed['projects'] if p['id'] == project_id)
 

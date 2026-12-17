@@ -376,10 +376,18 @@ def base_png(cooked, map_name):
         return out.read_bytes()
 
 
+def borrow_base(document):
+    """Variants keep the existing picture fallback. Independent maps explicitly opt in."""
+    identity = document.get('mapIdentity') if isinstance(document, dict) else None
+    return not identity or identity.get('borrowPicture') is True
+
+
 def status(projects, document, cooked=None):
     """Whose picture a project's map shows: 'own' (the project's, kept here), 'base' (the base map's, which the game
     has) or 'none'."""
     if project_picture(projects, document) is not None:
         return 'own'
+    if not borrow_base(document):
+        return 'none'
     source = document.get('source') if isinstance(document, dict) else None
     return 'base' if base_library(cooked, (source or {}).get('map')) else 'none'

@@ -31,6 +31,84 @@ class StoreTests(unittest.TestCase):
     def files(self):
         return sorted(p.name for p in self.root.iterdir() if p.is_file())
 
+    def test_project_identity_is_optional_reversible_and_independent_of_mission_eligibility(self):
+        first = self.store.save(ID, document(), 0)
+        path = self.store.path(ID)
+        saved = dict(self.store.load(ID), schemaVersion=20)
+        blob = json.dumps(saved).encode()
+        path.write_bytes(blob)
+        self.assertNotIn('mapIdentity', self.store.load(ID))
+        self.assertEqual(path.read_bytes(), blob)
+        with self.assertRaisesRegex(ProjectError, 'older than the editor'):
+            self.store.save(ID, saved, first['revision'])
+        policy = dict(mode='independent', title='Dock 7', includeMiniMods=True)
+        current = dict(saved, schemaVersion=SCHEMA_VERSION, mapIdentity=policy, missions=[dict(kind='Special/Bomb')])
+        # An incompatible mission stops Build. Saving must remain possible while it is under review.
+        self.store.save(ID, current, 1)
+        self.assertEqual(self.store.load(ID)['mapIdentity'], policy)
+        for value in (None, False, {'mode': 'variant'}, dict(policy, family='MyFamily'),
+                      dict(policy, title='Dock |0'), dict(policy, borrowPicture=1)):
+            with self.subTest(value=value), self.assertRaises(ProjectError):
+                self.store.save(ID, dict(current, mapIdentity=value), 2)
+        self.assertEqual(self.store.load(ID)['revision'], 2)
+        self.store.save_recovery(ID, dict(owner=PAGE_A, baseRevision=2, mapIdentity=None))
+        self.assertIsNone(self.store.recovery(ID)['mapIdentity'])
+        current.pop('mapIdentity')
+        self.store.save(ID, current, 2)
+        self.assertNotIn('mapIdentity', self.store.load(ID))
+
+    def test_project_identity_blank_source_requires_its_matching_recipe_even_on_a_later_save(self):
+        import new_map
+        recipe = dict(version=1, game='lwr', grid=[54, 45, 12], ground='flat', mission='Abduction',
+                      inputs={key: 'b' * 64 for key in new_map.INPUTS})
+        name = new_map.source_name(recipe)
+        doc = document(blankBase=recipe, mapIdentity=dict(mode='independent'),
+                       source=dict(map=name, package=name + '.upk', sha256='a' * 64), overrides=[])
+        with self.assertRaisesRegex(ProjectError, 'original recipe'):
+            self.store.save(ID, dict(doc, blankBase=dict(recipe, grid=[45, 54, 12])), 0)
+        self.store.save(ID, doc, 0)
+        doc.pop('mapIdentity')
+        with self.assertRaisesRegex(ProjectError, 'independent'):
+            self.store.save(ID, doc, 1)
+        doc.pop('blankBase')
+        with self.assertRaisesRegex(ProjectError, 'starting map'):
+            self.store.save(ID, doc, 1)
+        self.assertEqual(self.store.load(ID)['blankBase'], recipe)
+
+    def test_identity_preview_checks_saved_revision_output_and_base_without_writing(self):
+        from types import SimpleNamespace
+        import viewer
+        from viewer_fixtures import record
+        package = self.root.parent / 'bar.upk'
+        package.write_bytes(b'original')
+        doc = document(output=dict(shipAs='Bridge', patch='patch_bridge'))
+        doc['source']['sha256'] = viewer.PackageDigests().digest(package)[0]
+        self.store.save(ID, doc, 0)
+        draft = dict(self.store.load(ID), mapIdentity=dict(mode='independent', title='Canal'))
+        imports = SimpleNamespace(game=lambda: package.parent, imported=None, projects=self.store,
+                                  live=SimpleNamespace(exports=None))
+        before = self.store.path(ID).read_bytes()
+        with (mock.patch.object(viewer.map_sources, 'package_of', return_value=package),
+              mock.patch.object(viewer.map_sources, 'records_of', return_value=[record('bar')]),
+              mock.patch('installs.maps_text', return_value=record('bar').decode('latin-1'))):
+            def check(doc, provisional=False):
+                return viewer.identity_preview(imports, dict(document=doc, provisional=provisional))
+            result = check(draft)
+            self.assertTrue(result['ok'], result)
+            self.assertEqual(result['rows'][0]['display'], 'Bridge (Canal, Abduction) |0')
+            self.assertTrue(check(dict(source=dict(map='URB_Bar')), True)['provisional'])
+            self.assertFalse(check(dict(draft, missions=[dict(record=100)]))['ok'])
+            for change in (dict(revision=2), dict(output=dict(shipAs='Other')),
+                           dict(source=dict(draft['source'], sha256='b' * 64))):
+                with self.assertRaisesRegex(ProjectError, 'saved project has changed'):
+                    check(dict(draft, **change))
+            with self.assertRaisesRegex(ProjectError, 'source map'):
+                check(dict(source=dict(map='../other')), True)
+            package.write_bytes(b'changed')
+            with self.assertRaisesRegex(ProjectError, 'base package changed'):
+                check(draft)
+        self.assertEqual(self.store.path(ID).read_bytes(), before)
+
     def test_save_numbers_revisions_keeps_the_previous_and_lists(self):
         first = self.store.save(ID, document(), 0)
         self.assertEqual((first['revision'], first['file']), (1, 'Bar remix.json'))
@@ -208,7 +286,7 @@ class StoreTests(unittest.TestCase):
         self.assertIn('older than the editor', error.exception.message)
         self.assertTrue(error.exception.extra.get('stale'))
         self.store.save(ID, dict(old, schemaVersion=SCHEMA_VERSION), old['revision'])
-        self.assertEqual(self.store.load(ID)['schemaVersion'], 20)
+        self.assertEqual(self.store.load(ID)['schemaVersion'], SCHEMA_VERSION)
         # schema 3 adds effects' and sounds' records (the effects and sounds plan): a schema 2 project opens, and a
         # page that saves schema 2 is as stale
         with self.assertRaises(ProjectError) as error:
@@ -309,9 +387,9 @@ class StoreTests(unittest.TestCase):
             self.assertEqual(error.exception.status, 422)
 
     def test_other_schema_versions_and_bad_documents_are_refused(self):
-        with self.assertRaises(ProjectError) as error: self.store.save(ID, document(schemaVersion=21), 0)
+        with self.assertRaises(ProjectError) as error: self.store.save(ID, document(schemaVersion=SCHEMA_VERSION + 1), 0)
         self.assertEqual(error.exception.status, 409)
-        self.assertIn('schema 21', error.exception.message)
+        self.assertIn(f'schema {SCHEMA_VERSION + 1}', error.exception.message)
         self.root.mkdir(parents=True)
         (self.root / 'Bar remix.json').write_text(json.dumps(document(schemaVersion=0)), encoding='utf8', newline='\n')
         with self.assertRaises(ProjectError) as error: self.store.load(ID)

@@ -87,6 +87,7 @@ import paths  # noqa: E402
 import atomic_files
 from folder_scrub import EXAMPLE_GAME, UNKNOWN_FOLDER, USER_FOLDER, scrubbed, scrubber  # noqa: F401  (the pack's guard)
 import installs
+import map_identity
 import mapsini
 import packs
 import spawnrules
@@ -114,7 +115,9 @@ def _manifest(builds, project_id, variant):
     folder = builds.output / variant
     try: m = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
     except (OSError, ValueError): return None, None
-    if (m.get('project') or {}).get('id') != project_id: return None, None
+    if (not isinstance(m, dict) or not isinstance(m.get('project'), dict) or m['project'].get('id') != project_id
+            or not isinstance(m.get('source'), dict) or not isinstance(m.get('config', {}), dict)):
+        return None, None
     return m, folder
 
 
@@ -135,6 +138,8 @@ def _missions(lines, base):
 def _mode_warnings(lines, m, missions, base, mode, lwr):
     """What installing the project one way does to the missions (installs.mission_warnings): from its last build's
     records when it has one (which of the base map's missions it has records for, F-118), else from the base map's."""
+    if m and m.get('mapIdentity') and mode != 'additional':
+        return ['This build is independent. Select Additional to keep the original in rotation.']
     if m and lines is not None:
         try: plan = installs.rotation_plan(lines, m, '', mode)
         except (KeyError, TypeError, ValueError, installs.InstallError): plan = None
@@ -183,11 +188,17 @@ def listing(projects, builds, player):
                          editorVersion=m.get('editorVersion'), quick=bool(m.get('quick')),
                          lightingUnchanged=bool(m.get('lightingUnchanged')), seconds=m.get('seconds'), folder=str(folder),
                          stale=(m.get('project') or {}).get('revision') != summary.get('revision'))
+            if m.get('mapIdentity'):
+                build['independent'] = True
             # on a map of the library of imported maps the game has no record of: nothing to replace (installs.py)
             if (m.get('source') or {}).get('imported') and lines is not None                     and not installs.base_records(lines, (m.get('source') or {}).get('map')):
                 build['imported'] = True
         missions = _missions(lines, summary.get('map'))
         warnings = []
+        if m and not map_identity.same_binding(document, m):
+            warnings.append('The saved identity or source differs from the last build. Build again before installing or exporting.')
+        if m and m.get('blankBase'):
+            warnings.append('New map is experimental. Campaign deployment and saves are unverified.')
         if build and build['quick']: warnings.append('Its last build is a quick one: its lighting is not baked.')
         if build and build['stale']:
             warnings.append(f'Its last build is of revision {build["revision"]}; the project is at revision {summary.get("revision")}.')
@@ -241,7 +252,13 @@ def _chosen(projects, builds, request, building, need_mode=True):
         m, folder = _manifest(builds, project_id, (document.get('output') or {}).get('shipAs'))
         why = ('It is building; it can be used when the build ends.' if project_id in building
                else None if m else 'It has not been built yet.')
-        out.append((project_id, name, m if why is None else None, folder, why, modes.get(project_id, mode)))
+        choice = modes.get(project_id, mode)
+        if m and need_mode:
+            if not map_identity.same_binding(document, m):
+                raise ProjectError(409, f'{name} has changed identity or source. Build it again before installing or exporting.')
+            if m.get('mapIdentity') and choice != 'additional':
+                raise ProjectError(422, f'{name} is independent. Select Additional before installing or exporting.')
+        out.append((project_id, name, m if why is None else None, folder, why, choice))
     return out, mode
 
 
@@ -474,7 +491,7 @@ PUBLIC_MANIFEST = ('schema', 'schemaVersion', 'editorVersion', 'buildId', 'built
                    'lightingInside', 'compressed', 'files', 'streams', 'config', 'intros', 'replaceStreams', 'streamCopies', 'dropPatches', 'dropStreams', 'families',
                    'nativeCopies', 'nativeHides', 'coverBlocks', 'pieceFlags', 'spawnEdits', 'buildings', 'buildingEdits',
                    'foreignPieces', 'foreignEffects', 'lights', 'lightingUnchanged', 'picture', 'pictureNote', 'leftOut',
-                   'shell', 'tools')
+                   'shell', 'tools', 'mapIdentity', 'blankBase')
 PUBLIC_PROJECT = ('id', 'name', 'revision', 'savedAt')
 PUBLIC_SOURCE = ('map', 'sha256', 'exporterVersion')
 PUBLIC_DONOR = ('map', 'sha256', 'pieces', 'effects', 'flares', 'objectsBrought', 'objectsReused', 'cut', 'sizes', 'bytes')
@@ -663,7 +680,8 @@ def _pack_record(projects, builds, request, parts, now, rng=None):
         record['card'] = packs.draw_number(taken, rng or packs.random)
     if isinstance(author, str): record['author'] = _safe(author)
     record.update(version=int(record.get('version') or 0) + 1, projectFiles=request.get('projectFiles') is True,
-                  maps=[dict(project=p['id'], name=p['name'], variant=p['variant'], mode=p['mode']) for p in parts],
+                  maps=[dict(project=p['id'], name=p['name'], variant=p['variant'], mode=p['mode'],
+                             **({'mapIdentity': p['mapIdentity']} if p.get('mapIdentity') else {})) for p in parts],
                   exportedAt=now.isoformat(timespec='seconds'))
     record['zip'] = f'{record["folder"]} v{record["version"]}.zip'
     return record
@@ -695,6 +713,7 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
             m, package_files = installs.read_package(folder)
             # a build on a map of the library of imported maps: the game has no record of its base to replace
             imported = bool((m.get('source') or {}).get('imported')) and not installs.base_records(lines, m['source']['map'])
+            installs.check_independent(m, its)
             if imported: its = 'additional'
             plan = installs.rotation_plan(lines, m, note, its)
             in_pack = installs.rotation_plan(lines, m, note, its, pack=True)
@@ -725,7 +744,7 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
             # the picture on the mission screens (plan 4.6): the map's own, else the base map's lent by a Pictures
             # line, else none (a map that replaces its base map shows the base map's under LWR 3.00.00 beta 18)
             own = bool(m.get('picture'))
-            library = None if own else pictures.base_library(cooked, base)
+            library = None if own or not pictures.borrow_base(m) else pictures.base_library(cooked, base)
             ending = packs.picture_ending(variant)
             if ending:
                 warnings.append(f'Its name holds "{ending}", which the game drops from a map\'s name before it looks for the '
@@ -746,6 +765,7 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
             # the pack's lines typed now: one the game can't read leaves this project out, with why (review finding 44)
             pack_lines.check_lines(mine + picture_lines + zone_lines + info_lines)
             part = dict(id=project_id, name=name, variant=variant, base=base, mode=its, quick=bool(m.get('quick')),
+                        **({'mapIdentity': m['mapIdentity']} if m.get('mapIdentity') else {}),
                         intros=_intros_of(m), introActions=_intro_actions(m), introEnds=_intro_ends(m),
                         revision=(m.get('project') or {}).get('revision'), buildId=m.get('buildId'), folder=folder,
                         files=sorted(src.name for src, _, _ in package_files),
@@ -798,6 +818,7 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
                                               'records', 'switch', 'keep', 'landingZones', 'donors', 'warnings', 'packLines',
                                               'ownPicture', 'pictureFrom')},
                            **({'ownZones': True} if p.get('ownZones') else {}),
+                           **({'mapIdentity': p['mapIdentity']} if p.get('mapIdentity') else {}),
                            **({'imported': True} if p.get('imported') else {}),
                            **({'mapInfo': p['mapInfo']} if p.get('mapInfo') else {}),
                            **({'introShared': p['introShared']} if p.get('introShared') else {}),
@@ -856,9 +877,25 @@ def _project_files(projects, request, parts):
 def _ini(parts, pack_name):
     """The pack's XComLWRMapPacks.ini (pack_lines.ini_text), each map's lines under a comment naming it: (its bytes,
     its lines in the file's order without their +), read back with no problem the game would meet."""
-    groups = [('%s: %s, a variant of %s, %s' % (p['variant'], p['name'], p['base'],
-                                                'in its place' if p['mode'] == 'replace' else 'beside it'), p['packLines'])
-              for p in parts]
+    groups = []
+    seen = {}
+    for part in parts:
+        independent = bool(part.get('mapIdentity'))
+        if independent:
+            label = f"{part['variant']}: {part['name']}, independent map, Additional"
+        else:
+            how = 'in its place' if part['mode'] == 'replace' else 'beside it'
+            label = f"{part['variant']}: {part['name']}, a variant of {part['base']}, {how}"
+        for line in part['packLines']:
+            record = pack_lines.parse_record(line)
+            if not record or record.kind != 'Maps':
+                continue
+            display = record.fields.get('DisplayName', '')
+            key = display.lower()
+            if key in seen and (independent or seen[key]):
+                raise ValueError(f'Two maps would share "{display}". Give the independent map a different title.')
+            seen[key] = independent
+        groups.append((label, part['packLines']))
     notes = ['Made with the XCOM Map Workshop %s for Long War Rebalance 3.00.00 beta 18 or later.' % VERSION,
              'Its folder goes into XEW\\XComGame\\CookedPCConsole\\%s; to take the pack out, delete the folder.' % pack_lines.FOLDER,
              'These lines may be edited: a change takes effect at the next game start.']
@@ -925,10 +962,18 @@ def _write_zip(target, described, parts, files, ini_data, project_data, scrub):
 def pack_list(projects, builds):
     """GET /manager/packs.json: the saved packs and those found only as zips (packs.listing), each map marked
     `missing` when its project is no longer in the projects folder."""
-    known = {s.get('id') for s in projects.list() if not s.get('error')}
+    with projects.lock:
+        known = {s['id']: doc.get('mapIdentity') for s, doc in projects.listing() if doc is not None}
     out = []
     for record in packs.listing(projects.root, builds.output / PACKS):
-        out.append(dict(record, maps=[dict(m, missing=m.get('project') not in known) for m in record['maps']]))
+        maps = []
+        for item in record['maps']:
+            key = item.get('project')
+            row = dict(item, missing=key not in known)
+            if key in known and item.get('mapIdentity') != known[key]:
+                row['identityChanged'] = True
+            maps.append(row)
+        out.append(dict(record, maps=maps))
     return dict(packs=out, folder=str(builds.output / PACKS))
 
 

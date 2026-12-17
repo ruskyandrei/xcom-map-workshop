@@ -306,7 +306,7 @@ def preview(game, imported, cache, projects, request):
         if why := claims.taken([base]):
             raise ProjectError(409, f'The New map source name {base} is taken. {why}', code='blank-conflict')
     check = map_identity.preview([record(game, recipe)], output['shipAs'], identity, [dict(record=0)],
-                                 lwr=recipe['game'] == 'lwr', blank=True)
+                                 lwr=recipe['game'] == 'lwr', blank=True, game=game)
     if not check['ok']:
         raise ProjectError(422, ' '.join(check['errors']) or 'Invalid New map identity.',
                            code='blank-identity', identityPreview=check)

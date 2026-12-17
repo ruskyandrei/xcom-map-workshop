@@ -74,6 +74,25 @@ def document_problem(document):
     return None
 
 
+def same_binding(document, manifest):
+    """May this project still use that build? Older edits can be played, but a changed identity needs a rebuild."""
+    if not isinstance(document, dict) or not isinstance(manifest, dict):
+        return False
+    project, output = manifest.get('project'), document.get('output')
+    if (not isinstance(project, dict) or not isinstance(output, dict)
+            or not document.get('id') or document['id'] != project.get('id')
+            or not manifest.get('variant') or manifest['variant'] != output.get('shipAs')):
+        return False
+    for field in ('mapIdentity', 'blankBase'):
+        if (field in document) != (field in manifest) or document.get(field) != manifest.get(field):
+            return False
+    if 'mapIdentity' not in document and 'blankBase' not in document:
+        return True       # legacy variants need no additional metadata
+    saved, built = document.get('source'), manifest.get('source')
+    return (isinstance(saved, dict) and isinstance(built, dict) and document_problem(document) is None
+            and all(saved.get(key) and saved[key] == built.get(key) for key in ('map', 'sha256')))
+
+
 def entries(records, selected):
     """Build's order. A retained record has an integer ID, and an added mission has a kind ID."""
     if not isinstance(selected, list):
@@ -202,7 +221,7 @@ def _row(source, entry, output, tail, number, independent, title, lwr):
     return row
 
 
-def preview(records, output, identity=None, selected=None, *, lwr=False, blank=False, mode='additional'):
+def preview(records, output, identity=None, selected=None, *, lwr=False, blank=False, mode='additional', game=None):
     """The proposed game records for a single source map. No writes, reservations or package reads.
 
     records: the install or imported map's lines, in viewer order. output: allocated package stem.
@@ -277,6 +296,13 @@ def preview(records, output, identity=None, selected=None, *, lwr=False, blank=F
         rows.append(row)
         if row['errors']:
             errors.extend(f'{row["label"]} (record {index + 1}). {reason}' for reason in row['errors'])
+    if not errors and independent and game is not None:
+        import installs
+        try:
+            if conflict := collision(result, installs.maps_text(game).splitlines()):
+                errors.append(conflict)
+        except (OSError, ValueError, installs.InstallError):
+            errors.append('Cannot check for conflicting mission names. Check DefaultMaps.ini in the selected game.')
     if errors and independent and not blank:
         errors.append('Change the affected missions or switch back to Variant.')
     if rows and not independent:

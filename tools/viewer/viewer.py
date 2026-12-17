@@ -110,6 +110,67 @@ def install_busy(live, precache):
                                 'install.', code='install-busy')
 
 
+def check_identity_revision(imports, document):
+    """A saved page binds its preview to the project revision and package it actually opened.
+    Transfers and unsaved maps supply a proposed output without binding to a local project ID."""
+    if 'id' not in document and 'revision' not in document:
+        return
+    current = imports.projects.load(imports.projects.check_id(document.get('id')))
+    saved, source = current['source'], document['source']
+    if (type(document.get('revision')) is not int or document['revision'] != current.get('revision', 0)
+            or document.get('output') != current.get('output') or document.get('blankBase') != current.get('blankBase')
+            or any(saved.get(k) != source.get(k) for k in ('map', 'sha256'))):
+        raise ProjectError(409, 'The saved project has changed. Reopen it to check its mission records.')
+    package = map_sources.package_of(imports.game(), imports.imported, source['map'])
+    digests = getattr(imports.live.exports, 'digests', None) or PackageDigests()
+    try:
+        sha = digests.digest(package)[0] if package else None
+    except OSError:
+        sha = None
+    if sha != source['sha256']:
+        raise ProjectError(409, 'The base package changed or is missing. Check the map source and reopen the project.')
+
+
+def identity_preview(imports, request):
+    """Project draft → shared record preview. No name reservation, creation or package preparation."""
+    import map_identity
+    from projects import OUTPUT_NAME
+    if not isinstance(request, dict) or not isinstance(document := request.get('document'), dict):
+        raise ProjectError(400, 'Send a project document for the preview.')
+    source, output = document.get('source'), document.get('output')
+    name = source.get('map') if isinstance(source, dict) else None
+    stem = output.get('shipAs') if isinstance(output, dict) else None
+    provisional = request.get('provisional', False)
+    if not isinstance(provisional, bool):
+        raise ProjectError(400, 'The preview needs a boolean provisional flag.')
+    if provisional and not stem:
+        stem = 'ExampleMap'
+    if not isinstance(stem, str) or not OUTPUT_NAME.fullmatch(stem):
+        raise ProjectError(422, 'The preview needs an output package name.')
+    if not isinstance(name, str) or len(name) > 128 or not map_sources.NAME.fullmatch(name):
+        raise ProjectError(422, 'Select a source map to preview.')
+    selected = document.get('missions')
+    if selected is not None and (not isinstance(selected, list) or len(selected) > 256 or
+                                 not all(isinstance(item, dict) for item in selected)):
+        raise ProjectError(422, 'Send up to 256 mission selections.')
+    game = imports.game() if imports is not None else None
+    if game is None:
+        raise ProjectError(422, 'Choose a game install before previewing mission records.')
+    check_identity_revision(imports, document)
+    blank = 'blankBase' in document
+    if blank:
+        import new_map
+        recipe = document['blankBase']
+        if issue := new_map.problem(recipe, source):
+            raise ProjectError(422, issue)
+        records = [new_map.record(game, recipe)]
+    else:
+        records = map_sources.records_of(game, imports.imported, name)
+    answer = map_identity.preview(records, stem, document.get('mapIdentity'), selected, lwr=game_kind(game) == 'lwr',
+                                  blank=blank, game=game)
+    return dict(answer, provisional=provisional, source=name)
+
+
 def landing_lines(map_id, imported=None):
     """The game install's landing-zone lines for a map (DefaultLZMutator.ini; tools/viewer/spawns.py): dict(kind: the
     install's kind (settings.game_kind), file, lines: [zone without an id, in order]). A plain install, or none set,
@@ -260,6 +321,8 @@ class Handler(SimpleHTTPRequestHandler):
         if parts == ['projects.json']: return ('list', None)
         if parts == ['projects', 'folders']: return ('folders', None)
         if parts == ['projects', 'output-names']: return ('names', None)
+        if parts == ['projects', 'map-identity']: return ('identity', None)
+        if parts == ['projects', 'new-map']: return ('new-map', None)
         if len(parts) == 3 and parts[0] == 'projects' and parts[2] in ('project.json', 'recovery.json', 'build.json'):
             return (parts[2].split('.')[0] + ('-status' if parts[2] == 'build.json' else ''), parts[1])
         if len(parts) == 3 and parts[0] == 'projects' and parts[2] in ('build', 'build-cancel'): return (parts[2], parts[1])
@@ -395,6 +458,15 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json(200, listing)
             elif kind == 'folders' and method == 'POST':
                 self.send_json(200, project_folders.change(self.projects, self.body_json()))
+            elif kind == 'identity' and method == 'POST':
+                self.body_length(65536, 'The map identity preview is too large.')
+                self.send_json(200, identity_preview(self.imports, self.body_json()))
+            elif kind == 'new-map' and method == 'POST':
+                import new_map
+                if self.imports is None:
+                    raise ProjectError(404, 'New map needs a configured map library.')
+                self.body_length(65536, 'The New map request is too large.')
+                self.send_json(200, new_map.handle(self.imports, self.body_json()))
             elif kind == 'names' and method == 'POST':
                 # the Save dialog: the map name saving under {name} gives (a new project's, or the fixed one of the
                 # project {target}, the open one or one replaced), for the map {map} (outputnames.Service.preview)
@@ -446,6 +518,11 @@ class Handler(SimpleHTTPRequestHandler):
             elif kind == 'project' and method == 'PUT':
                 request = self.body_json()
                 if not isinstance(request, dict): raise ProjectError(400, 'Send {expectedRevision, document}.')
+                doc = request.get('document')
+                source = doc.get('source') if isinstance(doc, dict) else None
+                name = source.get('map') if isinstance(source, dict) else None
+                if isinstance(name, str) and (self.catalogue['maps'].get(name) or {}).get('blankBase') and 'blankBase' not in doc:
+                    raise ProjectError(422, 'Keep the New map recipe with this starting map.')
                 # owner: the page session saving (its draft for recovery goes); pictureFrom: Save as from that project,
                 # whose map picture the document names (copied with the save); require: a tool's conditions
                 self.send_json(200, self.projects.save(project_id, request.get('document'), request.get('expectedRevision'),

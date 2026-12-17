@@ -623,6 +623,62 @@ def build_record(m, pristine, mission=None):
     return record, index, missions.label(missions.kind_key(record)), False
 
 
+def check_independent(m, mode='additional'):
+    """Never reconstruct an independent map from the source variant or replace its donor."""
+    config = m.get('config') or {}
+    if not isinstance(config, dict):
+        raise InstallError('Invalid mission configuration. Build the project again.')
+    if not any(k in m for k in ('mapIdentity', 'blankBase')) and 'identity' not in config:
+        return
+    import map_identity
+    import mapsini
+    if mode != 'additional':
+        raise InstallError('Independent maps require Additional. They cannot replace the original.')
+    identity, preview = m.get('mapIdentity'), config.get('identity')
+    variant, records, ids = m.get('variant'), config.get('maps'), config.get('recordMissions')
+    error = 'The independent mission records disagree with the selected identity. Build the project again.'
+    if (not identity or map_identity.problem(identity, blank='blankBase' in m)
+            or not isinstance(preview, dict) or preview.get('mode') != 'independent' or not preview.get('ok')
+            or preview.get('version') != map_identity.VERSION
+            or any(preview.get(key) != identity.get(key, False) for key in map_identity.INHERIT)
+            or not variant or preview.get('family') != variant or preview.get('output') != variant
+            or not isinstance(records, list) or not records or not isinstance(ids, list) or len(records) != len(ids)
+            or not isinstance(preview.get('rows'), list)):
+        raise InstallError(error)
+    rows = preview['rows']
+    if not all(isinstance(row, dict) and row.get('family') == variant for row in rows):
+        raise InstallError(error)
+    seen = []
+    for line, selected in zip(records, ids):
+        if (not isinstance(line, str) or not isinstance(selected, list) or not selected
+                or mapsini.field(line, 'Name') != variant or mapsini.field(line, 'MapFamily') != variant):
+            raise InstallError(error)
+        for key in selected:
+            row = next((row for row in rows if row.get('id') == key), None)
+            if (type(key) not in (str, int) or not row or key in seen or not row.get('display')
+                    or row['display'] != mapsini.field(line, 'DisplayName')):
+                raise InstallError(error)
+            seen.append(key)
+    if len(seen) != len(rows):
+        raise InstallError(error)
+
+
+def _check_target_identity(m, found, lines):
+    """Resolve record indices again against the receiving game before changing rotation or packing."""
+    import map_identity
+    policy = m['config']['identity']
+    selected = [dict(record=r['id']) if isinstance(r['id'], int) else dict(kind=r['id']) for r in policy['rows']]
+    actual = map_identity.preview([line for _, line in found], m['variant'], m['mapIdentity'], selected,
+                                  blank='blankBase' in m)
+    fields = ('id', 'kind', 'family', 'display', 'sourceDisplay', 'sourceIndex')
+    def identities(plan):
+        return [tuple(row.get(k) for k in fields) for row in plan['rows']]
+    if not actual['ok'] or identities(actual) != identities(policy):
+        raise InstallError('The source missions have changed. Review the project missions and build again.')
+    if conflict := map_identity.collision(actual, [line.decode('latin-1') for line in lines]):
+        raise InstallError(conflict)
+
+
 def read_package(folder, game=None):
     """A variant package's manifest and its files, each checked against the manifest: (manifest, [(file, where it goes
     in `game`'s CookedPCConsole or None without a game, sha256)]). Every file is a package (.upk): a build keeps its
@@ -633,6 +689,7 @@ def read_package(folder, game=None):
     except (OSError, ValueError) as error: raise InstallError(f'{folder} has no readable manifest ({error})')
     if not isinstance(m, dict) or m.get('schema') != PACKAGE_SCHEMA or not isinstance(m.get('files'), dict):
         raise InstallError(f'{folder} is not a variant package')
+    check_independent(m)
     files = []
     for rel, digest in m['files'].items():
         if not re.fullmatch(settings.COOKED + r'/[A-Za-z0-9_.-]+', rel) or Path(rel).name in ('.', '..'):
@@ -1613,8 +1670,11 @@ def rotation_plan(lines, m, note='', mode='additional', pack=False):
     A base of the library of imported maps that the install has no record of: its records from the manifest
     (package_base_records), and always beside (nothing of the game's to replace), the plan saying `imported`."""
     variant, base = m['variant'], m['source']['map']
+    check_independent(m, mode)
     found = package_base_records(lines, m)
     if not found: raise ValueError(f'no record for {base}')
+    if m.get('mapIdentity'):
+        _check_target_identity(m, found, lines)
     if (m.get('source') or {}).get('imported') and not base_records(lines, base):
         return dict(_rotation_plan(found, m, note, 'additional', pack), imported=True)
     return _rotation_plan(found, m, note, mode, pack)
@@ -1840,6 +1900,7 @@ def _install_rotation(game, folder, mode, now=None):
     if foreign and patchtool_record(pristine, variant) is None:
         raise InstallError(f'DefaultMaps.ini has a record named {variant} (line {foreign[0] + 1}) that neither the editor '
                            'nor patchtool wrote; take it out first')
+    check_independent(m, mode)
     if (m.get('source') or {}).get('imported') and not base_records(pristine, base):
         mode = 'additional'         # (an imported base: nothing of the game's to replace; rotation_plan)
     plan = rotation_plan(pristine, m, note, mode)

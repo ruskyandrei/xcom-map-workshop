@@ -53,8 +53,9 @@ SCHEMA = 'xcom-map-workshop/project'
 # beside its other marks (a string naming one level, before; the Skyranger place plan, E1); 19: Long War's patch levels
 # switched and their parts edited (`patches`: {level: {off?, script?, skip?}}, valid_patches; an override of a level's
 # rework area, `area`: {centre, radius}, valid_area; the patch levels plan, Part D). 20 adds EXALT cleanup choices.
-SCHEMA_VERSION = 20
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)
+# 21 adds an optional game identity and the recipe for a locally generated blank source.
+SCHEMA_VERSION = 21
+READ_VERSIONS = tuple(range(1, SCHEMA_VERSION + 1))
 # the parts a clear marks (the compiler's mission_edits.CLEAR_PARTS; the page's clear_parts.js CLEAR_PARTS)
 CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers', 'patches')
 MAX_BYTES = 32 << 20
@@ -139,6 +140,14 @@ def check_schema(document, writing=False):
                            schemaVersion=version)
 
 
+def identity_problem(document):
+    """Check the saved policy independently of current mission compatibility or available game files."""
+    if 'blankBase' not in document and 'mapIdentity' not in document:
+        return None
+    import map_identity
+    return map_identity.document_problem(document)
+
+
 def shape_problem(document):
     """What keeps a project of a schema this editor reads from being listed, opened or built (review finding 9), in
     words, or None: the least the listing, the page and the Build read, the same for schema 1 to 4. Its name is text;
@@ -151,6 +160,8 @@ def shape_problem(document):
     for key in ('overrides', 'added', 'groups', 'areaLightBindings', 'buildings'):
         if key in document and not (isinstance(document[key], list) and all(isinstance(r, dict) for r in document[key])):
             return f'its "{key}" is not a list of records'
+    if issue := identity_problem(document):
+        return issue
     revision = document.get('revision', 0)
     if not isinstance(revision, int) or isinstance(revision, bool) or revision < 0: return 'its revision is not a whole number'
     return None
@@ -221,6 +232,8 @@ def validate(document, project_id):
     source = document.get('source')
     if not isinstance(source, dict) or not isinstance(source.get('map'), str) or not SHA256.fullmatch(str(source.get('sha256'))):
         raise ProjectError(422, 'The project must name its base map and that map\'s SHA-256.')
+    if issue := identity_problem(document):
+        raise ProjectError(422, issue)
     for key in ('overrides', 'added'):
         if not isinstance(document.get(key), list) or not all(isinstance(item, dict) for item in document[key]):
             raise ProjectError(422, f'"{key}" must be a list of records.')
@@ -402,6 +415,8 @@ class ProjectStore:
         """A project's output names as it saves, in the store's lock (output names plan 3.3): fixed once saved, so a
         saved project's next revision must carry them exactly (a case-only change of its name keeps them as they
         are); a new project's (or one saved without any) are checked by `names` when the store has it."""
+        if current is not None and current.get('blankBase') != document.get('blankBase'):
+            raise ProjectError(409, 'A saved project keeps its starting map. Create a new project to use another base.')
         before = current.get('output') if isinstance(current, dict) else None
         if valid_output(before):
             if document.get('output') != before:
