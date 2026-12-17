@@ -341,6 +341,9 @@ CHECKS = (
           'body with its glass; with it on the whole car (Bar)', full=False),
     Check('open-window', lambda c: __import__('browser_open_window').check_open_window(c.browser, c.page.url, open_viewer),
           "the button for the map or the prefab, its menu and the Open window's Maps and Prefabs sides", needs=('projects',), full=False),
+    Check('new-map', lambda c: __import__('browser_new_map').check_new_map(c.browser, c.page.url),
+          'Map identity on an existing layout, New map, unsaved work, Reset, Save as and reopen',
+          needs=('projects',), when=ON_BAR, full=False),
     Check('import-map', lambda c: __import__('browser_import').check_import_map(c.browser, c.page.url, open_viewer, RUN, skip),
           "Import a map: a copy of the install's Bar read and imported from the Open window's Maps side, listed, filtered, "
           'taken out and opened (it imports into the server\'s library, beside its scratch projects)', needs=('projects',),
@@ -540,6 +543,8 @@ ALL_RUNS = (
     dict(name='map-picture', map='URB_Bar', script='browser_map_picture.py'),
     dict(name='maps', map='URB_Bar', script='browser_maps_smoke.py'),
     dict(name='play', map='URB_Bar', smoke=['--play', '--only', 'play'], play=True),
+    # A newly prepared local source is deliberately the last addition to the shared scratch cache.
+    dict(name='new-map', map='URB_Bar', smoke=['--projects', '--only', 'new-map']),
 )
 
 
