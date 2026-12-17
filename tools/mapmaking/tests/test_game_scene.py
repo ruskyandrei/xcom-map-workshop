@@ -348,6 +348,22 @@ class Commands(fx.Computer):
         code, answer, _ = sf.run_main('scene', 'buildings', 'URB_Bar', '--workspace', self.ws.root)
         self.assertEqual((code, answer['data']['code']), (4, 'not-prepared'))
 
+    def test_scene_buildings_lists_volume_names_for_base_floor_box(self):
+        data = sf.scene_data()
+        b = data['buildings'][0]
+        b['id'] = '8'
+        for k, f in enumerate(b['floors']):
+            f.update(volumes=[sf.P + 'XComFloorVolume_%d' % k], plain=[k == 0])
+        sf.write_scene(self.ws.cache, data)
+        code, answer, _ = sf.run_main('scene', 'buildings', sf.MAP, '--boxes', '--workspace', self.ws.root)
+        self.assertEqual(code, 0, answer)
+        first, second = answer['data']['buildings']
+        self.assertIsNone(first['fixed'])
+        self.assertEqual(first['boxes'][1]['volume'], 'XComFloorVolume_1')
+        self.assertEqual(first['boxes'][1]['box'], b['floors'][1]['boxes'][0]['min'] + b['floors'][1]['boxes'][0]['max'])
+        self.assertIn('notched', answer['summary'])
+        self.assertIn('no floor volume', second['fixed'])
+
 
 if __name__ == '__main__':
     unittest.main()

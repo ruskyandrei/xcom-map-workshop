@@ -67,6 +67,20 @@ join the storeys they claim to. For pasting a game building whole, read [prefabs
 
 ## The map's own buildings
 
+- **Move or resize one of the base map's boxes.** Find its volume with `mapmaker scene buildings <map> --boxes`
+  and read `mapmaker api base_floor_box`. The list starts at floor 1 as in Buildings. Use the volume name
+  from the chosen map. A notched volume keeps its outline when moved and becomes rectangular when resized.
+  Empty slots after the last floor no longer lock a building. A missing box on a used floor still does.
+  Check the edited building with `mapmaker inspect <key> --kind building`, then `mapmaker check build <key>`.
+
+<!-- api -->
+```python
+# Raise one roof box on Research Outpost. Coordinates are [x0, y0, z0, x1, y1, z1] in game units.
+box = ctx.doc.base_floor_box('XComFloorVolume_32')
+box[5] += 24
+ctx.doc.base_floor_box('XComFloorVolume_32', box)
+```
+
 - **Keep a base building as its own record** (`replaces`), never rebuilt from its boxes: a remade one lists by the
   Build's rule and gets hulls and roofs wrong.
 - **On a cleared map a base building survives only as an edit in place:** change one of its boxes by a unit or more

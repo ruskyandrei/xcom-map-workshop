@@ -36,6 +36,44 @@ class Placing(unittest.TestCase):
     def record(self, actor):
         return next(a for a in self.doc.added if a['actor'] == actor)
 
+    def test_base_floor_box_reads_edits_and_reopens_an_original_building(self):
+        code, answer, _ = sf.run_main('api', 'base_floor_box')
+        self.assertEqual(code, 0)
+        self.assertIn('d.base_floor_box(volume, box=None)', answer['summary'])
+        self.assertIn('--boxes', answer['summary'])
+        self.scene.s.update(lights=[], lightMetadata=dict(version=1, areaMatcher=1), diagnostics=[], exporterVersion=62)
+        b = self.scene.s['buildings'][0]
+        b['id'] = '8'
+        for k, f in enumerate(b['floors']):
+            f['volumes'] = [P + 'XComFloorVolume_%d' % k]
+        d = self.doc
+        old = copy.deepcopy(d.d)
+        box = d.base_floor_box('XComFloorVolume_1')
+        box[5] += 24.5
+        self.assertEqual(d.d, old)
+        self.assertNotEqual(d.base_floor_box('XComFloorVolume_1'), box)
+        for bad in ([0, 0, 0, 0, 48, 96], [0, 0, 0, 96, 96, float('nan')], [0]):
+            with self.assertRaises(ValueError):
+                d.base_floor_box('XComFloorVolume_1', bad)
+        self.assertEqual(d.d, old)
+        d.base_floor_box('XComFloorVolume_1', box)
+        document = d.document()
+        projects.validate(dict(document, revision=3), ID)
+        spec, report = compiler.compile_project(document, self.scene.s, [], None, [])
+        self.assertEqual(report['errors'], [])
+        [edit] = compiler.native_split(spec)[1]['buildingEdits']
+        self.assertEqual(edit['actor'], b['actor'])
+        self.assertEqual(edit['floors'][1], dict(volumes=['XComFloorVolume_1'], boxes=[box]))
+        again = Doc(document, self.scene, sf.kept_sources())
+        first = again.base_floor_box('XComFloorVolume_0')
+        first[0] -= 1.25
+        again.base_floor_box('XComFloorVolume_0', first)
+        self.assertEqual(again.base_floor_box('XComFloorVolume_1'), box)
+        self.assertEqual(len(again.document()['buildings']), 1)
+        b['floors'].append(dict(boxes=[], volumes=[], members=[dict(actor=P + 'Roof')]))
+        with self.assertRaisesRegex(ValueError, 'no floor volume'):
+            d.base_floor_box('XComFloorVolume_1', box)
+
     def test_loadout_area_zero_is_explicit_and_none_restores_the_mission_default(self):
         self.doc.set('loadoutArea', 0)
         self.assertEqual(self.doc.document()['loadoutArea'], 0)

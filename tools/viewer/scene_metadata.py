@@ -795,12 +795,15 @@ def plain_box(p, volume):
         return None
 
 
-def building_metadata(p, objects, kismet=None):
+def building_metadata(p, objects, kismet=None, *, for_edit=False):
     """The level's building volumes: [dict(id: the export index, name: its path, actor: its short name, level, isUfo,
     referencedBy: what of the package's Kismet names it or its floor volumes (kismet_references'), floors: [dict(index,
     volumes: names, plain: whether each is a plain box (plain_box), bottom, top, boxes, members)])]; each object's
     `floors` gets its listings. Export 21 added actor, level, isUfo, referencedBy and plain (the editor's map buildings,
-    private/plans/done/map-buildings-editable-plan.md, E0b); the export adds `van` (compiler.van_buildings)."""
+    private/plans/done/map-buildings-editable-plan.md, E0b); the export adds `van` (compiler.van_buildings).
+    For editing, omit only unused trailing slots. Research Outpost saves a third floor with FloorVolumes=[0].
+    Keep gaps, unlisted references, any other saved fields and any floor used as a cutdown target. Donor records
+    keep the package's full floor array."""
     kismet = kismet or {}
     listed = listed_actors(p)
     buildings = []
@@ -812,9 +815,13 @@ def building_metadata(p, objects, kismet=None):
         if index not in listed or p.cls(index) != "XComBuildingVolume" or not name.startswith("TheWorld.PersistentLevel."):
             continue
         floors, named = [], set(kismet.get(index, []))
+        used = 0
         for fi,row in enumerate(p.structs(p.effective(index,"Floors"))):
             def value(key, default=None): return row.get((key,0),{}).get("value",default)
-            refs = [r for r in p.refs(value("FloorVolumes")) if r > 0 and r in listed] if value("FloorVolumes") else []
+            raw_refs = p.refs(value("FloorVolumes")) if value("FloorVolumes") else []
+            if any(raw_refs) or row.keys() - {("FloorVolumes", 0)}:
+                used = max(used, fi + 1)
+            refs = [r for r in raw_refs if r > 0 and r in listed]
             for ref in refs: named.update(kismet.get(ref, []))
             boxes = [b for ref in refs if ref>0 and (b:=volume_bounds(p,ref))]
             top = max(b["max"][2] for b in boxes) if boxes else None
@@ -822,8 +829,10 @@ def building_metadata(p, objects, kismet=None):
             members = []
             for entry in p.structs(value("m_aCachedActors")):
                 ref = entry.get(("ResidentActor",0),{}).get("value",0)
-                if ref <= 0 or ref not in listed: continue
                 cutdown = entry.get(("CutdownFloor",0),{}).get("value",0)
+                if isinstance(cutdown, int):
+                    used = max(used, cutdown + 1)
+                if ref <= 0 or ref not in listed: continue
                 member = dict(actor=p.name(ref),cutdownFloor=cutdown)
                 members.append(member)
                 for obj in by_actor.get(member["actor"],[]):
@@ -831,6 +840,8 @@ def building_metadata(p, objects, kismet=None):
             # boxes: the floor volumes' world boxes, for a copy's floor (the compiler's, as native_copy.floor_at)
             floors.append(dict(index=fi,volumes=[p.name(r) for r in refs],plain=[plain_box(p,r) for r in refs],
                                bottom=bottom,top=top,boxes=boxes,members=members))
+        if for_edit:
+            del floors[used:]
         buildings.append(dict(id=str(index),name=name,actor=name.rsplit(".",1)[-1],level=name.split(".")[1],
                               isUfo=bool(p.effective(index,"IsUfo",False)),referencedBy=sorted(named),floors=floors))
     return buildings

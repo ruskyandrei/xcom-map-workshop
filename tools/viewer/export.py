@@ -183,10 +183,11 @@ import settings
 #     sound's, flare's or decal's `archetype` and `editorLayers`)
 # 60: include mission levels and intros named without quotes, including EW's bare map records (F-415).
 # 61: use the level's actor list for pieces, lights, decals, buildings, volumes and landings when reopening a build.
+# 62: leave unused trailing floor slots out of editable buildings (Research Outpost).
 # The library's pieces are not kept by this version (since 24 November 2026: library.piece_folder): a change here to
 # what a piece of another map carries (its meshes, materials or textures as written, or a field of its record) raises
 # library.PIECE_VERSION as well, and tests/test_piece_version.py's fingerprints are written again.
-EXPORT_VERSION = 61
+EXPORT_VERSION = 62
 LIGHT_METADATA_VERSION = 1
 # What reading one piece, texture, record or streamed package of a damaged or modded package can raise, caught alike by
 # every per-piece guard of the export so one unreadable actor never ends the whole map's (review finding 50): the
@@ -867,7 +868,7 @@ class Exporter:
                 if self.progress and (done == total or done * 100 // max(total, 1) > step):
                     step = done * 100 // max(total, 1)
                     self.progress(done, total)
-        buildings = [] if stream else self.guarded('buildings', lambda: building_metadata(p,objects,self.kismet), [])
+        buildings = [] if stream else self.guarded('buildings', lambda: building_metadata(p, objects, self.kismet, for_edit=True), [])
         lights = self.guarded('lights', lambda: light_records(p,actors,self.prefix,
                                                               'inherited' if self.prefix else 'base',self.warn), [])
         self.guarded('light metadata', lambda: light_metadata(p, lights, objects, self.kismet, self.warn), None)

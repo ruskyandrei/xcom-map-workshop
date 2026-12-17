@@ -19,6 +19,11 @@ def check_map_buildings(page):
     for b in page.evaluate("viewer.buildings().filter(b => b.replaces)"):
         assert b['id'].startswith('map:PersistentLevel.') and all(v for f in b['floors'] for v in f['volumes']), b
     target = ids[-1]
+    if page.evaluate('viewer.data.name') in ('URB_ResearchOutpost', 'URB_ResearchOutpost_EWI'):
+        # The roof building ends in a null volume slot in both packages. All its real boxes are editable.
+        target = 'map:PersistentLevel.XComBuildingVolume_4'
+        assert target in ids, ids
+        assert page.evaluate('id => viewer.buildings().find(b => b.id === id).floors.map(f => f.boxes.length)', target) == [4, 6]
     box_of = "id => [...viewer.volumeRoots.values()].filter(r => r.userData.volume.building === id && !r.userData.deleted)" \
              ".sort((a, b) => a.userData.volume.floor - b.userData.volume.floor).map(r => [r.userData.source.id, viewer.volumeBox(r)])"
     page.evaluate('viewer.setVolumesShown(true)')

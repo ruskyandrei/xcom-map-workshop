@@ -349,7 +349,7 @@ def run_library(args):
     return result
 
 
-def building_rows(scene):
+def building_rows(scene, boxes_detail=False):
     """Each building of a map: its volume's short name, its floors' boxes and what stands in them."""
     rows = []
     for b in scene.s.get('buildings') or []:
@@ -364,6 +364,18 @@ def building_rows(scene):
                          tiles=[round((hi[0] - lo[0]) / TILE, 1), round((hi[1] - lo[1]) / TILE, 1)], at=[round(i0, 1), round(j0, 1)],
                          levels=[round((min((box['min'][2] for box in f['boxes']), default=lo[2]) - scene.origin[2]) / LEVEL, 1)
                                  for f in b['floors']]))
+        if boxes_detail:
+            from building_edits import fixed_building
+            row = rows[-1]
+            row['fixed'] = fixed_building(b)
+            row['boxes'] = []
+            for k, f in enumerate(b['floors'], 1):
+                volumes, plain = f.get('volumes') or [], f.get('plain') or []
+                if len(volumes) != len(f['boxes']):
+                    continue  # missing box, so their order cannot identify the remaining volumes
+                for n, (volume, box) in enumerate(zip(volumes, f['boxes'])):
+                    row['boxes'].append(dict(floor=k, volume=short(volume), box=box['min'] + box['max'],
+                                             plain=plain[n] if n < len(plain) else None))
     return rows
 
 
@@ -371,11 +383,19 @@ def run_scene_buildings(args):
     ws = workspace.current(args)
     scene = open_scene(ws, args.map)
     result = Result('scene buildings', scene.map)
-    rows = building_rows(scene)
+    rows = building_rows(scene, boxes_detail=args.boxes)
     result.data['buildings'] = rows
-    result.summary = '\n'.join('%-26s %5.1f x %-5.1f tiles at tile (%.1f, %.1f), %d floor(s) at levels %s, %d pieces%s' % (
-        r['volume'], *r['tiles'], *r['at'], r['floors'], ', '.join('%g' % v for v in r['levels']), r['pieces'], '  (UFO)' if r['ufo'] else '')
-        for r in rows) or 'This map has no buildings.'
+    lines = []
+    for r in rows:
+        lines.append('%-26s %5.1f x %-5.1f tiles at tile (%.1f, %.1f), %d floor(s) at levels %s, %d pieces%s' % (
+            r['volume'], *r['tiles'], *r['at'], r['floors'], ', '.join('%g' % v for v in r['levels']), r['pieces'], '  (UFO)' if r['ufo'] else ''))
+        if args.boxes:
+            if r['fixed']:
+                lines.append('  Read only because %s.' % r['fixed'])
+            for entry in r['boxes']:
+                lines.append('  Floor %d  %s  %s%s' % (entry['floor'], entry['volume'], entry['box'],
+                                                       '  (notched)' if entry['plain'] is False else ''))
+    result.summary = '\n'.join(lines) or 'This map has no buildings.'
     return result
 
 
@@ -406,3 +426,5 @@ def add_commands(commands):
     p = commands.leaf('buildings', run_scene_buildings, 'List a map\'s buildings: size, place, floors and how much stands in each',
                       group='scene')
     p.add_argument('map', help='a prepared map')
+    p.add_argument('--boxes', action='store_true', help='show each floor volume and its box in game units, floor 1 first. '
+                   'Use mapmaker api base_floor_box to edit one in a generator')

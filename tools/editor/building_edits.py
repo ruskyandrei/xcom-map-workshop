@@ -176,6 +176,22 @@ def moved_whole(old, floors):
     return False
 
 
+def fixed_building(b):
+    """Why a base map building stays fixed, or None for one the editor and generators can edit."""
+    floors = b.get('floors') or []
+    if not floors:
+        return 'it has no floors'
+    if b.get('van'):
+        return "it is a van's own building, which goes with the van"
+    if any(not f.get('volumes') for f in floors):
+        return 'a floor of it has no floor volume'
+    if any(len(f.get('boxes') or []) != len(f['volumes']) for f in floors):
+        return 'a floor volume of it has no box'
+    if not str(b.get('id')).isdigit():
+        return "it is a patch's"
+    return None
+
+
 class BuildingEdits:
     def __init__(self, compiler):
         self.c = compiler
@@ -202,19 +218,7 @@ class BuildingEdits:
         for b in self.c.scene.get('buildings') or [] if (self.c.scene.get('exporterVersion') or 0) >= 21 else []:
             if not isinstance(b, dict) or not b.get('actor') or not isinstance(b.get('name'), str):
                 continue
-            floors = b.get('floors') or []
-            why = None
-            if not floors:
-                why = 'it has no floors'
-            elif b.get('van'):
-                why = "it is a van's own building, which goes with the van"
-            elif any(not f.get('volumes') for f in floors):
-                why = 'a floor of it has no floor volume'
-            elif any(len(f.get('boxes') or []) != len(f['volumes']) for f in floors):
-                why = 'a floor volume of it has no box'
-            elif not str(b.get('id')).isdigit():
-                why = "it is a patch's"
-            out[b['name']] = (b, why)
+            out[b['name']] = (b, fixed_building(b))
         self._map_buildings = out
         return out
 

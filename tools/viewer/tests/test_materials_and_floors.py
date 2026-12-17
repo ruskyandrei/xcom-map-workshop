@@ -108,6 +108,38 @@ def item(value): return {'value':value}
 
 
 class FloorTests(unittest.TestCase):
+    def test_only_unused_tail_slots_are_omitted_from_editable_buildings(self):
+        class P:
+            by_name = {}
+            paths = ['TheWorld.PersistentLevel.XComBuildingVolume_4']
+            def cls(self, i): return 'XComBuildingVolume'
+            def name(self, i): return f'Actor_{i}'
+            def effective(self, i, key, default=None): return rows if key == 'Floors' else default
+            def refs(self, value): return value
+            def structs(self, value): return value or []
+
+        def floor(*refs):
+            return {('FloorVolumes', 0): item(list(refs))}
+
+        def read(edit=True):
+            with patch('scene_metadata.volume_bounds', return_value={'min': [0, 0, 0], 'max': [96, 96, 192]}), \
+                 patch('scene_metadata.plain_box', return_value=True):
+                return [f['index'] for f in building_metadata(P(), [], for_edit=edit)[0]['floors']]
+
+        rows = [floor(2), floor(3), floor(0), {}, floor(0, 0)]
+        self.assertEqual(read(False), [0, 1, 2, 3, 4])
+        self.assertEqual(read(), [0, 1])
+        for key in ('m_aCachedActors', 'm_aCachedEmitters', 'OtherProperty'):
+            rows = [floor(2), floor(0), {**floor(0), (key, 0): item([{('ResidentActor', 0): item(4)}])}]
+            self.assertEqual(read(), [0, 1, 2], key)
+        rows = [floor(2), floor(0), floor(3), floor(0)]
+        self.assertEqual(read(), [0, 1, 2])
+        with patch('scene_metadata.level_list', return_value={1, 2}):
+            self.assertEqual(read(), [0, 1, 2])
+        rows = [{**floor(2), ('m_aCachedActors', 0): item([{('ResidentActor', 0): item(4),
+                                                           ('CutdownFloor', 0): item(1)}])}, floor(0), floor(0)]
+        self.assertEqual(read(), [0, 1])
+
     def test_cursor_volumes_by_floor_with_their_boxes(self):
         class P:
             by_name = {}

@@ -323,6 +323,51 @@ class Doc:
         it, its state ('kept', 'deleted' by the clear, or 'moved') and where it stands now. `kinds`: a kind or kinds."""
         return base_spawns(self.scene, self.d, self.origin, kinds)
 
+    def base_floor_box(self, volume, box=None):
+        """Read or set one base building's floor box in game units, keeping the other boxes and their volume names.
+        Find the short volume name with mapmaker scene buildings <map> --boxes. Omit box to read the current
+        [x0, y0, z0, x1, y1, z1] or supply all six coordinates to move or resize it. Each span must be at
+        least one unit. Returns a copy. Stretching a notched volume makes it rectangular. A van, a building
+        missing a floor volume or a box deleted from this project cannot be changed here."""
+        from building_edits import building_well_formed, fixed_building
+        from compiler_tables import map_building_id
+
+        if not isinstance(volume, str) or not volume:
+            raise ValueError('a floor volume needs its name from mapmaker scene buildings <map> --boxes')
+        name = game_scene.short(volume)
+        matches = [b for b in self.scene.s.get('buildings') or [] if any(
+            game_scene.short(v) == name for f in b['floors'] for v in f.get('volumes') or [])]
+        if len(matches) != 1:
+            raise ValueError('expected one base building for %r, found %d' % (volume, len(matches)))
+        b = matches[0]
+        why = fixed_building(b)
+        if why or (self.scene.s.get('exporterVersion') or 0) < 21:
+            raise ValueError('%s stays fixed because %s' % (b['actor'], why or 'the map needs preparing again'))
+        records = self.d.get('buildings') or []
+        mine = [r for r in records if same_target(r.get('replaces'), b['name'], self.scene.map)]
+        if len(mine) > 1 or (mine and mine[0].get('deleted')):
+            raise ValueError('%s has a deleted or duplicate building record' % b['actor'])
+        record = mine[0] if mine else dict(
+            id=map_building_id(b), name=b['actor'], kind='ufo' if b.get('isUfo') else 'building',
+            replaces=dict(package=self.scene.map, level='base', actor=b['name']),
+            floors=[dict(boxes=[x['min'] + x['max'] for x in f['boxes']],
+                         volumes=[game_scene.short(v) for v in f['volumes']]) for f in b['floors']])
+        if not building_well_formed(record):
+            raise ValueError('%s has an invalid building record' % b['actor'])
+        places = [(f, k) for f in record['floors'] for k, v in enumerate(f['volumes']) if v == name]
+        if len(places) != 1:
+            raise ValueError('%s is missing or repeated in the edited building' % name)
+        floor, index = places[0]
+        if box is not None:
+            if not isinstance(box, (list, tuple)) or not building_well_formed(dict(id='box', floors=[dict(boxes=[list(box)])])):
+                raise ValueError('expected six finite coordinates with at least one unit along each axis')
+            if not mine:
+                if any(r['id'] == record['id'] for r in records):
+                    raise ValueError('the project already uses building id %s' % record['id'])
+                self.d['buildings'] = records + [record]
+            floor['boxes'][index] = list(box)
+        return list(floor['boxes'][index])
+
     def move_base(self, actor, x, y, z, deg=None):
         """One of the base map's own things (an alien pod, a Meld point, a drop-in point, a piece, an effect) moved to
         (x, y, z) in game units, keeping its turn (or turned to `deg` about the vertical), instead of deleted or left

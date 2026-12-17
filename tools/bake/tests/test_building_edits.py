@@ -26,6 +26,7 @@ import package_grow  # noqa: E402
 import lighting_records as lighting  # noqa: E402
 
 BAR, NO_BAR = labpaths.install_map('URB_Bar')
+OUTPOST, NO_OUTPOST = labpaths.install_map('URB_ResearchOutpost')
 PL = 'TheWorld.PersistentLevel.'
 
 
@@ -45,6 +46,31 @@ class Carried(unittest.TestCase):
 
 def shift(box, dx=0.0, dy=0.0, dz=0.0):
     return [box[0] + dx, box[1] + dy, box[2] + dz, box[3] + dx, box[4] + dy, box[5] + dz]
+
+
+@unittest.skipUnless(OUTPOST and OUTPOST.exists(), NO_OUTPOST)
+class Outpost(unittest.TestCase):
+    def test_roof_stretch_keeps_real_volumes_and_floor_lists(self):
+        import scene_metadata
+        source = lighting.Package(OUTPOST)
+        name = 'XComBuildingVolume_4'
+        get = lambda p, edit: next(b for b in scene_metadata.building_metadata(p, [], for_edit=edit) if b['actor'] == name)
+        self.assertEqual([len(f['boxes']) for f in get(source, False)['floors']], [4, 6, 0])
+        before = get(source, True)
+        floors = [dict(boxes=[x['min'] + x['max'] for x in f['boxes']], volumes=[v.split('.')[-1] for v in f['volumes']])
+                  for f in before['floors']]
+        self.assertEqual([len(f['boxes']) for f in floors], [4, 6])
+        roof = floors[1]['volumes'].index('XComFloorVolume_32')
+        floors[1]['boxes'][roof][5] += 24.5
+        edit = dict(id='map:PersistentLevel.' + name, actor=name, name=name, kind='building', floors=floors)
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / 'Roof'
+            result = native_copy.build(native_copy.BuildState(OUTPOST, out, 'Roof', [], tiles=False, building_edits=[edit]))
+            self.assertEqual(result['nativeCopies']['buildingEdits'][0]['volumes']['stretched'], ['XComFloorVolume_32'])
+            after = get(lighting.Package(out / 'Roof.upk'), False)
+        self.assertAlmostEqual(after['floors'][1]['boxes'][roof]['max'][2], floors[1]['boxes'][roof][5], delta=0.01)
+        for key in ('volumes', 'members'):
+            self.assertEqual([f[key] for f in after['floors']], [f[key] for f in before['floors']], key)
 
 
 @unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
