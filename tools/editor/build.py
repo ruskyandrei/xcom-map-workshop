@@ -1221,6 +1221,19 @@ class Build:
         else:
             shutil.copyfile(self.install_base, copy)
         link_caches(folder, Path(self.install_base).parent, self.install_cooked)
+        # The larger starter grids repeat one stock plane's baked texels. Separate them
+        # in the working copy before any edit can cast a shadow onto the other planes.
+        if self.doc.get('blankBase') and not self.quick:
+            paths.use('bake')
+            import starter_lighting
+            try:
+                separated = folder / 'ground-lighting.upk'
+                count = starter_lighting.separate(copy, separated)
+                if count:
+                    atomic_files.replace(separated, copy)
+                    self.echo('New map: separate lightmaps for %d repeated ground planes' % count)
+            except (OSError, ValueError, KeyError, struct.error) as error:
+                raise BuildError('Could not separate starter ground lightmaps: %s' % error) from None
         return copy
 
     def maps_lines(self):

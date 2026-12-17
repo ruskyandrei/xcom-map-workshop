@@ -137,6 +137,40 @@ class LargerGrid(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
+    def test_starter_lighting_separates_only_repeated_ground_rectangles(self):
+        import lightmap_textures
+        import starter_lighting
+        from lighting_records import Package as Lighting
+        original = self.p.path
+        before = Lighting(original)
+        digest = Path(original).read_bytes()
+        with tempfile.TemporaryDirectory() as work:
+            dst = Path(work) / 'Baked.upk'
+            self.assertEqual(starter_lighting.separate(original, dst), 14)
+            self.assertEqual(Path(original).read_bytes(), digest)
+            after = Lighting(dst)
+            self.assertEqual(native_copy.level_actors(before), native_copy.level_actors(after))
+            self.assertEqual(starter_lighting.separate(dst, Path(work) / 'again.upk'), 0)
+            prior = dict(starter_lighting.planes(before))
+            current = dict(starter_lighting.planes(after))
+            self.assertEqual(set(prior), set(current))
+            moved = [i for i in prior if prior[i]['slots'][0]['index'] != current[i]['slots'][0]['index']]
+            self.assertEqual(len(moved), 14)
+            for i in moved:
+                self.assertEqual(before.name(i), after.name(i))
+                self.assertEqual(prior[i]['lightGuidCount'], current[i]['lightGuidCount'])
+                for old, new in zip(prior[i]['slots'], current[i]['slots']):
+                    if old['index'] <= 0:
+                        self.assertEqual(old['index'], new['index'])
+                        continue
+                    self.assertGreater(new['index'], len(before.exports))
+                    boxes, _, _ = native_copy.lighting_boxes(before, [i])
+                    x, y, w, h = boxes[old['index']]
+                    expected = lightmap_textures.top_mip_rect(before, old['index'], x, y, x + w, y + h)
+                    actual = lightmap_textures.top_mip_rgb(after, new['index'])
+                    self.assertEqual(actual.shape, expected.shape)
+                    self.assertTrue((actual == expected).all())
+
     def test_every_part_says_the_new_size(self):
         import struct
         import world_grid

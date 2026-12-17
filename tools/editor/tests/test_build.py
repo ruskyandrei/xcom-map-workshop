@@ -594,6 +594,28 @@ class Generators(unittest.TestCase):
 
 
 class Builds(unittest.TestCase):
+    def test_starter_lighting_only_changes_the_private_copy_for_a_baked_new_map(self):
+        import starter_lighting
+
+        def split(src, dst):
+            self.assertNotEqual(src, base)
+            dst.write_bytes(src.read_bytes() + b' private lightmaps')
+            return 2
+
+        cooked = self.lwr / 'XEW/XComGame/CookedPCConsole'
+        base = cooked / 'URB_Bar.upk'
+        for blank, quick in [(False, False), (True, True), (True, False)]:
+            b = build.Build(build.BuildInputs(self.project, self.work, self.output, self.lwr, None, quick=quick,
+                                               echo=self.said.append))
+            b.install_base, b.install_cooked, b.work = base, cooked, self.work
+            b.doc = dict(blankBase=dict(version=2)) if blank else {}
+            bake = blank and not quick
+            with mock.patch.object(starter_lighting, 'separate', side_effect=split) as separate:
+                result = b.library_base()
+            self.assertEqual(separate.called, bake)
+            self.assertEqual(result.read_bytes(), BASE + (b' private lightmaps' if bake else b''))
+            self.assertEqual(base.read_bytes(), BASE)
+
     def setUp(self):
         # (a Build names its folders to the tools through the environment: its made shapes' store, in this temporary
         # cache, is not left set for the tests after it)
