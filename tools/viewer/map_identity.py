@@ -24,11 +24,29 @@ ORDINARY = ('Abduction', 'TerrorSite', 'CaptureAndHold', 'CovertOpsExtraction')
 INHERIT = ('borrowPicture', 'includeMiniMods')
 _NAMED = {name.lower(): name for name in (*missions.NAMED_MAPS, *missions.COUNCIL_BY_MAP, *maplist.SWITCHED_OFF)}
 _TITLE = re.compile(r"[A-Za-z0-9 .'-]{1,48}")
-# The scripts also look inside display text for these words (F-141 and F-247). Only ordinary missions
-# are supported here, so no output should introduce a ship, a raid or a special marker by accident.
+# A user-supplied name must not introduce a ship, a raid or a special marker (F-141 and F-247).
 _RESERVED = tuple(marker for marker, _ in missions.DISPLAY_MARKERS) + (
     'Exalt Headquarters Assault', 'Small Scout', 'Large Scout', 'Crashed Destroyer', 'Abductor',
     'Supply Ship', 'Crashed Overseer', 'Battleship')
+# Other LWR ships and alternate names checked by RebalanceMutator.PreMissionLaunched and OnBattleDone.
+# Only check these on UFO missions, with the same significant spaces as the script.
+_OTHER_SHIPS = ('Crashed Fighter', ' Raider', ' Harvester ', ' Terror Ship ', 'Landed Transport',
+                'Landed Terrorship', ' Assault Carrier')
+_AREA_ERROR = 'Choose an Area of Operations from 0 to 9, or omit loadoutArea to keep the original.'
+
+
+def valid_loadout_area(value):
+    """XGChooseSquadUI reads one digit at the end of the display name."""
+    return type(value) is int and 0 <= value <= 9
+
+
+def with_loadout_area(display, loadout_area):
+    """Change only the trailing area code. Automatic preserves the exact existing name."""
+    if loadout_area is None:
+        return display
+    if not valid_loadout_area(loadout_area):
+        raise ValueError(_AREA_ERROR)
+    return re.sub(r'\s*\|\d+\s*\Z', '', display).rstrip() + f' |{loadout_area}'
 
 
 def _reserved(text):
@@ -60,10 +78,12 @@ def problem(identity, *, blank=False):
 def document_problem(document):
     """Check a saved policy and its source without depending on a particular game install."""
     blank = 'blankBase' in document
-    if not blank and 'mapIdentity' not in document:
+    if not blank and 'mapIdentity' not in document and 'loadoutArea' not in document:
         return None
     if document.get('schemaVersion') != 21:
-        return 'Map identity and New map require project schema 21.'
+        return 'Map identity, New map and Area of Operations require project schema 21.'
+    if 'loadoutArea' in document and not valid_loadout_area(document['loadoutArea']):
+        return _AREA_ERROR
     if 'mapIdentity' in document and document['mapIdentity'] is None:
         return 'A variant must omit mapIdentity.'
     if why := problem(document.get('mapIdentity'), blank=blank):
@@ -83,10 +103,12 @@ def same_binding(document, manifest):
             or not document.get('id') or document['id'] != project.get('id')
             or not manifest.get('variant') or manifest['variant'] != output.get('shipAs')):
         return False
-    for field in ('mapIdentity', 'blankBase'):
+    if 'loadoutArea' in manifest and not valid_loadout_area(manifest['loadoutArea']):
+        return False
+    for field in ('mapIdentity', 'blankBase', 'loadoutArea'):
         if (field in document) != (field in manifest) or document.get(field) != manifest.get(field):
             return False
-    if 'mapIdentity' not in document and 'blankBase' not in document:
+    if 'mapIdentity' not in document and 'blankBase' not in document and 'loadoutArea' not in document:
         return True       # legacy variants need no additional metadata
     saved, built = document.get('source'), manifest.get('source')
     return (isinstance(saved, dict) and isinstance(built, dict) and document_problem(document) is None
@@ -116,7 +138,28 @@ def variant_name(source, entry, output, tail):
     return f'{output}{marker} ({text}){ending or tail}'
 
 
-def _restriction(row, source, lwr):
+def _starter_restriction(row, source, lwr):
+    """Only generated Abduction templates can supply an independent bomb or UFO record."""
+    import installs
+    base = installs.base_mission(source.encode('latin-1'))
+    if (mapsini.field(source, 'Name').lower() in _NAMED or row['oldFamily'].lower() in _NAMED
+            or _reserved(row['sourceDisplay']) or base['byName'] or mapsini.unquoted(source, 'ShipType') != 'eShip_None'
+            or mapsini.unquoted(source, 'CouncilType') != 'eFCMType_None'):
+        return 'New map needs its original Abduction template without scripted names, ships or council rules.'
+    if row['id'] != row['kind']:
+        return 'The selected mission does not match the generated record.'
+    if row['kind'] == 'Special/Bomb':
+        if not lwr:
+            return 'Plain Enemy Within cannot select an additional bomb mission.'
+        if (row['ship'] != 'eShip_None' or row['council'] != 'eFCMType_Bomb' or row['inRotation']
+                or row['markers'] != ['_Bomb'] or row['streams'].count(missions.BOMB_STREAM) != 1):
+            return 'The bomb mission needs its Council type, _Bomb marker and Slaughterhouse stream.'
+    elif row['ship'] not in missions.UFO_TYPES or row['council'] != 'eFCMType_None':
+        return 'Choose a supported UFO type without a Council mission.'
+    return None
+
+
+def _restriction(row, source, lwr, starter):
     """Reject uncertain transformations. Evaluate the mission being emitted, even on a special template."""
     name, family, kind = (mapsini.field(source, 'Name'), row['oldFamily'], row['kind'])
     if not (name and family and row['sourceDisplay']):
@@ -137,6 +180,8 @@ def _restriction(row, source, lwr):
         return 'The source record contains conflicting mission fields.'
     if (mapsini.unquoted(source, 'bInRotation') or '').lower() not in ('true', 'false'):
         return 'The source record has no readable rotation flag.'
+    if starter:
+        return _starter_restriction(row, source, lwr)
     if kind == 'Special/Bomb':
         if not lwr:
             return 'Plain Enemy Within cannot select an additional bomb mission.'
@@ -191,7 +236,7 @@ def collision(plan, lines):
     return None
 
 
-def _row(source, entry, output, tail, number, independent, title, lwr):
+def _row(source, entry, output, tail, number, independent, title, lwr, blank):
     import installs
     kept = 'record' in entry
     key = entry['record'] if kept else entry['kind']
@@ -206,7 +251,11 @@ def _row(source, entry, output, tail, number, independent, title, lwr):
     if number > 1:
         label += f' {number}'
     words = ', '.join(filter(None, (title, label)))
-    display = f'{output} ({words}){suffix}' if independent else variant
+    plain = f'{output} ({words}){suffix}'
+    starter = blank and not kept and key in ('Special/Bomb', 'Crash', 'LandedUFO')
+    display = plain if independent else variant
+    if starter:
+        display = missions.starter_display(entry, output, title, suffix)
     row = dict(id=key, kind=kind, label=label, sourceDisplay=source_display, oldFamily=family, oldDisplay=variant,
                family=output if independent else family, display=display, ship=mapsini.unquoted(line, 'ShipType'),
                council=mapsini.unquoted(line, 'CouncilType'), suffix=suffix, streams=mapsini.slot_streams(line),
@@ -214,14 +263,34 @@ def _row(source, entry, output, tail, number, independent, title, lwr):
                inRotation=info['inRotation'] if kept else info['rotation'],
                firstMission=bool(info.get('firstMission')), errors=[])
     if independent:
-        if why := _restriction(row, source, lwr):
+        if why := _restriction(row, source, lwr, starter):
             row['errors'].append(why)
-        if word := _reserved(display):
+        # Check names before adding the editor's own required marker or ship words.
+        if word := _reserved(plain):
             row['errors'].append(f'The output name or title adds the reserved text "{word}".')
+        if lwr and starter and kind in ('Crash', 'LandedUFO'):
+            if ship := next((s for s in _OTHER_SHIPS if s.lower() in plain.lower()), None):
+                row['errors'].append(f'Change the title. The game reads "{ship.strip()}" as another UFO type.')
     return row
 
 
-def preview(records, output, identity=None, selected=None, *, lwr=False, blank=False, mode='additional', game=None):
+def _apply_area(row, area, number, overridden, mode, warnings):
+    """Apply a uniform suffix only after identifying aliases. Refuse a new collision
+    before Build can silently fold two distinct records into one."""
+    for field in ('display', 'oldDisplay'):
+        row[field] = with_loadout_area(row[field], area)
+    row['suffix'] = f' |{area}'
+    key = row['kind'], number
+    if overridden.setdefault(row['display'].casefold(), key) != key:
+        row['errors'].append('This Area of Operations gives two missions the same display name. '
+                             'Keep the original areas or choose one of the missions.')
+    if (mode == 'replace' and isinstance(row['id'], int) and (row['firstMission'] or not row['inRotation'])
+            and missions.record_words(row['sourceDisplay'])[1] != row['suffix']):
+        warnings.append(f'{row["label"]} is requested by name. Replace keeps its original Area of Operations.')
+
+
+def preview(records, output, identity=None, selected=None, *, lwr=False, blank=False, mode='additional', game=None,
+            loadout_area=None):
     """The proposed game records for a single source map. No writes, reservations or package reads.
 
     records: the install or imported map's lines, in viewer order. output: allocated package stem.
@@ -235,6 +304,14 @@ def preview(records, output, identity=None, selected=None, *, lwr=False, blank=F
     if issue := problem(identity, blank=blank):
         errors.append(issue)
         return result
+    if loadout_area is not None:
+        if not valid_loadout_area(loadout_area):
+            errors.append(_AREA_ERROR)
+            return result
+        if not lwr:
+            errors.append('Area of Operations requires Long War Rebalance. Keep the original on plain Enemy Within.')
+            return result
+        result['loadoutArea'] = loadout_area
     if independent:
         for key in INHERIT:
             result[key] = identity.get(key, False)
@@ -274,12 +351,12 @@ def preview(records, output, identity=None, selected=None, *, lwr=False, blank=F
     template = mapsini.slot_record(records, range(len(records)))
     tail = ' |0' if any(missions.record_words(mapsini.field(r, 'DisplayName'))[1] for r in records) else ''
     labels, groups = _numbered(records)
-    seen, displays, ordinals = {}, set(), Counter()
+    seen, displays, ordinals, overridden = {}, set(), Counter(), {}
     for entry in chosen:
         index = entry.get('record', template)
         number = labels[index] if 'record' in entry else len(groups.get(entry['kind'], {})) + 1
         try:
-            row = _row(records[index], entry, output, tail, number, independent, (identity or {}).get('title'), lwr)
+            row = _row(records[index], entry, output, tail, number, independent, (identity or {}).get('title'), lwr, blank)
         except ValueError as error:
             errors.append(f'Cannot read mission record {index + 1}. {error}')
             continue
@@ -294,8 +371,12 @@ def preview(records, output, identity=None, selected=None, *, lwr=False, blank=F
         row['oldDisplay'] = seen[kind, number]
         if not independent:
             row['display'] = row['oldDisplay']
+        if loadout_area is not None:
+            _apply_area(row, loadout_area, number, overridden, mode, warnings)
         row['sourceIndex'] = index
         rows.append(row)
+        if blank and lwr and kind == 'LandedUFO' and row['ship'] == 'eShip_UFOEthereal':
+            warnings.append('LWR has no stock landed Overseer mission. A campaign may never select this map for one.')
         if row['errors']:
             errors.extend(f'{row["label"]} (record {index + 1}). {reason}' for reason in row['errors'])
     if not errors and independent and game is not None:

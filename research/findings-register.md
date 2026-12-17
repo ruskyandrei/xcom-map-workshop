@@ -8282,6 +8282,15 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-420 · The LWR squad loadout description comes from the mission name
+
+**Verified** on the LWR 3 squad screen (17 December 2026,
+[EXP-176](experiments/EXP-176-new-map-loadout.md)). The last digit of the mission's display name
+selects one of ten shared Area of Operations texts. The title and picture are separate. Changing
+the ending from `|0` to `|8` on a copy changed Commercial District to Railway. Leave the ending
+alone by default. Keep the ship words and bomb marker intact when choosing a description.
+Each new name can affect saves that refer to the old name.
+
 ### F-419 · Custom New map dimensions and later grid changes
 
 **Verified** in the editor and built packages (17 December 2026,

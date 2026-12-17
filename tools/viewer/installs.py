@@ -623,15 +623,33 @@ def build_record(m, pristine, mission=None):
     return record, index, missions.label(missions.kind_key(record)), False
 
 
-def check_independent(m, mode='additional'):
-    """Never reconstruct an independent map from the source variant or replace its donor."""
+def _check_area(m, config, lwr):
+    """Explicit areas belong to every built mission. A package-only read has no target game yet."""
+    import map_identity
+    import mapsini
+    area = m.get('loadoutArea')
+    records = config.get('maps')
+    if (not map_identity.valid_loadout_area(area) or not map_identity.valid_loadout_area(config.get('loadoutArea'))
+            or area != config['loadoutArea'] or not isinstance(records, list) or not records
+            or any(not isinstance(line, str) or not (mapsini.field(line, 'DisplayName') or '').endswith(f' |{area}')
+                   for line in records)):
+        raise InstallError('The mission records disagree with the selected Area of Operations. Build the project again.')
+    if lwr is False:
+        raise InstallError('Choosing an Area of Operations requires Long War Rebalance.')
+
+
+def check_independent(m, mode='additional', *, lwr=None):
+    """Check explicit area codes and independent records before installing, packing or playing."""
     config = m.get('config') or {}
     if not isinstance(config, dict):
         raise InstallError('Invalid mission configuration. Build the project again.')
+    if 'loadoutArea' in m or 'loadoutArea' in config:
+        _check_area(m, config, lwr)
     if not any(k in m for k in ('mapIdentity', 'blankBase')) and 'identity' not in config:
         return
     import map_identity
     import mapsini
+    import missions
     if mode != 'additional':
         raise InstallError('Independent maps require Additional. They cannot replace the original.')
     identity, preview = m.get('mapIdentity'), config.get('identity')
@@ -639,6 +657,8 @@ def check_independent(m, mode='additional'):
     error = 'The independent mission records disagree with the selected identity. Build the project again.'
     if (not identity or map_identity.problem(identity, blank='blankBase' in m)
             or not isinstance(preview, dict) or preview.get('mode') != 'independent' or not preview.get('ok')
+            or preview.get('loadoutArea') != m.get('loadoutArea')
+            or ('loadoutArea' in preview and not map_identity.valid_loadout_area(preview['loadoutArea']))
             or preview.get('version') != map_identity.VERSION
             or any(preview.get(key) != identity.get(key, False) for key in map_identity.INHERIT)
             or not variant or preview.get('family') != variant or preview.get('output') != variant
@@ -658,19 +678,37 @@ def check_independent(m, mode='additional'):
             if (type(key) not in (str, int) or not row or key in seen or not row.get('display')
                     or row['display'] != mapsini.field(line, 'DisplayName')):
                 raise InstallError(error)
+            if (not row.get('kind') or missions.kind_key(line) != row['kind'] or mapsini.unquoted(line, 'ShipType') != row.get('ship')
+                    or mapsini.unquoted(line, 'CouncilType') != row.get('council')):
+                raise InstallError(error)
+            if row['kind'] == 'Special/Bomb':
+                replace = m.get('replaceStreams', {})
+                if not isinstance(replace, dict): raise InstallError(error)
+                donor = replace.get(missions.BOMB_STREAM, missions.BOMB_STREAM)
+                if key != 'Special/Bomb' or '_Bomb' not in row['display'] or donor not in mapsini.slot_streams(line):
+                    raise InstallError(error)
             seen.append(key)
     if len(seen) != len(rows):
         raise InstallError(error)
 
 
-def _check_target_identity(m, found, lines):
+def _check_target_identity(m, found, lines, lwr):
     """Resolve record indices again against the receiving game before changing rotation or packing."""
     import map_identity
+    import missions
     policy = m['config']['identity']
-    selected = [dict(record=r['id']) if isinstance(r['id'], int) else dict(kind=r['id']) for r in policy['rows']]
+    selected = []
+    for row in policy['rows']:
+        key = row['id']
+        if key == 'Special/Bomb' and not lwr:
+            raise InstallError('An added Council bomb mission on an independent map requires Long War Rebalance.')
+        entry = dict(record=key) if isinstance(key, int) else dict(kind=key)
+        if missions.ADDED_KINDS.get(key, {}).get('ufo'):
+            entry['ship'] = row.get('ship')
+        selected.append(entry)
     actual = map_identity.preview([line for _, line in found], m['variant'], m['mapIdentity'], selected,
-                                  blank='blankBase' in m)
-    fields = ('id', 'kind', 'family', 'display', 'sourceDisplay', 'sourceIndex')
+                                  blank='blankBase' in m, lwr=lwr, loadout_area=m.get('loadoutArea'))
+    fields = ('id', 'kind', 'family', 'display', 'sourceDisplay', 'sourceIndex', 'ship', 'council')
     def identities(plan):
         return [tuple(row.get(k) for k in fields) for row in plan['rows']]
     if not actual['ok'] or identities(actual) != identities(policy):
@@ -689,7 +727,7 @@ def read_package(folder, game=None):
     except (OSError, ValueError) as error: raise InstallError(f'{folder} has no readable manifest ({error})')
     if not isinstance(m, dict) or m.get('schema') != PACKAGE_SCHEMA or not isinstance(m.get('files'), dict):
         raise InstallError(f'{folder} is not a variant package')
-    check_independent(m)
+    check_independent(m, lwr=settings.game_kind(game) == 'lwr' if game is not None else None)
     files = []
     for rel, digest in m['files'].items():
         if not re.fullmatch(settings.COOKED + r'/[A-Za-z0-9_.-]+', rel) or Path(rel).name in ('.', '..'):
@@ -1464,6 +1502,8 @@ def _install_variant(game, m, files, now=None, *, test=None, zone=None, mission=
         chosen = None
     else:
         record, picked, label, own = build_record(m, pristine, mission)
+        if m.get('mapIdentity') and picked == 'Special/Bomb' and settings.game_kind(game) != 'lwr':
+            raise InstallError('An added Council bomb mission on an independent map requires Long War Rebalance.')
         what = f'the build\'s {label} record' if own else f'{base}\'s {label} record under its own name'
         block = [f'; {variant}: {what}, out of rotation ({note})'.encode(), record]
         chosen = dict(id=picked, label=label)
@@ -1647,7 +1687,7 @@ def _first_mission(line):
     return (dep.field(line, 'DisplayName') or '') in FIRST_MISSION
 
 
-def rotation_plan(lines, m, note='', mode='additional', pack=False):
+def rotation_plan(lines, m, note='', mode='additional', pack=False, *, lwr=False):
     """A package's records for campaigns, from the install's own lines (pristine_lines) and the package's manifest:
     one record per record of the base map (its missions), each under the variant's name, in or out of rotation as the
     base map's record is, streaming the package's patch (if any) in a free slot and its own copies of the intros in
@@ -1670,11 +1710,11 @@ def rotation_plan(lines, m, note='', mode='additional', pack=False):
     A base of the library of imported maps that the install has no record of: its records from the manifest
     (package_base_records), and always beside (nothing of the game's to replace), the plan saying `imported`."""
     variant, base = m['variant'], m['source']['map']
-    check_independent(m, mode)
+    check_independent(m, mode, lwr=lwr)
     found = package_base_records(lines, m)
     if not found: raise ValueError(f'no record for {base}')
     if m.get('mapIdentity'):
-        _check_target_identity(m, found, lines)
+        _check_target_identity(m, found, lines, lwr)
     if (m.get('source') or {}).get('imported') and not base_records(lines, base):
         return dict(_rotation_plan(found, m, note, 'additional', pack), imported=True)
     return _rotation_plan(found, m, note, mode, pack)
@@ -1903,7 +1943,7 @@ def _install_rotation(game, folder, mode, now=None):
     check_independent(m, mode)
     if (m.get('source') or {}).get('imported') and not base_records(pristine, base):
         mode = 'additional'         # (an imported base: nothing of the game's to replace; rotation_plan)
-    plan = rotation_plan(pristine, m, note, mode)
+    plan = rotation_plan(pristine, m, note, mode, lwr=settings.game_kind(game) == 'lwr')
     for patch in list(m.get('streams') or []) + list((m.get('replaceStreams') or {}).values()):
         if not any(dst.name.lower() == f'{patch}.upk'.lower() for _, dst, _ in files) and not (cooked(game) / f'{patch}.upk').is_file():
             raise InstallError(f'{patch}.upk is in neither the package nor the install')

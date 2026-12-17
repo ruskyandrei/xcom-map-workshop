@@ -353,6 +353,20 @@ def added_words(entry):
     return label(kind)
 
 
+def starter_display(entry, output, title, suffix):
+    """A New map's added mission with script-sensitive text supplied by the editor (F-141).
+    A blank title must still leave a space before 'Crashed Destroyer' and 'Crashed Overseer'.
+    Preserve the stock BattleShip spelling here without changing existing variant names."""
+    kind = entry['kind']
+    words = added_words(entry)
+    if ADDED_KINDS[kind].get('ufo'):
+        title = title or 'Site'
+        if entry['ship'] == 'eShip_UFOBattle':
+            words = words.replace('Battleship', 'BattleShip')
+    marker = '_Bomb' if kind == 'Special/Bomb' else ''
+    return display_name(marker, output, ', '.join(filter(None, (title, words))), suffix)
+
+
 def variant_display(base_display, variant, added=None, tail=''):
     """A variant record's display name (LWR map packs plan, section 3): '<variant><markers> (<the base record's own
     words>) |n'. The words are kept whole, so what the game's script reads in them stays (LWR reads a UFO's size

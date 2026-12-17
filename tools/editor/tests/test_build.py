@@ -231,6 +231,41 @@ class ConfigLines(unittest.TestCase):
         self.assertEqual(c['missions'], ['Abduction', 'Abduction 2'])
         self.assertIn('DisplayName="%s (Test, Abduction 2) |0"' % VARIANT, c['maps'][1])
 
+    def test_starter_only_bomb_loads_its_level_and_every_record_keeps_the_area(self):
+        source = ('Maps=(MapFamily="Flat", Name="Flat", DisplayName="Flat (Abduction) |1", '
+                  'MissionType=eMission_Abduction, bInRotation=True, TimeOfDay=eMissionTime_Day, '
+                  'ShipType=eShip_None, CouncilType=eFCMType_None, StreamingMaps[0]=(MapName="CIN_DropshipIntros"))')
+        selected = [dict(record=0), dict(kind='Special/Bomb'), dict(kind='Crash', ship='eShip_UFOSmallScout'),
+                    dict(kind='LandedUFO', ship='eShip_UFOAbductor')]
+        donor = 'URB_Slaughterhouse_Stream'
+        def write(**more):
+            return build.config_lines([source], [], [], 'Flat', VARIANT, PATCH, None,
+                                      intros={donor: 'BombCopy', 'CIN_DropshipIntros': INTRO}, missions_list=selected,
+                                      identity=dict(mode='independent'), blank=True, lwr=True, loadout_area=7, **more)
+        c = write()
+        self.assertEqual(len(c['maps']), 4)
+        for line, row in zip(c['maps'], c['identity']['rows']):
+            self.assertEqual(mapsini.field(line, 'DisplayName'), row['display'])
+            self.assertTrue(row['display'].endswith(' |7'))
+            self.assertEqual(mapsini.unquoted(line, 'ShipType'), row['ship'])
+            self.assertEqual(row['streams'], [INTRO] + (['BombCopy'] if row['kind'] == 'Special/Bomb' else []) + [PATCH])
+        with self.assertRaisesRegex(build.BuildError, 'Council bomb'):
+            write(drop_streams=[donor])
+
+    def test_variant_loadout_area_cannot_merge_records_or_target_plain_ew(self):
+        bar = record('bar')
+        other = mapsini.set_field(bar, 'DisplayName', mapsini.field(bar, 'DisplayName').replace(' |0', ' |4'))
+        self.assertNotEqual(other, bar)
+        with self.assertRaisesRegex(build.BuildError, 'same display'):
+            build.config_lines([bar, other], [], [], 'URB_Bar', VARIANT, None, None, lwr=True, loadout_area=1)
+        with self.assertRaisesRegex(build.BuildError, 'Long War Rebalance'):
+            build.config_lines([bar], [], [], 'URB_Bar', VARIANT, None, None, loadout_area=0)
+        # Turning both records off for Play must not fold two distinct preview rows into one.
+        other = mapsini.set_field(bar, 'bInRotation', 'False', quoted=False)
+        config = build.config_lines([bar, other], [], [], 'URB_Bar', VARIANT, None, None, lwr=True, loadout_area=3)
+        self.assertEqual(config['recordMissions'], [[0], [1]])
+        self.assertEqual(len({mapsini.field(line, 'DisplayName') for line in config['maps']}), 2)
+
     def test_an_added_bomb_streams_the_variants_copy_of_its_donor(self):
         # spawns plan SP4: the added bomb's objects moved make a copy of Slaughterhouse's stream; the added record
         # streams that copy (a copy replaces its source in every record that streams it), a control record of another
@@ -2365,6 +2400,17 @@ class Builds(unittest.TestCase):
         self.assertTrue(m['lightingUnchanged'])
         self.assertEqual((m['config']['missionsFromProject'], m['config']['missions']), (True, ['Abduction']))
         self.assertEqual((self.output / VARIANT / 'CookedPCConsole' / ('%s.upk' % VARIANT)).read_bytes(), BASE)
+
+    def test_loadout_area_alone_builds_a_variant_and_keeps_explicit_zero(self):
+        self.spec['objects'] = []
+        self.doc.update(schemaVersion=21, loadoutArea=0)
+        self.project.write_bytes(json.dumps(self.doc).encode())
+        with mock.patch.object(build.settings_module, 'game_kind', return_value='lwr'):
+            m = self.make().run()
+        self.assertEqual((m['config']['loadoutArea'], m['loadoutArea']), (0, 0))
+        self.assertNotIn('identity', m['config'])
+        self.assertTrue(mapsini.field(m['config']['maps'][0], 'DisplayName').endswith(' |0'))
+        self.assertTrue(m['lightingUnchanged'])
 
     def test_a_project_whose_only_change_is_its_identity_builds(self):
         self.spec['objects'] = []

@@ -120,7 +120,8 @@ class RecordIdentity(unittest.TestCase):
                 block = campaign['block'][1:]
                 self.assertEqual(campaign['standsFor'], [source])
                 self.assertEqual(installs.rotation_plan(inputs, package, pack=True)['block'][1:], block)
-                with mock.patch.object(installs, 'pristine_lines', return_value=inputs):
+                with (mock.patch.object(installs, 'pristine_lines', return_value=inputs),
+                      mock.patch.object(settings, 'game_kind', return_value='lwr')):
                     self.assertEqual(map_import.build_records(package, object()), [r.decode('latin-1') for r in block])
                 typed = packed(block)
                 self.assertEqual([r['DisplayName'] for r in typed], displays)
@@ -216,6 +217,57 @@ class RecordIdentity(unittest.TestCase):
 
 class IndependentIdentity(unittest.TestCase):
     identity = dict(mode='independent', title='Pier 7')
+
+    def test_loadout_area_preserves_automatic_and_changes_only_the_trailing_digit(self):
+        for title in ('Old (Original)', 'Old (Original) |12', 'Old (Original) |0'):
+            self.assertEqual(map_identity.with_loadout_area(title, None), title)
+            for n in range(10):
+                self.assertEqual(map_identity.with_loadout_area(title, n), f'Old (Original) |{n}')
+        for invalid in (-1, 10, 1.0, True, False, '0', [], {}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                map_identity.with_loadout_area('Map', invalid)
+            self.assertFalse(map_identity.preview([line()], OUT, lwr=True, loadout_area=invalid)['ok'])
+        self.assertFalse(map_identity.preview([line()], OUT, loadout_area=0)['ok'])
+        self.assertNotIn('loadoutArea', map_identity.preview([line()], OUT))
+
+    def test_loadout_area_reaches_variant_and_independent_builds_with_markers_intact(self):
+        selected = [dict(record=0), dict(kind='Special/Bomb'), dict(kind='Crash', ship='eShip_UFOLargeScout')]
+        source = line('Fresh', 'Abduction', tail=' |7')
+        for policy in (None, self.identity):
+            options = dict(blank=bool(policy), lwr=True)
+            args = ([source], OUT, policy, selected)
+            original = map_identity.preview(*args, **options)
+            for area in (0, 9):
+                changed = map_identity.preview(*args, **options, loadout_area=area)
+                self.assertTrue(changed['ok'], changed['errors'])
+                self.assertEqual(changed['loadoutArea'], area)
+                package = manifest([source], selected, identity=policy, loadout_area=area, **options)
+                play = play_names.manifest(package, {OUT: OUT + '_Play'})
+                self.assertEqual(len(changed['rows']), 3)
+                for before, row, built, played in zip(original['rows'], changed['rows'], package['config']['maps'],
+                                                      play['config']['maps']):
+                    self.assertEqual(row['suffix'], f' |{area}')
+                    self.assertEqual(row['sourceDisplay'], before['sourceDisplay'])
+                    for field in ('display', 'oldDisplay'):
+                        self.assertEqual(row[field], before[field].removesuffix(' |7') + f' |{area}')
+                    self.assertEqual(row['display'], mapsini.field(built, 'DisplayName'))
+                    self.assertEqual(mapsini.field(played, 'DisplayName'), row['display'].replace(OUT, OUT + '_Play'))
+                    self.assertEqual(row['markers'], ['_Bomb'] if row['kind'] == 'Special/Bomb' else [])
+
+    def test_loadout_area_does_not_merge_distinct_records_or_split_existing_aliases(self):
+        rows = [line(tail=' |3'), line(tail=' |4')]
+        self.assertTrue(map_identity.preview(rows, OUT, lwr=True)['ok'])
+        self.assertFalse(map_identity.preview(rows, OUT, lwr=True, loadout_area=0)['ok'])
+        with self.assertRaisesRegex(build.BuildError, 'same display name'):
+            manifest(rows, lwr=True, loadout_area=0)
+        # The independent plan already distinguishes them as Abduction and Abduction 2.
+        config = manifest(rows, lwr=True, identity=self.identity, loadout_area=0)['config']
+        self.assertEqual(config['recordMissions'], [[0], [1]])
+        alias = mapsini.set_field(rows[0], 'DisplayName', 'Alias (Auto Repair) |3')
+        self.assertEqual(manifest([rows[0], alias], lwr=True, loadout_area=0)['config']['recordMissions'], [[0, 1]])
+        forced = map_identity.preview([line(rotation=False)], OUT, lwr=True, mode='replace', loadout_area=6)
+        self.assertTrue(forced['ok'])
+        self.assertIn('original Area of Operations', ' '.join(forced['warnings']))
 
     def test_malformed_policy_and_unsafe_labels(self):
         self.assertIsNone(map_identity.problem(None))
@@ -332,10 +384,66 @@ class IndependentIdentity(unittest.TestCase):
                      [source, line('Fresh', mission='TerrorSite')]):
             with self.subTest(rows=rows), self.assertRaisesRegex(build.BuildError, 'Abduction record'):
                 manifest(rows, [dict(kind='TerrorSite')], blank=True, identity=self.identity)
-        for selected in ([], [dict(record=1)], [dict(kind='Special/Bomb')],
-                         [dict(kind='Crash', ship='eShip_UFOSmallScout')], [dict(kind='LandedUFO', ship='eShip_UFOBattle')]):
+        for selected in ([], [dict(record=1)], [dict(kind='Crash')], [dict(kind='LandedUFO', ship='11')],
+                         [dict(kind='Crash', ship=ship) for ship in missions.UFO_TYPES[:2]]):
             with self.subTest(selected=selected), self.assertRaises(build.BuildError):
                 manifest([source], selected, blank=True, identity=self.identity, lwr=True)
+
+    def test_new_map_ufo_words_are_stable_and_match_the_ship_in_build_and_pack(self):
+        source = line('Fresh', 'Abduction', tail=' |6')
+        for kind, action in (('Crash', 'Crashed'), ('LandedUFO', 'Landed')):
+            for n, name in enumerate(('Small Scout', 'Large Scout', 'Abductor', 'Supply Ship', 'BattleShip', 'Overseer Ship'), 4):
+                ship = pack_lines.SHIPS[n]
+                if n == 5 and kind == 'Crash':
+                    name = 'Destroyer Ship'
+                selected = [dict(kind=kind, ship=ship)]
+                for policy in (self.identity, dict(mode='independent')):
+                    with self.subTest(kind=kind, ship=ship, policy=policy):
+                        config = manifest([source], selected, blank=True, identity=policy, lwr=True)['config']
+                        row, = config['identity']['rows']
+                        expected = f"{OUT} ({policy.get('title', 'Site')}, {action} {name} UFO) |6"
+                        self.assertEqual((row['ship'], row['display'], row['markers']), (ship, expected, []))
+                        self.assertTrue(row['inRotation'])
+                        self.assertEqual(bool(config['identity']['warnings']), n == 9 and kind == 'LandedUFO')
+                        built, = config['maps']
+                        self.assertEqual(mapsini.field(built, 'DisplayName'), expected)
+                        self.assertEqual(mapsini.unquoted(built, 'ShipType'), ship)
+                        packed_row, = packed([built])
+                        self.assertEqual((packed_row['DisplayName'], packed_row['ShipType']), (expected, n))
+                ew = map_identity.preview([line('Fresh', 'Abduction', tail='')], OUT, self.identity, selected, blank=True)
+                self.assertTrue(ew['ok'], ew['errors'])
+                self.assertNotIn('|', ew['rows'][0]['display'])
+                self.assertFalse(ew['warnings'])
+
+    def test_new_map_bomb_marker_is_trusted_only_on_the_added_lwr_bomb(self):
+        source = line('Fresh', 'Abduction', tail=' |5')
+        bomb = dict(kind='Special/Bomb')
+        selected = [dict(record=0), bomb, dict(kind='Crash', ship='eShip_UFOAbductor')]
+        config = manifest([source], selected, blank=True, identity=self.identity, lwr=True)['config']
+        self.assertEqual([r['markers'] for r in config['identity']['rows']], [[], ['_Bomb'], []])
+        self.assertEqual([r['inRotation'] for r in config['identity']['rows']], [True, False, True])
+        _, record, _ = config['maps']
+        self.assertEqual(mapsini.field(record, 'DisplayName'), 'NorthQuay_Bomb (Pier 7, Council bomb) |5')
+        self.assertEqual(mapsini.field(record, 'Name'), OUT)
+        self.assertEqual(mapsini.slot_streams(record), [INTRO, missions.BOMB_STREAM])
+        self.assertEqual(mapsini.unquoted(record, 'CouncilType'), 'eFCMType_Bomb')
+        self.assertEqual(mapsini.unquoted(record, 'ShipType'), 'eShip_None')
+        with self.assertRaisesRegex(build.BuildError, 'Plain Enemy Within'):
+            manifest([source], [bomb], blank=True, identity=self.identity, lwr=False)
+        for entry in selected[1:]:
+            self.assertFalse(map_identity.preview([source], OUT, self.identity, [entry], lwr=True)['ok'])
+            for output in ('Pier_Bomb', 'NorthTempleShip'):
+                self.assertFalse(map_identity.preview([source], output, self.identity, [entry], blank=True, lwr=True)['ok'])
+            for bad in (line('EWI_MeldTutorial'), line(rotation=False), line(ship='11'), line(text='Small Scout')):
+                self.assertFalse(map_identity.preview([bad], OUT, self.identity, [entry], blank=True, lwr=True)['ok'])
+
+    def test_new_map_ufo_titles_cannot_identify_a_different_long_war_ship(self):
+        for title in ('Crashed Fighter', 'Old Raider Road', 'The Harvester Farm', 'The Terror Ship Site',
+                      'Landed Transport', 'Landed Terrorship', 'Old Assault Carrier'):
+            option = dict(self.identity, title=title)
+            selected = [dict(kind='Crash', ship='eShip_UFOSmallScout')]
+            self.assertFalse(map_identity.preview([line()], OUT, option, selected, blank=True, lwr=True)['ok'], title)
+            self.assertTrue(map_identity.preview([line()], OUT, option, [dict(record=0)], blank=True, lwr=True)['ok'])
 
     def test_new_map_compiler_uses_its_template_when_only_terror_is_selected(self):
         import new_map

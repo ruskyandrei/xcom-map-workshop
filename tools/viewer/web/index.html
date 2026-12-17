@@ -907,7 +907,7 @@
       <div class="dialoghead"><h2 id="newMapHeading">New map</h2><button type="button" id="newMapClose" class="icon" aria-label="Back to maps"><svg class="i"><use href="#i-close"/></svg></button></div>
       <p class="optionsnote">Start with a flat floor, six soldier starts and an Abduction mission. Use Map grid and Missions to change them later.</p>
       <label class="lwrrow"><span>Project name</span><input id="newMapName" autocomplete="off" placeholder="Pier 7" required></label>
-      <label class="lwrrow"><span>Map title</span><input id="newMapTitle" autocomplete="off" placeholder="Optional title in the game"></label>
+      <label class="lwrrow"><span>Map title</span><input id="newMapTitle" autocomplete="off" placeholder="Optional mission record title" title="Part of each mission’s display name. Choose the loadout description separately in Map settings."></label>
       <div class="lwrrow row" role="group" aria-label="Play area presets">
         <span>Presets</span>
         <button type="button" data-map-size="45">45 × 45</button>
@@ -1020,11 +1020,17 @@
           <label class="check"><input id="identityIndependent" type="checkbox"> Independent map</label>
           <p id="identityNote" class="optionsnote"></p>
           <div id="identityOptions" class="identityfields" hidden>
-            <label class="lwrrow"><span>Map title</span><input id="identityTitle" type="text" placeholder="Optional title in the game" autocomplete="off" spellcheck="false" aria-describedby="identityRecords"></label>
+            <label class="lwrrow"><span>Map title</span><input id="identityTitle" type="text" placeholder="Optional mission record title" autocomplete="off" spellcheck="false" aria-describedby="identityRecords"></label>
             <div id="identityBorrow" class="identityfields">
               <label class="check"><input id="identityPicture" type="checkbox"> Borrow the base map picture if needed</label>
               <label class="check"><input id="identityRules" type="checkbox"> Include base MiniMods suggestions in build notes</label>
             </div>
+          </div>
+          <div id="loadoutAreaOptions" class="identityfields" hidden>
+            <label class="lwrrow"><span>Loadout description</span>
+              <select id="loadoutArea" aria-describedby="loadoutAreaText"><option value="">Mission default</option></select>
+            </label>
+            <p id="loadoutAreaText" class="optionsnote" aria-live="polite"></p>
           </div>
           <div class="identityrecords" id="identityRecords" role="status" aria-live="polite"></div>
         </div>

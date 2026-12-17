@@ -90,7 +90,7 @@ export const stateKey = state => JSON.stringify([state.overrides, state.added, s
                                                  state.backgroundSound ?? null,
                                                  state.lwrMapInfo ?? null, state.diagonalCover ?? null, state.atmosphere ?? null,
                                                  state.sun ?? null, state.skyranger ?? null, tidyPatches(state.patches), tidyCleanup(state.exaltCleanup),
-                                                 identityKey(state.mapIdentity)]);
+                                                 identityKey(state.mapIdentity), state.loadoutArea ?? null]);
 
 // A project from a script may store the same keys in a different order.
 export const identityKey = value => value ? [value.mode, value.title, value.borrowPicture, value.includeMiniMods] : null;
@@ -316,6 +316,7 @@ export function sortState(state) {
            // Long War's patch levels switched (schema 19): a level's record the server would refuse is left out
            patches: tidyPatches(state.patches), exaltCleanup: tidyCleanup(state.exaltCleanup),
            mapIdentity: state.mapIdentity ? { ...state.mapIdentity } : null,
+           loadoutArea: state.loadoutArea ?? null,
            // the map picture: a malformed one is dropped (the server would refuse the save)
            picture: validPicture(state.picture) ? { sha256: state.picture.sha256 } : null };
 }
@@ -493,7 +494,8 @@ export const api = {
   // project's id: the open one, or one replaced) that project's fixed one ({ fresh: false, output, conflicts })
   names: (name, map, target = null, folder) => call('POST', '/projects/output-names', { name, map, target, folder }),
   load: id => call('GET', `${at(id)}/project.json`),
-  identity: (document, provisional = false) => call('POST', '/projects/map-identity', { document, provisional }),
+  identity: (document, provisional = false, includeLoadoutAreas = false) =>
+    call('POST', '/projects/map-identity', { document, provisional, includeLoadoutAreas }),
   newMap: request => call('POST', '/projects/new-map', request),
   // extra: { owner } (the page session saving: its draft for recovery goes), { pictureFrom } (Save as: the project
   // whose kept map picture the document names, copied with the save)

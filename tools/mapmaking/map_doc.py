@@ -417,14 +417,23 @@ class Doc:
         return list(grid) + list(self.scene.dimensions[len(grid):])
 
     def set(self, key, value):
-        """A top-level project field such as landingZones, missions, stage, mapIdentity, sun or atmosphere.
+        """A top-level project field such as landingZones, missions, stage, mapIdentity, loadoutArea, sun or atmosphere.
         Setting stage with a grid of [width, depth, levels] also updates dimensions for further placements.
         mapIdentity takes a complete independent setting, or None for an ordinary map's variant.
-        Leave it unset to keep the starter's choice. Only New map creates a blankBase recipe."""
+        Leave it unset to keep the starter's choice. Only New map creates a blankBase recipe.
+        loadoutArea takes an LWR description number 0 to 9 or None for each mission's default.
+        Zero selects Commercial District. See settings identity --help for the choices in order."""
         if key == 'blankBase':
             raise ValueError('Start a New map to choose another starting layout.')
         if key == 'stage':
             self.dimensions = self._dimensions(value)
+        if key == 'loadoutArea':
+            import map_identity
+            if value is None:
+                self.d.pop(key, None)
+                return
+            if not map_identity.valid_loadout_area(value):
+                raise ValueError('Use an LWR loadout area from 0 to 9 or None for the mission default.')
         if key == 'mapIdentity':
             import map_identity
             if issue := map_identity.problem(value, blank='blankBase' in self.d):

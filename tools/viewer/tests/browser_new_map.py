@@ -35,7 +35,7 @@ def save_copy(page, name):
     doc = page.evaluate('viewer.project().doc')
     assert doc['name'] == name and 'project=' + doc['id'] in page.url
     stored = saved(page, doc['id'])
-    for key in ('name', 'source', 'output', 'mapIdentity', 'blankBase'):
+    for key in ('name', 'source', 'output', 'mapIdentity', 'blankBase', 'loadoutArea'):
         assert stored.get(key) == doc.get(key), key
     return stored
 
@@ -149,13 +149,19 @@ def create(page, preview):
     return doc
 
 
-def edit_missions(page):
+def edit_missions(page, lwr):
     page.locator('#mapButton').click()
     page.locator('#projectMissions').click()
     rows = page.locator('#missionsList label')
     first = rows.first.locator('input')
     assert first.is_checked() and first.is_enabled()
-    for text in ('Council bomb', 'Crashed UFO', 'Landed UFO'):
+    bomb = rows.filter(has=page.locator('strong', has_text='Council bomb')).locator('input')
+    assert bomb.is_enabled() == lwr
+    if lwr:
+        bomb.check()
+        assert page.locator('#missionsOk').is_enabled()
+        bomb.uncheck()
+    for text in ('Crashed UFO', 'Landed UFO'):
         assert rows.filter(has=page.locator('strong', has_text=text)).locator('input').is_disabled()
     for text in ('Data recovery', 'Covert extraction'):
         row = rows.filter(has=page.locator('strong', has_text=text))
@@ -188,8 +194,63 @@ def shrink_grid(page):
     return dims
 
 
+def ship_missions(page, lwr):
+    page.evaluate("""() => {
+      const [x, y, z] = viewer.data.tileGrid.origin;
+      viewer.setVolumesShown(true);
+      const [v] = viewer.addVolumes([{box: [x+384, y+384, z, x+960, y+960, z+192], floor: 0}], viewer.newBuilding());
+      viewer.select(v.userData.source.id);
+    }""")
+    page.locator('#volumeKind').select_option('ufo')
+    page.evaluate('viewer.setVolumesShown(false)')
+    page.locator('#mapButton').click()
+    page.locator('#projectMissions').click()
+    rows = page.locator('#missionsList label')
+    for label in ('Crashed UFO', 'Landed UFO'):
+        rows.filter(has=page.locator('strong', has_text=label)).locator('input').check()
+    page.locator('#missionsList select.missionship').last.select_option('eShip_UFOSupply')
+    if lwr:
+        rows.filter(has=page.locator('strong', has_text='Council bomb')).locator('input').check()
+    page.locator('#missionsOk').click()
+    missions = page.evaluate('viewer.editState().missions')
+    assert dict(kind='Crash', ship='eShip_UFOSmallScout') in missions
+    assert dict(kind='LandedUFO', ship='eShip_UFOSupply') in missions
+    settings(page)
+    page.wait_for_function("document.querySelector('#identityRecords').textContent.includes('Supply Ship')")
+    preview = page.locator('#identityRecords').inner_text()
+    assert 'Small Scout' in preview and preview.count('_Bomb') == int(lwr), preview
+    done(page)
+    for _ in range(3):
+        page.keyboard.press('Control+z')
+    assert not page.evaluate('viewer.project().dirty')
+
+
+def select_area(page, lwr):
+    settings(page)
+    area = page.locator('#loadoutArea')
+    page.wait_for_function("document.querySelector('#identityRecords').textContent.includes('East Quay')")
+    if lwr:
+        assert area.locator('option').count() == 11 and area.input_value() == ''
+        for value in ('0', '8'):
+            area.select_option(value)
+            page.wait_for_function("n => document.querySelector('#identityRecords').textContent.includes('|' + n)", arg=value)
+            assert page.evaluate('viewer.editState().loadoutArea') == int(value)
+        assert area.locator('option:checked').inner_text() == 'Railway'
+        assert page.locator('#loadoutAreaText').inner_text()
+        area.select_option('')
+        assert not page.evaluate('viewer.project().dirty')
+    else:
+        assert area.is_hidden()
+    done(page)
+    if lwr:
+        page.keyboard.press('Control+z')
+        assert page.evaluate('viewer.editState().loadoutArea') == 8 and page.evaluate('viewer.project().dirty')
+
+
 def verify_copy(page, starter):
-    edit_missions(page)
+    lwr = starter['blankBase']['game'] == 'lwr'
+    edit_missions(page, lwr)
+    ship_missions(page, lwr)
     settings(page)
     box = page.locator('#identityIndependent')
     assert box.is_checked() and box.is_disabled()
@@ -202,6 +263,7 @@ def verify_copy(page, starter):
     assert page.evaluate('viewer.editState().missions') == [{'record': 0}]
     page.keyboard.press('Control+z')
     assert identity(page) == starter['mapIdentity'] and not page.evaluate('viewer.project().dirty')
+    select_area(page, lwr)
     dims = shrink_grid(page)
     page.locator('#mapButton').click()
     page.locator('#projectMissions').click()
@@ -215,6 +277,8 @@ def verify_copy(page, starter):
     assert copy['stage']['grid'] == dims and not copy.get('cleared')
     assert copy['landingZones'] == starter['landingZones']
     reload_project(page, copy)
+    if lwr:
+        assert copy['loadoutArea'] == page.evaluate('viewer.editState().loadoutArea') == 8
     assert page.evaluate('viewer.stage()') == dict(grid=dims)
     assert page.evaluate('viewer.data.tileGrid.dimensions') == dims
     assert page.evaluate('viewer.editState().missions') == copy['missions']

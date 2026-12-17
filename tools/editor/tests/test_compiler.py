@@ -313,6 +313,83 @@ class CompilerTests(MissionScenes, unittest.TestCase):
             obj('XComLevelActor_6', 'XComLevelActor', 'powerNode', 'node', 'node:XComLevelActor_6', node)])}
         return s, at
 
+    def compile_starter(self, s, selected, *, buildings=(), overrides=(), donor=None):
+        import new_map
+        import mission_metadata
+        recipe = dict(version=2, game='lwr', grid=[54, 54, 12], ground='flat', mission='Abduction',
+                      inputs={key: 'a' * 64 for key in new_map.INPUTS})
+        name = new_map.source_name(recipe)
+        doc = document(overrides, schemaVersion=21, mapIdentity=dict(mode='independent'), blankBase=recipe,
+                       source=new_map._source(name, SHA), missions=selected, buildings=list(buildings), loadoutArea=0)
+        display = name + ' (Abduction) |1'
+        line = (f'Maps=(MapFamily="{name}", Name="{name}", DisplayName="{display}", MissionType=eMission_Abduction, '
+                'bInRotation=True, TimeOfDay=eMissionTime_Day, ShipType=eShip_None, CouncilType=eFCMType_None)')
+        s = dict(s, name=name, objects=[], missions=[dict(kind='Abduction', type='Abduction', display=display)])
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(new_map.map_sources, 'records_of', return_value=[line]), \
+                mock.patch.object(settings, 'game_kind', return_value='lwr'), \
+                mock.patch.object(mission_metadata, 'donor_objects', return_value=donor or {}):
+            return compile_project(doc, s, library=compiler.Library(root, Path(root)))
+
+    def test_variant_loadout_area_preserves_zero_and_checks_the_game(self):
+        import map_sources
+        import mapsini
+        source = ('Maps=(MapFamily="URB_Bar", Name="URB_Bar", DisplayName="URB_Bar (Bar) |4", '
+                  'MissionType=eMission_Abduction, bInRotation=True, TimeOfDay=eMissionTime_Day, '
+                  'ShipType=eShip_None, CouncilType=eFCMType_None)')
+        s = dict(scene(), missions=[dict(kind='Abduction', display=mapsini.field(source, 'DisplayName'))])
+        doc = document(schemaVersion=21, loadoutArea=0)
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(map_sources, 'records_of', return_value=[source]):
+            library = compiler.Library(root, Path(root))
+            with mock.patch.object(settings, 'game_kind', return_value='lwr'):
+                _, report = compile_project(doc, s, library=library)
+                self.assertTrue(report['ok'], refused(report))
+                self.assertEqual(report['loadoutArea'], 0)
+                self.assertNotIn('mapIdentity', report)
+            with mock.patch.object(settings, 'game_kind', return_value='ew'):
+                spec, report = compile_project(doc, s, library=library)
+                self.assertIsNone(spec)
+                self.assertEqual(codes(report), ['loadout-area'])
+
+    def test_starter_ufo_needs_a_building_in_the_play_area(self):
+        s, _ = self.donor_scene()
+        selected = [dict(record=0), dict(kind='Crash', ship='eShip_UFOSmallScout'),
+                    dict(kind='LandedUFO', ship='eShip_UFOSupply')]
+        ufo = dict(id='u1', name='Ship', kind='ufo', floors=[dict(boxes=[[0, 0, 0, 480, 480, 192]])])
+        for buildings in ([], [dict(ufo, kind='building')], [dict(ufo, floors=[dict(boxes=[[8000, 0, 0, 8500, 500, 192]])])]):
+            spec, report = self.compile_starter(s, selected, buildings=buildings)
+            self.assertIsNone(spec)
+            self.assertEqual(codes(report), ['mission-ufo'], refused(report))
+        spec, report = self.compile_starter(s, selected, buildings=[ufo])
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(report['missions'], selected)
+        self.assertEqual(report['loadoutArea'], 0)
+        self.assertTrue(all(row['display'].endswith(' |0') for row in report['mapIdentity']['rows']))
+
+    def test_starter_bomb_requires_its_helpers_and_preserves_donor_fallback(self):
+        s, at = self.donor_scene()
+        selected = [dict(record=0), dict(kind='Special/Bomb')]
+        info = s['donors']['Special/Bomb']
+        objects = info['missionObjects']
+        for obj, roles in [(objects[0], ['button', 'visible', 'waypoint', 'rebuild', 'effect']),
+                           (objects[2], ['button', 'rebuild', 'effect'])]:
+            for role in roles:
+                objects.append(dict(obj, actor=PL + 'XComLevelActor_%d' % (len(objects) + 50), kind='part', role=role))
+        donor = copy.deepcopy(s['donors'])
+        for invalid in ({}, {'Special/Bomb': dict(info, missionObjects=objects[:3])}):
+            spec, report = self.compile_starter(s, selected, donor=invalid)
+            self.assertIsNone(spec)
+            self.assertEqual(codes(report), ['mission-bomb-source'], refused(report))
+        spec, report = self.compile_starter(s, selected, donor=donor)
+        self.assertTrue(report['ok'], refused(report))
+        self.assertIn('mission-donor-place', warned(report))
+        target = lambda o: dict(package=info['stream'], level='stream', actor=o['actor'])
+        move = dict(target=target(objects[0]), location=at(7, 7), rotation=[0, 0, 0])
+        for edit, code in [(dict(target=target(objects[1]), deleted=True), 'mission-bomb-helper'),
+                           (move, 'mission-group-split')]:
+            spec, report = self.compile_starter(s, selected, overrides=[edit], donor=donor)
+            self.assertIsNone(spec)
+            self.assertIn(code, codes(report), refused(report))
+
     def test_an_added_bombs_objects_are_moved_in_the_donor_stream_and_checked(self):
         # spawns plan SP4: the added bomb's objects come from Slaughterhouse's stream (scene.donors); a move of them
         # needs the kind in the project's missions; left at the donor's own place they are warned of where that place

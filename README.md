@@ -7,12 +7,15 @@ The editor builds into a separate folder and leaves the game's files alone until
 - **New map…** in the map browser creates a flat layout from local game files. Choose a preset or
   enter the width, depth and levels. **Map grid** lets you grow or shrink it later without clearing
   your work. You start with six soldier positions and an Abduction mission. Use **Missions…** to
-  add Terror, Data recovery or Covert extraction, or remove Abduction. In **Landing zones** choose
+  add Terror, Data recovery, Covert extraction, Crashed UFO, Landed UFO or Council bomb (LWR only).
+  You can remove Abduction once another mission is selected. In **Landing zones** choose
   the default Skyranger or **Rope** intro. Install as **Additional** for
   [campaign rotation](research/experiments/EXP-174-relay-yard-campaign.md).
 - **Map settings → Map identity** lets a project use its own game family and mission title. Existing
   maps stay variants by default, even after Clear map. Check the preview for mission restrictions
-  and use Additional when installing an independent map.
+  and use Additional when installing an independent map. In LWR, **Loadout description** lets
+  you choose one of ten built-in Area of Operations descriptions for the squad screen.
+  **Mission default** preserves each mission's original text.
 
 - **Edit a map's pieces and lights:** move, turn, delete and copy them, and add pieces from any other map.
 - **Shape the map:** prefabs you save and reuse, buildings whose floors cut away, invisible cover blocks, floors

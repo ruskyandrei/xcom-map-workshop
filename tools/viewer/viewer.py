@@ -167,7 +167,10 @@ def identity_preview(imports, request):
     else:
         records = map_sources.records_of(game, imports.imported, name)
     answer = map_identity.preview(records, stem, document.get('mapIdentity'), selected, lwr=game_kind(game) == 'lwr',
-                                  blank=blank, game=game)
+                                  blank=blank, game=game, loadout_area=document.get('loadoutArea'))
+    if request.get('includeLoadoutAreas') is True:
+        import loadout_areas
+        answer['loadoutAreas'] = loadout_areas.choices(game) if game_kind(game) == 'lwr' else []
     return dict(answer, provisional=provisional, source=name)
 
 

@@ -459,24 +459,17 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     for (const [kind, k] of Object.entries(ADDED_KINDS)) {
       if (baseHas(kind) && !listed.some(e => e.kind === kind)) continue;     // the base map's own record is the row for it
       const entry = listed.find(e => e.kind === kind) ?? { kind, ...(k.ufo ? { ship: 'eShip_UFOSmallScout' } : {}) };
-      // New maps always have an independent identity. These missions rely on the variant's display name.
-      if (project?.doc.blankBase && (k.ufo || kind === 'Special/Bomb')) {
-        rows.push({ entry, label: k.label, disabled: k.ufo
-          ? 'Use a variant. Long War reads the ship type from the mission name.'
-          : 'Use a Long War variant. The mission name needs the _Bomb marker.' });
-        continue;
-      }
       const unknown = k.lwr ? gameUnknownWhy() : null;
       // (a data recovery or covert extraction added: its row short, with how much of its donor is placed, E4)
       const placed = k.landing ? donorChip(kind) : null;
       rows.push({ entry, label: `${k.label} (added)`, checked: has({ kind }), words: '', ufo: k.ufo, ...(placed ?? {}),
                   detail: placed ? placed.detail : unknown ? `${k.needs} Which game is set isn't known (${unknown}), so the editor can't check that it is Long War.` : k.needs,
                   disabled: k.lwr && plainEw() ? 'Long War only: plain Enemy Within would play the bomb where Slaughterhouse has it.'
-                    : k.ufo && !hasUfoBuilding() ? 'Place a UFO prefab first: the mission needs a UFO building on the map.' : null });
+                    : k.ufo && !hasUfoBuilding() && !has({ kind }) ? 'Place a UFO prefab or mark a building as a UFO first.' : null });
     }
     missionsPanel.show({
       title: asked ? 'What is this map for?' : `Missions${project ? ` of ${project.doc.name}` : ''}`,
-      note: project?.doc.blankBase ? 'Choose one or more missions. You can remove Abduction. Place the required EXALT objectives and landing for Data recovery or Covert extraction.'
+      note: project?.doc.blankBase ? 'Choose one or more missions. You can remove Abduction. The editor adds the ship names and bomb marker required by LWR.'
         : asked ? 'The cleared map is played as the missions ticked here; the Build writes a record for each. Missions in the Map menu changes them later.'
         : 'The Build writes a record for each mission ticked, and Play in game plays one of them. An added kind is made from the base map\'s abduction record. '
           + 'On a map without one it is made from the map\'s first mission, less a level that holds only that mission\'s voice lines.',

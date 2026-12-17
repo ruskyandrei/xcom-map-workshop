@@ -190,7 +190,7 @@ def run_inspect(args):
     result.revision = document.get('revision')
     copy_now = copy_record(folder, owner, document, digest)
     result.data['copy'] = copy_now
-    if 'mapIdentity' in document or 'blankBase' in document:
+    if 'mapIdentity' in document or 'blankBase' in document or 'loadoutArea' in document:
         import identity_settings
         identity_settings.show(result, ws, document)
     if scene is None:
@@ -668,7 +668,7 @@ def run_review(args, result):
                    code='no-baseline')
     label, old = project_patch.load_side(ws, against)
     result.revision = document.get('revision')
-    if any('mapIdentity' in d or 'blankBase' in d for d in (document, old)):
+    if any('mapIdentity' in d or 'blankBase' in d or 'loadoutArea' in d for d in (document, old)):
         import identity_settings
         result.data['previousIdentity'] = identity_settings.preview(ws, old)
         identity_settings.show(result, ws, document)

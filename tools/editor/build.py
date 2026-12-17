@@ -614,7 +614,7 @@ def script_cut(script):
 
 def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None, zones=None, missions_list=None,
                  drop_patches=False, time_of_day=None, leave_out=(), drop_streams=(), *,
-                 identity=None, lwr=False, blank=False):
+                 identity=None, lwr=False, blank=False, loadout_area=None):
     """The variant's config lines from the game install's (lists of lines): one DefaultMaps.ini record per record of
     the base map (its missions), each under the variant's name and out of rotation, streaming `patch` unless it is
     None and the variant's own intro copies in place of the originals (`intros`, {original: copy}); landing zones and
@@ -648,13 +648,15 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
     found = base_records(maps, base)
     template = template_record(found)
     policy = None
-    if identity is not None or blank:
-        policy = map_identity.preview(found, variant, identity, missions_list, lwr=lwr, blank=blank)
-        if not policy['ok']:
-            raise BuildError(' '.join(policy['errors']))
-        if conflict := map_identity.collision(policy, maps):
-            raise BuildError(conflict)
-        names = {row['id']: row for row in policy['rows']}
+    if identity is not None or blank or loadout_area is not None:
+        plan = map_identity.preview(found, variant, identity, missions_list, lwr=lwr, blank=blank, loadout_area=loadout_area)
+        if not plan['ok']:
+            raise BuildError(' '.join(plan['errors']))
+        names = {row['id']: row for row in plan['rows']}
+        if identity is not None:
+            policy = plan
+            if conflict := map_identity.collision(policy, maps):
+                raise BuildError(conflict)
     left_out = []
     seen = {}
     with record_edits():
@@ -678,6 +680,9 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
             if policy:
                 own = names[index]['display']
                 base_line = mapsini.set_field(base_line, 'MapFamily', names[index]['family'])
+            elif loadout_area is not None and (display is None or isinstance(display, dict)):
+                # Keep the preview's aliases and disambiguation before any stream or rotation edit can merge rows.
+                own = names[index]['display']
             elif display is None or isinstance(display, dict):
                 own = map_identity.variant_name(base_line if 'record' in entry else template, entry, variant,
                                                 (display or {}).get('tail', ''))
@@ -687,7 +692,7 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
                     return own if not again else map_identity.distinct_display(own, label)
                 text = display(label) if callable(display) else display
                 return variant + marks + text[len(variant):] if marks and text.startswith(variant) and not text.startswith(variant + marks) else text
-            text = named(mission)
+            text = map_identity.with_loadout_area(named(mission), loadout_area)
             record = mapsini.set_field(mapsini.set_field(base_line, 'Name', variant), 'DisplayName', text)
             if mapsini.unquoted(record, 'bInRotation') is not None:
                 record = mapsini.set_field(record, 'bInRotation', 'False', quoted=False)
@@ -699,8 +704,18 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
             record = mapsini.renamed_maps(record, intros)
             record, slot = mapsini.add_stream(record, patch) if patch else (record, None)
             if policy:
-                names[index]['streams'] = mapsini.slot_streams(record)
+                streams = mapsini.slot_streams(record)
+                if blank:
+                    # Only Council bomb streams Slaughterhouse, or the private copy after moving its helpers.
+                    donor = mission_kinds.BOMB_STREAM
+                    copy = (intros or {}).get(donor, donor)
+                    bomb = [s for s in streams if s.casefold() in {donor.casefold(), copy.casefold()}]
+                    if bomb != ([copy] if index == 'Special/Bomb' else []):
+                        raise BuildError('Council bomb must load its mission level exactly once and only on its own record.')
+                names[index]['streams'] = streams
             if record in records:
+                if loadout_area is not None and names[stands[records.index(record)][0]]['display'] != names[index]['display']:
+                    raise BuildError('Two missions would share a display name. Keep their original areas or select one mission.')
                 stands[records.index(record)].append(index)
                 continue    # two records the renaming makes the same
             # two records of one mission that differ (a landed transport and a landed terror ship) get display names of
@@ -709,12 +724,12 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
             again = seen[mission] > 1
             if again: mission = '%s %d' % (mission, seen[mission])
             if again and own is None:
-                text = named(mission)
+                text = map_identity.with_loadout_area(named(mission), loadout_area)
                 record = mapsini.set_field(record, 'DisplayName', text)
             elif own is not None and any(mapsini.field(r, 'DisplayName') == text for r in records):
                 if policy:
                     raise BuildError(f'Two different records would share the display name "{text}". Check Missions.')
-                text = named(mission, again=True)
+                text = map_identity.with_loadout_area(named(mission, again=True), loadout_area)
                 record = mapsini.set_field(record, 'DisplayName', text)
             records.append(record)
             missions.append(mission)
@@ -740,6 +755,7 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
         rules = []
     return dict(maps=records, missions=missions, recordMissions=stands, matchedNames=matched, streamSlots=slots,
                 **({'identity': policy} if policy else {}),
+                **({'loadoutArea': loadout_area} if loadout_area is not None else {}),
                 landingZones=zones, miniMods=rules, **({'missionsFromProject': True} if isinstance(missions_list, list) else {}),
                 **({'droppedStreams': dropped} if drop_patches or drop_streams else {}),
                 **({'leftOutStreams': left_out} if left_out else {}),
@@ -1573,7 +1589,8 @@ class Build:
                     or self.native.get('streamAdds') or self.native.get('streamWaves') or self.native.get('streamRemoves')
                     or self.flags_edit or self.effects_edit
                     or self.states_edit or self.marks_edit or self.spawn_rules or self.map_info or self.missions_listed is not None or pictures.named(self.doc)
-                    or self.doc.get('mapIdentity') or self.doc.get('blankBase') or self.doc.get('skyranger'))
+                    or self.doc.get('mapIdentity') or self.doc.get('blankBase') or self.doc.get('skyranger')
+                    or 'loadoutArea' in self.doc)
 
     def claims(self):
         """Who holds which names now (outputnames.Claims), this project's own left out."""
@@ -2689,7 +2706,7 @@ class Build:
                              drop_patches=bool(self.native.get('dropPatches')), time_of_day=self.time_of_day,
                              leave_out=leave, drop_streams=self.native.get('dropStreams') or (),
                              identity=self.doc.get('mapIdentity'), blank='blankBase' in self.doc,
-                             lwr=settings_module.game_kind(self.lwr) == 'lwr')
+                             lwr=settings_module.game_kind(self.lwr) == 'lwr', loadout_area=self.doc.get('loadoutArea'))
         if checked := self.compile_report.get('mapIdentity'):
             if checked['recordsSha256'] != lines['identity']['recordsSha256']:
                 raise BuildError('Mission records changed during the build. Check Missions and build again.')
@@ -2728,7 +2745,7 @@ class Build:
                              # base_records takes them from here)
                              **({'imported': True, 'records': list(self.library['records'])} if self.library else {})),
                  variant=self.variant,
-                 **({key: self.doc[key] for key in ('mapIdentity', 'blankBase') if key in self.doc}),
+                 **({key: self.doc[key] for key in ('mapIdentity', 'blankBase', 'loadoutArea') if key in self.doc}),
                  **({'prefabTest': self.doc['prefabTest']} if 'prefabTest' in self.doc else {}),
                  **({'leftOut': self.left_out} if self.left_out else {}),
                  **({'shell': self.shelled} if self.shelled else {}),

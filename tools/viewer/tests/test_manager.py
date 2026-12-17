@@ -101,6 +101,132 @@ class Manager(ManagerInstalls, unittest.TestCase):
             row = self.row(manager.listing(self.store, self.builds, self.player()))
         self.assertEqual(row['warnings'], [])
 
+    def new_map_missions(self, area=None):
+        """An imported New map source with an added bomb and two different UFO ship types."""
+        import missions
+        import new_map
+        recipe = dict(version=2, game='lwr', grid=[54, 54, 12], ground='flat', mission='Abduction',
+                      inputs={key: 'b' * 64 for key in new_map.INPUTS})
+        name = new_map.source_name(recipe)
+        source = new_map._source(name, 'a' * 64)
+        base = (f'Maps=(MapFamily="{name}", Name="{name}", DisplayName="{name} (Abduction) |0", '
+                'MissionType=eMission_Abduction, bInRotation=True, TimeOfDay=eMissionTime_Day, '
+                'ShipType=eShip_None, CouncilType=eFCMType_None, StreamingMaps[0]=(MapName="CIN_DropshipIntros"))')
+        identity = dict(mode='independent', title='Harbour')
+        selected = [dict(kind='Special/Bomb'), dict(kind='Crash', ship='eShip_UFOAbductor'),
+                    dict(kind='LandedUFO', ship='eShip_UFOSupply')]
+        override = dict(loadoutArea=area) if area is not None else {}
+        plan = manager.map_identity.preview([base], VARIANT, identity, selected, blank=True, lwr=True, loadout_area=area)
+        self.assertTrue(plan['ok'], plan['errors'])
+        self.store = type(self.store)(Path(self.temp.name) / 'new-projects')
+        self.store.save(ID, document(source=source, overrides=[], blankBase=recipe, mapIdentity=identity, **override,
+                                     missions=selected, output=dict(shipAs=VARIANT, patch='patch_' + VARIANT.lower())), 0)
+        maps = []
+        for row, entry in zip(plan['rows'], selected):
+            line = missions.added_record(base, entry)
+            for key, value in [('Name', VARIANT), ('MapFamily', VARIANT), ('DisplayName', row['display'])]:
+                line = dep.set_field(line, key, value)
+            line = dep.set_field(line, 'bInRotation', 'False', quoted=False)
+            maps.append(line.replace('"CIN_DropshipIntros"', f'"CIN_DropshipIntros_{VARIANT}"'))
+        self.package(maps=maps, record_missions=[[row['id']] for row in plan['rows']])
+        path = self.output / VARIANT / 'manifest.json'
+        m = json.loads(path.read_bytes())
+        m.update(source=dict(source, imported=True, records=[base]), blankBase=recipe, mapIdentity=identity, **override)
+        m['config'].update(identity=plan, **override)
+        path.write_bytes(json.dumps(m).encode())
+        return m
+
+    def test_new_map_bomb_and_ship_choices_survive_install_pack_and_play(self):
+        import map_import
+        m = self.new_map_missions(area=7)
+        player = self.player()
+        request = dict(projects=[ID], mode='additional', name='Harbour')
+        result = manager.install(self.store, self.builds, player, request)['results'][0]
+        self.assertTrue(result['ok'], result)
+        records = self.records(self.lwr, VARIANT)
+        self.assertEqual([dep.unquoted(r, 'ShipType') for r in records], ['eShip_None', 'eShip_UFOAbductor', 'eShip_UFOSupply'])
+        self.assertEqual([dep.unquoted(r, 'bInRotation') for r in records], ['False', 'True', 'True'])
+        self.assertEqual(dep.unquoted(records[0], 'CouncilType'), 'eFCMType_Bomb')
+        self.assertIn('_Bomb', dep.field(records[0], 'DisplayName'))
+        self.assertTrue(all(dep.field(row, 'DisplayName').endswith(' |7') for row in records))
+        self.assertEqual(map_import.build_records(m, self.copy), [r.decode('latin-1') for r in records])
+        packed = manager.pack(self.store, self.builds, player, request)
+        with zipfile.ZipFile(packed['zip']) as z:
+            described = json.loads(z.read('pack.json'))
+            self.assertTrue(described['requiresLwr'])
+            self.assertEqual(described['maps'][0]['loadoutArea'], 7)
+            public = json.loads(z.read(f'packages/{VARIANT}/manifest.json'))
+            self.assertEqual(public['loadoutArea'], 7)
+            self.assertEqual(public['config']['identity']['loadoutArea'], 7)
+            self.assertEqual(map_import.build_records(public, self.copy), [r.decode('latin-1') for r in records])
+            self.assertEqual([r['DisplayName'] for r in pack_ini(z, described)['Maps']],
+                             [row['display'] for row in m['config']['identity']['rows']])
+        played = installs.install_package(self.copy, self.output / VARIANT, mission='Special/Bomb')
+        self.assertIn('_Bomb', dep.field(played['record'], 'DisplayName'))
+        self.assertTrue(dep.field(played['record'], 'DisplayName').endswith(' |7'))
+        self.assertIn('URB_Slaughterhouse_Stream', played['record'])
+        saved = self.store.load(ID)
+        self.store.save(ID, dict(saved, loadoutArea=0), saved['revision'])
+        self.assertTrue(manager.pack_list(self.store, self.builds)['packs'][0]['maps'][0]['identityChanged'])
+        with self.assertRaisesRegex(ProjectError, 'changed identity'):
+            manager.pack(self.store, self.builds, player, request)
+
+    def test_variant_area_zero_requires_matching_records_and_lwr(self):
+        line = dep.set_field(record('bar').decode('latin-1'), 'Name', VARIANT)
+        line = dep.set_field(line, 'DisplayName', f'{VARIANT} (Bar) |0')
+        self.package(maps=[line], record_missions=[[0]])
+        path = self.output / VARIANT / 'manifest.json'
+        m = json.loads(path.read_bytes())
+        m['loadoutArea'] = m['config']['loadoutArea'] = 0
+        original = dep.lines_of(self.files(self.lwr)['DefaultMaps.ini'])
+        plan = installs.rotation_plan(original, m, lwr=True)
+        self.assertTrue(dep.field(plan['block'][1], 'DisplayName').endswith(' |0'))
+        with self.assertRaisesRegex(installs.InstallError, 'requires Long War Rebalance'):
+            installs.rotation_plan(original, m, lwr=False)
+        for bad in (dict(m, loadoutArea=False), dict(m, loadoutArea=1),
+                    dict(m, config=dict(m['config'], maps=[line.replace('|0', '|2')]))):
+            with self.assertRaisesRegex(installs.InstallError, 'Area of Operations'):
+                installs.rotation_plan(original, bad, lwr=True)
+
+    @unittest.skipUnless(sys.platform == 'win32' and shutil.which('powershell'), 'Windows PowerShell')
+    def test_new_map_bomb_pack_checks_target_before_removing_a_previous_install(self):
+        self.new_map_missions()
+        request = dict(projects=[ID], mode='additional', name='Harbour')
+        packed = manager.pack(self.store, self.builds, self.player(), request)
+        folder = Path(self.temp.name) / 'unpacked'
+        with zipfile.ZipFile(packed['zip']) as z:
+            z.extractall(folder)
+        self.run_script(folder, 'Install.cmd', self.copy)
+        self.assertEqual(len(self.records(self.copy, VARIANT)), 3)
+        config = self.copy / 'XEW/XComGame/Config'
+        (config / 'DefaultLWRebalance.ini').unlink()
+        (config / 'DefaultLZMutator.ini').unlink()
+        before = {p: p.read_bytes() for p in self.copy.rglob('*') if p.is_file()}
+        out = self.run_script_with(folder, 'Install.cmd', self.copy, code=1)
+        self.assertIn('requires Long War Rebalance', out)
+        self.assertEqual({p: p.read_bytes() for p in self.copy.rglob('*') if p.is_file()}, before)
+
+    def test_independent_bomb_requires_lwr_before_install_or_play(self):
+        self.new_map_missions()
+        config = self.copy / 'XEW/XComGame/Config'
+        (config / 'DefaultLWRebalance.ini').unlink()
+        (config / 'DefaultLZMutator.ini').unlink()
+        before = {p: p.read_bytes() for p in self.copy.rglob('*') if p.is_file()}
+        with self.assertRaisesRegex(installs.InstallError, 'requires Long War Rebalance'):
+            installs.install_rotation(self.copy, self.output / VARIANT, 'additional')
+        with self.assertRaisesRegex(installs.InstallError, 'requires Long War Rebalance'):
+            installs.install_package(self.copy, self.output / VARIANT, mission='Special/Bomb')
+        self.assertEqual({p: p.read_bytes() for p in self.copy.rglob('*') if p.is_file()}, before)
+
+    def test_independent_ship_and_bomb_fields_must_match_the_build(self):
+        m = self.new_map_missions()
+        for index, old, new in ((0, 'URB_Slaughterhouse_Stream', 'Wrong'), (0, 'eFCMType_Bomb', 'eFCMType_None'),
+                                (1, 'eShip_UFOAbductor', 'eShip_UFOSmallScout')):
+            changed = list(m['config']['maps'])
+            changed[index] = changed[index].replace(old, new)
+            with self.subTest(field=old), self.assertRaisesRegex(installs.InstallError, 'disagree'):
+                installs.rotation_plan([], dict(m, config=dict(m['config'], maps=changed)), lwr=True)
+
     def test_independent_play_additional_removal_and_no_replace_in_a_mixed_selection(self):
         m = self.independent()
         self.second()

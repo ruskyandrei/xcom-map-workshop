@@ -34,6 +34,15 @@ class Placing(unittest.TestCase):
     def record(self, actor):
         return next(a for a in self.doc.added if a['actor'] == actor)
 
+    def test_loadout_area_zero_is_explicit_and_none_restores_the_mission_default(self):
+        self.doc.set('loadoutArea', 0)
+        self.assertEqual(self.doc.document()['loadoutArea'], 0)
+        for area in (True, -1, 10, '8'):
+            with self.assertRaises(ValueError):
+                self.doc.set('loadoutArea', area)
+        self.doc.set('loadoutArea', None)
+        self.assertNotIn('loadoutArea', self.doc.document())
+
     def test_identity_can_be_authored_but_the_starter_cannot_be_replaced(self):
         identity = dict(mode='independent', title='Pier 7')
         self.doc.set('mapIdentity', identity)

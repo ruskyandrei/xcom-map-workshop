@@ -61,6 +61,28 @@ class Identity(fx.Computer):
             self.identity('--variant', '--clear-title', code=2)
         self.assertEqual({p: p.read_bytes() for p in self.ws.root.rglob('*') if p.is_file()}, before)
 
+    def test_loadout_area_without_mode_can_preview_save_and_restore_the_default(self):
+        plan = self.identity('--loadout-area', 'railway', '--preview')['data']['identity']
+        self.assertEqual((plan['mode'], plan['loadoutArea']), ('variant', 8))
+        self.assertTrue(plan['rows'][0]['display'].endswith('|8'))
+        self.assertNotIn('loadoutArea', self.saved())
+        self.identity('--loadout-area', 'railway', '--title', 'Pier', code=2)
+        self.identity(code=2)
+        with self.stand.serving():
+            self.identity('--loadout-area', 'railway')
+            self.assertEqual(self.folder.base(), dict(self.doc, loadoutArea=8))
+            self.assertEqual(self.command('settings', 'show', 'plaza')['data']['loadoutArea'], 8)
+            self.identity('--independent', '--title', 'Pier')
+            self.assertEqual(self.saved()['loadoutArea'], 8)
+            self.identity('--loadout-area', 'commercial-district')
+            self.assertEqual(self.saved()['loadoutArea'], 0)
+            self.assertEqual(self.folder.base()['loadoutArea'], 0)
+            self.identity('--loadout-area', 'default')
+            self.assertNotIn('loadoutArea', self.saved())
+            self.assertEqual(self.saved()['mapIdentity']['title'], 'Pier')
+            self.identity('--variant')
+            self.assertEqual(self.folder.base(), self.doc)
+
     def test_options_omissions_noop_and_revert(self):
         with self.stand.serving():
             result = self.identity('--independent', '--title', 'Pier 7', '--include-minimods', '--borrow-picture')

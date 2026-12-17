@@ -8,9 +8,14 @@ of them are checked in the compile report first and confirmed in the game.
 ## The mission list
 
 - **New map** starts with Abduction (`{record: 0}`). Keep at least one mission. Add or switch to
-  `TerrorSite`, `CaptureAndHold` (Data recovery) or `CovertOpsExtraction` (Covert extraction).
-  Check the EXALT placement requirements below. UFO and Council bomb missions depend on special
-  names and need a variant. See [a generator example](base-map.md#resize-and-change-missions).
+  any of the kinds below. Check EXALT placement for Data recovery and Covert extraction.
+  See [a generator example](base-map.md#resize-and-change-missions).
+- For **Crash** or **LandedUFO**, place a UFO prefab or mark a building as a UFO inside the grid,
+  choose the matching ship and check its [crash damage](#crashed-ufos) yourself. LWR has no stock
+  landed Overseer encounter. For **Special/Bomb** use LWR and check the bomb and power node positions.
+  New map supplies the required ship words and the bomb marker. Check the records with
+  `mapmaker settings show <key> --json` and install as Additional. On an ordinary game source keep
+  Variant for these missions. Scripted story missions still need their original maps.
 
 - **`missions` lists what the variant serves:** `{record: i}` for the base map's own record `i`, or `{kind: ...}`
   for a kind the editor adds: `Abduction`, `TerrorSite`, `Special/Bomb`, `CaptureAndHold`, `CovertOpsExtraction`,

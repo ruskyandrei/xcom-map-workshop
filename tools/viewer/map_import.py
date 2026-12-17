@@ -253,7 +253,8 @@ def build_records(m, game):
         return maps
     import installs
     try:
-        plan = installs.rotation_plan(installs.pristine_lines(game), m, '', 'additional')
+        plan = installs.rotation_plan(installs.pristine_lines(game), m, '', 'additional',
+                                      lwr=settings.game_kind(game) == 'lwr')
     except (OSError, ValueError, KeyError, TypeError, installs.InstallError):
         return maps
     return [line.decode('latin-1') for line in plan['block'][1:]]

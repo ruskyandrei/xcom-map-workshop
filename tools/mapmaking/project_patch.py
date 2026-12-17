@@ -791,7 +791,7 @@ def project_proposal(args, result, client, identity, work, sent, baseline=None, 
                   proposed=sha256(_canonical(sent)), baseline=base_hash(baseline) if baseline else None,
                   keptPicture=kept, upload=sha256(upload) if upload is not None else None,
                   replacePicture=bool(getattr(args, 'picture', False)))
-    if 'mapIdentity' in sent or 'blankBase' in sent or (baseline and 'mapIdentity' in baseline[0]):
+    if any(k in sent or (baseline and k in baseline[0]) for k in ('mapIdentity', 'blankBase', 'loadoutArea')):
         import identity_settings
         review['identity'] = identity_settings.transfer_preview(work.ws, client, sent, result)
     reference = sha256(_canonical(review))

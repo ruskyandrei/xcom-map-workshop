@@ -141,8 +141,11 @@ def _mode_warnings(lines, m, missions, base, mode, lwr):
     if m and m.get('mapIdentity') and mode != 'additional':
         return ['This build is independent. Select Additional to keep the original in rotation.']
     if m and lines is not None:
-        try: plan = installs.rotation_plan(lines, m, '', mode)
-        except (KeyError, TypeError, ValueError, installs.InstallError): plan = None
+        try: plan = installs.rotation_plan(lines, m, '', mode, lwr=lwr)
+        except installs.InstallError as error:
+            if m.get('mapIdentity') or 'loadoutArea' in m: return [str(error)]
+            plan = None
+        except (KeyError, TypeError, ValueError): plan = None
         if plan: return installs.mission_warnings(plan['missions'], base, mode, lwr=lwr, kept=plan['kept'],
                                                   imported=bool(plan.get('imported')))
     return installs.mission_warnings(missions, base, mode, lwr=lwr) if missions else []
@@ -343,6 +346,8 @@ def pack_readme(pack, parts):
         'Made on %s from %s.' % (pack['madeAt'], pack['game'] or 'a game install'),
     ]
     if pack['pack'].get('author'): lines += ['By %s.' % pack['pack']['author']]
+    if pack.get('requiresLwr'):
+        lines += ['This pack requires Long War Rebalance.']
     lines += ['', 'Maps:']
     for p in parts:
         lines += ['  %s: %s, a variant of %s%s%s' % (p['variant'], p['name'], p['base'],
@@ -394,7 +399,8 @@ def pack_readme(pack, parts):
         'Landing zones: once a map has landing lines in a pack, its built-in landing zone is no longer used, and some kinds',
         'of mission never move the landing zone.',
         '',
-        'ANY OTHER INSTALL (plain Enemy Within, Long War, Long War Rebalance 2.x, a Long War Rebalance 3 beta before 18), with',
+        ('EARLIER LONG WAR REBALANCE INSTALL, with' if pack.get('requiresLwr') else
+         'ANY OTHER INSTALL (plain Enemy Within, Long War, Long War Rebalance 2.x, a Long War Rebalance 3 beta before 18), with'),
         'XCOM closed: unzip the whole pack, then double-click Install.cmd. It asks for the game folder (the one with the XEW',
         'folder in it; it offers the Steam install it finds). On an install that reads no pack folders it keeps a copy of',
         'DefaultMaps.ini as it is, copies the maps\' files and adds the lines below. Uninstall.cmd takes the pack out again:',
@@ -463,11 +469,9 @@ def pack_readme(pack, parts):
             lines += ['  %s: %s' % (p['variant'], ' '.join(p['warnings']))]
     lines += [
         '',
-        'The lines above, and the ini\'s, copy the records of the install this pack was made from. A game with other records',
-        'for these maps (another Long War version, plain Enemy Within) may want its own: copy the base map\'s lines there,',
-        'change Name to the new map\'s name and DisplayName to anything of your own, and keep the streamed maps this pack adds',
-        '(the StreamingMaps entries the lines above have and the base map\'s don\'t). The packages folder has each map\'s own',
-        'README and manifest, with every detail.',
+        'The lines above come from the game this pack was made with. Keep the supplied mission names, area codes and',
+        'streamed levels. The game uses them to identify missions and load objectives. The packages folder has each',
+        'map\'s README and manifest.',
         '',
         'Start a new mission afterwards: a tactical save from before does not use the new maps.',
         'To take it out by hand: remove the lines you added, take the ; off the lines you commented out, and delete the files',
@@ -505,7 +509,7 @@ PUBLIC_MANIFEST = ('schema', 'schemaVersion', 'editorVersion', 'buildId', 'built
                    'lightingInside', 'compressed', 'files', 'streams', 'config', 'intros', 'replaceStreams', 'streamCopies', 'dropPatches', 'dropStreams', 'families',
                    'nativeCopies', 'nativeHides', 'coverBlocks', 'pieceFlags', 'spawnEdits', 'buildings', 'buildingEdits',
                    'foreignPieces', 'foreignEffects', 'lights', 'lightingUnchanged', 'picture', 'pictureNote', 'leftOut',
-                   'shell', 'tools', 'mapIdentity', 'blankBase')
+                   'shell', 'tools', 'mapIdentity', 'blankBase', 'loadoutArea')
 PUBLIC_PROJECT = ('id', 'name', 'revision', 'savedAt')
 PUBLIC_SOURCE = ('map', 'sha256', 'exporterVersion')
 PUBLIC_DONOR = ('map', 'sha256', 'pieces', 'effects', 'flares', 'objectsBrought', 'objectsReused', 'cut', 'sizes', 'bytes')
@@ -517,6 +521,9 @@ def public_manifest(m, scrub=lambda text: text):
     out = {k: m[k] for k in PUBLIC_MANIFEST if k in m}
     for key, fields in (('project', PUBLIC_PROJECT), ('source', PUBLIC_SOURCE)):
         if isinstance(m.get(key), dict): out[key] = {k: m[key][k] for k in fields if k in m[key]}
+    # A generated map has no source line on another install. Keep its verified template for re-import.
+    if m.get('blankBase') and out.get('source') and m['source'].get('imported'):
+        out['source'].update(imported=True, records=m['source']['records'])
     if isinstance(m.get('donors'), list):
         out['donors'] = [{k: d[k] for k in PUBLIC_DONOR if k in d} for d in m['donors'] if isinstance(d, dict)]
     return scrubbed(out, scrub)
@@ -700,7 +707,7 @@ def _pack_record(projects, builds, request, parts, now, rng=None):
     if isinstance(author, str): record['author'] = _safe(author)
     record.update(version=int(record.get('version') or 0) + 1, projectFiles=request.get('projectFiles') is True,
                   maps=[dict(project=p['id'], name=p['name'], variant=p['variant'], mode=p['mode'],
-                             **({'mapIdentity': p['mapIdentity']} if p.get('mapIdentity') else {})) for p in parts],
+                             **{k: p[k] for k in ('mapIdentity', 'loadoutArea') if k in p}) for p in parts],
                   exportedAt=now.isoformat(timespec='seconds'))
     record['zip'] = f'{record["folder"]} v{record["version"]}.zip'
     return record
@@ -711,6 +718,7 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
     from settings import game_kind
     _, _, read = _targets(player)
     game = read if read is not None else _targets(player)[0]
+    lwr = game_kind(game) == 'lwr' if game is not None else False
     lines = _lines(game)
     if lines is None: raise ProjectError(409, 'Not made: the game install\'s DefaultMaps.ini can\'t be read, and the pack\'s config lines come from it.')
     lz_path = installs.config(game, installs.LZ)
@@ -736,8 +744,8 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
             imported = bool((m.get('source') or {}).get('imported')) and not installs.base_records(lines, m['source']['map'])
             installs.check_independent(m, its)
             if imported: its = 'additional'
-            plan = installs.rotation_plan(lines, m, note, its)
-            in_pack = installs.rotation_plan(lines, m, note, its, pack=True)
+            plan = installs.rotation_plan(lines, m, note, its, lwr=lwr)
+            in_pack = installs.rotation_plan(lines, m, note, its, pack=True, lwr=lwr)
             base, variant = m['source']['map'], m['variant']
             staged = {}
             for src, _, digest in package_files:
@@ -760,8 +768,12 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
             exclusion = ([l.decode('latin-1') for l in spawnrules.exclusion_block(variant, installs.exclusion_note(note, m))]
                          if (m.get('config') or {}).get('dropInExclusion') else None)
             warnings = (['Its lighting is not baked (a quick build).'] if m.get('quick') else []) \
-                + installs.mission_warnings(plan['missions'], base, its, lwr=game_kind(game) == 'lwr', kept=plan['kept'],
+                + installs.mission_warnings(plan['missions'], base, its, lwr=lwr, kept=plan['kept'],
                                            imported=bool(plan.get('imported')))
+            if its == 'replace' and 'loadoutArea' in m and any(
+                    not (dep.field(line, 'DisplayName') or '').endswith(f" |{m['loadoutArea']}") for line in in_pack['block'][1:]):
+                warnings.append('Replace keeps the original mission names and their area codes in LWR map packs. '
+                                'Use Additional to keep the chosen Area of Operations.')
             # the picture on the mission screens (plan 4.6): the map's own, else the base map's lent by a Pictures
             # line, else none (a map that replaces its base map shows the base map's under LWR 3.00.00 beta 18)
             own = bool(m.get('picture'))
@@ -786,7 +798,8 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
             # the pack's lines typed now: one the game can't read leaves this project out, with why (review finding 44)
             pack_lines.check_lines(mine + picture_lines + zone_lines + info_lines)
             part = dict(id=project_id, name=name, variant=variant, base=base, mode=its, quick=bool(m.get('quick')),
-                        **({'mapIdentity': m['mapIdentity']} if m.get('mapIdentity') else {}),
+                        requiresLwr='loadoutArea' in m or bool(m.get('mapIdentity') and any(x.get('bomb') for x in plan['missions'])),
+                        **{k: m[k] for k in ('mapIdentity', 'loadoutArea') if k in m},
                         intros=_intros_of(m), introActions=_intro_actions(m), introEnds=_intro_ends(m),
                         revision=(m.get('project') or {}).get('revision'), buildId=m.get('buildId'), folder=folder,
                         files=sorted(src.name for src, _, _ in package_files),
@@ -834,6 +847,7 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
     notes = _pack_notes(ini_lines, files, cooked, pack_folder)
     in_folder = sorted(list(files) + [pack_lines.INI_FILE, 'README.txt'], key=str.lower)
     described = dict(schema=PACK_SCHEMA, schemaVersion=3, editorVersion=VERSION, name=name, mode=mode,
+                     **({'requiresLwr': True} if any(p['requiresLwr'] for p in parts) else {}),
                      id=pack_folder, folder=pack_folder, pack=record, root=f'{COOKED}/{pack_lines.FOLDER}',
                      ini=dict(file=pack_lines.INI_FILE, lines=ini_lines),
                      oldCard='LWRMapPack_%04d.upk' % record['card'],
@@ -842,7 +856,7 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
                                               'records', 'switch', 'keep', 'landingZones', 'donors', 'warnings', 'packLines',
                                               'ownPicture', 'pictureFrom')},
                            **({'ownZones': True} if p.get('ownZones') else {}),
-                           **({'mapIdentity': p['mapIdentity']} if p.get('mapIdentity') else {}),
+                           **{k: p[k] for k in ('mapIdentity', 'loadoutArea') if k in p},
                            **({'imported': True} if p.get('imported') else {}),
                            **({'mapInfo': p['mapInfo']} if p.get('mapInfo') else {}),
                            **({'introShared': p['introShared']} if p.get('introShared') else {}),
@@ -987,14 +1001,14 @@ def pack_list(projects, builds):
     """GET /manager/packs.json: the saved packs and those found only as zips (packs.listing), each map marked
     `missing` when its project is no longer in the projects folder."""
     with projects.lock:
-        known = {s['id']: doc.get('mapIdentity') for s, doc in projects.listing() if doc is not None}
+        known = {s['id']: (doc.get('mapIdentity'), doc.get('loadoutArea')) for s, doc in projects.listing() if doc is not None}
     out = []
     for record in packs.listing(projects.root, builds.output / PACKS):
         maps = []
         for item in record['maps']:
             key = item.get('project')
             row = dict(item, missing=key not in known)
-            if key in known and item.get('mapIdentity') != known[key]:
+            if key in known and (item.get('mapIdentity'), item.get('loadoutArea')) != known[key]:
                 row['identityChanged'] = True
             maps.append(row)
         out.append(dict(record, maps=maps))

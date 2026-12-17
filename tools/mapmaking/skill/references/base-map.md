@@ -47,7 +47,7 @@ def generate(ctx):
 
 Run `mapmaker compile pier` and check for pieces or landing zones outside the new grid.
 The origin and placed objects stay where they were. Check the [mission requirements](missions.md)
-before adding Data recovery or Covert extraction.
+before adding EXALT, UFO or Council bomb missions.
 
 ## Choosing a game identity
 
@@ -61,6 +61,12 @@ keeps the saved layout and source references. New map always has an independent 
   `--clear-title` removes the optional title. `--borrow-picture` and `--include-minimods` opt into the source
   picture fallback and matching rules in the build notes. Use `--no-borrow-picture` and `--no-include-minimods`
   to turn them off. Omitted settings keep their previous values. Independent uses Additional distribution.
+- For LWR, preview the squad screen's Area of Operations with
+  `mapmaker settings identity pier --loadout-area railway --preview`. Check each name ends in `|8`.
+  Use `mapmaker settings identity pier --loadout-area railway` to apply to all missions. The map title and
+  picture are separate. See `mapmaker settings identity --help` for all ten choices. Omit the flag to keep
+  the setting or use `mapmaker settings identity pier --loadout-area default` to restore per-mission text.
+  In generators, `loadoutArea` takes a number from 0 to 9. Zero means Commercial District. Clear with None.
 - To return an ordinary map to its original naming policy, use `mapmaker settings identity <key> --variant`.
   Check `mapmaker settings show <key> --json` afterwards. On a generator map the setting survives generation.
   On a fetched map only the working copy changes. Follow the [handoff steps](published-projects.md) for

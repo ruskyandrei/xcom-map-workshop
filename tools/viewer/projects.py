@@ -142,7 +142,7 @@ def check_schema(document, writing=False):
 
 def identity_problem(document):
     """Check the saved policy independently of current mission compatibility or available game files."""
-    if 'blankBase' not in document and 'mapIdentity' not in document:
+    if 'blankBase' not in document and 'mapIdentity' not in document and 'loadoutArea' not in document:
         return None
     import map_identity
     return map_identity.document_problem(document)

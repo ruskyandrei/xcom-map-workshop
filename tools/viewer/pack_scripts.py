@@ -379,6 +379,9 @@ if ($Action -eq 'uninstall') {
 if ($Action -ne 'install') { Fail "Unknown action '$Action': install or uninstall." }
 
 # ---- install
+if ($pack.requiresLwr -and -not (Test-Path -LiteralPath (Join-Path $Game 'XEW\XComGame\Config\DefaultLWRebalance.ini') -PathType Leaf)) {
+    Fail 'This pack requires Long War Rebalance. Nothing was changed.'
+}
 if (Test-Path -LiteralPath $statePath) {
     Write-Host 'This pack is installed already: taking the earlier install out first.'
     [void](Uninstall-Pack)

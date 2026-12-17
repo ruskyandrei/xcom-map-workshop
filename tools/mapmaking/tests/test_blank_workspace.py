@@ -136,6 +136,9 @@ class NewMap(unittest.TestCase):
         self.assertEqual(preview['rows'][0]['streams'], ['CIN_DropshipIntros'])
         self.command('settings', 'identity', 'jetty', '--variant', code=2)
         self.assertEqual(client.project(doc['id']), doc)
+        lwr = doc['blankBase']['game'] == 'lwr'
+        if lwr:
+            self.command('settings', 'identity', 'jetty', '--loadout-area', 'railway')
         self.command('settings', 'identity', 'jetty', '--independent', '--title', 'Pier 8')
         project = client.project(doc['id'])
         folder = map_runs.map_of(self.ws, 'jetty')
@@ -144,6 +147,9 @@ class NewMap(unittest.TestCase):
         self.command('compile', 'jetty')
         built = self.command('build', 'jetty', '--quick')
         self.assertEqual(built['mapIdentity'], project['mapIdentity'])
+        if lwr:
+            self.assertEqual(built['loadoutArea'], 8)
+            self.assertTrue(built['identity']['rows'][0]['display'].endswith('|8'))
         self.assertEqual(built['identity']['family'], project['output']['shipAs'])
         self.assertEqual(built['identity']['rows'][0]['streams'], ['CIN_DropshipIntros_' + project['output']['shipAs']])
         folder.generator.write_text(
@@ -154,6 +160,8 @@ class NewMap(unittest.TestCase):
         self.command('generate', 'jetty', '--into', 'sister')
         sister = self.command('build', 'sister', '--quick')
         self.assertEqual([row['kind'] for row in sister['identity']['rows']], ['Abduction', 'TerrorSite'])
+        if lwr:
+            self.assertTrue(all(row['display'].endswith('|8') for row in sister['identity']['rows']))
         edited = client.project(map_runs.map_of(self.ws, 'sister').record()['id'])
         self.assertEqual(edited['stage']['grid'], [39, 49, 11])
         self.assertEqual(edited['blankBase']['grid'], [47, 53, 14])
@@ -182,6 +190,7 @@ class NewMap(unittest.TestCase):
         self.command(*send, '--apply', '--proposal', proposal['proposal'])
         saved = editor.project(project['id'])
         self.assertEqual(saved['blankBase'], project['blankBase'])
+        self.assertEqual(saved.get('loadoutArea'), project.get('loadoutArea'))
         self.assertEqual(game_scene.scene_of(dest, saved).sha256, project['source']['sha256'])
         # A cold agent workspace rebuilds the source from the original recipe after fetch.
         workspace_server.stop(self.ws, wait=600)
@@ -201,6 +210,7 @@ class NewMap(unittest.TestCase):
         self.assertEqual(editor.project(project['id']), saved)
         self.command(*send, '--proposal', answer['proposal'], '--apply')
         self.assertEqual(editor.project(saved['id'])['mapIdentity']['title'], 'Pier 9')
+        self.assertEqual(editor.project(saved['id']).get('loadoutArea'), project.get('loadoutArea'))
 
     def test_upgrade_keeps_the_generator_base_separate(self):
         import page_runner

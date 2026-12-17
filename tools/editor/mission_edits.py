@@ -33,6 +33,7 @@ import map_identity
 import map_sources
 import mapsini
 import missions
+import mission_metadata
 from scene_metadata import landing_archetype
 import settings
 import spawns
@@ -553,14 +554,15 @@ class MissionEdits:
         missions or a different family when this particular selection cannot be built."""
         doc = self.c.doc
         blank = 'blankBase' in doc
-        if not blank and 'mapIdentity' not in doc:
+        area = doc.get('loadoutArea')
+        if not blank and 'mapIdentity' not in doc and 'loadoutArea' not in doc:
             return
         if why := map_identity.document_problem(doc):
             return self.c.error('blank-base' if blank else 'map-identity', why)
         library = self.c.library
         game = getattr(library, 'game', None)
         if not game:
-            return self.c.error('map-identity', 'An independent map needs its game records. Compile with the game and cache.')
+            return self.c.error('map-identity', 'Checking mission names needs the game records. Compile with the game and cache.')
         records = map_sources.records_of(game, getattr(library, 'imported', None), self.c.map)
         # The export stores each mission's label but not its family, ship or rotation. Confirm that the
         # record indices still refer to those same missions before trusting the install's richer data.
@@ -570,11 +572,45 @@ class MissionEdits:
                 for m, line in zip(exported, sorted(records, key=mapsini.bare_map)))):
             return self.c.error('map-identity', 'The mission records differ from this export. Prepare the map again and check Missions.')
         if self.missions_kept()[1]:
-            return self.c.error('map-identity', 'Check Missions. An independent map cannot omit a selected mission.')
-        self.identity = map_identity.preview(records, self.c.out['shipAs'], doc['mapIdentity'], doc.get('missions'),
-                                             lwr=settings.game_kind(game) == 'lwr', blank=blank)
-        if not self.identity['ok']:
-            self.c.error('map-identity', ' '.join(self.identity['errors']))
+            return self.c.error('map-identity', 'Check Missions. A selected mission would be omitted.')
+        plan = map_identity.preview(records, self.c.out['shipAs'], doc.get('mapIdentity'), doc.get('missions'),
+                                    lwr=settings.game_kind(game) == 'lwr', blank=blank, loadout_area=area)
+        if 'mapIdentity' in doc:
+            self.identity = plan
+        if not plan['ok']:
+            self.c.error('map-identity' if self.identity else 'loadout-area', ' '.join(plan['errors']))
+        elif blank and 'Special/Bomb' in self.c.added_kinds():
+            self.bomb_source(game)
+
+    def bomb_source(self, game):
+        """The LWR mission needs the installed donor even when none of its objects move.
+        Its copied actors are addressed by name, so the prepared layout must describe the same groups."""
+        kind, stream = 'Special/Bomb', missions.BOMB_STREAM
+        path = map_sources.stream_file(game, None, self.c.map, stream)
+        source = mission_metadata.donor_objects(path).get(kind)
+        saved = (self.c.scene.get('donors') or {}).get(kind)
+        if not source:
+            return self.c.error('mission-bomb-source', f'Council bomb needs {stream}.upk. Check the LWR install '
+                                'and prepare the map again.', stream=stream)
+
+        def groups(info):
+            members = {}
+            for obj in info.get('missionObjects') or []:
+                group = obj.get('group')
+                if group == 'bomb' or str(group).startswith('node:'):
+                    members.setdefault(group, {})[obj['actor']] = (obj.get('role'), obj.get('location'))
+            return members
+
+        actual = groups(source)
+        roles = {group: {role for role, _ in members.values()} for group, members in actual.items()}
+        if (not {'bomb', 'button', 'point', 'visible', 'waypoint', 'rebuild', 'effect'} <= roles.get('bomb', set())
+                or len(roles) < 2 or any(not {'node', 'button', 'rebuild', 'effect'} <= parts
+                                         for name, parts in roles.items() if name != 'bomb')):
+            return self.c.error('mission-bomb-source', f'{stream} lacks the bomb, power nodes or their helpers. '
+                                'Check the LWR install.', stream=stream)
+        if not isinstance(saved, dict) or saved.get('stream') != stream or groups(saved) != actual:
+            self.c.error('mission-bomb-source', 'The bomb and its helpers differ from the installed mission. '
+                         'Prepare the map again before building.', stream=stream)
 
     def missions_kept(self):
         """The project's `missions` as the Build writes them (mission types plan, D1): (its entries the Build can
@@ -662,10 +698,25 @@ class MissionEdits:
             ufo = any(b.get('kind') == 'ufo' for b in self.c.building_edits.new_buildings) or any(
                 e.get('isUfo') and e.get('name', e.get('actor')) not in gone and e.get('actor') not in gone
                 for e in self.c.scene.get('buildings') or [])
-            if not ufo:
+            if self.c.doc.get('blankBase'):
+                # The generated source has no ship. Check the actual compiled volumes after edits and resizing.
+                grid = self.grid_box()
+                if not grid or not any(all(box[i] < grid[i + 3] and box[i + 3] > grid[i] for i in range(3))
+                                       for b in self.c.building_edits.new_buildings if b['kind'] == 'ufo'
+                                       for floor in b['floors'] for box in floor['boxes']):
+                    self.c.error('mission-ufo', 'Place a UFO building inside the tile grid for the UFO mission. '
+                                 'Long War uses its volume for the commander’s pod.')
+            elif not ufo:
                 self.c.warn('mission-ufo', 'the project is for a UFO mission and the map has no UFO building: Long War puts '
                           'the commander\'s pod in the UFO, so place a UFO prefab')
         if 'Special/Bomb' in kinds:
+            if self.c.doc.get('blankBase'):
+                stream = missions.BOMB_STREAM
+                hidden = self.c.stream_hides.get(stream, set())
+                for obj in self.c.scene['donors']['Special/Bomb']['missionObjects']:
+                    if obj.get('group') and obj['actor'].rsplit('.', 1)[-1] in hidden:
+                        self.c.error('mission-bomb-helper', 'Keep the bomb and power nodes with all their helpers. '
+                                     'Restore the deleted mission object.', stream=stream, actor=obj['actor'])
             self.c.note('mission-bomb', 'the bomb mission streams %s: Long War\'s bomb mutator places its bomb and power '
                       'nodes on the map; plain Enemy Within would play them where Slaughterhouse has them'
                       % missions.BOMB_STREAM)

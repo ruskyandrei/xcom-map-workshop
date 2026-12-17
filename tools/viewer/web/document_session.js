@@ -17,7 +17,7 @@ import { clearedPartsOf } from './clear_parts.js';
 import { onHub, PICK } from './edit_hub.js';
 import { logEvent } from './editor_log.js';
 import { readableEdits } from './project_open.js';
-import { activeMapId, adoptedDraft, areaBindings, builder, builderMode, buildTimer, clearedParts, copySerial, data, groups, projectIdentity,
+import { activeMapId, adoptedDraft, areaBindings, builder, builderMode, buildTimer, clearedParts, copySerial, data, groups, projectIdentity, projectLoadoutArea,
          landingRead, landingZones, looksReady, patchAreas, project, projectAtmosphere, projectPatches, projectCleanup, projectBackgroundSound, projectSun, projectSkyranger, projectDiagonal, projectMapInfo, projectMissions, projectSpawnRules, recoveryKept,
          recoveryTimer, recoveryTrouble, saving, setAdoptedDraft, setAskedPick, setLastBuildValue, setLeaving,
          setProject, setRecoveryKept, setRecoveryTimer, setRecoveryTrouble, setSaving, stage } from './editor_state.js';
@@ -193,6 +193,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
                                        atmosphere: doc.atmosphere ?? null, sun: doc.sun ?? null, diagonalCover: doc.diagonalCover ?? null,
                                        skyranger: doc.skyranger ?? null, patches: doc.patches ?? null, exaltCleanup: cleanupOf(doc),
                                        mapIdentity: doc.mapIdentity ?? null,
+                                       loadoutArea: doc.loadoutArea ?? null,
                                        nextSerial: doc.nextSerial }, openingProgress(doc.name), templates);
     opening.step('edits');
     // a building this page can't read is kept and saved back unchanged, and so is one of the map's it can't edit
@@ -245,6 +246,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
                       atmosphere: recovery.atmosphere ?? null, sun: recovery.sun ?? null, diagonalCover: recovery.diagonalCover ?? null,
                       skyranger: recovery.skyranger ?? null, patches: recovery.patches ?? null, exaltCleanup: cleanupOf({ schemaVersion: doc.schemaVersion, ...recovery }),
                       mapIdentity: recovery.mapIdentity ?? (doc.blankBase || !('mapIdentity' in recovery) ? doc.mapIdentity : null),
+                      loadoutArea: 'loadoutArea' in recovery ? recovery.loadoutArea : doc.loadoutArea ?? null,
                       nextSerial: recovery.nextSerial };
       if (stateKey(sortState(state)) !== project.savedKey) {
         const when = new Date(recovery.savedAt).toLocaleString();
@@ -383,6 +385,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
                                                  stage: state.stage, buildings: [...(state.buildings ?? []), ...(carried.buildings ?? [])],
                                                  cleared: state.cleared,
                                                  mapIdentity: state.mapIdentity,
+                                                 loadoutArea: state.loadoutArea,
                                                  landingZones: state.landingZones, missions: state.missions, spawnRules: state.spawnRules,
                                                  picture: state.picture, backgroundSound: state.backgroundSound,
                                                  lwrMapInfo: state.lwrMapInfo, atmosphere: state.atmosphere, sun: state.sun,
@@ -404,6 +407,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
       if (document.diagonalCover == null) delete document.diagonalCover;     // the map's own diagonal cover as it is
       if (document.exaltCleanup == null) delete document.exaltCleanup;
       if (document.mapIdentity == null) delete document.mapIdentity;
+      if (document.loadoutArea == null) delete document.loadoutArea;
       // Save as allocates fresh output names and retains the same immutable starting layout.
       if (project?.doc.blankBase) document.blankBase = project.doc.blankBase;
       if (document.patches == null) delete document.patches;     // every Long War patch level as the map streams it
@@ -475,7 +479,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
   const dirty = () => builderMode ? !builder.loading && builderKey() !== builder.savedKey : Boolean(project) && currentStateKey() !== project.savedKey;
   const unsavedDocument = () => builderMode || project ? dirty() : Boolean(changes().total || savedBuildings().length || groups.size || stage || areaBindings.size
     || clearedParts || landingZones || projectMissions || projectSpawnRules || projectBackgroundSound || projectMapInfo || projectAtmosphere || projectSun
-    || projectSkyranger || projectDiagonal || projectPatches || projectCleanup || projectIdentity || patchAreas.size);
+    || projectSkyranger || projectDiagonal || projectPatches || projectCleanup || projectIdentity || projectLoadoutArea != null || patchAreas.size);
   function saveState() { return builderMode ? !builder.doc?.revision ? 'not saved' : dirty() ? 'unsaved' : 'saved' : !project ? 'not saved' : dirty() ? 'unsaved' : 'saved'; }
 
   return { banner, dirty, discardAndGo, discardDraft, draftWords, dropAdopted, ensureSavedFor, goTo, keepRecovery,

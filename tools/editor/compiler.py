@@ -1485,7 +1485,8 @@ class Compiler:
                     old = o.get('location') or [0, 0, 0]
                     offsets.add(tuple(round(m['location'][k] - old[k], 1) for k in range(3)) if m else (0.0, 0.0, 0.0))
                 if len(offsets) > 1:
-                    self.warn('mission-group-split', '%s of %s was not moved as one: its %d parts stand apart now, which '
+                    report = self.error if self.doc.get('blankBase') and stream == missions.BOMB_STREAM else self.warn
+                    report('mission-group-split', '%s of %s was not moved as one: its %d parts stand apart now, which '
                               'the mission\'s script and Long War\'s handlers don\'t expect' % (
                                   missions.group_words(group), stream, len(members)), stream=stream, group=group)
 
@@ -2431,6 +2432,8 @@ class Compiler:
             objects=objects)
 
     def has_edits(self):
+        if 'loadoutArea' in self.doc:
+            return True
         return any(self.doc.get(k) for k in ('overrides', 'added', 'areaLightBindings', 'buildings', 'cleared',
                                              'landingZones', 'stage', 'spawnRules', 'backgroundSound', 'lwrMapInfo',
                                              'mapIdentity', 'blankBase',
@@ -2544,6 +2547,7 @@ class Compiler:
                       # lines from it (it changes nothing in the map, so the spec does not carry it)
                       lwrMapInfo=self.mission_edits.map_info,
                       **({'mapIdentity': self.mission_edits.identity} if self.mission_edits.identity is not None else {}),
+                      **({'loadoutArea': self.doc['loadoutArea']} if 'loadoutArea' in self.doc else {}),
                       # the diagonal cover the project marks (schema 7): how many marks and tiles taken from the map
                       **({'diagonalCover': dict(self.diagonal_edits.counts)} if self.diagonal_edits.lane else {}),
                       # the map's fog and post-process members the project changes: how many of each

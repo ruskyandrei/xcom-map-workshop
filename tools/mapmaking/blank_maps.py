@@ -156,7 +156,7 @@ def add_command(commands):
                       'after an interruption. Use new <map> instead to start from an existing layout.')
     p.add_argument('name', help='project name')
     p.add_argument('--key', help='new workspace key, otherwise derived from the project name')
-    p.add_argument('--title', help='optional mission title in the game')
+    p.add_argument('--title', help='optional title in mission records. For LWR loadout text see settings identity --help')
     p.add_argument('--size', type=int, nargs=3, default=[54, 54, 12], metavar=('WIDTH', 'DEPTH', 'LEVELS'),
                    help='5 to 256 tiles per side, at least one side 8 or more, and 3 to 30 levels '
                         '(default 54 54 12). Grids of 21 levels or more can crash at mission start.')

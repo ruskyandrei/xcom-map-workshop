@@ -1,13 +1,14 @@
 // A single policy for all missions. Build, the agent and this view ask the same record planner.
 // Every preview is read only. Discard replies for a different draft or a closed section.
-import { activeMapId, landingLines, landingZones, project, projectIdentity, projectMapInfo,
-         projectMissions, projectPicture, setProjectIdentity } from './editor_state.js';
+import { activeMapId, landingLines, landingZones, project, projectIdentity, projectLoadoutArea, projectMapInfo,
+         projectMissions, projectPicture, setProjectIdentity, setProjectLoadoutArea } from './editor_state.js';
 import { api, identityKey } from './project.js';
 import { plural, text } from './dom_words.js';
 
 export function createIdentitySettings({ $, gizmo, projectsAvailable, zonesNow }) {
   const fold = $('mapIdentity'), independent = $('identityIndependent'), title = $('identityTitle');
   const picture = $('identityPicture'), rules = $('identityRules'), result = $('identityRecords');
+  const area = $('loadoutArea'), areaOptions = $('loadoutAreaOptions'), areaText = $('loadoutAreaText');
   let token = 0, timer = null;
   const draft = () => independent.checked
     ? { mode: 'independent', ...(title.value ? { title: title.value } : {}),
@@ -31,7 +32,22 @@ export function createIdentitySettings({ $, gizmo, projectsAvailable, zonesNow }
     }
   }
 
+  function showArea(answer) {
+    const choices = answer.loadoutAreas ?? [];
+    areaOptions.hidden = !choices.length && projectLoadoutArea == null;
+    if (areaOptions.hidden) return;
+    const options = choices.map(c => new Option(c.label, String(c.id)));
+    if (!options.length) options.push(new Option(`LWR description ${projectLoadoutArea}`, String(projectLoadoutArea)));
+    area.replaceChildren(new Option('Mission default', ''), ...options);
+    area.value = projectLoadoutArea ?? '';
+    const current = choices.find(c => c.id === projectLoadoutArea);
+    areaText.textContent = !choices.length ? 'This description needs LWR. Select Mission default to clear it.'
+      : current ? current.text || 'LWR shows this area on the squad loadout screen.'
+        : 'Each mission keeps its own Area of Operations text in LWR. Choose a description to apply it across the map.';
+  }
+
   function render(answer) {
+    showArea(answer);
     result.replaceChildren();
     const suffix = answer.provisional ? ' · example before first save' : '';
     if (answer.family) text(result, 'strong', `Family · ${answer.family}${suffix}`);
@@ -56,10 +72,10 @@ export function createIdentitySettings({ $, gizmo, projectsAvailable, zonesNow }
     result.textContent = 'Checking mission records…';
     const doc = project?.doc;
     const request = { id: doc?.id, revision: project?.revision, source: doc?.source ?? { map: activeMapId }, output: doc?.output,
-      mapIdentity: draft(), missions: projectMissions, blankBase: doc?.blankBase };
+      mapIdentity: draft(), loadoutArea: projectLoadoutArea, missions: projectMissions, blankBase: doc?.blankBase };
     timer = setTimeout(async () => {
       try {
-        const answer = await api.identity(request, !doc?.output?.shipAs);
+        const answer = await api.identity(request, !doc?.output?.shipAs, true);
         if (key === token) render(answer);
       } catch (e) {
         if (key === token) result.textContent = `Could not check the mission records. ${e.message}`;
@@ -70,6 +86,8 @@ export function createIdentitySettings({ $, gizmo, projectsAvailable, zonesNow }
   function paint() {
     const blank = Boolean(project?.doc.blankBase), current = projectIdentity;
     fold.hidden = !projectsAvailable();
+    area.value = projectLoadoutArea ?? '';
+    if (!fold.open) areaOptions.hidden = true;
     $('identitySummary').textContent = current ? 'Independent' : 'Variant';
     independent.checked = Boolean(current);
     independent.disabled = blank;
@@ -91,6 +109,12 @@ export function createIdentitySettings({ $, gizmo, projectsAvailable, zonesNow }
     gizmo.record({ label: 'Change map identity', redo: () => set(next), undo: () => set(before) });
   }
   for (const input of [independent, title, picture, rules]) input.onchange = commit;
+  area.onchange = () => {
+    const next = area.value === '' ? null : Number(area.value), before = projectLoadoutArea;
+    if (before === next) return;
+    const set = value => { setProjectLoadoutArea(value); paint(); };
+    gizmo.record({ label: 'Change loadout description', redo: () => set(next), undo: () => set(before) });
+  };
   title.oninput = () => preview(180);
   fold.ontoggle = () => preview();
   return { paint, close() {

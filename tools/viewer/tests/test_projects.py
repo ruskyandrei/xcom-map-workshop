@@ -31,6 +31,49 @@ class StoreTests(unittest.TestCase):
     def files(self):
         return sorted(p.name for p in self.root.iterdir() if p.is_file())
 
+    def test_loadout_area_labels_fall_back_when_local_text_is_missing(self):
+        import loadout_areas
+        fallback = loadout_areas.choices(self.root)
+        self.assertEqual([c['id'] for c in fallback], list(range(10)))
+        self.assertEqual(fallback[8], dict(id=8, key='railway', label='Railway'))
+        path = self.root / 'XEW/XComGame/Localization/INT/XComStrategyGame.int'
+        path.parent.mkdir(parents=True)
+        path.write_bytes(('[XGChooseSquadUI]\nm_strLabelSimMission[8]="Railway test"\n'
+                          'm_strLabelSimMission[10]="Special"\n[Other]\nm_strLabelSimMission[8]="Other"')
+                         .encode('utf-16'))
+        expected = fallback.copy()
+        expected[8] = dict(fallback[8], text='Railway test')
+        self.assertEqual(loadout_areas.choices(self.root), expected)
+
+    def test_loadout_area_zero_is_a_choice_and_part_of_the_build_binding(self):
+        import map_identity
+        for options in ({}, dict(mapIdentity=dict(mode='independent'))):
+            doc = document(output=dict(shipAs='Bridge'), loadoutArea=0, **options)
+            built = dict(project=dict(id=ID), source=doc['source'], variant='Bridge', loadoutArea=0, **options)
+            self.assertIsNone(map_identity.document_problem(doc))
+            self.assertTrue(map_identity.same_binding(doc, built))
+            self.assertFalse(map_identity.same_binding(dict(doc, loadoutArea=1), built))
+            self.assertTrue(map_identity.document_problem(dict(doc, schemaVersion=20)))
+            for bad in (False, True, 0.0, -1, 10, None, '0'):
+                with self.subTest(bad=bad, options=options):
+                    self.assertTrue(map_identity.document_problem(dict(doc, loadoutArea=bad)))
+                    self.assertFalse(map_identity.same_binding(doc, dict(built, loadoutArea=bad)))
+            del doc['loadoutArea']
+            self.assertFalse(map_identity.same_binding(doc, built))
+            del built['loadoutArea']
+            self.assertTrue(map_identity.same_binding(doc, built))
+
+    def test_loadout_area_on_an_ordinary_variant_can_be_saved_and_removed(self):
+        doc = document(loadoutArea=0)
+        self.store.save(ID, doc, 0)
+        self.assertEqual(self.store.load(ID)['loadoutArea'], 0)
+        for value in (True, False, None, 10, -1, 0.0):
+            with self.assertRaisesRegex(ProjectError, 'Area of Operations'):
+                self.store.save(ID, dict(doc, loadoutArea=value), 1)
+        doc.pop('loadoutArea')
+        self.store.save(ID, doc, 1)
+        self.assertNotIn('loadoutArea', self.store.load(ID))
+
     def test_project_identity_is_optional_reversible_and_independent_of_mission_eligibility(self):
         first = self.store.save(ID, document(), 0)
         path = self.store.path(ID)
@@ -108,6 +151,22 @@ class StoreTests(unittest.TestCase):
             saved = self.store.load(ID)
             self.assertEqual(saved['missions'], draft['missions'])
             self.assertEqual(saved['blankBase'], recipe)
+        special = [dict(kind='Special/Bomb'), dict(kind='Crash', ship='eShip_UFOLargeScout'),
+                   dict(kind='LandedUFO', ship='eShip_UFOSupply')]
+        draft = dict(saved, missions=special)
+        plan = viewer.identity_preview(imports, dict(document=draft))
+        self.assertTrue(plan['ok'], plan['errors'])
+        self.assertEqual([row['display'] for row in plan['rows']], [
+            'Bridge_Bomb (Council bomb) |0', 'Bridge (Site, Crashed Destroyer Ship UFO) |0',
+            'Bridge (Site, Landed Supply Ship UFO) |0'])
+        self.store.save(ID, draft, saved['revision'])
+        self.assertEqual(self.store.load(ID)['missions'], special)
+        rated = dict(self.store.load(ID), loadoutArea=9)
+        rated_plan = viewer.identity_preview(imports, dict(document=rated))
+        self.assertTrue(rated_plan['ok'], rated_plan['errors'])
+        self.assertEqual([row['suffix'] for row in rated_plan['rows']], [' |9'] * 3)
+        self.assertEqual([row['sourceDisplay'] for row in rated_plan['rows']],
+                         [row['sourceDisplay'] for row in plan['rows']])
 
     def test_identity_preview_checks_saved_revision_output_and_base_without_writing(self):
         from types import SimpleNamespace

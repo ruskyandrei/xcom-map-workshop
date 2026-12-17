@@ -1053,10 +1053,14 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     current map, you can save, discard or cancel before creating anything.</li>
   <li>Pick the zone in <a href="#landingzones">Landing zones</a>. Keep the Skyranger or choose
     <a href="#rope-intro">Rope</a>. With several zones, use <b class="ui">Land here</b> to test one.</li>
-  <li>Open <a href="#missions">Missions…</a> under Map to add Terror, Data recovery or Covert
-    extraction. Once another mission is selected you can remove Abduction. Place the required
-    EXALT objectives and landing zones before building. Council bomb and UFO missions need the
-    special names of a variant.</li>
+  <li>Open <a href="#missions">Missions…</a> under Map to add Terror, Data recovery, Covert
+    extraction, Crashed UFO, Landed UFO or Council bomb (Long War Rebalance only). Once another
+    mission is selected you can remove Abduction. Place the required EXALT objectives and landing
+    zones before building.</li>
+  <li>For a UFO mission place a UFO prefab or mark a building as <b class="ui">UFO</b> inside
+    the grid first, then choose the ship type in Missions. Build the crash damage yourself.
+    For Council bomb check the bomb and power node positions. The editor supplies the required
+    ship names and bomb marker in the mission records.</li>
   <li>Use <a href="#mapgrid">Map grid</a> to grow or shrink the play area later. You can do this
     on existing New map projects, too. The editor keeps the floor and your placements.</li>
   <li>Build on the existing floor. Leave room around the soldier starts and check the walkable area before
@@ -3726,9 +3730,16 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <code>Quays (Pier 7, Abduction) |0</code> in Long War Rebalance. The game still uses the source assets,
   mission streams and landing assignments. Your picture takes priority. You can opt in to borrowing the
   base picture in a pack or copying MiniMods suggestions into the build notes.</p>
-<p>Independent maps support ordinary missions in rotation. The preview explains any blocked mission, including
-  scripted, bomb and UFO missions. Change the mission list or return to Variant. Reset all restores Variant on
-  an ordinary source. A New map keeps its independent family.</p>
+<p>A <a href="#new-map">New map</a> always keeps its independent family and can use all seven kinds
+  of mission in the editor with Long War Rebalance. Story missions still need their original scripts.
+  For projects based on an existing game map, keep Variant for bomb and UFO missions. The preview
+  explains any blocked mission. Reset all restores Variant on an ordinary source.</p>
+<p>In Long War Rebalance, <b class="ui">Loadout description</b> controls the <b>Area of Operations</b>
+  text on the squad loadout screen. It works on variants too. Leave <b class="ui">Mission default</b>
+  to keep each mission's own description, or choose one of ten built-in descriptions for the whole map.
+  For example, choosing Railway gives each mission name the ending <code>|8</code>. The editor previews
+  the English wording when it can read it from your game. The game uses its own translation. The map
+  title belongs to the mission record and the map picture is a separate setting.</p>
 <p>Build again after a change and choose <b class="ui">Additional</b> in Manage projects. Changing published
   names can affect existing saves. Use <b class="ui">Save as…</b> for a separate output if an existing campaign
   needs the previous one. In an agent workspace see <code>mapmaker settings identity --help</code>.</p>

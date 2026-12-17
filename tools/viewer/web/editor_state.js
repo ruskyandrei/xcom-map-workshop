@@ -86,6 +86,9 @@ export function setProjectMapInfo(next) { projectMapInfo = next; }
 // The identity in game is independent of the editable project title. An absent policy is a variant.
 export let projectIdentity = null;
 export function setProjectIdentity(next) { projectIdentity = next; }
+// Index zero is Commercial District. Only null leaves the mission's own description untouched.
+export let projectLoadoutArea = null;
+export function setProjectLoadoutArea(next) { projectLoadoutArea = next; }
 // The map's fog and colour the project changes (schema 10; atmosphere_rules.js): null, the map's own, or the members
 // that differ ({ fog?, postProcess? })
 export let projectAtmosphere = null;

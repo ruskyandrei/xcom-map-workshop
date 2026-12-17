@@ -14,7 +14,7 @@
 // which the Missions panel reads too, the picked landing zone, the mission picker's value and the prefab builder's
 // state (builder) are editor_state.js's.
 import { activeMapId, builder, builderMode, buildTimer, landingZones, lastBuild, mapCatalogue, missionPickValue, pickedZone,
-         playStatus, project, projectIdentity, projectMissions, saving, setBuildTimer, setLastBuildValue, setPlayStatus } from './editor_state.js';
+         playStatus, project, projectIdentity, projectLoadoutArea, projectMissions, saving, setBuildTimer, setLastBuildValue, setPlayStatus } from './editor_state.js';
 import { savingDefault } from './storage.js';
 import { createBuildOptions, savingHelp } from './build_options.js';
 import { chipWords, clock } from './build_queue.js';
@@ -53,7 +53,7 @@ export function createBuildPlay({ $, actorIndex, findActor, bakeNote, banner, bu
     if (buildOptions.open || !canBuild() || needsPrepare()) return;
     const { doc, revision } = project;
     const request = { id: doc.id, revision, source: doc.source, output: doc.output,
-      mapIdentity: projectIdentity, missions: projectMissions, blankBase: doc.blankBase };
+      mapIdentity: projectIdentity, loadoutArea: projectLoadoutArea, missions: projectMissions, blankBase: doc.blankBase };
     buildOptions.show({
       title: `Build ${project.doc.name}`,
       note: `${dirty() ? 'What is on screen, saved first as a new revision' : `Revision ${revision}, as saved`}, into ${doc.output?.shipAs} in the builds folder. It replaces the last package and installs nothing.`,
