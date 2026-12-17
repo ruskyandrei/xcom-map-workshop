@@ -2319,6 +2319,27 @@ class Builds(unittest.TestCase):
         self.assertEqual((m['config']['missionsFromProject'], m['config']['missions']), (True, ['Abduction']))
         self.assertEqual((self.output / VARIANT / 'CookedPCConsole' / ('%s.upk' % VARIANT)).read_bytes(), BASE)
 
+    def test_a_project_whose_only_change_is_its_identity_builds(self):
+        self.spec['objects'] = []
+        policy = dict(mode='independent', title='North Quay')
+        self.doc.update(schemaVersion=21, mapIdentity=policy)
+        self.project.write_bytes(json.dumps(self.doc).encode())
+        m = self.make().run()
+        self.assertTrue(m['lightingUnchanged'])
+        self.assertEqual(m['mapIdentity'], policy)
+        self.assertEqual(m['source']['map'], 'URB_Bar')
+        self.assertEqual(m['config']['identity']['family'], VARIANT)
+        self.assertEqual(m['config']['miniMods'], [])
+        line, = m['config']['maps']
+        self.assertEqual(mapsini.field(line, 'MapFamily'), VARIANT)
+        self.assertEqual(mapsini.field(line, 'DisplayName'), f'{VARIANT} (North Quay, Abduction) |0')
+        self.assertEqual((self.output / VARIANT / 'CookedPCConsole' / (VARIANT + '.upk')).read_bytes(), BASE)
+        readme = (self.output / VARIANT / 'README.txt').read_text(encoding='latin-1')
+        self.assertIn(line, readme)
+        self.assertIn('Use Additional', readme)
+        self.assertNotIn('DefaultMiniMods', readme)
+        self.assertNotIn('To play it instead of', readme)
+
     def test_a_project_whose_only_change_is_its_picture_builds(self):
         self.spec['objects'] = []
         digest = self.with_picture()

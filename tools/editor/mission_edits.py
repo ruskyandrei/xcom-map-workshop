@@ -29,9 +29,12 @@ from pathlib import Path
 
 # (compiler_tables puts tools/viewer and tools/bake on the path, for missions and spawns)
 from compiler_tables import FLOOR_THICK, HEADROOM, STAGE_MAPS, STOREY, TILE, tidy, tile_corner, world_box
+import map_identity
+import map_sources
 import mapsini
 import missions
 from scene_metadata import landing_archetype
+import settings
 import spawns
 
 # The parts of a map a clear takes that the Build acts on (private/plans/done/modular-clear-plan.md, section 2), the
@@ -136,6 +139,7 @@ class MissionEdits:
         self.drop_patches = False   # the records stream none of LWR's patch levels (cleared_mark: its pieces or they cleared)
         self.spawn_rules = None
         self.map_info = None        # what Long War Rebalance is told of the map (map_info_mark)
+        self.identity = None        # validated campaign names, before Build substitutes its stream copies
         self.stage_grid = None
         self.zones, self.own_landings_found, self.own_count = None, None, None
         # the map's landings no zone holds, which the Build takes out (landing_zones: spawns.unheld_actors' prefabs),
@@ -544,6 +548,34 @@ class MissionEdits:
                     kept.append(z)
             self._unheld = spawns.unheld_actors(spawns.own_landings(self.c.scene), kept)['actors'] if kept else set()
         return self._unheld
+
+    def identity_mark(self):
+        """A changed mission name must be safe for every selected record. Do not fall back to all
+        missions or a different family when this particular selection cannot be built."""
+        doc = self.c.doc
+        blank = 'blankBase' in doc
+        if not blank and 'mapIdentity' not in doc:
+            return
+        if why := map_identity.document_problem(doc):
+            return self.c.error('blank-base' if blank else 'map-identity', why)
+        library = self.c.library
+        game = getattr(library, 'game', None)
+        if not game:
+            return self.c.error('map-identity', 'An independent map needs its game records. Compile with the game and cache.')
+        records = map_sources.records_of(game, getattr(library, 'imported', None), self.c.map)
+        # The export stores each mission's label but not its family, ship or rotation. Confirm that the
+        # record indices still refer to those same missions before trusting the install's richer data.
+        exported = [m for m in self.c.scene.get('missions') or [] if isinstance(m, dict)]
+        if records and (len(records) != len(exported) or any(
+                m.get('kind') != missions.kind_key(line) or m.get('display') != mapsini.field(line, 'DisplayName')
+                for m, line in zip(exported, sorted(records, key=mapsini.bare_map)))):
+            return self.c.error('map-identity', 'The mission records differ from this export. Prepare the map again and check Missions.')
+        if self.missions_kept()[1]:
+            return self.c.error('map-identity', 'Check Missions. An independent map cannot omit a selected mission.')
+        self.identity = map_identity.preview(records, self.c.out['shipAs'], doc['mapIdentity'], doc.get('missions'),
+                                             lwr=settings.game_kind(game) == 'lwr', blank=blank)
+        if not self.identity['ok']:
+            self.c.error('map-identity', ' '.join(self.identity['errors']))
 
     def missions_kept(self):
         """The project's `missions` as the Build writes them (mission types plan, D1): (its entries the Build can

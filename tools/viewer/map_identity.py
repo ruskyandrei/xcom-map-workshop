@@ -1,0 +1,285 @@
+"""Game-facing identity for the selected mission records, shared by the editor, compiler, Build and agents.
+
+A saved project still identifies its source by map and hash. The optional mapIdentity policy controls only
+the output family's name, displayed mission labels and optional borrowing. The installer owns rotation.
+"""
+from collections import Counter
+import hashlib
+from pathlib import Path
+import re
+import sys
+
+import maplist
+import mapsini
+import missions
+
+if str(Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.append(str(Path(__file__).resolve().parents[1]))
+import paths  # noqa: E402
+paths.use('upk')
+import pack_lines  # noqa: E402
+
+VERSION = 1
+ORDINARY = ('Abduction', 'TerrorSite', 'CaptureAndHold', 'CovertOpsExtraction')
+INHERIT = ('borrowPicture', 'includeMiniMods')
+_NAMED = {name.lower(): name for name in (*missions.NAMED_MAPS, *missions.COUNCIL_BY_MAP, *maplist.SWITCHED_OFF)}
+_TITLE = re.compile(r"[A-Za-z0-9 .'-]{1,48}")
+# The scripts also look inside display text for these words (F-141 and F-247). Only ordinary missions
+# are supported here, so no output should introduce a ship, a raid or a special marker by accident.
+_RESERVED = tuple(marker for marker, _ in missions.DISPLAY_MARKERS) + (
+    'Exalt Headquarters Assault', 'Small Scout', 'Large Scout', 'Crashed Destroyer', 'Abductor',
+    'Supply Ship', 'Crashed Overseer', 'Battleship')
+
+
+def _reserved(text):
+    return next((word for word in _RESERVED if word.lower() in text.lower()), None)
+
+
+def problem(identity, *, blank=False):
+    """Structural error for a saved setting, or None. Choosing missions is a separate, reversible edit."""
+    if identity is None:
+        return 'New map needs an independent map identity.' if blank else None
+    if not isinstance(identity, dict) or identity.get('mode') != 'independent':
+        return 'mapIdentity.mode must be "independent". Remove mapIdentity to keep the original family.'
+    if set(identity) - {'mode', 'title', *INHERIT}:
+        return 'mapIdentity has an unknown field.'
+    for key in INHERIT:
+        if key in identity and identity[key] is not True:
+            return f'mapIdentity.{key} must be true or omitted.'
+    if 'title' in identity:
+        title = identity['title']
+        if (not isinstance(title, str) or not _TITLE.fullmatch(title)
+                or title != title.strip() or not re.search('[A-Za-z0-9]', title)):
+            return ('Use 1 to 48 letters A-Z, digits, spaces, periods, apostrophes or hyphens for the map title. '
+                    'Include a letter or digit and remove leading or trailing spaces, or omit the title.')
+        if word := _reserved(title):
+            return f'Change the map title. The game looks for "{word}" in mission names.'
+    return None
+
+
+def document_problem(document):
+    """Check a saved policy and its source without depending on a particular game install."""
+    blank = 'blankBase' in document
+    if not blank and 'mapIdentity' not in document:
+        return None
+    if document.get('schemaVersion') != 21:
+        return 'Map identity and New map require project schema 21.'
+    if 'mapIdentity' in document and document['mapIdentity'] is None:
+        return 'A variant must omit mapIdentity.'
+    if why := problem(document.get('mapIdentity'), blank=blank):
+        return why
+    if blank:
+        import new_map
+        return new_map.problem(document['blankBase'], document.get('source'))
+    return None
+
+
+def entries(records, selected):
+    """Build's order. A retained record has an integer ID, and an added mission has a kind ID."""
+    if not isinstance(selected, list):
+        return [dict(record=i) for i in range(len(records))]
+    valid = [e for e in selected if missions.valid_entry(e, len(records))]
+    picked = sorted({e['record'] for e in valid if 'record' in e})
+    added = {e['kind']: e for e in valid if 'kind' in e}
+    return [dict(record=i) for i in picked] + [added[k] for k in missions.ADDED_KINDS if k in added]
+
+
+def variant_name(source, entry, output, tail):
+    """Existing variant spelling for a retained mission or an added one made from its template (F-247)."""
+    display = mapsini.field(source, 'DisplayName') or ''
+    if 'record' in entry:
+        return missions.variant_display(display, output, tail=tail)
+    fallback = (mapsini.unquoted(source, 'MissionType') != mapsini.FIRST_MISSION
+                or (mapsini.unquoted(source, 'CouncilType') or 'eFCMType_None') != 'eFCMType_None')
+    words, ending = missions.record_words(display)
+    marker = missions.markers('_Bomb' if entry['kind'] == 'Special/Bomb' else '', output)
+    text = ', '.join(filter(None, ('' if fallback else words, missions.added_words(entry))))
+    return f'{output}{marker} ({text}){ending or tail}'
+
+
+def _restriction(row, source, lwr):
+    """Reject uncertain transformations. Evaluate the mission being emitted, even on a special template."""
+    name, family, kind = (mapsini.field(source, 'Name'), row['oldFamily'], row['kind'])
+    if not (name and family and row['sourceDisplay']):
+        return 'The source record lacks a name, family or display name.'
+    try:
+        parsed = pack_lines.parse_record(source)
+        if not parsed or parsed.kind != 'Maps':
+            return 'The source is not a map record.'
+        if extra := pack_lines.unknown_keys(parsed):
+            return f'The source includes unrecognised fields ({", ".join(extra)}).'
+        typed = pack_lines.map_line(parsed.fields)
+    except pack_lines.LineError as error:
+        return f'The source record cannot be read. {error}'
+    if (name, family, row['sourceDisplay']) != (typed['Name'], typed['MapFamily'], typed['DisplayName']):
+        return 'The source record contains conflicting identity fields.'
+    if any(mapsini.unquoted(source, key) != parsed.fields.get(key) for key in (
+            'MissionType', 'CouncilType', 'ShipType', 'bInRotation')):
+        return 'The source record contains conflicting mission fields.'
+    if (mapsini.unquoted(source, 'bInRotation') or '').lower() not in ('true', 'false'):
+        return 'The source record has no readable rotation flag.'
+    if kind == 'Special/Bomb':
+        if not lwr:
+            return 'Plain Enemy Within cannot select an additional bomb mission.'
+        return 'The bomb mission depends on the _Bomb text and the Long War reinforcement rules.'
+    if kind in ('Crash', 'LandedUFO'):
+        return f'The game reads the UFO type from the displayed words as well as ShipType ({row["ship"] or "missing"}).'
+    if kind not in ORDINARY:
+        if family in missions.COUNCIL_BY_MAP:
+            return f'The game uses the {family} family for {missions.COUNCIL_BY_MAP[family][1]}.'
+        return f'The game identity for {kind or "this unknown mission"} cannot be changed safely.'
+    if row['ship'] != 'eShip_None' or row['council'] != 'eFCMType_None':
+        return 'The mission has an unexpected ship or council type.'
+    if isinstance(row['id'], int):
+        if row['firstMission']:
+            return 'The first campaign mission asks for this display name even when it is in rotation.'
+        if not row['inRotation']:
+            return 'The game requests this mission by display name or its rotation is unknown.'
+        for key in (name, family):
+            if known := _NAMED.get(key.lower()):
+                return f'{known} has a script that depends on its original map, family or display name.'
+        if word := _reserved(row['sourceDisplay']):
+            return f'The game looks for "{word}" in the original display name.'
+    elif missions.kind_key(source) not in missions.KINDS:
+        return 'The added mission would inherit an unrecognised template.'
+    return None
+
+
+def _numbered(records):
+    """Disambiguate distinct records of one kind before any filtering. Preserve exact Build aliases."""
+    groups, labels = {}, {}
+    for index, line in enumerate(records):
+        kind = missions.kind_key(line)
+        # This is the same line equality the Build uses after renaming a source (including its suffix).
+        display = mapsini.field(line, 'DisplayName')
+        alias = mapsini.set_field(line, 'DisplayName', missions.variant_display(display, 'Map')) if display else line
+        seen = groups.setdefault(kind, {})
+        labels[index] = seen.setdefault(alias, len(seen) + 1)
+    return labels, groups
+
+
+def distinct_display(display, label):
+    """Build's fallback when two different records would have the same variant name."""
+    return re.sub(r'\)( \|\d+)?$', lambda m: ', %s)%s' % (label, m.group(1) or ''), display, count=1)
+
+
+def collision(plan, lines):
+    """Exact display matches matter even when a different ship would keep the pack keys distinct."""
+    displays = {(mapsini.field(line, 'DisplayName') or '').lower() for line in maplist.live_records('\n'.join(lines))}
+    for row in plan['rows']:
+        if row['display'].lower() in displays:
+            return f'Another map already uses "{row["display"]}". Choose a different map title or output name.'
+    return None
+
+
+def _row(source, entry, output, tail, number, independent, title, lwr):
+    import installs
+    kept = 'record' in entry
+    key = entry['record'] if kept else entry['kind']
+    line = source if kept else missions.added_record(source, entry)
+    kind = missions.kind_key(line)
+    label = missions.label(kind)
+    family = mapsini.field(line, 'MapFamily')
+    source_display = mapsini.field(source, 'DisplayName') or ''
+    variant = variant_name(source, entry, output, tail)
+    suffix = missions.record_words(source_display)[1] or tail
+    info = installs.base_mission(source.encode('latin-1')) if kept else missions.ADDED_KINDS[kind]
+    if number > 1:
+        label += f' {number}'
+    words = ', '.join(filter(None, (title, label)))
+    display = f'{output} ({words}){suffix}' if independent else variant
+    row = dict(id=key, kind=kind, label=label, sourceDisplay=source_display, oldFamily=family, oldDisplay=variant,
+               family=output if independent else family, display=display, ship=mapsini.unquoted(line, 'ShipType'),
+               council=mapsini.unquoted(line, 'CouncilType'), suffix=suffix, streams=mapsini.slot_streams(line),
+               markers=[m for m, _ in missions.matched(display)],
+               inRotation=info['inRotation'] if kept else info['rotation'],
+               firstMission=bool(info.get('firstMission')), errors=[])
+    if independent:
+        if why := _restriction(row, source, lwr):
+            row['errors'].append(why)
+        if word := _reserved(display):
+            row['errors'].append(f'The output name or title adds the reserved text "{word}".')
+    return row
+
+
+def preview(records, output, identity=None, selected=None, *, lwr=False, blank=False, mode='additional'):
+    """The proposed game records for a single source map. No writes, reservations or package reads.
+
+    records: the install or imported map's lines, in viewer order. output: allocated package stem.
+    selected: the project's missions, or None for all source records. Variant is the absent policy.
+    """
+    independent = identity is not None
+    errors, warnings, rows = [], [], []
+    result = dict(version=VERSION, mode='independent' if independent else 'variant', output=output,
+                  family=output if independent else None, rows=rows, errors=errors, warnings=warnings, ok=False,
+                  borrowPicture=not independent, includeMiniMods=not independent)
+    if issue := problem(identity, blank=blank):
+        errors.append(issue)
+        return result
+    if independent:
+        for key in INHERIT:
+            result[key] = identity.get(key, False)
+        if mode != 'additional':
+            errors.append('Independent maps require Additional. They cannot replace the original.')
+    if not isinstance(output, str) or not re.fullmatch('[A-Za-z][A-Za-z0-9_]{0,29}', output):
+        errors.append('Choose an output package name before checking the game records.')
+        return result
+    if independent and (output.lower() in _NAMED or output.lower() == 'none'):
+        errors.append('This output name is reserved by the game. Save a copy with another name.')
+    if not records:
+        errors.append('No mission records are available for this map. Check the source and prepare it again.')
+        return result
+    records = [line.decode('latin-1') if isinstance(line, bytes) else line for line in records]
+    if any(not isinstance(line, str) or len(line.splitlines()) != 1 or '\n' in line or '\r' in line for line in records):
+        errors.append('Each mission must have one complete source record.')
+        return result
+    records = sorted(records, key=mapsini.bare_map)
+    try:
+        result['recordsSha256'] = hashlib.sha256('\n'.join(records).encode('latin-1')).hexdigest()
+    except UnicodeEncodeError:
+        errors.append('The game cannot read characters in the source mission records.')
+        return result
+    if selected is not None and (not isinstance(selected, list) or not selected
+                                 or not all(missions.valid_entry(e, len(records)) for e in selected)):
+        errors.append('Choose at least one valid mission and remove any unavailable mission entries.')
+        return result
+    chosen = entries(records, selected)
+    if selected is not None and len(chosen) != len(selected):
+        errors.append('Select each mission only once.')
+    if blank and (chosen != [dict(record=0)] or len(records) != 1 or missions.kind_key(records[0]) != 'Abduction'):
+        errors.append('New map currently supports only its starting Abduction mission.')
+    if independent and any((mapsini.field(line, 'Name') or '').lower() == output.lower() for line in records):
+        errors.append('The independent output must have a different name from the source.')
+    template = mapsini.slot_record(records, range(len(records)))
+    tail = ' |0' if any(missions.record_words(mapsini.field(r, 'DisplayName'))[1] for r in records) else ''
+    labels, groups = _numbered(records)
+    seen, displays, ordinals = {}, set(), Counter()
+    for entry in chosen:
+        index = entry.get('record', template)
+        number = labels[index] if 'record' in entry else len(groups.get(entry['kind'], {})) + 1
+        try:
+            row = _row(records[index], entry, output, tail, number, independent, (identity or {}).get('title'), lwr)
+        except ValueError as error:
+            errors.append(f'Cannot read mission record {index + 1}. {error}')
+            continue
+        kind, old = row['kind'], row['oldDisplay']
+        if (kind, number) not in seen:
+            ordinals[kind] += 1
+            label = missions.label(kind)
+            if ordinals[kind] > 1:
+                label += f' {ordinals[kind]}'
+            seen[kind, number] = distinct_display(old, label) if old in displays else old
+            displays.add(seen[kind, number])
+        row['oldDisplay'] = seen[kind, number]
+        if not independent:
+            row['display'] = row['oldDisplay']
+        row['sourceIndex'] = index
+        rows.append(row)
+        if row['errors']:
+            errors.extend(f'{row["label"]} (record {index + 1}). {reason}' for reason in row['errors'])
+    if errors and independent and not blank:
+        errors.append('Change the affected missions or switch back to Variant.')
+    if rows and not independent:
+        result['family'] = rows[0]['family']
+    result['ok'] = not errors
+    return result

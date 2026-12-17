@@ -1,6 +1,6 @@
 """Baseline mission identities from Build through Play, campaign installation, packs and import.
 
-The hand-written NorthQuay displays are input examples for downstream readers. The builder still writes variants.
+The NorthQuay displays are checked against both the preview and the actual config writer.
 These tests need no game files and never install anything.
 """
 from pathlib import Path
@@ -11,8 +11,10 @@ from unittest import mock
 import editor_fixtures
 import identity_census as audit
 import build
+import compiler
 import installs
 import manager
+import map_identity
 import map_import
 import mapsini
 import missions
@@ -92,12 +94,24 @@ class RecordIdentity(unittest.TestCase):
         originals = cfg['maps']
         self.assertEqual([mapsini.field(r, 'DisplayName') for r in originals], variant)
         self.assertEqual([mapsini.field(r, 'MapFamily') for r in originals], [BASE, BASE])
-        # Inject the proposed records at the manifest boundary, independently of the current variant writer.
-        edited = [mapsini.set_field(mapsini.set_field(r, 'MapFamily', OUT), 'DisplayName', d)
-                  for r, d in zip(originals, example)]
+        identity = dict(mode='independent', title='Pier 7')
+        preview = map_identity.preview([source], OUT, identity, selected, lwr=True)
+        self.assertTrue(preview['ok'], preview['errors'])
+        self.assertEqual([r['display'] for r in preview['rows']], example)
+        independent = manifest([source], selected, intros={INTRO: OWN}, drop_patches=True,
+                               zones_file=[zone], mods_file=[rule], identity=identity, lwr=True)
+        changed = independent['config']
+        self.assertEqual(changed['landingZones'], cfg['landingZones'])
+        self.assertEqual(changed['miniMods'], [])
+        self.assertFalse(changed['identity']['borrowPicture'])
+        self.assertEqual(changed['recordMissions'], cfg['recordMissions'])
+        edited = changed['maps']
+        self.assertEqual([r['streams'] for r in changed['identity']['rows']], [[OWN], [OWN]])
+        self.assertEqual(edited, [mapsini.set_field(mapsini.set_field(r, 'MapFamily', OUT), 'DisplayName', d)
+                                  for r, d in zip(originals, example)])
         for records, family, displays in ((originals, BASE, variant), (edited, OUT, example)):
             with self.subTest(family=family):
-                package = dict(m, config=dict(cfg, maps=records))
+                package = m if family == BASE else dict(independent, mapIdentity=identity)
                 for i, mission in enumerate((0, 'TerrorSite')):
                     played, picked, _, own = installs.build_record(package, inputs, mission)
                     self.assertEqual((picked, own, played.decode('latin-1')), (mission, True, records[i]))
@@ -198,6 +212,131 @@ class RecordIdentity(unittest.TestCase):
         for bad in ('Two\nLines', 'Two\rLines', 'Outside \u2192 Latin1'):
             with self.assertRaises(pack_lines.LineError):
                 packed([mapsini.set_field(record, 'DisplayName', bad)])
+
+
+class IndependentIdentity(unittest.TestCase):
+    identity = dict(mode='independent', title='Pier 7')
+
+    def test_malformed_policy_and_unsafe_labels(self):
+        self.assertIsNone(map_identity.problem(None))
+        self.assertIsNotNone(map_identity.problem(None, blank=True))
+        self.assertIsNone(map_identity.problem(dict(self.identity, includeMiniMods=True, borrowPicture=True)))
+        for value in ([], False, 'independent', {}, {'mode': 'variant'}, dict(self.identity, title=None),
+                      dict(self.identity, includeMiniMods=1), dict(self.identity, borrowPicture=False),
+                      dict(self.identity, mapFamily='Custom')):
+            self.assertTrue(map_identity.problem(value), value)
+        for title in ('', ' . ', ' A', 'A ', 'A' * 49, 'A|1', '[Server]', 'a=b', 'a"b', '(A)', 'A\nB',
+                      'A\x00B', 'A\u2192B', 'TempleShip', 'Exalt Headquarters Assault', 'Small Scout'):
+            self.assertTrue(map_identity.problem(dict(self.identity, title=title)), title)
+        for output in ('Port_Bomb', 'TempleShip', 'None', 'A' * 31, 'A\nB', 'URB_OfficePaper_EWI'):
+            self.assertFalse(map_identity.preview([line()], output, self.identity)['ok'], output)
+        self.assertFalse(map_identity.preview([line()], OUT, self.identity, mode='replace')['ok'])
+
+    def test_an_active_game_record_with_the_same_display_would_shadow_the_map(self):
+        original = line()
+        conflicting = mapsini.set_field(line('Other'), 'DisplayName', 'NORTHQUAY (PIER 7, ABDUCTION) |0')
+        with self.assertRaisesRegex(build.BuildError, 'already uses'):
+            manifest([original, conflicting], identity=self.identity)
+        self.assertEqual(manifest([original, ';' + conflicting], identity=self.identity)['config']['recordMissions'], [[0]])
+        for malformed in ('Maps=(Name="Broken")\n', line() + '\r\n' + line(), line().replace('Auto', '\u2192')):
+            self.assertFalse(map_identity.preview([malformed], OUT, self.identity)['ok'])
+
+    def test_display_and_inheritance_defaults_and_opt_ins(self):
+        rule = f'AbductionMapRules=(Map="{BASE}")'
+        source = line(tail='')
+        for flag in (False, True):
+            policy = dict(self.identity, includeMiniMods=True, borrowPicture=True) if flag else self.identity
+            config = manifest([source], identity=policy, mods_file=[rule, ';' + rule])['config']
+            self.assertEqual(config['miniMods'], [rule.replace(BASE, OUT)] if flag else [])
+            self.assertIs(config['identity']['borrowPicture'], flag)
+            self.assertEqual(mapsini.field(config['maps'][0], 'DisplayName'), 'NorthQuay (Pier 7, Abduction)')
+        self.assertIsNone(manifest([source], identity=self.identity)['config']['miniMods'])
+        manual = manifest([line(tail=' |12')], identity={'mode': 'independent'}, output='NorthQuay_2')
+        text = manual['config']['maps'][0]
+        self.assertEqual(mapsini.field(text, 'MapFamily'), 'NorthQuay_2')
+        self.assertEqual(mapsini.field(text, 'DisplayName'), 'NorthQuay_2 (Abduction) |12')
+
+    def test_refusals_are_per_record_and_cannot_be_published_as_other_missions(self):
+        for row in (line('EWI_MeldTutorial'), line('URB_SmallCemetery'), line('Act1_IntroLevel'),
+                    line(mission='Special', council='Bomb'), line(mission='Crash', ship='eShip_UFOLargeScout'),
+                    line(mission='LandedUFO', ship='11'), line(mission='Custom'), line(rotation=False),
+                    line().replace('MapFamily=', 'OtherField='), line().replace('TimeOfDay=', 'CustomTag='),
+                    line().replace('TimeOfDay=', 'MissionType=eMission_Final, TimeOfDay=')):
+            for lwr in (False, True):
+                p = map_identity.preview([row], OUT, self.identity, lwr=lwr)
+                self.assertFalse(p['ok'], row)
+                self.assertTrue(p['rows'][0]['errors'], row)
+                with self.assertRaises(build.BuildError):
+                    manifest([row], identity=self.identity, lwr=lwr)
+        rows = [mapsini.set_field(line(), 'DisplayName', installs.FIRST_MISSIONS[0]),
+                line(text='Covert extraction', mission='CovertOpsExtraction', streams=('CIN_FastropeIntros', 'Level'))]
+        both = map_identity.preview(rows, OUT, self.identity)
+        self.assertIn('first campaign mission', both['rows'][0]['errors'][0])
+        self.assertFalse(both['rows'][1]['errors'])
+        self.assertTrue(map_identity.preview(rows, OUT, self.identity, [dict(record=1)])['ok'])
+        for invalid in ([], [dict(record=True)], [dict(record=0), dict(record=0)], [dict(record=5)], [dict(kind='Other')]):
+            with self.assertRaises(build.BuildError):
+                manifest(rows, invalid, identity=self.identity)
+
+    def test_aliases_and_same_kind_discriminators_survive_filtering(self):
+        first = line()
+        alias = mapsini.set_field(first, 'DisplayName', 'Alias (Auto Repair) |0')
+        other = mapsini.set_field(first, 'TimeOfDay', 'eMissionTime_Night', quoted=False)
+        records = [first, alias, other]
+        config = manifest(records, identity=self.identity)['config']
+        self.assertEqual(config['recordMissions'], [[0, 1], [2]])
+        self.assertEqual([mapsini.field(r, 'DisplayName') for r in config['maps']],
+                         ['NorthQuay (Pier 7, Abduction) |0', 'NorthQuay (Pier 7, Abduction 2) |0'])
+        last = manifest(records, [dict(record=2)], identity=self.identity)['config']
+        self.assertEqual(last['maps'], config['maps'][1:])
+        self.assertEqual(last['recordMissions'], [[2]])
+        self.assertEqual(map_identity.preview(records, OUT)['rows'][2]['display'], 'NorthQuay (Auto Repair, Abduction 2) |0')
+
+    def test_added_generic_mission_drops_a_raid_label_and_preserves_needed_streams(self):
+        talk = 'EWI_ExaltHQAssault_Stream'
+        source = line('EWI_ExaltHQAssault', 'Exalt Headquarters Assault', 'ExaltRaid', streams=(talk, 'CIN_FastropeIntros'))
+        only_added = [dict(kind='Abduction')]
+        changed = manifest([source], only_added, identity=self.identity, leave_out=[talk])['config']
+        self.assertEqual(changed['recordMissions'], [['Abduction']])
+        self.assertEqual(mapsini.slot_streams(changed['maps'][0]), ['CIN_FastropeIntros'])
+        self.assertEqual(mapsini.field(changed['maps'][0], 'DisplayName'), 'NorthQuay (Pier 7, Abduction) |0')
+
+    def test_derived_blank_uses_only_its_single_abduction(self):
+        source = line('Fresh')
+        self.assertTrue(map_identity.preview([source], OUT, self.identity, [dict(record=0)], blank=True)['ok'])
+        with self.assertRaises(build.BuildError):
+            manifest([source], blank=True)
+        with self.assertRaises(build.BuildError):
+            manifest([source], [dict(kind='TerrorSite')], blank=True, identity=self.identity)
+        with self.assertRaises(build.BuildError):
+            manifest([line('CB2_MP_Blank', mission='MPDeathmatch')], blank=True, identity=self.identity)
+
+    def test_compiler_checks_the_actual_record_and_detects_a_stale_export(self):
+        doc = editor_fixtures.document(schemaVersion=21, mapIdentity=self.identity)
+        row = line('URB_Bar')
+        scene = dict(editor_fixtures.scene(), missions=[dict(kind='Abduction', type='Abduction',
+                                                             label='Abduction', display=mapsini.field(row, 'DisplayName'))])
+        with tempfile.TemporaryDirectory() as root:
+            game = Path(root)
+            settings.game_cooked(game).mkdir(parents=True)
+            cfg = settings.game_config(game)
+            cfg.mkdir()
+            ini = cfg / 'DefaultMaps.ini'
+            ini.write_bytes(row.encode('latin-1'))
+            library = compiler.Library(root, game)
+            spec, report = compiler.compile_project(doc, scene, library=library)
+            self.assertTrue(report['ok'], report['errors'])
+            self.assertEqual(spec['objects'], [])
+            self.assertEqual(report['mapIdentity']['family'], doc['output']['shipAs'])
+            for changes in (dict(mapIdentity=None), dict(mapIdentity={'mode': 'other'}), dict(schemaVersion=20),
+                            dict(missions=[dict(record=99)])):
+                spec, report = compiler.compile_project(dict(doc, **changes), scene, library=library)
+                self.assertIsNone(spec)
+                self.assertIn('map-identity', editor_fixtures.codes(report))
+            ini.write_bytes(row.replace('Auto Repair', 'Changed').encode('latin-1'))
+            spec, report = compiler.compile_project(doc, scene, library=library)
+            self.assertIsNone(spec)
+            self.assertIn('Prepare', report['errors'][0]['message'])
 
 
 class RecordRestrictions(unittest.TestCase):

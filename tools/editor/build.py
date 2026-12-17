@@ -161,6 +161,7 @@ import folder_scrub  # noqa: E402
 import installs  # noqa: E402
 import kismet_talk  # noqa: E402
 import made_store  # noqa: E402  (tools/bake, on the path from compiler's import)
+import map_identity  # noqa: E402
 import map_sources  # noqa: E402
 import maplist  # noqa: E402
 import mapsini  # noqa: E402
@@ -593,13 +594,7 @@ def template_record(records):
 def mission_entries(records, listed):
     """The missions the variant serves, as `missions` entries: every base map record ({record: i}) when the project
     lists none, else the project's valid entries, its base records in project order and then its added kinds."""
-    if not isinstance(listed, list):
-        return [dict(record=i) for i in range(len(records))]
-    valid = [e for e in listed if mission_kinds.valid_entry(e, len(records))]
-    kinds = list(mission_kinds.ADDED_KINDS)
-    picked = sorted({e['record'] for e in valid if 'record' in e})
-    added = sorted({e['kind']: e for e in valid if 'kind' in e}.values(), key=lambda e: kinds.index(e['kind']))
-    return [dict(record=i) for i in picked] + added
+    return map_identity.entries(records, listed)
 
 
 def mission_level(name):
@@ -615,7 +610,8 @@ def script_cut(script):
 
 
 def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None, zones=None, missions_list=None,
-                 drop_patches=False, time_of_day=None, leave_out=(), drop_streams=()):
+                 drop_patches=False, time_of_day=None, leave_out=(), drop_streams=(), *,
+                 identity=None, lwr=False, blank=False):
     """The variant's config lines from the game install's (lists of lines): one DefaultMaps.ini record per record of
     the base map (its missions), each under the variant's name and out of rotation, streaming `patch` unless it is
     None and the variant's own intro copies in place of the originals (`intros`, {original: copy}); landing zones and
@@ -648,11 +644,14 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
     records, missions, slots, stands, matched, dropped = [], [], [], [], [], []
     found = base_records(maps, base)
     template = template_record(found)
-    # an added kind made from a record of another mission (a map without an abduction, as EXALT HQ) takes no words of
-    # its display name: LWR reads "Exalt Headquarters Assault" there to give EXALT's leaders the raid's levels (the
-    # fixes batch plan, C4; findings register F-247)
-    fallback = (mapsini.unquoted(template, 'MissionType') != mapsini.FIRST_MISSION
-                or (mapsini.unquoted(template, 'CouncilType') or 'eFCMType_None') != 'eFCMType_None')
+    policy = None
+    if identity is not None or blank:
+        policy = map_identity.preview(found, variant, identity, missions_list, lwr=lwr, blank=blank)
+        if not policy['ok']:
+            raise BuildError(' '.join(policy['errors']))
+        if conflict := map_identity.collision(policy, maps):
+            raise BuildError(conflict)
+        names = {row['id']: row for row in policy['rows']}
     left_out = []
     seen = {}
     with record_edits():
@@ -673,19 +672,16 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
             # the record's own words (LWR map packs plan, section 3): the base record's, an added kind's after its
             # template's; the same at every build, whatever the project is called
             own = None
-            if display is None or isinstance(display, dict):
-                tail = (display or {}).get('tail', '')
-                if 'record' in entry: own = mission_kinds.variant_display(base_display, variant, tail=tail)
-                else:
-                    shown = mapsini.field(template, 'DisplayName') or ''
-                    words, ending = mission_kinds.record_words(shown)
-                    own = '%s%s (%s)%s' % (variant, marks, ', '.join(w for w in ('' if fallback else words,
-                                                                              mission_kinds.added_words(entry)) if w),
-                                           ending or tail)
+            if policy:
+                own = names[index]['display']
+                base_line = mapsini.set_field(base_line, 'MapFamily', names[index]['family'])
+            elif display is None or isinstance(display, dict):
+                own = map_identity.variant_name(base_line if 'record' in entry else template, entry, variant,
+                                                (display or {}).get('tail', ''))
 
             def named(label, again=False):
                 if own is not None:       # a second record that would get the same name says its mission too
-                    return own if not again else re.sub(r'\)( \|\d+)?$', lambda m: ', %s)%s' % (label, m.group(1) or ''), own, count=1)
+                    return own if not again else map_identity.distinct_display(own, label)
                 text = display(label) if callable(display) else display
                 return variant + marks + text[len(variant):] if marks and text.startswith(variant) and not text.startswith(variant + marks) else text
             text = named(mission)
@@ -699,6 +695,8 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
                 dropped += [s for s in gone if s not in dropped]
             record = mapsini.renamed_maps(record, intros)
             record, slot = mapsini.add_stream(record, patch) if patch else (record, None)
+            if policy:
+                names[index]['streams'] = mapsini.slot_streams(record)
             if record in records:
                 stands[records.index(record)].append(index)
                 continue    # two records the renaming makes the same
@@ -711,6 +709,8 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
                 text = named(mission)
                 record = mapsini.set_field(record, 'DisplayName', text)
             elif own is not None and any(mapsini.field(r, 'DisplayName') == text for r in records):
+                if policy:
+                    raise BuildError(f'Two different records would share the display name "{text}". Check Missions.')
                 text = named(mission, again=True)
                 record = mapsini.set_field(record, 'DisplayName', text)
             records.append(record)
@@ -733,7 +733,10 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
     rule = re.compile(r'(?<![A-Za-z])' + re.escape('Map="%s")' % base), re.IGNORECASE)
     rules = None if minimods is None else [rule.sub(lambda _: 'Map="%s")' % variant, l) for l in minimods
                                            if rule.search(l) and not l.lstrip().startswith(';')]
+    if policy and not policy['includeMiniMods'] and rules is not None:
+        rules = []
     return dict(maps=records, missions=missions, recordMissions=stands, matchedNames=matched, streamSlots=slots,
+                **({'identity': policy} if policy else {}),
                 landingZones=zones, miniMods=rules, **({'missionsFromProject': True} if isinstance(missions_list, list) else {}),
                 **({'droppedStreams': dropped} if drop_patches or drop_streams else {}),
                 **({'leftOutStreams': left_out} if left_out else {}),
@@ -743,13 +746,16 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
 
 def readme(m):
     c = m['config']
+    identity = c.get('identity')
+    title = ('%s is an independent map built as %s.' % (m['project']['name'], m['variant']) if identity else
+             '%s: %s, a variant of %s' % (m['variant'], m['project']['name'], m['source']['map']))
     lines = [
-        '%s: %s, a variant of %s%s' % (m['variant'], m['project']['name'], m['source']['map'],
-                                     ' (QUICK BUILD: its lighting is not baked)' if m.get('quick') else ''),
+        title + (' (QUICK BUILD: its lighting is not baked)' if m.get('quick') else ''),
         '',
         'Built by the XCOM Map Workshop %s from project %s, revision %s, on %s.' % (m.get('editorVersion', ''), m['project']['id'],
                                                                                  m['project']['revision'], m['builtAt']),
-        'Base map: %s with SHA-256 %s (the game release it was built from).' % (m['source']['map'], m['source']['sha256']),
+        ('Prepared New map source %s with SHA-256 %s.' if m.get('blankBase') else
+         'Base map: %s with SHA-256 %s (the game release it was built from).') % (m['source']['map'], m['source']['sha256']),
         '',
         'Files: copy the contents of CookedPCConsole into XEW\\XComGame\\CookedPCConsole of the game:',
     ]
@@ -807,6 +813,12 @@ def readme(m):
                       'does in %s.' % (intro['copy'], intro['stream'], m['source']['map'], m['source']['map'])]
     several = len(c['maps']) > 1
     slots = sorted(set(s for s in c['streamSlots'] if s is not None))
+    if identity:
+        lines += ['', 'Use Additional for campaigns. The map family is %s.' % identity['family']]
+        if m.get('blankBase'):
+            lines += ['This experimental starting layout has no landing intro. Campaign play and saves are unverified.']
+        for row in identity['rows']:
+            lines += ['- %s uses "%s" in place of "%s".' % (row['label'], row['display'], row['oldDisplay'])]
     lines += [
         '',
         'Config: add these lines to XEW\\XComGame\\Config.',
@@ -855,10 +867,12 @@ def readme(m):
         'Playing it (with XCOM closed):',
         '- The editor\'s Play in game (Project menu) installs this build under its own name and starts the game in a '
         'battle on it, and Remove from game takes it back out; the editor keeps a backup of each file it changes.',
-        '- By hand: copy the files and add the lines above. The records are out of rotation (bInRotation=False), so no '
-        'mission picks the variant yet. For missions to pick it like any other map, set bInRotation=True on the records '
-        'you want. To play it instead of %s, also set bInRotation=False on %s\'s own records for the same missions '
-        '(the lines with Name="%s" in DefaultMaps.ini).' % (base, base, base),
+        ('- To install by hand, copy the files and add the lines above. Set bInRotation=True on the map records '
+         'you want to use in campaigns. Keep the original records unchanged.' if identity else
+         '- By hand: copy the files and add the lines above. The records are out of rotation (bInRotation=False), so no '
+         'mission picks the variant yet. For missions to pick it like any other map, set bInRotation=True on the records '
+         'you want. To play it instead of %s, also set bInRotation=False on %s\'s own records for the same missions '
+         '(the lines with Name="%s" in DefaultMaps.ini).' % (base, base, base)),
         '- Start a fresh mission afterwards: a tactical save from before ignores the new pieces\' cover.',
         '- To take it out again: remove the lines you added and the files listed above.',
         '',
@@ -1106,6 +1120,14 @@ class Build:
         self.map, self.sha = src.get('map'), src.get('sha256')
         if not (self.variant and self.patch and self.map and self.sha):
             raise BuildError('the project has no output names or source binding')
+        if why := map_identity.document_problem(self.doc):
+            raise BuildError(why)
+        if 'blankBase' in self.doc:
+            import new_map
+            try:
+                new_map.ensure(self.lwr, self.imported, self.cache, self.doc['blankBase'], source=src)
+            except ProjectError as error:
+                raise BuildError(error.message) from None
         # a map of the library of imported maps: the base where the install has no file of its name (map_sources.py)
         if not lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % self.map).is_file():
             self.library = map_sources.library_entry(self.imported, self.map)
@@ -1499,7 +1521,7 @@ class Build:
                     or self.native.get('streamAdds') or self.native.get('streamWaves') or self.native.get('streamRemoves')
                     or self.flags_edit or self.effects_edit
                     or self.states_edit or self.marks_edit or self.spawn_rules or self.map_info or self.missions_listed is not None or pictures.named(self.doc)
-                    or bool(self.doc.get('skyranger')))
+                    or self.doc.get('mapIdentity') or self.doc.get('blankBase') or self.doc.get('skyranger'))
 
     def claims(self):
         """Who holds which names now (outputnames.Claims), this project's own left out."""
@@ -2594,7 +2616,12 @@ class Build:
                              patch, display, intros=replace, missions_list=listed,
                              zones=(self.native.get('landingZones') or {}).get('zones') if 'landingZones' in self.native else None,
                              drop_patches=bool(self.native.get('dropPatches')), time_of_day=self.time_of_day,
-                             leave_out=leave, drop_streams=self.native.get('dropStreams') or ())
+                             leave_out=leave, drop_streams=self.native.get('dropStreams') or (),
+                             identity=self.doc.get('mapIdentity'), blank='blankBase' in self.doc,
+                             lwr=settings_module.game_kind(self.lwr) == 'lwr')
+        if checked := self.compile_report.get('mapIdentity'):
+            if checked['recordsSha256'] != lines['identity']['recordsSha256']:
+                raise BuildError('Mission records changed during the build. Check Missions and build again.')
         if lines.get('droppedStreams'):
             self.echo('records: stream none of %s: %s' % (
                 'the map\'s patch levels (its pieces or its patch levels cleared)' if self.native.get('dropPatches')
@@ -2630,6 +2657,7 @@ class Build:
                              # base_records takes them from here)
                              **({'imported': True, 'records': list(self.library['records'])} if self.library else {})),
                  variant=self.variant,
+                 **({key: self.doc[key] for key in ('mapIdentity', 'blankBase') if key in self.doc}),
                  **({'prefabTest': self.doc['prefabTest']} if 'prefabTest' in self.doc else {}),
                  **({'leftOut': self.left_out} if self.left_out else {}),
                  **({'shell': self.shelled} if self.shelled else {}),

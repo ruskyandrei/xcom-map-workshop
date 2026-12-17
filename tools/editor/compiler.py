@@ -255,8 +255,9 @@ SCHEMA = 'xcom-map-workshop/project'
 # place plan, E1); a project of schema 17 builds as it did. 19: Long War's patch levels switched and their parts edited
 # (`patches` and an override's `area`: patch_edits.py, the native edit's `streamAreas`, `streamScripts` and
 # `dropStreams` lanes; the patch levels plan, Part D). 20 adds EXALT cleanup (stream_edits.py).
-SCHEMA_VERSION = 20
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)
+# 21 adds an independent game identity and the provenance of a locally prepared blank map.
+SCHEMA_VERSION = 21
+READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21)
 # The families whose pieces can come from another map (private/plans/done/cross-map-assets-implementation-plan.md): plain
 # scenery since EXP-37; destructible props, collectibles, fracturing pieces, doors (one actor: a leaf, or a door
 # without a frame) and physics props since EXP-39 (11 November 2026); ladders since EXP-40 run 2 the same day; effects
@@ -2432,6 +2433,7 @@ class Compiler:
     def has_edits(self):
         return any(self.doc.get(k) for k in ('overrides', 'added', 'areaLightBindings', 'buildings', 'cleared',
                                              'landingZones', 'stage', 'spawnRules', 'backgroundSound', 'lwrMapInfo',
+                                             'mapIdentity', 'blankBase',
                                              'diagonalCover', 'atmosphere', 'sun', 'skyranger', 'patches', 'exaltCleanup'))
 
     # ---------------------------------------------------------------- the mission family's, by name
@@ -2467,6 +2469,7 @@ class Compiler:
     def run(self):
         spec = None
         if self.check_document():
+            self.mission_edits.identity_mark()
             problem = light_metadata_problem(self.scene) if self.has_edits() else None
             if problem:
                 self.error('export-version', problem, minimum=EXPORT_MINIMUM)
@@ -2540,6 +2543,7 @@ class Compiler:
                       # what Long War Rebalance is told of the map (schema 6): the Build writes the variant's MapInfo
                       # lines from it (it changes nothing in the map, so the spec does not carry it)
                       lwrMapInfo=self.mission_edits.map_info,
+                      **({'mapIdentity': self.mission_edits.identity} if self.mission_edits.identity is not None else {}),
                       # the diagonal cover the project marks (schema 7): how many marks and tiles taken from the map
                       **({'diagonalCover': dict(self.diagonal_edits.counts)} if self.diagonal_edits.lane else {}),
                       # the map's fog and post-process members the project changes: how many of each
