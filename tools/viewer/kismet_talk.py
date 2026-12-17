@@ -350,7 +350,7 @@ def talk_only_level(level_plan):
     """Whether a level holds nothing but talk (the fixes batch plan, C1): it lists only its WorldInfo, brushes, points,
     notes, sight points and trigger volumes (none a water volume), every event of its script is clean (it leads to
     talk or nowhere) and every sight point would go. EWI_ExaltHQAssault_Stream (the EXALT raid's voice lines) and
-    TempleShip_Stream (empty) are the two of the game's 47 missions' levels."""
+    TempleShip_Stream (empty) are the two of the game's 48 mission levels."""
     return bool(level_plan and level_plan.get('talkOnly'))
 
 

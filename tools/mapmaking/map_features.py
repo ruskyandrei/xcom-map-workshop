@@ -82,18 +82,18 @@ def features(args):
         patch = name == 'patches'
         rows = r.data[name] = {}
         for level, info in levels.items():
+            # Donors can appear even when no base mission streams them. Keep the record index for duplicate labels.
+            uses = [dict(record=i, label=m.get('label') or m.get('type'))
+                    for i, m in enumerate(scene.s.get('missions') or []) if level in (m.get('streams') or [])]
             if patch:
                 script = info.get('script') or {}
-                # Match the Patches view's list by record, since several missions may have the same label.
-                uses = [dict(record=i, label=m.get('label') or m.get('type'))
-                        for i, m in enumerate(scene.s.get('missions') or []) if level in (m.get('streams') or [])]
                 rows[level] = dict(parts=[], switches=(doc.get('patches') or {}).get(level), whole=script.get('whole'),
                                    baseMissions=uses,
                                    changes=[dict(id=c.get('id'), action=c.get('action')) for c in script.get('changes') or []])
             else:
                 copies = [dict(target='added:' + o['id'], record=o) for o in doc.get('added') or []
                           if o.get('kind') in ('dropIn', 'radar') and (o.get('from') or {}).get('package') == level]
-                rows[level] = dict(parts=[], copies=copies, waves=info.get('waveSets'), arrays=sorted(array_sets(info)),
+                rows[level] = dict(parts=[], baseMissions=uses, copies=copies, waves=info.get('waveSets'), arrays=sorted(array_sets(info)),
                                    landing=bool(info.get('landings')))
         for target, level, kind, obj in targets(scene, patch):
             key = view.base_target(obj['actor'], level, 'stream')
@@ -372,7 +372,7 @@ class FeatureChanges:
 def add_commands(commands):
     p = commands.leaf('features', features, 'Inspect EXALT objectives and waves, diagonal cover marks and Long War patch targets',
                       description='Read one saved project and its prepared base. Use --json for original records, project edits, '
-                      'zone assignments, wave sets and script change IDs. Each patch level lists the base map mission '
+                      'zone assignments, wave sets and script change IDs. Each EXALT and patch level lists the base map mission '
                       'records that use it (baseMissions), including records the project omits. Use these targets in patch apply.')
     p.add_argument('key')
     p.add_argument('kind', nargs='?', choices=('diagonal', 'patches', 'exalt'))

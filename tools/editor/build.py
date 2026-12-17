@@ -534,7 +534,7 @@ def record_edits():
 
 def base_records(maps, base):
     """The base map's DefaultMaps.ini records, one per mission it serves (most maps have several: an abduction,
-    a terror site, a council mission...), in file order: its live records, or the commented-out ones the editor takes
+    a terror site, a council mission...), in project order: its live records, or the commented-out ones the editor takes
     for a switched-off map (maplist.records: Act1_IntroLevel's abduction). The name matches whatever its case, as the game's
     does: the farm's file is CsmallScout_Farm.upk, its records name CSmallScout_Farm (installs.same_map, the record's
     Name read by mapsini.field, as the install finds the same records: installs.base_records)."""
@@ -554,8 +554,9 @@ def intro_stream(record, own=None):
 def intro_kind(stream, own=None):
     """The intro (one of INTROS) a stream is: itself, or with `own` (an imported base) its own copy <intro>_<own>; None
     for another stream."""
-    if stream in INTROS:
-        return stream
+    for intro in INTROS:
+        if stream.lower() == intro.lower():
+            return intro
     return next((i for i in INTROS if own and stream.lower() == ('%s_%s' % (i, own)).lower()), None)
 
 
@@ -591,7 +592,7 @@ def template_record(records):
 
 def mission_entries(records, listed):
     """The missions the variant serves, as `missions` entries: every base map record ({record: i}) when the project
-    lists none, else the project's valid entries, its base records in file order and then its added kinds."""
+    lists none, else the project's valid entries, its base records in project order and then its added kinds."""
     if not isinstance(listed, list):
         return [dict(record=i) for i in range(len(records))]
     valid = [e for e in listed if mission_kinds.valid_entry(e, len(records))]
@@ -629,7 +630,7 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
     landingZones; Clear map plan, section 4): the variant's landing-zone lines are those zones, every one without
     `lwr: false`, in order (spawns.write_line), in place of the base map's copied; the result then says
     landingZonesFromProject. recordMissions: for each record, the missions it stands for (the indices of base map
-    records in file order, the export's `missions` order, or an added kind), which Play in game picks a mission by
+    records in the export's `missions` order, or an added kind), which Play in game picks a mission by
     (installs.build_record). missions_list: the project's `missions` (mission types plan, D1): records for those
     alone, an added kind's made from the base map's abduction record (missions.added_record); then the result says
     missionsFromProject. drop_patches (a cleared map, KNOWN-BUGS.md KB-23, or the patch levels' part of a clear, KB-39):
@@ -696,8 +697,7 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
             if drop_patches or drop_streams:
                 record, gone = mapsini.drop_for(record, dict(dropPatches=drop_patches, dropStreams=list(drop_streams)))
                 dropped += [s for s in gone if s not in dropped]
-            for original, copy in (intros or {}).items():
-                record = record.replace('MapName="%s"' % original, 'MapName="%s"' % copy)
+            record = mapsini.renamed_maps(record, intros)
             record, slot = mapsini.add_stream(record, patch) if patch else (record, None)
             if record in records:
                 stands[records.index(record)].append(index)
@@ -1112,13 +1112,15 @@ class Build:
         # the files it writes must fit Windows' path limit, checked before anything else (and again with the names
         # the compile adds: preflight)
         self.work = self.work_folder()
-        self.check_paths([self.variant] + self.intro_names())
+        records = self.initial_records()
+        self.check_paths([self.variant] + self.intro_names(records))
         # the builds folder's package of this name must be this project's, checked before any costly work (and again
         # as the new one goes in: package)
         owned_folder(self.output, self.variant, self.doc.get('id'))
-        # a generation with the light metadata (export 18)
+        # A pinned generation can predate the mission level even when a newer export is available (F-415).
+        minimum = 60 if any(mapsini.needs_stream_refresh(r) for r in records) else EXPORT_MINIMUM
         try:
-            self.export, self.scene = compiler.find_export(self.cache, self.doc, minimum=EXPORT_MINIMUM)
+            self.export, self.scene = compiler.find_export(self.cache, self.doc, minimum=minimum)
         except compiler.ExportMissing as error:
             raise BuildError(str(error), code=compiler.ExportMissing.code)
         self.base = self.library['package'] if self.library else lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % self.map)
@@ -1204,14 +1206,18 @@ class Build:
         """The name of the variant's copy of a stream of the base map (outputnames.copy_name)."""
         return outputnames.copy_name(stream, self.variant, self.own())
 
-    def intro_names(self):
-        """The variant's copies of the intros its base map's records stream (as output_names names them), read from
-        the install before the snapshot stage for check_paths; [] where the records can't be read (the stages after
-        say why)."""
+    def initial_records(self):
+        """Base records for path and export checks. Later stages report any unreadable configuration."""
         try:
-            return [self.copy_name(s) for s in intro_streams(base_records(self.maps_lines(), self.map), self.own())]
+            return base_records(self.maps_lines(), self.map)
         except (BuildError, OSError, ValueError, installs.InstallError):
             return []
+
+    def intro_names(self, records=None):
+        """Copies of the intros used by the base map's records."""
+        if records is None:
+            records = self.initial_records()
+        return [self.copy_name(s) for s in intro_streams(records, self.own())]
 
     def library_streams(self, records):
         """The streams of the base map's `records` that the install has no file of, which a base of the library of

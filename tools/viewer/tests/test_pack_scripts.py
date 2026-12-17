@@ -273,6 +273,15 @@ class PackScripts(unittest.TestCase):
         self.run_script(folder, 'Uninstall.cmd', self.copy)
         self.assertEqual(path.read_bytes(), before)
 
+        # Plain EW's Covert Extraction records can omit the quotes on Name as well as MapName.
+        bare = spaced.replace(b'Name = "URB_Bar"', b'Name = URB_Bar')
+        bare_config = before.replace(spaced, bare)
+        path.write_bytes(bare_config)
+        self.run_script(folder, 'Install.cmd', self.copy)
+        self.assertIn(b';' + bare, dep.lines_of(path.read_bytes()))
+        self.run_script(folder, 'Uninstall.cmd', self.copy)
+        self.assertEqual(path.read_bytes(), bare_config)
+
     def test_a_config_is_replaced_whole_or_left_as_it_was(self):
         """(review finding 26's leftover) The scripts write a config beside itself and put it in its place: none of
         their temporary files is left, and a config that can't be replaced (here read-only) stays byte for byte."""

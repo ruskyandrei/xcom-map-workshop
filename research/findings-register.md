@@ -12,9 +12,6 @@ Statuses:
 
 ## Open now
 
-- F-415 (17 December, [EXP-168](experiments/EXP-168-research-outpost-extraction.md)).
-  Research Outpost Redux loses its Covert Extraction level in the editor and its
-  fast-rope intro goes unrecognised during Build. This can crash a campaign launch (KB-102).
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
   [EXP-160](experiments/EXP-160-startup-grid.md) repeated the failure. The landed layout played up to 20.
@@ -8277,20 +8274,24 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ### F-415 · Two bare stream names hide Research Outpost's extraction level
 
-**Open** (17 December 2026, [EXP-168](experiments/EXP-168-research-outpost-extraction.md), KB-102).
-On LWR 3.00.00, [slot_streams](../tools/viewer/mapsini.py) sees only the quoted patch
+**Verified** (17 December 2026, [EXP-168](experiments/EXP-168-research-outpost-extraction.md), formerly KB-102).
+On LWR 3.00.00, [slot_streams](../tools/viewer/mapsini.py) used to see only the quoted patch
 on the Covert Extraction record for `URB_ResearchOutpost_EWI`. The game also loads
 `CIN_FastropeIntros` and `URB_ResearchOutpost_CovExt`. Quoting those two names in
 a test copy restored 41 objects, five wave sets and a landing in a fresh export.
-[Build](../tools/editor/build.py) and [Play](../tools/viewer/installs.py) also look
-for literal quoted names when substituting copies. Changing the reader alone would
-let a user edit a level that the game still loads from the original file.
+[Build](../tools/editor/build.py) and [Play](../tools/viewer/installs.py) also looked
+for literal quoted names when substituting copies.
 
 With autosave enabled, both launches on the unchanged variant crashed in
 `XComWaveSystem.UpdateSetEventLinks` on stale events from the fast-rope intro. Its
 map switch goes straight to the stop event for the unknown variant name. Giving
 the variant its own case restored the six-second intro and player control twice
 with the original extraction level. Omitting just that pack record also worked.
+
+Export 60 reads both spellings and the writers now substitute the same names.
+The editor-built pack passed the same campaign check, including a moved radar,
+the shared intro, tactical autosave and squad selection. Earlier builds and packs
+need rebuilding from a refreshed export.
 
 ### F-327: A one-storey invisible ladder would have climbed down from its foot
 **Verified** (5 December 2026: found reading the exe for the invisible ladder plan, fixed before

@@ -550,6 +550,6 @@ def added_record(template, entry):
         line = _set(line, name, value)
     if k.get('ufo'):
         line = _set(line, 'ShipType', entry['ship'])
-    if k.get('stream') and ('MapName="%s"' % k['stream']) not in line:
+    if k.get('stream') and k['stream'].lower() not in {s.lower() for s in mapsini.slot_streams(line)}:
         line, _ = mapsini.add_stream(line, k['stream'])
     return line

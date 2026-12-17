@@ -64,7 +64,7 @@ import installs  # noqa: E402
 # the game's config lines (tools/viewer/mapsini.py: the editor's installer reads and writes them the same way)
 from mapsini import (EOL, FIRST_MISSION, add_stream, check_change, field, is_record, lines_of, plan_lz,  # noqa: E402,F401
                      set_field, slot_record, slot_streams, stream_slots, unquoted, write_checked)
-from mapsini import drop_for  # noqa: E402
+from mapsini import drop_for, renamed_maps  # noqa: E402
 import seed_map  # noqa: E402
 import seed_tiles  # noqa: E402
 
@@ -150,11 +150,7 @@ def plan_maps(lines, base, variant, slot_name=TEST_SLOT, streams=(), replace=Non
         new = set_field(new, 'TimeOfDay', time_of_day, quoted=False)
     for patch in streams:
         new, _ = add_stream(new, patch)
-    present = {was: now for was, now in (replace or {}).items() if f'MapName="{was}"'.encode() in new}
-    if replace and not present:
-        raise ValueError(f'the record streams none of {", ".join(replace)} to replace')
-    for was, now in present.items():
-        new = new.replace(f'MapName="{was}"'.encode(), f'MapName="{now}"'.encode())
+    new = renamed_maps(new, replace, required=True)
     return slot, old, new
 
 

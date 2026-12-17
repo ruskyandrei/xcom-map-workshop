@@ -483,13 +483,9 @@ def renamed(line, old, new, copies=None):
         display = mapsini.field(out, 'DisplayName') or ''
         if display.casefold().startswith(f'{old} ('.casefold()):
             out = mapsini.set_field(out, 'DisplayName', new + display[len(old):])
-    out = re.sub(r'(MapName\s*=\s*")%s(")' % re.escape(old), lambda m: m.group(1) + new + m.group(2), out, flags=re.IGNORECASE)
+    out = mapsini.renamed_maps(out, {old: new, **{k: v for k, v in (copies or {}).items() if k != v}})
     out = re.sub(r'((?<![A-Za-z])Map\s*=\s*")%s("\s*\))' % re.escape(old), lambda m: m.group(1) + new + m.group(2), out,
                  flags=re.IGNORECASE)
-    for was, now in (copies or {}).items():
-        if was != now:
-            out = re.sub(r'(MapName\s*=\s*")%s(")' % re.escape(was), lambda m: m.group(1) + now + m.group(2), out,
-                         flags=re.IGNORECASE)
     return out
 
 

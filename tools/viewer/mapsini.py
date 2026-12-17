@@ -50,13 +50,19 @@ def _like(text, line):
 # it (a record written by hand may have them, KB-11), and a quoted value or an unquoted one of letters, digits and
 # underscores (MissionType=eMission_Abduction, ShipType=10). re.ASCII: a line of text matches as its bytes would,
 # whatever Latin-1 letters or blanks it holds.
+# F-415. EW also leaves Name and MapFamily bare on some of the same records as MapName.
+# Match a whole package name, so replacing a prefix never changes another level.
+_PACKAGE = r'("[^"]*"|[\w-]+(?=\s*(?:[,)]|$)))'
+
+
 def _field_re(name, quoted):
-    return r'(?<![A-Za-z])' + name + r'\s*=\s*' + (r'"([^"]*)"' if quoted else r'(\w+)')
+    value = _PACKAGE if quoted and name in ('Name', 'MapFamily', 'MapName') else (r'"([^"]*)"' if quoted else r'(\w+)')
+    return r'(?<!\w)' + name + r'\s*=\s*' + value
 
 
 def field(line, name):
     m = re.search(_field_re(name, True), _text(line), re.ASCII)
-    return m.group(1) if m else None
+    return m.group(1).strip('"') if m else None
 
 
 def set_field(line, name, value, quoted=True):
@@ -73,8 +79,69 @@ def unquoted(line, name):
     return m.group(1) if m else None
 
 
+def bare_map(line):
+    """Sort newly recognised EW records after the records that already had project indices (F-415)."""
+    m = re.search(_field_re('Name', True), _text(line), re.ASCII)
+    return bool(m and not m[1].startswith('"'))
+
+
+# Skip quoted text such as a display name before looking for another field.
+_MAP_NAME = re.compile(r'"[^"]*"|' + _field_re('MapName', True), re.ASCII | re.I)
+_SLOT = r'\bStreamingMaps\s*\[\s*(\d+)\s*\]\s*='
+_ENTRY = re.compile(r'"[^"]*"|,?[ \t]*' + _SLOT + r'\s*\((?:[^()"]|"[^"]*"|\([^()]*\))*\)', re.ASCII | re.I)
+
+
+def _record_text(line):
+    """Stop at the closing bracket of Maps=(...), as the pack reader does. One Meld Tutorial
+    line has another StreamingMaps entry after the record. Keep any such suffix untouched."""
+    text = _text(line)
+    if re.match(r'\s*[+.]?Maps\s*=\s*\(', text, re.ASCII | re.I):
+        depth = 0
+        for token in re.finditer(r'"[^"]*"|[()]', text):
+            if token[0] == '(':
+                depth += 1
+            elif token[0] == ')':
+                depth -= 1
+                if not depth:
+                    return text[:token.end()]
+    return text
+
+
 def stream_slots(line):
-    return [int(k) for k in re.findall(r'StreamingMaps\[\s*(\d+)\s*\]\s*=', _text(line), re.ASCII)]
+    return [int(k) for k in re.findall(r'"[^"]*"|' + _SLOT, _record_text(line), re.ASCII | re.I) if k]
+
+
+def slot_streams(line):
+    """Package names in written order, including bare names and names in mixed records."""
+    return [m[1].strip('"') for m in _MAP_NAME.finditer(_record_text(line)) if m[1] and m[1] != '""']
+
+
+def needs_stream_refresh(line):
+    """Whether an export before 60 would have missed this record or one of its levels."""
+    return bare_map(line) or any(not m[0].startswith('MapName="') for m in _MAP_NAME.finditer(_record_text(line)) if m[1])
+
+
+def renamed_maps(line, names, *, required=False):
+    """Rename matching MapName fields once, quoting the new names. Works on streams and landing zones.
+    Play and the lab's test slot require at least one match when replacements are requested."""
+    if not names:
+        return line
+    lookup = {old.lower(): new for old, new in names.items()}
+    found = False
+
+    def rename(m):
+        nonlocal found
+        key = m[1].strip('"').lower() if m[1] else None
+        if key not in lookup:
+            return m[0]
+        found = True
+        return 'MapName="%s"' % lookup[key]
+
+    record = _record_text(line)
+    out = _MAP_NAME.sub(rename, record) + _text(line)[len(record):]
+    if required and not found:
+        raise ValueError(f'the record streams none of {", ".join(names)} to replace')
+    return _like(out, line)
 
 
 def add_stream(line, patch):
@@ -82,11 +149,11 @@ def add_stream(line, patch):
     if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{2,62}', patch):
         raise ValueError(f'bad patch name {patch!r}')
     text = _text(line)
-    if re.search(r'MapName="' + patch + r'"', text, re.I | re.ASCII):
+    if patch.lower() in {name.lower() for name in slot_streams(text)}:
         raise ValueError(f'the record streams {patch} already')
     used = set(stream_slots(text))
     k = min(set(range(len(used) + 1)) - used)
-    close = text.rindex(')')
+    close = _record_text(text).rindex(')')
     entry = f', StreamingMaps[{k}]=( MapName="{patch}", Loc=( X=0, Y=0, Z=0 ), Rot=( Pitch=0, Yaw=0, Roll=0 ) ) '
     # (the blanks a line of bytes strips: str.rstrip would take Latin-1's no-break space too)
     return _like(text[:close].rstrip(' \t\n\r\x0b\x0c') + entry + text[close:], line), k
@@ -140,24 +207,29 @@ def drop_streams(line, names):
         lowered = {n.lower() for n in names}
         wanted = lambda n: n.lower() in lowered  # noqa: E731
     text = _text(line)
-    # an entry: StreamingMaps[k]=( MapName="...", Loc=( ... ), Rot=( ... ) ), with the comma before it
-    entry = re.compile(r',?[ \t]*StreamingMaps\[\s*(\d+)\s*\]\s*=\s*\(\s*MapName\s*=\s*"([^"]*)"(?:[^()]|\([^()]*\))*\)',
-                       re.ASCII)
-    dropped, kept = [], []
-    for m in entry.finditer(text):
-        (dropped if wanted(m.group(2)) else kept).append(m)
+    entries, dropped, kept = [], [], []
+    for m in _ENTRY.finditer(_record_text(text)):
+        if m[1] is None:
+            continue
+        streams = slot_streams(m[0])
+        remove = bool(streams and wanted(streams[0]))
+        entries.append((m, remove))
+        if remove:
+            dropped.append(streams[0])
+        else:
+            kept.append(int(m[1]))
     if not dropped:
         return line, []
+    order = {k: n for n, k in enumerate(sorted(kept))}
     out = text
-    for m in sorted(dropped, key=lambda m: m.start(), reverse=True):
-        out = out[:m.start()] + out[m.end():]
-    slots = [int(m.group(1)) for m in kept]
-    if sorted(slots) != list(range(len(slots))):
-        order = {k: n for n, k in enumerate(sorted(slots))}
-        out = re.sub(r'StreamingMaps\[\s*(\d+)\s*\]', lambda m: 'StreamingMaps[%d]' % order[int(m.group(1))], out, flags=re.ASCII)
-    if any(wanted(n) for n in slot_streams(out)) or len(slot_streams(out)) != len(kept):
-        raise ValueError('a record\'s streams could not be read to take %s out' % ', '.join(m.group(2) for m in dropped))
-    return _like(out, line), [m.group(2) for m in dropped]
+    for m, remove in reversed(entries):
+        if remove:
+            out = out[:m.start()] + out[m.end():]
+        elif order[int(m[1])] != int(m[1]):
+            out = out[:m.start(1)] + str(order[int(m[1])]) + out[m.end(1):]
+    if len(entries) != len(stream_slots(text)) or any(wanted(n) for n in slot_streams(out)):
+        raise ValueError('a record\'s streams could not be read to take %s out' % ', '.join(dropped))
+    return _like(out, line), dropped
 
 
 def slot_record(lines, bases):
@@ -167,20 +239,6 @@ def slot_record(lines, bases):
     council = lambda i: (unquoted(lines[i], 'CouncilType') or 'eFCMType_None') != 'eFCMType_None'  # noqa: E731
     return next((i for i in bases if unquoted(lines[i], 'MissionType') == FIRST_MISSION and not council(i)),
                 next((i for i in bases if not council(i)), bases[0]))
-
-
-def slot_streams(line):
-    return re.findall(r'MapName="([^"]+)"', _text(line))
-
-
-def renamed_maps(line, names):
-    """The line with each MapName that `names` ({old: new}, the old name matched whatever its case) has naming the new
-    one, written as the game's records write it: a record's streams, a landing-zone line's map."""
-    lookup = {old.lower(): new for old, new in names.items()}
-    out = re.sub(_field_re('MapName', True),
-                 lambda m: 'MapName="%s"' % lookup[m.group(1).lower()] if m.group(1).lower() in lookup else m.group(0),
-                 _text(line), flags=re.ASCII)
-    return _like(out, line)
 
 
 def plan_lz(lines, base, variant, note):

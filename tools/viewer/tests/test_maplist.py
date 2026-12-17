@@ -94,6 +94,26 @@ class MapListTests(unittest.TestCase):
         live = INI + 'Maps=( MapFamily="Act1_IntroLevel",  Name="Act1_IntroLevel",  DisplayName="IntroLevel", MissionType=eMission_Special)\n'
         self.assertEqual([mapsini.field(r, 'DisplayName') for r in maplist.records(live) if 'Act1_IntroLevel' in r], ['IntroLevel'])
 
+    def test_new_ew_records_keep_existing_mission_indices_and_share_the_map(self):
+        import export
+        import installs
+        bare = ('Maps=(MapFamily=URB_Trainyard, Name=URB_TrainYard, DisplayName="Extraction", '
+                'MissionType=eMission_CovertOpsExtraction, bInRotation=True, StreamingMaps[0]=(MapName=Yard_Ext))')
+        quoted = ('Maps=(MapFamily="URB_Trainyard", Name="URB_Trainyard", DisplayName="Yard", '
+                  'MissionType=eMission_Abduction, bInRotation=True)')
+        text = bare + '\r\n' + quoted + '\r\n'
+        (self.game / 'XEW/XComGame/Config/DefaultMaps.ini').write_bytes(text.encode('latin-1'))
+        maps = maplist.lwr_maps(self.game)
+        self.assertEqual(list(maps), ['URB_Trainyard'])
+        missions = export.map_records('URB_Trainyard.upk', records=[bare, quoted])
+        self.assertEqual([m['type'] for m in missions], ['Abduction', 'CovertOpsExtraction'])
+        self.assertEqual(missions[1]['streams'], ['Yard_Ext'])
+        for i, line in enumerate([quoted, bare]):
+            self.assertEqual(installs.map_record(self.game, 'URB_Trainyard', i), line.encode('latin-1'))
+        at, block = installs.plan_record(text.encode('latin-1').splitlines(), 'URB_Trainyard', 'Depot', index=1)
+        self.assertEqual(at, 2)
+        self.assertEqual(mapsini.slot_streams(block[-1]), ['Yard_Ext'])
+
     def test_the_mission_kinds_name_each_kind_as_the_map_list_does(self):
         # one rule for a record's mission (record_kind): the map list's labels and groups (mission_of) and the mission
         # kinds' (missions.KINDS, which Play in game and the Build say) are the same for every kind, so a label

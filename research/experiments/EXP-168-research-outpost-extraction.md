@@ -1,6 +1,6 @@
 # EXP-168 · Research Outpost Covert Extraction
 
-17 December 2026 · [F-415](../findings-register.md) · [KB-102](../../KNOWN-BUGS.md)
+17 December 2026 · [F-415](../findings-register.md#toolchain) · formerly KB-102
 
 ## What the game opens
 
@@ -55,10 +55,6 @@ map's switch case and lack the variant's. [The intro writer](../../tools/bake/in
 produced the variant case when given the original map and the variant name. With only
 that replacement, the quoted control still uses the stock extraction level. A retained
 mission can share that level until edits require a copy.
-
-A fix should read and rewrite both forms through the same functions, including Play and
-pack export. Refresh earlier cached scenes. Test the mission's own exported objects, then
-move an array and check the final pack record points at the edited level and the right intro.
 
 ## Checks on the installed variant
 
@@ -145,3 +141,39 @@ mission. The crash precedes any logged tactical checkpoint in both runs. Autosav
 affected reproduction here. What reuses the memory and when remains unproved.
 The one success in H leaves the early unload in place. Neither fault involved a
 wind emitter. The tests ended on turn one. The older pack remains untested here.
+
+## Run L · Pack built by the corrected editor
+
+Read the original records again with export 60. Research Outpost's extraction level
+has 41 objects, five wave sets and one landing with the original INI unchanged.
+In a separate project, keep just the extraction and move radar 0 one tile east.
+Quick Build and export a replacement pack. Read the ZIP back. The shared fast-rope
+intro has the variant's switch case. The edited extraction level has the moved radar.
+The last slot still names the original patch.
+
+Install only this pack in the isolated game and repeat J with autosave enabled.
+The campaign loaded the variant, the shared intro, the edited level and the patch.
+The intro ended 6.25 seconds after the world opened. The tactical save finished and
+decoded successfully. Tab changed the selected soldier on turn one. The objective
+asked for two sets of data from three arrays. The game listed four array actors in the
+edited level. Radar 0 moved from X −241 to −145 with the same Y and Z.
+
+## Record coverage
+
+Compare the live map lines with [the pack parser](../../tools/upk/pack_lines.py).
+Check the names, rewrite the streams through import, Build and Play, and remove each
+named stream in turn. In both game configurations also check the mission indices of
+affected maps through export, Build and replacement pack planning.
+
+| Source | Live map lines | With bare stream names |
+| --- | ---: | ---: |
+| LWR 3.00.00 | 187 | 1 |
+| Original Enemy Within configuration | 134 | 15 |
+| Four installed packs | 193 | 1 |
+
+All 514 records agreed on stream names. Nine EW extraction records also leave the
+map name bare. Give those records indices after the previously visible records so
+old projects keep their mission selections. The two spellings of Trainyard differing
+only in case share a map. In both game configurations a Meld Tutorial record ends
+before another quoted stream on the same line. Read only the slots inside the
+record and leave the suffix intact. The checks outside Research Outpost were offline.

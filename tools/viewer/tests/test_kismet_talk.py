@@ -1,7 +1,7 @@
 """The talk rule (kismet_talk.py; the fixes batch plan, Part C): what of a map's script only speaks. The first tests run
 on made-up levels; the rest on the configured install's EXALT HQ, Temple Ship and Industrial Office, skipping without
 them, and, with XCOM_INSTALL_TESTS (python tools/run_tests.py viewer --install), on every base map of the install: of
-the missions' 47 levels exactly two hold nothing but talk."""
+the missions' 48 levels exactly two hold nothing but talk."""
 import collections
 import os
 from pathlib import Path
@@ -319,7 +319,8 @@ class EveryBaseMap(unittest.TestCase):
     def test_two_missions_levels_hold_nothing_but_talk(self):
         found = {level for plan in self.plans.values() for level, p in plan.items()
                  if level in self.missions and kt.talk_only_level(p)}
-        self.assertEqual(len([m for m in self.missions if any(m in plan for plan in self.plans.values())]), 47)
+        self.assertIn('URB_ResearchOutpost_CovExt', self.plans['URB_ResearchOutpost_EWI'])  # bare MapName (F-415)
+        self.assertEqual(len([m for m in self.missions if any(m in plan for plan in self.plans.values())]), 48)
         self.assertEqual(found, {'EWI_ExaltHQAssault_Stream', 'TempleShip_Stream'})
         self.assertFalse([name for name, plan in self.plans.items() if any(p['unread'] for p in plan.values())])
 

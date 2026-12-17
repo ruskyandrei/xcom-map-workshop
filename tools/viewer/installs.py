@@ -507,12 +507,13 @@ def base_records(lines, base):
     import mapsini as dep
     import maplist
     live = [(i, l) for i, l in enumerate(lines) if dep.is_record(l) and same_map(dep.field(l, 'Name'), base)]
-    if live or not any(same_map(m, base) for m in maplist.SWITCHED_OFF): return live
+    if live or not any(same_map(m, base) for m in maplist.SWITCHED_OFF):
+        return sorted(live, key=lambda pair: dep.bare_map(pair[1]))  # same project indices as maplist.records
     found = []
     for i, l in enumerate(lines):
         record = maplist.switched_off(l.decode('latin-1'), ())
         if record and same_map(dep.field(record, 'Name'), base): found.append((i, record.encode('latin-1')))
-    return found
+    return sorted(found, key=lambda pair: dep.bare_map(pair[1]))
 
 
 def _after_base(lines, ledger, base, imported=False):
@@ -531,16 +532,18 @@ def _after_base(lines, ledger, base, imported=False):
 def package_base_records(lines, m):
     """The base map's records for the package `m`: the install's (base_records), else, for a base of the library of
     imported maps, the ones its manifest carries (source.records), each (None, bytes)."""
+    import mapsini
     found = base_records(lines, m['source']['map'])
     source = m.get('source') or {}
     if not found and source.get('imported'):
-        found = [(None, r.encode('latin-1')) for r in source.get('records') or [] if isinstance(r, str)]
+        records = [r for r in source.get('records') or [] if isinstance(r, str)]
+        found = [(None, r.encode('latin-1')) for r in sorted(records, key=mapsini.bare_map)]
     return found
 
 
 def plan_record(lines, base, variant, streams=(), replace=None, note='', mission=None, index=None, drops=None):
     """(where to insert, [a comment line, the record]): one of the base map's records under the variant's name and
-    out of rotation: the one at `index` (the base map's records in file order: the export's `missions` order), else
+    out of rotation: the one at `index` (the export's `missions` order), else
     mapsini.slot_record's (its abduction where it has one), streaming `streams` in free slots and each stream in
     `replace` (old name -> new) under its new name (the variant's own copy of the landing intro, F-45; a replacement
     the record doesn't stream is left out, and a `replace` it streams none of is an error). It goes after the base
@@ -567,12 +570,9 @@ def plan_record(lines, base, variant, streams=(), replace=None, note='', mission
     new, _ = dep.drop_for(new, drops)
     for patch in streams:
         new, _ = dep.add_stream(new, patch)
-    present = {was: now for was, now in (replace or {}).items() if f'MapName="{was}"'.encode() in new}
-    if replace and not present: raise ValueError(f'the record streams none of {", ".join(replace)} to replace')
-    for was, now in present.items():
-        new = new.replace(f'MapName="{was}"'.encode(), f'MapName="{now}"'.encode())
+    new = dep.renamed_maps(new, replace, required=True)
     comment = f'; {variant}: {base}\'s record under its own name, out of rotation ({note})'.encode()
-    return found[-1][0] + 1, [comment, new]
+    return max(i for i, _ in found) + 1, [comment, new]
 
 
 def mission_id(value):
@@ -1487,7 +1487,7 @@ def _install_variant(game, m, files, now=None, *, test=None, zone=None, mission=
 
 
 def map_record(game, name, mission=None):
-    """The record a play of a map alone plays for `mission` (an index into the map's records in file order, the
+    """The record a play of a map alone plays for `mission` (an index into the map's records in the
     export's `missions` order; None, the first): its text (bytes), from the install's own lines (the editor's taken
     out), or None for a map with no record. An InstallError for an index the map hasn't."""
     import mapsini as dep
@@ -1646,8 +1646,7 @@ def _rotation_plan(found, m, note, mode, pack):
         new, _ = dep.drop_for(new, m)
         for patch in m.get('streams') or []:
             new, _ = dep.add_stream(new, patch)
-        for was, now in (m.get('replaceStreams') or {}).items():
-            new = new.replace(f'MapName="{was}"'.encode(), f'MapName="{now}"'.encode())
+        new = dep.renamed_maps(new, m.get('replaceStreams'))
         if new in records: continue
         records.append(new)
         missions.append(dict(base_mission(line), label=mission))

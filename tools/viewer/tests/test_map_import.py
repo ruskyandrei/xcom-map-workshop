@@ -128,6 +128,8 @@ class Lines(unittest.TestCase):
         self.assertEqual(mapsini.field(out, 'DisplayName'), 'New_Map (Beta/Functionality Complete Shop) |0')
         self.assertEqual(mapsini.field(out, 'MapFamily'), 'URB_Shop')
         self.assertEqual(mapsini.slot_streams(out), ['CIN_DropshipIntros_New_Map', 'URB_Shop_Stream_New_Map', 'CIN_DropshipIntros'])
+        bare = line.replace('MapName="URB_Shop_Stream_Old_Map"', 'MapName=URB_Shop_Stream_Old_Map')
+        self.assertEqual(map_import.renamed(bare, 'Old_Map', 'New_Map', copies), out)
         self.assertEqual(map_import.renamed(zone('Old_Map'), 'Old_Map', 'New_Map'), zone('New_Map'))
         self.assertEqual(map_import.renamed(rule('Old_Map'), 'Old_Map', 'New_Map'), rule('New_Map'))
         self.assertEqual(map_import.renamed(line, 'Old_Map', 'Old_Map'), line)

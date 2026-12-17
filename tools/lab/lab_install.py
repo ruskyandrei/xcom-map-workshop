@@ -183,8 +183,7 @@ def status(work, game=None):
     slot = [l for l in maps if deploy_fixture.is_record(l) and deploy_fixture.field(l, 'DisplayName') == deploy_fixture.TEST_SLOT]
     if slot:
         line = slot[0]
-        print('test slot:', deploy_fixture.field(line, 'Name'), 'streams',
-              [s.decode('latin1') for s in __import__('re').findall(rb'MapName="([^"]+)"', line)])
+        print('test slot:', deploy_fixture.field(line, 'Name'), 'streams', deploy_fixture.slot_streams(line))
 
 
 def main(argv=None):

@@ -87,6 +87,7 @@ import paths  # noqa: E402
 import atomic_files
 from folder_scrub import EXAMPLE_GAME, UNKNOWN_FOLDER, USER_FOLDER, scrubbed, scrubber  # noqa: F401  (the pack's guard)
 import installs
+import mapsini
 import packs
 import spawnrules
 import pack_scripts
@@ -635,9 +636,8 @@ def _shared_intros(parts, files, work, record, cooked):
                 continue
             files.pop(f'{copy}.upk', None)
             p['files'] = sorted({f for f in p['files'] if f != f'{copy}.upk'} | {f'{name}.upk'})
-            swap = lambda line: line.replace(f'MapName="{copy}"', f'MapName="{name}"')  # noqa: E731
-            p['records'] = [swap(l) for l in p['records']]
-            p['packLines'] = [swap(l) for l in p['packLines']]
+            for key in ('records', 'packLines'):
+                p[key] = [mapsini.renamed_maps(line, {copy: name}) for line in p[key]]
             p.setdefault('introShared', []).append(dict(stream=stream, file=f'{name}.upk', instead=f'{copy}.upk'))
     return out
 
@@ -708,7 +708,7 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
             staged = _compressed(m, staged, work, packed)
             # replacing: the base map's live records the build has records for are commented out (switch), the others
             # stay in use (keep, F-118); a map whose records the install comments out has none
-            live = [l for l in lines if dep.is_record(l) and dep.field(l, 'Name') == base] if its == 'replace' else []
+            live = [l for l in lines if dep.is_record(l) and installs.same_map(dep.field(l, 'Name'), base)] if its == 'replace' else []
             stands = set(plan['standsFor'])
             switch = [dep.field(l, 'DisplayName') or '' for l in live if l.decode('latin-1') in stands]
             keep = [dep.field(l, 'DisplayName') or '' for l in live if l.decode('latin-1') not in stands]

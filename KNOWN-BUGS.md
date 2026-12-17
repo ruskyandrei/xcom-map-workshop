@@ -9,20 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-102 · Covert Extraction on a Research Outpost Redux variant can crash at startup
-
-- **What happens.** With Covert Extraction selected, the EXALT panel says the mission
-  is neither EXALT type. The editor skips the operative, arrays and reinforcement stages.
-  A variant can skip its fast-rope intro and crash before the first turn.
-- **Since.** Present in a 0.9.3 pack and reproduced in the 0.10.0 source. The first
-  affected release is unknown.
-- **Workaround.** Leave Covert Extraction off the variant so a replacement pack keeps
-  the game's own mission. Keep the whole original mission available, including its stream.
-- **Cause.** The editor misses two unquoted names. The original intro has no case
-  for the variant, unloads early and leaves stale events in reinforcement setup.
-- **Finding.** [F-415](research/findings-register.md#toolchain) and
-  [EXP-168](research/experiments/EXP-168-research-outpost-extraction.md).
-
 ### KB-76 · A battle on a tall grid can stop before the first turn
 
 - **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed

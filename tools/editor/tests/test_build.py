@@ -88,6 +88,18 @@ def shell_floor_off(raw):
 
 
 class ConfigLines(unittest.TestCase):
+    def test_bare_streams_select_the_intro_and_write_both_copies(self):
+        source = record('researchoutpost_ewi')
+        base = 'URB_ResearchOutpost_EWI'
+        intro, level = 'CIN_FastropeIntros', 'URB_ResearchOutpost_CovExt'
+        for line in (source, source.replace('"' + base + '"', base)):
+            self.assertEqual(build.intro_streams([line]), [intro])
+            copies = {intro: intro + '_Test', level: level + '_Test'}
+            config = build.config_lines([line], None, None, base, VARIANT, None, None, intros=copies)
+            self.assertEqual(mapsini.slot_streams(config['maps'][0]), [*copies.values(), 'patch_researchoutpost'])
+            self.assertEqual(mapsini.stream_slots(config['maps'][0]), [0, 1, 2])
+            self.assertEqual(mapsini.field(config['maps'][0], 'Name'), VARIANT)
+
     def test_the_base_record_renamed_out_of_rotation_with_the_patch_in_a_free_slot(self):
         bar = record('bar')
         c = build.config_lines(['[XComGame.XComMapManager]', bar, record('templeship')],
@@ -3290,6 +3302,14 @@ class Builds(unittest.TestCase):
         self.spec['objects'] = [dict(type='lights', deletes=[], changes=[], adds=[], area=[])]
         with self.assertRaisesRegex(build.BuildError, 'changes nothing'):
             self.make().run()
+
+    def test_bare_streams_require_the_first_export_that_reads_them(self):
+        cfg = self.lwr / 'XEW/XComGame/Config/DefaultMaps.ini'
+        cfg.write_bytes(cfg.read_bytes().replace(b'MapName="patch_bar"', b'MapName=patch_bar'))
+        with mock.patch.object(compiler, 'find_export', side_effect=compiler.ExportMissing('prepare the map')) as find:
+            with self.assertRaisesRegex(build.BuildError, 'prepare the map'):
+                self.make().run()
+            self.assertEqual(find.call_args.kwargs['minimum'], 60)
 
     def test_the_export_asked_for_is_one_with_light_metadata(self):
         seen = []

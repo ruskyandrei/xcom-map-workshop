@@ -808,6 +808,23 @@ class MapFeatures(Editing):
             dict(actor=P+'Agent_0', kind='operative', location=[48, 48, 48])]))
         sf.write_scene(self.ws.cache, scene)
 
+    def test_bare_extraction_level_distinguishes_a_kept_mission_from_a_donor(self):
+        import export
+        scene = ef.scene_data()
+        line = ('Maps=(Name=%s, MissionType=eMission_CovertOpsExtraction, '
+                'StreamingMaps[0]=(MapName=CIN_FastropeIntros), StreamingMaps[1]=(MapName=Depot_EXT))' % scene['name'])
+        scene['missions'] = export.map_records(Path(scene['name'] + '.upk'), records=[line])
+        scene['streams'] = dict(Depot_EXT=dict(kind='mission', missionObjects=[
+            dict(actor=P+'Array_0', kind='radar', location=[0, 0, 0])]))
+        scene['donors'] = dict(CaptureAndHold=dict(stream='Other_CNH', missionObjects=[]))
+        sf.write_scene(self.ws.cache, scene)
+        code, info = self.mm('features', 'depot', 'exalt')
+        self.assertEqual(code, 0, info)
+        levels = info['data']['exalt']
+        self.assertEqual(levels['Depot_EXT']['baseMissions'], [dict(record=0, label='Covert extraction')])
+        self.assertEqual(levels['Other_CNH']['baseMissions'], [])
+        self.assertEqual(levels['Depot_EXT']['parts'][0]['target'], 'stream:Depot_EXT:Array_0')
+
     def test_mission_level_drop_in_is_discoverable_and_moves_by_tiles(self):
         scene = ef.scene_data()
         scene['streams'] = dict(Depot_Night=dict(kind='mission', missionObjects=[

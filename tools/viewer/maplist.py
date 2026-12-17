@@ -9,7 +9,7 @@ mission it serves (an abduction, a terror site, capture-and-hold...). For each m
   abduction, ufo (crashed and landed), terror, council (special missions with a council type: rescue, bomb,
   assault, extraction), exalt (covert extraction, capture-and-hold data recovery, the EXALT raid), story (alien
   bases, Temple Ship, base defence, the DLC and tutorial missions), other (multiplayer);
-- `missions`: its records' mission types, in file order, with their display names;
+- `missions`: its records' mission types, in project order (records), with their display names;
 - `package`: where its package is (the EW folder first, then the base game's).
 
 The strategy map (the XCOM base, Command1) is left out: it is not a battle map.
@@ -91,8 +91,9 @@ def switched_off(line, live_names):
 
 
 def records(text):
-    """The records the editor works from, in file order, each as the file writes it (trailing blanks included): the live
-    ones and the commented-out ones it takes (switched_off), without the ';' and what comes before the record."""
+    """The live records and the commented-out ones taken by switched_off, as written (including trailing blanks).
+    Keep file order within each group. EW's bare Name records were invisible before export 60 and must not
+    displace the quoted records a saved project addresses by index. Keep in sync with installs.base_records."""
     live = {mapsini.field(l, 'Name') for l in live_records(text)}
     out = []
     for line in text.splitlines():
@@ -102,7 +103,7 @@ def records(text):
             record = switched_off(line, live)
             if record:
                 out.append(record)
-    return out
+    return sorted(out, key=mapsini.bare_map)
 
 
 def record_kind(line):
@@ -155,7 +156,7 @@ def lwr_maps(lwr):
     """{map name: entry} for every map the install's records name (records: the live ones and SWITCHED_OFF's; see the
     module notes). The records are LWR's own: what the editor installed (installs.py) is taken out first."""
     import installs
-    maps = {}
+    maps, spelling = {}, {}
     for line in records(installs.maps_text(lwr)):
         name = mapsini.field(line, 'Name')
         if not name or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_-]*', name):
@@ -163,6 +164,7 @@ def lwr_maps(lwr):
         group, mission, label = mission_of(line)
         if mission in LEFT_OUT:
             continue
+        name = spelling.setdefault(name.lower(), name)     # EW uses both Trainyard and TrainYard
         entry = maps.setdefault(name, dict(name=name, family=mapsini.field(line, 'MapFamily') or name, displays=[],
                                            missions=[], groups=[]))
         entry['displays'].append(mapsini.field(line, 'DisplayName') or '')

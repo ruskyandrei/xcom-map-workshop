@@ -181,10 +181,11 @@ import settings
 #     rebuild volume's brush `box` beside its cube (scene_metadata.rebuild_spheres); what a chooser takes an actor by
 #     on every actor's record (chooser_fields: `tag` where it is not the class's name, and a light's, effect's,
 #     sound's, flare's or decal's `archetype` and `editorLayers`)
+# 60: include mission levels and intros named without quotes, including EW's bare map records (F-415).
 # The library's pieces are not kept by this version (since 24 November 2026: library.piece_folder): a change here to
 # what a piece of another map carries (its meshes, materials or textures as written, or a field of its record) raises
 # library.PIECE_VERSION as well, and tests/test_piece_version.py's fingerprints are written again.
-EXPORT_VERSION = 59
+EXPORT_VERSION = 60
 LIGHT_METADATA_VERSION = 1
 # What reading one piece, texture, record or streamed package of a damaged or modded package can raise, caught alike by
 # every per-piece guard of the export so one unreadable actor never ends the whole map's (review finding 50): the

@@ -8,7 +8,7 @@ import unittest
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import mapsini  # noqa: E402
-from viewer_fixtures import record  # noqa: E402
+from viewer_fixtures import dep, record  # noqa: E402
 
 
 class Fields(unittest.TestCase):
@@ -48,6 +48,60 @@ class Fields(unittest.TestCase):
         self.assertIn(b'DisplayName="URB_Bar_Remix (Caf\xe9) |0"', written)
         self.assertEqual(mapsini.set_field(line.decode('latin-1'), 'DisplayName', 'URB_Bar_Remix (Caf\xe9) |0'),
                          written.decode('latin-1'))
+
+
+class BareStreams(unittest.TestCase):
+    def test_only_slots_inside_the_record_are_read_or_edited(self):
+        body = 'Maps=(Name=Depot, DisplayName="Depot )", StreamingMaps[0]=(MapName=Level_A))'
+        suffix = ', StreamingMaps[1]=(MapName="Outside"))'
+        line = body + suffix
+        self.assertEqual(mapsini.slot_streams(line), ['Level_A'])
+        self.assertEqual(mapsini.stream_slots(line), [0])
+        self.assertEqual(mapsini.renamed_maps(line, {'Outside': 'Other'}), line)
+        self.assertEqual(mapsini.drop_streams(line, ['Outside']), (line, []))
+        added, slot = mapsini.add_stream(line, 'Level_B')
+        self.assertEqual((slot, mapsini.slot_streams(added)), (1, ['Level_A', 'Level_B']))
+        self.assertTrue(added.endswith(suffix))
+
+    def test_bare_and_quoted_names_keep_slots_and_transforms(self):
+        line = ('Maps=(Name=Depot, MapFamily=Depot_Family, DisplayName="Depot MapName=Fake, test", '
+                'StreamingMaps[0]=(MapName = CIN_Entry, Loc=(X=-42,Y=1,Z=0)), '
+                'StreamingMaps[2]=(Rot=(Yaw=4096), MapName=Depot_Ext), '
+                'StreamingMaps[1]=(MapName="Depot_Ext_Long"), StreamingMaps[5]=(MapName=Patch_Top))')
+        for original in (line, line.encode('latin-1')):
+            self.assertEqual(mapsini.field(original, 'Name'), 'Depot')
+            self.assertEqual(mapsini.field(original, 'MapFamily'), 'Depot_Family')
+            self.assertEqual(mapsini.slot_streams(original), ['CIN_Entry', 'Depot_Ext', 'Depot_Ext_Long', 'Patch_Top'])
+            with self.assertRaisesRegex(ValueError, 'already'):
+                mapsini.add_stream(original, 'depot_EXT')
+            new = mapsini.renamed_maps(original, {'depot_ext': 'New_Ext', 'Fake': 'Wrong', 'New_Ext': 'Wrong'})
+            expected = line.replace('MapName=Depot_Ext)', 'MapName="New_Ext")')
+            self.assertEqual(new, expected if isinstance(original, str) else expected.encode('latin-1'))
+            left, gone = mapsini.drop_streams(original, ['cin_entry', 'patch_top'])
+            self.assertEqual(gone, ['CIN_Entry', 'Patch_Top'])
+            self.assertEqual(mapsini.stream_slots(left), [1, 0])
+            self.assertEqual(mapsini.slot_streams(left), ['Depot_Ext', 'Depot_Ext_Long'])
+            self.assertIn('Yaw=4096', str(left))
+            self.assertEqual(mapsini.slot_streams(mapsini.drop_patches(original)[0]),
+                             ['CIN_Entry', 'Depot_Ext', 'Depot_Ext_Long'])
+
+    def test_research_outpost_play_rotation_and_lab(self):
+        import installs
+        from viewer_fixtures import SLOT
+        source = record('researchoutpost_ewi')
+        base, variant = 'URB_ResearchOutpost_EWI', 'OutpostTest'
+        copies = {'CIN_FastropeIntros': 'CIN_FastropeIntros_Test', 'URB_ResearchOutpost_CovExt': 'Extraction_Test'}
+        expected = [*copies.values(), 'patch_researchoutpost']
+        lines = [mapsini.set_field(record('liquorstore'), 'DisplayName', SLOT), source]
+        _, play = installs.plan_record(lines, base, variant, replace=copies)
+        _, _, lab = dep.plan_maps(lines, base, variant, slot_name=SLOT, replace=copies)
+        manifest = dict(variant=variant, source=dict(map=base), replaceStreams=copies)
+        rotation = installs.rotation_plan(lines, manifest, mode='replace', pack=True)
+        for line in (play[-1], lab, rotation['block'][-1]):
+            self.assertEqual(mapsini.field(line, 'Name'), variant)
+            self.assertEqual(mapsini.slot_streams(line), expected)
+        with self.assertRaisesRegex(ValueError, 'streams none'):
+            installs.plan_record(lines, base, variant, replace={'Other': 'Unused'})
 
 
 class PatchLevels(unittest.TestCase):
