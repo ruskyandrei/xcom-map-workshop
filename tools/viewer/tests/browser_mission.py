@@ -24,12 +24,19 @@ def check_streams(page):
         assert page.evaluate(helpers) == 0
     missions = page.evaluate('viewer.data.missions.length')
     assert page.locator('#missionPick').is_visible() == (missions > 1)
+    first_with_piece = None
     if missions > 1:
         for i in list(range(missions)) + [0]:
             page.locator('#mission').select_option(str(i))
             assert page.evaluate('viewer.mission()') == i
             consistent()
+            if first_with_piece is None and page.evaluate(shown):
+                first_with_piece = i
         assert 'mission=' not in page.url
+    # Many maps show only hidden helpers on their first mission. Exercise the visible piece
+    # on the mission that actually loads it, then leave the page on the original record.
+    if first_with_piece:
+        page.locator('#mission').select_option(str(first_with_piece))
     piece = page.evaluate("[...viewer.roots.values()].find(r => r.userData.source.layer === 'stream' && r.visible)?.userData.source.id")
     if not piece: return skip('streams', 'a streamed piece edited: none is drawn')
     before = page.evaluate('viewer.changes().total')
@@ -46,6 +53,10 @@ def check_streams(page):
     assert page.evaluate('viewer.changes().total') == before
     assert not any(o['target']['level'] == 'stream' for o in page.evaluate('viewer.editState().overrides'))
     page.evaluate('viewer.select(null)')
+    if first_with_piece:
+        page.locator('#mission').select_option('0')
+        consistent()
+        assert 'mission=' not in page.url
     # a mission's object moves with its group (mission types plan, Part E): its gizmo on its marker, the group's parts
     # saved as stream overrides, its streamed mesh drawn where it stands; one undo step puts it all back
     found = page.evaluate("""() => {
