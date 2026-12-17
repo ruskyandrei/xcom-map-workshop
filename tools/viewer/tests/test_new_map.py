@@ -1,6 +1,7 @@
 """Local New map recipes, first save and recovery using the installed service with temporary stores."""
 from concurrent.futures import ThreadPoolExecutor
 import json
+import ntpath
 from pathlib import Path
 import sys
 import tempfile
@@ -259,6 +260,41 @@ class NewMap(unittest.TestCase):
         self.assertEqual(entries[0]['exportPath'], entries[1]['exportPath'])
         self.assertEqual(self.generator.call_count, 1)
         self.assertEqual(self.exporter.call_count, 1)
+
+    @unittest.skipUnless(hasattr(ntpath, '_getfinalpathname'), 'Windows path resolution')
+    def test_lock_directory_created_during_the_first_location_check(self):
+        recipe = self.ask(**self.options, preview=True)['blankBase']
+        folder = map_sources.generated_folder(self.library) / new_map.source_name(recipe)
+        resolve = ntpath._getfinalpathname
+
+        def concurrent(path):
+            try:
+                return resolve(path)
+            except OSError:
+                # A second writer takes the guard while Windows is resolving the missing path.
+                if Path(path) == folder and not folder.parent.exists():
+                    folder.parent.mkdir(parents=True)
+                raise
+
+        with mock.patch.object(ntpath, '_getfinalpathname', concurrent):
+            entry = new_map.ensure(self.game, self.library, self.cache, recipe)
+        self.assertEqual(entry['folder'], folder)
+        self.generator.assert_called_once()
+
+    def test_a_new_parent_outside_the_library_still_blocks_preparation(self):
+        recipe = self.ask(**self.options, preview=True)['blankBase']
+        folder = map_sources.generated_folder(self.library) / new_map.source_name(recipe)
+        resolve = Path.resolve
+
+        def redirected(path):
+            if path == folder:
+                folder.parent.mkdir(parents=True, exist_ok=True)
+                return self.root / 'elsewhere' / folder.name
+            return resolve(path)
+
+        with mock.patch.object(Path, 'resolve', redirected), self.assertRaisesRegex(projects.ProjectError, 'conflicts'):
+            new_map.ensure(self.game, self.library, self.cache, recipe)
+        self.generator.assert_not_called()
 
     def test_two_creators_cannot_take_the_same_previewed_name(self):
         barrier = threading.Barrier(2)

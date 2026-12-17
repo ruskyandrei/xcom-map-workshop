@@ -140,7 +140,13 @@ def _entry(game, imported, recipe, source):
     if imported is None:
         raise ProjectError(409, 'New map needs a local folder for generated sources.', code='blank-storage')
     folder = map_sources.generated_folder(imported) / name
-    if (not folder.resolve().is_relative_to(Path(imported).resolve()) or folder.is_symlink()
+    parent_existed = folder.parent.is_dir()
+    inside = folder.resolve().is_relative_to(Path(imported).resolve())
+    # Another writer creating the lock directory mid-resolution can leave a Windows extended
+    # path prefix on only one side. Check both paths again if the parent just appeared.
+    if not inside and not parent_existed and folder.parent.is_dir():
+        inside = folder.resolve().is_relative_to(Path(imported).resolve())
+    if (not inside or folder.is_symlink()
             or (folder / map_sources.MAP_FILE).is_symlink() or (Path(imported) / name).exists()
             or (map_sources.package_of(game, None, name) or map_sources.install_records(game, name))):
         raise ProjectError(409, f'The source name {name} conflicts with another location. The existing files were kept.',
