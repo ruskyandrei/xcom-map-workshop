@@ -16,7 +16,9 @@ def check_destruction(page, is_bar):
     find = """name => [...viewer.roots.values()].find(r => r.userData.source.actor === name && r.userData.source.layer === 'base')
                 ?.userData.source.id"""
     before = page.evaluate('viewer.gizmo.active')
-    shown = page.evaluate(fields, before)
+    # A focused destruction run can start with nothing selected.
+    sample = before or page.evaluate("viewer.data.objects.find(o => o.layer === 'base' && o.mesh && !o.hidden).id")
+    shown = page.evaluate(fields, sample)
     assert shown.get('Destructible'), shown
     if is_bar:
         pl = 'TheWorld.PersistentLevel.'
@@ -27,8 +29,43 @@ def check_destruction(page, is_bar):
         assert pane['Destructible'] == 'Yes, a part at a time' and pane['Health'] == '10 (Toughness_GLASS, fragile)', pane
         assert ground['Destructible'] == 'No' and 'Health' not in ground, ground
         if page.evaluate('viewer.data.exporterVersion') >= 52:
+            check_disappearing_prop(page, find, pl, fields, glass)
             check_props_built_broken(page, find, pl)
     page.evaluate('id => viewer.select(id)', before)
+
+
+def check_disappearing_prop(page, find, pl, fields, glass):
+    """A moving van door disappears. Its Damage panel explains Delete without B breaking the linked van."""
+    door = page.evaluate(find, pl + 'XComDestructibleActor_17')
+    assert page.evaluate(fields, door)['Destructible'] == 'Yes, not by bullets'
+    assert page.locator('#pieceBreakBox').is_visible() and page.locator('#pieceBroken').is_visible()
+    assert page.locator('#pieceBreak').is_disabled() and page.locator('#pieceRepair').is_disabled()
+    assert not page.locator('#pieceBlastSize').is_visible() and not page.locator('#pieceFurtherRow').is_visible()
+    assert 'no broken version' in page.locator('#pieceBreak').get_attribute('title')
+    assert 'Ctrl+Z' in page.locator('#pieceRepair').get_attribute('title')
+    assert 'disappears when destroyed' in page.locator('#sourceFields dt:text-is("Destructible") + dd').get_attribute('title')
+    note = page.locator('#pieceBroken').inner_text()
+    assert 'disappears when destroyed' in note and 'Linked pieces' in note and 'Delete' in note, note
+    assert 'cab' in page.locator('#pieceBreakHow').text_content()
+    assert 'linked pieces' in page.locator('#editDelete').get_attribute('title')
+    original = page.viewport_size
+    try:
+        page.set_viewport_size(dict(width=800, height=original['height']))
+        assert page.get_by_role('button', name='Save as prefab…', exact=True).is_visible()
+        assert page.locator('#selectionPrefab').evaluate('b => b.scrollWidth <= b.clientWidth')
+        assert page.locator('#pieceBreakBox').evaluate('b => b.scrollWidth <= b.clientWidth')
+    finally:
+        page.set_viewport_size(original)
+    before = page.evaluate('viewer.editState()')
+    page.keyboard.press('b')
+    assert page.evaluate('viewer.editState()') == before
+    # Switching back to a fracturing piece restores its original controls and tips.
+    page.evaluate(fields, page.evaluate(find, glass))
+    assert page.locator('#pieceBlastSize').is_visible() and page.locator('#pieceBreak').is_enabled()
+    assert 'blast' in page.locator('#pieceBreak').get_attribute('title')
+    assert 'Delete' not in page.locator('#pieceBroken').inner_text()
+    page.evaluate(fields, page.evaluate(find, pl + 'XComLevelActor_242'))
+    assert not page.locator('#pieceBreakBox').is_visible()
 
 
 def check_props_built_broken(page, find, pl):
@@ -42,13 +79,15 @@ def check_props_built_broken(page, find, pl):
     page.evaluate('id => viewer.select(id)', window)
     assert page.locator('#pieceBreakBox').is_visible()
     assert not page.locator('#pieceBlastSize').is_visible()
+    assert page.locator('#pieceBreak').is_enabled() and 'damaged (B)' in page.locator('#pieceBreak').get_attribute('title')
     page.keyboard.press('b')
     assert page.evaluate(state, window) == 'damaged'
     damaged = page.evaluate(f"viewer.data.objects.find(o => o.actor === '{pl}XComDestructibleActor_103').destruction.states.damaged.mesh")
     page.wait_for_function(f'id => ({drawn})(id).includes("{damaged}")', arg=window)
     assert page.locator('#pieceBroken').inner_text() == 'Starts damaged'
     assert page.locator('#pieceBreak').is_disabled() and not page.locator('#pieceRepair').is_disabled()
-    assert 'Destroyed, it is gone' in page.locator('#pieceBreakHow').inner_text()
+    assert 'disappears when destroyed' in page.locator('#pieceBreakHow').text_content()
+    assert 'Delete' in page.locator('#pieceBreak').get_attribute('title')
     record = page.evaluate(f"viewer.editState().overrides.find(r => r.target.actor === '{pl}XComDestructibleActor_103')")
     assert record == dict(target=record['target'], state='damaged'), record
     assert 'broken' in page.locator('#editCount').inner_text()

@@ -2,7 +2,7 @@
 // its next state, a car's state on its members, how a member is drawn, and the section's words.
 // Run: node tools/viewer/tests/prop_breaking_test.mjs
 import assert from 'node:assert/strict';
-import { PROP_STATES, assemblyState, goneStates, memberLook, nextState, offered, sharesState, stateHint,
+import { PROP_STATES, assemblyState, goneStates, memberLook, nextState, offered, propControls, sharesState, stateHint,
          stateWords } from '../web/prop_breaking.js';
 
 const look = (kind, extra = {}) => ({ look: kind, blast: false, burns: false, remoteEvents: [], ...extra });
@@ -56,7 +56,28 @@ assert.deepEqual(memberLook({ actorClass: 'XComLevelActor' }, 'destroyed', true)
 assert.equal(stateWords(null), '');
 assert.equal(stateWords('damaged'), 'Starts damaged');
 assert.equal(stateWords('destroyed'), 'Starts destroyed');
-assert.equal(stateHint(window), 'Destroyed, it is gone: delete it to have it gone.');
-assert.equal(stateHint(piece({ damaged: look('gone'), destroyed: look('gone') })), 'Damaged or destroyed, it is gone: delete it to have it gone.');
+assert.equal(stateHint(window), 'This piece disappears when destroyed.');
+assert.equal(stateHint(piece({ damaged: look('gone'), destroyed: look('gone') })), 'This piece disappears when damaged or destroyed.');
 assert.equal(stateHint(crate), '');
+for (const hidden of [glass, { ...door, cover: {} }, { ...door, added: { generated: {} } },
+                      piece({ damaged: look(null) }), piece({ destroyed: look('mesh', { mesh: null }) })]) {
+  assert.equal(propControls(hidden, null), null);
+}
+const gone = propControls(door, null, null);
+assert.equal(gone.canBreak, false);
+assert.equal(gone.canRepair, false);
+assert.match(gone.note, /disappears when destroyed.*Delete/);
+assert.doesNotMatch(gone.note, /Linked/);
+assert.match(gone.break, /no broken version/);
+assert.match(gone.repair, /Ctrl\+Z/);
+for (const [family, part] of [['van', 'cab'], ['car', 'body']]) {
+  const copy = propControls({ ...door, added: {} }, null, { family });
+  assert.match(copy.note, /turn off Linked pieces.*alone.*Delete/);
+  assert.ok(copy.how.includes(part) && copy.how.includes('Break (B)'));
+}
+assert.match(propControls(window, null).break, /damaged \(B\)/);
+assert.match(propControls(window, 'damaged').break, /disappears when destroyed.*Delete/);
+assert.match(propControls(car, null).break, /destroyed \(B\)/);
+assert.match(propControls(car, 'destroyed').break, /last available state/);
+assert.match(propControls(crate, 'damaged').repair, /Restore/);
 console.log('prop breaking: ok');

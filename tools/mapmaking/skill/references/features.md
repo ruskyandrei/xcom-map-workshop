@@ -71,6 +71,11 @@ Inspect the hold and wave warnings and test mission events in a user-controlled 
 Use the [variant commands](missions.md#variants-on-a-shared-layout). To break a selected piece on
 the crash copy, give its inspect target to damage with state damaged or destroyed, or restore to undo.
 For example, `{"op":"damage","target":"base:XComDestructibleActor_71","state":"destroyed"}`.
+For a base prop, check `mapmaker inspect <key> --target <target> --json` first. In the entry's
+`export.destruction.states`, Break can use a material change or a mesh with a mesh key. A look of
+`gone` means the piece disappears. To leave out a standalone prop, use `delete` and check that
+target again. Check `assembly` before deleting. The change list deletes the whole assembly.
+For a wreck, target the van's cab or the car's body with `damage` instead.
 Choose parts from a matching game crash layout. Check every changed hull section and diagonal mark.
 
 ## Additional reinforcement points and arrays

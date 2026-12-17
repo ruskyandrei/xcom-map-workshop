@@ -309,7 +309,9 @@ OPERATIONS = {
                             [TARGET_FIELD, ('at', 'xyz', 'world location or centre'), ('yaw', 'degrees', 'piece yaw'),
                              ('radius', 'number', 'area reach in game units'), ('action', 'text', 'delete or restore')],
                             required=('target',)),
-    'damage': Operation('8', 'Set initial damage for a base piece or a copy. The compiler checks what can break.',
+    'damage': Operation('8', 'Set initial damage for a base piece or a copy. Break needs a mesh or material change. '
+                        'If the piece disappears (look "gone"), use delete for a standalone piece. '
+                        'Deleting an assembly member removes the whole assembly.',
                         [TARGET_FIELD, ('state', 'text', 'damaged, destroyed or restore'), WAS], required=('target', 'state')),
     'missions': Operation('7c', 'The missions the map serves, as the Missions window lists them: `set` the whole list (null: '
                           'every one of the base map\'s), or `add` entries and `drop` positions of the list as it is. An '

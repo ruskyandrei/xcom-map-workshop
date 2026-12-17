@@ -1321,6 +1321,8 @@ body.tactical .buildrail .buildfly { display: none; }
      the edit buttons still fit the header at 1024 wide */
   header .projectpick span { max-width: 140px; } }
 @media (max-width: 800px) { .pick small { display: none; } #inspector { width: 250px; }
+  /* Keep the selection buttons on one line above Damage in the narrow inspector. */
+  #selectionPrefab span { display: none; }
   #viewport:has(#inspector:not([hidden])) #gridPanel { right: 274px; }
   header .projectpick span { max-width: 80px; } .brand { display: none; } }
 

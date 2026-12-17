@@ -21,7 +21,7 @@ import { TILE } from './constants.js';
 import { onHub } from './edit_hub.js';
 import { breaking, data, roots, selected, setBreaking } from './editor_state.js';
 import { cloneBlasts, slabBreaks } from './piece_records.js';
-import { assemblyState, memberLook, nextState, offered, sharesState, stateHint, stateWords } from './prop_breaking.js';
+import { assemblyState, memberLook, nextState, offered, propControls, propLooks, sharesState } from './prop_breaking.js';
 import { recall, remember } from './storage.js';
 import { plural } from './dom_words.js';
 
@@ -300,37 +300,33 @@ export function createMadeBreaking({ $, assemblyOf, changeWall, drawLook, flashH
   }
   // The Damage section of a prop: Break steps, Repair mends, the note says its state; no blast size, no Breaks further
   const FRACTURE_WORDS = { break: $('pieceBreak').title, repair: $('pieceRepair').title, how: $('pieceBreakHow').textContent };
-  const PROP_WORDS = {
-    break: 'Break it: its next look, damaged and then destroyed where it has them, built so from the battle\'s start (B). Ctrl+Z takes it back',
-    repair: 'Mend it as the map has it',
-    how: 'It is built with its broken look and collision from the battle\'s start, with no effect, blast or sound. Built damaged, a hit later breaks it further; built destroyed, it never blasts or burns.' };
   function sectionWords(words, prop) {
     $('pieceBreak').title = words.break; $('pieceRepair').title = words.repair;
+    $('pieceBreakHow').textContent = words.how;
     $('pieceBlastSize').hidden = prop;
   }
-  function propRow(root) {
-    const o = root.userData.source, state = root.userData.propState ?? null;
-    sectionWords(PROP_WORDS, true);
+  function propRow(controls) {
+    sectionWords(controls, true);
     $('pieceBreak').classList.remove('on');
-    $('pieceBreak').disabled = nextState(state, offered(o)) === undefined;
-    $('pieceRepair').disabled = !state;
-    $('pieceBroken').textContent = stateWords(state);
+    $('pieceBreak').disabled = !controls.canBreak;
+    $('pieceRepair').disabled = !controls.canRepair;
+    $('pieceBroken').textContent = controls.note;
     $('pieceFurtherRow').hidden = true;
-    $('pieceBreakHow').textContent = [PROP_WORDS.how, stateHint(o)].filter(Boolean).join(' ');
   }
 
   // As something is picked (the edit hub's select runs, edit_hub.js): the Break row of one of the map's fracturing
   // pieces or of a destructible prop, shown for it and filled.
   onHub('select-sections', 'break', root => {
     const o = root?.userData.source;
-    $('pieceBreakBox').hidden = !mapBreakable(o) && !propBreakable(o);
+    // A prop that disappears gets an explanation without enabling B on the rest of the selection.
+    const controls = propLooks(o) && propControls(o, root.userData.propState, assemblyOf(o));
+    $('pieceBreakBox').hidden = !mapBreakable(o) && !controls;
+    if (controls) propRow(controls);
   });
   onHub('select-piece', 'break', (root, obj) => {
-    if (propBreakable(obj)) { propRow(root); return; }
     if (!mapBreakable(obj)) return;
     sectionWords(FRACTURE_WORDS, false);
     $('pieceBreak').disabled = false;
-    $('pieceBreakHow').textContent = FRACTURE_WORDS.how;
     breakRow('piece', { blasts: root.userData.blasts, breaksFurther: root.userData.breaksFurther }, obj.keepsPieces);
   });
 

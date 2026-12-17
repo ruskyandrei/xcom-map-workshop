@@ -458,11 +458,11 @@
       <div id="details"></div>
       <div class="actions" role="toolbar" aria-label="Selection">
         <button id="editCopy" type="button" aria-label="Copy" title="Copy (Ctrl+C); Ctrl+V then shows it at the cursor, and a click places it"><svg class="i"><use href="#i-copy"/></svg></button>
-        <button id="editDelete" type="button" aria-label="Delete" title="Delete (Del); Ctrl+Z brings it back"><svg class="i"><use href="#i-trash"/></svg></button>
+        <button id="editDelete" type="button" aria-label="Delete" title="Delete everything selected (Del), including linked pieces. Ctrl+Z brings them back."><svg class="i"><use href="#i-trash"/></svg></button>
         <button id="editKind" type="button" aria-label="Select all of this kind"><svg class="i"><use href="#i-kind"/></svg><span id="editKindCount"></span></button>
         <button id="editReset" type="button" aria-label="Reset piece" title="Reset piece: put the selected pieces back where the map has them"><svg class="i"><use href="#i-reset"/></svg></button>
         <span class="spacer"></span>
-        <button id="selectionPrefab" class="labelled" type="button" title="What is selected (its pieces, lights, groups and buildings) saved as a prefab, to place in any map as one thing (the Add panel's Prefabs tab places them; the Map button's A prefab… opens them)"><svg class="i"><use href="#i-prefab"/></svg><span>Save as prefab…</span></button>
+        <button id="selectionPrefab" class="labelled" type="button" aria-label="Save as prefab…" title="Save the selection as a prefab. Place it from Add → Prefabs or edit it from Map → A prefab…"><svg class="i"><use href="#i-prefab"/></svg><span>Save as prefab…</span></button>
       </div>
       <div id="cleanupPiece" class="lightbox" hidden></div>
       <div id="patchBox" class="lightbox" hidden>
@@ -474,11 +474,11 @@
       <div id="pieceBreakBox" class="lightbox" hidden>
         <div class="posehead">Damage <button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
         <div class="row breakrow">
-          <button id="pieceBreak" type="button" title="Break it: each click on it sets off a blast that knocks out the fragments within its reach, as the game's maps keep pieces broken (B; Esc stops). Ctrl+Z takes a blast back">Break</button>
+          <button id="pieceBreak" type="button" aria-describedby="pieceBroken" title="Break it: each click on it sets off a blast that knocks out the fragments within its reach, as the game's maps keep pieces broken (B; Esc stops). Ctrl+Z takes a blast back">Break</button>
           <select id="pieceBlastSize" title="How far a blast reaches">
             <option value="1">1 tile</option><option value="2">2 tiles</option><option value="3">3 tiles</option>
           </select>
-          <button id="pieceRepair" type="button" title="Mend it as the map has it: every blast taken back">Repair</button>
+          <button id="pieceRepair" type="button" aria-describedby="pieceBroken" title="Mend it as the map has it: every blast taken back">Repair</button>
           <span id="pieceBroken" class="lightnote"></span>
         </div>
         <label id="pieceFurtherRow" class="check" title="In the game this roof or floor stays as broken here, as the game keeps its own roofs and floors whole: the Build cuts the hole into a copy of its mesh. Ticked, explosions go on breaking it in battle, as walls break" hidden><input id="pieceFurther" type="checkbox"> Breaks further in battle</label>

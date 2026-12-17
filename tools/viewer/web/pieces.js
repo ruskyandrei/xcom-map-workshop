@@ -9,6 +9,7 @@ import { withoutLocalLights } from './lighting.js';
 import { pieceKind, inKind, setKindOptions } from './piece_categories.js';
 import { short } from './dom_words.js';
 import { stateOfRoot } from './piece_records.js';
+import { stateHint } from './prop_breaking.js';
 // Every piece is in a family (the compiler's FAMILIES, served by tools/viewer/families.py with the map's assemblies),
 // which says whether the Build makes it: static scenery, destructible props, collectibles, ladders, doors, cars, vans,
 // fracturing pieces (walls, storey floors) and physics props build; a class with no family of its own is drawn and
@@ -62,7 +63,8 @@ export function destructionNote(obj, version) {
     ? 'Fragile: any damage hurts it, bullets too' :`Only hits by ${FRACTURING_DAMAGE} hurt it; bullets don't`}`;
   if (obj.actorClass === 'XComCollectible') return { destructible: 'Yes: its first damage destroys it', health,
     title: `A collectible blows itself up as soon as it is damaged, whatever its health. ${damage}` };
-  return { destructible: d.flags.includes('bFragile') ? 'Yes, by any damage' : 'Yes, not by bullets', health, title: damage };
+  return { destructible: d.flags.includes('bFragile') ? 'Yes, by any damage' : 'Yes, not by bullets', health,
+    title: [damage, stateHint(obj)].filter(Boolean).join(' ') };
 }
 const ROLES = { interior: 'Play area', backdrop: 'Backdrop', roof: 'Roofs', helper: 'Helpers' };
 const SORTS = {

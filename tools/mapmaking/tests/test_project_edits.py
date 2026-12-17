@@ -58,6 +58,25 @@ class Editing(fx.Computer):
 
 
 class Inspect(Editing):
+    def test_inspect_shows_when_a_destructible_disappears_and_delete_leaves_it_out(self):
+        scene = ef.scene_data()
+        actor = 'XComDestructibleActor_70'
+        prop = next(o for o in scene['objects'] if o['actor'] == P + actor)
+        prop['destruction'] = dict(kind='prop', states=dict(destroyed=dict(look='gone')))
+        sf.write_scene(self.ws.cache, scene)
+        target = 'base:' + actor
+        code, answer = self.mm('inspect', 'depot', '--target', target)
+        self.assertEqual(code, 0, answer)
+        entry, = answer['data']['entries']
+        self.assertEqual(entry['export']['destruction']['states']['destroyed']['look'], 'gone')
+        self.assertNotIn('assembly', entry)
+        self.assertIn('use delete for a standalone piece', change_lists.help_text())
+        code, answer = self.apply([dict(op='delete', target=target)])
+        self.assertEqual(code, 0, answer)
+        code, answer = self.mm('inspect', 'depot', '--target', target)
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(answer['data']['entries'][0]['status'], 'deleted')
+
     def test_it_names_every_thing_with_its_target_and_writes_nothing(self):
         before = self.files()
         code, answer = self.mm('inspect', 'depot')
