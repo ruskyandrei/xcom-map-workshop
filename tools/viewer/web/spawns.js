@@ -2,7 +2,8 @@
 // actors, by the offsets of LWR's landing-zone mutator (XComLZMutator), and the project's starting list made from the
 // map's own landings and the install's lines. tools/viewer/spawns.py has the same rules for the compiler and the
 // Build; game units, x and y across, z up.
-import { LEVEL, QUARTER, TILE } from './constants.js';
+import { LEVEL, QUARTER } from './constants.js';
+import { tileMiddle } from './ladder_path.js';
 
 export const DIRECTIONS = ['north', 'east', 'south', 'west'];
 export const GROUND = 64, INSIDE_BACK = 288;
@@ -43,11 +44,10 @@ export function draggedHeight(z, dy, bottom = null) {
   if (bottom === null || bottom === undefined || Number(z) - GROUND >= bottom - 1) return moved;
   return Math.round(bottom + Math.round((moved - GROUND - bottom) / LEVEL) * LEVEL) + GROUND;
 }
-/** Where a zone placed at (x, y) stands across, by the snap setting: under tile snap a unit off a tile corner of the
- *  grid whose box starts at `origin`, as LWR's lines stand (the Bar's first: 719, -1681); under fine snap on steps of
- *  24; with snap off where it was put. */
-export function placedZone(x, y, origin, snap) {
-  if (snap === 'tile') return [0, 1].map(k => origin[k] + Math.round(([x, y][k] - origin[k]) / TILE) * TILE - 1);
+/** A new or pasted zone with Tile snap stands in the middle of the game tile under the pointer. The
+ *  soldiers are whole tiles from the frame for both Normal and Inside, so each also stands at a centre. */
+export function placedZone(x, y, corner, snap) {
+  if (snap === 'tile') return tileMiddle([x, y], corner);
   if (snap === 'fine') return [Math.round(x / 24) * 24, Math.round(y / 24) * 24];
   return [x, y];
 }

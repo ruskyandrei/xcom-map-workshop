@@ -274,8 +274,11 @@ OPERATIONS = {
                      [TARGET_FIELD, ('box', 'list', '[x0, y0, z0, x1, y1, z1]'), WAS], required=('target', 'box')),
     'zone': Operation('7c', 'Add a landing zone, held to the editor\'s rule for one (spawns.valid_zone, the page\'s twin): '
                       'a mission level is ticked on one zone at most.',
-                      [('ref', 'ref', 'a name for it'), ('at', 'xyz', 'its place'), ('direction', 'text', 'north (default), east, south or west'),
-                       ('kind', 'text', 'normal (default), inside, alternate, noEvac or default'),
+                      [('ref', 'ref', 'a name for it'),
+                       ('at', 'xyz', 'exact location, 64 units above ground. For a game tile centre see mapmaker api landing_location'),
+                       ('direction', 'text', 'north (default), east, south or west'),
+                       ('kind', 'text', 'normal (default), inside, alternate, noEvac or default. Inside moves the squad back '
+                        'three tiles and can leave the front soldier outside the evacuation area'),
                        ('missionType', 'text', 'a mission type it is for'), ('councilType', 'text', 'a council type it is for'),
                        ('mission', 'list', 'the mission levels that land at it'), ('flight', 'text', '01 to 08'),
                        ('alternate', 'object', '{location, direction}: an alternate zone\'s second place')],

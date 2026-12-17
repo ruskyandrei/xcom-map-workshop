@@ -1,5 +1,10 @@
 {
   "about": "A project's landing zones: the cases tools/viewer/spawns.py valid_zone (test_spawns.py) and web/project.js validLandingZone (clear_map_test.mjs) both pass (review finding 27). A field given is one of its kind: null is no value of any of them. `legacy`: zones saved before schema 18 (`mission` one level's name) and the schema-18 zone spawns.py ticked and web/project.js tidyLandingZone both read them as (the Codex review).",
+  "placements": [
+    {"corner": [-2785, -1921, -1], "tile": [36, 2], "click": [719, -1681], "ground": 0, "location": [719, -1681, 64]},
+    {"corner": [101.25, -302.75, -1], "tile": [2, 3], "click": [299, -12], "ground": 16.5, "location": [341.25, 33.25, 80.5]},
+    {"corner": [-145, -97, -65], "tile": [0, 0], "click": [-50, -2], "ground": -64, "location": [-97, -49, 0]}
+  ],
   "cases": [
     {"why": "the least a zone has", "valid": true, "zone": {"id": "z", "location": [1, 2, 3], "direction": "west"}},
     {"why": "a plain zone", "valid": true, "zone": {"id": "z1", "location": [719, -1681, 64], "direction": "north", "kind": "normal"}},

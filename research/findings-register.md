@@ -3385,21 +3385,22 @@ What was read afterwards:
 
 ### F-421 · A landing added with Tile snap misses the tile centres
 
-**Open** (17 December 2026, KB-103 and KB-104). In the editor on URB_Bar, the first landing
+**Fixed** (17 December 2026, formerly KB-103 and KB-104). In the editor on URB_Bar, the first landing
 at (719, −1681, 64) has all six dots at tile centres. With Tile snap, adding a zone at the same
 point gave (671, −1729, 64) to the nearest unit. Each dot was 48 units off centre on both axes
 in Normal and Inside. Pasting the original at another tile centre gave the same offset.
 Duplicating the original with Ctrl+D kept the six dots centred.
 
-[Add and Paste](../tools/viewer/web/zones_wiring.js) call
-[`placedZone`](../tools/viewer/web/spawns.js), which snaps to multiples of 96 from the grid
-origin and subtracts one. On this map the game counts tiles from a corner one unit below the
-origin on each axis. The [map-making example](../tools/mapmaking/skill/references/missions.md#landing-zones)
-uses 47 units past the origin within each tile. The [placement test](../tools/viewer/tests/clear_map_test.mjs)
-currently expects the corner.
+[Add and Paste](../tools/viewer/web/zones_wiring.js) used to snap to multiples of 96 from
+the grid origin and subtract one. On this map that put the frame at a game tile corner.
+[`placedZone`](../tools/viewer/web/spawns.js) now uses the centre of the game tile under the
+pointer. The [browser check](../tools/viewer/tests/browser_clear.py) measures the six dots.
+The [placement test](../tools/viewer/tests/clear_map_test.mjs) and
+[generator API](../tools/mapmaking/map_doc.py) use the same [cases](../tools/viewer/tests/zone_cases.json).
+Existing zones keep their coordinates.
 
-The [Kind tooltip](../tools/viewer/web/index.html) also puts all six Inside points in the
-evacuation area. [EXP-161](experiments/EXP-161-landing-frame.md) found five soldiers ready to
+The [Kind tooltip](../tools/viewer/web/index.html) now explains that the front soldier can
+start outside. [EXP-161](experiments/EXP-161-landing-frame.md) found five soldiers ready to
 evacuate and the front one outside. Normal put the area behind the rear pair. The measured
 volume matched the predicted centre and facing. The exact tiles counted at the edges remain
 untested.

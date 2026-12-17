@@ -103,6 +103,20 @@ class Doc:
         """A place's tile coordinates, fractions kept."""
         return (x - self.origin[0]) / TILE, (y - self.origin[1]) / TILE
 
+    def landing_location(self, i, j, ground):
+        """Return [x, y, z] for a landing zone centred on game tile (i, j), 64 units above the ground.
+        Use whole tile indices and the floor surface height in game units. This matches Add and Paste
+        with Tile snap. Use the result as the zone's location in landingZones. For a free placement
+        supply your own coordinates instead."""
+        from compiler_tables import tile_corner
+        from spawns import GROUND
+        if any(isinstance(v, bool) or not isinstance(v, (float, int)) or not math.isfinite(v) for v in (i, j, ground)):
+            raise ValueError('A landing needs two tile indices and a ground height in game units.')
+        if i % 1 or j % 1:
+            raise ValueError('Use whole tile indices for a centred landing.')
+        x, y, _ = tile_corner(self.scene.s['tileGrid'])
+        return [x + (i + 0.5) * TILE, y + (j + 0.5) * TILE, ground + GROUND]
+
     # ---- names ------------------------------------------------------------------------------------------------------
     def _id(self):
         self.n += 1

@@ -38,6 +38,8 @@ class Listing(unittest.TestCase):
         records = self.rows('scene')['data']['records']
         self.assertIn('system', records['effects'])
         self.assertIn('brightness', records['lights'])
+        self.assertIn('tiles', records['tileGrid'])
+        self.assertIn('d.landing_location(i, j, ground)', self.rows('landing_location')['summary'])
         self.assertEqual(list(self.rows('ctx.scene.s', 'brightness')['data']['records']), ['lights'])
 
     def test_one_line_each_without_words(self):

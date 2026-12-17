@@ -16,13 +16,14 @@ for (const bad of [null, [], { ...zone, id: '' }, { ...zone, location: [1, 2] },
                    { ...zone, direction: 'up' }, { ...zone, kind: 'outside' }, { ...zone, alternate: { location: [0, 0, 0] } }, { ...zone, lwr: true }, { ...zone, missionType: 'a b' },
                    { ...zone, alternate: [1] }, { ...zone, other: 3 }, { ...zone, extra: 1 }, { ...zone, ew: 1 }])
   assert.ok(!validLandingZone(bad), JSON.stringify(bad));
+const zoneCases = JSON.parse(readFileSync(new URL('./zone_cases.json', import.meta.url), 'utf8'));
 // the cases spawns.py valid_zone passes too (zone_cases.json, test_spawns.py; review finding 27)
 {
-  const { cases } = JSON.parse(readFileSync(new URL('./zone_cases.json', import.meta.url), 'utf8'));
+  const { cases, legacy } = zoneCases;
   assert.ok(cases.length > 30);
   for (const c of cases) assert.equal(validLandingZone(c.zone), c.valid, c.why);
   // a zone saved before schema 18 as spawns.py ticked reads it, valid saved again (the Codex review)
-  for (const c of JSON.parse(readFileSync(new URL('./zone_cases.json', import.meta.url), 'utf8')).legacy) {
+  for (const c of legacy) {
     assert.ok(validLandingZone(c.zone), c.why);
     assert.deepEqual(tidyLandingZone(c.zone), c.read, c.why);
     assert.ok(validLandingZone(tidyLandingZone(c.zone)), c.why);
@@ -230,11 +231,25 @@ assert.equal(draggedHeight(63.5, 0, 0), 63.5);      // a unit's slack under the 
 assert.deepEqual(steppedMove([37.3, -50.2, 10.7], 'off'), [37.3, -50.2, 10.7]);
 assert.deepEqual(steppedMove([37.3, -50.2, 10.7], 'fine'), [48, -48, 0]);
 assert.deepEqual(steppedMove([150, -50.2, 40], 'tile'), [192, -96, 64]);
-// a zone placed: a unit off a tile corner under tile snap (as LWR's lines), on 24's under fine, where clicked with
-// snap off
-assert.deepEqual(placedZone(770.4, -1700.2, [-1728, -2496, -48], 'tile'), [767, -1729]);
-assert.deepEqual(placedZone(770.4, -1700.2, [-1728, -2496, -48], 'fine'), [768, -1704]);
-assert.deepEqual(placedZone(770.4, -1700.2, [-1728, -2496, -48], 'off'), [770.4, -1700.2]);
+// Tile snap puts the frame and all six soldiers at game tile centres, as in mapmaker. The evac volume
+// remains behind the rear pair for Normal and excludes the front soldier for Inside.
+for (const { corner, click, ground, location } of zoneCases.placements) {
+  const xy = placedZone(...click, corner, 'tile');
+  assert.deepEqual([...xy, ground + 64], location);
+  for (const direction of ['north', 'east', 'south', 'west']) for (const kind of ['normal', 'inside']) {
+    const z = { kind, direction, location }, b = evacBox(z), { soldiers } = place(z);
+    for (const s of soldiers) {
+      for (const k of [0, 1]) assert.equal(Math.abs((s.location[k] - corner[k]) % 96), 48);
+    }
+    const inside = soldiers.filter(s => s.location.every((v, k) => v >= b[k] && v <= b[k + 3]));
+    assert.equal(inside.length, kind === 'inside' ? 5 : 0);
+  }
+}
+const barCorner = [-2785, -1921, -1];
+assert.deepEqual(placedZone(766.99, -1633.01, barCorner, 'tile'), [719, -1681]);
+assert.deepEqual(placedZone(767, -1633, barCorner, 'tile'), [815, -1585]);
+assert.deepEqual(placedZone(770.4, -1700.2, barCorner, 'fine'), [768, -1704]);
+assert.deepEqual(placedZone(770.4, -1700.2, barCorner, 'off'), [770.4, -1700.2]);
 const shifted = { ...intro.zone, location: [intro.zone.location[0] + 96, intro.zone.location[1], intro.zone.location[2]] };
 assert.deepEqual(soldierSpots(shifted, intro), place2(shifted).soldiers);
 

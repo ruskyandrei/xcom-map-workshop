@@ -5,6 +5,8 @@ piece a group of its own), lights, effects, groups and the document given back. 
 the editor's server takes (prefabs.check_piece, projects.validate). No game install is read."""
 import copy
 import json
+import math
+from pathlib import Path
 import re
 import unittest
 
@@ -77,6 +79,22 @@ class Placing(unittest.TestCase):
             self.assertEqual(d.document()['stage']['grid'], grid)
         d.set('stage', None)
         self.assertEqual(d.dimensions, sf.DIMENSIONS)
+
+    def test_landing_centres_match_editor_add_and_paste(self):
+        cases = Path(__file__).resolve().parents[2] / 'viewer' / 'tests' / 'zone_cases.json'
+        for case in json.loads(cases.read_bytes())['placements']:
+            with self.subTest(case=case):
+                self.scene.s['tileGrid']['tiles'] = case['corner']
+                location = self.doc.landing_location(*case['tile'], case['ground'])
+                self.assertEqual(location, case['location'])
+                self.doc.set('landingZones', [dict(id='lz', location=location, direction='north', kind='inside')])
+                self.assertEqual(self.doc.document()['landingZones'][0]['location'], location)
+        del self.scene.s['tileGrid']['tiles']
+        d = self.doc
+        self.assertEqual(d.landing_location(4, 5, 3.25), [d.x(4) + 47, d.y(5) + 47, 67.25])
+        for values in ((2.5, 1, 0), (0, False, 0), (3, 5, math.inf)):
+            with self.assertRaises(ValueError):
+                d.landing_location(*values)
 
     def test_a_piece_at_its_pivot(self):
         [actor] = self.doc.piece('CrateA', 100.5, 200.25, 7, deg=30, tag='crate', flags=dict(cover=False), state='damaged',

@@ -210,7 +210,9 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     const g = data?.tileGrid;
     if (!g?.origin || !g.dimensions) return null;
     const [sx, sy] = g.size ?? [TILE, TILE];
-    return { location: [Math.round(g.origin[0] + g.dimensions[0] * sx / 2), Math.round(g.origin[1] + g.dimensions[1] * sy / 2), g.origin[2] + 64], direction: 'north', kind: 'normal' };
+    const x = g.origin[0] + g.dimensions[0] * sx / 2, y = g.origin[1] + g.dimensions[1] * sy / 2;
+    const xy = placedZone(x, y, tileCorner(), snapMode);
+    return { location: [...xy, g.origin[2] + 64], direction: 'north', kind: 'normal' };
   }
   /** The level ticked on zone `id` (on: the tick taken from the zone that had it) or taken off it: one undo step. */
   function tickLevel(level, id, on, words = null) {
@@ -445,8 +447,8 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   // Escape during one puts it back, and Shift on an arrow drags off a copy.
   // the hints' words for the snap setting's steps (snap_steps.js SNAP_STEPS, spawns.js placedZone)
   const ZONE_MOVE_WORDS = { off: 'smoothly', fine: 'in steps of 24 units', tile: 'by whole tiles across and storeys up' };
-  const ZONE_PLACE_WORDS = { off: 'anywhere', fine: 'on steps of 24 units', tile: 'on a tile' };
-  const zoneGizmoWanted = () => Boolean(pickedZone && pickedZone !== SKYRANGER && zonesPickedHere() && landingLayer.visible && !placing);
+  const ZONE_PLACE_WORDS = { off: 'anywhere', fine: 'on steps of 24 units', tile: 'soldier dots centred on tiles' };
+  const zoneGizmoWanted = () => Boolean(pickedZone && pickedZone !== SKYRANGER && zonesPickedHere() && landingLayer.visible && !placing && !zonePlacing);
   const pickedZoneNow = () => zonesNow().find(v => v.id === pickedZone) ?? levelZoneOf(pickedZone)?.zone;
   // (a drag's change as the zone's own fields: the zone keeps its own height, moved by dz, and one saved under the grid
   // comes onto it: draggedHeight)
@@ -749,19 +751,21 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   function startZonePlacing(template = null) {
     setZonesShown(true);
     setZonePlacing(template ?? true); renderer.domElement.style.cursor = 'crosshair';
+    placeZoneGizmo();      // the picked zone's handles would take the placement click beside it
     setPlaceBanner({ icon: 'i-zone', words: `Click where the ${template ? 'copy of the landing zone' : 'new landing zone'} is to stand (${ZONE_PLACE_WORDS[snapMode]}, as the snap setting)` });
     restingHint();
   }
   function stopZonePlacing() {
     if (!zonePlacing) return;
-    setZonePlacing(false); renderer.domElement.style.cursor = ''; pieces.setChosen?.(null); restingHint();
+    setZonePlacing(false); renderer.domElement.style.cursor = ''; pieces.setChosen?.(null);
+    placeZoneGizmo(); restingHint();
   }
   function placeZone(clientX, clientY) {
     const template = typeof zonePlacing === 'object' ? zonePlacing : null;
-    setZonePlacing(false); renderer.domElement.style.cursor = ''; pieces.setChosen?.(null);
+    stopZonePlacing();
     const ground = groundHeight(), at = rayAt(clientX, clientY).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -ground), new THREE.Vector3());
-    if (!at) { restingHint(); return; }      // (the mode is over: its banner goes)
-    const first = zonesNow()[0], [x, y] = placedZone(at.x, at.z, data.tileGrid.origin, snapMode), id = uuid();
+    if (!at) return;
+    const first = zonesNow()[0], [x, y] = placedZone(at.x, at.z, tileCorner(), snapMode), id = uuid();
     const zones = explicitZones(), ew = !zones.some(z => z.ew) && ownLandings(data).length > 0;
     setZones([...zones, template ? { ...template, id, location: [x, y, ground + 64] }
       : { id, location: [x, y, ground + 64], direction: 'north', kind: first?.kind === 'inside' ? 'inside' : 'normal', ...(ew ? { ew: true } : {}) }],

@@ -34,7 +34,8 @@ SCENE = {
     'lights': 'actor, component, kind, role, location, rotation, direction, color, brightness, enabled, castShadows, channels.',
     'spawns': 'actor, kind, location, rotation, listed, values, links, box, landing.',
     'buildings': 'id, actor, name, isUfo, van, floors. Floors contain boxes, members and volumes.',
-    'tileGrid': 'origin, dimensions, size. World coordinates use game units. Tile indices start at zero.',
+    'tileGrid': 'origin, dimensions, size, tiles (the game grid corner when available). World coordinates use game units. '
+                'Tile indices start at zero. Use d.landing_location for centred landing zones.',
     'streams': 'Level names to records. Check kind, missionObjects, objects and waveSets where present.',
     'donors': 'Mission kind to donor record with stream, missionObjects, waveSets and landings.',
 }

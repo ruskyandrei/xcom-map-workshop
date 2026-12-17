@@ -9,27 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-103 · Adding or pasting a landing zone with Tile snap puts soldiers on grid intersections
-
-- **What happens.** All six dots can land half a tile from the tile centres on both axes.
-  Switching between Normal and Inside keeps the offset.
-- **Since.** The placement rule dates back to at least 15 November 2026. It remains in 0.10.0.
-- **Workaround.** Select a landing with centred dots, duplicate it with **Ctrl+D** and drag
-  the copy by whole tiles with Tile snap on.
-- **Cause.** Add and Paste snap the zone to a tile corner. The soldier offsets are whole tiles.
-- **Finding.** [F-421](research/findings-register.md#tiles-cover-and-placement).
-
-### KB-104 · The Inside landing tooltip implies that all six soldiers can evacuate immediately
-
-- **What happens.** The **Kind** tooltip describes all six points as inside the evacuation
-  area. The front soldier can start outside.
-- **Since.** The wording dates back to at least 15 November 2026. It remains in 0.10.0.
-- **Workaround.** Check the front dot against the rectangle and allow room for the soldier
-  to move back. See [Landing zones](tools/release/guide/guide.html#landingzones).
-- **Cause.** The tooltip assumes moving the squad back three tiles puts every point inside.
-- **Finding.** [F-421](research/findings-register.md#tiles-cover-and-placement) and
-  [EXP-161](research/experiments/EXP-161-landing-frame.md).
-
 ### KB-76 · A battle on a tall grid can stop before the first turn
 
 - **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed

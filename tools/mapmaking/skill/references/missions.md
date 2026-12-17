@@ -83,7 +83,9 @@ of them are checked in the compile report first and confirmed in the game.
 
 ## Landing zones
 
-- **A zone's place is a tile's middle less one, 64 over the ground.** Its `direction` (`north`, `east`, `south` or
+- **Centre a landing on a game tile, 64 units above the ground.** Use `mapmaker api landing_location`
+  for the coordinates used by Add and Paste with Tile snap. The six dots mark soldier starts and the
+  rectangle shows the evacuation area. A zone's `direction` (`north`, `east`, `south` or
   `west`) is the game's name for a quarter turn of the whole landing about that place, not a compass of the map: the
   six soldiers, the evac zone and the Skyranger behind them turn with it. In the map's axes, as `mapmaker shots top`
   draws them (+x to the right, +y down the page), the squad stands and faces:
@@ -104,11 +106,15 @@ of them are checked in the compile report first and confirmed in the game.
   ```python
   d = ctx.doc
   ground = d.z(0) + 3                   # the top of the ground laid there
-  # on a grid 30 tiles deep the squad lands by the bottom edge (high y) and looks up the map: 'south', its place on
-  # tile (24, 28)'s middle less one, 145 inside the edge
-  d.set('landingZones', [{'id': 'start-1', 'location': [d.x(24) + 47, d.y(28) + 47, ground + 64],
+  # On a grid 30 tiles deep, face up the map from game tile (24, 28) near the bottom edge.
+  d.set('landingZones', [{'id': 'start-1', 'location': d.landing_location(24, 28, ground),
                           'direction': 'south', 'kind': 'normal', 'ew': True}])
   ```
+- **Check a saved zone** with `mapmaker features <key> --json`. Compare `data.zones` with
+  `data.grid.tiles`, the game grid corner. Each horizontal coordinate of a centred zone is
+  48 units plus a whole number of 96-unit tiles from that corner. If `tiles` is missing,
+  subtract one from each coordinate of `data.grid.origin` to get the corner. The `zone` change
+  uses the exact `at` coordinates. Moving an existing zone by whole tiles keeps its original offset.
 - **Check the six tiles yourself** against every placed piece and every base piece the clear keeps, before saving.
   The compiler's `landing-blocked` counts both now, and says what the game does with a soldier sent onto a piece
   (puts him on top, or leaves him in the air), but a soldier on a car roof is still a bad start. In a car park keep

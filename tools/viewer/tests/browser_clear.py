@@ -32,6 +32,51 @@ def open_grid(page):
     page.locator('#viewsButton').hover(); page.locator('#editGrid').click(); page.mouse.move(5, 300)
 
 
+def check_zone_placement(page, original):
+    """With Tile snap, both Add and Paste centre the six dots on the game's tile grid."""
+    snap = page.evaluate('viewer.gizmo.snap')
+    page.evaluate("viewer.setSnapMode('tile')")
+    page.evaluate('document.activeElement?.blur()')
+    page.keyboard.press('p')
+    page.wait_for_selector('#library:not([hidden])')
+    if page.locator('#libMap').is_hidden(): page.locator('#libScope button[data-value="map"]').click()
+    page.locator('#libKind').select_option('landing')
+    entry = page.locator('#libList .libitem[data-id="zone-new"]')
+    assert entry.count() == 1 and 'Landing zone' in entry.inner_text()
+    entry.click()
+    grid = page.evaluate('viewer.data.tileGrid')
+    corner = grid.get('tiles') or [v - 1 for v in grid['origin']]
+    for n in (1, 2):
+        if n == 2:
+            page.evaluate('document.activeElement?.blur()')
+            page.keyboard.press('Control+c')
+            assert page.evaluate("viewer.clipboard()?.thing === 'zone'")
+            # The old zone's arrows cross the next tile. Paste takes the click, Escape restores the arrows.
+            page.keyboard.press('Control+v')
+            assert not page.evaluate('viewer.zoneGizmo().enabled')
+            page.keyboard.press('Escape')
+            assert page.evaluate('viewer.zoneGizmo().enabled')
+            page.keyboard.press('Control+v')
+        # Click off centre on two different tiles near the middle of the cleared map.
+        x, y = [corner[k] + (grid['dimensions'][k] // 2 + 0.5) * 96 for k in (0, 1)]
+        x += (n - 1) * 3 * 96
+        spot = page.evaluate('p => viewer.screenOf(p)', [x + 14, y - 10, original['location'][2] - 64])
+        page.mouse.click(*spot)
+        zones = page.evaluate('viewer.zones()')
+        assert len(zones) == n + 1 and zones[0]['location'] == original['location'], (zones, page.evaluate('viewer.zoneGizmo()'))
+        assert page.evaluate('viewer.zoneGizmo().enabled')
+        assert math.dist(zones[-1]['location'][:2], [x, y]) < 0.001, (zones[-1], x, y)
+        dots = page.evaluate("""() => viewer.landingLayer.children.find(g => g.userData.zoneId === viewer.pickedZone())
+            .children.filter(o => o.userData.zoneMark).map(o => [o.position.x, o.position.z])""")
+        assert len(dots) == 6 and all(abs((p[k] - corner[k]) % 96 - 48) < 0.001 for p in dots for k in (0, 1)), dots
+    for remaining in (2, 1):
+        page.keyboard.press('Control+z')
+        assert len(page.evaluate('viewer.zones()')) == remaining
+    page.locator('#libKind').select_option('all')
+    page.keyboard.press('p')
+    page.evaluate('s => viewer.setSnapMode(s)', snap)
+
+
 def check_clear_map(page):
     """Clear map, the ground grid and the landing zones (private/plans/done/clear-map-plan.md, C2 to C4), on an export
     22 map: the dialog's parts and counts (the clear-by-parts plan, section 3); a clear at a smaller size as one undo step
@@ -319,23 +364,7 @@ def check_clear_map(page):
     assert not page.evaluate('viewer.zonesOn()') and page.evaluate('viewer.lightsShown()') and page.evaluate('viewer.pickedZone()') is None
     page.keyboard.press('Shift+N')
     assert page.locator('#editNormal').get_attribute('aria-pressed') == 'true'
-    # the Add panel's Landing zones kind: its one entry, then a click on a tile places a zone (one undo step)
-    page.evaluate('document.activeElement && document.activeElement.blur()')
-    page.keyboard.press('p')
-    page.wait_for_selector('#library:not([hidden])')
-    if page.locator('#libMap').is_hidden(): page.locator('#libScope button[data-value="map"]').click()
-    page.locator('#libKind').select_option('landing')
-    entry = page.locator('#libList .libitem[data-id="zone-new"]')
-    assert entry.count() == 1 and 'Landing zone' in entry.inner_text()
-    entry.click()
-    z = left[0]['location']
-    spot = page.evaluate('p => viewer.screenOf(p)', [z[0] + 6 * 96, z[1], z[2] - 64])
-    page.mouse.click(*spot)
-    assert len(page.evaluate('viewer.zones()')) == 2
-    page.keyboard.press('Control+z')
-    assert len(page.evaluate('viewer.zones()')) == 1
-    page.locator('#libKind').select_option('all')
-    page.keyboard.press('p')
+    check_zone_placement(page, left[0])
     # the Map grid on the cleared map: the top too, and smaller as well as larger
     page.locator('#viewsButton').hover(); page.locator('#editGrid').click(); page.mouse.move(5, 300)
     assert page.evaluate('viewer.gridTool()')['handles'] == [0, 1, 2]
@@ -462,6 +491,8 @@ def check_clear_map(page):
     assert page.evaluate('viewer.clipboard()?.thing') == 'zone' and len(page.evaluate('viewer.zones()')) == len(zones)
     page.evaluate('document.activeElement?.blur?.()'); page.keyboard.press('Control+d')
     assert len(page.evaluate('viewer.zones()')) == len(zones) + 1
+    x, y, z = page.evaluate('viewer.zones()[0].location')
+    assert page.evaluate('viewer.zones().at(-1).location') == [x + 192, y, z]
     assert not page.evaluate('viewer.zones().at(-1).ew')                # a copy is Long War's
     page.locator('#landingDelete').click()
     assert len(page.evaluate('viewer.zones()')) == len(zones)
