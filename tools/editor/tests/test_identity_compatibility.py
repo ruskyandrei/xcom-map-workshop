@@ -455,8 +455,8 @@ class IndependentIdentity(unittest.TestCase):
         source = line(name, 'Abduction')
         scene = dict(editor_fixtures.scene(), name=name, objects=[],
                      missions=[dict(kind='Abduction', type='Abduction', display=mapsini.field(source, 'DisplayName'))])
-        with tempfile.TemporaryDirectory() as root, mock.patch.object(new_map.map_sources, 'records_of', return_value=[source]):
-            library = compiler.Library(root, Path(root))
+        with tempfile.TemporaryDirectory() as root:
+            library = compiler.Library(root, editor_fixtures.starter_game(root, source))
             spec, report = compiler.compile_project(doc, scene, library=library)
             self.assertTrue(report['ok'], report['errors'])
             self.assertEqual(report['missions'], doc['missions'])

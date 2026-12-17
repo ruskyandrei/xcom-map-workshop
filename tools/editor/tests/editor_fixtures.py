@@ -24,6 +24,18 @@ from resolver import place  # noqa: E402
 from shared_fixtures import compressible_package, record  # noqa: E402,F401  (the records every suite shares)
 
 
+def starter_game(root, record):
+    """Give a New map test one LWR record for both source lookup and mission name checks."""
+    import settings
+    game = Path(root)
+    settings.game_cooked(game).mkdir(parents=True)
+    config = settings.game_config(game)
+    config.mkdir()
+    (config / 'DefaultLWRebalance.ini').touch()
+    (config / 'DefaultMaps.ini').write_bytes(record.encode('latin-1'))
+    return game
+
+
 def literal_package():
     """A small map package as the tools write one (shared_fixtures.compressible_package, its exports compressible),
     stored as literal LZO blocks in the cooked maps' layout (package_edit.compressed_layout), as every block a Build's

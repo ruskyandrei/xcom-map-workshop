@@ -19,7 +19,7 @@ from compiler import compile_project, game_round, native_split, short, stream_on
 from export_math import multiply, transform, view_matrix  # noqa: E402
 from resolver import bounds, resolve_scene  # noqa: E402
 from editor_fixtures import (DONOR_SHA, PL, SHA, MissionScenes, add, assembly_scene, codes, document,  # noqa: E402
-                             left_out, noted, part, refused, scene, target, warned)
+                             left_out, noted, part, refused, scene, starter_game, target, warned)
 
 import settings  # noqa: E402
 CACHE = Path(os.environ.get('XCOM_VIEWER_CACHE') or settings.configured('cache') or 'no-cache-configured')
@@ -325,10 +325,9 @@ class CompilerTests(MissionScenes, unittest.TestCase):
         line = (f'Maps=(MapFamily="{name}", Name="{name}", DisplayName="{display}", MissionType=eMission_Abduction, '
                 'bInRotation=True, TimeOfDay=eMissionTime_Day, ShipType=eShip_None, CouncilType=eFCMType_None)')
         s = dict(s, name=name, objects=[], missions=[dict(kind='Abduction', type='Abduction', display=display)])
-        with tempfile.TemporaryDirectory() as root, mock.patch.object(new_map.map_sources, 'records_of', return_value=[line]), \
-                mock.patch.object(settings, 'game_kind', return_value='lwr'), \
+        with tempfile.TemporaryDirectory() as root, \
                 mock.patch.object(mission_metadata, 'donor_objects', return_value=donor or {}):
-            return compile_project(doc, s, library=compiler.Library(root, Path(root)))
+            return compile_project(doc, s, library=compiler.Library(root, starter_game(root, line)))
 
     def test_variant_loadout_area_preserves_zero_and_checks_the_game(self):
         import map_sources
