@@ -19,7 +19,7 @@ import { LADDER_KIND } from './ladder_path.js';
 import { areaBindings, builder, builderMode, clearedParts, copySerial, data, effectRoots,
          diagonalCarried, diagonalCarriedOver, eventMemo, landingZones, library, lightIndex, lightRoots, loadErrorCount,
          missionMoves, patchAreas, projectAtmosphere, projectBackgroundSound, projectPatches, projectCleanup, projectSun, projectSkyranger, projectDiagonal, projectMapInfo, projectMissions,
-         projectPicture, projectSpawnRules, roots,
+         projectPicture, projectSpawnRules, projectIdentity, setProjectIdentity, roots,
          setClearedParts, setCopySerial, setDiagonalCarriedOver, setGroups, setLandingZones,
          setLiveCache, setLoadErrorCount, setMergedBuildings, setPatchAreas, setProjectAtmosphere, setProjectBackgroundSound, setProjectPatches, setProjectCleanup, setProjectSun,
          setProjectSkyranger, setProjectDiagonal, setProjectMapInfo,
@@ -96,7 +96,8 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
                       buildings: savedBuildings(), cleared: clearedParts, landingZones, missions: projectMissions,
                       spawnRules: projectSpawnRules, picture: projectPicture, backgroundSound: projectBackgroundSound,
                       lwrMapInfo: projectMapInfo, atmosphere: projectAtmosphere, sun: projectSun, skyranger: projectSkyranger,
-                      diagonalCover: savedDiagonal(projectDiagonal, diagonalCarried, diagonalCarriedOver), patches: projectPatches, exaltCleanup: projectCleanup });
+                      diagonalCover: savedDiagonal(projectDiagonal, diagonalCarried, diagonalCarriedOver), patches: projectPatches,
+                      exaltCleanup: projectCleanup, mapIdentity: projectIdentity });
   }
   // A Long War patch level's rework areas the project places, sizes or deletes (the patch levels plan, Part D:
   // editor_state patchAreas), as its overrides: { target, area } or { target, deleted }.
@@ -135,6 +136,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     setClearedParts(clearedPartsOf(state)); setMergedBuildings(null);
     setProjectBackgroundSound(state.backgroundSound ?? null);
     setProjectMapInfo(state.lwrMapInfo ?? null);
+    setProjectIdentity(state.mapIdentity ?? null);
     setProjectAtmosphere(state.atmosphere ?? null);
     setProjectSun(state.sun ?? null);
     setProjectSkyranger(state.skyranger ?? null);
@@ -368,6 +370,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     setProjectSpawnRules(null); syncSpawnRule();
     setMissionMoves(new Map());
     setProjectPatches(null); setProjectCleanup(null); setPatchAreas(new Map());
+    setProjectIdentity(null);
     setStage(null);
     setBuildings([]);
     clearedChanged();
@@ -411,12 +414,13 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     // Long War's patch levels: each rework area placed, sized or deleted, each level switched off, each script switched
     // off and each change of one switched off (schema 19; its pieces moved or deleted count with the pieces)
     const cleanup = projectCleanup ? 1 : 0;
+    const identity = projectIdentity ? 1 : 0;
     const patches = patchAreas.size + Object.values(projectPatches ?? {})
       .reduce((n, r) => n + (r.off ? 1 : 0) + (r.script === false ? 1 : 0) + (r.skip?.length ?? 0), 0);
     return { moved, added, deleted, lights, effects, grid, zones, buildings: built, missions, spawns, sound, info, atmosphere, sun, skyranger, diagonal, patches, cleanup,
-             flags: flagged.size, broken: broken.size,
+             identity, flags: flagged.size, broken: broken.size,
              total: moved + added + deleted + lights + effects + areaBindings.size + grid + zones + built + missions + spawns + sound + info + atmosphere + sun + skyranger + diagonal
-               + patches + cleanup + flagged.size + broken.size };
+               + patches + cleanup + identity + flagged.size + broken.size };
   }
 
   // Only the current document, for this synchronous event. Explicit save and recovery snapshots

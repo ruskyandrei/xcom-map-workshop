@@ -696,7 +696,7 @@ const { beginSunEdit, commitSun, endSunDrag, endSunEdit, hoverSun, loadCurve, mo
 // and colour and its background sound chosen, played here and set louder or softer; made after Clear map, beside the
 // Map menu's other windows, once the gizmo (its undo steps) is made.
 const { mapSettingsState, showMapSettings, startMapSettings, sunChanged } = createMapSettings({
-  $, camera, gizmo, projectsAvailable, showPop,
+  $, camera, gizmo, projectsAvailable, showPop, zonesNow,
   sun: { beginSunEdit, commitSun, endSunEdit, loadCurve, previewSun, previewSunRecord, setSunWindow, sunCurve, sunOwn, sunShown } });
 
 // The landing zones' layer, shown as the Normal button's Landing zones switch says, in the Landing zones view and in
@@ -999,6 +999,14 @@ async function open() {
   setSpawnsOn(false); setPickedSpawnValue(null); setSpawnZonePick(null); setNormalSpawnsValue(recall(NORMAL_SPAWNS) === '1'); setSpawnRulesData(null);
   const parameters=new URLSearchParams(location.search);
   loadingState('Opening the map list…');
+  // A portable blank project can recreate its own local base after a cache reset or transfer.
+  // Only the stored document can authorise a recipe. Ordinary projects never need this request.
+  let missingBase = '';
+  if (!builderMode && parameters.get('project') && /^NMap_[0-9a-f]{20}$/.test(parameters.get('map'))) {
+    loadingState('Checking the project’s starting map…');
+    try { await projectApi.newMap({ restore: parameters.get('project') }); }
+    catch (error) { missingBase = error.message; }
+  }
   const catalogue = await ask('/maps.json');
   if (!catalogue) throw Error('Could not load the base map list. Restart the viewer server after updating it.');
   setMapCatalogue(catalogue);
@@ -1013,8 +1021,13 @@ async function open() {
     return new Promise(() => {});
   }
   setActiveMapId(builderMode ? null : parameters.get('map') || mapCatalogue.defaultMap);
-  const activeMap=mapCatalogue.maps.find(map=>map.id===activeMapId);
+  const activeMap=mapCatalogue.maps.find(map=>map.id===activeMapId && (!map.blankBase || parameters.get('project')));
   makeMapBrowser(activeMap, parameters);
+  if (missingBase) {
+    loadingState(missingBase);
+    mapBrowser.show(null, { message: missingBase });
+    return new Promise(() => {});
+  }
   if (builderMode) {
     setData(emptyPrefabScene());
     await startScene({ parameters, familiesAsked: call('GET', '/families.json'), mapName: 'Prefab', opening: openTimer('prefab builder', null, 0) });
@@ -1379,7 +1392,10 @@ $('projectLoad').onclick = () => showFileDialog('load');
 $('prefabNew').onclick = () => goTo({ prefab: 'new' });
 $('projectManage').onclick = showProjectManager;
 $('projectCache').onclick = showPrecache;
-$('projectClose').onclick = () => { showPop(null); goTo({ project: null }); };
+$('projectClose').onclick = () => {
+  showPop(null);
+  goTo(project?.doc.blankBase ? { map: null, project: null, mission: null, scene: null } : { project: null });
+};
 $('projectSetup').onclick = () => { showPop(null); setupDialog.show(); };
 $('editUndo').onclick = () => undoStep();
 $('editRedo').onclick = () => undoStep(true);

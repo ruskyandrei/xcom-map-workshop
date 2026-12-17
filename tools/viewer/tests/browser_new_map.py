@@ -120,6 +120,13 @@ def create(page, preview):
 
 
 def verify_copy(page, starter):
+    page.locator('#mapButton').click()
+    page.locator('#projectMissions').click()
+    only = page.locator('#missionsList input')
+    assert only.count() == 1 and only.is_checked() and only.is_disabled()
+    page.locator('#missionsOk').click()
+    assert page.evaluate('viewer.editState().missions') == [{'record': 0}]
+    assert not page.evaluate('viewer.project().dirty')
     settings(page)
     box = page.locator('#identityIndependent')
     assert box.is_checked() and box.is_disabled()

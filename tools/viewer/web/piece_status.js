@@ -47,6 +47,7 @@ export function createPieceStatus({ $, changes, gizmo, lightPose, lightViewOnly,
     // took for shown
     $('editCount').textContent = $('editCount').hidden ? '' : builderMode ? status : [count.moved && `${count.moved} moved`, count.added && `${count.added} added`,
       count.deleted && `${count.deleted} deleted`, count.lights && plural(count.lights, 'light edit'),
+      count.identity && 'independent map',
       count.effects && plural(count.effects, 'effect or sound edit'),
       count.grid && `grid ${data.tileGrid.dimensions[0]} × ${data.tileGrid.dimensions[1]}${cleared ? ` × ${data.tileGrid.dimensions[2]}` : ''}`,
       count.zones && 'landing zones changed', count.sound && 'background sound changed', count.info && 'Long War Rebalance map info set', count.atmosphere && 'fog and colour changed', count.sun && 'time of day set', count.skyranger && 'Skyranger set', count.buildings && plural(count.buildings, 'building'),

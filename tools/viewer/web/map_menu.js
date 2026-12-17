@@ -24,6 +24,7 @@ import { plural, text } from './dom_words.js';
 import { activeMapId, builder, builderMode, mapBrowser, mapCatalogue, placing, prefabLibrary, setLeaving,
          setMapBrowser } from './editor_state.js';
 import { createMapBrowser } from './map_browser.js';
+import { connectNewMap } from './new_map.js';
 import { createMapImport, importedWords } from './map_import.js';
 import { createPrefabBrowserWindow, openSwitch } from './prefab_browser.js';
 import { modalOpen } from './modal.js';
@@ -49,6 +50,7 @@ export function createMapMenu({ $, dirty, flashHint, goTo, haveMap, recoverPrefa
   // The Open window, made as the page opens (app.js's open, given the map the address asks for and the address's
   // parameters): the map browser, the prefab cards, the switch in both heads.
   function makeMapBrowser(activeMap, parameters) {
+      connectNewMap({ $, goTo });
       // (the map the address asks for, when it isn't prepared yet: kept now, as the browser marks its entry ready)
       const askedUnprepared = !builderMode && activeMap && !activeMap.ready ? activeMapId : null;
       // On a patch preview the open map counts as not open: choosing it opens its original layout.
@@ -69,7 +71,7 @@ export function createMapMenu({ $, dirty, flashHint, goTo, haveMap, recoverPrefa
       setMapBrowser(createMapBrowser({ els: { root: $('mapDialog'), form: $('mapForm'), search: $('mapSearch'), prepared: $('mapPrepared'),
         groups: $('mapGroups'), list: $('mapList'), count: $('mapCount'), message: $('mapMessage'), bar: $('mapBar'), ok: $('mapOk'),
         cancel: $('mapCancel'), close: $('mapClose'), importButton: $('mapImport'), removeButton: $('mapRemove'), confirm: $('mapConfirm') },
-        maps: mapCatalogue.maps, current, onImport: () => importer.start(),
+        maps: mapCatalogue.maps.filter(m => !m.blankBase), current, onImport: () => importer.start(),
         onRemoved: id => {
           const at = mapCatalogue.maps.findIndex(m => m.id === id);
           if (at >= 0) mapCatalogue.maps.splice(at, 1);
@@ -117,7 +119,7 @@ export function createMapMenu({ $, dirty, flashHint, goTo, haveMap, recoverPrefa
   // The counts, in the menu's Open and on the window's switch: the maps the install plays, the prefabs the library holds
   // (once it has answered).
   function counts() {
-    const maps = mapCatalogue?.maps.length ?? null, prefabs = prefabLibrary?.loaded ? prefabLibrary.usable().length : null;
+    const maps = mapCatalogue?.maps.filter(m => !m.blankBase).length ?? null, prefabs = prefabLibrary?.loaded ? prefabLibrary.usable().length : null;
     $('openMapsCount').textContent = plural(maps ?? 0, 'map');
     $('openPrefabsCount').textContent = prefabs != null ? plural(prefabs, 'prefab') : prefabLibrary?.error ? 'no library' : 'Prefabs';
     mapSwitch?.paint({ maps, prefabs }); prefabSwitch?.paint({ maps, prefabs });

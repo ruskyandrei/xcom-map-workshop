@@ -12,9 +12,10 @@ Statuses:
 
 ## Open now
 
-- F-416 (17 December, [EXP-169](experiments/EXP-169-new-map-foundation.md) and
-  [EXP-170](experiments/EXP-170-reusable-stage.md)). A small derived package regenerated and
-  accepted a building offline. Single-player deployment and campaign use are still open.
+- F-416 (17 December, [EXP-169](experiments/EXP-169-new-map-foundation.md),
+  [EXP-170](experiments/EXP-170-reusable-stage.md) and [EXP-172](experiments/EXP-172-independent-starter.md)).
+  The local starter regenerated, accepted edits and baked with an independent Abduction record.
+  Single-player deployment and campaign use are still open.
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
   [EXP-160](experiments/EXP-160-startup-grid.md) repeated the failure. The landed layout played up to 20.
@@ -8304,6 +8305,12 @@ two-floor platform then gave the same floor membership and tile counts as buildi
 directly on stock. A cleared campaign control also had twelve multiplayer points. Their presence
 alone cannot diagnose a play failure. The trimmed stage still needs a verified landing and
 encounter setup. No campaign was run.
+
+[EXP-172](experiments/EXP-172-independent-starter.md) checked all nine sizes of the experimental
+New map recipe and reproduced its largest package in a fresh workspace. A baked build retained a
+foreign crate, one light and a single independent Abduction record. The Additional planners kept the
+new family in rotation and refused Replace. There is still no landing intro. Deployment, encounters
+and campaign saves need game checks.
 
 ### F-415 · Two bare stream names hide Research Outpost's extraction level
 

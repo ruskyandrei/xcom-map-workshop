@@ -27,6 +27,8 @@ class ReleaseTests(unittest.TestCase):
     def test_the_zip_takes_the_editors_modules_and_no_lab_or_patch_tools(self):
         names = {p.relative_to(make_release.TOOLS).as_posix() for p in make_release.modules()}
         for needed in ('viewer/viewer.py', 'viewer/gamesetup.py', 'editor/build.py', 'editor/compiler.py',
+                       'viewer/map_identity.py', 'viewer/blank_source.py', 'viewer/new_map.py',
+                       'mapmaking/blank_maps.py', 'mapmaking/identity_settings.py',
                        'bake/native_copy.py', 'bake/relight.py', 'upk/package_grow.py', 'viewer/version.py',
                        # the modules named for what they do (review finding 53): the config lines, the lighting
                        # records, the lightmap writer and textures
@@ -202,7 +204,7 @@ class ReleaseTests(unittest.TestCase):
             probe.unlink()
         names = {p.relative_to(web).as_posix() for p in files}
         self.assertNotIn('untracked-probe.tmp', names)
-        self.assertTrue({'index.html', 'app.js', 'style.css'} <= names)
+        self.assertTrue({'index.html', 'app.js', 'style.css', 'new_map.js', 'identity_settings.js'} <= names)
         vendored = {'vendor/three/' + k for k in make_release.setup_vendor.CHECKSUMS}
         present = {n for n in vendored if (web / n).is_file()}
         self.assertEqual(present, vendored & names)
@@ -216,6 +218,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(named, {'shots/' + p.name for p in (source.parent / 'shots').iterdir()})
         # as one page: the pictures inside it, the version in, nothing loaded from beside it or from the net
         page = guide.inline(source, '9.8.7').decode('utf-8')
+        self.assertIn('mapmaker blank --help', page)
+        self.assertIn('mapmaker settings identity --help', page)
         self.assertEqual(re.findall(r'(?:src|href)="(?!data:image/webp;base64,|#)[^"]*"', page), [])
         self.assertNotRegex(page, r'url\(|@import|<link\b')
         self.assertIn('<span id="guideVersion">9.8.7</span>', page)

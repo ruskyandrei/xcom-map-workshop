@@ -90,7 +90,9 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
   // a project's way, where one was chosen here; else the way it is in the game now, else additional
   const own = new Map();
   // (a build on an imported map the game has no record of goes in beside: there is nothing of the game's to replace)
-  const modeOf = p => p.build?.imported ? 'additional' : own.get(p.id) ?? (p.inGame?.rotation || 'additional');
+  // An older saved pack might still say Replace. Keep that conflict visible until the author
+  // explicitly chooses Additional. The server refuses the incompatible request before writing.
+  const modeOf = p => p.build?.imported && !p.build.independent ? 'additional' : own.get(p.id) ?? (p.inGame?.rotation || 'additional');
   const sortKey = () => (SORTS[els.sort.value] ? els.sort.value : 'savedAt');
   const sorter = (a, b) => (DOWN[sortKey()] ? -1 : 1) * SORTS[sortKey()](a, b);
   const words = () => els.search.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
@@ -127,8 +129,11 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
     els.packInfo.hidden = !p;
     if (!p) return;
     const gone = p.maps.filter(m => m.missing).map(m => m.name ?? m.variant ?? m.project);
+    const changed = p.maps.filter(m => m.identityChanged).map(m => m.name ?? m.variant ?? m.project);
     const lines = [el('div', { textContent: `Folder ${p.folder} · the export is version ${(p.version ?? 0) + 1}` })];
     if (gone.length) lines.push(el('div', { className: 'warn', textContent: `Not in the projects folder, left out: ${gone.join(', ')}` }));
+    if (changed.length) lines.push(el('div', { className: 'warn',
+      textContent: `Identity changed since export for ${changed.join(', ')}. Check Map settings before updating this pack. Older saves may look for the previous names.` }));
     els.packInfo.replaceChildren(...lines);
   }
   async function loadPacks(keep) {
@@ -345,9 +350,10 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
         seg.setAttribute('aria-label', `How ${p.name ?? p.id} goes into the game`);
         for (const [value, label] of [['additional', 'Additional'], ['replace', 'Replace']]) {
           const on = modeOf(p) === value;
-          const none = value === 'replace' && p.build.imported;
+          const none = value === 'replace' && (p.build.imported || p.build.independent);
           const button = el('button', { type: 'button', textContent: label, className: on ? 'on' : '', disabled: none,
-                                        title: none ? 'Its map is an imported map: the game has no map of its own to replace' : MODE_TITLES[value] });
+                                        title: none ? (p.build.independent ? 'Independent maps require Additional'
+                                          : 'The game has no original of this imported map to replace') : MODE_TITLES[value] });
           button.setAttribute('role', 'radio'); button.setAttribute('aria-checked', on);
           button.onclick = () => { own.set(p.id, value); renderPicked(); update(); };
           seg.append(button);

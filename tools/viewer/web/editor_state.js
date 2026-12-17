@@ -83,6 +83,9 @@ export function setProjectBackgroundSound(next) { projectBackgroundSound = next;
 // What the project tells Long War Rebalance of the map (schema 6; missions.js validMapInfo): null, nothing
 export let projectMapInfo = null;
 export function setProjectMapInfo(next) { projectMapInfo = next; }
+// The identity in game is independent of the editable project title. An absent policy is a variant.
+export let projectIdentity = null;
+export function setProjectIdentity(next) { projectIdentity = next; }
 // The map's fog and colour the project changes (schema 10; atmosphere_rules.js): null, the map's own, or the members
 // that differ ({ fog?, postProcess? })
 export let projectAtmosphere = null;

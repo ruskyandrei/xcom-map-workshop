@@ -32,8 +32,8 @@ import { validLadder } from './ladder_path.js';
 // 'dropIn' with its `stage` { system, set }; the EXALT stages plan); 18: a landing zone's `mission` a list of the mission
 // levels that land at it (the Skyranger place plan, E1); 19: Long War's patch levels switched and their parts edited
 // (`patches`: { level: { off?, script?, skip? } }, validPatches; an override of a level's rework area, `area`: { centre,
-// radius }; the patch levels plan, Part D). 20 adds EXALT cleanup. A project of schema 1 to 19 opens, and saves as 20.
-export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 20;
+// radius }; the patch levels plan, Part D). 20 adds EXALT cleanup. 21 adds mapIdentity and blankBase.
+export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 21;
 
 // Poses as saved: game units to 1/10000, rotators in native units (65536 a turn), whole where they are within 1/1000.
 export const tidyLocation = v => Number(v.toFixed(4)) + 0;
@@ -89,7 +89,11 @@ export const stateKey = state => JSON.stringify([state.overrides, state.added, s
                                                  state.missions ?? null, state.spawnRules ?? null, state.picture?.sha256 ?? null,
                                                  state.backgroundSound ?? null,
                                                  state.lwrMapInfo ?? null, state.diagonalCover ?? null, state.atmosphere ?? null,
-                                                 state.sun ?? null, state.skyranger ?? null, tidyPatches(state.patches), tidyCleanup(state.exaltCleanup)]);
+                                                 state.sun ?? null, state.skyranger ?? null, tidyPatches(state.patches), tidyCleanup(state.exaltCleanup),
+                                                 identityKey(state.mapIdentity)]);
+
+// A project from a script may store the same keys in a different order.
+export const identityKey = value => value ? [value.mode, value.title, value.borrowPicture, value.includeMiniMods] : null;
 // Long War's patch levels as the project switches them (schema 19; the patch levels plan, Part D): { <level>: { off?:
 // true (the level off: its records stream it no more), script?: false (its script off, Part E), skip?: [change ids]
 // (changes off, Part E) } }, only the levels the project changes; projects.py valid_patches and patch_problem are the
@@ -309,6 +313,7 @@ export function sortState(state) {
            diagonalCover: diagonalShape(state.diagonalCover) ? { marks: state.diagonalCover.marks ?? [], removed: state.diagonalCover.removed ?? [] } : null,
            // Long War's patch levels switched (schema 19): a level's record the server would refuse is left out
            patches: tidyPatches(state.patches), exaltCleanup: tidyCleanup(state.exaltCleanup),
+           mapIdentity: state.mapIdentity ? { ...state.mapIdentity } : null,
            // the map picture: a malformed one is dropped (the server would refuse the save)
            picture: validPicture(state.picture) ? { sha256: state.picture.sha256 } : null };
 }
@@ -486,6 +491,8 @@ export const api = {
   // project's id: the open one, or one replaced) that project's fixed one ({ fresh: false, output, conflicts })
   names: (name, map, target = null, folder) => call('POST', '/projects/output-names', { name, map, target, folder }),
   load: id => call('GET', `${at(id)}/project.json`),
+  identity: (document, provisional = false) => call('POST', '/projects/map-identity', { document, provisional }),
+  newMap: request => call('POST', '/projects/new-map', request),
   // extra: { owner } (the page session saving: its draft for recovery goes), { pictureFrom } (Save as: the project
   // whose kept map picture the document names, copied with the save)
   save: (id, document, expectedRevision, extra = {}) => call('PUT', `${at(id)}/project.json`, { expectedRevision, document, ...extra }),

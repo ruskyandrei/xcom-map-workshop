@@ -22,8 +22,10 @@ import { builderMode, data, landingLines, projectBackgroundSound, projectMapInfo
 import { MAP_INFO, MAP_INFO_SINCE, mapInfoRecord, validMapInfo } from './missions.js';
 import { createAtmosphereSettings } from './atmosphere_settings.js';
 import { createSunSettings } from './sun_settings.js';
+import { createIdentitySettings } from './identity_settings.js';
 
-export function createMapSettings({ $, camera, gizmo, projectsAvailable, showPop, sun }) {
+export function createMapSettings({ $, camera, gizmo, projectsAvailable, showPop, sun, zonesNow }) {
+  const identity = createIdentitySettings({ $, gizmo, projectsAvailable, zonesNow });
   const els = { root: $('mapSettings'), form: $('mapSettingsForm'), close: $('mapSettingsClose'), sound: $('mapSoundSection'),
                 note: $('mapSoundNote'), choice: $('mapSound'), play: $('mapSoundPlay'), volume: $('mapSoundVolume'),
                 volumeValue: $('mapSoundVolumeValue'), status: $('mapSoundStatus'), lwr: $('mapLwrSection'),
@@ -157,12 +159,14 @@ export function createMapSettings({ $, camera, gizmo, projectsAvailable, showPop
     els.sound.hidden = false;
     els.root.hidden = false;
     sun.setSunWindow(true);
-    paint(); paintLwr(); paintAtmosphere(); paintSun();
+    identity.paint(); paint(); paintLwr(); paintAtmosphere(); paintSun();
     showAtmosphere();
+    els.form.scrollTop = 0;
+    $('mapSettingsDone').focus({ preventScroll: true });
     if (own()) { await loadBeds(); if (!els.root.hidden) paint(); }
-    setTimeout(() => $('mapSettingsDone').focus(), 0);
   }
   function hideMapSettings() {
+    identity.close();
     stopSound();
     els.root.hidden = true;
     sun.setSunWindow(false);

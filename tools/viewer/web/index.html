@@ -213,7 +213,7 @@
       <h3 id="docHead">This map</h3>
       <div id="docInfo" class="projectinfo"></div>
       <div id="mapItems" class="menuitems" role="menu" aria-label="This map">
-        <button id="mapSettingsOpen" type="button" hidden role="menuitem" title="What the map has everywhere and at no place: its sun, moon and sky light, its background sound, which can be another of the game's sound beds or none, and what Long War Rebalance is told of it (the largest abduction it suits, Hold the Line kept off it)"><span>Map settings…</span></button>
+        <button id="mapSettingsOpen" type="button" hidden role="menuitem" title="Choose independent or variant mission names, lighting, fog, background sound and Long War Rebalance map information"><span>Map settings…</span></button>
         <button id="projectMissions" type="button" hidden role="menuitem" title="The missions the project is for: the base map's missions the Build writes a record for, and the kinds a record alone can give the map (abduction, terror, a bomb mission under Long War, a UFO mission with a UFO building)"><span>Missions…</span></button>
         <button id="projectPicture" type="button" hidden role="menuitem" title="The picture the game shows for the map on its mission screens: choose an image, set its frame, and the Build writes it into the map. Long War Rebalance 3 shows a map's own picture"><span>Map picture…</span></button>
         <button id="projectSize" type="button" hidden role="menuitem" title="The map's tile grid, made larger (or, once the map is cleared, smaller) by dragging the play area's handles: the rail's Map grid"><span>Map grid</span></button>
@@ -900,7 +900,21 @@
       <div id="mapMessage" class="filemessage" role="status" hidden></div>
       <div id="mapBar" class="loadbar mapbar" hidden><span></span></div>
       <div id="mapConfirm" class="fileconfirm" role="alert" hidden></div>
-      <div class="mapfoot"><button id="mapImport" type="button" title="Add a map package from anywhere on this computer to your library of imported maps">Import…</button><button id="mapRemove" type="button" title="Take the chosen imported map out of your library" disabled>Remove…</button><span id="mapCount"></span><button id="mapOk" class="primary" type="submit">Open</button><button id="mapCancel" type="button">Cancel</button></div>
+      <div class="mapfoot"><button id="mapNew" type="button" title="Start an independent project on a flat floor">New map…</button><button id="mapImport" type="button" title="Add a map package from anywhere on this computer to your library of imported maps">Import…</button><button id="mapRemove" type="button" title="Take the chosen imported map out of your library" disabled>Remove…</button><span id="mapCount"></span><button id="mapOk" class="primary" type="submit">Open</button><button id="mapCancel" type="button">Cancel</button></div>
+    </form>
+    <form id="newMapForm" class="panel filedialog buildoptions newmap" role="dialog" aria-modal="true" aria-labelledby="newMapHeading" hidden>
+      <div class="dialoghead"><h2 id="newMapHeading">New map</h2><button type="button" id="newMapClose" class="icon" aria-label="Back to maps"><svg class="i"><use href="#i-close"/></svg></button></div>
+      <p class="optionsnote">Start on a flat floor with six soldier starts and one Abduction mission. The editor prepares the base locally from your game files.</p>
+      <label class="lwrrow"><span>Project name</span><input id="newMapName" autocomplete="off" placeholder="Pier 7" required></label>
+      <label class="lwrrow"><span>Map title</span><input id="newMapTitle" autocomplete="off" placeholder="Optional title in the game"></label>
+      <div class="lwrrow"><span>Play area</span>
+        <select id="newMapWidth" aria-label="Width in tiles"><option>45</option><option selected>54</option><option>63</option></select> ×
+        <select id="newMapDepth" aria-label="Depth in tiles"><option>45</option><option selected>54</option><option>63</option></select>
+        <span>tiles · 12 levels</span>
+      </div>
+      <div class="identityrecords"><strong>Independent · Additional only</strong><div id="newMapPreview" role="status" aria-live="polite"></div></div>
+      <p class="optionsnote warn">Experimental. No landing intro. Deployment, enemy placement and campaign saves still need game testing.</p>
+      <div class="buildoptionsfoot"><button type="button" id="newMapBack">Back</button><span class="buildestimate"></span><button type="submit" class="primary" id="newMapCreate" disabled>Create map</button></div>
     </form>
   </div>
   <div id="importDialog" class="modal" hidden>
@@ -993,6 +1007,21 @@
   <div id="mapSettings" class="modal" hidden>
     <form id="mapSettingsForm" class="panel filedialog buildoptions mapsettings" role="dialog" aria-modal="true" aria-labelledby="mapSettingsTitle" novalidate>
       <div class="dialoghead"><h2 id="mapSettingsTitle">Map settings</h2><button id="mapSettingsClose" class="icon" type="button" title="Close (Esc)" aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button></div>
+      <details id="mapIdentity" class="fold lookfold">
+        <summary><span class="headname">Map identity</span><span class="foldval" id="identitySummary">Variant</span></summary>
+        <div class="identityfields">
+          <label class="check"><input id="identityIndependent" type="checkbox"> Independent map</label>
+          <p id="identityNote" class="optionsnote"></p>
+          <div id="identityOptions" class="identityfields" hidden>
+            <label class="lwrrow"><span>Map title</span><input id="identityTitle" type="text" placeholder="Optional title in the game" autocomplete="off" spellcheck="false" aria-describedby="identityRecords"></label>
+            <div id="identityBorrow" class="identityfields">
+              <label class="check"><input id="identityPicture" type="checkbox"> Borrow the base map picture if needed</label>
+              <label class="check"><input id="identityRules" type="checkbox"> Include base MiniMods suggestions in build notes</label>
+            </div>
+          </div>
+          <div class="identityrecords" id="identityRecords" role="status" aria-live="polite"></div>
+        </div>
+      </details>
       <section id="mapSunSection" class="mapsun" aria-labelledby="mapSunTitle">
         <h3 id="mapSunTitle" class="settingshead">Sun, moon and sky</h3>
         <p id="mapSunNote" class="optionsnote"></p>

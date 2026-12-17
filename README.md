@@ -2,7 +2,14 @@
 
 A map editor for **XCOM: Enemy Within**, made for **Long War Rebalance**. It opens one of the game's maps in your
 browser, lets you change it, and builds the result into a new map, a *variant*, that the game plays like its own.
-Nothing of the game's own files is changed.
+The editor builds into a separate folder and leaves the game's files alone until you choose a game action.
+
+- **New map…** in the map browser creates an experimental flat layout from local game files. It starts
+  with six soldier positions and one Abduction mission. It has no landing intro. Deployment, enemy
+  placement and campaign saves still need game testing.
+- **Map settings → Map identity** lets a project use its own game family and mission title. Existing
+  maps stay variants by default, even after Clear map. Check the preview for mission restrictions
+  and use Additional when installing an independent map.
 
 - **Edit a map's pieces and lights:** move, turn, delete and copy them, and add pieces from any other map.
 - **Shape the map:** prefabs you save and reuse, buildings whose floors cut away, invisible cover blocks, floors

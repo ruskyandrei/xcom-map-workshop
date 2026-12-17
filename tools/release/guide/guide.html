@@ -141,6 +141,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
           <li><a href="#viewoptions">View options</a></li>
           <li><a href="#game-look">The Game look</a></li>
           <li><a href="#maps">Open window: maps</a></li>
+          <li><a href="#new-map">New map</a></li>
           <li><a href="#import-map">Importing a map</a></li>
         </ol>
       </li>
@@ -173,6 +174,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
           <li><a href="#patches">The Patches view</a></li>
           <li><a href="#missions">Missions</a></li>
           <li><a href="#map-settings">Map settings</a></li>
+          <li><a href="#map-identity">Independent maps</a></li>
           <li><a href="#map-picture">Map picture</a></li>
         </ol>
       </li>
@@ -1033,6 +1035,24 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="7"><b>How many</b> maps match, how many are ready, and how many need a re-export.</li>
   <li data-n="8"><b>Open</b> (or double-click a map, or <kbd>Enter</kbd>). <kbd>Esc</kbd> closes the window.</li>
 </ol>
+
+<h3 id="new-map">New map</h3>
+<p>Press <kbd>M</kbd> and choose <b class="ui">New map…</b> beside <b class="ui">Import…</b>.
+  The editor makes a flat floor from your local game files. It includes six soldier starts and one Abduction
+  mission. <b>This starter is experimental.</b> It has no landing intro. Deployment, enemy placement,
+  campaign selection and saves still need testing in the game.</p>
+<ol>
+  <li>Name the project and optionally give it a title to show in mission names. Choose 45, 54 or 63 tiles
+    for each side. The starting map has 12 levels.</li>
+  <li>Check the proposed family and mission name. <b class="ui">Back</b> returns to your filtered list.
+    <b class="ui">Create map</b> saves the new project and opens it. If you have unsaved changes on the
+    current map, you can save, discard or cancel before creating anything.</li>
+  <li>Build on the existing floor. Leave room around the soldier starts and check the walkable area before
+    a Quick Build. Reopen the saved project through <b class="ui">Project</b>. The editor can recreate its
+    starting package from matching game files on another computer.</li>
+</ol>
+<p>New maps always use <a href="#map-identity">independent names</a> and install as Additional.
+  In an agent workspace, <code>mapmaker blank --help</code> explains how to preview and create one.</p>
 
 <h3 id="import-map">Importing a map</h3>
 <p>A map that isn't in your install, such as a map from someone's map pack, an Enemy Unknown map converted for Enemy
@@ -3673,6 +3693,22 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   day and its sky, its fog and colour, its background sound, and what Long War Rebalance is told of it. The light, the
   sky, the fog and the colour show in the <a href="#game-look">Game look</a> while they change, so press
   <kbd>K</kbd> first. Each change is one undo step and is saved with the project, and the header counts it.</p>
+<h4 id="map-identity">Independent maps</h4>
+<p>Open <b class="ui">Map settings…</b> and expand <b class="ui">Map identity</b>.
+  Existing projects start as <b>Variant</b>. They keep the original map family even after Clear map.
+  Tick <b class="ui">Independent map</b> to give the project its own family in the game. The family uses
+  the output package name. An optional title appears beside the mission type. The preview shows each name
+  before you build. Save the project to replace the example output name with the actual one.</p>
+<p>For example, a project with output <code>Quays</code> and title <code>Pier 7</code> can show
+  <code>Quays (Pier 7, Abduction) |0</code> in Long War Rebalance. The game still uses the source assets,
+  mission streams and landing assignments. Your picture takes priority. You can opt in to borrowing the
+  base picture in a pack or copying MiniMods suggestions into the build notes.</p>
+<p>Independent maps support ordinary missions in rotation. The preview explains any blocked mission, including
+  scripted, bomb and UFO missions. Change the mission list or return to Variant. Reset all restores Variant on
+  an ordinary source. A New map keeps its independent family.</p>
+<p>Build again after a change and choose <b class="ui">Additional</b> in Manage projects. Changing published
+  names can affect existing saves. Use <b class="ui">Save as…</b> for a separate output if an existing campaign
+  needs the previous one. In an agent workspace see <code>mapmaker settings identity --help</code>.</p>
 <h4 id="time-of-day">Sun, moon and sky: the time of day</h4>
 <div class="split">
   <figure><img src="shots/map-sun.webp" width="452" height="583" alt="The Sun, moon and sky section of Map settings with the time bar at 19:30, the dial, the line saying dusk and the sun low in the north-north-east, the Sky row, and More unfolded"></figure>
@@ -4713,7 +4749,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <section>
     <h3>Maps and pieces</h3>
     <ul>
-      <li><b>A new map starts from one of the game's,</b> or from a map you <a href="#import-map">imported</a>.
+      <li><b>Choose a starting layout.</b> Use <a href="#new-map">New map</a> for an experimental flat floor.
+        You can also start from a game map or a map you <a href="#import-map">imported</a>.
         <a href="#clearmap">Clear map</a> empties it, and you
         build on its light and landing; its <a href="#time-of-day">time of day, sky</a>, <a href="#fog-colour">fog and
         colour</a> can be changed in Map settings.</li>

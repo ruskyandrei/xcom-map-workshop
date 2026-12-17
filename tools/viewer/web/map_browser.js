@@ -191,7 +191,7 @@ export function createMapBrowser({ els, maps, current, onOpen, onImport = null, 
     bar(done ? 1 : null);
     if (done) {
       m.ready = true; delete m.outdated; refreshRow(m.id);
-      if (!els.root.hidden && chosen === m.id) { say(`${m.label} is ready: opening it.`); onOpen(m.id); }
+      if (!els.root.hidden && !els.form.hidden && chosen === m.id) { say(`${m.label} is ready: opening it.`); onOpen(m.id); }
       else say(`${m.label} is ready.`);
     } else if (again) {
       failed(m, true, `${state.error ?? 'the export failed'} (the server's log has more)`);

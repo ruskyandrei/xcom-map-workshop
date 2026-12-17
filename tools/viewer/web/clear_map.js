@@ -29,7 +29,7 @@ import { PART_LABELS, WINDOW_PARTS, keepsOutside, partCleared, partsAfter, patch
          triggerWords } from './clear_parts.js';
 import { activeMapId, areaBindings, askedPick, builderMode, cleared, clearedParts, data, effectRoots,
          landingActors, landingLines, landingZones, lightRoots, missionIndex, missionMoves, missionPickValue,
-         playStatus, project, projectMissions, projectPicture, roots, setAreaBindings, setAskedPick, setClearedParts,
+         playStatus, project, projectIdentity, projectMissions, projectPicture, roots, setAreaBindings, setAskedPick, setClearedParts,
          setGroups, setLandingLines, setLandingRead, setLandingZones, setLastClearMs,
          setLightsDirty, setMergedBuildings, setEffectsDirty, setMissionIndex, setMissionPickValue, setPickedZone, setProjectMissions,
          setProjectPicture, setStartingCache, setStreamSet, stage, startingCache, streamSet } from './editor_state.js';
@@ -316,7 +316,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     if (has('spawns') && plainEw()) warn.push('Plain Enemy Within puts the aliens at the map\'s pods and Meld points, and the clear deletes them: place new ones on your floors with the Add panel\'s Spawn points.');
     $('clearMapPlan').textContent = notes.join(' '); $('clearMapPlan').hidden = !notes.length;
     $('clearMapWarn').textContent = warn.join(' '); $('clearMapWarn').hidden = !warn.length;
-    $('clearMapMissions').hidden = !has('pieces');
+    $('clearMapMissions').hidden = !has('pieces') || Boolean(project?.doc.blankBase);
     const open = WINDOW_PARTS.filter(k => !clearDialog.rows.get(k).querySelector('input').disabled);
     const ok = $('clearMapOk');
     ok.disabled = !asked.length;
@@ -407,7 +407,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     setLastClearMs(Math.round(performance.now() - started));
     flashHint(asked.length >= WINDOW_PARTS.length ? 'Cleared · Ctrl+Z brings it back'
       : `Cleared ${asked.map(k => PART_LABELS[k].toLowerCase()).join(', ')} · Ctrl+Z brings it back`);
-    if (pieces && ask) setTimeout(() => showMissions(true), 0);
+    if (pieces && ask && !project?.doc.blankBase) setTimeout(() => showMissions(true), 0);
   }
   // The whole clear (Clear map plan; the tests and scripts call it): every part, or every part but the triggers with
   // `keepTriggers` (the project's old clearKeepsTriggers, F-159)
@@ -429,6 +429,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
   // A cleared map's missions: the header's when it is one of the first three kinds (its own record, else added), else
   // the base map's abduction record, else an added abduction.
   function clearedMissions() {
+    if (project?.doc.blankBase) return [{ record: 0 }];
     const picked = (data?.missions ?? [])[missionIndex], key = picked ? kindKey(picked) : null;
     const addedPick = missionPickValue.startsWith('kind:') ? missionPickValue.slice(5) : null;
     if (['Abduction', 'TerrorSite', 'Special/Bomb'].includes(addedPick) && (addedPick !== 'Special/Bomb' || !plainEw())) return [{ kind: addedPick }];
@@ -440,6 +441,15 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
   async function showMissions(asked = false) {
     showPop(null);
     if (!projectsAvailable() || !data || data.preview) return;
+    if (project?.doc.blankBase) {
+      missionsPanel.show({
+        title: `Missions of ${project.doc.name}`,
+        note: 'New map currently supports one Abduction mission. Map settings shows the family and mission name.',
+        rows: [{ entry: { record: 0 }, label: 'Abduction', checked: true, required: true }],
+        onOk: entries => setMissions(entries),
+      });
+      return;
+    }
     if (!playStatus) await refreshInstalls();     // what is known of each kind played (the page asks at its start too)
     const missions = data.missions ?? [], labels = missionLabels(missions), kinds = playStatus?.missionKinds ?? {};
     const listed = Array.isArray(projectMissions) ? projectMissions : missions.map((_, i) => ({ record: i }));
@@ -489,7 +499,8 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
   // default (null: saved as nothing).
   function setMissions(entries) {
     const all = (data.missions ?? []).length, records = entries.filter(e => Number.isInteger(e.record));
-    const next = !cleared && records.length === all && entries.length === all ? null : entries.map(e => ({ ...e }));
+    const next = !project?.doc.blankBase && !cleared && records.length === all && entries.length === all
+      ? null : entries.map(e => ({ ...e }));
     const before = projectMissions ? projectMissions.map(e => ({ ...e })) : null;
     if (JSON.stringify(next) === JSON.stringify(before)) return;
     gizmo.record({ label: 'Change missions',
@@ -514,7 +525,8 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     showPop(null);
     // the picture is kept with a saved project (by its id)
     if (!project) { banner('Save the project first: its map picture is kept with it.'); return; }
-    mapPicture.show({ project: { id: project.doc.id, name: project.doc.name }, map: project.doc.source?.map ?? activeMapId, own: projectPicture?.sha256 ?? null });
+    mapPicture.show({ project: { id: project.doc.id, name: project.doc.name }, map: project.doc.source?.map ?? activeMapId,
+                      own: projectPicture?.sha256 ?? null, borrow: !projectIdentity || Boolean(projectIdentity.borrowPicture) });
   };
   // (lastClearMs, how long the last clear took: editor_state.js)
 

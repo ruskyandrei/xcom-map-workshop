@@ -99,9 +99,10 @@ export function createMapPicture({ els, api = pictureApi, onUse, onRemove, grabV
     if (token !== previewToken) return;
     if (blob) els.resultNote.textContent = 'The map\'s own picture, as the game shows it.';
     else {
-      blob = await api.base(map).catch(() => null);
+      blob = context.borrow && await api.base(map).catch(() => null);
       if (token !== previewToken) return;
       els.resultNote.textContent = own ? 'The picture\'s file is not on this computer: choose the image again.'
+        : !context.borrow ? 'No picture selected. This independent map does not borrow the original picture.'
         : blob ? `No picture of its own: a map pack borrows ${map}'s, shown here.`
         : `No picture of its own, and the game has none of ${map}: the mission screens show no picture.`;
     }
@@ -263,9 +264,9 @@ export function createMapPicture({ els, api = pictureApi, onUse, onRemove, grabV
 
   return {
     /** project: { id, name }; map: the base map's name; own: the SHA-256 of the project's picture, or null. */
-    show({ project, map, own }) {
+    show({ project, map, own, borrow = true }) {
       lastFocus = document.activeElement;
-      context = { id: project.id, name: project.name, map, own: own ?? null };
+      context = { id: project.id, name: project.name, map, own: own ?? null, borrow };
       source = null; frame = null; busy = false;
       els.title.textContent = `Map picture of ${project.name}`;
       els.note.textContent = 'The picture of the map on the game\'s mission screens. Long War Rebalance 3 shows a map\'s own picture; '
