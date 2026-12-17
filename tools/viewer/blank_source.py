@@ -18,6 +18,7 @@ import paths
 import procs
 import projects
 import settings
+import spawns
 
 STOCK = 'CB2_MP_Blank'
 DONOR = 'URB_Bar'
@@ -137,5 +138,35 @@ def generate(game, recipe, target):
     """Create and independently check the UPK before the caller publishes it."""
     with tempfile.TemporaryDirectory(prefix='new-map-') as scratch:
         src = _build(game, recipe, Path(scratch))
-        _trim(src, target)
-        _verify(target, recipe['grid'])
+        basic = target if recipe['version'] == 1 else Path(scratch) / 'basic.upk'
+        _trim(src, basic)
+        _verify(basic, recipe['grid'])
+        if basic != target:
+            equip(basic, target, settings.game_cooked(game))
+
+
+def equip(source, target, cooked):
+    """Version 2 adds a complete landing to the verified version 1 layout."""
+    paths.use('bake')
+    import starter_landing
+    try:
+        starter_landing.equip(source, target, cooked)
+    except (OSError, ValueError, KeyError, RuntimeError) as error:
+        raise projects.ProjectError(409, f'The starter landing could not be prepared. {error}',
+                                    code='blank-landing') from error
+
+
+def intro(game, scene):
+    """Carry the donor's one cinematic with its frame, just as when a project moves a zone."""
+    import scene_metadata
+    donor = settings.game_cooked(game) / (DONOR + '.upk')
+    flight = export.intro_places(donor)
+    before = scene_metadata.landing_metadata(Package(donor))
+    after = scene['landings']
+    _require(flight and len(flight['places']) == len(before) == len(after) == 1,
+             'Expected one landing and a Skyranger flight. Check the game files.')
+    old, new = spawns.frame_of(before[0]), spawns.frame_of(after[0])
+    _require(old and new, 'Missing landing frame.')
+    place = flight['places'][0]
+    place['location'], place['rotation'] = spawns.follow(dict(old=old, new=new), place['location'], place['rotation'])
+    return flight

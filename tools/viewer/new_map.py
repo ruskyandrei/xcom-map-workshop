@@ -20,12 +20,16 @@ import projects as documents
 from projects import ProjectError
 import publication
 import settings
+import spawns
 
 SIZES = (45, 54, 63)
 INPUTS = (blank_source.STOCK, blank_source.DONOR)
-NOTE = ('Experimental. The starter has flat ground, six soldier starts and one Abduction mission. '
-        'It has no landing intro. Deployment, enemies, campaign selection and saves are unverified.')
-RECEIPT = '.blank-source.sha256'
+NOTE = ('Experimental. The starter has flat ground, one landing zone, six soldier starts and one Abduction mission. '
+        'Choose a Skyranger flight in Landing zones. Campaign selection and saves are unverified.')
+# The exact text in an original sidecar helps establish ownership when restoring a missing package.
+OLD_NOTE = ('Experimental. The starter has flat ground, six soldier starts and one Abduction mission. '
+            'It has no landing intro. Deployment, enemies, campaign selection and saves are unverified.')
+RECEIPT = '.blank-landing.sha256'
 
 
 def _digest(value):
@@ -42,7 +46,7 @@ def problem(blankBase, source=None):
     r = blankBase
     if not isinstance(r, dict) or set(r) != {'version', 'game', 'grid', 'ground', 'mission', 'inputs'}:
         return 'New map needs the complete starting layout recipe.'
-    if type(r['version']) is not int or r['version'] != 1:
+    if type(r['version']) is not int or r['version'] not in (1, 2):
         return 'This editor does not support this New map recipe version.'
     if r['game'] not in ('lwr', 'ew'):
         return 'New map needs Enemy Within or Long War Rebalance.'
@@ -82,7 +86,7 @@ def _inputs(game):
     return out
 
 
-def record(game, blankBase):
+def record(game, blankBase, *, original=False):
     """The single local source record, also available before preparing the package."""
     _check(blankBase)
     name = source_name(blankBase)
@@ -96,7 +100,14 @@ def record(game, blankBase):
         title = name + ' (Abduction)' + (' |0' if blankBase['game'] == 'lwr' else '')
         for key, value in [('Name', name), ('MapFamily', name), ('DisplayName', title)]:
             line = mapsini.set_field(line, key, value)
-        return mapsini.set_field(line, 'bInRotation', 'True', quoted=False).strip()
+        line = mapsini.set_field(line, 'bInRotation', 'True', quoted=False).strip()
+        if original and blankBase['version'] == 1:
+            return line
+        # Travel stops at the first empty slot. LWR's MP template includes an empty
+        # StreamingMaps[0], so reuse it instead of appending the intro in slot 1.
+        if mapsini.stream_slots(line) == [0] and mapsini.field(line, 'MapName') == '':
+            return mapsini.set_field(line, 'MapName', export.INTRO)
+        return mapsini.add_stream(line, export.INTRO)[0]
     except ValueError as error:
         raise ProjectError(409, f'The blank map record cannot be used. {error}', code='blank-record') from error
 
@@ -105,8 +116,8 @@ def _metadata(game, recipe, digest):
     x, y, z = recipe['grid']
     return dict(schema=map_sources.SCHEMA, schemaVersion=map_sources.SCHEMA_VERSION,
                 name=source_name(recipe), label=f'Flat ground {x} × {y} × {z}', blankBase=recipe,
-                licensee=64, sha256=digest, records=[record(game, recipe)],
-                streams=[], landingZones=[], miniMods=[], notes=[NOTE], caches=[])
+                licensee=64, sha256=digest, records=[record(game, recipe, original=True)],
+                streams=[], landingZones=[], miniMods=[], notes=[OLD_NOTE if recipe['version'] == 1 else NOTE], caches=[])
 
 
 def _missing_package(folder, game, recipe, source):
@@ -138,14 +149,14 @@ def _entry(game, imported, recipe, source):
     if entry is None and (not folder.exists() or _missing_package(folder, game, recipe, source)):
         return None
     if (not entry or not entry.get('generated') or entry['folder'] != folder or entry.get('blankBase') != recipe
-            or entry['records'] != [record(game, recipe)] or entry['streams'] or entry['landingZones']
+            or entry['records'] != [record(game, recipe, original=True)] or entry['streams'] or entry['landingZones']
             or entry['miniMods'] or entry['caches'] or entry['package'].resolve().parent != folder.resolve()
             or export.sha256(entry['package']) != entry.get('sha256')
             or (source is not None and source.get('sha256') != entry['sha256'])):
         raise ProjectError(409, f'{name} differs from the expected New map source. The existing files were kept. '
                            'Restore the matching source or move the damaged folder aside and prepare again.',
                            code='blank-conflict')
-    return entry
+    return dict(entry, records=[record(game, recipe)]) if recipe['version'] == 1 else entry
 
 
 def _fingerprint(folder):
@@ -158,7 +169,8 @@ def _fingerprint(folder):
     return h.hexdigest()
 
 
-def _prepared(cache, entry):
+def prepared(cache, entry):
+    """Return the verified generation for this starter. Skip older exports without a landing."""
     if not entry:
         return None
     folder = Path(cache) / entry['name']
@@ -203,7 +215,7 @@ def requirements(game, imported, cache, blankBase, source=None):
     try:
         record(game, blankBase)
         entry = _entry(game, imported, blankBase, source)
-        ready = _prepared(cache, entry) is not None
+        ready = prepared(cache, entry) is not None
     except OSError as error:
         raise ProjectError(409, f'The New map dependencies cannot be read. {error}', code='blank-storage') from error
     return dict(ready=ready, package=bool(entry), exported=ready, map=source_name(blankBase),
@@ -242,18 +254,25 @@ def ensure(game, imported, cache, blankBase, source=None):
         _matching(game, blankBase)
         record(game, blankBase)
         entry = _entry(game, imported, blankBase, source)
-        path = _prepared(cache, entry)
+        path = prepared(cache, entry)
         if path:
             return dict(entry, exportPath=path)
         with publication.guard(map_sources.generated_folder(imported), source_name(blankBase), wait=180):
             entry = _entry(game, imported, blankBase, source)
             if not entry:
                 entry = _publish(game, imported, blankBase, source)
-            path = _prepared(cache, entry)
+            path = prepared(cache, entry)
             if not path:
-                path, scene = export.export_map(entry['package'], cache, 'map', game=game, records=entry['records'])
+                with tempfile.TemporaryDirectory(prefix='new-landing-') as scratch:
+                    starter = entry['package']
+                    if blankBase['version'] == 1:
+                        starter = Path(scratch) / starter.name
+                        blank_source.equip(entry['package'], starter, settings.game_cooked(game))
+                    path, scene = export.export_map(entry['package'], cache, 'map', game=game,
+                                                    records=entry['records'], starter=starter)
                 if (scene['source']['sha256'] != entry['sha256'] or scene['tileGrid']['dimensions'] != blankBase['grid']
-                        or [m['kind'] for m in scene['missions']] != ['Abduction']):
+                        or [m['kind'] for m in scene['missions']] != ['Abduction'] or not scene.get('intro')
+                        or len(spawns.own_landings(scene)) != 1):
                     raise ProjectError(409, 'The prepared map did not match its starting layout.', code='blank-export')
                 atomic_files.write_text(path / RECEIPT, _fingerprint(path))
             return dict(entry, exportPath=path)
@@ -284,7 +303,7 @@ def preview(game, imported, cache, projects, request):
     if not isinstance(name, str) or not name.strip() or len(name) > 120:
         raise ProjectError(422, 'A project needs a name of 1 to 120 characters.', code='blank-name')
     inputs = _inputs(game)
-    recipe = dict(version=1, grid=request.get('grid', [54, 54, 12]), game=settings.game_kind(game),
+    recipe = dict(version=2, grid=request.get('grid', [54, 54, 12]), game=settings.game_kind(game),
                   ground=request.get('ground', 'flat'), mission=request.get('mission', 'Abduction'), inputs=inputs)
     _check(recipe)
     identity = dict(mode='independent')
@@ -366,9 +385,12 @@ def handle(imports, request):
     _register(imports, entry)
     source = _source(plan['map'], entry['sha256'])
     project_id = request.get('id') or str(uuid4())
+    _, scene = catalogue.read_scene(entry['exportPath'])
+    zone = spawns.own_landings(scene)[0]['zone']
     doc = dict(schema=documents.SCHEMA, schemaVersion=documents.SCHEMA_VERSION, id=project_id, name=plan['name'],
                mode='edit', nextSerial=1, source=source, output=plan['output'], overrides=[], added=[], groups=[],
-               buildings=[], missions=[dict(record=0)], blankBase=plan['blankBase'], mapIdentity=plan['mapIdentity'])
+               buildings=[], missions=[dict(record=0)], blankBase=plan['blankBase'], mapIdentity=plan['mapIdentity'],
+               landingZones=[dict(zone, id='start', ew=True)])
     store.save(project_id, doc, 0)
     ready = dict(plan['requirements'], package=True, exported=True, ready=True, sha256=entry['sha256'])
     return dict(plan, id=project_id, project=store.load(project_id), preview=False, source=source, requirements=ready)

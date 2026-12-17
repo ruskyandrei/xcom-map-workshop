@@ -6,9 +6,12 @@ before a single piece is placed. Choosing well saves relighting, rebuilding a ba
 
 ## Starting on flat ground
 
-**New map is experimental.** It starts with flat ground, six soldier starts and one Abduction mission.
-It has no landing intro. Deployment, enemies, campaign selection and saves still need game tests.
-Keep the game under the user's control.
+**New map is experimental.** It starts with flat ground, a daytime sky, one editable landing zone,
+six soldier starts and one Abduction mission. The [Skyranger](missions.md#the-skyranger) flies to
+the landing by default.
+Preparing an older starter adds the landing to its working copy and keeps the saved source unchanged.
+Check the six starts and evacuation area against existing scenery before building again.
+Campaign selection and saves still need game tests. Keep the game under the user's control.
 
 1. Check an unused workspace key and the local files without writing anything with
    `mapmaker blank "Pier 7" --key pier --size 54 54 12 --ground flat --mission Abduction --preview --json`.

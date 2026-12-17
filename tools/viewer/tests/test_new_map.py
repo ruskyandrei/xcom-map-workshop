@@ -33,14 +33,16 @@ def pretend_package(game, recipe, target):
     target.write_bytes(json.dumps(recipe, sort_keys=True).encode('ascii'))
 
 
-def pretend_export(src, cache, scope, game, records):
+def pretend_export(src, cache, scope, game, records, starter):
     data = json.loads(src.read_bytes())
     sha = export.sha256(src)
     folder = cache / src.stem / f'{sha[:16]}-v{export.EXPORT_VERSION}-map-{uuid4().hex[:6]}'
     folder.mkdir(parents=True)
     scene = dict(name=src.stem, schemaVersion=1, scope=scope, source=dict(sha256=sha),
                  exporterVersion=export.EXPORT_VERSION, tileGrid=dict(dimensions=data['grid']),
-                 missions=[dict(kind='Abduction')])
+                 missions=[dict(kind='Abduction')], intro=dict(stream=export.INTRO),
+                 landings=[dict(actors=[dict(role='frame', location=[48, -144, 0],
+                                             rotation=[0, 0, 0], path='Frame')])])
     (folder / 'scene.json').write_bytes(json.dumps(scene).encode('ascii'))
     (folder / 'plane.glb').write_bytes(b'ground')
     return folder, scene
@@ -87,7 +89,7 @@ class NewMap(unittest.TestCase):
         self.generator.assert_not_called()
         self.exporter.assert_not_called()
 
-    def test_plain_ew_template_with_no_rotation_or_intro_borrowed_from_multiplayer(self):
+    def test_plain_ew_template_streams_the_dropship_intro_without_a_long_war_suffix(self):
         for name in ('DefaultLZMutator.ini', 'DefaultLWRebalance.ini'):
             (settings.game_config(self.game) / name).unlink()
         recipe = self.ask(**self.options, preview=True)['blankBase']
@@ -95,8 +97,51 @@ class NewMap(unittest.TestCase):
         line = new_map.record(self.game, recipe)
         self.assertEqual(mapsini.unquoted(line, 'bInRotation'), 'True')
         self.assertEqual(mapsini.unquoted(line, 'MissionType'), 'eMission_Abduction')
-        self.assertEqual(mapsini.slot_streams(line), [])
+        self.assertEqual(mapsini.slot_streams(line), [export.INTRO])
         self.assertFalse('|' in mapsini.field(line, 'DisplayName'))
+
+    def test_the_intro_uses_an_empty_first_stream_slot_so_travel_reaches_it(self):
+        empty = MP[:-2] + ', StreamingMaps[0]=( MapName="", Loc=(X=0,Y=0,Z=0) ) )'
+        recipe = self.ask(**self.options, preview=True)['blankBase']
+        with mock.patch.object(map_sources, 'install_records', return_value=[empty]):
+            line = new_map.record(self.game, recipe)
+        self.assertEqual(mapsini.stream_slots(line), [0])
+        self.assertEqual(mapsini.slot_streams(line), [export.INTRO])
+
+    def test_original_recipe_replaces_only_the_outdated_export_and_keeps_the_source(self):
+        import compiler
+        recipe = dict(self.ask(**self.options, preview=True)['blankBase'], version=1)
+        name = new_map.source_name(recipe)
+        folder = map_sources.generated_folder(self.library) / name
+        folder.mkdir(parents=True)
+        package = folder / (name + '.upk')
+        pretend_package(self.game, recipe, package)
+        digest = export.sha256(package)
+        original = new_map._metadata(self.game, recipe, digest)
+        self.assertEqual(mapsini.slot_streams(original['records'][0]), [])
+        sidecar = folder / map_sources.MAP_FILE
+        sidecar.write_bytes(json.dumps(original).encode())
+        source = new_map._source(name, digest)
+        old, data = pretend_export(package, self.cache, 'map', self.game, original['records'], package)
+        (old / 'scene.json').write_bytes(json.dumps(dict(data, landings=[], intro=None)).encode())
+        (old / '.blank-source.sha256').write_bytes(new_map._fingerprint(old).encode())
+        document = dict(source=source, blankBase=recipe)
+        with self.assertRaises(compiler.ExportMissing):
+            compiler.find_export(self.cache, document)
+        self.assertFalse(new_map.requirements(self.game, self.library, self.cache, recipe, source)['ready'])
+        with mock.patch.object(blank_source, 'equip') as equip:
+            entry = new_map.ensure(self.game, self.library, self.cache, recipe, source)
+            equip.assert_called_once()
+            self.assertNotEqual(equip.call_args.args[1], package)
+            self.assertEqual(self.exporter.call_args.kwargs['starter'], equip.call_args.args[1])
+        self.assertNotEqual(entry['exportPath'], old)
+        self.assertEqual(compiler.find_export(self.cache, document)[0].parent, entry['exportPath'])
+        self.assertTrue(new_map.requirements(self.game, self.library, self.cache, recipe, source)['ready'])
+        self.assertEqual(map_sources.records_of(self.game, self.library, name), entry['records'])
+        self.assertEqual(mapsini.slot_streams(entry['records'][0]), [export.INTRO])
+        self.assertEqual(export.sha256(package), digest)
+        self.assertEqual(json.loads(sidecar.read_bytes()), original)
+        self.generator.assert_not_called()
 
     def test_bad_inputs_and_implicit_writes_fail_before_preparing_any_files(self):
         for values in ({'grid': [36, 36, 12]}, {'grid': [54, 54, 12.0]}, {'grid': [45, True, 12]},
@@ -119,6 +164,9 @@ class NewMap(unittest.TestCase):
         self.assertEqual(first['id'], project_id)
         self.assertEqual(first['project'], self.store.load(project_id))
         self.assertEqual(first['project']['missions'], [{'record': 0}])
+        self.assertEqual(first['project']['blankBase']['version'], 2)
+        self.assertEqual(first['project']['landingZones'], [
+            dict(id='start', ew=True, location=[48, -144, 64], direction='north', kind='normal')])
         self.assertEqual(first['project']['mapIdentity'], dict(mode='independent', title='Harbour'))
         self.assertEqual(first['project']['overrides'], [])
         self.assertTrue(first['requirements']['ready'])
@@ -268,7 +316,14 @@ class InstalledSource(unittest.TestCase):
             self.assertEqual(item['sha256'], doc['source']['sha256'])
             self.assertEqual(scene['tileGrid']['dimensions'], [45, 54, 12])
             self.assertEqual([m['kind'] for m in scene['missions']], ['Abduction'])
-            self.assertEqual(len(scene['objects']), 31)  # thirty planes and the level volume
+            self.assertEqual(len(scene['objects']), 34)  # thirty planes, level volume, frame and both sky domes
+            self.assertEqual(sum(bool(o.get('environment') and not o.get('hidden') and
+                                      scene['meshes'][o['mesh']]['name'] == 'Skybox.Meshes.SkyDome')
+                                 for o in scene['objects']), 2)
+            self.assertEqual(len(scene['landings'][0]['actors']), 10)
+            self.assertEqual(scene['intro']['stream'], export.INTRO)
+            self.assertEqual(len(scene['intro']['places']), 1)
+            self.assertEqual(len(doc['landingZones']), 1)
             self.assertEqual(map_sources.records_of(game, library, name), [new_map.record(game, doc['blankBase'])])
             with mock.patch.object(blank_source, 'generate', side_effect=AssertionError('unexpected rebuild')):
                 restored = new_map.handle(imports, dict(restore=doc['id']))

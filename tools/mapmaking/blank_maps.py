@@ -141,6 +141,7 @@ def restore(ws, client, key, result):
 def add_command(commands):
     p = commands.leaf('blank', run_blank, 'Start an experimental independent Abduction map with a flat floor',
                       description='Create an experimental New map from the installed game in this workspace only. '
+                      'The starter includes one editable landing with six soldier starts and a Skyranger intro. '
                       'Use an unused key. The saved starter is kept for generation. Repeat the same command '
                       'after an interruption. Use new <map> instead to start from an existing layout.')
     p.add_argument('name', help='project name')

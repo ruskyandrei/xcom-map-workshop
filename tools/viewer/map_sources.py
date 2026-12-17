@@ -221,6 +221,12 @@ def records_of(game, imported, name):
     if found:
         return found
     entry = library_entry(imported, name)
+    if entry and entry.get('generated') and entry['blankBase'].get('version') == 1:
+        # Original sidecars are immutable. For preview and compile, expose the same
+        # landing stream as the verified source that Build prepares in scratch.
+        import new_map
+        if not new_map.problem(entry['blankBase']) and new_map.source_name(entry['blankBase']) == entry['name']:
+            return [new_map.record(game, entry['blankBase'])]
     return list(entry['records']) if entry else []
 
 

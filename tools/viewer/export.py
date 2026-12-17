@@ -1193,14 +1193,16 @@ def talk_counts(p, result, report, records=None, game=None):
             donor['talk'] = kismet_talk.counts(plan[donor['stream']])
 
 
-def export_map(source, cache_root, scope, specs=(), progress=None, records=None, game=None):
+def export_map(source, cache_root, scope, specs=(), progress=None, records=None, game=None, *, starter=None):
     """progress(what, done, total), as each package's pieces are read. A map of the library of imported maps
     (map_sources.py) lies outside any install: `records` are its DefaultMaps.ini records (lines of text, map_records)
     and `game` the install whose cooked folders hold its streams, the game's texture caches, script packages and
     shader cache (map_sources.caches_elsewhere)."""
     elsewhere = settings.game_cooked(game) if game is not None else None
-    p = Package(source, caches=elsewhere)
-    digest = sha256(p.path)       # once: the folder's name and the scene's source both take it
+    # For a version 1 starter, read a temporary copy with its landing added. Both the
+    # catalogue and the project stay bound to the original file. Build checks both digests.
+    p = Package(starter or source, caches=elsewhere)
+    digest = sha256(Path(source))       # once: the folder's name and the scene's source both take it
     fingerprint = digest[:16]
     parent = Path(cache_root).resolve() / p.path.stem
     parent.mkdir(parents=True, exist_ok=True)
@@ -1263,8 +1265,14 @@ def export_map(source, cache_root, scope, specs=(), progress=None, records=None,
                 dict(source=what, message=f'Voice lines not read: {error}')), records=records, game=game)
             # the dropship intro's flight places for the map (export 57)
             try:
-                result['intro'] = intro_places(p.path, game=game,
-                                               records=map_records(p.path, cinematics=True, records=records))
+                if starter:
+                    import blank_source
+                    result['source'].update(file=str(Path(source).resolve()),
+                                            layoutSha256=digest if starter == source else sha256(p.path))
+                    result['intro'] = blank_source.intro(game, result)
+                else:
+                    result['intro'] = intro_places(p.path, game=game,
+                                                   records=map_records(p.path, cinematics=True, records=records))
             except UNREADABLE as error:
                 result['intro'] = None
                 result['diagnostics'].append(dict(source='CIN_DropshipIntros', message=f'Flight places not read: {error}'))

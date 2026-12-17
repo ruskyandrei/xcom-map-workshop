@@ -170,6 +170,7 @@ import outputnames  # noqa: E402
 import pictures  # noqa: E402
 import procs  # noqa: E402
 import publication  # noqa: E402
+import rope_intro  # noqa: E402
 import spawnrules  # noqa: E402
 import spawns  # noqa: E402
 import settings as settings_module  # noqa: E402
@@ -558,6 +559,8 @@ def intro_kind(stream, own=None):
     for intro in INTROS:
         if stream.lower() == intro.lower():
             return intro
+    if own and stream.casefold() == outputnames.copy_name(outputnames.ROPE_INTRO, own).casefold():
+        return 'CIN_FastropeIntros'
     return next((i for i in INTROS if own and stream.lower() == ('%s_%s' % (i, own)).lower()), None)
 
 
@@ -805,7 +808,11 @@ def readme(m):
         lines += ['%s.upk is the rest of the edit, which the game makes at load, streamed into the variant.' % m['patch']]
     intros = m.get('intros') or []
     for intro in intros:
-        if intro['stream'] in LANDINGS:
+        if intro['copy'].startswith('CIN_FastropeIntros_') and intro['stream'].startswith('CIN_DropshipIntros'):
+            lines += ['%s.upk plays the selected fast-rope landing.' % intro['copy']]
+        elif m.get('blankBase') and intro['stream'] in LANDINGS:
+            lines += ['%s.upk flies the Skyranger to this map\'s landing.' % intro['copy']]
+        elif intro['stream'] in LANDINGS:
             lines += ['%s.upk is the landing intro (%s) with %s\'s landing under the variant\'s name, so the Skyranger '
                       'lands as it does in %s.' % (intro['copy'], intro['stream'], m['source']['map'], m['source']['map'])]
         else:
@@ -816,7 +823,7 @@ def readme(m):
     if identity:
         lines += ['', 'Use Additional for campaigns. The map family is %s.' % identity['family']]
         if m.get('blankBase'):
-            lines += ['This experimental starting layout has no landing intro. Campaign play and saves are unverified.']
+            lines += ['This starting layout is experimental. Campaign play and saves are unverified.']
         for row in identity['rows']:
             lines += ['- %s uses "%s" in place of "%s".' % (row['label'], row['display'], row['oldDisplay'])]
     lines += [
@@ -1198,7 +1205,21 @@ class Build:
         folder = self.work / 'base'
         folder.mkdir(parents=True, exist_ok=True)
         copy = folder / Path(self.install_base).name
-        shutil.copyfile(self.install_base, copy)
+        if (self.doc.get('blankBase') or {}).get('version') == 1 and self.library.get('generated'):
+            # Reproduce the prepared layout in scratch, keeping the manifest and project
+            # pinned to the original package (which lacks the new landing).
+            import blank_source
+            with tempfile.TemporaryDirectory(dir=folder) as stage:
+                upgraded = Path(stage) / copy.name
+                try:
+                    blank_source.equip(self.install_base, upgraded, self.install_cooked)
+                except ProjectError as error:
+                    raise BuildError(error.message) from None
+                if sha256(upgraded) != self.scene['source'].get('layoutSha256'):
+                    raise BuildError('The landing differs from the prepared starting layout. Prepare the map again.')
+                atomic_files.replace(upgraded, copy)
+        else:
+            shutil.copyfile(self.install_base, copy)
         link_caches(folder, Path(self.install_base).parent, self.install_cooked)
         return copy
 
@@ -1242,6 +1263,8 @@ class Build:
 
     def copy_name(self, stream):
         """The name of the variant's copy of a stream of the base map (outputnames.copy_name)."""
+        if rope_intro.replaces(self.doc.get('skyranger'), intro_kind(stream, self.own())):
+            return rope_intro.copy_name(self.variant, self.initial_records(), self.own())
         return outputnames.copy_name(stream, self.variant, self.own())
 
     def initial_records(self):
@@ -2199,11 +2222,19 @@ class Build:
         it unchanged; an imported base's own copy, which the install lacks, then ships as it is: library_stream_copies).
         An imported base's own copy (<intro>_<base>) is copied as its intro is, its case for the base named for the
         variant and its level actions naming the copy."""
+        if rope_intro.replaces(self.skyranger, intro_kind(stream, self.own()), compiled=True):
+            return rope_intro.write(self, cooked_dir, stream, INTRO_COPY, BuildError)
         src = self.stream_file(stream)
         copy = self.copy_name(stream)
         kind = intro_kind(stream, self.own())
         levels = self.native.get('levelLandings') or {}
-        if kind == 'CIN_FastropeIntros' and levels:
+        donor = self.map
+        if self.doc.get('blankBase'):
+            # A generated map has no case of its own. The compiler already placed the
+            # donor's flight relative to the current frame, including any project move.
+            import blank_source
+            donor, moves = blank_source.DONOR, []
+        elif kind == 'CIN_FastropeIntros' and levels:
             # a map whose mission level brings its own landing: the fast-rope intro's place for the map stands at that
             # landing (F-328), which a zone for it moves (the EXALT missions plan, B2), never the map's own landings
             moves = [dict(index=0, frame=v['frame'], level=True) for _, v in sorted(levels.items()) if v.get('frame')][:1]
@@ -2242,12 +2273,15 @@ class Build:
                 extra += ['--chain', path]
                 if sky.get('end'):
                     extra += ['--end=' + ','.join('%r' % float(v) for v in list(sky['end']['location']) + [sky['end']['yaw']])]
-        self.tool(None, [sys.executable, '-B', '-u', INTRO_COPY, src, cooked_dir / ('%s.upk' % copy), self.map,
+        self.tool(None, [sys.executable, '-B', '-u', INTRO_COPY, src, cooked_dir / ('%s.upk' % copy), donor,
                          self.variant, '--report', report] + extra,
                   self.work / 'logs' / ('intro-copy-%s.log' % stream))
         r = json.loads(report.read_text(encoding='utf-8')) if report.is_file() else {}
+        if self.doc.get('blankBase') and (not r.get('placed') or not (cooked_dir / ('%s.upk' % copy)).is_file()):
+            raise BuildError('The Skyranger intro could not be placed at the starting landing. Check Landing zones.')
         if r.get('moved') or r.get('notFound') or r.get('filled') or r.get('placed') or r.get('flights') or r.get('levels'):
             self.stage('intro', stream=stream, moved=r.get('moved') or [],
+                       **({'donor': donor} if donor != self.map else {}),
                        **({'filled': r['filled']} if r.get('filled') else {}),
                        **({'placed': r['placed']} if r.get('placed') else {}),
                        **({'flights': r['flights']} if r.get('flights') else {}),
@@ -2265,7 +2299,8 @@ class Build:
         import scene_metadata
         from package import Package
         try:
-            landings = scene_metadata.landing_metadata(Package(self.install_base))
+            landings = (self.scene['landings'] if self.doc.get('blankBase') else
+                        scene_metadata.landing_metadata(Package(self.install_base)))
         except (OSError, ValueError, struct.error):
             landings = []
         out = []

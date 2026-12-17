@@ -2614,6 +2614,20 @@ def find_export(cache, doc, minimum=EXPORT_MINIMUM):
     src = doc.get('source') or {}
     sha = str(src.get('sha256') or '')
     folder = Path(cache) / str(src.get('map'))
+    # A version 1 starter's old scene has the same source digest but no landing.
+    # The editor and mapmaker must both prepare it before attempting a compile.
+    if 'blankBase' in doc:
+        import new_map
+        if not new_map.problem(doc['blankBase'], src):
+            try:
+                path = new_map.prepared(cache, dict(name=src['map'], sha256=sha))
+                if path:
+                    entry, data = catalogue.read_scene(path)
+                    if entry['sha256'] == sha and data['exporterVersion'] >= minimum:
+                        return path / 'scene.json', data
+            except (OSError, ValueError, new_map.ProjectError):
+                pass
+        raise ExportMissing('The New map landing is not prepared. Open the project or run mapmaker prepare --blank <key>.')
     found = []
     for scene in folder.glob('*-map*/scene.json'):
         m = catalogue.GENERATION.match(scene.parent.name)
