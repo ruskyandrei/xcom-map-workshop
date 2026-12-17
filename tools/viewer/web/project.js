@@ -183,13 +183,11 @@ export const tidyBuilding = b => (b.deleted ? { id: b.id, ...(b.name ? { name: b
       floors: b.floors.map(f => tidyFloor(f, Boolean(b.replaces))) });
 // The map's size as the project sets it (prefab plan 5.11): { grid: [tiles along x, tiles along y] }, the map's tile
 // grid made that large from its own corner, or with a third number its levels, from its own bottom (5.6b), and
-// ground: false to lay no ground over the new area. Absent or null: the map's own size. On a cleared project (Clear
-// map plan, section 6) the grid may also be smaller than the map's, in any of the three; the corner and the bottom
-// never move.
+// ground: false to lay no ground over the new area. Absent or null: the map's own size. New map projects and
+// cleared projects can also shrink along all three axes. The corner and the bottom never move.
 // (256 tiles a side since 16 November 2026; 128 before)
 export const STAGE_GRID_MAX = 256, STAGE_LEVELS_MAX = 30;
-// The maps whose size can be set without clearing them: the bare map a new prefab or a new map starts from
-// (compiler_tables.py STAGE_MAPS). Any map as it is may grow (13 November 2026); a cleared one may also shrink.
+// The stock blank used by prefab tests (compiler_tables.py STAGE_MAPS) still only grows until cleared.
 export const STAGE_MAPS = ['CB2_MP_Blank'];
 // The landing zones the project sets (Clear map plan, section 4): the whole list, in order, written as LWR's LZArray
 // lines and, for the first zones that name no mission, as the map's own landings moved in place. Each is { id,
@@ -261,6 +259,8 @@ export const tidyLandingZone = z => ({ id: z.id, location: z.location.map(tidyLo
 // 30 levels, or the map's own where that is more, so a map is never past the limit at its own size (compiler.py
 // stage_max is the twin; while the limit was 128, TempleShip, 203 tiles deep, snapped back: T-41)
 export const stageMax = (own = null) => [STAGE_GRID_MAX, STAGE_GRID_MAX, STAGE_LEVELS_MAX].map((v, k) => Math.max(v, own?.[k] ?? 0));
+// A New map project keeps its source recipe even after a resize. The stock blank has no recipe.
+export const stageMin = (own, cleared, blankBase) => cleared || blankBase ? [1, 1, 1] : [...own];
 // A stage's shape, whatever its size
 const stageShape = s => typeof s === 'object' && s !== null && !Array.isArray(s) && Array.isArray(s.grid) && [2, 3].includes(s.grid.length)
   && s.grid.every(v => Number.isInteger(v) && v >= 1) && [undefined, true, false].includes(s.ground)

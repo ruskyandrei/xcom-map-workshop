@@ -36,6 +36,7 @@ class BlankCommand(fx.Computer):
             parser.parse_args(['blank', '--help'])
         self.assertEqual(shown.exception.code, 0)
         self.assertIn('Skyranger or Rope', out.getvalue())
+        self.assertIn('5 to 256 tiles', ' '.join(out.getvalue().split()))
         self.assertNotIn('experimental', out.getvalue().lower())
 
     def test_preview_and_interrupted_create_give_current_landing_guidance_as_a_note(self):
@@ -49,6 +50,10 @@ class BlankCommand(fx.Computer):
         args = ('blank', 'Jetty', '--key', 'jetty', '--workspace', ws.root)
         code, preview, err = sf.run_main(*args, '--preview')
         self.assertEqual(code, 0, (preview, err))
+        code, tall, err = sf.run_main(*args, '--size', '47', '53', '21', '--preview')
+        self.assertEqual(code, 0, (tall, err))
+        self.assertEqual(tall['data']['grid'], [47, 53, 21])
+        self.assertTrue(any(f['code'] == 'blank-grid' and 'crash' in f['message'] for f in tall['findings']))
         plan = preview['data']
         request = dict(name='Jetty', grid=plan['grid'], ground='flat', mission='Abduction')
         journal = ws.maps / 'jetty' / 'blank.json'
@@ -100,10 +105,11 @@ class NewMap(unittest.TestCase):
         return result.get('data', {})
 
     def test_two_scratch_editors(self):
-        args = ('blank', 'Jetty Park', '--key', 'jetty', '--title', 'Pier 7')
+        args = ('blank', 'Jetty Park', '--key', 'jetty', '--title', 'Pier 7', '--size', '47', '53', '14')
         before = inventory(self.ws.root)
-        self.command(*args, '--size', '48', '54', '12', '--preview', code=2)
+        self.command('blank', 'Small', '--size', '7', '7', '12', '--preview', code=2)
         plan = self.command(*args, '--preview')
+        self.assertEqual(plan['grid'], [47, 53, 14])
         self.assertEqual(inventory(self.ws.root), before)
         workspace_server.start(self.ws, ports=[8794])
         client = workspace_server.client_of(self.ws)
@@ -140,8 +146,18 @@ class NewMap(unittest.TestCase):
         self.assertEqual(built['mapIdentity'], project['mapIdentity'])
         self.assertEqual(built['identity']['family'], project['output']['shipAs'])
         self.assertEqual(built['identity']['rows'][0]['streams'], ['CIN_DropshipIntros_' + project['output']['shipAs']])
-        folder.generator.write_text('def generate(ctx):\n    pass\n', encoding='utf-8', newline='\n')
+        folder.generator.write_text(
+            "def generate(ctx):\n"
+            "    ctx.doc.set('stage', {'grid': [39, 49, 11]})\n"
+            "    ctx.doc.set('missions', [{'record': 0}, {'kind': 'TerrorSite'}])\n",
+            encoding='utf-8', newline='\n')
         self.command('generate', 'jetty', '--into', 'sister')
+        sister = self.command('build', 'sister', '--quick')
+        self.assertEqual([row['kind'] for row in sister['identity']['rows']], ['Abduction', 'TerrorSite'])
+        edited = client.project(map_runs.map_of(self.ws, 'sister').record()['id'])
+        self.assertEqual(edited['stage']['grid'], [39, 49, 11])
+        self.assertEqual(edited['blankBase']['grid'], [47, 53, 14])
+        self.assertNotIn('cleared', edited)
         self.command('variant', 'jetty', 'seawall')
         for key in ('sister', 'seawall'):
             copy = client.project(map_runs.map_of(self.ws, key).record()['id'])

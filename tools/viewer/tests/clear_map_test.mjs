@@ -2,7 +2,7 @@
 // (project.js) and the page's plain functions. Run: node tools/viewer/tests/clear_map_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { validLandingZone, tidyLandingZone, sortState, stateKey, validStage, stageMax } from '../web/project.js';
+import { validLandingZone, tidyLandingZone, sortState, stateKey, validStage, stageMax, stageMin } from '../web/project.js';
 
 // ---- C1: the records
 const zone = { id: 'z1', location: [719, -1681, 64], direction: 'north', kind: 'normal' };
@@ -58,6 +58,9 @@ assert.ok(validStage({ grid: [20, 30, 30] }));
 assert.ok(!validStage({ grid: [20, 30, 31] }));
 // up to 256 tiles a side (16 November 2026; 128 before)
 assert.deepEqual(stageMax(), [256, 256, 30]);
+assert.deepEqual(stageMin([54, 45, 12], false, false), [54, 45, 12]);
+assert.deepEqual(stageMin([54, 45, 12], false, true), [1, 1, 1]);
+assert.deepEqual(stageMin([54, 45, 12], true, false), [1, 1, 1]);
 assert.ok(validStage({ grid: [256, 256] }) && !validStage({ grid: [257, 39] }));
 assert.ok(validStage({ grid: [45, 256] }, [45, 203, 15]) && !validStage({ grid: [45, 257] }, [45, 203, 15]));   // TempleShip
 // a map past the limits at its own size keeps its own as its limit on that axis (stageMax, mission_edits.py stage_max's
@@ -154,6 +157,9 @@ const map = { exporterVersion: 22, tileGrid: { origin: [0, 0, 0], dimensions: [6
               cursorVolumes: [{ floor: 1, box: { min: [-10, -10, 0], max: [52 * 96 + 5, 39 * 96, 192] } },
                               { floor: 2, box: { min: [100, 100, 192], max: [900, 39 * 96 - 0.5, 400] } },
                               { floor: 4, stair: true, box: { min: [0, 0, 0], max: [52 * 96, 39 * 96, 900] } }] };
+const lower = { ...map, tileGrid: { ...map.tileGrid, dimensions: [20, 42, 6] } };
+assert.deepEqual(cursorStoreys(lower, { own: [52, 39, 12], blankBase: true }).map(s => s.floor), [1, 2]);
+assert.ok(cursorStoreys(lower, { own: [52, 39, 12], blankBase: true }).every(s => s.made));
 const grown = cursorStoreys(map, { own: [52, 39, 12] });
 assert.deepEqual(grown.slice(0, 2).map(s => s.box), [[-10, -10, 0, 60 * 96, 45 * 96, 192], [100, 100, 192, 900, 45 * 96, 400]]);
 assert.deepEqual(grown.slice(2).map(s => [s.floor, s.box[2], s.box[5]]), [[3, 400, 592], [4, 592, 784], [5, 784, 976], [6, 976, 1152]]);

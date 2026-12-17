@@ -63,6 +63,11 @@ class Placing(unittest.TestCase):
         for grid, want in (([10, 12], [10, 12, 4]), ([10, 12, 2], [10, 12, 2])):
             sized = Doc(base(stage=dict(grid=grid)), self.scene, sf.kept_sources())
             self.assertEqual((sized.dimensions, sized.origin), (want, sf.ORIGIN))
+            d.set('stage', dict(grid=grid))
+            self.assertEqual((d.dimensions, d.origin), (want, sf.ORIGIN))
+            self.assertEqual(d.document()['stage']['grid'], grid)
+        d.set('stage', None)
+        self.assertEqual(d.dimensions, sf.DIMENSIONS)
 
     def test_a_piece_at_its_pivot(self):
         [actor] = self.doc.piece('CrateA', 100.5, 200.25, 7, deg=30, tag='crate', flags=dict(cover=False), state='damaged',

@@ -46,6 +46,10 @@ def _project(scene, grid):
     plane = next((o for o in scene['objects'] if o['actor'] == OFF_GRID), None)
     _require(plane and plane['location'][0] < scene['tileGrid']['origin'][0] - 864, 'Unexpected spare plane.')
     edits.append(dict(target=dict(package=STOCK, level='base', actor=OFF_GRID), deleted=True))
+    # The stock multiplayer map must retain its own actors until Quick Build has
+    # placed the six soldier markers. Crop a smaller layout only after that step.
+    if any(n < own for n, own in zip(grid, prefab_stage.OWN_GRID)):
+        grid = prefab_stage.OWN_GRID
     return dict(schema=projects.SCHEMA, schemaVersion=projects.SCHEMA_VERSION, id=str(uuid4()),
                 name=VARIANT, revision=1, savedAt=projects.now(), mode='edit', nextSerial=1,
                 source=dict(map=STOCK, package=STOCK + '.upk', sha256=scene['source']['sha256'],
@@ -75,7 +79,15 @@ def _build(game, recipe, root):
     folder = output / VARIANT
     manifest = json.loads((folder / 'manifest.json').read_bytes())
     _require(not manifest.get('leftOut'), 'Quick Build left out part of the starter.')
-    return folder / settings.COOKED / (VARIANT + '.upk')
+    built = folder / settings.COOKED / (VARIANT + '.upk')
+    requested = recipe['grid']
+    if requested == document['stage']['grid']:
+        return built
+    paths.use('bake')
+    import shell
+    resized = shell.equip(built, root / 'resized', cooked=settings.game_cooked(game),
+                          grid=requested[:2], levels=requested[2], clear=True)
+    return Path(resized['shelled'])
 
 
 def _trim(src, target):
@@ -97,6 +109,22 @@ def _trim(src, target):
         markers = {i for i in live if p.cls(i) == cls}
         _require(len(markers) == n, f'Unexpected {cls} count.')
         gone.update(markers)
+    # A resize keeps the scenery outside the playable bounds of an edited map.
+    # This fresh stage has no edits to preserve. Keep only planes owning floor cells.
+    paths.use('editor')
+    import prefab_stage
+    grid = native_copy.level_grid(p)
+    if grid['nx'] < prefab_stage.OWN_GRID[0] or grid['ny'] < prefab_stage.OWN_GRID[1]:
+        import starter_lighting
+        import world_grid
+        floors = world_grid.decode(world_grid.container_of(p)[1])['stores'][world_grid.FLOOR_STORE]
+        owners = {world_grid.floor_actor(raw) for raw, present in floors.values() if present}
+        for i in live - owners:
+            if p.cls(i) == 'XComLevelActor':
+                component = p.own(i, 'StaticMeshComponent')
+                _require(component and p.name(native_copy.static_mesh(p, component)) == starter_lighting.PLANE,
+                         'Unexpected scenery outside the starter grid.')
+                gone.add(i)
     grow = package_grow.Grower(str(src))
     native_copy.empty_slots(grow, p, gone)
     cuts = kismet_cut.cut_removed(grow, p)
@@ -115,9 +143,10 @@ def _verify(package, grid):
     import world_grid
     p = Package(package)
     live = shell.listed(p) - {0}
-    planes = grid[0] * grid[1] // 81
+    planes = ((grid[0] + 8) // 9) * ((grid[1] + 8) // 9)
+    storeys = max(1, round(grid[2] / 3))
     expected = dict(DirectionalLight=1, PlayerStart=1, WorldInfo=1, XComLevelVolume=1,
-                    XComCursorVolume=4, XComLevelActor=planes, XComSpawnPoint=6)
+                    XComCursorVolume=storeys, XComLevelActor=planes, XComSpawnPoint=6)
     actors = Counter(p.cls(i) for i in live)
     _require(actors.pop('XComRebuildWorldDataVolume', 0) and actors == expected, 'Unexpected live actors.')
     _require(not shell.needs(p), 'Missing deployment markers or cursor volumes.')

@@ -1,4 +1,6 @@
 """Clear map and map settings checks for browser_smoke.py."""
+import math
+
 from browser_common import CAMERA, EXPECTED, settled, skip
 from browser_atmosphere import check_fog_and_colour
 
@@ -8,6 +10,26 @@ CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers', 'patches')
 # the Long War patch levels the map's missions stream (export 13's streams of kind lwr), each once
 PATCH_LEVELS = """[...new Set((viewer.data.missions ?? []).flatMap(m => m.streams ?? []))]
                   .filter(s => viewer.data.streams?.[s]?.kind === 'lwr')"""
+
+
+def drag_grid(page, axis, pixels):
+    at = page.evaluate('a => viewer.gridHandleAt(a)', axis)
+    p0 = page.evaluate('p => viewer.screenOf(p)', at)
+    p1 = page.evaluate('p => viewer.screenOf(p)', [at[k] + (100 if k == axis else 0) for k in range(3)])
+    n = math.hypot(p1[0] - p0[0], p1[1] - p0[1]); d = [(p1[0] - p0[0]) / n, (p1[1] - p0[1]) / n]
+    # (the press takes the handle under its own point and the release sets the size, in their listeners, which
+    # the mouse calls wait for)
+    page.mouse.move(*p0)
+    page.mouse.down(); page.mouse.move(p0[0] + d[0] * pixels, p0[1] + d[1] * pixels, steps=12); page.mouse.up()
+    return page.evaluate('viewer.gridTool().dims')
+
+
+def open_grid(page):
+    page.evaluate("""() => { const b = viewer.data.playableBounds, c = [0, 1, 2].map(k => (b.min[k] + b.max[k]) / 2),
+                             s = Math.max(b.max[0] - b.min[0], b.max[2] - b.min[2]);
+                             viewer.camera.position.set(c[0] + s * 0.55, s * 0.95, c[2] - s * 0.75); viewer.controls.target.set(c[0], 0, c[2]); viewer.controls.update(); }""")
+    settled(page, CAMERA)
+    page.locator('#viewsButton').hover(); page.locator('#editGrid').click(); page.mouse.move(5, 300)
 
 
 def check_clear_map(page):
@@ -31,26 +53,10 @@ def check_clear_map(page):
     assert bare < dims[0] * dims[1], (bare, dims)       # a map as it is: the grid over holes only
     # the rail's Map grid on the map as it is: handles on the far X and Y sides and the top; a drag out grows the grid by
     # whole tiles or levels, one undo step; a drag in can't make it smaller or lower than the map's own
-    import math
-
-    def drag_grid(axis, pixels):
-        at = page.evaluate('a => viewer.gridHandleAt(a)', axis)
-        p0 = page.evaluate('p => viewer.screenOf(p)', at)
-        p1 = page.evaluate('p => viewer.screenOf(p)', [at[k] + (100 if k == axis else 0) for k in range(3)])
-        n = math.hypot(p1[0] - p0[0], p1[1] - p0[1]); d = [(p1[0] - p0[0]) / n, (p1[1] - p0[1]) / n]
-        # (the press takes the handle under its own point and the release sets the size, in their listeners, which
-        # the mouse calls wait for)
-        page.mouse.move(*p0)
-        page.mouse.down(); page.mouse.move(p0[0] + d[0] * pixels, p0[1] + d[1] * pixels, steps=12); page.mouse.up()
-        return page.evaluate('viewer.gridTool().dims')
-    page.evaluate("""() => { const b = viewer.data.playableBounds, c = [0, 1, 2].map(k => (b.min[k] + b.max[k]) / 2),
-                             s = Math.max(b.max[0] - b.min[0], b.max[2] - b.min[2]);
-                             viewer.camera.position.set(c[0] + s * 0.55, s * 0.95, c[2] - s * 0.75); viewer.controls.target.set(c[0], 0, c[2]); viewer.controls.update(); }""")
-    settled(page, CAMERA)
-    page.locator('#viewsButton').hover(); page.locator('#editGrid').click(); page.mouse.move(5, 300)
+    open_grid(page)
     g = page.evaluate('viewer.gridTool()')
     assert g['on'] and g['handles'] == [0, 1, 2] and page.locator('#gridPanel').is_visible(), g
-    grown = drag_grid(0, 140)
+    grown = drag_grid(page, 0, 140)
     assert grown[0] > dims[0] and grown[1:] == dims[1:], (grown, dims)
     assert page.evaluate('viewer.stage()') == dict(grid=grown[:2])
     # a change like any other: counted, and said in the header
@@ -59,17 +65,17 @@ def check_clear_map(page):
     page.keyboard.press('Control+z')
     assert page.evaluate('viewer.changes()')['grid'] == 0
     assert page.evaluate('viewer.gridTool().dims') == dims and page.evaluate('viewer.stage()') is None
-    assert drag_grid(1, -140) == dims and page.evaluate('viewer.stage()') is None     # never under the map's own
+    assert drag_grid(page, 1, -140) == dims and page.evaluate('viewer.stage()') is None     # never under the map's own
     # higher as it is (13 November): levels by the top handle, the panel saying the Build adds cursor storeys
     if dims[2] < 18:
-        higher = drag_grid(2, 120)
+        higher = drag_grid(page, 2, 120)
         assert higher[2] > dims[2] and higher[:2] == dims[:2], (higher, dims)
         assert page.evaluate('viewer.stage()') == dict(grid=higher), page.evaluate('viewer.stage()')
         assert 'storeys the Build adds' in page.locator('#gridNotes').inner_text()
         assert ('crash before the first turn' in page.locator('#gridNotes').inner_text()) == (higher[2] >= 21)
         page.keyboard.press('Control+z')
         assert page.evaluate('viewer.gridTool().dims') == dims and page.evaluate('viewer.stage()') is None
-        assert drag_grid(2, -120) == dims and page.evaluate('viewer.stage()') is None
+        assert drag_grid(page, 2, -120) == dims and page.evaluate('viewer.stage()') is None
     page.locator('#gridDone').click()
     assert not page.evaluate('viewer.gridTool()')['on'] and page.locator('#gridPanel').is_hidden()
     # the dialog (the clear-by-parts plan, section 3: design A): a tick for each part with a short count, every part
@@ -333,9 +339,9 @@ def check_clear_map(page):
     # the Map grid on the cleared map: the top too, and smaller as well as larger
     page.locator('#viewsButton').hover(); page.locator('#editGrid').click(); page.mouse.move(5, 300)
     assert page.evaluate('viewer.gridTool()')['handles'] == [0, 1, 2]
-    lower = drag_grid(2, -90)
+    lower = drag_grid(page, 2, -90)
     assert lower[2] < small[2] and lower[:2] == small[:2], (lower, small)
-    narrower = drag_grid(0, -120)
+    narrower = drag_grid(page, 0, -120)
     assert narrower[0] < small[0], (narrower, small)
     page.keyboard.press('Control+z'); page.keyboard.press('Control+z')
     assert page.evaluate('viewer.gridTool().dims') == small

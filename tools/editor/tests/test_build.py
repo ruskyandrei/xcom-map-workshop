@@ -1271,6 +1271,31 @@ class Builds(unittest.TestCase):
         self.assertEqual((stage['baked'], stage['cache'], stage['lightingUnchanged']), (True, None, True))
         self.assertEqual((m['quick'], m['cache'], m['lightingUnchanged']), (False, None, True))
 
+    def test_new_map_resize_refits_only_cursors_and_lights_extended_ground(self):
+        import package
+        import shell
+        import starter_lighting
+        cooked = self.lwr / 'XEW/XComGame/CookedPCConsole'
+        b = self.make()
+        b.base, b.install_cooked, b.work = cooked / 'URB_Bar.upk', cooked, self.work
+        b.buildings, b.building_edits, b.piece_flags = [], [], []
+        b.doc = dict(blankBase=dict(grid=[54, 45, 12]), stage=dict(grid=[21, 52, 6]))
+        out = b.work / 'shell'
+        out.mkdir(parents=True)
+        variant = out / 'resized.upk'
+        variant.write_bytes(BASE)
+        result = dict(shelled=str(variant), brought={}, resized=dict(before=[54, 45, 12], grid=[21, 52, 6],
+                                                                    ground='laid', planesLaid=3))
+        (out / 'shell.json').write_bytes(json.dumps(result).encode())
+        with mock.patch.object(package, 'Package', return_value=None), mock.patch.object(shell, 'needs', return_value=[]), \
+                mock.patch.object(b, 'tool') as run, mock.patch.object(starter_lighting, 'separate', return_value=0) as light:
+            b.shell()
+        args = run.call_args.args[1]
+        self.assertIn('--refit-cursors', args)
+        self.assertNotIn('--clear', args)
+        self.assertNotIn('--no-ground', args)
+        light.assert_called_once_with(variant, out / 'ground-lighting.upk')
+
     def test_two_thousand_pieces_with_their_floor_off_keep_the_shell_command_short(self):
         # KB-30: Select all of a kind with Floor off names every piece to shell.py; on its command line about 950 of
         # them passed what Windows starts a program with

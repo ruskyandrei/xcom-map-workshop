@@ -22,12 +22,19 @@ BAR, NO_BAR = labpaths.install_map('URB_Bar')
 
 
 class Landing(unittest.TestCase):
-    def test_every_supported_start_is_on_the_grid_with_distinct_tiles(self):
-        for x in (45, 54, 63):
-            for y in (45, 54, 63):
+    def test_landing_and_six_distinct_starts_fit_at_limits_and_between_presets(self):
+        for x in (5, 6, 7, 8, 9, 12, 45, 54, 63, 71, 256):
+            for y in (5, 6, 7, 8, 9, 11, 12, 45, 54, 63, 256):
+                if max(x, y) < 8:
+                    continue
                 grid = dict(ox=-2112, oy=-1344, oz=-.00003, nx=x, ny=y)
                 zone = starter_landing.starting_zone(grid)
                 self.assertEqual(zone['location'][2], 64)
+                self.assertEqual(zone['direction'], 'west' if y < 8 else 'north')
+                box = spawns.evac_box(zone)
+                self.assertTrue(grid['ox'] <= box[0] < box[3] <= grid['ox'] + 96 * x)
+                self.assertTrue(grid['oy'] <= box[1] < box[4] <= grid['oy'] + 96 * y)
+                self.assertEqual((box[2], box[5]), (0, 192))
                 layout = spawns.place(zone)
                 squad = [tuple(p) for p, _ in layout['soldiers']]
                 self.assertEqual(len(set(squad)), 6)

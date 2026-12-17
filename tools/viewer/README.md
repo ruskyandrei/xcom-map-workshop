@@ -612,8 +612,8 @@ The plan; the guide's "Clear map and landing zones".
   handle on each side that can move (`placeGridHandles`).
   - The red handle is the far X side, the blue one the far Y side, and the green one the top.
   - A drag follows its axis (`alongLine`) by whole tiles (96) or levels (64), within `gridRule`.
-    - A map as it is, the blank map included, only grows, across and up (since 13 November any map, where the
-      compiler refused all but the blank map before).
+    - A game map, including the stock blank map, can only grow until its pieces are cleared.
+      **New map** projects keep the source recipe and can shrink along any axis without a clear.
     - Each axis goes up to 256 tiles or 30 levels, or the map's own where that is more (`project.js stageMax`,
       `mission_edits.py stage_max`). The limit was 128 until 16 November, and TempleShip (45 by 203) snapped back
       (T-41); no map of the game's is past 256.
@@ -621,7 +621,10 @@ The plan; the guide's "Clear map and landing zones".
       old far X or Y side to the new one, and with more levels clones the topmost plain one into even storeys of 192
       over the whole grid, from the top of its own up to the new top. `floors.js cursorStoreys` (given the map's own
       size; `storeysNow` in map_grid.js) and `floor_edits.py cursor_storeys` draw and check the same storeys.
-    - A cleared map goes from 1 tile or level up to the same limits.
+    - New map projects and cleared maps resize from 1 tile or level up to the same limits.
+      Creating a New map needs more room for the initial landing. Each side needs at least 5 tiles,
+      one at least 8, with at least 3 levels. Recheck the landing when resizing a saved map.
+      The editor keeps pieces outside a smaller grid and warns about them.
   - Each drag is one undo step (`commitStage`). The panel gives the size, the notes (`sizeNotes`, the ground's level
     on a cleared map), **Lay the map's ground over the new area** (`stage.ground`, on a map as it is), **The map's
     own size** and Done (Esc).

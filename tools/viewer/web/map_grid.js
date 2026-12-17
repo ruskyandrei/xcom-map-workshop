@@ -20,11 +20,11 @@
 // call the drags; its View options' Play area calls setPlayArea.
 import * as THREE from 'three';
 import { LEVEL, TILE } from './constants.js';
-import { activeMapId, buildings, builderMode, cleared, data, gridDrag, gridTool, ownGrid, roots, setGridDrag, setGridToolValue,
+import { activeMapId, buildings, builderMode, cleared, data, gridDrag, gridTool, mapCatalogue, ownGrid, roots, setGridDrag, setGridToolValue,
          setOwnGrid, setStageValue, stage } from './editor_state.js';
 import { cursorAreas, cursorStoreys } from './floors.js';
 import { isShellDeck } from './made_shells.js';
-import { STAGE_MAPS, stageMax, tidyStage, validStage } from './project.js';
+import { STAGE_MAPS, stageMax, stageMin, tidyStage, validStage } from './project.js';
 import { recall, remember } from './storage.js';
 
 export const gridOrigin = () => data?.tileGrid?.origin?.slice(0, 2) ?? null;
@@ -89,16 +89,14 @@ export function createMapGrid({ $, alongLine, boxOf, controls, flashHint, gizmo,
       setOwnGrid({ dims: [...data.tileGrid.dimensions], max: [...data.playableBounds.max] });
     return ownGrid;
   }
-  // The map's size can be set on any whole map (13 November), growing only while it is as it is, and any way, in any of
-  // the three, once it is cleared (Clear map plan, section 6). Whether this is the bare map a new map starts from
-  // (project.js STAGE_MAPS): the Build lays its ground over the new area.
-  const bareMap = () => STAGE_MAPS.includes(activeMapId);
+  // The catalogue identifies a generated source even during open, before applyState sets the project.
+  const generated = () => Boolean(mapCatalogue?.maps.find(m => m.id === activeMapId)?.blankBase);
+  const bareMap = () => STAGE_MAPS.includes(activeMapId) || generated();
   // The grid a stage asks for, as [nx, ny, nz], when this map can take it; else null (the map's own size)
   function stageDims(next, own = ownSize()) {
     if (!own || !next || !validStage(next, own.dims)) return null;
     const want = [next.grid[0], next.grid[1], next.grid[2] ?? own.dims[2]];
-    // a map as it is only grows (13 November: the blank map's rule for every map); a cleared map any way
-    if (!cleared && (want[0] < own.dims[0] || want[1] < own.dims[1] || want[2] < own.dims[2])) return null;
+    if (stageMin(own.dims, cleared, generated()).some((min, k) => want[k] < min)) return null;
     return want.some((v, k) => v !== own.dims[k]) ? want : null;
   }
   // The grid drawn at `dims` (the play area's box and everything that reads the scene's grid), without changing the
@@ -118,7 +116,7 @@ export function createMapGrid({ $, alongLine, boxOf, controls, flashHint, gizmo,
     const own = ownSize();
     for (const child of [...stageArea.children]) { child.geometry.dispose(); stageArea.remove(child); }
     const dims = stageDims(next, own);
-    // a size this map can't take (smaller than the map's own, not cleared) is kept as the project has it, not drawn
+    // Keep an unsupported size in the project without drawing it, such as a smaller grid on an intact game map.
     setStageValue(dims ? tidyStage(next) : (next && validStage(next, own?.dims) && !cleared ? tidyStage(next) : null));
     if (!own) return;
     showGrid(dims);
@@ -127,7 +125,7 @@ export function createMapGrid({ $, alongLine, boxOf, controls, flashHint, gizmo,
     if (!dims || cleared) return;
     const [nx, ny] = dims, [ox, oy, oz] = data.tileGrid.origin, [sx, sy] = data.tileGrid.size ?? [TILE, TILE];
     const x1 = ox + own.dims[0] * sx, x2 = ox + nx * sx, y1 = oy + own.dims[1] * sy, y2 = oy + ny * sy;
-    for (const [ax, ay, bx, by] of [[x1, oy, x2, y2], [ox, y1, x1, y2]]) {
+    for (const [ax, ay, bx, by] of [[x1, oy, x2, y2], [ox, y1, Math.min(x1, x2), y2]]) {
       if (bx - ax < 1 || by - ay < 1) continue;
       const sheet = new THREE.Mesh(new THREE.PlaneGeometry(bx - ax, by - ay), stage.ground === false ? stageMaterials.bare : stageMaterials.ground);
       sheet.rotation.x = -Math.PI / 2; sheet.position.set((ax + bx) / 2, oz + 0.5, (ay + by) / 2);
@@ -139,8 +137,8 @@ export function createMapGrid({ $, alongLine, boxOf, controls, flashHint, gizmo,
   // ---------------------------------------------------------------- Map grid (13 November)
   // The rail's Map grid: the play area's box with a handle on each side the grid can move: its far X and Y sides and its
   // top. The corner and the bottom never move (the Build grows and shrinks the grid there). A handle drags along its
-  // axis by whole tiles (96 across) or levels (64 up), and each drag is one undo step. A map as it is, the blank map
-  // included, only grows, across and up; a cleared map also shrinks and gets lower. The panel reads out
+  // axis by whole tiles (96 across) or levels (64 up), and each drag is one undo step. New map projects and cleared
+  // maps can shrink too. The panel reads out
   // the size and the notes (sizeNotes: zones outside, no room for LWR's pods, the ground above the grid).
   let gridForcedPlay = false;     // (gridTool, gridDrag: editor_state.js)
   const gridHandles = new THREE.Group(); world.add(gridHandles); gridHandles.visible = false;
@@ -152,9 +150,7 @@ export function createMapGrid({ $, alongLine, boxOf, controls, flashHint, gizmo,
   function gridRule() {
     const own = ownSize();
     if (!own) return null;
-    // a map as it is grows across and up (13 November: up too); a cleared map any way. Up to 256 tiles and 30
-    // levels, or the map's own where more (stageMax)
-    return { axes: [0, 1, 2], min: cleared ? [1, 1, 1] : [...own.dims], max: stageMax(own.dims) };
+    return { axes: [0, 1, 2], min: stageMin(own.dims, cleared, generated()), max: stageMax(own.dims) };
   }
   // The cursor's floors on the grid as the project has it (floors.js cursorStoreys; the Build's shell.py), with the made
   // floors' and roofs' own over their footprints (floors.js madeStoreys; the Build's made_cursors.py): a slab turned off
@@ -171,7 +167,7 @@ export function createMapGrid({ $, alongLine, boxOf, controls, flashHint, gizmo,
   const storeysNow = () => {
     const own = ownSize()?.dims ?? null, slabs = madeSlabBoxes(), areas = cursorAreas(buildings);
     const key = JSON.stringify([cleared, own, data?.tileGrid?.dimensions ?? null, slabs, areas]);
-    if (storeysKept?.data !== data || storeysKept.key !== key) storeysKept = { data, key, value: cursorStoreys(data, { cleared, own, slabs, areas }) };
+    if (storeysKept?.data !== data || storeysKept.key !== key) storeysKept = { data, key, value: cursorStoreys(data, { cleared, own, slabs, areas, blankBase: generated() }) };
     return storeysKept.value;
   };
   // The stage a grid of `dims` asks for (null: the map's own)
@@ -218,14 +214,27 @@ export function createMapGrid({ $, alongLine, boxOf, controls, flashHint, gizmo,
     if (!own || !rule) { $('gridSize').textContent = 'This view has no map grid to change.'; $('gridHow').textContent = ''; $('gridGroundRow').hidden = true; $('gridNotes').hidden = true; return; }
     const [nx, ny, nz] = dims, same = dims.every((v, k) => v === own.dims[k]);
     $('gridSize').textContent = `${nx} × ${ny} tiles, ${nz} level${nz === 1 ? '' : 's'}${same ? ': the map\'s own' : ` (the map's own: ${own.dims[0]} × ${own.dims[1]} × ${own.dims[2]})`}.`;
-    $('gridHow').textContent = cleared
-      ? 'Drag a handle: red moves the far X side, blue the far Y side and green the top, by whole tiles and levels, larger or smaller. The corner and the bottom stay where they are.'
+    $('gridHow').textContent = cleared || generated()
+      ? 'Drag red for X, blue for Y or green for height. Resize in whole tiles and levels. The near corner stays fixed. Your placements don’t move.'
       : 'Drag a handle to make the map larger: red along X and blue along Y by whole tiles, green higher by whole levels. It can\'t be smaller or lower than the map\'s own: clear the map for that.';
     const grows = !cleared && (nx > own.dims[0] || ny > own.dims[1]);
     $('gridGroundRow').hidden = cleared;
     $('gridGround').checked = stage?.ground !== false; $('gridGround').disabled = !grows;
     $('gridOwn').disabled = !stage;
     const notes = sizeNotes(dims);
+    if (generated() && !same) {
+      const [ox, oy, oz] = data.tileGrid.origin, [sx, sy, sz] = data.tileGrid.size ?? [TILE, TILE, LEVEL];
+      for (const root of roots.values()) {
+        if (root.userData.deleted || !root.userData.source?.added) continue;
+        const b = boxOf(root);
+        if (!b) continue;
+        const x = (b[0] + b[1]) / 2, y = (b[2] + b[3]) / 2;
+        if (x < ox || x > ox + nx * sx || y < oy || y > oy + ny * sy || b[5] < oz || b[4] > oz + nz * sz) {
+          notes.push('Some placed pieces are outside the grid. Move them or enlarge the grid to make them playable.');
+          break;
+        }
+      }
+    }
     if (cleared) notes.push(groundWords(nz));
     if (!cleared && !bareMap() && grows) notes.push('The Build lays more of the map\'s ground over the new area only where the map\'s ground is laid as planes (Bar\'s is), and makes the map\'s own low scenery there (its ground and pavements) walkable; elsewhere lay floors.');
     if (!cleared && nz > own.dims[2]) notes.push('The cursor reaches the new levels by storeys the Build adds over the whole grid, above the map\'s own.');
@@ -238,7 +247,7 @@ export function createMapGrid({ $, alongLine, boxOf, controls, flashHint, gizmo,
     if (gridTool && !playArea.visible) { playArea.visible = true; gridForcedPlay = true; }
     else if (!gridTool && gridForcedPlay) { playArea.visible = false; gridForcedPlay = false; }
     placeGridHandles(); gridPanel();
-    if (gridTool) flashHint(cleared ? 'Drag the play area\'s handles to resize the grid' : 'Drag the play area\'s handles to make the grid larger or higher');
+    if (gridTool) flashHint(cleared || generated() ? 'Drag the play area\'s handles to resize the grid' : 'Drag the play area\'s handles to make the grid larger or higher');
   }
   // One undo step for a new size
   function commitStage(next, words) {

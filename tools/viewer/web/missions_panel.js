@@ -12,7 +12,7 @@ export function createMissionsPanel({ els }) {
   let lastFocus = null, onOk = null, rows = [];
   function hide() { els.root.hidden = true; lastFocus?.focus?.(); }
   function ticked() {
-    return rows.filter(r => r.box.checked && (!r.box.disabled || r.required))
+    return rows.filter(r => r.box.checked && !r.box.disabled)
       .map(r => (r.ship ? { ...r.entry, ship: r.ship.value } : { ...r.entry }));
   }
   function changed() {
@@ -40,7 +40,7 @@ export function createMissionsPanel({ els }) {
       const label = document.createElement('label'), box = document.createElement('input'), body = document.createElement('span');
       label.className = 'bakeoption missionrow';
       box.type = 'checkbox'; box.checked = Boolean(row.checked) && !row.disabled;
-      box.disabled = Boolean(row.disabled || row.required);
+      box.disabled = Boolean(row.disabled);
       const name = document.createElement('strong'); name.textContent = row.label;
       const small = document.createElement('small');
       small.textContent = [row.words, row.detail, row.disabled].filter(Boolean).join(' ');
@@ -67,7 +67,7 @@ export function createMissionsPanel({ els }) {
       }
       els.list.append(wrap);
       box.onchange = changed;
-      return { entry: row.entry, box, ship, required: row.required };
+      return { entry: row.entry, box, ship };
     });
     changed();
     els.root.hidden = false;

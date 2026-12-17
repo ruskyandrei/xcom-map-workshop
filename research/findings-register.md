@@ -8282,6 +8282,16 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-419 · Custom New map dimensions and later grid changes
+
+**Verified** in the editor and built packages (17 December 2026,
+[EXP-175](experiments/EXP-175-new-map-sizes-and-missions.md)). Starter floor pieces span
+9 × 9 tiles. A partial edge still needs a whole piece. Expanding inside its remaining area
+can reuse that piece. Shrinking the play area preserves the project's placements and source.
+When lowering the grid, refit the cursor volumes to the new height. Separate the lighting
+of any extra floor pieces before baking. Abduction stays in the generated source as the
+template even when the project selects only Terror. These are package and editor checks.
+
 ### F-418 · Shadows on repeated starter ground planes
 
 **Fixed** (17 December 2026, [EXP-173](experiments/EXP-173-new-map-battle.md)). The expanded

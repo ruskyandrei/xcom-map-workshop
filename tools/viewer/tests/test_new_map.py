@@ -145,8 +145,25 @@ class NewMap(unittest.TestCase):
         self.assertEqual(json.loads(sidecar.read_bytes()), original)
         self.generator.assert_not_called()
 
+    def test_custom_grids_keep_their_exact_dimensions_and_warn_only_about_real_risks(self):
+        for grid in ([36, 36, 12], [47, 53, 14], [5, 8, 3], [8, 5, 3], [256, 256, 30]):
+            with self.subTest(grid=grid):
+                plan = self.ask(name='Jetty', grid=grid, preview=True)
+                self.assertEqual(plan['blankBase']['grid'], grid)
+                self.assertEqual(plan['grid'], grid)
+                messages = ' '.join(plan['warnings'])
+                self.assertEqual('29 tiles' in messages, max(grid[:2]) == 8)
+                self.assertEqual('crash' in messages, grid[2] >= 21)
+        self.assertEqual(self.ask(name='Jetty', preview=True)['warnings'], [])
+        self.assertEqual(new_map._warnings(dict(game='ew', grid=[5, 8, 3])), [])
+        self.assertEqual(len(new_map._warnings(dict(game='lwr', grid=[5, 8, 21]))), 2)
+        self.assertEqual(new_map._warnings(dict(game='lwr', grid=[5, 39, 20])), [])
+        self.generator.assert_not_called()
+
     def test_bad_inputs_and_implicit_writes_fail_before_preparing_any_files(self):
-        for values in ({'grid': [36, 36, 12]}, {'grid': [54, 54, 12.0]}, {'grid': [45, True, 12]},
+        for values in ({'grid': [4, 20, 12]}, {'grid': [7, 7, 12]}, {'grid': [20, 4, 12]},
+                       {'grid': [257, 20, 12]}, {'grid': [64, 257, 12]}, {'grid': [54, 54, 2]},
+                       {'grid': [54, 54, 31]}, {'grid': [54, 54, 12.0]}, {'grid': [45, True, 12]},
                        {'mission': 'MPDeathmatch'}, {'ground': 'hidden'}, {'name': '   '}, {'title': 7},
                        {'id': '../x'}, {'source': {}}, {'output': {'shipAs': 'X'}}, {'foo': 'X'}):
             with self.subTest(values=values), self.assertRaises(projects.ProjectError):
@@ -364,6 +381,15 @@ class NewMap(unittest.TestCase):
 
 class InstalledSource(unittest.TestCase):
     def test_real_rectangular_starter_builds_and_reopens_in_disposable_stores(self):
+        self.check_layout([45, 54, 12], 30)
+
+    def test_uneven_edges_and_partial_storey(self):
+        self.check_layout([47, 53, 14], 36)
+
+    def test_smallest_rotated_landing_after_cropping_the_stock_map(self):
+        self.check_layout([8, 5, 3], 1)
+
+    def check_layout(self, grid, planes):
         game, _ = settings.game_install(settings.load_settings())
         if (not game or settings.game_kind(game) not in ('lwr', 'ew')
                 or not all((settings.game_cooked(game) / (name + '.upk')).is_file() for name in new_map.INPUTS)):
@@ -377,13 +403,13 @@ class InstalledSource(unittest.TestCase):
                                    exports=SimpleNamespace(cache=root / 'cache'),
                                    player=SimpleNamespace(settings=dict(game=game), lock=threading.Lock()))
             imports = map_import.Imports(live, library, store)
-            doc = new_map.handle(imports, dict(name='New Map Test', grid=[45, 54, 12], preview=False))['project']
+            doc = new_map.handle(imports, dict(name='New Map Test', grid=grid, preview=False))['project']
             name = doc['source']['map']
             item, scene = catalogue.read_scene(live.catalogue['maps'][name]['root'])
             self.assertEqual(item['sha256'], doc['source']['sha256'])
-            self.assertEqual(scene['tileGrid']['dimensions'], [45, 54, 12])
+            self.assertEqual(scene['tileGrid']['dimensions'], grid)
             self.assertEqual([m['kind'] for m in scene['missions']], ['Abduction'])
-            self.assertEqual(len(scene['objects']), 34)  # thirty planes, level volume, frame and both sky domes
+            self.assertEqual(len(scene['objects']), planes + 4)  # level volume, frame and both sky domes
             self.assertEqual(sum(bool(o.get('environment') and not o.get('hidden') and
                                       scene['meshes'][o['mesh']]['name'] == 'Skybox.Meshes.SkyDome')
                                  for o in scene['objects']), 2)

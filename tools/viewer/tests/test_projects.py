@@ -75,6 +75,40 @@ class StoreTests(unittest.TestCase):
             self.store.save(ID, doc, 1)
         self.assertEqual(self.store.load(ID)['blankBase'], recipe)
 
+    def test_new_map_saved_missions_and_identity_preview_use_the_same_abduction_template(self):
+        from types import SimpleNamespace
+        import map_sources
+        import new_map
+        import viewer
+        from viewer_fixtures import game_folder
+        game, library = self.root.parent / 'game', self.root.parent / 'imports'
+        game_folder(game, b'Maps=(MapFamily="CB2_MP_Blank",Name="CB2_MP_Blank",DisplayName="Blank",'
+                          b'MissionType=eMission_MPDeathmatch,bInRotation=False,TimeOfDay=eMissionTime_Day)')
+        recipe = dict(version=2, game='lwr', grid=[54, 54, 12], ground='flat', mission='Abduction',
+                      inputs={key: 'b' * 64 for key in new_map.INPUTS})
+        name = new_map.source_name(recipe)
+        folder = map_sources.generated_folder(library) / name
+        folder.mkdir(parents=True)
+        package = folder / (name + '.upk')
+        package.write_bytes(b'starter')
+        digest = viewer.PackageDigests().digest(package)[0]
+        (folder / map_sources.MAP_FILE).write_bytes(json.dumps(new_map._metadata(game, recipe, digest)).encode())
+        imports = SimpleNamespace(game=lambda: game, imported=library, projects=self.store,
+                                  live=SimpleNamespace(exports=SimpleNamespace()))
+        doc = document(source=new_map._source(name, digest), overrides=[], blankBase=recipe, missions=[dict(record=0)],
+                       output=dict(shipAs='Bridge', patch='patch_bridge'), mapIdentity=dict(mode='independent'))
+        self.store.save(ID, doc, 0)
+        for revision, ids in enumerate(([0, 'TerrorSite'], ['TerrorSite'], [0]), 1):
+            draft = dict(self.store.load(ID), missions=[dict(kind=k) if k else dict(record=0) for k in ids])
+            plan = viewer.identity_preview(imports, dict(document=draft))
+            self.assertTrue(plan['ok'], plan['errors'])
+            self.assertEqual([r['id'] for r in plan['rows']], ids)
+            self.assertTrue(all(r['streams'] == ['CIN_DropshipIntros'] for r in plan['rows']))
+            self.store.save(ID, draft, revision)
+            saved = self.store.load(ID)
+            self.assertEqual(saved['missions'], draft['missions'])
+            self.assertEqual(saved['blankBase'], recipe)
+
     def test_identity_preview_checks_saved_revision_output_and_base_without_writing(self):
         from types import SimpleNamespace
         import viewer

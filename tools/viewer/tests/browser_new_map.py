@@ -1,5 +1,9 @@
 """New map and Map identity in a real page on a temporary project server, starting on Bar."""
 from browser_common import RUN, open_viewer, save_dialog, wait_opened
+from browser_clear import drag_grid, open_grid
+
+
+SIZE = [47, 53, 14]
 
 
 def identity(page):
@@ -84,11 +88,22 @@ def new_dialog(page, old):
     assert search.input_value() == 'Bar' and page.evaluate("document.activeElement.id === 'mapNew'")
     page.locator('#mapNew').click()
     assert page.locator('#newMapName').input_value() == ''
-    page.locator('#newMapWidth').select_option('45')
-    page.locator('#newMapDepth').select_option('54')
     page.locator('#newMapName').fill('Fresh docks ' + RUN)
     page.locator('#newMapTitle').fill('East Quay')
+    fields = [page.locator('#newMap' + part) for part in ('Width', 'Depth', 'Levels')]
+    assert [int(f.input_value()) for f in fields] == [54, 54, 12]
+    fields[2].fill('21')
+    page.locator('#newMapForm [data-map-size="45"]').click()
+    assert [int(f.input_value()) for f in fields] == [45, 45, 21]
+    page.wait_for_selector('#newMapWarnings:visible')
+    assert 'crash' in page.locator('#newMapWarnings').inner_text()
+    assert page.locator('#newMapCreate').is_enabled()
+    for field, value in zip(fields, SIZE):
+        field.fill('5.5')
+        assert page.locator('#newMapCreate').is_disabled()
+        field.fill(str(value))
     page.wait_for_selector('#newMapCreate:enabled')
+    assert page.locator('#newMapWarnings').is_hidden()
     preview = page.locator('#newMapPreview').inner_text()
     assert 'East Quay, Abduction' in preview, preview
     page.locator('#newMapCreate').click()
@@ -108,14 +123,14 @@ def create(page, preview):
     assert response.value.ok, result
     doc = result['project']
     wait_opened(page, doc['id'])
-    assert doc['blankBase']['grid'] == [45, 54, 12]
+    assert doc['blankBase']['grid'] == SIZE
     assert doc['missions'] == [{'record': 0}] and doc['overrides'] == [] and doc['added'] == []
     assert doc['mapIdentity'] == dict(mode='independent', title='East Quay')
     assert page.evaluate('viewer.project().doc') == doc and not page.evaluate('viewer.project().dirty')
     assert result['identityPreview']['rows'][0]['display'] in preview
-    assert page.evaluate('viewer.data.tileGrid.dimensions') == [45, 54, 12]
+    assert page.evaluate('viewer.data.tileGrid.dimensions') == SIZE
     assert page.evaluate('viewer.data.source.sha256') == doc['source']['sha256']
-    assert page.evaluate('viewer.data.objects.length') == 34
+    assert page.evaluate('viewer.data.objects.length') == 40  # 6 × 6 floor pieces and four other objects
     assert page.evaluate('viewer.data.objects.filter(o => o.environment).length') == 2
     assert page.evaluate("viewer.data.lights.some(light => light.kind === 'sky')")
     assert len(doc['landingZones']) == 1
@@ -134,14 +149,47 @@ def create(page, preview):
     return doc
 
 
-def verify_copy(page, starter):
+def edit_missions(page):
     page.locator('#mapButton').click()
     page.locator('#projectMissions').click()
-    only = page.locator('#missionsList input')
-    assert only.count() == 1 and only.is_checked() and only.is_disabled()
+    rows = page.locator('#missionsList label')
+    first = rows.first.locator('input')
+    assert first.is_checked() and first.is_enabled()
+    for text in ('Council bomb', 'Crashed UFO', 'Landed UFO'):
+        assert rows.filter(has=page.locator('strong', has_text=text)).locator('input').is_disabled()
+    for text in ('Data recovery', 'Covert extraction'):
+        row = rows.filter(has=page.locator('strong', has_text=text))
+        assert row.locator('input').is_enabled()
+        assert 'to place' in row.inner_text()
+    first.uncheck()
+    assert page.locator('#missionsOk').is_disabled()
+    rows.filter(has=page.locator('strong', has_text='Terror')).locator('input').check()
     page.locator('#missionsOk').click()
+    assert page.evaluate('viewer.editState().missions') == [{'kind': 'TerrorSite'}]
+    page.keyboard.press('Control+z')
     assert page.evaluate('viewer.editState().missions') == [{'record': 0}]
     assert not page.evaluate('viewer.project().dirty')
+
+
+def shrink_grid(page):
+    open_grid(page)
+    assert drag_grid(page, 0, -500)[0] < SIZE[0] // 2
+    assert 'outside' in page.locator('#gridNotes').inner_text()
+    page.keyboard.press('Control+z')
+    assert page.evaluate('viewer.stage()') is None
+    for k in range(3):
+        dims = drag_grid(page, k, -42)
+        assert 0 < dims[k] < SIZE[k], (k, dims)
+    page.locator('#gridOwn').click()
+    assert page.evaluate('viewer.stage()') is None
+    page.keyboard.press('Control+z')
+    assert page.evaluate('viewer.stage()') == dict(grid=dims)
+    page.locator('#gridDone').click()
+    return dims
+
+
+def verify_copy(page, starter):
+    edit_missions(page)
     settings(page)
     box = page.locator('#identityIndependent')
     assert box.is_checked() and box.is_disabled()
@@ -154,11 +202,22 @@ def verify_copy(page, starter):
     assert page.evaluate('viewer.editState().missions') == [{'record': 0}]
     page.keyboard.press('Control+z')
     assert identity(page) == starter['mapIdentity'] and not page.evaluate('viewer.project().dirty')
+    dims = shrink_grid(page)
+    page.locator('#mapButton').click()
+    page.locator('#projectMissions').click()
+    page.locator('#missionsList label').filter(has=page.locator('strong', has_text='Terror')).locator('input').check()
+    page.locator('#missionsOk').click()
     copy = save_copy(page, 'Quay copy ' + RUN)
     assert copy['output'] != starter['output']
-    for key in ('source', 'blankBase', 'mapIdentity', 'missions'):
+    for key in ('source', 'blankBase', 'mapIdentity'):
         assert copy[key] == starter[key], key
+    assert copy['missions'] == [{'record': 0}, {'kind': 'TerrorSite'}]
+    assert copy['stage']['grid'] == dims and not copy.get('cleared')
+    assert copy['landingZones'] == starter['landingZones']
     reload_project(page, copy)
+    assert page.evaluate('viewer.stage()') == dict(grid=dims)
+    assert page.evaluate('viewer.data.tileGrid.dimensions') == dims
+    assert page.evaluate('viewer.editState().missions') == copy['missions']
     return copy
 
 

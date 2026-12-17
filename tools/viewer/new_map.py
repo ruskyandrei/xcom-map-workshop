@@ -5,6 +5,7 @@ The portable part is the versioned recipe. The generated package stays on this c
 """
 import hashlib
 import json
+import math
 from pathlib import Path
 import tempfile
 from uuid import uuid4
@@ -16,13 +17,13 @@ import export
 import map_sources
 import mapsini
 import missions
+import paths
 import projects as documents
 from projects import ProjectError
 import publication
 import settings
 import spawns
 
-SIZES = (45, 54, 63)
 INPUTS = (blank_source.STOCK, blank_source.DONOR)
 NOTE = ('The starter has flat ground, one landing zone, six soldier starts and one Abduction mission. '
         'Choose Skyranger or Rope in Landing zones.')
@@ -55,11 +56,18 @@ def problem(blankBase, source=None):
     if r['game'] not in ('lwr', 'ew'):
         return 'New map needs Enemy Within or Long War Rebalance.'
     grid = r['grid']
-    if (not isinstance(grid, list) or len(grid) != 3 or not all(type(n) is int for n in grid)
-            or grid[0] not in SIZES or grid[1] not in SIZES or grid[2] != 12):
-        return 'Choose 45, 54 or 63 tiles on each side and 12 levels for the starter ground.'
+    if not isinstance(grid, list) or len(grid) != 3 or not all(type(n) is int for n in grid):
+        return 'Choose whole numbers of tiles across and deep and whole levels high.'
+    paths.use('editor')
+    from mission_edits import STAGE_GRID_MAX, STAGE_LEVELS_MAX
+    x, y, z = grid
+    if min(x, y) < 5 or max(x, y) < 8 or max(x, y) > STAGE_GRID_MAX:
+        return (f'Choose 5 to {STAGE_GRID_MAX} tiles on each side. One side needs at least 8 tiles '
+                'to fit the evacuation area and six soldier starts.')
+    if not 3 <= z <= STAGE_LEVELS_MAX:
+        return f'Choose 3 to {STAGE_LEVELS_MAX} levels. The evacuation area is 3 levels high.'
     if r['ground'] != 'flat' or r['mission'] != 'Abduction':
-        return 'New map currently supports flat ground and Abduction.'
+        return 'Start with flat ground and Abduction. Change missions after creation.'
     if (not isinstance(r['inputs'], dict) or set(r['inputs']) != set(INPUTS)
             or not all(_digest(v) for v in r['inputs'].values())):
         return 'New map needs both original package fingerprints.'
@@ -296,6 +304,26 @@ def _source(name, sha):
     return dict(map=name, package=name + '.upk', sha256=sha, exporterVersion=export.EXPORT_VERSION)
 
 
+def _warnings(recipe):
+    """Map grid's advisories at the actual starter landing, before any files are prepared."""
+    nx, ny, nz = recipe['grid']
+    warnings = []
+    if nz >= 21:
+        warnings.append('A tall grid can crash before the first turn (seen at 86 × 80 × 21). '
+                        'Remove unused levels above the highest roof and test a Quick Build in game.')
+    if recipe['game'] == 'lwr':
+        paths.use('bake', 'editor')
+        from mission_edits import POD_DISTANCE, TILE
+        import starter_landing
+        zone = starter_landing.starting_zone(dict(ox=0, oy=0, oz=0, nx=nx, ny=ny))
+        soldiers = spawns.place(zone)['soldiers']
+        mx, my = (sum(p[k] for p, _ in soldiers) / len(soldiers) for k in (0, 1))
+        if math.hypot(max(mx, nx * TILE - mx), max(my, ny * TILE - my)) < POD_DISTANCE * TILE:
+            warnings.append(f'No part of the grid is {POD_DISTANCE} tiles from the starting squad. '
+                            'LWR cannot place enemy pods or Meld here. Enlarge the grid or move the landing zone.')
+    return warnings
+
+
 def preview(game, imported, cache, projects, request):
     """Validate the authoring choices without exporting, creating folders, saving or reserving names."""
     import map_identity
@@ -343,7 +371,7 @@ def preview(game, imported, cache, projects, request):
                            code='blank-identity', identityPreview=check)
     return dict(name=name, map=base, source=_source(base, needs['sha256']), output=output, grid=recipe['grid'],
                 blankBase=recipe, mapIdentity=identity, requirements=needs, note=NOTE, identityPreview=check,
-                reason=names.get('reason'), preview=True)
+                reason=names.get('reason'), warnings=_warnings(recipe), preview=True)
 
 
 def _register(imports, entry):

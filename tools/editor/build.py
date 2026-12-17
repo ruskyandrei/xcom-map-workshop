@@ -1219,20 +1219,22 @@ class Build:
         else:
             shutil.copyfile(self.install_base, copy)
         link_caches(folder, Path(self.install_base).parent, self.install_cooked)
-        # The larger starter grids repeat one stock plane's baked texels. Separate them
-        # in the working copy before any edit can cast a shadow onto the other planes.
+        self.separate_ground_lighting(copy)
+        return copy
+
+    def separate_ground_lighting(self, copy):
+        """The starter and any added ground planes must receive their own shadows in a baked build."""
         if self.doc.get('blankBase') and not self.quick:
             paths.use('bake')
             import starter_lighting
             try:
-                separated = folder / 'ground-lighting.upk'
+                separated = copy.parent / 'ground-lighting.upk'
                 count = starter_lighting.separate(copy, separated)
                 if count:
                     atomic_files.replace(separated, copy)
                     self.echo('New map: separate lightmaps for %d repeated ground planes' % count)
             except (OSError, ValueError, KeyError, struct.error) as error:
                 raise BuildError('Could not separate starter ground lightmaps: %s' % error) from None
-        return copy
 
     def maps_lines(self):
         """The DefaultMaps.ini lines the Build reads: the install's as it has it (installs.maps_text: the editor's lines
@@ -1648,6 +1650,8 @@ class Build:
         grid = stage.get('grid')    # the compiler has checked it against the map's own
         # (the map's pieces cleared: its own cursor volumes go, and no ground is laid; the other parts change neither)
         cleared = 'pieces' in ((self.cleared or {}).get('parts') or {})
+        # Lowering a generated map replaces only the cursor stack. Keep its ground and the authored edits.
+        lower = grid and len(grid) == 3 and self.doc.get('blankBase') and grid[2] < self.doc['blankBase']['grid'][2]
         ambient = self.doc.get('prefabTest') and self.map in compiler.STAGE_MAPS
         paths.use('bake')
         import shell
@@ -1666,7 +1670,7 @@ class Build:
                         + (['--ambient-light'] if ambient else [])
                         # a cleared map lays no ground: the user lays floor pieces (Clear map plan, section 7)
                         + (['--no-ground'] if grid and (stage.get('ground') is False or cleared) else [])
-                        + (['--clear'] if cleared else [])
+                        + (['--clear'] if cleared else ['--refit-cursors'] if lower else [])
                         + self.args_file('shell-floor-off.txt', [x for e in self.piece_flags if e['flags'].get('floor') is False
                                                                  for x in ('--floor-off', e['name'])])
                         + (['--building'] if self.needs_templates() else []),
@@ -1685,6 +1689,8 @@ class Build:
                             brought=report['brought'])
         if report.get('resized'):
             r = report['resized']
+            if r['planesLaid']:
+                self.separate_ground_lighting(self.base)
             self.shelled['grid'] = dict(before=r['before'], now=r['grid'], ground=r['ground'], planesLaid=r['planesLaid'],
                                         # the map's own low scenery in the new area: made walkable, or a floor
                                         # already, and the tiles they give floor on queued (F-100)

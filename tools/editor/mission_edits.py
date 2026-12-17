@@ -157,9 +157,8 @@ class MissionEdits:
         from its own corner (prefab plan 5.11; the Build's shell stage resizes it) and, with nz, that many levels from
         its own bottom (5.6b), `ground` (false: lay no ground over the new area), `lines` (true: the ground drawn as a
         grid, its planes hidden and a white line on every tile edge; 5.11) and `hideGround` (true: the planes hidden, no
-        lines). A map as it is, the blank map among them, only grows (13 November 2026: any map, where
-        before only the blank map); a cleared project's grid (Clear map plan, section 6) may also be smaller in any of
-        the three, from 1 tile or level. Each is at most STAGE_GRID_MAX tiles or STAGE_LEVELS_MAX levels, or the map's
+        lines). A stock map can only grow. A New map project or a project with its pieces cleared can also
+        shrink on any axis, down to 1 tile or level. Each is at most STAGE_GRID_MAX tiles or STAGE_LEVELS_MAX levels, or the map's
         own where that is more (stage_max). A size this compiler can't build is left out (record `stage`: the map
         keeps its size, and the Build reads nothing of `stage`); an export with no tile grid is an error.
         Sets self.stage_grid to [nx, ny, nz] when the grid differs from the map's, else None (stage_asked, whose
@@ -177,7 +176,7 @@ class MissionEdits:
                 self.c.leave_out(code, words, record='stage', **more)
             return
         bare = self.c.map in STAGE_MAPS
-        grows_only = not self.pieces_cleared
+        grows_only = not (self.pieces_cleared or self.c.doc.get('blankBase'))
         if not bare and any(stage.get(k) is not None for k in ('lines', 'hideGround')):
             self.c.note('stage-ground', '"lines" and "hideGround" are the blank map\'s; on %s they do nothing' % self.c.map)
         if self.pieces_cleared and stage.get('ground') is not None:
@@ -216,7 +215,7 @@ class MissionEdits:
                                 '"lines" and "hideGround", each true or false: it is left out, and the map keeps its own '
                                 'size', {})
         bare = self.c.map in STAGE_MAPS
-        grows_only = not self.pieces_cleared
+        grows_only = not (self.pieces_cleared or self.c.doc.get('blankBase'))
         own = (self.c.scene.get('tileGrid') or {}).get('dimensions')
         if not own:
             return None, None, ('error', 'stage-grid', 'the export of %s has no tile grid to resize' % self.c.map, {})
@@ -1045,6 +1044,11 @@ class MissionEdits:
                 self.c.warn('landing-outside', '%s is outside the tile grid: its soldiers would stand where there are no '
                           'tiles' % label(k), zone=z['id'])
                 continue
+            if self.stage_grid and self.c.doc.get('blankBase'):
+                box = spawns.evac_box(z)
+                if any(box[i] < g[i] - 1 or box[i + 3] > g[i + 3] + 1 for i in range(3)):
+                    self.c.warn('landing-outside', '%s has part of its evacuation area outside the grid. Move the '
+                                'landing or enlarge the grid.' % label(k), zone=z['id'])
             bare, blocked = [], []
             for n, p in enumerate(points):
                 # (its ground's level: a ground up to a unit under a level's start is in it, as the maps' floors are

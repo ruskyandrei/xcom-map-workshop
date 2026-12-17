@@ -963,6 +963,8 @@ body.tactical .buildrail .buildfly { display: none; }
 .mappicture button:disabled { opacity: 0.5; cursor: default; }
 .missionslist { display: grid; gap: 6px; max-height: 50vh; overflow: auto; }
 .missionrowwrap { display: grid; gap: 4px; }
+.missionrow:has(input:disabled) { cursor: default; background: var(--field); }
+.missionrow:has(input:disabled) strong { color: var(--muted); }
 .missionship { margin-left: 30px; justify-self: start; }
 .buildoptionsfoot .buildestimate { flex: 1; color: var(--muted); font-size: 11px; }
 .buildoptionsfoot button { border: 1px solid var(--border); border-radius: 4px; background: #1b252e; color: #d3e2e8; padding: 5px 12px; cursor: pointer; font-size: 12px; }
@@ -982,10 +984,10 @@ body.tactical .buildrail .buildfly { display: none; }
 .identityrecord { border-top: 1px solid var(--border); padding-top: 6px; }
 .identityrecord span, .identityrecord small { color: var(--muted); font-size: 11px; }
 .identityrecords .warn, .newmap .warn { color: var(--warn); }
-.newmap .lwrrow { flex-wrap: wrap; }
+.newmap .lwrrow { flex-wrap: wrap; margin-top: 0; }
 .newmap .lwrrow > span:first-child { width: 86px; }
-.newmap .lwrrow select { flex: 0 0 55px; }
-#newMapPreview { white-space: pre-line; }
+.newmapgrid label { display: grid; gap: 5px; flex: 1 1 80px; min-width: 0; }
+#newMapPreview, #newMapWarnings { white-space: pre-line; }
 #mapForm .mapfoot { flex-wrap: wrap; row-gap: 5px; }
 .mapsettings .settingshead { margin: 4px 0 0; color: #9fb0bb; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
 .mapsettings .skylist { padding-left: 0; }

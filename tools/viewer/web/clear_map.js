@@ -38,7 +38,7 @@ import { createMapPicture } from './map_picture.js';
 import { ADDED_KINDS, addedMission, kindKey } from './missions.js';
 import { createMissionsPanel } from './missions_panel.js';
 import { validLandingZone, zoneLevels } from './project.js';
-import { groundOf, ownLandings, startingZones } from './spawns.js';
+import { evacBox, groundOf, ownLandings, startingZones } from './spawns.js';
 import { deletedEntry, spawnEditable, spawnKey, spawnNamed } from './spawns_view.js';
 import { exaltList } from './exalt_list.js';
 import { recall, remember } from './storage.js';
@@ -114,7 +114,12 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     if (nz >= 21) notes.push('A tall grid can crash before the first turn (seen at 86 × 80 × 21). Remove unused levels above the highest roof and test a Quick Build in game.');
     const zones = zoneList ?? zonesNow();
     const inside = p => p[0] >= box[0] && p[0] <= box[3] && p[1] >= box[1] && p[1] <= box[4] && p[2] >= box[2] && p[2] <= box[5];
-    const st = zoneState(), outside = zones.filter(z => !zoneSoldiers(z, st).every(s => inside(s.location)));
+    const st = zoneState(), outside = zones.filter(z => {
+      if (!zoneSoldiers(z, st).every(s => inside(s.location))) return true;
+      if (!project?.doc.blankBase) return false;
+      const evac = evacBox(z);
+      return [0, 1, 2].some(k => evac[k] < box[k] - 1 || evac[k + 3] > box[k + 3] + 1);
+    });
     if (outside.length) notes.push(`${outside.length} of ${plural(zones.length, 'landing zone')} ${outside.length === 1 ? 'is' : 'are'} outside the new grid.`);
     const far = zones.some(z => {
       const pts = zoneSoldiers(z, st).map(s => s.location), mx = pts.reduce((a, p) => a + p[0], 0) / pts.length, my = pts.reduce((a, p) => a + p[1], 0) / pts.length;
@@ -316,7 +321,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     if (has('spawns') && plainEw()) warn.push('Plain Enemy Within puts the aliens at the map\'s pods and Meld points, and the clear deletes them: place new ones on your floors with the Add panel\'s Spawn points.');
     $('clearMapPlan').textContent = notes.join(' '); $('clearMapPlan').hidden = !notes.length;
     $('clearMapWarn').textContent = warn.join(' '); $('clearMapWarn').hidden = !warn.length;
-    $('clearMapMissions').hidden = !has('pieces') || Boolean(project?.doc.blankBase);
+    $('clearMapMissions').hidden = !has('pieces');
     const open = WINDOW_PARTS.filter(k => !clearDialog.rows.get(k).querySelector('input').disabled);
     const ok = $('clearMapOk');
     ok.disabled = !asked.length;
@@ -407,7 +412,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     setLastClearMs(Math.round(performance.now() - started));
     flashHint(asked.length >= WINDOW_PARTS.length ? 'Cleared · Ctrl+Z brings it back'
       : `Cleared ${asked.map(k => PART_LABELS[k].toLowerCase()).join(', ')} · Ctrl+Z brings it back`);
-    if (pieces && ask && !project?.doc.blankBase) setTimeout(() => showMissions(true), 0);
+    if (pieces && ask) setTimeout(() => showMissions(true), 0);
   }
   // The whole clear (Clear map plan; the tests and scripts call it): every part, or every part but the triggers with
   // `keepTriggers` (the project's old clearKeepsTriggers, F-159)
@@ -429,7 +434,6 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
   // A cleared map's missions: the header's when it is one of the first three kinds (its own record, else added), else
   // the base map's abduction record, else an added abduction.
   function clearedMissions() {
-    if (project?.doc.blankBase) return [{ record: 0 }];
     const picked = (data?.missions ?? [])[missionIndex], key = picked ? kindKey(picked) : null;
     const addedPick = missionPickValue.startsWith('kind:') ? missionPickValue.slice(5) : null;
     if (['Abduction', 'TerrorSite', 'Special/Bomb'].includes(addedPick) && (addedPick !== 'Special/Bomb' || !plainEw())) return [{ kind: addedPick }];
@@ -441,15 +445,6 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
   async function showMissions(asked = false) {
     showPop(null);
     if (!projectsAvailable() || !data || data.preview) return;
-    if (project?.doc.blankBase) {
-      missionsPanel.show({
-        title: `Missions of ${project.doc.name}`,
-        note: 'New map currently supports one Abduction mission. Map settings shows the family and mission name.',
-        rows: [{ entry: { record: 0 }, label: 'Abduction', checked: true, required: true }],
-        onOk: entries => setMissions(entries),
-      });
-      return;
-    }
     if (!playStatus) await refreshInstalls();     // what is known of each kind played (the page asks at its start too)
     const missions = data.missions ?? [], labels = missionLabels(missions), kinds = playStatus?.missionKinds ?? {};
     const listed = Array.isArray(projectMissions) ? projectMissions : missions.map((_, i) => ({ record: i }));
@@ -464,6 +459,13 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     for (const [kind, k] of Object.entries(ADDED_KINDS)) {
       if (baseHas(kind) && !listed.some(e => e.kind === kind)) continue;     // the base map's own record is the row for it
       const entry = listed.find(e => e.kind === kind) ?? { kind, ...(k.ufo ? { ship: 'eShip_UFOSmallScout' } : {}) };
+      // New maps always have an independent identity. These missions rely on the variant's display name.
+      if (project?.doc.blankBase && (k.ufo || kind === 'Special/Bomb')) {
+        rows.push({ entry, label: k.label, disabled: k.ufo
+          ? 'Use a variant. Long War reads the ship type from the mission name.'
+          : 'Use a Long War variant. The mission name needs the _Bomb marker.' });
+        continue;
+      }
       const unknown = k.lwr ? gameUnknownWhy() : null;
       // (a data recovery or covert extraction added: its row short, with how much of its donor is placed, E4)
       const placed = k.landing ? donorChip(kind) : null;
@@ -474,7 +476,8 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     }
     missionsPanel.show({
       title: asked ? 'What is this map for?' : `Missions${project ? ` of ${project.doc.name}` : ''}`,
-      note: asked ? 'The cleared map is played as the missions ticked here; the Build writes a record for each. Missions in the Map menu changes them later.'
+      note: project?.doc.blankBase ? 'Choose one or more missions. You can remove Abduction. Place the required EXALT objectives and landing for Data recovery or Covert extraction.'
+        : asked ? 'The cleared map is played as the missions ticked here; the Build writes a record for each. Missions in the Map menu changes them later.'
         : 'The Build writes a record for each mission ticked, and Play in game plays one of them. An added kind is made from the base map\'s abduction record. '
           + 'On a map without one it is made from the map\'s first mission, less a level that holds only that mission\'s voice lines.',
       rows, onOk: entries => setMissions(entries),

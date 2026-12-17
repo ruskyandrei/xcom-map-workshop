@@ -822,7 +822,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     <li data-n="9"><b>Patches</b> (<kbd>Shift</kbd>+<kbd>P</kbd>): Long War's patch levels of the header's mission, a
       level's parts drawn bright over the dimmed map. While it is on, only that level's parts are picked. Shown while
       the mission streams one, on Long War Rebalance. <a href="#patches">More</a></li>
-    <li data-n="10"><b>Map grid</b>: the play area's handles, to make the map's tile grid larger. It is not a view: it
+    <li data-n="10"><b>Map grid</b> shows handles to resize the play area. It
       leaves the view on as it is. <a href="#mapgrid">More</a></li>
   </ol>
 </div>
@@ -1043,13 +1043,22 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   Use <b class="ui">Additional</b> to put it in campaign rotation. Keep the installed package
   and its name available to reload battles saved on this map.</p>
 <ol>
-  <li>Name the project and optionally give it a title to show in mission names. Choose 45, 54 or 63 tiles
-    for each side. The starting map has 12 levels.</li>
+  <li>Name the project and optionally give it a title to show in mission names. Enter width and depth
+    in whole tiles, or pick a square preset. Each side can be 5 to 256 tiles. One side needs at
+    least 8 tiles for the squad and evacuation area. Choose 3 to 30 levels. The default is
+    54 × 54 × 12. Small grids can leave too little room for enemies. At 21 levels and above,
+    check the <a href="#mapgrid">startup warning</a>.</li>
   <li>Check the proposed family and mission name. <b class="ui">Back</b> returns to your filtered list.
     <b class="ui">Create map</b> saves the new project and opens it. If you have unsaved changes on the
     current map, you can save, discard or cancel before creating anything.</li>
   <li>Pick the zone in <a href="#landingzones">Landing zones</a>. Keep the Skyranger or choose
     <a href="#rope-intro">Rope</a>. With several zones, use <b class="ui">Land here</b> to test one.</li>
+  <li>Open <a href="#missions">Missions…</a> under Map to add Terror, Data recovery or Covert
+    extraction. Once another mission is selected you can remove Abduction. Place the required
+    EXALT objectives and landing zones before building. Council bomb and UFO missions need the
+    special names of a variant.</li>
+  <li>Use <a href="#mapgrid">Map grid</a> to grow or shrink the play area later. You can do this
+    on existing New map projects, too. The editor keeps the floor and your placements.</li>
   <li>Build on the existing floor. Leave room around the soldier starts and check the walkable area before
     a Quick Build. Reopen the saved project through <b class="ui">Project</b>. The editor can recreate its
     starting package from matching game files on another computer.</li>
@@ -2804,8 +2813,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li data-n="7"><b class="ui">The map's own size</b> puts it back; <b class="ui">Done</b> puts the handles away.</li>
 </ol>
 <ul>
-  <li><b>On a map as it is, the grid only grows.</b> The red handle moves the far X side and the blue one the far Y
-    side, by whole tiles, up to 256 a side; the green one on top raises it by whole levels, up to 30. The corner and the bottom stay
+  <li><b>All maps can grow.</b> The red handle moves the far X side and the blue one the far Y
+    side, by whole tiles, up to 256 a side. The green handle moves the top by whole levels, up to 30. The corner and the bottom stay
     where they are. The new area is drawn as a faint sheet:
     <ul>
       <li>green where the Build lays more of the map's ground there, on maps whose ground is laid as planes (the
@@ -2826,8 +2835,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>The camera is free over the new area.</b> Many maps place invisible boxes just outside their play area
     that turn the battle's camera to look straight down while it stands in one. The Build takes out those the
     grown grid reaches into; the ones inside the map's own play area stay.</li>
-  <li><b>On a cleared map</b> the grid can also shrink and get lower. The corner and the bottom stay where they
-    are.</li>
+  <li><b>On a New map or a cleared map</b> you can also make the grid smaller or lower. New maps
+    keep their ground and placements when you resize. Pieces beyond the edge remain in the project.
+    Check the landing and evacuation areas and move anything that needs to be inside the new bounds.
+    On an existing game map, shrinking below its original size requires clearing its pieces.</li>
   <li>Every drag is one undo step. The panel gives the size against the map's own and warns about landing zones the
     grid leaves out. <b class="ui">The map's own size</b> puts it back.</li>
 </ul>
@@ -5175,8 +5186,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     roof hides and its walls cut down in the game. The map's own buildings can be changed the same way.</td></tr>
   <tr><td><a href="#clearmap">Clear map</a></td><td>Takes every piece off a map, to build a new one on its light and
     landing.</td></tr>
-  <tr><td><a href="#mapgrid">Map grid</a></td><td>The play area resized by handles: larger and taller on any map, and
-    any size once it is cleared.</td></tr>
+  <tr><td><a href="#mapgrid">Map grid</a></td><td>Handles grow the play area on any map.
+    On New maps and cleared maps they can also shrink it.</td></tr>
   <tr><td><a href="#landingzones">Landing zones</a></td><td>Where the squad lands, moved, turned, added and deleted
     in a view of their own, for Long War and for plain Enemy Within. <b class="ui">Land here</b> plays a zone.</td></tr>
   <tr><td><a href="#boxselect">Box select</a></td><td>A box drawn over the ground selects everything inside it.</td></tr>

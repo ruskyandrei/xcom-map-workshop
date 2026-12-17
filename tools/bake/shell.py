@@ -771,8 +771,8 @@ def main():
     parser.add_argument('--no-ground', action='store_true', help='lay no ground over the new area')
     parser.add_argument('--building', action='store_true',
                         help='also bring a building volume and a floor volume to clone, where the map has none')
-    parser.add_argument('--clear', action='store_true',
-                        help='a cleared map: take out its own cursor volumes and bring even storeys over the grid')
+    parser.add_argument('--clear', '--refit-cursors', action='store_true',
+                        help='replace the cursor volumes with even storeys up to the new grid height')
     parser.add_argument('--floor-off', action='append', default=[], metavar='ACTOR',
                         help="a piece whose Floor the project's flags turn off: a grown grid's scenery floor leaves it "
                              'as it is (repeat for more)')

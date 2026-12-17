@@ -204,20 +204,21 @@ export const CURSOR_NEAR = 32, CURSOR_STOREY = 192, CURSOR_STOREYS = 4;
  *  The made floors and roofs `slabs` ([{ box: [x0, y0, z0, x1, y1, z1] }]) bring floors of their own over their
  *  footprints, and the buildings whose floors are the cursor's `areas` ([{ label, floors: [[box, ...]] }],
  *  cursorAreas) theirs (madeStoreys). floor_edits.py cursor_storeys is the twin. */
-export function cursorStoreys(data, { cleared = false, own: ownDims = null, slabs = null, areas = null } = {}) {
+export function cursorStoreys(data, { cleared = false, blankBase = false, own: ownDims = null, slabs = null, areas = null } = {}) {
   if (!(data?.exporterVersion >= 20)) return null;
   const grid = data.tileGrid;
   const size = grid?.size ?? [96, 96, 64];
   const gridBox = grid?.origin && grid.dimensions ? [0, 1, 2].map(k => grid.origin[k]).concat([0, 1, 2].map(k => grid.origin[k] + grid.dimensions[k] * size[k])) : null;
-  const st = cursorStoreysOf(data, cleared, ownDims);
+  const st = cursorStoreysOf(data, cleared, ownDims, blankBase);
   return (slabs?.length || areas?.length) && st ? madeStoreys(st, slabs ?? [], gridBox, areas ?? []) : st;
 }
-function cursorStoreysOf(data, cleared, ownDims) {
+function cursorStoreysOf(data, cleared, ownDims, blankBase) {
   const own = (data.cursorVolumes ?? []).filter(v => v.box && !v.stair).map(v => ({ floor: v.floor, box: [...v.box.min, ...v.box.max], made: false }));
   const grid = data.tileGrid;
   if (!grid?.origin) return own;
   const size = grid.size ?? [96, 96, 64];
-  if ((own.length || (data.cursorVolumes ?? []).length) && !cleared) {
+  const lower = blankBase && ownDims && grid.dimensions[2] < ownDims[2];
+  if ((own.length || (data.cursorVolumes ?? []).length) && !cleared && !lower) {
     // a map as it is on a larger grid (shell.py grow_cursors): `ownDims` is the map's own size, data.tileGrid the
     // project's (map_grid.js showGrid draws it there)
     if (!ownDims || ownDims.every((v, k) => v === grid.dimensions[k])) return own;
@@ -242,7 +243,7 @@ function cursorStoreysOf(data, cleared, ownDims) {
   }
   // none of its own, or cleared: even storeys from the bottom, a storey more for each 192 units of a taller grid
   const bottom = grid.origin[2], top = bottom + grid.dimensions[2] * size[2], out = [];
-  const count = Math.max(CURSOR_STOREYS, Math.round((top - bottom) / CURSOR_STOREY));
+  const count = Math.max(lower ? 1 : CURSOR_STOREYS, Math.round((top - bottom) / CURSOR_STOREY));
   for (let n = 0; n < count; n++) {
     const z0 = bottom + CURSOR_STOREY * n, z1 = n === count - 1 ? Math.max(top, z0 + CURSOR_STOREY) : z0 + CURSOR_STOREY;
     out.push({ floor: n + 1, box: [-1e9, -1e9, z0, 1e9, 1e9, z1], made: true });

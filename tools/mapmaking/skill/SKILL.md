@@ -68,7 +68,8 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
 2. **Choose a starting layout** in [base-map.md](references/base-map.md).
    Use `mapmaker new <map> "<name>" --key <key>` to clear an existing map. The key names the map's folder,
    `maps/<key>`. `mapmaker scene left <key>` shows what the clear kept. For a flat starter,
-   preview `mapmaker blank "Pier 7" --key pier --preview`. On an existing project,
+   preview `mapmaker blank "Pier 7" --key pier --size 47 53 14 --preview`. Change the grid and
+   missions later in the generator. On an existing project,
    `mapmaker settings identity <key> --independent --preview` checks its own game family without changing its base.
 3. **Find the pieces** you will place: `mapmaker library <words>` finds them by name; `mapmaker sources resolve
    <key> <piece>...` shows what a name gives (the map and actor it is copied from) and its measured box, which is

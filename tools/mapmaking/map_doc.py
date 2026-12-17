@@ -76,8 +76,7 @@ class Doc:
         self.d = {k: copy.deepcopy(v) for k, v in base.items() if k not in SERVER_KEYS}
         self.scene, self.sources = scene, sources
         self.origin = list(scene.origin)
-        stage = (self.d.get('stage') or {}).get('grid')
-        self.dimensions = (list(stage) + scene.dimensions[len(stage):]) if stage else list(scene.dimensions)
+        self.dimensions = self._dimensions(self.d.get('stage'))
         self.namespace = uuid.uuid5(NAMESPACE, str(self.d['id']))
         self.serial = self.d.get('nextSerial', 0)
         self.n = 0
@@ -413,12 +412,19 @@ class Doc:
         self.added[:] = edit.doc['added']
         return edit.done
 
+    def _dimensions(self, stage):
+        grid = (stage or {}).get('grid') or []
+        return list(grid) + list(self.scene.dimensions[len(grid):])
+
     def set(self, key, value):
-        """A top-level project field such as landingZones, missions, mapIdentity, sun or atmosphere.
+        """A top-level project field such as landingZones, missions, stage, mapIdentity, sun or atmosphere.
+        Setting stage with a grid of [width, depth, levels] also updates dimensions for further placements.
         mapIdentity takes a complete independent setting, or None for an ordinary map's variant.
         Leave it unset to keep the starter's choice. Only New map creates a blankBase recipe."""
         if key == 'blankBase':
             raise ValueError('Start a New map to choose another starting layout.')
+        if key == 'stage':
+            self.dimensions = self._dimensions(value)
         if key == 'mapIdentity':
             import map_identity
             if issue := map_identity.problem(value, blank='blankBase' in self.d):

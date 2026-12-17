@@ -301,15 +301,68 @@ class IndependentIdentity(unittest.TestCase):
         self.assertEqual(mapsini.slot_streams(changed['maps'][0]), ['CIN_FastropeIntros'])
         self.assertEqual(mapsini.field(changed['maps'][0], 'DisplayName'), 'NorthQuay (Pier 7, Abduction) |0')
 
-    def test_derived_blank_uses_only_its_single_abduction(self):
-        source = line('Fresh')
-        self.assertTrue(map_identity.preview([source], OUT, self.identity, [dict(record=0)], blank=True)['ok'])
+    def test_new_map_can_keep_or_replace_abduction_with_independent_missions(self):
+        source = line('Fresh', 'Abduction')
+        extras = [dict(kind=k) for k in ('TerrorSite', 'CaptureAndHold', 'CovertOpsExtraction')]
+        for selected in ([dict(record=0)], [dict(record=0), *extras], extras, extras[:1]):
+            with self.subTest(selected=selected):
+                package = manifest([source], selected, blank=True, identity=self.identity, intros={INTRO: OWN}, lwr=True)
+                package.update(mapIdentity=self.identity, blankBase=dict(version=2))
+                package['source'].update(imported=True, records=[source])
+                ids = [e.get('kind', 0) for e in selected]
+                self.assertEqual(package['config']['recordMissions'], [[key] for key in ids])
+                campaign = installs.rotation_plan([], package, pack=True)
+                lines = campaign['block'][1:]
+                self.assertEqual(len(lines), len(ids))
+                self.assertEqual([r['MapFamily'] for r in packed(lines)], [OUT] * len(ids))
+                for key, row, built in zip(ids, lines, package['config']['maps']):
+                    kind = key or 'Abduction'
+                    donor = missions.donor_streams().get(kind)
+                    self.assertEqual(missions.kind_key(row.decode('latin-1')), kind)
+                    self.assertEqual(mapsini.unquoted(row, 'bInRotation'), 'True')
+                    self.assertEqual(mapsini.slot_streams(row.decode('latin-1')), [OWN] + ([donor] if donor else []))
+                    played, picked, _, own = installs.build_record(package, [], key)
+                    self.assertEqual((picked, own, played.decode('latin-1')), (key, True, built))
+
+    def test_new_map_keeps_its_single_source_template_and_independent_restrictions(self):
+        source = line('Fresh', 'Abduction')
         with self.assertRaises(build.BuildError):
             manifest([source], blank=True)
-        with self.assertRaises(build.BuildError):
-            manifest([source], [dict(kind='TerrorSite')], blank=True, identity=self.identity)
-        with self.assertRaises(build.BuildError):
-            manifest([line('CB2_MP_Blank', mission='MPDeathmatch')], blank=True, identity=self.identity)
+        for rows in ([line('CB2_MP_Blank', mission='MPDeathmatch')], [line('Fresh', mission='TerrorSite')],
+                     [source, line('Fresh', mission='TerrorSite')]):
+            with self.subTest(rows=rows), self.assertRaisesRegex(build.BuildError, 'Abduction record'):
+                manifest(rows, [dict(kind='TerrorSite')], blank=True, identity=self.identity)
+        for selected in ([], [dict(record=1)], [dict(kind='Special/Bomb')],
+                         [dict(kind='Crash', ship='eShip_UFOSmallScout')], [dict(kind='LandedUFO', ship='eShip_UFOBattle')]):
+            with self.subTest(selected=selected), self.assertRaises(build.BuildError):
+                manifest([source], selected, blank=True, identity=self.identity, lwr=True)
+
+    def test_new_map_compiler_uses_its_template_when_only_terror_is_selected(self):
+        import new_map
+        recipe = dict(version=2, game='lwr', grid=[54, 54, 12], ground='flat', mission='Abduction',
+                      inputs={key: 'a' * 64 for key in new_map.INPUTS})
+        name = new_map.source_name(recipe)
+        doc = editor_fixtures.document(schemaVersion=21, mapIdentity=self.identity, blankBase=recipe,
+                                       source=new_map._source(name, editor_fixtures.SHA), missions=[dict(kind='TerrorSite')])
+        source = line(name, 'Abduction')
+        scene = dict(editor_fixtures.scene(), name=name, objects=[],
+                     missions=[dict(kind='Abduction', type='Abduction', display=mapsini.field(source, 'DisplayName'))])
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(new_map.map_sources, 'records_of', return_value=[source]):
+            library = compiler.Library(root, Path(root))
+            spec, report = compiler.compile_project(doc, scene, library=library)
+            self.assertTrue(report['ok'], report['errors'])
+            self.assertEqual(report['missions'], doc['missions'])
+            self.assertEqual([row['kind'] for row in report['mapIdentity']['rows']], ['TerrorSite'])
+            operative = dict(actor=editor_fixtures.PL + 'XComSpawnPoint_7', actorClass='XComSpawnPoint',
+                             kind='operative', location=[48, 48, 64], rotation=[0, 0, 0], unitType=10)
+            for kind in ('CaptureAndHold', 'CovertOpsExtraction'):
+                # Accept the independent name, but refuse an EXALT stream without its operative placed.
+                scene['donors'] = {kind: dict(stream=missions.donor_streams()[kind], missionObjects=[operative])}
+                unplaced = dict(doc, missions=[dict(kind=kind)])
+                spec, report = compiler.compile_project(unplaced, scene, library=library)
+                self.assertIsNone(spec, report['errors'])
+                self.assertIn('mission-exalt-needs', editor_fixtures.codes(report))
+                self.assertNotIn('map-identity', editor_fixtures.codes(report))
 
     def test_compiler_checks_the_actual_record_and_detects_a_stale_export(self):
         doc = editor_fixtures.document(schemaVersion=21, mapIdentity=self.identity)

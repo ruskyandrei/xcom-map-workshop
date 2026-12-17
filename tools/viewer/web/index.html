@@ -159,7 +159,7 @@
             <button id="editPatches" type="button" hidden title="Patches view (Shift+P): the Long War patch levels the header's mission streams into the map, each with its parts (hidden cover blocks, ladders, rework areas) and what its script changes as the map loads. A level picked in its list is drawn bright over the dimmed map and its parts are picked; a change picked outlines the pieces it changes. Shown while the header's mission streams a patch level" aria-pressed="false"><svg class="i"><use href="#i-patch"/></svg><span>Patches</span><kbd>Shift+P</kbd></button>
             <div id="patchesFlyout" class="viewsub" role="group" aria-label="Patches view"></div>
             <hr>
-            <button id="editGrid" type="button" title="Map grid: drag the play area's handles to make the map's tile grid larger (or, once the map is cleared, smaller) by whole tiles and levels" aria-pressed="false"><svg class="i"><use href="#i-gridsize"/></svg><span>Map grid</span></button>
+            <button id="editGrid" type="button" title="Drag the handles to grow the grid. New maps and cleared maps can shrink too." aria-pressed="false"><svg class="i"><use href="#i-gridsize"/></svg><span>Map grid</span></button>
           </div>
         </div>
       </div>
@@ -216,7 +216,7 @@
         <button id="mapSettingsOpen" type="button" hidden role="menuitem" title="Choose independent or variant mission names, lighting, fog, background sound and Long War Rebalance map information"><span>Map settings…</span></button>
         <button id="projectMissions" type="button" hidden role="menuitem" title="The missions the project is for: the base map's missions the Build writes a record for, and the kinds a record alone can give the map (abduction, terror, a bomb mission under Long War, a UFO mission with a UFO building)"><span>Missions…</span></button>
         <button id="projectPicture" type="button" hidden role="menuitem" title="The picture the game shows for the map on its mission screens: choose an image, set its frame, and the Build writes it into the map. Long War Rebalance 3 shows a map's own picture"><span>Map picture…</span></button>
-        <button id="projectSize" type="button" hidden role="menuitem" title="The map's tile grid, made larger (or, once the map is cleared, smaller) by dragging the play area's handles: the rail's Map grid"><span>Map grid</span></button>
+        <button id="projectSize" type="button" hidden role="menuitem" title="Resize with the Map grid handles. New maps and cleared maps can shrink too."><span>Map grid</span></button>
         <hr>
         <button id="projectClear" type="button" hidden role="menuitem" title="Take parts of the map off it, or all of them: its pieces and ground, lights, effects and sounds, spawn points, landing zones (one stays), triggers and scripts. The sun, moon and sky light stay. One undo step"><span>Clear map…</span></button>
       </div>
@@ -905,15 +905,22 @@
     </form>
     <form id="newMapForm" class="panel filedialog buildoptions newmap" role="dialog" aria-modal="true" aria-labelledby="newMapHeading" hidden>
       <div class="dialoghead"><h2 id="newMapHeading">New map</h2><button type="button" id="newMapClose" class="icon" aria-label="Back to maps"><svg class="i"><use href="#i-close"/></svg></button></div>
-      <p class="optionsnote">Start on a flat floor with six soldier starts and one Abduction mission. The editor prepares the base locally from your game files.</p>
+      <p class="optionsnote">Start with a flat floor, six soldier starts and an Abduction mission. Use Map grid and Missions to change them later.</p>
       <label class="lwrrow"><span>Project name</span><input id="newMapName" autocomplete="off" placeholder="Pier 7" required></label>
       <label class="lwrrow"><span>Map title</span><input id="newMapTitle" autocomplete="off" placeholder="Optional title in the game"></label>
-      <div class="lwrrow"><span>Play area</span>
-        <select id="newMapWidth" aria-label="Width in tiles"><option>45</option><option selected>54</option><option>63</option></select> ×
-        <select id="newMapDepth" aria-label="Depth in tiles"><option>45</option><option selected>54</option><option>63</option></select>
-        <span>tiles · 12 levels</span>
+      <div class="lwrrow row" role="group" aria-label="Play area presets">
+        <span>Presets</span>
+        <button type="button" data-map-size="45">45 × 45</button>
+        <button type="button" data-map-size="54">54 × 54</button>
+        <button type="button" data-map-size="63">63 × 63</button>
+      </div>
+      <div class="lwrrow newmapgrid">
+        <label>Width (tiles)<input id="newMapWidth" type="number" min="5" step="1" value="54" required></label>
+        <label>Depth (tiles)<input id="newMapDepth" type="number" min="5" step="1" value="54" required></label>
+        <label>Levels<input id="newMapLevels" type="number" min="3" step="1" value="12" required></label>
       </div>
       <div class="identityrecords"><strong>Independent · Additional only</strong><div id="newMapPreview" role="status" aria-live="polite"></div></div>
+      <p id="newMapWarnings" class="optionsnote warn" role="status" hidden></p>
       <div class="buildoptionsfoot"><button type="button" id="newMapBack">Back</button><span class="buildestimate"></span><button type="submit" class="primary" id="newMapCreate" disabled>Create map</button></div>
     </form>
   </div>

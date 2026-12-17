@@ -1343,6 +1343,42 @@ class StageTests(unittest.TestCase):
             self.assertEqual(codes(report), ['stage-grid'], levels)
         self.assertEqual(compiler.STAGE_LEVELS_MAX, 30)
 
+    def test_new_map_resize_keeps_pieces_and_landing_and_checks_the_new_edges(self):
+        s = clear_scene()
+        s['exporterVersion'] = 22
+        s['cursorVolumes'] = [dict(floor=4, box=dict(min=[0, 0, 576], max=[900, 900, 768]))]
+        # Only the document identity checks need an install. Exercise the real bounds and floor compiler.
+        doc = document(added=[add('XComLevelActor_2', 1, (2000, 0, 0))], blankBase=dict(grid=[52, 39, 12]),
+                       stage=dict(grid=[20, 42, 6]), landingZones=[ZONE])
+        before = copy.deepcopy(doc)
+        c = compiler.Compiler(doc, s)
+        with mock.patch.object(c.mission_edits, 'identity_mark'):
+            spec, report = c.run()
+        self.assertTrue(report['ok'], refused(report))
+        self.assertEqual(report['stageGrid'], [20, 42, 6])
+        self.assertNotIn('stage-grown-map', noted(report))
+        self.assertIn('stage-outside', warned(report))
+        self.assertIn('landing-outside', warned(report))
+        self.assertNotIn('cleared', spec)
+        self.assertEqual(doc, before)
+        self.assertEqual(len(c.copies), 1)
+        self.assertEqual([f for f, _ in c.cursor_storeys()], [1, 2])
+        self.assertEqual(c.floor_now(), {(x, y, 0) for x in range(20) for y in range(42)})
+        doc['stage']['ground'] = False
+        self.assertEqual(c.floor_now(), {(x, y, 0) for x in range(20) for y in range(39)})
+
+    def test_new_map_resize_warns_when_only_the_evac_area_crosses_the_edge(self):
+        s = clear_scene()
+        x, y, z = s['tileGrid']['origin']
+        zone = dict(ZONE, location=[x + 4 * 96, y + 96, z + 64])
+        c = compiler.Compiler(document(blankBase=dict(grid=[52, 39, 12]), stage=dict(grid=[50, 39]),
+                                       landingZones=[zone]), s)
+        with mock.patch.object(c.mission_edits, 'identity_mark'):
+            _, report = c.run()
+        warning, = [w for w in report['warnings'] if w['code'] == 'landing-outside']
+        self.assertIn('evacuation area', warning['message'])
+        self.assertEqual(warning['zone'], zone['id'])
+
     def test_a_taller_grid_gets_a_cursor_storey_for_each_192(self):
         s = scene()
         s.update(name='CB2_MP_Blank', exporterVersion=20, cursorVolumes=[])

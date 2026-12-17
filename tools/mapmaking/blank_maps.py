@@ -39,6 +39,13 @@ def source_check(ws, request):
                    error.message, code=code, **extra)
 
 
+def starter_notes(result, plan):
+    if plan.get('note'):
+        result.note('blank-status', plan['note'])
+    for warning in plan.get('warnings', []):
+        result.warn('blank-grid', warning)
+
+
 def run_blank(args):
     ws = workspace.current(args)
     key = args.key or ''.join(c for c in args.name.lower().replace(' ', '-') if (c.isascii() and c.isalnum()) or c in '-_')[:40]
@@ -65,8 +72,7 @@ def run_blank(args):
             result.data.update(plan, preview=True)
             result.summary = 'Would start %s on a %s grid as %s. No files changed.' % (
                 plan['name'], ' x '.join(map(str, plan['grid'])), plan['output']['shipAs'])
-            if plan.get('note'):
-                result.note('blank-status', plan['note'])
+            starter_notes(result, plan)
             return result
         pending = dict(request=request, plan=plan, id=str(uuid.uuid4()))
         try:
@@ -92,8 +98,7 @@ def run_blank(args):
     result.revision = saved['revision']
     result.keep(folder.base_file, 'starter layout for generation')
     result.summary = 'Created %s in this workspace with an independent Abduction record.' % saved['name']
-    if plan.get('note'):
-        result.note('blank-status', plan['note'])
+    starter_notes(result, plan)
     result.next = 'mapmaker settings show %s, then mapmaker inspect %s' % (key, key)
     return result
 
@@ -145,14 +150,16 @@ def add_command(commands):
     p = commands.leaf('blank', run_blank, 'Start an independent Abduction map with a flat floor',
                       description='Create an independent Abduction map from the installed game in this workspace only. '
                       'The flat layout includes one editable landing zone with six soldier starts. '
-                      'Choose Skyranger or Rope in Landing zones. '
+                      'Choose Skyranger or Rope in Landing zones. Change missions and resize the grid later '
+                      'in the editor or set missions and stage in a generator. '
                       'Use an unused key. The saved starter is kept for generation. Repeat the same command '
                       'after an interruption. Use new <map> instead to start from an existing layout.')
     p.add_argument('name', help='project name')
     p.add_argument('--key', help='new workspace key, otherwise derived from the project name')
     p.add_argument('--title', help='optional mission title in the game')
     p.add_argument('--size', type=int, nargs=3, default=[54, 54, 12], metavar=('WIDTH', 'DEPTH', 'LEVELS'),
-                   help='45, 54 or 63 tiles per side and 12 levels (default 54 54 12)')
+                   help='5 to 256 tiles per side, at least one side 8 or more, and 3 to 30 levels '
+                        '(default 54 54 12). Grids of 21 levels or more can crash at mission start.')
     p.add_argument('--ground', default='flat', choices=['flat'])
-    p.add_argument('--mission', default='Abduction', choices=['Abduction'])
+    p.add_argument('--mission', default='Abduction', choices=['Abduction'], help='initial mission before editing')
     p.add_argument('--preview', action='store_true', help='check local inputs and names without writing any files')

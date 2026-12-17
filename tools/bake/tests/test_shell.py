@@ -137,6 +137,47 @@ class LargerGrid(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
+    def test_resize_equipped_blank_keeps_ground_and_refits_cursor_levels(self):
+        import world_links
+        import world_grid
+        with tempfile.TemporaryDirectory() as work:
+            result = shell.equip(self.p.path, work, cooked=BLANK.parent, grid=(21, 52), levels=6, clear=True)
+            p = Package(result['shelled'])
+            live = shell.listed(p)
+            self.assertEqual(len([i for i in live if i and p.cls(i) == 'XComCursorVolume']), 2)
+            self.assertTrue(set(shell.soldier_points(self.p)) <= live)
+            wd = world_links.parse_container(world_grid.container_of(p)[1])
+            self.assertEqual(tuple(wd['dims']), (21, 52, 6))
+            self.assertEqual(len(wd['floor']), 21 * 52)
+            self.assertTrue(all(t['value']['actor'] in live and p.cls(t['value']['actor']) == 'XComLevelActor'
+                                for t in wd['floor'].values()))
+            import starter_lighting
+            # The new strip has three new planes. Each can receive independent baked lighting.
+            self.assertEqual(result['resized']['planesLaid'], 3)
+            self.assertEqual(starter_lighting.separate(p.path, Path(work) / 'lights.upk'), 14 + 3)
+            before = native_copy.level_grid(self.p)
+            after = native_copy.level_grid(p)
+            for key in ('ox', 'oy', 'oz'):
+                self.assertAlmostEqual(before[key], after[key], places=2)
+
+    def test_resize_partial_planes_reuses_their_remaining_tiles(self):
+        import world_grid
+        import world_links
+        with tempfile.TemporaryDirectory() as work:
+            # This size still touches all thirty ground planes, with tiles left on their far edges.
+            first = shell.equip(self.p.path, Path(work) / 'first', cooked=BLANK.parent,
+                                grid=(47, 44), levels=4, clear=True)
+            grown = shell.equip(first['shelled'], Path(work) / 'grown', cooked=BLANK.parent, grid=(49, 45), levels=6)
+            self.assertEqual(grown['resized']['planesLaid'], 0)
+            p = Package(grown['shelled'])
+            live = shell.listed(p) - {0}
+            wd = world_links.parse_container(world_grid.container_of(p)[1])
+            owners = {t['value']['actor'] for t in wd['floor'].values()}
+            self.assertEqual(len(wd['floor']), 49 * 45)
+            self.assertEqual(len(owners), 30)
+            self.assertTrue(owners <= live)
+            self.assertEqual(sum(p.cls(i) == 'XComCursorVolume' for i in live), 2)
+
     def test_starter_lighting_separates_only_repeated_ground_rectangles(self):
         import lightmap_textures
         import starter_lighting

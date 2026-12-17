@@ -1,14 +1,18 @@
 // New map is a step of the map browser. Keep its existing search, scroll and selection behind
 // the form. Leave the current document only once creation and the unsaved-work guard succeed.
-import { api, uuid } from './project.js';
+import { api, uuid, STAGE_GRID_MAX, STAGE_LEVELS_MAX } from './project.js';
 
 export function connectNewMap({ $, goTo }) {
   const dialog = $('mapDialog'), browser = $('mapForm'), form = $('newMapForm');
   const name = $('newMapName'), title = $('newMapTitle'), width = $('newMapWidth'), depth = $('newMapDepth');
+  const levels = $('newMapLevels'), warnings = $('newMapWarnings');
+  width.max = depth.max = String(STAGE_GRID_MAX);
+  levels.max = String(STAGE_LEVELS_MAX);
+  const sizes = [width, depth, levels], presets = form.querySelectorAll('[data-map-size]');
   const back = $('newMapBack'), submit = $('newMapCreate'), result = $('newMapPreview');
   let sequence = 0, timer = null, approved = null, busy = false, id;
-  const fields = [name, title, width, depth];
-  const request = () => ({ name: name.value.trim(), title: title.value, grid: [Number(width.value), Number(depth.value), 12],
+  const fields = [name, title, ...sizes];
+  const request = () => ({ name: name.value.trim(), title: title.value, grid: sizes.map(f => f.valueAsNumber),
                            mission: 'Abduction', ground: 'flat' });
   function state(message, warn = false) {
     result.textContent = message;
@@ -16,11 +20,19 @@ export function connectNewMap({ $, goTo }) {
     submit.disabled = busy || !approved;
     back.disabled = $('newMapClose').disabled = busy;
     for (const field of fields) field.disabled = busy;
+    for (const button of presets) button.disabled = busy;
   }
   function preview() {
     clearTimeout(timer);
     const serial = ++sequence, args = request();
     approved = null;
+    warnings.hidden = true;
+    const invalid = sizes.find(f => !f.validity.valid);
+    if (invalid) {
+      const axis = invalid === width ? 'Width' : invalid === depth ? 'Depth' : 'Levels';
+      state(`${axis} must be a whole number from ${invalid.min} to ${invalid.max}.`, true);
+      return;
+    }
     if (!args.name) { state('Name the project to preview its mission record.'); return; }
     state('Checking the map name and game files…');
     timer = setTimeout(async () => {
@@ -28,6 +40,8 @@ export function connectNewMap({ $, goTo }) {
         const plan = await api.newMap({ ...args, preview: true });
         if (serial !== sequence) return;
         approved = { ...args, preview: false, id, expectedOutput: plan.output.shipAs };
+        warnings.textContent = (plan.warnings || []).join('\n');
+        warnings.hidden = !warnings.textContent;
         const row = plan.identityPreview.rows[0];
         state([`Family · ${row.family}`, row.display, plan.reason].filter(Boolean).join('\n'));
       } catch (error) { if (serial === sequence) state(error.message, true); }
@@ -45,6 +59,10 @@ export function connectNewMap({ $, goTo }) {
     preview(); name.focus();
   };
   for (const field of fields) field.oninput = preview;
+  for (const button of presets) button.onclick = () => {
+    width.value = depth.value = button.dataset.mapSize;
+    preview();
+  };
   back.onclick = $('newMapClose').onclick = cancel;
   form.onkeydown = e => {
     if (e.key === 'Escape') { e.preventDefault(); cancel(); }

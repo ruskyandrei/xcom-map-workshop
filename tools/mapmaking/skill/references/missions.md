@@ -7,6 +7,11 @@ of them are checked in the compile report first and confirmed in the game.
 
 ## The mission list
 
+- **New map** starts with Abduction (`{record: 0}`). Keep at least one mission. Add or switch to
+  `TerrorSite`, `CaptureAndHold` (Data recovery) or `CovertOpsExtraction` (Covert extraction).
+  Check the EXALT placement requirements below. UFO and Council bomb missions depend on special
+  names and need a variant. See [a generator example](base-map.md#resize-and-change-missions).
+
 - **`missions` lists what the variant serves:** `{record: i}` for the base map's own record `i`, or `{kind: ...}`
   for a kind the editor adds: `Abduction`, `TerrorSite`, `Special/Bomb`, `CaptureAndHold`, `CovertOpsExtraction`,
   `Crash` and `LandedUFO` (the two UFO kinds with a `ship`, such as `eShip_UFOSmallScout`). Left out, the variant

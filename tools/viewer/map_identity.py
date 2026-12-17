@@ -265,8 +265,10 @@ def preview(records, output, identity=None, selected=None, *, lwr=False, blank=F
     chosen = entries(records, selected)
     if selected is not None and len(chosen) != len(selected):
         errors.append('Select each mission only once.')
-    if blank and (chosen != [dict(record=0)] or len(records) != 1 or missions.kind_key(records[0]) != 'Abduction'):
-        errors.append('New map currently supports only its starting Abduction mission.')
+    # Only the generated source is fixed. Added missions use that template even if Abduction is unticked.
+    if blank and (len(records) != 1 or missions.kind_key(records[0]) != 'Abduction'):
+        errors.append('New map needs its original Abduction record as the mission template. Prepare the map again.')
+        return result
     if independent and any((mapsini.field(line, 'Name') or '').lower() == output.lower() for line in records):
         errors.append('The independent output must have a different name from the source.')
     template = mapsini.slot_record(records, range(len(records)))

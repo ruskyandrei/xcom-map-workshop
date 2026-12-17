@@ -11,14 +11,17 @@ six soldier starts and one Abduction mission. The [Skyranger](missions.md#the-sk
 the landing by default. Adjust the backdrop in [Sun, moon and sky](light-weather.md#time-of-day-fog-and-colour).
 Preparing an older starter adds the landing to its working copy and keeps the saved source unchanged.
 Check the six starts and evacuation area against existing scenery before building again.
-Check the independent Abduction record under Additional. A direct battle skips campaign selection.
+Abduction is the initial mission. Check all selected mission records under Additional.
+A direct battle skips campaign selection.
 To check rotation, keep the build installed and look for its family in the game's map selection
 log. Keep installation and game tests under the user's control.
 
 1. Check an unused workspace key and the local files without writing anything with
-   `mapmaker blank "Pier 7" --key pier --size 54 54 12 --ground flat --mission Abduction --preview --json`.
-   Each side takes 45, 54 or 63 tiles. The starter has 12 levels.
-2. Create it with `mapmaker blank "Pier 7" --key pier --size 54 54 12`. After an interruption repeat
+   `mapmaker blank "Pier 7" --key pier --size 47 53 14 --ground flat --mission Abduction --preview --json`.
+   Width and depth take whole tiles from 5 to 256. At least one side must be 8 or longer to fit
+   the squad and evacuation area. Choose 3 to 30 levels. The default is 54 by 54 by 12. Read
+   the preview warnings before creating a small or tall grid.
+2. Create it with `mapmaker blank "Pier 7" --key pier --size 47 53 14`. After an interruption repeat
    the same command. The starter is kept in `maps/pier/base.json` for later generations.
 3. Use `mapmaker settings show pier --json` and `mapmaker inspect pier` to check the grid, mission,
    floor and identity. Build over the existing floor. Check any replaced floor for gaps, collision and
@@ -27,6 +30,24 @@ log. Keep installation and game tests under the user's control.
    files, including the blank level and Bar. Restore it with `mapmaker prepare --blank <key> --no-library`
    and check the needs again. Never copy the generated package from another installation. If an input
    differs, report the file and keep the original document.
+
+### Resize and change missions
+
+Keep the saved starting recipe. In the editor use Map grid and Missions. In a generator set
+`stage` before placing pieces so that `d.dimensions` reflects the new size. This example shrinks
+the play area without clearing it and adds Terror. For Terror alone omit the first entry.
+
+<!-- api -->
+```python
+def generate(ctx):
+    d = ctx.doc
+    d.set('stage', {'grid': [39, 49, 11]})
+    d.set('missions', [{'record': 0}, {'kind': 'TerrorSite'}])
+```
+
+Run `mapmaker compile pier` and check for pieces or landing zones outside the new grid.
+The origin and placed objects stay where they were. Check the [mission requirements](missions.md)
+before adding Data recovery or Covert extraction.
 
 ## Choosing a game identity
 
@@ -87,9 +108,9 @@ So pick the base for those things first, and for the layout second:
 
 ## The grid
 
-- **The grid's corner and its bottom never move.** A cleared project can shrink or grow the grid only at its far
-  sides (across, deep and up). Anything unwanted at the origin end has to be filled in or deleted, not cut off by the
-  grid. Plan the layout so that the room you need lies toward the far sides.
+- **The grid's corner and its bottom never move.** New maps and cleared projects resize only at the far
+  sides (across, deep and up). Plan the layout so that the room you need lies toward the far sides.
+  Shrinking preserves placed objects. Move pieces or landing zones that end up beyond the new bounds.
 - **Tiles are 96 units, levels 64.** A storey of the game's buildings is 192 (three levels). The editor places by
   the grid's `origin`; the game counts tiles from a corner one unit lower on every axis (see
   [buildings](buildings.md#heights-and-the-grid)).

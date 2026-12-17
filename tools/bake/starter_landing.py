@@ -36,9 +36,16 @@ class _LandingDonor(transplant.Donor):
 
 
 def starting_zone(grid):
-    """Centre the landing across the near side, leaving room behind it for the ship."""
-    return spawns.zone_of_frame([round(grid['ox']) + (grid['nx'] // 2 + .5) * 96,
-                                 round(grid['oy']) + 6.5 * 96, round(grid['oz'])], 0)
+    """Centre the landing across the near side. Keep the frame on a tile centre,
+    two full tiles ahead of the back edge and five tiles behind the furthest soldier.
+    On a shallow grid, face along +X instead of +Y."""
+    nx, ny = grid['nx'], grid['ny']
+    if ny < 8:
+        x, y, yaw = min(6.5, nx - 5.5), ny // 2 + .5, -spawns.QUARTER
+    else:
+        x, y, yaw = nx // 2 + .5, min(6.5, ny - 5.5), 0
+    return spawns.zone_of_frame([round(grid['ox']) + x * 96, round(grid['oy']) + y * 96,
+                                 round(grid['oz'])], yaw)
 
 
 def _sky(p):

@@ -77,13 +77,14 @@ class FloorEdits:
             return self.with_made_slabs(own, None)
         count = list(self.c.mission_edits.stage_grid or grid['dimensions'][:3])
         box = [float(grid['origin'][k]) for k in range(3)] + [grid['origin'][k] + count[k] * grid['size'][k] for k in range(3)]
-        if (own or volumes) and not self.c.mission_edits.pieces_cleared:
+        lower = self.c.doc.get('blankBase') and count[2] < grid['dimensions'][2]
+        if (own or volumes) and not self.c.mission_edits.pieces_cleared and not lower:
             return self.with_made_slabs(self.grown_storeys(own, grid), box)
         bottom = float(grid['origin'][2])
         levels = (self.c.mission_edits.stage_grid or grid['dimensions'])[2]
         top = bottom + levels * grid['size'][2]
         # (a grid made taller gets a storey more for each 192 units: shell.py clones the last)
-        storeys = max(CURSOR_STOREYS, round((top - bottom) / CURSOR_STOREY))
+        storeys = max(1 if lower else CURSOR_STOREYS, round((top - bottom) / CURSOR_STOREY))
         return self.with_made_slabs(
             [(n + 1, [-1e9, -1e9, bottom + CURSOR_STOREY * n, 1e9, 1e9,
                       max(top, bottom + CURSOR_STOREY * (n + 1)) if n == storeys - 1 else bottom + CURSOR_STOREY * (n + 1)])
@@ -541,7 +542,16 @@ class FloorEdits:
     def floor_now(self):
         """The map's saved floor tiles whose piece is still where it was: a deleted or moved piece takes its floor
         with it (a moved one's copy gives floor where it lands: added_floors)."""
-        return {tuple(f['tile']) for f in self.floor_records_now()}
+        floors = {tuple(f['tile']) for f in self.floor_records_now()}
+        grid = self.c.mission_edits.stage_grid
+        if grid and self.c.doc.get('blankBase') and not self.c.mission_edits.pieces_cleared:
+            nx, ny, nz = grid
+            floors = {(x, y, z) for x, y, z in floors if x < nx and y < ny and z < nz}
+            # New map uses planes across the entire source. The shell fills only the new strips.
+            if self.c.doc['stage'].get('ground') is not False:
+                ox, oy, _ = self.c.scene['tileGrid']['dimensions']
+                floors.update((x, y, 0) for x in range(nx) for y in range(ny) if x >= ox or y >= oy)
+        return floors
 
     def floor_records_now(self):
         """The export's floor tile records (tactical.floorTiles: tile, location, actor) of floor_now."""
