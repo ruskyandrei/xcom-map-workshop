@@ -470,7 +470,7 @@ def library_map(library, name, records=(), landing=(), minimods=(), data=b'map',
     return folder
 
 
-def made_up_map(licensee=64, cache=None, mips=(b'A' * 16, b'B' * 4), size=4):
+def made_up_map(licensee=64, cache=None, mips=(b'A' * 16, b'B' * 4), size=4, actor_owner=2):
     """A map package made from nothing (shared_fixtures.made_up_package): its world and level, and with `cache` one
     Texture2D whose mips lie in that texture cache (its TextureFileCacheName), each mip's bytes from `mips` (None: an
     entry with no data, as Enemy Unknown's cook left its top mips), the first `size` texels wide, laid out as the
@@ -481,7 +481,8 @@ def made_up_map(licensee=64, cache=None, mips=(b'A' * 16, b'B' * 4), size=4):
     objects = [('World', 'TheWorld', 0), ('Level', 'PersistentLevel', 1)] + ([('Texture2D', 'Wall_Diff', 1)] if cache else [])
     index = made_up_package([o + (b'',) for o in objects], extra_names=names)[1]['index']
     none = struct.pack('<ii', 0, 0)
-    bodies, tfc = [struct.pack('<i', 0) + none, struct.pack('<i', 0) + none + struct.pack('<ii', 0, 0)], b''
+    # The empty actor array belongs to the level itself (export 2). A wrong owner makes it unreadable.
+    bodies, tfc = [struct.pack('<i', 0) + none, struct.pack('<i', 0) + none + struct.pack('<ii', actor_owner, 0)], b''
     if cache:
         tag = struct.pack('<6i', index['TextureFileCacheName'], 0, index['NameProperty'], 0, 8, 0) + struct.pack('<ii', index[cache], 0)
         native = struct.pack('<4i', 0, 0, 0, 0) + struct.pack('<i', len(mips))

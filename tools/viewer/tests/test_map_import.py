@@ -139,6 +139,15 @@ class Lines(unittest.TestCase):
 
 
 class Reading(Scratch):
+    def test_actor_list_warning_distinguishes_unreadable_from_empty(self):
+        for name, owner in [('Empty', 2), ('Damaged', 0)]:
+            path = self.put(self.root / 'loose', name, actor_owner=owner)
+            found = map_import.read(path, self.game, self.library)
+            entry = map_import.import_map(path, {}, self.game, self.library)
+            for record in (found, entry):
+                self.assertEqual(record.get('actorListUnreadable', False), owner == 0)
+                self.assertEqual(record['notes'].count(map_sources.ACTOR_LIST_NOTE), int(owner == 0))
+
     def test_a_map_packs_map(self):
         found = map_import.read(self.pack(), self.game, self.library)
         self.assertEqual((found['fileName'], found['licensee'], found['format']), ('EU_Place.upk', 59, 'eu'))

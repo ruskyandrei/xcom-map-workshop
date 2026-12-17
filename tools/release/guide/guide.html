@@ -1047,16 +1047,22 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>Found beside it:</b> what came with the file. That can be its records (from a map pack's ini, a build's
     folder or the game's config files), its landing, its textures and its streamed levels.</li>
   <li><b>Notes</b> on anything the editor would treat differently, such as an Enemy Unknown map that was not
-    converted.</li>
+    converted. If the list of active objects could not be read, the editor may show pieces or lights that were
+    removed. Compare the layout with the original project before using the import as a base.</li>
 </ul>
 <p><b class="ui">Import</b> copies the map into your imported maps (<a href="#files">Where things are</a>), and nothing
   goes into the game. The map is listed at once with an <b>imported</b> tag by its name, under its missions and under
   the <b>Imported</b> chip, and is read from the file the first time you open it, as a game map is. Of several files
   picked together, those that need nothing from you are imported without the step, and one line tells of them all.</p>
-<p><b>When you import your own build, keep the original project.</b> The built map becomes a new base.
-  You can edit the pieces the game loads, but the file does not restore your project groups or the steps used
-  to make them. Leave the build folder together so Import can read the mission records in <code>manifest.json</code>
-  and find the other packages. Those records can still name the original map family and use its mission descriptions.
+<p><b>To keep an editable checkpoint,</b> use <a href="#save-as">Save as…</a> with a new name.
+  This keeps the groups and saved edits on the same base map.</p>
+<p><b>To start from the finished layout,</b> keep the original project and build it. Pick the map's
+  <code>.upk</code> in the build's <code>CookedPCConsole</code> folder. Leave that folder with its
+  <code>manifest.json</code> one level above so Import can find the mission records and other packages.
+  If the project holds the name, use the suggested free name. Open the imported map, check that removed
+  pieces are gone and their replacements are present, then use <b class="ui">Save as…</b> with a fresh name.
+  The built layout is now the base. You can edit the pieces the game loads, but the package cannot restore
+  the project's groups. Its records can still name the original map family and use its mission descriptions.
   <b class="ui">Shown as</b> changes the label in the map browser only.</p>
 <p>A project on an imported map is edited, built, played (<a href="#play">Play in game</a>), installed for campaigns
   and packed like one on a game map. In a campaign install it always goes in beside the game's maps (Additional), since

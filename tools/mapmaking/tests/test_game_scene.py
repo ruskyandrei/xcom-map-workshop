@@ -300,6 +300,16 @@ class Commands(fx.Computer):
         self.assertEqual([r['matches'] for r in answer['data']['maps']], [['Loading Dock']] * 2)
         self.assertFalse(self.maps[0]['ready'])
 
+    def test_prepare_repeats_an_imports_actor_list_warning(self):
+        from unittest.mock import patch
+        import map_sources
+        for local in ({}, dict(actorListUnreadable=True)):
+            with self.stand.serving(), patch.object(map_sources, 'library_entry', return_value=local):
+                code, answer, _ = sf.run_main('prepare', sf.MAP, '--no-library', '--workspace', self.ws.root)
+            self.assertEqual(code, 0, answer)
+            warnings = [f['message'] for f in answer['findings'] if f['code'] == 'unreadable-actor-list']
+            self.assertEqual(warnings, [map_sources.ACTOR_LIST_NOTE] if local else [])
+
     def test_prepare(self):
         with self.stand.serving():
             code, answer, _ = sf.run_main('prepare', sf.MAP, '--workspace', self.ws.root)

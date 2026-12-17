@@ -309,6 +309,8 @@ def run_prepare(args):
             import map_sources
             import library
             local = map_sources.library_entry(ws.imported, entry['id'])
+            if local and local.get('actorListUnreadable') is True:
+                result.warn('unreadable-actor-list', map_sources.ACTOR_LIST_NOTE, entry['id'])
             if local and local.get('licensee') == 59 and not library.lends(local):
                 result.warn('unconverted-donor', '%s is an unconverted Enemy Unknown map. Its export can be studied, '
                             'but conversion for Enemy Within is required before it can lend pieces.' % entry['id'])
@@ -380,7 +382,8 @@ def add_commands(commands):
     p = commands.leaf('prepare', run_prepare, 'Export a map into the workspace and read the piece library, if not done',
                       description='Make sure each named map is exported into this workspace\'s cache by the current exporter '
                       'and that the library of pieces across the game\'s maps is read. Both are slow the first time and '
-                      'quick afterwards. A map the install does not have is named, and nothing is prepared in its place.')
+                      'quick afterwards. A map the install does not have is named, and nothing is prepared in its place. '
+                      'Check the warnings if Import could not verify which objects are active.')
     p.add_argument('map', nargs='*', help='map ids as mapmaker maps lists them (the base map, and maps to study or copy from)')
     p.add_argument('--no-library', action='store_true', help='leave the piece library as it is')
     p = commands.leaf('library', run_library, 'Search the pieces of every map of the game by name and kind',

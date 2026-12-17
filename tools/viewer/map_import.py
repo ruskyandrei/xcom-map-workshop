@@ -114,8 +114,10 @@ def browse(start=None):
 def package_facts(path):
     """What the import reads of the package itself: dict(size, licensee, compressed, caches: the texture caches its
     textures name, emptyTop: textures whose top mip has no data, floorsUnlisted: whether its buildings list no piece on
-    their floors). A package it can't import is refused with a sentence (ImportRefused 422)."""
+    their floors, actorListUnreadable: whether the editor would fall back to all actors). A package it can't import
+    is refused with a sentence (ImportRefused 422)."""
     from package import FormatError, Package      # (it puts tools/upk on the path)
+    from scene_metadata import level_list
     import upkinfo
     path = Path(path)
     try:
@@ -159,7 +161,7 @@ def package_facts(path):
     except (OSError, ValueError, struct.error, IndexError, KeyError):
         compressed = None
     return dict(size=path.stat().st_size, licensee=licensee, compressed=compressed, caches=caches, emptyTop=empty,
-                floorsUnlisted=licensee == 59 and _floors_unlisted(p))
+                floorsUnlisted=licensee == 59 and _floors_unlisted(p), actorListUnreadable=level_list(p) is None)
 
 
 def _top_mip_empty(p, index):
@@ -426,6 +428,8 @@ def read(file, game, imported, taken=None):
                    inside=not facts['emptyTop'])
               for c, n in sorted(facts['caches'].items()) if c.casefold() not in have]
     notes = []
+    if facts['actorListUnreadable']:
+        notes.append(map_sources.ACTOR_LIST_NOTE)
     for s in streams:
         if s['state'] == 'missing':
             notes.append(f"Its records stream {s['name']}, which " + (
@@ -455,6 +459,7 @@ def read(file, game, imported, taken=None):
         notes.append('No record of it was found beside the file: tick the missions it serves, and its records are '
                      'made from the game\'s own (landing with the game\'s intro, which has no case for it: no fly-in).')
     return dict(file=str(path), fileName=path.name, size=facts['size'], licensee=facts['licensee'],
+                actorListUnreadable=facts['actorListUnreadable'],
                 format='eu' if facts['licensee'] == 59 else 'ew', unconverted=unconverted,
                 name=dict(value=stem, free=why is None, why=why,
                           suggestion=None if why is None else free_name(stem, game, imported, taken, heads)),
@@ -626,6 +631,7 @@ def import_map(file, request, game, imported, taken=None):
                                    importedAt=time.strftime('%Y-%m-%dT%H:%M:%S')),
                        licensee=found['licensee'], sha256=digest, notes=notes, streams=[s for s in streams if s],
                        caches=kept_caches, **({'inside': moved} if moved else {}),
+                       **({'actorListUnreadable': True} if found['actorListUnreadable'] else {}),
                        **({'unconverted': True} if found.get('unconverted') else {}),
                        **({'recordsFrom': beside['source']} if beside['source'] else {}))
             (scratch / map_sources.MAP_FILE).write_text(json.dumps(doc, indent=1) + '\n', encoding='utf-8', newline='\n')

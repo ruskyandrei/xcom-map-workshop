@@ -58,8 +58,15 @@ changed or a name is taken, inspect the list again before doing anything else. N
 - **For an imported build**, run `mapmaker prepare <map>` after an editor update, then check
   `mapmaker scene pieces <map> --each` and `mapmaker scene buildings <map>`. Check a known removal and a
   replacement by actor name. A package can retain both, but only actors still in the level belong in the scene.
-  Import keeps the build's mission records when it finds them. To continue editing the original groups, fetch the
-  saved project instead. A project's saved changes are applied once over its base map when it opens.
+  If preparation warns that the list of active objects could not be read (`unreadable-actor-list`), the editor
+  may show removed pieces. Check with the original project before relying on the imported layout.
+  Import keeps the build's mission records when it finds them. To use the built layout as a fresh starting point,
+  run `mapmaker new <map> "Quay revision" --key quay-copy --keep-layout` with the imported map and an unused key.
+  Omitting `--keep-layout` runs Clear map. The package cannot restore the original project groups.
+- **For an editable checkpoint**, fetch the saved project and use `mapmaker variant <key> <new-key>`.
+  Check `mapmaker diff <new-key>@parent <new-key>`. The new workspace project keeps the saved edits and groups on
+  the same base with its own ID and output names. The editor binding and project picture stay with the original.
+  A project's saved changes are applied once over its base map when it opens.
 - **The time of day and the background sound** of a fetched project are set as on any map
   (`mapmaker settings time <key> <hours>`, `mapmaker settings sound <key> <words>`): they change the working copy
   alone, keep the save in a run, and go back with the rest by diff and put.

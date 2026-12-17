@@ -7,10 +7,11 @@ The library (the `imported` setting, Imported maps beside the projects folder) h
   <stream>.upk   the levels its records stream that the game lacks (its own landing copy among them)
   <cache>.tfc    a texture cache of its own that could not be put inside it, for the editor's own reading
   map.json       {schema, schemaVersion, name, label, records, landingZones, miniMods, source, licensee, sha256,
-                  notes, streams, caches, unconverted}: its records kept as the lines the game reads (DefaultMaps.ini's `Maps=(`
+                  notes, streams, caches, unconverted, actorListUnreadable}: its records kept as the lines the game reads (DefaultMaps.ini's `Maps=(`
                   lines, DefaultLZMutator.ini's `LZArray=(` lines, DefaultMiniMods.ini's lines), naming the map by its
                   library name; tools/viewer/map_import.py writes it. `unconverted`: a map of Enemy Unknown that
-                  the import found was not converted for Enemy Within (it lends no pieces: library.lends)
+                  the import found was not converted for Enemy Within (it lends no pieces: library.lends).
+                  `actorListUnreadable` is present and true when the map's live placements could not be verified.
 
 No tfc-folder.txt is written there (it would name a folder of one computer inside a folder the user may pass on): a
 reader gets the install's cooked folder as the place of the game's own texture caches (caches_elsewhere).
@@ -33,6 +34,8 @@ MAP_FILE = 'map.json'
 NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_-]*')
 # how the import's note on an unconverted map of Enemy Unknown begins (an import made before map.json's `unconverted`)
 UNCONVERTED_NOTE = 'It looks like a map of Enemy Unknown that was not converted'
+ACTOR_LIST_NOTE = ("The editor could not read this map's list of active objects. Removed pieces or lights may "
+                   "appear again. Check the layout against the original project before using it as a base.")
 
 
 def _key(name):
