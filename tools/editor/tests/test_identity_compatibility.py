@@ -1,0 +1,305 @@
+"""Baseline mission identities from Build through Play, campaign installation, packs and import.
+
+The hand-written NorthQuay displays are input examples for downstream readers. The builder still writes variants.
+These tests need no game files and never install anything.
+"""
+from pathlib import Path
+import tempfile
+import unittest
+from unittest import mock
+
+import editor_fixtures
+import identity_census as audit
+import build
+import installs
+import manager
+import map_import
+import mapsini
+import missions
+import outputnames
+import pack_lines
+import play_names
+import settings
+
+BASE = 'URB_OfficePaper_EWI'
+OUT = 'NorthQuay'
+INTRO = 'CIN_DropshipIntros'
+OWN = INTRO + '_' + OUT
+
+
+def line(base=BASE, text='Auto Repair', mission='Abduction', *, tail=' |0', ship='eShip_None', rotation=True,
+         family=None, council='None', streams=(INTRO,)):
+    levels = ''.join(f', StreamingMaps[{i}]=(MapName="{stream}")' for i, stream in enumerate(streams))
+    return (f'Maps=(MapFamily="{family or base}", Name="{base}", DisplayName="{base} ({text}){tail}", '
+            f'MissionType=eMission_{mission}, bInRotation={rotation}, TimeOfDay=eMissionTime_Day, '
+            f'ShipType={ship}, CouncilType=eFCMType_{council}, DynamicAliens[0]=eChar_Sectoid{levels})')
+
+
+def manifest(rows, listed=None, output=OUT, **kw):
+    base = mapsini.field(rows[0], 'Name')
+    config = build.config_lines(rows, kw.pop('zones_file', None), kw.pop('mods_file', None), base, output,
+                                None, None, missions_list=listed, **kw)
+    return dict(variant=output, source=dict(map=base), config=config)
+
+
+def packed(lines):
+    data = pack_lines.ini_text([('Example', lines)], 'Fixture')
+    result = pack_lines.read_ini(data)
+    if result['problems']:
+        raise AssertionError(result['problems'])
+    return [pack_lines.map_line(row) for row in result['maps']]
+
+
+class RecordIdentity(unittest.TestCase):
+    def test_census_separates_plain_ew_from_the_library_without_changing_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            game = Path(folder)
+            settings.game_cooked(game).mkdir(parents=True)
+            config = settings.game_config(game)
+            config.mkdir()
+            data = '\r\n'.join([line(tail=''), line('Another', 'Terror', 'TerrorSite', tail=''),
+                                'Maps=(DisplayName="Missing name")']).encode('latin-1')
+            path = config / 'DefaultMaps.ini'
+            path.write_bytes(data)
+            # A library entry with a conflicting name cannot replace the game's own records.
+            library = {BASE.lower(): dict(records=[line()]), 'Empty': dict(records=[]),
+                       'Imported': dict(records=[line('Imported', tail='')])}
+            with mock.patch.object(audit.map_sources, 'library', return_value=library):
+                report = audit.inventory(game)
+            self.assertEqual(report['flavour'], 'ew')
+            self.assertEqual(report['missingName'], 1)
+            self.assertEqual(report['unresolvedImports'], ['Empty'])
+            self.assertEqual(report['counts']['live'], {'candidate': 2})
+            self.assertEqual(report['counts']['imported'], {'review': 1})
+            self.assertEqual([m['base'] for m in report['maps']], [BASE, 'Another', 'Imported'])
+            self.assertTrue(all(not m['records'][0]['suffix'] for m in report['maps']))
+            self.assertEqual(path.read_bytes(), data)
+
+    def test_office_paper_variant_and_independent_examples_reach_each_reader(self):
+        source = line(streams=(INTRO, 'patch_officepaper_ewi'))
+        inputs = [source.encode('latin-1')]
+        selected = [dict(record=0), dict(kind='TerrorSite')]
+        zone = f'LZArray=(MapName="{BASE}")'
+        rule = f'AbductionMapRules=(iMaxDifficulty=eMissionDiff_Moderate, Map="{BASE}")'
+        m = manifest([source], selected, intros={INTRO: OWN}, drop_patches=True,
+                     zones_file=[zone, ';' + zone], mods_file=[rule, ';' + rule])
+        cfg = m['config']
+        self.assertEqual(cfg['recordMissions'], [[0], ['TerrorSite']])
+        self.assertEqual(cfg['landingZones'], [zone.replace(BASE, OUT)])
+        self.assertEqual(cfg['miniMods'], [rule.replace(BASE, OUT)])
+        variant = ['NorthQuay (Auto Repair) |0', 'NorthQuay (Auto Repair, Terror) |0']
+        example = ['NorthQuay (Pier 7, Abduction) |0', 'NorthQuay (Pier 7, Terror) |0']
+        originals = cfg['maps']
+        self.assertEqual([mapsini.field(r, 'DisplayName') for r in originals], variant)
+        self.assertEqual([mapsini.field(r, 'MapFamily') for r in originals], [BASE, BASE])
+        # Inject the proposed records at the manifest boundary, independently of the current variant writer.
+        edited = [mapsini.set_field(mapsini.set_field(r, 'MapFamily', OUT), 'DisplayName', d)
+                  for r, d in zip(originals, example)]
+        for records, family, displays in ((originals, BASE, variant), (edited, OUT, example)):
+            with self.subTest(family=family):
+                package = dict(m, config=dict(cfg, maps=records))
+                for i, mission in enumerate((0, 'TerrorSite')):
+                    played, picked, _, own = installs.build_record(package, inputs, mission)
+                    self.assertEqual((picked, own, played.decode('latin-1')), (mission, True, records[i]))
+                    self.assertEqual(mapsini.unquoted(played, 'bInRotation'), 'False')
+                campaign = installs.rotation_plan(inputs, package)
+                block = campaign['block'][1:]
+                self.assertEqual(campaign['standsFor'], [source])
+                self.assertEqual(installs.rotation_plan(inputs, package, pack=True)['block'][1:], block)
+                with mock.patch.object(installs, 'pristine_lines', return_value=inputs):
+                    self.assertEqual(map_import.build_records(package, object()), [r.decode('latin-1') for r in block])
+                typed = packed(block)
+                self.assertEqual([r['DisplayName'] for r in typed], displays)
+                for r, ref in zip(typed, packed(originals)):
+                    self.assertEqual(r, dict(ref, MapFamily=family, DisplayName=r['DisplayName'], bInRotation=True))
+                    self.assertEqual(r['Name'], OUT)
+                    self.assertEqual([s['MapName'] for s in r['StreamingMaps']], [OWN])
+                play = play_names.manifest(package, {OUT: OUT + '_Play', OWN: OWN + '_Play'})
+                picked = play['config']['maps'][1]
+                self.assertEqual(mapsini.field(picked, 'DisplayName'), displays[1].replace(OUT, OUT + '_Play'))
+                self.assertEqual(mapsini.slot_streams(picked), [OWN + '_Play'])
+                self.assertEqual(mapsini.field(picked, 'MapFamily'), family)
+                self.assertEqual(package['config']['maps'], records)
+
+    def test_plain_ew_bare_aliases_and_quoted_records_keep_their_indices(self):
+        source = line(tail='')
+        bare = line(text='Terror', mission='TerrorSite', tail='').replace(f'"{BASE}"', BASE)
+        rows = [bare, source]
+        m = manifest(rows)
+        self.assertEqual(m['config']['recordMissions'], [[0], [1]])
+        self.assertEqual([mapsini.field(r, 'DisplayName') for r in m['config']['maps']],
+                         ['NorthQuay (Auto Repair)', 'NorthQuay (Terror)'])
+        self.assertIsNone(m['config']['miniMods'])
+        self.assertIsNone(m['config']['landingZones'])
+        m['source'].update(imported=True, records=rows)
+        plan = installs.rotation_plan([], m, mode='replace', pack=True)
+        self.assertTrue(plan['imported'])
+        self.assertEqual(plan['standsFor'], [source, bare])
+        self.assertEqual([r['DisplayName'] for r in packed(plan['block'][1:])],
+                         ['NorthQuay (Auto Repair)', 'NorthQuay (Terror)'])
+
+    def test_bare_package_can_ask_for_a_synthetic_record_and_own_its_family(self):
+        with mock.patch.object(installs, 'maps_text', return_value=line()):
+            record, = map_import.made_records(object(), 'Fresh', ['Abduction'])
+        self.assertEqual(mapsini.field(record, 'MapFamily'), 'Fresh')
+        renamed = map_import.renamed(record, 'Fresh', 'Fresh_2')
+        self.assertEqual(mapsini.field(renamed, 'Name'), 'Fresh_2')
+        self.assertEqual(mapsini.field(renamed, 'DisplayName'), 'Fresh_2 (Abduction) |0')
+        # A coincidentally self-named family does not establish Independent provenance.
+        self.assertEqual(mapsini.field(renamed, 'MapFamily'), 'Fresh')
+
+    def test_first_mission_is_by_name_even_in_rotation_for_both_spellings(self):
+        for display in installs.FIRST_MISSIONS:
+            source = mapsini.set_field(line('URB_CommercialAlley_EWI'), 'DisplayName', display)
+            self.assertEqual(audit.review(source, 'lwr' if '|' in display else 'ew'), ('protected', 'first mission'))
+            m = manifest([source])
+            inputs = [source.encode('latin-1')]
+            beside = installs.rotation_plan(inputs, m)
+            self.assertTrue(beside['missions'][0]['byName'])
+            self.assertTrue(beside['missions'][0]['inRotation'])
+            self.assertNotEqual(mapsini.field(beside['block'][1], 'DisplayName'), display)
+            replacing = installs.rotation_plan(inputs, m, mode='replace')
+            self.assertEqual(mapsini.field(replacing['block'][1], 'DisplayName'), display)
+
+    def test_pack_replacement_forces_the_source_display_on_a_normal_record(self):
+        source = line()
+        m = manifest([source])
+
+        def display(pack):
+            plan = installs.rotation_plan([source.encode('latin-1')], m, mode='replace', pack=pack)
+            return mapsini.field(plan['block'][1], 'DisplayName')
+
+        self.assertEqual(display(False), 'NorthQuay (Auto Repair) |0')
+        self.assertEqual(display(True), 'URB_OfficePaper_EWI (Auto Repair) |0')
+
+    def test_two_distinct_records_and_two_aliases_keep_different_mappings(self):
+        source = line()
+        duplicate = mapsini.set_field(source, 'DisplayName', 'Alias (Auto Repair) |0')
+        different = mapsini.set_field(duplicate, 'TimeOfDay', 'eMissionTime_Night', quoted=False)
+        cfg = manifest([source, duplicate, different])['config']
+        self.assertEqual(cfg['recordMissions'], [[0, 1], [2]])
+        self.assertEqual([mapsini.field(r, 'DisplayName') for r in cfg['maps']],
+                         ['NorthQuay (Auto Repair) |0', 'NorthQuay (Auto Repair, Abduction 2) |0'])
+        summary = audit.inspect_map([source, duplicate, different], 'lwr', 'live', OUT)
+        self.assertEqual([r['aliases'] for r in summary['records']], [[0, 1], [0, 1], [2]])
+        self.assertEqual({r['category'] for r in summary['records']}, {'review'})
+
+    def test_output_and_title_boundaries_through_existing_ini_readers(self):
+        stem = 'A' * outputnames.LIMIT
+        output = outputnames.allocate(stem, lambda names: 'taken' if stem in names else None)['shipAs']
+        self.assertEqual(output, 'A' * (outputnames.LIMIT - 2) + '_2')
+        title = "St. John's Pier-" + '7' * 32
+        self.assertEqual(len(title), 48)
+        display = f'{output} ({title}, Crashed Destroyer Ship UFO) |12'
+        source = line(output, mission='Crash', ship='eShip_UFOLargeScout')
+        record = mapsini.set_field(source, 'DisplayName', display)
+        self.assertEqual(mapsini.field(record.encode('latin-1'), 'DisplayName'), display)
+        self.assertEqual(packed([record])[0]['DisplayName'], display)
+        for bad in ('Two\nLines', 'Two\rLines', 'Outside \u2192 Latin1'):
+            with self.assertRaises(pack_lines.LineError):
+                packed([mapsini.set_field(record, 'DisplayName', bad)])
+
+
+class RecordRestrictions(unittest.TestCase):
+    def test_named_and_family_checks_must_consider_the_selected_mission(self):
+        for family, (value, _) in missions.COUNCIL_BY_MAP.items():
+            source = line('Imported', family=family, mission='Special', council='Assault', rotation=False)
+            self.assertEqual(audit.review(source, 'lwr'), ('protected', 'council family'))
+            command, = missions.play_setup(source, try_untried=True)['lines']
+            self.assertIn(value, command)
+            self.assertFalse(missions.play_setup(mapsini.set_field(source, 'MapFamily', OUT), try_untried=True)['lines'])
+        for name in missions.NAMED_MAPS:
+            self.assertEqual(audit.review(line(name), 'lwr'), ('review', 'named dependency'))
+        first = mapsini.set_field(line(), 'DisplayName', installs.FIRST_MISSIONS[0])
+        other = line(mission='CovertOpsExtraction', text='Covert Extraction',
+                     streams=('CIN_FastropeIntros', 'URB_CommercialAlley_CovExt'))
+        summary = audit.inspect_map([first, other], 'lwr', 'live', OUT)
+        self.assertEqual([r['category'] for r in summary['records']], ['protected', 'candidate'])
+        self.assertEqual(summary['records'][1]['variantStreams'], ['CIN_FastropeIntros_NorthQuay', 'URB_CommercialAlley_CovExt'])
+
+    def test_raid_kept_and_replaced_by_an_added_abduction(self):
+        stream = 'EWI_ExaltHQAssault_Stream'
+        raid = line('EWI_ExaltHQAssault', 'Exalt Headquarters Assault', 'ExaltRaid', tail='',
+                    streams=(stream, 'CIN_FastropeIntros'))
+        self.assertEqual(audit.review(raid, 'lwr'), ('protected', 'scripted mission'))
+        package = manifest([raid], [dict(record=0), dict(kind='Abduction')], leave_out=[stream])
+        c = package['config']
+        kept, added = c['maps']
+        self.assertEqual(c['recordMissions'], [[0], ['Abduction']])
+        self.assertIn('Exalt Headquarters Assault', mapsini.field(kept, 'DisplayName'))
+        self.assertEqual(mapsini.field(added, 'DisplayName'), 'NorthQuay (Abduction)')
+        self.assertIn(stream, mapsini.slot_streams(kept))
+        self.assertEqual(mapsini.slot_streams(added), ['CIN_FastropeIntros'])
+        plan = installs.rotation_plan([raid.encode('latin-1')], package)
+        self.assertTrue(plan['missions'][1]['added'])
+        self.assertFalse(plan['missions'][1]['byName'])
+        self.assertEqual(missions.kind_key(plan['block'][2]), 'Abduction')
+        temple = editor_fixtures.record('templeship').decode('latin-1')
+        self.assertEqual(audit.review(temple, 'lwr')[0], 'protected')
+        self.assertIn('TempleShip', mapsini.field(manifest([temple])['config']['maps'][0], 'DisplayName'))
+
+    def test_bomb_marker_once_and_campaign_availability_by_flavour(self):
+        for output in (OUT, OUT + '_Bomb'):
+            m = manifest([line()], [dict(kind='Special/Bomb')], output=output)
+            record, = m['config']['maps']
+            self.assertEqual(mapsini.field(record, 'DisplayName').count('_Bomb'), 1)
+            self.assertIn(missions.BOMB_STREAM, mapsini.slot_streams(record))
+            plan = installs.rotation_plan([line().encode('latin-1')], m)
+            self.assertEqual(audit.review(record, 'lwr')[0], 'review')
+            self.assertEqual(audit.review(record, 'ew')[0], 'protected')
+            self.assertIn('extra bomb', installs.mission_warnings(plan['missions'], BASE, 'additional', lwr=True)[0])
+            self.assertIn('never picked', installs.mission_warnings(plan['missions'], BASE, 'additional', lwr=False)[0])
+
+    def test_named_and_numeric_ufo_fields_through_build_and_pack(self):
+        names = ('Small Scout', 'Large Scout', 'Abductor', 'Supply Ship', 'Battleship', 'Overseer Ship')
+        numeric = ('Fighter', 'Raider', 'Harvester', 'Terror Ship', 'Assault Carrier')
+        for kind, action in (('Crash', 'Crashed'), ('LandedUFO', 'Landed')):
+            for number, label in enumerate(names + numeric, 4):
+                ship = pack_lines.SHIPS[number] if number < 10 else str(number)
+                with self.subTest(kind=kind, ship=ship):
+                    if kind == 'Crash' and number == 5:
+                        label = 'Destroyer Ship'
+                    if number < 10:
+                        selected = [dict(kind=kind, ship=ship)]
+                        self.assertEqual(missions.added_words(selected[0]), f'{action} {label} UFO')
+                        made, = manifest([line()], selected)['config']['maps']
+                        self.assertIn(f'{action} {label} UFO', mapsini.field(made, 'DisplayName'))
+                    source = line('Woods', f'{action} {label} - Woods', kind, tail=' |6', ship=ship)
+                    self.assertEqual(audit.review(source, 'lwr')[0], 'review')
+                    if number >= 10:
+                        self.assertEqual(audit.review(source, 'ew')[0], 'unknown')
+                    result, = packed(manifest([source])['config']['maps'])
+                    self.assertEqual(result['ShipType'], number)
+                    self.assertEqual(result['DisplayName'], f'NorthQuay ({action} {label} - Woods) |6')
+
+    def test_duplicate_display_and_normalised_ship_are_the_pack_key(self):
+        original = line('Woods', 'Crashed Destroyer Ship', 'Crash', tail=' |5', ship='eShip_UFOLargeScout')
+        folded = mapsini.set_field(original, 'DisplayName', mapsini.field(original, 'DisplayName').upper())
+
+        def notes(ship):
+            other = mapsini.set_field(folded, 'ShipType', ship, quoted=False)
+            return manager._pack_notes([original, other], [], None, 'Example')
+
+        self.assertTrue(any('one ShipType' in n for n in notes('5')))
+        self.assertEqual(notes('11'), [])
+
+    def test_unresolved_missions_stay_identifiable_without_guessing_a_ship(self):
+        for row in (line(mission='Custom'), line(mission='Crash', ship='15'), line(mission='Crash', ship='eShip_Other'),
+                    line().replace('bInRotation=True,', ''), line().replace('MapFamily=', 'CustomFamily=')):
+            self.assertEqual(audit.inspect_record(row, 'lwr')['category'], 'unknown')
+        custom = line(mission='Custom', ship='15')
+        built, = manifest([custom])['config']['maps']
+        self.assertEqual(missions.kind_key(built), 'Custom')
+        self.assertEqual(mapsini.unquoted(built, 'ShipType'), '15')
+
+    def test_own_intro_and_template_index_for_an_import(self):
+        base = 'Harbour'
+        own = INTRO + '_' + base
+        rows = [line(base, 'Terror', 'TerrorSite', streams=(own,)), line(base, streams=(own,))]
+        summary = audit.inspect_map(rows, 'lwr', 'imported', OUT)
+        self.assertEqual(summary['template'], 1)
+        self.assertEqual(summary['introCopies'], {own: OWN})
+        for record in summary['records']:
+            self.assertTrue(record['ownIntro'])
+            self.assertEqual(record['variantStreams'], [OWN])
+            self.assertEqual(record['category'], 'review')
