@@ -1108,6 +1108,23 @@ class Build:
         except (OSError, ValueError, KeyError, struct.error):
             pass        # not a package this can read: the stages after it say so
 
+    def blank_source(self, src):
+        """Use the package and *exact* verified export that New map prepared for this recipe. A fresh search
+        would prefer a project's old exporter version, or a different generation without a receipt."""
+        import catalogue
+        import new_map
+        try:
+            self.library = new_map.ensure(self.lwr, self.imported, self.cache, self.doc['blankBase'], source=src)
+            folder = self.library['exportPath']
+            entry, self.scene = catalogue.read_scene(folder)
+        except ProjectError as error:
+            raise BuildError(error.message) from None
+        except (OSError, ValueError) as error:
+            raise BuildError(f'The prepared New map export could not be read. {error}') from None
+        if entry['id'] != self.map or entry['sha256'] != self.sha or entry['scope'] != 'map':
+            raise BuildError('The prepared New map export no longer matches the project source. Prepare it again.')
+        self.export = folder / 'scene.json'
+
     def snapshot(self):
         # the bytes read once: the manifest names them by their SHA-256, as the server's job and bug report do
         data = self.project_path.read_bytes()
@@ -1123,14 +1140,12 @@ class Build:
         if why := map_identity.document_problem(self.doc):
             raise BuildError(why)
         if 'blankBase' in self.doc:
-            import new_map
-            try:
-                new_map.ensure(self.lwr, self.imported, self.cache, self.doc['blankBase'], source=src)
-            except ProjectError as error:
-                raise BuildError(error.message) from None
+            self.blank_source(src)
         # a map of the library of imported maps: the base where the install has no file of its name (map_sources.py)
-        if not lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % self.map).is_file():
+        elif not lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % self.map).is_file():
             self.library = map_sources.library_entry(self.imported, self.map)
+            if self.library and self.library.get('generated'):
+                raise BuildError('This project is missing its New map recipe. Restore the original project before building.')
         # the files it writes must fit Windows' path limit, checked before anything else (and again with the names
         # the compile adds: preflight)
         self.work = self.work_folder()
@@ -1139,12 +1154,13 @@ class Build:
         # the builds folder's package of this name must be this project's, checked before any costly work (and again
         # as the new one goes in: package)
         owned_folder(self.output, self.variant, self.doc.get('id'))
-        # A pinned generation can predate the mission level even when a newer export is available (F-415).
-        minimum = 60 if any(mapsini.needs_stream_refresh(r) for r in records) else EXPORT_MINIMUM
-        try:
-            self.export, self.scene = compiler.find_export(self.cache, self.doc, minimum=minimum)
-        except compiler.ExportMissing as error:
-            raise BuildError(str(error), code=compiler.ExportMissing.code)
+        if 'blankBase' not in self.doc:
+            # A pinned generation can predate the mission level even when a newer export is available (F-415).
+            minimum = 60 if any(mapsini.needs_stream_refresh(r) for r in records) else EXPORT_MINIMUM
+            try:
+                self.export, self.scene = compiler.find_export(self.cache, self.doc, minimum=minimum)
+            except compiler.ExportMissing as error:
+                raise BuildError(str(error), code=compiler.ExportMissing.code)
         self.base = self.library['package'] if self.library else lwr_file(self.lwr, 'CookedPCConsole', '%s.upk' % self.map)
         if not self.base.is_file():
             raise BuildError('the game install has no %s' % self.base

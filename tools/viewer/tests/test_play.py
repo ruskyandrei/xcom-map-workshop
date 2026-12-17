@@ -128,6 +128,86 @@ class Play(PlayInstalls, unittest.TestCase):
         self.assertEqual(r['played']['project']['revision'], 2)
         self.settle(player)
 
+    def test_a_save_during_play_cannot_install_a_build_with_the_old_identity(self):
+        player = self.player()
+        self.package()
+        before = self.files(self.lwr)
+        package = self.builds.package
+
+        def concurrent_save(*args):
+            result = package(*args)
+            doc = self.store.load(ID)
+            doc['mapIdentity'] = dict(mode='independent', title='Pier 7')
+            self.store.save(ID, doc, doc['revision'])
+            return result
+
+        with mock.patch.object(self.builds, 'package', side_effect=concurrent_save):
+            for build in (dict(buildId=f'{VARIANT}-1'), {}):
+                with self.assertRaisesRegex(ProjectError, 'identity or source changed') as error:
+                    player.play(dict(project=ID, **build))
+                self.assertEqual((error.exception.status, error.exception.extra['code']), (409, 'build-changed'))
+        self.assertEqual(self.started, [])
+        self.assertEqual(self.files(self.lwr), before)
+
+    def test_an_independent_build_must_match_the_source_as_well_as_the_policy(self):
+        player = self.player()
+        self.package()
+        doc = self.store.load(ID)
+        doc['mapIdentity'] = dict(mode='independent')
+        self.store.save(ID, doc, doc['revision'])
+        path = self.output / VARIANT / 'manifest.json'
+        m = json.loads(path.read_bytes())
+        m.update(mapIdentity=doc['mapIdentity'], source=doc['source'])
+        for change in (dict(source=dict(doc['source'], sha256='b' * 64)),
+                       dict(source=dict(doc['source'], map='Other')),
+                       dict(blankBase={}), dict(mapIdentity=dict(mode='independent', borrowPicture=True))):
+            with self.subTest(change=change):
+                path.write_bytes(json.dumps(dict(m, **change)).encode())
+                with self.assertRaisesRegex(ProjectError, 'identity or source changed'):
+                    player.play(dict(project=ID))
+        self.assertEqual(self.started, [])
+
+    def test_a_generated_starter_cannot_be_played_without_its_project(self):
+        import map_sources
+        player = self.player()
+        name = 'NMap_' + 'a' * 20
+        player.imported = self.output
+        entry = player.catalogue['maps'][name] = dict(id=name, name=name, imported=True, blankBase=True)
+        with self.assertRaisesRegex(ProjectError, 'New map project'):
+            player.play(dict(map=name))
+        # A stale catalogue without the marker still has to pass the library entry check.
+        entry.pop('blankBase')
+        with mock.patch.object(map_sources, 'library_entry', return_value=dict(generated=True)):
+            with self.assertRaisesRegex(ProjectError, 'New map project'):
+                player.play(dict(map=name))
+        self.assertEqual(self.started, [])
+
+    def test_play_of_matching_independent_project_uses_the_temporary_name_and_its_own_family(self):
+        import map_identity
+        before = self.files(self.lwr)
+        doc = self.store.load(ID)
+        doc['mapIdentity'] = dict(mode='independent', title='Pier 7')
+        self.store.save(ID, doc, doc['revision'])
+        line = record('bar').decode('latin-1')
+        plan = map_identity.preview([line], VARIANT, doc['mapIdentity'], lwr=True)
+        for key, value in [('MapFamily', VARIANT), ('Name', VARIANT), ('DisplayName', plan['rows'][0]['display'])]:
+            line = dep.set_field(line, key, value)
+        self.package(revision=2, maps=[dep.set_field(line, 'bInRotation', 'False', quoted=False)], record_missions=[[0]])
+        path = self.output / VARIANT / 'manifest.json'
+        m = json.loads(path.read_bytes())
+        m.update(mapIdentity=doc['mapIdentity'], source=doc['source'])
+        m['config']['identity'] = plan
+        path.write_bytes(json.dumps(m).encode())
+        player = self.player()
+        player.play(dict(project=ID, buildId=f'{VARIANT}-2'))
+        self.settle(player)
+        mine, = self.records(self.lwr, PLAY)
+        self.assertEqual(dep.field(mine, 'DisplayName'), f'{PLAY} (Pier 7, Abduction) |0')
+        self.assertEqual(dep.field(mine, 'MapFamily'), VARIANT)
+        self.assertEqual(dep.unquoted(mine, 'bInRotation'), 'False')
+        player.remove()
+        self.assertEqual(self.files(self.lwr), before)
+
     def test_a_project_gets_a_record_of_its_own_and_comes_out_byte_for_byte(self):
         before = self.files(self.lwr)
         player = self.player()

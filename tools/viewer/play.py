@@ -64,6 +64,7 @@ import time
 import editor_log
 import gamelaunch
 import installs
+import map_identity
 import missions
 import publication
 import playsaves
@@ -331,26 +332,34 @@ class Player:
             folder = Path(package['folder'])
             try:
                 with publication.guard(folder.parent, folder.name):
-                    if build: self._same_build(folder, build)
+                    # Re-read here too. A save in another editor can change identity while the package is located.
+                    self._same_build(folder, build or {}, self.projects.load(project_id))
                     return installs.install_package(game, folder, zone=zone, mission=mission)
             except publication.Busy as error:
                 raise installs.InstallError(str(error))
 
     @staticmethod
-    def _same_build(folder, build):
+    def _same_build(folder, build, document):
         """The package in `folder` is the build the page means (`build`: its buildId, the attempt that built it), read
         under the package's guard; else a 409 that says which build is there now."""
         try: m = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
         except (OSError, ValueError) as error: raise installs.InstallError(f'its package can\'t be read ({error})')
+        if not isinstance(m, dict):
+            raise installs.InstallError('The package has an invalid manifest.')
         wrong = [k for k, v in build.items() if m.get(k) != v]
         if wrong:
             raise ProjectError(409, f'Not started: the project\'s package is another build now ({m.get("buildId")}, built '
                                     f'{m.get("builtAt")}), not the one chosen. Choose Play in game again.',
                                code='build-changed', buildId=m.get('buildId'))
+        if not map_identity.same_binding(document, m):
+            raise ProjectError(409, 'Not started: the project identity or source changed. Build it again before playing.',
+                               code='build-changed', buildId=m.get('buildId'))
 
     def _map(self, game, map_id, mission=None):
         entry = (self.catalogue or {}).get('maps', {}).get(map_id) if isinstance(map_id, str) else None
         if entry is None: raise ProjectError(404, f'No map {map_id!r}.')
+        if entry.get('blankBase'):
+            raise ProjectError(409, 'Open and build the New map project before playing its starting layout.')
         name = entry['name']
         if not (installs.cooked(game) / f'{name}.upk').is_file() and entry.get('imported') and self.imported is not None:
             return self._library_map(game, name, mission)
@@ -379,6 +388,8 @@ class Player:
         import map_sources
         entry = map_sources.library_entry(self.imported, name)
         if entry is None: raise installs.InstallError(f'{name} is no longer in your imported maps')
+        if entry.get('generated'):
+            raise ProjectError(409, 'Open and build the New map project before playing its starting layout.')
         installed = installs.install_library_map(game, entry, mission=mission)
         played = dict(installed, kind='map', base=name, project=None,
                       mission=dict(installed.get('mission') or {}, id=mission or 0), imported=True)

@@ -2340,6 +2340,47 @@ class Builds(unittest.TestCase):
         self.assertNotIn('DefaultMiniMods', readme)
         self.assertNotIn('To play it instead of', readme)
 
+    def test_new_map_uses_the_verified_generation_even_for_an_older_project(self):
+        import new_map
+        recipe = dict(version=1, game='lwr', grid=[54, 45, 12], ground='flat', mission='Abduction',
+                      inputs=dict(CB2_MP_Blank='a' * 64, URB_Bar='b' * 64))
+        name = new_map.source_name(recipe)
+        version = new_map.export.EXPORT_VERSION
+        source = dict(self.doc['source'], map=name, package=name + '.upk', exporterVersion=version - 1)
+        self.doc.update(schemaVersion=21, source=source, blankBase=recipe,
+                        mapIdentity=dict(mode='independent'), missions=[dict(record=0)])
+        self.project.write_bytes(json.dumps(self.doc).encode())
+        root = Path(self.tmp.name) / name
+        folder = root / f'{source["sha256"][:16]}-v{version}-map'
+        folder.mkdir(parents=True)
+        package = root / source['package']
+        package.write_bytes(BASE)
+        path = folder / 'scene.json'
+        scene = dict(schemaVersion=1, name=name, scope='map', exporterVersion=version, source=source,
+                     tileGrid=dict(dimensions=recipe['grid']), missions=[dict(kind='Abduction')])
+        path.write_bytes(json.dumps(scene).encode())
+        entry = dict(package=package, records=[record('bar').replace('URB_Bar', name)], exportPath=folder)
+        job = self.make()
+        with mock.patch.object(new_map, 'ensure', return_value=entry) as ensure, \
+                mock.patch.object(compiler, 'find_export', side_effect=AssertionError('old pinned generation')):
+            job.snapshot()
+            ensure.assert_called_once_with(job.lwr, job.imported, job.cache, recipe, source=source)
+            self.assertEqual((job.library, job.install_base, job.export, job.scene), (entry, package, path, scene))
+            # A swap or loss between preparing and reading must stop the build, never fall back to an older scene.
+            path.write_bytes(json.dumps(dict(scene, name='URB_Bar')).encode())
+            with self.assertRaisesRegex(build.BuildError, 'no longer matches'):
+                self.make().snapshot()
+            path.unlink()
+            with self.assertRaisesRegex(build.BuildError, 'could not be read'):
+                self.make().snapshot()
+
+    def test_new_map_source_without_a_recipe_cannot_be_built_as_a_regular_import(self):
+        self.doc['source']['map'] = 'NMap_' + 'a' * 20
+        self.project.write_bytes(json.dumps(self.doc).encode())
+        with mock.patch.object(build.map_sources, 'library_entry', return_value=dict(generated=True)):
+            with self.assertRaisesRegex(build.BuildError, 'missing its New map recipe'):
+                self.make().snapshot()
+
     def test_a_project_whose_only_change_is_its_picture_builds(self):
         self.spec['objects'] = []
         digest = self.with_picture()
