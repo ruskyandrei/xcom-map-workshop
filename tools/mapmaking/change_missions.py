@@ -332,12 +332,13 @@ class MissionChanges:
         if listed is not None:
             if records is None:
                 raise PatchError('a mission entry names one of the base map\'s missions: the map is not prepared here to read them', 'no-export')
-            wrong = [e for e in listed if not missions.valid_entry(e, records)]
+            council = self.scene.s.get('councilMissions') or {}
+            wrong = [e for e in listed if not missions.valid_entry(e, records, council)]
             if wrong:
                 raise PatchError('%s %s no entry the Build can write (one of the base map\'s %d missions as {record: n}, or an added '
                                  'kind as {kind} with a ship for a UFO kind: %s)' % (
                                      ', '.join(map(str, wrong[:3])), 'is' if len(wrong) == 1 else 'are', records,
-                                     ', '.join(sorted(missions.ADDED_KINDS))), 'bad-mission')
+                                     ', '.join(sorted([*missions.ADDED_KINDS, *council]))), 'bad-mission')
             keys = [repr(sorted(e.items())) for e in listed]
             if len(set(keys)) != len(keys):
                 raise PatchError('a mission is listed twice', 'mission-twice')

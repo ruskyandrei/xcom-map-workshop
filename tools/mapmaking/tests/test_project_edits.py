@@ -827,6 +827,25 @@ class MapFeatures(Editing):
             dict(actor=P+'Agent_0', kind='operative', location=[48, 48, 48])]))
         sf.write_scene(self.ws.cache, scene)
 
+    @mock.patch.dict('council_pairs.PAIRS', {ef.MAP: ('Original', {'Special/Rescue': ('VIP', 'Council rescue', True)})})
+    def test_paired_council_choices_are_opt_in_and_restricted_to_the_prepared_layout(self):
+        scene = ef.scene_data()
+        scene['missions'] = [dict(label='Terror', streams=[])]
+        scene['councilMissions'] = {'Special/Rescue': dict(label='Council rescue', source='Original', stream='VIP')}
+        sf.write_scene(self.ws.cache, scene, version=63)
+        code, info = self.mm('features', 'depot', 'council')
+        self.assertEqual(code, 0, info)
+        before = self.now()[0]['missions']
+        choice = info['data']['council']['Special/Rescue']
+        self.assertEqual((choice['mode'], choice['selected'], choice['stream']), ('replace', False, 'VIP'))
+        code, answer = self.apply([dict(op='missions', add=[dict(kind='Special/Assault')])])
+        self.assertNotEqual(code, 0, answer)
+        with mock.patch.object(project_edits, 'check_compile'):
+            code, answer = self.apply([dict(op='missions', add=[dict(kind='Special/Rescue')])], 'rescue')
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(self.now()[0]['missions'], before + [dict(kind='Special/Rescue')])
+        self.assertTrue(self.mm('features', 'depot', 'council')[1]['data']['council']['Special/Rescue']['selected'])
+
     def test_bare_extraction_level_distinguishes_a_kept_mission_from_a_donor(self):
         import export
         scene = ef.scene_data()

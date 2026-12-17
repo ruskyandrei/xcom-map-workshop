@@ -57,12 +57,13 @@ def chain_for(src, zones, error):
     return chain
 
 
-def write(build, cooked_dir, stream, tool, error):
+def write(build, cooked_dir, stream, tool, error, *, plan=None, copy=None):
     """Use the same switch, move and end writers as a moved mission-level landing."""
-    landing = build.skyranger.get('rope')
+    plan = plan or build.skyranger
+    landing = plan.get('rope')
     if not landing:
         raise error('Fast-rope needs a landing for the squad. Check Landing zones.')
-    copy = build.copy_name(stream)
+    copy = copy or build.copy_name(stream)
     dst = cooked_dir / (copy + '.upk')
     report = build.work / ('intro-copy-%s.json' % stream)
     moves = build.work / ('landing-moves-%s.json' % stream)
@@ -70,7 +71,7 @@ def write(build, cooked_dir, stream, tool, error):
     moves.write_text(json.dumps([dict(index=0, frame=frame, level=True)]) + '\n', encoding='utf-8', newline='\n')
     src = build.stream_file(FASTROPE)
     args = [sys.executable, '-B', '-u', tool, src, dst, DONOR, build.variant, '--report', report, '--landing-moves', moves]
-    zones = build.skyranger.get('chain')
+    zones = plan.get('chain')
     if zones:
         path = build.work / 'rope-chain.json'
         path.write_text(json.dumps(chain_for(src, zones, error)) + '\n', encoding='utf-8', newline='\n')

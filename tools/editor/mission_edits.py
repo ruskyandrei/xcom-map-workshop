@@ -30,6 +30,7 @@ from pathlib import Path
 # (compiler_tables puts tools/viewer and tools/bake on the path, for missions and spawns)
 from compiler_tables import FLOOR_THICK, HEADROOM, STAGE_MAPS, STOREY, TILE, tidy, tile_corner, world_box
 import map_identity
+import council_pairs
 import map_sources
 import mapsini
 import missions
@@ -574,7 +575,7 @@ class MissionEdits:
         if self.missions_kept()[1]:
             return self.c.error('map-identity', 'Check Missions. A selected mission would be omitted.')
         plan = map_identity.preview(records, self.c.out['shipAs'], doc.get('mapIdentity'), doc.get('missions'),
-                                    lwr=settings.game_kind(game) == 'lwr', blank=blank, loadout_area=area)
+                                    lwr=settings.game_kind(game) == 'lwr', blank=blank, loadout_area=area, game=game)
         if 'mapIdentity' in doc:
             self.identity = plan
         if not plan['ok']:
@@ -624,9 +625,16 @@ class MissionEdits:
             if listed is not None and (not isinstance(listed, list) or not listed):
                 dropped.append((dict(record='missions'), 'the project\'s missions must be a list of at least one'))
                 listed = None
-            kept = [e for e in listed if missions.valid_entry(e, records)] if listed is not None else None
+            council = self.c.scene.get('councilMissions') or {}
+            requested = council_pairs.selected(listed)
+            if requested and (len(set(requested)) != len(requested) or any(
+                    kind not in council or kind not in council_pairs.pair(self.c.map)[1] for kind in requested)
+                    or any(isinstance(e, dict) and e.get('kind') in requested and set(e) != {'kind'} for e in listed)):
+                self.c.error('mission-council', 'This Council selection is unavailable. Prepare the original layout '
+                             'again and select each compatible mission once in Missions.')
+            kept = [e for e in listed if missions.valid_entry(e, records, council)] if listed is not None else None
             for k, e in enumerate(listed or []):
-                if not missions.valid_entry(e, records):
+                if not missions.valid_entry(e, records, council):
                     dropped.append((dict(record='missions[%d]' % k), 'mission %d of the project\'s list is neither one of the '
                                     'base map\'s %d records nor a kind a record alone gives a map (%s)'
                                     % (k + 1, records, ', '.join(missions.ADDED_KINDS))))
@@ -641,8 +649,9 @@ class MissionEdits:
         listed = self.missions_kept()[0]
         if not isinstance(listed, list):
             return list(enumerate(found))
-        return [(e['record'], found[e['record']]) for e in listed
-                if isinstance(e, dict) and isinstance(e.get('record'), int) and 0 <= e['record'] < len(found)]
+        council = self.c.scene.get('councilMissions') or {}
+        return [(e['record'], found[e['record']]) for e in listed if 'record' in e] + [
+            (kind, council[kind]) for kind in council_pairs.selected(listed)]
 
     def kept_streams(self):
         """Each stream of the missions the variant keeps with its objects (export 24): [(label, index or kind, stream,
@@ -684,6 +693,20 @@ class MissionEdits:
         commander's pod in the UFO's building volume, O-5), a note for a bomb mission added (mission-bomb: Long War's
         mutator places it; plain Enemy Within plays Slaughterhouse's places)."""
         listed, dropped = self.missions_kept()
+        for kind in council_pairs.selected(listed):
+            mission = self.c.scene['councilMissions'][kind]
+            if self.pieces_cleared:
+                self.c.error('mission-council', 'Restore the original layout before adding its paired Council mission.')
+            if kind == council_pairs.RESCUE:
+                self.c.note('mission-council-exit', 'The landing zone moves the rescue squad. The scripted exit stays in place.')
+            if not mission['landing'] and self.zones:
+                if kind == council_pairs.EXTRACTION:
+                    self.c.note('mission-council-exit', 'The extraction objective stays at the original scripted exit. '
+                                'Check the route from the squad start.')
+                elif kind == council_pairs.ASSAULT:
+                    self.c.note('mission-council-flight', 'The fast-rope intro follows the Truck Stop squad start.')
+            self.c.note('mission-council', f"{mission['label']} uses {mission['stream']} from {mission['source']}. "
+                        "Install or export as Replace. Check the squad start and objectives.", missionKind=kind)
         for where, why in dropped:
             self.c.leave_out('missions', '%s: %s left out' % (why, 'it is' if where['record'] == 'missions' else 'that entry is'),
                            **where)
@@ -822,7 +845,7 @@ class MissionEdits:
         g = self.grid_box()
         for label, index, name, objects in kept:
             where = dict(mission=label, missionIndex=index) if isinstance(index, int) else dict(mission=label, missionKind=index)
-            donor = not isinstance(index, int)
+            donor = not isinstance(index, int) and index not in council_pairs.KINDS
             unmoved = [o for o in objects if self.c.moved_object(name, o)[1] is None]
             if self.pieces_cleared and unmoved and not donor:
                 self.c.note('mission-cleared', '%s: %s of %s stand where the original map had them, on a cleared map: '

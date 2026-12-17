@@ -88,6 +88,65 @@ def shell_floor_off(raw):
 
 
 class ConfigLines(unittest.TestCase):
+    def test_paired_council_keeps_identity_levels_and_separate_flights(self):
+        import council_pairs
+        import installs
+        import map_identity
+        base, source = 'URB_ResearchOutpost_EWI', 'URB_ResearchOutpost'
+        ordinary = record('researchoutpost_ewi')
+        assault = (f'Maps=(Name="{source}",MapFamily="{source}",DisplayName="Research Assault",'
+                   'MissionType=eMission_Special,CouncilType=eFCMType_Assault,bInRotation=False,'
+                   'ShipType=eShip_None,StreamingMaps[0]=(MapName=URB_ResearchOutpost_Stream),'
+                   'StreamingMaps[1]=(MapName=CIN_DropshipIntros),StreamingMaps[2]=(MapName=patch_researchoutpost))')
+        rescue = (f'Maps=(Name="{source}",MapFamily="{source}",DisplayName="Research Rescue",'
+                  'MissionType=eMission_Special,CouncilType=eFCMType_Rescue,bInRotation=False,'
+                  'ShipType=eShip_None,DynamicAliens[0]=eChar_Thinman,StreamingMaps[0]=(MapName=URB_ResearchOutpost_Rescue))')
+        lines = [ordinary, assault, rescue]
+        current = [r.encode('latin-1') for r in lines]
+        selection = [dict(record=0), dict(kind='Special/Assault'), dict(kind='Special/Rescue')]
+        own = build.config_lines(lines, None, None, base, VARIANT, None, None)
+        self.assertEqual(own['recordMissions'], [[0]])
+        intro = {'CIN_DropshipIntros': 'OtherFlight', 'CIN_FastropeIntros': 'OwnRope'}
+        both = build.config_lines(lines, None, None, base, VARIANT, None, None, intros=intro,
+                                  missions_list=selection, lwr=True, loadout_area=2)
+        self.assertEqual(both['recordMissions'], [[0], ['Special/Assault'], ['Special/Rescue']])
+        self.assertEqual(mapsini.slot_streams(both['maps'][0])[0], 'OwnRope')
+        self.assertEqual(mapsini.slot_streams(both['maps'][1]),
+                         ['URB_ResearchOutpost_Stream', council_pairs.intro_name(VARIANT), 'patch_researchoutpost'])
+        self.assertEqual(mapsini.slot_streams(both['maps'][2]), ['URB_ResearchOutpost_Rescue'])
+        self.assertIn('eChar_Thinman', both['maps'][2])
+        m = dict(source=dict(map=base), variant=VARIANT, config=both, loadoutArea=2)
+        self.assertEqual(installs.build_record(m, current, 'Special/Rescue')[0], both['maps'][2].encode('latin-1'))
+        for pack in (True, False):
+            plan = installs.rotation_plan(current, m, mode='replace', pack=pack, lwr=True)
+            self.assertEqual(plan['standsFor'], lines)
+            for old, new in zip(lines[1:], plan['block'][2:]):
+                self.assertEqual(mapsini.field(new, 'Name'), VARIANT)
+                self.assertEqual(mapsini.field(new, 'MapFamily'), source)
+                self.assertEqual(mapsini.field(new, 'DisplayName'), mapsini.field(old, 'DisplayName'))
+                self.assertEqual(mapsini.unquoted(new, 'bInRotation'), 'False')
+        with self.assertRaisesRegex(installs.InstallError, 'Replace'):
+            installs.rotation_plan(current, m, mode='additional', lwr=True)
+        with self.assertRaises(installs.InstallError):
+            installs.rotation_plan(current[:-1], m, mode='replace', lwr=True)
+        with self.assertRaisesRegex(installs.InstallError, 'differs'):
+            changed = current[:-1] + [current[-1].replace(b'Research Rescue', b'Alternate Rescue')]
+            installs.rotation_plan(changed, m, mode='replace', lwr=True)
+        single = build.config_lines(lines, None, None, base, VARIANT, None, None, missions_list=selection[-1:])
+        plan = installs.rotation_plan(current, dict(source=m['source'], variant=VARIANT, config=single),
+                                      mode='replace', pack=True, lwr=True)
+        self.assertEqual(plan['standsFor'], [rescue])
+        self.assertEqual(len(plan['kept']), 1)
+        available = council_pairs.records(base, lines)
+        preview = map_identity.preview([ordinary], VARIANT, selected=selection, council=available)
+        self.assertTrue(preview['ok'], preview)
+        self.assertEqual(preview['rows'][1]['sourceMap'], source)
+        for bad in (lines[:-1], lines + [rescue], [ordinary, assault, ';' + rescue],
+                    [ordinary, assault, rescue.replace('ResearchOutpost_Rescue', 'Other_Rescue')]):
+            with self.assertRaises(build.BuildError):
+                build.config_lines(bad, None, None, base, VARIANT, None, None, missions_list=selection)
+        self.assertFalse(council_pairs.records('URB_Other_EWI', lines))
+
     def test_bare_streams_select_the_intro_and_write_both_copies(self):
         source = record('researchoutpost_ewi')
         base = 'URB_ResearchOutpost_EWI'

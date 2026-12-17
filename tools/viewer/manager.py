@@ -87,6 +87,7 @@ import paths  # noqa: E402
 import atomic_files
 from folder_scrub import EXAMPLE_GAME, UNKNOWN_FOLDER, USER_FOLDER, scrubbed, scrubber  # noqa: F401  (the pack's guard)
 import installs
+import council_pairs
 import map_identity
 import mapsini
 import packs
@@ -193,6 +194,8 @@ def listing(projects, builds, player):
                          stale=(m.get('project') or {}).get('revision') != summary.get('revision'))
             if m.get('mapIdentity'):
                 build['independent'] = True
+            if council_pairs.built(m.get('config')):
+                build['pairedCouncil'] = True
             # on a map of the library of imported maps the game has no record of: nothing to replace (installs.py)
             if (m.get('source') or {}).get('imported') and lines is not None                     and not installs.base_records(lines, (m.get('source') or {}).get('map')):
                 build['imported'] = True
@@ -257,6 +260,8 @@ def _chosen(projects, builds, request, building, need_mode=True):
         if m and need_mode:
             if not map_identity.same_binding(document, m):
                 raise ProjectError(409, f'{name} has changed identity or source. Build it again before installing or exporting.')
+            if council_pairs.built(m.get('config')) and choice != 'replace':
+                raise ProjectError(422, f'{name} has paired Council missions. Choose Replace before installing or exporting.')
             if m.get('mapIdentity') and choice != 'additional':
                 raise ProjectError(422, f'{name} is independent. Select Additional before installing or exporting.')
         out.append((project_id, name, m if why is None else None, folder, why, choice))
@@ -348,6 +353,8 @@ def pack_readme(pack, parts):
     if pack['pack'].get('author'): lines += ['By %s.' % pack['pack']['author']]
     if pack.get('requiresLwr'):
         lines += ['This pack requires Long War Rebalance.']
+    if any(p.get('pairedSources') for p in parts):
+        lines += ['Paired Council records depend on the original mission names and scripts. Use the same game configuration.']
     lines += ['', 'Maps:']
     for p in parts:
         lines += ['  %s: %s, a variant of %s%s%s' % (p['variant'], p['name'], p['base'],
@@ -758,7 +765,10 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
             # stay in use (keep, F-118); a map whose records the install comments out has none
             live = [l for l in lines if dep.is_record(l) and installs.same_map(dep.field(l, 'Name'), base)] if its == 'replace' else []
             stands = set(plan['standsFor'])
+            paired = sorted({x['pairedSource'] for x in plan['missions'] if x.get('pairedSource')})
             switch = [dep.field(l, 'DisplayName') or '' for l in live if l.decode('latin-1') in stands]
+            if paired:
+                switch += [dep.field(l, 'DisplayName') for l in plan['standsFor'] if dep.field(l, 'Name') in paired]
             keep = [dep.field(l, 'DisplayName') or '' for l in live if l.decode('latin-1') not in stands]
             # the build's own landing lines, whatever the author's install holds of the variant (installed there, its
             # lines are in its file already); a build that sets none copies the base map's from that file
@@ -798,9 +808,10 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
             # the pack's lines typed now: one the game can't read leaves this project out, with why (review finding 44)
             pack_lines.check_lines(mine + picture_lines + zone_lines + info_lines)
             part = dict(id=project_id, name=name, variant=variant, base=base, mode=its, quick=bool(m.get('quick')),
-                        requiresLwr='loadoutArea' in m or bool(m.get('mapIdentity') and any(x.get('bomb') for x in plan['missions'])),
+                        requiresLwr='loadoutArea' in m or bool(paired and lwr)
+                        or bool(m.get('mapIdentity') and any(x.get('bomb') for x in plan['missions'])),
                         **{k: m[k] for k in ('mapIdentity', 'loadoutArea') if k in m},
-                        intros=_intros_of(m), introActions=_intro_actions(m), introEnds=_intro_ends(m),
+                        pairedSources=paired, intros=_intros_of(m), introActions=_intro_actions(m), introEnds=_intro_ends(m),
                         revision=(m.get('project') or {}).get('revision'), buildId=m.get('buildId'), folder=folder,
                         files=sorted(src.name for src, _, _ in package_files),
                         records=[l.decode('latin-1') for l in plan['block']], switch=switch, keep=keep,
@@ -855,6 +866,7 @@ def _pack(projects, builds, player, request, chosen, mode, now, work):
                      maps=[{**{k: p[k] for k in ('id', 'name', 'variant', 'base', 'mode', 'quick', 'revision', 'buildId', 'files',
                                               'records', 'switch', 'keep', 'landingZones', 'donors', 'warnings', 'packLines',
                                               'ownPicture', 'pictureFrom')},
+                           **({'pairedSources': p['pairedSources']} if p.get('pairedSources') else {}),
                            **({'ownZones': True} if p.get('ownZones') else {}),
                            **{k: p[k] for k in ('mapIdentity', 'loadoutArea') if k in p},
                            **({'imported': True} if p.get('imported') else {}),

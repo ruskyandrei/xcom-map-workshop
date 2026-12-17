@@ -8304,6 +8304,17 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-422 · One edited layout can serve another layout's Council missions
+
+**Verified on Research Outpost** (17 December 2026, [EXP-177](experiments/EXP-177-paired-council.md)).
+The original record's display name and ship type select the mission while `Name`
+selects the edited package. Keep its original family, mission level and patch
+selection. Asset Recovery needs its own regular Outpost dropship flight.
+Rescue keeps the exit separate from the soldier starts in the same prefab.
+Both missions reached victory through the campaign with console assistance.
+The [layout list](../tools/viewer/council_pairs.py) covers seven mission records
+on five maps. The other four layouts have package and configuration checks only.
+
 ### F-420 · The LWR squad loadout description comes from the mission name
 
 **Verified** on the LWR 3 squad screen (17 December 2026,

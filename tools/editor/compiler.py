@@ -1450,7 +1450,9 @@ class Compiler:
     def added_kinds(self):
         """The kinds of mission the project adds (its `missions` entries that name a kind; missions_kept)."""
         listed = self.mission_edits.missions_kept()[0]
-        return {e['kind'] for e in listed if isinstance(e, dict) and isinstance(e.get('kind'), str)} if isinstance(listed, list) else set()
+        # Paired Council levels are checked alongside kept missions, with their original streamed objects.
+        council = self.scene.get('councilMissions') or {}
+        return {e['kind'] for e in listed if 'kind' in e and e['kind'] not in council} if isinstance(listed, list) else set()
 
     def stream_info(self, stream):
         """(a stream's export entry, None) for one of the export's mission streams; for the stream an added kind takes
@@ -2632,13 +2634,19 @@ def find_export(cache, doc, minimum=EXPORT_MINIMUM):
             except (OSError, ValueError, new_map.ProjectError):
                 pass
         raise ExportMissing('The New map landing is not prepared. Open the project or run mapmaker prepare --blank <key>.')
+    import council_pairs
+    if council_pairs.selected(doc.get('missions')):
+        minimum = max(minimum, 63)
+    paired = bool(council_pairs.pair(src.get('map'))[0])
     found = []
     for scene in folder.glob('*-map*/scene.json'):
         m = catalogue.GENERATION.match(scene.parent.name)
         if m and m.group('scope') == 'map' and len(sha) == 64 and sha.startswith(m.group('digest')) \
                 and int(m.group('version')) >= minimum:
             try:
-                found.append((int(m.group('version')) == src.get('exporterVersion'), int(m.group('version')),
+                version = int(m.group('version'))
+                # Prefer a prepared layout with the new choices to a pre-transfer project pin.
+                found.append((paired and version >= 63, version == src.get('exporterVersion'), version,
                               scene.stat().st_mtime_ns, scene))
             except OSError:
                 continue

@@ -1,5 +1,130 @@
 """Mission streams and spawn checks for browser_smoke.py."""
-from browser_common import check_option, skip
+from browser_common import RUN, check_option, skip, wait_opened
+
+
+def landing_shape(page, zone):
+    """Read the marker geometry. A start without an exit draws only the squad, arrow and badge."""
+    return page.evaluate("""id => {
+        const children = viewer.landingLayer.children.find(g => g.userData.zoneId === id).children;
+        const dots = children.filter(o => o.userData.zoneMark === true).map(o => [o.position.x, o.position.z]);
+        return [dots, children.some(o => o.geometry?.type === 'PlaneGeometry'),
+                      children.some(o => o.geometry?.type === 'EdgesGeometry')];
+    }""", zone)
+
+
+def check_paired_landing(page, kind, label, level):
+    """The landing tick moves the squad. Only an assault moves its exit with the squad."""
+    rescue = kind == 'Special/Rescue'
+    assert page.locator('#mission').input_value() == 'kind:' + kind
+    levels = page.evaluate('viewer.levelZones().map(z => z.level)')
+    assert levels == [level], levels
+    streams = page.evaluate("""[...new Set([...viewer.roots.values()].filter(r => r.visible &&
+        r.userData.source.layer === 'stream').map(r => r.userData.source.stream))]""")
+    assert level in streams and set(streams) <= set(page.evaluate('k => viewer.data.councilMissions[k].streams', kind)), streams
+    page.evaluate('viewer.setZonesShown(true)')
+    page.evaluate('id => viewer.pickZone(id)', 'level:' + level)
+    dots, plane, box = landing_shape(page, 'level:' + level)
+    assert len(dots) == 6 and plane == box == (not rescue)
+    title = page.locator('#landingTitle').text_content()
+    if rescue:
+        assert title == label + ' · squad start' and 'original exit' in page.locator('#landingInfo').text_content()
+        actual = page.evaluate("""level => viewer.data.streams[level].landings[0].actors
+            .filter(a => a.role.startsWith('soldier')).map(a => a.location.slice(0, 2))""", level)
+        assert dots == actual, (dots, actual)
+    else:
+        assert title == label + "'s own landing"
+    first = page.evaluate('viewer.zones()[0].id')
+    page.evaluate('id => viewer.pickZone(id)', first)
+    before = landing_shape(page, first)
+    tick = page.locator('#landingMissions label', has_text=label)
+    widths = page.locator('#landingMissions').evaluate('el => [el.scrollWidth, el.clientWidth]')
+    assert widths[0] <= widths[1], widths
+    assert tick.count() == 1 and 'donor' not in tick.get_attribute('title')
+    assert ('fixed evac' in tick.inner_text()) == rescue
+    tick.locator('input').check()
+    assert page.evaluate('viewer.zones()[0].mission') == [level] and page.evaluate('viewer.levelZones()') == []
+    assert landing_shape(page, first) == [before[0], not rescue, not rescue]
+    if rescue:
+        assert 'original exit' in page.locator('#landingInfo').text_content()
+        assert 'original exit' in page.locator('#landingKind').evaluate('el => el.parentElement.title')
+    page.keyboard.press('Control+z')
+    assert page.evaluate('viewer.levelZones().map(z => z.level)') == [level]
+    assert landing_shape(page, first) == before
+    page.evaluate('viewer.setZonesShown(false)')
+
+
+def check_council_pairs(page):
+    """A layout keeps its original mission numbers and opts into paired Council levels independently."""
+    from browser_documents import save_new
+    from browser_new_map import done, settings
+    source = {'URB_ResearchOutpost_EWI': 'URB_ResearchOutpost', 'URB_PierA_Asian': 'URB_PierA',
+              'URB_CommercialAlley_Terror': 'URB_CommercialAlley'}.get(page.evaluate('viewer.data.name'))
+    if not source:
+        return skip('council-pairs', 'needs a map with a paired Council rescue', whole=True)
+
+    def missions():
+        page.locator('#mapButton').click()
+        page.locator('#projectMissions').click()
+        page.wait_for_selector('#missionsDialog:not([hidden])')
+
+    def options():
+        return page.locator('#mission option').evaluate_all('opts => opts.map(o => [o.value, o.label])')
+
+    base = options()
+    assert base == [[str(i), label] for i, label in enumerate(page.evaluate('viewer.data.missions.map(m => m.label)'))], base
+    original = page.evaluate('viewer.zones()')
+    outpost = source == 'URB_ResearchOutpost'
+    choices = []
+    if source != 'URB_CommercialAlley':
+        choices.append(('Special/Assault', 'Asset Recovery', source + ('_Stream' if outpost else '_StreamB')))
+    choices.append(('Special/Rescue', 'Rescue Dr. Marazuki' if outpost else 'Council rescue',
+                    source + ('_Rescue' if outpost else '_Stream')))
+    rows = [page.locator('#missionsList .missionrow', has_text=label) for _, label, _ in choices]
+    # A project needs both its original layout and Variant identity to add either mission.
+    settings(page)
+    page.locator('#identityIndependent').check()
+    done(page)
+    missions()
+    assert all(row.locator('input').is_disabled() and 'Variant' in row.inner_text() for row in rows)
+    page.locator('#missionsCancel').click()
+    page.keyboard.press('Control+z')
+    page.locator('#mapButton').click()
+    page.locator('#projectClear').click()
+    page.locator('#clearMapOk').click()
+    page.wait_for_selector('#missionsDialog:not([hidden])', timeout=60000)
+    assert all(row.locator('input').is_disabled() and 'layout' in row.inner_text() for row in rows)
+    page.locator('#missionsCancel').click()
+    page.keyboard.press('Control+z')
+    missions()
+    for row in rows:
+        assert row.count() == 1 and row.locator('.chip').inner_text() == 'Council'
+        assert 'Replace' in row.inner_text() and source in row.inner_text()
+        box = row.locator('input')
+        assert box.is_enabled() and not box.is_checked()
+        box.check()
+    page.locator('#missionsOk').click()
+    selected = [dict(record=k) for k in range(len(base))] + [dict(kind=kind) for kind, _, _ in choices]
+    expanded = base + [['kind:' + kind, label] for kind, label, _ in choices]
+    assert page.evaluate('viewer.missions()') == selected and options() == expanded, options()
+    page.keyboard.press('Control+z')
+    assert page.evaluate('viewer.missions()') is None and options() == base
+    assert page.evaluate('viewer.zones()') == original
+    page.keyboard.press('Control+y')
+    for kind, label, level in choices:
+        page.locator('#mission').select_option('kind:' + kind)
+        check_paired_landing(page, kind, label, level)
+    project = save_new(page, source + ' pair ' + RUN)
+    page.reload()
+    wait_opened(page, project)
+    assert page.evaluate('viewer.missions()') == selected and options() == expanded, options()
+    check_paired_landing(page, *choices[-1])
+    missions()
+    assert all(row.locator('input').is_checked() for row in rows)
+    rows[-1].locator('input').uncheck()
+    page.locator('#missionsOk').click()
+    assert options() == expanded[:-1] and page.evaluate('viewer.missions()') == (selected[:-1] if len(choices) > 1 else None)
+    assert page.locator('#mission').input_value() == '0' and page.evaluate('viewer.levelZones()') == []
+    page.keyboard.press('Control+z')
 
 
 def check_streams(page):

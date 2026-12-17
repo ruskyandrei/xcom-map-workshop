@@ -65,6 +65,26 @@ class PackScripts(unittest.TestCase):
         path.write_bytes(dep.EOL.join(l for l in dep.lines_of(path.read_bytes())
                                       if not (dep.is_record(l) and dep.field(l, 'Name') == variant)))
 
+    def test_paired_council_switch_only_comments_the_source_mission_and_uninstalls(self):
+        folder, _ = self.setup_pack('Paired Council', mode='replace')
+        path = self.copy / 'XEW/XComGame/Config/DefaultMaps.ini'
+        record = b'Maps=(Name="Original", DisplayName="Original_Rescue")'
+        other = record.replace(b'Rescue', b'Assault')
+        before = path.read_bytes() + dep.EOL.join([b'', record, other, b''])
+        path.write_bytes(before)
+        metadata = folder / 'pack.json'
+        packed = json.loads(metadata.read_bytes())
+        row = packed['maps'][0]
+        row['pairedSources'] = ['Original']
+        row['switch'].append('Original_Rescue')
+        metadata.write_text(json.dumps(packed), encoding='utf-8', newline='\n')
+        self.run_script(folder, 'Install.cmd', self.copy)
+        after = dep.lines_of(path.read_bytes())
+        self.assertIn(b';' + record, after)
+        self.assertIn(other, after)
+        self.run_script(folder, 'Uninstall.cmd', self.copy)
+        self.assertEqual(path.read_bytes(), before)
+
     def test_uninstall_keeps_a_map_whose_records_were_edited_and_notes_what_it_left(self):
         self.more_missions(self.copy)
         folder, r = self.setup_pack('Edited')

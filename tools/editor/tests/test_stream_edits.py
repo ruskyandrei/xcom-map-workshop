@@ -15,6 +15,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent)]
 from compiler import compile_project, native_split, stream_only  # noqa: E402
 from editor_fixtures import PL, MissionScenes, add, codes, document, noted, part, target  # noqa: E402
 import spawns  # noqa: E402
+import council_pairs  # noqa: E402
 
 
 def stream(actor, package='URB_Bar_CNH'):
@@ -302,6 +303,98 @@ MAP_NAMES = ['XComLevelActor_60', 'XComBuildingVolume_1', 'PlayerStart_0', 'Poin
     'XComSpawnPoint_%d' % n for n in range(1, 7)]
 
 
+def council_project(s, doc, base, kind):
+    """Give the compiler fixture the selected stock pair and a Council record."""
+    s['name'] = base
+    doc['source'].update(map=base, package=base + '.upk')
+    source, options = council_pairs.pair(base)
+    stream, label, landing = options[kind]
+    s['councilMissions'] = {kind: dict(source=source, kind=kind, type='Special', label=label,
+                                      stream=stream, streams=[stream], landing=landing)}
+    s['streams'][stream] = dict(kind='mission', missionObjects=[], objects=[], lights=[])
+    doc['missions'].append(dict(kind=kind))
+    return stream
+
+
+class CouncilLandings(unittest.TestCase, MissionScenes):
+    def setUp(self):
+        self.s, self.at = self.mission_scene()
+        zone = dict(location=self.at(5, 30, 64.0), direction='south')
+        self.landing = landing_record('PrefabInstance_0', zone, MAP_NAMES)
+        self.s['landings'] = [self.landing]
+        self.doc = document(missions=[dict(record=0)], schemaVersion=20)
+
+    def native(self):
+        spec, report = compile_project(self.doc, self.s)
+        self.assertTrue(report['ok'], report['errors'])
+        return native_split(stream_only(spec))[1]
+
+    def test_truck_stop_assault_keeps_the_only_landing_but_data_recovery_replaces_it(self):
+        council_project(self.s, self.doc, 'URB_TruckStop_EWI', council_pairs.ASSAULT)
+        self.landing['group'] = 'deleteme'
+        for a in self.landing['actors']:
+            a['tag'] = 'deleteme'
+        tag = 'deleteme_MapWorkshopLanding'
+        actors = sorted(PL + n for n in MAP_NAMES + ['PrefabInstance_0'])
+        native = self.native()
+        self.assertEqual(native['retag'], dict(actors=actors, tags=dict.fromkeys(actors, tag)))
+        self.assertNotIn('streamRemoves', native)
+        self.s['missions'][1]['streams'] = ['URB_TruckStop_CNH']
+        self.s['streams']['URB_TruckStop_CNH'] = self.s['streams'].pop('URB_Bar_CNH')
+        self.doc['missions'].append(dict(record=1))
+        self.doc['exaltCleanup'] = dict(mode='keep')
+        pod = PL + 'XComAlienPod_Abduction_0'
+        self.s['spawns'] = [dict(actor=pod, actorClass='XComAlienPod_Abduction', kind='pod', tag='deleteme',
+                                 location=self.at(10, 4), rotation=[0, 0, 0], values={})]
+        native = self.native()
+        self.assertIn(pod, native['retag']['cleanup']['skip'])
+        self.assertEqual(native['streamRemoves'], {'URB_TruckStop_CNH': [tag]})
+        self.doc['missions'] = [dict(record=0), dict(record=1)]
+        native = self.native()
+        self.assertNotIn(pod, native['retag']['cleanup']['skip'])
+        self.assertFalse(native.get('retag', {}).get('actors'))
+        self.assertNotIn('streamRemoves', native)
+
+    def test_truck_stop_custom_assault_flight_uses_the_moved_start(self):
+        council_project(self.s, self.doc, 'URB_TruckStop_EWI', council_pairs.ASSAULT)
+        zone = dict(id='m', location=self.at(30, 20, 64.0), direction='east', ew=True, kind='normal')
+        self.doc['landingZones'] = [zone]
+        native = self.native()
+        location, yaw = spawns.rope_frame(zone)
+        self.assertEqual(native['councilRope']['rope']['yaw'], yaw)
+        for actual, expected in zip(native['councilRope']['rope']['location'], location):
+            self.assertAlmostEqual(actual, expected, places=4)
+        copies = {'CIN_FastropeIntros': 'Original'}
+        flight = council_pairs.flight('URB_TruckStop_EWI', council_pairs.ASSAULT, 'Site', copies, True)
+        self.assertEqual(flight, 'CIN_FastropeIntros_Council_Site')
+        self.assertEqual(council_pairs.flight('URB_TruckStop_EWI', council_pairs.ASSAULT, 'Site', copies), 'Original')
+
+    def test_no_truck_stop_assault_without_a_landing(self):
+        council_project(self.s, self.doc, 'URB_TruckStop_EWI', council_pairs.ASSAULT)
+        self.s['landings'] = []
+        spec, report = compile_project(self.doc, self.s)
+        self.assertIsNone(spec)
+        self.assertIn('mission-council', codes(report))
+
+    def test_the_borrowed_level_replaces_only_unedited_base_pods(self):
+        for base, kind, cls, tag in (
+                ('URB_CommercialAlley_Terror', council_pairs.RESCUE, 'XComAlienPod_Terror', 'XComAlienPod_Terror'),
+                ('URB_StreetHurricane', council_pairs.EXTRACTION, 'XComAlienPod_Abduction', 'XComAlienPod_Loot')):
+            with self.subTest(base=base):
+                self.doc['missions'] = [dict(record=0)]
+                level = council_project(self.s, self.doc, base, kind)
+                self.s['spawns'] = [dict(actor=PL + cls + '_' + str(i), kind='pod', actorClass=cls,
+                                         listed=i != 3, tag=tag if i != 1 else 'unrelated',
+                                         location=self.at(i + 1, 4), rotation=[0, 0, 0], values={}) for i in range(4)]
+                self.doc['overrides'] = [dict(target=target(cls + '_2', package=base),
+                                              location=self.at(7, 4), rotation=[0, 0, 0])]
+                native = self.native()
+                pod = 'MapWorkshopCouncilPod'
+                self.assertEqual([k for k, v in native['retag']['tags'].items() if v == pod], [PL + cls + '_0'])
+                self.assertEqual(native['streamRemoves'], {level: ([LANDING] if kind == council_pairs.RESCUE else []) + [pod]})
+                self.assertNotIn('cleanup', native['retag'])
+
+
 class LevelLanding(unittest.TestCase, MissionScenes):
     """Part B: a level's own landing as a zone (`mission`), the evac's following, G9."""
     def setUp(self):
@@ -328,6 +421,35 @@ class LevelLanding(unittest.TestCase, MissionScenes):
                                          referencedBy=[], group=None, role=None)
                                     for a in level['landings'][0]['actors'] if a['role'].startswith('soldier')]
         return s
+
+    def test_paired_council_rescue_zone_moves_soldiers_away_from_the_fixed_exit(self):
+        s = self.with_level_landing()
+        zone = dict(id='m', location=self.at(30, 20, 64.0), direction='east', mission='URB_ResearchOutpost_Rescue')
+        doc = self.doc([zone])
+        doc['missions'] = []
+        level = council_project(s, doc, 'URB_ResearchOutpost_EWI', council_pairs.RESCUE)
+        stream = s['streams'][level] = s['streams'].pop('URB_Bar_CNH')
+        stream['missionObjects'] = [o for o in stream['missionObjects'] if o.get('group') != 'evac']
+        stream['landings'] = [council_pairs.rescue_start(stream['landings'][0])]
+        spec, report = compile_project(doc, s)
+        self.assertTrue(report['ok'], report['errors'])
+        native = native_split(stream_only(spec))[1]
+        self.assertNotIn('councilLanding', native)
+        self.assertEqual(sorted(x['actor'] for x in native['streamMoves'][level]), sorted(LEVEL_NAMES[3:]))
+
+    def test_paired_council_flight_moves_without_changing_the_exalt_intro(self):
+        s = self.with_level_landing()
+        zone = dict(id='m', location=self.at(30, 20, 64.0), direction='east', mission='URB_ResearchOutpost_Stream')
+        doc = self.doc([zone])
+        doc['missions'] = []
+        level = council_project(s, doc, 'URB_ResearchOutpost_EWI', council_pairs.ASSAULT)
+        s['streams'][level] = s['streams'].pop('URB_Bar_CNH')
+        spec, report = compile_project(doc, s)
+        self.assertTrue(report['ok'], report['errors'])
+        native = native_split(stream_only(spec))[1]
+        self.assertNotIn('levelLandings', native)
+        self.assertEqual(native['councilLanding']['new'][0], spawns.place(zone)['frame'][0])
+        self.assertIn(level, native['streamMoves'])
 
     def test_a_levels_landing_moved_by_its_zone_and_the_evac_with_it(self):
         s = self.with_level_landing()
@@ -484,6 +606,36 @@ class AddedExalt(unittest.TestCase, MissionScenes):
         self.points = [dict(id='p%d' % n, actor=PL + 'XComSpawnPoint_Alien_3_copy%d' % n, kind='dropIn',
                             **{'from': police('XComSpawnPoint_Alien_3')}, location=self.at(25 + n, 25, 40.0), rotation=[0, 0, 0],
                             stage=dict(system='XComWaveSystem_0', set=n)) for n in (1, 2)]
+
+    def test_pier_rescue_keeps_the_skyranger_that_the_added_level_removes(self):
+        doc = self.doc([self.zone], overrides=self.placed, added=self.points)
+        level = council_project(self.s, doc, 'URB_PierA_Asian', council_pairs.RESCUE)
+        ship = PL + 'XComLevelActor_99'
+        self.s['landings'][0]['skyranger'] = dict(prefab='PrefabInstance_16',
+                                                   actors=[dict(role='mesh', path=ship, tag='XComLevelActor',
+                                                                location=self.at(5, 33), rotation=[0, 0, 0])])
+        spec, report = compile_project(doc, self.s)
+        self.assertTrue(report['ok'], report['errors'])
+        native = native_split(stream_only(spec))[1]
+        self.assertEqual(native['streamRemoves'][level], [LANDING])
+        sky_tag = native['retag']['tags'][ship]
+        self.assertNotEqual(sky_tag, LANDING)
+        self.assertEqual(native['streamRemoves']['URB_PoliceStation_CNH'], sorted([LANDING, sky_tag]))
+
+    def test_truck_stop_assault_and_an_added_landing(self):
+        doc = self.doc([self.zone], overrides=self.placed, added=self.points)
+        council_project(self.s, doc, 'URB_TruckStop_EWI', council_pairs.ASSAULT)
+        pod = PL + 'XComAlienPod_Abduction_0'
+        self.s['spawns'] = [dict(actor=pod, actorClass='XComAlienPod_Abduction', kind='pod', tag='deleteme',
+                                 location=self.at(10, 4), rotation=[0, 0, 0], values={})]
+        self.s['landings'][0]['group'] = 'deleteme'
+        for a in self.s['landings'][0]['actors']:
+            a['tag'] = 'deleteme'
+        spec, report = compile_project(doc, self.s)
+        self.assertTrue(report['ok'], report['errors'])
+        native = native_split(stream_only(spec))[1]
+        self.assertIn(pod, native['retag']['keep']['skip'])
+        self.assertEqual(native['streamRemoves'], {'URB_PoliceStation_CNH': ['deleteme_MapWorkshopLanding']})
 
     def test_a_data_recovery_added_with_nothing_placed(self):
         # the EXALT stages plan, D3: the Build refuses, naming each part short of the minimum (and no warnings of

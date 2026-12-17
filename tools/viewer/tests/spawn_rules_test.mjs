@@ -54,6 +54,8 @@ assert.ok(!has(w, 'near a soldier'));
 assert.ok(has(consumerWords({ kind: 'dropIn', uses: [] }, { rules: EW }), 'Nothing in its package'));
 
 // ---- the bomb and the nodes; the landing
+assert.ok(has(consumerWords({ kind: 'soldier' }, { rules: LWR,
+  mission: { type: 'Special', kind: 'Special/Rescue', label: 'Rescue Dr. Marazuki' } }), 'leaves the landing of Rescue Dr. Marazuki'));
 assert.deepEqual(consumerWords({ kind: 'bomb' }, { rules: EW, mission: bomb }), ['Plays where it stands.']);
 assert.ok(has(consumerWords({ kind: 'powerNode' }, { rules: LWR, mission: bomb }), 'they play here when it doesn\'t'));
 assert.ok(has(consumerWords({ kind: 'soldier', tag: 'Group0' }, { rules: LWR, mission: abduction }), 'one of the map\'s landing lines'));

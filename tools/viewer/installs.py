@@ -1715,12 +1715,27 @@ def rotation_plan(lines, m, note='', mode='additional', pack=False, *, lwr=False
     if not found: raise ValueError(f'no record for {base}')
     if m.get('mapIdentity'):
         _check_target_identity(m, found, lines, lwr)
+    import council_pairs
+    requested = council_pairs.built(m.get('config'))
     if (m.get('source') or {}).get('imported') and not base_records(lines, base):
+        if requested:
+            raise InstallError('Paired Council missions require an installed stock layout.')
         return dict(_rotation_plan(found, m, note, 'additional', pack), imported=True)
-    return _rotation_plan(found, m, note, mode, pack)
+    council = {}
+    if requested:
+        if mode != 'replace':
+            raise InstallError('Paired Council missions need Replace. The campaign selects them by their original names.')
+        available = council_pairs.records(base, lines)
+        for key in requested:
+            if key not in available or key in council:
+                raise InstallError(f'Cannot find a unique compatible {key} record for {base}. Check Missions and rebuild.')
+            if (m['config'].get('councilRecords') or {}).get(key) != council_pairs.fingerprint(available[key]):
+                raise InstallError('The original Council mission differs in this game. Prepare the map and rebuild for this install.')
+            council[key] = available[key]
+    return _rotation_plan(found, m, note, mode, pack, council)
 
 
-def _rotation_plan(found, m, note, mode, pack):
+def _rotation_plan(found, m, note, mode, pack, council=None):
     """rotation_plan for the base map's records `found`."""
     import mapsini as dep
     import maplist
@@ -1728,7 +1743,7 @@ def _rotation_plan(found, m, note, mode, pack):
     variant, base = m['variant'], m['source']['map']
     c = m.get('config') or {}
     if c.get('maps') and isinstance(c.get('recordMissions'), list) and len(c['recordMissions']) == len(c['maps']):
-        return _rotation_from_build(found, m, note, mode, pack)
+        return _rotation_from_build(found, m, note, mode, pack, council)
     name = re.sub(r'[^\x20-\x7E]|"|\|', '', (m.get('project') or {}).get('name') or '').strip()[:80] or 'variant'
     records, missions, seen = [], [], {}
     for _, line in found:
@@ -1766,7 +1781,7 @@ def base_mission(line):
                 bomb=dep.unquoted(line, 'CouncilType') == 'eFCMType_Bomb', **({'firstMission': True} if first else {}))
 
 
-def _rotation_from_build(found, m, note, mode, pack=False):
+def _rotation_from_build(found, m, note, mode, pack=False, council=None):
     """rotation_plan for a package whose manifest names the base map record (or added kind) each of its records stands
     for (config.recordMissions): the Build's own records (the project's missions only, mission types plan D4), each in
     or out of rotation as the base map's record is (an added kind as ADDED_KINDS says: a bomb out, the rest in), and
@@ -1783,6 +1798,11 @@ def _rotation_from_build(found, m, note, mode, pack=False):
         new = line.encode('latin-1')
         first = ids[0] if ids else None
         base_line = found[first][1] if isinstance(first, int) and 0 <= first < len(found) else None
+        if isinstance(first, str) and first in (council or {}):
+            base_line = council[first]
+            if (missions_module.kind_key(new) != first or dep.field(new, 'MapFamily') != dep.field(base_line, 'MapFamily')
+                    or dep.unquoted(new, 'ShipType') != dep.unquoted(base_line, 'ShipType')):
+                raise InstallError('The selected Council records differ from the game. Check Missions and rebuild.')
         if base_line is not None:
             in_rotation = _in_rotation(base_line)
         else:
@@ -1798,11 +1818,13 @@ def _rotation_from_build(found, m, note, mode, pack=False):
         group, kind, label = maplist.mission_of(new.decode('latin-1'))
         out.append(dict(type=kind, label=label, group=group, inRotation=in_rotation, byName=by_name,
                         bomb=dep.unquoted(new, 'CouncilType') == 'eFCMType_Bomb',
+                        **({'pairedSource': dep.field(base_line, 'Name')} if ids and ids[0] in (council or {}) else {}),
                         **({} if base_line is not None else {'added': True}), **({'firstMission': True} if first else {})))
     how = 'in place of' if mode == 'replace' else 'beside'
     what = 'the records of the missions the project is for' if m['config'].get('missionsFromProject') else f'{base}\'s records'
     comment = f'; {variant}: {what} under its own name, {how} {base}\'s ({note})'.encode()
-    return dict(block=[comment] + records, missions=out, standsFor=[found[i][1].decode('latin-1') for i in stood],
+    return dict(block=[comment] + records, missions=out, standsFor=[found[i][1].decode('latin-1') for i in stood]
+                + [line.decode('latin-1') for line in (council or {}).values()],
                 kept=[base_mission(l) for i, (_, l) in enumerate(found) if i not in stood])
 
 
@@ -1816,8 +1838,8 @@ def mission_warnings(missions, base, mode, lwr=True, kept=(), imported=False):
     replacing variant leaves to the original (F-118). Nothing here says a mission is untried (16 November
     2026). imported: the base is an imported map the game has no record of (rotation_plan's `imported`), which can't
     be replaced."""
-    named = [x for x in missions if not x['inRotation']]
-    out = []
+    named = [x for x in missions if not x['inRotation'] and not x.get('pairedSource')]
+    out = [f"{x['label']} replaces the mission on {x['pairedSource']}." for x in missions if x.get('pairedSource')]
     if mode == 'replace' and kept:
         labels = list(dict.fromkeys(x['label'] for x in kept))
         out.append(f'{", ".join(labels)}: the build has no record for {"these missions" if len(labels) > 1 else "this mission"}, '
@@ -2009,7 +2031,8 @@ def _install_rotation(game, folder, mode, now=None):
         write_ledger(game, ledger)
     warnings = mission_warnings(plan['missions'], base, mode, lwr=settings.game_kind(game) == 'lwr', kept=plan['kept'],
                                 imported=bool(plan.get('imported')))
-    rivals =[e['variant'] for e in others if e['base'] == base and e['mode'] == 'replace'] if mode == 'replace' else []
+    rivals = [e['variant'] for e in others if e['mode'] == 'replace' and (
+        e['base'] == base or set(e.get('standsFor') or []) & set(plan['standsFor']))] if mode == 'replace' else []
     if rivals and any(x['byName'] for x in plan['missions']):
         warnings.append(f'{", ".join(rivals)} replace{"s" if len(rivals) == 1 else ""} {base} too: for a mission the game asks for by name, it plays one of them.')
     if rs_why:
@@ -2020,7 +2043,8 @@ def _install_rotation(game, folder, mode, now=None):
         warnings.append('What Long War Rebalance is told of the map (its largest abduction, Hold the Line) is not written '
                         'by this install: LWR takes the map as any other. A map pack (Manage projects, Export map pack) carries it.')
     return dict({k: v for k, v in entry.items() if k not in ('lines', 'standsFor')},
-                switchedOff=sum(1 for c in ledger.get('linesOff') or [] if c.get('base') == base) if mode == 'replace' else 0,
+                switchedOff=sum(1 for c in ledger.get('linesOff') or [] if c['original'] in plan['standsFor'])
+                if mode == 'replace' else 0,
                 warnings=warnings)
 
 

@@ -3426,7 +3426,7 @@ class BuildState:
                     or self.effects or self.sounds or self.flares or self.spawns or self.background_sound or self.piece_blasts
                     or self.piece_states or self.atmosphere or self.sun
                     or (self.diagonal_cover or {}).get('marks') or (self.diagonal_cover or {}).get('removed')
-                    or self.sun_turned or self.floor_listings
+                    or self.sun_turned or self.floor_listings or self.retag
                     or sky.get('takenOut') or (sky.get('shown') and sky.get('place')))
 
     def gone(self):

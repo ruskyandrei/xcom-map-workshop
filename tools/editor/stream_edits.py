@@ -78,6 +78,14 @@ KEPT_TAG = 'MapWorkshopKept'
 # the tags the map's own landings and their grounded Skyrangers get where an EXALT kind is added (landing_tag), which
 # the added kind's level removes as it loads and no level of the game does (KB-72, F-383)
 LANDING_TAG = 'MapWorkshopLanding'
+# The Rescue and Extraction scripts remove "deleteme" before placing their own pods.
+# These two alternate layouts give their pods other tags, including one used for loot.
+# Retag just their stock spawns. The mission must never remove everything with that tag.
+COUNCIL_PODS = {
+    'URB_CommercialAlley_Stream': ('XComAlienPod_Terror', 'XComAlienPod_Terror'),
+    'URB_StreetHurricane_Stream': ('XComAlienPod_Abduction', 'XComAlienPod_Loot'),
+}
+COUNCIL_POD_TAG = 'MapWorkshopCouncilPod'
 # the tags the game's mission levels remove as they load (F-383's census: every EXALT level deleteme or Portent's
 # covert extraction EXT_deleteme, and FogPod; GasStation's data recovery XComAlienPod_Abduction; 20 others deleteme): a
 # landing the map tags with one keeps it, so the game's levels take it as they did
@@ -130,6 +138,9 @@ class StreamEdits:
         self.retag = {}
         self.removes = {}
         self.keep_skip = None
+        # Keep dressing must not undo the Council level's removal of the map's pods.
+        self.council_rope = None
+        self.council_pod_skip = set()
         # {stream: [dict(name, stage: (system, set))]}: the reinforcement points added to a level's wave sets
         self.points = {}
         # {stream: [dict(system, set, points: [actor])]}: the stages whose lists the Build writes anew (exalt_check):
@@ -622,40 +633,92 @@ class StreamEdits:
                 # (with no zone for it, the minimum's error says so: exalt_needs)
                 if stream in self.levels:
                     self.intro_apart(label, stream, kind)
-        if not brought:
-            return
+        kept = self.c.mission_edits.kept_missions()
+        council = [m for key, m in kept if isinstance(key, str) and m.get('source')]
+        paired = [(m['label'], m['stream']) for m in council if m.get('landing')]
+        truck = any(m['stream'] == 'URB_Truckstop_Stream' for m in council)
+        if brought or paired or truck:
+            self.landing_tags(brought, paired, truck, kept)
+        if council:
+            self.council_pod_skip = {a['actor'] for a in self.c.spawn_edits.actors.values()
+                                     if a.get('kind') == 'pod' and (a.get('tag') or '').lower() == 'deleteme'}
+        for mission in council:
+            if mission['stream'] in COUNCIL_PODS:
+                self.council_pods(mission['stream'])
+
+    def council_pods(self, stream):
+        """Remove only the unedited stock pods in this Council level. Spawn copies
+        are made before retagging and keep their own tags in every mission."""
+        cls, old = COUNCIL_PODS[stream]
+        edits = self.c.spawn_edits.ops
+        changed = {r['name'] for lane in ('moves', 'values', 'deletes') for r in edits[lane]}
+        pods = [a['actor'] for a in self.c.spawn_edits.actors.values() if a.get('kind') == 'pod'
+                and a.get('actorClass') == cls and a.get('tag') == old and a.get('listed') is not False
+                and short(a['actor']) not in changed]
+        if pods:
+            self.retag.update(dict.fromkeys(pods, COUNCIL_POD_TAG))
+            self.removes.setdefault(stream, []).append(COUNCIL_POD_TAG)
+            self.c.note('mission-council-pods', f'{stream} replaces {len(pods)} original pods with its own pods.',
+                        stream=stream, actors=len(pods))
+
+    def landing_tags(self, brought, paired, truck, kept):
+        """Paired levels use their own starts and keep the matching grounded
+        Skyranger on Pier and Commercial Alley. Truck Stop Assault instead needs
+        the base start that its script would remove. Protect that whole prefab
+        and let only Data Recovery and added EXALT levels remove it."""
         me = self.c.mission_edits
-        gone = me.unheld_paths()
-        deleted = {e['target'] for e in self.c.entities if e['kind'] == 'delete' and e.get('op') != 'stream'}
-        retag, landings, tags = {}, set(), set()
-        for o in me.own_landings_found or []:
-            landing = o.get('landing') or {}
-            tag = landing_tag(landing.get('group'))
-            for a in (landing.get('actors') or []) + ((landing.get('skyranger') or {}).get('actors') or []):
-                landings.add(a['path'])
-                if a['path'] in gone or a['path'] in deleted:
-                    continue
-                # (an actor the map tags deleteme goes as the game's levels take it; one tagged so already keeps it)
+        gone = me.unheld_paths() | {e['target'] for e in self.c.entities
+                                    if e['kind'] == 'delete' and e.get('op') != 'stream'}
+        own = [o.get('landing') or {} for o in me.own_landings_found or []]
+        if truck and (len(own) != 1 or not own[0].get('prefab') or
+                      not any(a['role'].startswith('soldier') and a['path'] not in gone
+                              for a in own[0].get('actors') or [])):
+            self.c.error('mission-council', 'Keep the Truck Stop landing for Asset Recovery.')
+            return
+        landings, tags, sky_tags = set(), set(), set()
+
+        def mark(actors, tag, removed):
+            for a in actors:
+                path = a['path']
+                landings.add(path)
                 old = (a.get('tag') or '').lower()
-                if old == 'deleteme' or old == tag.lower():
-                    tags.add(tag)
-                elif a['path'] not in retag:
-                    retag[a['path']] = tag
-                    tags.add(tag)
-        self.retag = dict(sorted(retag.items()))
-        # (the donor level removes deleteme as it is; the landings' other tags it removes in its copy)
-        tags = sorted(tags - {'deleteme'})
-        self.removes = {stream: tags for _, stream in brought} if tags else {}
-        self.keep_skip = sorted(landings)
-        if self.legacy_keep():
+                if path in gone or (old == 'deleteme' and not truck):
+                    continue
+                removed.add(tag if old == tag.lower() else self.retag.setdefault(path, tag))
+
+        for landing in own:
+            tag = landing_tag(landing.get('group'))
+            actors = landing.get('actors') or []
+            if truck:
+                tag = 'deleteme_' + LANDING_TAG
+                actors = actors + [dict(path=PL + landing['prefab'])]
+            mark(actors, tag, tags)
+            if brought:
+                mark((landing.get('skyranger') or {}).get('actors') or [], tag + '_Sky' if paired else tag, sky_tags)
+        # A mission's own Remove Actor already takes the original deleteme tag.
+        tags.discard('deleteme')
+        self.removes = {stream: sorted(tags) for _, stream in paired if tags}
+        if truck:
+            # Stock Truck Stop branches on Data Recovery inside its cinematic.
+            # A custom Assault start must not move that other branch.
+            if me.zones:
+                self.council_rope = self.c.skyranger_edits.rope_plan(me.zones, me.own_landings_found)
+            for _, m in kept:
+                for stream in m.get('streams') or []:
+                    if stream.lower() == 'urb_truckstop_cnh':
+                        self.removes[stream] = sorted(tags)
+            self.c.note('mission-council-landing', 'Asset Recovery uses the Truck Stop fast-rope landing.')
+        exalt = (tags | sky_tags) - {'deleteme'}
+        if exalt:
+            self.removes.update({stream: sorted(exalt) for _, stream in brought})
+        if brought:
+            self.keep_skip = sorted(landings)
+        if brought and self.legacy_keep():
             self.kept_note(brought)
-        if self.retag:
-            self.c.note('mission-donor-landing', "%s: the map's own landings are tagged %s in the variant (%d actors), "
-                        "which %s removes as it loads, so its landing is the one that plays there; the variant's other "
-                        "missions keep the map's landings"
-                        % (', '.join(l for l, _ in brought), ', '.join(sorted(set(retag.values()))), len(self.retag),
-                           ' and '.join(s for _, s in brought)),
-                        actors=len(self.retag), tags=sorted(set(retag.values())))
+        if self.retag and (brought or paired):
+            labels = ', '.join(label for label, _ in brought + paired)
+            self.c.note('mission-donor-landing', f'The squad starts at the mission landing for {labels}. '
+                        'Other missions keep their usual starts.', actors=len(self.retag), tags=sorted(set(self.retag.values())))
 
     def legacy_keep(self):
         return self.c.doc.get('schemaVersion', 1) < 20 and self.c.doc.get('exaltCleanup') is None
@@ -723,7 +786,7 @@ class StreamEdits:
         kept = [m for _, m in self.c.mission_edits.kept_missions() if (m.get('kind') or m.get('type')) in EXALT_KINDS]
         if self.legacy_keep() or (self.keep_skip is None and not kept):
             return None
-        protected = set(self.keep_skip or [])
+        protected = set(self.keep_skip or []) | self.council_pod_skip
         for o in self.c.mission_edits.own_landings_found or []:
             landing = o.get('landing') or {}
             for part in (landing, landing.get('skyranger') or {}):
@@ -858,17 +921,25 @@ class StreamEdits:
         # (a kept record's level: an added kind's donor lands on a map whose own fast-rope place, if any, is the
         # map's landing's)
         for _, index, name, _ in self.c.mission_edits.kept_streams():
+            # A paired Assault flies in its own intro. Moving its landing must
+            # never move the base map's or Covert Extraction's flight.
+            if index == 'Special/Assault' and self.level_landings(name) and name in self.levels:
+                if frame := self.levels[name].get('frame'):
+                    out['councilLanding'] = frame
             if isinstance(index, int) and self.level_landings(name) and name not in levels:
                 levels[name] = dict(zone=(self.levels.get(name) or {}).get('zone'), frame=(self.levels.get(name) or {}).get('frame'))
         if levels:
             out['levelLandings'] = dict(sorted(levels.items()))
+        if self.council_rope:
+            out['councilRope'] = self.council_rope
         cleanup = self.cleanup()
         if self.retag or self.keep_skip is not None or cleanup:
-            out['retag'] = dict(actors=sorted(self.retag), tags=dict(self.retag))
+            out['retag'] = dict(actors=sorted(self.retag), tags=dict(sorted(self.retag.items())))
             if cleanup:
                 out['retag']['cleanup'] = cleanup
             elif self.keep_skip is not None:
-                out['retag']['keep'] = dict(tags=list(DONOR_REMOVES), tag=KEPT_TAG, skip=self.keep_skip)
+                out['retag']['keep'] = dict(tags=list(DONOR_REMOVES), tag=KEPT_TAG,
+                                             skip=sorted(set(self.keep_skip) | self.council_pod_skip))
         if self.values:
             out['streamValues'] = {s: [dict(actor=a, values=dict(sorted(v.items()))) for a, v in sorted(vs.items())]
                                    for s, vs in sorted(self.values.items())}

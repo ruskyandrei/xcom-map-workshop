@@ -30,6 +30,7 @@ from scene_metadata import (building_metadata, cursor_volumes, effect_metadata, 
                             tactical_metadata, spawn_metadata, trigger_counts, listed_actors)
 from mission_metadata import donor_objects
 import missions as mission_kinds
+import council_pairs
 from resolver import resolve_scene
 from composition import compose_scene,content_records
 from lights import light_metadata, light_records
@@ -184,10 +185,11 @@ import settings
 # 60: include mission levels and intros named without quotes, including EW's bare map records (F-415).
 # 61: use the level's actor list for pieces, lights, decals, buildings, volumes and landings when reopening a build.
 # 62: leave unused trailing floor slots out of editable buildings (Research Outpost).
+# 63: optional Council missions and their layers for compatible stock layouts.
 # The library's pieces are not kept by this version (since 24 November 2026: library.piece_folder): a change here to
 # what a piece of another map carries (its meshes, materials or textures as written, or a field of its record) raises
 # library.PIECE_VERSION as well, and tests/test_piece_version.py's fingerprints are written again.
-EXPORT_VERSION = 62
+EXPORT_VERSION = 63
 LIGHT_METADATA_VERSION = 1
 # What reading one piece, texture, record or streamed package of a damaged or modded package can raise, caught alike by
 # every per-piece guard of the export so one unreadable actor never ends the whole map's (review finding 50): the
@@ -1178,6 +1180,7 @@ def talk_counts(p, result, report, records=None, game=None):
     stream_package's (a map of the library of imported maps)."""
     import kismet_talk
     names = {s for r in map_records(p.path, cinematics=True, records=records) for s in r['streams']} | set(mission_kinds.donor_streams().values())
+    names.update(s for m in result.get('councilMissions', {}).values() for s in m['streams'])
     try:
         plan, _, _ = kismet_talk.read_world(p.path, {n: stream_package(p.path, n, game) for n in names}, opened={p.path.stem: p})
     except UNREADABLE as error:
@@ -1253,7 +1256,15 @@ def export_map(source, cache_root, scope, specs=(), progress=None, records=None,
             # what the game streams into the map with each mission (LWR's patches, mission objects); the original
             # layout's only: a preview carries the patch it builds on itself
             result['missions'] = map_records(p.path, records=records)
-            result['streams'] = stream_layers(p, result, stage, result['missions'], progress, base=exporter, game=game)
+            optional = council_pairs.choices(p.path) if records is None and not starter else {}
+            layers = [*result['missions'], *optional.values()]
+            result['streams'] = stream_layers(p, result, stage, layers, progress, base=exporter, game=game)
+            if optional:
+                result['councilMissions'] = {k: m for k, m in optional.items()
+                                             if not any(result['streams'][s].get('error') for s in m['streams'])}
+                if rescue := result['councilMissions'].get(council_pairs.RESCUE):
+                    level = result['streams'][rescue['stream']]
+                    level['landings'] = [council_pairs.rescue_start(l) for l in level['landings']]
             # each added kind's donor's objects (export 33: the bomb's; export 54: the EXALT kinds', with their wave
             # sets and landings): an added mission's markers, without its pieces
             result['donors'] = {}

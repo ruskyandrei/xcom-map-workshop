@@ -181,6 +181,16 @@ class SkyrangerEdits:
         if not self.c.doc.get('blankBase') and not self.can_replace_intro():
             self.c.error('rope-intro', 'None of the selected missions uses a dropship intro. Choose Map default in Landing zones.')
             return
+        plan = self.rope_plan(zones, own)
+        if not plan:
+            return
+        self.lane = dict(shown=False, takenOut=prefabs, flight='rope', **plan)
+        self.report = dict(self.lane)
+        self.c.note('rope-intro', 'Rope follows the squad where a project zone has a distinct Long War evac. '
+                    'Otherwise the scene plays at landing 1.')
+
+    def rope_plan(self, zones, own):
+        """The fallback squad frame and the frames distinguishable by Long War evac volumes."""
         landing = own[0]['landing'] if own else None
         bottom = ((self.c.scene.get('tileGrid') or {}).get('origin') or [None, None, None])[2]
         frame = spawns.frame_of(landing, bottom) if landing else None
@@ -195,13 +205,8 @@ class SkyrangerEdits:
             self.c.error('rope-landing', 'Rope needs a landing. Add a landing zone or choose Map default.')
             return
         at = dict(location=[round(v, 4) for v in frame[0]], yaw=int(round(frame[1])))
-        self.lane = dict(shown=False, takenOut=prefabs, flight='rope', rope=at)
         chain = self.chain(zones, own, rope=at) if zones else []
-        if chain:
-            self.lane['chain'] = chain
-        self.report = dict(self.lane)
-        self.c.note('rope-intro', 'Rope follows the squad where a project zone has a distinct Long War evac. '
-                    'Otherwise the scene plays at landing 1.')
+        return dict(rope=at, **({'chain': chain} if chain else {}))
 
     def can_replace_intro(self):
         """The export omits CIN streams. Check the mission records when compiling against the install."""

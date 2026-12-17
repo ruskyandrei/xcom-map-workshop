@@ -12,6 +12,7 @@ import sys
 import maplist
 import mapsini
 import missions
+import council_pairs
 
 if str(Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.append(str(Path(__file__).resolve().parents[1]))
@@ -103,6 +104,8 @@ def same_binding(document, manifest):
             or not document.get('id') or document['id'] != project.get('id')
             or not manifest.get('variant') or manifest['variant'] != output.get('shipAs')):
         return False
+    if sorted(council_pairs.selected(document.get('missions'))) != sorted(council_pairs.built(manifest.get('config'))):
+        return False
     if 'loadoutArea' in manifest and not valid_loadout_area(manifest['loadoutArea']):
         return False
     for field in ('mapIdentity', 'blankBase', 'loadoutArea'):
@@ -115,20 +118,20 @@ def same_binding(document, manifest):
             and all(saved.get(key) and saved[key] == built.get(key) for key in ('map', 'sha256')))
 
 
-def entries(records, selected):
+def entries(records, selected, council=()):
     """Build's order. A retained record has an integer ID, and an added mission has a kind ID."""
     if not isinstance(selected, list):
         return [dict(record=i) for i in range(len(records))]
-    valid = [e for e in selected if missions.valid_entry(e, len(records))]
+    valid = [e for e in selected if missions.valid_entry(e, len(records), council)]
     picked = sorted({e['record'] for e in valid if 'record' in e})
     added = {e['kind']: e for e in valid if 'kind' in e}
-    return [dict(record=i) for i in picked] + [added[k] for k in missions.ADDED_KINDS if k in added]
+    return [dict(record=i) for i in picked] + [added[k] for k in (*missions.ADDED_KINDS, *council) if k in added]
 
 
 def variant_name(source, entry, output, tail):
     """Existing variant spelling for a retained mission or an added one made from its template (F-247)."""
     display = mapsini.field(source, 'DisplayName') or ''
-    if 'record' in entry:
+    if 'record' in entry or entry.get('kind') in council_pairs.KINDS:
         return missions.variant_display(display, output, tail=tail)
     fallback = (mapsini.unquoted(source, 'MissionType') != mapsini.FIRST_MISSION
                 or (mapsini.unquoted(source, 'CouncilType') or 'eFCMType_None') != 'eFCMType_None')
@@ -238,8 +241,8 @@ def collision(plan, lines):
 
 def _row(source, entry, output, tail, number, independent, title, lwr, blank):
     import installs
-    kept = 'record' in entry
-    key = entry['record'] if kept else entry['kind']
+    kept = 'record' in entry or entry.get('kind') in council_pairs.KINDS
+    key = entry['record'] if 'record' in entry else entry['kind']
     line = source if kept else missions.added_record(source, entry)
     kind = missions.kind_key(line)
     label = missions.label(kind)
@@ -291,7 +294,7 @@ def _apply_area(row, area, number, overridden, mode, warnings):
 
 
 def preview(records, output, identity=None, selected=None, *, lwr=False, blank=False, mode='additional', game=None,
-            loadout_area=None):
+            loadout_area=None, council=None):
     """The proposed game records for a single source map. No writes, reservations or package reads.
 
     records: the install or imported map's lines, in viewer order. output: allocated package stem.
@@ -336,11 +339,19 @@ def preview(records, output, identity=None, selected=None, *, lwr=False, blank=F
     except UnicodeEncodeError:
         errors.append('The game cannot read characters in the source mission records.')
         return result
+    if council_pairs.selected(selected):
+        if independent or blank:
+            errors.append('Council missions from another layout need a Variant installed in Replace mode.')
+            return result
+        if council is None and game is not None:
+            import installs
+            council = council_pairs.records(mapsini.field(records[0], 'Name'), installs.maps_text(game).splitlines())
+    council = council or {}
     if selected is not None and (not isinstance(selected, list) or not selected
-                                 or not all(missions.valid_entry(e, len(records)) for e in selected)):
+                                 or not all(missions.valid_entry(e, len(records), council) for e in selected)):
         errors.append('Choose at least one valid mission and remove any unavailable mission entries.')
         return result
-    chosen = entries(records, selected)
+    chosen = entries(records, selected, council)
     if selected is not None and len(chosen) != len(selected):
         errors.append('Select each mission only once.')
     # Only the generated source is fixed. Added missions use that template even if Abduction is unticked.
@@ -357,7 +368,11 @@ def preview(records, output, identity=None, selected=None, *, lwr=False, blank=F
         index = entry.get('record', template)
         number = labels[index] if 'record' in entry else len(groups.get(entry['kind'], {})) + 1
         try:
-            row = _row(records[index], entry, output, tail, number, independent, (identity or {}).get('title'), lwr, blank)
+            source = council.get(entry.get('kind'), records[index])
+            row = _row(source, entry, output, tail, number, independent, (identity or {}).get('title'), lwr, blank)
+            if entry.get('kind') in council:
+                row['sourceMap'] = mapsini.field(source, 'Name')
+                warnings.append(f"{row['label']} replaces {row['sourceDisplay']} in campaigns. Use Replace.")
         except ValueError as error:
             errors.append(f'Cannot read mission record {index + 1}. {error}')
             continue
@@ -374,7 +389,7 @@ def preview(records, output, identity=None, selected=None, *, lwr=False, blank=F
             row['display'] = row['oldDisplay']
         if loadout_area is not None:
             _apply_area(row, loadout_area, number, overridden, mode, warnings)
-        row['sourceIndex'] = index
+        row['sourceIndex'] = None if row.get('sourceMap') else index
         rows.append(row)
         if blank and lwr and kind == 'LandedUFO' and row['ship'] == 'eShip_UFOEthereal':
             warnings.append('LWR has no stock landed Overseer mission. A campaign may never select this map for one.')

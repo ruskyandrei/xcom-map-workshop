@@ -146,7 +146,8 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     if (!data || data.scope !== 'map' || data.preview || builderMode) return [];
     const out = [], seen = new Set();
     for (const m of headerMissions()) {
-      const kind = String(m.value).startsWith('kind:') ? String(m.value).slice(5) : null;
+      // Paired Council choices also use kind: values, but keep their mission level's own landing.
+      const kind = m.mission?.added ? m.entry?.kind : null;
       const levels = kind ? [data.donors?.[kind]?.stream].filter(Boolean) : (m.mission?.streams ?? []);
       for (const level of levels) {
         if (seen.has(level) || !levelOf(data, level)?.landings?.length) continue;
@@ -158,6 +159,17 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   }
   // a level's mission's words, for the hints and notes
   const missionWords = level => landingMissions().find(m => m.level === level)?.label ?? levelLabel(level);
+  // A paired rescue moves the squad start alone. The level's exit stays at its scripted position.
+  // A zone shared with another mission still shows its normal evac when that mission is selected.
+  const rescueLevel = () => data?.councilMissions?.['Special/Rescue']?.stream;
+  const rescueNote = 'Only the squad start moves. The rescue evac stays at its original exit.';
+  function rescueStart(z) {
+    const level = rescueLevel();
+    if (!level) return false;
+    if (z.id === `level:${level}`) return true;
+    const levels = zoneLevels(z);
+    return levels.includes(level) && (streamSet.has(level) || (levels.length === 1 && z.lwr === false && !z.ew));
+  }
   // the kinds a zone that missions land at may be (spawns.py TICK_KINDS): one place, with an evac
   // (a zone with an alternate place takes no tick either: the Codex review)
   const tickable = z => ['normal', 'inside'].includes(z?.kind ?? 'normal') && z?.alternate === undefined;
@@ -262,13 +274,13 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     if (!pickedZone || !landingLayer.visible || !data?.tileGrid?.origin) return null;
     const st = zoneState(), z = levelZoneOf(pickedZone, st)?.zone ?? st.zones.find(v => v.id === pickedZone);
     if (!z) return null;
-    const ground = groundOf(z), [nx, ny, nz] = data.tileGrid.dimensions ?? [Infinity, Infinity, 1], b = evacBox(z);
+    const ground = groundOf(z), [nx, ny, nz] = data.tileGrid.dimensions ?? [Infinity, Infinity, 1], b = rescueStart(z) ? null : evacBox(z);
     const spots = zoneSoldiers(z, st).map(s => soldierTile(s.location[0], s.location[1], ground));
-    const all = [...spots, soldierTile(b[0], b[1], ground), soldierTile(b[3], b[4], ground)];
+    const all = b ? [...spots, soldierTile(b[0], b[1], ground), soldierTile(b[3], b[4], ground)] : spots;
     const range = [[Math.min(...all.map(t => t[0])), Math.min(...all.map(t => t[1]))], [Math.max(...all.map(t => t[0])), Math.max(...all.map(t => t[1]))]];
     const tiles = new Set(spots.filter(([i, j]) => i >= 0 && j >= 0 && i < nx && j < ny).map(([i, j]) => `${i},${j}`));
     const level = Math.max(0, Math.min(nz - 1, Math.floor((ground + 1 - tileCorner()[2]) / (data.tileGrid.size?.[2] ?? LEVEL))));
-    return { key: `zone:${z.id}:${z.location.join(',')}:${z.direction}:${z.kind ?? ''}:${spots.flat().join(',')}`,
+    return { key: `zone:${z.id}:${z.location.join(',')}:${z.direction}:${z.kind ?? ''}:${Boolean(b)}:${spots.flat().join(',')}`,
              foot: { tiles, edges: new Set(), outlines: [], base: ground, level, range } };
   }
   // Where the squad stands for a zone (spawns.js soldierSpots): a landing with no frame (the tutorial's) keeps its own
@@ -331,13 +343,15 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
       const tops = soldiers.map(s => floorTop(s.location[0], s.location[1], ground) ?? ground), lift = Math.max(...tops);
       const color = picked ? ZONE_PICKED : unpicked;
       Object.assign(group.userData, { zoneId: z.id, zoneColor: unpicked, zoneMark: mark });
-      const b = evacBox(z);
       // the evac zone's footprint on the ground (picked by it) and its box faintly
-      const foot = new THREE.Mesh(new THREE.PlaneGeometry(b[3] - b[0], b[4] - b[1]).rotateX(-Math.PI / 2), zoneMaterial(color, picked ? 0.32 : 0.18));
-      foot.position.set((b[0] + b[3]) / 2, lift + 3, (b[1] + b[4]) / 2); foot.userData.zoneId = z.id; foot.renderOrder = 3;
-      group.add(foot);
-      const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(b[3] - b[0], b[5] - b[2], b[4] - b[1])), zoneMaterial(color, 0.45, true));
-      box.position.set((b[0] + b[3]) / 2, (b[2] + b[5]) / 2, (b[1] + b[4]) / 2); box.raycast = () => {}; group.add(box);
+      if (!rescueStart(z)) {
+        const b = evacBox(z);
+        const foot = new THREE.Mesh(new THREE.PlaneGeometry(b[3] - b[0], b[4] - b[1]).rotateX(-Math.PI / 2), zoneMaterial(color, picked ? 0.32 : 0.18));
+        foot.position.set((b[0] + b[3]) / 2, lift + 3, (b[1] + b[4]) / 2); foot.userData.zoneId = z.id; foot.renderOrder = 3;
+        group.add(foot);
+        const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(b[3] - b[0], b[5] - b[2], b[4] - b[1])), zoneMaterial(color, 0.45, true));
+        box.position.set((b[0] + b[3]) / 2, (b[2] + b[5]) / 2, (b[1] + b[4]) / 2); box.raycast = () => {}; group.add(box);
+      }
       // the six soldier points, where the squad stands
       soldiers.forEach((s, n) => {
         const dot = new THREE.Mesh(new THREE.CircleGeometry(22, 20).rotateX(-Math.PI / 2), zoneMaterial(color, 0.85));
@@ -492,6 +506,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     return [...seen.values()];
   }
   // The panel for the picked zone: its number, whether it is one of the map's own landings, its kind and mission, notes
+  const kindTitle = $('landingKind').parentElement.title;
   function landingPanel() {
     const panel = $('landingPanel'), st = zoneState(), { zones, own, slots } = st, level = levelZoneOf(pickedZone, st);
     const k = level ? -1 : zones.findIndex(z => z.id === pickedZone);
@@ -505,13 +520,16 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     pickedLevel = level?.level ?? null;
     const rope = sky.ropeIntro?.();
     $('landingIntro').value = rope ? 'rope' : 'default';
+    $('landingKind').parentElement.title = !panel.hidden && rescueStart(level?.zone ?? zones[k])
+      ? 'Inside moves the squad back three tiles. The rescue evac stays at its original exit.' : kindTitle;
     if (level) { levelPanel(level, st); return; }
     if (k < 0) return;
     const z = zones[k];
     $('landingTitle').textContent = `Landing zone ${zoneNumber(zones, k)} of ${zones.length}`;
     missionTicks(z, k, zones);
     const group = own[slots.get(k)]?.group;
-    $('landingInfo').textContent = [slots.has(k) && own.length > 1 ? `Plain EW lands here in place of the map's own landing ${slots.get(k) + 1}${/^Group/.test(group ?? '') ? ` (${group})` : ''}.` : '',
+    $('landingInfo').textContent = [rescueStart(z) ? rescueNote : '',
+      slots.has(k) && own.length > 1 ? `Plain EW lands here in place of the map's own landing ${slots.get(k) + 1}${/^Group/.test(group ?? '') ? ` (${group})` : ''}.` : '',
       z.missionType || z.councilType ? `Kept for ${[z.missionType, z.councilType].filter(Boolean).join(', ')}.` : '',
       `Facing ${z.direction}; ground at ${Math.round(groundOf(z))}.`].filter(Boolean).join(' ');
     $('landingKind').value = ['normal', 'inside'].includes(z.kind) ? z.kind : 'normal';
@@ -545,11 +563,13 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
       const row = document.createElement('label'), input = document.createElement('input'), elsewhere = zones.findIndex((v, j) => j !== k && zoneLevels(v).includes(m.level));
       row.className = 'check'; input.type = 'checkbox'; input.checked = zoneLevels(z).includes(m.level);
       input.disabled = !tickable(z) && !input.checked;
+      const rescue = m.level === rescueLevel();
       row.title = !tickable(z) ? 'Missions land at a normal or inside zone: an alternate zone is two places, and a no-evac zone has no evac to leave by'
+        : rescue ? rescueNote
         : `${m.label} lands here: ${m.donor ? 'its donor level\'s landing' : 'its level\'s own landing'} is laid out at this zone in the Build, its evac with it`
           + (elsewhere >= 0 && !input.checked ? `. It lands at landing zone ${elsewhere + 1} now: ticking it here moves it` : '');
       input.onchange = e => { tickLevel(m.level, z.id, e.target.checked); e.target.blur(); };
-      row.append(input, ` ${m.label} lands here`);
+      row.append(input, rescue ? ` ${m.label} starts here (fixed evac)` : ` ${m.label} lands here`);
       box.append(row);
     }
   }
@@ -559,11 +579,12 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
   // A kept mission's level landing no zone ticks (the Skyranger place plan, E3): where its level has it; a move or a
   // turn writes a zone of its own ticked for it, and a tick on another zone lands the mission there instead
   function levelPanel(l, st) {
-    const z = l.zone, label = missionWords(l.level);
+    const z = l.zone, label = missionWords(l.level), rescue = rescueStart(z);
     $('landingFlightRow').hidden = true; $('landingFlightLine').hidden = true;
-    $('landingTitle').textContent = `${label}'s own landing`;
-    $('landingInfo').textContent = `Where ${l.level} has it: the squad lands here on that mission, and Long War's lines are not used on it. `
-      + `Moved or turned, it becomes a landing zone ticked for the mission; tick the mission on another zone to land it there. Facing ${z.direction}; ground at ${Math.round(groundOf(z))}.`;
+    $('landingTitle').textContent = rescue ? `${label} · squad start` : `${label}'s own landing`;
+    $('landingInfo').textContent = rescue ? `${rescueNote} Facing ${z.direction}. Ground at ${Math.round(groundOf(z))}.`
+      : `Where ${l.level} has it: the squad lands here on that mission, and Long War's lines are not used on it. `
+        + `Moved or turned, it becomes a landing zone ticked for the mission; tick the mission on another zone to land it there. Facing ${z.direction}; ground at ${Math.round(groundOf(z))}.`;
     $('landingKind').value = ['normal', 'inside'].includes(z.kind) ? z.kind : 'normal';
     $('landingKind').disabled = true;
     $('landingMissions').hidden = true;

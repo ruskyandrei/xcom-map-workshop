@@ -27,7 +27,7 @@ class ReleaseTests(unittest.TestCase):
     def test_the_zip_takes_the_editors_modules_and_no_lab_or_patch_tools(self):
         names = {p.relative_to(make_release.TOOLS).as_posix() for p in make_release.modules()}
         for needed in ('viewer/viewer.py', 'viewer/gamesetup.py', 'editor/build.py', 'editor/compiler.py',
-                       'viewer/map_identity.py', 'viewer/blank_source.py', 'viewer/new_map.py',
+                       'viewer/map_identity.py', 'viewer/council_pairs.py', 'viewer/blank_source.py', 'viewer/new_map.py',
                        'bake/starter_landing.py', 'bake/starter_lighting.py', 'editor/rope_intro.py',
                        'mapmaking/blank_maps.py', 'mapmaking/identity_settings.py',
                        'bake/native_copy.py', 'bake/relight.py', 'upk/package_grow.py', 'viewer/version.py',

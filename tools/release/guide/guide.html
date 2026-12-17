@@ -2770,7 +2770,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     keeps its shape; stretched, the Build puts a plain box in its place, filling the notches.</li>
   <li><b>Grey boxes</b> are the buildings that stay as the map has them: a van's own building (it goes with the
     van: move the van and its boxes follow, delete it and they go; copy it and the copy has boxes of its own), and
-    the rare one with a floor that has no box.
+    the rare one with a floor that has no box. Unused slots after the last floor no longer lock a building.
+    On either Research Outpost, open <b class="ui">Buildings</b> and pick the observatory roof box to move or resize it.
     They can be clicked and read; selected with their pieces and copied, the copy gets a building of your own with
     the same boxes. A map whose pieces are cleared has none.</li>
   <li><b>A copy</b> of one of the map's buildings is a new building of yours with the same boxes, named after the
@@ -3705,7 +3706,24 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   Station's data recovery or the Research Outpost's covert extraction, and stand where that map has them until you
   place them: in the <a href="#exalt">EXALT view</a>, its landing in the Landing zones view. Its row says so, with a
   chip of how many of the parts its list asks for are still to place, or <b>Placed</b>.</p>
-<p>An added kind is made from the base map's abduction record. A map without one (EXALT HQ, the Temple Ship, base
+<p><b>Paired Council missions.</b> Keep <b class="ui">Variant</b> and the stock layout.
+  Tick the Council rows you want, then build and use <b class="ui">Replace</b> in Manage projects.
+  One project can now cover both layouts' missions. Each tick replaces the named mission on the
+  original map. Unticked missions stay on their original maps. Prepare the map again if you opened it
+  in an older editor. Export for the same game configuration your players use.</p>
+<ul>
+  <li><b>Research Outpost Redux</b> offers <b>Rescue Dr. Marazuki</b> and <b>Asset Recovery</b>.
+    EXALT Data recovery is a different mission.</li>
+  <li><b>URB_PierA_Asian</b> offers the Pier rescue and Asset Recovery.</li>
+  <li><b>URB_CommercialAlley_Terror</b> offers the Commercial Alley rescue.</li>
+  <li><b>URB_TruckStop_EWI</b> offers Asset Recovery with the west fast-rope intro.</li>
+  <li><b>URB_StreetHurricane</b> offers the Terror layout's Council extraction.</li>
+</ul>
+<p>Pick the mission in the header and check its squad start and objectives.
+  Moving a rescue squad leaves the scripted exit in place. Keep the route to that exit clear.
+  Truck Stop uses a separate fast-rope scene when you set custom squad starts.
+  Check Council missions from a campaign to see which map the game selects.</p>
+<p>Other added kinds use the base map's abduction record. A map without one (EXALT HQ, the Temple Ship, base
   defence and a few others) gives it its first mission's record, less a level of that mission that holds nothing but
   its voice lines, and none of its name: an abduction added on EXALT HQ plays without the EXALT raid's lines, and
   lands as the map's own missions do (the fast-rope intro).</p>

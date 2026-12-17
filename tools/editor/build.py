@@ -166,6 +166,7 @@ import map_sources  # noqa: E402
 import maplist  # noqa: E402
 import mapsini  # noqa: E402
 import missions as mission_kinds  # noqa: E402
+import council_pairs  # noqa: E402
 import outputnames  # noqa: E402
 import pictures  # noqa: E402
 import procs  # noqa: E402
@@ -594,10 +595,10 @@ def template_record(records):
     return records[mapsini.slot_record(records, range(len(records)))]
 
 
-def mission_entries(records, listed):
+def mission_entries(records, listed, council=()):
     """The missions the variant serves, as `missions` entries: every base map record ({record: i}) when the project
     lists none, else the project's valid entries, its base records in project order and then its added kinds."""
-    return map_identity.entries(records, listed)
+    return map_identity.entries(records, listed, council)
 
 
 def mission_level(name):
@@ -614,7 +615,7 @@ def script_cut(script):
 
 def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None, zones=None, missions_list=None,
                  drop_patches=False, time_of_day=None, leave_out=(), drop_streams=(), *,
-                 identity=None, lwr=False, blank=False, loadout_area=None):
+                 identity=None, lwr=False, blank=False, loadout_area=None, council_rope=False):
     """The variant's config lines from the game install's (lists of lines): one DefaultMaps.ini record per record of
     the base map (its missions), each under the variant's name and out of rotation, streaming `patch` unless it is
     None and the variant's own intro copies in place of the originals (`intros`, {original: copy}); landing zones and
@@ -647,9 +648,15 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
     records, missions, slots, stands, matched, dropped = [], [], [], [], [], []
     found = base_records(maps, base)
     template = template_record(found)
+    requested = council_pairs.selected(missions_list)
+    council = council_pairs.records(base, maps) if requested else {}
+    if requested and (identity is not None or blank or len(requested) != len(set(requested))
+                      or any(k not in council for k in requested)):
+        raise BuildError('A paired Council mission needs its original record and a compatible Variant. Check Missions.')
     policy = None
     if identity is not None or blank or loadout_area is not None:
-        plan = map_identity.preview(found, variant, identity, missions_list, lwr=lwr, blank=blank, loadout_area=loadout_area)
+        plan = map_identity.preview(found, variant, identity, missions_list, lwr=lwr, blank=blank, loadout_area=loadout_area,
+                                    council=council)
         if not plan['ok']:
             raise BuildError(' '.join(plan['errors']))
         names = {row['id']: row for row in plan['rows']}
@@ -664,9 +671,11 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
             added_template, left_out = mapsini.drop_streams(template, leave_out)
         else:
             added_template = template
-        for entry in mission_entries(found, missions_list):
-            if 'record' in entry:
-                index, base_line = entry['record'], found[entry['record']]
+        for entry in mission_entries(found, missions_list, council):
+            paired = entry.get('kind') in council
+            if 'record' in entry or paired:
+                index = entry['kind'] if paired else entry['record']
+                base_line = council[index] if paired else found[index]
                 mission = mission_label(base_line)
                 base_display = mapsini.field(base_line, 'DisplayName') or ''
             else:
@@ -684,7 +693,7 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
                 # Keep the preview's aliases and disambiguation before any stream or rotation edit can merge rows.
                 own = names[index]['display']
             elif display is None or isinstance(display, dict):
-                own = map_identity.variant_name(base_line if 'record' in entry else template, entry, variant,
+                own = map_identity.variant_name(base_line if 'record' in entry or paired else template, entry, variant,
                                                 (display or {}).get('tail', ''))
 
             def named(label, again=False):
@@ -701,7 +710,12 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
             if drop_patches or drop_streams:
                 record, gone = mapsini.drop_for(record, dict(dropPatches=drop_patches, dropStreams=list(drop_streams)))
                 dropped += [s for s in gone if s not in dropped]
-            record = mapsini.renamed_maps(record, intros)
+            if paired and intro_stream(base_line):
+                # A level bringing a landing needs its own flight, even when the base also has a custom intro.
+                flight = council_pairs.flight(base, index, variant, intros, council_rope)
+                record = mapsini.renamed_maps(record, {**(intros or {}), council_pairs.DROPSHIP: flight})
+            else:
+                record = mapsini.renamed_maps(record, intros)
             record, slot = mapsini.add_stream(record, patch) if patch else (record, None)
             if policy:
                 streams = mapsini.slot_streams(record)
@@ -754,6 +768,7 @@ def config_lines(maps, lz, minimods, base, variant, patch, display, intros=None,
     if policy and not policy['includeMiniMods'] and rules is not None:
         rules = []
     return dict(maps=records, missions=missions, recordMissions=stands, matchedNames=matched, streamSlots=slots,
+                **({'councilRecords': {key: council_pairs.fingerprint(council[key]) for key in requested}} if requested else {}),
                 **({'identity': policy} if policy else {}),
                 **({'loadoutArea': loadout_area} if loadout_area is not None else {}),
                 landingZones=zones, miniMods=rules, **({'missionsFromProject': True} if isinstance(missions_list, list) else {}),
@@ -1608,6 +1623,10 @@ class Build:
         names = [self.variant] + ([self.patch] if self.has_patch else [])
         records = base_records(self.maps_lines(), self.map)
         names += [self.copy_name(s) for s in intro_streams(records, self.own())]
+        if self.council_flight():
+            names.append(council_pairs.intro_name(self.variant))
+        if self.native.get('councilRope'):
+            names.append(council_pairs.rope_name(self.variant))
         streams = set(self.native.get('streamHides') or {}) | set(self.native.get('streamMoves') or {}) | set(self.talk_clears()) \
             | set(self.native.get('streamValues') or {}) | set(self.native.get('streamAdds') or {}) \
             | set(self.native.get('streamAreas') or {}) | set(self.native.get('streamScripts') or {}) \
@@ -2243,6 +2262,46 @@ class Build:
         self.pictured = dict(sha256=named, format=PICTURE_FORMAT)
         self.stage('picture', written=True, export=report.get('export'), how=report.get('how'), **self.pictured)
 
+    def council_flight(self):
+        """Check the chosen scripts against their prepared layers. Return the source of a separate flight, if any."""
+        requested = council_pairs.selected(self.missions_listed)
+        if not requested:
+            return None
+        rows = council_pairs.records(self.map, self.maps_lines())
+        donor = None
+        for kind in requested:
+            mission = (self.scene.get('councilMissions') or {}).get(kind)
+            if self.library or kind not in rows or not mission or mission != council_pairs.describe(self.map, kind, rows[kind]):
+                raise BuildError('The paired Council mission changed. Prepare the stock layout and check Missions.')
+            for stream in mission['streams']:
+                if sha256(self.stream_file(stream)) != self.scene['streams'][stream].get('sha256'):
+                    raise BuildError(f'{stream} changed. Prepare the stock layout again and check Missions.')
+            if mission['landing'] and intro_stream(rows[kind]):
+                donor = mission['source']
+        return donor
+
+    def council_intro(self, cooked_dir):
+        donor = self.council_flight()
+        if plan := self.native.get('councilRope'):
+            rope_intro.write(self, cooked_dir, 'CouncilRope', INTRO_COPY, BuildError,
+                             plan=plan, copy=council_pairs.rope_name(self.variant))
+        if not donor:
+            return
+        name = council_pairs.intro_name(self.variant)
+        report = self.work / 'council-intro.json'
+        dst = cooked_dir / (name + '.upk')
+        extra = []
+        if frame := self.native.get('councilLanding'):
+            moves = self.work / 'council-landing.json'
+            moves.write_text(json.dumps([dict(index=0, frame=frame, level=True)]), encoding='utf-8', newline='\n')
+            extra = ['--landing-moves', moves]
+        self.tool(None, [sys.executable, '-B', '-u', INTRO_COPY, self.stream_file(council_pairs.DROPSHIP),
+                         dst, donor, self.variant, '--report', report, '--map', self.stream_file(donor)] + extra,
+                  self.work / 'logs' / 'council-intro.log')
+        if not dst.is_file():
+            raise BuildError(f'No dropship intro for {donor}. Check the Council mission in the game install.')
+        self.stage('council-intro', source=donor, copy=name)
+
     def intro_copies(self, cooked_dir, records):
         """The variant's own intros (F-45, F-76), one per intro its base records stream (an imported base's own copy
         among them): {stream: copy}."""
@@ -2432,6 +2491,7 @@ class Build:
         if self._talk is None:
             donors = set(mission_kinds.donor_streams().values())
             names = {s for r in base_records(self.maps_lines(), self.map) for s in mapsini.slot_streams(r)} | donors
+            names.update(s for m in self.scene.get('councilMissions', {}).values() for s in m['streams'])
             found = {n: map_sources.stream_file(self.lwr, self.imported if self.library else None, self.map, n)
                      for n in names}
             try:
@@ -2686,6 +2746,7 @@ class Build:
         maps = cfg('DefaultMaps.ini')
         records = base_records(maps, self.map)
         intros = self.intro_copies(cooked_dir, records)
+        self.council_intro(cooked_dir)
         streams = self.stream_copies(cooked_dir)
         clears = self.talk_clears()
         replace = dict(intros, **streams)
@@ -2706,6 +2767,7 @@ class Build:
                              drop_patches=bool(self.native.get('dropPatches')), time_of_day=self.time_of_day,
                              leave_out=leave, drop_streams=self.native.get('dropStreams') or (),
                              identity=self.doc.get('mapIdentity'), blank='blankBase' in self.doc,
+                             council_rope=bool(self.native.get('councilRope')),
                              lwr=settings_module.game_kind(self.lwr) == 'lwr', loadout_area=self.doc.get('loadoutArea'))
         if checked := self.compile_report.get('mapIdentity'):
             if checked['recordsSha256'] != lines['identity']['recordsSha256']:

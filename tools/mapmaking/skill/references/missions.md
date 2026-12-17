@@ -21,6 +21,16 @@ of them are checked in the compile report first and confirmed in the game.
   for a kind the editor adds: `Abduction`, `TerrorSite`, `Special/Bomb`, `CaptureAndHold`, `CovertOpsExtraction`,
   `Crash` and `LandedUFO` (the two UFO kinds with a `ship`, such as `eShip_UFOSmallScout`). Left out, the variant
   serves every record of the base map.
+- **Paired Council missions** are optional on specific stock variants. Run
+  `mapmaker features <key> council --json` after preparing the layout. Each entry gives the
+  original map, script level, selection and kind. Only add kinds listed for this layout.
+  For example, on Research Outpost Redux add
+  `{"op":"missions","add":[{"kind":"Special/Rescue"},{"kind":"Special/Assault"}]}`
+  to a change list for Marazuki and Asset Recovery. Keep Variant, leave the layout in place
+  and choose Replace for the pack. Check `selected` with the same command and inspect the
+  original mission names with `mapmaker settings show <key> --json`. Check the starts,
+  VIP, evacuation and any changed floors before asking the user to play. Council Asset
+  Recovery and EXALT Data recovery are distinct missions.
 - **An abduction needs fog pods and fogged people** (below). A terror site's civilians are placed by the game at free
   spots; keep them out of places with no-spawn volumes.
 - **Plan for plain Enemy Within as well as Long War Rebalance** where the map is meant for both, and say which parts

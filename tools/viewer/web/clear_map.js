@@ -456,6 +456,13 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
                detail: [objects.length ? `${plural(objects.length, 'object')} in its stream${cleared ? ', standing where the original map has them' : ''}.` : '',
                         lost ? `${plural(lost, 'object')} of the map's floor taken from under ${lost === 1 ? 'it' : 'them'} (the Build warns).` : ''].filter(Boolean).join(' ') };
     });
+    for (const [kind, m] of Object.entries(data.councilMissions ?? {})) {
+      const checked = has({ kind });
+      rows.push({ entry: { kind }, label: m.label, checked, chip: 'Council',
+        detail: `From ${m.source}. Use Replace to play this mission on your variant.`,
+        disabled: checked ? null : projectIdentity ? 'Switch to Variant first.'
+          : partCleared(clearedParts, 'pieces') ? 'Restore the original layout first.' : null });
+    }
     for (const [kind, k] of Object.entries(ADDED_KINDS)) {
       if (baseHas(kind) && !listed.some(e => e.kind === kind)) continue;     // the base map's own record is the row for it
       const entry = listed.find(e => e.kind === kind) ?? { kind, ...(k.ufo ? { ship: 'eShip_UFOSmallScout' } : {}) };
@@ -471,8 +478,9 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
       title: asked ? 'What is this map for?' : `Missions${project ? ` of ${project.doc.name}` : ''}`,
       note: project?.doc.blankBase ? 'Choose one or more missions. You can remove Abduction. The editor adds the ship names and bomb marker required by LWR.'
         : asked ? 'The cleared map is played as the missions ticked here; the Build writes a record for each. Missions in the Map menu changes them later.'
-        : 'The Build writes a record for each mission ticked, and Play in game plays one of them. An added kind is made from the base map\'s abduction record. '
-          + 'On a map without one it is made from the map\'s first mission, less a level that holds only that mission\'s voice lines.',
+        : Object.keys(data.councilMissions ?? {}).length
+          ? 'Council choices keep the original mission scripts. Replace assigns the selected missions to this map.'
+          : 'Choose which missions use this map. Play in game tests one selected mission.',
       rows, onOk: entries => setMissions(entries),
     });
   }
@@ -601,7 +609,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
   $('groundGridToggle').onchange = e => { setGroundGrid(e.target.checked); e.target.blur(); };
   // The map's missions (an export's `missions`: its DefaultMaps.ini records) and the one whose streamed packages show.
   // missionPickValue is the picker's value: a record's index ('0', '1', ...), or 'kind:<kind>' for a kind the project
-  // adds (mission types plan, D2), which streams nothing; missionIndex is the record's index, -1 for an added kind.
+  // adds. A paired kind shows its original streams. missionIndex is -1 for an added kind.
   // (missionIndex, the picker's value, missionPickValue, and the streams shown, streamSet: editor_state.js)
   // (an added kind the address asks for, askedPick: editor_state.js)
   // The missions the header's picker lists: the map's records, or the project's missions when it names them (its
@@ -612,7 +620,11 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     const all = missions.map((m, i) => ({ value: String(i), index: i, label: labels[i], mission: m }));
     if (!Array.isArray(projectMissions)) return all;
     const kept = new Set(projectMissions.filter(e => Number.isInteger(e.record)).map(e => e.record));
-    return [...all.filter(m => kept.has(m.index)),
+    const council = data?.councilMissions ?? {};
+    const paired = projectMissions.filter(e => council[e.kind]).map(e => ({
+      value: `kind:${e.kind}`, index: -1, label: council[e.kind].label, mission: council[e.kind],
+    }));
+    return [...all.filter(m => kept.has(m.index)), ...paired,
             ...projectMissions.filter(e => ADDED_KINDS[e.kind]).map(e => ({ value: `kind:${e.kind}`, index: -1,
                                                                             label: `${ADDED_KINDS[e.kind].label} (added)`, mission: addedMission(e.kind), entry: e }))];
   }
@@ -654,7 +666,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
     const missions = data?.preview ? [] : data?.missions ?? [];
     const v = String(value ?? '0');
     if (v !== missionPickValue) setEffectsDirty(true);
-    if (v.startsWith('kind:')) { setMissionPickValue(v); setMissionIndex(-1); setStreamSet(new Set()); return; }
+    if (v.startsWith('kind:')) { setMissionPickValue(v); setMissionIndex(-1); setStreamSet(shownStreams()); return; }
     const index = Number(v);
     setMissionIndex(Number.isInteger(index) && missions[index] ? index : 0);
     setMissionPickValue(String(missionIndex));
@@ -664,7 +676,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
   // cleared map, whose build streams none of them: their pieces, lights, effects and spawn points were made for the map
   // that is gone, KB-23; or the patch levels' own part, KB-39).
   function shownStreams() {
-    const names = missionIndex >= 0 ? (data?.preview ? [] : data?.missions ?? [])[missionIndex]?.streams ?? [] : [];
+    const names = data?.preview ? [] : headerMission()?.streams ?? [];
     const dropped = patchesDropped(clearedParts);
     return new Set(names.filter(s => !(dropped && data.streams?.[s]?.kind === 'lwr')));
   }

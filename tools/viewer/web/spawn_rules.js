@@ -4,6 +4,8 @@
 // tools/viewer/spawnrules.py). Pure: no page, no three.js. The table follows the spawns plan's 2.3 and 2.4 and the
 // decompiled Long War mutators (XComPodSpawnMutator, XComMeldSpawnMutator, XComSpawnAlienMutator, XComBombMutator).
 
+import { kindKey as key } from './missions.js';
+
 /** Whether a family's Long War mutator is in the install's loader ('active'), from the rules; false on plain EW. */
 export const active = (rules, family) => rules?.[family] === 'active';
 
@@ -18,7 +20,6 @@ const MELD_MISSIONS = new Set(['Abduction', 'Crash', 'LandedUFO']);
 // the missions whose landing Long War leaves where the map puts it (XComLZMutator)
 const LANDING_LEFT = new Set(['CovertOpsExtraction', 'CaptureAndHold', 'Special/Rescue', 'Special/Extraction']);
 
-const key = m => (m?.type === 'Special' ? ({ 'Council bomb': 'Special/Bomb', 'Council rescue': 'Special/Rescue', 'Council extraction': 'Special/Extraction', 'Council assault': 'Special/Assault' }[m.label] ?? 'Special') : m?.type ?? '');
 // a name's last part, as dom_words.js' short, but '' for a missing path (null or undefined)
 const short = path => String(path ?? '').split('.').pop();
 

@@ -379,6 +379,10 @@ if ($Action -eq 'uninstall') {
 if ($Action -ne 'install') { Fail "Unknown action '$Action': install or uninstall." }
 
 # ---- install
+if ($pack.game -eq 'Enemy Within' -and @($pack.maps | Where-Object { $_.pairedSources }).Count -and
+    (Test-Path -LiteralPath (Join-Path $Game 'XEW\XComGame\Config\DefaultLZMutator.ini') -PathType Leaf)) {
+    Fail 'This pack uses the original Enemy Within Council records. Rebuild it for this game. Nothing was changed.'
+}
 if ($pack.requiresLwr -and -not (Test-Path -LiteralPath (Join-Path $Game 'XEW\XComGame\Config\DefaultLWRebalance.ini') -PathType Leaf)) {
     Fail 'This pack requires Long War Rebalance. Nothing was changed.'
 }
@@ -501,6 +505,11 @@ foreach ($map in @($pack.maps)) {
         # pack from before switch comments out every one.
         $only = $null
         if ($map.PSObject.Properties.Name -contains 'switch') { $only = [string[]]@($map.switch) }
+        if ($null -ne $only -and $map.PSObject.Properties.Name -contains 'pairedSources') {
+            foreach ($other in $map.pairedSources) {
+                $live += '|^\s*Maps=\(.*' + (Get-MapNamePattern $other)
+            }
+        }
         for ($i = 0; $i -lt $maps.Count; $i++) {
             if ($maps[$i] -notmatch $live) { continue }
             if ($null -ne $only) {

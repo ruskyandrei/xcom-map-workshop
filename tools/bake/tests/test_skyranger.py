@@ -67,6 +67,8 @@ class SkyrangerAlone(unittest.TestCase):
     def test_the_skyranger_alone_is_an_edit_of_the_map(self):
         state = lambda **kw: native_copy.BuildState('src.upk', 'out', 'V', [], **kw)  # noqa: E731
         self.assertFalse(state().has_edit())
+        # A paired mission can require only a new landing tag on the base map.
+        self.assertTrue(state(retag=dict(actors=['Point'], tags={'Point': 'Group0_MapWorkshopLanding'})).has_edit())
         self.assertFalse(state(skyranger=dict(shown=True, takenOut=[])).has_edit())
         self.assertTrue(state(skyranger=dict(shown=False, takenOut=['XComLevelActor_5'])).has_edit())
         self.assertTrue(state(skyranger=dict(shown=True, takenOut=[], place=dict(location=[0, 0, 0], yaw=0))).has_edit())

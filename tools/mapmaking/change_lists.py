@@ -323,7 +323,8 @@ OPERATIONS = {
     'missions': Operation('7c', 'The missions the map serves, as the Missions window lists them: `set` the whole list (null: '
                           'every one of the base map\'s), or `add` entries and `drop` positions of the list as it is. An '
                           'entry is one of the base map\'s missions, {"record": n}, or an added kind, {"kind": ...} (with '
-                          '"ship" for a UFO kind).',
+                          '"ship" for a UFO kind). Use features <key> council --json for optional Council kinds. '
+                          'These need a compatible Variant and Replace.',
                           [('set', 'entries', 'the whole list, or null'), ('add', 'list', 'entries to add'),
                            ('drop', 'list', 'positions of the list to take out (from 0)')]),
 }

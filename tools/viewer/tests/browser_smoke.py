@@ -81,7 +81,7 @@ from browser_editing_tools import (
     check_adding, check_align, check_box_select, check_copy_drag, check_cover, check_destruction, check_groups,
     check_recipe, check_typed_pose,
 )
-from browser_mission import check_spawn_edits, check_spawns_view, check_streams
+from browser_mission import check_council_pairs, check_spawn_edits, check_spawns_view, check_streams
 from browser_view import (
     check_dense, check_footprints, check_header, check_previews, check_skins, check_tile_grid_view, check_wire,
 )
@@ -168,6 +168,8 @@ CHECKS = (
           'builder, as viewer_api_names.json records them (pages of its own)'),
     Check('tactical', on_page(__import__('browser_tactical').check_tactical), 'Tactical Preview on the rail, read-only keys and exit'),
     Check('streams', on_page(check_streams), 'the missions\' streamed packages, their mission select and pieces'),
+    Check('council-pairs', on_page(check_council_pairs), 'Research Outpost Redux Council missions, level switches and project reopen',
+          needs=('projects',), when=version(63), full=False),
     Check('spawns', on_page(check_spawns_view, check_spawn_edits), 'the Spawns view and spawn edits'),
     Check('skins', check_skins, 'skinned meshes posed by their own skeletons; a door and a prop pictured', when=version(7)),
     Check('map-lights', check_map_lights, 'the map\'s own lights: neutral by default, the map\'s switchable, the shader\'s grid',
@@ -525,6 +527,7 @@ ALL_RUNS = (
                                                                         'grid-panel,made-break,made-openings,rock-corner,select-kind,diagonal,'
                                                                         'flags-gate,flags-closes-tile,prepare-routes,car-part-delete,ladders,ladder-prefab']),
     dict(name='documents', map='URB_Bar', smoke=['--projects', '--only', 'find-defaults,documents']),
+    dict(name='council-pairs', map='URB_ResearchOutpost_EWI', smoke=['--projects', '--only', 'council-pairs']),
     dict(name='controls', map='URB_Bar', smoke=['--projects', '--only', 'step-pick,step-views,carried-copy,same-controls,rail-lists,'
                                                                          'open-window,precache-pictures,car-parts,exalt']),
     dict(name='police', map='URB_PoliceStation', smoke=['--projects', '--only', 'walls,looks,room-buttons,light-bar,free-handles,texture-mapping,'

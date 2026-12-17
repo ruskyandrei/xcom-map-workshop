@@ -92,7 +92,7 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
   // (a build on an imported map the game has no record of goes in beside: there is nothing of the game's to replace)
   // An older saved pack might still say Replace. Keep that conflict visible until the author
   // explicitly chooses Additional. The server refuses the incompatible request before writing.
-  const modeOf = p => p.build?.imported && !p.build.independent ? 'additional' : own.get(p.id) ?? (p.inGame?.rotation || 'additional');
+  const modeOf = p => p.build?.pairedCouncil ? 'replace' : p.build?.imported && !p.build.independent ? 'additional' : own.get(p.id) ?? (p.inGame?.rotation || 'additional');
   const sortKey = () => (SORTS[els.sort.value] ? els.sort.value : 'savedAt');
   const sorter = (a, b) => (DOWN[sortKey()] ? -1 : 1) * SORTS[sortKey()](a, b);
   const words = () => els.search.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
@@ -350,9 +350,10 @@ export function createProjectManager({ els, api = managerApi, mapLabel, onOpen, 
         seg.setAttribute('aria-label', `How ${p.name ?? p.id} goes into the game`);
         for (const [value, label] of [['additional', 'Additional'], ['replace', 'Replace']]) {
           const on = modeOf(p) === value;
-          const none = value === 'replace' && (p.build.imported || p.build.independent);
+          const none = value === 'additional' ? p.build.pairedCouncil : (p.build.imported || p.build.independent);
           const button = el('button', { type: 'button', textContent: label, className: on ? 'on' : '', disabled: none,
-                                        title: none ? (p.build.independent ? 'Independent maps require Additional'
+                                        title: none ? (p.build.pairedCouncil ? 'Paired Council missions require Replace'
+                                          : p.build.independent ? 'Independent maps require Additional'
                                           : 'The game has no original of this imported map to replace') : MODE_TITLES[value] });
           button.setAttribute('role', 'radio'); button.setAttribute('aria-checked', on);
           button.onclick = () => { own.set(p.id, value); renderPicked(); update(); };

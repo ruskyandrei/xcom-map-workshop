@@ -71,6 +71,15 @@ def features(args):
     r = Result('features', args.key)
     r.revision = doc['revision']
     r.data.update(copy=project_edits.copy_record(folder, owner, doc, digest), grid=scene.s['tileGrid'])
+    if args.kind in (None, 'council'):
+        r.data['council'] = {}
+        for kind, mission in (scene.s.get('councilMissions') or {}).items():
+            checked = dict(kind=kind) in (doc.get('missions') or [])
+            r.data['council'][kind] = dict(mission, selected=checked, mode='replace')
+            r.note('council', f"{mission['label']} from {mission['source']} ({kind}, "
+                   f"{'selected' if checked else 'available'}). Install or export as Replace.")
+        if args.kind == 'council' and not r.data['council']:
+            r.note('council', 'No paired Council missions on this prepared layout.')
     if args.kind in (None, 'diagonal'):
         r.data['diagonal'] = dict(original=(scene.s.get('tactical') or {}).get('diagonalCover') or [],
                                   project=doc.get('diagonalCover'), corners=CORNERS)
@@ -370,9 +379,11 @@ class FeatureChanges:
 
 
 def add_commands(commands):
-    p = commands.leaf('features', features, 'Inspect EXALT objectives and waves, diagonal cover marks and Long War patch targets',
+    p = commands.leaf('features', features, 'Inspect paired Council missions, EXALT objectives and waves, diagonal cover and Long War patches',
                       description='Read one saved project and its prepared base. Use --json for original records, project edits, '
-                      'zone assignments, wave sets and script change IDs. Each EXALT and patch level lists the base map mission '
+                      'zone assignments, wave sets and script change IDs. The council list gives each optional mission kind, '
+                      'original map, level and selection. Use the missions operation and Replace. '
+                      'Each EXALT and patch level lists the base map mission '
                       'records that use it (baseMissions), including records the project omits. Use these targets in patch apply.')
     p.add_argument('key')
-    p.add_argument('kind', nargs='?', choices=('diagonal', 'patches', 'exalt'))
+    p.add_argument('kind', nargs='?', choices=('diagonal', 'patches', 'exalt', 'council'))
