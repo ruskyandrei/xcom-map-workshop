@@ -12,6 +12,9 @@ Statuses:
 
 ## Open now
 
+- F-416 (17 December, [EXP-169](experiments/EXP-169-new-map-foundation.md)). A blank layout on
+  the multiplayer stage builds with an Abduction record. The minimum package for a playable
+  single-player starting map is still open.
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
   [EXP-160](experiments/EXP-160-startup-grid.md) repeated the failure. The landed layout played up to 20.
@@ -8271,6 +8274,17 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
   enemies the squad sees (if nothing reads an unseen alien's flankers); a list of units for the loops.
 
 ## Toolchain
+
+### F-416 · An empty scene on the blank stage retains multiplayer content
+
+**Open** (17 December 2026, [EXP-169](experiments/EXP-169-new-map-foundation.md), offline).
+Quick Build on `CB2_MP_Blank` at 54 × 54 × 12 with all 22 scenery actors deleted gave a fresh
+export with one level volume and one light. All 22 actors remained stored outside the live list.
+The equipped level had six soldier starts and four cursor volumes alongside the twelve original
+spawn points. Selecting just Abduction produced one Abduction record with the multiplayer
+map's family. No Skyranger was found. A grounded version stripped of the five test props kept
+the same spawn and identity constraints. Check the minimum live and stored dependencies, landing,
+campaign selection and saves before using a derived package as a single-player starting map.
 
 ### F-415 · Two bare stream names hide Research Outpost's extraction level
 
