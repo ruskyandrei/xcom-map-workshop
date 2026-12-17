@@ -43,6 +43,9 @@ export function createGameLook({ $, assetUrl, camera, content, controls, editSta
   const missingExtensions = missingByAddress(globalThis.location?.search);
   const hasExtension = name => !missingExtensions.has(name) && Boolean(renderer.extensions.has(name));
   let releaseTargets = null;
+  // Game at startup samples the original lightmapped parts before the project's moves and
+  // broken states. Loading the atlases does not require drawing or compiling the original scene.
+  const loadBaked = () => Promise.resolve(bakedLight?.load()).then(refreshBaked);
   function warmLook() {
     clearTimeout(releaseTargets);
     postReady = false;
@@ -56,7 +59,7 @@ export function createGameLook({ $, assetUrl, camera, content, controls, editSta
       }, 30000);
       return Promise.resolve();
     }
-    const warming = postWarming = Promise.resolve(bakedLight?.load()).then(refreshBaked).then(() => postChain.warm(world, camera))
+    const warming = postWarming = loadBaked().then(() => postChain.warm(world, camera))
       .catch(error => console.warn(`Game look shaders not compiled ahead: ${error.message}`))
       .then(() => { if (postWarming === warming && gameLook()) postReady = true; });
     return warming;
@@ -129,6 +132,6 @@ export function createGameLook({ $, assetUrl, camera, content, controls, editSta
             baked: () => bakedLight?.state() ?? null, setBaked: on => bakedLight?.set(on), buildLight: () => buildLightState() };
   }
 
-  return { drawFrame, gameLook, grabView, postHooks, refreshBaked, startBaked, showBuildLight, updateFog,
+  return { drawFrame, gameLook, grabView, loadBaked, postHooks, refreshBaked, startBaked, showBuildLight, updateFog,
            updateSunShadows, viewAtmosphere, warmLook };
 }

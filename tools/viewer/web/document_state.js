@@ -110,9 +110,9 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
   // Put a project state on the map: originals moved or deleted, copies added. Records naming pieces this export does
   // not have are returned, to be kept and saved back unchanged; nothing is matched by short name.
   const foreignNoted = new Set();
-  async function applyState(state, progress = null) {
+  async function applyState(state, progress = null, templates = null) {
     // pieces of other maps: their templates read first (a map the install lacks leaves its records carried)
-    for (const message of await loadForeignTemplates(state.added, progress))
+    for (const message of await loadForeignTemplates(state.added, progress, templates))
       if (!foreignNoted.has(message)) { foreignNoted.add(message); projectNote(`${message}: its copies are kept and saved back unchanged.`); }
     clearEdits();
     const unknownBuildings = restoreSettings(state);

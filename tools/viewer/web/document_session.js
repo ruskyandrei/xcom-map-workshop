@@ -15,7 +15,8 @@
 import { cleanupOf, savedCleanup } from './exalt_cleanup.js';
 import { clearedPartsOf } from './clear_parts.js';
 import { onHub, PICK } from './edit_hub.js';
-import { logEvent, openTimer } from './editor_log.js';
+import { logEvent } from './editor_log.js';
+import { readableEdits } from './project_open.js';
 import { activeMapId, adoptedDraft, areaBindings, builder, builderMode, buildTimer, clearedParts, copySerial, data, groups,
          landingRead, landingZones, looksReady, patchAreas, project, projectAtmosphere, projectPatches, projectCleanup, projectBackgroundSound, projectSun, projectSkyranger, projectDiagonal, projectMapInfo, projectMissions, projectSpawnRules, recoveryKept,
          recoveryTimer, recoveryTrouble, saving, setAdoptedDraft, setAskedPick, setLastBuildValue, setLeaving,
@@ -152,23 +153,24 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
     } catch (error) { banner(`Could not leave: ${error.message}`); return false; }
     finally { navigating = false; }
   }
-  async function openProject(id) {
+  async function openProject(read, opening, templates) {
+    const { id } = read;
     if (!projectsAvailable()) { banner('Projects edit a map\'s original layout, so this layout opened without the project.'); return; }
-    let doc;
-    try { doc = await projectApi.load(id); }
-    catch (e) { banner(`The project could not be opened: ${e.message}`); return; }
+    const { doc, error, ms } = await read.done;
+    if (error) { banner(`The project could not be opened: ${error.message}`); return; }
     await looksReady;
     await landingRead;      // (the starting landing zones come from it: review finding 31)
-    if (doc.source?.map !== activeMapId) { goTo({ map: doc.source?.map, scene: null, project: id }); return new Promise(() => {}); }
     // (the server opens only a project it can read: projects.shape_problem. A document whose edits are not lists is
     // refused here too, rather than opened without them and saved back so: review finding 9)
-    const listOrNone = value => value === undefined || Array.isArray(value);
-    if (!listOrNone(doc.overrides) || !listOrNone(doc.added) || typeof doc.source?.sha256 !== 'string') {
-      banner(`The project could not be opened: ${doc.name ?? id} is not a project this editor can read (its edits or its base map are not as a project has them).`);
+    if (!readableEdits(doc) || typeof doc.source.map !== 'string' || !doc.source.map || doc.id !== id) {
+      banner(`The project could not be opened: ${doc?.name ?? id} is not a project this editor can read (its edits or its base map are not as a project has them).`);
       return;
     }
-    $('loading').hidden = false; loadingState(`Opening ${doc.name}…`, 0);
-    const opening = openTimer('project', doc.name);
+    if (doc.source.map !== activeMapId) {
+      if (await goTo({ map: doc.source.map, scene: null, project: id })) return new Promise(() => {});
+      return;
+    }
+    loadingState(`Opening ${doc.name}…`, 0);
     const docOverrides = doc.overrides ?? [], docAdded = doc.added ?? [];
     const docGroups = Array.isArray(doc.groups) ? doc.groups : [];
     const docBindings = Array.isArray(doc.areaLightBindings) ? doc.areaLightBindings : [];
@@ -184,7 +186,7 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
                                        backgroundSound: doc.backgroundSound ?? null, lwrMapInfo: doc.lwrMapInfo ?? null,
                                        atmosphere: doc.atmosphere ?? null, sun: doc.sun ?? null, diagonalCover: doc.diagonalCover ?? null,
                                        skyranger: doc.skyranger ?? null, patches: doc.patches ?? null, exaltCleanup: cleanupOf(doc),
-                                       nextSerial: doc.nextSerial }, openingProgress(doc.name));
+                                       nextSerial: doc.nextSerial }, openingProgress(doc.name), templates);
     opening.step('edits');
     // a building this page can't read is kept and saved back unchanged, and so is one of the map's it can't edit
     carried.buildings = [...(carried.buildings ?? []), ...(Array.isArray(doc.buildings) ? doc.buildings : []).filter(b => !validBuilding(b))];
@@ -202,9 +204,6 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
     touchRecent(id);
     // its last package, and a build still running (opened again, or the page reloaded mid-build): follow it
     projectApi.buildStatus(id).then(s => { if (!setLastBuild(id, s)) return; renderPlayItems(); if (s.state === 'running') followBuild(s, id); }, () => {});
-    $('loading').hidden = true;
-    opening.done({ revision: doc.revision, counts: { overrides: docOverrides.length, added: docAdded.length, groups: docGroups.length,
-                                                     buildings: Array.isArray(doc.buildings) ? doc.buildings.length : 0 } });
     const kept = carried.overrides.length + carried.added.length + carried.groups.length + carried.areaLightBindings.length
       + carried.buildings.filter(validBuilding).length;
     if (kept) projectNote(`${doc.name}: ${plural(kept, 'edit')} name pieces this export does not have; they are kept and saved back unchanged.`);
@@ -217,6 +216,9 @@ export function createDocumentSession({ $, applyState, bombHelperFix, builderDoc
     }
     await offerProjectDraft(id, doc);
     editChanged();
+    return { what: 'project', name: doc.name, map: activeMapId, revision: doc.revision, schema: doc.schemaVersion, readMs: ms,
+             counts: { overrides: docOverrides.length, added: docAdded.length, groups: docGroups.length,
+                       buildings: Array.isArray(doc.buildings) ? doc.buildings.length : 0 } };
   }
   // The newest draft of the project another page session kept (a lost tab's, or another window's), offered back: one
   // that is the saved state already is spent, and goes (the next is offered then).

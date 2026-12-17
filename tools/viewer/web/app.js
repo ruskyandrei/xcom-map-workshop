@@ -35,6 +35,7 @@ import { activeMapId, allRoots, areaShown, assigning, builderMode, cachePrefix, 
          spawnsOn, streamSet, textureDrag, tipDirty, volumeDrag, volumesOn, wallDrag, sizeDrag,
          zonesOn, diagonalOn } from './editor_state.js';
 import { createDocumentSession, projectsAvailable } from './document_session.js';
+import { earlyProject, readProject, startTemplates } from './project_open.js';
 import { createDocumentState } from './document_state.js';
 import { createBuildPlay } from './build_play.js';
 import { createBuilderSession } from './builder_session.js';
@@ -421,8 +422,9 @@ const { applyState, changes, currentStateKey, editState, projectNote } = createD
   clearLightEdits, cloneGroups, editChanged, gizmo, lightEdited, lightState, liveMembers,
   // (and the donors of the looks made walls' faces show: made_looks_wiring.js, made further down, called through; and
   // the materials made shapes' skins name: library_templates.js loadSkinMaterials)
-  loadForeignTemplates: async (added, progress) => [...await loadForeignTemplates(added, progress), ...await loadFaceTemplates(added),
-                                                    ...await loadSkinMaterials(shellsOf(added))],
+  loadForeignTemplates: async (added, progress, templates) => [
+    ...(await templates ?? await loadForeignTemplates(added, progress)), ...await loadFaceTemplates(added),
+    ...await loadSkinMaterials(shellsOf(added))],
   memberOf, movedMatrix, removeRoots, sceneChanged, templateFor,
   // (made with the map grid, further down: called through, since they are not made yet while this runs)
   ownSize: () => ownSize(), setStage: next => setStage(next),
@@ -641,7 +643,7 @@ const { drawPlayArea, endGridDrag, gridHandleAt, gridHandles, gridHit, moveGridD
 
 // The render chain and Build light register here, after the grid and before Clear map takes grabView.
 // Effects and the sun controls are constructed later.
-const { drawFrame, gameLook, grabView, postHooks, refreshBaked, startBaked, showBuildLight, updateFog,
+const { drawFrame, gameLook, grabView, loadBaked, postHooks, refreshBaked, startBaked, showBuildLight, updateFog,
         updateSunShadows, viewAtmosphere, warmLook } = createGameLook({
   $, assetUrl, camera, content, controls, editState, hemisphere, reachedPieces, relitPieces, renderer, sun, world,
   likenessLayer: () => likenessLayer, viewSun: () => viewSun() });
@@ -962,6 +964,16 @@ const { cutaway, drawFloorTiles, floorOptions, floorTileSelect, floorTip, sceneV
   $, cleanupGhostly, cleanupHidden, allBuildings, cutMaterials, editedKey, flashHint, gizmo, grid, helperMaterial, listingsNow, movedLandingActors,
   exaltPickedRoots, patchFill, patchLook, rayAt, refreshPickBox, segButton, select, slabTilesOf, touchShadows, viewport, world,
   zoneFootprint });
+// While a project opens the loading overlay stays up. Do not draw or upload the base layout
+// underneath it. The final shader warmup and first frame use the saved camera and current pieces.
+let restoringProject = false;
+// The loading label itself lets clicks through. Do not allow edits, navigation shortcuts or
+// recovery actions on a partially filled scene, especially while warming the final look.
+function holdProject(hold) {
+  restoringProject = hold;
+  document.body.inert = hold;
+}
+window.addEventListener('keydown', event => { if (restoringProject) event.stopImmediatePropagation(); }, true);
 async function open() {
   stopPickBox();
   setBoxesShownValue(false); setNormalLightsValue(false); setLightsOn(false); setLightsShownValue(false); setZonesOn(false);
@@ -1010,14 +1022,17 @@ async function open() {
   // (timed from the page's own start: its modules' load is part of what the user waits for)
   const opening = openTimer('map', activeMapId, 0);
   loadingState(`Opening ${mapName}: reading its layout…`, 0);
+  const id = parameters.get('project');
+  const read = id && requestedScene === 'scene.json' ? readProject(id, projectApi.load) : null;
+  if (read) holdProject(true);
   const familiesAsked = ask(`/maps/${encodeURIComponent(activeMapId)}/families.json`);
   setData(await fetchJson(cachePrefix+requestedScene, share => loadingState(`Opening ${mapName}: reading its layout…`, 0.1 * share)));
   opening.step('layout');
-  await startScene({ parameters, familiesAsked, mapName, opening });
+  await startScene({ parameters, familiesAsked, mapName, opening, read, early: earlyProject(read, activeMap, data) });
 }
 // Both maps and the prefab workspace start the same editor on a scene. Each part of the scene is started by the
 // module that owns it (scene_start.js: the page's own parts), in the order the page always started them.
-async function startScene({ parameters, familiesAsked, mapName, opening }) {
+async function startScene({ parameters, familiesAsked, mapName, opening, read = null, early = null }) {
   setMergedBuildings(null);
   // No layout menu any more (chosen 7 November): a patch preview (Bar's EXP-07 and EXP-08 layouts)
   // opens only from its address, ?scene=preview-<n>.json.
@@ -1035,6 +1050,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
   const streamObjects = data.preview ? [] : Object.values(data.streams || {}).flatMap(s => s.objects);
   chooseMission(parameters.get('mission') ?? '0');
   if (parameters.get('project') && parameters.get('mission')?.startsWith('kind:')) setAskedPick(parameters.get('mission'));
+  const templates = startTemplates(early, loadForeignTemplates);
   await buildPieces(streamObjects, mapName);
   opening.step('pieces');
   const streamLights = data.preview ? [] : Object.values(data.streams || {}).flatMap(s => s.lights || []);
@@ -1057,14 +1073,9 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
   startBaked();
   applyLighting = applyMapLighting;
   applyLighting();
-  // the pieces' shaders compiled as the map opens, off the page's thread where the browser can (no first-frame freeze);
-  // in the Game look for its target too
-  await renderer.compileAsync(world, camera).catch(error => console.warn(`shaders not compiled ahead: ${error.message}`));
-  opening.step('shaders');
-  await warmLook();
-  opening.step('look');
-  $('loading').hidden = true;
-  opening.done({ counts: { pieces: roots.size, lights: lightRoots.size, ...(data.counts ?? {}) }, look: $('lighting').value });
+  const counts = { pieces: roots.size, lights: lightRoots.size, ...(data.counts ?? {}) };
+  if (!read) await finishOpening(opening, counts);
+  else if (gameLook()) await loadBaked();
   // the ground grid and the landing zones, now that the pieces are on the map (Clear map plan, sections 3 and 4), and
   // the mission's objects (mission types plan, C2)
   refreshGroundGrid(); refreshLandingZones(); refreshSpawnMarkers(); loadSpawnRules(); syncExaltRow();
@@ -1073,12 +1084,22 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
   void refreshInstalls();     // the header's Play button goes by them
   if (!projectsAvailable()) $('projectButton').title = 'Project: open one (Ctrl+O). Saving needs the map\'s original layout: open the map from the map browser (M)';
   prepareOpened(familyTable, mapCatalogue);
+  if (read) {
+    const saved = await openProject(read, opening, templates);
+    if (saved) {
+      applyLighting();
+      opening.step('saved view');
+    }
+    await finishOpening(opening, counts, saved ? { ...saved, baseCounts: counts, early: Boolean(early) }
+      : { projectFallback: read.result?.error ? 'read failed' : 'not applicable', readMs: read.result?.ms });
+    holdProject(false);
+  }
   if (builderMode) {
     builderPage();
     setLibraryScope('all');
     await openPrefabDocument(prefabParameter);
     void prefabTest.reconnect();
-  } else if (parameters.get('project')) await openProject(parameters.get('project'));
+  } else if (!read && parameters.get('project')) banner('Projects edit a map\'s original layout, so this layout opened without the project.');
   // a copy carried from the last map or prefab: the hint says once that Ctrl+V places it here (clipboard.js)
   announceCarried();
   window.viewer = createTestApi({
@@ -1115,6 +1136,18 @@ async function startScene({ parameters, familiesAsked, mapName, opening }) {
     setExaltShown, startExaltPlacing, togglePick, turnPicks, zoneState });
   // every refresh the edit hub's runs list is registered by now (edit_hub.js): a lost one fails here, not silently
   checkHub();
+}
+
+// Warm only the final layout, including the Game look's target. One timer owns every request,
+// including those that began before the map was ready for the project's edits.
+async function finishOpening(opening, counts, saved = null) {
+  await renderer.compileAsync(world, camera).catch(error => console.warn(`shaders not compiled ahead: ${error.message}`));
+  opening.step('shaders');
+  await warmLook();
+  opening.step('look');
+  if (restoringProject) drawFrame();
+  $('loading').hidden = true;
+  opening.done({ counts, look: $('lighting').value, ...saved });
 }
 
 $('keepView').checked = keepView();
@@ -1509,7 +1542,7 @@ renderer.setAnimationLoop(() => {
   // the map's baked shadows of its sun stand for its own light alone: a turned sun takes the live shadow map (B3)
   updateSunShadows();
   tactical.tick(now);
-  if (needsDraw(now)) {
+  if (!restoringProject && needsDraw(now)) {
     drawFrame();
     lastDraw = now; lastRender = renderer.info.render.frame;
   }
@@ -1518,4 +1551,7 @@ renderer.setAnimationLoop(() => {
 setInterval(() => {
   if (!$('statsLine').hidden) $('stats').textContent = `${renderer.info.render.calls} draw calls · ${renderer.info.render.triangles.toLocaleString()} triangles`;
 }, 1000);
-open().catch(e => { loadingState(`Could not open scene: ${e.message}`); $('status').textContent = 'Open failed'; console.error(e); });
+open().catch(e => {
+  if (restoringProject) holdProject(false);
+  loadingState(`Could not open scene: ${e.message}`); $('status').textContent = 'Open failed'; console.error(e);
+});

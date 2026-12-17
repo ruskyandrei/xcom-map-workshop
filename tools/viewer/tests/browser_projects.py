@@ -276,8 +276,26 @@ def check_projects(browser, url):
     assert len(doc['output']['patch']) <= 30 and doc['output']['patch'] == 'patch_' + doc['output']['shipAs'].lower()
     assert doc['source']['sha256'] == page.evaluate('viewer.data.source.sha256')
     assert len(doc['groups']) == 1 and doc['groups'][0]['locked'], doc['groups']
+    # One early read and just one release of the overlay, with the saved scene already restored.
+    # Use request order rather than elapsed time. This must also hold with cached map assets.
+    page.add_init_script(r"""{
+      const request = window.fetch;
+      window.openCheck = { files: [], shown: [] };
+      window.fetch = function(url, ...rest) {
+        const path = new URL(url, location.href).pathname;
+        if (/\/(project|scene)\.json$/.test(path)) openCheck.files.push(path.split('/').at(-1));
+        return request.call(this, url, ...rest);
+      };
+      new MutationObserver(records => {
+        for (const m of records) if (m.target.id === 'loading' && m.oldValue === null)
+          openCheck.shown.push(document.getElementById('projectTitle')?.textContent);
+      }).observe(document, { subtree: true, attributes: true, attributeFilter: ['hidden'], attributeOldValue: true });
+    }""")
     # Reopened, the scene is what was saved: same edits, nothing unsaved, no history to undo.
     page.reload(); page.wait_for_function("window.viewer && document.querySelector('#loading').hidden", timeout=120000)
+    timing = page.evaluate('openCheck')
+    assert timing['files'] == ['project.json', 'scene.json'], timing
+    assert timing['shown'] == [doc['name']] and not page.evaluate('document.body.inert'), timing
     assert page.evaluate('viewer.projectState()') == edited and page.evaluate('viewer.changes()') == counts
     assert page.evaluate('viewer.project().revision') == 1 and not page.evaluate('viewer.project().dirty')
     assert not page.evaluate('viewer.gizmo.canUndo()')
