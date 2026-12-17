@@ -6,9 +6,9 @@ before a single piece is placed. Choosing well saves relighting, rebuilding a ba
 
 ## Starting on flat ground
 
-**New map is experimental.** It starts with flat ground, a daytime sky, one editable landing zone,
+**New map is experimental.** It starts with flat ground, the Bar's night sky, one editable landing zone,
 six soldier starts and one Abduction mission. The [Skyranger](missions.md#the-skyranger) flies to
-the landing by default.
+the landing by default. Adjust the backdrop in [Sun, moon and sky](light-weather.md#time-of-day-fog-and-colour).
 Preparing an older starter adds the landing to its working copy and keeps the saved source unchanged.
 Check the six starts and evacuation area against existing scenery before building again.
 Campaign selection and saves still need game tests. Keep the game under the user's control.

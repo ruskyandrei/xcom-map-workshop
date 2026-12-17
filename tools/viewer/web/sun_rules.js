@@ -95,12 +95,21 @@ export function curveAt(curve, t) {
 export const isOwnDome = (obj, meshes) => Boolean(obj?.environment) && obj.layer === 'base' && !obj.added && !obj.hidden
   && meshes?.[obj.mesh]?.name === DOME_MESH;
 
+/** The main sun or moon. Only a prepared flat starter uses its sole static directional light (sun_curve.py). */
+export function sunLight(scene) {
+  const lights = (scene?.lights ?? []).filter(l => l.kind === 'directional' && (l.layer ?? 'base') === 'base');
+  const dominant = lights.find(l => l.role === 'dominant');
+  if (dominant || !scene?.source?.layoutSha256 || lights.length !== 1) return dominant ?? null;
+  const light = lights[0];
+  return light.role === 'static' && light.actorClass === 'DirectionalLight' && light.enabled ? light : null;
+}
+
 /** The map's own sun or moon, sky light, fog and grade (the export's lights and atmosphere), its name and its own sky
  *  domes, or null for a map with no dominant light: { map, rotation, height, side, color (bytes), brightness,
  *  sky | null, fog, grade, atmosphere, domes: [{ actor, material }] }. */
 export function ownSun(scene) {
   const lights = scene?.lights ?? [];
-  const dominant = lights.find(l => l.role === 'dominant' && l.kind === 'directional');
+  const dominant = sunLight(scene);
   if (!dominant) return null;
   const sky = lights.find(l => l.kind === 'sky') ?? null;
   const d = dominant.direction;
@@ -372,7 +381,7 @@ export function sunView(sun) {
  *  takes the live shadow map. False for the map's own (a null view) or a map without a dominant light. */
 export function sunTurned(view, scene, degrees = 0.5) {
   const d = view?.light?.direction;
-  const dominant = (scene?.lights ?? []).find(l => l.role === 'dominant' && l.kind === 'directional');
+  const dominant = sunLight(scene);
   if (!d || !dominant?.direction) return false;
   const a = dominant.direction, length = Math.hypot(...a) * Math.hypot(...d);
   return (a[0] * d[0] + a[1] * d[1] + a[2] * d[2]) / (length || 1) < Math.cos(degrees * RAD);

@@ -447,6 +447,17 @@ class Classified(fx.Computer):
 
 
 class Shown(fx.Computer):
+    def test_the_flat_starters_own_time_uses_its_only_static_directional_light(self):
+        ws = self.workspace()
+        _, base = pfx.make_map(ws, pfx.Stand(self, ws))
+        doc = map_settings.saved_project(ws, base['id'])
+        scene = game_scene.scene_of(ws, doc)
+        light = next(l for l in scene.s['lights'] if l['kind'] == 'directional')
+        light.update(role='static', actorClass='DirectionalLight', enabled=True)
+        self.assertIsNone(map_settings.settings_of(doc, scene)['time']['own'])
+        scene.s['source']['layoutSha256'] = '2' * 64
+        self.assertEqual(map_settings.settings_of(doc, scene)['time']['own']['color'], [255, 128, 51])
+
     def test_what_the_project_sets_beside_the_maps_own(self):
         ws = self.workspace()
         stand = pfx.Stand(self, ws)

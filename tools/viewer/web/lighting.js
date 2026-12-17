@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { CELL, buildLightGrid, packLightGrid, sceneLightClip } from './light_grid.js';
 import { effectiveCone, lightAt as lightAtRule } from './light_rules.js';
 import { lightFunctionAt } from './material_program.js';
+import { sunLight } from './sun_rules.js';
 import { FOG_PARS, fogChunk, fogShared, fogUniforms, fogUniformsNone, setFog } from './atmosphere_shader.js';
 
 const uniforms = {
@@ -275,8 +276,8 @@ export function createMapLighting({ world, sun, hemisphere, scene, maxTextureSiz
   function timed(lights) {
     const day = timeOfDay?.();
     if (!day) return lights;
-    const sky = lights.find(l => l.kind === 'sky');
-    return lights.map(l => (l.role === 'dominant' && l.kind === 'directional' && day.light ? { ...l, ...day.light }
+    const sky = lights.find(l => l.kind === 'sky'), main = sunLight(scene);
+    return lights.map(l => (main && l.actor === main.actor && l.kind === 'directional' && day.light ? { ...l, ...day.light }
       : l === sky && day.sky ? { ...l, ...day.sky } : l));
   }
 

@@ -160,6 +160,19 @@ class Sun(unittest.TestCase):
         self.assertIsNone(native['sun']['sky'])
         self.assertEqual(report['warnings'], [])
 
+    def test_only_a_prepared_starter_uses_its_one_static_directional_light(self):
+        main = dict(SECOND, enabled=True)
+        self.assertIn('sun-no-light', codes(self.build(NOON, main, SKY)[1]['warnings']))
+        starter = lit(main, SKY)
+        starter['source']['layoutSha256'] = '1' * 64
+        spec, report = compile_project(document([], schemaVersion=10, sun=NOON), starter)
+        self.assertEqual(report['warnings'], [])
+        lane = native_split(stream_only(spec))[1]['sun']
+        self.assertTrue(lane['static'])
+        self.assertEqual(lane['actor'], 'DirectionalLight_0')
+        self.assertEqual(lane['sky']['actor'], 'SkyLight_0')
+        self.assertEqual(lane['rotation'], NOON['light']['rotation'])
+
     def test_a_second_directional_light_is_left_as_it_is(self):
         spec, report, native = self.build(NOON, SECOND, SUN, SKY)
         self.assertEqual(codes(report['warnings']), ['sun-second-light'])

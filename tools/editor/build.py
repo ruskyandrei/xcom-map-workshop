@@ -1455,7 +1455,7 @@ class Build:
         self.time_of_day = (report.get('sun') or {}).get('timeOfDay') if self.sun else None
         # turned (its directionChanged), a baked build traces its shadows again for the whole map, with its map of the
         # level and the lighting samples' marks (relight.py --sun-turned, sun_bake.py; T-S4)
-        self.sun_turned = bool((self.sun or {}).get('directionChanged'))
+        self.sun_turned = bool((self.sun or {}).get('directionChanged') and not self.sun.get('static'))
         self.effects_edit = bool(self.background_sound) or bool(self.atmosphere) or bool(self.sun) or any(
             (self.native.get(k) or {}).get(op) for k in EFFECT_LANES + ('spawns',) for op in ('moves', 'deletes', 'copies', 'values'))
         self.has_patch = bool(patch_spec['objects'])
@@ -1849,9 +1849,12 @@ class Build:
         self.lit = self.work / 'lit'
         if self.quick:
             return self.edit_unbaked()
+        # New map's static sun is in the lightmaps. Changing its colour or intensity
+        # also needs a relight. Only dominant lights have separate sun shadow maps.
+        relight_sun = self.sun_turned or (self.sun or {}).get('static')
         if not (self.natives or self.native['hides'] or self.hidden_pieces or self.has_lights or self.any_buildings or self.cleared
                 or self.moves_landings or self.skyranger_edit or self.has_patch or self.flags_edit or self.effects_edit
-                or self.marks_edit or self.sun_turned or self.states_edit):
+                or self.marks_edit or relight_sun or self.states_edit):
             # landing-zone lines alone (Clear map plan, section 4), a spawn rule (spawns plan, SP8), or a larger grid
             # (the shell stage's, with a mission's objects moved in their stream or not): nothing in the map's light
             # changes, so nothing is relit, and the variant reads the map's own lightmaps (lighting unchanged; the
@@ -1861,7 +1864,7 @@ class Build:
         if (self.hidden_pieces or self.any_buildings or self.cleared or self.flags_edit or self.effects_edit
                 or self.marks_edit) and not (
                 self.natives or self.native['hides'] or self.has_lights or self.clears_lights or self.has_patch
-                or self.moves_landings or self.skyranger_edit or self.sun_turned or self.states_edit):
+                or self.moves_landings or self.skyranger_edit or relight_sun or self.states_edit):
             # cover blocks alone: hidden pieces change no baked light (a hidden actor casts no baked shadow,
             # shadows.py), so there is nothing to relight. The map is made as a quick build makes it and keeps the
             # original's lightmaps: lighting unchanged, no texture cache. The same for buildings made from nothing:
@@ -1885,7 +1888,7 @@ class Build:
         # piece's lights and reaching edits as they were (relight.py PieceCache; faster-bake plan, 3.7)
         pieces = ['--piece-cache', self.output / '.work' / 'pieces' / self.variant, '--base', sha256(self.base)]
         if (self.natives or self.native['hides'] or self.hidden_pieces or self.has_lights or self.clears_lights or self.any_buildings
-                or self.moves_landings or self.skyranger_edit or self.stream_tiles or self.flags_edit or self.sun_turned or self.states_edit):
+                or self.moves_landings or self.skyranger_edit or self.stream_tiles or self.flags_edit or relight_sun or self.states_edit):
             # the edit made in the map (copies, hides, light edits), lit there; anything left in the patch modelled
             # as an edit
             # (the map is the base map, or the staged one with the pieces of other maps in it: those are lit from

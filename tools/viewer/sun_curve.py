@@ -24,6 +24,18 @@ def load(path=CURVE_FILE):
     return json.loads(Path(path).read_text(encoding='utf-8'))
 
 
+def sun_light(scene):
+    """The base sun or moon. A prepared flat starter has one baked directional light instead."""
+    lights = [l for l in scene.get('lights') or [] if l.get('kind') == 'directional' and l.get('layer', 'base') == 'base']
+    dominant = next((l for l in lights if l.get('role') == 'dominant'), None)
+    if dominant or not (scene.get('source') or {}).get('layoutSha256') or len(lights) != 1:
+        return dominant
+    light = lights[0]
+    if light.get('role') == 'static' and light.get('actorClass') == 'DirectionalLight' and light.get('enabled'):
+        return light
+    return None
+
+
 def _number(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 

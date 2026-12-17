@@ -3646,14 +3646,18 @@ def relight_command(st, dst, out, variant, cache, receivers_near, edit_spec, job
         raise ValueError('a piece\'s name the relight\'s argument file can\'t hold')
     listing.write_text(''.join(x + '\n' for x in pieces), encoding='utf-8', newline='\n')
     cmd.append('@' + str(listing))
-    if state:
+    static_sun = (st.sun or {}).get('static')
+    if state or static_sun:
         # the resolved light states and the memberships this build added (plan 4.4): the relight never rebuilds
         # them from the grown map
-        registered = {p.name(ci): [h for h, _ in v] for ci, v in registration['registered'].items()}
+        registered = {p.name(ci): [h for h, _ in v] for ci, v in registration['registered'].items()} if state else {}
         for path, v in copy_members.items():
             registered.setdefault(path, []).extend(h for h, _ in v)
         edits_file = out / f'{variant}.light-edits.json'
-        edits_file.write_text(json.dumps(native_lights.relight_edits(state, registered), indent=1) + '\n',
+        edits = native_lights.relight_edits(state or dict(ops=[]), registered)
+        if static_sun:
+            edits['edits'].append(native_lights.baked_sun_edit(p, st.sun))
+        edits_file.write_text(json.dumps(edits, indent=1) + '\n',
                               encoding='utf-8', newline='\n')
         cmd += ['--light-edits', str(edits_file)]
     if jobs:

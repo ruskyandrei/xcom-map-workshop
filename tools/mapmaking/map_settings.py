@@ -523,16 +523,12 @@ def saved_project(ws, project_id):
         raise Stop(UNAVAILABLE, 'the workspace has no saved project %s (%s)' % (project_id, error.message), code='no-project')
 
 
-def dominant(scene):
-    return next((l for l in scene.s.get('lights') or [] if l.get('role') == 'dominant' and l.get('kind') == 'directional'), None)
-
-
 def settings_of(document, scene):
     """What the saved project sets, each part with the base map's own beside it where the export has it: {time,
     atmosphere, sound, missions, landingZones, spawnRules, lwrMapInfo}."""
     import sun_curve
     out = {}
-    sun, light = document.get('sun'), dominant(scene)
+    sun, light = document.get('sun'), sun_curve.sun_light(scene.s)
     own_light = dict(rotation=light.get('rotation'), color=[round(c * 255) for c in (light.get('color') or [])[:3]],
                      brightness=light.get('brightness')) if light else None
     if sun and not sun_curve.problem(sun):

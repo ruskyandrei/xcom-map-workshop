@@ -7,6 +7,10 @@ a baked build or the game.
 
 ## Time of day, fog and colour
 
+On a flat New map starter, use `mapmaker settings time <key> 13:00` for midday and check the
+sky choice in `mapmaker settings show <key>`. Replacing the backdrop needs the scanned piece
+library. Use a baked build to refresh the starter's static sunlight on the ground.
+
 - **Start from a base whose light already fits** (see [base map](base-map.md)); far scenery keeps its baked light
   whatever the new time.
 - **Set the time first, by command:** `mapmaker settings time <key> <hours>` drives the editor's own time bar

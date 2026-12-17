@@ -173,6 +173,13 @@ const barScene = { ...bar, name: 'URB_Bar', meshes: domes, materials: { m1: { na
                              { actor: 'TheWorld.PersistentLevel.XComLevelActor_9', layer: 'base', environment: true, mesh: 'mesh-plane', materials: ['m1'] },
                              { actor: 'TheWorld.PersistentLevel.XComLevelActor_8', layer: 'base', environment: true, hidden: true, mesh: 'mesh-dome', materials: ['m1'] }] };
 const barOwn = ownSun(barScene);
+const starterLight = { ...bar.lights[1], role: 'static', actorClass: 'DirectionalLight', enabled: true };
+const starter = { ...barScene, source: { layoutSha256: '1'.repeat(64) }, lights: [starterLight, bar.lights[2]] };
+assert.equal(ownSun({ ...starter, source: {} }), null);
+assert.equal(ownSun({ ...starter, lights: [...starter.lights, starterLight] }), null);
+assert.equal(ownSun(starter).domes.length, 2);
+assert.deepEqual(ownSun(starter).sky, barOwn.sky);
+assert.equal(sunTurned(view, starter), true);
 assert.deepEqual(barOwn.domes, [{ actor: 'XComLevelActor_257', material: 'Skybox.Materials.NightSky' },
                                 { actor: 'XComLevelActor_63', material: 'Skybox.Materials.NightSky' }]);
 assert.equal(barOwn.map, 'URB_Bar'); assert.deepEqual(own.domes, []);

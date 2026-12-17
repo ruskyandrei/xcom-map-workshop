@@ -614,6 +614,7 @@ def add_recipe(g, p, entry, version):
 
 # the classes of the lights the time of day sets: the map's sun or moon, and its sky light (actor, component)
 SUN_CLASSES = ('DominantDirectionalLight', 'DominantDirectionalLightComponent')
+STATIC_SUN_CLASSES = ('DirectionalLight', 'DirectionalLightComponent')
 SKY_CLASSES = ('SkyLight', 'SkyLightComponent')
 
 
@@ -682,7 +683,7 @@ def apply_sun(g, p, lane):
     import native_copy
     walker = native_copy.Walker(p, g)
     sky = lane.get('sky')
-    ai, ci = sun_light(p, lane['actor'], lane['component'], SUN_CLASSES)
+    ai, ci = sun_light(p, lane['actor'], lane['component'], STATIC_SUN_CLASSES if lane.get('static') else SUN_CLASSES)
     si = sun_light(p, sky['actor'], sky['component'], SKY_CLASSES) if sky else None
     light = dict(actor=p.name(ai), component=p.name(ci), written=[], tagsAdded=[], actorWritten=[], actorTagsAdded=[])
     if lane['directionChanged']:
@@ -752,6 +753,8 @@ def verify_sun(q, p, record, lane):
                                      light_record(p, p.exports[ci0 - 1]['outer'])['rotation'])]
             if [int(v) for v in got['rotation']] != want:
                 raise SunError(f"{rec['actor']}: its rotation reads back {got['rotation']}, not {want}")
+            if lane.get('static'):  # DirectionalLightComponent has no dominant light's shadow buffer.
+                continue
             if lighting_records.dominant_shadow_map(q, ci)['depths'] != lighting_records.dominant_shadow_map(p, ci0)['depths'] \
                     or q.own(ci, 'DominantLightShadowInfo') != p.own(ci0, 'DominantLightShadowInfo'):
                 raise SunError(f"{rec['component']}: its shadow map of the level did not stay as the map has it")
@@ -936,6 +939,17 @@ def verify(q, state, result=None):
         for k, v in a['guids'].items():
             if bytes(q.effective(ci, k) or b'') != v:
                 raise ValueError(f'{op["name"]}: its {k} reads back as another')
+
+
+def baked_sun_edit(p, lane):
+    """Include the starter's static sunlight in the same before/after bake as local lights."""
+    import relight
+    component = PL + lane['component']
+    before = next(l for l in relight.map_lights(p) if l['component'] == component)
+    after = dict(before, brightness=lane['brightness'], color=[v / 255 for v in lane['color']],
+                 toLight=[-v for v in forward(lane['rotation'])])
+    return dict(op='change', name=lane['actor'], component=component, actor=before['actor'],
+                role='static', kind='directional', before=before, after=after)
 
 
 def relight_edits(state, registered, policy='baked'):

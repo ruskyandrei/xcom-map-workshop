@@ -230,14 +230,12 @@ class LightEdits:
             return
         clock = '%02d:%02d' % divmod(round(rec['time'] * 60) % 1440, 60)
         lights = self.c.scene.get('lights') or []
-        dominant = [l for l in lights if l.get('layer') == 'base' and l.get('role') == 'dominant'
-                    and l.get('kind') == 'directional']
-        if not dominant:
+        light = sun_curve.sun_light(self.c.scene)
+        if not light:
             self.c.warn('sun-no-light', 'The project sets the time of day (%s), and the map has no sun or moon to set (no '
                         'dominant directional light): the time of day is passed over, and the map keeps its light and '
                         'its records\' time of day.' % clock, record='sun')
             return
-        light = dominant[0]
         own = [int(v) for v in light['rotation']]
         rotation = [int(v) for v in rec['light']['rotation']]
         turned = any(abs((a - b + 32768) % 65536 - 32768) > SUN_SAME_TURN for a, b in zip(rotation, own))
@@ -251,6 +249,8 @@ class LightEdits:
         self.sun = dict(actor=level_name(light['actor']), component=level_name(light['component']),
                         rotation=rotation if turned else own, color=list(rec['light']['color']),
                         brightness=rec['light']['brightness'], directionChanged=turned, sky=sky)
+        if light.get('role') == 'static':
+            self.sun['static'] = True
         game = sun_curve.game_time(rec, curve)
         self.sun_report = dict(time=clock, timeOfDay=SUN_TIMES[game], directionChanged=turned, sky=sky is not None)
         if not sky_lights:
