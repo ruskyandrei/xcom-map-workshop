@@ -69,6 +69,24 @@ class Builds(unittest.TestCase):
             time.sleep(0.05)
         self.fail(f'no stage {stage}: {self.runner.status(project_id)}')
 
+    def test_package_reports_the_previous_mission_names_for_the_same_project(self):
+        folder = self.output / 'URB_Bar_Remix_0f8b'
+        folder.mkdir()
+        manifest = dict(project=dict(id=ID, revision=2), config=dict(
+            maps=['Maps=( Name="Old", MapFamily="URB_Bar", DisplayName="Old (Bar) |0" )',
+                  'Maps=(Name="Old",MapFamily="URB_Bar",DisplayName="Old (Terror) |0")'],
+            recordMissions=[[0, 1], ['TerrorSite']]))
+        def check():
+            (folder / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+            return self.runner.status(ID)['package']['missionNames']
+        self.assertEqual(check(), [dict(family='URB_Bar', display='Old (Bar) |0', missions=[0, 1]),
+                                   dict(family='URB_Bar', display='Old (Terror) |0', missions=['TerrorSite'])])
+        self.assertIsNone(self.runner.package(OTHER, folder.name))
+        del manifest['config']['recordMissions']
+        self.assertEqual(check()[0]['missions'], [])
+        del manifest['config']
+        self.assertEqual(check(), [])
+
     def test_a_build_runs_to_a_package_and_one_at_a_time(self):
         self.assertEqual(self.runner.status(ID)['state'], 'idle')
         self.assertIsNone(self.runner.status(ID)['package'])

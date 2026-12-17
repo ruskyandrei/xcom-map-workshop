@@ -14,7 +14,7 @@
 // which the Missions panel reads too, the picked landing zone, the mission picker's value and the prefab builder's
 // state (builder) are editor_state.js's.
 import { activeMapId, builder, builderMode, buildTimer, landingZones, lastBuild, mapCatalogue, missionPickValue, pickedZone,
-         playStatus, project, saving, setBuildTimer, setLastBuildValue, setPlayStatus } from './editor_state.js';
+         playStatus, project, projectIdentity, projectMissions, saving, setBuildTimer, setLastBuildValue, setPlayStatus } from './editor_state.js';
 import { savingDefault } from './storage.js';
 import { createBuildOptions, savingHelp } from './build_options.js';
 import { chipWords, clock } from './build_queue.js';
@@ -51,9 +51,29 @@ export function createBuildPlay({ $, actorIndex, findActor, bakeNote, banner, bu
   // Build's panel: whether to bake the lighting, then buildProject.
   function openBuild() {
     if (buildOptions.open || !canBuild() || needsPrepare()) return;
+    const { doc, revision } = project;
+    const request = { id: doc.id, revision, source: doc.source, output: doc.output,
+      mapIdentity: projectIdentity, missions: projectMissions, blankBase: doc.blankBase };
     buildOptions.show({
       title: `Build ${project.doc.name}`,
-      note: `${dirty() ? 'What is on screen, saved first as a new revision' : `Revision ${project.revision}, as saved`}, into its variant package in the builds folder (${project.doc.output?.shipAs}). It replaces the last package and installs nothing.`,
+      note: `${dirty() ? 'What is on screen, saved first as a new revision' : `Revision ${revision}, as saved`}, into ${doc.output?.shipAs} in the builds folder. It replaces the last package and installs nothing.`,
+      identity: {
+        imported: mapCatalogue?.maps.find(m => m.id === activeMapId)?.imported,
+        blank: Boolean(doc.blankBase),
+        preview: async () => {
+          const [plan, status] = await Promise.all([projectApi.identity(request),
+            lastBuild?.project === doc.id ? lastBuild : projectApi.buildStatus(doc.id).catch(() => null)]);
+          return { plan, previous: status?.package?.missionNames };
+        },
+        edit: async () => {
+          if (project?.doc.id !== doc.id) return;
+          await $('mapSettingsOpen').onclick();
+          if ($('mapSettings').hidden) return;
+          const fold = $('mapIdentity');
+          fold.open = true;
+          fold.querySelector('summary').focus();
+        },
+      },
       times: lastBuild?.package?.times ?? {}, bakeNote: bakeNote(),
       ok: 'Build', onBuild: ({ quick }) => buildProject(quick),
     });

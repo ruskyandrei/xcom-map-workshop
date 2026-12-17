@@ -14,19 +14,61 @@
 // refreshed when the squad is saved there (setSquad).
 import { savingDefault } from './storage.js';
 import { setParagraphs } from './missions.js';
+import { text } from './dom_words.js';
 // (the queue's clock: whole seconds down, so 119.6 s is 1:59, not 1:60; review finding 34)
 import { clock } from './build_queue.js';
 
 export const savingHelp = key => `XCOM opens at its main menu: press ${key} there to start the battle.`;
 const SAVING_OFF = 'Off: the battle starts by itself and can\'t be saved.';
 
+/** Compare actual package names. An added mission alone does not break an older name. */
+export function identitySummary({ plan, previous = [] }, { imported, blank }) {
+  const own = plan.mode === 'independent';
+  const mode = own || imported ? 'Additional only' : 'Additional or Replace original';
+  const heading = `${own ? 'Independent' : 'Variant'} · ${mode}`;
+  const warning = plan.errors[0] || plan.warnings[0] || (blank ? 'New map is experimental. Campaign play is unverified.' : '');
+  if (!plan.rows.length) return { heading, warning };
+  const changed = previous.find(old => !plan.rows.some(r => old.display === r.display && (!old.family || old.family === r.family)));
+  const row = plan.rows.find(r => changed?.missions.includes(r.id)) ?? plan.rows[0];
+  const more = plan.rows.length > 1 ? ` (+${plan.rows.length - 1} more)` : '';
+  const current = `${row.display}${more}${row.family ? ' · Family ' + row.family : ''}`;
+  if (!changed) return { heading, current, warning };
+  return { heading, current: `This build · ${current}`,
+    prior: `Last build · ${changed.display}${changed.family ? ' · Family ' + changed.family : ''}`,
+    warning: [warning, 'Older saves may use the previous names. Use Save as… to keep the old package.'].filter(Boolean).join(' ') };
+}
+
+// One read-only summary per opening. Late replies never reach a subsequent Build, Play or prefab test.
+function showIdentity(note, identity, hide) {
+  const box = document.createElement('div');
+  box.id = 'buildIdentity'; box.className = 'identityrecords';
+  const body = text(box, 'div', 'Checking mission records…');
+  body.setAttribute('role', 'status');
+  const link = text(box, 'button', 'Map settings…', 'squadlink');
+  link.type = 'button';
+  link.onclick = () => { hide(); identity.edit(); };
+  note.after(box);
+  identity.preview().then(answer => {
+    if (!box.isConnected) return;
+    const summary = identitySummary(answer, identity);
+    body.replaceChildren();
+    text(body, 'strong', summary.heading);
+    if (summary.prior) text(body, 'div', summary.prior);
+    if (summary.current) text(body, 'div', summary.current);
+    if (summary.warning) text(body, 'div', summary.warning, 'warn');
+  }).catch(error => { body.textContent = `Mission preview unavailable. ${error.message}`; });
+  return box;
+}
+
 /** els: root, form, title, note, bake (the checkbox), estimate, ok (the submit button), last, close, cancel, the
  *  mission row: missionRow, mission (the select), missionNote, the saving row: savingRow, saving (the checkbox),
  *  savingHelp, and the squad's line: squadRow, squad (its button). onSquad(): the squad's line was clicked. */
 export function createBuildOptions({ els, onSquad = null }) {
+  let identityBox = null;
   let lastFocus = null, times = {}, onBuild = null, onLast = null, noteOf = null, building = true;
   let savingOf = null, savingWanted = false;      // savingOf: show's `saving`, or null (no saving row)
   function hide() {
+    identityBox?.remove(); identityBox = null;
     els.root.hidden = true;
     lastFocus?.focus?.();
   }
@@ -82,7 +124,7 @@ export function createBuildOptions({ els, onSquad = null }) {
    */
   function show({ title, note, times: seconds = {}, ok = 'Build', onBuild: buildIt, last = null, onLast: skip = null,
                   bakeNote = null, bake = false, prefabTest = false, missions = null, mission = null, missionNote = null,
-                  build = true, saving = null, squad = null }) {
+                  build = true, saving = null, squad = null, identity = null }) {
     lastFocus = document.activeElement;
     times = seconds; onBuild = buildIt; onLast = skip; noteOf = missionNote; building = build;
     savingOf = saving; savingWanted = savingDefault();
@@ -90,6 +132,8 @@ export function createBuildOptions({ els, onSquad = null }) {
     setSquad(squad);
     els.title.textContent = title;
     els.note.textContent = note;
+    identityBox?.remove();
+    identityBox = identity ? showIdentity(els.note, identity, hide) : null;
     els.ok.textContent = ok;
     els.last.hidden = !last;
     if (last) els.last.textContent = last;

@@ -75,6 +75,7 @@ from uuid import uuid4
 import atomic_files
 import build_light
 import editor_log
+import mapsini
 import pictures
 import procs
 import publication
@@ -95,6 +96,20 @@ PIECE_DAYS = 30             # a variant's kept pieces (.work/pieces/<Variant>) a
 SMALL_FILE = 1 << 20        # an older work folder keeps its logs and its files up to this size (its records)
 WORK_FOLDER = re.compile(r'([A-Za-z][A-Za-z0-9_]*)-(\d{8}-\d{6})(?:-[0-9a-f]{8})?')   # and since 16 November the attempt's
 DAY = 86400.0
+
+
+def mission_names(config):
+    """Names the last package actually wrote, including variants built before identity previews."""
+    if not isinstance(config, dict) or not isinstance(config.get('maps'), list):
+        return []
+    ids = config.get('recordMissions')
+    result = []
+    for i, line in enumerate(config['maps']):
+        if not isinstance(line, str) or not (display := mapsini.field(line, 'DisplayName')):
+            continue
+        keys = ids[i] if isinstance(ids, list) and i < len(ids) and isinstance(ids[i], list) else []
+        result.append(dict(display=display, family=mapsini.field(line, 'MapFamily'), missions=keys))
+    return result
 
 
 def now():
@@ -868,6 +883,7 @@ class BuildRunner:
             {'full': m['seconds']} if m.get('seconds') is not None and not m.get('quick') else {})
         return dict(folder=str(folder), buildId=m.get('buildId'), builtAt=m.get('builtAt'), seconds=m.get('seconds'),
                     quick=bool(m.get('quick')), times=times,
+                    missionNames=mission_names(m.get('config')),
                     # its pieces, effects and sounds of other maps, and the maps they were brought from (build.py
                     # transplant; effects and sounds since the effects and sounds plan's FX4)
                     foreignPieces=m.get('foreignPieces') or 0, foreignEffects=m.get('foreignEffects') or 0,
