@@ -376,7 +376,8 @@ class EveryMissionLevelsTalk(unittest.TestCase):
                     with self.subTest(level=level, map=name):
                         check_talk_copy(self, find(level), plan[level], Path(d) / ('%s_Test.upk' % level))
                         Path(d, '%s_Test.upk' % level).unlink()
-        self.assertEqual(len(done), 47)
+        self.assertIn('URB_ResearchOutpost_CovExt', done)  # unquoted MapName (F-415)
+        self.assertEqual(len(done), 48)
 
 
 if __name__ == '__main__':

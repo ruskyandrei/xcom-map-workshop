@@ -310,15 +310,15 @@ class CommandLine(unittest.TestCase):
         # look swaps no mesh)
         states = dict(pieces=[dict(label='XComDestructibleActor_103', mesh='Kit.Meshes.Window_DAMAGE',
                                    wholeMesh='Kit.Meshes.Window'), dict(label='XComDestructibleActor_7', look='material')])
-        st = types.SimpleNamespace(p=types.SimpleNamespace(by_name={'TheWorld.PersistentLevel.XComLevelActor_138': 7}),
-                                   sections=sections, hidden=hidden, landing_record=landing, landing_out=None, light_state=None,
-                                   registration=None, copy_members={}, cleared_record=None, sun_turned=True,
-                                   state_record=states)
         with tempfile.TemporaryDirectory() as d, mock.patch.object(native_copy, 'sky_dome', lambda p, i: False), \
                 mock.patch.object(native_copy, 'has_mesh', lambda p, i: True), \
                 mock.patch.object(native_copy, 'cleared_lights', lambda st: lights):
+            st = native_copy.BuildState('src.upk', d, 'Variant', [], bake=True, sun_turned=True)
+            st.p = types.SimpleNamespace(by_name={'TheWorld.PersistentLevel.XComLevelActor_138': 7})
+            st.sections, st.hidden, st.landing_record, st.state_record = sections, hidden, landing, states
             cmd = native_copy.relight_command(st, Path(d) / 'grown.upk', Path(d), 'Variant', 'Variant_Lighting', 600.0,
                                               Path(d) / 'spec.json', 4, None, None)
+            self.assertNotIn('--light-edits', cmd)
             import subprocess
             self.assertLess(len(subprocess.list2cmdline(cmd)), 4000)
             self.assertIsNone(native_copy.procs.command_too_long(cmd))
@@ -1701,11 +1701,12 @@ class NativeCopy(unittest.TestCase):
         self.assertTrue(native_copy.sky_dome(p, under) and native_copy.sky_dome(p, upper))
         self.assertFalse(native_copy.sky_dome(p, p.by_name[PL + 'XComDestructibleActor_45']))
         hidden = [dict(name=n, export=p.by_name[PL + n]) for n in ('XComLevelActor_63', 'XComLevelActor_257', 'XComDestructibleActor_45')]
-        st = types.SimpleNamespace(p=p, sections=[], hidden=hidden, landing_record=None, landing_out=None, light_state=None, registration=None,
-                                   copy_members={}, cleared_record=None, sun_turned=False, state_record=None)
         with tempfile.TemporaryDirectory() as d:
+            st = native_copy.BuildState(BAR, d, 'URB_Bar_Sky', [], bake=True)
+            st.p, st.hidden = p, hidden
             cmd = native_copy.relight_command(st, Path(d) / 'grown.upk', Path(d), 'URB_Bar_Sky', 'URB_Bar_Sky_Lighting', 600.0,
                                               None, None, None, None)
+            self.assertNotIn('--light-edits', cmd)
             removed = relight_args(cmd).remove_caster
         self.assertEqual(removed, ['XComDestructibleActor_45'])
 
