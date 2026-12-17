@@ -2364,6 +2364,7 @@ class Builds(unittest.TestCase):
 
     def test_new_map_uses_the_verified_generation_even_for_an_older_project(self):
         import new_map
+        import starter_lighting
         recipe = dict(version=1, game='lwr', grid=[54, 45, 12], ground='flat', mission='Abduction',
                       inputs=dict(CB2_MP_Blank='a' * 64, URB_Bar='b' * 64))
         name = new_map.source_name(recipe)
@@ -2383,9 +2384,13 @@ class Builds(unittest.TestCase):
         path.write_bytes(json.dumps(scene).encode())
         entry = dict(package=package, records=[record('bar').replace('URB_Bar', name)], exportPath=folder)
         job = self.make()
+        # This fixture's BASE is a byte marker. The real lightmap reader is covered by test_shell.
         with mock.patch.object(new_map, 'ensure', return_value=entry) as ensure, \
+                mock.patch.object(starter_lighting, 'separate', return_value=0) as separate, \
                 mock.patch.object(compiler, 'find_export', side_effect=AssertionError('old pinned generation')):
             job.snapshot()
+            separate.assert_called_once()
+            self.assertNotEqual(separate.call_args.args[0], package)
             ensure.assert_called_once_with(job.lwr, job.imported, job.cache, recipe, source=source)
             self.assertEqual((job.library, job.install_base, job.export, job.scene), (entry, package, path, scene))
             # A swap or loss between preparing and reading must stop the build, never fall back to an older scene.

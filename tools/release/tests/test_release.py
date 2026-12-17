@@ -28,7 +28,7 @@ class ReleaseTests(unittest.TestCase):
         names = {p.relative_to(make_release.TOOLS).as_posix() for p in make_release.modules()}
         for needed in ('viewer/viewer.py', 'viewer/gamesetup.py', 'editor/build.py', 'editor/compiler.py',
                        'viewer/map_identity.py', 'viewer/blank_source.py', 'viewer/new_map.py',
-                       'bake/starter_landing.py', 'editor/rope_intro.py',
+                       'bake/starter_landing.py', 'bake/starter_lighting.py', 'editor/rope_intro.py',
                        'mapmaking/blank_maps.py', 'mapmaking/identity_settings.py',
                        'bake/native_copy.py', 'bake/relight.py', 'upk/package_grow.py', 'viewer/version.py',
                        # the modules named for what they do (review finding 53): the config lines, the lighting

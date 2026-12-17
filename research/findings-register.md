@@ -14,8 +14,8 @@ Statuses:
 
 - F-416 (17 December, [EXP-169](experiments/EXP-169-new-map-foundation.md),
   [EXP-170](experiments/EXP-170-reusable-stage.md) and [EXP-172](experiments/EXP-172-independent-starter.md)).
-  The local starter regenerated, accepted edits and baked with an independent Abduction record.
-  Single-player deployment and campaign use are still open.
+  [EXP-173](experiments/EXP-173-new-map-battle.md) reached turn two in direct LWR battles with
+  both intro choices. Campaign selection, mission completion and saves are still open.
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
   [EXP-160](experiments/EXP-160-startup-grid.md) repeated the failure. The landed layout played up to 20.
@@ -8286,6 +8286,14 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-418 · Shadows on repeated starter ground planes
+
+**Fixed** (17 December 2026, [EXP-173](experiments/EXP-173-new-map-battle.md)). The expanded
+stage copied the original ground plane's lightmap coordinates. Relighting one plane repeated its
+shadows on empty ground nine tiles away. The [bake](../tools/bake/starter_lighting.py) now separates
+duplicate readers in the working copy. All 49 planes of a 63 × 63 layout had independent rectangles.
+The source digest stayed unchanged. The final battle showed no repeated dark marks.
+
 ### F-416 · An empty scene on the blank stage retains multiplayer content
 
 **Open** (17 December 2026, [EXP-169](experiments/EXP-169-new-map-foundation.md), offline).
@@ -8311,6 +8319,12 @@ New map recipe and reproduced its largest package in a fresh workspace. A baked 
 foreign crate, one light and a single independent Abduction record. The Additional planners kept the
 new family in rotation and refused Replace. There is still no landing intro. Deployment, encounters
 and campaign saves need game checks.
+
+[EXP-173](experiments/EXP-173-new-map-battle.md) added a real ten-actor landing, retained the
+six soldier points and gave the map a private intro in stream slot zero. In LWR 3 direct battles,
+both the Skyranger and Rope cinematics completed and the six soldiers deployed at the requested
+zone. A move, alien activity and XCOM turn two succeeded. The rope branch followed the second,
+east-facing zone. Campaign selection, extraction, mission completion and save recovery remain open.
 
 ### F-415 · Two bare stream names hide Research Outpost's extraction level
 
