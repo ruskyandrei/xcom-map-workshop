@@ -1749,6 +1749,11 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   drawing nodes are named as levels, `_LOD0`, `.lod1` and the like, [model_detail.py](../tools/bake/model_detail.py);
   the nodes of no level are built at every level; an import of a file of two or more levels takes the finest, a save
   naming a level the file lacks is refused, 422 `detail-level`; left out, every part is built and a note says so). Its one file is `model.glb` (role `model`).
+- **Schema 1 grew in place** before its first release (asset library stage L1c): `collision.cell`, a slot's `glow`
+  and `material`, `detail`, `light.charts` (`auto`, `second`, `first` or `split`: section 26.5) and `origin.sources`.
+  A record written without them reads with their defaults (cell 24, glow 1, the file's own material, every part
+  built, charts `auto`, no sources), is listed `ok` and is never rewritten by a read; the asset geometry's cache entry
+  (`ASSET_MODEL_VERSION` 4) is made again for every asset.
 - **A material** adds `base` (`{game: "Package.Group.Name"}` or null), `pictures` (`{<slot>: <file>}`: every file a
   slot's, every slot's file kept), `repeat` (two numbers or absent) and `values` (`{<name>: a number, or three or
   four}`). Its pictures are PNG, JPEG or DDS (told by their bytes, which must match the name), at most 4,096 pixels a

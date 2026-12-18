@@ -317,6 +317,31 @@ class OtherEditors(Library):
         after = {k: v for k, v in files_of(self.root).items() if not k.startswith('.workshop/')}
         self.assertEqual(after, before)
 
+    def test_the_fields_l1c_added_to_schema_1_have_defaults_and_round_trip(self):
+        # (schema 1, unreleased, gained fields in place: an older record lacks them and reads as it did, unchanged on
+        # disk; a record with every one of them is kept as it is)
+        before = schema1_library(self.root)
+        record = self.store.load('model', 'crate')
+        for field in ('detail',):
+            self.assertNotIn(field, record)
+        self.assertEqual(record['collision'], {'mode': 'hulls'})
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bake'))
+        import asset_model
+        _, files, _ = self.store.capture('model', 'crate')
+        geo = asset_model.geometry(record, files['model.glb'])
+        self.assertEqual((geo['collision']['mode'], geo['detail']['level'], geo['materials'][0]['glow']), ('hulls', None, 1.0))
+        self.assertEqual(files_of(self.root), before)
+        full = dict(record, collision=dict(mode='boxes', cell=12), light=dict(density=0.3, charts='first'),
+                    slots=[dict(record['slots'][0], glow=2.0)])
+        self.store.save('model', 'crate', full, expected=3)
+        again = self.store.load('model', 'crate')
+        self.assertEqual((again['collision'], again['light'], again['slots']), (full['collision'], full['light'], full['slots']))
+        for bad in (dict(full, light=dict(density=0.3, charts='lightmap-pack')), dict(full, collision=dict(mode='boxes', cell=30)),
+                    dict(full, detail=dict(level=1))):
+            with self.subTest(bad):
+                self.refused(422, None if 'detail' not in bad else 'detail-level', self.store.save, 'model', 'crate', bad,
+                             expected=4)
+
     def test_an_asset_of_a_newer_schema_is_listed_as_such_and_left_untouched(self):
         schema1_library(self.root)
         path = self.root / 'models' / 'crate' / 'asset.json'
