@@ -30,6 +30,25 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** The queue's saved context now holds the assets folder, which an older queue's lacks, so the two differ.
 - **Finding.** [F-480](research/findings-register.md).
 
+### KB-107 · A model's slot bound to a library material is built with the file's own material
+
+- **What happens.** A model's slot whose record names one of the user's library materials (`material: {asset,
+  revision}`) builds and draws with the material its file gives; the compile notes say so (`model-slot-library`).
+- **Since.** 18 December 2026 (the asset library's stage L1c), on the asset library branch only.
+- **Workaround.** None in the editor: put the material's pictures in the model's file and import it again.
+- **Cause.** The store checks the reference, but the Build has no maker of a library material's textures yet.
+- **Finding.** [F-531](research/findings-register.md).
+
+### KB-108 · A model's cut-out, glass or double-sided surfaces are built solid and one-sided
+
+- **What happens.** A model whose file has a cut-out (alpha mask), a see-through (blended) or a double-sided material
+  is built with that slot solid and drawn from its front only; the compile notes and `mapmaker asset show` say so for
+  each slot (`slot-opaque`, `slot-one-sided`).
+- **Since.** 18 December 2026 (the asset library's stage L1c), on the asset library branch only.
+- **Workaround.** Model the holes as geometry, and give a face seen from both sides a second, turned face.
+- **Cause.** The game's materials for those (a masked, a translucent and a two-sided parent) are a later stage's.
+- **Finding.** [F-531](research/findings-register.md).
+
 ### KB-76 · A battle on a tall grid can stop before the first turn
 
 - **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed

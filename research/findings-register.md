@@ -927,6 +927,25 @@ file after 32 of no area, not played).
 - **Fix** (code): [model_mesh.py](../tools/bake/model_mesh.py), [model_charts.py](../tools/bake/model_charts.py),
   [made_model.py](../tools/bake/made_model.py). Left: the look of the joined mesh and its light in the game.
 
+### F-533 · The two-placement model trial with filled boxes: what the Build stores round each
+**Built offline** (18 December 2026, the asset library's stage L1c; the model of F-480 placed twice on an urban map as
+in F-481, now with its import's default collision, filled boxes of 24 units; built quick and baked, not played).
+- **Each mode beside L1b's**, the two placements forecast where they stand (the first unturned at its own size, the
+  second a quarter turn, mirrored and 1.5 times larger) on flat ground: filled boxes of 24 fill 10 and 45 tiles, give
+  14 and 11 tiles cover (12 and 4 low sides) and leave 0 and 2 cover gaps; boxes of 12 fill 10 and 45, cover 8 and 13;
+  boxes of 48 fill 12 and 56, cover 14 and 12; true hulls fill 10 and 46, cover 8 and 11 with no low side on the first;
+  L1b's inner hulls filled 10 and 41 and covered 6 and 13, none of the first's low.
+- **The Build's stored tiles** (its emulation of the battle's rebuild, read back from the package and compared with
+  the map's own tiles there): the model's footprint is filled on its levels 0 and 1, the tiles along its sides are
+  partly filled with high cover, and its low parts give low cover beside the corners. The second placement's
+  forecast agreed with the stored tiles on 20 of its 22 filled tiles (the other two stored as partly filled, with high
+  cover) and on 8 of its 11 covered ones; the first stands partly over the map's own van, whose tiles the forecast on
+  flat ground does not see. The second's two cover gaps are stored as the forecast said: two tiles filled past its
+  side and the tiles beyond them without cover.
+- Package weight: 2.66 MB on disk and 4.85 MB in the game's memory baked (2.38 and 4.19 quick); quick build 16.5 s,
+  baked 45.2 s (L1b's baked: 32.6 s).
+- **Fix** (code): F-530's. Left: the game's own tiles and cover beside both placements (a game run).
+
 ### F-481 · Placed models play: their materials group loads, they draw, light, block, give cover and survive a load
 **Verified** (18 December 2026, [EXP-190](experiments/EXP-190-placed-models-in-the-game.md): F-480's baked URB_Bar
 build, a model of about 21,000 triangles placed twice, one hidden run on the LWR v3 lab copy with saving).
