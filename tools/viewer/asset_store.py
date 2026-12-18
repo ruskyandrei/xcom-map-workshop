@@ -93,6 +93,7 @@ LIGHT_DENSITY = (0.001, 4.0)
 DETAIL_LEVELS = 100         # a model's detail level, 0 to 99 (model_detail.LEVELS); left out: every part built
 SLOT_GLOW = (0.0, 16.0)     # a slot's glow strength, the game's EmsValue (model_slots.GLOW_RANGE); left out: 1
 MODEL_LIGHT = 0.2           # a model's lightmap texels a unit to start with (the plan's 6.4)
+LIGHT_CHARTS = ('auto', 'second', 'first', 'split')     # how its light charts are laid (model_charts.METHODS); left out: auto
 PIVOT_MAX = 1e6
 PICTURE_KINDS = (('png', b'\x89PNG\r\n\x1a\n'), ('jpg', b'\xff\xd8\xff'), ('dds', b'DDS '))
 SLOT_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,63}')
@@ -233,8 +234,10 @@ def _validate_model(document):
         raise bad(f'its collision is none of {", ".join(COLLISION_MODES)}.')
     if 'cell' in collision and (isinstance(collision['cell'], bool) or collision['cell'] not in COLLISION_CELLS):
         raise bad(f'its collision\'s cell is not {", ".join(map(str, COLLISION_CELLS))} units.')
-    light = _record(document['light'], ('density',), 'its light', ('density',))
+    light = _record(document['light'], ('density', 'charts'), 'its light', ('density',))
     _number(light['density'], *LIGHT_DENSITY, 'its light density')
+    if 'charts' in light and light['charts'] not in LIGHT_CHARTS:
+        raise bad(f'its light charts are none of {", ".join(LIGHT_CHARTS)}.')
     if 'detail' in document:
         detail = _record(document['detail'], ('level',), 'its detail', ('level',))
         level = detail['level']

@@ -2060,6 +2060,31 @@ placement out with that code.
   slot drawn from its front), `slot-vertex-colour`, `slot-vertex-colour-shared`, `slot-library` (a slot naming another
   material, built with the file's own).
 
+### 26.5 A model's mesh: tangents, joined corners and light charts (asset library stage L1c)
+
+- **Tangents** ([model_mesh.py](../tools/bake/model_mesh.py) `frames`): the file's `TANGENT` where its primitive gives
+  it (a direction under the node's and the placement's transform, its sign times -1 under each mirror: in the game's
+  frame the sign is the file's, the frame's mirror and the game's v running the other way from glTF's bitangent
+  cancelling), made square to the corner's normal; else derived as the made shapes' are and averaged over the corners
+  that meet in place, normal, texture coordinates and sign, a flip of handedness keeping two corners.
+- **Joined corners** (`assemble`): one vertex for corners equal in everything the mesh stores (position as single
+  floats, packed tangent, packed normal and sign, colour, both texture coordinate channels as half floats after
+  packing) within one section; sections in slot order, `first` an index's place, `minVertex`/`maxVertex` the
+  section's own; the k-DOP triangles the same joined triangles. A layout counts a cut's corners before packing
+  (`pre_keys`: what packing could join only lowers it). `made_mesh.assemble`, the made shapes', is unchanged.
+- **Light charts** ([model_charts.py](../tools/bake/model_charts.py) `make`): `second` (the file's `TEXCOORD_1`, whole,
+  finite, of area and not overlapping within a part, its islands repacked at world density), else `first` (the first
+  set's islands joined through shared edges whose ends meet in place and texture coordinates; one that overlaps itself
+  by more than 0.05 texel or has no area split), else `split` (pieces facing one of six directions laid flat, then
+  single faces); the asset's `light.charts` (`auto`, `second`, `first`, `split`) asks for one, one that can't serve
+  noted (`light-charts-fallback`) and the next tried. After packing, `check` reads the coordinates as half floats:
+  every triangle placed, inside the rectangle, none overlapping another by more than half a texel (refused,
+  `model-lightmap-check`, else); triangles of some area rounded to none are counted (`counts.collapsed`). A triangle
+  that alone takes more than 1,022 texels a side is refused naming it (lower the density or cut the face); the
+  density is never lowered.
+- **Counts**: the layout's and the build's `counts` give `vertices` (joined), `corners` (three a triangle) and
+  `charts`; the build's `charts` says the method and how many islands were split.
+
 ## What E0 still lacks
 
 - **Resolver discrepancy fixtures.** Test cases capturing the known differences between the preview resolver and the

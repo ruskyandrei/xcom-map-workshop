@@ -111,7 +111,7 @@ class ModelEdits:
             self.refuse(rec, where, coll['error']['code'], coll['error']['message'])
             return
         try:
-            lay = made_model.layout(geo, scale, density, key)
+            lay = made_model.layout(geo, scale, density, key, record['light'].get('charts', 'auto'))
         except made_model.ModelBuildError as error:
             self.refuse(rec, where, error.code, str(error))
             return

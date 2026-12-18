@@ -910,6 +910,23 @@ triangles in three parts, about 316 by 404 by 145 units at its own size; not pla
   [material_make.py](../tools/bake/material_make.py) `slot_textures` (`WRITER_VERSION` 2); a slot's `glow` sets its
   `EmsValue`. Left: the look in the game (a game run).
 
+### F-532 · Joining a model's identical corners halves its vertices; its light charts by shared edges
+**Built offline** (18 December 2026, the asset library's stage L1c; the model of F-480, 20,988 triangles in its
+file after 32 of no area, not played).
+- **Vertices.** Written a face's corners at a time it is 62,964 vertices; joined where everything the mesh stores is
+  the same (position, packed tangent, normal and sign, colour, both texture channels as half floats after packing,
+  within a section) it is 30,816 at its own size and 30,831 at 1.5 times mirrored: 51 % fewer, smooth tangents
+  letting the corners of curved faces join. Still one mesh a placement.
+- **Light charts.** The file has no second texture coordinates, so its first set's islands serve: 3,844 joined
+  through shared edges (the same count as the proof's single-corner joining gave on this model), 9 of which overlap
+  themselves and are split by direction, 4,270 charts in all. Packed at 0.2 texels a unit: 132 by 848 texels at its
+  own size and 252 by 768 at 1.5 times (L1b's 136 by 780 and 256 by 736). Read again as half floats: none outside
+  and none overlapping; 1,643 slivers (501 at 1.5 times) have no area left after the rounding and are lit along
+  their line.
+- **Made in about two seconds** (layout 0.7 s, mesh 1.3 s) for a variant.
+- **Fix** (code): [model_mesh.py](../tools/bake/model_mesh.py), [model_charts.py](../tools/bake/model_charts.py),
+  [made_model.py](../tools/bake/made_model.py). Left: the look of the joined mesh and its light in the game.
+
 ### F-481 · Placed models play: their materials group loads, they draw, light, block, give cover and survive a load
 **Verified** (18 December 2026, [EXP-190](experiments/EXP-190-placed-models-in-the-game.md): F-480's baked URB_Bar
 build, a model of about 21,000 triangles placed twice, one hidden run on the LWR v3 lab copy with saving).

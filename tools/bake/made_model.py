@@ -3,41 +3,47 @@
 under the placement's own signed scale.
 
     placed(geo, scale)          the geometry with the placement's scale baked in: positions times the three factors,
-                                normals by the inverse transpose (each over its factor, unit length again), and where
-                                the scale mirrors (an odd count of negative factors) two corners of each triangle
-                                swapped, so every triangle still faces its normals' side. The actor and its component
+                                normals by the inverse transpose (each over its factor, unit length again), the file's
+                                tangents as directions (times the factors) with their sign turned where the scale
+                                mirrors, and where it mirrors (an odd count of negative factors) two corners of each
+                                triangle swapped, so every triangle still faces its normals' side. The actor and its component
                                 stand at scale one: the engine loses a box's collision under an uneven scale (F-319), so
                                 no scale of the placement is left for it. Translation and rotation stay on the actor.
-    layout(geo, scale, density) the meshes it is made as, in its triangles' order (the file's parts one after another):
-                                one mesh while every corner and the charts' lightmap fit, else as many as the real limits
-                                need (MAX_VERTICES corners, MAX_TEXELS texels a side, F-437), cut between triangles,
-                                each mesh's charts its own share: dict(cuts [(first, end)], boxes [(lo, hi)] in the
-                                mesh's frame, box (the whole's), rects [(w, h)], counts)
+    layout(geo, scale, density, key, charts)
+                                the meshes it is made as, in its triangles' order (the file's parts one after another):
+                                one mesh while its corners (joined where identical: model_mesh) and the charts'
+                                lightmap fit, else as many as the real limits need (MAX_VERTICES corners, MAX_TEXELS
+                                texels a side, F-437), cut between triangles, each mesh's charts its own share:
+                                dict(cuts [(first, end)], boxes [(lo, hi)] in the mesh's frame, box (the whole's),
+                                rects [(w, h)], counts (triangles, vertices (joined), corners (three a triangle),
+                                charts, meshes), charts (model_charts.make's method, split, tried, notes))
     solids(geo, scale, mode)    the collision by the asset's mode (model_collision.py: the file's helpers, filled boxes,
                                 a true convex hull round each drawing node, or none), made once in the asset's frame and
                                 kept with its geometry (asset_model), baked under the placement's scale as the mesh is.
                                 Each solid is given to the one mesh its middle is in.
-    build(geo, scale, density, mode, template, cut, key)
-                                one mesh (gen_mesh's form, a plain static mesh, a section a material slot) on the donor's
-                                decoded mesh `template` (default_template() for none), with its solids, lightmap
-                                rectangle and counts, as made_shell.build gives a made shape's
+    build(geo, scale, density, mode, template, cut, key, cell, charts)
+                                one mesh (gen_mesh's form, a plain static mesh, a section a material slot, each corner
+                                kept once: model_mesh.assemble) on the donor's decoded mesh `template`
+                                (default_template() for none), with its solids, lightmap rectangle and counts, as
+                                made_shell.build gives a made shape's; its packed lightmap coordinates read again
+                                after their rounding (model_charts.check)
     variant_key(...)            what makes one mesh variant: the asset's content digest, the signed scale, the collision
-                                mode, the light density and this module's version. Equal keys share their meshes and
+                                mode, the light density and this module's version (the chart method and cell are in
+                                the content digest). Equal keys share their meshes and
                                 textures; each placement and cut still gets its own component, light and actor.
     mesh_name(asset, key, cut)  the mesh's name in the made pieces' package (frac_walls.PACKAGE, XComMapEdGeo): bounded,
                                 of letters, digits and _, with the key's digest, so two assets of one name never share
                                 one, and the same asset at two sizes is two meshes
 
-The lightmap: a chart for each island of the model's unwrap (model_file.islands: the triangles of one part joined through
-a shared texture coordinate), laid at its own size in the world (its triangles' area on the model over their area in the
-texture), packed by made_mesh.pack_rect with the made shapes' margins (the proof's charts, kept for this stage: a second
-UV set and checked fallbacks are the next stage's). A chart one triangle's share of which can't fit MAX_TEXELS is refused
-with the triangle and the remedy (a lower light density).
+The lightmap: the charts of model_charts.make (the file's second texture coordinates where they serve, else the first
+set's islands joined through shared edges, overlapping or empty ones split by direction and down to single faces), each
+at its own size in the world, packed by made_mesh.pack_rect with the made shapes' margins. A chart one triangle's share
+of which can't fit MAX_TEXELS is refused with the triangle and the remedy (a lower light density, or the face cut in the
+file); the density is never lowered for it.
 """
 import collections
 import hashlib
 import json
-import math
 import threading
 
 import numpy as np
@@ -45,9 +51,11 @@ import numpy as np
 import frac_slab
 import made_mesh
 import made_shell
-import model_file
+import model_charts
+import model_mesh
 
 MODEL_VERSION = 1           # the Build's request of kind model (frac_walls.MODEL_VERSIONS); raised when what it makes changes
+MESH_VERSION = 2            # what a variant's mesh is made as (2: joined corners, smooth tangents, checked light charts)
 MAX_VERTICES = 65535        # a mesh's most corners (every index buffer in the game is 16-bit: F-388)
 MAX_TEXELS = 1022           # a mesh's lightmap rectangle's longest side, inside its own texture of 1,024 with its texel ring
 HULL_POINTS = 32            # a part's hull's most corners (model_collision.HULL_POINTS)
@@ -70,8 +78,8 @@ class ModelBuildError(ValueError):
 
 def variant_key(digest, scale, mode, density):
     """The canonical text of one mesh variant (the module's notes)."""
-    return json.dumps([MODEL_VERSION, digest, [round(float(v), 6) for v in scale], mode, round(float(density), 6)],
-                      separators=(',', ':'))
+    return json.dumps([MODEL_VERSION, MESH_VERSION, digest, [round(float(v), 6) for v in scale], mode,
+                       round(float(density), 6)], separators=(',', ':'))
 
 
 def key_digest(key):
@@ -97,32 +105,23 @@ def placed(geo, scale):
     normals = geo['normals'] / s
     length = np.linalg.norm(normals, axis=2, keepdims=True)
     normals = np.where(length > 1e-12, normals / np.where(length > 1e-12, length, 1.0), 0.0)
-    uvs = geo['uvs']
+    uvs, uv2 = geo['uvs'], geo.get('uv2')
+    tangents = geo.get('tangents')
+    if tangents is not None:
+        # (a tangent is a direction: times the factors; the bitangent's side turns with a mirror)
+        direction = tangents[:, :, :3] * s
+        length = np.linalg.norm(direction, axis=2, keepdims=True)
+        direction = np.where(length > 1e-12, direction / np.where(length > 1e-12, length, 1.0), 0.0)
+        tangents = np.concatenate([direction, tangents[:, :, 3:] * (-1.0 if mirrors(scale) else 1.0)], 2)
     if mirrors(scale):
         order = [0, 2, 1]
         positions, normals, uvs = positions[:, order], normals[:, order], uvs[:, order]
+        uv2 = None if uv2 is None else uv2[:, order]
+        tangents = None if tangents is None else tangents[:, order]
     slots = list(geo['slots'])
     slot = np.array([slots.index(int(m)) for m in geo['material']], np.int64) if len(geo['material']) else np.zeros(0, np.int64)
-    return dict(positions=positions, normals=normals, uvs=uvs, part=np.asarray(geo['part']), slot=slot,
-                parts=list(geo['parts']), slots=slots)
-
-
-def _charts(p):
-    """(island of each triangle, [(u0, v0, unit, width, height)] an island, each triangle's chart coordinates in world
-    units (n, 3, 2)): each island laid at its own size in the world (the module's notes)."""
-    points, uvs = p['positions'], p['uvs']
-    island, count = model_file.islands(dict(uvs=uvs, part=p['part']))
-    a3 = np.linalg.norm(np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0]), axis=1) / 2
-    e1, e2 = uvs[:, 1] - uvs[:, 0], uvs[:, 2] - uvs[:, 0]
-    a2 = np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]) / 2
-    whole = math.sqrt(float(a3.sum()) / max(float(a2.sum()), 1e-12))
-    s3, s2 = np.bincount(island, a3, count), np.bincount(island, a2, count)
-    unit = np.where(s2 > 1e-10, np.sqrt(s3 / np.maximum(s2, 1e-10)), whole)
-    lo = np.full((count, 2), np.inf)
-    for k in range(3):
-        np.minimum.at(lo, island, uvs[:, k])
-    cuv = (uvs - lo[island][:, None, :]) * unit[island][:, None, None]
-    return island, unit, lo, cuv
+    return dict(positions=positions, normals=normals, uvs=uvs, uv2=uv2, tangents=tangents, given=dict(geo.get('given') or {}),
+                part=np.asarray(geo['part']), slot=slot, parts=list(geo['parts']), slots=slots)
 
 
 def _share(island, cuv, first, end):
@@ -147,24 +146,27 @@ def _rect(island, cuv, first, end, density):
     return made_mesh.pack_rect(charts, density, MARGIN, BLOCK, MAX_TEXELS)[1]
 
 
-def layout(geo, scale, density, key=None):
+def layout(geo, scale, density, key=None, charts='auto'):
     """The meshes the model is made as (the module's notes), kept by `key` (variant_key) for the build that asks for
-    them again. ModelBuildError where one triangle's chart alone can't fit."""
-    if key is not None:
+    them again; `charts` the asset's light chart method (model_charts.METHODS). ModelBuildError where one triangle's
+    chart alone can't fit."""
+    held_as = None if key is None else (key, charts or 'auto')
+    if held_as is not None:
         with _LOCK:
-            held = _KEPT.get(key)
+            held = _KEPT.get(held_as)
             if held is not None:
-                _KEPT.move_to_end(key)
+                _KEPT.move_to_end(held_as)
                 return held
     p = placed(geo, scale)
-    island, unit, lows, cuv = _charts(p)
-    # (three corners a triangle, as made_mesh.assemble writes a model's: it fans no triangle from its centre, so a
-    # mesh of n triangles has 3n corners at most, a degenerate one left out)
+    frames = model_mesh.frames(p)
+    made = model_charts.make(p, charts or 'auto', density)
+    island, cuv = made['island'], made['cuv']
+    keys = model_mesh.pre_keys(p, frames, island, cuv)
+    keep = frames['keep']
     n = len(p['positions'])
-    cum = np.arange(n + 1) * 3
 
     def fits(first, end):
-        if cum[end] - cum[first] > MAX_VERTICES:
+        if 3 * int(keep[first:end].sum()) > MAX_VERTICES and model_mesh.corners(keys, first, end, keep) > MAX_VERTICES:
             return False
         return max(_rect(island, cuv, first, end, density)) <= MAX_TEXELS
     cuts = []
@@ -175,7 +177,8 @@ def layout(geo, scale, density, key=None):
         while first < n:
             if not fits(first, first + 1):
                 raise ModelBuildError('model-lightmap', 'its triangle %d (of part %s) takes more than %d lightmap texels a '
-                                      'side at the light density %g: lower the asset\'s light density' % (
+                                      'side at the light density %g: lower the asset\'s light density, or cut that face '
+                                      'into smaller ones in the file' % (
                                           first, p['parts'][int(p['part'][first])] if p['parts'] else '?', MAX_TEXELS,
                                           density))
             # (the largest end that fits: doubled, then halved back)
@@ -196,20 +199,22 @@ def layout(geo, scale, density, key=None):
     flat = p['positions'].reshape(-1, 3)
     out = dict(cuts=cuts, boxes=boxes, box=([float(v) for v in flat.min(0)], [float(v) for v in flat.max(0)]),
                rects=[_rect(island, cuv, a, b, density) for a, b in cuts],
-               counts=dict(triangles=n, vertices=int(cum[-1]), charts=int(island.max() + 1) if n else 0,
-                           meshes=len(cuts)),
-               placed=p, island=island, cuv=cuv)
-    if key is not None:
+               counts=dict(triangles=n, vertices=sum(model_mesh.corners(keys, a, b, keep) for a, b in cuts),
+                           corners=3 * int(keep.sum()), charts=int(made['count']), meshes=len(cuts)),
+               charts=dict(method=made['method'], split=made['split'], tried=made['tried'], notes=made['notes'],
+                           count=made['count']),
+               placed=p, island=island, cuv=cuv, frames=frames, keys=keys)
+    if held_as is not None:
         with _LOCK:
-            _KEPT[key] = out
+            _KEPT[held_as] = out
             while len(_KEPT) > KEPT:
                 _KEPT.popitem(last=False)
     return out
 
 
-def local_box(geo, scale, density, cut=None, key=None):
+def local_box(geo, scale, density, cut=None, key=None, charts='auto'):
     """[x0, x1, y0, y1, z0, z1] the model (with `cut` (k, n), its k-th mesh) stands in, in its mesh's frame."""
-    lay = layout(geo, scale, density, key)
+    lay = layout(geo, scale, density, key, charts)
     lo, hi = lay['boxes'][cut[0]] if cut else lay['box']
     return [v for k in range(3) for v in (lo[k], hi[k])]
 
@@ -244,56 +249,41 @@ def default_template():
     return made_shell.default_template()
 
 
-def _faces(lay, first, end):
-    """made_mesh.Faces of triangles first..end, each chart its share (the module's notes)."""
-    p, island, cuv = lay['placed'], lay['island'], lay['cuv']
-    charts, lows = _share(island, cuv, first, end)
-    faces = made_mesh.Faces()
-    for key, (w, h, d) in charts.items():
-        faces.chart(key, w, h, d)
-    pos, nrm, uvs, slot = p['positions'], p['normals'], p['uvs'], p['slot']
-    for t in range(first, end):
-        pts = [tuple(map(float, v)) for v in pos[t]]
-        ns = [tuple(map(float, v)) for v in nrm[t]]
-        n = np.cross(pos[t][1] - pos[t][0], pos[t][2] - pos[t][0])
-        length = float(np.linalg.norm(n))
-        if length < 1e-12:
-            continue
-        n = n / length
-        if float(np.dot(n, nrm[t].sum(0))) < 0:
-            n = -n
-        i = int(island[t])
-        s0, t0 = lows[i]
-        faces.add(pts, tuple(map(float, n)), int(slot[t]), 0, [tuple(map(float, v)) for v in uvs[t]], i,
-                  [(float(a - s0), float(b - t0)) for a, b in cuv[t]], normals=ns)
-    return faces
-
-
-def build(geo, scale, density, mode, template=None, cut=None, key=None):
-    """One mesh of the model (the module's notes): dict(mesh, solids, lightmapRect, counts, notes, slots)."""
-    lay = layout(geo, scale, density, key)
+def build(geo, scale, density, mode, template=None, cut=None, key=None, cell=None, charts='auto'):
+    """One mesh of the model (the module's notes): dict(mesh, solids, lightmapRect, counts, notes, slots, charts)."""
+    lay = layout(geo, scale, density, key, charts)
     k, n = cut if cut else (0, 1)
     if n != len(lay['cuts']):
         raise ModelBuildError('model-cut', 'the model is made as %d meshes, not the %d its cut says: compile it again'
                               % (len(lay['cuts']), n))
     first, end = lay['cuts'][k]
-    faces = _faces(lay, first, end)
     template = frac_slab.two_channels(template or default_template())
-    R = dict(made_shell.RECIPE, lightmap=dict(made_shell.RECIPE['lightmap'], density=float(density), limit=MAX_TEXELS))
-    pts = [pt for poly in faces.polys for pt in poly['points']]
-    centre = tuple((min(q[j] for q in pts) + max(q[j] for q in pts)) / 2 for j in range(3))
+    share, lows = _share(lay['island'], lay['cuv'], first, end)
+    origins, rect = made_mesh.pack_rect(share, float(density), MARGIN, BLOCK, MAX_TEXELS)
     guid = hashlib.md5(('model|%s|%d/%d' % (key or variant_key('', scale, mode, density), k, n)).encode()).digest()
+    colour = bytes.fromhex(made_shell.RECIPE['colours']['outside'])
     try:
-        out = made_mesh.assemble(faces, [dict(centre=centre, neighbours=[], dims=[])], template, R, guid,
-                                 slots=len(lay['placed']['slots']), what='a model')
+        out = model_mesh.assemble(lay['placed'], lay['frames'], first, end, lay['island'], lows, origins, rect,
+                                  float(density), template, len(lay['placed']['slots']), guid, colour, lay['cuv'])
     except ValueError as error:
         raise ModelBuildError('model-vertices', str(error))
-    if lay.get('solids', (None,))[0] != mode:
-        lay['solids'] = (mode,) + solids(geo, scale, mode)      # (once a variant: every cut shares them out)
+    problems, collapsed = model_charts.check(out.pop('lm'), rect)
+    out.pop('triangles', None)
+    out['counts']['collapsed'] = collapsed
+    if problems:
+        raise ModelBuildError('model-lightmap-check', 'its lightmap, read again as the mesh keeps it, has %s: build it '
+                              'again at another light density, and report it if it stays' % '; '.join(
+                                  '%d triangle(s) %s' % (q['count'], dict(outside='outside the rectangle',
+                                                                          overlap='overlapping another',
+                                                                          lost='with no place in it')[q['code']])
+                                  for q in problems))
+    if lay.get('solids', (None,))[0] != (mode, cell):
+        lay['solids'] = ((mode, cell),) + solids(geo, scale, mode, cell)     # (once a variant: every cut shares them out)
     _, elements, notes = lay['solids']
     out['solids'] = made_shell._shared(elements, lay['boxes'])[k] if n > 1 else elements
-    out['notes'] = notes
+    out['notes'] = notes + list(lay['charts']['notes'])
     out['slots'] = len(lay['placed']['slots'])
+    out['charts'] = dict(method=lay['charts']['method'], split=lay['charts']['split'])
     return out
 
 

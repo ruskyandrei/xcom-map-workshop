@@ -100,10 +100,12 @@ class Models:
         cut = tuple(generated['build']['cut'])
         if (key, cut) not in self.meshes:
             geo = self.assets.geometry(generated['model']['asset'])
+            charts = record['light'].get('charts', 'auto')
             out = made_model.build(geo, asset_refs.scale_of(generated), float(record['light']['density']),
-                                   record['collision']['mode'], self.template, cut, key)
+                                   record['collision']['mode'], self.template, cut, key,
+                                   record['collision'].get('cell'), charts)
             box = made_model.local_box(geo, asset_refs.scale_of(generated), float(record['light']['density']),
-                                       cut if cut[1] > 1 else None, key)
+                                       cut if cut[1] > 1 else None, key, charts)
             if any(abs(a - b) > 0.01 for a, b in zip(box, generated['build']['box'])):
                 raise ValueError('the model %s does not stand in the box it was compiled with: compile it again'
                                  % generated['model']['asset'])

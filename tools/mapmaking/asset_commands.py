@@ -134,6 +134,17 @@ def _forecast(record, files, digest, cache, result):
         result.note('no-forecast', 'what a placement would add to a map can\'t be worked out before a build: %s' % error)
         return None
     result.data['forecast'] = dict(table, counted=counted)
+    mesh = counted['mesh']
+    result.data['mesh'] = mesh
+    result.note('mesh', 'its mesh at its own size: %d triangles, %d vertices with its identical corners joined (%d '
+                'corners, three a triangle), in %d mesh(es); its lightmap of %d charts laid out by the %s method%s, %s '
+                'texels at its light density' % (
+                    mesh['triangles'], mesh['vertices'], mesh['corners'], counted['meshes'], mesh['charts'],
+                    mesh['method'],
+                    ' (%d islands split)' % mesh['split'] if mesh['method'] == 'first' and mesh['split'] else '',
+                    ', '.join('%d by %d' % tuple(r) for r in mesh['rects'])))
+    for method, why in mesh['tried']:
+        result.note('light-charts-tried', 'its light charts by the %s method could not serve: %s' % (method, why))
 
     def mb(n):
         return '%.2f MB' % (n / 1048576) if n >= 104858 else '%.1f KB' % (n / 1024)
