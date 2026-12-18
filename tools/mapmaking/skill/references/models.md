@@ -46,6 +46,22 @@ tags do), and `revision`. A refusal ends with status `failed`, `data.code` (for 
 `limit-triangles`) and `data.where`. A damaged asset (its file is not the one its record names) is a `conflict` with
 code `damaged`: say so and don't import it again over the top.
 
+## Its materials
+
+Each of the file's materials is a slot, drawn with its own pictures on a game material of the older kind (colour,
+normal, one shine and one glow mask). `mapmaker asset import` and `mapmaker asset show <id>` say for each slot
+(`data.materials`, each row's `notes`) what the conversion changes or leaves out:
+
+- **Glow** (`slot-glow`): the game's glow is the colour texture times the glow mask, so where a slot glows its colour
+  becomes the glow's hue, lit by the map's light too; the note gives the share that glows and the colours. An
+  emission brighter than 1 is clipped (`slot-glow-bright`, with the glow strength that keeps it).
+- **Vertex colours** are multiplied into the colour once (`slot-vertex-colour`); faces that share texels and have other
+  colours are averaged there (`slot-vertex-colour-shared`).
+- **Metal** keeps its colour, with a white highlight and no reflections (`slot-metal`).
+- **Left out or drawn otherwise**, each said: the occlusion picture (`slot-occlusion`), a cut-out or see-through slot
+  drawn opaque (`slot-opaque`), a double-sided slot drawn from its front only (`slot-one-sided`). When the look
+  matters, fix it in the file (bake the cut-out's leaves as geometry, give a fence real bars) and import again.
+
 ## Its collision
 
 What a soldier walks into, stands on and takes cover behind is the model's collision, made by its mode:

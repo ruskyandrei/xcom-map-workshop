@@ -63,6 +63,11 @@ class Assets(fx.Computer):
         data = answer['data']
         self.assertEqual((data['facts']['tiles'], data['facts']['storeys'], data['facts']['levels']), ([1.33, 2.67], 0.33, 1.0))
         self.assertEqual(data['slots'], [dict(name='Baked', source=0)])
+        # (each slot's binding and what its conversion changes: this one glows, and says what that does to its colour)
+        row, = data['materials']
+        self.assertEqual((row['name'], row['source'], row['glow'], row['alpha']), ('Baked', 0, 1.0, 'OPAQUE'))
+        self.assertIn('slot-glow', [n['code'] for n in row['notes']])
+        self.assertIn('slot-glow', [f['code'] for f in answer['findings']])
         self.assertEqual(data['limits']['triangles'], dict(found=12, limit=250_000, within=True))
         self.assertEqual(len(data['digest']), 64)
         self.assertEqual(list(data['files']), ['model.glb'])

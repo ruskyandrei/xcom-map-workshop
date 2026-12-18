@@ -6,8 +6,11 @@ here is derived from them, so deleting it costs only the time to make it again.
                                   (model_file.read, the one checked reader) and the asset's record: the file's metres
                                   (x, y, z) are (x, z, y) * 64 game units, times the asset's `size`, less its `pivot`
                                   (a point of the model in game units at size 1, so a change of size keeps it at the
-                                  same point of the model). Gives dict(positions, normals, uvs (each (n, 3, k)), part,
-                                  material, parts, slots, box, triangles, notes, dropped)
+                                  same point of the model). Gives dict(positions, normals, uvs (each (n, 3, k)), uv2,
+                                  tangents, colors (each (n, 3, k) or None where the file has none), given (which
+                                  triangles had them), part, material, parts, slots, box, triangles, notes, dropped,
+                                  helpers, collision, materials (a row a slot of the record: its name, source, binding
+                                  and what its conversion changes or leaves out, model_slots.notes))
   facts(geometry)                 what a report says of it: its box and its size in tiles, levels and storeys
   limit_table(record, model)      each import limit (model_file.LIMITS) with what the model comes to
   cached(cache, digest, record, data)
@@ -35,17 +38,20 @@ import numpy as np
 import made_store
 import model_collision
 import model_file
+import model_slots
 
-ASSET_MODEL_VERSION = 2     # what an entry's payload holds; raised when it changes (2: helpers and collision)
+ASSET_MODEL_VERSION = 3     # what an entry's payload holds; raised when it changes (2: helpers and collision; 3: the
+                            # second texture coordinates, tangents, vertex colours and the slots' notes)
 FOLDER = 'assets'           # under the cache folder: <cache>/assets/<digest>/
 ENTRY = 'geometry'          # (made_store's kind: at most eight letters)
 CAP = 2 << 30               # the folder's most bytes (2 GiB): past it the entries read longest ago go, to CAP * 3/4
 STALE_TEMP = 3600.0
-SOURCES = ('asset_model.py', 'hulls.py', 'made_store.py', 'model_collision.py', 'model_file.py')
+SOURCES = ('asset_model.py', 'hulls.py', 'made_store.py', 'model_collision.py', 'model_file.py', 'model_slots.py')
 TILE, LEVEL, STOREY = 96.0, 64.0, 192.0     # a tile across, a level and a storey of three levels up, in game units
 DIGEST = re.compile(r'[0-9a-f]{64}')
 HERE = Path(__file__).resolve().parent
 ARRAYS = (('positions', np.float64, 3), ('normals', np.float64, 3), ('uvs', np.float64, 2))
+OPTIONAL = (('uv2', np.float64, 2), ('tangents', np.float64, 4), ('colors', np.float64, 4))
 
 
 def geometry(record, data, limits=None):
@@ -63,10 +69,13 @@ def geometry(record, data, limits=None):
     helpers = [dict({k: v for k, v in h.items() if k != 'points'},
                     points=(np.asarray(h['points'])[:, [0, 2, 1]] * (model_file.UNITS_A_METRE * size) - pivot).tolist())
                for h in model.get('helpers') or []]
-    geo = dict(positions=positions, normals=game['normals'], uvs=game['uvs'], part=model['part'],
-               material=model['material'], parts=list(model['parts']), slots=list(model['slots']), box=box,
-               triangles=len(positions), notes=list(model['notes']), dropped=int(model['dropped']), helpers=helpers)
+    geo = dict(positions=positions, normals=game['normals'], uvs=game['uvs'], uv2=game['uv2'], tangents=game['tangents'],
+               colors=game['colors'], given={k: np.asarray(v, bool) for k, v in model['given'].items()},
+               part=model['part'], material=model['material'], parts=list(model['parts']), slots=list(model['slots']),
+               box=box, triangles=len(positions), notes=list(model['notes']), dropped=int(model['dropped']),
+               helpers=helpers)
     geo['collision'] = collision(geo, record, limits)
+    geo['materials'] = model_slots.rows(model, record.get('slots'))
     return geo
 
 
@@ -134,9 +143,13 @@ def encode(digest, geo):
                  notes=[dict(n) for n in geo['notes']], dropped=int(geo['dropped']),
                  part=np.ascontiguousarray(geo['part'], np.int64).tobytes(),
                  material=np.ascontiguousarray(geo['material'], np.int64).tobytes(),
-                 helpers=_plain(geo.get('helpers') or []), collision=_plain(geo.get('collision')))
+                 helpers=_plain(geo.get('helpers') or []), collision=_plain(geo.get('collision')),
+                 materials=_plain(geo.get('materials') or []),
+                 given={k: np.ascontiguousarray(v, np.bool_).tobytes() for k, v in (geo.get('given') or {}).items()})
     for key, kind, width in ARRAYS:
         value[key] = np.ascontiguousarray(geo[key], kind).tobytes()
+    for key, kind, width in OPTIONAL:
+        value[key] = None if geo.get(key) is None else np.ascontiguousarray(geo[key], kind).tobytes()
     return made_store.encode(ENTRY, entry_name(digest), value)
 
 
@@ -161,9 +174,13 @@ def decode(digest, data):
     try:
         n = value['triangles']
         out = {key: np.frombuffer(value[key], kind).reshape(n, 3, width).copy() for key, kind, width in ARRAYS}
+        for key, kind, width in OPTIONAL:
+            out[key] = None if value[key] is None else np.frombuffer(value[key], kind).reshape(n, 3, width).copy()
         out.update(part=np.frombuffer(value['part'], np.int64).copy(), material=np.frombuffer(value['material'], np.int64).copy(),
                    parts=value['parts'], slots=value['slots'], box=value['box'], triangles=n, notes=value['notes'],
-                   dropped=value['dropped'], helpers=value['helpers'], collision=value['collision'])
+                   dropped=value['dropped'], helpers=value['helpers'], collision=value['collision'],
+                   materials=value['materials'],
+                   given={k: np.frombuffer(v, np.bool_).copy() for k, v in value['given'].items()})
     except (KeyError, ValueError, TypeError):
         return None
     if len(out['part']) != n or len(out['material']) != n:

@@ -1735,8 +1735,12 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   bytes, sha256}}`. A field the editor doesn't know is refused, so a hand edit is never silently dropped.
 - **A model** adds `size` (one factor, 0.01 to 100: the file's metres `(x, y, z)` are `(x, z, y) * 64 * size` game
   units), `pivot` (three game units at size 1: the point of the model at the placement's origin, so a change of size
-  keeps it), `slots` (`[{name, source}]`, one for each of the file's materials its triangles take, `source` its index
-  in the file or null for triangles with none; 1 to 16), `collision` (`{mode: hulls|boxes|given|none, cell?: 12|24|48}`;
+  keeps it), `slots` (`[{name, source, glow?, material?}]`, one for each of the file's materials its triangles take,
+  `source` its index in the file or null for triangles with none; 1 to 16; `glow` the slot's glow strength, the
+  game's `EmsValue`, 0 to 16, 1 left out; `material` a material drawn instead of the file's own, `{asset, revision}`
+  of this store, at that revision or an earlier one, or `{game}` (a save naming one the store lacks is refused,
+  422 `slot-material`; the Build draws the file's own until a later stage binds it, and says so); a slot of `name`
+  and `source` alone is the file's own, `asset_store.reset_slot`), `collision` (`{mode: hulls|boxes|given|none, cell?: 12|24|48}`;
   an import takes `given` when the file has usable `UCX_`/`UBX_` helpers, else `boxes` with `cell` 24; a record
   without `cell` reads as 24, and one of `hulls` written before stays `hulls`: section 26.3), `light` (`{density}`,
   lightmap texels a unit, 0.001 to 4; imports take 0.2) and optional `flags` (`walking`, `cover`, `sight`, `floor`,
@@ -1980,6 +1984,28 @@ audit judges it over its built cuts and warns of a face in a tile's cover gap by
 (never weighing again); `mapmaker asset show` forecasts one placement with `model_weight.weigh` over the exports the
 Build's own writers make of its mesh, collision and textures ([model_forecast.py](../tools/mapmaking/model_forecast.py)).
 
+### 26.2 A build's capture of the user's assets (asset_pins.py)
+
+Each build attempt captures the assets its document names once ([asset_pins.py](../tools/viewer/asset_pins.py)
+`capture`), into `<attempt>/assets` beside the server's snapshot (at start, at each queue dispatch, a Resume's too), or
+into `<work>/assets` for a build given an assets folder (`build.py --assets`, default the settings'). The folder holds
+`pins.json` (`{schema: "xcom-map-workshop/asset-pins", version: 1, rows: [...]}`) and `models/<id>/asset.json` and
+its files. A row: `{kind, id, state: ok|missing|newer|unreadable|damaged, named: [revisions the document names],
+revision, digest, files: {name: SHA-256}}` (the last three when ok) and `reason` otherwise. Every file read back is
+checked against its row. The table's digest (`table_digest`) is over the rows without `named` and `reason`.
+
+- **The manifest** gains `assets` (`{version, digest, rows, tools: {assetModel}}`), `models` (the compile report's
+  rows) and `assetWeight` ([model_weight.py](../tools/bake/model_weight.py): `{version, assets: [{kind, id, exports:
+  [{kind: mesh|material|texture|light, name, bytes, disk, role?, placement?, collision?}], bytes: {by kind}, disk,
+  memory}], disk, memory}`, from the final compressed package: `disk` the exports compressed alone in 128 KiB lzo1x
+  blocks, `memory` their bytes; a texture once, a mesh once a variant, light once a placement). The build log says
+  `assets: ...`, `models: ...` and `assets weigh ...`.
+- **Staleness.** `asset_pins.build_changes(manifest, root)` lists each asset whose state or content differs in the
+  assets folder `root` from the manifest's table (`{kind, id, built, now, words}`); a rename changes no content. Tactical
+  Preview refuses a stale build; the package summary (`assetsChanged`), the baked light's record (`assets`,
+  `assetsChanged`) and Play's result name the changes; an install warns. The queue's attempt rows and a job carry the
+  table's digest as `assets`.
+
 ### 26.3 A model's collision and the tiles it forecasts (asset library stage L1c)
 
 [model_collision.py](../tools/bake/model_collision.py) `make(geo, collision)` makes a model's collision once, in the
@@ -2010,27 +2036,26 @@ placement out with that code.
   corner: `data.collision`, `data.tiles`) and by `mapmaker check project`'s `models` part; the page may call it through
   a route of its own.
 
-### 26.2 A build's capture of the user's assets (asset_pins.py)
+### 26.4 A model's slots in the game (asset library stage L1c)
 
-Each build attempt captures the assets its document names once ([asset_pins.py](../tools/viewer/asset_pins.py)
-`capture`), into `<attempt>/assets` beside the server's snapshot (at start, at each queue dispatch, a Resume's too), or
-into `<work>/assets` for a build given an assets folder (`build.py --assets`, default the settings'). The folder holds
-`pins.json` (`{schema: "xcom-map-workshop/asset-pins", version: 1, rows: [...]}`) and `models/<id>/asset.json` and
-its files. A row: `{kind, id, state: ok|missing|newer|unreadable|damaged, named: [revisions the document names],
-revision, digest, files: {name: SHA-256}}` (the last three when ok) and `reason` otherwise. Every file read back is
-checked against its row. The table's digest (`table_digest`) is over the rows without `named` and `reason`.
+[model_slots.py](../tools/bake/model_slots.py) works out what each slot becomes and says it;
+[material_make.py](../tools/bake/material_make.py) (`WRITER_VERSION` 2) writes it:
 
-- **The manifest** gains `assets` (`{version, digest, rows, tools: {assetModel}}`), `models` (the compile report's
-  rows) and `assetWeight` ([model_weight.py](../tools/bake/model_weight.py): `{version, assets: [{kind, id, exports:
-  [{kind: mesh|material|texture|light, name, bytes, disk, role?, placement?, collision?}], bytes: {by kind}, disk,
-  memory}], disk, memory}`, from the final compressed package: `disk` the exports compressed alone in 128 KiB lzo1x
-  blocks, `memory` their bytes; a texture once, a mesh once a variant, light once a placement). The build log says
-  `assets: ...`, `models: ...` and `assets weigh ...`.
-- **Staleness.** `asset_pins.build_changes(manifest, root)` lists each asset whose state or content differs in the
-  assets folder `root` from the manifest's table (`{kind, id, built, now, words}`); a rename changes no content. Tactical
-  Preview refuses a stale build; the package summary (`assetsChanged`), the baked light's record (`assets`,
-  `assetsChanged`) and Play's result name the changes; an install warns. The queue's attempt rows and a job carry the
-  table's digest as `assets`.
+- **Diffuse**: the base colour's picture times its factor times the vertex colours (`COLOR_0`, linear), once: one
+  colour into the factor, varying ones painted into the texture through the first texture coordinates (wrapped),
+  averaged in a texel several faces share. Where the emission (its picture times its factor and
+  `KHR_materials_emissive_strength`) is lit, the emission's hue at full value, wholly from a mask of 0.25 and blended
+  with the base colour below it, so the game's glow (Diffuse times the packed green times `EmsValue`, F-483) is the
+  file's emission.
+- **Packed mask**: red `(1 - roughness) * (0.35 + 0.65 * metallic)`, green the emission's brightest channel clipped
+  to 1. `EmsValue` the slot's `glow`.
+- **Notes** (`model_slots.notes`, `rows`), at the import (`facts.slots`), in the asset's geometry (`materials`),
+  in `mapmaker asset show` (`data.materials`) and in the compile report once an asset (`model-<code>`, with the
+  slot's name): `slot-glow` (the share of the texture that glows and its colour there before and after),
+  `slot-glow-bright` (an emission brighter than 1, clipped, with the strength that keeps it), `slot-metal`,
+  `slot-occlusion` (left out), `slot-opaque` (a MASK or BLEND slot drawn opaque), `slot-one-sided` (a double-sided
+  slot drawn from its front), `slot-vertex-colour`, `slot-vertex-colour-shared`, `slot-library` (a slot naming another
+  material, built with the file's own).
 
 ## What E0 still lacks
 

@@ -90,6 +90,7 @@ COLLISION_MODES = ('hulls', 'boxes', 'given', 'none')   # model_collision.MODES
 COLLISION_CELLS = (12, 24, 48)  # a filled box's cell (model_collision.CELLS); left out: 24
 COLLISION_CELL = 24
 LIGHT_DENSITY = (0.001, 4.0)
+SLOT_GLOW = (0.0, 16.0)     # a slot's glow strength, the game's EmsValue (model_slots.GLOW_RANGE); left out: 1
 MODEL_LIGHT = 0.2           # a model's lightmap texels a unit to start with (the plan's 6.4)
 PIVOT_MAX = 1e6
 PICTURE_KINDS = (('png', b'\x89PNG\r\n\x1a\n'), ('jpg', b'\xff\xd8\xff'), ('dds', b'DDS '))
@@ -212,8 +213,14 @@ def _validate_model(document):
         raise bad(f'its slots are not a list of 1 to {MAX_SLOTS}.')
     sources = set()
     for k, slot in enumerate(slots):
-        _record(slot, ('name', 'source'), f'its slot {k + 1}', ('name', 'source'))
+        _record(slot, ('name', 'source', 'glow', 'material'), f'its slot {k + 1}', ('name', 'source'))
         _text(slot['name'], 120, f'its slot {k + 1}\'s name')
+        if 'glow' in slot:
+            _number(slot['glow'], *SLOT_GLOW, f'its slot {k + 1}\'s glow strength')
+        if 'material' in slot:
+            problem = asset_refs.reference_problem(slot['material'], 'material')
+            if problem:
+                raise bad(f'its slot {k + 1}\'s material is not one: {problem[1]}.')
         source = slot['source']
         if source is not None and (isinstance(source, bool) or not isinstance(source, int) or not 0 <= source < model_file.MAX_ITEMS):
             raise bad(f'its slot {k + 1}\'s source is not one of the file\'s materials.')
@@ -647,6 +654,8 @@ class AssetStore:
                     raise ProjectError(422, 'This model can\'t be imported: ' + str(error), code=error.code,
                                        where=error.where, **error.numbers) from None
             _same_slots(record, [s if s >= 0 else None for s in model['slots']])
+        if kind == 'model':
+            self._slot_materials(record)
         self.recover()
         with self.locked():
             current = self._current(kind, asset_id)
@@ -667,6 +676,26 @@ class AssetStore:
             if required is not None:
                 answer['required'] = required
             return answer
+
+    def _slot_materials(self, record):
+        """Each slot's library material (`material` {asset, revision}) one this store holds, at that revision or an
+        earlier one (a later revision is the next Build's to take): refused with the slot and the ids it has, else."""
+        for k, slot in enumerate(record.get('slots') or []):
+            ref = slot.get('material') if isinstance(slot, dict) else None
+            if not isinstance(ref, dict) or 'asset' not in ref or asset_refs.reference_problem(ref, 'material'):
+                continue            # (none, a game material's, or one the record's check refuses as it is)
+            try:
+                have = self._read_record(self.record_path('material', ref['asset']))
+            except ProjectError:
+                have = None
+            if have is None:
+                raise ProjectError(422, f'Its slot {k + 1} names the material {ref["asset"]}, which the assets do not '
+                                   f'hold: import it, or name one of theirs.', code='slot-material',
+                                   slot=k + 1, material=ref['asset'])
+            if isinstance(have.get('revision'), int) and ref['revision'] > have['revision']:
+                raise ProjectError(422, f'Its slot {k + 1} names revision {ref["revision"]} of the material '
+                                   f'{ref["asset"]}, which is at revision {have["revision"]}.', code='slot-material',
+                                   slot=k + 1, material=ref['asset'])
 
     def _current(self, kind, asset_id):
         """The saved record (None when there is none), checked: a newer schema's or an unreadable one is never written
@@ -779,6 +808,10 @@ class AssetStore:
                       licence=licence, credits=credits, size=1, pivot=[0, 0, 0],
                       slots=model_slots(model), collision=import_collision(model), light=dict(density=MODEL_LIGHT))
         facts = model_file.facts(model)
+        import model_slots as conversion
+        # (what each slot's conversion changes or leaves out: a cut-out, glass or a double-sided slot drawn opaque and
+        # one-sided, its occlusion, its glow's colour; said at the import, never passed over)
+        facts['slots'] = conversion.rows(model, record['slots'])
         if preview:
             chosen = asset_id or self.new_id('model', name)
             exists = self.record_path('model', chosen).exists()
@@ -864,9 +897,16 @@ class AssetStore:
 
 def model_slots(model):
     """A model's slots as its record keeps them: [{name, source}], one for each material its triangles take (in the
-    order they first come; `source` None for the neutral slot of triangles with none)."""
+    order they first come; `source` None for the neutral slot of triangles with none). A slot may add its `glow`
+    strength (the game's EmsValue, 1 left out) and a `material` it is drawn with instead of the file's own ({asset,
+    revision} or {game}); `reset_slot` takes both away again."""
     return [dict(name=model['materials'][s]['name'] if s >= 0 else 'No material', source=s if s >= 0 else None)
             for s in model['slots']]
+
+
+def reset_slot(slot):
+    """The slot as the file gives it: its name and its source binding, its glow and material taken away."""
+    return dict(name=slot['name'], source=slot.get('source'))
 
 
 def import_collision(model):
@@ -885,4 +925,4 @@ def _same_slots(record, have):
 
 
 __all__ = ['AssetStore', 'KINDS', 'SCHEMAS', 'SCHEMA_VERSION', 'READ_VERSIONS', 'content_digest', 'validate',
-           'model_slots', 'slug']
+           'model_slots', 'reset_slot', 'slug']

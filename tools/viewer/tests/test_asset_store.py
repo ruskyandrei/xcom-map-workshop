@@ -168,6 +168,36 @@ class Saving(Library):
         self.refused(422, None, self.store.save, 'model', 'market-stall', dict(record, size=1000), expected=1)
         self.refused(422, None, self.store.save, 'model', 'market-stall', dict(record, unknown=1), expected=1)
 
+    def test_a_slot_keeps_its_glow_and_a_library_material_and_resets_to_the_files_own(self):
+        answer, _ = self.imported()
+        record = self.store.load('model', 'market-stall')
+        slot = record['slots'][0]
+        glowing = self.store.save('model', 'market-stall', dict(record, slots=[dict(slot, glow=2.5)]), expected=1)
+        self.assertNotEqual(glowing['digest'], answer['digest'])
+        self.assertEqual(self.store.load('model', 'market-stall')['slots'][0]['glow'], 2.5)
+        for bad in (dict(slot, glow=16.5), dict(slot, glow=-1), dict(slot, glow=True), dict(slot, material={'asset': 'Brick'}),
+                    dict(slot, material={'asset': 'brick', 'revision': 0}), dict(slot, other=1)):
+            with self.subTest(bad):
+                self.refused(422, None, self.store.save, 'model', 'market-stall', dict(record, slots=[bad]), expected=2)
+        # (a library material the assets do not hold, or at a later revision than theirs, is refused with the slot)
+        error = self.refused(422, 'slot-material', self.store.save, 'model', 'market-stall',
+                             dict(record, slots=[dict(slot, material=dict(asset='brick', revision=1))]), expected=2)
+        self.assertEqual((error.extra['slot'], error.extra['material']), (1, 'brick'))
+        self.store.save('material', 'brick', dict(name='Brick', tags=[], origin=dict(how='made'), licence=None,
+                                                  credits=None, base=None, pictures={'Diffuse': 'diffuse.png'}),
+                        {'diffuse.png': png_bytes()}, expected=0)
+        self.refused(422, 'slot-material', self.store.save, 'model', 'market-stall',
+                     dict(record, slots=[dict(slot, material=dict(asset='brick', revision=2))]), expected=2)
+        self.store.save('model', 'market-stall', dict(record, slots=[dict(slot, material=dict(asset='brick', revision=1))]),
+                        expected=2)
+        game = dict(slot, material=dict(game='URB_Bar.ArcadeMachine.Materials.ArcadeMachine'))
+        self.store.save('model', 'market-stall', dict(record, slots=[game]), expected=3)
+        # (Reset: the file's own binding again, and the content digest the import's)
+        reset = [asset_store.reset_slot(s) for s in self.store.load('model', 'market-stall')['slots']]
+        self.assertEqual(reset, [dict(name='Baked', source=0)])
+        again = self.store.save('model', 'market-stall', dict(record, slots=reset), expected=4)
+        self.assertEqual(again['digest'], answer['digest'])
+
     def test_a_damaged_file_is_said_and_never_carried(self):
         self.imported()
         path = self.root / 'models' / 'market-stall' / 'model.glb'

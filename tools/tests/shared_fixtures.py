@@ -169,12 +169,13 @@ class Glb:
             accessor.update(min=[float(v) for v in flat.min(0)], max=[float(v) for v in flat.max(0)])
         return self._add('accessors', accessor)
 
-    def mesh(self, positions, indices=None, normals=None, uvs=None, material=None, mode=None, extra=None):
+    def mesh(self, positions, indices=None, normals=None, uvs=None, material=None, mode=None, extra=None, more=None):
         """A mesh of one primitive: its corners (positions, normals, uvs) and triangles (indices, or None: the corners
-        in threes)."""
+        in threes); `more` {attribute: accessor} adds others (TEXCOORD_1, TANGENT, COLOR_0: made with `accessor`)."""
         att = dict(POSITION=self.accessor(positions))
         if normals is not None: att['NORMAL'] = self.accessor(normals)
         if uvs is not None: att['TEXCOORD_0'] = self.accessor(uvs, 'VEC2')
+        att.update(more or {})
         prim = dict(attributes=att)
         if indices is not None:
             prim['indices'] = self.accessor(indices, 'SCALAR', USHORT if max(indices) < 65536 else UINT)
@@ -194,14 +195,20 @@ class Glb:
         image = self._add('images', dict(bufferView=self.view(data), mimeType=mime, name=name))
         return self._add('textures', dict(source=image))
 
-    def material(self, name='Material', **slots):
-        """A material whose pictures are textures of this file: base, normal, mr (metal and roughness), glow."""
-        pbr, m = {}, dict(name=name)
+    def material(self, name='Material', pbr=None, extra=None, **slots):
+        """A material whose pictures are textures of this file: base, normal, mr (metal and roughness), glow,
+        occlusion; `pbr` and `extra` add fields to its pbrMetallicRoughness and to it (factors, alphaMode,
+        doubleSided, extensions)."""
+        pbr, m = dict(pbr or {}), dict(name=name)
         if 'base' in slots: pbr['baseColorTexture'] = dict(index=slots['base'])
         if 'mr' in slots: pbr['metallicRoughnessTexture'] = dict(index=slots['mr'])
         if 'normal' in slots: m['normalTexture'] = dict(index=slots['normal'])
+        if 'occlusion' in slots: m['occlusionTexture'] = dict(index=slots['occlusion'])
         if 'glow' in slots: m.update(emissiveTexture=dict(index=slots['glow']), emissiveFactor=[1, 1, 1])
         m['pbrMetallicRoughness'] = pbr
+        m.update(extra or {})
+        if 'extensions' in m:
+            self.doc['extensionsUsed'] = sorted(set(self.doc.get('extensionsUsed', [])) | set(m['extensions']))
         return self._add('materials', m)
 
     def scene(self, roots, default=True):

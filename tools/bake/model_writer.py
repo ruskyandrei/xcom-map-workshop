@@ -157,12 +157,16 @@ class Models:
                     self.written['textures'].append(dict(name=name, export=index, role=role, side=mips[0][0],
                                                          mips=len(mips), bytes=len(body), asset=aid, key=t['key'][:16]))
                 name = instance_name(aid, digest, k)
-                data = material_make.instance_data(g, p, control, walker, textures, net + counted, name)
+                # (its glow strength the record's; a slot naming a library material is built with the file's own:
+                # model_slots' note, which the compiler shows)
+                data = material_make.instance_data(g, p, control, walker, textures, net + counted, name,
+                                                   float(slot.get('glow', material_make.GLOW)))
                 index = g.add_export(control, data, number=0, name_index=g.name(name))
                 g.entries[index - 1].put('<i', 8, group)
                 counted += 1
                 self.instances[(digest, k)] = index
                 self.written['instances'].append(dict(name=name, export=index, asset=aid, slot=k, bytes=len(data),
+                                                      glow=float(slot.get('glow', material_make.GLOW)),
                                                       textures={r: g_name(g, i) for r, i in textures.items()}))
                 mats.append(index)
             item['skinMaterials'] = mats

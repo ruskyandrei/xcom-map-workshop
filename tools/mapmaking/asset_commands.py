@@ -107,6 +107,7 @@ def run_show(args):
                        files={name: dict(record['files'][name]) for name in files},
                        pictures=[dict(name=i['name'], width=i['width'], height=i['height'], bytes=len(i['data']))
                                  for i in model['images']], record=record)
+    result.data['materials'] = report_slots(result, geo.get('materials') or [])
     result.keep(store.place('model', args.id), 'the asset\'s folder')
     result.summary = ('model %s, "%s", revision %d: %s by %s tiles and %s storeys (%s levels) at size %g, %d triangles, '
                       '%d slot(s)' % (args.id, record['name'], record['revision'], facts['tiles'][0], facts['tiles'][1],
@@ -160,6 +161,7 @@ def run_import(args):
         raise stop
     for note in answer['facts']['notes']:
         result.note(note['code'], note['message'], where=note['where'])
+    report_slots(result, answer['facts'].get('slots') or [])
     facts = answer['facts']
     result.data.update(answer, file=str(source))
     if args.preview:
@@ -191,6 +193,15 @@ def run_check(args):
         result.summary = '%s %s, revision %d: its record and files read.' % (args.type, args.id, record['revision'])
         return result
     return _check_model(args, result, record, files, digest, cache)
+
+
+def report_slots(result, rows):
+    """Each slot's notes (model_slots.rows: what its conversion changes or leaves out, a cut-out, glass or
+    double-sided slot drawn opaque and one-sided among them), said with the slot's name; the rows back."""
+    for row in rows:
+        for n in row.get('notes') or []:
+            result.note(n['code'], 'its slot "%s": %s' % (row['name'], n['words']), slot=row['name'])
+    return rows
 
 
 def tile_forecast(record, geo):

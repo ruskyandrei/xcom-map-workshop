@@ -897,6 +897,19 @@ triangles in three parts, about 316 by 404 by 145 units at its own size; not pla
   the compiler warns `cover-gap` on a placed model from its forecast, `mapmaker asset show`/`check` and `check
   project`'s `models` part report it. Left: the game's own tiles for a model of filled boxes (a game run).
 
+### F-531 · A model's glow keeps its hue when the Diffuse carries it where the mask is lit
+**Built offline** (18 December 2026, the asset library's stage L1c; the model of F-480 and F-483, not played).
+- F-483's model glowed near white at `EmsValue` 1 because the Diffuse under its glow was the brighter of its pale
+  base colour and its cyan emission. The Diffuse now carries the emission's hue at full value wherever the glow mask
+  is 0.25 or more (blended with the base colour below that), so Diffuse times mask is the file's emission.
+- On that model the texels whose mask is over a half read sRGB (71, 205, 254) in the written Diffuse (about 10 % of
+  its 1,024-square texture), against its emissive picture's (64, 199, 243); the old rule gave about (144, 212, 243)
+  there. Its slot's notes say the share that glows and the colour change, and that its metal and its double-sided
+  faces are drawn as the game's older one-sided surfaces are.
+- **Fix** (code): [model_slots.py](../tools/bake/model_slots.py) `glow_colour`,
+  [material_make.py](../tools/bake/material_make.py) `slot_textures` (`WRITER_VERSION` 2); a slot's `glow` sets its
+  `EmsValue`. Left: the look in the game (a game run).
+
 ### F-481 · Placed models play: their materials group loads, they draw, light, block, give cover and survive a load
 **Verified** (18 December 2026, [EXP-190](experiments/EXP-190-placed-models-in-the-game.md): F-480's baked URB_Bar
 build, a model of about 21,000 triangles placed twice, one hidden run on the LWR v3 lab copy with saving).

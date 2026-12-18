@@ -160,6 +160,10 @@ class ModelEdits:
         for n in coll.get('notes') or []:
             if n['code'] in ('collision-leak', 'collision-closed', 'collision-none', 'collision-given-none'):
                 self.c.note('model-' + n['code'], '%s: %s' % (short(out), n['words']), **where)
+        for slot_row in (geo.get('materials') or []) if aid not in self.uses else []:     # (once an asset)
+            for n in slot_row['notes']:
+                self.c.note('model-' + n['code'], '%s, its slot "%s": %s' % (short(out), slot_row['name'], n['words']),
+                            **where)
         self.cover_gaps(rec, out, geo, scale, mode, record, pose, roles, where)
         if not any(w['code'] == 'model-quick-light' for w in self.c.notes):
             self.c.note('model-quick-light', 'a quick build lights each made piece evenly (a model too: KB-41); a baked '
