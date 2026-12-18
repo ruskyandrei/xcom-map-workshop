@@ -1820,11 +1820,12 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   ([asset_commands.py](../tools/mapmaking/asset_commands.py), the skill's
   [models page](../tools/mapmaking/skill/references/models.md)).
 
-## 25. The game's materials by name (material index version 1)
+## 25. The game's materials by name (material index version 2)
 
 The index of every material the donor maps hold ([material_index.py](../tools/viewer/material_index.py), stage M1 of
 the asset library plan): what a later stage reads to put a game material on a made wall, floor or ground shape by its
-path, with no donor map to choose. Its format is `MATERIAL_INDEX_VERSION` (1), apart from the library's
+path, with no donor map to choose. Its format is `MATERIAL_INDEX_VERSION` (2 since stage M2's first half: an entry's
+`usage`), apart from the library's
 `MATERIAL_VERSION` (a material's page record) and `PIECE_VERSION`; `test_material_index.py` holds what a record and an
 entry hold to `material_fingerprints.json`, so a change to either that does not raise it fails. Everything is in the
 cache folder; nothing leaves the computer.
@@ -1861,7 +1862,8 @@ seconds}`. An entry, one a path ([material_rows.py](../tools/viewer/material_row
   bytes a copy brings, then by name: the first is the source), `differing` `[{packages, differs [fields], imported?}]`
   (holders of another version of the path, never the source), `imported` (only maps of the library of imported maps
   hold it), `importers` (maps that only import it: none of them can supply it);
-- `root`, `chain` (itself to its root), `rootHeld`, `blend`, `lighting`, `twoSided`, `permutation` (`none` | `own` |
+- `root`, `chain` (itself to its root), `rootHeld`, `blend`, `lighting`, `twoSided`, `usage` (its root's
+  `bUsedWith...` flags that are on; null where the root is held by no map read), `permutation` (`none` | `own` |
   `parent`), `switches` `{name: on}` (as it draws), `parameters` `{textures, scalars, vectors}` (its textures as it
   draws them, its own scalars and vectors), `phys`, `dependencies`;
 - `shader` `{match (exact | values | base | none | unknown), map, factories {vertex factory: shaders}}` (audit A1);
@@ -1953,6 +1955,15 @@ whose file is not the one chosen (`source-changed`); `changed(sources)` lists th
 gives the entries (with their chains' instances) and its notes: `materials-not-scanned` where the cache has no index
 (every holder was read now; Cache everything or `mapmaker looks material --scan` makes it), `materials-stale` where
 the install changed since.
+
+**Whether a material can be offered on a piece** ([material_fit.py](../tools/viewer/material_fit.py), from an entry
+alone): `fitness(entry, use)` for `use` `plain` (a made shape), `fracturing` (a made wall, breakable floor or roof) or
+`ground` (a ground shape) is `{path, use, status (offered | refused | unknown), evidence (played | measured | inferred),
+reasons [{code, words}], notes [{code, words}], repeat {u, v, source} | null, tiling, destroyed}`. Refused: `not-indexed`,
+`level`, `refused`, `shaders`, `failed`, `no-static-lighting` (F-594); unknown: `shaders-unknown`, `usage-unknown`.
+Notes: `not-drawn-so`, `masked`, `see-through`, `two-sided`, `unlit`, `paint`, `imported`, `variants`, `no-repeat`,
+`bands`, `repeat-ambiguous`, `repeat-unknown`, and on a fracturing piece `break`; `destroyed` is the entry's `twin`, the
+`DestroyedMaterials` entry F-592's rule writes. Index version 2 gives an entry its root's `usage` for it.
 
 ## 26. A placed model (project schema 23, prefab schema 11; 18 December 2026, asset library stage L1b)
 

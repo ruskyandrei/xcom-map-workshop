@@ -798,6 +798,32 @@ packages; [evidence](evidence/asset-library-a5-destroyed-materials-2026-12-18.md
   twin's `Damaged` look to the break's surroundings; plain Enemy Within's `XComGame.upk` default and executable (the
   same rule is expected: the Firaxis maps are the same and Long War Rebalance ships the same default).
 
+### F-594 · A lit piece needs a material marked for static lighting; the fracturing mark is not checked
+**Read and measured** (18 December 2026, offline: a copy of the game's executable, read-only; the material index over
+the install; [evidence](evidence/asset-library-m2-fitness-2026-12-18.md)).
+- In the cooked game the engine's check of a material's usage (`UMaterial::SetMaterialUsage`, at `0x008D1200` in the
+  copy read) logs "Material %s missing %s=True!" and answers no where the flag is off, and the caller then draws the
+  engine's default material (the editor sets the flag instead). The static lighting usage is asked by four functions
+  of the renderer; the fracturing usage is asked by one function only, not on the fracturing mesh's drawing path
+  that was read (inferred, medium).
+- The maps agree: of 3,630 materials drawn on placed plain or fracturing meshes, 3,617 have roots with
+  `bUsedWithStaticLighting`; the 13 without are effects and interface materials. Of 320 drawn on fracturing
+  components, 204 have roots without `bUsedWithFracturedMeshes` (F-430 found it of the candidate bases).
+- **What follows:** a made piece (lightmapped) is refused a material whose root lacks the static lighting usage (573
+  of 5,025, effects and interface materials); the fracturing usage decides nothing. EXP-193 puts one such material on a
+  wall to see it (the expected failure).
+
+### F-595 · Of the game's 5,025 materials, 2,954 can be offered on any made piece
+**Measured** (18 December 2026, offline: [`material_fit.py`](../tools/viewer/material_fit.py) over the material index,
+version 2; [evidence](evidence/asset-library-m2-fitness-2026-12-18.md)).
+- Offered on each use (a made shape, a ground shape, a made wall or floor) 2,954; refused 1,906 (a map's own instance
+  1,333, no static lighting usage 573, no copy can be brought 1); unknown 165 (the root in no map read).
+- Evidence: on a plain piece 236 played (PROP_Objects with no permutation, EXP-146, Long War Rebalance only), 1,894
+  drawn so by the game's maps, 824 inferred; on a fracturing piece 308 drawn so, 2,646 inferred (one vertex factory
+  draws both, F-430, F-594). 236 have a destroyed twin.
+- Notes on the offered ones: cut-out 1,265, no repeat to tile by 931, unknown repeat 660, see-through 315, ambiguous
+  repeat 318, painted 284, unlit 237, two-sided 209, a band 46.
+
 ### F-463 · A material's world repeat belongs to its uses, not to it alone
 **Measured** (18 December 2026, offline: the material index over the whole install, audit A2;
 [evidence](evidence/asset-library-m1-index-2026-12-18.md)).

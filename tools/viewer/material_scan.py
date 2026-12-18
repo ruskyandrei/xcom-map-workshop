@@ -52,7 +52,7 @@ if str(HERE.parent) not in sys.path:
 import paths  # noqa: E402
 paths.use('viewer', 'upk', 'bake', 'shapes')
 
-MATERIAL_INDEX_VERSION = 1      # the package records and the index made from them (material_index.py)
+MATERIAL_INDEX_VERSION = 2      # the package records and the index made from them (material_index.py); 2: an entry's root usage
 TEXTURE_KEYS = ('format', 'srgb', 'compression', 'group', 'neverStream', 'cache', 'size', 'mips', 'cls')
 UNIT = (1.0, 1.0, 1.0)
 _SCHEMAS = {}
