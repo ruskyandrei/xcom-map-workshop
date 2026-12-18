@@ -2242,7 +2242,8 @@ through [model_forecast.py](../tools/mapmaking/model_forecast.py)):
   Build's own writers and weighed (kept in the cache as `<cache>/assets/<digest>/weight-<code>-<variant>.json` and
   `weight-<code>-textures.json`); a placement's light taken from the project's last package where that placement is
   the same there (its asset's content digest and its scale), the rest left out and counted (`light: {known, left,
-  quick?}`); materials (a few hundred bytes each) left out; an asset the store can't give listed in `missing`.
+  quick?}`); each slot's material instance counted where the server reads a game install (section 27d), left out
+  and said where it does not; an asset the store can't give listed in `missing`.
 - **One asset** (`asset_box`; `GET /assets/models/<id>/weight.json?project=<id>`): `{id, name, disk, memory, bytes,
   disks (on disk by kind, as `bytes` is memory by kind), meshes, textures, density, light: {disk, memory} | null, limit}`, `light` a placement's in the project's last
   package where it holds one of this content.
@@ -2314,6 +2315,15 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   does or newer than the workspace's unchanged copy, needs nothing. `needs --editor` and a fetch name `asset fetch <id>
   --editor` for a model the workspace lacks and the user's library holds, and add the offer's line (`offer`, a
   `need-offer` warning) for one their library lacks or holds older.
+
+## 27d. The asset view's tiles and cover, a slot's glow, and the instances weighed (18 December 2026, asset library stage L2a part 3)
+
+- **What one placement adds** (section 27b) now counts each slot's material instance (`asset_weight.forecast`'s
+  `instance`, `instance_bytes(game)`: the data of the control on the install, `material_control.resolve`'s
+  ArcadeMachine of URB_Bar, which each copy is as long as): a `material` export a slot, named as `model_writer`
+  names it. Without a game install the instances are left out and `counted.left` says so; the weight box and
+  `mapmaker asset show` take the server's or the workspace's install. Counted, a quick build of the fixture model came
+  within 3.2% on disk and 1.8% in memory of the Build's measure (before: 10%); the rest is the mesh.
 
 ## What E0 still lacks
 

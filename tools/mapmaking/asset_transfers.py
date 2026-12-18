@@ -559,7 +559,9 @@ def _weight(record, files, digest, ws, result):
     import made_model
     import model_forecast
     try:
-        table, _ = model_forecast.forecast(record, files, digest, ws.settings()['cache'])
+        settings = ws.settings()
+        table, _ = model_forecast.forecast(record, files, digest, settings['cache'],
+                                           instance=model_forecast.instance_bytes(settings.get('game')))
         return dict(disk=table['disk'], memory=table['memory'])
     except (made_model.ModelBuildError, ValueError) as error:
         result.note('no-forecast', 'what a placement would add to a map can\'t be worked out before a build: %s' % error)

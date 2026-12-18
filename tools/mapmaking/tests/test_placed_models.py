@@ -28,6 +28,10 @@ ID = '6c0a3f52-91d2-4b8e-9d55-2f3c1e7a0b11'
 # the fixture's box model: 2 m by 1 m by 4 m (glTF's y up), 128 by 256 game units across and 64 up, its pivot at its
 # low corner (as the import sets it)
 BOX = [0.0, 128.0, 0.0, 256.0, 0.0, 64.0]
+# a forecast and the Build's measure of the same map agree within 1/AGREE of the measure, on disk and in memory (10
+# before the forecast counted the slots' material instances; with them a quick build of the fixture came within 3.2%
+# on disk and 1.8% in memory, its mesh the rest)
+AGREE = 25
 
 
 def base(project_id=ID, **more):
@@ -411,6 +415,15 @@ class Weight(unittest.TestCase):
         self.assertEqual((counted['meshes'], counted['textures'], counted['collision']), (1, 3, True))
         self.assertGreater(a['memory'], a['disk'])          # (compressed on disk; held whole in memory)
         self.assertTrue(all(e['name'].startswith('XComMapEdGeo.') for e in a['exports'] if e['kind'] == 'texture'))
+        self.assertEqual(counted['instances'], 0)
+        self.assertIn('material instance', counted['left'][0])
+        # (with the control's data, each slot's material instance as long as it, its own name, the instances said)
+        table, counted = model_forecast.forecast(record, files, digest, assets.cache, instance=bytes(range(256)) * 2)
+        instances = [e for e in table['assets'][0]['exports'] if e['kind'] == 'material']
+        self.assertEqual([e['bytes'] for e in instances], [512] * len(record['slots']))
+        self.assertEqual(counted['instances'], len(record['slots']))
+        self.assertFalse(any('material instance' in w for w in counted['left']))
+        self.assertEqual(table['assets'][0]['memory'], a['memory'] + 512 * len(record['slots']))
 
 
 
@@ -702,13 +715,16 @@ class BuiltEndToEnd(unittest.TestCase):
         document = json.loads((run / 'project.json').read_text(encoding='utf-8'))
         settings = self.ws.settings()
         # (the forecast of the same document after that build, as the Build options window asks it: each placement's
-        # light from that build, the forecast's own mesh, collision and textures; the slots' material instances, a few
-        # hundred bytes, the rest)
-        box = asset_weight.forecast_box(asset_store.AssetStore(settings['assets']), settings['cache'], document, manifest)
+        # light from that build, the forecast's own mesh, collision, textures and the slots' material instances)
+        instance = asset_weight.instance_bytes(settings.get('game'))
+        self.assertIsNotNone(instance)
+        box = asset_weight.forecast_box(asset_store.AssetStore(settings['assets']), settings['cache'], document, manifest,
+                                        instance)
         self.assertEqual(box['light']['left'], 0, box['light'])
         measured = asset_weight.measured_box(manifest)
+        self.assertEqual(box['parts']['material'], measured['parts']['material'])
         for k in ('disk', 'memory'):
-            self.assertLessEqual(abs(box[k] - measured[k]), measured[k] / 10, (k, box[k], measured[k]))
+            self.assertLessEqual(abs(box[k] - measured[k]), measured[k] / AGREE, (k, box[k], measured[k]))
 
 
 if __name__ == '__main__':

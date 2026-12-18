@@ -129,19 +129,20 @@ def run_show(args):
     tiles = report_collision(result, record, geo)
     if tiles is not None:
         result.summary += '; on a tile corner %s' % model_tiles.words(tiles)
-    weight = _forecast(record, files, digest, cache, result)
+    weight = _forecast(record, files, digest, cache, result, ws.settings().get('game'))
     if weight:
         result.summary += '. ' + weight
     return result
 
 
-def _forecast(record, files, digest, cache, result):
-    """What one placement would add to a built map (model_forecast.py), in data.forecast and words; a build's
-    `mapmaker check size` gives what it did add."""
+def _forecast(record, files, digest, cache, result, game=None):
+    """What one placement would add to a built map (model_forecast.py; `game` the workspace's game install, whose control
+    instance gives each slot's material instance its bytes), in data.forecast and words; a build's `mapmaker check
+    size` gives what it did add."""
     import made_model
     import model_forecast
     try:
-        table, counted = model_forecast.forecast(record, files, digest, cache)
+        table, counted = model_forecast.forecast(record, files, digest, cache, instance=model_forecast.instance_bytes(game))
     except (made_model.ModelBuildError, ValueError) as error:
         result.note('no-forecast', 'what a placement would add to a map can\'t be worked out before a build: %s' % error)
         return None
@@ -161,12 +162,12 @@ def _forecast(record, files, digest, cache, result):
     def mb(n):
         return '%.2f MB' % (n / 1048576) if n >= 104858 else '%.1f KB' % (n / 1024)
     result.note('forecast', 'one placement at its own size adds about %s to the map on disk and %s to the game\'s memory: '
-                'its %d mesh(es)%s and %d texture(s), the Build\'s own writers\' bytes; not counted: %s. A build\'s '
-                'mapmaker check size <key> gives what it added' % (
+                'its %d mesh(es)%s, %d texture(s) and %d material instance(s), the Build\'s own writers\' bytes; not '
+                'counted: %s. A build\'s mapmaker check size <key> gives what it added' % (
                     mb(table['disk']), mb(table['memory']), counted['meshes'], ' with their collision' if counted['collision'] else '',
-                    counted['textures'], '; '.join(counted['left'])))
-    return 'One placement adds about %s on disk and %s in the game\'s memory (meshes and textures)' % (
-        mb(table['disk']), mb(table['memory']))
+                    counted['textures'], counted['instances'], '; '.join(counted['left'])))
+    return 'One placement adds about %s on disk and %s in the game\'s memory (meshes, textures%s)' % (
+        mb(table['disk']), mb(table['memory']), ' and material instances' if counted['instances'] else '')
 
 
 def _gltf_files(source, more):

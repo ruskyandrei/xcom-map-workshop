@@ -253,13 +253,27 @@ def asset_weight_answer(handler, method, parts, query, store):
     import asset_weight
     if method != 'GET' and parts == ['weight'] and not handler.same_origin():
         raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
-    return asset_weight.answer(method, parts, query, store, handler.builds.cache, handler.body_json, handler.last_manifest)
+    return asset_weight.answer(method, parts, query, store, handler.builds.cache, handler.body_json, handler.last_manifest,
+                               lambda: control_instance(handler))
+
+
+def control_instance(handler):
+    """The control instance's data on the server's game install (asset_weight.instance_bytes), or None without one."""
+    import asset_weight
+    library = getattr(handler, 'library', None)
+    if library is None or library.game is None:
+        return None
+    try:
+        with library.piece_lock:
+            return asset_weight.instance_bytes(library.install(), library.shared())
+    except ProjectError:
+        return None
 
 
 def asset_weight_one(handler, record, files, digest):
     """One placement's weight table of a model (asset_weight.forecast), for an agent's listing (asset_offers.py)."""
     import asset_weight
-    return asset_weight.forecast(record, files, digest, handler.builds.cache)[0]
+    return asset_weight.forecast(record, files, digest, handler.builds.cache, instance=control_instance(handler))[0]
 
 
 class Handler(SimpleHTTPRequestHandler):
