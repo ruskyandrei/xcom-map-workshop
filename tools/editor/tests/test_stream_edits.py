@@ -534,6 +534,27 @@ class LevelLanding(unittest.TestCase, MissionScenes):
         self.assertNotIn('landing-exalt', warned(report))
         self.assertEqual(native_split(stream_only(spec))[1]['levelLandings'], {'URB_Bar_CNH': dict(zone=None, frame=None)})
 
+    def test_rope_intro_notes_a_shared_mission_landing(self):
+        scene = self.with_level_landing()
+        scene['exporterVersion'] = 54
+        doc = document(missions=[dict(record=0), dict(record=1)], skyranger=dict(rope=True))
+        spec, report = compile_project(doc, scene)
+        self.assertTrue(report['ok'], report['errors'])
+        note, = [n for n in report['notes'] if n['code'] == 'rope-mission-landing']
+        self.assertEqual(note['streams'], ['URB_Bar_CNH'])
+        self.assertIn('URB_Bar_CNH', native_split(stream_only(spec))[1]['levelLandings'])
+
+    def test_rope_intro_protects_exalt_on_exports_before_level_landings(self):
+        self.s['exporterVersion'] = 52
+        doc = document(missions=[dict(record=0), dict(record=1)], skyranger=dict(rope=True))
+        spec, report = compile_project(doc, self.s)
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertIn('rope-mission-landing', noted(report))
+        self.assertTrue(native_split(spec)[1]['skyranger']['keepFastRope'])
+        doc['missions'] = [dict(record=0)]
+        spec, report = compile_project(doc, self.s)
+        self.assertNotIn('keepFastRope', native_split(spec)[1]['skyranger'])
+
     def test_zones_for_no_levels_landing_left_out(self):
         s = self.with_level_landing()
         zone = dict(id='m', location=self.at(30, 20, 64.0), direction='east', mission='URB_Bar_CNH')

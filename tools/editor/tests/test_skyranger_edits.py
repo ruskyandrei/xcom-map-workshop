@@ -104,11 +104,28 @@ class SkyrangerLane(unittest.TestCase):
         self.assertEqual([d['zones'][0] for d in notes], [2, 3])
         self.assertTrue(all('rope scene plays at landing 1' in d['message'] for d in notes))
 
-    def test_rope_needs_a_landing_and_a_dropship_intro(self):
+    def test_rope_on_an_added_mission_inherits_a_fast_rope_template(self):
         scene = two_landings()
-        doc = document(skyranger=dict(rope=True))
-        line = 'Maps=(Name="URB_Bar", StreamingMaps[0]=(MapName="CIN_FastropeIntros"))'
-        with mock.patch.object(skyranger_edits.map_sources, 'records_of', return_value=[line]):
+        scene['missions'] = [dict(streams=[])]
+        moved = dict(ZONES[0], location=[1000.25, 900, 64], direction='east')
+        doc = document(missions=[dict(kind='Abduction')], landingZones=[moved, ZONES[1]], skyranger=dict(rope=True))
+        for stream in ('CIN_FastropeIntros', 'cin_fastropeintros_URB_Bar', 'CIN_FastropeIntros_Rope_URB_Bar'):
+            line = ('Maps=(Name="URB_Bar", MissionType=eMission_TerrorSite, '
+                    'StreamingMaps[0]=(MapName="%s"))' % stream)
+            with self.subTest(stream=stream), mock.patch.object(skyranger_edits.map_sources, 'records_of', return_value=[line]):
+                spec, report = compile_project(doc, scene)
+                self.assertTrue(report['ok'], refused(report))
+                self.assertEqual(lane(spec)['flight'], 'rope')
+                self.assertEqual(lane(spec)['rope'], dict(location=moved['location'][:2] + [0], yaw=16384))
+                self.assertEqual([row['zone'] for row in lane(spec)['chain']], ['z2'])
+
+    def test_rope_needs_a_landing_and_a_selected_landing_intro(self):
+        scene = two_landings()
+        scene['missions'] = [dict(streams=[]), dict(streams=[])]
+        doc = document(missions=[dict(record=1)], skyranger=dict(rope=True))
+        lines = ['Maps=(Name="URB_Bar", StreamingMaps[0]=(MapName="%s"))' % stream
+                 for stream in ('CIN_FastropeIntros', 'CIN_TP05A_EnteringAlienBase')]
+        with mock.patch.object(skyranger_edits.map_sources, 'records_of', return_value=lines):
             _, report = compile_project(doc, scene)
         self.assertIn('rope-intro', [d['code'] for d in report['errors']])
         scene['landings'] = []

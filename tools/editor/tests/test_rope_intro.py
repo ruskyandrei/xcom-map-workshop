@@ -22,6 +22,7 @@ class RopeIntro(unittest.TestCase):
         root = Path(tmp.name)
         self.b = b = build.Build(build.BuildInputs(root / 'p.json', root, root, root, None, echo=lambda text: None))
         b.work, b.variant, b.map = root, 'RopeCheck', 'URB_Bar'
+        b.native, b.install_base = {}, root / 'map.upk'
         (root / 'logs').mkdir()
         self.records = [record(rope_intro.DROPSHIP)]
         b.maps_lines = lambda: self.records
@@ -80,6 +81,37 @@ class RopeIntro(unittest.TestCase):
         self.assertEqual(fallback['location'], [-316.5, 672.25, 192.0])
         self.assertEqual(fallback['flight'], 'CIN_Play_FastropeIntro')
         self.assertEqual(len(b.stages[0]['chain'][0]['zones']), 2)
+
+    def test_rope_intro_routes_a_native_rope_mission_without_renaming_it_twice(self):
+        import intro_chain
+        self.records[:] = [record(rope_intro.FASTROPE)]
+        b = self.b
+        b.skyranger['chain'] = [dict(zone='east', box=[1, 2, 3, 4, 5, 6], location=[330.25, -71.5, 0], yaw=16384)]
+        copies = self.make_intro()
+        name = 'CIN_FastropeIntros_RopeCheck'
+        self.assertEqual(copies, {rope_intro.FASTROPE: name})
+        self.assertEqual(b.intro_names(), [name])
+        target, = intro_chain.copy_chain(b.work / (name + '.upk'), b.variant)
+        self.assertEqual(target['location'], [362.25, -55.5, 0])
+        self.assertEqual(target['event'], 'CIN_Play_FastropeIntro')
+
+    def check_mission_rope(self):
+        import intro_copy
+        self.records[:] = [record(rope_intro.FASTROPE)]
+        b = self.b
+        b.map = rope_intro.DONOR
+        b.landing_moves = lambda: self.fail('A map move must not move the mission landing')
+        name = self.make_intro()[rope_intro.FASTROPE]
+        anchor, = intro_copy.anchors(intro_copy.lighting.Package(b.work / (name + '.upk')), b.variant)
+        self.assertEqual(anchor['location'], [2384, -28, 0])
+
+    def test_rope_intro_keeps_a_mission_levels_own_fast_rope_case(self):
+        self.b.native['levelLandings'] = {'MissionLevel': dict(zone=None, frame=None)}
+        self.check_mission_rope()
+
+    def test_rope_intro_keeps_a_mission_case_from_an_old_export(self):
+        self.b.skyranger['keepFastRope'] = True
+        self.check_mission_rope()
 
     def test_rope_intro_writes_the_variant_case_and_moves_the_rig_with_the_squad(self):
         import intro_copy

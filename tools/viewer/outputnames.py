@@ -39,6 +39,7 @@ PACKAGE_LIMIT = 30      # UDK's Save As refuses longer package names (findings r
 CACHE_SUFFIX = '_Lighting'
 # the streamed intros a build copies under the variant's name (tools/editor/build.py and tools/bake/intro_copy.py)
 INTROS = ('CIN_DropshipIntros', 'CIN_FastropeIntros', 'CIN_TP05A_EnteringAlienBase')
+LANDINGS = INTROS[:2]
 # A map which already has a mission-specific fast-rope stream needs a distinct copy for its dropship missions.
 ROPE_INTRO = 'CIN_FastropeIntros_Rope'
 # the beginnings kept for other files: edit patches, a prefab test's map and patch, and the intro copies
@@ -111,6 +112,17 @@ def copy_name(stream, variant, own=None):
     if own and stream.lower().endswith(f'_{own}'.lower()) and len(stream) > len(own) + 1:
         return stream[:-len(own)] + variant
     return f'{stream}_{variant}'
+
+
+def intro_kind(stream, own=None):
+    """The stock intro behind a stream, including an imported map's named copy and separate rope copy."""
+    name = stream.casefold()
+    for intro in INTROS:
+        if name == intro.casefold() or (own and name == copy_name(intro, own).casefold()):
+            return intro
+    if own and name == copy_name(ROPE_INTRO, own).casefold():
+        return 'CIN_FastropeIntros'
+    return None
 
 
 def derived(variant, streams=(), own=None):

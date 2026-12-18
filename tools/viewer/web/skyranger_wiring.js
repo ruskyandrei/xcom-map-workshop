@@ -68,7 +68,7 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
   $('landingIntro').onchange = e => {
     const { rope, ...kept } = sky();
     const use = e.target.value === 'rope';
-    setSky(use ? { ...kept, rope: true } : kept, use ? 'Rope replaces the dropship intro for all zones' : 'Restored the map’s landing intros');
+    setSky(use ? { ...kept, rope: true } : kept, use ? 'Selected Rope for all landing zones' : 'Restored the map’s landing intros');
     e.target.blur();
   };
   /** Where it stands now: { location, yaw, how } (spawns.js skyrangerPlace; a drag's place while one goes on), or null. */

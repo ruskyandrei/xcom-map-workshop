@@ -158,12 +158,15 @@ of them are checked in the compile report first and confirmed in the game.
 
 The map's one Skyranger is a record of the project, `skyranger: {location, yaw, flight, shown, rope}`, every key optional.
 
-Use the change `{"op":"intro","kind":"rope"}` to replace the dropship intro for all zones. The project keeps
-`skyranger.rope: true` alongside its usual settings. Rope follows the squad on a project zone with a distinct
-Long War evac. For an alternate zone the evac identifies the zone and the scene plays at its soldier starts.
+Use `{"op":"intro","kind":"rope"}` for all zones on maps with dropship or fast-rope intros.
+An added mission can inherit either intro from its template. A mission level with its own landing keeps it.
+The project keeps `skyranger.rope: true` alongside its usual settings.
+Rope follows the squad on a project zone with a distinct Long War evac.
+For an alternate zone the evac identifies the zone and the scene plays at its soldier starts.
 The scene falls back to landing 1 on plain EW, inherited landing lines and missing or ambiguous evac positions.
 Check `skyranger.flight` is `rope` in the compile report. Inspect the fallback frame in `skyranger.rope` and
 the zones that redirect it in `skyranger.chain`. Read `zone-flight-plain-ew` and `zone-flight-shared` notes.
+If `rope-mission-landing` appears, missions sharing the original fast-rope intro keep its scripted landing.
 Use `{"op":"intro","kind":"default"}` to restore the saved dropship settings below.
 
 - **Without `location` and `yaw` it stands beside zone 1:** landing 1's grounded Skyranger carried with its zone,

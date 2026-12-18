@@ -124,6 +124,11 @@ class EachMissionOperation(Missions):
                 self.assertEqual(after['futureField'], dict(kept=[1, 2.5, 'three']))
 
     def test_rope_intro_round_trip_preserves_zones(self):
+        # The retained mission and the added one both use the map's native rope stream.
+        sf.write_scene(self.ws.cache, dict(ef.scene_data(True), lightMetadata=dict(version=1, areaMatcher=1)))
+        (self.game / 'XEW/XComGame/Config/DefaultMaps.ini').write_bytes(
+            ('Maps=(Name="%s", MissionType=eMission_Abduction, '
+             'StreamingMaps[0]=(MapName="CIN_FastropeIntros"))\n' % ef.MAP).encode())
         before = self.now()[0]
         code, answer = self.apply([dict(op='intro', kind='rope')], 'rope')
         self.assertEqual(code, 0, answer)

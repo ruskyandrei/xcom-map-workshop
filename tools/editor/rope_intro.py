@@ -1,4 +1,4 @@
-"""Give a dropship mission a fast-rope intro, keeping any separate mission-level landing.
+"""Route the map's fast-rope intro, keeping any separate mission-level landing.
 
 The stock fast-rope case for Police Station puts its rig just off its six soldier starts
 (F-328). Move that case with the squad's frame, preserving the rig's offset and yaw. A
@@ -14,19 +14,15 @@ import outputnames
 import spawns
 
 
-DROPSHIP, FASTROPE = outputnames.INTROS[:2]
+DROPSHIP, FASTROPE = outputnames.LANDINGS
 DONOR = 'URB_PoliceStation'
 FRAME = [[2352.0, -44.0, 0.0], 16384]     # Police Station's data recovery landing
 
 
-def replaces(skyranger, kind, compiled=False):
-    """Only convert a dropship record. An EXALT landing keeps its own fast-rope case."""
-    if kind != DROPSHIP or not isinstance(skyranger, dict):
-        return False
-    # Name checks see the project document. The package stage sees the compiler's resolved frame.
-    if compiled:
-        return skyranger.get('flight') == 'rope'
-    return skyranger.get('rope') is True and spawns.valid_skyranger(skyranger)
+def renames(skyranger, kind):
+    """Only a dropship stream changes name. Name checks run on the project before compilation."""
+    return (kind == DROPSHIP and isinstance(skyranger, dict) and skyranger.get('rope') is True
+            and spawns.valid_skyranger(skyranger))
 
 
 def copy_name(variant, records, own):

@@ -1,7 +1,7 @@
 """The map's one Skyranger (the Skyranger place plan, stage 1: S1, S2, S5 to S7, S9, S10), for the compiler.
 
 The project's `skyranger` (schema 18; spawns.valid_skyranger): {location?, yaw?, flight?, shown?, rope?}, every key optional.
-With rope, the Build replaces the dropship intro across the map. Its frame follows the squad's starts at each
+With rope, the Build routes the map's dropship or fast-rope intro. Its frame follows the squad's starts at each
 identifiable Long War evac, falling back to landing 1. The ordinary settings stay in the project for switching back.
 Where the Skyranger stands is spawns.skyranger_place's reckoning (S2): the place set by hand, else landing 1's grounded
 Skyranger carried with the zone that holds that landing (or where the map has it), else the intro's flight place for
@@ -47,6 +47,7 @@ from compiler_tables import FLOOR_THICK, tile_corner, world_box
 import map_identity
 import map_sources
 import mapsini
+import outputnames
 import spawns
 
 FLIGHTS_FILE = Path(__file__).resolve().parents[1] / 'viewer' / 'dropship_flights.json'
@@ -178,12 +179,17 @@ class SkyrangerEdits:
 
     def rope(self, zones, own, prefabs):
         """The fast-rope stream falls back to the first landing and follows identifiable Long War zones."""
-        if not self.c.doc.get('blankBase') and not self.can_replace_intro():
-            self.c.error('rope-intro', 'None of the selected missions uses a dropship intro. Choose Map default in Landing zones.')
+        if not self.c.doc.get('blankBase') and not self.has_landing_intro():
+            self.c.error('rope-intro', 'None of the selected missions uses a dropship or fast-rope intro. '
+                         'Choose Map default in Landing zones.')
             return
         plan = self.rope_plan(zones, own)
         if not plan:
             return
+        if self.c.stream_edits.unknown_exalt_landing():
+            plan['keepFastRope'] = True
+            self.c.note('rope-mission-landing', 'This export predates EXALT landing data. The original fast-rope '
+                        'intro keeps its script. Prepare the map again to check which landing the mission uses.')
         self.lane = dict(shown=False, takenOut=prefabs, flight='rope', **plan)
         self.report = dict(self.lane)
         self.c.note('rope-intro', 'Rope follows the squad where a project zone has a distinct Long War evac. '
@@ -208,7 +214,7 @@ class SkyrangerEdits:
         chain = self.chain(zones, own, rope=at) if zones else []
         return dict(rope=at, **({'chain': chain} if chain else {}))
 
-    def can_replace_intro(self):
+    def has_landing_intro(self):
         """The export omits CIN streams. Check the mission records when compiling against the install."""
         lib = self.c.library
         records = map_sources.records_of(getattr(lib, 'game', None), getattr(lib, 'imported', None), self.c.map)
@@ -216,8 +222,8 @@ class SkyrangerEdits:
             return True
         picked = map_identity.entries(records, self.c.mission_edits.missions_kept()[0])
         template = mapsini.slot_record(records, range(len(records)))
-        names = ('cin_dropshipintros', 'cin_dropshipintros_' + self.c.map.lower())
-        return any(name.lower() in names for e in picked for name in mapsini.slot_streams(records[e.get('record', template)]))
+        return any(outputnames.intro_kind(name, self.c.map) in outputnames.LANDINGS
+                   for e in picked for name in mapsini.slot_streams(records[e.get('record', template)]))
 
     def chain(self, zones, own, rope=None):
         """Stage 2 (F1, F2; F-356): the zones the intro's flight lands at by the evac volume Long War spawns for their

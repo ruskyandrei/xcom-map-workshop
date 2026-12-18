@@ -168,6 +168,7 @@ import mapsini  # noqa: E402
 import missions as mission_kinds  # noqa: E402
 import council_pairs  # noqa: E402
 import outputnames  # noqa: E402
+from outputnames import intro_kind  # noqa: E402
 import pictures  # noqa: E402
 import procs  # noqa: E402
 import publication  # noqa: E402
@@ -218,7 +219,7 @@ RUN_TOOLS = (NATIVE_COPY, RELIGHT, INTRO_COPY, STREAM_COPY, TRANSPLANT, SHELL)
 # the streamed intros whose Kismet picks its scene by the map's exact name (intro_copy.py): the Skyranger and fast-rope
 # landings (F-45) and the alien bases' entrance (F-76; Temple Ship's arrival names no map). A variant gets its own copy.
 INTROS = outputnames.INTROS
-LANDINGS = ('CIN_DropshipIntros', 'CIN_FastropeIntros')   # the Skyranger's landings among them (the README's words)
+LANDINGS = outputnames.LANDINGS
 RADIUS = 1024.0
 LOG_TAIL = 40       # the lines of a failing tool's log read for the pieces it names (Build.untried_named)
 PREFAB_TEST_WORK = 'w'      # a prefab test's work folder, in the test's own folder (Build.work_folder)
@@ -554,17 +555,6 @@ def intro_stream(record, own=None):
     return next((n for n in mapsini.slot_streams(record) if intro_kind(n, own)), None)
 
 
-def intro_kind(stream, own=None):
-    """The intro (one of INTROS) a stream is: itself, or with `own` (an imported base) its own copy <intro>_<own>; None
-    for another stream."""
-    for intro in INTROS:
-        if stream.lower() == intro.lower():
-            return intro
-    if own and stream.casefold() == outputnames.copy_name(outputnames.ROPE_INTRO, own).casefold():
-        return 'CIN_FastropeIntros'
-    return next((i for i in INTROS if own and stream.lower() == ('%s_%s' % (i, own)).lower()), None)
-
-
 def mission_of(warning):
     """The mission a compiler warning is about, for the build window's list by mission: its `mission`, else, for one that
     names its mission by index or kind (missionIndex, missionKind), the words before its first ": "; else None (the
@@ -839,7 +829,7 @@ def readme(m):
         lines += ['%s.upk is the rest of the edit, which the game makes at load, streamed into the variant.' % m['patch']]
     intros = m.get('intros') or []
     for intro in intros:
-        if intro['copy'].startswith('CIN_FastropeIntros_') and intro['stream'].startswith('CIN_DropshipIntros'):
+        if intro_kind(intro['copy'], m['variant']) == rope_intro.FASTROPE:
             lines += ['%s.upk plays the selected fast-rope landing.' % intro['copy']]
         elif m.get('blankBase') and intro['stream'] in LANDINGS:
             lines += ['%s.upk flies the Skyranger to this map\'s landing.' % intro['copy']]
@@ -1307,7 +1297,7 @@ class Build:
 
     def copy_name(self, stream):
         """The name of the variant's copy of a stream of the base map (outputnames.copy_name)."""
-        if rope_intro.replaces(self.doc.get('skyranger'), intro_kind(stream, self.own())):
+        if rope_intro.renames(self.doc.get('skyranger'), intro_kind(stream, self.own())):
             return rope_intro.copy_name(self.variant, self.initial_records(), self.own())
         return outputnames.copy_name(stream, self.variant, self.own())
 
@@ -2318,19 +2308,23 @@ class Build:
         it unchanged; an imported base's own copy, which the install lacks, then ships as it is: library_stream_copies).
         An imported base's own copy (<intro>_<base>) is copied as its intro is, its case for the base named for the
         variant and its level actions naming the copy."""
-        if rope_intro.replaces(self.skyranger, intro_kind(stream, self.own()), compiled=True):
+        kind = intro_kind(stream, self.own())
+        levels = self.native.get('levelLandings') or {}
+        # A native fast-rope stream already has the right name, but still needs the project's
+        # squad frames and evac routing. A mission level's own landing keeps its separate case.
+        sky = self.skyranger or {}
+        mission_rope = kind == rope_intro.FASTROPE and (levels or sky.get('keepFastRope'))
+        if sky.get('flight') == 'rope' and kind in LANDINGS and not mission_rope:
             return rope_intro.write(self, cooked_dir, stream, INTRO_COPY, BuildError)
         src = self.stream_file(stream)
         copy = self.copy_name(stream)
-        kind = intro_kind(stream, self.own())
-        levels = self.native.get('levelLandings') or {}
         donor = self.map
         if self.doc.get('blankBase'):
             # A generated map has no case of its own. The compiler already placed the
             # donor's flight relative to the current frame, including any project move.
             import blank_source
             donor, moves = blank_source.DONOR, []
-        elif kind == 'CIN_FastropeIntros' and levels:
+        elif mission_rope:
             # a map whose mission level brings its own landing: the fast-rope intro's place for the map stands at that
             # landing (F-328), which a zone for it moves (the EXALT missions plan, B2), never the map's own landings
             moves = [dict(index=0, frame=v['frame'], level=True) for _, v in sorted(levels.items()) if v.get('frame')][:1]
@@ -2349,7 +2343,6 @@ class Build:
         # intro has no landed ship: its end always unloads it): where it stands into every flight place where it is set
         # by hand or kept (one ship), else into the first group's alone (the editor draws it there; the Codex review),
         # the flight picked, and its end leaving the intro loaded where the Skyranger stays on the map
-        sky = self.skyranger or {}
         if kind == 'CIN_DropshipIntros':
             land = sky.get('intro') or (dict(sky['place'], every=True) if sky.get('place') else None)
             if land:

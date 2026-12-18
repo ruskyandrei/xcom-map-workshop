@@ -448,6 +448,12 @@ class StreamEdits:
         """A mission level's own landings (export 54's streams[<level>].landings, or an added kind's donor's), or []."""
         return (self.c.stream_info(name)[0] or {}).get('landings') or []
 
+    def unknown_exalt_landing(self):
+        """Before export 54 a retained EXALT level could own the rope intro without reporting its landing (F-328)."""
+        return self.c.scene['exporterVersion'] < 54 and any(
+            isinstance(i, int) and (m.get('kind') or m.get('type')) in EXALT_KINDS
+            for i, m in self.c.mission_edits.kept_missions())
+
     def mission_zones(self, zones, checked=False):
         """The project's zones that tick mission levels as landing at them (`mission`: the Skyranger place plan, E1), as
         landing_zones keeps them ([(n, k, zone)]: valid, ids unique, n its zone number less one, k its place in the
@@ -930,6 +936,10 @@ class StreamEdits:
                 levels[name] = dict(zone=(self.levels.get(name) or {}).get('zone'), frame=(self.levels.get(name) or {}).get('frame'))
         if levels:
             out['levelLandings'] = dict(sorted(levels.items()))
+            if self.c.skyranger_edits.sky.get('rope'):
+                self.c.note('rope-mission-landing', 'The existing fast-rope intro keeps its mission landing for '
+                            'all missions sharing that intro. Only converted dropship intros follow the map zones.',
+                            streams=sorted(levels))
         if self.council_rope:
             out['councilRope'] = self.council_rope
         cleanup = self.cleanup()
