@@ -130,7 +130,8 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
       pieces.push(recordOf({ actor: name, from: { package: from.package, level: from.level, actor: from.actor }, components: list.map(e => e.source.component),
                              ...actorPose(s, placed, state.sizeBy ?? null), prefab: was ? tags.get(was) : null, partner: s.partner,
                              state, recipe: entry ? { key: entry.key, name: entry.name } : null }, 'prefab'));
-      donor(from);
+      // (a placed model's `from` is a hint only: its map is no donor of the prefab's)
+      if (state.generated?.kind !== 'model') donor(from);
     }
     // (a partner is named by its name in the prefab; one left out is no partner)
     for (const p of pieces) if (p.from) p.partner = names.get(p.partner) ?? null;
@@ -212,6 +213,8 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
       const entry = t.foreign?.key ? library?.entry(t.foreign.key) : null;
       if (entry && !entry.placeable && !SOFT.includes(entry.blocked)) failed.set(targetKey(from), `${entry.name} of ${from.package} can't be brought into another map yet (${entry.reason})`);
     }, error => { failed.set(targetKey(from), `${short(from.actor)} of ${from.package} could not be read from the game's maps (${error.message})`); })));
+    // (its placed models' records read first: each one's template is made from its record, model_wiring.js modelSource)
+    const missing = await readModels(modelsOf(records));
     const entries = [];
     for (const p of records) {
       const key = memberKey({ added: p.actor });
@@ -263,9 +266,9 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
     const unskinned = await loadSkinMaterials(shellsOf(records));
     // its placed models' records and meshes read, so its card and the placing draw them as they will stand; one the
     // assets lack is drawn as its box, and said (model_wiring.js)
-    const missing = await readModels(modelsOf(records));
     await Promise.all(entries.filter(e => e.state?.generated?.kind === 'model').map(e => meshFor(e.state.generated)));
-    if (missing.length) left.push(`${plural(missing.length, 'model')} of it ${missing.length === 1 ? 'is' : 'are'} not in your library (${missing[0].said?.id ?? missing[0].words}): drawn as ${missing.length === 1 ? 'its box' : 'boxes'}, kept, and left out of the Build until ${missing.length === 1 ? 'it is' : 'they are'} back`);
+    // (placed all the same, as their boxes: a hint, not a piece left out)
+    if (missing.length) banner(`${plural(missing.length, 'model')} of ${doc.name} ${missing.length === 1 ? 'is' : 'are'} not in your library (${missing[0].said?.id ?? missing[0].words}): drawn as ${missing.length === 1 ? 'its box' : 'boxes'}, kept, and left out of the Build until ${missing.length === 1 ? 'it is' : 'they are'} back`);
     if (unskinned.length) flashHint(unskinned.length > 1 ? `${unskinned[0]} (and ${unskinned.length - 1} more)` : unskinned[0]);
     // its made pieces' meshes asked for now, so the placing preview draws them as they will stand (previewGroup); one
     // the server can't draw shows its donor there, and the paste says why (buildRoot)

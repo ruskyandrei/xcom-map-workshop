@@ -1331,7 +1331,7 @@ setPieces(createPieceBrowser({
 const pictureTables = createTableRelease({
   tables: { meshes: geometryCache, materials: materialCache, textures: texturePromises, records: libraryRecords },
   loaded, collision: () => lineCollision, world, roots: () => roots,
-  busy: () => library.busy() || lookPicker.busy() || prefabPictures.length > 0,
+  busy: () => library.busy() || lookPicker.busy() || prefabPictures.length > 0 || Boolean(modelsTab?.busy()),
   resume: () => { library.resume(); lookPicker.resume(); },
 });
 // A piece of another map's picture and an effect's (its likeness), drawn as the Add panel draws them (library.js; and

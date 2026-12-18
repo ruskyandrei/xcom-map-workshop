@@ -735,6 +735,8 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   // to game pose keeps it), or null.
   function recipeOf(o) {
     if (!o || o.isLight || o.isEffect || isStream(o) || !pieceGrid(o)) return null;
+    // (a placed model stands anywhere: its donor's pose rule is not its own)
+    if (o.added?.generated?.kind === 'model') return null;
     if (!o.added) return { location: o.location, rotation: o.rotation };
     if (!originalIndex) {
       originalIndex = new Map();

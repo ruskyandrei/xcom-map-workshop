@@ -146,6 +146,8 @@ export function createModelsTab({ els, listing, onChoose, prepare, paint, releas
       chosen = entry?.model ? entry.model.id : null;
       for (const item of els.list.children) item.classList.toggle('on', item.dataset.id === chosen);
     },
+    // (a picture under way: Cache everything's release waits for it, precache_pictures.js createTableRelease busy)
+    busy: () => waiting.some(job => job.asked),
     drawThumbs, refresh, render,
     list: () => models,
   };

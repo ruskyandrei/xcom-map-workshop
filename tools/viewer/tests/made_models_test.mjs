@@ -92,4 +92,13 @@ assert.match(changedWords('crate', { package: { assetsChanged: [{ kind: 'model',
 assert.equal(durabilityKind({ actorClass: 'XComLevelActor', added: { generated: g() } }), null);
 assert.match(MODEL_DURABILITY, /no hit points/);
 
+// ---- a missing model's left-out row in the Build window: the compiler's (model_edits.py refuse), listed as any piece's
+{
+  const { leftOutList } = await import('../web/build_window.js');
+  const message = 'StaticMeshActor_0_copy1: the model crate is not in the asset library, so it is left out of the build; the project keeps it';
+  const gone = leftOutList({ state: 'built', job: { stages: [{ stage: 'compile', leftOutPieces: [{ code: 'model-missing', message, actor: 'StaticMeshActor_0_copy1' }] }] } });
+  assert.match(gone.head, /^1 piece left out of this build/);
+  assert.equal(gone.rows[0].message, message);
+}
+
 console.log('made_models_test: ok');

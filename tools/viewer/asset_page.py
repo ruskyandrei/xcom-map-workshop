@@ -57,6 +57,7 @@ if str(Path(__file__).resolve().parents[1]) not in sys.path:
 import paths  # noqa: E402
 paths.use('bake')
 import asset_model  # noqa: E402
+import atomic_files  # noqa: E402
 import made_model  # noqa: E402
 import made_store  # noqa: E402
 import material_make  # noqa: E402
@@ -202,11 +203,9 @@ def _texture_path(cache, key):
 
 
 def _write(path, data):
-    temp = '%s.%d.%d.tmp' % (path, os.getpid(), threading.get_ident())
+    # (a temporary file of this thread's own: two servers' first reads of one model may write it at once)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(temp, 'wb') as f:
-        f.write(data)
-    os.replace(temp, path)
+    atomic_files.write_bytes(path, data, temp='%s.%d.%d.tmp' % (path, os.getpid(), threading.get_ident()))
 
 
 def _page_file(cache, record, data_of):
