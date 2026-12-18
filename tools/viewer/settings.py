@@ -35,9 +35,13 @@ APP = 'XCOM Map Workshop'
 # compiled helpers): only the lab tools in tools/lab, tools/bake, tools/patch and tools/re use it, never the editor.
 # prefabs: the user's prefab library (tools/viewer/prefabs.py), one file for each prefab; unset, a `prefabs` folder
 # beside the projects folder. imported: the library of imported maps (tools/viewer/map_sources.py), one folder for each
-# map; unset, an `Imported maps` folder beside the projects folder.
-KEYS = ('projects', 'output', 'cache', 'game', 'install', 'udk', 'lab', 'prefabs', 'imported')
+# map; unset, an `Imported maps` folder beside the projects folder. assets: the user's own models, materials and saved
+# looks (tools/viewer/asset_store.py); unset, an `assets` folder beside the projects folder, found as the prefab
+# library is (`beside_projects`): what a user imports outlives every upgrade, so it is never in a folder an upgrade
+# replaces, and a portable copy unpacked somewhere new finds the one already in Documents.
+KEYS = ('projects', 'output', 'cache', 'game', 'install', 'udk', 'lab', 'prefabs', 'imported', 'assets')
 IMPORTED_FOLDER = 'Imported maps'
+ASSETS_FOLDER = 'assets'
 # Earlier names of settings, read and set as the setting they name now (load_settings gives both).
 ALIASES = {'lwr': 'game'}
 
@@ -116,11 +120,23 @@ def default_folders(root=None, home=None):
     return result
 
 
+def beside_projects(projects, stored, name):
+    """The folder `name` beside the projects folder (`projects`), the default of a library the user fills (the prefab
+    library, the user's assets): or, while the settings set no projects folder of their own (`stored`), the one of
+    that name under Documents\\XCOM Map Workshop when it holds anything and the one beside the projects nothing. So a
+    portable copy unpacked somewhere new finds the library an earlier copy or an install kept in Documents, even with
+    no projects there, and never puts it out of sight."""
+    here = projects.parent / name
+    previous = documents() / APP / name
+    return (previous if stored.get('projects') is None and _holds_anything(previous) and not _holds_anything(here)
+            else here)
+
+
 def load_settings(path=None):
     """Every setting as a Path, or None where unset and without a default."""
     path = path or settings_path()
     stored = _stored(path)
-    result = dict(default_folders(), game=None, install=None, udk=None, lab=None, prefabs=None, imported=None)
+    result = dict(default_folders(), game=None, install=None, udk=None, lab=None, prefabs=None, imported=None, assets=None)
     for key in KEYS:
         value = stored.get(key)
         if value is None:
@@ -128,13 +144,11 @@ def load_settings(path=None):
         if value is None: continue
         if not isinstance(value, str) or not value.strip(): raise ValueError(f'{path}: "{key}" must be a folder path')
         result[key] = Path(value)
-    # the prefab library goes beside the projects, wherever they are
+    # the prefab library and the user's assets go beside the projects, wherever they are
     if result['prefabs'] is None:
-        beside_projects = result['projects'].parent / 'prefabs'
-        previous = documents() / APP / 'prefabs'
-        # A portable upgrade can find a standalone prefab library in Documents even with no projects there.
-        result['prefabs'] = (previous if stored.get('projects') is None and _holds_anything(previous)
-                             and not _holds_anything(beside_projects) else beside_projects)
+        result['prefabs'] = beside_projects(result['projects'], stored, 'prefabs')
+    if result['assets'] is None:
+        result['assets'] = beside_projects(result['projects'], stored, ASSETS_FOLDER)
     # the imported maps go beside the projects too (a release's own folder, else Documents\XCOM Map Workshop)
     if result['imported'] is None:
         result['imported'] = result['projects'].parent / IMPORTED_FOLDER
@@ -333,6 +347,7 @@ def doctor(settings, sources=()):
     checks.append(_writable_folder('projects', settings['projects']))
     if settings.get('prefabs'): checks.append(_writable_folder('prefabs', settings['prefabs']))
     if settings.get('imported'): checks.append(_writable_folder('imported', settings['imported']))
+    if settings.get('assets'): checks.append(_writable_folder('assets', settings['assets']))
     checks.append(_writable_folder('output', settings['output']))
     checks.append(_writable_folder('cache', settings['cache']))
     version = sys.version_info

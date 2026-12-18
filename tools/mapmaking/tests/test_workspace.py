@@ -36,9 +36,19 @@ class Init(fx.Computer):
         self.assertEqual((ws.root / 'CLAUDE.md').read_text(encoding='utf-8').strip(), '@AGENTS.md')
         # every store of its server is inside the workspace, and the game is the user's editor's
         settings = ws.settings()
-        for key in ('cache', 'projects', 'output', 'prefabs', 'imported'):
+        for key in ('cache', 'projects', 'output', 'prefabs', 'imported', 'assets'):
             self.assertTrue(workspace._inside(settings[key], ws.state), key)
         self.assertEqual(settings['game'], self.game.resolve())
+        self.assertEqual((settings['assets'], ws.assets.is_dir()), (ws.state / 'assets', True))
+
+    def test_a_workspace_made_before_the_assets_setting_keeps_its_assets_inside(self):
+        ws = self.workspace()
+        record = json.loads(ws.settings_file.read_text(encoding='utf-8'))
+        del record['assets']                    # (as an editor of before the asset library wrote it)
+        ws.settings_file.write_text(json.dumps(record), encoding='utf-8', newline='\n')
+        shutil.rmtree(ws.assets)
+        self.assertEqual(ws.settings()['assets'], ws.state / 'assets')
+        self.assertIn('assets', workspace.SETTING_OF)
 
     def test_both_agents_get_the_same_skill(self):
         ws = self.workspace()

@@ -1530,7 +1530,9 @@ them is seen as a change to it.
   `owns`). It never stops a process by port or by name.
 - **The workspace's stores are a settings file.** The server and every tool the map maker starts get
   `XCOM_MAP_WORKSHOP_SETTINGS` naming `.mapmaker/settings.json`, whose cache, projects, builds, prefabs, imported
-  maps and logs folders are the workspace's; the game folder is the only thing read from the user's own settings.
+  maps, assets and logs folders are the workspace's; the game folder is the only thing read from the user's own
+  settings. A workspace made before the `assets` setting has none in its file and takes `.mapmaker/assets`, the
+  folder beside its projects.
   Its test server runs with `--dry-play` and an install folder of the workspace's, so nothing reaches the game.
 - **Routes it reads and writes** on its own server: the map catalogue and a map's export, `/library.json?index=1`
   and `/library/piece.json`, `/looks/{walls,slabs,ground}.json`, `POST /prefabs/size`, the project routes (a save
