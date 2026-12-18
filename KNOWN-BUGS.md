@@ -9,6 +9,27 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-89 · The editor draws a placed model as the piece it was placed on
+
+- **What happens.** A project or prefab that holds a placed model of the user's assets (a made piece of kind
+  `model`, from a hand edit or an agent) opens and builds, but the 3D view shows the piece the record names as its
+  hint (`from`) where the model stands, not the model. The Build makes the model.
+- **Since.** 18 December 2026 (the asset library's stage L1b), on the asset library branch only.
+- **Workaround.** Judge the model in a build (Tactical Preview or the game); its box is in the compile report's
+  `models` rows.
+- **Cause.** The page's drawing, panel and controls for a model are the next stage's (L1c); this stage made the page
+  accept and keep the record.
+- **Finding.** [F-480](research/findings-register.md).
+
+### KB-90 · A build queue saved by an older editor stops at its first build after the upgrade
+
+- **What happens.** After updating to an editor with the user's assets, a queue that was running stops before its
+  next build, saying the settings changed since it started.
+- **Since.** 18 December 2026 (stage L1b), on the asset library branch only.
+- **Workaround.** Clear the queue and queue the projects again.
+- **Cause.** The queue's saved context now holds the assets folder, which an older queue's lacks, so the two differ.
+- **Finding.** [F-480](research/findings-register.md).
+
 ### KB-76 · A battle on a tall grid can stop before the first turn
 
 - **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed
