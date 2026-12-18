@@ -973,6 +973,7 @@ class Build:
         self.imported = Path(inputs.imported) if inputs.imported else None
         self.assets_given = Path(inputs.assets) if inputs.assets else None
         self.pins = None            # the build's captured assets (capture_assets: asset_pins.Pins)
+        self.asset_weight = None    # what they add to the map (weigh_assets: model_weight's table), or None
         self.udk = Path(inputs.udk) if inputs.udk else None
         self.radius = inputs.radius
         # patchtool's work folder: the builds folder's own, so a build needs nothing from our lab's layout
@@ -1237,6 +1238,25 @@ class Build:
             self.echo('assets: %s' % '; '.join(
                 '%s %s revision %s' % (r['kind'], r['id'], r['revision']) if r['state'] == 'ok'
                 else '%s %s %s' % (r['kind'], r['id'], r['state']) for r in rows))
+
+    def weigh_assets(self, package):
+        """The weight table of the placed models in the built map `package` (model_weight.measure, with the copy
+        tool's record of what it wrote), echoed in one line; None where the build placed none."""
+        if not (self.compile_report or {}).get('models'):
+            return None
+        try:
+            fixture = json.loads((self.lit / ('%s.fixture.json' % self.variant)).read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return None
+        import model_weight
+        try:
+            table = model_weight.measure(package, fixture)
+        except (OSError, ValueError, KeyError) as error:
+            self.echo('note: what the assets add to the map could not be read (%s)' % error)
+            return None
+        if model_weight.line(table):
+            self.echo(model_weight.line(table))
+        return table
 
     def asset_args(self):
         """The copy tool's arguments for the captured assets (native_copy.py --assets, --asset-cache), where any."""
@@ -2801,6 +2821,8 @@ class Build:
         # an imported base's streams the install lacks ship with the build, under the variant's names
         replace.update(self.library_stream_copies(cooked_dir, records, replace))
         self.compress(cooked_dir)
+        # what the user's assets add to the map, read from the final package (model_weight.py; the plan's 10.8)
+        self.asset_weight = self.weigh_assets(cooked_dir / ('%s.upk' % self.variant))
         files = {'CookedPCConsole/%s' % f.name: sha256(f) for f in sorted(cooked_dir.iterdir())}
         name = re.sub(r'[^\x20-\x7E]|"|\|', '', self.doc.get('name') or '').strip() or 'variant'
         # LWR's display names end in " |<n>", plain EW's don't: a record without an ending follows the install's
@@ -2862,6 +2884,8 @@ class Build:
                  # tools' versions; asset_pins.changes reads it against the store) and its placed models
                  **({'assets': self.pins.table()} if self.pins and self.pins.rows else {}),
                  **({'models': self.compile_report['models']} if (self.compile_report or {}).get('models') else {}),
+                 # what they add to the map on disk and in the game's memory (model_weight.py)
+                 **({'assetWeight': self.asset_weight} if self.asset_weight else {}),
                  **({'shell': self.shelled} if self.shelled else {}),
                  # cache: the texture cache a package ships, None since every build keeps its lightmaps inside the map
                  # (a package from before names its own; installs.read_package refuses it)

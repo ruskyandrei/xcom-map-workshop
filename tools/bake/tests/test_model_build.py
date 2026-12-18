@@ -254,5 +254,83 @@ class ModelBuild(unittest.TestCase):
             self.assertIn(export, listed, label)
 
 
+def noise_png(seed, side=512):
+    """A picture of noise (it compresses as a real texture's would, not as one colour's)."""
+    import io
+    from PIL import Image
+    rng = np.random.default_rng(seed)
+    out = io.BytesIO()
+    Image.fromarray(rng.integers(0, 255, (side, side, 3), dtype=np.uint8), 'RGB').save(out, 'PNG')
+    return out.getvalue()
+
+
+def model_copies(pins, placements, plain=False):
+    """The copy tool's copies of `placements` ([(label, asset, scale, at)]) as the compiler makes them (with `plain`,
+    the same donor copied as it is: the build without its assets)."""
+    import asset_refs
+    import made_model
+    import piece_flags
+    out = []
+    for n, a, s, at in placements:
+        c = dict(actor='XComLevelActor_131', label=n, location=at, rotation=[0, 0, 0])
+        if not plain:
+            record = pins.model(a)['record']
+            g = dict(kind='model', version=1, model=dict(asset=a, revision=1), **({'scale': s} if s else {}))
+            scale = asset_refs.scale_of(g)
+            digest = pins.row('model', a)['digest']
+            key = made_model.variant_key(digest, scale, 'hulls', 0.2)
+            g['build'] = dict(digest=digest, cut=[0, 1], placement=n, collides=True, roles=piece_flags.model_roles(record),
+                              box=made_model.local_box(pins.geometry(a), scale, 0.2, None, key))
+            c['generated'] = g
+        out.append(c)
+    return out
+
+
+@unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
+class Weight(unittest.TestCase):
+    """The weight table's disk figure against what the model really adds to the compressed map (the plan's 10.8)."""
+
+    def test_the_disk_figure_is_what_the_file_grows_by_within_a_tenth(self):
+        import asset_pins
+        import model_weight
+        import native_copy
+        import package_edit
+        from asset_store import AssetStore
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            g = sf.Glb()
+            pics = [g.picture(noise_png(k), n) for k, n in enumerate(('base', 'normal', 'mr'))]
+            mat = g.material('Noise', base=pics[0], normal=pics[1], mr=pics[2])
+            pos, nrm, uv, idx = sf.box_arrays((2.0, 1.0, 4.0))
+            g.scene([g.node(g.mesh(pos, idx, nrm, uv, mat), name='Box')])
+            store = AssetStore(root / 'assets')
+            store.import_model(g.data(), name='Noise', asset_id='noise', file_name='noise.glb')
+            placements = [('Noise_copy1', 'noise', None, [-1728.0, -1100.0, 0.0]),
+                          ('Noise_copy2', 'noise', [-1, 1, 1], [-1728.0, -800.0, 0.0])]
+            doc = dict(added=[dict(generated=dict(kind='model', version=1, model=dict(asset='noise', revision=1)))])
+            pins = asset_pins.capture(store, doc, root / 'pins')
+            pins.cache = root / 'cache'
+            sizes, fixtures = {}, {}
+            for name, plain in (('With', False), ('Without', True)):
+                out = root / name
+                m = native_copy.build(native_copy.BuildState(str(BAR), out, name, model_copies(pins, placements, plain),
+                                                             assets=root / 'pins', asset_cache=root / 'cache'))
+                package_edit.compress_package(out / ('%s.upk' % name), out / ('%s.small.upk' % name))
+                sizes[name] = (out / ('%s.small.upk' % name)).stat().st_size
+                fixtures[name] = m
+            table = model_weight.measure(root / 'With' / 'With.small.upk', fixtures['With'])
+            grew = sizes['With'] - sizes['Without']
+            self.assertGreater(grew, 300000)
+            self.assertLess(abs(table['disk'] - grew), grew / 10, (table['disk'], grew))
+            a = table['assets'][0]
+            self.assertEqual(a['id'], 'noise')
+            # (two meshes, a scale each; three textures and one instance, written once)
+            self.assertEqual(sum(1 for e in a['exports'] if e['kind'] == 'mesh' and not e.get('collision')), 2)
+            self.assertEqual(sum(1 for e in a['exports'] if e['kind'] == 'texture'), 3)
+            self.assertEqual(sum(1 for e in a['exports'] if e['kind'] == 'material'), 1)
+            self.assertGreater(a['memory'], a['bytes']['texture'])
+            self.assertIn('assets weigh', model_weight.line(table))
+
+
 if __name__ == '__main__':
     unittest.main()
