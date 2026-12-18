@@ -43,7 +43,7 @@ export function createNavigation({ $, tactical, applyLighting, breakable, builde
                                    lightPanel, madeRoot, openBuild, paste, pick, pickEffect,
                                    pickZone, playArea, projectsAvailable, rayAt, refreshVolumes, releaseRockPoint,
                                    renderer, restingHint, saveProject, select, setGridTool,
-                                   alignToGrid, toggleLook, setOwnPicked, setPickedSpawn,
+                                   alignToGrid, dropToSurface, toggleLook, setOwnPicked, setPickedSpawn,
                                    setPickTool, setPlayArea, setSolo, setVolumeTool, stepWheel, addLarge, setAddLarge,
                                    showFileDialog, showOpen, showPieces, showPop,
                                    spawnDeletable, spawnDeleted, spawnEntry, spawnMovable, startBreak, startLookPick, stepSurface, stopBreak,
@@ -320,7 +320,7 @@ export function createNavigation({ $, tactical, applyLighting, breakable, builde
   window.addEventListener('blur', () => { panKeys.clear(); panFast = false; });
   // The editor's keys (index.html's help panel lists them for users): V select, T box select, G move, R rotate (while
   // placing, R and Shift+R turn the piece), P the Add panel, M the map browser, X world or local axes, C the pivot
-  // (origin or centre), F frame, L Align to grid, O solo the selected lights, B Break on a picked wall, floor or roof that
+  // (origin or centre), F frame, L Align to grid, End Drop to surface, O solo the selected lights, B Break on a picked wall, floor or roof that
   // breaks (else the play area), I the eyedropper while drawing; Shift and a view's key the views (views.js VIEWS:
   // Shift+N, B, L, Z, X, U, C and T, the EXALT view's while the project serves an EXALT mission; in the Buildings view N draws a new box); arrow keys and WASD move the camera and Q and E turn it; Escape cancels a drag,
   // stops placing, drawing or a pick, closes a menu or, when there is none of those, clears the selection; Tab, with a
@@ -498,6 +498,9 @@ export function createNavigation({ $, tactical, applyLighting, breakable, builde
     else if (key === 'c') togglePivot();
     else if (key === 'b') { if (!playArea.children.length) return; setPlayArea(!playArea.visible); }
     else if (key === 'l') { if (!e.repeat) alignToGrid(); }
+    else if (key === 'end' && !e.shiftKey && !placing && !wallDrawing && !gizmo.controls.dragging) {
+      if (!e.repeat) dropToSurface();
+    }
     else if (key === 'k') { if (data && !e.repeat) toggleLook(); }
     else if (key === 'o') { if (!lightRoots.has(selected)) return; setSolo(!soloOn); }
     else if (key === 'f') { if (!(effectsOn && frameEffect())) frame(selected ? allRoots.get(selected) : undefined); }

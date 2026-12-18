@@ -272,12 +272,12 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
     logEvent('edit', { step: label, count: targets.length });
   }
   // The selection moved by `delta` as one undo step (a command's move: Align to grid, to game pose, to level).
-  function moveGroup(delta) {
+  function moveGroup(delta, label = 'Align') {
     const targets = group, before = targets.map(r => r.matrix.clone());
     const after = before.map(m => delta.clone().multiply(m));
     if (after.every((m, i) => m.elements.every((v, k) => Math.abs(v - before[i].elements[k]) < 1e-6))) return false;
     apply(targets, after);
-    commit(targets, before, targets.map(r => r.matrix.clone()), 'Align');
+    commit(targets, before, targets.map(r => r.matrix.clone()), label);
     placeProxy(); onEdit();
     return true;
   }
@@ -503,7 +503,7 @@ export function createGizmo({ world, camera, dom, orbit, roots, baseMatrix, onEd
       return moveGroup(recipeMove(new THREE.Matrix4(), actorOf(rule.root), rule.from, rule.origin, rule.root.userData.sizeBy ?? null));
     },
     /** The selection moved by `delta` (viewer space) as one undo step; false when that changes nothing. */
-    moveBy(delta) { return moveGroup(delta); },
+    moveBy(delta, label) { return moveGroup(delta, label); },
     /** Work out the groups and pose rules again (the map's families arrived). */
     regroup() { regroup(); },
     /** True while the pointer is on a handle or dragging, so a click does not also pick the scene. */

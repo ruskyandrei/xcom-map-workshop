@@ -1117,7 +1117,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 <h3 id="piece">Piece panel</h3>
 <p>The panel on the right appears when something is selected.</p>
 <div class="split">
-  <figure><img src="shots/piece-panel.webp" width="348" height="850" alt="The piece panel for a copied claw machine, its parts numbered"></figure>
+  <figure><img src="shots/piece-panel.webp" width="348" height="935" alt="The piece panel for a copied claw machine, its parts numbered"></figure>
   <ol class="legend">
     <li data-n="1"><b>What it is:</b> the piece's name, its kind and its map, then chips with what you should know
       about it (listed below).</li>
@@ -1128,8 +1128,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
       <b>Save as prefab…</b> saves what is selected as a <a href="#prefabs">prefab</a>.</li>
     <li data-n="3"><b><a href="#damage">Damage</a>:</b> for a piece the game can destroy, <b>Break</b> builds it in
       its broken look and <b>Repair</b> makes it whole again.</li>
-    <li data-n="4"><b><a href="#align-to">Align to</a>:</b> <b>Grid</b> (<kbd>L</kbd>) puts the piece on the grid
-      in the snap setting's steps; <b>Level</b> and <b>Game pose</b> show for the pieces they are for.</li>
+    <li data-n="4">Under <b><a href="#align-to">Align to</a></b>, <b>Grid</b> (<kbd>L</kbd>) puts the piece on the grid
+      in the snap setting's steps. <b>Drop to surface</b> (<kbd>End</kbd>) lowers it to first contact.
+      <b>Level</b> and <b>Game pose</b> appear for pieces with those options.</li>
     <li data-n="5"><b><a href="#flags">Flags</a>:</b> what the game does with the piece (walking, cover, sight,
       floor, the mouse, and whether it hides with its building's floor), to change. Folded, its line says whether
       they are as the map has them.</li>
@@ -1387,16 +1388,21 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     wall is left. One breakable piece is enough, and nothing else destroys the block. An invisible floor stays.</li>
 </ul>
 <h4 id="align-to">Align</h4>
-<p>The Align section puts the selection on the grid or a level, and with two or more pieces lines them up with one
-  of them.</p>
+<p>Use Align to drop a selection onto a surface, put it on the grid or a level, or line up several pieces with one of them.</p>
 <div class="split">
-  <figure><img src="shots/align.webp" width="348" height="250" alt="The Align section of the piece panel for a group of two kegs and a third keg: Align to Grid, the target, X and Turn ticked with the edge and the Align button under them, and the words saying what Align will do"></figure>
+  <figure><img src="shots/align.webp" width="348" height="320" alt="The Align section with Grid and Drop to surface above the target, axis and rotation controls"></figure>
   <ol class="legend">
     <li data-n="1"><b>Align to</b>, for one piece or more, each one undo step:
       <ul>
         <li><b>Grid</b> (<kbd>L</kbd>) moves the selection's pivot to the nearest step of the
           <a href="#snap">snap setting</a>, counted from the tile grid's corner and lowest level, and turns it to whole
           steps of its turn. With snap off, to the nearest tile corner and level, and a quarter turn.</li>
+        <li><b>Drop to surface</b> (<kbd>End</kbd>) lowers the whole selection together until any part touches
+          another visible piece. It keeps the tilt and stops exactly at contact even with Snap on. For example,
+          angle a barrel above a car, then press <kbd>End</kbd>. A rim can touch the roof first.
+          The editor uses the drawn meshes, so the game's collision can differ. Hidden pieces, cut-away surfaces,
+          invisible blocks and the grid give no support. If the pieces already touch or intersect, lift the selection
+          clear first. With nothing below it stays put. This works on maps and in the prefab builder.</li>
         <li><b>Level</b> shows for a floor piece: it goes up or down to its height in its map moved by whole levels
           (64 units), the nearest, so it lies level with the map's floors. A copy goes by its original's height.</li>
         <li><b>Game pose</b> shows for a ladder, door, car, van or fracturing piece: it goes to the nearest place and
@@ -4792,6 +4798,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <tr><td><kbd>C</kbd></td><td>Pivot: the piece's own origin, or the selection's middle (a piece turns in place)</td></tr>
   <tr><td><kbd>B</kbd></td><td>Show or hide the play area; with a made wall, floor or roof or one of the map's fracturing pieces picked, <a href="#damage">Break</a> on or off</td></tr>
   <tr><td><kbd>L</kbd></td><td><a href="#align-to">Align to grid</a>: the selection onto the nearest step of the snap setting</td></tr>
+  <tr><td><kbd>End</kbd></td><td><a href="#align-to">Drop to surface</a> lowers the selection to first contact</td></tr>
   <tr><td><kbd>K</kbd></td><td>The <a href="#game-look">Game look</a> or the Neutral look</td></tr>
   <tr><td><kbd>Shift</kbd>+<kbd>N</kbd></td><td>The Normal view</td></tr>
   <tr><td><kbd>Shift</kbd>+<kbd>B</kbd></td><td>The Buildings view on or off (only boxes are selected)</td></tr>

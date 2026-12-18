@@ -89,6 +89,8 @@ p.save()                                               # into the workspace's li
 - **Look at it in the prefab builder:** `mapmaker shots prefab <prefab>`. Hide pieces by name to look under a roof
   before the building has floors, and hide cover blocks for pictures of the look. The builder's Game look goes near
   black once a prefab has lights of its own: take its pictures in the Neutral look.
+  For floating props, preview [Drop to Surface](placement.md#what-holds-it-up) with
+  `mapmaker drop --prefab <prefab> <actor> --dry-run`. Omit the actor and flag to list the prefab's actor names.
 - **The builder's notes are the to-do list:** "pieces off the tile grid" and the warnings chip must both be gone.
   "Sticks out of the grid" is fine for pieces whose box dips just under the prefab's ground (deck plates 3 under, a
   door leaf's bounds 9 under), as the game's own ships have them.

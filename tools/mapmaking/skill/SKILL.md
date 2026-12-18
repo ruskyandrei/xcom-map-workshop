@@ -44,7 +44,7 @@ Read its `AGENTS.md` and this skill there, then work from that workspace.
    session. Clear the variable to restore automatic choice. Run the doctor again after a change.
    Without a browser you can still fetch, inspect, edit and build an existing project. Use
    `mapmaker review <key> --no-pictures` for text. Report missing visual checks. New maps, prefab pastes,
-   extracting buildings as prefabs, time changes, upgrades and pictures need a browser. If the doctor
+   extracting buildings as prefabs, Drop to Surface, time changes, upgrades and pictures need a browser. If the doctor
    mentions a sandbox, check permissions before reinstalling anything.
 2. Read `LESSONS.md` in the workspace: what earlier maps here taught.
 3. Read the worked example, `examples/freight-yard` in the workspace: a brief, its generator and the commands it was
@@ -96,6 +96,8 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    Read the eye caption for forward and picture-right directions.
    Open every picture. Most faults of a first layout show here: a piece facing the
    wrong way, a roof over nothing, an empty quarter ([placement.md](references/placement.md)).
+   For a floating piece, preview [Drop to Surface](references/placement.md#what-holds-it-up) with
+   `mapmaker drop <key> <piece> --dry-run`. Omit `--dry-run` to save the drop in the workspace.
 6. **Check the saved project**: `mapmaker compile <key>` (no errors; read each warning by its code), then
    `mapmaker check project <key>`.
 7. **Quick build and its checks**: `mapmaker build <key> --quick`, then `mapmaker check build <key>`,

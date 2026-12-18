@@ -8,7 +8,7 @@
 // together (a locked group, and with linked pieces on, linked pieces), and each is one undo step. Here: the choices
 // remembered in the browser (alignPrefs, saveAlignPrefs), the units moved and their names (alignUnits, unitBox,
 // unitName, unitLabel), a unit's lead piece, whose rotation is the unit's (leadOf), the section with the white box on the target (alignPanel, targetHelper: the edit hub runs it
-// after an edit, edit_hub.js) and the moves (align, alignToGrid, alignToLevel, alignToGamePose).
+// after an edit, edit_hub.js) and the moves (align, alignToGrid, dropToSurface, alignToLevel, alignToGamePose).
 //
 // createAlign takes what it needs of app.js as one argument object, when app.js makes it: the gizmo, the scene, the
 // pieces that can be copied, a piece's member key and its group (groups.js), its assembly (map_families.js) and its pose
@@ -17,7 +17,8 @@
 // in the panel (alignTarget) is editor_state.js's, since app.js's handler of the target list sets it.
 import * as THREE from 'three';
 import { onHub } from './edit_hub.js';
-import { alignTarget, data, groupIndex, selected, setAlignTarget, snapMode, volumeRoots } from './editor_state.js';
+import { alignTarget, data, groupIndex, roots, selected, setAlignTarget, snapMode, volumeRoots } from './editor_state.js';
+import { dropPiece, surfaceDistance } from './drop_mesh.js';
 import { nearestLevel } from './floors.js';
 import { placedPose, recipeMove, turnMove, unsizedActor } from './gizmo.js';
 import { stepsOf } from './snap_steps.js';
@@ -69,6 +70,10 @@ export function createAlign({ $, assemblyOf, copyablePieces, flashHint, floorBas
   const still = m => m.elements.every((v, k) => Math.abs(v - (k % 5 === 0 ? 1 : 0)) < (k >= 12 ? 1e-2 : 1e-6));
   // whether a piece with a pose rule stands at a game pose at render matrix `m`
   const atGamePose = (r, from, m) => still(recipeMove(new THREE.Matrix4(), actorNow(r, m), from, gridBase(), r.userData.sizeBy ?? null));
+  function leavesGamePose(r, move) {
+    const from = poseRule(r);
+    return from && atGamePose(r, from, r.matrix) && !atGamePose(r, from, move.clone().multiply(r.matrix));
+  }
   const unitName = u => {
     const g = liveGroup(memberOf(u[0].userData.source)), name = short(data.meshes[u[0].userData.source.mesh].name);
     return g && u.every(r => groupIndex.get(memberOf(r.userData.source)) === g) ? `the group of ${name}` : name;
@@ -88,6 +93,7 @@ export function createAlign({ $, assemblyOf, copyablePieces, flashHint, floorBas
     const s = stepsOf(snapMode);
     $('alignGrid').title = `Move the selection's pivot onto the grid: the nearest ${s.across ? `multiple of ${s.across} across and ${s.up} up, turned to whole steps of ${s.turn}°` : 'tile corner and level, turned to quarter turns (snap is off)'}; one undo step (L)`;
     $('alignLevel').hidden = !floorUnits(units).length;
+    $('alignDrop').hidden = !units.some(u => u.some(dropPiece));
     $('alignPose').hidden = !gizmo.gridPiece;
     const pair = units.length >= 2;
     $('alignPair').hidden = !pair;
@@ -137,7 +143,7 @@ export function createAlign({ $, assemblyOf, copyablePieces, flashHint, floorBas
       if (d.lengthSq() >= 1e-8) move = new THREE.Matrix4().makeTranslation(d.x, d.y, d.z).multiply(move);
       if (still(move)) continue;
       // (a ladder, door, car, van or fracturing piece turned off its game pose: turned all the same, and said)
-      if (u.some(r => { const from = poseRule(r); return from && atGamePose(r, from, r.matrix) && !atGamePose(r, from, move.clone().multiply(r.matrix)); })) offPose++;
+      if (u.some(r => leavesGamePose(r, move))) offPose++;
       for (const r of u) { targets.push(r); before.push(r.matrix.clone()); after.push(move.clone().multiply(r.matrix)); }
     }
     const where = axes.length ? `${axes.map(a => a.toUpperCase()).join(', ')} (${by === 'centre' ? 'centres' : by === 'min' ? 'low edges' : 'high edges'})` : '';
@@ -157,6 +163,25 @@ export function createAlign({ $, assemblyOf, copyablePieces, flashHint, floorBas
     const moved = gizmo.alignToGrid(gridBase());
     flashHint(moved ? `Aligned to the grid (${s.across ? `steps of ${s.across} across, ${s.up} up and ${s.turn}°` : 'whole tiles, levels and quarter turns: snap is off'}) · Ctrl+Z undoes it`
                     : 'Already on the grid');
+  }
+  // An explicit alignment, like Align to level. Only piece meshes can make contact, but
+  // everything the gizmo moves (including a group's lights and boxes) goes with them.
+  function dropToSurface() {
+    function result(message, distance = 0, offPose = false) {
+      flashHint(message);
+      return { moved: distance > 0, distance, message, offPose };
+    }
+    const all = copyablePieces(), pieces = all.filter(dropPiece);
+    if (!pieces.length) return result('Select a piece to drop to a surface');
+    const distance = surfaceDistance(pieces, roots.values());
+    if (distance == null) return result('The selection has no mesh to drop');
+    if (!Number.isFinite(distance)) return result('No visible surface below the selection');
+    if (distance < 1e-6) return result('The selection already touches or crosses a surface');
+    const move = new THREE.Matrix4().makeTranslation(0, -distance, 0);
+    const offPose = all.some(r => leavesGamePose(r, move));
+    if (!gizmo.moveBy(move, 'Drop to surface')) return result('The selection already touches a surface');
+    const note = offPose ? ' · A piece left its game pose' : '';
+    return result(`Dropped ${plural(Number(distance.toFixed(6)), 'unit')}${note} · Ctrl+Z undoes it`, distance, offPose);
   }
   // Align to level (decision D5, in Level snap's place): each piece or group holding a floor piece moved up or down so
   // that the floor piece stands at its height in its map moved by whole levels (64), the nearest such height; one undo
@@ -187,5 +212,5 @@ export function createAlign({ $, assemblyOf, copyablePieces, flashHint, floorBas
     if (volumeRoots.has(selected)) { $('alignBox').hidden = true; targetHelper.visible = false; } else alignPanel();
   });
 
-  return { align, alignPanel, alignToGamePose, alignToGrid, alignToLevel, saveAlignPrefs };
+  return { align, alignPanel, alignToGamePose, alignToGrid, alignToLevel, dropToSurface, saveAlignPrefs };
 }

@@ -362,7 +362,7 @@ const { addToGroup, changeGroups, groupShortcut, liveGroup, liveKeys, liveMember
 
 // Align (align.js): the others of the selection lined up with a target, the selection aligned to the grid, its
 // levels or its game pose, the piece panel's Align section and its white box on the target.
-const { align, alignPanel, alignToGamePose, alignToGrid, alignToLevel, saveAlignPrefs } = createAlign({
+const { align, alignPanel, alignToGamePose, alignToGrid, alignToLevel, dropToSurface, saveAlignPrefs } = createAlign({
   $, assemblyOf, flashHint, floorBaseOf, floorSupportOf, gizmo, liveGroup, memberOf, world,
   // a piece's pose rule, as the gizmo has it (Align's Turn says when it turns one off its game pose)
   poseRule: root => (isFree(root.userData.source.added?.generated) ? null : recipeOf(root.userData.source)),
@@ -1157,7 +1157,8 @@ async function startScene({ parameters, familiesAsked, mapName, opening, read = 
     gridHandles, gridNow, groundAt, groundGrid, groundHeight, handleCover, handlePoint, handleWall, headerMissions,
     hemisphere, highlight, isPlain, keepRecovery, ladderMarks, ladderNow, landingLayer, libraryTemplate, lightPanel,
     lightRecords, lightShapes, likenesses, likenessPane, stepLikenesses, listingsNow, liveKeys, loaded, madeRoot, mapEdits, mapPicture,
-    mapSettingsState, sunState, previewSun, endSunEdit, alignToGamePose, alignToGrid, alignToLevel, memberOf, missionGizmo, missionProxy, missionsPanel, movedLandingActors, moveMissionGroup, newBuilding,
+    mapSettingsState, sunState, previewSun, endSunEdit, alignToGamePose, alignToGrid, alignToLevel, dropToSurface,
+    memberOf, missionGizmo, missionProxy, missionsPanel, movedLandingActors, moveMissionGroup, newBuilding,
     openLookPicker, openPrefabDocument, outsideBox, ownVolumeLayer, pasteSnapshot, pasteVolumes, pick, pickables,
     pickBoxEdge, pickEffect, pickLight, pickMovePoint, pickVolumeEdge, pickZone, placeMove, placeSpawn, plainLook,
     playArea, playWave, pointGizmo, prefabClip, prefabPlacementProblem, prefabRecords, projector, recipeOf,
@@ -1416,6 +1417,7 @@ $('editDelete').onclick = () => deleteSelection();
 for (const id of ['alignX', 'alignY', 'alignZ', 'alignTurn', 'alignBy']) $(id).onchange = e => { saveAlignPrefs(); e.target.blur(); };
 $('alignGo').onclick = () => align();
 $('alignGrid').onclick = e => { alignToGrid(); e.currentTarget.blur(); };
+$('alignDrop').onclick = e => { dropToSurface(); e.currentTarget.blur(); };
 $('alignLevel').onclick = e => { alignToLevel(); e.currentTarget.blur(); };
 $('alignPose').onclick = e => { alignToGamePose(); e.currentTarget.blur(); };
 $('alignTarget').onchange = e => { setAlignTarget(e.target.value); e.target.blur(); alignPanel(); };
@@ -1493,7 +1495,7 @@ const { frame, panCamera, setSnapMode, syncTools } = createNavigation({
   breakable: o => mapBreakable(o) || propBreakable(o),
   openBuild, paste, pick, pickEffect, pickZone, playArea, projectsAvailable, rayAt,
   refreshVolumes, releaseRockPoint, renderer, restingHint, saveProject, select, setEffectsShown,
-  alignToGrid, toggleLook, setGridTool, setLightsShown, setNormalView, setOwnPicked, setPickedSpawn, setPickTool, setPlayArea,
+  alignToGrid, dropToSurface, toggleLook, setGridTool, setLightsShown, setNormalView, setOwnPicked, setPickedSpawn, setPickTool, setPlayArea,
   setSolo, setSpawnsShown, setVolumesShown, setVolumeTool, setZonesShown, showFileDialog, stepWheel: e => tactical.wheel(e) || stepWheel(e), addLarge, setAddLarge,
   showOpen, showPieces, showPop, spawnDeletable, spawnDeleted, spawnEntry, spawnMovable, startBreak, startLookPick, stepSurface, stopBreak,
   stopLookPick, stopPickBox, stopPlacing, stopSpawnPlacing, stopWallDrawing, stopZonePlacing, sun, takePickBox,

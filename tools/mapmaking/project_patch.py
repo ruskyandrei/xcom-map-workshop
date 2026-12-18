@@ -1949,7 +1949,7 @@ def run_prefab_recover(args, result):
 
 # ---- patches --------------------------------------------------------------------------------------------------------
 
-def run_patch(args, result, operation, make):
+def run_patch(args, result, make):
     """A patch: `make(document)` gives an Outcome (patch_ops); the candidate is saved on the workspace's server with
     the copy's own revision, the copy before it kept in a new run with the diff. Gives the Outcome."""
     ws = workspace.current(args)
@@ -1970,10 +1970,10 @@ def run_patch(args, result, operation, make):
     found = patch_ops.diff(work.document, outcome.doc)
     result.data.update(diff=found, left=outcome.left)
     if not found['changes']:
-        result.summary = 'Nothing to change: the working copy is as asked already.'
+        result.summary = result.summary or 'Nothing to change: the working copy is as asked already.'
         return outcome
     run = folder.new_run()
-    run.record.update(command='patch ' + operation, before=dict(revision=work.document.get('revision'), sha256=work.sha256))
+    run.record.update(command=result.command, before=dict(revision=work.document.get('revision'), sha256=work.sha256))
     run.save()
     atomic_files.write_bytes(run.path('before.json'), work.data)
     result.run = run.name
@@ -2016,12 +2016,12 @@ def _published_picture(folder, digest):
 
 @answering('patch pair-cover')
 def run_pair_cover(args, result):
-    run_patch(args, result, 'pair-cover', lambda d: patch_ops.pair_cover(d, args.block, args.pieces))
+    run_patch(args, result, lambda d: patch_ops.pair_cover(d, args.block, args.pieces))
 
 
 @answering('patch faces')
 def run_faces(args, result):
-    run_patch(args, result, 'faces', lambda d: patch_ops.faces(d, args.walls, args.look, args.a, args.b))
+    run_patch(args, result, lambda d: patch_ops.faces(d, args.walls, args.look, args.a, args.b))
 
 
 @answering('patch move')
@@ -2035,17 +2035,17 @@ def run_move(args, result):
             moves[name] = patch_ops.parse_delta(delta)
         except patch_ops.PatchError as error:
             raise Stop(USAGE, str(error))
-    run_patch(args, result, 'move', lambda d: patch_ops.move(d, moves))
+    run_patch(args, result, lambda d: patch_ops.move(d, moves))
 
 
 @answering('patch delete-base')
 def run_delete_base(args, result):
-    run_patch(args, result, 'delete-base', lambda d: patch_ops.delete_base(d, args.actors))
+    run_patch(args, result, lambda d: patch_ops.delete_base(d, args.actors))
 
 
 @answering('patch merge-buildings')
 def run_merge_buildings(args, result):
-    run_patch(args, result, 'merge-buildings', lambda d: patch_ops.merge_buildings(d, args.keep, args.fold, args.name))
+    run_patch(args, result, lambda d: patch_ops.merge_buildings(d, args.keep, args.fold, args.name))
 
 
 def grid_origin(ws, document, given):
@@ -2080,7 +2080,7 @@ def run_to_grid(args, result):
         result.note('grid', 'the grid\'s corner: (%s)' % ', '.join('%g' % v for v in origin))
         return patch_ops.to_grid(document, args.pieces, origin, step=args.step, offset=args.offset, z_step=args.z_step,
                                  yaw_step=args.yaw_step)
-    run_patch(args, result, 'to-grid', make)
+    run_patch(args, result, make)
 
 
 @answering('patch carry-edits')
@@ -2112,7 +2112,7 @@ def run_carry_edits(args, result):
     else:
         raise Stop(USAGE, 'say whose edits to carry with --edited <side>')
     result.data.update(base=base_label, edited=edited_label)
-    outcome = run_patch(args, result, 'carry-edits', lambda d: patch_ops.carry_edits(base, edited, d))
+    outcome = run_patch(args, result, lambda d: patch_ops.carry_edits(base, edited, d))
     newest = current is not None and edited == current[0]
     if newest and (not outcome.left or args.resolved):
         folder.write_record(copy=dict(folder.record().get('copy') or {}, base=current[0].get('revision'), baseSha256=base_hash(current), at=now()))

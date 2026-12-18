@@ -673,9 +673,11 @@
         <summary class="posehead"><span class="headname">Align</span><span id="alignFold" class="foldval">to the target</span><button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></summary>
         <div class="row alignto"><span class="alignlabel">Align to</span>
           <button id="alignGrid" type="button" title="Move the selection's pivot onto the grid in the snap setting's steps; one undo step (L)">Grid <kbd>L</kbd></button>
+          <button id="alignDrop" type="button" aria-keyshortcuts="End" title="Lower the selection together until it touches a visible surface. Keeps its angle and ignores Snap (End)">Drop to surface <kbd>End</kbd></button>
           <button id="alignLevel" type="button" hidden title="Move each floor piece of the selection up or down to its height in its map moved by whole levels (64 units), the nearest; one undo step">Level</button>
           <button id="alignPose" type="button" hidden title="Move the selection so that its ladder, door, car, van or fracturing piece stands at the nearest pose its rule allows (whole tiles and storeys and quarter turns from where its original stands), so the Build maps its tiles exactly; one undo step">Game pose</button>
         </div>
+        <div class="grouptext how">Drop to surface lowers the whole selection straight down to first contact. It uses the visible shape of other pieces. The grid and invisible blocks give no support. Ctrl+Z undoes the drop.</div>
         <div id="alignPair">
         <label class="aligntarget">Target <select id="alignTarget" aria-label="Align to" title="The piece or group the others line up with (marked by a white box in the view); by default the last one picked"></select></label>
         <div class="alignrow">

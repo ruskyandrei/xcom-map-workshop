@@ -463,8 +463,12 @@ Projects). Nothing is built into the game yet.
   or high edges meet the target's.
   - **The target** is the last one picked unless another is chosen in the panel's Target list, which names each piece
     or group with its position. A white box marks it in the view. The choice lasts while two or more stay selected.
-  - What moves as one stays together: a locked group, and with linked pieces on, linked pieces. Align only moves,
-    never turns, and is one undo step. The ticked axes and the edge are remembered.
+  - A locked group stays together, as do linked pieces when linking is on. Tick Turn to match the target's
+    rotation too. Align is one undo step. The ticked axes and the edge are remembered.
+  - **Drop to surface** (End) lowers the selection together on a map or in the prefab builder, keeping its
+    angle. It stops at first contact between the selection's mesh triangles and the visible triangles of other
+    pieces, including a contact between edges. This explicit alignment ignores Snap. Hidden pieces, the grid
+    and invisible helpers give no support. A selection already touching or with nothing below stays put.
 - Hidden patch helpers shown for inspection cannot be copied or deleted.
 - Linked pieces need export version 12 (re-export the map). Run `setup_vendor.py` once more: it adds the pinned
   three.js `TransformControls` addon.

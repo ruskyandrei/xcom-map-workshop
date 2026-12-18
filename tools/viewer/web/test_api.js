@@ -34,7 +34,7 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
                                 bombHelperFix, boxOf, BUILD_TOOLS, builderDocument, builderRecords,
                                 buildingsFromVolumes, camera, changes, choosePrefab, chosenStorey, clearMap, clearParts, clearPlan,
                                 closeLookPicker, controls, copySpawn, copyVolumes, coverFacesNow, coverHandlePoint,
-                                coverRecipe, deleteSpawn, deleteVolumes, dirty, dropTarget, editBaseSpawn,
+                                coverRecipe, deleteSpawn, deleteVolumes, dirty, dropTarget, dropToSurface, editBaseSpawn,
                                 editSpawnCopy, editState, effectNow, effectShapes, effectViewOnly, FACES, fileDialog,
                                 floorData, frame, ghostLikenesses, gizmo, goTo, grabView, setLook, post, grid, gridHandleAt, gridHandles,
                                 gridNow, groundAt, groundGrid, groundHeight, handleCover, handlePoint, handleWall,
@@ -201,7 +201,7 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, addVo
     lightHandles: () => { const project = projector();
       return handleDefs.map(h => ({ key: h.key, value: h.value, screen: project(h.at(h.value)), origin: project(h.origin) })); },
     lightDragging: () => Boolean(lightDrag),
-    alignToGrid, alignToLevel, alignToGamePose, chosenStorey: (x, y) => chosenStorey(x, y),
+    alignToGrid, alignToLevel, alignToGamePose, dropToSurface, chosenStorey: (x, y) => chosenStorey(x, y),
     collisionRead: () => (lineCollision ? !lineCollisionFailed : null),
     recipeOf: id => recipeOf(roots.get(id)?.userData.source),
     ladderEnds: id => ladderNow(roots.get(id)), ladderMarks,

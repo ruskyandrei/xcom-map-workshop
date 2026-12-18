@@ -648,6 +648,52 @@ class OnTheGame(unittest.TestCase):
         self.assertEqual(code, 0, '%s: %s\n%s' % (' '.join(argv), json.dumps(answer, indent=1)[:3000], err[-3000:]))
         return answer
 
+    def test_drop_to_surface_on_saved_map_and_prefab(self):
+        # The small ledge catches the edge of a larger slab, away from its centre. The other slab
+        # is above that one and grouped with it. Picking the top one alone must take both along.
+        self.command('prepare', 'URB_CommercialAlley')
+        self.command('new', 'URB_CommercialAlley', 'Drop Alley', '--key', 'drop')
+        folder = map_runs.map_of(self.ws, 'drop')
+        folder.generator.write_text('''\
+def generate(ctx):
+    look = ctx.sources.look('slab', 'Core 512 Floor B')
+    d = ctx.doc
+    p = ctx.prefab('Drop shelf', (5, 4))
+    for doc, x, y, z in [(d, d.x(4), d.y(4), d.z(0)), (p, 0, 0, 0)]:
+        doc.slab(look, x + 336, y, z, 96, 384)
+        low = doc.slab(look, x, y + 96, z + 96.375, 384, 192)
+        high = doc.slab(look, x, y + 96, z + 160.375, 96, 96)
+        doc.group([low, high], locked=True)
+    p.save()
+''', encoding='utf-8', newline='\n')
+        self.command('generate', 'drop')
+        pid = folder.record()['id']
+        prefab_id = next(p['id'] for p in self.command('prefab', 'list')['data']['prefabs'] if p['name'] == 'Drop shelf')
+        self.assertEqual(len(self.command('drop', '--prefab', 'Drop shelf')['data']['pieces']), 3)
+        code, bad, _ = sf.run_main('drop', 'drop', 'MissingActor', '--workspace', self.ws.root)
+        self.assertEqual((code, bad['data']['code']), (1, 'selection'))
+        for target, key, read in [
+            (['drop'], 'added', lambda: self.client.project(pid)),
+            (['--prefab', 'Drop shelf'], 'pieces', lambda: self.client.get('/prefabs/%s/prefab.json' % prefab_id)),
+        ]:
+            before = read()
+            _, low, high = sorted(before[key], key=lambda p: p['location'][2])
+            piece = 'added:' + high['id'] if key == 'added' else short(high['actor'])
+            preview = self.command('drop', *target, piece, '--dry-run')
+            self.assertEqual(read(), before)
+            self.assertAlmostEqual(preview['data']['distance'], 92.375, delta=0.001, msg=preview)
+            saved = self.command('drop', *target, piece)
+            self.assertTrue(saved['data']['saved'], saved)
+            after = read()
+            self.assertEqual(after['revision'], before['revision'] + 1)
+            for p in (low, high):
+                # The map's exported grid origin may carry float noise. Save keeps Z to 1/10000.
+                p['location'][2] = round(p['location'][2] - 92.375, 4)
+            self.assertEqual(after[key], before[key])
+            self.assertEqual(after['groups'], before['groups'])
+            self.assertFalse(self.command('drop', *target, piece)['data']['saved'])
+            self.assertEqual(read(), after)
+
     def test_the_spine(self):
         ws, client = self.ws, self.client
         self.command('prepare', BASE_MAP)

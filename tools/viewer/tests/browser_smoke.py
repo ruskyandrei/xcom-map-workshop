@@ -199,6 +199,8 @@ CHECKS = (
     Check('sky-ground', on_page(check_sky_ground), 'the map\'s sky domes are no ground in the Game look: the ground under a '
           'point, and a wall drawn there', when=all_of(ON_BAR, version(43))),
     Check('align', on_page(check_align), 'Align'),
+    Check('drop-surface', lambda c: __import__('browser_drop_surface').check_drop_surface(c),
+          'Drop to Surface on a ramp, with End and Align, on a map and in the prefab builder', when=ON_BAR, full=False),
     Check('library', lambda c: check_library(c.page, c.is_bar), 'the Add panel: this map\'s pieces'),
     Check('cover', on_page(check_cover), 'cover blocks and invisible floors'),
     Check('floor-placing', lambda c: check_floor_placing(c.page, c.is_bar), 'floor pieces placed and stacked'),
@@ -523,7 +525,7 @@ ALL_RUNS = (
     dict(name='durability', map='URB_Bar', smoke=['--projects', '--only', 'api-names,destruction,durability,made-prefab']),
     dict(name='named', map='URB_Bar', smoke=['--projects', '--only', 'speeds,library-all,library-effects,effect-values,library-flares,'
                                                                       'library-assembly,output-names']),
-    dict(name='builder', map='URB_Bar', smoke=['--projects', '--only', 'builder,prefab-test']),
+    dict(name='builder', map='URB_Bar', smoke=['--projects', '--only', 'builder,prefab-test,drop-surface']),
     dict(name='editing', map='URB_Bar', smoke=['--projects', '--only', 'made-prefab,modals,reset-all,draw-errors,look-undo,failed-reads,'
                                                                         'let-go,paste-buildings,squad-read,ladder-floor,small-defects,'
                                                                         'grid-panel,made-break,made-openings,rock-corner,select-kind,diagonal,'
