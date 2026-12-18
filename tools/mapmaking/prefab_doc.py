@@ -73,17 +73,19 @@ def library(client):
 
 
 class Prefab:
-    def __init__(self, name, tiles, sources, client=None, prefab_id=None, keep=None):
+    def __init__(self, name, tiles, sources, client=None, prefab_id=None, keep=None, scene=None, assets=None):
         """`name`: the prefab's name in the library; `tiles`: its footprint (x, y) in whole tiles from the origin;
         `sources`: the map's piece_sources.Sources; `client`: the workspace's server (an EditorClient), needed to
         save; `prefab_id`: an id to save under (default: the library's prefab of that name, else one made from the
-        name); `keep`: a folder where the saved prefab this one replaces is kept first (a generator's run folder)."""
+        name); `keep`: a folder where the saved prefab this one replaces is kept first (a generator's run folder);
+        `scene`: the map's export and `assets`: the workspace's models (model_assets.Assets), which `model` places."""
         if not isinstance(name, str) or not name.strip() or len(name) > 120 or any(ord(c) < 32 for c in name):
             raise ValueError('a prefab\'s name is 1 to 120 characters, with no control characters: %r' % (name,))
         tiles = list(tiles)
         if len(tiles) != 2 or not all(isinstance(t, int) and not isinstance(t, bool) and t >= 1 for t in tiles):
             raise ValueError('a prefab\'s footprint is two whole numbers of tiles, each 1 or more: %r' % (tiles,))
         self.name, self.tiles, self.sources, self.client, self.keep = name, tiles, sources, client, keep
+        self.scene, self.assets = scene, assets
         # (who the prefab is, and the revision this edit starts from: read once, here, so a save made by hand while
         # the generator runs is a conflict at save())
         self.id, self.base_revision, self.created = self._identity(prefab_id)
@@ -272,6 +274,31 @@ class Prefab:
                 raise ValueError('%s: the made shape is refused: %s' % (tag, '; '.join('%s: %s' % e for e in report['errors'])))
             box = report.get('box')
         return self._made(donor, g, x, y, z, deg, tag, flags=flags, box=box, hides=hides)
+
+    def model(self, asset, x, y, z, deg=0, scale=None, tag=None, flags=None, hides=False):
+        """A model of the workspace's assets (`mapmaker asset list`), its pivot at (x, y, z) in prefab space, turned
+        `deg`, `scale` [sx, sy, sz] its placement's own (a negative one mirrors), as map_doc's Doc.model places one:
+        checked by the compiler's rule and against the workspace's assets (ValueError with the reason). The copy it is
+        built on is the compiler's choice in the map it is pasted on; nothing of the hint's map is listed among the
+        prefab's donors, so a prefab never asks for a map because of a model. Gives the actor made."""
+        if self.assets is None or self.scene is None:
+            raise ValueError('%s: a model is placed from the workspace\'s assets on a map\'s piece, and this prefab was '
+                             'given %s' % (tag or asset, 'no assets' if self.assets is None else 'no map'))
+        try:
+            g = self.assets.request(asset, scale)
+            hint, component = self.assets.hint(self.scene)
+        except ValueError as error:
+            raise ValueError('%s: the model is refused: %s' % (tag or asset, error))
+        actor = self._actor(hint['actor'])
+        record = {'actor': actor, 'from': hint, 'components': [component], 'location': [x, y, z],
+                  'rotation': [0, yaw(deg), 0], 'prefab': None, 'partner': None, 'generated': g}
+        if flags: record['flags'] = dict(flags)
+        if hides: record['hidesWithFloor'] = True
+        self.pieces.append(record)
+        self.tags[actor] = tag or asset
+        box = self.assets.box(g)
+        if box: self.boxes[actor] = turned_box(box, x, y, z, deg)
+        return actor
 
     # ---- lights, effects, sounds, cover ------------------------------------------------------------------------------
     def point(self, x, y, z, color, brightness, radius, falloff=2, tag='light'):
@@ -462,4 +489,5 @@ def same_pieces(saved, document):
 def make(ctx, name, tiles, prefab_id=None):
     """A generator's prefab (map_generator's `ctx.prefab(name, tiles)`): resolved through the map's sources, saved
     through the workspace's server the generator runs against, the prefab it replaces kept in the run's folder."""
-    return Prefab(name, tiles, ctx.sources, client=ctx.sources.client, prefab_id=prefab_id, keep=ctx.out)
+    return Prefab(name, tiles, ctx.sources, client=ctx.sources.client, prefab_id=prefab_id, keep=ctx.out,
+                  scene=getattr(ctx, 'scene', None), assets=getattr(ctx, 'assets', None))

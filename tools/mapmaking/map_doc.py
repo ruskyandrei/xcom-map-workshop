@@ -70,11 +70,11 @@ def turned_box(box, x, y, z, deg):
 
 
 class Doc:
-    def __init__(self, base, scene, sources):
+    def __init__(self, base, scene, sources, assets=None):
         """`base`: the cleared base document; `scene`: its map's export (game_scene.Scene); `sources`: the map's
-        piece_sources.Sources."""
+        piece_sources.Sources; `assets`: the workspace's models (model_assets.Assets), which `model` places."""
         self.d = {k: copy.deepcopy(v) for k, v in base.items() if k not in SERVER_KEYS}
-        self.scene, self.sources = scene, sources
+        self.scene, self.sources, self.assets = scene, sources, assets
         self.origin = list(scene.origin)
         self.dimensions = self._dimensions(self.d.get('stage'))
         self.namespace = uuid.uuid5(NAMESPACE, str(self.d['id']))
@@ -253,6 +253,32 @@ class Doc:
                 raise ValueError('%s: the made shape is refused: %s' % (tag, '; '.join('%s: %s' % e for e in report['errors'])))
             box = report.get('box')
         return self._made(donor, g, x, y, z, deg, tag, flags=flags, box=box)
+
+    def model(self, asset, x, y, z, deg=0, scale=None, tag=None, flags=None):
+        """A model of the workspace's assets (`mapmaker asset list`; `mapmaker asset import <file.glb>` brings one in):
+        the asset of id `asset`, its pivot at (x, y, z), turned `deg` about the vertical as `piece` turns. `scale`
+        [sx, sy, sz] is the placement's own on the asset's size, each 0.01 to 100 across, a negative one mirroring that
+        axis (left out: the asset's size alone). `flags` as `piece` takes them, over the asset's own roles. Checked
+        first by the compiler's own rule and against the workspace's assets: ValueError with the reason (an unknown id
+        names the ids the workspace has). The record names the asset's current revision; the copy it is built on is the
+        compiler's choice at each compile (its `from` is only a hint). It has no hit points and does not break. Gives
+        the actor made."""
+        if self.assets is None:
+            raise ValueError('%s: a model is placed from the workspace\'s assets, and this document was given none' % (tag or asset))
+        try:
+            g = self.assets.request(asset, scale)
+            hint, component = self.assets.hint(self.scene)
+        except ValueError as error:
+            raise ValueError('%s: the model is refused: %s' % (tag or asset, error))
+        actor = self._actor(hint['actor'] if '.' in hint['actor'] else P + hint['actor'])
+        record = {'id': self._id(), 'actor': actor, 'from': hint, 'components': [component], 'location': [x, y, z],
+                  'rotation': [0, yaw(deg), 0], 'prefab': None, 'partner': None, 'generated': g}
+        if flags: record['flags'] = dict(flags)
+        self.added.append(record)
+        self.tags[record['actor']] = tag or asset
+        box = self.assets.box(g)
+        if box: self.boxes[record['actor']] = turned_box(box, x, y, z, deg)
+        return record['actor']
 
     # ---- pieces from recipes -----------------------------------------------------------------------------------------
     def cover(self, kind, x, y, z, sx, sy, heights=None, tag='cover', on=None, deg=0):
