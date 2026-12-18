@@ -80,8 +80,9 @@ class Edit(ThingChanges, MissionChanges, FeatureChanges):
     list made). `scene`: the base map's export (game_scene.Scene, or None); `sources()`: a piece_sources.Sources for the
     map (asked only by a change that adds a piece); `scenes(map)`: another prepared map's export or None."""
 
-    def __init__(self, document, changes, scene=None, sources=None, scenes=None, paste=None):
+    def __init__(self, document, changes, scene=None, sources=None, scenes=None, paste=None, assets=None):
         self.before = document
+        self.assets = assets            # the workspace's models (model_assets.Assets), which `model` places
         self.doc = copy.deepcopy(document)
         self.changes, self.scene = changes, scene
         self.sources_of, self.scenes, self.paste_of = sources, scenes, paste
@@ -387,8 +388,9 @@ class Edit(ThingChanges, MissionChanges, FeatureChanges):
                 raise PatchError('%s is a cover block: it is sized by cover-set (its size across, its heights or its box)' % entry.target,
                                  'not-sizable')
             if r.get('kind') or r.get('template') or r.get('generated') or r.get('light') or not isinstance(r.get('from'), dict):
-                raise PatchError('%s is a %s: only a copy of a piece is sized this way (a made piece by its numbers)' % (entry.target, entry.kind),
-                                 'not-sizable')
+                raise PatchError('%s is a %s: only a copy of a piece is sized this way (%s)' % (
+                    entry.target, entry.kind, 'a model by its scale: model-set' if (r.get('generated') or {}).get('kind') == 'model'
+                    else 'a made piece by its numbers'), 'not-sizable')
             if size is None: r.pop('sizeBy', None)
             else: r['sizeBy'] = size
         elif entry.part == 'base' and entry.kind == 'piece':
@@ -716,7 +718,7 @@ class EditDoc(map_doc.Doc):
     has, whatever its counter says)."""
 
     def __init__(self, edit, sources):
-        super().__init__(edit.doc, edit.scene, sources)
+        super().__init__(edit.doc, edit.scene, sources, assets=edit.assets)
         self.edit = edit
         self.taken = {r['actor'] for r in edit.doc.get('added') or []}
         self.serial = max([self.serial or 0] + [int(m.group(1)) for m in (re.search(r'_copy(\d+)$', a) for a in self.taken) if m])

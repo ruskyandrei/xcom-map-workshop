@@ -447,8 +447,9 @@ def apply(ws, folder, owner, ledger, changes, document, data, digest, scene, why
         if not kept_sources:
             kept_sources.append(piece_sources.Sources(folder.sources_file, client))
         return kept_sources[0]
+    import model_assets
     edit = change_ops.Edit(document, changes, scene, sources=sources, scenes=prepared(ws),
-                           paste=scratch_paste(ws, client, folder, changes))
+                           paste=scratch_paste(ws, client, folder, changes), assets=model_assets.Assets.of(ws))
     try:
         edit.run()
     except patch_ops.PatchError as error:

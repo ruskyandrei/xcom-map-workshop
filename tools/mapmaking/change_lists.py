@@ -233,6 +233,18 @@ OPERATIONS = {
                                  [TARGET_FIELD, ('collision', 'object', 'the complete collision record, e.g. mode given with '
                                                  'solids, each a box [x0,x1,y0,y1,z0,z1] or a hull of [x,y,z] points'), WAS],
                                  required=('target', 'collision')),
+    'model': Operation('7b', 'Add a model of the workspace\'s assets (mapmaker asset list), its pivot at `at`, checked '
+                       'by the compiler\'s own rule and against the workspace\'s assets. It has no hit points.',
+                       [('ref', 'ref', 'a name for it'), ('asset', 'text', 'the asset\'s id'), ('at', 'xyz', 'its pivot\'s place'),
+                        ('deg', 'degrees', 'its turn'), ('scale', 'size', 'its placement\'s own scale on the asset\'s size, each '
+                                                         '0.01 to 100 across, a negative one mirroring that axis'),
+                        ('flags', 'object', 'its flags {walking, cover, sight, floor, mouse: true or false}, over the asset\'s')],
+                       required=('asset', 'at')),
+    'model-set': Operation('7b', 'Set a placed model\'s asset (another of the workspace\'s, at its current revision) or '
+                           'its scale (null: the asset\'s size alone). Keeps its place, turn, flags, id and groups.',
+                           [TARGET_FIELD, ('asset', 'text', 'the asset\'s id'),
+                            ('scale', 'size', '[sx, sy, sz] (a negative one mirrors), or null'), WAS],
+                           required=('target',)),
     'made': Operation('7b', 'Set numbers of a made wall, floor or ground in the free form (x0..z1, tall, openings, holes, '
                       'sides, mapping, shape, look, points); null takes one out. Held to the compiler\'s free form.',
                       [TARGET_FIELD, ('set', 'object', '{number: value or null}'), WAS], required=('target', 'set')),

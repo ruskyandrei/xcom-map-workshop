@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 import spine_fixtures as sf
+import test_project_edits
 from mapmaking_fixtures import box_model
 import asset_store
 import game_scene
@@ -135,6 +136,65 @@ class Generators(unittest.TestCase):
         self.assertEqual(code, 0)
         for owner in ('d', 'p'):
             self.assertIn('%s.model(asset, x, y, z, deg=0, scale=None, tag=None, flags=None' % owner, answer['summary'])
+
+
+
+class ChangeLists(test_project_edits.Editing):
+    """The change list's `model` and `model-set` (change_lists.py, change_things.py) on a fetched project, as an agent
+    runs `mapmaker patch apply`; moving, turning, flags and deleting a model as any made piece."""
+
+    def setUp(self):
+        super().setUp()
+        store = asset_store.AssetStore(self.ws.settings()['assets'])
+        for asset_id in ('market-stall', 'water-tank'):
+            store.import_model(box_model(), name=asset_id.replace('-', ' ').title(), asset_id=asset_id, file_name=asset_id + '.glb')
+
+    def model(self):
+        return next(r for r in self.now()[0]['added'] if (r.get('generated') or {}).get('kind') == 'model')
+
+    def test_a_model_is_set_moved_turned_flagged_and_deleted(self):
+        code, answer = self.apply([dict(op='model', ref='stall', asset='market-stall', at=[0, 3400, -32], deg=15)], 'add')
+        self.assertEqual(code, 0, answer)
+        record = self.model()
+        target = 'added:' + record['id']
+        self.assertEqual(record['generated'], {'kind': 'model', 'version': 1, 'model': {'asset': 'market-stall', 'revision': 1}})
+        code, answer = self.apply([dict(op='model-set', target=target, asset='water-tank', scale=[-1, 1, 2]),
+                                   dict(op='move', target=target, by=[96, 0, 0]),
+                                   dict(op='rotate', target=target, by=90),
+                                   dict(op='flags', target=target, flags={'cover': False})], 'change')
+        self.assertEqual(code, 0, answer)
+        now = self.model()
+        self.assertEqual(now['generated'], {'kind': 'model', 'version': 1, 'model': {'asset': 'water-tank', 'revision': 1},
+                                            'scale': [-1.0, 1.0, 2.0]})
+        self.assertEqual((now['location'], now['flags'], now['id']), ([96, 3400, -32], {'cover': False}, record['id']))
+        self.assertNotEqual(now['rotation'], record['rotation'])
+        code, answer = self.apply([dict(op='model-set', target=target, scale=None)], 'own-size')
+        self.assertEqual(code, 0, answer)
+        self.assertNotIn('scale', self.model()['generated'])
+        code, answer = self.apply([dict(op='delete', target=target)], 'delete')
+        self.assertEqual(code, 0, answer)
+        self.assertFalse([r for r in self.now()[0]['added'] if (r.get('generated') or {}).get('kind') == 'model'])
+
+    def test_refusals_change_nothing(self):
+        code, answer = self.apply([dict(op='model', asset='market-stall', at=[0, 3400, -32])], 'add')
+        self.assertEqual(code, 0, answer)
+        target = 'added:' + self.model()['id']
+        _, data, _ = self.now()
+        for name, change, finding, words in (
+                ('unknown', dict(op='model', asset='no-such-model', at=[0, 0, 0]), 'model-refused', 'water-tank'),
+                ('bad scale', dict(op='model', asset='market-stall', at=[0, 0, 0], scale=[0, 1, 1]), 'model-refused', 'scale'),
+                ('set unknown', dict(op='model-set', target=target, asset='no-such-model'), 'model-refused', 'market-stall'),
+                ('set bad scale', dict(op='model-set', target=target, scale=[1, 1, 500]), 'model-refused', 'scale'),
+                ('set nothing', dict(op='model-set', target=target), 'usage', 'asset or the scale'),
+                ('sized', dict(op='resize', target=target, sizeBy=[2, 1, 1]), 'not-sizable', 'model-set'),
+                ('no hit points', dict(op='durability', target=target, value=10), None, None)):
+            with self.subTest(name):
+                code, answer = self.apply([change], 'bad-' + name.replace(' ', '-'))
+                self.assertIn(code, (1, 2), answer)          # (a usage refusal is 2)
+                if finding:
+                    self.assertEqual(answer['data'].get('code'), finding, answer)
+                    self.assertIn(words, answer['summary'])
+                self.assertEqual(self.now()[1], data)
 
 
 if __name__ == '__main__':
