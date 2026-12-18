@@ -1,19 +1,20 @@
 """The user's assets kept across editor upgrades (the asset library plan, 4.2 "Kept across upgrades" and 17.4): a
 library an older editor wrote (the kept schema-1 fixture: a model, a material with two pictures, a saved look) is found
 and read by the newer one, with every file byte for byte as it was and nothing written on open, the derived cache made
-again by the newer code, in each way an upgrade happens without Setup:
+again by the newer code, in each way an upgrade happens without Setup. The library is under Documents\\XCOM Map
+Workshop for every copy of the editor (settings.assets_default), never in a copy's own folder, so:
 
-- a portable copy (the zip) unpacked over the old one: the zip holds no assets folder (make_release refuses one, held
-  by the release suite), so the old <editor>\\assets stays and the new copy takes it;
-- a portable copy unpacked beside it: it finds a library under Documents (the default of an install for all users or
-  an earlier copy), one the shared settings name, and one moved into its folder, as the guide says of projects and
-  prefabs; an older copy's own folder it is not told of is left as it was.
+- a portable copy (the zip) unpacked over the old one finds it, as it does a library the settings name;
+- a portable copy unpacked into a new folder finds the same one, and still does once the old copy's folder is deleted;
+- a library an earlier build of the asset library kept beside an old copy's projects stays in use there while
+  Documents holds none, through an upgrade over it, and is never moved or copied; a copy unpacked into a new folder is
+  not told of it, and finds it once it is moved into Documents.
 
-Setup over an installed release and its uninstaller are held by the release suite (test_release: their script deletes
-tools and python only, applied to a scratch folder)."""
+The zip holds no assets folder (make_release refuses one, held by the release suite). Setup over an installed release
+and its uninstaller are held by the release suite too (test_release: their script deletes tools and python only,
+applied to a scratch folder). Documents is a scratch folder throughout."""
 import hashlib
 import io
-import os
 from pathlib import Path
 import shutil
 import sys
@@ -70,13 +71,16 @@ class Upgrades(unittest.TestCase):
         self.home = self.docs / settings_module.APP
         self.home.mkdir(parents=True)
         self.settings = self.home / 'settings.json'
+        self.library = self.home / 'assets'
         self.old = self.root / 'old copy'
         for rel, data in {'VERSION.txt': b'XCOM Map Workshop 0.11.1', 'tools/viewer/viewer.py': b'# the old editor',
                           'projects/yard.json': b'{}'}.items():
             (self.old / rel).parent.mkdir(parents=True, exist_ok=True)
             (self.old / rel).write_bytes(data)
+        self.new = self.root / 'new copy'
 
     def settings_of(self, editor):
+        """The settings a release in `editor` reads (its folder can be written: projects and builds go there)."""
         with patch.object(settings_module, 'documents', return_value=self.docs), \
                 patch.object(settings_module, 'editor_folder', return_value=editor):
             return settings_module.load_settings(self.settings)
@@ -88,8 +92,14 @@ class Upgrades(unittest.TestCase):
             asset_model.cached(cache, digest, record, files['model.glb'])
         return digest
 
-    def held(self, library, before, cache, digest):
-        """The newer editor finds every asset as the older one left it, rewrites nothing, and makes the cache again."""
+    def an_older_library(self, library):
+        """The fixture library at `library` as the older editor left it, and its cache: (files, cache, digest)."""
+        before = schema1_library(library)
+        cache = self.settings_of(self.old)['cache']
+        return before, cache, self.old_editors_cache(library, cache)
+
+    def found(self, library, before):
+        """The newer editor finds every asset as the older one left it and rewrites nothing: its store."""
         store = asset_store.AssetStore(library)
         rows = store.list()
         self.assertEqual([(r['kind'], r['id'], r['state']) for r in rows],
@@ -97,6 +107,11 @@ class Upgrades(unittest.TestCase):
         for kind, asset_id in KINDS:
             store.capture(kind, asset_id)
         self.assertEqual(files_of(library), before)                 # byte for byte, nothing added
+        return store
+
+    def held(self, library, before, cache, digest):
+        """found, and the cache the older code made is made again by the newer code."""
+        store = self.found(library, before)
         record, files, now = store.capture('model', 'crate')
         self.assertEqual(now, digest)                               # the same content, so the same cache folder
         geo, made = asset_model.cached(cache, digest, record, files['model.glb'])
@@ -104,52 +119,58 @@ class Upgrades(unittest.TestCase):
         self.assertEqual(geo['triangles'], 2)
         self.assertFalse(asset_model.cached(cache, digest, record, files['model.glb'])[1])
 
+    def test_a_release_whose_folder_can_be_written_keeps_its_assets_in_documents(self):
+        old = self.settings_of(self.old)
+        self.assertEqual((old['projects'], old['assets']), (self.old / 'projects', self.library))
+        self.assertFalse(self.library.exists())                     # (found, not made, by reading the settings)
+
     def test_a_portable_copy_unpacked_over_the_old_one(self):
-        library = self.old / 'assets'
-        before = schema1_library(library)
-        self.assertEqual(self.settings_of(self.old)['assets'], library)
-        cache = self.settings_of(self.old)['cache']
-        digest = self.old_editors_cache(library, cache)
+        before, cache, digest = self.an_older_library(self.library)
         unpack(a_release(NEW), self.old)
         self.assertEqual((self.old / 'tools/viewer/viewer.py').read_bytes(), b'# the new editor')
-        self.assertEqual(self.settings_of(self.old)['assets'], library)
-        self.held(library, before, cache, digest)
+        self.assertEqual(self.settings_of(self.old)['assets'], self.library)
+        self.assertFalse((self.old / 'assets').exists())
+        self.held(self.library, before, cache, digest)
 
-    def test_a_portable_copy_unpacked_beside_finds_a_library_in_documents(self):
-        library = self.home / 'assets'          # (an install for all users keeps it there, or an earlier copy)
-        before = schema1_library(library)
-        cache = self.settings_of(self.old)['cache']
-        digest = self.old_editors_cache(library, cache)
-        new = self.root / 'new copy'
-        unpack(a_release(NEW), new)
-        self.assertEqual(self.settings_of(new)['assets'], library)
-        self.held(library, before, cache, digest)
+    def test_a_portable_copy_unpacked_into_a_new_folder_finds_the_same_library(self):
+        before, cache, digest = self.an_older_library(self.library)
+        unpack(a_release(NEW), self.new)
+        new = self.settings_of(self.new)
+        self.assertEqual((new['projects'], new['assets']), (self.new / 'projects', self.library))
+        self.found(self.library, before)
+        # the older copy's folder deleted takes none of the user's assets with it
+        shutil.rmtree(self.old)
+        self.assertEqual(self.settings_of(self.new)['assets'], self.library)
+        self.held(self.library, before, cache, digest)
 
-    def test_a_portable_copy_unpacked_beside_takes_the_library_the_settings_name(self):
-        library = self.old / 'assets'
-        before = schema1_library(library)
+    def test_a_portable_copy_unpacked_into_a_new_folder_takes_the_library_the_settings_name(self):
+        library = self.root / 'my assets'
+        before, cache, digest = self.an_older_library(library)
         with patch.object(settings_module, 'documents', return_value=self.docs):
             settings_module.save_settings({'assets': library}, self.settings)
-        cache = self.settings_of(self.old)['cache']
-        digest = self.old_editors_cache(library, cache)
-        new = self.root / 'new copy'
-        unpack(a_release(NEW), new)
-        self.assertEqual(self.settings_of(new)['assets'], library.resolve())
+        unpack(a_release(NEW), self.new)
+        self.assertEqual(self.settings_of(self.new)['assets'], library.resolve())
         self.held(library, before, cache, digest)
+        self.assertFalse(self.library.exists())
 
-    def test_a_library_moved_into_a_copy_unpacked_beside(self):
-        library = self.old / 'assets'
-        before = schema1_library(library)
-        cache = self.settings_of(self.old)['cache']
-        digest = self.old_editors_cache(library, cache)
-        new = self.root / 'new copy'
-        unpack(a_release(NEW), new)
-        # not told of the older copy, the new one starts its own library and leaves the old one as it was
-        self.assertEqual(self.settings_of(new)['assets'], new / 'assets')
-        self.assertEqual(asset_store.AssetStore(new / 'assets').list(), [])
-        self.assertEqual(files_of(library), before)
-        shutil.move(str(library), str(new / 'assets'))
-        self.held(new / 'assets', before, cache, digest)
+    def test_a_library_an_earlier_build_kept_beside_the_projects(self):
+        earlier = self.old / 'assets'
+        before, cache, digest = self.an_older_library(earlier)
+        # taken there while Documents holds no assets, through an upgrade over the old copy, and never moved or copied
+        self.assertEqual(self.settings_of(self.old)['assets'], earlier)
+        unpack(a_release(NEW), self.old)
+        self.assertEqual(self.settings_of(self.old)['assets'], earlier)
+        self.found(earlier, before)
+        self.assertFalse(self.library.exists())
+        # a copy unpacked into a new folder is not told of it, and finds it once it is moved into Documents
+        unpack(a_release(NEW), self.new)
+        self.assertEqual(self.settings_of(self.new)['assets'], self.library)
+        self.assertEqual(asset_store.AssetStore(self.library).list(), [])
+        self.assertFalse(self.library.exists())
+        shutil.move(str(earlier), str(self.library))
+        self.assertEqual((self.settings_of(self.new)['assets'], self.settings_of(self.old)['assets']),
+                         (self.library, self.library))
+        self.held(self.library, before, cache, digest)
 
 
 if __name__ == '__main__':

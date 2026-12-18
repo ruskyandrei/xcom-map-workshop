@@ -106,8 +106,16 @@ class Workspace:
         return manifest
 
     def settings(self):
-        """The workspace's settings, as its test server reads them."""
-        return editor_settings.load_settings(self.settings_file)
+        """The workspace's settings, as its test server reads them. A store its file does not name is the workspace's
+        own folder (as the server's command line names each store the server reads: workspace_server.command), never
+        the editor's default: a workspace made before the asset library has no `assets` in its file, and that default
+        is the user's own library in Documents."""
+        settings = editor_settings.load_settings(self.settings_file)
+        named = json.loads(self.settings_file.read_text(encoding='utf-8')) if self.settings_file.is_file() else {}
+        for name, key in SETTING_OF.items():
+            if named.get(key) is None:
+                settings[key] = getattr(self, name)
+        return settings
 
     def environment(self, base=None):
         """The environment a tool of this workspace runs in: its settings file in place of the user's."""
