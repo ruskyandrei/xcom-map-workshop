@@ -892,7 +892,7 @@ const { addLarge, announceCarried, boxMatrix, carryCopy, chooseEntry, chooseLibr
   makeVolume, materialCache, materialKey, memberOf, memberRecord, newBuildingId, nextFrame, ownerRoot, ownVolumeLayer,
   partsOf, pasteVolumes, pick, placedFloorTop, prefabClip, prefabPlacementProblem, prefabRecords, rayAt, removeEffectRoots, removeLightRoots,
   removeRoots, restingHint, sceneChanged, selectionWords, setLightsShown, setNormalLights, setVolumeBox,
-  spawnAddEntries, startSpawnPlacing, startZonePlacing, stopSpawnPlacing, stopZonePlacing, unscaled,
+  spawnAddEntries, spawnsAvailable, startSpawnPlacing, startZonePlacing, stopSpawnPlacing, stopZonePlacing, unscaled,
   volumeBox, volumeCopy, world, zoneEntries, diagonalEntries, startDiagonalPlacing, stopDiagonalPlacing, zoneClip, spawnClip, markClip,
   deleteZone, deleteSpawn, deletePicked, deletePicks,
   // (made further down: called through, since they are not made yet while this runs)

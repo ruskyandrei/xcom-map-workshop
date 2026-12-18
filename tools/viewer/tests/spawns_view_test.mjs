@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { EXALT_PART_KINDS, exaltPart, exaltStreams, FAMILIES, KINDS, NEW_VOLUME, SPAWN_VALUE_KEYS, addPlace, addTemplate, donorTemplate, boxMiddle, boxWords, copyEntry, copyEntryOf, copyMarkerRecord, copyRecord,
          copyTemplateWhy, deletedEntry, describe, editCopy, editSpawn, familyOf, groupOf, identityLines, marked, recordBox, shownEntries, spawnEditable,
-         spawnEntryOf, spawnKey, spawnMoveWords, spawnNamed, spawnOverride, spawnPosed, spawnRecords, titleOf, volumePlace } from '../web/spawns_view.js';
+         spawnEntryOf, spawnKey, spawnMoveWords, spawnNamed, spawnOverride, spawnPosed, spawnRecords, titleOf, volumePasteDelta, volumePlace } from '../web/spawns_view.js';
 import { fromWords } from '../web/spawn_rules.js';
 
 const L = 'TheWorld.PersistentLevel.';
@@ -240,6 +240,10 @@ assert.deepEqual(volumePlace(VOL, [-100.5, -100.25, 40], 63.5, grid, 'off'), [-3
 assert.deepEqual(volumePlace(VOL, [-100.5, -100.25, 40], 63.5, grid, 'fine'), [-336, -192, 72, 144, 0, 328]);
 assert.deepEqual(volumePlace(NEW_VOLUME, [10, 10, 0], null, grid, 'off'), [-134, -134, 0, 154, 154, 256]);
 assert.deepEqual(volumePlace(VOL, [-100, -100, 40], 64, grid, 'tile'), volumePlace(VOL, [-100, -100, 40], 64, grid));
+const copiedBox = [0, 0, 0, 110.5, 70, 53];
+assert.deepEqual(volumePasteDelta(copiedBox, [100, 200, 40], 63.5, grid, 'off'), [44.75, 165, 63.5]);
+assert.deepEqual(volumePasteDelta(copiedBox, [100, 200, 40], 63.5, grid, 'fine'), [48, 168, 72]);
+assert.deepEqual(volumePasteDelta(copiedBox, [100, 200, 40], 63.5, grid, 'tile'), [96, 192, 64]);
 const vc = copyEntry(NEW_VOLUME, { id: 'n', actor: `${L}XComNoSpawnVolume_copy1`, box: [-96, -96, 0, 192, 192, 256] });
 assert.deepEqual([vc.copy.from, vc.location], [null, [48, 48, 128]]);
 assert.deepEqual(copyRecord('URB_Test', vc), { id: 'n', kind: 'noSpawn', actor: `${L}XComNoSpawnVolume_copy1`, box: [-96, -96, 0, 192, 192, 256] });

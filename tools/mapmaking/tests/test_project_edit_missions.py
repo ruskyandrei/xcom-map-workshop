@@ -164,6 +164,15 @@ class EachMissionOperation(Missions):
                          ('pod', P + 'XComAlienPod_0_copy5', [ef.ORIGIN[0] + 96 * 3 + 48, ef.ORIGIN[1] + 96 * 4 + 48, ef.SPAWN[2] + 64]))
         self.assertEqual(made['from'], dict(package=ef.MAP, level='base', actor=P + 'XComAlienPod_0'))
 
+    def test_volumes_from_another_map_need_only_boxes_and_switches(self):
+        boxes = [[-1000.5, 3000, -40, -800, 3200, 200], [-680, 2901.25, 25, -400, 3000, 225]]
+        changes = [dict(op='volume', box=box, spawn=dict(aliens=i == 0, civilians=i == 1)) for i, box in enumerate(boxes)]
+        code, answer = self.apply(changes, 'volumes')
+        self.assertEqual(code, 0, answer)
+        made = [r for r in self.now()[0]['added'] if r.get('kind') == 'noSpawn']
+        self.assertEqual([(r['box'], r['spawn']) for r in made], [(c['box'], c['spawn']) for c in changes])
+        self.assertTrue(all('from' not in r for r in made))
+
     def test_zones_turn_by_quarter_turns_move_freely_and_go(self):
         code, answer = self.apply([dict(op='rotate', target='zone:lz1', by=45)], 'zone-45')
         self.assertEqual((code, answer['data']['code']), (1, 'zone-turn'), answer)

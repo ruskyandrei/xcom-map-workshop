@@ -467,6 +467,49 @@ def check_carried_copy(browser, url, open_viewer):
     page.wait_for_function('n => viewer.buildings().length === n + 1', arg=before, timeout=10000)
     sizes = page.evaluate(SHAPES, page.evaluate('viewer.editState()'))['buildings']
     assert '288x192x128' in sizes, sizes
+    # A resized no-spawn volume and its switches go along without the source map's actor. Copy it back with a
+    # second volume, keeping their spacing in all three directions. One undo takes both away.
+    def paste_volumes(destination, switches):
+        blur(); page.keyboard.press('Control+c')
+        leave({'map': destination})
+        page.evaluate("viewer.setSnapMode('off')")
+        bw.look_at(page, page.evaluate('viewer.zones()[0].location'))
+        blur(); page.keyboard.press('Control+v')
+        assert page.evaluate('viewer.spawnsOn()'), hint.inner_text()
+        canvas = page.locator('#viewport > canvas').bounding_box()
+        page.mouse.click(canvas['x'] + canvas['width'] / 2, canvas['y'] + canvas['height'] / 2)
+        records = page.evaluate("viewer.editState().added.filter(a => a.kind === 'noSpawn').sort((a, b) => a.box[0] - b.box[0])")
+        templates = page.evaluate("viewer.data.spawns.filter(s => s.kind === 'noSpawn')")
+        assert len(records) == len(switches), records
+        for r, expected_values in zip(records, switches):
+            values = dict(aliens=True, civilians=True)
+            if 'from' in r:
+                assert r['from']['package'] == destination, r
+                template = next(t for t in templates if t['actor'] == r['from']['actor'])
+                values = {k: template['values'][k]['value'] for k in values}
+            assert {**values, **r.get('spawn', {})} == expected_values, r
+            assert all(abs(r['box'][i + 3] - r['box'][i] - size[i]) < 0.002 for i in range(3)), r
+        return records
+
+    leave({'map': 'URB_Bar'})
+    page.evaluate("viewer.setSnapMode('off'); viewer.setSpawnsShown(true)")
+    vol = page.evaluate("viewer.spawns().find(s => s.layer === 'base' && s.kind === 'noSpawn')")
+    size = [117.25, 191.5, 140.75]
+    low = vol['box'][:3]
+    box = low + [a + b for a, b in zip(low, size)]
+    page.evaluate('([v, box]) => { viewer.editBaseSpawn(v.actor, {box, spawn: {civilians: false, aliens: true}}); viewer.pickSpawn(v.key); }', [vol, box])
+    aliens = dict(aliens=True, civilians=False)
+    paste_volumes('URB_PoliceStation', [aliens])
+    offset = [302.5, -34.75, 55.25]
+    page.evaluate('''delta => {
+        const first = viewer.pickedSpawn(), other = viewer.copySpawn(first, delta);
+        viewer.editSpawnCopy(viewer.spawns().find(s => s.key === other).actor, {spawn: {aliens: false, civilians: true}});
+        viewer.pickSpawns([first, other]);
+    }''', offset)
+    a, b = paste_volumes('URB_Bar', [aliens, dict(aliens=False, civilians=True)])
+    assert all(abs(b['box'][i] - a['box'][i] - offset[i]) < 0.002 for i in range(3)), (a, b)
+    blur(); page.keyboard.press('Control+z')
+    assert not page.evaluate('viewer.editState().added')
     assert not errors, errors
     page.close()
     return dict(pieces=want[0], compiled=compiled)

@@ -334,6 +334,12 @@ export function volumePlace(template, at, floor, grid, snap = 'tile') {
   const z0 = oz + Math.round(((floor ?? at[2]) - oz) / sz) * sz;
   return tidyBox([ox + tx * sx, oy + ty * sy, z0, ox + (tx + tiles[0]) * sx, oy + (ty + tiles[1]) * sy, z0 + Math.max(sz, Math.round(size[2] / sz) * sz)]);
 }
+/** Paste moves the first box to the same corner as a new volume. Apply only the translation, so even
+ * tile snap keeps the copied dimensions and the distances between boxes. */
+export function volumePasteDelta(box, at, floor, grid, snap) {
+  const placed = volumePlace({ box: { min: box.slice(0, 3), max: box.slice(3) } }, at, floor, grid, snap);
+  return placed.slice(0, 3).map((v, i) => v - box[i]);
+}
 /** Where a new spawn point placed at game point `at` (the click's, on the floor under it) stands: on the tile under
  * the click by whole tiles from its template (so it keeps the template's place within a tile), at the template's
  * height above its own floor (`templateFloor`, `floor`: the surface under each; null where none is found). */

@@ -3,10 +3,10 @@
 // It is a prefab's records without the file (prefab_place.js prefabRecords, run on the copy's own pieces): its pieces,
 // groups and buildings in prefab_document.js's shapes, on the tile grid's own space (0 is the grid's corner at its
 // bottom level), with the copy's pivot in that space; the Buildings view's copy of floor boxes (relative to the tile
-// grid's corner) under `boxes`; a landing zone or diagonal cover marks copied (plain data) under `thing`
-// ({ kind: 'zone', zone: its fields, its location from the grid's corner } or { kind: 'marks', marks: each one's
-// corners and tile from the first one's }). This module is the format's one reader and writer (carried_clip_test.mjs);
+// grid's corner) under `boxes`; a landing zone, diagonal cover marks or no-spawn volumes under `thing`.
+// This module is the format's one reader and writer (carried_clip_test.mjs);
 // clipboard.js packs it as the page leaves (document_session.js goTo) and reads it on paste.
+import { addTemplate, boxMiddle, NEW_VOLUME, SPAWN_VALUE_KEYS, validBox } from './spawns_view.js';
 
 export const CARRIED_FORMAT = 1;
 // The tab's storage key (storage.js rememberSession: kept for the tab alone, while it stays open).
@@ -28,6 +28,34 @@ const isList = v => Array.isArray(v);
 const isPoint = v => isList(v) && v.length === 3 && v.every(Number.isFinite);
 // (a landing zone's place: its height may be unset, the ground's then)
 const isPlace = v => isList(v) && v.length === 3 && Number.isFinite(v[0]) && Number.isFinite(v[1]) && (v[2] === null || Number.isFinite(v[2]));
+
+// Of the spawn markers, only no-spawn volumes can leave their map. Carry each box from the grid's corner and both effective
+// switches, since the destination's template may have different defaults.
+export function carriedVolumes(clip, origin = [0, 0, 0]) {
+  const volumes = (clip.many ?? [clip]).filter(c => c.o.kind === 'noSpawn').map(c => ({
+    box: c.box.map((v, i) => v - (origin?.[i % 3] ?? 0)),
+    spawn: Object.fromEntries(SPAWN_VALUE_KEYS.noSpawn.map(k => [k, c.spawn?.[k] ?? c.o.values?.[k]?.value ?? NEW_VOLUME.values[k].value])),
+  }));
+  return volumes.length ? { kind: 'noSpawn', volumes } : null;
+}
+
+/** Rebuild spawnClip's shape using the same local template as the Add panel, including on a map with none. */
+export function volumeClip(volumes, records, origin = [0, 0, 0]) {
+  const o = addTemplate(records, 'noSpawn');
+  const clips = volumes.map(v => {
+    const box = v.box.map((x, i) => x + (origin?.[i % 3] ?? 0));
+    return { o, box, at: boxMiddle(box), spawn: v.spawn, rotation: [0, 0, 0] };
+  });
+  return { thing: 'spawn', ...(clips.length === 1 ? clips[0] : { many: clips }) };
+}
+
+function validThing(thing) {
+  if (thing?.kind === 'zone') return isPlace(thing.zone?.location);
+  if (thing?.kind === 'marks') return isList(thing.marks);
+  return thing?.kind === 'noSpawn' && isList(thing.volumes) && thing.volumes.length > 0
+    && thing.volumes.every(v => validBox(v?.box) && SPAWN_VALUE_KEYS.noSpawn.every(k => typeof v.spawn?.[k] === 'boolean')
+      && Object.keys(v.spawn).length === SPAWN_VALUE_KEYS.noSpawn.length);
+}
 
 /** A copy as the text the tab keeps: { text }, or { tooLarge: text } (a marker, itself small, that says so on arrival)
  *  when its text is over `max` characters. `copy`: { id, from ({ map, prefab, project }: where it was copied), name,
@@ -57,6 +85,6 @@ export function unpackCarried(text) {
   const lists = ['pieces', 'groups', 'buildings', 'donors', 'left'];
   if (!isPoint(doc.pivot) || lists.some(k => !isList(doc[k])) || (doc.boxes !== undefined && !isList(doc.boxes))) return { error: CARRIED_WORDS.unread };
   const thing = doc.thing;
-  if (thing !== undefined && !(thing?.kind === 'zone' ? isPlace(thing.zone?.location) : thing?.kind === 'marks' && isList(thing.marks))) return { error: CARRIED_WORDS.unread };
+  if (thing !== undefined && !validThing(thing)) return { error: CARRIED_WORDS.unread };
   return { doc };
 }

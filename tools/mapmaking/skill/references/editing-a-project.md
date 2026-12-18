@@ -97,7 +97,10 @@ What the editor does is what a change does:
 - What a mission plays on: `spawn` copies one of the map's plain pods or Meld points onto a tile, `volume` adds a
   no-spawn volume over a box and `box` sets one's box; `values` sets a spawn point's values (a pod's commander,
   secondary, use; a Meld point's difficulty, destroyedOnTurn, spawnGroup; a volume's aliens, civilians), held to the
-  compiler's own rule. `zone` adds a landing zone and `zone-set` sets its fields (a mission level lands at one zone at
+  compiler's own rule. To bring no-spawn volumes from another map, use one `volume` per box and omit `from`.
+  Translate both corners of every box by the same amount and set both `spawn.aliens` and `spawn.civilians`
+  to the source's effective values. Check the added boxes and switches in the destination project.
+  `zone` adds a landing zone and `zone-set` sets its fields (a mission level lands at one zone at
   most); move, rotate (quarter turns) and delete take zones too. `missions` sets the missions the map serves, or adds
   and drops entries. Use `{"op":"intro","kind":"rope"}` for all zones on maps with dropship or fast-rope intros.
   Switch back with `{"op":"intro","kind":"default"}`. Check the compile report's `skyranger.flight`.

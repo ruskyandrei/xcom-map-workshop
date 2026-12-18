@@ -26,7 +26,7 @@ import * as THREE from 'three';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { LEVEL, PL, QUARTER, TILE } from './constants.js';
 import { isFloor } from './cover.js';
-import { CARRIED_KEY, CARRIED_TOLD, CARRIED_WORDS, packCarried, unpackCarried } from './carried_clip.js';
+import { CARRIED_KEY, CARRIED_TOLD, CARRIED_WORDS, carriedVolumes, packCarried, unpackCarried, volumeClip } from './carried_clip.js';
 import { activeMapId, allRoots, boxesShown, builder, builderMode, buildingMeta, chooseToken, clipboard, copySerial, data, diagonalOn, effectRoots,
          geometryCache, groupIndex, hintTimer, library, libraryScope, lightsShown, nextChooseToken,
          nextCopySerial, ownSet, pickedEffect, pickedSpawn, pickedZone, pieces, placing, pointer, prefabTab, project, roots, setClipboard, setGhostDirty,
@@ -57,7 +57,7 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
                                   memberRecord, newBuildingId, nextFrame, ownerRoot, ownVolumeLayer, partsOf,
                                   pasteVolumes, pick, placedFloorTop, prefabClip, prefabPlacementProblem, prefabRecords, rayAt, removeEffectRoots,
                                   removeLightRoots, removeRoots, restingHint, sceneChanged, selectionWords,
-                                  setLightsShown, setNormalLights, setVolumeBox, spawnAddEntries, startSpawnPlacing,
+                                  setLightsShown, setNormalLights, setVolumeBox, spawnAddEntries, spawnsAvailable, startSpawnPlacing,
                                   startZonePlacing, stopSpawnPlacing, stopWallDrawing, stopZonePlacing,
                                   unscaled, volumeBox, volumeCopy, world, zoneEntries, diagonalEntries, startDiagonalPlacing,
                                   stopDiagonalPlacing, zoneClip, spawnClip, markClip, deleteZone, deleteSpawn, deletePicked, deletePicks }) {
@@ -660,17 +660,26 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
   // another map's, the destination's own pieces its own again, what can't be had said. An Add panel entry or a prefab
   // chosen last is not carried (a click away in any map), and the tab then carries nothing; with nothing on the
   // clipboard, what the tab carries stays for the next map.
+  function keepCopy(copy) {
+    const packed = packCarried(copy);
+    // Too large for the tab's storage: keep a small marker that says so on arrival.
+    if (!(packed.text && rememberSession(CARRIED_KEY, packed.text))) {
+      rememberSession(CARRIED_KEY, packed.tooLarge ?? packCarried({ id: copy.id, name: copy.name }, 0).tooLarge);
+    }
+  }
   function carryCopy() {
     const boxes = volumeCopy(), live = clipboard?.copied ? clipboard : null;
-    // (a landing zone or diagonal cover marks: plain data, the zone's place from the tile grid's corner; a spawn point is
-    // a copy of the map's own actor, and stays in its map)
+    // A landing zone, diagonal cover marks or no-spawn volumes. Other spawn points need their own map's actors.
     if (live?.thing) {
       const o = gridOrigin() ?? [0, 0, 0], id = uuid();
       // (a zone's height may be unset: the ground's)
       const thing = live.thing === 'zone' ? { kind: 'zone', zone: { ...live.zone, location: live.zone.location.map((v, k) => (v == null ? null : v - (o[k] ?? 0))) } }
-        : live.thing === 'marks' ? { kind: 'marks', marks: live.marks } : null;
+        : live.thing === 'marks' ? { kind: 'marks', marks: live.marks }
+        : live.thing === 'spawn' ? carriedVolumes(live, data?.tileGrid?.origin) : null;
       if (!thing && !boxes) { forgetSession(CARRIED_KEY); return; }
-      rememberSession(CARRIED_KEY, packCarried({ id, name: live.name, from: { map: activeMapId ?? null }, pivot: [0, 0, 0], boxes, ...(thing ? { thing } : {}) }).text);
+      const name = thing?.kind === 'noSpawn' ? plural(thing.volumes.length, 'no-spawn volume') : live.name;
+      const left = thing?.kind === 'noSpawn' && live.many?.length > thing.volumes.length ? ['Other spawn points stay on their map'] : [];
+      keepCopy({ id, name, from: { map: activeMapId ?? null }, pivot: [0, 0, 0], boxes, thing, left });
       return;
     }
     if (!live && !boxes) { if (clipboard) forgetSession(CARRIED_KEY); return; }
@@ -679,13 +688,11 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     // (the copy's records as a prefab's, its pivot in their space: prefab_place.js, run on the clip's own entries)
     const records = live ? prefabRecords({ clip: live }) : null, pivotEntry = live?.entries[live.pivotIndex], id = uuid();
     const name = live?.name ?? (boxes.length === 1 ? 'The floor box' : 'The floor boxes');
-    const packed = packCarried({ id, name, words: live?.words ?? '',
+    keepCopy({ id, name, words: live?.words ?? '',
       from: { map: activeMapId ?? data?.name ?? null, prefab: builderMode ? builder.doc?.id ?? null : null, project: project?.doc?.id ?? null },
       pivot: records ? live.pivot.map((v, k) => v - records.base[k]) : [0, 0, 0],
       pivotActor: records && pivotEntry ? records.names.get(pivotEntry.source.actor) ?? null : null,
       pieces: records?.pieces, groups: records?.groups, buildings: records?.buildings, donors: records?.donors, left: records?.left, boxes });
-    // (too large for the tab's storage: a marker, which says so on arrival)
-    if (!(packed.text && rememberSession(CARRIED_KEY, packed.text))) rememberSession(CARRIED_KEY, packed.tooLarge ?? packCarried({ id, name }, 0).tooLarge);
   }
   // Ctrl+V with nothing copied in this page: the copy the tab carried from the last map or prefab, made into a clip
   // (prefab_place.js prefabClip, as a copy's: no group round it, held by its own pivot) and placed as any copy is. The
@@ -696,11 +703,14 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     if (carried?.error) { flashHint(carried.error); return; }
     if (carried?.tooLarge !== undefined) { flashHint(CARRIED_WORDS.tooLarge(carried.tooLarge)); return; }
     const doc = carried?.doc;
-    // (a landing zone or marks carried: the clip of their kind again, on this map's grid, placed by its view)
-    if (doc?.thing?.kind === 'zone' || doc?.thing?.kind === 'marks') {
+    // Rebuild the clip on this map's grid and let its view handle placement.
+    if (doc?.thing) {
+      const thing = doc.thing;
+      if (thing.kind === 'noSpawn' && !spawnsAvailable()) { flashHint('Open a map to paste no-spawn volumes'); return; }
       const o = gridOrigin() ?? [0, 0, 0];
-      setClipboard(doc.thing.kind === 'zone' ? { thing: 'zone', name: doc.name, copied: true, zone: { ...doc.thing.zone, location: doc.thing.zone.location.map((v, k) => (v == null ? null : v + (o[k] ?? 0))) } }
-        : { thing: 'marks', name: doc.name, copied: true, marks: doc.thing.marks });
+      const part = thing.kind === 'zone' ? { thing: 'zone', zone: { ...thing.zone, location: thing.zone.location.map((v, k) => (v == null ? null : v + (o[k] ?? 0))) } }
+        : thing.kind === 'marks' ? { thing: 'marks', marks: thing.marks } : volumeClip(thing.volumes, data.spawns, data.tileGrid?.origin);
+      setClipboard({ ...part, name: doc.name, copied: true });
       pasteThing(clipboard);
       return;
     }
@@ -725,8 +735,11 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     if (clipboard) return;
     const carried = unpackCarried(recallSession(CARRIED_KEY)), id = carried?.doc?.id ?? carried?.id;
     if (!id || recallSession(CARRIED_TOLD) === id) return;
+    if (carried.doc?.thing?.kind === 'noSpawn' && !spawnsAvailable()) return;
     rememberSession(CARRIED_TOLD, id);
-    flashHint(carried.doc ? CARRIED_WORDS.arrived : CARRIED_WORDS.tooLarge(carried.tooLarge));
+    if (carried.doc?.thing?.kind === 'noSpawn') {
+      flashHint([`Ctrl+V places ${carried.doc.name} here`, ...carried.doc.left].join(' · '));
+    } else flashHint(carried.doc ? CARRIED_WORDS.arrived : CARRIED_WORDS.tooLarge(carried.tooLarge));
   }
 
   // This prefab follows the prefab: a piece added, deleted, moved or changed shows without closing the panel, the list

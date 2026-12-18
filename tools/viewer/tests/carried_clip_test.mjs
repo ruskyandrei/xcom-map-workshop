@@ -1,7 +1,8 @@
 // The copy carried to another map or prefab (carried_clip.js; the editor controls and clipboard plan, Part C). Run:
 // node tools/viewer/tests/carried_clip_test.mjs
 import assert from 'node:assert/strict';
-import { CARRIED_FORMAT, CARRIED_WORDS, packCarried, unpackCarried } from '../web/carried_clip.js';
+import { CARRIED_FORMAT, CARRIED_WORDS, carriedVolumes, packCarried, unpackCarried, volumeClip } from '../web/carried_clip.js';
+import { copyEntry, copyRecord, NEW_VOLUME } from '../web/spawns_view.js';
 
 const copy = {
   id: 'c1', from: { map: 'URB_Bar', prefab: null, project: 'p1' }, name: 'Desk and 2 other pieces', words: '3 pieces and 1 light',
@@ -33,6 +34,35 @@ assert.deepEqual(unpackCarried(JSON.stringify({ ...JSON.parse(text), thing: { ki
 // (a zone whose height is unset, the ground's, goes along as it is)
 const low = { kind: 'zone', zone: { direction: 'north', location: [96, 192, null] } };
 assert.deepEqual(unpackCarried(packCarried({ ...copy, thing: low }).text).doc.thing, low);
+
+// A map's volume and an edited copy keep their own sizes, offsets and effective switches.
+// The other spawn markers in the selection belong to the first map.
+const source = { o: { actor: 'Source', kind: 'noSpawn', values: { aliens: { value: false }, civilians: { value: true } } },
+                 box: [100, 220, 32, 215.5, 320, 100], spawn: { civilians: false } };
+const pod = { o: { kind: 'pod' } };
+const edited = { ...source, box: [450, 201, 60, 480, 270, 190], spawn: { aliens: true } };
+const origin = [100, 200, 32];
+assert.equal(carriedVolumes(pod, origin), null);
+const thing = carriedVolumes({ many: [pod, source, edited] }, origin);
+const volumes = unpackCarried(packCarried({ ...copy, thing }).text).doc.thing.volumes;
+assert.deepEqual(volumes, [
+  { box: [0, 20, 0, 115.5, 120, 68], spawn: { aliens: false, civilians: false } },
+  { box: [350, 1, 28, 380, 70, 158], spawn: { aliens: true, civilians: true } },
+]);
+const template = { actor: 'Local', kind: 'noSpawn', box: { min: [0, 0, 0], max: [1, 1, 1] } };
+const dest = [-500, 300, -60], clip = volumeClip(volumes, [template], dest);
+assert.equal(clip.many[0].o, template);
+assert.deepEqual(clip.many[0].box, [-500, 320, -60, -384.5, 420, 8]);
+assert.deepEqual(carriedVolumes(clip, dest), thing);
+const fresh = volumeClip(carriedVolumes(source, origin).volumes, [], dest);
+assert.equal(fresh.o, NEW_VOLUME);
+assert.deepEqual(fresh.at, [-442.25, 370, -26]);
+assert.deepEqual(copyRecord('Here', copyEntry(fresh.o, { ...fresh, actor: 'New', id: 'n' })),
+  { kind: 'noSpawn', actor: 'New', id: 'n', box: fresh.box, spawn: { aliens: false, civilians: false } });
+for (const bad of [[], [null], [{ ...volumes[0], box: [0, 0, 0, 1, 0, 1] }],
+                   [{ ...volumes[0], spawn: { aliens: 'false', civilians: true } }]]) {
+  assert.deepEqual(unpackCarried(packCarried({ ...copy, thing: { kind: 'noSpawn', volumes: bad } }).text), { error: CARRIED_WORDS.unread });
+}
 
 // nothing kept: none; a text that isn't one, or of another format, is refused with its sentence
 assert.equal(unpackCarried(null), null);

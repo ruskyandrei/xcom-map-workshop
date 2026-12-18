@@ -51,7 +51,7 @@ import { addFacingPointer, addPlace, addTemplate, baseEditWords, donorTemplate, 
          copyRecord, copyTemplateWhy, deletedEntry, editCopy, editSpawn, exaltPart, exaltStreams, FAMILIES, familyOf,
          HOLD_TINTS, identityLines, KINDS, levelOf, makeSpawnBox, makeSpawnMarker, NEW_VOLUME, paintSpawnMarker, recordBox,
          ringSpawnMarker, shownEntries, SPAWN_COPY_KINDS, SPAWN_MARKER_SIZE, SPAWN_VALUE_KEYS, spawnEditable, spawnKey,
-         spawnMoveWords, spawnNamed, spawnOverride, spawnRecords, titleOf, volumePlace } from './spawns_view.js';
+         spawnMoveWords, spawnNamed, spawnOverride, spawnRecords, titleOf, volumePasteDelta, volumePlace } from './spawns_view.js';
 import { addedArray, addedPoint, addedRecord, arrayNumbers, heldMove, isCapturePoint, movedAdded, sizedByBox, streamEntry,
          streamOverride } from './stream_records.js';
 import { pointStages, setDestinations } from './exalt_list.js';
@@ -452,16 +452,18 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
     setSpawnPlacing(null); renderer.domElement.style.cursor = ''; pieces.setChosen?.(null); restingHint();
     placeMissionGizmo();
   }
+  const volumeGrid = () => ({ origin: data?.tileGrid?.origin ?? [0, 0, 0], size: data?.tileGrid?.size ?? [TILE, TILE, LEVEL] });
   // One undo step: the copy placed where the click falls (on a piece, else on the ground grid's plane), on the tile under
   // it by whole tiles from its template, at the template's height above its own floor; then picked
   // (a pasted copy, spawnPlacing a clip: its template where it stood, with its values and turn, placed as the kind's is)
   function placeSpawn(clientX, clientY) {
     const placing = spawnPlacing;
-    if (placing?.many) return placeMany(placing, clientX, clientY);
+    if (placing?.many) return placeMany(placing.many, clientX, clientY);
+    if (placing?.o?.kind === 'noSpawn') return placeMany([placing], clientX, clientY)[0] ?? null;
     if (placing?.exalt) return exaltPlace(placing, clientX, clientY);
     if (placing?.kind === 'radar' || placing?.o?.kind === 'radar' || (placing?.o?.kind === 'dropIn' && placing.stage)) return placeArray(placing, clientX, clientY);
     const clip = typeof placing === 'object' ? placing : null, kind = clip ? clip.o.kind : placing;
-    const template = clip ? { ...clip.o, location: clip.at, rotation: clip.rotation, ...(clip.box ? { box: { min: clip.box.slice(0, 3), max: clip.box.slice(3) } } : {}) }
+    const template = clip ? { ...clip.o, location: clip.at, rotation: clip.rotation }
       : addTemplate(data?.spawns, kind);
     stopSpawnPlacing();
     if (!template) return null;
@@ -472,8 +474,7 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
     if (kind === 'noSpawn') {
       // a volume: its box round the click as the snap setting says (over whole tiles at tile, its bottom on the level of
       // the surface under it; else its middle over the click, its bottom on that surface, in the setting's steps)
-      const grid = { origin: data?.tileGrid?.origin ?? [0, 0, 0], size: data?.tileGrid?.size ?? [TILE, TILE, LEVEL] };
-      const box = volumePlace(template, [hit.x, hit.z, hit.y], groundAt(hit.x, hit.z, hit.y + 64), grid, snapMode);
+      const box = volumePlace(template, [hit.x, hit.z, hit.y], groundAt(hit.x, hit.z, hit.y + 64), volumeGrid(), snapMode);
       entry = copyEntry(template, { id: uuid(), actor, box, spawn: clip?.spawn ?? {} });
     } else {
       const [tx, ty, tz] = template.location;
@@ -515,16 +516,21 @@ export function createSpawnsWiring({ $, boxEdgeAt, buildRoot, camera, controls, 
       : `Added a radar array, a copy of ${short(t.actor)} · the Build clones it in the variant's copy of ${placing.stream} · its arrows move it`);
     return k;
   }
-  // One undo step: several copies pasted (a clip of several markers, spawn_selection.js picksClip), each where it
-  // stood from the first by whole tiles and levels, the first on the tile under the click; then picked.
-  function placeMany(clip, clientX, clientY) {
+  // Move all copies together. Volumes alone follow Snap. A selection with a point moves by whole tiles and levels.
+  function placeMany(clips, clientX, clientY) {
     stopSpawnPlacing();
-    const hit = placeHit(clientX, clientY), first = clip.many[0];
+    const hit = placeHit(clientX, clientY), first = clips[0];
     if (!hit) return [];
-    const at = first.at, floor = groundAt(hit.x, hit.z, hit.y + 64), own = groundAt(at[0], at[1], at[2] + 64);
-    const place = addPlace({ location: at }, [hit.x, hit.z, hit.y], floor, own);
-    const keys = placeClips(clip.many, [place[0] - at[0], place[1] - at[1], Math.round((place[2] - at[2]) / LEVEL) * LEVEL]);
-    flashHint(`Placed ${keys.length} ${keys.length === 1 ? 'copy' : 'copies'} · their arrows move them as one`);
+    const target = [hit.x, hit.z, hit.y], floor = groundAt(hit.x, hit.z, hit.y + 64);
+    let delta;
+    if (clips.every(c => c.o.kind === 'noSpawn')) delta = volumePasteDelta(first.box, target, floor, volumeGrid(), snapMode);
+    else {
+      const at = first.at, own = groundAt(at[0], at[1], at[2] + 64);
+      const place = addPlace({ location: at }, target, floor, own);
+      delta = [place[0] - at[0], place[1] - at[1], Math.round((place[2] - at[2]) / LEVEL) * LEVEL];
+    }
+    const keys = placeClips(clips, delta);
+    flashHint(keys.length === 1 ? `Placed a copy of ${first.name} · its arrows move it` : `Placed ${keys.length} copies · their arrows move them as one`);
     return keys;
   }
   // One undo step: a copy of each clip (spawnClip's: a pod, Meld point, no-spawn volume or copy of one, an array) where

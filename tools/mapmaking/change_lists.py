@@ -266,7 +266,8 @@ OPERATIONS = {
                         ('spawn', 'object', 'its own values')],
                        required=('from', 'tile')),
     'volume': Operation('7c', 'Add a no-spawn volume over a box, a copy of one of the map\'s (`from`) or a new one; placed '
-                        'freely, as the editor places one.',
+                        'freely, as the editor places one. To bring one from another map, omit `from` and supply the '
+                        'destination box and both spawn switches.',
                         [('ref', 'ref', 'a name for it'), ('box', 'list', '[x0, y0, z0, x1, y1, z1]'),
                          ('from', 'target', 'the map\'s volume copied'), ('spawn', 'object', '{aliens, civilians: true or false}')],
                         required=('box',)),
