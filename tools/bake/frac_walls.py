@@ -1304,13 +1304,15 @@ def _pool():
 
 def model_record(item, out):
     """A placed model's copy's fields of add_walls' record: its asset, content, placement and cut (the stable
-    identities a later stage binds baked light by), its sections and its materials."""
+    identities its baked light is bound by on the page), its sections and its materials, and its mesh's light layout
+    (`layout`: made_model.build's `light`, its light key, layout digest, rectangle and triangles; stage L3a)."""
     gen = item['generated']
     b = gen['build']
     return dict(asset=gen['model']['asset'], digest=b['digest'], placement=b['placement'], cut=list(b['cut']),
                 scale=list(gen.get('scale') or [1.0, 1.0, 1.0]), sections=out['slots'], slots=len(item['skinMaterials']),
                 materials=list(item['skinMaterials']), collides=b['collides'], simpleCollision=b['collides'],
-                notes=[n['code'] for n in out.get('notes') or []])
+                notes=[n['code'] for n in out.get('notes') or []],
+                **({'layout': dict(out['light'])} if out.get('light') else {}))
 
 
 def simple_flags(item):

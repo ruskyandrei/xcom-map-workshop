@@ -247,6 +247,19 @@ class ModelBuild(unittest.TestCase):
                          dict(walking='on', cover='on', sight='on', floor='off'))
         self.assertEqual(q.cls(self.sec['Crate_copy1']), 'XComLevelActor')
 
+    def test_each_copys_record_names_its_meshs_light_layout(self):
+        """Stage L3a: the copy tool's record of a model copy carries its mesh's light key, layout digest, rectangle and
+        triangles (made_model.build's `light`), which the manifest's modelLight takes; two equal placements share them,
+        a mirrored and larger one has its own; the rectangle is the copy's lightmap's."""
+        a, b, c = (self.rec['Crate_copy%d' % k]['layout'] for k in (1, 2, 3))
+        self.assertEqual(a, b)
+        self.assertNotEqual(a['key'], c['key'])
+        self.assertNotEqual(a['layout'], c['layout'])
+        for label in ('Crate_copy1', 'Crate_copy3'):
+            self.assertEqual(self.rec[label]['layout']['rect'], self.rec[label]['lightmapRect'])
+            self.assertEqual(self.rec[label]['layout']['triangles'], 12)
+            self.assertEqual(len(self.rec[label]['layout']['layout']), 64)
+
     def test_every_copy_is_in_the_levels_actor_list(self):
         import native_copy
         listed = set(native_copy.level_actors(self.q))

@@ -25,6 +25,8 @@ of them only lowers the count.
     assemble(p, frames, first, end, island, lows, origins, rect, density, template, slots, guid, colour)
                                     dict(mesh, fragments, lightmapRect, counts (vertices, triangles, corners: 3 a
                                     triangle), lm (the triangles' lightmap coordinates, for the check))
+    lightmap_coords(tris, island, lows, origins, rect, density, cuv)
+                                    (n, 3, 2) the lightmap coordinates assemble writes, the one rule of them
 """
 import struct
 
@@ -127,6 +129,18 @@ def corners(keys, first, end, keep=None):
     return int(len(np.unique(k))) if len(k) else 0
 
 
+def lightmap_coords(tris, island, lows, origins, rect, density, cuv):
+    """(n, 3, 2) the lightmap coordinates of the triangles `tris` (their corners in order, in 0..1 of the rectangle
+    `rect`), before the half-float rounding the mesh stores them with: each corner's place in its chart (`cuv`, chart
+    units) from the chart's low corner `lows`, at `density` texels a unit, from the chart's place `origins`. The one
+    rule: assemble writes these, and the page's light layout (tools/viewer/model_light.py) reads the same."""
+    n = len(tris)
+    isl = np.asarray(island)[tris]
+    lo = np.array([lows[int(i)] for i in isl]).reshape(n, 1, 2) if n else np.zeros((0, 1, 2))
+    at = np.array([origins[int(i)] for i in isl]).reshape(n, 1, 2) if n else np.zeros((0, 1, 2))
+    return at + (cuv[tris] - lo) * density / np.array(rect, np.float64)
+
+
 def assemble(p, f, first, end, island, lows, origins, rect, density, template, slots, guid, colour, cuv):
     """One mesh of triangles first..end (the module's notes), on the decoded plain mesh `template` (frac_slab's
     two-channel layout): its charts' low corners `lows` ({chart: (s0, t0)}, chart units) and their places in the
@@ -137,9 +151,7 @@ def assemble(p, f, first, end, island, lows, origins, rect, density, template, s
     pos = p['positions'][tris]
     face = f['face'][tris]
     isl = np.asarray(island)[tris]
-    lo = np.array([lows[int(i)] for i in isl]).reshape(n, 1, 2) if n else np.zeros((0, 1, 2))
-    at = np.array([origins[int(i)] for i in isl]).reshape(n, 1, 2) if n else np.zeros((0, 1, 2))
-    lm = at + (cuv[tris] - lo) * density / np.array(rect, np.float64)
+    lm = lightmap_coords(tris, island, lows, origins, rect, density, cuv)
     stored = np.concatenate([_stored(p, f)[tris], np.ascontiguousarray(lm, np.float16).view(np.uint8).reshape(n, 3, 4)], 2)
     slot = np.asarray(p['slot'])[tris]
     # (the corners in section order, each section's triangles in their own order)
@@ -202,4 +214,4 @@ def assemble(p, f, first, end, island, lows, origins, rect, density, template, s
                             corners=3 * n), lm=lm, triangles=tris)
 
 
-__all__ = ['assemble', 'corners', 'frames', 'pre_keys']
+__all__ = ['assemble', 'corners', 'frames', 'lightmap_coords', 'pre_keys']

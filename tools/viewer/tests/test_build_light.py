@@ -108,6 +108,45 @@ class TheBuildsLight(unittest.TestCase):
         self.assertEqual([p.paths[k - 1] for k in build_light.components(p, m)],
                          [BUILT + '.StaticMeshComponent_7', PL + 'XComLevelActor_8.StaticMeshComponent_2'])
 
+    def test_a_placed_models_parts_are_held_with_their_components(self):
+        """Stage L3a: the components of every part the manifest's modelLight names (a model cut into meshes too, which
+        builtActors lists), each part's one mesh component named for the page; a part's actor the package lacks has
+        none; without modelLight nothing changes."""
+        cut = [PL + 'XComLevelActor_471', PL + 'XComLevelActor_472']
+        p = StandIn({BUILT: 'XComLevelActor', BUILT + '.StaticMeshComponent_7': 'StaticMeshComponent',
+                     cut[0]: 'XComLevelActor', cut[0] + '.StaticMeshComponent_414': 'StaticMeshComponent',
+                     cut[1]: 'XComLevelActor', cut[1] + '.StaticMeshComponent_414': 'StaticMeshComponent'})
+        p.name = lambda k: p.paths[k - 1]
+        part = lambda k, actor: dict(cut=k, actor=actor, layout=str(k) * 64, rect=[36, 180], triangles=6)  # noqa: E731
+        table = dict(version=1, placements=[dict(placement='big', actor=PL + 'XComLevelActor_131_copy3', asset='crate',
+                                                 digest='d' * 64, scale=[15.0, 15.0, 15.0], key='k' * 64,
+                                                 parts=[part(0, cut[0]), part(1, cut[1]), part(2, PL + 'Gone_1')])])
+        m = manifest(builtActors={ADDED: BUILT, PL + 'XComLevelActor_131_copy3': cut}, modelLight=table)
+        self.assertEqual([p.paths[k - 1] for k in build_light.components(p, m)],
+                         [BUILT + '.StaticMeshComponent_7', cut[0] + '.StaticMeshComponent_414', cut[1] + '.StaticMeshComponent_414'])
+        self.assertEqual(build_light.model_components(p, m), {c: c + '.StaticMeshComponent_414' for c in cut})
+        answer = build_light.models_of(m, dict(modelComponents=build_light.model_components(p, m)))
+        self.assertEqual([x['component'] for x in answer['placements'][0]['parts']],
+                         [cut[0] + '.StaticMeshComponent_414', cut[1] + '.StaticMeshComponent_414', None])
+        self.assertEqual(answer['placements'][0]['key'], 'k' * 64)
+        self.assertIsNone(build_light.models_of(manifest(), {}))
+        self.assertEqual(build_light.model_parts(manifest()), [])
+
+    def test_an_older_editors_export_is_exported_again_for_a_models_parts(self):
+        """A Build's light exported by an editor of format 1 (which read no model's parts) is exported again once, where
+        the manifest names models; one without models is served as it is."""
+        target = self.cache / 'builds' / BUILD_ID
+        target.mkdir(parents=True)
+        (target / 'light.json').write_text(json.dumps(dict(format=1, buildId=BUILD_ID, pieces={}, textures={})), encoding='utf-8')
+        upk = self.output / VARIANT / 'CookedPCConsole' / ('%s.upk' % VARIANT)
+        calls = []
+        with mock.patch.object(build_light, 'read', lambda *a: calls.append(a) or read_stand_in(*a)):
+            self.assertEqual(build_light.export(upk, manifest(), self.cache)['format'], 1)
+            table = dict(version=1, placements=[dict(placement='a', parts=[dict(cut=0, actor=BUILT)])])
+            self.assertEqual(build_light.export(upk, manifest(modelLight=table), self.cache)['format'], build_light.FORMAT)
+            build_light.export(upk, manifest(modelLight=table), self.cache)
+        self.assertEqual(len(calls), 1)
+
     def test_the_export_is_written_once_and_the_variants_older_builds_go(self):
         older, other = self.cache / 'builds' / (VARIANT + '-20261126-090000'), self.cache / 'builds' / 'URB_Bar_Other_1a2b-20261126-090000'
         for folder in (older, other):
@@ -162,6 +201,7 @@ class TheBuildsLight(unittest.TestCase):
         self.assertEqual(light['project']['added'][0]['actor'], ADDED)
         self.assertEqual(light['pieces'], {BUILT + '.StaticMeshComponent_7': dict(lightmap=LIGHTMAP, sunIrrelevant=True)})
         self.assertEqual(light['base'], '/cache-builds/%s/' % BUILD_ID)
+        self.assertNotIn('models', light)       # (a Build with no placed model's light: as it was before L3a)
         self.assertEqual(get(light['base'] + light['textures']['build-901']['url']), (200, b'DDS colour'))
         # (only a Build's folder is served, and nothing outside it)
         self.assertEqual(get('/cache-builds/%s/../../builds/%s/manifest.json' % (BUILD_ID, VARIANT))[0], 404)

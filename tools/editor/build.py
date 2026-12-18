@@ -112,7 +112,8 @@ path-too-long). Stages, each logged in the build's work folder (<output>/.work/<
                                             each project piece became (builtActors), the components it relit
                                             (relitComponents) and the project as built (asBuilt), by which the
                                             editor lights the pieces still as built from its own lightmaps
-                                            (tools/viewer/build_light.py)
+                                            (tools/viewer/build_light.py), and with placed models each one's meshes
+                                            and their light layouts (modelLight: Build.model_light)
    The package is written beside the old one and swapped in last, so a failed build leaves the last good package as
    it was. No zip is made (until 10 November 2026 one was, <output>/<Variant>.zip: a build takes an earlier one away).
 
@@ -186,6 +187,7 @@ from version import VERSION  # noqa: E402
 
 SCHEMA ='xcom-map-workshop/variant-package'
 SCHEMA_VERSION = 1
+MODEL_LIGHT_VERSION = 1     # the manifest's modelLight (Build.model_light; research/editor-contracts.md 26.6)
 PATCHTOOL = TOOLS / 'patch' / 'patchtool.ps1'
 RELIGHT = TOOLS / 'bake' / 'relight.py'
 NATIVE_COPY = TOOLS / 'bake' / 'native_copy.py'
@@ -2235,6 +2237,42 @@ class Build:
         out.update({actor: [copy for _, copy in sorted(found)] for actor, found in parts.items()})
         return dict(sorted(out.items()))
 
+    def model_light(self, actors):
+        """A baked Build's placed models' light as built (the manifest's `modelLight`, stage L3a of the asset library
+        plan; research/editor-contracts.md 26.6): for each placement the compile placed, the actor `builtActors`
+        (`actors`) names for each of its meshes in cut order, each mesh's light key, layout digest, rectangle and
+        triangles from the copy tool's record of it (frac_walls.model_record's `layout`), by which the editor binds
+        each part's lightmap to the page's mesh of that placement. None where the build placed no model; a placement
+        whose meshes the record or the actors don't name in full is left out (the editor lights it live)."""
+        rows = (self.compile_report or {}).get('models') or []
+        if not rows:
+            return None
+        try:
+            m = json.loads((self.lit / ('%s.fixture.json' % self.variant)).read_text(encoding='utf-8'))
+            walls = [w for w in (m.get('nativeCopies') or {}).get('generatedWalls') or [] if w.get('kind') == 'model']
+        except (OSError, ValueError, AttributeError):
+            return None
+        by_id = {a.get('id'): a['actor'] for a in self.doc.get('added') or []
+                 if isinstance(a, dict) and isinstance(a.get('actor'), str)}
+        by_short = {a.split('.')[-1]: a for a in by_id.values()}
+        placements = []
+        for row in rows:
+            actor = by_id.get(row['placement']) or by_short.get(row['actor'])
+            built = actors.get(actor) if actor else None
+            built = [built] if isinstance(built, str) else built
+            mine = sorted((w for w in walls if w.get('placement') == row['placement'] and isinstance(w.get('layout'), dict)),
+                          key=lambda w: w['cut'][0])
+            n = len(row.get('cuts') or [])
+            if not built or len(built) != n or len(mine) != n or [w['cut'] for w in mine] != [[k, n] for k in range(n)] \
+                    or any(b.split('.')[-1] != w.get('copy') for b, w in zip(built, mine)):
+                continue
+            placements.append(dict(placement=row['placement'], actor=actor, asset=row['asset'], digest=row['digest'],
+                                   scale=row['scale'], key=mine[0]['layout']['key'],
+                                   parts=[dict(cut=k, actor=b, layout=w['layout']['layout'], rect=w['layout']['rect'],
+                                               triangles=w['layout']['triangles'])
+                                          for k, (b, w) in enumerate(zip(built, mine))]))
+        return dict(version=MODEL_LIGHT_VERSION, placements=placements) if placements else None
+
     def light_record(self):
         """What the writer's record says of the light edits (the fixture manifest's `lights`): the receivers each
         light was listed in, those in reach without a texture lightmap, and the imports recipe spots made."""
@@ -2961,7 +2999,8 @@ class Build:
                  # a baked Build's own light (one that relit the map): which built actor each project piece became,
                  # the components it relit and the project as built, by which the editor lights the pieces that are as
                  # built from this Build's lightmaps (tools/viewer/build_light.py; game-likeness plan, B4)
-                 **(dict(builtActors=self.built_actors(), relitComponents=self.relit_components or [], asBuilt=self.doc)
+                 **(dict(builtActors=(actors := self.built_actors()), relitComponents=self.relit_components or [],
+                         asBuilt=self.doc, **({'modelLight': ml} if (ml := self.model_light(actors)) else {}))
                     if not (self.quick or self.unchanged) else {}),
                  # the map's own picture (its file's SHA-256, as the project names it); absent: the map has none
                  **({'picture': self.pictured} if self.pictured else {}),

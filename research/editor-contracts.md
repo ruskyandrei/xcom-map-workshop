@@ -2106,6 +2106,31 @@ placement out with that code.
 - **Counts**: the layout's and the build's `counts` give `vertices` (joined), `corners` (three a triangle) and
   `charts`; the build's `charts` says the method and how many islands were split.
 
+### 26.6 A placed model's baked light, part by part (asset library stage L3a)
+
+A baked Build lights each mesh of a placed model as its own component, a model cut into n meshes as n components. What
+binds a part's light to the page's drawing of it is the identity of its **light layout**:
+
+- **The light key** ([made_model.py](../tools/bake/made_model.py) `light_key`): 64 hex over the variant's key
+  (`variant_key`: the model and mesh versions, the asset's content digest, the signed scale, the collision mode, the
+  light density) and the chart method. Every mesh of a variant has it; two placements of one variant share it.
+- **The layout digest** (`light_digest`, version `LIGHT_LAYOUT` 1): 64 hex over one mesh's triangles (their indices
+  among the placed triangles, `<i4`) and their corners' lightmap coordinates as the mesh stores them (`<f2`, in 0..1
+  of the mesh's rectangle). `cut_light(layout, k, density)` gives a mesh's triangles, rectangle and coordinates
+  (`model_mesh.lightmap_coords`, the one rule `assemble` writes them by), from which the page's layout is made too.
+- **What the Build records.** `made_model.build`'s `light` (`{key, layout, rect, triangles}`) goes into the copy
+  tool's record of the copy (`<Map>.fixture.json` `generatedWalls`, `layout`), and the manifest of a baked Build
+  (beside `builtActors`) gains `modelLight` (build.py `Build.model_light`, version 1): `{version, placements:
+  [{placement, actor (the project's added actor), asset, digest (the content built), scale, key, parts: [{cut,
+  actor (the built actor), layout, rect, triangles}]}]}`, the parts in cut order. A placement whose meshes the record
+  or `builtActors` don't name in full is left out (the editor lights it live). A quick Build has none.
+- **`build-light.json`** gains `models` where the manifest has `modelLight`: the same table with each part's built
+  `component` (the one mesh component of its built actor, read from the package; null where it has none), and
+  `pieces` holds each part's light as any built component's (build_light.py `components` reads the parts' components
+  too, a cut model's among them). The cache's `light.json` is format 2 (`modelComponents`); one of format 1 is
+  exported again where the manifest names models, and served as it is otherwise. A Build without models answers as
+  before, byte for byte.
+
 ## 27. What the page reads of the user's assets (18 December 2026, asset library stage L2a)
 
 The page reads the user's models through the server ([asset_page.py](../tools/viewer/asset_page.py), the store

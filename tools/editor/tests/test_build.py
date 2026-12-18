@@ -3581,5 +3581,70 @@ class Builds(unittest.TestCase):
         self.assertIn('2 projects are called', str(error.exception))
 
 
+class ModelLight(unittest.TestCase):
+    """A baked Build's placed models' light as built (Build.model_light, the manifest's modelLight; stage L3a of the
+    asset library plan): each placement's meshes in cut order, each with the actor builtActors names for it and its
+    light layout from the copy tool's record; two placements sharing a mesh each their own actor; a placement the
+    record or the actors don't name in full left out (the editor lights it live); none without a model."""
+    PL = 'TheWorld.PersistentLevel.'
+
+    def layout(self, tag, rect=(36, 180), triangles=12):
+        return dict(key='k' * 64 if tag != 'big' else 'b' * 64, layout=tag * (64 // len(tag)), rect=list(rect), triangles=triangles)
+
+    def setUp(self):
+        from types import SimpleNamespace
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        pl = self.PL
+        self.doc = dict(added=[dict(id='crate-1', actor=pl + 'XComLevelActor_131_copy1'), dict(id='crate-2', actor=pl + 'XComLevelActor_131_copy2'),
+                               dict(id='big', actor=pl + 'XComLevelActor_131_copy3'), dict(id='late', actor=pl + 'XComLevelActor_131_copy4')])
+        row = lambda placement, actor, cuts, scale=(1.0, 1.0, 1.0): dict(placement=placement, actor=actor, asset='crate', digest='d' * 64,  # noqa: E731
+                                                                         scale=list(scale), key='0' * 16, cuts=cuts)
+        report = dict(models=[row('crate-1', 'XComLevelActor_131_copy1', ['XComLevelActor_131_copy1']),
+                              row('crate-2', 'XComLevelActor_131_copy2', ['XComLevelActor_131_copy2']),
+                              row('big', 'XComLevelActor_131_copy3', ['XComLevelActor_131_copy3_part1', 'XComLevelActor_131_copy3_part2'],
+                                  (15.0, 15.0, -15.0)),
+                              row('late', 'XComLevelActor_131_copy4', ['XComLevelActor_131_copy4'])])
+        wall = lambda placement, copy, cut, layout: dict(kind='model', placement=placement, copy=copy, cut=cut, layout=layout)  # noqa: E731
+        walls = [wall('crate-1', 'XComLevelActor_469', [0, 1], self.layout('a')), wall('crate-2', 'XComLevelActor_470', [0, 1], self.layout('a')),
+                 wall('big', 'XComLevelActor_472', [1, 2], self.layout('c', (324, 924), 4)),
+                 wall('big', 'XComLevelActor_471', [0, 2], self.layout('big', (916, 980), 8)),
+                 dict(kind='shell', placement=None, copy='XComLevelActor_480')]
+        self.lit = Path(self.tmp.name)
+        (self.lit / 'V.fixture.json').write_text(json.dumps(dict(nativeCopies=dict(generatedWalls=walls))), encoding='utf-8')
+        self.b = SimpleNamespace(lit=self.lit, variant='V', doc=self.doc, compile_report=report)
+        self.actors = {pl + 'XComLevelActor_131_copy1': pl + 'XComLevelActor_469', pl + 'XComLevelActor_131_copy2': pl + 'XComLevelActor_470',
+                       pl + 'XComLevelActor_131_copy3': [pl + 'XComLevelActor_471', pl + 'XComLevelActor_472']}
+
+    def test_each_placements_meshes_and_their_layouts(self):
+        pl = self.PL
+        m = build.Build.model_light(self.b, self.actors)
+        self.assertEqual(m['version'], build.MODEL_LIGHT_VERSION)
+        rows = {r['placement']: r for r in m['placements']}
+        # ('late' has no mesh in the record: left out)
+        self.assertEqual(sorted(rows), ['big', 'crate-1', 'crate-2'])
+        self.assertEqual(rows['crate-1']['parts'], [dict(cut=0, actor=pl + 'XComLevelActor_469', layout='a' * 64, rect=[36, 180], triangles=12)])
+        self.assertEqual(rows['crate-2']['parts'][0]['actor'], pl + 'XComLevelActor_470')
+        self.assertEqual(rows['crate-2']['parts'][0]['layout'], rows['crate-1']['parts'][0]['layout'])
+        big = rows['big']
+        self.assertEqual((big['actor'], big['asset'], big['digest'], big['scale'], big['key']),
+                         (pl + 'XComLevelActor_131_copy3', 'crate', 'd' * 64, [15.0, 15.0, -15.0], 'b' * 64))
+        self.assertEqual([(p['cut'], p['actor'], p['rect']) for p in big['parts']],
+                         [(0, pl + 'XComLevelActor_471', [916, 980]), (1, pl + 'XComLevelActor_472', [324, 924])])
+
+    def test_a_placement_named_in_part_is_left_out(self):
+        pl = self.PL
+        # (one part's actor missing, the actors in another order than the record's copies, or no model at all)
+        for actors in (dict(self.actors, **{pl + 'XComLevelActor_131_copy3': [pl + 'XComLevelActor_471']}),
+                       dict(self.actors, **{pl + 'XComLevelActor_131_copy3': [pl + 'XComLevelActor_472', pl + 'XComLevelActor_471']})):
+            m = build.Build.model_light(self.b, actors)
+            self.assertNotIn('big', [r['placement'] for r in m['placements']])
+        self.b.compile_report = dict(models=[])
+        self.assertIsNone(build.Build.model_light(self.b, self.actors))
+        (self.lit / 'V.fixture.json').unlink()
+        self.b.compile_report = dict(models=[dict(placement='crate-1', actor='XComLevelActor_131_copy1', cuts=['x'])])
+        self.assertIsNone(build.Build.model_light(self.b, self.actors))
+
+
 if __name__ == '__main__':
     unittest.main()
