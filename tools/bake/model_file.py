@@ -106,7 +106,8 @@ class ModelError(ValueError):
     def __init__(self, code, message, where='the file', remedy=None, **numbers):
         self.code, self.where, self.remedy, self.numbers = code, where, remedy, numbers
         self.message = '%s: %s' % (where, message) if where else message
-        super().__init__(self.message + (' %s' % remedy if remedy else ''))
+        stop = '' if self.message.endswith(('.', '!', '?')) else '.'
+        super().__init__(self.message + stop + (' %s' % remedy if remedy else ''))
 
     def as_dict(self):
         return dict(code=self.code, message=self.message, where=self.where, remedy=self.remedy, **self.numbers)

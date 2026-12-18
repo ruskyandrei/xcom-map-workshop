@@ -1,0 +1,232 @@
+"""The workspace's own assets (the asset library plan, 22.1 and 22.2): models made outside the game, materials and
+saved looks, in the workspace's assets store (its settings' `assets`, `.mapmaker/assets`), read and written through
+the editor's own store (tools/viewer/asset_store.py) and the one checked reader of a model (tools/bake/model_file.py).
+
+    mapmaker asset list [<words>] [--type model|material|look]   the workspace's assets, newer or unreadable ones said
+    mapmaker asset show <id> [--type ...]       one asset: its size in tiles and storeys, slots, limits, revision and
+                                                digests
+    mapmaker asset import <file> [--preview]    a self-contained .glb copied into the workspace as a new model, read
+                                                through the checked reader first; --preview writes nothing
+    mapmaker asset check <id> [--type ...]      its files against their hashes, its model read again with the import's
+                                                limits, and what the cache keeps of it made again where it is missing
+
+Everything here is the workspace's: nothing reaches the user's own asset library (a later stage offers an asset to it
+on the user's word, as `prefab import` does a prefab). An asset is named by its id, local to its kind.
+"""
+from pathlib import Path
+
+import paths
+paths.use('viewer', 'bake')
+import asset_model  # noqa: E402
+import asset_store  # noqa: E402
+import model_file  # noqa: E402
+from projects import ProjectError  # noqa: E402
+
+from command_results import CONFLICT, FAILED, UNAVAILABLE, USAGE, Result, Stop
+import workspace
+
+
+def store_of(ws):
+    """The workspace's asset store and its cache folder."""
+    settings = ws.settings()
+    return asset_store.AssetStore(settings['assets']), settings['cache']
+
+
+def stopped(error):
+    """A store's refusal as a command's: its words, its code and its numbers."""
+    status = {400: USAGE, 404: UNAVAILABLE, 409: CONFLICT}.get(error.status, FAILED)
+    extra = dict(error.extra)
+    code = extra.pop('code', None) or 'asset'
+    return Stop(status, error.message, code=code, **extra)
+
+
+def _asset(args):
+    ws = workspace.current(args)
+    store, cache = store_of(ws)
+    return ws, store, cache
+
+
+def run_list(args):
+    ws, store, _ = _asset(args)
+    result = Result('asset list', str(ws.root))
+    try:
+        rows = store.list(args.type, args.words)
+    except ProjectError as error:
+        raise stopped(error)
+    for row in rows:
+        if row['state'] == 'newer':
+            result.warn('newer', '%s %s was saved by a newer editor (schema %s): it is left as it is' % (
+                row['kind'], row['id'], row.get('schemaVersion')), where=row['id'])
+        elif row['state'] == 'unreadable':
+            result.warn('unreadable', '%s %s can\'t be read: %s' % (row['kind'], row['id'], row.get('error')), where=row['id'])
+    for found in store.recovered:
+        result.note('recovered', 'a save that stopped was settled (%s): %s' % (found['state'], found['reason']))
+    result.data.update(assets=rows, folder=str(store.root))
+    kinds = sorted({r['kind'] for r in rows})
+    result.summary = ('%d asset(s) here (%s).' % (len(rows), ', '.join(kinds)) if rows else
+                      'No asset here%s.' % (' holds %s' % ' '.join(args.words) if args.words else ''))
+    if not rows:
+        result.next = 'mapmaker asset import <file> brings a model in (--preview first says what it would be)'
+    return result
+
+
+def _model_facts(store, cache, asset_id, result):
+    """(record, the model as read, its geometry's facts, its limits, the digest, the files' bytes) of a model."""
+    record, files, digest = store.capture('model', asset_id)
+    data = files['model.glb']
+    model = model_file.read(data)
+    geo, made = asset_model.cached(cache, digest, record, data)
+    result.note('cache', 'its geometry was %s' % ('made and kept in the cache' if made else 'read from the cache'),
+                where=str(asset_model.folder_of(cache, digest)) if cache else None)
+    return record, model, asset_model.facts(geo), asset_model.limit_table(record, model, len(data)), digest, files
+
+
+def run_show(args):
+    ws, store, cache = _asset(args)
+    result = Result('asset show', args.id)
+    try:
+        if args.type != 'model':
+            record, files, digest = store.capture(args.type, args.id)
+            result.data.update(kind=args.type, record=record, digest=digest)
+            result.revision = record['revision']
+            result.summary = '%s %s, "%s", revision %d.' % (args.type, args.id, record['name'], record['revision'])
+            return result
+        record, model, facts, limits, digest, files = _model_facts(store, cache, args.id, result)
+    except ProjectError as error:
+        raise stopped(error)
+    except model_file.ModelError as error:
+        raise Stop(FAILED, 'its model no longer reads: %s' % error, code=error.code, next='mapmaker asset check %s' % args.id)
+    for note in model['notes']:
+        result.note(note['code'], note['message'], where=note['where'])
+    result.revision = record['revision']
+    result.data.update(kind='model', id=args.id, name=record['name'], tags=record['tags'], revision=record['revision'],
+                       digest=digest, size=record['size'], pivot=record['pivot'], slots=record['slots'],
+                       collision=record['collision'], light=record['light'], flags=record.get('flags'), facts=facts,
+                       limits=limits, origin=record['origin'], licence=record.get('licence'), credits=record.get('credits'),
+                       files={name: dict(record['files'][name]) for name in files},
+                       pictures=[dict(name=i['name'], width=i['width'], height=i['height'], bytes=len(i['data']))
+                                 for i in model['images']], record=record)
+    result.keep(store.place('model', args.id), 'the asset\'s folder')
+    result.summary = ('model %s, "%s", revision %d: %s by %s tiles and %s storeys (%s levels) at size %g, %d triangles, '
+                      '%d slot(s)' % (args.id, record['name'], record['revision'], facts['tiles'][0], facts['tiles'][1],
+                                      facts['storeys'], facts['levels'], record['size'], facts['triangles'], facts['slots']))
+    return result
+
+
+def run_import(args):
+    ws, store, _ = _asset(args)
+    source = Path(args.file)
+    result = Result('asset import', str(source))
+    if not source.is_file():
+        raise Stop(UNAVAILABLE, '%s is not a file' % source, code='missing', next='name the .glb file to import')
+    try:
+        answer = store.import_model(source, name=args.name, tags=args.tag or (), licence=args.licence,
+                                    credits=args.credits, asset_id=args.id, preview=args.preview)
+    except ProjectError as error:
+        stop = stopped(error)
+        if error.status == 422 and error.extra.get('where'):
+            stop.next = 'fix the file as the message says and import it again (nothing was written)'
+        raise stop
+    for note in answer['facts']['notes']:
+        result.note(note['code'], note['message'], where=note['where'])
+    facts = answer['facts']
+    result.data.update(answer, file=str(source))
+    if args.preview:
+        if answer['exists']:
+            result.warn('id-taken', 'the workspace has a model %s already: the import would be refused' % answer['id'])
+        result.summary = ('Would import %s as model %s: %d triangles, %d slot(s), %.2f by %.2f by %.2f metres. Nothing '
+                          'was written.' % (source.name, answer['id'], facts['triangles'], len(facts['slots']), *facts['size']))
+        result.next = 'mapmaker asset import "%s"%s' % (source, ' --id <another id>' if answer['exists'] else '')
+        return result
+    result.revision = answer['revision']
+    result.keep(store.place('model', answer['id']), 'the asset\'s folder')
+    result.summary = 'Imported %s as model %s (revision %d, %d triangles); the workspace keeps its own copy.' % (
+        source.name, answer['id'], answer['revision'], facts['triangles'])
+    result.next = 'mapmaker asset show %s' % answer['id']
+    return result
+
+
+def run_check(args):
+    ws, store, cache = _asset(args)
+    result = Result('asset check', args.id)
+    try:
+        record, files, digest = store.capture(args.type, args.id)
+    except ProjectError as error:
+        raise stopped(error)
+    result.revision = record['revision']
+    result.data.update(kind=args.type, digest=digest, files=record['files'])
+    result.note('files', 'its %d file(s) are the ones its record names' % len(files))
+    if args.type != 'model':
+        result.summary = '%s %s, revision %d: its record and files read.' % (args.type, args.id, record['revision'])
+        return result
+    data = files['model.glb']
+    try:
+        model = model_file.read(data)
+        model_file.verify_pictures(model)
+    except model_file.ModelError as error:
+        result.error(error.code, str(error), where=error.where)
+        result.summary = 'model %s no longer reads through the import\'s checks.' % args.id
+        return result
+    have = sorted(map(str, [s if s >= 0 else None for s in model['slots']]))
+    if have != sorted(map(str, [s['source'] for s in record['slots']])):
+        result.error('slots', 'its record\'s slots are not the materials its file\'s triangles take')
+    limits = asset_model.limit_table(record, model, len(data))
+    for name, row in limits.items():
+        if not row['within']:
+            result.error('limit-' + name, '%s: %d, more than the %d an import takes' % (name, row['found'], row['limit']))
+    for note in model['notes']:
+        result.note(note['code'], note['message'], where=note['where'])
+    fresh = asset_model.geometry(record, data)
+    geo, made = asset_model.cached(cache, digest, record, data)
+    if not made and any((geo[k] != fresh[k]).any() for k in ('positions', 'normals', 'uvs')):
+        result.error('cache-stale', 'the cache\'s geometry is not what the files make now')
+    result.note('cache', 'its geometry was %s' % ('made again and kept in the cache' if made else
+                                                  'read from the cache, as the files make it'))
+    result.skip('collision', 'the collision is a hull per part of the model, which leaves no gap or leak to find; '
+                'filled boxes, whose leaks and closed gaps are checked here, come in a later stage')
+    facts = asset_model.facts(geo)
+    result.data.update(limits=limits, facts=facts)
+    result.summary = 'model %s, revision %d: %s.' % (
+        args.id, record['revision'], 'its files, limits and cached geometry hold' if not result.count('error') else
+        'see the errors')
+    return result
+
+
+def add_commands(commands):
+    commands.group('asset', 'The workspace\'s own assets: models made outside the game, materials and saved looks')
+    kinds = asset_store.KINDS
+    p = commands.leaf('list', run_list, 'List the workspace\'s assets', group='asset', description=(
+        'List the workspace\'s own assets (its store: .mapmaker/assets), each with its kind, id, name, tags, revision and '
+        'schema. One saved by a newer editor is listed as such and left as it is; one that can\'t be read is listed with '
+        'why. A save that stopped part way is settled first. Nothing of the user\'s own library is read.'))
+    p.add_argument('words', nargs='*', help='words the asset\'s name, id or tags must all hold (any case)')
+    p.add_argument('--type', choices=kinds, help='only assets of this kind')
+    p = commands.leaf('show', run_show, 'Say what one of the workspace\'s assets is', group='asset', description=(
+        'One asset of the workspace: a model\'s size in tiles (96 units across), levels (64 up) and storeys (three '
+        'levels) at its size and pivot, its slots, collision and light, each import limit beside what it comes to, its '
+        'revision, its content digest and each file\'s SHA-256, and what the reader noted of its file. Its geometry is '
+        'read from the cache, or made and kept there.'))
+    p.add_argument('id', help='the asset\'s id (mapmaker asset list gives them)')
+    p.add_argument('--type', choices=kinds, default='model', help='its kind (default: model)')
+    p = commands.leaf('import', run_import, 'Copy a .glb into the workspace as a new model', group='asset', description=(
+        'Read a self-contained glTF binary file (.glb, as Blender exports one) through the editor\'s one checked reader '
+        'and copy it into the workspace\'s assets as a new model: its id made from its name (or --id), size 1, pivot at '
+        'the file\'s origin, a slot for each material its triangles take. Refused, with what to do and nothing written, '
+        'when the file is not one the reader takes: a .gltf with files beside it, skins or shape keys, compression, more '
+        'than 250,000 triangles (each instance counted), 16 materials, 4,096 pixels a picture\'s side or 256 MiB. '
+        '--preview says what would be imported and writes nothing. The original file is never referred to again.'))
+    p.add_argument('file', type=Path, help='the .glb file')
+    p.add_argument('--preview', action='store_true', help='say what would be imported, and write nothing')
+    p.add_argument('--name', help='the asset\'s name (default: the file\'s name)')
+    p.add_argument('--id', help='its id (default: one made from its name)')
+    p.add_argument('--tag', action='append', metavar='<tag>', help='a tag (again for each)')
+    p.add_argument('--licence', help='the licence it came with')
+    p.add_argument('--credits', help='who made it, as they want to be credited')
+    p = commands.leaf('check', run_check, 'Check one of the workspace\'s assets', group='asset', description=(
+        'Check one asset of the workspace: every file against the SHA-256 its record names, a model read again through '
+        'the checked reader with the import\'s limits (each limit beside what it comes to), its slots against its file, '
+        'and its geometry in the cache, made again where it is missing or damaged and compared with what the files make '
+        'now. A model\'s collision is a hull per part for now, so there are no filled boxes\' leaks to find yet: said as '
+        'skipped.'))
+    p.add_argument('id', help='the asset\'s id')
+    p.add_argument('--type', choices=kinds, default='model', help='its kind (default: model)')
