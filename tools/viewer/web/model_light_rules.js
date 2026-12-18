@@ -63,9 +63,10 @@ export function layoutFits(parts, layout) {
  *    since (`change`: `sized`, `moved`, `changed`), `reading` (its asset's record not read yet), `asset-changed`,
  *    `light-changed` (a light changed since reaches it), `drawing` (its own mesh not drawn yet);
  *  - its layout: `loading-layout`, `unreadable`, `layout` (not the layout the Build baked: another key, other parts,
- *    another layout of a part, or not one that fits the parts drawn); `part-missing` (a part has no lightmap). */
+ *    another layout of a part, or not one that fits the parts drawn); `part-missing` (a part has no lightmap in the
+ *    Build's light `pieces`, or `placed` says the page could not place its record). */
 export function modelLightState({ look, build, row = null, asBuilt = false, change = null, reached = false, entry = null,
-                                  drawn = false, layout = null, fits = true, pieces = {} }) {
+                                  drawn = false, layout = null, fits = true, pieces = {}, placed = () => true }) {
   const live = reason => ({ baked: false, reason });
   if (entry?.missing) return live('missing');
   if (!look) return live('look');
@@ -82,11 +83,13 @@ export function modelLightState({ look, build, row = null, asBuilt = false, chan
   const parts = row.parts ?? [], cuts = layout.record?.cuts ?? [];
   if (layout.record?.key !== row.key || cuts.length !== parts.length || !fits
       || parts.some((p, k) => p?.cut !== k || cuts[k]?.layout !== p.layout)) return live('layout');
-  if (parts.some(p => !p.component || !pieces?.[p.component]?.lightmap)) return live('part-missing');
+  if (parts.some(p => !p.component || !pieces?.[p.component]?.lightmap || !placed(p.component))) return live('part-missing');
   return { baked: true, reason: null, parts: parts.map(p => p.component) };
 }
 
 const REASONS = {
+  // (the wiring's own: model_light.js says it before asking anything)
+  builder: 'the prefab builder draws live light; a prefab placed in a map takes the map\'s Build\'s',
   missing: 'its asset is missing',
   look: 'the Game look draws a baked Build\'s light',
   unbuilt: 'the project has no baked Build',

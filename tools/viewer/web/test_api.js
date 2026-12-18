@@ -29,7 +29,7 @@ import { gameToView } from './handles.js';
 import { CORNERS, marksNow, middleOf } from './diagonal_marks.js';
 import { tileCorner } from './map_grid.js';
 
-export function createTestApi({ $, showOpen, precachePictures, pageTables, models, modelsTab, addVolumes, addWallOpening, alignToGamePose, alignToGrid, alignToLevel,
+export function createTestApi({ $, showOpen, precachePictures, pageTables, models, modelsTab, modelLight, addVolumes, addWallOpening, alignToGamePose, alignToGrid, alignToLevel,
                                 allBuildings, applyPrefabDocument, applyState,
                                 bombHelperFix, boxOf, BUILD_TOOLS, builderDocument, builderRecords,
                                 buildingsFromVolumes, camera, changes, choosePrefab, chosenStorey, clearMap, clearParts, clearPlan,
@@ -162,6 +162,9 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, model
     modelOf: id => { const o = roots.get(id)?.userData.source; return o?.added?.generated?.kind === 'model'
       ? { generated: structuredClone(o.added.generated), from: o.added.from, mesh: o.mesh, box: Boolean(roots.get(id).userData.modelBox) } : null; },
     modelsTab,
+    // a placed model's light (model_light.js, stage L3a): { baked, reason, words, parts, layout } as the last plan
+    // decided it (in the Game look: lit by the last Build's light part by part, or live and why)
+    modelLight: id => modelLight.hook(id),
     // the Size tool (size_tool.js): its handles on the screen, a typed dimension (game axis 0, 1, 2), Reset size, and why
     // what is picked isn't sized (null: it is)
     sizeHandles: () => sizeHandleScreens(), typedSize: (g, v) => typedSize(g, v), resetSize: () => resetSize(), sizeWhy: () => sizeWhy(),

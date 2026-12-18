@@ -104,6 +104,7 @@ import { createModelWiring, modelMeshes } from './model_wiring.js';
 import { isModel, missingNotes as modelNotes } from './made_models.js';
 import { createModelsTab } from './models_tab.js';
 import { createModelPanel } from './model_panel.js';
+import { createModelLight } from './model_light.js';
 import { moveWords, typedStep } from './snap_steps.js';
 import { keepView, recall, remember, rememberView, savingDefault, viewDefault } from './storage.js';
 import { segButton, segmented } from './dom_words.js';
@@ -270,8 +271,12 @@ const models = createModelWiring({ buildRoot, gizmo, gltfLoader, loaded, materia
   // (made further down: called through, since they are not made yet while this runs)
   flashHint: message => flashHint(message), sceneChanged: () => sceneChanged(), select: (id, add, keep) => select(id, add, keep),
   startPlacing: (clip, entry) => startPlacing(clip, entry), stopPlacing: () => stopPlacing() });
+// a placed model's baked light (model_light.js): its light layout asked for, each placement lit by the last Build's
+// light part by part or live and why (decided in the Game look's plan, build_light.js)
+const modelLight = createModelLight({ models, refresh: () => refreshBaked(), reselect: id => select(id, false, true) });
 // a placed model's Model section of the piece panel (model_panel.js)
-createModelPanel({ $, models, roots, lastBuildOf: () => (lastBuild?.project === project?.doc.id ? lastBuild : null) });
+createModelPanel({ $, models, roots, lastBuildOf: () => (lastBuild?.project === project?.doc.id ? lastBuild : null),
+                   lightOf: o => modelLight.words(o) });
 // The map's families and assemblies (map_families.js): the families set as the map's arrive, each original's assembly
 // with its link tag, and a piece's assembly (the map's own, or another map's as its records are read); made where the
 // families' use was, after the gizmo, which it regroups (nothing of it runs as the page loads but its two tables made).
@@ -680,8 +685,8 @@ const { drawPlayArea, endGridDrag, gridHandleAt, gridHandles, gridHit, moveGridD
 // Effects and the sun controls are constructed later.
 const { drawFrame, gameLook, grabView, loadBaked, postHooks, refreshBaked, startBaked, showBuildLight, updateFog,
         updateSunShadows, viewAtmosphere, warmLook } = createGameLook({
-  $, assetUrl, camera, content, controls, editState, hemisphere, reachedPieces, relitPieces, renderer, restoreOriginals, sun, world,
-  likenessLayer: () => likenessLayer, viewSun: () => viewSun() });
+  $, assetUrl, camera, content, controls, editState, hemisphere, modelLight, reachedPieces, relitPieces, renderer, restoreOriginals,
+  sun, world, likenessLayer: () => likenessLayer, viewSun: () => viewSun() });
 
 // Clear map, the missions, the ground grid and the map picture (clear_map.js): the landing zones as the project
 // has them and the landing's pieces, the ground's height, the Clear map window and the clear, the Missions
@@ -1163,7 +1168,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening, read = 
     setDiagonalShown, pickedMarks, pickMarks, diagonalGizmo, diagonalWarnings, showOpen, precachePictures,
     setPatchesShown, patchesState, patchPartsAt, pickLevel, pickChange, pickArea,
     pageTables: () => ({ meshes: geometryCache.size, materials: materialCache.size, textures: texturePromises.size, records: libraryRecords.size }),
-    models, modelsTab,
+    models, modelsTab, modelLight,
     $, addVolumes, addWallOpening, allBuildings, applyPrefabDocument, bombHelperFix, boxOf, BUILD_TOOLS, pickAll, sizeHandleScreens, typedSize, resetSize, sizeWhy,
     applyState: async (...args) => {
       if (!await restoreOriginals()) throw Error('Could not restore the original pieces.');

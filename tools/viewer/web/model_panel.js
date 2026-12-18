@@ -18,7 +18,7 @@ export function changedWords(aid, build) {
   return found ? `Changed in your library since this map's last Build (${found.words}): build again to bring it in.` : '';
 }
 
-export function createModelPanel({ $, models, roots, lastBuildOf }) {
+export function createModelPanel({ $, models, roots, lastBuildOf, lightOf }) {
   onHub('select-sections', 'model', root => { $('modelBox').hidden = !isModel(root?.userData.source); });
   onHub('select-piece', 'model', (root, obj) => { if (isModel(obj)) panel(obj); });
   onHub('select-chips', 'model', (chips, root) => {
@@ -36,6 +36,9 @@ export function createModelPanel({ $, models, roots, lastBuildOf }) {
     // (a missing one's heading names it: its box says the rest)
     $('modelFacts').hidden = Boolean(entry?.missing);
     $('modelFacts').textContent = entry?.missing ? '' : modelWords(record, g).state;
+    // (its light: the last baked Build's part by part, or live and why: model_light.js)
+    const light = !entry?.missing && lightOf ? lightOf(obj) : null;
+    $('modelLight').hidden = !light; $('modelLight').textContent = light?.text ?? ''; $('modelLight').title = light?.title ?? '';
     const changed = record ? changedWords(aid, lastBuildOf()) : '';
     $('modelChanged').hidden = !changed;
     $('modelChanged').textContent = changed;

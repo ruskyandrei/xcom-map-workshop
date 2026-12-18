@@ -91,6 +91,7 @@ const reasons = [
   ['part-missing', { pieces: { [row.parts[0].component]: { lightmap: {} } } }],
   ['part-missing', { pieces: { ...pieces, [row.parts[1].component]: { sunIrrelevant: true } } }],
   ['part-missing', { row: { ...row, parts: [row.parts[0], { ...row.parts[1], component: null }] } }],
+  ['part-missing', { placed: component => component === row.parts[0].component }],
 ];
 for (const [reason, change] of reasons) assert.deepEqual(modelLightState({ ...good, ...change }), { baked: false, reason }, reason);
 // (an earlier reason wins over a later: a quick build of a moved placement says the quick build)
@@ -104,7 +105,9 @@ for (const [reason] of reasons) {
   assert.ok(words.text.startsWith('Live light: ') && words.text.length > 14, reason);
   assert.equal(words.text, `Live light: ${REASON_WORDS[reason]}`);
 }
-assert.equal(Object.keys(REASON_WORDS).length, new Set(reasons.map(r => r[0])).size);
+// (every reason the decision gives has its words, and the wiring's own, the prefab builder's)
+assert.equal(Object.keys(REASON_WORDS).length, new Set(reasons.map(r => r[0])).size + 1);
+assert.ok(lightWords({ baked: false, reason: 'builder' }).text.includes('prefab builder'));
 assert.equal(lightWords({ baked: true, parts: ['a'] }).text, "Baked light: the last Build's");
 assert.equal(lightWords({ baked: true, parts: ['a', 'b'] }).text, "Baked light: the last Build's, in 2 parts");
 assert.equal(lightWords({ baked: false, reason: 'quick' }).text, 'Live light: a quick build (it lights a model evenly)');

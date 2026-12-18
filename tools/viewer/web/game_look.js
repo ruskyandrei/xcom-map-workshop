@@ -13,7 +13,7 @@ import { missingByAddress } from './texture_file.js';
 import { COVER_KIND } from './cover.js';
 import { LADDER_KIND } from './ladder_path.js';
 
-export function createGameLook({ $, assetUrl, camera, content, controls, editState, hemisphere, likenessLayer,
+export function createGameLook({ $, assetUrl, camera, content, controls, editState, hemisphere, likenessLayer, modelLight,
                                  reachedPieces, relitPieces, renderer, restoreOriginals, sun, viewSun, world }) {
   // Take from the view (LWR map packs plan, 4.5): the 3D view as it is now, on a canvas of its own. The renderer keeps no
   // drawing buffer, so a frame is drawn here and copied at once (as pieces.paintThumbs copies its pictures), with the
@@ -30,9 +30,10 @@ export function createGameLook({ $, assetUrl, camera, content, controls, editSta
   const gameLook = () => $('lighting').value === 'game';
   // The map's baked light (B2: baked_light.js), made as a map opens and loaded when the Game look is first on
   let bakedLight = null;
-  // The project's last baked Build's own light (B4: build_light.js): the pieces as built lit by its lightmaps
+  // The project's last baked Build's own light (B4: build_light.js): the pieces as built lit by its lightmaps, a placed
+  // model part by part (model_light.js)
   const { plan: buildLightPlan, show: showBuildLight, state: buildLightState } = createBuildLight({
-    $, editState, reachedPieces, relitPieces, bakedLight: () => bakedLight,
+    $, editState, modelLight, reachedPieces, relitPieces, bakedLight: () => bakedLight,
     // (made just below: called through)
     refresh: () => refreshBaked() });
   // (B4: the map's pieces moved, deleted or relit, and the added ones, lit live after each edit, and once it loads; the
