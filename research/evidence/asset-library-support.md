@@ -75,3 +75,19 @@ its base's own textures, EXP-146).
 | `BLDG_Enterable` | Disable_Normals on | colour, highlight | the normal |
 | `VEH_Objects` | its one map | colour, glow, normal; its highlight a constant 0 | nothing |
 | `PROP_Glass` | every map | colour (the reflection), opacity as a constant | the normal |
+
+## Materials on made pieces (stage M2)
+
+A game material named by its path on a made wall, floor or roof (a fracturing piece cloned from its donor), a ground
+shape or a made shape (plain pieces), in place of its look's own. The statuses are the table's above; "played" names
+the run. Started 18 December 2026 from audit A5 ([asset-library-a5-destroyed-materials-2026-12-18.md](asset-library-a5-destroyed-materials-2026-12-18.md),
+F-590 to F-592). EXP-193 plays the untested rows.
+
+| Piece | Material | After a break | LWR | EW | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| made wall | its look's own (the donor's slots) | the donor's `_Destroyed` twins | **played** | untested | EXP-90, EXP-110 and the earlier made-wall runs |
+| made wall | a face showing another look's side, its materials brought from another map | its intact material (no entry) | **played** | untested | EXP-110 (F-284): both faces kept their look round the break |
+| made wall | a game material by name in place of the look's, its slot's entry its twin or empty | the twin, or its intact material | untested | untested | F-590, F-592; EXP-193 |
+| made wall | a game material by name, the donor's entry left | the donor's twin (the hazard) | untested | untested | F-592; EXP-193 builds it to show the failure |
+| made floor or roof | a game material by name on its top | as a wall's | untested | untested | EXP-193 |
+| ground shape, made shape | a game material by name | (no list: plain pieces don't break) | untested | untested | EXP-193 |
