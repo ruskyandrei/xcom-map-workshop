@@ -20,8 +20,16 @@ The scales, kept apart by name:
     scale   a placement's (`generated.scale`): three finite numbers, each 0.01 to 100 in size, a negative one
             mirroring that axis; identity when absent
 
+A placed model (a made piece of kind `model`, section 7.1) is the request
+
+    {"kind": "model", "version": 1, "model": {"asset": "<id>", "revision": n}, "scale": [sx, sy, sz]}
+
+`scale` optional (identity), and nothing else: where its asset's files are, the package it is written into and how
+the compiler cuts it are the Build's own, never a client's (model_problem).
+
 Each check gives None, or (code, words) with the words a user reads. The page's twin is web/asset_refs.js; the cases
-both pass are tests/asset_ref_cases.json.
+both pass are tests/asset_ref_cases.json, and a model's request's tests/model_record_cases.json (which the compiler,
+the prefabs' check and the Build's check read too).
 """
 import math
 import re
@@ -93,5 +101,39 @@ def scale_problem(value):
     return None
 
 
-__all__ = ['ASSET_ID', 'DEVICES', 'GAME_PATH', 'REVISION_MAX', 'SCALE_LOW', 'SCALE_HIGH', 'id_problem',
-           'reference_problem', 'size_problem', 'scale_problem']
+MODEL_VERSIONS = (1,)
+MODEL_KEYS = ('kind', 'version', 'model', 'scale')
+
+
+def model_problem(g):
+    """Whether `g` is a placed model's request (a made piece's `generated` of kind `model`, the module's notes): None,
+    or (code, words). The compiler, the prefabs' check, the Build's check and the page (asset_refs.js modelProblem)
+    all ask this, on tests/model_record_cases.json."""
+    if not isinstance(g, dict) or g.get('kind') != 'model':
+        return ('model-record', 'a model\'s request is {"kind": "model", "version": 1, "model": {"asset": id, '
+                                '"revision": n}, "scale"?: [x, y, z]}')
+    version = g.get('version')
+    if isinstance(version, bool) or not isinstance(version, int) or version not in MODEL_VERSIONS:
+        return ('model-version', 'a model\'s request is version %s (it has %r): a newer editor made it'
+                % (' or '.join(map(str, MODEL_VERSIONS)), version))
+    extra = sorted(str(k) for k in set(g) - set(MODEL_KEYS))
+    if extra:
+        return ('model-field', 'a model\'s request holds its kind, version, model and scale only, not %s: where its '
+                               'files are and how it is cut are the Build\'s own' % ', '.join(extra))
+    if 'model' not in g:
+        return ('reference', 'a model\'s request names its asset: {"asset": id, "revision": n}')
+    problem = reference_problem(g['model'], 'model')
+    if problem:
+        return problem
+    if 'scale' in g:
+        return scale_problem(g['scale'])
+    return None
+
+
+def scale_of(g):
+    """A model's request's scale as three floats (identity when it has none)."""
+    return [float(v) for v in g.get('scale', [1.0, 1.0, 1.0])]
+
+
+__all__ = ['ASSET_ID', 'DEVICES', 'GAME_PATH', 'REVISION_MAX', 'SCALE_LOW', 'SCALE_HIGH', 'MODEL_VERSIONS', 'MODEL_KEYS',
+           'id_problem', 'reference_problem', 'size_problem', 'scale_problem', 'model_problem', 'scale_of']

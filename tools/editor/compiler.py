@@ -257,7 +257,9 @@ SCHEMA = 'xcom-map-workshop/project'
 # `dropStreams` lanes; the patch levels plan, Part D). 20 adds EXALT cleanup (stream_edits.py).
 # 21 adds an independent game identity and the provenance of a locally prepared blank map.
 # 22 adds durability on original and added pieces, including made walls, floors and roofs.
-SCHEMA_VERSION = 22
+# 23 adds a placed model of the user's assets (an added piece's `generated` of kind `model`: model_edits.py, the asset
+# library plan, 7.1); a project of schema 22 builds as it did.
+SCHEMA_VERSION = 23
 READ_VERSIONS = tuple(range(1, SCHEMA_VERSION + 1))
 # The families whose pieces can come from another map (private/plans/done/cross-map-assets-implementation-plan.md): plain
 # scenery since EXP-37; destructible props, collectibles, fracturing pieces, doors (one actor: a leaf, or a door

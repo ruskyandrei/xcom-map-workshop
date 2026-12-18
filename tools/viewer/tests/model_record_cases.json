@@ -1,0 +1,31 @@
+{
+  "note": "A placed model's request (a made piece's generated, kind model: the asset library plan, 7.1) and whether a record of it builds. Every side asks one check, asset_refs.py model_problem and its page twin asset_refs.js modelProblem (test_asset_refs.py, shared_cases_test.mjs): the compiler (test_compiler_model.py), the prefabs' check (test_prefabs.py) and the Build's (test_made_model.py) give each case's problem code, and the compiler builds exactly the cases with none (an asset the store holds). A version is written as a whole number only: JSON's 1.0 is a float to Python and a whole number to the page.",
+  "cases": [
+    {"name": "a model at its own size", "generated": {"kind": "model", "version": 1, "model": {"asset": "market-stall", "revision": 3}}, "problem": null},
+    {"name": "mirrored and stretched", "generated": {"kind": "model", "version": 1, "model": {"asset": "market-stall", "revision": 3}, "scale": [-1, 1.25, 1]}, "problem": null},
+    {"name": "the smallest and largest factors", "generated": {"kind": "model", "version": 1, "model": {"asset": "market-stall", "revision": 1}, "scale": [0.01, -100, 100]}, "problem": null},
+    {"name": "identity written out", "generated": {"kind": "model", "version": 1, "model": {"asset": "m", "revision": 1}, "scale": [1, 1, 1]}, "problem": null},
+    {"name": "version 2", "generated": {"kind": "model", "version": 2, "model": {"asset": "market-stall", "revision": 3}}, "problem": "model-version"},
+    {"name": "no version", "generated": {"kind": "model", "model": {"asset": "market-stall", "revision": 3}}, "problem": "model-version"},
+    {"name": "a version in words", "generated": {"kind": "model", "version": "1", "model": {"asset": "market-stall", "revision": 3}}, "problem": "model-version"},
+    {"name": "a version of true", "generated": {"kind": "model", "version": true, "model": {"asset": "market-stall", "revision": 3}}, "problem": "model-version"},
+    {"name": "a forged cut", "generated": {"kind": "model", "version": 1, "model": {"asset": "market-stall", "revision": 3}, "cut": [0, 2]}, "problem": "model-field"},
+    {"name": "a resolved file", "generated": {"kind": "model", "version": 1, "model": {"asset": "market-stall", "revision": 3}, "file": "models/x.glb"}, "problem": "model-field"},
+    {"name": "a content digest", "generated": {"kind": "model", "version": 1, "model": {"asset": "market-stall", "revision": 3}, "digest": "0000000000000000000000000000000000000000000000000000000000000000"}, "problem": "model-field"},
+    {"name": "a package index", "generated": {"kind": "model", "version": 1, "model": {"asset": "market-stall", "revision": 3}, "mesh": 12}, "problem": "model-field"},
+    {"name": "a size of the copy's kind", "generated": {"kind": "model", "version": 1, "model": {"asset": "market-stall", "revision": 3}, "sizeBy": [2, 2, 2]}, "problem": "model-field"},
+    {"name": "blasts", "generated": {"kind": "model", "version": 1, "model": {"asset": "market-stall", "revision": 3}, "blasts": [{"at": [0, 0, 0], "radius": 64}]}, "problem": "model-field"},
+    {"name": "a zero factor", "generated": {"kind": "model", "version": 1, "model": {"asset": "market-stall", "revision": 3}, "scale": [0, 1, 1]}, "problem": "scale"},
+    {"name": "a factor too small", "generated": {"kind": "model", "version": 1, "model": {"asset": "market-stall", "revision": 3}, "scale": [1, -0.005, 1]}, "problem": "scale"},
+    {"name": "a factor too large", "generated": {"kind": "model", "version": 1, "model": {"asset": "market-stall", "revision": 3}, "scale": [101, 1, 1]}, "problem": "scale"},
+    {"name": "two factors", "generated": {"kind": "model", "version": 1, "model": {"asset": "market-stall", "revision": 3}, "scale": [1, 1]}, "problem": "scale"},
+    {"name": "a factor in words", "generated": {"kind": "model", "version": 1, "model": {"asset": "market-stall", "revision": 3}, "scale": [1, "2", 1]}, "problem": "scale"},
+    {"name": "one number for the scale", "generated": {"kind": "model", "version": 1, "model": {"asset": "market-stall", "revision": 3}, "scale": 2}, "problem": "scale"},
+    {"name": "a game material for a model", "generated": {"kind": "model", "version": 1, "model": {"game": "Pkg.Group.Name"}}, "problem": "reference"},
+    {"name": "no model", "generated": {"kind": "model", "version": 1}, "problem": "reference"},
+    {"name": "an id in capitals", "generated": {"kind": "model", "version": 1, "model": {"asset": "Market-Stall", "revision": 3}}, "problem": "asset-id"},
+    {"name": "a device's name", "generated": {"kind": "model", "version": 1, "model": {"asset": "nul", "revision": 3}}, "problem": "asset-id"},
+    {"name": "revision 0", "generated": {"kind": "model", "version": 1, "model": {"asset": "market-stall", "revision": 0}}, "problem": "asset-revision"},
+    {"name": "a reference with a path", "generated": {"kind": "model", "version": 1, "model": {"asset": "market-stall", "revision": 3, "path": "models/market-stall"}}, "problem": "reference"}
+  ]
+}

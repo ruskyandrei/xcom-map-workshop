@@ -81,7 +81,8 @@ def document_problem(document):
     blank = 'blankBase' in document
     if not blank and 'mapIdentity' not in document and 'loadoutArea' not in document:
         return None
-    if document.get('schemaVersion') not in (21, 22):
+    version = document.get('schemaVersion')
+    if isinstance(version, bool) or not isinstance(version, int) or version < 21:
         return 'Map identity, New map and Area of Operations require project schema 21 or later.'
     if 'loadoutArea' in document and not valid_loadout_area(document['loadoutArea']):
         return _AREA_ERROR

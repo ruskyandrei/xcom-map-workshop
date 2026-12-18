@@ -23,7 +23,9 @@
 // - tools/editor/tests/opening_play_cases.json: walls.js gridCrossings, rowTiles and openingPlay (made_edits.grid_crossings,
 //   row_tiles and opening_play in test_compiler_free.py);
 // - tests/asset_ref_cases.json: asset_refs.js referenceProblem, sizeProblem and scaleProblem (asset_refs.py's in
-//   test_asset_refs.py).
+//   test_asset_refs.py);
+// - tests/model_record_cases.json: asset_refs.js modelProblem (asset_refs.py model_problem's, which the compiler, the
+//   prefabs' and the Build's checks read too).
 // Run: node tools/viewer/tests/shared_cases_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -33,7 +35,7 @@ import { buildingUnordered, copyFloors, floorAt, madeStoreys, slabFloorTiles, sl
 import { prefabStageLevels } from '../web/prefab_document.js';
 import { freeWallJoins, gridCrossings, heldStrips, madeWallPosts, openingPlay, rowTiles, wallJoins } from '../web/walls.js';
 import { framePoint, mappingOrigin, materialTiling, surfaceAt, surfaceExtent, surfacePlane, uv } from '../web/made_mapping.js';
-import { referenceProblem, scaleProblem, sizeProblem } from '../web/asset_refs.js';
+import { modelProblem, referenceProblem, scaleProblem, sizeProblem } from '../web/asset_refs.js';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const near = (a, b, eps, what) => {
@@ -165,6 +167,10 @@ const code = problem => problem && problem.code;
 for (const c of refs.references) assert.equal(code(referenceProblem(c.value, c.field)), c.problem, c.case);
 for (const c of refs.sizes) assert.equal(code(sizeProblem(c.value)), c.problem, `size: ${c.case}`);
 for (const c of refs.scales) assert.equal(code(scaleProblem(c.value)), c.problem, `scale: ${c.case}`);
+// a placed model's request: asset_refs.py model_problem's cases, which the compiler, the prefabs' and the Build's checks read too
+const modelCases = read('./model_record_cases.json').cases;
+assert.ok(modelCases.length >= 20);
+for (const c of modelCases) assert.equal(code(modelProblem(c.generated)), c.problem, `model: ${c.name}`);
 console.log(`shared_cases_test: ok (${cones.length} cones, ${poses.length} poses, ${floors.floorAt.length + floors.copyFloors.length} floor `
   + `cases, ${stages.length} stage heights, ${joints.length} wall joints, ${freeJoints.length} free-form joints, `
   + `${origins.length} texture origins, ${tilings.length} material tilings, ${slopes.length} ramp slopes, `

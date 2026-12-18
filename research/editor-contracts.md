@@ -150,9 +150,13 @@ together in the editor and saved in the project (`groups`, section 4).
 
 ## 4. The project document
 
-**Current contract, schema 22.** Read versions 1 through 22 without rewriting the file. Write 22 on an
+**Current contract, schema 23.** Read versions 1 through 23 without rewriting the file. Write 23 on an
 explicit save. A page that still writes an earlier version gets a conflict and must reload. The older
 version notes below describe when each field first appeared.
+
+* Schema 23 (prefab schema 11; the asset library plan's stage L1b) adds a placed model of the user's assets: an
+  added piece (a prefab's piece) whose `generated` is `{kind: "model", version: 1, model: {asset, revision},
+  scale?}`, section 25. A project of schema 22 builds as it did.
 
 * `durability` on a base piece override, an added piece or a prefab piece (prefab schema 10) is a positive
   signed 32-bit integer for custom HP or `"indestructible"`. Omit it for Default. It belongs to the actor
@@ -1768,6 +1772,32 @@ folder: `settings.beside_projects`, as for the prefab library). A workspace keep
 - **Agents** read and write a workspace's store with `mapmaker asset list|show|import|check`
   ([asset_commands.py](../tools/mapmaking/asset_commands.py), the skill's
   [models page](../tools/mapmaking/skill/references/models.md)).
+
+## 25. A placed model (project schema 23, prefab schema 11; 18 December 2026, asset library stage L1b)
+
+A model of the user's assets (section 24) stands in a map or a prefab as a made piece of kind `model`: an added record
+(a prefab's piece) with the usual `id`, `actor`, `from`, `components`, `location`, `rotation` and optional `flags`, and
+
+```json
+"generated": {"kind": "model", "version": 1, "model": {"asset": "market-stall", "revision": 3}, "scale": [-1, 1.25, 1]}
+```
+
+- **`model`** names the asset at the revision last seen when the record was saved (asset_refs's form: the asset's id
+  and a whole revision). The Build takes the asset's current revision when it starts (section 24's capture, D5) and
+  says in its report which it took.
+- **`scale`** is the placement's own: three finite numbers, each 0.01 to 100 in size, a negative one mirroring that
+  axis; left out, identity. The asset's `size` (section 24) multiplies it.
+- **Nothing else** is in it: a field the check does not know (a cut, a file, a digest, a package index, a size of a
+  copy's kind, blasts) is refused, so a client can never hand the Build a resolved path or the compiler's cut. One
+  check on every side, [asset_refs.py](../tools/viewer/asset_refs.py) `model_problem` and its page twin
+  [asset_refs.js](../tools/viewer/web/asset_refs.js) `modelProblem`, held to one case file,
+  [model_record_cases.json](../tools/viewer/tests/model_record_cases.json): the compiler, the prefabs' check
+  ([prefabs.py](../tools/viewer/prefabs.py) `check_made`), the Build's and the page's (`project.js` `validAdded`).
+  A record it refuses is carried unchanged by the page and left out by the compiler with its reason.
+- **Not on a model:** a top-level `sizeBy` (its size is `generated.scale`), `durability` (a model has no hit points:
+  it is a plain piece and does not break, plan 6.6), `state` and `blasts`. Each is refused with its reason.
+- **`from`** is only a hint (section 25's donor): the compiler chooses the copy's donor in the map being built each
+  time, so neither a project nor a prefab is tied to the map it was placed on.
 
 ## What E0 still lacks
 

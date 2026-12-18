@@ -55,6 +55,28 @@ export function sizeProblem(value) {
   return null;
 }
 
+// A placed model's request (a made piece's `generated` of kind 'model'): asset_refs.py model_problem's twin, on
+// tests/model_record_cases.json. Nothing but its kind, version, model and scale: where its files are and how the
+// compiler cuts it are the Build's own.
+export const MODEL_VERSIONS = [1];
+const MODEL_KEYS = ['kind', 'version', 'model', 'scale'];
+export function modelProblem(g) {
+  if (!plainRecord(g) || g.kind !== 'model') {
+    return { code: 'model-record', words: 'a model\'s request is {"kind": "model", "version": 1, "model": {"asset": id, "revision": n}, "scale"?: [x, y, z]}' };
+  }
+  if (!Number.isInteger(g.version) || !MODEL_VERSIONS.includes(g.version)) {
+    return { code: 'model-version', words: `a model's request is version ${MODEL_VERSIONS.join(' or ')} (it has ${JSON.stringify(g.version)}): a newer editor made it` };
+  }
+  const extra = Object.keys(g).filter(k => !MODEL_KEYS.includes(k)).sort();
+  if (extra.length) {
+    return { code: 'model-field', words: `a model's request holds its kind, version, model and scale only, not ${extra.join(', ')}: where its files are and how it is cut are the Build's own` };
+  }
+  if (!Object.hasOwn(g, 'model')) return { code: 'reference', words: 'a model\'s request names its asset: {"asset": id, "revision": n}' };
+  const problem = referenceProblem(g.model, 'model');
+  if (problem) return problem;
+  return Object.hasOwn(g, 'scale') ? scaleProblem(g.scale) : null;
+}
+
 export function scaleProblem(value) {
   if (!Array.isArray(value) || value.length !== 3 || !value.every(number)) {
     return { code: 'scale', words: 'a placement\'s scale is three numbers' };

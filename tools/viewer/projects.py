@@ -55,8 +55,10 @@ SCHEMA = 'xcom-map-workshop/project'
 # switched and their parts edited (`patches`: {level: {off?, script?, skip?}}, valid_patches; an override of a level's
 # rework area, `area`: {centre, radius}, valid_area; the patch levels plan, Part D). 20 adds EXALT cleanup choices.
 # 21 adds an optional game identity and the recipe for a locally generated blank source.
-# 22 adds per-piece durability on a base override or an added piece.
-SCHEMA_VERSION = 22
+# 22 adds per-piece durability on a base override or an added piece. 23 adds a placed model of the user's assets (an
+# added piece's `generated` of kind `model`: {kind, version, model: {asset, revision}, scale?}, asset_refs.model_problem;
+# the asset library plan, 7.1).
+SCHEMA_VERSION = 23
 READ_VERSIONS = tuple(range(1, SCHEMA_VERSION + 1))
 # the parts a clear marks (the compiler's mission_edits.CLEAR_PARTS; the page's clear_parts.js CLEAR_PARTS)
 CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers', 'patches')

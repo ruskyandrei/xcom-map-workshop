@@ -43,6 +43,17 @@ class Cases(unittest.TestCase):
         with self.assertRaises(ValueError):
             asset_refs.reference_problem({'asset': 'x', 'revision': 1}, 'mesh')
 
+    def test_a_models_request(self):
+        """model_record_cases.json: the one check every side asks of a placed model's request (plan 7.1)."""
+        cases = json.loads((HERE / 'model_record_cases.json').read_text(encoding='utf-8'))['cases']
+        self.assertGreaterEqual(len(cases), 20)
+        for c in cases:
+            with self.subTest(c['name']):
+                self.assertEqual(code(asset_refs.model_problem(c['generated'])), c['problem'])
+        self.assertEqual(asset_refs.model_problem({'kind': 'shell'})[0], 'model-record')
+        self.assertEqual(asset_refs.scale_of({'kind': 'model'}), [1.0, 1.0, 1.0])
+        self.assertIn('cut', asset_refs.model_problem(dict(cases[0]['generated'], cut=[0, 1]))[1])
+
     def test_a_refusal_says_what_a_reference_is(self):
         words = asset_refs.reference_problem({'game': 'Pkg.Group.Name'}, 'model')[1]
         self.assertIn('one of your assets', words)
