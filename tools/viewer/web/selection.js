@@ -40,6 +40,7 @@ import { storeyWords, typeWords } from './ladder_path.js';
 import { plan as planFlags, rawOf as flagRaw, shellCollides, shellRoles } from './piece_flags.js';
 import { destructionNote, lootNote } from './pieces.js';
 import { isFree } from './made_free.js';
+import { isModel } from './made_models.js';
 import { gridMove } from './poserule.js';
 import { remember } from './storage.js';
 import { focusBounds } from './view_layout.js';
@@ -138,8 +139,11 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
   }
 
   function pieceHeading(details, obj, mesh) {
-    text(details, 'h2', short(mesh.name));
-    text(details, 'div', `${obj.actorClass} · ${obj.sourcePackage || data.source.file.split(/[\\/]/).at(-1)}`, 'sub');
+    // (a placed model: its name and its asset's revision, never its donor's; model_panel.js says the rest)
+    const model = isModel(obj) ? obj.added.generated.model : null;
+    text(details, 'h2', model ? obj.model?.name ?? model.asset : short(mesh.name));
+    text(details, 'div', model ? `Model · revision ${model.revision}${obj.model?.missing ? '' : ' · your library'}`
+      : `${obj.actorClass} · ${obj.sourcePackage || data.source.file.split(/[\\/]/).at(-1)}`, 'sub');
     const chips = text(details, 'div', '', 'chips');
     chips.append(groupChip);
     return chips;
@@ -162,7 +166,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
         : `${from}It is shown for reference: a project edits the map's own pieces, and the Build leaves this package as it is.`;
     }
     if (obj.provenance) text(chips, 'span', `Patch ${obj.provenance.type}`, 'chip');
-    if (obj.added) text(chips, 'span', 'Added copy', 'chip').title = `A copy of ${short(obj.added.from.actor)}`;
+    if (obj.added && !isModel(obj)) text(chips, 'span', 'Added copy', 'chip').title = `A copy of ${short(obj.added.from.actor)}`;
     // a piece of another map (library.js): the Build brings it from its home map
     if (obj.foreign) text(chips, 'span', `From ${obj.foreign.package}`, 'chip').title = foreignNote(obj);
     // export 15: the map's Kismet names the piece (the compiler's mission-linked: a warning when it is moved or deleted).
@@ -229,6 +233,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     $('editCopy').disabled = !copyable().length;
     const dl = $('sourceFields');
     dl.replaceChildren();
+    if (isModel(obj)) { modelFields(dl, root, obj, mesh, others); return; }
     field(dl, 'Actor', short(obj.actor));
     if (obj.added) field(dl, 'Copied from', obj.foreign ? `${short(obj.added.from.actor)} of ${obj.foreign.package}` : short(obj.added.from.actor));
     if (obj.foreign) field(dl, 'Brought in', foreignCost(obj) ?? 'By the Build, from its home map').title = foreignNote(obj);
@@ -255,6 +260,25 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     // (a made wall's mesh is made by the Build from its numbers: the page doesn't count it)
     field(dl, 'Geometry', mesh.made ? 'Made by the Build from the numbers of the wall, as the view draws it'
       : `${mesh.vertices.toLocaleString()} vertices · ${mesh.triangles.toLocaleString()} triangles`);
+    const actors = [...new Set(others.filter(r => !r.userData.volume).map(r => r.userData.source.actor))].filter(a => a !== obj.actor);
+    if (actors.length) field(dl, 'Moves with', actors.map(short).join('\n'));
+  }
+  // A placed model's source fields: its asset, the piece the Build makes it on, its place, mesh, floors and materials.
+  function modelFields(dl, root, obj, mesh, others) {
+    const g = obj.added.generated, from = obj.added.from;
+    field(dl, 'Model', `${g.model.asset} · revision ${g.model.revision}`);
+    field(dl, 'Built on', from ? `A copy of ${short(from.actor)} of ${from.package}` : 'A plain piece of the map').title =
+      'The Build makes the model on a copy of a plain piece of the map (its own level\'s, which collides), chosen again at each Build';
+    field(dl, 'Class', obj.actorClass);
+    field(dl, 'Destructible', 'No: a model is a plain piece, with no hit points');
+    field(dl, 'Map location', obj.location.map(v => v.toFixed(2)).join(', '));
+    field(dl, 'Mesh', mesh.box ? `${mesh.name} (${mesh.model?.missing ? 'its last known box' : 'its box, until its files come'})` : mesh.name);
+    field(dl, 'Floors', listingsNow(root).map(f => `${short(allBuildings().find(b => b.id === f.building)?.name || f.building)} · floor ${f.floor+1}${f.cutdownFloor ? ' (cuts down)' : ''}`).join('\n') || 'None').title =
+      'The building floors whose cutaway it is in, by its own box. A copy, or a model moved, joins the floor it stands in, as the Build lists it';
+    const materialNames = obj.materials.map(m => data.materials[m]?.name || 'Unresolved');
+    field(dl, 'Materials', materialNames.join('\n'));
+    $('copyPaths').onclick = () => copyText($('copyPaths'), [`Model: ${g.model.asset}`, ...materialNames.map(m => `Material: ${m}`)].join('\n'));
+    if (mesh.model?.triangles) field(dl, 'Geometry', `${mesh.model.triangles.toLocaleString()} triangles`);
     const actors = [...new Set(others.filter(r => !r.userData.volume).map(r => r.userData.source.actor))].filter(a => a !== obj.actor);
     if (actors.length) field(dl, 'Moves with', actors.map(short).join('\n'));
   }

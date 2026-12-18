@@ -40,7 +40,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
                                       baseSpawnOf, buildRoots, clearedChanged, clearEffectEdits, clearLightEdits,
                                       cloneGroups, coverOf, coverVersion, drawBroken, editChanged, effectEdited,
                                       effectState, gizmo, ladderOf, lightEdited, lightState, liveMembers, loadForeignTemplates,
-                                      mapBreakable, memberOf, missionKey, missionOverrides, movedMatrix, ownSize,
+                                      mapBreakable, memberOf, missionKey, missionOverrides, modelSource, movedMatrix, ownSize,
                                       prepareShapes, redrawStates, removeRoots, savedBuildings, sceneChanged, setBuildings, setMissionMoves,
                                       setStage, spawnCopyRecords, streamObjects, syncSpawnRule, templateFor }) {
   function editStateNow() {
@@ -285,6 +285,14 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
       // Output names already used, applied or not, are never handed out again.
       const serial = Number(/_copy(\d+)$/.exec(entity.actor)?.[1]);
       if (serial > copySerial) setCopySerial(serial);
+      if (entity.generated?.kind === 'model') {
+        // a placed model: made as its own template (its `from` a donor's hint: model_wiring.js modelSource), drawn in its
+        // asset's mesh, or its box where that is missing; one piece whatever its components
+        const source = modelSource(entity), options = optionsOf(entity);
+        objs.push(addedObject(source, movedMatrix(source, options.location, options.rotation, null), options));
+        entityOf.set(objs.at(-1), entity);
+        continue;
+      }
       const sources = entity.components.map(c => templateFor(entity.from, c));
       if (sources.some(t => !t)) { carried.added.push(entity); continue; }
       for (const source of sources) {

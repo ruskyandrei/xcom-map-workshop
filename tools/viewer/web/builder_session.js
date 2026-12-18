@@ -65,12 +65,14 @@ export function createBuilderSession({ $, SESSION, actorPose, addRoots, addedObj
     });
     const pieces = [...known, ...builder.kept].sort((a, b) => a.actor.localeCompare(b.actor));
     const reconciled = reconcilePrefab(pieces, state.buildings, [...groups.values()].map(g => ({ ...g, members: [...g.members.values()] })));
+    // (a placed model's `from` is a hint only, its map no donor the prefab needs: prefabs.py's schema 11)
+    const lent = pieces.filter(p => p.from && p.generated?.kind !== 'model');
     const donors = new Map((builder.doc?.donors ?? []).map(d => [d.package.toLowerCase(), d]));
-    for (const p of pieces) if (p.from && !donors.has(p.from.package.toLowerCase())) {
+    for (const p of lent) if (!donors.has(p.from.package.toLowerCase())) {
       const sha256 = donorHashes.get(p.from.package.toLowerCase());
       donors.set(p.from.package.toLowerCase(), { package: p.from.package, ...(sha256 ? { sha256 } : {}) });
     }
-    const used = new Set(pieces.filter(p => p.from).map(p => p.from.package.toLowerCase()));
+    const used = new Set(lent.map(p => p.from.package.toLowerCase()));
     return { ...builder.doc, pieces: reconciled.pieces, groups: reconciled.groups, buildings: state.buildings,
       donors: [...donors].filter(([key]) => used.has(key)).map(([, d]) => d).sort((a, b) => a.package.localeCompare(b.package)) };
   }

@@ -23,19 +23,19 @@ import { fromOf, isStream } from './piece_records.js';
 import { assemblyPlace } from './link_rule.js';
 import { activeMapId, allRoots, areaShown, assigning, builderMode, cachePrefix, coverDrag, data, lighting,
          effectsDirty, effectsOn, eventMemo, floorTileLayer, geometryCache, ghostDirty, gridDrag, gridTool, groupIndex, lastLightSync,
-         leaving, library, libraryRecords, libraryScope, lightDrag, lightRoots, lightsDirty, lightsOn, likenessOn,
+         lastBuild, leaving, library, libraryRecords, libraryScope, lightDrag, lightRoots, lightsDirty, lightsOn, likenessOn,
          lineCollision, lookPicker, mapBrowser, mapCatalogue, missionPickValue, normalEffects,
          pickedSpawn, pickedZone, pieces, placing, prefabLibrary, prefabParameter, prefabPictures, project, reachShown, roots, selected, setActiveMapId, snapMode,
          setAlignTarget, setAreaShown, setAskedPick, setAssigning, setCachePrefix, setData,
          setEffectsDirty, setEffectsOn, setEventMemo, setGhostDirty, setLibrary, setLibraryScopeValue, setLighting,
          setLightsOn, setLiveCache, setLookPicker, setLooksReady, setMapCatalogue,
          setMergedBuildings, setNormalSpawnsValue, setOwnGrid,
-         setPickedEffect, setPickedSpawnValue, setPieces, setPrefabLibrary, setPrefabTab, setReachKey, setReachShown,
+         setPickedEffect, setPickedSpawnValue, setModelsTab, setPieces, setPrefabLibrary, setPrefabTab, setReachKey, setReachShown,
          setSpawnRulesData, setSpawnsOn, setSpawnZonePick, setTileKey, setZonesOn, soloOn,
-         spawnsOn, streamSet, textureDrag, tipDirty, volumeDrag, volumesOn, wallDrag, sizeDrag,
+         modelsTab, spawnsOn, streamSet, textureDrag, tipDirty, volumeDrag, volumesOn, wallDrag, sizeDrag,
          zonesOn, diagonalOn } from './editor_state.js';
 import { createDocumentSession, projectsAvailable } from './document_session.js';
-import { deferredPieces, earlyProject, readProject, startTemplates } from './project_open.js';
+import { deferredPieces, earlyProject, readProject, startModels, startTemplates } from './project_open.js';
 import { createDocumentState } from './document_state.js';
 import { createBuildPlay } from './build_play.js';
 import { createBuilderSession } from './builder_session.js';
@@ -100,6 +100,10 @@ import { holdModals, releaseAfterChange } from './modal.js';
 import { ask, call, sendPng } from './api.js';
 import { isFree } from './made_free.js';
 import { postedMeshes, waitingWords } from './made_shells.js';
+import { createModelWiring, modelMeshes } from './model_wiring.js';
+import { isModel, missingNotes as modelNotes } from './made_models.js';
+import { createModelsTab } from './models_tab.js';
+import { createModelPanel } from './model_panel.js';
 import { moveWords, typedStep } from './snap_steps.js';
 import { keepView, recall, remember, rememberView, savingDefault, viewDefault } from './storage.js';
 import { segButton, segmented } from './dom_words.js';
@@ -201,7 +205,8 @@ const helperMaterial = new THREE.MeshBasicMaterial({color:0x59d5df,wireframe:tru
 const textureLoader = new THREE.TextureLoader();
 // (a made shape's mesh is asked for by POST, its numbers the body: made_shells.js)
 // (made shapes the server is making are said on the loading overlay: they hold an opening's count of pieces still)
-const gltfLoader = postedMeshes(new GLTFLoader(), () => data.meshes, (...now) => loadingWait(waitingWords(...now)));
+// (a placed model's mesh at a scale of its own is made on the page from its asset's, and its box drawn here: model_wiring.js)
+const gltfLoader = modelMeshes(postedMeshes(new GLTFLoader(), () => data.meshes, (...now) => loadingWait(waitingWords(...now))), () => data.meshes);
 // (A streamed piece, isStream, the original a piece is, fromOf, and a map's own piece's key in a project, sourceKey:
 // piece_records.js.)
 // The looks made walls, slabs and ground shapes can take (custom geometry plan, M4: looks.js), read once; a project
@@ -233,7 +238,9 @@ const { addedObject, addRoots, baseMatrix, boundsOf, boxOf, buildPieces, buildRo
   loadingState: (message, fraction, detail) => loadingState(message, fraction, detail),
   assetUrl: url => assetUrl(url), coverVersion: (version, type) => coverVersion(version, type),
   drawBroken: root => drawBroken(root), flashHint: message => flashHint(message), isMade: o => isMade(o),
-  select: (id, add, keep) => select(id, add, keep), wantFaceTemplate: look => wantFaceTemplate(look) });
+  select: (id, add, keep) => select(id, add, keep), wantFaceTemplate: look => wantFaceTemplate(look),
+  // (the placed models, made just below: called through)
+  builtModel: root => models.builtModel(root), modelShape: (template, generated) => models.modelShape(template, generated) });
 const gizmo = createGizmo({ world, camera, dom: renderer.domElement, orbit: controls, roots: allRoots, baseMatrix, onEdit: editChanged,
                             // a group's lights and buildings move with it, drawn or not; a building is whole (all its boxes)
                             // outside the Buildings view, where each box is on its own
@@ -257,6 +264,14 @@ const gizmo = createGizmo({ world, camera, dom: renderer.domElement, orbit: cont
                             copyDrag: { begin: () => copyDragBegin(), end: (token, delta) => copyDragEnd(token, delta) } });
 // (the pieces' gizmo in the gizmos' list, for the rail's buttons, the keys, the press's busy test and Esc: view_gizmo.js)
 joinGizmo(gizmo);
+// The placed models of the user's assets (model_wiring.js): their records read, their meshes and materials put in the
+// scene's tables, a placement's shape, its template, and a mirror's or a size's change of its numbers.
+const models = createModelWiring({ buildRoot, gizmo, gltfLoader, loaded, material, materialCache, materialKey, pickables, track,
+  // (made further down: called through, since they are not made yet while this runs)
+  flashHint: message => flashHint(message), sceneChanged: () => sceneChanged(), select: (id, add, keep) => select(id, add, keep),
+  startPlacing: (clip, entry) => startPlacing(clip, entry), stopPlacing: () => stopPlacing() });
+// a placed model's Model section of the piece panel (model_panel.js)
+createModelPanel({ $, models, roots, lastBuildOf: () => (lastBuild?.project === project?.doc.id ? lastBuild : null) });
 // The map's families and assemblies (map_families.js): the families set as the map's arrive, each original's assembly
 // with its link tag, and a piece's assembly (the map's own, or another map's as its records are read); made where the
 // families' use was, after the gizmo, which it regroups (nothing of it runs as the page loads but its two tables made).
@@ -442,8 +457,8 @@ const { applyState, changes, currentStateKey, editState, projectNote } = createD
   // the materials made shapes' skins name: library_templates.js loadSkinMaterials)
   loadForeignTemplates: async (added, progress, templates) => [
     ...(await templates?.(progress) ?? await loadForeignTemplates(added, progress)), ...await loadFaceTemplates(added),
-    ...await loadSkinMaterials(shellsOf(added))],
-  memberOf, movedMatrix, prepareShapes, removeRoots, sceneChanged, templateFor,
+    ...await loadSkinMaterials(shellsOf(added)), ...modelNotes(await models.readModels(models.modelsOf(added)))],
+  memberOf, modelSource: record => models.modelSource(record), movedMatrix, prepareShapes, removeRoots, sceneChanged, templateFor,
   // (made with the map grid, further down: called through, since they are not made yet while this runs)
   ownSize: () => ownSize(), setStage: next => setStage(next),
   // (made with the cover blocks, further down: called through, since they are not made yet while this runs)
@@ -515,6 +530,8 @@ const { choosePrefab, drawPrefabPictures, prefabClip, prefabPlacementProblem, pr
   flashHint, ghostEdges, ghostLine, gltfLoader, goTo, isForeignTarget, libraryTemplate, lightPose, lightsBlocked, loadSkinMaterials,
   madeShape, memberOf, movedMatrix, nextFrame, physicalBox, readEffectRecords, readLibraryRecords, recipeLight, recordId,
   rootName, saveBuilder, selectionGroup, shellsOf, templateFor, track, withStorableCone,
+  meshFor: generated => models.meshFor(generated), modelSource: record => models.modelSource(record),
+  modelsOf: records => models.modelsOf(records), readModels: ids => models.readModels(ids),
   // (made with the selection, further down: called through, since they are not made yet while this runs)
   copyable: () => copyable(), gridNow: root => gridNow(root),
   // (made with the cover blocks, the Effects view and the clipboard, further down: called through, since they are not
@@ -876,7 +893,7 @@ const { askLineCollision, collisionMesh, commitCover, coverEntries, coverFacesNo
         handleCover, hoverCoverHandle, ladderOf, moveCoverDrag, placedFloorTop, setCover, setLadder, startCoverDrag,
         updateCoverHandles } = createCoverWiring({
   $, alongLine, camera, editChanged, gizmo, gridOrigin, HANDLE_PICK, ladderNow, materialCache, pickables, projector, renderer,
-  restingHint, sceneChanged, select, showPop, track, volumeHint, world });
+  restingHint, sceneChanged, select, showPop, track, volumeHint, world, solidsOf: mesh => models.solidsOf(mesh) });
 // Copy, paste and placing (clipboard.js): a clip of the selection, a paste, the preview placed with a click,
 // the Add panel shown and an entry of it placed, and a copy dragged off with Shift; after the cover blocks,
 // whose floor's clearance it reads, and the Buildings view, whose own buildings' layer it reads.
@@ -937,7 +954,9 @@ const { endTextureDrag, hoverTextureHandle, moveTextureDrag, pickSurface, showFa
 // The Mirror command (mirror.js, the size tool plan): what is picked reflected across the gizmo's pivot plane, one undo
 // step; the Place fold's Mirror buttons and Alt+X, Alt+Y and Alt+Z start it (Shift: a mirrored copy).
 const { mirror } = createMirror({
-  coverRecipe: () => coverRecipe(), flashHint, gizmo, pasteSnapshot, snapshot, applyWall, wallState, seedPointsOf,
+  coverRecipe: () => coverRecipe(), flashHint, gizmo, pasteSnapshot, snapshot, wallState, seedPointsOf,
+  // (a placed model's numbers are its scale's: its mesh drawn again for it, model_wiring.js)
+  applyWall: (root, state) => (isModel(root.userData.source) ? models.applyModel(root, state) : applyWall(root, state)),
   gridOrigin,
   // (what the game keeps per tile, picked in its own view: the marks, a landing zone, a spawn point mirror themselves,
   // or with Shift make their mirrored copies, `copy`, each saying what it did or why it did nothing; one thing is picked
@@ -951,7 +970,7 @@ for (const [k, axis] of [['mirrorX', 0], ['mirrorY', 1], ['mirrorZ', 2], ['volum
 // The Size tool (size_tool.js, the size tool plan): the gizmo's Size mode's white face handles, their drags and the piece
 // panel's Size section.
 const { cancelSizeDrag, endSizeDrag, hoverSizeHandle, moveSizeDrag, resetSize, sizeHandleNear, sizeHandleScreens, sizeWhy, startSizeDrag,
-        typedSize, updateSizeHandles } = createSizeTool({ $, alongLine, camera, editChanged, flashHint, gizmo, projector, renderer, restingHint, world });
+        typedSize, updateSizeHandles } = createSizeTool({ $, alongLine, camera, editChanged, flashHint, gizmo, models, projector, renderer, restingHint, world });
 // The piece panel's sections of a made piece (made_panel.js): the Wall, Floor, Ground and Room sections, with the
 // openings and holes, and what their buttons do.
 const { addWallOpening, deleteWallOpening, groundPanel, roomOfSelection, slabPanel,
@@ -1087,6 +1106,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening, read = 
   chooseMission(parameters.get('mission') ?? '0');
   if (parameters.get('project') && parameters.get('mission')?.startsWith('kind:')) setAskedPick(parameters.get('mission'));
   const templates = startTemplates(early, loadForeignTemplates);
+  startModels(early, placed => models.readAhead(placed));     // (the project's models read meanwhile: model_wiring.js)
   const skip = early && !gameLook() ? deferredPieces(early, data, await familiesAsked) : new Set();
   await buildPieces(streamObjects, mapName, skip);
   opening.step('pieces');
@@ -1143,6 +1163,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening, read = 
     setDiagonalShown, pickedMarks, pickMarks, diagonalGizmo, diagonalWarnings, showOpen, precachePictures,
     setPatchesShown, patchesState, patchPartsAt, pickLevel, pickChange, pickArea,
     pageTables: () => ({ meshes: geometryCache.size, materials: materialCache.size, textures: texturePromises.size, records: libraryRecords.size }),
+    models, modelsTab,
     $, addVolumes, addWallOpening, allBuildings, applyPrefabDocument, bombHelperFix, boxOf, BUILD_TOOLS, pickAll, sizeHandleScreens, typedSize, resetSize, sizeWhy,
     applyState: async (...args) => {
       if (!await restoreOriginals()) throw Error('Could not restore the original pieces.');
@@ -1310,7 +1331,7 @@ setPieces(createPieceBrowser({
 const pictureTables = createTableRelease({
   tables: { meshes: geometryCache, materials: materialCache, textures: texturePromises, records: libraryRecords },
   loaded, collision: () => lineCollision, world, roots: () => roots,
-  busy: () => library.busy() || lookPicker.busy() || prefabPictures.length > 0,
+  busy: () => library.busy() || lookPicker.busy() || prefabPictures.length > 0 || Boolean(modelsTab?.busy()),
   resume: () => { library.resume(); lookPicker.resume(); },
 });
 // A piece of another map's picture and an effect's (its likeness), drawn as the Add panel draws them (library.js; and
@@ -1375,6 +1396,14 @@ setPrefabTab(createPrefabTab({
          all: $('prefabAll') },
   library: prefabLibrary, onChoose: choosePrefab, onEdit: id => goTo({ prefab: id }), onAll: () => showOpen('prefabs'), haveMap,
 }));
+// The Add panel's Models tab (models_tab.js): the user's models, each placed as a piece of the panel is; its pictures
+// drawn a frame at a time and what they loaded let go after, as Cache everything's are
+setModelsTab(createModelsTab({
+  els: { box: $('libModels'), filter: $('modelFilter'), tag: $('modelTag'), sort: $('modelSort'), favourites: $('modelFavourites'),
+         inMap: $('modelInMap'), note: $('modelNote'), list: $('modelList'), foot: $('modelFoot') },
+  listing: () => models.listing(), onChoose: entry => models.chooseModel(entry), prepare: id => models.picture(id),
+  paint: (ready, canvas) => pieces.paintThumbs([{ object: previewGroup(ready.parts, null, new THREE.Matrix4()), box: ready.box, thumb: canvas }]),
+  placements: id => models.placements(id), release: pictureTables, recall, remember, document: () => (builderMode ? 'prefab' : 'map') }));
 segmented($('libScope'), () => setLibraryScope($('libScope').value));
 setLibraryScopeValue(LIBRARY_SCOPES[recall('workshop.libraryScope')] ? recall('workshop.libraryScope') : 'map');
 $('libScope').value = libraryScope;
@@ -1577,6 +1606,7 @@ renderer.setAnimationLoop(() => {
   lookPicker.drawFrame();
   precachePictures.drawFrame();
   drawPrefabPictures();
+  modelsTab.drawThumbs();
   if (now < shadowsUntil || now - shadowBeat > 1000) {
     renderer.shadowMap.needsUpdate = true; shadowBeat = now;
     if (shadowsUntil === Infinity && data) touchShadows();      // (every frame until a scene is open)

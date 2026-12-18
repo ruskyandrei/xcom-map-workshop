@@ -26,7 +26,8 @@
 //   test_asset_refs.py);
 // - tests/model_record_cases.json: asset_refs.js modelProblem (asset_refs.py model_problem's, which the compiler, the
 //   prefabs' and the Build's checks read too);
-// - tests/model_donor_cases.json: model_donor.js chooseDonor (model_donor.py choose's, in test_model_donor.py).
+// - tests/model_donor_cases.json: model_donor.js chooseDonor (model_donor.py choose's, in test_model_donor.py);
+// - tests/model_scale_cases.json: made_models.js scaledArrays (asset_page.page_arrays, in test_asset_page.py).
 // Run: node tools/viewer/tests/shared_cases_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -38,6 +39,7 @@ import { freeWallJoins, gridCrossings, heldStrips, madeWallPosts, openingPlay, r
 import { framePoint, mappingOrigin, materialTiling, surfaceAt, surfaceExtent, surfacePlane, uv } from '../web/made_mapping.js';
 import { modelProblem, referenceProblem, scaleProblem, sizeProblem } from '../web/asset_refs.js';
 import { chooseDonor } from '../web/model_donor.js';
+import { scaledArrays } from '../web/made_models.js';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const near = (a, b, eps, what) => {
@@ -180,8 +182,15 @@ for (const c of donorCases) {
   const got = chooseDonor(c.objects, c.package, c.hint);
   assert.deepEqual([got && got.actor.split('.').at(-1), Boolean(got && got.hint)], [c.chosen, c.taken], `donor: ${c.name}`);
 }
+// a model's triangles at a placement's signed scale: asset_page.page_arrays's cases
+const scaleCases = read('./model_scale_cases.json');
+assert.ok(scaleCases.cases.length >= 6);
+for (const c of scaleCases.cases) {
+  const got = scaledArrays(scaleCases.base, c.scale);
+  for (const key of ['positions', 'normals', 'tangents', 'uvs']) near(got[key], c.expect[key], 1e-4, `model scale: ${c.name}: ${key}`);
+}
 console.log(`shared_cases_test: ok (${cones.length} cones, ${poses.length} poses, ${floors.floorAt.length + floors.copyFloors.length} floor `
   + `cases, ${stages.length} stage heights, ${joints.length} wall joints, ${freeJoints.length} free-form joints, `
   + `${origins.length} texture origins, ${tilings.length} material tilings, ${slopes.length} ramp slopes, `
   + `${slabCases.length} made slabs' tiles, ${areaCases.length} buildings' cursor floors, ${openingCases.length} walls' openings, `
-  + `${refs.references.length + refs.sizes.length + refs.scales.length} asset references and scales)`);
+  + `${refs.references.length + refs.sizes.length + refs.scales.length} asset references and scales, ${scaleCases.cases.length} model scales)`);

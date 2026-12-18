@@ -13,14 +13,18 @@
 //   size_rules.js ownFactors): where pieces turned in the frame would need shear, the drag stops and says so. One undo
 //   step a drag; Esc puts it back;
 // - the panel's Size section (sizePanel): the dimensions in units, typed in Snap's steps about the pivot, the factors,
-//   Link axes and Reset size (the map's own size, where it stands).
+//   Link axes and Reset size (the map's own size, where it stands);
+// - a placed model (the asset library plan, 7.3): sized as a piece is, its size kept as its own signed scale
+//   (`generated.scale`, never `sizeBy`), its mesh drawn again for it as the drag is let go (model_wiring.js
+//   applyModel); one undo step. Models size with models only, a missing one not at all (its size is not known).
 //
 // createSizeTool takes what it needs of app.js as one argument object, when app.js makes it. The drag under way is
 // editor_state.js's (sizeDrag).
 import * as THREE from 'three';
 import { onHub } from './edit_hub.js';
 import { hintTimer, selected, setSizeDrag, sizeDrag, snapMode } from './editor_state.js';
-import { sizedMatrix, unsizedActor } from './gizmo.js';
+import { placedPose, sizedMatrix, unsizedActor } from './gizmo.js';
+import { isModel, scaleOf, sizedModel, withScale } from './made_models.js';
 import { HANDLE_PICK } from './handles.js';
 import { scaleMarker } from './lights_view.js';
 import { mirrorKind } from './mirror.js';
@@ -38,7 +42,7 @@ const WHY = { light: 'a light is sized by its reach, in the Lights view', effect
               cover: 'a cover block keeps its own white handles', made: 'a made piece keeps its own white handles',
               box: 'a floor box keeps its own white handles', ladder: 'an invisible ladder keeps its own white handle at its top' };
 
-export function createSizeTool({ $, alongLine, camera, editChanged, flashHint, gizmo, projector, renderer, restingHint, world }) {
+export function createSizeTool({ $, alongLine, camera, editChanged, flashHint, gizmo, models, projector, renderer, restingHint, world }) {
   const layer = new THREE.Group(); layer.visible = false; world.add(layer);
   const meshes = [];
   const stems = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 2 * 6), 3)),
@@ -53,12 +57,39 @@ export function createSizeTool({ $, alongLine, camera, editChanged, flashHint, g
     if (!list.length) return 'pick a piece to size';
     // (a Long War level's part, moved in the Patches view: never sized, the patch levels plan's decision D7)
     if (list.some(r => isStream(r.userData.source))) return PATCH_HINTS.size;
+    // (a placed model's size is its scale: sized with other models, never with pieces sized by sizeBy)
+    const placed = list.filter(r => isModel(r.userData.source));
+    if (placed.length && placed.length < list.length) return 'a model sizes with other models only: its size is its own scale, a piece\'s is the map\'s';
+    if (placed.some(r => models.entryOf(r.userData.source.added.generated.model.asset)?.missing)) {
+      return 'its asset is not in your library, so its size is not known here';
+    }
+    if (placed.length) return null;
     const other = list.find(r => !SIZED.has(mirrorKind(r.userData.source)));
     // (a made shape has no handles: the script that makes it sizes it, made_shells.js)
     if (other?.userData.source.added?.generated?.kind === 'shell') return 'a made shape is sized by the script that makes it';
     return other ? WHY[mirrorKind(other.userData.source)] ?? 'it isn\'t sized here' : null;
   }
   const sizable = (list = targetsNow()) => !sizeWhy(list);
+  // A piece's size on its own axes as the panel shows it: a model's scale, else its sizeBy (none: the map's own).
+  const factorsOf = r => (isModel(r.userData.source) ? scaleOf(r.userData.source.added.generated) : r.userData.sizeBy ?? null);
+  // Sizes kept: pieces' by the gizmo (one undo step `label`), models' in their scale (each one's factors on its own
+  // axes `sizes[i]` times its scale, its place from `matrices[i]`), their meshes drawn again, one undo step. False where
+  // a model's scale would go past its limits (the hint says so) or nothing changed.
+  function keep(list, matrices, sizes, label) {
+    if (!list.some(r => isModel(r.userData.source))) return gizmo.transform(list, matrices, sizes, label);
+    const steps = [];
+    for (const [i, r] of list.entries()) {
+      const o = r.userData.source, g = o.added.generated, next = sizedModel(g, sizes[i] ?? [1, 1, 1]);
+      if (next.refused) { flashHint(next.refused); return false; }
+      steps.push({ root: r, before: { generated: structuredClone(g), ...placedPose(o, r.matrix, null) },
+                   after: { generated: next.generated, ...placedPose(o, matrices[i], sizes[i] ?? null) } });
+    }
+    // (the label is Size: a model is sized by the tool's drag or its typed size alone)
+    gizmo.record({ label: 'Size', size: steps.length,
+      redo: () => { for (const st of steps) void models.applyModel(st.root, st.after); },
+      undo: () => { for (const st of steps) void models.applyModel(st.root, st.before); } });
+    return true;
+  }
 
   // The frame: one piece's own axes (its pose's rotation), else the gizmo's axes as shown.
   function frameOf(list) {
@@ -213,14 +244,14 @@ export function createSizeTool({ $, alongLine, camera, editChanged, flashHint, g
       + `(${stepWords(snapMode, { up: Math.abs(h.dir.y) > 0.7 })}; ${d.link ? 'in proportion about the pivot' : 'the far face stays'}) · ${dims}`);
     editChanged();
   }
-  function endSizeDrag(keep) {
+  function endSizeDrag(keepIt) {
     const d = sizeDrag;
     if (!d) return false;
     setSizeDrag(null);
     try { renderer.domElement.releasePointerCapture(d.pointerId); } catch { /* released */ }
     renderer.domElement.style.cursor = '';
     gizmo.applyMatrices(d.targets, d.before, d.sizesBefore);
-    if (keep && d.after) gizmo.transform(d.targets, d.after.matrices, d.after.sizes, 'Size');
+    if (keepIt && d.after) keep(d.targets, d.after.matrices, d.after.sizes, 'Size');
     restingHint(); editChanged();
     return true;
   }
@@ -235,7 +266,7 @@ export function createSizeTool({ $, alongLine, camera, editChanged, flashHint, g
     const state = stateOf(list), dims = dimsOf(state.box), one = state.frame.one;
     fields.forEach((input, g) => { if (document.activeElement !== input) input.value = lengthText(dims[g]); input.disabled = dims[g] < FLAT; });
     // (one piece's factors on its own axes; several pieces' differ, so none is shown)
-    const k = one ? (list[0].userData.sizeBy ?? [1, 1, 1]) : null;
+    const k = one ? (factorsOf(list[0]) ?? [1, 1, 1]) : null;
     factorsShown[0].closest('.sizefactors').hidden = !one;
     factorsShown.forEach((input, g) => {
       if (document.activeElement !== input) input.value = k ? factorText(k[g]) : '';
@@ -243,8 +274,8 @@ export function createSizeTool({ $, alongLine, camera, editChanged, flashHint, g
       input.classList.toggle('changed', Boolean(k) && Math.abs(Math.abs(k[g]) - 1) > 1e-6);
     });
     $('sizeSum').textContent = dimsText(state.box);
-    $('sizeSum').classList.toggle('changed', list.some(r => r.userData.sizeBy));
-    $('sizeReset').disabled = !list.some(r => resized(r.userData.sizeBy));
+    $('sizeSum').classList.toggle('changed', list.some(r => resized(factorsOf(r))));
+    $('sizeReset').disabled = !list.some(r => resized(factorsOf(r)));
   }
   // A typed dimension (game axis `g`): the pieces sized along it about the gizmo's pivot (with Link axes, in proportion),
   // the value taken in Snap's steps as a drag is. One undo step.
@@ -256,20 +287,32 @@ export function createSizeTool({ $, alongLine, camera, editChanged, flashHint, g
     const dir = new THREE.Vector3(); dir.setComponent(axis, 1); dir.applyQuaternion(state.frame.q);
     if (factor) {
       if (!state.frame.one || typed <= 0) return false;
-      typed = length * typed / Math.abs(state.sizesBefore[0]?.[g] ?? 1);
+      typed = length * typed / Math.abs(factorsOf(list[0])?.[g] ?? 1);
       if (!Number.isFinite(typed)) return false;
     }
     const f = typedLength(typed, length, stepOf(dir)) / length;
     const out = sized(state, $('sizeLink').checked ? [f, f, f] : [0, 1, 2].map(a => (a === axis ? f : 1)), gizmo.pivotFrame()?.position ?? new THREE.Vector3());
     if (out.shear) { flashHint('These pieces are turned differently: sized along one axis they would need shear. Tick Link axes, or size them one at a time'); sizePanel(); return false; }
-    return gizmo.transform(list, out.matrices, out.sizes, 'Size');
+    return keep(list, out.matrices, out.sizes, 'Size');
   }
   // Reset size: each piece back to its map's own size, where it stands (its pose kept), a mirror kept: the Size tool
   // sizes a piece's dimensions, its signs aside, and a mirror is the Mirror command's to undo (size_rules.js
   // unsizedKeepingMirror). Only the pieces sized other than by a mirror; one undo step.
   function resetSize() {
-    const list = targetsNow().filter(r => resized(r.userData.sizeBy));
+    const list = targetsNow().filter(r => resized(factorsOf(r)));
     if (!list.length) return false;
+    // (a model: its scale's signs alone, a mirror kept, where it stands)
+    if (list.some(r => isModel(r.userData.source))) {
+      const steps = list.filter(r => isModel(r.userData.source)).map(r => {
+        const o = r.userData.source, g = o.added.generated, pose = placedPose(o, r.matrix, null);
+        return { root: r, before: { generated: structuredClone(g), ...pose },
+                 after: { generated: withScale(g, unsizedKeepingMirror(scaleOf(g)) ?? [1, 1, 1]), ...pose } };
+      });
+      gizmo.record({ label: 'Reset size', size: steps.length,
+        redo: () => { for (const st of steps) void models.applyModel(st.root, st.after); },
+        undo: () => { for (const st of steps) void models.applyModel(st.root, st.before); } });
+      return true;
+    }
     const sizes = list.map(r => unsizedKeepingMirror(r.userData.sizeBy));
     return gizmo.transform(list, list.map((r, i) => sizedMatrix(r.userData.source, unsizedActor(r.userData.source, r.matrix, r.userData.sizeBy), sizes[i])),
                            sizes, 'Reset size');

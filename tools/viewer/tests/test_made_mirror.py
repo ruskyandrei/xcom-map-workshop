@@ -104,5 +104,39 @@ class MirroredNumbers(unittest.TestCase):
                             self.assertAlmostEqual(nn[k], no[k], delta=tol, msg='slot %s: its outward area %s, mirrored %s' % (slot, nn, no))
 
 
+MODELS = json.loads((HERE / 'made_mirror_cases.json').read_text(encoding='utf-8'))['models']
+
+
+class MirroredModels(unittest.TestCase):
+    """A placed model mirrored in its numbers (one factor of its signed scale turned, made_models.js mirroredModel):
+    the Build's triangles at the new scale (asset_page.page_arrays, made_model.placed's twin) are those at the old one
+    mirrored on the case's axis, each triangle's second and third corners changing places as a mirror turns its winding,
+    so its front stays outward."""
+
+    def test_cases(self):
+        import asset_page
+        from test_asset_page import case_geometry
+        self.assertGreaterEqual(len(MODELS), 4)
+        geo = case_geometry()
+        for case in MODELS:
+            with self.subTest(case['name']):
+                axis = case['axis']
+                scale = lambda g: g.get('scale', [1, 1, 1])
+                old = asset_page.page_arrays(geo, scale(case['generated']))
+                new = asset_page.page_arrays(geo, scale(case['mirrored']['generated']))
+                self.assertEqual(case['mirrored']['shift'], [0, 0, 0])
+                view = [0, 2, 1][axis]      # (the page's axes: the game's x, z, y)
+                for key, width in (('positions', 3), ('normals', 3)):
+                    a, b = old[key], new[key]
+                    self.assertEqual(len(a), len(b))
+                    for t in range(len(a) // (3 * width)):
+                        corners = [a[(3 * t + k) * width:(3 * t + k + 1) * width] for k in (0, 2, 1)]
+                        want = [[-v if j == view else v for j, v in enumerate(c)] for c in corners]
+                        got = [b[(3 * t + k) * width:(3 * t + k + 1) * width] for k in range(3)]
+                        for w, g in zip(want, got):
+                            for j in range(3):
+                                self.assertAlmostEqual(g[j], w[j], delta=1e-6, msg='%s %d' % (key, t))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -12,6 +12,7 @@ import { allRoots, data, effectRoots, pickBox, pickDrag, roots } from './editor_
 import { recordName } from './effects_rules.js';
 import { plural, short } from './dom_words.js';
 import { isStream } from './piece_records.js';
+import { isModel } from './made_models.js';
 
 export function createSelectKind({ $, boxOf, effectsShown, effectViewOnly, flagKey, flashHint, gizmo, PICK_SLACK,
                                    select, stopPickBox }) {
@@ -38,13 +39,16 @@ export function createSelectKind({ $, boxOf, effectsShown, effectViewOnly, flagK
     return null;
   }
   // the mesh a piece counts as for Select all of a kind: a made wall as its look's (its template's); every invisible
-  // ladder as one, whatever its height
-  const kindMesh = r => { const m = data.meshes[r.userData.source.mesh]; return r.userData.source.ladder ? 'Invisible ladder' : m.look ?? m.name; };
+  // ladder as one, whatever its height; a placed model as its asset (every size and mirror of it, loaded or missing)
+  const kindMesh = r => {
+    const o = r.userData.source, m = data.meshes[o.mesh];
+    return isModel(o) ? `model:${o.added.generated.model.asset}` : o.ladder ? 'Invisible ladder' : m.look ?? m.name;
+  };
   function kindSeeds() {
     const seeds = new Map();     // full mesh path -> its short name; an effect's system or a sound's waves -> its name
     for (const id of gizmo.picks().ids) {
       const r = roots.get(id), fx = r ? null : effectRoots.get(id);
-      if (r && kindPiece(r)) { const name = kindMesh(r); seeds.set(name, short(name)); }
+      if (r && kindPiece(r)) { const name = kindMesh(r); seeds.set(name, isModel(r.userData.source) ? r.userData.source.model?.name ?? short(name) : short(name)); }
       const kind = fx && effectKind(fx);
       if (kind) seeds.set(kind, recordName(fx.userData.source, data));
     }

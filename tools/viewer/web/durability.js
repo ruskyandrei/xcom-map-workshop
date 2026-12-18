@@ -29,6 +29,8 @@ function editable({ source: o }) {
   return !o.hidden && !o.environment && !o.cover && !o.ladder && (o.added || o.layer === 'base') && durabilityKind(o);
 }
 
+/** Why a placed model has no durability, for its row. */
+export const MODEL_DURABILITY = 'None: a model has no hit points, so it does not break in battle.';
 const common = values => values.every(v => v === values[0]) ? values[0] : 'mixed';
 const defaultWords = value => value === 'mixed' ? 'varies' : value == null ? 'HP unknown'
   : value === 'indestructible' ? 'indestructible' : `${value} HP`;
@@ -45,8 +47,17 @@ export function createDurability({ $, flashHint, gizmo, refresh }) {
 
   function render(all) {
     targets = all.filter(editable);
-    box.hidden = !targets.length;
+    // (a placed model has none: it is a plain piece and does not break, the asset library plan's 6.6; its row says so)
+    const models = all.filter(t => t.source.added?.generated?.kind === 'model');
+    box.hidden = !targets.length && !models.length;
+    mode.parentElement.hidden = !targets.length;
     if (box.hidden) return;
+    if (!targets.length) {
+      input.hidden = true;
+      $('durabilityUnits').textContent = '';
+      $('durabilityNote').textContent = MODEL_DURABILITY;
+      return;
+    }
     const n = targets.length, kind = common(targets.map(t => durabilityKind(t.source)));
     initial = common(targets.map(t => defaultDurability(t.source)));
     const current = common(targets.map(held));

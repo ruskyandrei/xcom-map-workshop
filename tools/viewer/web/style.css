@@ -222,7 +222,7 @@ canvas { display: block; width: 100%; height: 100%; }
 #library.large .libtools { max-width: 720px; }
 #library.large .libchecks { max-width: 720px; }
 /* Cards (the large Add panel's pieces and prefabs, the Open window's prefabs): pictures large, words under them */
-#library.large #libList, #library.large #prefabList, .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(188px, 1fr)); align-content: start; gap: 8px; padding: 8px; }
+#library.large #libList, #library.large #prefabList, #library.large #modelList, .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(188px, 1fr)); align-content: start; gap: 8px; padding: 8px; }
 #library.large .libwindow { display: grid; padding: 0 8px; column-gap: 8px; }
 #library.large .libitem, .card { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 6px; height: auto; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--field); }
 #library.large .libitem.lib { height: 238px; margin-top: 8px; }
@@ -272,6 +272,12 @@ canvas { display: block; width: 100%; height: 100%; }
 .prefabfoot { display: flex; align-items: center; gap: 8px; }
 .prefabfoot > span { flex: 1; min-width: 0; }
 #library.large .libitem.prefab { height: auto; min-height: 238px; }
+/* the Models tab's rows (models_tab.js): as a prefab's, the ×N and the star on the right */
+.libitem.model { height: auto; min-height: 61px; align-items: flex-start; }
+.libitem.model canvas { margin-top: 2px; }
+#library.large .libitem.model { height: auto; min-height: 238px; }
+#library.large .libitem.model small { white-space: normal; }
+.libitem.model .tags .star { margin-top: 2px; }
 .textbutton.warn { color: var(--warn); border-color: #6f5a35; }
 .prefabrename { width: 100%; box-sizing: border-box; background: var(--field); border: 1px solid #68b6ba; border-radius: 3px; color: #e3eaef; font: inherit; font-size: 12px; padding: 2px 5px; }
 .prefabname { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 10px; font-size: 12px; color: var(--muted); }
@@ -433,6 +439,9 @@ body.tactical .buildrail .buildfly { display: none; }
 .flagrow .flagstate { margin-left: 6px; font-size: 11px; color: #7f95a1; }
 .flagrow.off { cursor: default; }
 .flagrow.changed .flagname::after { content: ' •'; color: var(--accent); }
+/* a missing model's box (model_panel.js): as the flags' question, its first line in the panel's own colour */
+.modelmissing { display: block; font-size: 12px; color: var(--warn); line-height: 1.4; border: 1px solid #6f5a35; border-radius: 6px; padding: 7px 8px; background: #2b2519; }
+.modelmissing strong { display: block; color: #f0d9a8; font-weight: 600; margin-bottom: 2px; }
 .flagsask { display: grid; gap: 6px; font-size: 12px; color: var(--warn); line-height: 1.35; border: 1px solid #6f5a35; border-radius: 6px; padding: 7px 8px; background: #2b2519; }
 .flagsask .row { margin: 0; }
 .skylist { font-size: 12px; color: var(--muted); padding: 2px 0 4px 22px; display: grid; gap: 2px; }

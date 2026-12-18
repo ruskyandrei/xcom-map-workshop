@@ -42,8 +42,8 @@ import { stepWords } from './snap_steps.js';
 import { segmented } from './dom_words.js';
 
 export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gridOrigin, HANDLE_PICK, ladderNow, materialCache,
-                                    pickables, projector, renderer, restingHint, sceneChanged, select, showPop, track,
-                                    volumeHint, world }) {
+                                    pickables, projector, renderer, restingHint, sceneChanged, select, showPop, solidsOf = () => null,
+                                    track, volumeHint, world }) {
   // Cover blocks (cover.js): invisible pieces that give cover, made by the Build from a recipe (compiler.COVER_RECIPES,
   // served in families.json). A block is a piece like any other here, drawn from a box the page makes itself (its
   // synthetic mesh and material in data.meshes and data.materials, and in the caches as if loaded), at its corner.
@@ -317,6 +317,17 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
       if (root && isFloor(root.userData.source.cover)) floorNote(root);
     });
   }
+  // A placed model's collision at its scale (its asset's solids, which the server gives with its mesh: model_wiring.js
+  // solidsOf), as the map's pieces' come: one for each of its meshes, made once; none while it is drawn as its box.
+  const modelSolids = new Map();
+  function modelCollision(mesh) {
+    if (!modelSolids.has(mesh)) {
+      const elements = solidsOf(mesh);
+      if (!elements) return undefined;
+      modelSolids.set(mesh, collisionMesh({ simple: true, elements }));
+    }
+    return modelSolids.get(mesh);
+  }
   // Each piece's box (drawn mesh, a little wider, as its hulls may be), kept while it doesn't move.
   const groundBoxes = new WeakMap();
   function groundBox(root) {
@@ -355,7 +366,7 @@ export function createCoverWiring({ $, alongLine, camera, editChanged, gizmo, gr
         if (root === on) higher(groundRay.intersectObjects(root.userData.parts, false)[0]?.point.y);
         continue;
       }
-      const c = lineCollision?.get(source.mesh);
+      const c = lineCollision?.get(source.mesh) ?? modelCollision(source.mesh);
       if (c?.simple) for (const solid of c.solids) higher(solidGround(solid, root));
       else higher(groundRay.intersectObjects(root.userData.parts, false)[0]?.point.y);
     }

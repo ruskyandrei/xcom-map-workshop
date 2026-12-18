@@ -3,7 +3,8 @@
 // - where the project's buildings list a piece, by the game editor's rule from the box of what is drawn of it where it
 //   stands, the map's own buildings changed carrying what the map saved (projectListings);
 // - where the map's own buildings that are not changed list it: its saved listings, or a copy's moved to the floor it
-//   stands in (mapListings), a made shape's by its own box (shellListings); both together (listingsNow);
+//   stands in (mapListings), a made shape's and a placed model's by its own box (shellListings); both together
+//   (listingsNow);
 // - the key of the pieces' edits (moved, deleted) that the cutaway and the ground grid follow (editedKey).
 //
 // createFloorListings takes what it needs of app.js as one argument object, when app.js makes it: the buildings and
@@ -114,7 +115,8 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
   function mapListings(root) {
     const o = root.userData.source, edits = mapEdits(), keep = l => !edits.exportIds.has(l.building);
     if (!o.added && !root.userData.edit) return withForced(root, edits.exportIds.size ? (o.floors || []).filter(keep) : o.floors || []);
-    if (o.added?.generated?.kind === 'shell') return shellListings(root, edits);
+    // (a placed model too: listed by its own box, never its donor's, as a made shape of the structure role)
+    if (['shell', 'model'].includes(o.added?.generated?.kind)) return shellListings(root, edits);
     const original = originalOf(o), listings = original?.floors ?? [];
     if (!listings.length || !(data.exporterVersion >= 15) || !data.buildings?.length) return withForced(root, []);
     const key = `${root.matrix.elements.join(',')}|${buildingsVersion}|${root.userData.hidesWithFloor ? 'h' : ''}`;
@@ -151,7 +153,7 @@ export function createFloorListings({ allBuildings, boxOf, mapEdits, mapIdOf, mo
     const near = data.buildings.some(b => !edits.exportIds.has(b.id) && touchedFloors(rough, b.floors, -Infinity).length);
     const box = near ? boxOf(root, true)?.slice() : null;
     root.userData.listingsKey = key;
-    root.userData.listings = madeShapeListings(o.added.generated.shell, box, data.buildings, edits.exportIds, listed, Boolean(o.cutout));
+    root.userData.listings = madeShapeListings(o.added.generated.shell ?? null, box, data.buildings, edits.exportIds, listed, Boolean(o.cutout));
     return root.userData.listings;
   }
   // After an edit ends (a drag let go, an undo): copies and moved pieces may stand in other floors now, and the Floor

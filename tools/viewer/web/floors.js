@@ -630,6 +630,7 @@ export function ruleListing(floors, mask) {
  *  export record's (`sourceCollides`, a copy's its donor's; false: it collides with nothing). `generated`: a copy's made
  *  request, or none. The cutout mask stays the donor's component's (`cutout`), as the Build's rule reads it. */
 export function listCollides(generated, sourceCollides) {
+  // (a placed model's `collides` is its asset's collision mode's, its template's: model_wiring.js modelSource)
   return generated?.kind === 'shell' ? shellCollides(generated.shell) : sourceCollides !== false;
 }
 /** Where the map's own buildings that the project leaves as they are list a made shape (the Build's

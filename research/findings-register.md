@@ -15,7 +15,7 @@ Statuses:
 - F-480 (18 December, the asset library's L1b trial). A placed model builds offline, quick and baked, on a map
   and on the test stage; the baked map build played in [EXP-190](experiments/EXP-190-placed-models-in-the-game.md)
   (its materials group, sRGB mask and role properties drew rightly, F-481). Left: the quick and stage builds in the
-  game, KB-89, KB-90, plain Enemy Within.
+  game, KB-106, plain Enemy Within (KB-105 is fixed).
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
   [EXP-160](experiments/EXP-160-startup-grid.md) repeated the failure. The landed layout played up to 20.
@@ -970,7 +970,7 @@ test stage, then built quick and baked into scratch folders and read back).
   `XComMapEdGeo.Materials` (its net indices following URB_Bar's ArcadeMachine), drew the sRGB mask and each texture's
   role properties as the game's own, the glow at `EmsValue` 1 lit where the mask puts it (pale parts near white, F-483), the mirrored placement right
   side out, and kept it all through a save and load (F-481); the textures' memory matched `assetWeight` (F-482).
-- **Open.** The quick build and the stage's builds not played. The page draws a model as its hint piece (KB-89); an older queue stops once after the upgrade (KB-90). Plain Enemy
+- **Open.** The quick build and the stage's builds not played. The page drew a model as its hint piece until the page learnt the kind (KB-105, fixed since); an older queue stops once after the upgrade (KB-106). Plain Enemy
   Within not read (no plain install here).
 
 ### F-433 · The game's textures by role: packed masks are sRGB, normals grouped and unpacked

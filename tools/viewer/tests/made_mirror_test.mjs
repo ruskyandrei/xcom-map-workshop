@@ -314,6 +314,13 @@ const rock = { kind: 'ground', version: POINTS_VERSION, ground: { shape: 'rock',
   }
 }
 
+// ---- a placed model: one factor of its signed scale turned, its pivot kept (the cases' `models`)
+{
+  const { models } = JSON.parse(readFileSync(new URL('./made_mirror_cases.json', import.meta.url), 'utf8'));
+  assert.ok(models.length >= 4);
+  for (const c of models) assert.deepEqual(mirroredMade(c.generated, c.axis), c.mirrored, c.name);
+}
+
 // ---- what is refused, and numbers that are not a made piece's
 assert.deepEqual(mirroredMade({ kind: 'relit', version: 1 }, 0), { refused: MIRROR_WORDS.kind });
 assert.deepEqual(mirroredMade({ kind: 'shell', version: 1, shell: {} }, 0), { refused: MIRROR_WORDS.shell });

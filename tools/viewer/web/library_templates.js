@@ -161,7 +161,8 @@ export function createLibraryTemplates({ boundsOf, buildRoot, collisionMesh, eff
   // applied. Gives what could not be had, as sentences.
   async function loadForeignTemplates(added, progress = null) {
     const wanted = new Map(), effects = new Map(), failed = [];
-    for (const e of added) if (!e.template && isForeignTarget(e.from)) (e.kind ? effects : wanted).set(targetKey(e.from), e.from);
+    // (a placed model's `from` is only a hint of a donor, never read: model_wiring.js)
+    for (const e of added) if (!e.template && e.generated?.kind !== 'model' && isForeignTarget(e.from)) (e.kind ? effects : wanted).set(targetKey(e.from), e.from);
     const list = [...wanted.values()], effectList = [...effects.values()];
     if (list.length > 1) await readLibraryRecords(list, (done, total) => progress?.('reading', done, total));
     if (effectList.length > 1) await readEffectRecords(effectList);

@@ -212,7 +212,8 @@ def check_made_prefab(browser, url, open_viewer):
     # saved (the current schema), read back and placed again: each piece is what it was
     saved = page.evaluate("async () => viewer.savePrefab('Made pieces check')")
     doc = page.evaluate('id => viewer.prefabApi.load(id)', saved['id'])
-    assert doc['schemaVersion'] == 10, doc['schemaVersion']
+    # (the current schema: 11 since a placed model, the asset library's stage L1b)
+    assert doc['schemaVersion'] == 11, doc['schemaVersion']
     assert next(e for e in doc['pieces'] if e.get('generated', {}).get('kind') == 'fracWall')['durability'] == 'indestructible'
     again = page.evaluate("""async ([id, along]) => {
       const T = await import('/vendor/three/three.module.js'), doc = await viewer.prefabApi.load(id), clip = await viewer.prefabClip(doc);
