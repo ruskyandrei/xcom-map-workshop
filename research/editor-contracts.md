@@ -1968,6 +1968,47 @@ checked against its row. The table's digest (`table_digest`) is over the rows wi
   `assetsChanged`) and Play's result name the changes; an install warns. The queue's attempt rows and a job carry the
   table's digest as `assets`.
 
+## 27. What the page reads of the user's assets (18 December 2026, asset library stage L2a)
+
+The page reads the user's models through the server ([asset_page.py](../tools/viewer/asset_page.py), the store
+`builds.assets` from the settings), never the assets folder itself. Reads only: an import, a save and a delete are a
+later stage's.
+
+- **`GET /assets/models.json`** (`?q=words`, matched as `AssetStore.list` matches: every word in the name, id or a
+  tag): `{version: 1, folder: bool (the folder exists), models: [row]}`, a row `{id, name, tags, revision, savedAt,
+  state: ok|newer|unreadable, error?, record: "/assets/models/<id>.json", digest?, facts?}`, `facts` as
+  `asset_model.facts` (`box` [x0, y0, z0, x1, y1, z1] game units at scale one, `size`, `tiles` [x, y], `levels`,
+  `storeys`, `triangles`, `parts`, `slots`, `dropped`). No store set: `{version: 1, models: [], folder: false}`.
+- **`GET /assets/models/<id>.json`**: the model's page record `{version: 1, kind: "model", id, name, tags, revision,
+  savedAt, digest, facts, mesh: {url, sections: [slot index of each primitive, in order], bounds: [centre x, y, z,
+  half x, y, z, radius]}, slots: [{name, material}], materials: {id: record}, textures: {id: {url, container: "dds",
+  format: "PF_DXT1", role, side, srgb}}, collision: {mode, solids: [[x, y, z, ...] each solid's triangles, game axes,
+  scale one]}, light: {density}, flags (the asset's own, or null), approximation (words, or null), notes: [words]}`.
+  `Cache-Control: no-store`. A missing model: 404 `{error, code: "missing", id, deleted}`, `deleted` null or the newest
+  deleted copy's `{entry, when: "YYYYMMDD", name, revision, facts?}` (its box read from the copy, which is not restored).
+  A newer schema's: 409 (`code` newer); damaged files: 409 (`code` damaged); a model the reader can't take: 422.
+- **The files**, under `/cache-assets/`, served as the cache's other files are (`Last-Modified`, revalidated: fetched
+  once) and by their exact form only (`asset_page.file_path`; anything else is refused):
+  `/cache-assets/<content digest>/page-<code>.glb` (the geometry at scale one, written by `mesh.py`'s writer: the
+  Build's triangles in the page's axes, a triangle of no area left out, one primitive a slot that has triangles in slot
+  order, each corner's normal and tangent as the Build makes them, UV channel 0) and
+  `/cache-assets/textures/<key>.dds` (a slot texture: a DDS file around the exact DXT1 mip blocks the Build writes,
+  `material_make.encoded`'s, the levels under 4 by 4 one block each; `.dds.png` for a GPU without the blocks). `code`
+  is twelve hex of the code that writes them. They are kept under `<cache>/assets/<digest>/` with `page-<code>.json`
+  (what the record is made from) and `<cache>/materials/custom/<key>/page-1.dds`, made on the first read.
+- **A slot's material** is the Build's instance: the control's page record (`material_control`: URB_Bar's
+  `ArcadeMachine.Materials.ArcadeMachine`, read with `library_assets.materials`) naming the slot's textures, its
+  `EmsValue` `material_make.GLOW`, no opacity (the slot's packed mask is opaque throughout, so the control's cut-out
+  cuts nothing), and its `program` sliced again from the control's compiled shaders with those values
+  (`material_programs.shader_key`, `match`, `shader_slice.slice_material`), its samplers of the three roles the slot's
+  textures with their sRGB reading (`material_make.ROLE_PROPERTIES`), any other the control's own. Where the control
+  can't be read (no game install, its map unreadable) each slot is a plain record of its colour texture and
+  `approximation` says so and why.
+- **A placement at a scale** is drawn from the mesh at scale one by the page ([made_models.js](../tools/viewer/web/made_models.js)
+  `scaledArrays`, made_model.placed's rule and the Build's corner frames), held to `asset_page.page_arrays` by
+  [model_scale_cases.json](../tools/viewer/tests/model_scale_cases.json): one geometry for each asset and signed scale
+  (`modelMeshKey`), one texture for each key.
+
 ## What E0 still lacks
 
 - **Resolver discrepancy fixtures.** Test cases capturing the known differences between the preview resolver and the

@@ -1344,6 +1344,30 @@ class Handler(SimpleHTTPRequestHandler):
             self.drain_body()
         return True
 
+    # The user's assets as the page reads them (asset_page.py; the asset library plan, 10.7): GET /assets/models.json
+    # (?q=words) lists the models, GET /assets/models/<id>.json is one model's page record. Reads only; the files it
+    # names are served by digest from the cache under /cache-assets/ (translate_path), never from the assets folder.
+    def handle_assets(self, method):
+        parts = urlsplit(self.path).path.strip('/').split('/')
+        if parts[0] != 'assets': return False
+        self.body_read = False
+        try:
+            import asset_page
+            import asset_store
+            if method != 'GET': raise ProjectError(405, 'Not allowed.')
+            if self.builds is None: raise ProjectError(404, 'This server has no assets.')
+            store = asset_store.AssetStore(self.builds.assets) if self.builds.assets else None
+            status, answer = asset_page.answer(parts[1:], parse_qs(urlsplit(self.path).query), store, self.builds.cache,
+                                               lambda: asset_page.control_material(self.library))
+            self.send_json(status, answer, store=False)
+        except ProjectError as error:
+            self.send_json(error.status, dict(error=error.message, **error.extra))
+        except (OSError, ValueError) as error:
+            self.send_json(500, dict(error=f'The assets could not be read: {error}'))
+        finally:
+            self.drain_body()
+        return True
+
     # The cache filled ahead of use (precache.py): GET /precache.json (?plan=1 adds what there is to do),
     # POST /precache/start {pieces, maps} and POST /precache/cancel.
     def handle_precache(self, method):
@@ -1451,7 +1475,7 @@ class Handler(SimpleHTTPRequestHandler):
     ROUTES = {
         'GET': ('tactical', 'imports', 'map', 'families', 'collision', 'wave', 'background_sound', 'atmospheres', 'sun_curve',
                 'flights', 'patch_actions', 'generated', 'looks', 'play', 'squad', 'manager', 'queue', 'setup',
-                'precache', 'library', 'materials', 'prefabs', 'prefab_tests', 'log', 'project'),
+                'precache', 'library', 'materials', 'assets', 'prefabs', 'prefab_tests', 'log', 'project'),
         'HEAD': ('wave', 'background_sound'),
         'PUT': ('squad', 'library', 'prefabs', 'project'),
         'POST': ('tactical', 'stop', 'imports', 'map', 'generated', 'play', 'squad', 'manager', 'queue', 'setup', 'precache',
@@ -1521,6 +1545,12 @@ class Handler(SimpleHTTPRequestHandler):
             # a library piece's meshes and textures (library.py): <donor>/<generation>/<file>
             if self.library is None: return str(WEB / ".denied")
             root,rel=pieces_root(self.library.cache).resolve(),request[len('/cache-library/'):]
+        elif request.startswith('/cache-assets/'):
+            # a model's page mesh and textures by digest (asset_page.py): only the files it names, never the assets
+            import asset_page
+            found = asset_page.file_path(self.builds.cache if self.builds is not None else None, request[len('/cache-assets/'):])
+            if found is None: return str(WEB / ".denied")
+            root, rel = found.parent, found.name
         elif request.startswith(build_light.URL):
             # a Build's own light's files (build_light.py): <buildId>/<file>
             build_id,_,rel=request[len(build_light.URL):].partition('/')

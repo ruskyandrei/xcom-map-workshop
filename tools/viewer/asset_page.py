@@ -1,0 +1,473 @@
+"""What the editor's page reads of the user's assets (the asset library plan, 10.7 and 8.5): the listing the Add panel's
+Models scope shows, one model's page record, and the files the page draws it with, each made from the store's checked
+files into the cache under the asset's content digest and served from there, never from the assets folder.
+
+    listing(store, cache, words)        {version, models: [row]}: each model's name, tags, revision, digest and facts
+                                        (its size in tiles and storeys, its triangles), and its record's address
+    model(store, cache, aid, control)   the page record of one model (`record` below), its files made on first asking;
+                                        a ProjectError 404 (code missing) with what the deleted assets keep of it
+    file_path(cache, rel)               the file a /cache-assets/ address names (translate_path's), or None: only a
+                                        digest's page mesh and a texture key's page DDS, each by its exact form
+    page_arrays(geo, scale)             the page's triangles of a geometry at a signed scale (the twin of the page's
+                                        made_models.js scaledArrays, both held to tests/model_scale_cases.json)
+
+The files (under the server's cache folder):
+
+    <cache>/assets/<digest>/page-<code>.glb     the model's geometry at scale one, written by mesh.py's writer: the
+                                                same triangles the Build writes (asset_model.geometry through
+                                                made_model.placed, a triangle of no area left out as made_model's faces
+                                                leave it), in the page's axes (game x, z, y), each corner's normal and
+                                                tangent as the Build makes them (made_mesh's corner frame), UV channel
+                                                0, one primitive a slot that has triangles, in slot order
+    <cache>/assets/<digest>/page-<code>.json    what the record is made from: the facts, the sections, each slot's
+                                                textures' keys, the collision solids at scale one
+    <cache>/materials/custom/<key>/page-<v>.dds each slot texture as a DDS file around the exact mip blocks the Build
+                                                writes (material_make.encoded's cache beside it, `mips`)
+
+`code` is the first twelve hex of a SHA-256 over this module's and the readers' code, so a changed writer is never
+served an old file. Everything here is derived: deleting it costs only the time to make it again. The page applies a
+placement's signed scale itself (made_models.js), as made_model.placed applies it in the Build.
+
+The record (GET /assets/models/<id>.json; research/editor-contracts.md section 27):
+
+    {version, kind: 'model', id, name, tags, revision, savedAt, digest, facts {box, size, tiles, levels, storeys,
+     triangles, parts, slots, dropped}, mesh {url, sections: [slot], bounds}, slots [{name, material}],
+     materials {id: the page's material record}, textures {id: {url, container 'dds', format 'PF_DXT1', srgb, role}},
+     collision {mode, solids: [[x, y, z, ...] a solid's triangles, game axes, scale one]}, light {density},
+     flags (the asset's own, or null), approximation (words, or null), notes}
+
+A slot's material is the Build's: the control instance (material_control: URB_Bar's ArcadeMachine, an instance of
+PROP_Objects) with its textures the slot's own and its EmsValue material_make.GLOW, its program sliced from the
+control's compiled shaders with those values (material_programs, shader_slice), so the Game look draws what the Build
+writes. Where the control can't be read (no game install, or its map not readable), a plain record of the slot's
+colour texture, labelled in `approximation`.
+"""
+import hashlib
+import json
+import os
+import re
+import sys
+import threading
+from pathlib import Path
+
+import numpy as np
+
+if str(Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.append(str(Path(__file__).resolve().parents[1]))     # tools/paths.py
+import paths  # noqa: E402
+paths.use('bake')
+import asset_model  # noqa: E402
+import made_model  # noqa: E402
+import made_store  # noqa: E402
+import material_make  # noqa: E402
+import model_file  # noqa: E402
+from mesh import glb_bytes  # noqa: E402
+from projects import ProjectError  # noqa: E402
+from texture import dds_header  # noqa: E402
+
+PAGE_VERSION = 1
+URL = '/cache-assets/'
+TEXTURES = 'textures'
+HERE = Path(__file__).resolve().parent
+BAKE = HERE.parent / 'bake'
+DIGEST = re.compile(r'[0-9a-f]{64}')
+MESH_FILE = re.compile(r'page-[0-9a-f]{12}\.glb')
+TEXTURE_FILE = re.compile(r'([0-9a-f]{64})\.dds')
+DDS_NAME = 'page-%d.dds' % material_make.WRITER_VERSION
+# what a slot's control record has drawn by the Build's instance (material_make: EmsValue GLOW, the textures its own)
+CONTROL = ('URB_Bar', 'ArcadeMachine.Materials.ArcadeMachine')
+SEE_THROUGH = ('BLEND_Translucent', 'BLEND_Additive', 'BLEND_Modulate')
+_LOCKS, _LOCK = {}, threading.Lock()
+
+
+def code():
+    """The twelve hex naming this code's files."""
+    h = hashlib.sha256(b'asset page %d\0' % PAGE_VERSION)
+    h.update(made_store.code_digest(HERE, ('asset_page.py', 'mesh.py')))
+    h.update(made_store.code_digest(BAKE, ('asset_model.py', 'made_model.py', 'made_mesh.py', 'model_file.py',
+                                           'material_make.py', 'hulls.py')))
+    return h.hexdigest()[:12]
+
+
+def _lock(key):
+    with _LOCK:
+        return _LOCKS.setdefault(key, threading.Lock())
+
+
+# ---------------------------------------------------------------- the page's triangles
+
+def _corner_frames(pts, uvs, ns):
+    """Each corner's tangent and sign as made_mesh.assemble makes them for a triangle given its corner normals (the
+    face's tangent made square to the corner's normal, its binormal's sign against it), or None for a triangle of no
+    area (made_model._faces leaves it out)."""
+    n = np.cross(pts[1] - pts[0], pts[2] - pts[0])
+    length = float(np.linalg.norm(n))
+    if length < 1e-12:
+        return None
+    n = n / length
+    if float(np.dot(n, ns.sum(0))) < 0:
+        n = -n
+    import made_mesh
+    t, sign = made_mesh.tangent_frame([tuple(map(float, p)) for p in pts], [tuple(map(float, u)) for u in uvs],
+                                      tuple(map(float, n)))
+    t = np.array(t, np.float64)
+    out = []
+    for ck in ns:
+        tk = t - ck * float(np.dot(ck, t))
+        tl = float(np.linalg.norm(tk))
+        tk = tk / tl if tl > 1e-12 else t
+        bk = np.cross(n, t) if sign > 0 else np.cross(t, n)
+        sk = 1 if float(np.dot(np.cross(ck, tk), bk)) >= 0 else -1
+        out.append((tk, sk))
+    return out
+
+
+def page_arrays(geo, scale=(1.0, 1.0, 1.0)):
+    """The page's triangles of `geo` (asset_model's) at the signed `scale`: dict(positions, normals, tangents, uvs (flat
+    float lists, three corners a triangle), slot (a triangle's slot index)), in the page's axes (game x, z, y), each
+    triangle's corners in the order the page draws as its front (the game's second and third corners swapped, the
+    axes being a mirror image), its tangent the page's form (game x, z, y and the binormal's sign negated, as the
+    export writes a mesh's)."""
+    p = made_model.placed(geo, list(scale))
+    positions, normals, tangents, uvs, slot = [], [], [], [], []
+    for t in range(len(p['positions'])):
+        pts, ns, us = p['positions'][t], p['normals'][t], p['uvs'][t]
+        frames = _corner_frames(pts, us, ns)
+        if frames is None:
+            continue
+        for k in (0, 2, 1):
+            x, y, z = (float(v) for v in pts[k])
+            positions += [x, z, y]
+            a, b, c = (float(v) for v in ns[k])
+            normals += [a, c, b]
+            tk, sk = frames[k]
+            tangents += [float(tk[0]), float(tk[2]), float(tk[1]), float(-sk)]
+            uvs += [float(us[k][0]), float(us[k][1])]
+        slot.append(int(p['slot'][t]))
+    return dict(positions=positions, normals=normals, tangents=tangents, uvs=uvs, slot=slot)
+
+
+def glb_of(arrays):
+    """The GLB (mesh.glb_bytes) of page arrays: one primitive a slot with triangles, in slot order; and those slots."""
+    order = sorted(range(len(arrays['slot'])), key=lambda t: arrays['slot'][t])
+    mesh = dict(positions=[], normals=[], tangents=[], uvs=[[]], colors=[], indices=[], sections=[])
+    sections = []
+    for t in order:
+        s = arrays['slot'][t]
+        if not mesh['sections'] or mesh['sections'][-1]['slot'] != s:
+            mesh['sections'].append(dict(slot=s, first=len(mesh['indices']), count=0))
+            sections.append(s)
+        base = len(mesh['positions']) // 3
+        for k in range(3):
+            c = 3 * t + k
+            mesh['positions'] += arrays['positions'][3 * c:3 * c + 3]
+            mesh['normals'] += arrays['normals'][3 * c:3 * c + 3]
+            mesh['tangents'] += arrays['tangents'][4 * c:4 * c + 4]
+            mesh['uvs'][0] += arrays['uvs'][2 * c:2 * c + 2]
+        mesh['indices'] += [base, base + 1, base + 2]
+        mesh['sections'][-1]['count'] += 3
+    if not mesh['positions']:
+        raise ProjectError(422, 'The model has no triangles to draw.', code='empty')
+    return glb_bytes(mesh), sections
+
+
+def solids_of(geo, mode):
+    """The collision solids at scale one as the page's ground reads take them (cover_wiring.js collisionMesh): each a
+    flat list of its triangles' corners, game axes."""
+    elements, notes = made_model.solids(geo, [1.0, 1.0, 1.0], mode)
+    out = []
+    for e in elements:
+        v, tris = e['VertexData'], e['FaceTriData']      # (the triangles' corner indices, three a triangle)
+        out.append([round(float(x), 3) for i in tris for x in v[int(i)]])
+    return out, notes
+
+
+def bounds_of(box):
+    """A box (x0, y0, z0, x1, y1, z1) as a scene's mesh bounds: centre, half sizes and the sphere's radius."""
+    c = [(box[k] + box[k + 3]) / 2 for k in range(3)]
+    h = [(box[k + 3] - box[k]) / 2 for k in range(3)]
+    return [round(v, 3) for v in c + h + [float(np.linalg.norm(h))]]
+
+
+# ---------------------------------------------------------------- the store's side
+
+def _digest_of(record):
+    """The asset's content digest from its record alone (its files' SHA-256s are in it)."""
+    import asset_store
+    return asset_store.content_digest('model', record, {n: e['sha256'] for n, e in record['files'].items()})
+
+
+def _texture_path(cache, key):
+    return Path(cache).joinpath(*material_make.FOLDER, key, DDS_NAME)
+
+
+def _write(path, data):
+    temp = '%s.%d.%d.tmp' % (path, os.getpid(), threading.get_ident())
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(temp, 'wb') as f:
+        f.write(data)
+    os.replace(temp, path)
+
+
+def _page_file(cache, record, data_of):
+    """The page's facts of the asset (its kept page-<code>.json, made with its GLB and DDS files where any is
+    missing): dict(digest, facts, sections, slots [{name, textures {role: {key, side}}}], solids, notes)."""
+    digest = _digest_of(record)
+    folder = asset_model.folder_of(cache, digest)
+    stem = 'page-' + code()
+    kept = folder / (stem + '.json')
+    with _lock(digest):
+        try:
+            page = json.loads(kept.read_text(encoding='utf-8'))
+            if (page.get('version') == PAGE_VERSION and (folder / (stem + '.glb')).is_file()
+                    and all(_texture_path(cache, t['key']).is_file() for s in page['slots'] for t in s['textures'].values())):
+                return page
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+        data = data_of()
+        try:
+            geo, _ = asset_model.cached(cache, digest, record, data)
+            model = model_file.read(data)
+        except model_file.ModelError as error:
+            raise ProjectError(422, 'The model %s can\'t be drawn: %s' % (record.get('id'), error), code='unreadable')
+        glb, sections = glb_of(page_arrays(geo))
+        _write(folder / (stem + '.glb'), glb)
+        slots = []
+        for slot in record['slots']:
+            textures = {}
+            for role, t in material_make.slot_textures(model, slot.get('source')).items():
+                path = _texture_path(cache, t['key'])
+                if not path.is_file():
+                    mips = material_make.encoded(cache, role, t['key'], t['make'])
+                    _write(path, dds_header(mips[0][0], mips[0][1], 'DXT1', len(mips[0][2]), len(mips))
+                           + b''.join(b for _, _, b in mips))
+                textures[role] = dict(key=t['key'], side=t['side'])
+            slots.append(dict(name=slot['name'], textures=textures))
+        solids, notes = solids_of(geo, record['collision']['mode'])
+        page = dict(version=PAGE_VERSION, digest=digest, facts=asset_model.facts(geo), sections=sections, slots=slots,
+                    solids=solids, notes=[n['words'] for n in notes] + [str(n.get('message') or n.get('code'))
+                                                                         for n in geo['notes'] if isinstance(n, dict)])
+        _write(kept, (json.dumps(page) + '\n').encode())
+        return page
+
+
+def _row(store, cache, summary):
+    """A listing row: the summary's words, and for a model that reads, its digest, facts and record's address."""
+    row = {k: summary.get(k) for k in ('id', 'name', 'tags', 'revision', 'savedAt', 'state', 'error') if k in summary}
+    row['record'] = '/assets/models/%s.json' % summary['id']
+    if summary.get('state') != 'ok':
+        return row
+    try:
+        record = store.load('model', summary['id'])
+        page = _page_file(cache, record, lambda: store.read_file('model', summary['id'], 'model.glb', record))
+    except ProjectError as error:
+        return dict(row, state='unreadable', error=error.message)
+    return dict(row, digest=page['digest'], facts=page['facts'])
+
+
+def listing(store, cache, words=()):
+    """The Add panel's Models scope: every model of the store (its words matched as AssetStore.list matches them)."""
+    if store is None:
+        return dict(version=PAGE_VERSION, models=[], folder=False)
+    try:
+        rows = store.list('model', words)
+    except ProjectError as error:
+        raise ProjectError(500, 'The asset library could not be read: %s' % error.message)
+    return dict(version=PAGE_VERSION, models=[_row(store, cache, r) for r in rows], folder=store.root.is_dir())
+
+
+def _deleted(store, cache, aid):
+    """What the deleted assets keep of `aid`, newest first: {entry, when, name, revision, facts?}, or None."""
+    for d in store.deleted('model'):
+        if d['id'] != aid:
+            continue
+        out = dict(entry=d['entry'], name=d.get('name'), revision=d.get('revision'),
+                   when=d['entry'].split(' ', 1)[0][:8])
+        try:
+            # (its box, from the copy kept with it: read, never restored)
+            place = store.state('deleted', 'model', d['entry'], aid)
+            record = json.loads((place / 'asset.json').read_text(encoding='utf-8'))
+            data = (place / 'model.glb').read_bytes()
+            if hashlib.sha256(data).hexdigest() == record['files']['model.glb']['sha256']:
+                geo, _ = asset_model.cached(cache, _digest_of(record), record, data)
+                out['facts'] = asset_model.facts(geo)
+        except (OSError, ValueError, KeyError, TypeError, model_file.ModelError, ProjectError):
+            pass
+        return out
+    return None
+
+
+def model(store, cache, aid, control=None):
+    """The page record of the model `aid` (the module's notes). `control()`: the control's page material and its
+    textures for a slot's textures (control_material), or None where there is none to read."""
+    if store is None:
+        raise ProjectError(404, 'No assets folder is set.', code='missing', id=aid)
+    try:
+        record = store.load('model', aid)
+    except ProjectError as error:
+        if error.extra.get('code') == 'missing':
+            raise ProjectError(404, error.message, code='missing', id=aid, deleted=_deleted(store, cache, aid))
+        raise
+    page = _page_file(cache, record, lambda: store.read_file('model', aid, 'model.glb', record))
+    digest = page['digest']
+    textures = {}
+    for slot in page['slots']:
+        for role, t in slot['textures'].items():
+            textures['asset:' + t['key'][:24]] = dict(url='%s%s/%s.dds' % (URL, TEXTURES, t['key']), container='dds',
+                                                       format='PF_DXT1', role=role, side=t['side'],
+                                                       srgb=material_make.ROLE_PROPERTIES[role]['srgb'])
+    base, why = (control() if control else (None, 'the game install is not set'))
+    materials, approximation = {}, None
+    for k, slot in enumerate(page['slots']):
+        ids = {role: 'asset:' + t['key'][:24] for role, t in slot['textures'].items()}
+        mid = 'asset:%s:m%d' % (digest[:16], k)
+        if base is not None:
+            materials[mid] = slot_material(base, ids, '%s · %s' % (record['name'], slot['name']), textures)
+        else:
+            materials[mid] = plain_material(ids, '%s · %s' % (record['name'], slot['name']))
+    if base is None:
+        approximation = ('Drawn in a plain material (its colour texture, lit by the view\'s lights): the game\'s '
+                         'shader could not be read here (%s). The Build draws it in the game\'s.' % why)
+    return dict(version=PAGE_VERSION, kind='model', id=aid, name=record['name'], tags=record.get('tags', []),
+                revision=record['revision'], savedAt=record.get('savedAt'), digest=digest, facts=page['facts'],
+                mesh=dict(url='%s%s/page-%s.glb' % (URL, digest, code()), sections=page['sections'],
+                          bounds=bounds_of(page['facts']['box'])),
+                slots=[dict(name=s['name'], material='asset:%s:m%d' % (digest[:16], k)) for k, s in enumerate(page['slots'])],
+                materials=materials, textures=textures,
+                collision=dict(mode=record['collision']['mode'], solids=page['solids']),
+                light=dict(density=record['light']['density']), flags=record.get('flags'),
+                approximation=approximation, notes=page['notes'])
+
+
+# ---------------------------------------------------------------- the materials
+
+def plain_material(ids, name):
+    """A slot drawn plainly: its colour texture, a little shine, no program (the labelled approximation)."""
+    return dict(name=name, parents=[], diffuse=ids.get('Diffuse'), normal=ids.get('Normal'), opacity=None, emissive=None,
+                blend='BLEND_Opaque', twoSided=False, vectors=dict(TintColor=[1, 1, 1, 1], SpcColor_SpcGloss=[1, 1, 1, 10]),
+                scalars=dict(EmsValue=material_make.GLOW), staticSwitches={},
+                render=dict(family='generic', diffuseParameter='Diffuse', uv=dict(channel=0, scale=[1, 1])),
+                approximation=True)
+
+
+def slot_material(base, ids, name, textures):
+    """A slot's page material: the control's record (control_material's `record`) naming the slot's textures, its
+    program's samplers of the Build's roles the slot's (with their sRGB reading), any other the control's own (its
+    texture records added to `textures`)."""
+    rec = json.loads(json.dumps(base['record']))
+    rec.update(name=name, diffuse=ids.get('Diffuse'), normal=ids.get('Normal'), opacity=None, emissive=None)
+    rec['scalars'] = dict(rec.get('scalars') or {}, EmsValue=material_make.GLOW)
+    # (the Build's instance keeps the control's cut-out, which reads the packed mask's alpha: the slot's DXT1 mask is
+    # opaque throughout, so nothing is cut, and the page draws it whole)
+    rec['render'] = {k: v for k, v in (rec.get('render') or {}).items() if not k.startswith('opacity')}
+    rec['textureParameters'] = {role: ids[role] for role in ids}
+    prog = base.get('program')
+    if prog:
+        prog = json.loads(json.dumps(prog))
+        for t in prog['textures'].values():
+            if t.get('engine'):
+                continue
+            if t.get('parameter') in ids:
+                t.update(texture=ids[t['parameter']], srgb=material_make.ROLE_PROPERTIES[t['parameter']]['srgb'])
+            elif t.get('texture') in base['textures']:
+                textures.setdefault(t['texture'], base['textures'][t['texture']])
+        rec['program'] = prog
+    else:
+        rec.pop('program', None)
+    return rec
+
+
+def control_material(library):
+    """(dict(record, program, textures), None) of the control as the page draws a slot's instance, its program sliced
+    again with the instance's values (EmsValue GLOW), or (None, why not)."""
+    if library is None:
+        return None, 'this server reads no game install'
+    import library_assets
+    try:
+        with library.piece_lock:
+            game, shared = library.install(), library.shared()
+            if game is None:
+                return None, 'the game install is not set'
+            answer = library_assets.materials(library.cache, game, CONTROL[0], [CONTROL[1]], shared)
+            key = answer['found'].get(CONTROL[1])
+            if key is None:
+                return None, 'the control material %s is not in %s' % (CONTROL[1], CONTROL[0])
+            record = answer['materials'][key]
+            textures = {k: dict(v, url=v['url'] if v['url'].startswith('/') else answer['base'] + v['url'])
+                        for k, v in answer['textures'].items()}
+            program = _resliced(library, game, shared, record) if record.get('program') else None
+    except (ProjectError, OSError, ValueError, KeyError, TypeError) as error:
+        return None, 'the control material could not be read (%s)' % (getattr(error, 'message', None) or error)
+    rec = {k: v for k, v in record.items() if k != 'program'}
+    return dict(record=rec, program=program, textures=textures), None
+
+
+_SLICED = {}
+
+
+def _resliced(library, game, shared, record):
+    """The control's program sliced from its compiled shaders with the Build's instance's values: its own vectors and
+    scalars, EmsValue material_make.GLOW (material_programs.program's steps, its textures the control's as exported).
+    The control's own program where its shaders can't be followed again."""
+    import library_assets
+    import material_programs
+    import shader_slice
+    old = record['program']
+    path = library_assets.donor_path(game, CONTROL[0], shared)
+    key = (str(path), json.dumps(old.get('map'), sort_keys=True), material_make.GLOW)
+    if key in _SLICED:
+        return _SLICED[key]
+    try:
+        p = library_assets._open(shared, path)
+        index = p.by_name.get(CONTROL[1]) or {k.lower(): v for k, v in p.by_name.items()}.get(CONTROL[1].lower())
+        cache = library_assets.programs(library.cache, shared).cache_for(p.path)
+        _, base, switches, _ = material_programs.shader_key(p, index)
+        _, smap = material_programs.match(cache, base, switches)
+        values = {'vectors': record.get('vectors') or {}, 'scalars': dict(record.get('scalars') or {}, EmsValue=material_make.GLOW)}
+        prog = shader_slice.slice_material(cache, smap, values, translucent=record.get('blend') in SEE_THROUGH)
+        by_parameter = {t.get('parameter'): t for t in old['textures'].values() if t.get('parameter')}
+        by_index = {t.get('index'): t for t in old['textures'].values()}
+        for t in prog['textures'].values():
+            if t.get('engine'):
+                continue
+            was = by_parameter.get(t.get('parameter')) or by_index.get(t.get('index'))
+            if was is None or 'texture' not in was:
+                raise ValueError('its texture %s has no export' % (t.get('parameter') or t.get('index')))
+            t.update(texture=was['texture'], srgb=was.get('srgb'))
+        prog['map'] = old.get('map')
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, shader_slice.Refused) as error:
+        prog = dict(old, note='sliced with the control\'s own values: %s' % error)
+    _SLICED[key] = prog
+    return prog
+
+
+# ---------------------------------------------------------------- the files' addresses
+
+def file_path(cache, rel):
+    """The cache file a /cache-assets/ address (`rel`, after the prefix) names, or None for any other: a digest's page
+    mesh (<digest>/page-<code>.glb) or a texture's page DDS (textures/<key>.dds)."""
+    if cache is None:
+        return None
+    parts = rel.split('/')
+    if len(parts) != 2:
+        return None
+    if parts[0] == TEXTURES:
+        m = TEXTURE_FILE.fullmatch(parts[1])
+        return _texture_path(cache, m.group(1)) if m else None
+    if DIGEST.fullmatch(parts[0]) and MESH_FILE.fullmatch(parts[1]):
+        return asset_model.folder_of(cache, parts[0]) / parts[1]
+    return None
+
+
+def answer(parts, query, store, cache, control=None):
+    """(status, body) of a GET under /assets/ (`parts` the path's parts after `assets`)."""
+    if parts == ['models.json']:
+        words = [w for w in ' '.join(query.get('q', [])).split() if w]
+        return 200, listing(store, cache, words)
+    if len(parts) == 2 and parts[0] == 'models' and parts[1].endswith('.json'):
+        return 200, model(store, cache, parts[1][:-5], control)
+    raise ProjectError(404, 'No such asset address.')
+
+
+__all__ = ['PAGE_VERSION', 'URL', 'answer', 'bounds_of', 'code', 'control_material', 'file_path', 'glb_of', 'listing',
+           'model', 'page_arrays', 'plain_material', 'slot_material', 'solids_of']
