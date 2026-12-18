@@ -423,8 +423,8 @@ Statuses:
   build (the car gone), standing on its tiles not shown (the grid's edge).
 - F-78: Act1_IntroLevel alone crashed with no record; Play in game now puts a copy of its record in (offline), EXP-30
   run 3 to play.
-- F-68: what the game makes of a fracturing piece that names no toughness (852 on the install's maps) wasn't worked
-  out; the editor's Health line says so.
+- F-68: fragments with no toughness start at 1 HP according to the native code. F-423 verifies custom HP and
+  protection in battle on made walls and props.
 - F-69: fracturing pieces of their own (walls, storey floors) build since 9 November, their fragment columns carried
   with each copy and its neighbour and door listings kept only for pieces copied by the same move; EXP-28 run 1
   passed for a wall with its doors, a moved counter section and a deleted wall. Still to play: a wall's copy against
@@ -5054,6 +5054,16 @@ flags read offline. No game run.)
 
 ## Damage and glass
 
+### F-423 · Custom durability and Indestructible work on made walls and destructible props
+**Verified** on 18 December 2026 in [EXP-178](experiments/EXP-178-piece-durability.md), LWR 3.00.01.
+Four identical walls started at 1, 80 (default), 300 and protected 80 HP per fragment. One 35-point
+explosion per wall broke 13, 2, 0 and 0 of the 15 fragments respectively. One fragment lost 210 HP
+on a single 35 hit because six affected columns listed it. Two hits opened a gap through the default
+wall while the 300 HP wall still blocked every crossing. Four identical cans started at 1, 90 (default),
+300 and protected 90 HP. The first hit left 0, 73, 283 and 90. A final 1000-point blast at each site
+left only the protected wall and can intact, with their original HP and blocking flags. Debris can
+block a crossing even after every fragment is gone. No save reload or linked destruction was tested.
+
 ### F-294: A made floor broke under a rocket from below and left a floor no one sees
 **Verified** (3 December 2026: a user's report of a battle on a generated map built with 0.8.3, read offline;
 4 December: the cause read in the executable, [frac-hold.md](native/frac-hold.md), reproduced in
@@ -5411,7 +5421,7 @@ behind the editor's Destructible and Health lines (export 17, `scene_metadata.de
     a fracturing piece ([frac-hold.md](native/frac-hold.md)).
 - **Open:** 852 fracturing pieces on 44 maps name no toughness, ordinary walls and railings among them (URB_FastFood_EWI,
   URB_ResearchOutpost). The native code gives each of their fragments a health of 1 (read 4 December 2026, not
-  played); the editor shows "Unknown: no toughness set".
+  played on an unassigned donor). The editor now shows 1 HP per fragment. F-423 tested an explicit 1 HP.
 
 ## Fire
 
