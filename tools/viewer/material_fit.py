@@ -5,7 +5,9 @@ its material index entry (material_rows.entry) alone.
                                       | inferred, for an offered one), reasons [{code, words}] (why it is refused or
                                       unknown), notes [{code, words}] (what a made piece in it shows), repeat (the
                                       world units of one repeat, its source), tiling, destroyed (a fracturing piece's
-                                      DestroyedMaterials entry for it: its twin, or None))
+                                      DestroyedMaterials entry for it: its twin, or None), facts (what it was read
+                                      from: its shaders' vertex factories, permutation, blend, sides, lighting, its
+                                      root's static lighting and fracturing flags, where the game draws it))
   table(entries, install=None)        the counts over an index: offered per use and evidence, the reasons
   python -B tools/viewer/material_fit.py --cache <cache> [--out <file.json>]    the table of a cache's index
 
@@ -33,6 +35,7 @@ import sys
 USES = ('plain', 'fracturing', 'ground')
 KIND = dict(plain='plain', fracturing='fracturing', ground='plain')     # the support row each use reads
 STATIC_LIGHTING = 'bUsedWithStaticLighting'
+FRACTURED = 'bUsedWithFracturedMeshes'      # read and shown, never a reason: the game does not check it (F-594)
 SEE_THROUGH = ('BLEND_Translucent', 'BLEND_Additive', 'BLEND_Modulate', 'BLEND_AlphaComposite')
 
 
@@ -46,7 +49,7 @@ def fitness(entry, use, install=None):
     if use not in USES:
         raise ValueError('a use is one of %s' % ', '.join(USES))
     out = dict(path=entry['path'] if entry else None, use=use, status='offered', evidence=None, reasons=[], notes=[],
-               repeat=None, tiling=None, destroyed=None)
+               repeat=None, tiling=None, destroyed=None, facts=facts(entry))
     if entry is None:
         return dict(out, status='refused', reasons=[_r('not-indexed', 'no map of the install holds it')])
     refused, unknown = _refusals(entry, use, install)
@@ -68,6 +71,22 @@ def fitness(entry, use, install=None):
                             if entry.get('twin') else
                             _r('break', 'once broken it keeps its look: the game\'s maps give it no destroyed material'))
     return out
+
+
+def facts(entry):
+    """What the fitness was read from, for a reader to see: dict(factories (the vertex factories its shader map was
+    compiled for), permutation (none | own | parent), blend, twoSided, lighting, staticLighting and fracturedFlag (its
+    root's usage flags: None where its root is in no map read), drawn {plain, fracturing} (the game's maps' sections)),
+    or None for no entry."""
+    if entry is None:
+        return None
+    usage = entry.get('usage')
+    uses = entry.get('uses') or {}
+    return dict(factories=sorted(((entry.get('shader') or {}).get('factories') or {})), permutation=entry.get('permutation'),
+                blend=entry.get('blend'), twoSided=entry.get('twoSided'), lighting=entry.get('lighting'),
+                staticLighting=None if usage is None else STATIC_LIGHTING in usage,
+                fracturedFlag=None if usage is None else FRACTURED in usage,
+                drawn=dict(plain=uses.get('plain', 0) + uses.get('debris', 0), fracturing=uses.get('fracturing', 0)))
 
 
 def _refusals(entry, use, install):

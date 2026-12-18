@@ -1959,7 +1959,8 @@ the install changed since.
 **Whether a material can be offered on a piece** ([material_fit.py](../tools/viewer/material_fit.py), from an entry
 alone): `fitness(entry, use)` for `use` `plain` (a made shape), `fracturing` (a made wall, breakable floor or roof) or
 `ground` (a ground shape) is `{path, use, status (offered | refused | unknown), evidence (played | measured | inferred),
-reasons [{code, words}], notes [{code, words}], repeat {u, v, source} | null, tiling, destroyed}`. Refused: `not-indexed`,
+reasons [{code, words}], notes [{code, words}], repeat {u, v, source} | null, tiling, destroyed, facts {factories,
+permutation, blend, twoSided, lighting, staticLighting, fracturedFlag, drawn {plain, fracturing}} | null}`. Refused: `not-indexed`,
 `level`, `refused`, `shaders`, `failed`, `no-static-lighting` (F-594); unknown: `shaders-unknown`, `usage-unknown`.
 Notes: `not-drawn-so`, `masked`, `see-through`, `two-sided`, `unlit`, `paint`, `imported`, `variants`, `no-repeat`,
 `bands`, `repeat-ambiguous`, `repeat-unknown`, and on a fracturing piece `break`; `destroyed` is the entry's `twin`, the

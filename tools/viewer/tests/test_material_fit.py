@@ -51,6 +51,9 @@ class Offered(unittest.TestCase):
         self.assertEqual(frac['destroyed'], BRICK['twin'])
         self.assertEqual(codes(frac['notes']), ['break'])
         self.assertIsNone(fit.fitness(brick(), 'plain')['destroyed'])
+        self.assertEqual(frac['facts'], dict(factories=['FLocalVertexFactory'], permutation='own', blend='BLEND_Opaque',
+                                             twoSided=False, lighting='MLM_Phong', staticLighting=True,
+                                             fracturedFlag=True, drawn=dict(plain=8, fracturing=145)))
 
     def test_drawn_on_plain_pieces_only_is_inferred_on_a_fracturing_one(self):
         # (the fracturing flag is not what decides: a prop's master without it, its shaders the one vertex factory)
@@ -58,6 +61,7 @@ class Offered(unittest.TestCase):
         got = fit.fitness(e, 'fracturing')
         self.assertEqual((got['status'], got['evidence']), ('offered', 'inferred'))
         self.assertEqual(codes(got['notes']), ['not-drawn-so', 'break'])
+        self.assertEqual((got['facts']['fracturedFlag'], got['facts']['drawn']['fracturing']), (False, 0))
         self.assertIsNone(got['destroyed'])
         self.assertIn('keeps its look', got['notes'][-1]['words'])
         self.assertEqual(fit.fitness(e, 'plain')['evidence'], 'measured')
@@ -90,7 +94,7 @@ class Offered(unittest.TestCase):
 class Refused(unittest.TestCase):
     def test_what_no_map_holds(self):
         got = fit.fitness(None, 'plain')
-        self.assertEqual((got['status'], codes(got['reasons'])), ('refused', ['not-indexed']))
+        self.assertEqual((got['status'], codes(got['reasons']), got['facts']), ('refused', ['not-indexed'], None))
 
     def test_a_maps_own_instance_and_one_no_copy_can_be_brought_of(self):
         got = fit.fitness(brick(restrictions=[dict(code='level', words='a map\'s own')]), 'fracturing')
@@ -133,6 +137,7 @@ class Unknown(unittest.TestCase):
     def test_an_index_without_usage(self):
         got = fit.fitness(brick(usage=None), 'plain')
         self.assertEqual((got['status'], codes(got['reasons'])), ('unknown', ['usage-unknown']))
+        self.assertEqual((got['facts']['staticLighting'], got['facts']['fracturedFlag']), (None, None))
 
 
 class Table(unittest.TestCase):
