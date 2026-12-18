@@ -206,6 +206,8 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
     if (pick) chosen = pick; else if (chosen === IMPORT) chosen = null;
     onCounts(models.length);
     render();
+    // (an action's row drawn again takes its button away: the chosen card keeps the keys, Esc closing the window)
+    if (!els.root.hidden && !els.root.contains(document.activeElement)) paintChosen(true);
   }
   function pickFile() { els.file.value = ''; els.file.click(); }
   function submit() {

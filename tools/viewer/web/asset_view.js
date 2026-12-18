@@ -348,7 +348,9 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
       ...(e.collision.mode === 'boxes' && cells.length ? [el('div', { className: 'row cellrow' }, el('span', { className: 'lightnote', textContent: 'Cells' }),
         segOf(cells.map(c => [c, String(c), `Boxes of ${c} units: ${c < 24 ? 'closer to its drawing, more boxes' : c > 24 ? 'fewer, coarser boxes' : 'the start'}`]),
               cell, c => edit(x => ({ ...x, collision: { ...x.collision, cell: c } }), `Collision cells of ${c}`), readOnly))] : []),
-      ...(said.length ? [el('ul', { className: 'notelist' }, ...said.slice(0, 4).map(w => el('li', { textContent: w })))] : []),
+      // (the first note in words, the rest counted and in its tip: a coarse cell's closed spaces come in numbers)
+      ...(said.length ? [el('p', { className: 'lightnote warn', title: said.join('\n'),
+                               textContent: `${cap(said[0])}${said.length > 1 ? ` (and ${said.length - 1} more)` : ''}.` })] : []),
       el('div', { className: 'row' }, el('button', { type: 'button', textContent: assetCollision ? 'Hide it (Shift+N)' : 'Show it (Shift+O)',
         onclick: () => setCollision(!assetCollision) })));
     // flags: the roles a placement takes
