@@ -5,8 +5,15 @@ the editor's own store (tools/viewer/asset_store.py) and the one checked reader 
     mapmaker asset list [<words>] [--type model|material|look]   the workspace's assets, newer or unreadable ones said
     mapmaker asset show <id> [--type ...]       one asset: its size in tiles and storeys, slots, limits, revision and
                                                 digests
-    mapmaker asset import <file> [--preview]    a self-contained .glb copied into the workspace as a new model, read
-                                                through the checked reader first; --preview writes nothing
+    mapmaker asset import <file> [<file> ...] [--preview]
+                                                a self-contained .glb, or a .gltf with its files (those given, or its
+                                                folder's), copied into the workspace as a new model, read through the
+                                                checked reader first; --preview writes nothing
+    mapmaker asset set <id> [--collision ...] [--cell ...] [--density ...] [--charts ...] [--detail ...]
+                    [--glow <slot>=<n>] [--reset-slot <slot>] [--preview]
+                                                change what a model is built as: its collision and cell, its light
+                                                density and chart method, its detail level, a slot's glow strength, a
+                                                slot back to the file's own; a new revision, or with --preview nothing
     mapmaker asset check <id> [--type ...]      its files against their hashes, its model read again with the import's
                                                 limits, and what the cache keeps of it made again where it is missing
 
@@ -71,14 +78,15 @@ def run_list(args):
 
 
 def _model_facts(store, cache, asset_id, result):
-    """(record, the model as read, its geometry's facts, its limits, the digest, the files' bytes) of a model."""
+    """(record, the model as read, its geometry's facts, its limits, the digest, the files' bytes, its geometry) of a
+    model."""
     record, files, digest = store.capture('model', asset_id)
     data = files['model.glb']
     model = model_file.read(data)
     geo, made = asset_model.cached(cache, digest, record, data)
     result.note('cache', 'its geometry was %s' % ('made and kept in the cache' if made else 'read from the cache'),
                 where=str(asset_model.folder_of(cache, digest)) if cache else None)
-    return record, model, asset_model.facts(geo), asset_model.limit_table(record, model, len(data)), digest, files
+    return record, model, asset_model.facts(geo), asset_model.limit_table(record, model, len(data)), digest, files, geo
 
 
 def run_show(args):
@@ -91,7 +99,7 @@ def run_show(args):
             result.revision = record['revision']
             result.summary = '%s %s, "%s", revision %d.' % (args.type, args.id, record['name'], record['revision'])
             return result
-        record, model, facts, limits, digest, files = _model_facts(store, cache, args.id, result)
+        record, model, facts, limits, digest, files, geo = _model_facts(store, cache, args.id, result)
     except ProjectError as error:
         raise stopped(error)
     except model_file.ModelError as error:
@@ -106,10 +114,16 @@ def run_show(args):
                        files={name: dict(record['files'][name]) for name in files},
                        pictures=[dict(name=i['name'], width=i['width'], height=i['height'], bytes=len(i['data']))
                                  for i in model['images']], record=record)
+    result.data['materials'] = report_slots(result, geo.get('materials') or [])
+    result.data['detail'] = report_detail(result, geo.get('detail'))
     result.keep(store.place('model', args.id), 'the asset\'s folder')
     result.summary = ('model %s, "%s", revision %d: %s by %s tiles and %s storeys (%s levels) at size %g, %d triangles, '
                       '%d slot(s)' % (args.id, record['name'], record['revision'], facts['tiles'][0], facts['tiles'][1],
                                       facts['storeys'], facts['levels'], record['size'], facts['triangles'], facts['slots']))
+    import model_tiles
+    tiles = report_collision(result, record, geo)
+    if tiles is not None:
+        result.summary += '; on a tile corner %s' % model_tiles.words(tiles)
     weight = _forecast(record, files, digest, cache, result)
     if weight:
         result.summary += '. ' + weight
@@ -127,6 +141,17 @@ def _forecast(record, files, digest, cache, result):
         result.note('no-forecast', 'what a placement would add to a map can\'t be worked out before a build: %s' % error)
         return None
     result.data['forecast'] = dict(table, counted=counted)
+    mesh = counted['mesh']
+    result.data['mesh'] = mesh
+    result.note('mesh', 'its mesh at its own size: %d triangles, %d vertices with its identical corners joined (%d '
+                'corners, three a triangle), in %d mesh(es); its lightmap of %d charts laid out by the %s method%s, %s '
+                'texels at its light density' % (
+                    mesh['triangles'], mesh['vertices'], mesh['corners'], counted['meshes'], mesh['charts'],
+                    mesh['method'],
+                    ' (%d islands split)' % mesh['split'] if mesh['method'] == 'first' and mesh['split'] else '',
+                    ', '.join('%d by %d' % tuple(r) for r in mesh['rects'])))
+    for method, why in mesh['tried']:
+        result.note('light-charts-tried', 'its light charts by the %s method could not serve: %s' % (method, why))
 
     def mb(n):
         return '%.2f MB' % (n / 1048576) if n >= 104858 else '%.1f KB' % (n / 1024)
@@ -139,15 +164,45 @@ def _forecast(record, files, digest, cache, result):
         mb(table['disk']), mb(table['memory']))
 
 
+def _gltf_files(source, more):
+    """(gltf's name, {name: size}, read) of a .gltf (or a folder holding one) and the files given with it
+    (model_bundle's listing); a Stop where there is no one .gltf."""
+    import model_bundle
+    try:
+        if more:
+            sizes, gltf, where = model_bundle.files_listing([source] + list(more))
+            return gltf, sizes, lambda name: Path(where[name]).read_bytes()
+        folder = source if source.is_dir() else source.parent
+        sizes = model_bundle.listing(folder)
+        if source.is_dir():
+            found = [n for n in sizes if n.lower().endswith('.gltf')]
+            if len(found) != 1:
+                raise Stop(USAGE, '%s holds %d .gltf files: name the one to import' % (source, len(found)),
+                           code='bundle-gltf', next='mapmaker asset import <folder>/<model.gltf>')
+            gltf = found[0]
+        else:
+            gltf = source.name
+        return gltf, sizes, lambda name: (folder / name).read_bytes()
+    except model_bundle.BundleError as error:
+        raise Stop(FAILED, 'This model can\'t be imported: %s' % error, code=error.code,
+                   next='fix the files as the message says and import again (nothing was written)')
+
+
 def run_import(args):
     ws, store, _ = _asset(args)
     source = Path(args.file)
     result = Result('asset import', str(source))
-    if not source.is_file():
-        raise Stop(UNAVAILABLE, '%s is not a file' % source, code='missing', next='name the .glb file to import')
+    gltf = source.is_dir() or source.suffix.lower() == '.gltf' or bool(args.more)
+    if not source.exists() or (not gltf and not source.is_file()):
+        raise Stop(UNAVAILABLE, '%s is not a file' % source, code='missing', next='name the .glb or .gltf file to import')
+    options = dict(name=args.name, tags=args.tag or (), licence=args.licence, credits=args.credits, asset_id=args.id,
+                   preview=args.preview)
     try:
-        answer = store.import_model(source, name=args.name, tags=args.tag or (), licence=args.licence,
-                                    credits=args.credits, asset_id=args.id, preview=args.preview)
+        if gltf:
+            name, sizes, read = _gltf_files(source, args.more)
+            answer = store.import_gltf(name, sizes, read, **options)
+        else:
+            answer = store.import_model(source, **options)
     except ProjectError as error:
         stop = stopped(error)
         if error.status == 422 and error.extra.get('where'):
@@ -155,6 +210,15 @@ def run_import(args):
         raise stop
     for note in answer['facts']['notes']:
         result.note(note['code'], note['message'], where=note['where'])
+    for row in answer['facts'].get('sources') or []:
+        result.note('source', '%s keeps "%s" (%d bytes)' % (row['file'], row['name'], row['bytes']))
+    report_slots(result, answer['facts'].get('slots') or [])
+    levels = answer['facts'].get('detail')
+    if levels:
+        result.note('detail-levels', 'its parts are named as %d levels of detail (%s): the import builds level %d, the '
+                    'finest, and lists the others (mapmaker asset set <id> --detail <level> builds another)' % (
+                        len(levels['levels']), ', '.join('level %d %d triangles' % (r['level'], r['triangles'])
+                                                         for r in levels['levels']), levels['finest']))
     facts = answer['facts']
     result.data.update(answer, file=str(source))
     if args.preview:
@@ -185,6 +249,84 @@ def run_check(args):
     if args.type != 'model':
         result.summary = '%s %s, revision %d: its record and files read.' % (args.type, args.id, record['revision'])
         return result
+    return _check_model(args, result, record, files, digest, cache)
+
+
+def report_slots(result, rows):
+    """Each slot's notes (model_slots.rows: what its conversion changes or leaves out, a cut-out, glass or
+    double-sided slot drawn opaque and one-sided among them), said with the slot's name; the rows back."""
+    for row in rows:
+        for n in row.get('notes') or []:
+            result.note(n['code'], 'its slot "%s": %s' % (row['name'], n['words']), slot=row['name'])
+    return rows
+
+
+def report_detail(result, detail):
+    """The model's levels of detail and the one built (asset_model.detail_of's `detail`), said; the record back."""
+    if not detail or not detail.get('levels'):
+        return None
+    for n in detail.get('notes') or []:
+        result.note(n['code'], n['words'])
+    return detail
+
+
+def tile_forecast(record, geo):
+    """What one placement of the model at its pivot, unturned and at its own size, with the grid's tile lines through
+    its pivot and flat ground at its foot, does to the tiles (model_tiles.forecast, the Build's tile emulation on its
+    collision), or None where it has no collision."""
+    import made_model
+    import model_tiles
+    import piece_flags
+    mode = record['collision']['mode']
+    elements, _ = made_model.solids(geo, [1.0, 1.0, 1.0], mode, record['collision'].get('cell'))
+    if not elements:
+        return None
+    return model_tiles.forecast(elements, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0), float(geo['box'][2]),
+                                piece_flags.model_roles(record))
+
+
+def report_collision(result, record, geo, warn=False):
+    """The model's collision (asset_model.collision_facts) and its tile forecast into data.collision and data.tiles,
+    in words; `warn`: a closed passage and a cover gap as warnings (what can keep a soldier from a tile or from
+    cover), else notes. A collision that can't be made is an error with its remedy."""
+    import made_model
+    import model_tiles
+    facts = asset_model.collision_facts(geo['collision'])
+    if facts is None or facts['mode'] != record['collision']['mode']:
+        facts = asset_model.collision_facts(made_model.made_collision(geo, record['collision']['mode'],
+                                                                       record['collision'].get('cell')))
+    result.data['collision'] = facts
+    if facts.get('error'):
+        result.error(facts['error']['code'], facts['error']['message'])
+        return None
+    say = result.warn if warn else result.note
+    for n in facts['notes']:
+        code = n['code']
+        (say if code in ('collision-closed', 'collision-given-none') else result.note)(code, n['words'])
+    kind = {'boxes': 'filled boxes of %s units' % facts.get('cell'), 'given': 'the file\'s own solids',
+            'hulls': 'a convex hull round each part', 'none': 'none'}[facts['mode']]
+    result.note('collision', 'its collision is %s: %d piece(s) (%d box(es), %d hull(s)), %d leak(s), %d closed '
+                'space(s)' % (kind, facts['pieces'], facts['boxes'], facts['hulls'], len(facts['leaks']),
+                              len(facts['closed'])))
+    try:
+        tiles = tile_forecast(record, geo)
+    except made_model.ModelBuildError as error:
+        result.error(error.code, str(error))
+        return None
+    if tiles is None:
+        return None
+    result.data['tiles'] = tiles
+    result.note('tiles', 'placed with its pivot on a tile corner, unturned, on flat ground at its foot (a forecast: the '
+                'Build\'s tile rule on its collision; a built map\'s tiles are read with mapmaker tactical): '
+                + model_tiles.words(tiles))
+    if tiles['gaps']:
+        say('cover-gap', '%d tile(s) beside one it fills get no cover from it (a side 32 to 56 units into its tile, '
+            'F-318), at %s: placed elsewhere on the grid, or turned, the sides fall otherwise' % (
+                len(tiles['gaps']), ', '.join('%.0f, %.0f' % (g['at'][0], g['at'][1]) for g in tiles['gaps'][:6])))
+    return tiles
+
+
+def _check_model(args, result, record, files, digest, cache):
     data = files['model.glb']
     try:
         model = model_file.read(data)
@@ -208,14 +350,136 @@ def run_check(args):
         result.error('cache-stale', 'the cache\'s geometry is not what the files make now')
     result.note('cache', 'its geometry was %s' % ('made again and kept in the cache' if made else
                                                   'read from the cache, as the files make it'))
-    result.skip('collision', 'the collision is a hull per part of the model, which leaves no gap or leak to find; '
-                'filled boxes, whose leaks and closed gaps are checked here, come in a later stage')
+    report_collision(result, record, geo, warn=True)
     facts = asset_model.facts(geo)
     result.data.update(limits=limits, facts=facts)
     result.summary = 'model %s, revision %d: %s.' % (
         args.id, record['revision'], 'its files, limits and cached geometry hold' if not result.count('error') else
         'see the errors')
     return result
+
+
+def _slot_index(record, word):
+    """The index of the slot `word` names (its name, any case, or its number from 1), or a Stop naming the slots."""
+    slots = record['slots']
+    names = [s['name'] for s in slots]
+    if word.isdigit() and 1 <= int(word) <= len(slots):
+        return int(word) - 1
+    found = [k for k, n in enumerate(names) if n.lower() == word.lower()]
+    if len(found) == 1:
+        return found[0]
+    raise Stop(USAGE, 'the model has no slot "%s": its slots are %s (by name or number from 1)' % (
+        word, ', '.join('%d "%s"' % (k + 1, n) for k, n in enumerate(names))), code='slot')
+
+
+def changed_record(record, args):
+    """(the record with the options' changes, [what changed in words]), nothing changed in `record` itself."""
+    import copy
+    new = copy.deepcopy(record)
+    said = []
+    if args.collision is not None or args.cell is not None:
+        mode = args.collision or new['collision']['mode']
+        coll = dict(mode=mode)
+        cell = args.cell if args.cell is not None else new['collision'].get('cell')
+        if mode == 'boxes':
+            coll['cell'] = cell or asset_store.COLLISION_CELL
+        elif args.cell is not None:
+            raise Stop(USAGE, '--cell is the filled boxes\' cell: give it with --collision boxes, or to a model whose '
+                       'collision is boxes', code='cell')
+        if coll != new['collision']:
+            said.append('collision %s -> %s' % (_words(new['collision']), _words(coll)))
+            new['collision'] = coll
+    if args.density is not None or args.charts is not None:
+        light = dict(new['light'])
+        if args.density is not None:
+            light['density'] = args.density
+        if args.charts is not None:
+            if args.charts == 'auto':
+                light.pop('charts', None)
+            else:
+                light['charts'] = args.charts
+        if light != new['light']:
+            said.append('light %s -> %s' % (_words(new['light']), _words(light)))
+            new['light'] = light
+    if args.detail is not None:
+        if args.detail != 'all' and not args.detail.isdigit():
+            raise Stop(USAGE, '--detail is a level\'s number (0 the finest) or all, not %r' % args.detail, code='detail')
+        detail = None if args.detail == 'all' else dict(level=int(args.detail))
+        if detail != new.get('detail'):
+            said.append('detail %s -> %s' % ((new.get('detail') or {}).get('level', 'all'), args.detail))
+            if detail is None:
+                new.pop('detail', None)
+            else:
+                new['detail'] = detail
+    for word in args.reset_slot or ():
+        k = _slot_index(new, word)
+        reset = asset_store.reset_slot(new['slots'][k])
+        if reset != new['slots'][k]:
+            said.append('slot "%s" back to the file\'s own' % new['slots'][k]['name'])
+            new['slots'][k] = reset
+    for item in args.glow or ():
+        word, _, value = item.rpartition('=')
+        if not word:
+            raise Stop(USAGE, '--glow is <slot>=<strength> (a slot\'s name or number from 1), not %r' % item, code='glow')
+        try:
+            strength = float(value)
+        except ValueError:
+            raise Stop(USAGE, 'a glow strength is a number, not %r' % value, code='glow')
+        k = _slot_index(new, word)
+        slot = dict(new['slots'][k])
+        if strength == 1.0:
+            slot.pop('glow', None)
+        else:
+            slot['glow'] = strength
+        if slot != new['slots'][k]:
+            said.append('slot "%s" glow %g -> %g' % (slot['name'], new['slots'][k].get('glow', 1.0), strength))
+            new['slots'][k] = slot
+    return new, said
+
+
+def _words(value):
+    return ', '.join('%s %s' % (k, v) for k, v in sorted(value.items()))
+
+
+def run_set(args):
+    ws, store, cache = _asset(args)
+    result = Result('asset set', args.id)
+    try:
+        record = store.load('model', args.id)
+    except ProjectError as error:
+        raise stopped(error)
+    new, said = changed_record(record, args)
+    result.data.update(id=args.id, changes=said, before={k: record.get(k) for k in FIELDS},
+                       after={k: new.get(k) for k in FIELDS})
+    if not said:
+        result.summary = 'model %s, revision %d: nothing to change (it is built so already).' % (args.id, record['revision'])
+        result.revision = record['revision']
+        return result
+    if args.preview:
+        result.summary = 'Would set model %s: %s. Nothing was written.' % (args.id, '; '.join(said))
+        result.revision = record['revision']
+        result.next = 'mapmaker asset set %s ... without --preview' % args.id
+        return result
+    try:
+        answer = store.save('model', args.id, new, expected=record['revision'])
+        record, files, digest = store.capture('model', args.id)
+        geo, _ = asset_model.cached(cache, digest, record, files['model.glb'])
+    except ProjectError as error:
+        raise stopped(error)
+    except model_file.ModelError as error:
+        raise Stop(FAILED, 'the model no longer reads as set: %s' % error, code=error.code)
+    result.revision = answer['revision']
+    result.data.update(revision=answer['revision'], digest=answer['digest'])
+    result.keep(store.place('model', args.id), 'the asset\'s folder')
+    report_collision(result, record, geo, warn=True)
+    result.data['detail'] = report_detail(result, geo.get('detail'))
+    result.summary = 'Set model %s (revision %d): %s. A build takes it from now; one built before is stale.' % (
+        args.id, answer['revision'], '; '.join(said))
+    result.next = 'mapmaker asset show %s' % args.id
+    return result
+
+
+FIELDS = ('collision', 'light', 'detail', 'slots')
 
 
 def add_commands(commands):
@@ -230,29 +494,60 @@ def add_commands(commands):
     p = commands.leaf('show', run_show, 'Say what one of the workspace\'s assets is', group='asset', description=(
         'One asset of the workspace: a model\'s size in tiles (96 units across), levels (64 up) and storeys (three '
         'levels) at its size and pivot, its slots, collision and light, each import limit beside what it comes to, its '
-        'revision, its content digest and each file\'s SHA-256, and what the reader noted of its file. Its geometry is '
-        'read from the cache, or made and kept there.'))
+        'revision, its content digest and each file\'s SHA-256, and what the reader noted of its file. Its collision '
+        '(data.collision: its mode, pieces, leaks and closed spaces) and a forecast of the tiles one placement fills and '
+        'gives cover to (data.tiles), and what one placement adds to a map (data.forecast). Its geometry is read from the '
+        'cache, or made and kept there.'))
     p.add_argument('id', help='the asset\'s id (mapmaker asset list gives them)')
     p.add_argument('--type', choices=kinds, default='model', help='its kind (default: model)')
-    p = commands.leaf('import', run_import, 'Copy a .glb into the workspace as a new model', group='asset', description=(
+    p = commands.leaf('import', run_import, 'Copy a .glb or a .gltf into the workspace as a new model', group='asset',
+                      description=(
         'Read a self-contained glTF binary file (.glb, as Blender exports one) through the editor\'s one checked reader '
         'and copy it into the workspace\'s assets as a new model: its id made from its name (or --id), size 1, pivot at '
-        'the file\'s origin, a slot for each material its triangles take. Refused, with what to do and nothing written, '
-        'when the file is not one the reader takes: a .gltf with files beside it, skins or shape keys, compression, more '
-        'than 250,000 triangles (each instance counted), 16 materials, 4,096 pixels a picture\'s side or 256 MiB. '
-        '--preview says what would be imported and writes nothing. The original file is never referred to again.'))
-    p.add_argument('file', type=Path, help='the .glb file')
+        'the file\'s origin, a slot for each material its triangles take. A .gltf is read with the files it names: those '
+        'given after it, or with none given the files of its folder (a folder may be given in its place when it holds '
+        'one .gltf); only those files are opened (no address is fetched, no absolute, parent, drive or device path or '
+        'link followed, names differing only in case refused), and they are made into one .glb and kept under the '
+        'asset\'s source/. Refused, with what to do and nothing written, when the file is not one the reader takes: '
+        'skins or shape keys, compression, more than 250,000 triangles (each instance counted), 16 materials, 4,096 '
+        'pixels a picture\'s side or 256 MiB. --preview says what would be imported and writes nothing. The original '
+        'files are never referred to again.'))
+    p.add_argument('file', type=Path, help='the .glb or .gltf file, or a folder holding one .gltf')
+    p.add_argument('more', type=Path, nargs='*', metavar='<file>',
+                   help='a .gltf\'s files (its buffers and pictures), when not every file of its folder is to be read')
     p.add_argument('--preview', action='store_true', help='say what would be imported, and write nothing')
     p.add_argument('--name', help='the asset\'s name (default: the file\'s name)')
     p.add_argument('--id', help='its id (default: one made from its name)')
     p.add_argument('--tag', action='append', metavar='<tag>', help='a tag (again for each)')
     p.add_argument('--licence', help='the licence it came with')
     p.add_argument('--credits', help='who made it, as they want to be credited')
+    p = commands.leaf('set', run_set, 'Change what one of the workspace\'s models is built as', group='asset',
+                      description=(
+        'Change what a model of the workspace is built as, in a new revision of its asset (the store\'s checks, as an '
+        'editor\'s save): its collision (given: the file\'s UCX_/UBX_ helpers; boxes: filled boxes of --cell 12, 24 or 48 '
+        'units; hulls: a convex hull a part; none), its light density (lightmap texels a unit, 0.001 to 4) and the way '
+        'its light charts are laid (auto, or second, first or split to ask for one), its detail level where its file '
+        'names levels (a number, or all), a slot\'s glow strength (--glow <slot>=<strength>, the game\'s EmsValue, 0 to '
+        '16) and a slot back to the file\'s own material and glow (--reset-slot). It says what changed, then the '
+        'collision and its tile forecast as asset show does; a build made before is stale. --preview writes nothing. '
+        'Nothing is changed by itself: a mode, a cell or a level is the one given.'))
+    p.add_argument('id', help='the model\'s id (mapmaker asset list gives them)')
+    p.add_argument('--collision', choices=asset_store.COLLISION_MODES, help='its collision\'s mode')
+    p.add_argument('--cell', type=int, choices=asset_store.COLLISION_CELLS, help='the filled boxes\' cell, in units')
+    p.add_argument('--density', type=float, metavar='<texels a unit>', help='its light density (0.001 to 4)')
+    p.add_argument('--charts', choices=asset_store.LIGHT_CHARTS, help='how its light charts are laid (auto: in order)')
+    p.add_argument('--detail', metavar='<level>|all', help='the detail level built, or all')
+    p.add_argument('--glow', action='append', metavar='<slot>=<strength>', help='a slot\'s glow strength (again for each)')
+    p.add_argument('--reset-slot', action='append', metavar='<slot>', help='a slot back to the file\'s own (again for '
+                   'each)')
+    p.add_argument('--preview', action='store_true', help='say what would change, and write nothing')
     p = commands.leaf('check', run_check, 'Check one of the workspace\'s assets', group='asset', description=(
         'Check one asset of the workspace: every file against the SHA-256 its record names, a model read again through '
         'the checked reader with the import\'s limits (each limit beside what it comes to), its slots against its file, '
         'and its geometry in the cache, made again where it is missing or damaged and compared with what the files make '
-        'now. A model\'s collision is a hull per part for now, so there are no filled boxes\' leaks to find yet: said as '
-        'skipped.'))
+        'now. Its collision is made by its mode (filled boxes, the file\'s helpers, a hull per part or none): a passage '
+        'the boxes close, a file that gives no usable helper and a cover gap are warned of, a leak noted; and the tiles one '
+        'placement at its pivot on a tile corner fills, gives cover to or leaves without cover are forecast by the Build\'s '
+        'tile rule (data.tiles).'))
     p.add_argument('id', help='the asset\'s id')
     p.add_argument('--type', choices=kinds, default='model', help='its kind (default: model)')

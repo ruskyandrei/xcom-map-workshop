@@ -57,7 +57,7 @@ class Importing(Library):
         record = self.store.load('model', 'market-stall')
         self.assertEqual(record['origin']['file'], 'market_stall.glb')
         self.assertEqual((record['size'], record['pivot'], record['collision'], record['light']),
-                         (1, [0, 0, 0], {'mode': 'hulls'}, {'density': 0.2}))
+                         (1, [0, 0, 0], {'mode': 'boxes', 'cell': 24}, {'density': 0.2}))
         self.assertEqual(record['slots'], [dict(name='Baked', source=0)])
         self.assertEqual((record['tags'], record['licence'], record['credits']), (['market'], 'CC-BY-4.0', 'A maker'))
         data = source.read_bytes()
@@ -167,6 +167,36 @@ class Saving(Library):
         self.refused(422, None, self.store.save, 'model', 'market-stall', dict(record, slots=[dict(name='x', source=3)]), expected=1)
         self.refused(422, None, self.store.save, 'model', 'market-stall', dict(record, size=1000), expected=1)
         self.refused(422, None, self.store.save, 'model', 'market-stall', dict(record, unknown=1), expected=1)
+
+    def test_a_slot_keeps_its_glow_and_a_library_material_and_resets_to_the_files_own(self):
+        answer, _ = self.imported()
+        record = self.store.load('model', 'market-stall')
+        slot = record['slots'][0]
+        glowing = self.store.save('model', 'market-stall', dict(record, slots=[dict(slot, glow=2.5)]), expected=1)
+        self.assertNotEqual(glowing['digest'], answer['digest'])
+        self.assertEqual(self.store.load('model', 'market-stall')['slots'][0]['glow'], 2.5)
+        for bad in (dict(slot, glow=16.5), dict(slot, glow=-1), dict(slot, glow=True), dict(slot, material={'asset': 'Brick'}),
+                    dict(slot, material={'asset': 'brick', 'revision': 0}), dict(slot, other=1)):
+            with self.subTest(bad):
+                self.refused(422, None, self.store.save, 'model', 'market-stall', dict(record, slots=[bad]), expected=2)
+        # (a library material the assets do not hold, or at a later revision than theirs, is refused with the slot)
+        error = self.refused(422, 'slot-material', self.store.save, 'model', 'market-stall',
+                             dict(record, slots=[dict(slot, material=dict(asset='brick', revision=1))]), expected=2)
+        self.assertEqual((error.extra['slot'], error.extra['material']), (1, 'brick'))
+        self.store.save('material', 'brick', dict(name='Brick', tags=[], origin=dict(how='made'), licence=None,
+                                                  credits=None, base=None, pictures={'Diffuse': 'diffuse.png'}),
+                        {'diffuse.png': png_bytes()}, expected=0)
+        self.refused(422, 'slot-material', self.store.save, 'model', 'market-stall',
+                     dict(record, slots=[dict(slot, material=dict(asset='brick', revision=2))]), expected=2)
+        self.store.save('model', 'market-stall', dict(record, slots=[dict(slot, material=dict(asset='brick', revision=1))]),
+                        expected=2)
+        game = dict(slot, material=dict(game='URB_Bar.ArcadeMachine.Materials.ArcadeMachine'))
+        self.store.save('model', 'market-stall', dict(record, slots=[game]), expected=3)
+        # (Reset: the file's own binding again, and the content digest the import's)
+        reset = [asset_store.reset_slot(s) for s in self.store.load('model', 'market-stall')['slots']]
+        self.assertEqual(reset, [dict(name='Baked', source=0)])
+        again = self.store.save('model', 'market-stall', dict(record, slots=reset), expected=4)
+        self.assertEqual(again['digest'], answer['digest'])
 
     def test_a_damaged_file_is_said_and_never_carried(self):
         self.imported()
@@ -286,6 +316,31 @@ class OtherEditors(Library):
             self.store.capture(kind, asset_id)
         after = {k: v for k, v in files_of(self.root).items() if not k.startswith('.workshop/')}
         self.assertEqual(after, before)
+
+    def test_the_fields_l1c_added_to_schema_1_have_defaults_and_round_trip(self):
+        # (schema 1, unreleased, gained fields in place: an older record lacks them and reads as it did, unchanged on
+        # disk; a record with every one of them is kept as it is)
+        before = schema1_library(self.root)
+        record = self.store.load('model', 'crate')
+        for field in ('detail',):
+            self.assertNotIn(field, record)
+        self.assertEqual(record['collision'], {'mode': 'hulls'})
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bake'))
+        import asset_model
+        _, files, _ = self.store.capture('model', 'crate')
+        geo = asset_model.geometry(record, files['model.glb'])
+        self.assertEqual((geo['collision']['mode'], geo['detail']['level'], geo['materials'][0]['glow']), ('hulls', None, 1.0))
+        self.assertEqual(files_of(self.root), before)
+        full = dict(record, collision=dict(mode='boxes', cell=12), light=dict(density=0.3, charts='first'),
+                    slots=[dict(record['slots'][0], glow=2.0)])
+        self.store.save('model', 'crate', full, expected=3)
+        again = self.store.load('model', 'crate')
+        self.assertEqual((again['collision'], again['light'], again['slots']), (full['collision'], full['light'], full['slots']))
+        for bad in (dict(full, light=dict(density=0.3, charts='lightmap-pack')), dict(full, collision=dict(mode='boxes', cell=30)),
+                    dict(full, detail=dict(level=1))):
+            with self.subTest(bad):
+                self.refused(422, None if 'detail' not in bad else 'detail-level', self.store.save, 'model', 'crate', bad,
+                             expected=4)
 
     def test_an_asset_of_a_newer_schema_is_listed_as_such_and_left_untouched(self):
         schema1_library(self.root)

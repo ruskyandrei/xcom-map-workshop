@@ -129,14 +129,26 @@ export function foundRows(check) {
   rows.push({ mark: resized.length ? 'warn' : 'ok', what: 'Materials',
               words: `${plural(slots.length, 'slot')}, ${names.slice(0, 3).join(', ')}${names.length > 3 ? '…' : ''}`
                 + (kinds.length ? `: ${kinds.join(', ')} pictures` : ': no pictures (drawn in plain colour)') });
-  const mode = f.collision?.mode ?? 'hulls';
-  rows.push({ mark: 'ok', what: 'Collision', words: mode === 'none' ? 'None: units walk through it'
-    : `A hull round each of its ${plural(f.collision?.parts ?? facts.parts, 'part')}: check it in the asset view's Collision view` });
+  rows.push(collisionRow(f.collision, facts.parts));
   rows.push({ mark: 'ok', what: 'Light', words: `Lightmap charts made from its texture coordinates, at density ${f.light?.density ?? 0.2}` });
   if (f.mirrored) rows.push({ mark: 'ok', what: 'Mirrored', words: `${plural(f.mirrored, 'part')} mirrored in the file, turned the right way round` });
   const left = (f.notes ?? []).map(n => n.message ?? n.code);
   rows.push({ mark: 'none', what: 'Left out', words: left.length ? left.join('; ') : 'Nothing' });
   return rows;
+}
+/** The import's collision row (asset_model.collision_facts: its mode, cell, pieces, leaks, closed spaces, notes). */
+export function collisionRow(c, parts = 0) {
+  c = c ?? {};
+  const mode = c.mode ?? 'hulls', pieces = typeof c.pieces === 'number' ? c.pieces : c.pieces?.length ?? parts;
+  if (c.error) return { mark: 'warn', what: 'Collision', words: `None made: ${c.error.message ?? c.error.code}. Choose another mode in the asset view` };
+  const said = mode === 'none' ? 'None: units walk through it'
+    : mode === 'boxes' ? `${c.boxes ?? pieces} ${(c.boxes ?? pieces) === 1 ? 'box' : 'boxes'} filled in cells of ${c.cell ?? 24} units`
+    : mode === 'given' ? `${plural(pieces, 'shape')} from the file's collision helpers (UCX_, UBX_)`
+    : `A hull round each of its ${plural(c.hulls ?? pieces, 'part')}`;
+  const trouble = (c.notes ?? []).filter(n => /collision-(leak|closed)/.test(n.code ?? '')).map(n => n.words ?? n.message ?? n.code);
+  return { mark: trouble.length ? 'warn' : 'ok', what: 'Collision',
+           words: `${said}${trouble.length ? `; ${trouble[0]}${trouble.length > 1 ? ` (and ${trouble.length - 1} more)` : ''}` : ''}`
+             + (mode === 'none' ? '' : ': check it in the asset view\'s Collision view') };
 }
 const REFUSED = { skin: 'Skin', morph: 'Shape keys', 'limit-triangles': 'Triangles', 'limit-slots': 'Materials', 'limit-picture': 'Picture',
                   'limit-bytes': 'File size', container: 'File', compression: 'Compression', image: 'Picture', 'no-triangles': 'Triangles' };
@@ -196,11 +208,11 @@ export function boxWords(box, { names = {}, top = null } = {}) {
   const shown = top == null ? rows : rows.slice(0, top);
   const notes = [];
   if (!measured && box.light) {
-    if (box.light.left && box.light.quick) notes.push(`Not counted: the light of ${plural(box.light.left, 'placement')} (the last build was a quick one, which bakes none).`);
-    else if (box.light.left) notes.push(`Not counted: the light of ${plural(box.light.left, 'placement')} a baked Build has not made yet.`);
+    if (box.light.left) notes.push(`Not counted: the light of ${plural(box.light.left, 'placement')} the last build did not make.`);
+    if (box.light.known && box.light.quick) notes.push('Light going by the last build, a quick one: a baked Build\'s is larger.');
   }
   if (box.missing?.length) notes.push(`Not counted: ${box.missing.join(', ')}, missing from your library.`);
-  if (measured && box.quick) notes.push('A quick build bakes no light: a baked one adds each placement\'s.');
+  if (measured && box.quick) notes.push('A quick build: each placement\'s light is the flat light it takes; a baked one\'s is larger.');
   let warn = null;
   if (box.warn) {
     const heavy = assets.find(a => a.id === box.warn.id);

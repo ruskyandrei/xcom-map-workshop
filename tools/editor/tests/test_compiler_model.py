@@ -91,6 +91,37 @@ class Models(unittest.TestCase):
         gen = self.copies(spec)[0][1]
         self.assertEqual(gen['build']['roles'], dict(walking=True, cover=False, sight=True, floor=True, mouse=True))
 
+    def test_a_side_too_far_into_its_tile_is_warned_of_from_its_collision(self):
+        # (128 units along x from a tile line of Bar's grid: its +X side 32 into its tile, the tile beyond with no cover)
+        spec, report = self.compile([placed('Crate_copy1')])
+        self.assertIn('cover-gap', fx.warned(report))
+        gap = next(w for w in report['warnings'] if w['code'] == 'cover-gap')
+        self.assertEqual(gap['sides'], ['-X'])
+        self.assertIn('filled box', next(n['message'] for n in report['notes'] if n['code'] == 'generated-model'))
+        # (32 units on, both sides are 64 into their tiles: within cover's reach of the next tiles)
+        spec, report = self.compile([placed('Crate_copy1', location=[512.0, 480.0, 0.0])])
+        self.assertNotIn('cover-gap', fx.warned(report))
+        # (one whose cover is off has none to lose)
+        spec, report = self.compile([placed('Crate_copy1', flags={'cover': False})])
+        self.assertNotIn('cover-gap', fx.warned(report))
+
+    def test_what_a_slots_conversion_changes_is_noted_once_an_asset(self):
+        g = sf.Glb()
+        pos, nrm, uv, idx = sf.box_arrays((1.0, 1.0, 1.0))
+        m = g.material('Fence', extra=dict(alphaMode='MASK', doubleSided=True))
+        g.scene([g.node(g.mesh(pos, idx, nrm, uv, m), name='Fence')])
+        self.store.import_model(g.data(), name='Fence', asset_id='fence', file_name='fence.glb')
+        spec, report = self.compile([placed('Fence_copy1', asset='fence'), placed('Fence_copy2', asset='fence',
+                                                                                  location=[960.0, 480.0, 0.0])])
+        # (glTF's metal factor is 1 where a file gives none: a metal, said too)
+        self.assertEqual(fx.noted(report, 'model-slot'), ['model-slot-metal', 'model-slot-one-sided', 'model-slot-opaque'])
+        opaque = next(n for n in report['notes'] if n['code'] == 'model-slot-opaque')
+        self.assertIn('drawn opaque', opaque['message'])
+        self.assertIn('"Fence"', opaque['message'])
+        # (the crate's slot glows: its note says what the glow does to its colour)
+        spec, report = self.compile([placed('Crate_copy1')])
+        self.assertIn('model-slot-glow', fx.noted(report))
+
     def test_a_missing_asset_is_left_out_with_its_reason_and_kept(self):
         for store, words in ((True, 'No such model'), (False, 'no assets folder is set')):
             spec, report = self.compile([placed('Gone_copy1', asset='gone')], store=store)

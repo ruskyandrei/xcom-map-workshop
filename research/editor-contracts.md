@@ -1716,7 +1716,8 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
 | Path under `<assets>` | Holds |
 | --- | --- |
 | `models/<id>/asset.json` | a model's record (`xcom-map-workshop/model`, `schemaVersion` 1) |
-| `models/<id>/model.glb` | the self-contained `.glb` imported, as it was |
+| `models/<id>/model.glb` | the self-contained `.glb` imported, as it was, or made from a `.gltf` and its files |
+| `models/<id>/source/scene.gltf`, `source/buffer-<k>.bin`, `source/picture-<k>.<png or jpg>` | a model imported from a `.gltf`: the `.gltf` and the files it names, as given (role `source`; the names given kept as text in `origin.sources`, `[{file, name}]`) |
 | `materials/<id>/material.json` | a material's record (`xcom-map-workshop/material`, 1) |
 | `materials/<id>/<slot>.<png, jpg or dds>` | its pictures, each named by its slot and its kind told by its bytes |
 | `looks/<id>.json` | a saved look (`xcom-map-workshop/look`, 1) |
@@ -1736,10 +1737,24 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   bytes, sha256}}`. A field the editor doesn't know is refused, so a hand edit is never silently dropped.
 - **A model** adds `size` (one factor, 0.01 to 100: the file's metres `(x, y, z)` are `(x, z, y) * 64 * size` game
   units), `pivot` (three game units at size 1: the point of the model at the placement's origin, so a change of size
-  keeps it), `slots` (`[{name, source}]`, one for each of the file's materials its triangles take, `source` its index
-  in the file or null for triangles with none; 1 to 16), `collision` (`{mode: hulls|boxes|given|none}`; imports take
-  `hulls`), `light` (`{density}`, lightmap texels a unit, 0.001 to 4; imports take 0.2) and optional `flags`
-  (`walking`, `cover`, `sight`, `floor`, `mouse`, each true or false). Its one file is `model.glb` (role `model`).
+  keeps it), `slots` (`[{name, source, glow?, material?}]`, one for each of the file's materials its triangles take,
+  `source` its index in the file or null for triangles with none; 1 to 16; `glow` the slot's glow strength, the
+  game's `EmsValue`, 0 to 16, 1 left out; `material` a material drawn instead of the file's own, `{asset, revision}`
+  of this store, at that revision or an earlier one, or `{game}` (a save naming one the store lacks is refused,
+  422 `slot-material`; the Build draws the file's own until a later stage binds it, and says so); a slot of `name`
+  and `source` alone is the file's own, `asset_store.reset_slot`), `collision` (`{mode: hulls|boxes|given|none, cell?: 12|24|48}`;
+  an import takes `given` when the file has usable `UCX_`/`UBX_` helpers, else `boxes` with `cell` 24; a record
+  without `cell` reads as 24, and one of `hulls` written before stays `hulls`: section 26.3), `light` (`{density}`,
+  lightmap texels a unit, 0.001 to 4; imports take 0.2), optional `flags` (`walking`, `cover`, `sight`, `floor`,
+  `mouse`, each true or false) and optional `detail` (`{level}`, 0 to 99: the level of detail built where the file's
+  drawing nodes are named as levels, `_LOD0`, `.lod1` and the like, [model_detail.py](../tools/bake/model_detail.py);
+  the nodes of no level are built at every level; an import of a file of two or more levels takes the finest, a save
+  naming a level the file lacks is refused, 422 `detail-level`; left out, every part is built and a note says so). Its one file is `model.glb` (role `model`).
+- **Schema 1 grew in place** before its first release (asset library stage L1c): `collision.cell`, a slot's `glow`
+  and `material`, `detail`, `light.charts` (`auto`, `second`, `first` or `split`: section 26.5) and `origin.sources`.
+  A record written without them reads with their defaults (cell 24, glow 1, the file's own material, every part
+  built, charts `auto`, no sources), is listed `ok` and is never rewritten by a read; the asset geometry's cache entry
+  (`ASSET_MODEL_VERSION` 4) is made again for every asset.
 - **A material** adds `base` (`{game: "Package.Group.Name"}` or null), `pictures` (`{<slot>: <file>}`: every file a
   slot's, every slot's file kept), `repeat` (two numbers or absent) and `values` (`{<name>: a number, or three or
   four}`). Its pictures are PNG, JPEG or DDS (told by their bytes, which must match the name), at most 4,096 pixels a
@@ -1771,7 +1786,14 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   never been written is read without making `.workshop`. A file whose bytes are not those its record names is a 409
   `damaged` and is never carried into a new revision.
 - **Import** reads the chosen file whole (at most 256 MiB, refused before it is read), checks it with the reader and
-  decodes its pictures, then saves it as revision 1 of a new model. Nothing refers to the original afterwards.
+  decodes its pictures, then saves it as revision 1 of a new model. Nothing refers to the original afterwards. A
+  `.gltf` is imported with its files ([model_bundle.py](../tools/bake/model_bundle.py), `AssetStore.import_gltf`):
+  the files given (or its folder's, links refused) are the only ones read; each buffer's and picture's address is
+  decoded and resolved against them (a `data:` address in base64 decoded in place; a scheme, an absolute, drive,
+  parent or device path, a stream refused, `bundle-uri`; a name missing, `bundle-missing`; names differing only in
+  case, `bundle-case`); at most 63 files, 256 MiB read and 64 Mi pixels decoded (read from the headers), each limit
+  with both numbers; the buffers and pictures joined into one `.glb`, which is what the asset's `model.glb` is and
+  everything reads; the files it names nowhere left out and noted (`bundle-unused`).
 - **Delete** moves the asset and its previous revision to `.workshop/deleted`; `restore` puts one back while its id
   is free.
 - **The content digest** (`asset_store.content_digest`) is a SHA-256 over `xcom-map-workshop asset content 1`, the
@@ -1791,7 +1813,10 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   extension but `KHR_materials_emissive_strength` and `KHR_texture_transform` refused with the node, slot or file and
   what to do; no path outside the file followed. Triangles of no area are dropped and counted; a model with none left
   is refused. Limits: 250,000 triangles after instancing, 16 slots, 4,096 pixels a picture's side, 256 MiB a file,
-  each error giving both numbers.
+  64 collision helpers, each error giving both numbers. A node named `UCX_<part>[_<n>]` or `UBX_<part>[_<n>]` (any
+  case, Blender's `.001` kept off) is a collision helper, never drawn or counted as the model's triangles: its corners
+  are returned in `helpers` (`{name, kind: hull|box, target, node, matched, points, mirrored}`), one that matches no
+  drawn node's name noted `helper-unmatched`, one of no volume `helper-degenerate`; a file of helpers alone is refused.
 - **Agents** read and write a workspace's store with `mapmaker asset list|show|import|check`
   ([asset_commands.py](../tools/mapmaking/asset_commands.py), the skill's
   [models page](../tools/mapmaking/skill/references/models.md)).
@@ -1975,6 +2000,14 @@ audit judges it over its built cuts and warns of a face in a tile's cover gap by
 ([cover_checks.py](../tools/mapmaking/cover_checks.py)). `mapmaker check size` reads the manifest's `assetWeight`
 (never weighing again); `mapmaker asset show` forecasts one placement with `model_weight.weigh` over the exports the
 Build's own writers make of its mesh, collision and textures ([model_forecast.py](../tools/mapmaking/model_forecast.py)).
+`mapmaker asset set <id>` ([asset_commands.py](../tools/mapmaking/asset_commands.py) `changed_record`, stage L1c)
+changes a workspace model's `collision` (mode, cell), `light` (density, charts), `detail` and a slot's `glow`, or puts
+a slot back to the file's own (`asset_store.reset_slot`), in one save through the store's validator at the record's
+revision: a mode, a cell or a level is only ever the one given; with `--preview` nothing is written.
+
+A model from Blender comes through [export_for_workshop.py](../tools/blender/export_for_workshop.py), the script the
+release ships for an artist to run inside Blender (never imported by the editor): the selection's evaluated meshes,
+triangulated, with their `UCX_`/`UBX_` helpers, tangents and an optional second texture set, in one `.glb`.
 
 ### 26.2 A build's capture of the user's assets (asset_pins.py)
 
@@ -1997,6 +2030,82 @@ checked against its row. The table's digest (`table_digest`) is over the rows wi
   Preview refuses a stale build; the package summary (`assetsChanged`), the baked light's record (`assets`,
   `assetsChanged`) and Play's result name the changes; an install warns. The queue's attempt rows and a job carry the
   table's digest as `assets`.
+
+### 26.3 A model's collision and the tiles it forecasts (asset library stage L1c)
+
+[model_collision.py](../tools/bake/model_collision.py) `make(geo, collision)` makes a model's collision once, in the
+asset's frame (game units at its size, about its pivot), kept in the cache with its geometry as `geo['collision']`:
+`{mode, cell, pieces, notes, leaks, closed, counts}`, a piece `{kind: box, lo, hi}` or `{kind: hull, part, points,
+loops, miss}`. One that can't be made keeps `error` (`{code, message, limit, found}`) and the compiler leaves the
+placement out with that code.
+
+| Mode | Its pieces |
+| --- | --- |
+| `given` | the file's helpers: a `UBX_` box on the axes is a box; one turned in whole quarter-or-other turns becomes the hull of its eight corners (`collision-helper-turned`), one a parent's uneven scale skews too (`collision-helper-skewed`); a `UCX_` is the hull of its corners (`collision-helper-concave` when they are not convex). None usable: no collision, `collision-given-none` warned |
+| `boxes` | filled boxes: the cells of a grid of `cell` units (12, 24 or 48) that a triangle touches, an empty cell more each way, the outside flooded and the rest solid, joined into boxes along x, then y, then z in a stable order, each box's sides drawn in to the triangles they hold (a thin sheet: 2 units about it). The grid is bounded before it is made (2^24 cells, `limit-collision-grid`) and the boxes after (8,000, `limit-collision-boxes`), both numbers given with the remedy. `leaks`: hollows the flood reached through a narrow opening (`collision-leak`, a note); `closed`: open space under or between parts the boxes fill, found at half the cell (`collision-closed`, warned: a doorway or a passage a coarse cell seals) |
+| `hulls` | a true convex hull round each drawn part (qhull), at most 32 corners: a part whose hull needs more is built up from its farthest corners, its `miss` the farthest any corner lies outside (`collision-hull-built`); a flat or empty part has none (`collision-part-flat`) |
+| `none` | nothing: scenery walked and seen through |
+
+- **Placed** (`model_collision.placed(made, scale)`, the Build's and the forecast's): the placement's signed scale is
+  baked in as into the mesh, the actor at scale one (F-319). A box stays a box under any scale (a mirror swaps its
+  ends); a hull's corners are scaled and, under an odd number of mirrors, its faces' loops reversed so they face out.
+  A turn stays on the actor: boxes are boxes of the mesh's frame.
+- **The forecast** ([model_tiles.py](../tools/bake/model_tiles.py) `forecast(solids, location, rotation, origin,
+  floor, roles)`): the Build's own tile emulation (`tile_world`, `tile_batch`, `tile_build`, `tile_rule`;
+  [cover-build.md](native/cover-build.md)) over a world of flat ground at `floor` and the placed solids, on the tile
+  grid whose lines pass through `origin`: `{corner, dims, tiles: [{tile, at, filled, partly, floor, cover: {-X|+X|-Y|+Y:
+  low|high}, gaps, onModel}], filled, partly, floors, gaps: [{tile, at, ways}], counts}`. A gap is a free tile beside a
+  filled one that gets no cover from it because that side ends 32 to 56 units into the filled tile (F-318).
+  `model_tiles.words` says it in a line. Used by the compiler's `cover-gap` warning on a placed model (its place, turn
+  and scale on the map's grid), by `mapmaker asset show` and `asset check` (one placement at its pivot on a tile
+  corner: `data.collision`, `data.tiles`) and by `mapmaker check project`'s `models` part; the page may call it through
+  a route of its own.
+
+### 26.4 A model's slots in the game (asset library stage L1c)
+
+[model_slots.py](../tools/bake/model_slots.py) works out what each slot becomes and says it;
+[material_make.py](../tools/bake/material_make.py) (`WRITER_VERSION` 2) writes it:
+
+- **Diffuse**: the base colour's picture times its factor times the vertex colours (`COLOR_0`, linear), once: one
+  colour into the factor, varying ones painted into the texture through the first texture coordinates (wrapped),
+  averaged in a texel several faces share. Where the emission (its picture times its factor and
+  `KHR_materials_emissive_strength`) is lit, the emission's hue at full value, wholly from a mask of 0.25 and blended
+  with the base colour below it, so the game's glow (Diffuse times the packed green times `EmsValue`, F-483) is the
+  file's emission.
+- **Packed mask**: red `(1 - roughness) * (0.35 + 0.65 * metallic)`, green the emission's brightest channel clipped
+  to 1. `EmsValue` the slot's `glow`.
+- **Notes** (`model_slots.notes`, `rows`), at the import (`facts.slots`), in the asset's geometry (`materials`),
+  in `mapmaker asset show` (`data.materials`) and in the compile report once an asset (`model-<code>`, with the
+  slot's name): `slot-glow` (the share of the texture that glows and its colour there before and after),
+  `slot-glow-bright` (an emission brighter than 1, clipped, with the strength that keeps it), `slot-metal`,
+  `slot-occlusion` (left out), `slot-opaque` (a MASK or BLEND slot drawn opaque), `slot-one-sided` (a double-sided
+  slot drawn from its front), `slot-vertex-colour`, `slot-vertex-colour-shared`, `slot-library` (a slot naming another
+  material, built with the file's own).
+
+### 26.5 A model's mesh: tangents, joined corners and light charts (asset library stage L1c)
+
+- **Tangents** ([model_mesh.py](../tools/bake/model_mesh.py) `frames`): the file's `TANGENT` where its primitive gives
+  it (a direction under the node's and the placement's transform, its sign times -1 under each mirror: in the game's
+  frame the sign is the file's, the frame's mirror and the game's v running the other way from glTF's bitangent
+  cancelling), made square to the corner's normal; else derived as the made shapes' are and averaged over the corners
+  that meet in place, normal, texture coordinates and sign, a flip of handedness keeping two corners.
+- **Joined corners** (`assemble`): one vertex for corners equal in everything the mesh stores (position as single
+  floats, packed tangent, packed normal and sign, colour, both texture coordinate channels as half floats after
+  packing) within one section; sections in slot order, `first` an index's place, `minVertex`/`maxVertex` the
+  section's own; the k-DOP triangles the same joined triangles. A layout counts a cut's corners before packing
+  (`pre_keys`: what packing could join only lowers it). `made_mesh.assemble`, the made shapes', is unchanged.
+- **Light charts** ([model_charts.py](../tools/bake/model_charts.py) `make`): `second` (the file's `TEXCOORD_1`, whole,
+  finite, of area and not overlapping within a part, its islands repacked at world density), else `first` (the first
+  set's islands joined through shared edges whose ends meet in place and texture coordinates; one that overlaps itself
+  by more than 0.05 texel or has no area split), else `split` (pieces facing one of six directions laid flat, then
+  single faces); the asset's `light.charts` (`auto`, `second`, `first`, `split`) asks for one, one that can't serve
+  noted (`light-charts-fallback`) and the next tried. After packing, `check` reads the coordinates as half floats:
+  every triangle placed, inside the rectangle, none overlapping another by more than half a texel (refused,
+  `model-lightmap-check`, else); triangles of some area rounded to none are counted (`counts.collapsed`). A triangle
+  that alone takes more than 1,022 texels a side is refused naming it (lower the density or cut the face); the
+  density is never lowered.
+- **Counts**: the layout's and the build's `counts` give `vertices` (joined), `corners` (three a triangle) and
+  `charts`; the build's `charts` says the method and how many islands were split.
 
 ## 27. What the page reads of the user's assets (18 December 2026, asset library stage L2a)
 
@@ -2053,16 +2162,16 @@ The page reads the user's models through the server ([asset_page.py](../tools/vi
   model's box unknown (its store has no assets folder).
 - **Added by L2a's second part:** a listing row's `favourite` (true when starred), `schemaVersion` and `bytes`, and the
   listing's `deleted` (how many deleted models can be restored); the record's `size`, `pivot`, `origin`, `schemaVersion`,
-  `bytes` (its file's), `collision.modes` (the modes the Build makes, in `asset_store.COLLISION_MODES` order:
-  `asset_page.collision_modes` leaves out a mode `made_model.solids` answers with its `model-collision-mode` note, so a
-  later stage's mode appears once the Build makes it; the record's own mode always listed), `pictures` (each slot's
+  `bytes` (its file's), `collision.modes` (the modes the store takes and the Build makes, in `model_collision.MODES`
+  order: given, boxes, hulls, none), `collision.cells` (a filled box's cells, `asset_store.COLLISION_CELLS`), `pictures` (each slot's
   `{name, textures: [{role: Diffuse|Normal|Spc_Ems_Mpc_Opc, side (stored), limit, pictures: [{role (the file's:
   baseColor, emissive, normal, metallicRoughness), name, width, height, bytes}]}]}`) and, for a model saved by a newer
   editor, `readOnly: {code: "newer", words, schemaVersion}` (its fields this editor knows, read to be shown; the store
   still refuses every write to it), and `roleDefaults: {structure, scenery}` (the roles a placement takes before the
   asset's own `flags`: `piece_flags.MADE_SHELL`'s, scenery's where its collision mode is `none`; the asset view's Flags).
-  **`GET /assets/models/<id>/collision.json?mode=<mode>`**: `{id, mode, solids, notes}`, the solids a mode would make
-  at the saved size and pivot.
+  **`GET /assets/models/<id>/collision.json?mode=<mode>&cell=<cell>`**: `{id, mode, cell, solids, notes}`, the solids
+  a mode (and for boxes a cell; none: the record's) would make at the saved size and pivot, with their notes (leaks,
+  closed spaces, a file without helpers).
 
 ## 27a. What the page writes of the user's assets (18 December 2026, asset library stage L2a)
 
@@ -2080,7 +2189,7 @@ DELETE in `Handler.ROUTES`), every write behind the server's same-origin check, 
 - **Its check** (`GET /assets/uploads/<upload>.json`): `{upload, fileName, bytes, container, ok}`; `ok` true adds `id`
   (proposed), `name`, `tags`, `exists`, `found: {facts (asset_model.facts at size one), slots: [{name, source,
   pictures: [{role, name, width, height, bytes}]}], metres, mirrored, islands, pictures, notes: [{code, message,
-  where}], limits (asset_model.limit_table), collision: {mode, parts}, light: {density}}` and `weight` (what one
+  where}], limits (asset_model.limit_table), collision (asset_model.collision_facts of the model as the Build makes it: mode, cell, pieces, boxes, hulls, leaks, closed, notes), light: {density}}` and `weight` (what one
   placement adds: section 27b's table for one asset) or `weightError`; `ok` false adds `refused` (model_file.ModelError's
   `{code, message, where, remedy, limit?, found?}`), and the upload is let go there and then: nothing of it is kept.
 - **The import** (`POST /assets/uploads/<upload>/save {name, tags}`): `201 {kind, id, name, revision, digest}`, read

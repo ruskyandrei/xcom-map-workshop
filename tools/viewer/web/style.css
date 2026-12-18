@@ -1581,3 +1581,4 @@ body.assetmode #floorGroup, body.assetmode .viewsub, body.assetmode #queueChip {
 .wboxacts { display: flex; gap: 8px; margin: 0; }
 .wbox .weighttable small.muted { color: var(--muted); font-size: 11px; }
 .wboxacts button { min-height: 26px; padding: 3px 10px; font-size: 12px; }
+.assetfold .cellrow { align-items: center; }

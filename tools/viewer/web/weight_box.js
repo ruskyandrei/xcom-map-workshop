@@ -59,7 +59,7 @@ export function drawWeightBox(root, box, { top = 3, names = {}, onOpen = null, m
 export function drawAssetWeight(root, w) {
   root.replaceChildren();
   if (!w) { root.append(el('p', { className: 'lightnote', textContent: 'Working out what it adds to a map…' })); return; }
-  const light = w.light ? `, and about ${mb(w.light.memory)} more a placement for its light (going by this map's last build)` : '';
+  const light = w.light ? `, and about ${mb(w.light.memory)} more a placement for its light (going by this map's last build${w.light.quick ? ', a quick one: a baked Build\'s is larger' : ''})` : '';
   root.append(el('p', { className: 'lightnote', textContent: `In a map: ${mb(w.disk)} on disk, about ${mb(w.memory)} of memory in the game${light}.` }));
   const d = w.disks ?? {}, b = w.bytes ?? {};
   const rows = [[`${w.textures} ${w.textures === 1 ? 'picture' : 'pictures'}`, d.texture, b.texture],
@@ -69,5 +69,5 @@ export function drawAssetWeight(root, w) {
     el('thead', {}, el('tr', {}, el('th', { textContent: '' }), el('th', { textContent: 'On disk' }), el('th', { textContent: 'Memory' }))),
     el('tbody', {}, ...rows.map(([what, disk, memory]) => el('tr', {}, el('td', { textContent: what }), el('td', { textContent: mb(disk ?? 0) }),
                                                              el('td', { textContent: `about ${mb(memory ?? 0)}` }))))));
-  if (!w.light) root.append(el('p', { className: 'lightnote', textContent: 'Each placement adds its own light in a baked Build: this map\'s next one shows how much.' }));
+  if (!w.light) root.append(el('p', { className: 'lightnote', textContent: 'Each placement adds its own light: this map\'s next Build shows how much.' }));
 }

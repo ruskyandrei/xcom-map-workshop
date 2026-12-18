@@ -2,7 +2,7 @@
 // found rows and refusal, a picture's stored size and costs, and the weight box in words (forecast, measured, warning).
 // Run: node tools/viewer/tests/asset_words_test.mjs
 import assert from 'node:assert/strict';
-import { boxWords, cardLines, change, chipCounts, deletedWhen, dxtBytes, emptyWords, foundNote, foundRows, mb, pictureSizes,
+import { boxWords, cardLines, change, collisionRow, chipCounts, deletedWhen, dxtBytes, emptyWords, foundNote, foundRows, mb, pictureSizes,
          refusalWords, remedyWords, shownAssets, storedSide, textureLine, weightWords } from '../web/asset_words.js';
 
 // ---- figures
@@ -56,6 +56,13 @@ const check = { ok: true, fileName: 'market_stall.glb', bytes: 4.2 * (1 << 20), 
   limits: { triangles: { limit: 250000 } } }, weight: { assets: [{ disk: 1.6 * (1 << 20), memory: 2.2 * (1 << 20) }] } };
 const rows = foundRows(check);
 assert.deepEqual(rows.map(r => r.what), ['Size', 'Triangles', 'Materials', 'Collision', 'Light', 'Left out']);
+// the collision as the Build makes it: filled boxes with their cell, a leak said, a mode that made none
+assert.match(collisionRow({ mode: 'boxes', cell: 24, pieces: 13, boxes: 13, notes: [] }).words, /^13 boxes filled in cells of 24 units: check it/);
+const leaky = collisionRow({ mode: 'boxes', cell: 48, pieces: 2, boxes: 2, notes: [{ code: 'collision-leak', words: 'a box reaches 20 units past its drawing' }] });
+assert.equal(leaky.mark, 'warn'); assert.match(leaky.words, /reaches 20 units past/);
+assert.match(collisionRow({ mode: 'given', pieces: 3 }).words, /3 shapes from the file's collision helpers/);
+assert.equal(collisionRow({ mode: 'hulls', error: { code: 'collision-limit', message: 'more than 8000 boxes' } }).mark, 'warn');
+assert.equal(collisionRow({ mode: 'none', pieces: 0 }).words, 'None: units walk through it');
 assert.equal(rows[0].words, '2.5 × 1.3 tiles, 0.9 storeys (3.8 × 2 × 2.7 m, read as metres)');
 assert.equal(rows[2].mark, 'warn');      // (its colour picture is stored at 1024)
 assert.match(rows[2].words, /1 slot, “Stall”: colour, normal pictures/);

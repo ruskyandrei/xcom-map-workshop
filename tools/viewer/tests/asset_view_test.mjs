@@ -3,7 +3,7 @@
 // handle's drag kept from 0.01 to 100, the changes Save sends, the roles and their flags.
 // Run: node tools/viewer/tests/asset_view_test.mjs
 import assert from 'node:assert/strict';
-import { changesOf, collisionLine, dirtyOf, editOf, factorLine, fileBox, flagsWith, liveBox, liveTransform, pivotCommand,
+import { changesOf, collisionLine, collisionShort, dirtyOf, editOf, factorLine, fileBox, flagsWith, liveBox, liveTransform, pivotCommand,
          pivotLine, pivotMoved, rolesLine, rolesOf, sizeDragged, sizeLine } from '../web/asset_view_rules.js';
 
 // a model saved at size 2 with its pivot at (10, 0, 5): its mesh's box as the server gives it
@@ -58,4 +58,10 @@ assert.equal(flagsWith(defaults, { ...edit, flags: { cover: false } }, 'cover', 
 assert.equal(rolesLine(defaults.structure), 'blocks walking and sight · gives cover · no floor');
 assert.equal(collisionLine('none', []), 'None: units walk through it, and it gives no cover');
 assert.equal(collisionLine('hulls', [[], []]), '2 solids: a hull round each of its parts');
+assert.equal(collisionLine('boxes', [[]], 48), '1 solid: boxes filled in cells of 48 units');
+assert.equal(collisionShort('boxes', [[], []], 24), 'Boxes of 24 · 2 solids');
+// a cell kept in the edit and sent when changed
+const boxed = editOf({ ...record, collision: { mode: 'boxes', cell: 24 } });
+assert.deepEqual(boxed.collision, { mode: 'boxes', cell: 24 });
+assert.deepEqual(changesOf(boxed, { ...boxed, collision: { mode: 'boxes', cell: 12 } }), { collision: { mode: 'boxes', cell: 12 } });
 console.log('asset_view: ok');

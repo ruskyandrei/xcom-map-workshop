@@ -189,11 +189,12 @@ def _refusal(error):
     return {k: v for k, v in out.items() if v is not None}
 
 
-def found_of(model, data, record):
+def found_of(model, data, record, made=None):
     """What the import found in a model the reader took (the window's rows): its size in the game at the record's size
     (asset_model.facts' tiles, storeys and box), its triangles, parts and what was dropped, its slots with each
     picture they take (role, name, sides), its pictures, its notes, the limits table, the collision and light it
-    starts with."""
+    starts with. `made`: the model's geometry as the Build makes it (asset_model.cached), whose collision (its mode,
+    cell, pieces, leaks, closed spaces and notes: asset_model.collision_facts) the collision row says."""
     game = model_file.to_game(model, float(record.get('size', 1)))
     flat = game['positions'].reshape(-1, 3)
     geo = dict(box=[float(v) for v in flat.min(0)] + [float(v) for v in flat.max(0)], triangles=len(flat) // 3,
@@ -212,7 +213,8 @@ def found_of(model, data, record):
                 islands=facts['islands'], pictures=len(model['images']),
                 notes=[dict(code=n.get('code'), message=n.get('message'), where=n.get('where')) for n in facts['notes']],
                 limits=asset_model.limit_table(record, model, len(data)),
-                collision=dict(mode=record['collision']['mode'], parts=len(model['parts'])),
+                collision=(asset_model.facts(made)['collision'] if made and made.get('collision')
+                           else dict(mode=record['collision']['mode'], pieces=len(model['parts']))),
                 light=dict(density=record['light']['density']))
 
 
@@ -235,12 +237,16 @@ def check(store, cache, token, weigh=None):
         raise ProjectError(500, f'The file waiting to be imported can\'t be read: {os_reason(error)}.') from None
     preview = store.import_model(data, file_name=meta.get('fileName'), preview=True, model=model)
     record = preview['record']
+    digest_record = dict(record, schema=asset_store.SCHEMAS['model'], schemaVersion=asset_store.SCHEMA_VERSION['model'],
+                         files={'model.glb': dict(role='model', bytes=len(data), sha256=preview['sha256'])})
+    digest = asset_store.content_digest('model', digest_record, {'model.glb': preview['sha256']})
+    try:        # (its geometry as the Build makes it, kept in the cache for the weight, the save and the asset view)
+        made, _ = asset_model.cached(cache, digest, dict(digest_record, id=preview['id']), data)
+    except (ValueError, KeyError, OSError, model_file.ModelError):
+        made = None
     out = dict(head, ok=True, id=preview['id'], name=record['name'], tags=record['tags'], exists=preview['exists'],
-               found=found_of(model, data, record))
+               found=found_of(model, data, record, made))
     if weigh is not None:
-        digest_record = dict(record, schema=asset_store.SCHEMAS['model'], schemaVersion=asset_store.SCHEMA_VERSION['model'],
-                             files={'model.glb': dict(role='model', bytes=len(data), sha256=preview['sha256'])})
-        digest = asset_store.content_digest('model', digest_record, {'model.glb': preview['sha256']})
         try:
             out['weight'] = weigh(dict(digest_record, id=preview['id']), data, digest)
         except (ValueError, KeyError, OSError, model_file.ModelError) as error:

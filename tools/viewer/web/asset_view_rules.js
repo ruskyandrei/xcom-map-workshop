@@ -18,7 +18,8 @@ export const DENSITIES = [0.05, 0.1, 0.2, 0.4, 0.8];
 /** The edit's numbers as the record has them (what the view starts from and compares with). */
 export function editOf(record) {
   return { name: record.name, tags: [...(record.tags ?? [])], size: record.size ?? 1, pivot: [...(record.pivot ?? [0, 0, 0])],
-           collision: { mode: record.collision?.mode ?? 'hulls' }, light: { density: record.light?.density ?? 0.2 },
+           collision: { mode: record.collision?.mode ?? 'hulls', ...(record.collision?.cell != null ? { cell: record.collision.cell } : {}) },
+           light: { density: record.light?.density ?? 0.2 },
            flags: record.flags ? { ...record.flags } : null };
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -107,14 +108,20 @@ export function rolesLine(roles) {
 export function rolesShort(roles) {
   return [roles.walking || roles.sight ? 'blocks' : 'open', roles.cover ? 'cover' : 'no cover', roles.floor ? 'floor' : 'no floor'].join(' · ');
 }
-/** The collision in a fold's one line ("Hulls · 3 solids"). */
-export function collisionShort(mode, solids) {
+/** The collision in a fold's one line ("Boxes of 24 · 13 solids"). */
+export function collisionShort(mode, solids, cell = null) {
   const n = solids?.length ?? 0;
-  return mode === 'none' ? 'None' : `${MODE_WORDS[mode] ?? mode} · ${n} ${n === 1 ? 'solid' : 'solids'}`;
+  return mode === 'none' ? 'None' : `${MODE_WORDS[mode] ?? mode}${mode === 'boxes' && cell ? ` of ${cell}` : ''} · ${n} ${n === 1 ? 'solid' : 'solids'}`;
 }
+/** What each mode makes, for its button's tip. */
+export const MODE_TIPS = { given: 'The shapes the file gives for it (UCX_ convex and UBX_ box helpers, exported from Blender)',
+                           boxes: 'Boxes filled in a grid of cells round its drawing: the game\'s tiles and cover read them closely',
+                           hulls: 'A convex hull round each of its parts', none: 'No collision: units walk through it, and it gives no cover' };
 /** The collision line: what the mode makes, with the solids drawn. */
-export function collisionLine(mode, solids) {
+export function collisionLine(mode, solids, cell = null) {
   if (mode === 'none') return 'None: units walk through it, and it gives no cover';
   const n = solids?.length ?? 0;
-  return `${n} ${n === 1 ? 'solid' : 'solids'}: ${mode === 'hulls' ? 'a hull round each of its parts' : MODE_WORDS[mode] ?? mode}`;
+  const what = { hulls: 'a hull round each of its parts', boxes: `boxes filled in cells of ${cell ?? 24} units`,
+                 given: 'the shapes its file gives (UCX_, UBX_)' }[mode] ?? MODE_WORDS[mode] ?? mode;
+  return `${n} ${n === 1 ? 'solid' : 'solids'}: ${what}`;
 }

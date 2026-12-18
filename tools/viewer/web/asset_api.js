@@ -13,7 +13,8 @@ export const listModels = (words = '') => call('GET', `/assets/models.json${word
 /** A model's page record (asset_page.model). */
 export const readModel = aid => call('GET', `/assets/models/${id(aid)}.json`, undefined, { init: { cache: 'no-store' } });
 /** The solids a collision mode makes at the saved size and pivot: {mode, solids, notes}. */
-export const collisionOf = (aid, mode) => call('GET', `/assets/models/${id(aid)}/collision.json?mode=${encodeURIComponent(mode)}`);
+export const collisionOf = (aid, mode, cell = null) =>
+  call('GET', `/assets/models/${id(aid)}/collision.json?mode=${encodeURIComponent(mode)}${cell != null ? `&cell=${cell}` : ''}`);
 /** The deleted models kept: {deleted: [{kind, id, entry, name, revision, when}]}. */
 export const deletedModels = () => call('GET', '/assets/deleted.json', undefined, { init: { cache: 'no-store' } });
 /** What one placement of the model adds to a map (asset_weight.asset_box); `project` the open project's id, whose last

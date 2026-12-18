@@ -340,6 +340,28 @@ class Checks(unittest.TestCase):
         self.assertEqual(gap['level'] if 'level' in gap else gap.get('kind'), 'warning')
         self.assertIn('42 units into the tile past its +X side', gap['message'])
 
+    def test_with_no_build_the_check_forecasts_a_models_tiles_and_warns_of_a_gap(self):
+        import command_results
+        import project_checks
+        d = self.doc
+        # (128 by 256: placed on a tile corner, its +X side is 32 units into its tile and the next tile gets no cover)
+        a = d.model('market-stall', 0, 0, 0, tag='stall')
+        d.model('market-stall', 960, 0, 0, tag='kiosk', flags={'cover': False})
+        result = command_results.Result('check project', 'yard')
+        counts = project_checks.check_models(result, self.pieces(), [0, 0, 0])
+        self.assertEqual(counts, dict(models=2, forecast=1, gaps=3))
+        gaps = [f for f in result.findings if f['code'] == 'cover-gap']
+        self.assertEqual(len(gaps), 3)
+        self.assertTrue(all(f['actor'] == a and f['ways'] == ['-X'] for f in gaps))
+        self.assertIn('forecast', gaps[0]['message'])
+        # (moved 32 units, both its sides are 64 into their tiles, within 88 of the next tiles' middles: cover)
+        d2 = Doc(base(), self.scene, sf.kept_sources(), assets=self.assets)
+        d2.model('market-stall', 32, 0, 0, tag='moved')
+        result = command_results.Result('check project', 'yard')
+        project_checks.check_models(result, project_checks.Pieces(d2.document(), None, None, d2.tags, assets=self.assets),
+                                    [0, 0, 0])
+        self.assertEqual([f for f in result.findings if f['code'] == 'cover-gap'], [])
+
     def test_the_drop_waits_for_a_models_mesh_where_the_page_says(self):
         import surface_drop
         self.assertIn("typeof viewer.modelMeshReady === 'function'", surface_drop.DROP)
@@ -676,7 +698,11 @@ class BuiltEndToEnd(unittest.TestCase):
         manifest = json.loads((run / 'manifest.json').read_text(encoding='utf-8'))
         document = json.loads((run / 'project.json').read_text(encoding='utf-8'))
         settings = self.ws.settings()
-        box = asset_weight.forecast_box(asset_store.AssetStore(settings['assets']), settings['cache'], document)
+        # (the forecast of the same document after that build, as the Build options window asks it: each placement's
+        # light from that build, the forecast's own mesh, collision and textures; the slots' material instances, a few
+        # hundred bytes, the rest)
+        box = asset_weight.forecast_box(asset_store.AssetStore(settings['assets']), settings['cache'], document, manifest)
+        self.assertEqual(box['light']['left'], 0, box['light'])
         measured = asset_weight.measured_box(manifest)
         for k in ('disk', 'memory'):
             self.assertLessEqual(abs(box[k] - measured[k]), measured[k] / 10, (k, box[k], measured[k]))

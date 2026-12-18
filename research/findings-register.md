@@ -881,6 +881,71 @@ plan's A8, after F-388's eight maps).
   `PROP_Glass` and of `BLDG_Enterable` with Disable_Normals on; it slices every other output of every map an
   instance uses. `PROP_Glass`'s opacity comes out a constant (0.1 at the defaults).
 
+### F-530 · A model's collision by its mode, and its tiles forecast before a build
+**Built offline** (18 December 2026, the asset library's stage L1c; a private trial on the real model of F-480, 20,992
+triangles in three parts, about 316 by 404 by 145 units at its own size; not played).
+- **Filled boxes** (an import's default when the file gives no helpers): at a cell of 24 units 98 boxes in 0.5 s, five
+  closed spaces reported; at 12, 357 boxes in 0.9 s, two closed; at 48, 46 boxes in 0.14 s, one closed. No leaks.
+- **A true hull a part** (qhull, built up to 32 corners where a part needs more): three hulls in 0.19 s, against
+  L1b's 32-direction hulls, which lay inside the true hull (each corner a vertex extreme in one of 32 directions) and so
+  moved where cover began.
+- **The forecast**, one placement at its pivot on a tile corner over flat ground, by the Build's tile emulation: every
+  mode fills 12 tiles. Filled boxes give 10 tiles cover (8 sides low, 6 high, at 24 units); hulls give 6 tiles high
+  cover and no low cover, the low parts swallowed by their part's hull. Every mode leaves 2 tiles beside a filled one
+  without cover from it (a side 32 to 56 units into its tile, F-318).
+- **Fix** (code): [model_collision.py](../tools/bake/model_collision.py), [model_tiles.py](../tools/bake/model_tiles.py);
+  the compiler warns `cover-gap` on a placed model from its forecast, `mapmaker asset show`/`check` and `check
+  project`'s `models` part report it. Left: the game's own tiles for a model of filled boxes (a game run).
+
+### F-531 · A model's glow keeps its hue when the Diffuse carries it where the mask is lit
+**Built offline** (18 December 2026, the asset library's stage L1c; the model of F-480 and F-483, not played).
+- F-483's model glowed near white at `EmsValue` 1 because the Diffuse under its glow was the brighter of its pale
+  base colour and its cyan emission. The Diffuse now carries the emission's hue at full value wherever the glow mask
+  is 0.25 or more (blended with the base colour below that), so Diffuse times mask is the file's emission.
+- On that model the texels whose mask is over a half read sRGB (71, 205, 254) in the written Diffuse (about 10 % of
+  its 1,024-square texture), against its emissive picture's (64, 199, 243); the old rule gave about (144, 212, 243)
+  there. Its slot's notes say the share that glows and the colour change, and that its metal and its double-sided
+  faces are drawn as the game's older one-sided surfaces are.
+- **Fix** (code): [model_slots.py](../tools/bake/model_slots.py) `glow_colour`,
+  [material_make.py](../tools/bake/material_make.py) `slot_textures` (`WRITER_VERSION` 2); a slot's `glow` sets its
+  `EmsValue`. Left: the look in the game (a game run).
+
+### F-532 · Joining a model's identical corners halves its vertices; its light charts by shared edges
+**Built offline** (18 December 2026, the asset library's stage L1c; the model of F-480, 20,988 triangles in its
+file after 32 of no area, not played).
+- **Vertices.** Written a face's corners at a time it is 62,964 vertices; joined where everything the mesh stores is
+  the same (position, packed tangent, normal and sign, colour, both texture channels as half floats after packing,
+  within a section) it is 30,816 at its own size and 30,831 at 1.5 times mirrored: 51 % fewer, smooth tangents
+  letting the corners of curved faces join. Still one mesh a placement.
+- **Light charts.** The file has no second texture coordinates, so its first set's islands serve: 3,844 joined
+  through shared edges (the same count as the proof's single-corner joining gave on this model), 9 of which overlap
+  themselves and are split by direction, 4,270 charts in all. Packed at 0.2 texels a unit: 132 by 848 texels at its
+  own size and 252 by 768 at 1.5 times (L1b's 136 by 780 and 256 by 736). Read again as half floats: none outside
+  and none overlapping; 1,643 slivers (501 at 1.5 times) have no area left after the rounding and are lit along
+  their line.
+- **Made in about two seconds** (layout 0.7 s, mesh 1.3 s) for a variant.
+- **Fix** (code): [model_mesh.py](../tools/bake/model_mesh.py), [model_charts.py](../tools/bake/model_charts.py),
+  [made_model.py](../tools/bake/made_model.py). Left: the look of the joined mesh and its light in the game.
+
+### F-533 · The two-placement model trial with filled boxes: what the Build stores round each
+**Built offline** (18 December 2026, the asset library's stage L1c; the model of F-480 placed twice on an urban map as
+in F-481, now with its import's default collision, filled boxes of 24 units; built quick and baked, not played).
+- **Each mode beside L1b's**, the two placements forecast where they stand (the first unturned at its own size, the
+  second a quarter turn, mirrored and 1.5 times larger) on flat ground: filled boxes of 24 fill 10 and 45 tiles, give
+  14 and 11 tiles cover (12 and 4 low sides) and leave 0 and 2 cover gaps; boxes of 12 fill 10 and 45, cover 8 and 13;
+  boxes of 48 fill 12 and 56, cover 14 and 12; true hulls fill 10 and 46, cover 8 and 11 with no low side on the first;
+  L1b's inner hulls filled 10 and 41 and covered 6 and 13, none of the first's low.
+- **The Build's stored tiles** (its emulation of the battle's rebuild, read back from the package and compared with
+  the map's own tiles there): the model's footprint is filled on its levels 0 and 1, the tiles along its sides are
+  partly filled with high cover, and its low parts give low cover beside the corners. The second placement's
+  forecast agreed with the stored tiles on 20 of its 22 filled tiles (the other two stored as partly filled, with high
+  cover) and on 8 of its 11 covered ones; the first stands partly over the map's own van, whose tiles the forecast on
+  flat ground does not see. The second's two cover gaps are stored as the forecast said: two tiles filled past its
+  side and the tiles beyond them without cover.
+- Package weight: 2.66 MB on disk and 4.85 MB in the game's memory baked (2.38 and 4.19 quick); quick build 16.5 s,
+  baked 45.2 s (L1b's baked: 32.6 s).
+- **Fix** (code): F-530's. Left: the game's own tiles and cover beside both placements (a game run).
+
 ### F-481 · Placed models play: their materials group loads, they draw, light, block, give cover and survive a load
 **Verified** (18 December 2026, [EXP-190](experiments/EXP-190-placed-models-in-the-game.md): F-480's baked URB_Bar
 build, a model of about 21,000 triangles placed twice, one hidden run on the LWR v3 lab copy with saving).

@@ -13,13 +13,15 @@ streams, the meshes' vertex and index buffers and collision, each slot's instanc
                                      textures, weighed by model_weight.weigh's rule, the table a build's manifest keeps
                                      as `assetWeight`. Not counted, being a build's alone: each slot's material instance
                                      (a copy of a game material the Build finds in the map: a few hundred bytes), and
-                                     each placement's own light (a baked build's lightmaps; a quick build's has none). A
+                                     each placement's own light (a baked build's lightmaps; a quick build's the flat
+                                     light it takes from the piece nearest it, KB-41: its own textures too). A
                                      placement at another scale is another mesh; two at one scale share one mesh and
                                      every texture.
     forecast_box(store, cache, document, last)   the box of a document (a project's `added`, a prefab's `pieces`) as
                                      it is: each asset's variants and textures forecast, a placement's light taken
                                      from the last Build's table (`last`, its manifest) where that placement is the
-                                     same there (its asset's content and its scale), the rest left out and counted
+                                     same there (its asset's content and its scale), a quick build's as a baked one's
+                                     (said: `light.quick`, a baked Build's being larger), the rest left out and counted
     measured_box(manifest, map_bytes)   the box of a built map: the manifest's `assetWeight`, never weighed again
     asset_box(store, cache, aid, last)   one asset's: what one placement at its size adds, and a placement's light
                                      where a last Build gives it
@@ -99,9 +101,10 @@ def _keep(path, value):
         pass        # (a cache that can't be written costs only the next forecast's time)
 
 
-def _mesh_exports(record, data, digest, cache, scale):
+def _mesh_exports(record, data, digest, cache, scale, counts=None):
     """weigh's export rows (bytes and disk) of the asset's mesh variant at `scale` with its collision, and how many
-    meshes it is made as; kept in the cache under the asset's digest and the variant."""
+    meshes it is made as; kept in the cache under the asset's digest (which holds the record's collision cell, light
+    charts and detail) and the variant. `counts`: a dict given the mesh's counts (`counted['mesh']`) as well."""
     import asset_model
     import cover_blocks
     import frac_walls
@@ -111,14 +114,19 @@ def _mesh_exports(record, data, digest, cache, scale):
     density, mode = float(record['light']['density']), record['collision']['mode']
     key = made_model.variant_key(digest, list(scale), mode, density)
     path, kept = _kept(cache, digest, 'weight-%s-%s.json' % (_code(), made_model.key_digest(key)[:16]))
-    if isinstance(kept, dict) and isinstance(kept.get('exports'), list):
+    if isinstance(kept, dict) and isinstance(kept.get('exports'), list) and isinstance(kept.get('counts'), dict):
+        if counts is not None:
+            counts.update(kept['counts'])
         return kept['exports'], kept['meshes']
     geo, _ = asset_model.cached(cache, digest, record, data)
     g, blobs, rows = _Names(), {}, []
-    lay = made_model.layout(geo, list(scale), density, key)
+    charts = record['light'].get('charts', 'auto')
+    lay = made_model.layout(geo, list(scale), density, key, charts)
     n = len(lay['cuts'])
+    made = []
     for k in range(n):
-        out = made_model.build(geo, list(scale), density, mode, None, (k, n), key)
+        out = made_model.build(geo, list(scale), density, mode, None, (k, n), key, record['collision'].get('cell'), charts)
+        made.append(dict(out['counts']))
         name = made_model.mesh_name(record['id'], key, (k, n))
         blobs[name] = gen_mesh.write(dict(out['mesh'], bodySetup=0), 0)
         rows.append(dict(asset=record['id'], kind='mesh', name=name))
@@ -128,7 +136,15 @@ def _mesh_exports(record, data, digest, cache, scale):
             blobs[body] = struct.pack('<i', 0) + frac_walls.body_setup_boxes(g, out['solids'], spec) + struct.pack('<i', 0)
             rows.append(dict(asset=record['id'], kind='mesh', name=body, collision=True))
     exports = model_weight.weigh(rows, blobs.get)['assets'][0]['exports']
-    _keep(path, dict(exports=exports, meshes=n))
+    # (the mesh's counts, as the map maker's `asset show` gives them: joined vertices, corners, charts)
+    mesh = dict(vertices=sum(m['vertices'] for m in made), corners=lay['counts']['corners'],
+                triangles=lay['counts']['triangles'], charts=lay['charts']['count'],
+                method=lay['charts']['method'], split=lay['charts']['split'],
+                tried=[list(c) for c in lay['charts']['tried']], rects=[list(r) for r in lay['rects']],
+                collapsed=sum(m['collapsed'] for m in made))
+    _keep(path, dict(exports=exports, meshes=n, counts=mesh))
+    if counts is not None:
+        counts.update(mesh)
     return exports, n
 
 
@@ -141,8 +157,9 @@ def _texture_exports(record, data, digest, cache):
     path, kept = _kept(cache, digest, 'weight-%s-textures.json' % _code())
     if isinstance(kept, dict) and isinstance(kept.get('exports'), list):
         return kept['exports']
+    import asset_model
     g, blobs, rows, seen = _Names(), {}, [], set()
-    model = model_file.read(bytes(data))
+    model = asset_model.detail_of(model_file.read(bytes(data)), record.get('detail'))
     for slot in record['slots']:
         for role, t in material_make.slot_textures(model, slot.get('source')).items():
             if t['key'] in seen:
@@ -178,12 +195,13 @@ def forecast(record, files, digest, cache=None, scale=(1.0, 1.0, 1.0)):
     """(the weight table of one placement at `scale`, what it counts) for the model of `record` (its asset's record)
     and `files` (its files' bytes, model.glb's among them) of content `digest` (the module's notes)."""
     data = files['model.glb']
-    meshes, n = _mesh_exports(record, data, digest, cache, _scale(scale))
+    mesh = {}
+    meshes, n = _mesh_exports(record, data, digest, cache, _scale(scale), mesh)
     textures = _texture_exports(record, data, digest, cache)
     table = _table({record['id']: meshes + textures})
-    counted = dict(meshes=n, textures=len(textures), collision=bool(any(e.get('collision') for e in meshes)),
+    counted = dict(meshes=n, textures=len(textures), collision=bool(any(e.get('collision') for e in meshes)), mesh=mesh,
                    left=['each slot\'s material instance (a copy of a game material the Build finds in the map)',
-                         'each placement\'s own light (a baked build\'s; a quick build gives none)'])
+                         'each placement\'s own light (the last build\'s, where the document is the same there)'])
     return table, counted
 
 
@@ -259,6 +277,7 @@ def forecast_box(store, cache, document, last=None):
     for pid, aid, scale in placements(document):
         by_asset.setdefault(aid, []).append((pid, scale))
     rows, missing, known, left = [], [], 0, 0
+    # (a quick build's placements carry light too, the flat light each takes: counted as the last build made it)
     quick = bool(isinstance(last, dict) and last.get('quick'))
     for aid, placed in sorted(by_asset.items()):
         try:
@@ -276,7 +295,7 @@ def forecast_box(store, cache, document, last=None):
             exports += made
         exports += _texture_exports(record, files['model.glb'], digest, cache)
         for pid, scale in placed:
-            light = None if quick else _last_light(last, pid, aid, digest, scale)
+            light = _last_light(last, pid, aid, digest, scale)
             if light is None:
                 left += 1
                 continue
@@ -328,14 +347,15 @@ def asset_box(store, cache, aid, last=None):
     table, counted = forecast(record, files, digest, cache)
     a = table['assets'][0]
     light = None
-    if isinstance(last, dict) and not last.get('quick'):
+    if isinstance(last, dict):
         rows = [r for r in last.get('models') or [] if r.get('asset') == aid and r.get('digest') == digest]
         for t in (last.get('assetWeight') or {}).get('assets') or []:
             if t.get('id') == aid and rows:
                 lit = [e for e in t.get('exports') or [] if e.get('kind') == 'light']
                 each = len({e.get('placement') for e in lit}) or 1
                 if lit:
-                    light = dict(disk=sum(e['disk'] for e in lit) // each, memory=sum(e['bytes'] for e in lit) // each)
+                    light = dict(disk=sum(e['disk'] for e in lit) // each, memory=sum(e['bytes'] for e in lit) // each,
+                                 **({'quick': True} if last.get('quick') else {}))
     disks = {k: sum(e['disk'] for e in a['exports'] if e['kind'] == k) for k in KINDS}
     return dict(version=BOX_VERSION, id=aid, name=record.get('name'), disk=a['disk'], memory=a['memory'], bytes=a['bytes'], disks=disks,
                 meshes=counted['meshes'], textures=counted['textures'], density=float(record['light']['density']),

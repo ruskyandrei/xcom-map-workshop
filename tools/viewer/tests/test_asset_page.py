@@ -122,7 +122,30 @@ class Store(unittest.TestCase):
         self.assertEqual(row['facts']['tiles'], [1.33, 2.67])
         self.assertEqual(row['facts']['triangles'], 12)
         self.assertEqual(asset_page.listing(self.store, self.cache, ['lamp'])['models'], [])
-        self.assertEqual(asset_page.listing(None, self.cache), dict(version=1, models=[], folder=False))
+        self.assertEqual(asset_page.listing(None, self.cache),
+                         dict(version=asset_page.PAGE_VERSION, models=[], folder=False))
+
+    def test_a_models_solids_are_triangles_whether_boxes_or_hulls(self):
+        # (an import's collision is filled boxes where the file gives no helper: model_collision.py)
+        rec = asset_page.model(self.store, self.cache, 'crate')
+        self.assertEqual(rec['collision']['mode'], 'boxes')
+        self.assertEqual(rec['collision']['cell'], self.store.load('model', 'crate')['collision'].get('cell'))
+        box = rec['facts']['box']
+        self.assertTrue(rec['collision']['solids'])
+        for mode in ('boxes', 'hulls'):
+            record = self.store.load('model', 'crate')
+            geo = asset_page.LiveAssets(self.store, self.cache).geometry('crate')
+            solids, _ = asset_page.solids_of(geo, mode, record['collision'].get('cell'))
+            self.assertTrue(solids, mode)
+            for solid in solids:
+                self.assertEqual(len(solid) % 9, 0, mode)
+                for k in range(0, len(solid), 3):
+                    for axis in range(3):
+                        self.assertGreaterEqual(solid[k + axis], box[axis] - 24.01, mode)
+                        self.assertLessEqual(solid[k + axis], box[axis + 3] + 24.01, mode)
+        # (a box's twelve triangles cover its six faces: each corner is used, each face twice)
+        self.assertEqual(sorted(set(asset_page.BOX_TRIANGLES)), list(range(8)))
+        self.assertEqual(len(asset_page.BOX_TRIANGLES), 36)
 
     def test_a_models_record_names_files_made_by_digest_and_the_builds_mip_blocks(self):
         rec = asset_page.model(self.store, self.cache, 'crate')
@@ -204,7 +227,8 @@ class Store(unittest.TestCase):
     def test_only_a_digests_page_mesh_and_a_keys_page_texture_have_a_file(self):
         d, k = 'a' * 64, 'b' * 64
         self.assertEqual(asset_page.file_path(self.cache, f'{d}/page-0123456789ab.glb'), self.cache / 'assets' / d / 'page-0123456789ab.glb')
-        self.assertEqual(asset_page.file_path(self.cache, f'textures/{k}.dds').name, 'page-1.dds')
+        self.assertEqual(asset_page.file_path(self.cache, f'textures/{k}.dds').name,
+                         'page-%d.dds' % asset_page.PAGE_VERSION)
         for rel in (f'{d}/geometry', f'{d}/page-0123456789ab.json', f'{d[:-1]}/page-0123456789ab.glb', f'textures/{k}',
                     f'{d}/../{d}/page-0123456789ab.glb', 'models/crate/model.glb', f'textures/{k}.dds/x', f'{d}/sub/page-0123456789ab.glb'):
             self.assertIsNone(asset_page.file_path(self.cache, rel), rel)

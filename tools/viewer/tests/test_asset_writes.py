@@ -88,7 +88,9 @@ class Writes(unittest.TestCase):
         self.assertEqual({p['role'] for p in found['found']['slots'][0]['pictures']},
                          {'baseColor', 'normal', 'metallicRoughness', 'emissive'})
         self.assertTrue(all(v['within'] for v in found['found']['limits'].values()))
-        self.assertEqual(found['found']['collision']['mode'], 'hulls')
+        # (the collision as the Build makes it from the start: filled boxes of the store's first cell)
+        collision = found['found']['collision']
+        self.assertEqual((collision['mode'], collision['cell'], collision['pieces'] >= 1), ('boxes', 24, True), collision)
         # still nothing in the library: the check writes nothing
         self.assertEqual(self.store.list('model'), [])
         status, saved = self.ask('POST', f'/assets/uploads/{token}/save', dict(name='Stall', tags=['Market', 'Urban']))
@@ -164,7 +166,8 @@ class Writes(unittest.TestCase):
         self.assertEqual((status, saved['revision']), (200, 2), saved)
         record = self.store.load('model', 'crate')
         self.assertEqual((record['size'], record['pivot'], record['collision'], record['light'], record['flags']),
-                         (1.5, [10, 0, 0], dict(mode='none'), dict(density=0.5), dict(cover=False)))
+                         (1.5, [10, 0, 0], dict(mode='none', cell=24), dict(density=0.5), dict(cover=False)))
+        # (a sub-record's fields the edit did not send are kept: the cell stays for a later Boxes)
         self.assertEqual((record['tags'], record['origin']['file'], record['name']), (['Prop'], 'crate.glb', 'Crate'))
         # an edit made on revision 1 now meets revision 2
         status, said = self.ask('PUT', '/assets/models/crate.json', dict(expectedRevision=1, changes=dict(size=3)))

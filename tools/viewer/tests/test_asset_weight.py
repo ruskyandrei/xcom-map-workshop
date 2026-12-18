@@ -75,9 +75,9 @@ class Forecast(unittest.TestCase):
         box = asset_weight.forecast_box(self.store, self.cache, doc, last)
         self.assertEqual(box['light'], dict(known=1, left=2))
         self.assertEqual(box['assets'][0]['bytes']['light'], 300000)
-        # a quick build's light is none of a baked one's: left out, said
+        # a quick build's light (the flat light each placement takes, KB-41) counted as it made it, said to be a quick one's
         box = asset_weight.forecast_box(self.store, self.cache, doc, dict(last, quick=True))
-        self.assertEqual(box['light'], dict(known=0, left=3, quick=True))
+        self.assertEqual(box['light'], dict(known=1, left=2, quick=True))
         # one asset's card: a placement's light where the last build holds one of it the same
         card = asset_weight.asset_box(self.store, self.cache, 'crate', last)
         self.assertEqual(card['light'], dict(disk=200000, memory=300000))

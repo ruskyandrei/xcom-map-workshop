@@ -66,7 +66,7 @@ from mesh import glb_bytes  # noqa: E402
 from projects import ProjectError  # noqa: E402
 from texture import dds_header  # noqa: E402
 
-PAGE_VERSION = 1
+PAGE_VERSION = 2            # 2: a solid may be a box, by the asset's collision mode and cell (model_collision.py)
 URL = '/cache-assets/'
 TEXTURES = 'textures'
 HERE = Path(__file__).resolve().parent
@@ -79,7 +79,6 @@ DDS_NAME = 'page-%d.dds' % material_make.WRITER_VERSION
 CONTROL = ('URB_Bar', 'ArcadeMachine.Materials.ArcadeMachine')
 SEE_THROUGH = ('BLEND_Translucent', 'BLEND_Additive', 'BLEND_Modulate')
 _LOCKS, _LOCK = {}, threading.Lock()
-_MODES = None               # the collision modes the Build makes (collision_modes)
 # the file's pictures each of the Build's textures of a slot is made from (material_make.slot_textures)
 ROLE_PICTURES = dict(Diffuse=('baseColor', 'emissive'), Normal=('normal',), Spc_Ems_Mpc_Opc=('metallicRoughness', 'emissive'))
 
@@ -175,13 +174,23 @@ def glb_of(arrays):
     return glb_bytes(mesh), sections
 
 
-def solids_of(geo, mode):
+# a box's twelve triangles by its corners as model_collision.corners_of numbers them (bit k of a corner's number: its
+# high side on axis k); the page draws a solid two-sided, so their winding is not held
+BOX_TRIANGLES = (0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3)
+
+
+def solids_of(geo, mode, cell=None):
     """The collision solids at scale one as the page's ground reads take them (cover_wiring.js collisionMesh): each a
-    flat list of its triangles' corners, game axes."""
-    elements, notes = made_model.solids(geo, [1.0, 1.0, 1.0], mode)
+    flat list of its triangles' corners, game axes. A solid is a hull or a box, by the asset's mode and `cell`
+    (made_model.solids)."""
+    import model_collision
+    elements, notes = made_model.solids(geo, [1.0, 1.0, 1.0], mode, cell)
     out = []
     for e in elements:
-        v, tris = e['VertexData'], e['FaceTriData']      # (the triangles' corner indices, three a triangle)
+        if isinstance(e, dict):
+            v, tris = e['VertexData'], e['FaceTriData']      # (the triangles' corner indices, three a triangle)
+        else:
+            v, tris = model_collision.corners_of(e), BOX_TRIANGLES
         out.append([round(float(x), 3) for i in tris for x in v[int(i)]])
     return out, notes
 
@@ -248,7 +257,7 @@ def _page_file(cache, record, data_of):
                 textures[role] = dict(key=t['key'], side=t['side'], limit=material_make.LIMITS[role],
                                       pictures=[named[n] for n in ROLE_PICTURES[role] if n in named])
             slots.append(dict(name=slot['name'], textures=textures))
-        solids, notes = solids_of(geo, record['collision']['mode'])
+        solids, notes = solids_of(geo, record['collision']['mode'], record['collision'].get('cell'))
         page = dict(version=PAGE_VERSION, digest=digest, facts=asset_model.facts(geo), sections=sections, slots=slots,
                     solids=solids, notes=[n['words'] for n in notes] + [str(n.get('message') or n.get('code'))
                                                                          for n in geo['notes'] if isinstance(n, dict)])
@@ -267,23 +276,10 @@ def _named_pictures(model, source):
     return out
 
 
-def collision_modes(geo):
-    """The collision modes the Build makes as they say (asset_store.COLLISION_MODES, in its order): a mode
-    made_model.solids answers with its note that a later stage makes it (`model-collision-mode`) is left out, so a
-    mode appears here once the Build makes it. Asked once a process, of the first geometry it is given."""
-    global _MODES
-    if _MODES is None:
-        import asset_store
-        made = []
-        for mode in asset_store.COLLISION_MODES:
-            try:
-                _, notes = made_model.solids(geo, [1.0, 1.0, 1.0], mode)
-            except (ValueError, KeyError, TypeError, IndexError):
-                continue
-            if not any(n.get('code') == 'model-collision-mode' for n in notes):
-                made.append(mode)
-        _MODES = made
-    return list(_MODES)
+def _cells():
+    """The cells a filled box's collision may take (asset_store.COLLISION_CELLS, model_collision.CELLS)."""
+    import asset_store
+    return asset_store.COLLISION_CELLS
 
 
 def _row(store, cache, summary):
@@ -356,8 +352,9 @@ def model(store, cache, aid, control=None):
         read_only = dict(code='newer', words=error.message, schemaVersion=error.extra.get('schemaVersion'))
     page = _page_file(cache, record, lambda: store.read_file('model', aid, 'model.glb', record))
     digest = page['digest']
-    modes = list(_MODES) if _MODES is not None else collision_modes(
-        asset_model.cached(cache, digest, record, store.read_file('model', aid, 'model.glb', record))[0])
+    # (the modes and cells the store takes, every one the Build makes, in model_collision's order)
+    import model_collision
+    modes = list(model_collision.MODES)
     textures = {}
     for slot in page['slots']:
         for role, t in slot['textures'].items():
@@ -366,13 +363,16 @@ def model(store, cache, aid, control=None):
                                                        srgb=material_make.ROLE_PROPERTIES[role]['srgb'])
     base, why = (control() if control else (None, 'the game install is not set'))
     materials, approximation = {}, None
+    # (a slot's glow strength is its record's, the Build's EmsValue for it: material_make.instance_data)
+    glows = {s['name']: s['glow'] for s in record.get('slots') or [] if isinstance(s, dict) and s.get('glow') is not None}
     for k, slot in enumerate(page['slots']):
         ids = {role: 'asset:' + t['key'][:24] for role, t in slot['textures'].items()}
         mid = 'asset:%s:m%d' % (digest[:16], k)
+        glow = glows.get(slot['name'], material_make.GLOW)
         if base is not None:
-            materials[mid] = slot_material(base, ids, '%s · %s' % (record['name'], slot['name']), textures)
+            materials[mid] = slot_material(base, ids, '%s · %s' % (record['name'], slot['name']), textures, glow)
         else:
-            materials[mid] = plain_material(ids, '%s · %s' % (record['name'], slot['name']))
+            materials[mid] = plain_material(ids, '%s · %s' % (record['name'], slot['name']), glow)
     if base is None:
         approximation = ('Drawn in a plain material (its colour texture, lit by the view\'s lights): the game\'s '
                          'shader could not be read here (%s). The Build draws it in the game\'s.' % why)
@@ -382,8 +382,9 @@ def model(store, cache, aid, control=None):
                           bounds=bounds_of(page['facts']['box'])),
                 slots=[dict(name=s['name'], material='asset:%s:m%d' % (digest[:16], k)) for k, s in enumerate(page['slots'])],
                 materials=materials, textures=textures,
-                collision=dict(mode=record['collision']['mode'], solids=page['solids'],
-                               modes=modes + ([record['collision']['mode']] if record['collision']['mode'] not in modes else [])),
+                collision=dict(mode=record['collision']['mode'], cell=record['collision'].get('cell'), solids=page['solids'],
+                               modes=modes + ([record['collision']['mode']] if record['collision']['mode'] not in modes else []),
+                               cells=list(_cells())),
                 light=dict(density=record['light']['density']), flags=record.get('flags'),
                 approximation=approximation, notes=page['notes'],
                 # what the asset view edits and shows (contracts section 27a): the record's size and pivot, where it
@@ -414,7 +415,8 @@ def _lenient(store, aid, error):
         kept = {k: v for k, v in raw.items() if k in asset_store.COMMON + ('files', 'size', 'pivot', 'slots', 'collision',
                                                                             'light', 'flags')}
         kept['schemaVersion'] = asset_store.SCHEMA_VERSION['model']
-        kept['collision'] = dict(mode=(raw.get('collision') or {}).get('mode'))
+        got = raw.get('collision') or {}
+        kept['collision'] = dict(mode=got.get('mode'), **({'cell': got['cell']} if 'cell' in got else {}))
         kept['light'] = dict(density=(raw.get('light') or {}).get('density'))
         kept['slots'] = [dict(name=s.get('name'), source=s.get('source')) for s in raw.get('slots') or [] if isinstance(s, dict)]
         asset_store.validate('model', kept, aid)
@@ -423,36 +425,40 @@ def _lenient(store, aid, error):
     return kept
 
 
-def collision(store, cache, aid, mode):
-    """The model's collision solids made in `mode` (one of asset_store.COLLISION_MODES), at its saved size and pivot,
-    and their notes: what the asset view's Collision shows of a mode chosen and not saved yet."""
+def collision(store, cache, aid, mode, cell=None):
+    """The model's collision solids made in `mode` (one of asset_store.COLLISION_MODES) with `cell` (a filled box's,
+    one of asset_store.COLLISION_CELLS; None: the record's), at its saved size and pivot, and their notes: what the
+    asset view's Collision shows of a mode chosen and not saved yet."""
     import asset_store
     if mode not in asset_store.COLLISION_MODES:
         raise ProjectError(400, f'No collision mode {mode!r}: they are {", ".join(asset_store.COLLISION_MODES)}.')
+    if cell is not None and cell not in asset_store.COLLISION_CELLS:
+        raise ProjectError(400, f'No collision cell {cell!r}: they are {", ".join(map(str, asset_store.COLLISION_CELLS))} units.')
     record = store.load('model', aid)
+    cell = cell if cell is not None else record['collision'].get('cell')
     geo, _ = asset_model.cached(cache, _digest_of(record), record, store.read_file('model', aid, 'model.glb', record))
-    solids, notes = solids_of(geo, mode)
-    return dict(id=aid, mode=mode, solids=solids, notes=[n['words'] for n in notes])
+    solids, notes = solids_of(geo, mode, cell)
+    return dict(id=aid, mode=mode, cell=cell, solids=solids, notes=[n['words'] for n in notes])
 
 
 # ---------------------------------------------------------------- the materials
 
-def plain_material(ids, name):
+def plain_material(ids, name, glow=material_make.GLOW):
     """A slot drawn plainly: its colour texture, a little shine, no program (the labelled approximation)."""
     return dict(name=name, parents=[], diffuse=ids.get('Diffuse'), normal=ids.get('Normal'), opacity=None, emissive=None,
                 blend='BLEND_Opaque', twoSided=False, vectors=dict(TintColor=[1, 1, 1, 1], SpcColor_SpcGloss=[1, 1, 1, 10]),
-                scalars=dict(EmsValue=material_make.GLOW), staticSwitches={},
+                scalars=dict(EmsValue=float(glow)), staticSwitches={},
                 render=dict(family='generic', diffuseParameter='Diffuse', uv=dict(channel=0, scale=[1, 1])),
                 approximation=True)
 
 
-def slot_material(base, ids, name, textures):
+def slot_material(base, ids, name, textures, glow=material_make.GLOW):
     """A slot's page material: the control's record (control_material's `record`) naming the slot's textures, its
     program's samplers of the Build's roles the slot's (with their sRGB reading), any other the control's own (its
     texture records added to `textures`)."""
     rec = json.loads(json.dumps(base['record']))
     rec.update(name=name, diffuse=ids.get('Diffuse'), normal=ids.get('Normal'), opacity=None, emissive=None)
-    rec['scalars'] = dict(rec.get('scalars') or {}, EmsValue=material_make.GLOW)
+    rec['scalars'] = dict(rec.get('scalars') or {}, EmsValue=float(glow))
     # (the Build's instance keeps the control's cut-out, which reads the packed mask's alpha: the slot's DXT1 mask is
     # opaque throughout, so nothing is cut, and the page draws it whole)
     rec['render'] = {k: v for k, v in (rec.get('render') or {}).items() if not k.startswith('opacity')}
@@ -565,7 +571,10 @@ def answer(parts, query, store, cache, control=None):
     if len(parts) == 3 and parts[0] == 'models' and parts[2] == 'collision.json':
         if store is None:
             raise ProjectError(404, 'No assets folder is set.', code='missing', id=parts[1])
-        return 200, collision(store, cache, parts[1], (query.get('mode') or [''])[0])
+        cell = (query.get('cell') or [''])[0]
+        if cell and not cell.isdigit():
+            raise ProjectError(400, f'No collision cell {cell!r}.')
+        return 200, collision(store, cache, parts[1], (query.get('mode') or [''])[0], int(cell) if cell else None)
     raise ProjectError(404, 'No such asset address.')
 
 

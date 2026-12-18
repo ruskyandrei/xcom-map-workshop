@@ -88,10 +88,16 @@ COMMON = ('schema', 'schemaVersion', 'id', 'revision', 'name', 'tags', 'created'
 MAX_TAGS, TAG = 32, re.compile(r'[^\x00-\x1f]{1,40}')
 MAX_SLOTS = model_file.SLOTS
 MAX_FILES = 64
-FILE_NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,62}\.(?:glb|png|jpg|tga|dds)')
-COLLISION_MODES = ('hulls', 'boxes', 'given', 'none')   # (made in later stages, but for hulls: the record names them)
+FILE_NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,62}\.(?:glb|png|jpg|tga|dds)|source/[a-z0-9][a-z0-9_-]{0,62}\.(?:gltf|bin|png|jpg)')
+SOURCE = 'source/'          # a model imported from a .gltf keeps the files it was made from here (role source)
+COLLISION_MODES = ('hulls', 'boxes', 'given', 'none')   # model_collision.MODES
+COLLISION_CELLS = (12, 24, 48)  # a filled box's cell (model_collision.CELLS); left out: 24
+COLLISION_CELL = 24
 LIGHT_DENSITY = (0.001, 4.0)
+DETAIL_LEVELS = 100         # a model's detail level, 0 to 99 (model_detail.LEVELS); left out: every part built
+SLOT_GLOW = (0.0, 16.0)     # a slot's glow strength, the game's EmsValue (model_slots.GLOW_RANGE); left out: 1
 MODEL_LIGHT = 0.2           # a model's lightmap texels a unit to start with (the plan's 6.4)
+LIGHT_CHARTS = ('auto', 'second', 'first', 'split')     # how its light charts are laid (model_charts.METHODS); left out: auto
 PIVOT_MAX = 1e6
 PICTURE_KINDS = (('png', b'\x89PNG\r\n\x1a\n'), ('jpg', b'\xff\xd8\xff'), ('dds', b'DDS '))
 SLOT_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,63}')
@@ -163,13 +169,23 @@ def _common(document, kind, asset_id):
         raise bad('its revision is not a whole number from 1.')
     for key in ('created', 'savedAt'):
         _text(document.get(key), 40, f'its {key}')
-    origin = _record(document.get('origin'), ('how', 'file', 'at'), 'its origin', ('how',))
+    origin = _record(document.get('origin'), ('how', 'file', 'at', 'sources'), 'its origin', ('how',))
     if origin['how'] not in ORIGINS:
         raise bad('its origin is not an import or made here.')
     if 'file' in origin:
         _text(origin['file'], 255, 'its origin\'s file name')
     if 'at' in origin:
         _text(origin['at'], 40, 'its origin\'s time')
+    if 'sources' in origin:
+        # (a model made from a .gltf and its files: each kept source/ file with the name it was given as, text only)
+        sources = origin['sources']
+        if not isinstance(sources, list) or len(sources) > MAX_FILES:
+            raise bad(f'its origin\'s sources are not a list of up to {MAX_FILES}.')
+        for k, row in enumerate(sources):
+            _record(row, ('file', 'name'), f'its origin\'s source {k + 1}', ('file', 'name'))
+            if row['file'] not in (document.get('files') or {}) or not row['file'].startswith(SOURCE):
+                raise bad(f'its origin\'s source {k + 1} is none of its source/ files.')
+            _text(row['name'], 1024, f'its origin\'s source {k + 1}\'s name')
     if document.get('licence') is not None:
         _text(document['licence'], 200, 'its licence')
     if document.get('credits') is not None:
@@ -185,7 +201,7 @@ def _files(document, roles):
         if not isinstance(name, str) or not FILE_NAME.fullmatch(name):
             raise bad('it names a file this editor doesn\'t keep (%r).' % str(name)[:60])
         _record(entry, ('role', 'bytes', 'sha256'), f'its file {name}', ('role', 'bytes', 'sha256'))
-        if entry['role'] not in roles:
+        if entry['role'] not in roles or (entry['role'] == 'source') != name.startswith(SOURCE):
             raise bad(f'its file {name} has a role this editor doesn\'t know.')
         if isinstance(entry['bytes'], bool) or not isinstance(entry['bytes'], int) or not 0 < entry['bytes'] <= model_file.FILE_BYTES:
             raise bad(f'its file {name}\'s size is not a number of bytes.')
@@ -195,9 +211,9 @@ def _files(document, roles):
 
 
 def _validate_model(document):
-    _record(document, COMMON + ('files', 'size', 'pivot', 'slots', 'collision', 'light', 'flags'), 'it',
+    _record(document, COMMON + ('files', 'size', 'pivot', 'slots', 'collision', 'light', 'flags', 'detail'), 'it',
             ('files', 'size', 'pivot', 'slots', 'collision', 'light'))
-    files = _files(document, ('model',))
+    files = _files(document, ('model', 'source'))
     if [n for n, e in files.items() if e['role'] == 'model'] != ['model.glb']:
         raise bad('it keeps its model as anything but one model.glb.')
     problem = asset_refs.size_problem(document['size'])
@@ -213,19 +229,34 @@ def _validate_model(document):
         raise bad(f'its slots are not a list of 1 to {MAX_SLOTS}.')
     sources = set()
     for k, slot in enumerate(slots):
-        _record(slot, ('name', 'source'), f'its slot {k + 1}', ('name', 'source'))
+        _record(slot, ('name', 'source', 'glow', 'material'), f'its slot {k + 1}', ('name', 'source'))
         _text(slot['name'], 120, f'its slot {k + 1}\'s name')
+        if 'glow' in slot:
+            _number(slot['glow'], *SLOT_GLOW, f'its slot {k + 1}\'s glow strength')
+        if 'material' in slot:
+            problem = asset_refs.reference_problem(slot['material'], 'material')
+            if problem:
+                raise bad(f'its slot {k + 1}\'s material is not one: {problem[1]}.')
         source = slot['source']
         if source is not None and (isinstance(source, bool) or not isinstance(source, int) or not 0 <= source < model_file.MAX_ITEMS):
             raise bad(f'its slot {k + 1}\'s source is not one of the file\'s materials.')
         if source in sources:
             raise bad('two of its slots take one material of the file.')
         sources.add(source)
-    collision = _record(document['collision'], ('mode',), 'its collision', ('mode',))
+    collision = _record(document['collision'], ('mode', 'cell'), 'its collision', ('mode',))
     if collision['mode'] not in COLLISION_MODES:
         raise bad(f'its collision is none of {", ".join(COLLISION_MODES)}.')
-    light = _record(document['light'], ('density',), 'its light', ('density',))
+    if 'cell' in collision and (isinstance(collision['cell'], bool) or collision['cell'] not in COLLISION_CELLS):
+        raise bad(f'its collision\'s cell is not {", ".join(map(str, COLLISION_CELLS))} units.')
+    light = _record(document['light'], ('density', 'charts'), 'its light', ('density',))
     _number(light['density'], *LIGHT_DENSITY, 'its light density')
+    if 'charts' in light and light['charts'] not in LIGHT_CHARTS:
+        raise bad(f'its light charts are none of {", ".join(LIGHT_CHARTS)}.')
+    if 'detail' in document:
+        detail = _record(document['detail'], ('level',), 'its detail', ('level',))
+        level = detail['level']
+        if isinstance(level, bool) or not isinstance(level, int) or not 0 <= level < DETAIL_LEVELS:
+            raise bad(f'its detail level is not a whole number from 0 to {DETAIL_LEVELS - 1}.')
     if 'flags' in document:
         flags = document['flags']
         if not isinstance(flags, dict) or not flags or any(k not in FLAG_ROLES for k in flags) or \
@@ -646,6 +677,9 @@ class AssetStore:
                     raise ProjectError(422, 'This model can\'t be imported: ' + str(error), code=error.code,
                                        where=error.where, **error.numbers) from None
             _same_slots(record, [s if s >= 0 else None for s in model['slots']])
+            _same_detail(record, model)
+        if kind == 'model':
+            self._slot_materials(record)
         self.recover()
         with self.locked():
             current = self._current(kind, asset_id)
@@ -667,6 +701,26 @@ class AssetStore:
                 answer['required'] = required
             return answer
 
+    def _slot_materials(self, record):
+        """Each slot's library material (`material` {asset, revision}) one this store holds, at that revision or an
+        earlier one (a later revision is the next Build's to take): refused with the slot and the ids it has, else."""
+        for k, slot in enumerate(record.get('slots') or []):
+            ref = slot.get('material') if isinstance(slot, dict) else None
+            if not isinstance(ref, dict) or 'asset' not in ref or asset_refs.reference_problem(ref, 'material'):
+                continue            # (none, a game material's, or one the record's check refuses as it is)
+            try:
+                have = self._read_record(self.record_path('material', ref['asset']))
+            except ProjectError:
+                have = None
+            if have is None:
+                raise ProjectError(422, f'Its slot {k + 1} names the material {ref["asset"]}, which the assets do not '
+                                   f'hold: import it, or name one of theirs.', code='slot-material',
+                                   slot=k + 1, material=ref['asset'])
+            if isinstance(have.get('revision'), int) and ref['revision'] > have['revision']:
+                raise ProjectError(422, f'Its slot {k + 1} names revision {ref["revision"]} of the material '
+                                   f'{ref["asset"]}, which is at revision {have["revision"]}.', code='slot-material',
+                                   slot=k + 1, material=ref['asset'])
+
     def _current(self, kind, asset_id):
         """The saved record (None when there is none), checked: a newer schema's or an unreadable one is never written
         over."""
@@ -687,11 +741,14 @@ class AssetStore:
                 if name not in files and (named is None or name in named):
                     kept[name] = self.read_file(kind, asset_id, name, current)
         if kind == 'model' and 'model.glb' in kept:
-            # (the file kept as it was: the slots are still its, as the current record names them)
+            # (the file kept as it was: the slots are still its, as the current record names them; a detail level
+            # set anew is held to the file's levels, which takes reading it)
             _same_slots(document, [s.get('source') for s in current.get('slots') or []])
+            if document.get('detail') and document.get('detail') != current.get('detail'):
+                _same_detail(document, model_file.read(kept['model.glb']))
         wanted = {**kept, **files}
-        document['files'] = {name: dict(role='model' if kind == 'model' else 'picture', bytes=len(data),
-                                        sha256=hashlib.sha256(data).hexdigest())
+        document['files'] = {name: dict(role='source' if name.startswith(SOURCE) else 'model' if kind == 'model' else
+                                        'picture', bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
                              for name, data in sorted(wanted.items())}
         validate(kind, document, asset_id, writing=True)
         token = uuid.uuid4().hex
@@ -699,6 +756,7 @@ class AssetStore:
         try:
             staging.mkdir()
             for name, data in wanted.items():
+                (staging / name).parent.mkdir(parents=True, exist_ok=True)       # (a model's source/ files)
                 with open(staging / name, 'wb') as f:
                     f.write(data)
                     f.flush()
@@ -752,12 +810,30 @@ class AssetStore:
         return dict(kind='look', id=asset_id, revision=document['revision'], savedAt=document['savedAt'],
                     digest=content_digest('look', document, {}), files={})
 
+    def import_gltf(self, gltf, sizes, read, **options):
+        """A model from a .gltf and its files (model_bundle: `gltf` its name among `sizes` {name: size}, the files
+        given, read by `read(name)`), made into one self-contained .glb that is imported as import_model imports one,
+        the .gltf and the files it names kept under source/ (their given names as text, origin.sources)."""
+        import model_bundle
+        try:
+            made = model_bundle.bundle(gltf, sizes, read)
+        except model_file.ModelError as error:
+            raise ProjectError(422, 'This model can\'t be imported: ' + str(error), code=error.code, where=error.where,
+                               **error.numbers) from None
+        except OSError as error:
+            raise ProjectError(404, f'A file can\'t be read: {os_reason(error)}.', code='missing') from None
+        stored = model_bundle.stored_names(made['sources'])
+        extra = dict(files={stored[s['name']]: s['data'] for s in made['sources']},
+                     sources=[dict(file=stored[s['name']], name=s['name']) for s in made['sources']], notes=made['notes'])
+        return self.import_model(made['glb'], file_name=Path(gltf).name, extra=extra, **options)
+
     def import_model(self, source, name=None, tags=(), licence=None, credits=None, asset_id=None, preview=False,
-                     file_name=None, model=None):
+                     file_name=None, model=None, extra=None):
         """A model from a self-contained .glb (a path, or its bytes with `file_name`): read through the one checked
         reader first, then copied in as a new asset (`asset_id`, else one made from its name). `preview`: what would be
         written, nothing written; `model`, with `preview`: the reader's model of these bytes, read already (an upload's
-        check), not read again. Answers {kind, id, record, facts, ...the save's answer}."""
+        check), not read again. `extra` (import_gltf's): the source files kept beside it, their given names and the
+        bundle's notes. Answers {kind, id, record, facts, ...the save's answer}."""
         try:
             data = model_file.file_bytes(source)
             if model is None or not preview:
@@ -776,10 +852,26 @@ class AssetStore:
             if problem:
                 raise ProjectError(400, problem[1] + '.')
         stamp = now()
-        record = dict(name=name, tags=list(tags), origin=dict(how='import', file=original, at=stamp),
+        origin = dict(how='import', file=original, at=stamp)
+        if extra:
+            origin['sources'] = extra['sources']
+        record = dict(name=name, tags=list(tags), origin=origin,
                       licence=licence, credits=credits, size=1, pivot=[0, 0, 0],
-                      slots=model_slots(model), collision=dict(mode='hulls'), light=dict(density=MODEL_LIGHT))
+                      slots=model_slots(model), collision=import_collision(model), light=dict(density=MODEL_LIGHT))
+        import model_detail
+        levels = model_detail.groups(model)
+        if levels:
+            # (a file of several levels of detail builds its finest; the others are listed, never dropped unsaid)
+            record['detail'] = dict(level=levels['finest'])
         facts = model_file.facts(model)
+        facts['detail'] = levels
+        if extra:
+            facts['notes'] = list(extra['notes']) + facts['notes']
+            facts['sources'] = [dict(row, bytes=len(extra['files'][row['file']])) for row in extra['sources']]
+        import model_slots as conversion
+        # (what each slot's conversion changes or leaves out: a cut-out, glass or a double-sided slot drawn opaque and
+        # one-sided, its occlusion, its glow's colour; said at the import, never passed over)
+        facts['slots'] = conversion.rows(model, record['slots'])
         if preview:
             chosen = asset_id or self.new_id('model', name)
             exists = self.record_path('model', chosen).exists()
@@ -790,7 +882,8 @@ class AssetStore:
             if self.place('model', chosen).exists():
                 raise ProjectError(409, f'There is a model {chosen} already: import this one with another id.',
                                    code='taken', id=chosen)
-            answer = self.save('model', chosen, record, {'model.glb': data}, expected=0, read=model)
+            answer = self.save('model', chosen, record, {'model.glb': data, **((extra or {}).get('files') or {})},
+                               expected=0, read=model)
         return dict(answer, record=self.load('model', chosen), facts=facts)
 
     # ---- deleting and restoring
@@ -890,9 +983,38 @@ class AssetStore:
 
 def model_slots(model):
     """A model's slots as its record keeps them: [{name, source}], one for each material its triangles take (in the
-    order they first come; `source` None for the neutral slot of triangles with none)."""
+    order they first come; `source` None for the neutral slot of triangles with none). A slot may add its `glow`
+    strength (the game's EmsValue, 1 left out) and a `material` it is drawn with instead of the file's own ({asset,
+    revision} or {game}); `reset_slot` takes both away again."""
     return [dict(name=model['materials'][s]['name'] if s >= 0 else 'No material', source=s if s >= 0 else None)
             for s in model['slots']]
+
+
+def reset_slot(slot):
+    """The slot as the file gives it: its name and its source binding, its glow and material taken away."""
+    return dict(name=slot['name'], source=slot.get('source'))
+
+
+def import_collision(model):
+    """A new model's collision (the asset library plan, D15): the file's helpers where it gives any for the parts it
+    draws (UCX_ or UBX_ nodes), else filled boxes of COLLISION_CELL; either is changed on the asset, never by the
+    editor itself."""
+    usable = [h for h in model.get('helpers') or [] if h.get('matched') and not h.get('degenerate')]
+    return dict(mode='given') if usable else dict(mode='boxes', cell=COLLISION_CELL)
+
+
+def _same_detail(record, model):
+    """A model's record's detail level is one its file names (model_detail.groups), or refused (422 detail-level)."""
+    level = (record.get('detail') or {}).get('level')
+    if level is None:
+        return
+    import model_detail
+    levels = model_detail.groups(model)
+    have = [r['level'] for r in (levels or {}).get('levels', [])]
+    if level not in have:
+        named = ', '.join(map(str, have)) or 'it names no levels'
+        raise ProjectError(422, f'Its detail level {level} is none its file names ({named}).', code='detail-level',
+                           level=level, levels=have)
 
 
 def _same_slots(record, have):
@@ -903,4 +1025,4 @@ def _same_slots(record, have):
 
 
 __all__ = ['AssetStore', 'KINDS', 'SCHEMAS', 'SCHEMA_VERSION', 'READ_VERSIONS', 'content_digest', 'validate',
-           'model_slots', 'slug']
+           'model_slots', 'reset_slot', 'slug']

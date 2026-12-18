@@ -24,7 +24,7 @@
 // tick() each frame before it draws. Its own state is the model open (state) and the map's things it put aside (kept).
 import * as THREE from 'three';
 import { collisionOf, modelWeight, saveModel } from './asset_api.js';
-import { DENSITIES, MODE_WORDS, ROLES, ROLE_WORDS, changesOf, collisionLine, collisionShort, dirtyOf, editOf, factorLine, flagsWith, liveBox,
+import { DENSITIES, MODE_TIPS, MODE_WORDS, ROLES, ROLE_WORDS, changesOf, collisionLine, collisionShort, dirtyOf, editOf, factorLine, flagsWith, liveBox,
          liveTransform, pivotCommand, pivotLine, pivotMoved, rolesLine, rolesOf, rolesShort, sizeDragged, sizeLine } from './asset_view_rules.js';
 import { ROLE_WORDS as TEXTURE_WORDS, mb, pictureSizes, textureLine, weightWords } from './asset_words.js';
 import { drawAssetWeight } from './weight_box.js';
@@ -233,7 +233,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     apply();
     pivotGizmo.place();
     if (label) flashHint(`${label}: ${sizeLine(state.record, state.edit)}`);
-    if (state.edit.collision.mode !== state.solidsMode) void solidsFor(state.edit.collision.mode);
+    if (solidsKey(state.edit.collision) !== state.solidsMode) void solidsFor(state.edit.collision);
     render();
   }
   function undo(back) {
@@ -244,15 +244,18 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     state.edit = from.pop();
     changed(back ? 'Undone' : 'Redone');
   }
-  async function solidsFor(mode) {
-    const token = state.solidsToken = {};
-    state.solidsMode = mode;
-    let solids = mode === state.record.collision.mode ? state.record.collision.solids : null;
+  // (the solids of a mode and cell: the record's own, or asked of the server for one chosen and not saved yet)
+  const cellOf = c => (c.mode === 'boxes' ? c.cell ?? state.record.collision.cell ?? 24 : null);
+  const solidsKey = c => `${c.mode}|${cellOf(c) ?? ''}`;
+  async function solidsFor(collision) {
+    const token = state.solidsToken = {}, key = solidsKey(collision);
+    state.solidsMode = key;
+    let solids = key === solidsKey(state.record.collision) ? state.record.collision.solids : null, notes = null;
     if (solids == null) {
-      try { solids = (await collisionOf(state.aid, mode)).solids; } catch { solids = []; }
+      try { ({ solids, notes } = await collisionOf(state.aid, collision.mode, cellOf(collision))); } catch { solids = []; }
     }
     if (!state || state.solidsToken !== token) return;
-    state.solids = solids;
+    state.solids = solids; state.solidsNotes = notes;
     drawSolids(solids);
     render();
   }
@@ -333,11 +336,19 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
       ...(record.pictures ?? []).flatMap(s => [el('div', { className: 'slotname', textContent: s.name }), ...s.textures.map(textureRow)]),
       el('p', { className: 'lightnote', textContent: 'The pictures are stored as the import chose, each at the largest size the game takes for it.' }));
     // collision
-    const modes = record.collision.modes ?? [record.collision.mode];
-    const colFold = fold('Collision', collisionShort(e.collision.mode, state.solids), state.open.Collision ?? false,
-      el('p', { className: 'lightnote', textContent: `${collisionLine(e.collision.mode, state.solids)}.` }),
-      segOf(modes.map(m => [m, MODE_WORDS[m] ?? m, m === 'none' ? 'No collision: units walk through it, and it gives no cover' : 'A hull round each of its parts']),
-            e.collision.mode, m => edit(x => ({ ...x, collision: { mode: m } }), `Collision ${MODE_WORDS[m] ?? m}`), readOnly),
+    // (the modes and cells the server says the store takes; the record's leaks and closed spaces said where the saved
+    // collision is shown, a mode chosen and not saved yet saying its own notes)
+    const modes = record.collision.modes ?? [record.collision.mode], cells = record.collision.cells ?? [];
+    const cell = cellOf(e.collision), saved = solidsKey(e.collision) === solidsKey(record.collision);
+    const said = saved ? (record.facts?.collision?.notes ?? []).map(n => n.words ?? n.message ?? n.code) : state.solidsNotes ?? [];
+    const colFold = fold('Collision', collisionShort(e.collision.mode, state.solids, cell), state.open.Collision ?? false,
+      el('p', { className: 'lightnote', textContent: `${collisionLine(e.collision.mode, state.solids, cell)}.` }),
+      segOf(modes.map(m => [m, MODE_WORDS[m] ?? m, MODE_TIPS[m] ?? '']), e.collision.mode,
+            m => edit(x => ({ ...x, collision: { ...x.collision, mode: m } }), `Collision ${MODE_WORDS[m] ?? m}`), readOnly),
+      ...(e.collision.mode === 'boxes' && cells.length ? [el('div', { className: 'row cellrow' }, el('span', { className: 'lightnote', textContent: 'Cells' }),
+        segOf(cells.map(c => [c, String(c), `Boxes of ${c} units: ${c < 24 ? 'closer to its drawing, more boxes' : c > 24 ? 'fewer, coarser boxes' : 'the start'}`]),
+              cell, c => edit(x => ({ ...x, collision: { ...x.collision, cell: c } }), `Collision cells of ${c}`), readOnly))] : []),
+      ...(said.length ? [el('ul', { className: 'notelist' }, ...said.slice(0, 4).map(w => el('li', { textContent: w })))] : []),
       el('div', { className: 'row' }, el('button', { type: 'button', textContent: assetCollision ? 'Hide it (Shift+N)' : 'Show it (Shift+O)',
         onclick: () => setCollision(!assetCollision) })));
     // flags: the roles a placement takes
@@ -493,7 +504,8 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     holder.add(group);
     const edit = editOf(record);
     state = { aid, record, base: edit, edit: structuredClone(edit), undo: [], redo: [], open: state?.aid === aid ? state.open : {},
-              readOnly: record.readOnly ?? null, solids: record.collision.solids, solidsMode: record.collision.mode, weight: null };
+              readOnly: record.readOnly ?? null, solids: record.collision.solids, solidsMode: null, solidsNotes: null, weight: null };
+    state.solidsMode = solidsKey(record.collision);
     extra = null;
     buildFloor(record.facts.box);
     drawSolids(record.collision.solids);
@@ -557,7 +569,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     if (state) {
       $('dragHint').hidden = !assetCollision;
       if (assetCollision) {
-        $('dragHint').replaceChildren(`Collision view · what the game collides with (${collisionLine(state.edit.collision.mode, state.solids)}) · `,
+        $('dragHint').replaceChildren(`Collision view · what the game collides with (${collisionLine(state.edit.collision.mode, state.solids, cellOf(state.edit.collision))}) · `,
                                       el('kbd', { textContent: 'Shift+N' }), ' back to Normal');
       }
       render();
