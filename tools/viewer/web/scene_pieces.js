@@ -172,7 +172,11 @@ export function createScenePieces({ assetUrl, builtModel, camera, content, cover
       const record = program.constants[u.constant];
       uniforms[u.name] = record.engine === 'cameraWorldPos' ? programCamera : { value: new THREE.Vector4(...record.value) };
       if (record.vector || record.scalars) {
-        movingUniforms.push({ uniform: uniforms[u.name], record, values: { vectors: info?.vectors, scalars: info?.scalars } });
+        const values = { vectors: info?.vectors, scalars: info?.scalars };
+        movingUniforms.push({ uniform: uniforms[u.name], record, values });
+        // (worked out from the material's own values from its first frame: a model's slot drawn at its glow strength in
+        // the Neutral look too, whose uniforms stand still once worked out)
+        try { uniforms[u.name].value.fromArray(constantAt(record, values, 0)); } catch { /* a kind not worked out: its value */ }
       }
     }
     const lit = glsl.outputs.includes('diffuse');

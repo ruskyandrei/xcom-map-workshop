@@ -1520,6 +1520,12 @@ body.assetmode #floorGroup, body.assetmode .viewsub, body.assetmode #queueChip {
 #assetPanel { position: absolute; right: 12px; top: 12px; width: 300px; max-height: calc(100% - 84px); overflow: auto; padding: 12px 14px;
   display: flex; flex-direction: column; gap: 8px; scrollbar-gutter: stable; scrollbar-width: thin; }
 #assetPanel[hidden] { display: none; }
+/* (the view's hint between the rail and the model's panel, wrapped where the two leave it too little room) */
+body.assetmode #dragHint { left: calc((100% - 312px) / 2); max-width: calc(100% - 460px); white-space: normal; text-align: center; line-height: 1.4; }
+.assetfold .glowrow { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; }
+.assetfold .glowrow .lightnote { margin: 0; }
+.assetfold .glowinput { width: 72px; }
+.assetfold .tilelines p { margin: 3px 0; }
 #assetPanel .assetname { width: 100%; background: transparent; border: 1px solid transparent; border-radius: 4px; color: #eef3f6; font: inherit;
   font-size: 15px; font-weight: 600; padding: 2px 4px; margin-left: -5px; }
 #assetPanel .assetname:hover, #assetPanel .assetname:focus { border-color: var(--border); background: var(--field); outline: none; }

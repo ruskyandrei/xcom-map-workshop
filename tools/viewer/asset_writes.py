@@ -18,7 +18,9 @@ reads, behind the server's same-origin check); each write names the asset in the
     discard(store, token)                      DELETE /assets/uploads/<token>: Cancel. An upload left UPLOAD_HOURS is
                                                let go by the next one.
     save_edit(store, aid, body)                PUT /assets/models/<id>.json {expectedRevision, changes, asNew?}: the
-                                               saved record with `changes` (EDITABLE fields only) over it, as the next
+                                               saved record with `changes` (EDITABLE fields only; `slots` a list of
+                                               {name, glow}, a slot's glow strength, the asset view's) over
+                                               it, as the next
                                                revision, or (asNew: {name}) as a new model with the same file. Fields
                                                this editor does not edit are sent back as they were read, so a newer
                                                tool's fields are never dropped. 409 code conflict with `revision`.
@@ -58,7 +60,7 @@ BUNDLE_BYTES = 2 * UPLOAD_BYTES + CHUNK              # an agent's offer: a model
 TOKEN = re.compile(r'[0-9a-f]{32}')
 UPLOADS = 'uploads'
 # what an edit may change of a model's record; anything else is sent back as it was read
-EDITABLE = ('name', 'tags', 'size', 'pivot', 'collision', 'light', 'flags')
+EDITABLE = ('name', 'tags', 'size', 'pivot', 'collision', 'light', 'flags', 'slots')
 CONTAINERS = 'glTF 2.0, binary'
 
 
@@ -313,9 +315,35 @@ def _merged(current, changes):
             record['tags'] = _tags(value)
         elif key == 'name':
             record['name'] = _words(value, 120, 'a name')
+        elif key == 'slots':
+            record['slots'] = _slot_glows(record.get('slots') or [], value)
         else:
             record[key] = value
     return record
+
+
+def _slot_glows(slots, changes):
+    """The record's slots with the glow strength of each one `changes` names (a list of {name, glow}: the only thing of
+    a slot the asset view edits; 1, the EmsValue the game's control material has, taken out), every other field of a
+    slot, and every slot not named, kept as read. The store's validator holds the range (asset_store.SLOT_GLOW)."""
+    if not isinstance(changes, list):
+        raise ProjectError(400, 'slots is a list of {name, glow}: a slot\'s glow strength.')
+    out = [dict(s) for s in slots]
+    by_name = {s.get('name'): s for s in out}
+    for change in changes:
+        if not isinstance(change, dict) or set(change) - {'name', 'glow'} or 'glow' not in change:
+            raise ProjectError(400, 'This editor changes only a slot\'s glow strength: send {name, glow} for each.')
+        slot = by_name.get(change.get('name'))
+        if slot is None:
+            raise ProjectError(400, f'The model has no slot {change.get("name")!r}.')
+        glow = change['glow']
+        if isinstance(glow, bool) or not isinstance(glow, (int, float)):
+            raise ProjectError(400, 'A slot\'s glow strength is a number.')
+        if glow == 1:
+            slot.pop('glow', None)
+        else:
+            slot['glow'] = glow
+    return out
 
 
 def _expected(value):

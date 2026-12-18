@@ -1,10 +1,11 @@
 // The asset view's pure rules (web/asset_view_rules.js): the drawn mesh's transform for an edited size and pivot, the
 // box it stands in, the explicit pivot commands (exact, never rounded to a step), the pivot after a move on it, a size
-// handle's drag kept from 0.01 to 100, the changes Save sends, the roles and their flags.
+// handle's drag kept from 0.01 to 100, the changes Save sends, the roles and their flags, a slot's glow strength and
+// the tile and cover forecast's lines.
 // Run: node tools/viewer/tests/asset_view_test.mjs
 import assert from 'node:assert/strict';
-import { changesOf, collisionLine, collisionShort, dirtyOf, editOf, factorLine, fileBox, flagsWith, liveBox, liveTransform, pivotCommand,
-         pivotLine, pivotMoved, rolesLine, rolesOf, sizeDragged, sizeLine } from '../web/asset_view_rules.js';
+import { changesOf, collisionLine, collisionShort, dirtyOf, editOf, factorLine, fileBox, flagsWith, glowTyped, glowWith, liveBox, liveTransform,
+         pivotCommand, pivotLine, pivotMoved, rolesLine, rolesOf, sizeDragged, sizeLine, tileLines } from '../web/asset_view_rules.js';
 
 // a model saved at size 2 with its pivot at (10, 0, 5): its mesh's box as the server gives it
 const record = { name: 'Crate', tags: ['Prop'], size: 2, pivot: [10, 0, 5], collision: { mode: 'hulls' }, light: { density: 0.2 }, flags: null,
@@ -64,4 +65,26 @@ assert.equal(collisionShort('boxes', [[], []], 24), 'Boxes of 24 · 2 solids');
 const boxed = editOf({ ...record, collision: { mode: 'boxes', cell: 24 } });
 assert.deepEqual(boxed.collision, { mode: 'boxes', cell: 24 });
 assert.deepEqual(changesOf(boxed, { ...boxed, collision: { mode: 'boxes', cell: 12 } }), { collision: { mode: 'boxes', cell: 12 } });
+
+// a slot's glow strength: 1 where the record leaves it out, kept in 0 to 16 and never rounded; only a changed slot sent
+const glowing = editOf({ ...record, slots: [{ name: 'Body', glow: 2 }, { name: 'Lamp' }] });
+assert.deepEqual(glowing.slots, [{ name: 'Body', glow: 2 }, { name: 'Lamp', glow: 1 }]);
+assert.equal(glowTyped('3.25'), 3.25);
+assert.equal(glowTyped('40'), 16);
+assert.equal(glowTyped('-1'), 0);
+assert.equal(glowTyped(''), null);
+assert.equal(glowTyped('bright'), null);
+assert.deepEqual(changesOf(glowing, glowWith(glowing, 'Lamp', 6.5)), { slots: [{ name: 'Lamp', glow: 6.5 }] });
+assert.deepEqual(changesOf(glowing, glowWith(glowing, 'Body', 2)), {});
+assert.deepEqual(editOf(record).slots, []);
+
+// the forecast in words: tiles filled and in part, the sides given high and low cover, the floor, the gaps
+assert.deepEqual(tileLines(null), []);
+assert.deepEqual(tileLines({ none: true }), [{ text: 'Tiles and cover: none. Soldiers walk and see through it.' }]);
+const lines = tileLines({ counts: { filled: 2, partly: 1, covered: 3, low: 1, high: 3, floors: 0, gaps: 1 } });
+assert.deepEqual(lines.map(l => l.text), ['Tiles: it fills 2 tiles, and 1 in part.', 'Cover: 3 tiles round it get cover from it, 3 sides high and 1 side low.',
+                                          '1 tile beside a filled one gets no cover from it: its side ends too far into the filled tile. Pivot\'s Box corner puts its sides on tile lines.']);
+assert.equal(lines[2].warn, true);
+assert.equal(tileLines({ counts: { filled: 1, partly: 0, covered: 0, low: 0, high: 0, floors: 1, gaps: 0 } }).map(l => l.text).join(' '),
+             'Tiles: it fills 1 tile. Cover: no tile round it gets cover from it. Floor: 1 tile on it to stand on.');
 console.log('asset_view: ok');

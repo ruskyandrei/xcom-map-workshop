@@ -931,8 +931,8 @@ const { addLarge, announceCarried, boxMatrix, carryCopy, chooseEntry, chooseLibr
 // The asset view (asset_view.js): a model of the user's open as a document over the map or prefab, which stays as it
 // is, with its selection and camera, until it is closed; after the clipboard, whose drawn copy and placing it uses.
 const assetView = createAssetView({
-  $, alongLine, banner, camera, content, controls, flashHint, gizmo, models, previewGroup, projector, renderer, select, setLibraryScope,
-  showPieces, viewport, world,
+  $, alongLine, banner, camera, content, controls, flashHint, gizmo, models, previewGroup, programFrame, projector, renderer, restingHint,
+  select, setLibraryScope, showPieces, viewport, world,
   mapName: () => (builderMode ? builder.doc?.name ?? 'the prefab' : mapLabel(activeMapId) || 'the map'),
   projectId: () => project?.doc.id ?? null,
   restoreSelection: picks => { gizmo.setSelection(picks.ids, picks.active, picks.loose); select(picks.active, false, true); },

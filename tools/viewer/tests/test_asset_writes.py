@@ -261,6 +261,54 @@ class Writes(unittest.TestCase):
         self.assertEqual(len(hulls['solids']), 1)
         self.assertEqual(self.ask('GET', '/assets/models/crate/collision.json?mode=sponge')[0], 400)
 
+    def test_the_tiles_and_cover_of_a_mode_and_cell_before_saving(self):
+        self.imported()
+        # (the crate, 128 by 256 by 64 units on a tile corner: what one placement does to the tiles round it)
+        status, boxes = self.ask('GET', '/assets/models/crate/tiles.json')
+        self.assertEqual((status, boxes['mode'], boxes['cell']), (200, 'boxes', 24), boxes)
+        self.assertGreaterEqual(boxes['counts']['filled'] + boxes['counts']['partly'], 2, boxes)
+        self.assertGreater(boxes['counts']['covered'], 0, boxes)
+        self.assertEqual(sorted(boxes['covers']), sorted(k for k in ('low', 'high') if boxes['counts'][k]))
+        self.assertIn('it fills', boxes['words'])
+        status, hulls = self.ask('GET', '/assets/models/crate/tiles.json?mode=hulls')
+        self.assertEqual((status, hulls['mode'], hulls['cell']), (200, 'hulls', None))
+        self.assertEqual(self.ask('GET', '/assets/models/crate/tiles.json?mode=none')[1]['none'], True)
+        self.assertEqual(self.ask('GET', '/assets/models/crate/tiles.json?mode=boxes&cell=12')[1]['cell'], 12)
+        self.assertEqual(self.ask('GET', '/assets/models/crate/tiles.json?mode=sponge')[0], 400)
+        self.assertEqual(self.ask('GET', '/assets/models/crate/tiles.json?mode=boxes&cell=7')[0], 400)
+        self.assertEqual(self.ask('GET', '/assets/models/lamp/tiles.json')[0], 404)
+        # (the same forecast as the map maker's asset show: model_tiles.of_asset)
+        import asset_model
+        import model_tiles
+        record = self.store.load('model', 'crate')
+        geo, _ = asset_model.cached(None, 'x' * 64, record, self.store.read_file('model', 'crate', 'model.glb', record))
+        self.assertEqual(model_tiles.of_asset(record, geo)['counts'], boxes['counts'])
+        self.assertEqual(self.store.load('model', 'crate')['revision'], 1)        # (a read writes nothing)
+
+    def test_a_slots_glow_strength_is_saved_and_shown(self):
+        self.imported()
+        rec = self.ask('GET', '/assets/models/crate.json')[1]
+        [slot] = rec['slots']
+        self.assertEqual(slot['glow'], 1.0)
+        status, saved = self.ask('PUT', '/assets/models/crate.json', dict(expectedRevision=1, changes=dict(
+            slots=[dict(name=slot['name'], glow=4.5)])))
+        self.assertEqual((status, saved['revision']), (200, 2), saved)
+        record = self.store.load('model', 'crate')
+        self.assertEqual(record['slots'][0]['glow'], 4.5)
+        self.assertEqual(record['slots'][0]['name'], slot['name'])          # (the rest of the slot kept)
+        rec = self.ask('GET', '/assets/models/crate.json')[1]
+        self.assertEqual(rec['slots'][0]['glow'], 4.5)
+        self.assertEqual(next(iter(rec['materials'].values()))['scalars']['EmsValue'], 4.5)
+        # back to 1: taken out of the record, as an import leaves it
+        self.assertEqual(self.ask('PUT', '/assets/models/crate.json', dict(expectedRevision=2, changes=dict(
+            slots=[dict(name=slot['name'], glow=1)])))[0], 200)
+        self.assertNotIn('glow', self.store.load('model', 'crate')['slots'][0])
+        # the store's range, an unknown slot and another field of a slot refused, nothing written
+        for bad, code in ((dict(name=slot['name'], glow=17), 422), (dict(name='Other', glow=2), 400),
+                          (dict(name=slot['name'], glow=2, source=None), 400), (dict(name=slot['name'], glow='bright'), 400)):
+            self.assertEqual(self.ask('PUT', '/assets/models/crate.json', dict(expectedRevision=3, changes=dict(slots=[bad])))[0], code, bad)
+        self.assertEqual(self.store.load('model', 'crate')['revision'], 3)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -20,7 +20,9 @@ export function editOf(record) {
   return { name: record.name, tags: [...(record.tags ?? [])], size: record.size ?? 1, pivot: [...(record.pivot ?? [0, 0, 0])],
            collision: { mode: record.collision?.mode ?? 'hulls', ...(record.collision?.cell != null ? { cell: record.collision.cell } : {}) },
            light: { density: record.light?.density ?? 0.2 },
-           flags: record.flags ? { ...record.flags } : null };
+           flags: record.flags ? { ...record.flags } : null,
+           // (each slot's glow strength, the game's EmsValue for it: 1 where the record leaves it out)
+           slots: (record.slots ?? []).map(s => ({ name: s.name, glow: s.glow ?? 1 })) };
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /** The fields the edit changed from the saved record ({} for none): what Save sends (asset_writes.py EDITABLE). */
@@ -29,8 +31,19 @@ export function changesOf(base, edit) {
   for (const key of ['name', 'tags', 'size', 'pivot', 'collision', 'light']) if (!same(base[key], edit[key])) out[key] = edit[key];
   const flags = edit.flags && Object.keys(edit.flags).length ? edit.flags : null;
   if (!same(base.flags ?? null, flags)) out.flags = flags;
+  const slots = (edit.slots ?? []).filter((s, i) => !same(s, base.slots?.[i]));
+  if (slots.length) out.slots = slots;
   return out;
 }
+/** A slot's glow strength from what was typed: a number kept in GLOW_LOW to GLOW_HIGH (the store's range), never
+ *  rounded; null for no number. */
+export const GLOW_LOW = 0, GLOW_HIGH = 16;
+export function glowTyped(text) {
+  const v = Number(String(text).trim());
+  return String(text).trim() === '' || !Number.isFinite(v) ? null : Math.min(GLOW_HIGH, Math.max(GLOW_LOW, v));
+}
+/** The edit with slot `name`'s glow strength `glow`. */
+export const glowWith = (edit, name, glow) => ({ ...edit, slots: edit.slots.map(s => (s.name === name ? { ...s, glow } : s)) });
 export const dirtyOf = (base, edit) => Object.keys(changesOf(base, edit)).length > 0;
 
 /** The drawn mesh's scale and move (game axes) for the edit: { k, move }. */
@@ -117,6 +130,23 @@ export function collisionShort(mode, solids, cell = null) {
 export const MODE_TIPS = { given: 'The shapes the file gives for it (UCX_ convex and UBX_ box helpers, exported from Blender)',
                            boxes: 'Boxes filled in a grid of cells round its drawing: the game\'s tiles and cover read them closely',
                            hulls: 'A convex hull round each of its parts', none: 'No collision: units walk through it, and it gives no cover' };
+/** The tile and cover forecast in a few lines ({ text, warn }), from the server's tiles.json (model_tiles.of_asset):
+ *  the tiles it fills whole and in part, the sides of the tiles round it that get high and low cover from it, the
+ *  floor it makes, and the tiles beside a filled one that get none because its side ends too far into its tile. */
+export function tileLines(f) {
+  if (!f) return [];
+  if (f.none) return [{ text: 'Tiles and cover: none. Soldiers walk and see through it.' }];
+  const c = f.counts, n = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
+  const lines = [{ text: `Tiles: it fills ${n(c.filled, 'tile')}${c.partly ? `, and ${c.partly} in part` : ''}.` }];
+  lines.push({ text: c.covered ? `Cover: ${n(c.covered, 'tile')} round it ${c.covered === 1 ? 'gets' : 'get'} cover from it, ${n(c.high, 'side')} high and ${n(c.low, 'side')} low.`
+                               : 'Cover: no tile round it gets cover from it.' });
+  if (c.floors) lines.push({ text: `Floor: ${n(c.floors, 'tile')} on it to stand on.` });
+  if (c.gaps) {
+    lines.push({ warn: true, text: `${n(c.gaps, 'tile')} beside a filled one ${c.gaps === 1 ? 'gets' : 'get'} no cover from it: its side ends too far into `
+                 + `the filled tile. Pivot's Box corner puts its sides on tile lines.` });
+  }
+  return lines;
+}
 /** The collision line: what the mode makes, with the solids drawn. */
 export function collisionLine(mode, solids, cell = null) {
   if (mode === 'none') return 'None: units walk through it, and it gives no cover';

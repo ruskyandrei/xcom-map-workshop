@@ -2318,6 +2318,22 @@ digest); a write is behind the server's same-origin check and answered with `Cac
 
 ## 27d. The asset view's tiles and cover, a slot's glow, and the instances weighed (18 December 2026, asset library stage L2a part 3)
 
+- **`GET /assets/models/<id>/tiles.json?mode=<mode>&cell=<cell>`** ([asset_page.py](../tools/viewer/asset_page.py)
+  `tiles`, beside `collision.json`): what one placement does to the tiles round it with the collision a mode (and for
+  boxes a cell; none given: the record's) would make, at the saved size, pivot and flags, its pivot on a tile corner,
+  unturned, on flat ground at its foot: `{id, mode, cell, counts {filled, partly, covered, low, high, floors, gaps},
+  words, filled, partly, gaps [{tile, at, ways}], covers {low: [ways], high: [ways]}}`, or with no solid `{id, mode,
+  cell, none: true, counts: null, words}`. The forecast is `model_tiles.of_asset` (the Build's tile emulation:
+  tile_build's two passes, tile_rule's cover step), the same `mapmaker asset show` says. A mode or cell the store does
+  not take is a 400, a model it lacks a 404; it writes nothing.
+- **A slot's glow strength** is an edit (`PUT /assets/models/<id>.json`, section 27a): `changes.slots` a list of
+  `{name, glow}` (`EDITABLE` gains `slots`), only a slot's `glow` (0 to 16, `asset_store.SLOT_GLOW`); 1 takes it out of
+  the record, as an import leaves it; another field of a slot or an unknown slot is a 400. The record the page reads
+  gives each slot's `glow` (`slots: [{name, material, glow}]`), and its material's `scalars.EmsValue` is that strength.
+  The page's program for the control is sliced once at `material_make.GLOW`, its constants that `EmsValue` feeds marked
+  with `scalars` (`asset_page.live_scalar`: one uniform expression a component, `material_program.js` `constantAt`), so
+  each slot's material works its glow out from its own `EmsValue`, on its first frame and again when it changes; the
+  asset view sets it as the edit changes and puts the saved strength back on leaving.
 - **What one placement adds** (section 27b) now counts each slot's material instance (`asset_weight.forecast`'s
   `instance`, `instance_bytes(game)`: the data of the control on the install, `material_control.resolve`'s
   ArcadeMachine of URB_Bar, which each copy is as long as): a `material` export a slot, named as `model_writer`

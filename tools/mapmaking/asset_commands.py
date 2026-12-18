@@ -284,17 +284,10 @@ def report_detail(result, detail):
 
 def tile_forecast(record, geo):
     """What one placement of the model at its pivot, unturned and at its own size, with the grid's tile lines through
-    its pivot and flat ground at its foot, does to the tiles (model_tiles.forecast, the Build's tile emulation on its
-    collision), or None where it has no collision."""
-    import made_model
+    its pivot and flat ground at its foot, does to the tiles (model_tiles.of_asset, the Build's tile emulation on its
+    collision: the asset view's Collision section says the same), or None where it has no collision."""
     import model_tiles
-    import piece_flags
-    mode = record['collision']['mode']
-    elements, _ = made_model.solids(geo, [1.0, 1.0, 1.0], mode, record['collision'].get('cell'))
-    if not elements:
-        return None
-    return model_tiles.forecast(elements, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0), float(geo['box'][2]),
-                                piece_flags.model_roles(record))
+    return model_tiles.of_asset(record, geo)
 
 
 def report_collision(result, record, geo, warn=False):

@@ -9,6 +9,11 @@ traces: research/native/cover-build.md) run on the model's solids at its place a
         and moved to `location`; the tile grid's lines through `origin` (x, y: a tile corner of the map)
         and its ground's top at `floor`; `roles` the model's flags as the Build writes them (piece_flags.model_roles:
         walking, cover, sight, floor); `margin` tiles round its footprint looked at.
+    of_asset(record, geo, mode=None, cell=None)
+        forecast of one placement of an asset (its record and asset_model's geometry) at its pivot on a tile corner,
+        unturned, at its own size, on flat ground at its foot, its collision made in `mode` with `cell` (None: the
+        record's): what `mapmaker asset show` and the asset view's Collision section say, or None where it has no
+        collision
 
 Each tile of the answer: dict(tile [i, j, level] of the region, at (its middle's x, y and its floor's z, world units),
 filled (fully occupied: nobody stands there), partly, floor (somewhere to stand), cover {way: 'low' | 'high'}, gaps
@@ -137,6 +142,19 @@ def _answer(view, order, covers, stops, piece, ground, corner, dims):
                             floors=len(floors), gaps=len(gaps)))
 
 
+def of_asset(record, geo, mode=None, cell=None):
+    """The forecast of one placement of the asset (the module's notes), or None where its collision has no solid."""
+    import made_model
+    import piece_flags
+    mode = mode or record['collision']['mode']
+    cell = cell if cell is not None else (record['collision'].get('cell') if mode == record['collision']['mode'] else None)
+    elements, _ = made_model.solids(geo, [1.0, 1.0, 1.0], mode, cell)
+    if not elements:
+        return None
+    roles = piece_flags.model_roles(dict(record, collision=dict(mode=mode, **({'cell': cell} if cell else {}))))
+    return forecast(elements, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0), float(geo['box'][2]), roles)
+
+
 def words(f):
     """One sentence of a forecast's counts."""
     c = f['counts']
@@ -148,4 +166,4 @@ def words(f):
         % (c['gaps'], '' if c['gaps'] == 1 else 's') if c['gaps'] else ''))
 
 
-__all__ = ['GAP_STEP', 'WAYS', 'forecast', 'model_flags', 'words']
+__all__ = ['GAP_STEP', 'WAYS', 'forecast', 'model_flags', 'of_asset', 'words']

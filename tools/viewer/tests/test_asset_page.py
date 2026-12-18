@@ -195,6 +195,25 @@ class Store(unittest.TestCase):
         self.assertEqual(t['t2']['texture'], 'lib-9')
         self.assertIn('lib-9', rec['textures'])
 
+    def test_the_controls_glow_is_worked_out_on_the_page_from_each_slots_value(self):
+        # (a program's pixel scalars: c0's first component EmsValue times 2, its second a constant; c1 another parameter)
+        import shader_cache
+        E = shader_cache.Expr
+        ems = E('FoldedMath', {'op': 'mul'}, [E('ScalarParameter', {'name': 'EmsValue', 'default': 1.0}), E('Constant', {'value': 2.0})])
+        scalars = [ems, E('Constant', {'value': 0.5}), E('ScalarParameter', {'name': 'RefValue'})]
+        prog = dict(constants=dict(k0=dict(value=[2.0, 0.5, 0.3, 0.0], uniform='scalars0'), k1=dict(value=[1, 1, 1, 1]),
+                                   k2=dict(value=[0.0, 0, 0, 0], uniform='scalars1')))
+        self.assertEqual(asset_page.live_scalar(prog, scalars, 'EmsValue'), 1)
+        self.assertEqual(prog['constants']['k0']['scalars'], [ems.to_json(), None, None, None])
+        self.assertNotIn('scalars', prog['constants']['k1'])
+        self.assertNotIn('scalars', prog['constants']['k2'])
+        # (a slot's glow strength the record's EmsValue for it, the page's record says each slot's)
+        record = self.store.load('model', 'crate')
+        self.store.save('model', 'crate', dict(record, slots=[dict(record['slots'][0], glow=3.0)]), expected=1)
+        rec = asset_page.model(self.store, self.cache, 'crate')
+        self.assertEqual(rec['slots'][0]['glow'], 3.0)
+        self.assertEqual(next(iter(rec['materials'].values()))['scalars']['EmsValue'], 3.0)
+
     def test_a_missing_model_says_what_the_deleted_assets_keep_of_it(self):
         with self.assertRaises(ProjectError) as caught:
             asset_page.model(self.store, self.cache, 'lamp')
