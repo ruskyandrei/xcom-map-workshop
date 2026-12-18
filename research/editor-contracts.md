@@ -1538,6 +1538,8 @@ them is seen as a change to it.
   settings. A workspace made before the `assets` setting has none in its file and takes `.mapmaker/assets` all the
   same: a store the file does not name is the workspace's own folder ([workspace.py](../tools/mapmaking/workspace.py)
   `Workspace.settings`), never the editor's default, which for the assets is the user's own library (section 24).
+  Its test server is also given each store by argument, the assets as `serve --assets <folder>` (the folder its
+  Builds capture models from, default the `assets` setting), so its builds capture the workspace's models only.
   Its test server runs with `--dry-play` and an install folder of the workspace's, so nothing reaches the game.
 - **Routes it reads and writes** on its own server: the map catalogue and a map's export, `/library.json?index=1`
   and `/library/piece.json`, `/looks/{walls,slabs,ground}.json`, `POST /prefabs/size`, the project routes (a save
@@ -1590,7 +1592,12 @@ them is seen as a change to it.
   project names a picture; the quick job's `digest`, where given, must be those bytes' SHA-256. It reads a package
   under the variant's guard (`publication.guard`), every file checked (`installs.read_package`), and a check reads a
   copy taken under that guard. A manifest that drops one of these fields is unverified to it
-  ([map_runs.py](../tools/mapmaking/map_runs.py)).
+  ([map_runs.py](../tools/mapmaking/map_runs.py)). A build that placed models is proven against the workspace's
+  assets too: its manifest's `assets` table (section 26.2) compared by `asset_pins.build_changes`, a model changed,
+  deleted or restored since making every check of that build a conflict of code `stale-assets` that names it
+  (`map_runs.prove`), and `mapmaker runs` marks no such build current. Its `mapmaker compile` and a change list's check
+  compile capture the models a document names from the workspace's assets first, as a Build does
+  ([model_assets.py](../tools/mapmaking/model_assets.py) `compile_with`).
 - **A write to the user's editor names what must hold as it is made.** A project's save and a prefab's
   `POST /prefabs/import` carry `require` in their body, and a map picture's or a prefab preview's `PUT` carries
   `?require=<the same object as JSON>`: `{revision, picture, drafts}`, each optional, where `revision` is the saved
@@ -1625,8 +1632,17 @@ them is seen as a change to it.
   [page_runner.py](../tools/mapmaking/page_runner.py)). A page step is the editor's own code doing what its user
   would: the map maker writes no record the page computes (a pasted prefab's buildings, the sun's numbers).
 - **Records a generator writes** are the project document's own (sections 4, 15 to 20): copies, made pieces, cover
-  blocks, invisible floors and ladders, lights, effects, groups ([map_doc.py](../tools/mapmaking/map_doc.py)). The
+  blocks, invisible floors and ladders, lights, effects, groups ([map_doc.py](../tools/mapmaking/map_doc.py)), and
+  placed models (section 26: `d.model`, `p.model`, the change list's `model` and `model-set`). The
   document starts from the cleared base as the server saved it, so its schema is the server's.
+- **What a project needs of assets, and what it may send.** A placed model needs its asset, never a map (its `from`
+  is a hint only): `project_needs.requirements` gives a row of role `asset` (`kind`, `id`, the `revision` its records
+  name) judged against the workspace's assets ([project_needs.py](../tools/mapmaking/project_needs.py)). The editor
+  answers no question about the user's assets yet, so `publish`, `put` and `prefab import` refuse a document placing
+  a model that the user's own copy of it (a put's baseline, the library's prefab an import replaces) does not place
+  (`assets-not-in-library`, unavailable, nothing written) ([project_patch.py](../tools/mapmaking/project_patch.py)
+  `new_assets`). The page's `viewer.modelMeshReady(id)`, where the page has it, is what `mapmaker drop` waits on for a
+  model's mesh ([surface_drop.py](../tools/mapmaking/surface_drop.py)).
 - **Intact layouts and variants.** New with --keep-layout saves the original grid and layout through the page.
   Variant starts from the saved copy with independent identity and keeps the source as @parent.
   Validate combines the existing checks for the saved revision and one verified attempt. Its report includes
@@ -1945,6 +1961,19 @@ A model of the user's assets (section 24) stands in a map or a prefab as a made 
   `XComLevelActor`, shown, collision as its mode, flags written always. The copy tool's record (`<Map>.fixture.json`)
   lists each model copy in `generatedWalls` (`kind: model`, `asset`, `digest`, `placement`, `cut`, `scale`,
   `sections`, `slots`, `materials`) and what it wrote in `models` (`meshes`, `instances`, `textures`, `shared`).
+
+### 26.1a The map maker's placed models
+
+A map maker's generator places a model with `d.model(asset, x, y, z, deg=0, scale=None, tag=None, flags=None)` and
+`p.model(...)` ([map_doc.py](../tools/mapmaking/map_doc.py), [prefab_doc.py](../tools/mapmaking/prefab_doc.py)), a
+change list with `model` and `model-set`: the record above, at the asset's current revision, checked by
+`asset_refs.model_problem` and against the workspace's assets ([model_assets.py](../tools/mapmaking/model_assets.py)),
+its `from` and component the donor rule's choice on the map the generator runs on (a hint). Its checks read the
+model's box as its asset's at its scale and its roles as its asset's with the placement's flags over them; the cover
+audit judges it over its built cuts and warns of a face in a tile's cover gap by `compiler.cover_gaps`
+([cover_checks.py](../tools/mapmaking/cover_checks.py)). `mapmaker check size` reads the manifest's `assetWeight`
+(never weighing again); `mapmaker asset show` forecasts one placement with `model_weight.weigh` over the exports the
+Build's own writers make of its mesh, collision and textures ([model_forecast.py](../tools/mapmaking/model_forecast.py)).
 
 ### 26.2 A build's capture of the user's assets (asset_pins.py)
 
