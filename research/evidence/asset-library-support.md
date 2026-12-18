@@ -1,0 +1,72 @@
+# Asset library: which bases work where
+
+The asset library plan's support table (its 8.3 and section 15): for each install, base, permutation and kind of
+mesh, whether a material the Build writes on that base is **played** (a game run drew it right), **failed** (a game
+run drew it wrong), **measured** (read offline only: the install holds the base and its compiled shaders, and the
+game's own maps draw its instances on that kind of mesh; no material of ours has been drawn so) or **untested**
+(nothing read). Only a played case may be offered without a note; a failed or untested one stays unavailable with
+its reason (the plan's D10). Page support (what the editor's Game look draws) is recorded apart, in the last section.
+
+Started 18 December 2026 from the L0 audits ([asset-library-l0-audits-2026-12-18.md](asset-library-l0-audits-2026-12-18.md),
+findings F-430 to F-436) and EXP-146. Add a row or change a status in the commit that runs the case, with its EXP.
+
+- **Installs.** LWR: Long War Rebalance (the four copies read hold the same 152 Firaxis packages and the same shader
+  cache, so one column serves them; the one run was on the LWR v3 lab copy). EW: plain Enemy Within, not read.
+- **Permutation.** "none": the instance and its parents have no permutation of their own, so it draws with the
+  master's own shader map (a copy needs only the master). "own": it or a parent has one (a copy carries its
+  compiled resource, matched in the shader cache by its switches).
+- **Mesh.** plain: a `StaticMeshComponent` (a made shape, a model, a copied prop). fracturing: a
+  `FracturedStaticMeshComponent` (a made wall, slab or ground).
+- The counts are the game's own instances in that cell, then the sections they draw on placed components of that
+  kind (from the audit's scan).
+
+| Base | Permutation | Mesh | LWR | EW | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| `PROP_Objects` | none | plain | **played** (copied instance, three DXT1 textures, `NeverStream`) | untested | EXP-146, F-387; 238 instances, 4,534 sections |
+| `PROP_Objects` | none | fracturing | measured | untested | 2 instances, 2 sections |
+| `PROP_Objects` | own | plain | measured | untested | 577 instances, 16,456 sections |
+| `PROP_Objects` | own | fracturing | measured | untested | 23 instances, 245 sections |
+| `PROP_DifEms_Nrm` | none | plain | measured | untested | 354 instances, 17,516 sections |
+| `PROP_DifEms_Nrm` | none | fracturing | measured | untested | 15 instances, 448 sections |
+| `PROP_DifOpc_Nrm` | none | plain | measured | untested | 103 instances, 8,685 sections; cut-out from Diffuse alpha (DXT5 needed) |
+| `PROP_DifOpc_Nrm` | none | fracturing | measured | untested | 1 instance, 128 sections |
+| `PROP_Glass` | none | plain | measured | untested | 7 instances, 119 sections; none sets ReflectionMap |
+| `PROP_Glass` | own | plain | measured | untested | 37 instances, 1,083 sections |
+| `PROP_Glass` | any | fracturing | untested | untested | the game's maps put none on one |
+| `VEH_Objects` | own | plain | measured | untested | 1,084 instances (every one under a permutation), 2,740 sections |
+| `VEH_Objects` | own | fracturing | measured | untested | 18 instances, 49 sections |
+| `VEH_Objects` | none | any | untested | untested | the game has no such instance |
+| `ALIEN_Base` | own | plain | measured | untested | 99 instances, 12,087 sections |
+| `ALIEN_Base` | own | fracturing | measured | untested | 3 instances, 272 sections |
+| `ALIEN_Base` | none | plain | measured | untested | 2 instances, 106 sections |
+| `ALIEN_Exterior` | none | plain | measured | untested | 9 instances, 1,293 sections; a fixed texture to bring |
+| `ALIEN_Exterior` | none | fracturing | measured | untested | 1 instance, 110 sections |
+| `BLDG_Enterable` | none | fracturing | measured | untested | 11 instances (3 placed so), 9 sections |
+| `BLDG_Enterable` | own | fracturing | measured | untested | 238 instances (107 placed so), 2,684 sections; first wall candidate, EXP-M2 |
+| `BLDG_Enterable` | any | plain | measured | untested | 75 instances, 1,774 sections |
+| `BLDG_Accessories` | own | fracturing | measured | untested | 71 instances, 1,320 sections |
+| `BLDG_Accessories` | none | plain | measured | untested | 13 instances, 120 sections |
+| `BLDG_Accessories` | own | plain | measured | untested | 67 instances, 3,112 sections |
+| `BLDG_Floors` | own | fracturing | measured | untested | 48 instances, 361 sections |
+| `BLDG_Floors` | own | plain | measured | untested | 62 instances, 298 sections |
+| `BLDG_Floors` | none | any | untested | untested | the game has no such instance |
+
+Nothing has **failed** yet. Every row but the first is a material of the game's own; a written one (a recipe rather
+than a copy) is untested on every base.
+
+## What the editor's page draws of each (the Game look)
+
+From the same audits (A7): the page's slice of each base's compiled program, at the master's defaults. A case here
+is "sliced" (the page draws that output from the game's program), "falls back" (the page draws it the older way,
+with the reason) or "untested" (no material of ours drawn by the page yet: today the page draws a model's skin in
+its base's own textures, EXP-146).
+
+| Base | Map | Sliced | Falls back |
+| --- | --- | --- | --- |
+| `PROP_Objects` | no switches, or EmsFlicker on | colour, cut-out, glow, highlight and its power, normal | nothing |
+| `PROP_Objects` | Reflect on | colour, cut-out, glow, normal | the highlight (an engine light term) |
+| `PROP_DifEms_Nrm`, `PROP_DifOpc_Nrm`, `ALIEN_Base`, `ALIEN_Exterior`, `BLDG_Accessories`, `BLDG_Floors` | every used map | all their outputs | nothing |
+| `BLDG_Enterable` | Disable_Normals off | all its outputs | nothing |
+| `BLDG_Enterable` | Disable_Normals on | colour, highlight | the normal |
+| `VEH_Objects` | its one map | colour, glow, normal; its highlight a constant 0 | nothing |
+| `PROP_Glass` | every map | colour (the reflection), opacity as a constant | the normal |
