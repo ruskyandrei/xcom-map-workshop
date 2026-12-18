@@ -388,9 +388,10 @@ def last_manifest(output, variant, project_id):
 
 
 def map_bytes(folder, variant):
-    """The size of a package's built map (CookedPCConsole/<variant>.upk), or None."""
+    """The size of a package's built map (<cooked>/<variant>.upk: settings.COOKED), or None."""
+    from settings import COOKED
     try:
-        return (Path(folder) / 'CookedPCConsole' / ('%s.upk' % variant)).stat().st_size
+        return (Path(folder) / COOKED / ('%s.upk' % variant)).stat().st_size
     except (OSError, TypeError):
         return None
 

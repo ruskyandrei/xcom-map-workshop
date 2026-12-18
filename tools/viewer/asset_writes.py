@@ -170,7 +170,8 @@ def receive(store, rfile, length, file_name, started=None):
                 got += len(chunk)
         if got != length:
             raise ProjectError(400, 'The file was cut short on the way: nothing was kept.', code='short')
-        os.replace(part, path)
+        import atomic_files
+        atomic_files.replace(part, path)
         name = _clean_name(file_name)
         meta.write_text(json.dumps(dict(fileName=name, bytes=got, sha256=digest.hexdigest(),
                                         at=time.strftime('%Y-%m-%dT%H:%M:%S'))) + '\n', encoding='utf-8', newline='\n')
