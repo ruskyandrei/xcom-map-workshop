@@ -1676,6 +1676,103 @@ When a contract changes, update the producer, all affected consumers and the shi
   changed formats and give a clear next step for unsupported versions. Report skips, conflicts and failures
   distinctly. Keep user-only actions explicit and respect the write boundaries above.
 
+## 24. The game's materials by name (material index version 1)
+
+The index of every material the donor maps hold ([material_index.py](../tools/viewer/material_index.py), stage M1 of
+the asset library plan): what a later stage reads to put a game material on a made wall, floor or ground shape by its
+path, with no donor map to choose. Its format is `MATERIAL_INDEX_VERSION` (1), apart from the library's
+`MATERIAL_VERSION` (a material's page record) and `PIECE_VERSION`; `test_material_index.py` holds what a record and an
+entry hold to `material_fingerprints.json`, so a change to either that does not raise it fails. Everything is in the
+cache folder; nothing leaves the computer.
+
+**Files**, under `<cache>/materials/`:
+
+- `packages/<Package>-<sha16>-m<version>.json`: one donor map's record, made from its bytes alone (`sha16` the first
+  16 hex digits of its SHA-256). Read once for those bytes: a scan reads only the donors it has no record of. A map
+  that could not be read has a record with its `error`, kept until its file changes.
+- `index.json`: the records merged (below), published by an atomic replace when a scan finishes and only then.
+- `scan.json`: how the last scan ended: `{state: running | done | cancelled | failed, startedAt, endedAt, seconds,
+  total, read, kept, failed [{package, error}], pending [the donors it did not finish], error?}`.
+- `textures/<digest>.dds` (or `.png` for a format the page takes no blocks of) and `<digest>.swatch.png`: a texture
+  the index names, exported on first request by `texture.export_texture` (`container` auto) and `swatch_png`. A
+  digest is 16 hex digits over the texture version, its holder's SHA-256, its path and the identity (size, time) of
+  the texture cache its large mips stream from (none for a texture whole in its package).
+- `scan.lock` (one scan of a cache at a time: `publication.FileLock`), `scan.stop` (a scan asked to stop).
+
+**A package's record**: `{version, package, role, imported, sha256, size, mtime, licensee, seconds, materials {path:
+material}, textures {path: texture}, imports {path: sections}, failed {reason: count}}`; its form, field by field, is
+[material_scan.py](../tools/viewer/material_scan.py)'s docstring. A material is `material_facts.material_record`
+without its GUIDs, with `dependencies` (`{objects, bytes, textures, cached [texture caches]}` of a copy brought into a
+map that has none of it, or `{refused}`) and `uses` (`[{mesh, slot, kind (plain | debris | fracturing | instanced),
+count, scale?, repeat [u, v] world units a repeat, spread [u, v], extent [u, v] repeats spanned, area, paint (B, G,
+R, A as stored), painted (component | mesh), twin (its DestroyedMaterials material)}]`).
+
+**The index**: `{version, install {kind, label}, inputs {shaderCache {sha256, size, mtime} | null, caches {name:
+{size, mtime}}}, packages [{package, role, sha256, size, mtime, materials, imported?, error?}], failed [{package,
+error}], counts {materials, game, imported, roots, instances, ownPermutation, levelOwn, tiles, unheld}, materials
+[entry], unheld [{path, importers}], textures {digest: {package, sha256, path, cache, format}}, scannedAt,
+seconds}`. An entry, one a path ([material_rows.py](../tools/viewer/material_rows.py)):
+
+- `path`, `name`, `cls`; `holders` `[{package, bytes, objects, imported?, refused?}]` (game maps first, then by the
+  bytes a copy brings, then by name: the first is the source), `differing` `[{packages, differs [fields], imported?}]`
+  (holders of another version of the path, never the source), `imported` (only maps of the library of imported maps
+  hold it), `importers` (maps that only import it: none of them can supply it);
+- `root`, `chain` (itself to its root), `rootHeld`, `blend`, `lighting`, `twoSided`, `permutation` (`none` | `own` |
+  `parent`), `switches` `{name: on}` (as it draws), `parameters` `{textures, scalars, vectors}` (its textures as it
+  draws them, its own scalars and vectors), `phys`, `dependencies`;
+- `shader` `{match (exact | values | base | none | unknown), map, factories {vertex factory: shaders}}` (audit A1);
+- `uses` `{plain, debris, fracturing, instanced, meshes [{mesh, kind, count}] (the six most used), distinctMeshes}`
+  (the game maps' uses; an imported map's only where no game map holds it);
+- `repeat` `{u, v, spread [10th, 90th percentile over the median], uses, source (uses | bands), measured?}` and
+  `tiling` `{kind (tiles | bands | once | ambiguous | unknown), why}` (audit A2; the band catalogue's measure where it
+  has the material);
+- `paint` `{colour, share, painted}` | null, `twin` (what a fracturing piece draws in its place once broken) | null;
+- `support` `{plain, fracturing}`, each `{status, reason, evidence?}`: `played` or `failed` (a game run on that base,
+  permutation and kind of mesh, on the install kinds it was played on: `material_rows.RUNS`, held to
+  [the support table](evidence/asset-library-support.md)), `incompatible` (confirmed: no shader map, or none with
+  FLocalVertexFactory, F-430), `measured` (its shaders are there and the game's maps draw it so), `untested` (its
+  shaders are there, no map draws it so), `unknown` (not read: its root in no map read, or the shader cache
+  unread). Unknown is never incompatible;
+- `catalogue` `{walls, slabs, ground (looks that use it), bands {kind, worldPerRepeat}, paint}`, `tags` (the looks'
+  settings, then those its names suggest), `textures` `[{parameter, path, digest, format, size, cache}]` (its colour
+  texture first), `swatch` (that texture's digest);
+- `restrictions` `[{code, words}]`: `imported`, `variants`, `root-not-held`, `no-shaders`, `level` (a map's own
+  instance under its level, made for one placed piece: never a search's answer), `refused`.
+
+**What makes it stale** (`stale(index, game, imported)`): a donor whose file's size or time differs from its row
+(`changed`), a donor it has no row of (`missing`), a row whose donor is gone (`gone`), a changed shader cache or
+texture cache (`inputs`). A scan then reads only `changed` and `missing`, drops `gone` from every entry and
+re-merges; a changed input only re-merges (new texture digests, the shaders matched again). Exports no entry names
+are pruned, as are records of another version.
+
+**Routes** ([viewer.py](../tools/viewer/viewer.py) `handle_materials`, after `library` in `Handler.ROUTES`; changes
+only from the editor's own origin):
+
+- `GET /materials.json`: `{ready, summary, stale, scan {state idle | running | ready | cancelled | failed, seconds,
+  progress {what, done, total, fraction}, error, startedAt, result}, last (scan.json)}`.
+- `GET /materials/index.json`: the index itself (409 `materials-not-scanned` before the first scan).
+- `POST /materials/scan` (202, the job), `GET /materials/scan.json`, `POST /materials/cancel` (the scan stops between
+  packages; what it read is kept, the last good index left).
+- `POST /materials/search.json {words, setting, tiles, on (plain | fracturing), imported, limit (at most 200)}`:
+  `{total, entries [compact], stale, summary}`; a compact entry is `{path, name, cls, root, permutation, blend, tags,
+  tiling, repeat, support {plain, fracturing: status}, uses {plain, fracturing}, holders, source, bytes, paint, twin,
+  swatch, imported?, restrictions? [codes]}`.
+- `POST /materials/entries.json {paths}` (1 to 64): `{entries {path: entry | null}}`, now: from the index when it is
+  current, else from the maps that hold them alone (`resolve`: which maps hold a path is read from their tables, each
+  holder not read yet is read whole and its record kept for the scan; `importers` then counts only the maps read).
+  No scan is waited for and no swatch made.
+- `POST /materials/records.json {paths}`: the page's records of them, `{version, answers [what POST
+  /library/materials.json answers, one a source map], found {path: {package, key}}, missing, entries {path: compact}}`.
+  `POST /library/materials.json {package, names}` is unchanged.
+- `GET /materials/textures/<digest>.dds` (or `.png`) and `GET /materials/swatches/<digest>.png`: made on first request;
+  404 for a digest the index does not name, 409 `materials-stale` when its map changed since.
+
+**Made with Cache everything.** `viewer.py library precache` scans the index after the pieces, with the same stop file
+(`material_index.precache_scan`); its result has `materials {state, read, kept, failed, total, seconds}`, and
+`GET /precache.json?plan=1` has `materials {ready, stale, packages, missing}` and its part of the pieces' estimate
+(`estimates.pieces.materials`). On the command line: `python -B tools/viewer/viewer.py materials scan|status|search
+[words] [--cache <cache>] [--game <install>] [--imported <library>] [--jobs 6] [--stop-file <file>]`.
+
 ## What E0 still lacks
 
 - **Resolver discrepancy fixtures.** Test cases capturing the known differences between the preview resolver and the

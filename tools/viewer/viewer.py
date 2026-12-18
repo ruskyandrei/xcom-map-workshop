@@ -1297,6 +1297,53 @@ class Handler(SimpleHTTPRequestHandler):
             self.drain_body()
         return True
 
+    # The game's materials by name (material_index.py, the library runner's `material_index`): GET /materials.json is the
+    # index's state (ready, summary, stale, the scan, the last scan's end), GET /materials/index.json the index itself;
+    # POST /materials/scan starts the scan, GET /materials/scan.json follows it, POST /materials/cancel stops it;
+    # POST /materials/search.json {words, setting, tiles, on, imported, limit} finds entries; POST
+    # /materials/entries.json {paths} gives a few paths' entries now (on a cold cache too); POST
+    # /materials/records.json {paths} the page's records of them, in /library/materials.json's shapes; GET
+    # /materials/textures/<digest>.dds (or .png) a texture of the index and /materials/swatches/<digest>.png its
+    # swatch, made on request (not <digest>.swatch.png: route_GET serves every such path as a DDS file's swatch).
+    def handle_materials(self, method):
+        split = urlsplit(self.path)
+        parts = split.path.strip('/').split('/')
+        if parts[0] not in ('materials.json', 'materials'): return False
+        self.body_read = False
+        try:
+            if self.library is None: raise ProjectError(404, 'This server has no library.')
+            runner = self.library.material_index
+            if method != 'GET' and not self.same_origin(): raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
+            if parts == ['materials.json'] and method == 'GET': self.send_json(200, runner.status())
+            elif parts == ['materials', 'index.json'] and method == 'GET':
+                from material_index import index_path
+                if runner.index() is None: raise ProjectError(404, 'The material index has not been built.', code='materials-not-scanned')
+                self.send_file(index_path(runner.cache), 'application/json')
+            elif parts == ['materials', 'scan'] and method == 'POST': self.send_json(202, runner.start())
+            elif parts == ['materials', 'scan.json'] and method == 'GET': self.send_json(200, runner.status()['scan'])
+            elif parts == ['materials', 'cancel'] and method == 'POST': self.send_json(200, runner.cancel())
+            elif parts in (['materials', 'search.json'], ['materials', 'entries.json'], ['materials', 'records.json']) and method == 'POST':
+                request = self.body_json()
+                if not isinstance(request, dict): raise ProjectError(400, 'Send a JSON object.')
+                if parts[1] == 'search.json': self.send_json(200, runner.search(request))
+                elif parts[1] == 'entries.json': self.send_json(200, runner.entries(request.get('paths')))
+                else: self.send_json(200, runner.records(request.get('paths')))
+            elif len(parts) == 3 and parts[1] in ('textures', 'swatches') and method == 'GET':
+                digest, _, suffix = parts[2].partition('.')
+                swatch = parts[1] == 'swatches'
+                if suffix not in (('png',) if swatch else ('dds', 'png')): raise ProjectError(404, 'No such texture file.')
+                path = runner.texture(digest, swatch)
+                if not swatch and path.suffix != '.' + suffix: raise ProjectError(404, 'That texture is kept as %s.' % path.name)
+                self.send_file(path, 'image/png' if path.suffix == '.png' else 'application/octet-stream')
+            else: raise ProjectError(405, 'Not allowed.')
+        except ProjectError as error:
+            self.send_json(error.status, dict(error=error.message, **error.extra))
+        except (OSError, ValueError) as error:
+            self.send_json(500, dict(error=f'The material index could not be read: {error}'))
+        finally:
+            self.drain_body()
+        return True
+
     # The cache filled ahead of use (precache.py): GET /precache.json (?plan=1 adds what there is to do),
     # POST /precache/start {pieces, maps} and POST /precache/cancel.
     def handle_precache(self, method):
@@ -1404,11 +1451,11 @@ class Handler(SimpleHTTPRequestHandler):
     ROUTES = {
         'GET': ('tactical', 'imports', 'map', 'families', 'collision', 'wave', 'background_sound', 'atmospheres', 'sun_curve',
                 'flights', 'patch_actions', 'generated', 'looks', 'play', 'squad', 'manager', 'queue', 'setup',
-                'precache', 'library', 'prefabs', 'prefab_tests', 'log', 'project'),
+                'precache', 'library', 'materials', 'prefabs', 'prefab_tests', 'log', 'project'),
         'HEAD': ('wave', 'background_sound'),
         'PUT': ('squad', 'library', 'prefabs', 'project'),
         'POST': ('tactical', 'stop', 'imports', 'map', 'generated', 'play', 'squad', 'manager', 'queue', 'setup', 'precache',
-                 'library', 'prefabs', 'prefab_tests', 'log', 'project'),
+                 'library', 'materials', 'prefabs', 'prefab_tests', 'log', 'project'),
         'DELETE': ('squad', 'prefabs', 'manager', 'project'),
     }
 
@@ -1566,6 +1613,15 @@ def main():
     lib.add_argument("--imported",type=Path,help="The library of imported maps, whose maps lend their pieces too (default: the imported setting)")
     lib.add_argument("--merge",action="store_true",help="scan: the --only maps (imported ones) merged into the index alone")
     lib.add_argument("--stop-file",type=Path,help="precache: stop after the pieces in hand once this file appears")
+    mat = sub.add_parser("materials",help="The game's materials by name: the index in the cache (material_index.py)")
+    mat.add_argument("action",choices=("scan","status","search"))
+    mat.add_argument("words",nargs="*",help="search: words its path, root or tags hold")
+    mat.add_argument("--cache",type=Path,help="The viewer cache (default: the cache setting)")
+    mat.add_argument("--game",type=Path,help="The game install (default: the game setting)")
+    mat.add_argument("--imported",type=Path,help="The library of imported maps (default: the imported setting)")
+    mat.add_argument("--jobs",type=int,default=6)
+    mat.add_argument("--stop-file",type=Path,help="scan: stop between packages once this file appears")
+    mat.add_argument("--limit",type=int,default=40)
     doc = sub.add_parser("doctor",help="Check the editor's prerequisites")
     doc.add_argument("--cache",type=Path,help="Also check the game install's maps against this cache's exports")
     args = ap.parse_args()
@@ -1574,6 +1630,9 @@ def main():
         except (OSError, ValueError) as error: ap.error(f"Settings: {error}")
         if args.command == "export": args.cache = cache
         else: args.scene = cache
+    if args.command == "materials":
+        import material_index
+        raise SystemExit(material_index.command(args, ap.error))
     if args.command == "library":
         import library
         try:
@@ -1599,6 +1658,10 @@ def main():
                              progress=lambda done, total, name: print(f"progress: reading the game's maps {done}/{total}", flush=True))
             result = library.precache(game, cache, args.jobs, stop=args.stop_file, imported=imported,
                                       progress=lambda done, total: print(f"progress: caching the pieces {done}/{total}", flush=True))
+            if not result['stopped']:
+                # the game's materials by name are made with the rest (material_index.py; the asset library plan, 4.1)
+                import material_index
+                result['materials'] = material_index.precache_scan(game, cache, args.jobs, args.stop_file, imported)
             print("result: " + json.dumps(result), flush=True)
         else:
             if len(args.names) != 2: ap.error("library piece takes the donor map and the actor")
