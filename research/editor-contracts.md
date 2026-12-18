@@ -2160,7 +2160,10 @@ binds a part's light to the page's drawing of it is the identity of its **light 
   `asset-changed` (the content the page draws is not the content built); `light-changed` (a light changed since
   reaches it); `drawing` (its own mesh not drawn yet); `loading-layout`; `unreadable`; `layout` (the layout's key, its
   parts in order or a part's layout digest not the Build's, or a layout that does not fit the parts drawn);
-  `part-missing` (a part's built component has no lightmap in `pieces`, or the page could not place it). The prefab
+  `part-missing` (a part's built component has no record in `pieces`, or the page could not place it); `no-lightmap`
+  (a part's record has no lightmap, the sun's shadow alone: the Build gives a model a lightmap of its own only where
+  its donor has a texture lightmap, F-572, and the page draws it live, as it does any added piece without one). The
+  prefab
   builder says `builder`: it draws live light, and a prefab's test build is not drawn there; a prefab placed in a map
   is a placement of that map's project like any other. A baked placement says "Baked light: the last Build's" (", in
   n parts" for a cut one).

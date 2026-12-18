@@ -89,7 +89,8 @@ const reasons = [
   ['layout', { fits: false }],
   ['layout', { row: { ...row, parts: [row.parts[1], row.parts[0]] } }],
   ['part-missing', { pieces: { [row.parts[0].component]: { lightmap: {} } } }],
-  ['part-missing', { pieces: { ...pieces, [row.parts[1].component]: { sunIrrelevant: true } } }],
+  // (a record with no lightmap, the sun's shadow alone: a model copied from a piece with no texture lightmap, F-572)
+  ['no-lightmap', { pieces: { ...pieces, [row.parts[1].component]: { sunShadow: { texture: 'build-9' } } } }],
   ['part-missing', { row: { ...row, parts: [row.parts[0], { ...row.parts[1], component: null }] } }],
   ['part-missing', { placed: component => component === row.parts[0].component }],
 ];

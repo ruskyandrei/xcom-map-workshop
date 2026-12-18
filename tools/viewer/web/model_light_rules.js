@@ -63,8 +63,10 @@ export function layoutFits(parts, layout) {
  *    since (`change`: `sized`, `moved`, `changed`), `reading` (its asset's record not read yet), `asset-changed`,
  *    `light-changed` (a light changed since reaches it), `drawing` (its own mesh not drawn yet);
  *  - its layout: `loading-layout`, `unreadable`, `layout` (not the layout the Build baked: another key, other parts,
- *    another layout of a part, or not one that fits the parts drawn); `part-missing` (a part has no lightmap in the
- *    Build's light `pieces`, or `placed` says the page could not place its record). */
+ *    another layout of a part, or not one that fits the parts drawn); `part-missing` (a part has no record in the
+ *    Build's light `pieces`, or `placed` says the page could not place its record); `no-lightmap` (the Build gave a
+ *    part a record with no lightmap, only the sun's shadow: a model copied from a piece with no texture lightmap,
+ *    which model_donor.js now passes over where a piece with one lends, F-572). */
 export function modelLightState({ look, build, row = null, asBuilt = false, change = null, reached = false, entry = null,
                                   drawn = false, layout = null, fits = true, pieces = {}, placed = () => true }) {
   const live = reason => ({ baked: false, reason });
@@ -83,7 +85,9 @@ export function modelLightState({ look, build, row = null, asBuilt = false, chan
   const parts = row.parts ?? [], cuts = layout.record?.cuts ?? [];
   if (layout.record?.key !== row.key || cuts.length !== parts.length || !fits
       || parts.some((p, k) => p?.cut !== k || cuts[k]?.layout !== p.layout)) return live('layout');
-  if (parts.some(p => !p.component || !pieces?.[p.component]?.lightmap || !placed(p.component))) return live('part-missing');
+  if (parts.some(p => !p.component || !pieces?.[p.component])) return live('part-missing');
+  if (parts.some(p => !pieces[p.component].lightmap)) return live('no-lightmap');
+  if (parts.some(p => !placed(p.component))) return live('part-missing');
   return { baked: true, reason: null, parts: parts.map(p => p.component) };
 }
 
@@ -111,6 +115,7 @@ const REASONS = {
   unreadable: 'its light layout could not be read',
   layout: 'its light layout is not the last Build\'s',
   'part-missing': 'a part\'s light is missing from the last Build',
+  'no-lightmap': 'the last Build baked no lightmap on it, only the sun\'s shadow',
 };
 /** The words of every reason (the node test holds each to one). */
 export const REASON_WORDS = Object.freeze({ ...REASONS });

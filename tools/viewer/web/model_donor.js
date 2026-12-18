@@ -25,7 +25,8 @@ export function usableDonor(obj, pkg) {
   return null;
 }
 
-const weight = obj => [PLAIN.indexOf(obj.actorClass), (obj.materials ?? []).length, obj.paint ? 1 : 0];
+// (a texture lightmap first: a baked Build gives a model a lightmap of its own only on such a donor, F-572)
+const weight = obj => [obj.lightmap ? 0 : 1, PLAIN.indexOf(obj.actorClass), (obj.materials ?? []).length, obj.paint ? 1 : 0];
 // (Python's str order: by code point, as model_donor.py's min compares the actor's path)
 const before = (a, b) => {
   const wa = weight(a), wb = weight(b);
@@ -46,6 +47,8 @@ export function chooseDonor(objects, pkg, hint = null) {
   let pick = null;
   if (hint && typeof hint === 'object' && String(hint.package ?? '').toLowerCase() === String(pkg).toLowerCase() && hint.level === 'base') {
     pick = good.find(o => o.actor === hint.actor) ?? null;
+    // (a hint without a lightmap where a piece with one lends: the model would have no baked light)
+    if (pick && !pick.lightmap && good.some(o => o.lightmap)) pick = null;
   }
   const taken = pick !== null;
   pick ??= [...good].sort(before)[0];
