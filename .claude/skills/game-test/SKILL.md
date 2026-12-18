@@ -174,7 +174,8 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   it (F-272). To see the path, `console DebugPaths original 1 | DebugPaths final 1` draws the tile path (green) and
   the line walked; `aim` at the destination and take a shot before ordering the move. A move is over in a second or
   two, too fast for shots or readbacks during it, slomo or not (EXP-122 tried 0.05 to 0.25, set before the click: a
-  slomo sent in the same moment as the click loses the click).
+  slomo sent in the same moment as the click loses the click). Take the path's shot from `aim`'s own camera: a camera
+  change among its steps moves the cursor, and the path drawn is then to another place (F-492).
 - **Order a move only by `goto`, or by the right-click inside `aim`'s own steps.** `aim` puts the camera back when it
   ends, so a click sent afterwards in a `send` of its own lands on another tile: in EXP-122 four soldiers went 15 to 18
   tiles the wrong way and woke pods.
@@ -187,11 +188,13 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   upper storeys need a higher one, and the game takes the ladder or stairs by itself. Read the height `aim` reports
   to see which storey a number is on that map. Aim at an upper storey from within about ten tiles. The count stops at
   the map's highest (URB_Bar: 3, `m_iMaxFloor`): there it picks whatever is highest under the cursor, a roof or a
-  platform 640 up alike.
+  platform 640 up alike. A `--floor` stays for later aims that give none: after an upper floor's, give `--floor 0`
+  on every aim (EXP-191's next teleport landed on a truck's roof; F-492).
 - **Put a soldier somewhere at once**: `aim <out> <x> <y> "console TeleportToCursor"`, then `key TAB` round to him
   again (his paths are stale until he is reselected). A teleport that reveals a pod leaves the camera on the pod,
   and the next `goto` or `aim` fails ("The cursor lands on ..."): `key TAB` round to him once more to bring the
-  camera back (F-485).
+  camera back (F-485). A teleport onto a tile the game won't take does nothing, with no log line, or moves him to a
+  neighbour (`Debugged invalid location`): read his place after each one (F-492).
 - **Aliens**: `aim <out> <x> <y> "console DropSectoid"` (also DropMuton, DropThinMan, DropFloater and the rest of
   the cheat manager's Drop list). `console ToggleInvincibility` and `console killaliens 1` exist too.
 - **Shoot**: `key 1` (the shot view), `shot`, `key RETURN`.

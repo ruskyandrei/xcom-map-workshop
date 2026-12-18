@@ -14,8 +14,10 @@ Statuses:
 
 - F-480 (18 December, the asset library's L1b trial). A placed model builds offline, quick and baked, on a map
   and on the test stage; the baked map build played in [EXP-190](experiments/EXP-190-placed-models-in-the-game.md)
-  (its materials group, sRGB mask and role properties drew rightly, F-481). Left: the quick and stage builds in the
-  game, KB-106, plain Enemy Within (KB-105 is fixed).
+  (its materials group, sRGB mask and role properties drew rightly, F-481); stage L1c's baked trial played in
+  [EXP-191](experiments/EXP-191-model-collision-and-glow-in-the-game.md) (filled boxes, glow hue, joined mesh:
+  F-486 to F-490; the mirror unseen on a symmetric model, F-491). Left: the quick and stage builds in the game,
+  KB-106, plain Enemy Within (KB-105 is fixed).
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
   [EXP-160](experiments/EXP-160-startup-grid.md) repeated the failure. The landed layout played up to 20.
@@ -881,6 +883,88 @@ plan's A8, after F-388's eight maps).
   `PROP_Glass` and of `BLDG_Enterable` with Disable_Normals on; it slices every other output of every map an
   instance uses. `PROP_Glass`'s opacity comes out a constant (0.1 at the defaults).
 
+### F-486 · A model of filled boxes, joined corners and charts by shared edges loads clean and draws whole
+**Verified** (18 December 2026, [EXP-191](experiments/EXP-191-model-collision-and-glow-in-the-game.md): the baked
+URB_Bar build of the L1c trial, F-533's, one hidden run on the LWR v3 lab copy).
+- **Loads.** The battle reaches turn 1 with both placements. The log names the two meshes only in the convex cooking
+  note every piece logs, and in F-484's `ZELC` lines (the street lamp inside the second placement, and a Sectoid pod
+  the game placed against the first at the start). No line about a default material, a missing texture or shader
+  map, a body setup, PhysX or kDOP for them; every other `Failed` line is in EXP-190's log at the same count.
+- **The joined mesh** (F-532: about 30,800 vertices a placement where L1b had 62,966): from above, from the play
+  camera and close, every face is solid and lit from outside; no holes, no black or inverted faces, no hard shading
+  breaks or seams that EXP-190's pictures lack.
+- **Its light charts**: the baked light sits on both as on the ground round them (the second lit grey under the street
+  lamp, the first dark blue-grey in the car park), with no smeared, swapped or blotchy patches; the overhead of the
+  second matches EXP-190's.
+
+### F-487 · In the game a model's glow keeps its hue
+**Verified** (18 December 2026, [EXP-191](experiments/EXP-191-model-collision-and-glow-in-the-game.md), close shots
+read with PIL).
+- F-531's Diffuse under the glow draws cyan where EXP-190's drew near white. Bright glow pixels average
+  (56, 195, 248) on the second placement's gun windows and (53, 152, 243) on the first's tubes in the dark car park
+  (single tube pixels about (50, 177, 255)); the file's glow is about (71, 205, 254) in the written Diffuse. The same
+  measure on EXP-190's close shot of the tubes gave (240, 251, 254).
+- The tubes are cyan throughout with a narrow lighter band where the light strikes them, at `EmsValue` 1; nothing of
+  the glow spills onto the armour.
+
+### F-488 · The game keeps the tiles the Build stored round a model of filled boxes
+**Verified** (18 December 2026, [EXP-191](experiments/EXP-191-model-collision-and-glow-in-the-game.md); the
+soldiers' `m_bInCover`, `m_iCurrentCoverValue` and `CurrentCoverPointFlags`, read by the bake's direction table:
+0x1/0x10 +Y cover/low, 0x2/0x20 -Y, 0x4/0x40 -X, 0x8/0x80 +X).
+- The game's tile middles are the Build's (x -1873, -1777, ... and y -1105, -1009, ...; the trial notes' -624 row
+  is -625).
+- **Filled.** The game will not put its cursor on the first placement's filled tile (-1777, -1009) (it takes the
+  tile beside it); on the second's (-1681, -337) the cursor rests at ground height with no path, and the soldier does
+  not move.
+- **Cover as stored.** (-1873, -1105): high +X, low +Y, high -Y (flags 0x20101B, value 50). (-1873, -913): low -Y
+  (0x400222, value 30). (-1969, -337): high +X (8, value 50); a Sectoid on (-1969, -433): high +X (0x808, 50).
+- **The forecast's cover gap.** A soldier stands on (-1873, -625), past the second placement's filled corner tile,
+  with no cover (flags 0), as the compiler's `cover-gap` warning said.
+- **Seen with it, not followed.** Under the second placement's gun rail, which overhangs the tiles y -337 and -241 out
+  to about x -1343, a teleport to (-1393, -337) left the soldier where he was with no log line, and a soldier who
+  walked onto (-1489, -241) stood 16 units above the street; the Build stored both tiles free. Soldiers on
+  (-1873, -1105) stand 37 to 46 above the street.
+
+### F-489 · A walk goes round a model of filled boxes
+**Verified** (18 December 2026, [EXP-191](experiments/EXP-191-model-collision-and-glow-in-the-game.md),
+`DebugPaths original 1 | DebugPaths final 1` and a shot of the path before the click).
+- A move ordered from the second placement's +X side to its -X side, the straight line across its middle: the drawn
+  tile path runs down the pavement and round its end, and the soldier stopped on the tile row north of it, part way
+  round (the target was past his reach). An earlier move the other way, across its north rows, ended on its target
+  with a path that left the model's side first. Neither stood inside the footprint.
+- His body touched the model's boxes along the way: F-484's `ZELC` line named the soldier's pawn 31 times during
+  the walk, as it does for actors that stand against a model.
+
+### F-490 · The game holds a joined placed mesh at about 1.39 MB, a little over the Build's mesh row
+**Read** (18 December 2026, [EXP-191](experiments/EXP-191-model-collision-and-glow-in-the-game.md),
+`obj list class=StaticMesh` and `ListTextures`).
+- The two meshes: 1,389,004 and 1,389,484 bytes each (1,356 KB of resource). `assetWeight` puts each mesh at 1,329,576
+  and 1,330,056, 4.5 % under the game's count, and its body setup at 72,338 more (mesh and body setup 0.9 % over).
+  The joined corners take the mesh from L1b's 2.36 MB (its manifest) to under 1.4 MB.
+- The textures read as in F-482: 682 + 682 + 170 KB, whole and not streamed, against `assetWeight`'s 1,574,731 bytes.
+- The Build's mesh row is a fair guide; which of the game's mesh figures takes the body setup is not known (the
+  StaticMesh listing does not say).
+
+### F-491 · A mirrored placement of a left-right symmetric model can't be told from a turned one
+**Open** (18 December 2026, [EXP-191](experiments/EXP-191-model-collision-and-glow-in-the-game.md), two pictures
+from above whose camera yaws undo the quarter turn, and the model's file read offline).
+- From above, the second placement in the yaw that undoes its quarter turn shows the first's layout (tubes and gun
+  the same way); whether it is a mirror image can't be seen. The model is mirror-symmetric across its own x in shape
+  (each vertex mirrored lies on another, mean 0.7 mm) and in its colour texture (a vertex and its mirror partner read
+  the same colour, the few that differ split evenly between the sides).
+- Both placements are right side out (F-481), so the mirror's faces are turned the right way. Settling the mirror
+  needs a model with a feature on one side only, or the built mesh's vertices read back offline.
+
+### F-492 · Hidden runs: `aim --floor` stays, a teleport can do nothing, a camera change in `aim` moves the path
+**Verified** (18 December 2026, [EXP-191](experiments/EXP-191-model-collision-and-glow-in-the-game.md); the
+game-test skill).
+- `aim --floor 1` leaves the cursor's floor at 1 for later aims without `--floor`: a teleport then put a soldier on
+  a truck's roof. Give `--floor 0` on every aim after an upper floor's.
+- `TeleportToCursor` onto a tile the game won't take leaves the soldier where he was with no line in the log, or moves
+  him to a neighbour with `Debugged invalid location for <name>`: read his place after every teleport.
+- A camera change among `aim`'s own steps (a wider view for the path's shot) moves the cursor too, so the drawn path
+  is to another place; a shot of a path is taken from `aim`'s own camera.
+
 ### F-530 · A model's collision by its mode, and its tiles forecast before a build
 **Built offline** (18 December 2026, the asset library's stage L1c; a private trial on the real model of F-480, 20,992
 triangles in three parts, about 316 by 404 by 145 units at its own size; not played).
@@ -895,10 +979,12 @@ triangles in three parts, about 316 by 404 by 145 units at its own size; not pla
   without cover from it (a side 32 to 56 units into its tile, F-318).
 - **Fix** (code): [model_collision.py](../tools/bake/model_collision.py), [model_tiles.py](../tools/bake/model_tiles.py);
   the compiler warns `cover-gap` on a placed model from its forecast, `mapmaker asset show`/`check` and `check
-  project`'s `models` part report it. Left: the game's own tiles for a model of filled boxes (a game run).
+  project`'s `models` part report it. The game's own tiles for a model of filled boxes played in EXP-191: as stored,
+  the forecast's gap included (F-488), and a walk goes round it (F-489).
 
 ### F-531 · A model's glow keeps its hue when the Diffuse carries it where the mask is lit
-**Built offline** (18 December 2026, the asset library's stage L1c; the model of F-480 and F-483, not played).
+**Verified** (18 December 2026, the asset library's stage L1c; the model of F-480 and F-483; played in
+[EXP-191](experiments/EXP-191-model-collision-and-glow-in-the-game.md), F-487).
 - F-483's model glowed near white at `EmsValue` 1 because the Diffuse under its glow was the brighter of its pale
   base colour and its cyan emission. The Diffuse now carries the emission's hue at full value wherever the glow mask
   is 0.25 or more (blended with the base colour below that), so Diffuse times mask is the file's emission.
@@ -908,7 +994,7 @@ triangles in three parts, about 316 by 404 by 145 units at its own size; not pla
   faces are drawn as the game's older one-sided surfaces are.
 - **Fix** (code): [model_slots.py](../tools/bake/model_slots.py) `glow_colour`,
   [material_make.py](../tools/bake/material_make.py) `slot_textures` (`WRITER_VERSION` 2); a slot's `glow` sets its
-  `EmsValue`. Left: the look in the game (a game run).
+  `EmsValue`. In the game (EXP-191) the glow reads cyan, about (56, 195, 248) on the gun windows (F-487).
 
 ### F-532 · Joining a model's identical corners halves its vertices; its light charts by shared edges
 **Built offline** (18 December 2026, the asset library's stage L1c; the model of F-480, 20,988 triangles in its
@@ -925,7 +1011,8 @@ file after 32 of no area, not played).
   their line.
 - **Made in about two seconds** (layout 0.7 s, mesh 1.3 s) for a variant.
 - **Fix** (code): [model_mesh.py](../tools/bake/model_mesh.py), [model_charts.py](../tools/bake/model_charts.py),
-  [made_model.py](../tools/bake/made_model.py). Left: the look of the joined mesh and its light in the game.
+  [made_model.py](../tools/bake/made_model.py). In the game (EXP-191) the joined mesh draws whole and its light sits
+  as on the ground round it (F-486); the game holds each mesh at about 1.39 MB (F-490).
 
 ### F-533 · The two-placement model trial with filled boxes: what the Build stores round each
 **Built offline** (18 December 2026, the asset library's stage L1c; the model of F-480 placed twice on an urban map as
@@ -944,7 +1031,8 @@ in F-481, now with its import's default collision, filled boxes of 24 units; bui
   side and the tiles beyond them without cover.
 - Package weight: 2.66 MB on disk and 4.85 MB in the game's memory baked (2.38 and 4.19 quick); quick build 16.5 s,
   baked 45.2 s (L1b's baked: 32.6 s).
-- **Fix** (code): F-530's. Left: the game's own tiles and cover beside both placements (a game run).
+- **Fix** (code): F-530's. Played in EXP-191: the tiles and cover tried beside both placements are as stored
+  (F-488).
 
 ### F-481 · Placed models play: their materials group loads, they draw, light, block, give cover and survive a load
 **Verified** (18 December 2026, [EXP-190](experiments/EXP-190-placed-models-in-the-game.md): F-480's baked URB_Bar
@@ -985,6 +1073,8 @@ name, `Streaming`, usage count).
 - The glow adds onto the colour texture, which carries the glow colour where the model glows (EXP-146): a part whose
   colour is already pale reaches white at a lower strength than a dark one. A model that should glow in a saturated
   colour needs a darker or more saturated colour under the glow, or a lower strength.
+- **Fixed** by F-531 (the Diffuse carries the glow's hue where the mask is lit) and seen in the game in EXP-191: the
+  same model's tubes and windows read cyan at `EmsValue` 1 (F-487).
 
 ### F-484 · Actors inside or against a placed model's collision log `ZELC ... returned normal with incorrect length`
 **Accepted** (18 December 2026, [EXP-190](experiments/EXP-190-placed-models-in-the-game.md), the game's log).
@@ -1035,6 +1125,7 @@ test stage, then built quick and baked into scratch folders and read back).
   `XComMapEdGeo.Materials` (its net indices following URB_Bar's ArcadeMachine), drew the sRGB mask and each texture's
   role properties as the game's own, the glow at `EmsValue` 1 lit where the mask puts it (pale parts near white, F-483), the mirrored placement right
   side out, and kept it all through a save and load (F-481); the textures' memory matched `assetWeight` (F-482).
+- **Played again** (EXP-191, L1c's baked trial: filled boxes, the glow's hue, joined corners): F-486 to F-490.
 - **Open.** The quick build and the stage's builds not played. The page drew a model as its hint piece until the page learnt the kind (KB-105, fixed since); an older queue stops once after the upgrade (KB-106). Plain Enemy
   Within not read (no plain install here).
 
