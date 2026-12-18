@@ -2130,6 +2130,25 @@ binds a part's light to the page's drawing of it is the identity of its **light 
   too, a cut model's among them). The cache's `light.json` is format 2 (`modelComponents`); one of format 1 is
   exported again where the manifest names models, and served as it is otherwise. A Build without models answers as
   before, byte for byte.
+- **The page's light layout** ([model_light.py](../tools/viewer/model_light.py), version 1): `GET
+  /assets/models/<id>/light.json?scale=x,y,z` (`Cache-Control: no-store`) answers for the asset as the store holds it
+  now at that signed scale (six decimals): `{version, asset, digest, scale, key, density, charts (the method the
+  layout took), triangles (the page mesh's), primitives: [{slot, triangles}] (its parts in order), cuts: [{cut,
+  layout, rect, triangles}], none: 65535, url}`. It is worked out on the server with the Build's own `layout` and
+  `cut_light`, never again in the page's code: the charts, the packing, the half-float rounding and the cuts would
+  drift in a copy. Its file (`/cache-assets/<digest>/light-<code>-<16 hex of the key>.bin`, served as the cache's other
+  files are) holds, for the page mesh's triangles in its order (`page_order`: asset_page's page GLB, those with area
+  at scale one, by slot), each one's cut as `<u2` (`none` for one the Build leaves out as having no area at this
+  scale), then each corner's lightmap coordinates as `<f4` pairs, the half floats the mesh stores, in the page's corner
+  order (the placed triangle's corners 0, 2, 1). It is made once a variant and kept as `<cache>/assets/<digest>/light-
+  <code>-<key>.json` and `.bin` (`code` twelve hex of the page mesh's and the layout's code), so 24 placements of one
+  variant read one file and draw one geometry. A missing asset is 404, a scale out of bounds 400, a layout the Build
+  can't make 422 with its code.
+- **The page's mesh** of a placement keeps the cut boundaries: at scale one a vertex is its corner of the page mesh,
+  and a part made at another scale (`made_models.js` `scaledArrays`, which leaves out a triangle of no area at that
+  scale and names those it keeps, `kept`) carries `modelCorners`, its vertices' corners of the mesh at scale one
+  ([model_light_rules.js](../tools/viewer/web/model_light_rules.js) `keptCorners`). A layout is read for the parts
+  drawn only where it fits them (`layoutFits`: every corner within it).
 
 ## 27. What the page reads of the user's assets (18 December 2026, asset library stage L2a)
 

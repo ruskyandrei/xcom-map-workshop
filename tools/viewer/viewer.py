@@ -1349,8 +1349,10 @@ class Handler(SimpleHTTPRequestHandler):
         return True
 
     # The user's assets as the page reads them (asset_page.py; the asset library plan, 10.7): GET /assets/models.json
-    # (?q=words) lists the models, GET /assets/models/<id>.json is one model's page record. Reads only; the files it
-    # names are served by digest from the cache under /cache-assets/ (translate_path), never from the assets folder.
+    # (?q=words) lists the models, GET /assets/models/<id>.json is one model's page record, GET
+    # /assets/models/<id>/light.json?scale=x,y,z its light layout at a placement's scale (model_light.py). Reads only;
+    # the files they name are served by digest from the cache under /cache-assets/ (translate_path), never from the
+    # assets folder.
     def handle_assets(self, method):
         parts = urlsplit(self.path).path.strip('/').split('/')
         if parts[0] != 'assets': return False
@@ -1361,8 +1363,11 @@ class Handler(SimpleHTTPRequestHandler):
             if method != 'GET': raise ProjectError(405, 'Not allowed.')
             if self.builds is None: raise ProjectError(404, 'This server has no assets.')
             store = asset_store.AssetStore(self.builds.assets) if self.builds.assets else None
-            status, answer = asset_page.answer(parts[1:], parse_qs(urlsplit(self.path).query), store, self.builds.cache,
-                                               lambda: asset_page.control_material(self.library))
+            # (a model's light layout at a scale, GET /assets/models/<id>/light.json?scale=: model_light.py, L3a)
+            import model_light
+            status, answer = model_light.answer(parts[1:], parse_qs(urlsplit(self.path).query), store, self.builds.cache) \
+                or asset_page.answer(parts[1:], parse_qs(urlsplit(self.path).query), store, self.builds.cache,
+                                     lambda: asset_page.control_material(self.library))
             self.send_json(status, answer, store=False)
         except ProjectError as error:
             self.send_json(error.status, dict(error=error.message, **error.extra))
@@ -1552,7 +1557,9 @@ class Handler(SimpleHTTPRequestHandler):
         elif request.startswith('/cache-assets/'):
             # a model's page mesh and textures by digest (asset_page.py): only the files it names, never the assets
             import asset_page
-            found = asset_page.file_path(self.builds.cache if self.builds is not None else None, request[len('/cache-assets/'):])
+            import model_light
+            found = asset_page.file_path(self.builds.cache if self.builds is not None else None, request[len('/cache-assets/'):]) \
+                or model_light.file_path(self.builds.cache if self.builds is not None else None, request[len('/cache-assets/'):])
             if found is None: return str(WEB / ".denied")
             root, rel = found.parent, found.name
         elif request.startswith(build_light.URL):
