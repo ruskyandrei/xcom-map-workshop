@@ -1530,7 +1530,9 @@ them is seen as a change to it.
   `owns`). It never stops a process by port or by name.
 - **The workspace's stores are a settings file.** The server and every tool the map maker starts get
   `XCOM_MAP_WORKSHOP_SETTINGS` naming `.mapmaker/settings.json`, whose cache, projects, builds, prefabs, imported
-  maps and logs folders are the workspace's; the game folder is the only thing read from the user's own settings.
+  maps, assets and logs folders are the workspace's; the game folder is the only thing read from the user's own
+  settings. A workspace made before the `assets` setting has none in its file and takes `.mapmaker/assets`, the
+  folder beside its projects.
   Its test server runs with `--dry-play` and an install folder of the workspace's, so nothing reaches the game.
 - **Routes it reads and writes** on its own server: the map catalogue and a map's export, `/library.json?index=1`
   and `/library/piece.json`, `/looks/{walls,slabs,ground}.json`, `POST /prefabs/size`, the project routes (a save
@@ -1675,6 +1677,97 @@ When a contract changes, update the producer, all affected consumers and the shi
 - **Compatibility.** Preserve existing scripts and result meanings where possible. Document migrations, version
   changed formats and give a clear next step for unsupported versions. Report skips, conflicts and failures
   distinctly. Keep user-only actions explicit and respect the write boundaries above.
+
+## 24. The user's assets on disk (asset schema 1; 18 December 2026, asset library stage L1a)
+
+The user's own models, materials made from pictures and saved looks are kept in the **assets folder**: the `assets`
+setting, by default beside the projects (`<editor>\assets` in a release, else `Documents\XCOM Map Workshop\assets`; a
+portable copy unpacked somewhere new takes a library already under Documents while its settings name no projects
+folder: `settings.beside_projects`, as for the prefab library). A workspace keeps its own in `.mapmaker/assets`
+(section 23). [asset_store.py](../tools/viewer/asset_store.py) (`AssetStore`) is the one reader and writer.
+
+| Path under `<assets>` | Holds |
+| --- | --- |
+| `models/<id>/asset.json` | a model's record (`xcom-map-workshop/model`, `schemaVersion` 1) |
+| `models/<id>/model.glb` | the self-contained `.glb` imported, as it was |
+| `materials/<id>/material.json` | a material's record (`xcom-map-workshop/material`, 1) |
+| `materials/<id>/<slot>.<png, jpg or dds>` | its pictures, each named by its slot and its kind told by its bytes |
+| `looks/<id>.json` | a saved look (`xcom-map-workshop/look`, 1) |
+| `.workshop/store.lock` | the store's lock (`publication.FileLock`), held by whoever writes, against other programs too |
+| `.workshop/journal/<kind>-<id>.json` | a revision being swapped in (`publication.swap_folder`) |
+| `.workshop/staging/<token>/` | a revision written whole before its swap |
+| `.workshop/previous/<kind>/<id>` | the revision before the current one, whole (a look: `<id>.json`) |
+| `.workshop/deleted/<kind>/<time> <id>/` | a deleted asset (its folder or file, and `previous` when it had one) |
+
+- **Ids** are the folder's (a look's file's) name, local to their kind: 1 to 64 lower-case letters, digits and
+  hyphens, starting and ending with a letter or digit, no Windows device name (`asset_refs.id_problem`). An import
+  makes one from the asset's name (`-2`, `-3`... when taken). A file's name is its role or slot and kind, never the
+  file the user chose; the original's name is kept as text only (`origin.file`).
+- **Every record** holds `schema`, `schemaVersion`, `id`, `revision` (from 1), `name` (1 to 120 characters), `tags`
+  (up to 32 words of up to 40), `created` and `savedAt` (UTC, `YYYY-MM-DDTHH:MM:SSZ`), `origin` (`{how: import|made,
+  file?, at?}`), `licence` and `credits` (text or null) and, for a model or a material, `files`: `{<name>: {role,
+  bytes, sha256}}`. A field the editor doesn't know is refused, so a hand edit is never silently dropped.
+- **A model** adds `size` (one factor, 0.01 to 100: the file's metres `(x, y, z)` are `(x, z, y) * 64 * size` game
+  units), `pivot` (three game units at size 1: the point of the model at the placement's origin, so a change of size
+  keeps it), `slots` (`[{name, source}]`, one for each of the file's materials its triangles take, `source` its index
+  in the file or null for triangles with none; 1 to 16), `collision` (`{mode: hulls|boxes|given|none}`; imports take
+  `hulls`), `light` (`{density}`, lightmap texels a unit, 0.001 to 4; imports take 0.2) and optional `flags`
+  (`walking`, `cover`, `sight`, `floor`, `mouse`, each true or false). Its one file is `model.glb` (role `model`).
+- **A material** adds `base` (`{game: "Package.Group.Name"}` or null), `pictures` (`{<slot>: <file>}`: every file a
+  slot's, every slot's file kept), `repeat` (two numbers or absent) and `values` (`{<name>: a number, or three or
+  four}`). Its pictures are PNG, JPEG or DDS (told by their bytes, which must match the name), at most 4,096 pixels a
+  side by their headers.
+- **A saved look** adds `piece` (`wall`, `slab` or `ground`), `look` (the base look's name), `trims` (`none` or
+  `{look, side: A|B}`), `body` and `mappings` (records of plain data: at most 8 deep, 4,096 values) and `materials`
+  (`{<zone>: {material: <reference>}}`). It keeps no files.
+- **References** (section 3's records will carry them from the next stage): `{asset: "<id>", revision: n}` or
+  `{game: "Package.Group.Name"}` (two to four dotted parts), checked by one validator on both sides
+  ([asset_refs.py](../tools/viewer/asset_refs.py), [asset_refs.js](../tools/viewer/web/asset_refs.js), held to one
+  case file, [asset_ref_cases.json](../tools/viewer/tests/asset_ref_cases.json)). A placement's `scale` is three
+  finite signed factors, each 0.01 to 100 in magnitude; an asset's `size` one positive factor in that range.
+- **A save** names the revision it was based on (`expected`, 0 for a new asset; 409 `conflict` with the revision when
+  another was saved since) and may name a tool's conditions (`require`: `revision`, `drafts`, as for projects; an
+  asset keeps no picture of its own to require). It writes the whole revision into `.workshop/staging`, every file
+  flushed and read back against its hash, checks the record whole (a model's file through the one checked reader,
+  [model_file.py](../tools/bake/model_file.py), its slots against it), then under the lock: the journal written, the
+  current folder renamed aside, the staged one renamed into place, the journal marked committed, the older previous
+  revision deleted and the one set aside kept as `previous`, the journal deleted. Files the new revision does not
+  give anew are the current revision's, read and checked. A look is one file, replaced atomically with the one
+  before copied to `previous`.
+- **Recovery** runs before every listing and write: a journal whose new folder is wholly in place (its record's
+  hash) is finished; otherwise the folder set aside comes back; a staging folder no journal names is removed. A
+  journal that can't be read, or whose paths leave the store's folder, is reported `blocked` and nothing moves on a
+  guess; writes to that asset are refused (409 `swap`) until it is looked at.
+- **Reading** never writes: a record of a schema this editor reads is checked whole (a file put in by hand is
+  trusted no more than an import) and listed `ok`; one of a newer schema is listed `newer` with its `schemaVersion`
+  and refused for any change (409 `newer`); one that can't be read is listed `unreadable` with why. A store that has
+  never been written is read without making `.workshop`. A file whose bytes are not those its record names is a 409
+  `damaged` and is never carried into a new revision.
+- **Import** reads the chosen file whole (at most 256 MiB, refused before it is read), checks it with the reader and
+  decodes its pictures, then saves it as revision 1 of a new model. Nothing refers to the original afterwards.
+- **Delete** moves the asset and its previous revision to `.workshop/deleted`; `restore` puts one back while its id
+  is free.
+- **The content digest** (`asset_store.content_digest`) is a SHA-256 over `xcom-map-workshop asset content 1`, the
+  kind and the canonical JSON (sorted keys, no spaces) of the record without its bookkeeping (`id`, `revision`,
+  `created`, `savedAt`, `name`, `tags`, `origin`, `licence`, `credits`) and with each file as `{role, sha256}`. A
+  rename leaves it as it was; a new file, size, pivot, slot, collision or light changes it.
+- **Derived data** lives in the cache, never in the assets folder: `<cache>/assets/<digest>/geometry`, an entry in
+  the made shapes' format (`made_store.encode`: a header with its kind `geometry`, its name, its payload's length
+  and CRC; its name the SHA-256 of `asset_model.SOURCES`' code, `ASSET_MODEL_VERSION` and the digest), written to a
+  temporary file and moved into place, the folder held to 2 GiB with the entries read longest ago going first
+  ([asset_model.py](../tools/bake/asset_model.py)). Anything missing, damaged or of other code is made again from the
+  asset's files.
+- **The model reader** takes a self-contained glTF 2.0 binary only: every count, offset, stride, index and number
+  checked before an array is made; the default scene (or the sole one) walked from its roots with each node's
+  transform and each instance of a reused mesh; skins, morph targets, compressed or sparse geometry, points, lines,
+  strips, fans, a texture transform it can't apply, a second texture coordinate set as a picture's, and any required
+  extension but `KHR_materials_emissive_strength` and `KHR_texture_transform` refused with the node, slot or file and
+  what to do; no path outside the file followed. Triangles of no area are dropped and counted; a model with none left
+  is refused. Limits: 250,000 triangles after instancing, 16 slots, 4,096 pixels a picture's side, 256 MiB a file,
+  each error giving both numbers.
+- **Agents** read and write a workspace's store with `mapmaker asset list|show|import|check`
+  ([asset_commands.py](../tools/mapmaking/asset_commands.py), the skill's
+  [models page](../tools/mapmaking/skill/references/models.md)).
 
 ## What E0 still lacks
 

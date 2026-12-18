@@ -8520,6 +8520,18 @@ Nothing in the editor is wrong; a report for Long War's team is kept in `private
 
 ## Toolchain
 
+### F-450 · A made shape's cached facts did not name the DXT1 encoder, and the test meant to catch it checked nothing
+
+**Fixed** (18 December 2026, offline; no game run needed: what the game is given did not change). The made shapes'
+store names an entry by the SHA-256 of the code that makes it (`made_store.code_digest` over `SOURCES`), so a change
+to that code makes the entries again. `made_shell.check_skin` imports `material_make` inside a function, which
+imports `dxt1`; `dxt1.py` was not in `SOURCES`, so a change to the DXT1 encoder alone would have served entries made
+by the old one. `test_made_store.py`'s check of the list read the modules a subprocess loaded by splitting its output
+on spaces, so in a checkout whose folder holds a space it matched nothing and passed. The check now reads the lines
+whole, requires `made_shell.py` among them, and holds `SOURCES` to `made_shell.py`'s whole import closure, imports
+inside functions included; `dxt1.py` is in the list. The asset library's derived cache
+(`asset_model.SOURCES`) is held to its imports the same way.
+
 ### F-422 · One edited layout can serve another layout's Council missions
 
 **Verified on Research Outpost** (17 December 2026, [EXP-177](experiments/EXP-177-paired-council.md)).

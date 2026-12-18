@@ -11,6 +11,7 @@ import traceback
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / 'tests'))
 from shared_fixtures import minimal_mesh, record  # noqa: E402,F401  (the records every suite shares)
+from shared_fixtures import Glb, box_arrays, box_model, png_bytes  # noqa: E402,F401  (a model made in code)
 sys.path.insert(0, str(HERE.parents[1] / 'upk'))
 import props as legacy_props  # noqa: E402
 

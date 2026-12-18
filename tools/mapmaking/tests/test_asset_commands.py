@@ -1,0 +1,122 @@
+"""The workspace's own assets through mapmaker (asset_commands.py; the asset library plan, 22.1 and 22.2): an agent
+imports a self-contained .glb into a fresh workspace with nothing else installed, the workspace keeping its own copy
+when the file goes, sees its size in tiles and storeys, its slots, limits, revision and digests, checks it, finds the
+cache made again when it is deleted, and is refused a malformed or over-limit file with nothing written. The user's
+own asset library is never read or written. Every model is made by the test."""
+import io
+import json
+from pathlib import Path
+import shutil
+import sys
+import unittest
+
+import mapmaking_fixtures as fx
+from mapmaking_fixtures import Glb, box_model
+import mapmaker
+
+
+def main_json(*argv):
+    out, real = io.StringIO(), sys.stdout
+    sys.stdout = out
+    try:
+        code = mapmaker.main([str(a) for a in argv] + ['--json'])
+    finally:
+        sys.stdout = real
+    return code, json.loads(out.getvalue())
+
+
+def main_text(*argv):
+    out, real = io.StringIO(), sys.stdout
+    sys.stdout = out
+    try:
+        code = mapmaker.main([str(a) for a in argv])
+    finally:
+        sys.stdout = real
+    return code, out.getvalue()
+
+
+class Assets(fx.Computer):
+    def setUp(self):
+        super().setUp()
+        self.ws = self.workspace()
+        self.file = self.home / 'downloads' / 'Market Stall.glb'
+        self.file.parent.mkdir()
+        self.file.write_bytes(box_model())          # 2 m wide, 1 m high, 4 m deep
+        self.user_assets = self.user / 'assets'     # (the user's own library: never touched)
+
+    def asset(self, *argv):
+        return main_json('asset', *argv, '--workspace', self.ws.root)
+
+    def test_an_agent_imports_shows_and_checks_a_model(self):
+        code, answer = self.asset('import', self.file, '--preview')
+        self.assertEqual((code, answer['status']), (0, 'ok'), answer)
+        self.assertEqual(answer['data']['id'], 'market-stall')
+        self.assertFalse((self.ws.assets / 'models').exists())
+        code, answer = self.asset('import', self.file, '--tag', 'market', '--licence', 'CC0')
+        self.assertEqual((code, answer['revision'], answer['data']['id']), (0, 1, 'market-stall'), answer)
+        self.assertTrue((self.ws.assets / 'models' / 'market-stall' / 'model.glb').is_file())
+        code, answer = self.asset('import', self.file, '--id', 'market-stall')     # (an id that is taken)
+        self.assertEqual((code, answer['status'], answer['data']['code']), (3, 'conflict', 'taken'), answer)
+        self.file.unlink()                          # the workspace keeps its own copy
+        code, answer = self.asset('show', 'market-stall')
+        self.assertEqual(code, 0, answer)
+        data = answer['data']
+        self.assertEqual((data['facts']['tiles'], data['facts']['storeys'], data['facts']['levels']), ([1.33, 2.67], 0.33, 1.0))
+        self.assertEqual(data['slots'], [dict(name='Baked', source=0)])
+        self.assertEqual(data['limits']['triangles'], dict(found=12, limit=250_000, within=True))
+        self.assertEqual(len(data['digest']), 64)
+        self.assertEqual(list(data['files']), ['model.glb'])
+        self.assertEqual((data['revision'], data['licence'], data['tags']), (1, 'CC0', ['market']))
+        code, answer = self.asset('check', 'market-stall')
+        self.assertEqual((code, answer['status']), (0, 'ok'), answer)
+        self.assertIn('skipped', [f['level'] for f in answer['findings']])
+        code, answer = self.asset('list', 'market')
+        self.assertEqual([r['id'] for r in answer['data']['assets']], ['market-stall'])
+        self.assertEqual(self.asset('list', 'nothing-like-it')[1]['data']['assets'], [])
+        self.assertFalse(self.user_assets.exists())
+
+    def test_the_cache_is_made_again_when_deleted(self):
+        self.asset('import', self.file)
+        cache = self.ws.settings()['cache']
+        notes = lambda answer: [f['message'] for f in answer['findings'] if f['code'] == 'cache']
+        self.assertIn('made', notes(self.asset('show', 'market-stall')[1])[0])
+        self.assertIn('read from the cache', notes(self.asset('show', 'market-stall')[1])[0])
+        shutil.rmtree(Path(cache) / 'assets')
+        code, answer = self.asset('check', 'market-stall')
+        self.assertEqual(code, 0, answer)
+        self.assertIn('made again', notes(answer)[0])
+
+    def test_a_bad_file_is_refused_with_nothing_written(self):
+        g = Glb()
+        positions = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+        mesh = g.mesh(positions, extra=dict(targets=[{'POSITION': g.accessor(positions)}]))
+        g.scene([g.node(mesh, name='Door')])
+        self.file.write_bytes(g.data())
+        code, answer = self.asset('import', self.file)
+        self.assertEqual((code, answer['status'], answer['data']['code']), (1, 'failed', 'morph'), answer)
+        self.assertIn('"Door"', answer['data']['where'])
+        self.assertIn('does not play. Apply the shape keys', answer['summary'])          # (what is wrong, then what to do)
+        self.assertFalse((self.ws.assets / 'models').exists())
+        code, answer = self.asset('import', self.home / 'no such file.glb')
+        self.assertEqual((code, answer['status']), (4, 'unavailable'))
+
+    def test_a_damaged_asset_is_said(self):
+        self.asset('import', self.file)
+        path = self.ws.assets / 'models' / 'market-stall' / 'model.glb'
+        path.write_bytes(path.read_bytes()[:-1] + b'!')
+        code, answer = self.asset('check', 'market-stall')
+        self.assertEqual((code, answer['status'], answer['data']['code']), (3, 'conflict', 'damaged'), answer)
+        code, answer = self.asset('show', 'nothing-here')
+        self.assertEqual((code, answer['status']), (4, 'unavailable'))
+
+    def test_every_command_has_its_help(self):
+        for name in ('list', 'show', 'import', 'check'):
+            with self.subTest(name):
+                with self.assertRaises(SystemExit) as stopped:
+                    main_text('asset', name, '--help')
+                self.assertEqual(stopped.exception.code, 0)
+        self.assertIn('asset_commands', mapmaker.FAMILIES)
+
+
+if __name__ == '__main__':
+    unittest.main()

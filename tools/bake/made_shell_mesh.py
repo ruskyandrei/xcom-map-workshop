@@ -89,8 +89,8 @@ def _loaded(part):
         model = model_file.read(path)
     except (model_file.ModelError, KeyError, IndexError, ValueError) as error:
         raise prof.ProfileError('model', 'the model %s does not read: %s' % (part['model'], error))
-    points, normals = model_file.to_game(model)
-    uvs = model['uvs']
+    game = model_file.to_game(model)
+    points, normals, uvs = game['positions'], game['normals'], game['uvs']
     island, count = model_file.islands(model)
     # each island's size in the world: its triangles' area on the model over their area in the texture
     a3 = np.linalg.norm(np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0]), axis=1) / 2

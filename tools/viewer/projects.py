@@ -126,6 +126,23 @@ def conditions(require):
     return out
 
 
+def unmet(noun, wanted, found):
+    """A write's conditions (`wanted`, from `conditions`) against what the store found of the document as it writes
+    (`found`: its revision, the SHA-256 of its kept picture, how many drafts are kept): `wanted` when each holds, else
+    a ProjectError (409) naming the `failed` conditions and what was `found`. Any store's `require` ends here."""
+    failed = []
+    if 'revision' in wanted and found['revision'] != wanted['revision']: failed.append('revision')
+    if 'picture' in wanted and found['picture'] != wanted['picture']: failed.append('picture')
+    if 'drafts' in wanted and found['drafts']: failed.append('drafts')
+    if failed:
+        words = {'revision': f'it is at revision {found.get("revision")}, not {wanted.get("revision")}',
+                 'picture': f'its kept picture is {(found.get("picture") or "none")[:12]}, not {(wanted.get("picture") or "none")[:12]}',
+                 'drafts': 'unsaved changes of it are kept'}
+        raise ProjectError(409, f'The {noun} is not as the write requires: ' + '; '.join(words[k] for k in failed) + '.',
+                           failed=failed, found=found)
+    return wanted
+
+
 def check_schema(document, writing=False):
     """A project of a schema this editor reads (READ_VERSIONS); `writing` (a save): of the schema it writes, so a page
     older than the server (it would drop the newer fields it doesn't know) can't save over a newer document."""
@@ -739,23 +756,14 @@ class ProjectStore:
         checked, said back in the write's answer; a ProjectError (409, its `failed` conditions and what was found)
         when one does not hold. A page's save names none and is checked as before."""
         wanted = conditions(require)
-        found, failed = {}, []
+        found = {}
         if 'revision' in wanted:
             found['revision'] = current.get('revision', 0) if isinstance(current, dict) else 0
-            if found['revision'] != wanted['revision']: failed.append('revision')
         if 'picture' in wanted:
             found['picture'] = self.kept_picture(project_id) if current is not None else None
-            if found['picture'] != wanted['picture']: failed.append('picture')
         if 'drafts' in wanted:
             found['drafts'] = len(self._drafts(project_id)) if current is not None else 0
-            if found['drafts']: failed.append('drafts')
-        if failed:
-            words = {'revision': f'it is at revision {found.get("revision")}, not {wanted.get("revision")}',
-                     'picture': f'its kept picture is {(found.get("picture") or "none")[:12]}, not {(wanted.get("picture") or "none")[:12]}',
-                     'drafts': 'unsaved changes of it are kept'}
-            raise ProjectError(409, f'The {self.noun} is not as the write requires: ' + '; '.join(words[k] for k in failed) + '.',
-                               failed=failed, found=found)
-        return wanted
+        return unmet(self.noun, wanted, found)
 
     def _pictures(self, project_id, document, current, current_path, picture_from):
         """The map picture the document names, kept with the project before the document is written (pictures.py):

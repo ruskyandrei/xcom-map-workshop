@@ -153,6 +153,45 @@ class ReleaseTests(unittest.TestCase):
         found = make_release.find_iscc(make_release.REPO / 'no-such' / 'ISCC.exe')
         self.assertTrue(found is None or found.name.lower() == 'iscc.exe')
 
+    def test_an_upgrade_or_uninstall_keeps_the_users_folders(self):
+        """(the asset library plan, 4.2 and 17.4) Setup over an older release and its uninstaller delete what their
+        script names: tools and python, and nothing else of {app}; its note says what is kept. Applied here to a
+        scratch {app} holding the user's folders, which come through byte for byte. (Setup itself is not run: it
+        would register this computer's own installation again.)"""
+        text = make_release.INSTALLER.read_bytes().decode('ascii')
+        note = text[:text.index('#ifndef')]
+        for kept in ('projects', 'builds', 'prefabs', 'assets', 'settings'):
+            self.assertIn(kept, note.split('Upgrading or uninstalling preserves', 1)[1])
+
+        def section(name):
+            body = text.split('\n[%s]\n' % name, 1)[1]      # (the section, not a comment naming it)
+            return [line for line in body.split('\n[', 1)[0].splitlines() if line.strip() and not line.startswith(';')]
+        deletes = {name: [re.fullmatch(r'Type: filesandordirs; Name: "\{app\}\\(\w+)"', line) for line in section(name)]
+                   for name in ('InstallDelete', 'UninstallDelete')}
+        for name, rules in deletes.items():
+            self.assertTrue(all(rules), (name, section(name)))
+            self.assertEqual(sorted(m.group(1) for m in rules), ['python', 'tools'], name)
+        self.assertNotRegex(text.split('\n[Code]\n', 1)[1], r'(?i)deltree|deletefile|removedir')      # (its code deletes nothing)
+        self.assertEqual(section('Files'), ['Source: "{#Stage}\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs '
+                                            'createallsubdirs'])
+        for folder in ('projects', 'builds', 'prefabs', 'assets'):
+            self.assertIn(folder, make_release.REFUSED_FOLDERS)
+            self.assertIsNotNone(make_release.refused('%s/x/y.json' % folder))
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp) / 'XCOM Map Workshop'
+            users = {'assets/models/crate/model.glb': b'glTF model', 'assets/models/crate/asset.json': b'{}',
+                     'assets/materials/tile/diffuse.png': b'\x89PNG picture', 'assets/looks/brick.json': b'{}',
+                     'assets/.workshop/previous/model/crate/asset.json': b'{}', 'projects/a.json': b'{}',
+                     'prefabs/b.json': b'{}', 'builds/c/manifest.json': b'{}'}
+            for rel, data in {**users, 'tools/viewer/viewer.py': b'old', 'python/python.exe': b'old'}.items():
+                (app / rel).parent.mkdir(parents=True, exist_ok=True)
+                (app / rel).write_bytes(data)
+            for name in ('InstallDelete', 'UninstallDelete'):
+                for rule in deletes[name]:
+                    shutil.rmtree(app / rule.group(1), ignore_errors=True)
+                self.assertEqual({p.relative_to(app).as_posix(): p.read_bytes() for p in app.rglob('*') if p.is_file()},
+                                 users, name)
+
     def test_the_installers_game_kind_is_the_editors(self):
         """(review finding 55) The installer's GameKind tells what a game folder holds by the same folder and config
         files, in the same order, as settings.game_kind, and passes over the lab copy by settings' marker, as
@@ -473,6 +512,8 @@ class MapMakerShips(unittest.TestCase):
                        'tools/bake/looks/URB_Bar.upk': 'game package',
                        'private/plan.md': 'private folder',
                        'tools/mapmaking/maps/yard/base.json': 'maps folder',
+                       'tools/viewer/assets/models/crate/model.glb': 'assets folder',
+                       'assets/models/crate/asset.json': 'assets folder',
                        'tools/viewer/__pycache__/viewer.cpython-312.pyc': None}
             for rel in planted:
                 (stage / rel).parent.mkdir(parents=True, exist_ok=True)

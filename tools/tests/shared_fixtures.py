@@ -119,3 +119,139 @@ def compressible_package(seed=0):
     bytes."""
     bodies = [b'StaticMeshComponent\x00\x00\x00\x00' * 9000, bytes([seed % 256]) * 200_000, bytes(range(256)) * 600]
     return made_up_package(objects=[('StaticMesh', 'Mesh_%d' % k, 0, body) for k, body in enumerate(bodies)])[0]
+
+
+# ---- a model made outside the game, made in code (the asset library plan, 17.4: generated fixtures, no real model)
+
+FLOAT, UBYTE, USHORT, UINT = 5126, 5121, 5123, 5125
+
+
+def png_bytes(rgb=(200, 100, 50), size=(8, 8), mode='RGB'):
+    """A small PNG of one colour, `size` (width, height)."""
+    import io
+    from PIL import Image
+    out = io.BytesIO()
+    Image.new(mode, size, rgb).save(out, 'PNG')
+    return out.getvalue()
+
+
+class Glb:
+    """A .glb written in code for the model readers' tests: views, accessors, meshes, nodes, materials, pictures and
+    scenes added one by one (each method gives the new entry's index), the file's bytes from `data()`. Anything of the
+    document can be changed through `doc` before `data()`, to make a file the reader must refuse."""
+
+    def __init__(self):
+        self.doc = dict(asset=dict(version='2.0', generator='test'), buffers=[dict(byteLength=0)], bufferViews=[],
+                        accessors=[], meshes=[], nodes=[])
+        self.binary = bytearray()
+
+    def _add(self, key, value):
+        self.doc.setdefault(key, []).append(value)
+        return len(self.doc[key]) - 1
+
+    def view(self, raw, stride=None):
+        self.binary += bytes(-len(self.binary) % 4)
+        view = dict(buffer=0, byteOffset=len(self.binary), byteLength=len(raw))
+        if stride: view['byteStride'] = stride
+        self.binary += raw
+        return self._add('bufferViews', view)
+
+    def accessor(self, values, kind='VEC3', component=FLOAT, normalized=False):
+        import numpy as np
+        dtype = {FLOAT: '<f4', UBYTE: 'u1', USHORT: '<u2', UINT: '<u4'}[component]
+        array = np.asarray(values, dtype)
+        width = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4)[kind]
+        accessor = dict(bufferView=self.view(array.tobytes()), componentType=component, count=int(array.size // width),
+                        type=kind)
+        if normalized: accessor['normalized'] = True
+        if kind == 'VEC3' and component == FLOAT and np.isfinite(array).all():
+            flat = array.reshape(-1, 3)
+            accessor.update(min=[float(v) for v in flat.min(0)], max=[float(v) for v in flat.max(0)])
+        return self._add('accessors', accessor)
+
+    def mesh(self, positions, indices=None, normals=None, uvs=None, material=None, mode=None, extra=None):
+        """A mesh of one primitive: its corners (positions, normals, uvs) and triangles (indices, or None: the corners
+        in threes)."""
+        att = dict(POSITION=self.accessor(positions))
+        if normals is not None: att['NORMAL'] = self.accessor(normals)
+        if uvs is not None: att['TEXCOORD_0'] = self.accessor(uvs, 'VEC2')
+        prim = dict(attributes=att)
+        if indices is not None:
+            prim['indices'] = self.accessor(indices, 'SCALAR', USHORT if max(indices) < 65536 else UINT)
+        if material is not None: prim['material'] = material
+        if mode is not None: prim['mode'] = mode
+        if extra: prim.update(extra)
+        return self._add('meshes', dict(primitives=[prim]))
+
+    def node(self, mesh=None, children=(), name=None, **transform):
+        node = dict(transform)
+        if mesh is not None: node['mesh'] = mesh
+        if children: node['children'] = list(children)
+        if name: node['name'] = name
+        return self._add('nodes', node)
+
+    def picture(self, data, name='picture', mime='image/png'):
+        image = self._add('images', dict(bufferView=self.view(data), mimeType=mime, name=name))
+        return self._add('textures', dict(source=image))
+
+    def material(self, name='Material', **slots):
+        """A material whose pictures are textures of this file: base, normal, mr (metal and roughness), glow."""
+        pbr, m = {}, dict(name=name)
+        if 'base' in slots: pbr['baseColorTexture'] = dict(index=slots['base'])
+        if 'mr' in slots: pbr['metallicRoughnessTexture'] = dict(index=slots['mr'])
+        if 'normal' in slots: m['normalTexture'] = dict(index=slots['normal'])
+        if 'glow' in slots: m.update(emissiveTexture=dict(index=slots['glow']), emissiveFactor=[1, 1, 1])
+        m['pbrMetallicRoughness'] = pbr
+        return self._add('materials', m)
+
+    def scene(self, roots, default=True):
+        k = self._add('scenes', dict(nodes=list(roots)))
+        if default: self.doc['scene'] = k
+        return k
+
+    def data(self, json_text=None):
+        """The file's bytes: the header, the JSON chunk (`json_text` in place of the document's when given) and the
+        binary chunk, each padded to whole words."""
+        import json
+        self.doc['buffers'][0]['byteLength'] = len(self.binary)
+        text = json_text if json_text is not None else json.dumps(self.doc).encode('utf-8')
+        text += b' ' * (-len(text) % 4)
+        binary = bytes(self.binary) + bytes(-len(self.binary) % 4)
+        body = struct.pack('<I4s', len(text), b'JSON') + text
+        if binary: body += struct.pack('<I4s', len(binary), b'BIN\x00') + binary
+        return b'glTF' + struct.pack('<II', 2, 12 + len(body)) + body
+
+
+BOX_FACES = (((0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0), (0, 0, -1)), ((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1), (0, 0, 1)),
+             ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1), (0, -1, 0)), ((0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0), (0, 1, 0)),
+             ((0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0), (-1, 0, 0)), ((1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1), (1, 0, 0)))
+
+
+def box_arrays(size=(2.0, 1.0, 4.0)):
+    """(positions, normals, uvs, indices) of a box of `size` metres (x, y up, z), its low corner at the origin: six
+    faces of two triangles wound counter-clockwise seen from outside (glTF's front), each face an island of the
+    texture of its own, normals out."""
+    pos, nrm, uv, idx = [], [], [], []
+    for k, (a, b, c, d, n) in enumerate(BOX_FACES):
+        base = len(pos)
+        pos += [tuple(p[i] * size[i] for i in range(3)) for p in (a, b, c, d)]
+        nrm += [n] * 4
+        u0, v0 = (k % 3) / 3 + 0.02, (k // 3) / 2 + 0.02
+        uv += [(u0, v0), (u0 + 0.28, v0), (u0 + 0.28, v0 + 0.4), (u0, v0 + 0.4)]
+        idx += [base, base + 1, base + 2, base, base + 2, base + 3]
+    return pos, nrm, uv, idx
+
+
+def box_model(size=(2.0, 1.0, 4.0), pictures=True, **transform):
+    """A .glb of one box (box_arrays) under a node named Box with `transform` (translation, rotation, scale or
+    matrix), with one material of four small pictures when `pictures`."""
+    g = Glb()
+    material = None
+    if pictures:
+        textures = [g.picture(png_bytes(c), n) for c, n in (((200, 100, 50), 'base'), ((128, 128, 255), 'normal'),
+                                                             ((0, 128, 0), 'mr'), ((0, 255, 255), 'glow'))]
+        material = g.material('Baked', base=textures[0], normal=textures[1], mr=textures[2], glow=textures[3])
+    pos, nrm, uv, idx = box_arrays(size)
+    mesh = g.mesh(pos, idx, nrm, uv, material)
+    g.scene([g.node(mesh, name='Box', **transform)])
+    return g.data()

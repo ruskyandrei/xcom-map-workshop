@@ -9,7 +9,10 @@
 ; user who started Setup, so the settings land in that user's Documents\XCOM Map Workshop. Nothing goes into the game.
 ; Silent installs take the game folder as /GAMEDIR="<folder>". The editor keeps projects and builds in {app}\projects
 ; and {app}\builds (settings.py default_folders; in Documents when {app} can't be written, as for all users).
-; Prefabs default beside projects. Upgrading or uninstalling preserves projects, builds, prefabs and the user's settings.
+; Prefabs and the user's assets (imported models, materials and saved looks: {app}\assets) default beside projects.
+; Upgrading or uninstalling preserves projects, builds, prefabs, assets and the user's settings: [InstallDelete] and
+; [UninstallDelete] name tools and python only, and no release stages a folder named projects, builds, prefabs or assets
+; (make_release.py REFUSED_FOLDERS, staged_problems).
 
 #ifndef Version
   #define Version "0.0.0"

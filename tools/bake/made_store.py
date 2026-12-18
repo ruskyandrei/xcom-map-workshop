@@ -49,10 +49,10 @@ HEADER = struct.Struct('<8s8s32sQI')    # magic, kind, name, payload length, pay
 STALE_TEMP = 3600.0         # a temporary file this many seconds old is a writer's that stopped: prune removes it
 # Every file whose contents decide what a shape's numbers come to: made_shell.py's imports, whole (the import closure
 # test_made_store.py checks), the looks files they read, and this module (its format). Relative to tools/bake.
-SOURCES = ('frac_slab.py', 'frac_wall.py', 'free_form.py', 'gen_mesh.py', 'hulls.py', 'made_mesh.py', 'made_shell.py',
-           'made_shell_land.py', 'made_shell_loft.py', 'made_shell_mesh.py', 'model_file.py', 'material_make.py', 'made_shell_opening.py', 'made_shell_plate.py',
-           'made_shell_profile.py', 'made_shell_rough.py', 'made_shell_skin.py', 'made_shell_surface.py',
-           'made_shell_sweep.py', 'made_shell_turn.py', 'made_store.py', 'outline.py', 'slab_cells.py',
+SOURCES = ('dxt1.py', 'frac_slab.py', 'frac_wall.py', 'free_form.py', 'gen_mesh.py', 'hulls.py', 'made_mesh.py',
+           'made_shell.py', 'made_shell_land.py', 'made_shell_loft.py', 'made_shell_mesh.py', 'material_make.py',
+           'model_file.py', 'made_shell_opening.py', 'made_shell_plate.py', 'made_shell_profile.py',
+           'made_shell_rough.py', 'made_shell_skin.py', 'made_shell_surface.py', 'made_shell_sweep.py', 'made_shell_turn.py', 'made_store.py', 'outline.py', 'slab_cells.py',
            'uv_mapping.py', 'wall_profile.py', 'slab_looks.json', 'wall_looks.json', 'looks/paint.json')
 HERE = Path(__file__).resolve().parent
 _DIGEST = {}

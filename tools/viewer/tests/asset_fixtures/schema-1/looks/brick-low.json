@@ -1,0 +1,29 @@
+{
+ "schema": "xcom-map-workshop/look",
+ "schemaVersion": 1,
+ "id": "brick-low",
+ "revision": 2,
+ "name": "Low brick wall",
+ "tags": [],
+ "origin": {
+  "how": "made"
+ },
+ "licence": null,
+ "credits": null,
+ "piece": "wall",
+ "look": "URB_Bar.Brick_Wall_A",
+ "trims": "none",
+ "body": {
+  "fragments": "small"
+ },
+ "materials": {
+  "surface": {
+   "material": {
+    "asset": "blue-tile",
+    "revision": 1
+   }
+  }
+ },
+ "created": "2026-12-18T10:20:00Z",
+ "savedAt": "2026-12-18T10:21:00Z"
+}

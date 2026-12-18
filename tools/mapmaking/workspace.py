@@ -11,7 +11,7 @@ making plan, sections 2 and 3).
       .mapmaker/
         workspace.json                      the format, the editor and what it manages (each file's SHA-256)
         settings.json                       the settings its test server reads (XCOM_MAP_WORKSHOP_SETTINGS)
-        cache/ projects/ builds/ prefabs/ imported/ install/ logs/ squad.json     the test server's own stores
+        cache/ projects/ builds/ prefabs/ imported/ assets/ install/ logs/ squad.json     the test server's own stores
         server.json  server.lock            its running test server (workspace_server.py)
 
 A managed file is the editor's: `skill update` (and `init` again) replaces it only while it is as the editor wrote
@@ -51,8 +51,9 @@ SKILL_HOMES = ('.agents/skills/map-making', '.claude/skills/map-making')    # Co
 INSTRUCTIONS = ('AGENTS.md', 'CLAUDE.md', 'README.md')
 LAUNCHER = 'mapmaker.cmd'
 LESSONS = 'LESSONS.md'
-STORES = ('cache', 'projects', 'builds', 'prefabs', 'imported', 'install', 'logs')
-SETTING_OF = {'cache': 'cache', 'projects': 'projects', 'builds': 'output', 'prefabs': 'prefabs', 'imported': 'imported'}
+STORES = ('cache', 'projects', 'builds', 'prefabs', 'imported', 'assets', 'install', 'logs')
+SETTING_OF = {'cache': 'cache', 'projects': 'projects', 'builds': 'output', 'prefabs': 'prefabs', 'imported': 'imported',
+              'assets': 'assets'}
 DEFAULT_NAME = 'XCOM map workspace'     # the default workspace's folder, in the user's Documents
 # what an agent client or Windows leaves in a folder it is opened in, which leaves the folder empty for init: Claude
 # Code's settings for that folder (its .claude folder holding only them), a folder's desktop.ini and thumbnails
@@ -297,7 +298,7 @@ def user_stores():
     except (OSError, ValueError):
         return out
     for key, what in (('projects', 'projects'), ('output', 'builds'), ('prefabs', 'prefab library'),
-                      ('imported', 'imported maps'), ('cache', 'cache')):
+                      ('imported', 'imported maps'), ('assets', 'assets library'), ('cache', 'cache')):
         if settings.get(key): out['the editor\'s %s folder' % what] = settings[key]
     return out
 

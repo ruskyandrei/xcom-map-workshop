@@ -120,9 +120,11 @@ DATA = ('mapmaking/skill', 'mapmaking/templates')
 EXAMPLES = 'mapmaking/examples'
 EXAMPLES_LIST = 'EXAMPLES.txt'
 # what never ships under tools/, whatever list names it: a game's packages and textures, a workspace's state and maps,
-# an editor's stores, pictures of checks, the private folder
+# an editor's stores (the user's assets among them: a release unpacked over an older one never overwrites them),
+# pictures of checks, the private folder
 REFUSED_SUFFIXES = ('.upk', '.umap', '.u', '.tfc', '.bnk', '.dds', '.tga', '.part')
-REFUSED_FOLDERS = ('private', '.mapmaker', 'maps', 'runs', 'cache', 'projects', 'builds', 'prefabs', 'shots', 'logs', '.git')
+REFUSED_FOLDERS = ('private', '.mapmaker', 'maps', 'runs', 'cache', 'projects', 'builds', 'prefabs', 'assets', 'shots', 'logs',
+                   '.git')
 # the launchers, the README and the agent's entry point, {staged name: source in tools/release}; a .cmd is staged with
 # CRLF (template_bytes). The entry point is the installed folder's own AGENTS.md and the CLAUDE.md that imports it,
 # written for an agent given only this folder; their sources are named apart so that an agent working on this

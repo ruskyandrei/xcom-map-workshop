@@ -23,8 +23,8 @@ take its pictures and run its checks after the build they are of has ended.
 
 ## Three places, and which one you are in
 
-- **The workspace** (this folder): its own maps, prefabs, builds and test server. Everything you make and try lives
-  here. Nothing here can reach the user's editor or game.
+- **The workspace** (this folder): its own maps, prefabs, assets, builds and test server. Everything you make and try
+  lives here. Nothing here can reach the user's editor or game.
 - **The user's editor**: their projects, prefabs and imported maps. Only `fetch`, `fetch-map`, `projects`, `project-folder`,
   `publish`, `put`, `recover`, `needs --editor`, `prefab list --editor`, `prefab fetch`, `prefab import` and
   `prefab recover` talk to it. Of those, `fetch`, `fetch-map`, `projects`, `needs --editor`, `prefab list --editor`
@@ -78,7 +78,9 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    worth reading before you lay a piece out (`--prefer <map>` as a generator's `prefer`). A generator resolves a
    name by itself, so this is for looking, not a step it needs. `mapmaker looks wall <words>` (or `slab`, `ground`)
    finds the looks of made walls, floors and ground. Save whole buildings as prefabs:
-   `mapmaker prefab from-building <map> <building> "<name>"` ([prefabs.md](references/prefabs.md)).
+   `mapmaker prefab from-building <map> <building> "<name>"` ([prefabs.md](references/prefabs.md)). A model made
+   outside the game (a `.glb`) comes into the workspace with `mapmaker asset import <file> --preview`, then without
+   `--preview`; `mapmaker asset show <id>` gives its size in tiles and storeys ([models.md](references/models.md)).
 4. **Write the generator**, `maps/<key>/generator.py` (below), and run it: `mapmaker generate <key>`. Each run
    starts from the saved base, so the same generator and seed give the same map. It saves over the map's project
    only while that project is as the last generation, settings command or `new` left it: a change made by hand in

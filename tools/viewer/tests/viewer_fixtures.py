@@ -552,3 +552,54 @@ def tiny_package(name='Tiny'):
     export = (struct.pack('<iii', -2, 0, 0) + fname(name) + struct.pack('<i', 0)
               + struct.pack('<Qii', 0x000F000400000000, len(data), size) + struct.pack('<Ii', 0, 0) + bytes(16) + struct.pack('<I', 0))
     return summary(name_at, import_at, export_at, depends_at, size) + table + imports + export + struct.pack('<i', 0) + data
+
+
+# ---------------------------------------------------------------- the user's assets (asset_store.py)
+from shared_fixtures import Glb, box_arrays, box_model, png_bytes  # noqa: E402,F401  (a model made in code)
+
+ASSET_FIXTURES = HERE / 'asset_fixtures'
+# A kept library of each asset schema an editor has written (the asset library plan, 17.4): its records as that
+# schema wrote them, its model's bytes made by schema1_glb (frozen: its bytes are the ones the record names, so it is
+# never changed; a new schema gets a fixture and a maker of its own).
+SCHEMA1 = ASSET_FIXTURES / 'schema-1'
+SCHEMA1_JSON = (b'{"asset":{"version":"2.0","generator":"schema 1 fixture"},"scene":0,"scenes":[{"nodes":[0]}],'
+                b'"nodes":[{"name":"Crate","mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1},'
+                b'"indices":2}]}],"accessors":[{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3",'
+                b'"min":[0,0,0],"max":[1,1,0]},{"bufferView":1,"componentType":5126,"count":4,"type":"VEC3"},'
+                b'{"bufferView":2,"componentType":5123,"count":6,"type":"SCALAR"}],"bufferViews":['
+                b'{"buffer":0,"byteOffset":0,"byteLength":48},{"buffer":0,"byteOffset":48,"byteLength":48},'
+                b'{"buffer":0,"byteOffset":96,"byteLength":12}],"buffers":[{"byteLength":108}]}')
+
+
+def schema1_glb():
+    """The schema-1 fixture's model.glb: a one-metre square facing +z (two triangles), written byte for byte."""
+    text = SCHEMA1_JSON + b' ' * (-len(SCHEMA1_JSON) % 4)
+    binary = (struct.pack('<12f', 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0) + struct.pack('<12f', *([0, 0, 1] * 4))
+              + struct.pack('<6H', 0, 1, 2, 0, 2, 3))
+    binary += bytes(-len(binary) % 4)
+    body = struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(binary), b'BIN\x00') + binary
+    return b'glTF' + struct.pack('<II', 2, 12 + len(body)) + body
+
+
+def schema1_library(root):
+    """The schema-1 fixture copied into `root` as an assets folder (a model, a material of two pictures, a saved look:
+    asset_fixtures/schema-1), its files written as the records name them. Gives {relative path: bytes} of what it
+    wrote, for a test to compare against afterwards."""
+    import shutil
+    root = Path(root)
+    shutil.copytree(SCHEMA1, root, dirs_exist_ok=True)
+    made = {'models/crate/model.glb': schema1_glb(), 'materials/blue-tile/diffuse.png': _schema1_png(0),
+            'materials/blue-tile/normal.png': _schema1_png(1)}
+    for name, data in made.items():
+        (root / name).write_bytes(data)
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob('*')) if p.is_file()}
+
+
+def _schema1_png(which):
+    """A 1 by 1 picture written byte for byte (its chunks and CRCs packed here, so no encoder's version changes it)."""
+    import zlib
+    pixel = (b'\x00\x30\x60\xc0', b'\x00\x80\x80\xff')[which]
+    def chunk(kind, data): return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    # (a stored deflate block, its zlib header and Adler-32 packed here: no compressor's choice is in the bytes)
+    raw = b'\x78\x01\x01' + struct.pack('<HH', len(pixel), 0xFFFF ^ len(pixel)) + pixel + struct.pack('>I', zlib.adler32(pixel))
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 1, 1, 8, 2, 0, 0, 0)) + chunk(b'IDAT', raw) + chunk(b'IEND', b'')
