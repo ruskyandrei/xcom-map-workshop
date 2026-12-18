@@ -51,6 +51,9 @@ const record = { name: 'Crate', revision: 3, facts: { box: [0, 0, 0, 96, 96, 64]
 assert.deepEqual(modelWords(record, g()), { title: 'Crate', sub: 'Model · revision 3 · your library',
                                             state: '1 × 1 tiles, 0.3 storeys · 21,020 triangles · 2 collision hulls · light 0.2' });
 assert.match(modelWords(record, g([2, 1, 1])).state, /^2 × 1 tiles, 0.3 storeys · scale 2 × 1 × 1 · /);
+assert.match(modelWords({ ...record, collision: { mode: 'boxes', cell: 24, solids: [[]] } }, g()).state, / · 1 collision box · /);
+assert.match(modelWords({ ...record, collision: { mode: 'given', solids: [[], [], []] } }, g()).state, / · 3 collision solids · /);
+assert.match(modelWords({ ...record, collision: { mode: 'none', solids: [] } }, g()).state, / · no collision \(scenery\) · /);
 assert.match(modelWords({ ...record, collision: { mode: 'none' } }, g()).state, /no collision \(scenery\)/);
 assert.equal(modelWords(null, g()).state, 'Reading the model…');
 const deleted = missingWords('crate', { deleted: { when: '20261217' } });
@@ -80,7 +83,7 @@ assert.deepEqual(ids(shownModels(models, { inMap: id => (id === 'radar' ? 3 : 0)
 assert.equal(modelLine(models[0]), '2.5 × 1.3 tiles, 0.9 storeys · 21,020 triangles');
 assert.match(modelLine({ state: 'newer' }), /newer editor/);
 assert.match(modelLine({ state: 'unreadable', error: 'bad file' }), /bad file/);
-assert.match(EMPTY_WORDS, /mapmaker asset import/);
+assert.match(EMPTY_WORDS, /All assets…/);
 
 // ---- the Model section's changed line: the last Build's assetsChanged (builds.py assets_changed)
 assert.equal(changedWords('crate', null), '');

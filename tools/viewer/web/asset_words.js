@@ -1,0 +1,229 @@
+// The words of the user's assets (the asset library plan, 10.1 and 10.8; designs 1A, 2A and 4B of its mock designs),
+// worked out without the page so the node tests read them (tests/asset_words_test.mjs): an asset card's lines, which
+// cards the Assets side shows, what an import found (the Import a model window's rows) or why it was refused, a
+// picture's stored size and what each size costs, and the weight box (asset_weight.py's record) in words: two figures,
+// the bar of what they are made of, the heaviest assets and, past the limit, the heaviest one and its cheapest remedy.
+import { plural } from './dom_words.js';
+import { sizeWords } from './made_models.js';
+
+const MB = 1 << 20;
+const grouped = n => Number(n).toLocaleString('en-GB');
+
+/** Bytes in MB: one decimal from 0.1 MB, two below (never "0.0"); `digits` to fix them. */
+export function mb(bytes, digits = null) {
+  const v = (bytes ?? 0) / MB;
+  const d = digits ?? (v >= 0.095 || v === 0 ? 1 : 2);
+  return `${v.toFixed(d)} MB`;
+}
+/** A signed change in MB ("+1.8 MB", "−0.4 MB"). */
+export const change = bytes => `${bytes < 0 ? '−' : '+'}${mb(Math.abs(bytes))}`;
+
+/** What one placement of an asset adds to a map, in words: { disk: '1.6 MB', memory: 'about 2.2 MB in game' }. */
+export function weightWords(w) {
+  if (!w) return null;
+  return { disk: mb(w.disk), memory: `about ${mb(w.memory)} in game` };
+}
+
+/** An asset card's small lines: its kind and size, its triangles and materials. */
+export function cardLines(row) {
+  if (row.state === 'newer') return ['Model · saved by a newer editor', 'Listed, never written over: open it with that editor'];
+  if (row.state !== 'ok' || !row.facts) return ['Model · can\'t be read', row.error ?? 'its files'];
+  return [`Model · ${sizeWords(row.facts.box)}`,
+          `${grouped(row.facts.triangles)} triangles · ${plural(row.facts.slots, 'material')}`];
+}
+
+/** "Deleted on 16 Dec" from a deleted entry's `when` (YYYYMMDD). */
+export function deletedWhen(when) {
+  const m = /^(\d{4})(\d{2})(\d{2})$/.exec(String(when ?? ''));
+  if (!m) return 'Deleted';
+  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m[2]) - 1];
+  return `Deleted on ${Number(m[3])} ${month}`;
+}
+
+/** The Assets side's chips, in the mock's order: All, Models, Materials, Favourites, In this map, Deleted. */
+export const CHIPS = [['all', 'All'], ['models', 'Models'], ['materials', 'Materials'], ['favourites', '★ Favourites'],
+                      ['here', 'In this map'], ['deleted', 'Deleted']];
+/** The cards the Assets side shows: the models (or the deleted ones) matching the find box's words (name, id or tag)
+ *  and the chip, in the order chosen ('saved': last saved first, or 'name'). `here(id)`: placements in the open
+ *  document. Materials made from pictures are not here yet: that chip shows none. */
+export function shownAssets(models, deleted, { words = '', chip = 'all', here = () => 0, order = 'saved' } = {}) {
+  const want = words.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = a => want.every(w => `${a.name ?? ''} ${a.id} ${(a.tags ?? []).join(' ')}`.toLowerCase().includes(w));
+  const byName = (a, b) => String(a.name ?? a.id).localeCompare(String(b.name ?? b.id));
+  if (chip === 'deleted') return deleted.filter(matches).map(d => ({ ...d, deleted: true }));
+  if (chip === 'materials') return [];
+  const list = models.filter(a => matches(a) && (chip !== 'favourites' || a.favourite) && (chip !== 'here' || here(a.id) > 0));
+  return list.sort(order === 'name' ? byName : (a, b) => String(b.savedAt ?? '').localeCompare(String(a.savedAt ?? '')) || byName(a, b));
+}
+/** Each chip's count. */
+export function chipCounts(models, deleted, here = () => 0) {
+  return { all: models.length, models: models.length, materials: 0, favourites: models.filter(a => a.favourite).length,
+           here: models.filter(a => here(a.id) > 0).length, deleted: deleted.length };
+}
+/** The line a chip with no cards shows: Materials says where materials from pictures stand. */
+export function emptyWords(chip, any) {
+  if (chip === 'materials') return 'Materials made from your pictures are not in the library yet: a model\'s own pictures come with it.';
+  if (chip === 'deleted') return 'Nothing deleted: a deleted asset waits here until it is restored.';
+  if (chip === 'favourites') return 'No favourites yet: star a card to keep it here.';
+  if (chip === 'here') return 'This map places none of your assets yet.';
+  return any ? 'No asset matches: clear the find box.' : 'No assets yet: import a .glb model from Blender with Import…, or drop one on this window.';
+}
+
+// ---------------------------------------------------------------- pictures and their sizes
+
+/** The game texture each of the file's pictures goes into, and its side limit (material_make.LIMITS). */
+const PICTURE_LIMIT = { baseColor: 1024, emissive: 1024, normal: 1024, metallicRoughness: 512, occlusion: 512 };
+export const ROLE_WORDS = { Diffuse: 'Colour', Normal: 'Normal', Spc_Ems_Mpc_Opc: 'Shine and glow' };
+const PICTURE_WORDS = { baseColor: 'colour', emissive: 'glow', normal: 'normal', metallicRoughness: 'metal-rough', occlusion: 'occlusion' };
+/** The side a picture of `side` pixels is stored at for a limit (material_make.side_of): the largest power of two from
+ *  64 up to it. */
+export function storedSide(side, limit) {
+  let s = 64;
+  while (s * 2 <= Math.min(side, limit)) s *= 2;
+  return s;
+}
+/** The bytes of a DXT1 texture of `side` with every mip down to one pixel (material_make.encode: a mip under four
+ *  pixels one block), as the game holds it. */
+export function dxtBytes(side) {
+  let total = 0;
+  for (let s = side; s >= 1; s = Math.floor(s / 2)) total += Math.max(1, Math.ceil(s / 4)) ** 2 * 8;
+  return total;
+}
+/** A texture's sizes to show beside it ({side, bytes, on}): the one stored and the two below it (no smaller than 64). */
+export function pictureSizes(texture) {
+  const sides = [texture.side / 4, texture.side / 2, texture.side].filter(s => s >= 64);
+  return sides.map(side => ({ side, bytes: dxtBytes(side), on: side === texture.side }));
+}
+/** A texture's line: its pictures and their sides ("base.png 2048 × 2048"), or that it is made of none. */
+export function textureLine(texture) {
+  const pics = texture.pictures ?? [];
+  if (!pics.length) return 'none in the file: made plain';
+  return pics.map(p => `${p.name || PICTURE_WORDS[p.role] || p.role} ${p.width} × ${p.height}`).join(', ');
+}
+
+// ---------------------------------------------------------------- an import's check
+
+const fixed = (v, d = 1) => (Math.round(v * 10 ** d) / 10 ** d).toString();
+/** The rows of what an import found ({mark: ok|warn|none|bad, what, words}): its size, triangles, materials, collision,
+ *  light and what was left out; for a refusal, the refused thing (✕) and the file. */
+export function foundRows(check) {
+  if (!check) return [];
+  if (!check.ok) {
+    const r = check.refused ?? {};
+    const rows = [{ mark: 'bad', what: refusedWhat(r.code), words: [r.where && r.where !== 'the file' ? r.where : null,
+      r.limit != null && r.found != null ? `${grouped(r.found)}, more than ${grouped(r.limit)}` : null].filter(Boolean).join(' · ') || r.message }];
+    rows.push({ mark: 'ok', what: 'File', words: `${check.fileName ?? 'model.glb'}, ${mb(check.bytes)}` });
+    return rows;
+  }
+  const f = check.found, facts = f.facts, rows = [];
+  const metres = f.metres ?? [0, 0, 0];
+  const big = Math.max(facts.tiles[0], facts.tiles[1]) > 40 || facts.storeys > 12, small = Math.max(facts.tiles[0], facts.tiles[1]) < 0.05;
+  rows.push({ mark: big || small ? 'warn' : 'ok', what: 'Size',
+              words: `${sizeWords(facts.box)} (${fixed(metres[0])} × ${fixed(metres[2])} × ${fixed(metres[1])} m, read as metres)`
+                + (big || small ? `: ${big ? 'larger' : 'smaller'} than most pieces of a map; set its size in the asset view if it is wrong` : '') });
+  rows.push({ mark: 'ok', what: 'Triangles', words: `${grouped(facts.triangles)} in ${plural(facts.parts, 'part')} (one model may have ${grouped(f.limits?.triangles?.limit ?? 250000)})` });
+  const slots = f.slots ?? [];
+  const resized = slots.flatMap(s => (s.pictures ?? []).filter(p => storedSide(Math.max(p.width, p.height), PICTURE_LIMIT[p.role] ?? 1024) < Math.max(p.width, p.height)));
+  const names = slots.map(s => `“${s.name}”`);
+  const kinds = [...new Set(slots.flatMap(s => (s.pictures ?? []).map(p => PICTURE_WORDS[p.role] ?? p.role)))];
+  rows.push({ mark: resized.length ? 'warn' : 'ok', what: 'Materials',
+              words: `${plural(slots.length, 'slot')}, ${names.slice(0, 3).join(', ')}${names.length > 3 ? '…' : ''}`
+                + (kinds.length ? `: ${kinds.join(', ')} pictures` : ': no pictures (drawn in plain colour)') });
+  rows.push(collisionRow(f.collision, facts.parts));
+  rows.push({ mark: 'ok', what: 'Light', words: `Lightmap charts made from its texture coordinates, at density ${f.light?.density ?? 0.2}` });
+  if (f.mirrored) rows.push({ mark: 'ok', what: 'Mirrored', words: `${plural(f.mirrored, 'part')} mirrored in the file, turned the right way round` });
+  const left = (f.notes ?? []).map(n => n.message ?? n.code);
+  rows.push({ mark: 'none', what: 'Left out', words: left.length ? left.join('; ') : 'Nothing' });
+  return rows;
+}
+/** The import's collision row (asset_model.collision_facts: its mode, cell, pieces, leaks, closed spaces, notes). */
+export function collisionRow(c, parts = 0) {
+  c = c ?? {};
+  const mode = c.mode ?? 'hulls', pieces = typeof c.pieces === 'number' ? c.pieces : c.pieces?.length ?? parts;
+  if (c.error) return { mark: 'warn', what: 'Collision', words: `None made: ${c.error.message ?? c.error.code}. Choose another mode in the asset view` };
+  const said = mode === 'none' ? 'None: units walk through it'
+    : mode === 'boxes' ? `${c.boxes ?? pieces} ${(c.boxes ?? pieces) === 1 ? 'box' : 'boxes'} filled in cells of ${c.cell ?? 24} units`
+    : mode === 'given' ? `${plural(pieces, 'shape')} from the file's collision helpers (UCX_, UBX_)`
+    : `A hull round each of its ${plural(c.hulls ?? pieces, 'part')}`;
+  const trouble = (c.notes ?? []).filter(n => /collision-(leak|closed)/.test(n.code ?? '')).map(n => n.words ?? n.message ?? n.code);
+  return { mark: trouble.length ? 'warn' : 'ok', what: 'Collision',
+           words: `${said}${trouble.length ? `; ${trouble[0]}${trouble.length > 1 ? ` (and ${trouble.length - 1} more)` : ''}` : ''}`
+             + (mode === 'none' ? '' : ': check it in the asset view\'s Collision view') };
+}
+const REFUSED = { skin: 'Skin', morph: 'Shape keys', 'limit-triangles': 'Triangles', 'limit-slots': 'Materials', 'limit-picture': 'Picture',
+                  'limit-bytes': 'File size', container: 'File', compression: 'Compression', image: 'Picture', 'no-triangles': 'Triangles' };
+const refusedWhat = code => REFUSED[code] ?? 'Refused';
+/** A refusal's words for the warning box: { reason (one sentence), remedy }. */
+export function refusalWords(refused) {
+  const r = refused ?? {};
+  const message = String(r.message ?? 'the file is not a model the editor takes').replace(/\.$/, '');
+  return { reason: `Not imported: ${message}.`, remedy: r.remedy ?? 'Export it again from Blender as glTF Binary (.glb).' };
+}
+/** The note under the found rows: pictures stored smaller than they are, and what the model adds to a map. */
+export function foundNote(check) {
+  if (!check?.ok) return '';
+  const parts = [];
+  for (const s of check.found.slots ?? []) for (const p of s.pictures ?? []) {
+    const side = Math.max(p.width, p.height), stored = storedSide(side, PICTURE_LIMIT[p.role] ?? 1024);
+    if (stored < side) parts.push(`The ${PICTURE_WORDS[p.role] ?? p.role} picture is ${p.width} × ${p.height}; it is kept, and stored for the game at ${stored} × ${stored} (${mb(dxtBytes(stored), 2)}).`);
+  }
+  const w = check.weight?.assets?.[0];
+  if (w) parts.push(`In a map: ${mb(w.disk)} on disk and about ${mb(w.memory)} of memory in the game (its pictures, mesh and collision); its light comes with a baked Build.`);
+  return parts.join(' ');
+}
+
+// ---------------------------------------------------------------- the weight box
+
+export const PART_WORDS = { texture: 'pictures', mesh: 'meshes', light: 'light', material: 'materials' };
+/** The cheapest remedy of a warning in words. */
+export function remedyWords(remedy) {
+  if (!remedy) return '';
+  const saves = `about ${mb(remedy.saves)}`;
+  if (remedy.what === 'light') return remedy.density ? `Its light at density ${remedy.density} saves ${saves}.` : `Its light at half its density saves ${saves}.`;
+  if (remedy.what === 'pictures') return `Its pictures at half their size save ${saves}.`;
+  if (remedy.what === 'sizes') return `Placed at one size, not ${remedy.sizes}, it saves ${saves}.`;
+  return `Half its triangles (Decimate in Blender) save ${saves}.`;
+}
+/** The box's words (asset_weight.py's record): { head, sub, tag, figures [{big, small, hot}], bar [{kind, share}],
+ *  rows [{id, name, placed, meshes, disk, memory}], more (the count past the rows shown), note, warn {words, id, name}
+ *  or null }. `names`: {id: name} the page knows (a measured box names none of its own); `top`: rows shown (null: all). */
+export function boxWords(box, { names = {}, top = null } = {}) {
+  if (!box) return null;
+  const nameOf = a => a.name ?? names[a.id] ?? a.id;
+  const measured = box.state === 'measured';
+  const assets = box.assets ?? [];
+  const figures = [
+    { big: mb(box.disk), small: measured && box.map ? `of the map's ${mb(box.map.disk)} on disk` : 'on disk' },
+    { big: `about ${mb(box.memory)}`, small: 'memory in the game, all battle', hot: Boolean(box.warn) },
+  ];
+  const total = Object.values(box.parts ?? {}).reduce((a, b) => a + b, 0) || 1;
+  // (the bar: what the memory is made of, each part with its share and its bytes)
+  const bar = ['texture', 'mesh', 'light'].map(kind => {
+    const bytes = (box.parts?.[kind] ?? 0) + (kind === 'mesh' ? box.parts?.material ?? 0 : 0);
+    return { kind, bytes, size: mb(bytes), share: bytes / total };
+  }).filter(b => b.share > 0);
+  const rows = assets.map(a => ({ id: a.id, name: nameOf(a),
+    placed: measured ? String(a.placements) : `×${a.placements}${a.sizes > 1 ? `, ${a.sizes} sizes` : ''}`,
+    meshes: `${a.meshes}${a.sizes > 1 ? ` · ${a.sizes === 2 ? 'two' : a.sizes} sizes` : ''}`, disk: mb(a.disk), memory: `about ${mb(a.memory)}` }));
+  const shown = top == null ? rows : rows.slice(0, top);
+  const notes = [];
+  if (!measured && box.light) {
+    if (box.light.left) notes.push(`Not counted: the light of ${plural(box.light.left, 'placement')} the last build did not make.`);
+    if (box.light.known && box.light.quick) notes.push('Light going by the last build, a quick one: a baked Build\'s is larger.');
+  }
+  if (box.missing?.length) notes.push(`Not counted: ${box.missing.join(', ')}, missing from your library.`);
+  if (measured && box.quick) notes.push('A quick build: each placement\'s light is the flat light it takes; a baked one\'s is larger.');
+  let warn = null;
+  if (box.warn) {
+    const heavy = assets.find(a => a.id === box.warn.id);
+    const name = box.warn.name ?? heavy?.name ?? names[box.warn.id] ?? box.warn.id;
+    const part = heavy ? Object.entries(heavy.bytes ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0] : null;
+    warn = { id: box.warn.id, name,
+             words: `More than the ${mb(box.limit, 0)} of custom art the editor advises for one map: the game holds all of it for the whole battle. `
+               + `Heaviest: ${name}, about ${mb(box.warn.memory)}${part ? `, most of it ${PART_WORDS[part] ?? part}` : ''}. ${remedyWords(box.warn.remedy)}` };
+  }
+  const models = assets.length;
+  return { head: 'Your assets', sub: measured ? 'measured in the built map' : plural(models, 'model'),
+           tag: measured ? (box.since ? `${change(box.since.disk)} since the last build` : '') : 'a forecast',
+           figures, bar, rows: shown, more: rows.length - shown.length, all: rows.length, note: notes.join(' '), warn };
+}

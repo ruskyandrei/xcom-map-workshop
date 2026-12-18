@@ -676,6 +676,7 @@ class BuiltEndToEnd(unittest.TestCase):
         self.assertEqual((stall['id'], stall['placements']), ('market-stall', 2))
         self.assertGreater(stall['memory'], 0)
         self.assertIn('Your assets:', size['summary'])
+        self.forecast_agrees(folder)
         runs = self.command('runs', 'stalls')
         self.assertEqual(runs['data']['runs'][0]['current'], True)
         store = asset_store.AssetStore(self.ws.settings()['assets'])
@@ -687,6 +688,24 @@ class BuiltEndToEnd(unittest.TestCase):
         runs = self.command('runs', 'stalls')
         self.assertFalse(runs['data']['runs'][0]['current'])
         self.assertTrue(runs['data']['runs'][0]['assetsChanged'])
+
+    def forecast_agrees(self, folder):
+        """The forecast of the project the build was made of and the Build's own measure agree within a tenth, on disk
+        and in memory (asset_weight.py: the Build options window's box and the Build window's)."""
+        import json
+        import asset_weight
+        run = sorted(p for p in folder.runs.iterdir() if (p / 'manifest.json').is_file())[-1]
+        manifest = json.loads((run / 'manifest.json').read_text(encoding='utf-8'))
+        document = json.loads((run / 'project.json').read_text(encoding='utf-8'))
+        settings = self.ws.settings()
+        # (the forecast of the same document after that build, as the Build options window asks it: each placement's
+        # light from that build, the forecast's own mesh, collision and textures; the slots' material instances, a few
+        # hundred bytes, the rest)
+        box = asset_weight.forecast_box(asset_store.AssetStore(settings['assets']), settings['cache'], document, manifest)
+        self.assertEqual(box['light']['left'], 0, box['light'])
+        measured = asset_weight.measured_box(manifest)
+        for k in ('disk', 'memory'):
+            self.assertLessEqual(abs(box[k] - measured[k]), measured[k] / 10, (k, box[k], measured[k]))
 
 
 if __name__ == '__main__':

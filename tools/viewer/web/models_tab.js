@@ -1,24 +1,25 @@
 // The Add panel's Models tab (the asset library plan, 10.2; design 3A of its mock designs): the user's models, each a
 // row with its picture (drawn by the page, a frame at a time), its name, its size in tiles and triangles, its tags,
-// how many times this map places it (×N) and a star; at the panel's large size the same rows as cards. A click on a row
-// puts the model on the pointer, a click in the view places it, Esc stops (clipboard.js's placing). Filtered by its
-// find box (name, id or tag), a tag, Favourites and In this map; sorted by when it was saved, by name or by size. With
-// no models it says in one line how one gets in for now.
+// how many times this map places it (×N) and a star (the asset library's favourites, kept by the server: the Open
+// window's Assets side shows the same); at the panel's large size the same rows as cards. A click on a row puts the
+// model on the pointer, a click in the view places it, Esc stops (clipboard.js's placing). Filtered by its find box
+// (name, id or tag), a tag, Favourites and In this map; sorted by when it was saved, by name or by size. Its foot's
+// All assets… opens the Assets side, where models are imported and managed; with no models it says so.
 //
 // createModelsTab takes its elements and what it needs of app.js as one argument object: the listing
 // (model_wiring.js listing), choosing (onChoose: an entry, or null to stop), a model's picture made ready
 // (prepare(id): what paint takes, or null) and painted (paint(ready, canvas): false when the view can't draw it this
 // frame), the pictures' batch let go of what it loaded (release: precache_pictures.js createTableRelease), the
-// placements of a model in this map (placements(id)) and the browser's storage (recall, remember). Its own state is
-// the listing, the chosen row and the pictures waiting.
+// placements of a model in this map (placements(id)) and All assets… (onAll); a star is asked of the server. Its own
+// state is the listing, the chosen row and the pictures waiting; pictureOf gives the Assets side its cards' pictures.
+import { starModel } from './asset_api.js';
 import { plural } from './dom_words.js';
 import { sizeWords } from './made_models.js';
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 
-const FAVOURITES = 'workshop.modelFavourites';
-// how a model gets into the library while the editor has no import of its own (the next stage's Assets side)
-export const EMPTY_WORDS = 'No models yet: import a Blender .glb with mapmaker asset import <file.glb>, then come back here.';
+// how a model gets into the library: the Open window's Assets side (All assets…, below)
+export const EMPTY_WORDS = 'No models yet: All assets… imports a .glb model from Blender.';
 
 /** The models shown for the filter's words, a tag, the favourites and this map's own (pure; models_tab_test.mjs). */
 export function shownModels(models, { words = '', tag = '', favourites = null, inMap = null, sort = 'saved' } = {}) {
@@ -36,10 +37,11 @@ export function modelLine(m) {
   return `${sizeWords(m.facts.box)} · ${m.facts.triangles.toLocaleString('en-GB')} triangles`;
 }
 
-export function createModelsTab({ els, listing, onChoose, prepare, paint, release, placements, recall, remember, document = () => 'map' }) {
+export function createModelsTab({ els, listing, onChoose, prepare, paint, release, placements, onAll, flashHint = () => {},
+                                  document = () => 'map' }) {
   let models = [], loaded = false, error = null, chosen = null, asking = null;
-  const favourites = new Set((() => { try { return JSON.parse(recall(FAVOURITES) ?? '[]'); } catch { return []; } })());
-  const saveFavourites = () => remember(FAVOURITES, JSON.stringify([...favourites]));
+  const favourites = new Set();
+  const starred = () => { favourites.clear(); for (const m of models) if (m.favourite) favourites.add(m.id); };
   // ---- the pictures: one waiting row's a frame (drawThumbs, from the draw loop), what their batch loaded let go after
   const pictures = new Map(), waiting = [];      // model id + digest -> its picture (a canvas drawn once); the rows to draw
   let batch = null;
@@ -82,10 +84,11 @@ export function createModelsTab({ els, listing, onChoose, prepare, paint, releas
     const star = el('button', { type: 'button', className: `star${favourites.has(m.id) ? ' on' : ''}`, textContent: '★',
                                 title: favourites.has(m.id) ? 'A favourite: click to take it off' : 'Star it as a favourite' });
     star.setAttribute('aria-label', 'Favourite');
-    star.onclick = e => {
+    star.onclick = async e => {
       e.stopPropagation();
-      if (favourites.has(m.id)) favourites.delete(m.id); else favourites.add(m.id);
-      saveFavourites(); render();
+      const on = !favourites.has(m.id);
+      try { await starModel(m.id, on); m.favourite = on; starred(); render(); }
+      catch (error) { flashHint(`Not starred: ${error.message}`); }
     };
     const tags = el('span', { className: 'tags' });
     if (count) tags.append(el('span', { className: 'tag later', textContent: `×${count}`, title: `Placed ${plural(count, 'time')} in this map` }));
@@ -119,12 +122,13 @@ export function createModelsTab({ els, listing, onChoose, prepare, paint, releas
   }
   async function refresh() {
     const token = asking = {};
-    try { const answer = await listing(); if (asking !== token) return; models = answer.models ?? []; error = null; }
+    try { const answer = await listing(); if (asking !== token) return; models = answer.models ?? []; error = null; starred(); }
     catch (e) { if (asking !== token) return; error = e.message; }
     loaded = true;
     render();
   }
   for (const input of [els.tag, els.sort, els.favourites, els.inMap]) input.addEventListener('change', render);
+  els.all.onclick = () => onAll();
   els.filter.addEventListener('input', render);
   els.filter.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
@@ -148,7 +152,7 @@ export function createModelsTab({ els, listing, onChoose, prepare, paint, releas
     },
     // (a picture under way: Cache everything's release waits for it, precache_pictures.js createTableRelease busy)
     busy: () => waiting.some(job => job.asked),
-    drawThumbs, refresh, render,
+    drawThumbs, refresh, render, pictureOf,
     list: () => models,
   };
 }

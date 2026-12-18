@@ -324,6 +324,19 @@ export function createModelWiring({ buildRoot, flashHint, gizmo, gltfLoader, loa
     const wanted = new Map(records.map(r => [`${r.generated.model.asset}|${scaleText(scaleOf(r.generated))}`, r.generated]));
     await Promise.all([...wanted.values()].map(g => meshFor(g)));
   }
+  /** An asset read again (saved, imported or restored since; the asset view, the Assets side): its entry, and every
+   *  placement of it drawn again in its record's mesh at its scale (a box while that comes). */
+  async function refreshAsset(aid) {
+    asked.delete(aid); entries.delete(aid);
+    const entry = await readModel(aid);
+    for (const root of [...roots.values()]) {
+      const o = root.userData.source;
+      if (root.userData.deleted || !isModel(o) || o.added.generated.model.asset !== aid) continue;
+      const shape = modelShape(o, o.added.generated);
+      if (shape.mesh && shape.mesh !== o.mesh) void swap(root, shape);
+    }
+    return entry;
+  }
   /** The listing of the user's models (the Add panel's Models scope). */
   const listing = (words = '') => call('GET', `/assets/models.json${words ? `?q=${encodeURIComponent(words)}` : ''}`);
   /** How many times this map places the asset `aid` now. */
@@ -362,5 +375,5 @@ export function createModelWiring({ buildRoot, flashHint, gizmo, gltfLoader, loa
   }
 
   return { applyModel, builtModel, chooseModel, donorWhy, entryOf, listing, meshFor, meshReady, modelShape, modelSource, modelsOf,
-           picture, placements, readAhead, readModels, recordOf, solidsOf };
+           picture, placements, readAhead, readModels, recordOf, refreshAsset, solidsOf };
 }

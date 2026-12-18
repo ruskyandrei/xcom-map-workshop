@@ -415,6 +415,20 @@ def last_times(manifest, project_id):
     return {} if m.get('quick') or not isinstance(m.get('seconds'), (int, float)) else {'full': m['seconds']}
 
 
+def last_weight(manifest, project_id):
+    """What the user's assets added to the package a build replaces ({disk, memory}: its `assetWeight`'s totals, none
+    when it placed none), for the Build window's change since the last build; None for a package of another project
+    or none."""
+    try:
+        m = json.loads(Path(manifest).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if (m.get('project') or {}).get('id') != project_id:
+        return None
+    table = m.get('assetWeight') if isinstance(m.get('assetWeight'), dict) else {}
+    return {k: int(table.get(k) or 0) for k in ('disk', 'memory')}
+
+
 def find_project(arg, projects):
     """A project file given as a path, or the file of the project with this id or name in the projects folder."""
     path = Path(arg)
@@ -2870,6 +2884,7 @@ class Build:
         final = self.output / self.variant
         seconds = round(time.monotonic() - self.started)
         times = dict(last_times(final / 'manifest.json', self.doc.get('id')), **{'quick' if self.quick else 'full': seconds})
+        weight_before = last_weight(final / 'manifest.json', self.doc.get('id')) if self.asset_weight else None
         m = dict(schema=SCHEMA, schemaVersion=SCHEMA_VERSION, editorVersion=VERSION, buildId='%s-%s' % (self.variant, self.stamp),
                  builtAt=self.now.isoformat(timespec='seconds'), quick=self.quick,
                  **({'attempt': self.attempt} if self.attempt else {}),
@@ -2891,6 +2906,8 @@ class Build:
                  **({'models': self.compile_report['models']} if (self.compile_report or {}).get('models') else {}),
                  # what they add to the map on disk and in the game's memory (model_weight.py)
                  **({'assetWeight': self.asset_weight} if self.asset_weight else {}),
+                 # (and what they added to the package this one replaces: the Build window's change since the last build)
+                 **({'assetWeightBefore': weight_before} if weight_before is not None else {}),
                  **({'shell': self.shelled} if self.shelled else {}),
                  # cache: the texture cache a package ships, None since every build keeps its lightmaps inside the map
                  # (a package from before names its own; installs.read_package refuses it)

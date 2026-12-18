@@ -169,6 +169,17 @@ def assets_changed(manifest, root):
     return {'assetsChanged': [dict(kind=c['kind'], id=c['id'], words=c['words']) for c in found]} if found else {}
 
 
+def asset_weight_of(manifest, folder, variant, assets=None):
+    """{'assetWeight': the measured box} of a package whose Build weighed the user's assets (asset_weight.py), or {};
+    its rows named from the user's assets folder `assets` as it is now."""
+    if not manifest.get('assetWeight'):
+        return {}
+    import asset_weight
+    ids = [a.get('id') for a in manifest['assetWeight'].get('assets') or [] if isinstance(a, dict)]
+    box = asset_weight.measured_box(manifest, asset_weight.map_bytes(folder, variant), asset_weight.names_of(assets, ids))
+    return {'assetWeight': box} if box else {}
+
+
 def owned_variants(root):
     """The variants (output.shipAs, lower case) the project files in the folder `root` ship as, or None when the
     folder or a file in it can't be read now (then no variant is taken for one that no project ships as). A file that
@@ -932,7 +943,10 @@ class BuildRunner:
                     **({'light': True} if build_light.has_light(m) else {}),
                     # the user's assets it was made from that changed since in the assets folder (asset_pins): Play and
                     # an install of it are the build's, not the project's now
-                    **assets_changed(m, self.assets))
+                    **assets_changed(m, self.assets),
+                    # what those assets added to the map, measured by the Build (asset_weight.measured_box: the Build
+                    # window's box)
+                    **asset_weight_of(m, folder, variant, self.assets))
 
     def light(self, project_id, caches=None):
         """The project's last Build's own light (build_light.light: exported into the cache the first time it is asked

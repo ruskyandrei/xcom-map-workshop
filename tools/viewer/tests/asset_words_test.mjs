@@ -1,0 +1,111 @@
+// The words of the user's assets (web/asset_words.js): a card's lines, the Assets side's cards and chips, an import's
+// found rows and refusal, a picture's stored size and costs, and the weight box in words (forecast, measured, warning).
+// Run: node tools/viewer/tests/asset_words_test.mjs
+import assert from 'node:assert/strict';
+import { boxWords, cardLines, change, collisionRow, chipCounts, deletedWhen, dxtBytes, emptyWords, foundNote, foundRows, mb, pictureSizes,
+         refusalWords, remedyWords, shownAssets, storedSide, textureLine, weightWords } from '../web/asset_words.js';
+
+// ---- figures
+assert.equal(mb(1.6 * (1 << 20)), '1.6 MB');
+assert.equal(mb(0.04 * (1 << 20)), '0.04 MB');
+assert.equal(mb(0), '0.0 MB');
+assert.equal(change(-0.5 * (1 << 20)), '−0.5 MB');
+assert.equal(change(1.8 * (1 << 20)), '+1.8 MB');
+assert.deepEqual(weightWords({ disk: 1.6 * (1 << 20), memory: 2.2 * (1 << 20) }), { disk: '1.6 MB', memory: 'about 2.2 MB in game' });
+
+// ---- a card
+const facts = { box: [0, 0, 0, 240, 125, 173], triangles: 21020, slots: 1 };
+assert.deepEqual(cardLines({ state: 'ok', facts }), ['Model · 2.5 × 1.3 tiles, 0.9 storeys', '21,020 triangles · 1 material']);
+assert.match(cardLines({ state: 'newer' })[0], /newer editor/);
+assert.equal(deletedWhen('20261216'), 'Deleted on 16 Dec');
+
+// ---- the cards and chips
+const models = [{ id: 'stall', name: 'Market stall', tags: ['Market'], savedAt: '2026-12-17', favourite: true },
+                { id: 'crane', name: 'Harbour crane', tags: [], savedAt: '2026-12-18' }];
+const deleted = [{ id: 'old', name: 'Old crate', entry: '20261216-101010 old', when: '20261216' }];
+const here = id => (id === 'stall' ? 3 : 0);
+assert.deepEqual(shownAssets(models, deleted).map(a => a.id), ['crane', 'stall']);
+assert.deepEqual(shownAssets(models, deleted, { order: 'name' }).map(a => a.id), ['crane', 'stall']);
+assert.deepEqual(shownAssets(models, deleted, { words: 'market' }).map(a => a.id), ['stall']);
+assert.deepEqual(shownAssets(models, deleted, { chip: 'favourites' }).map(a => a.id), ['stall']);
+assert.deepEqual(shownAssets(models, deleted, { chip: 'here', here }).map(a => a.id), ['stall']);
+assert.deepEqual(shownAssets(models, deleted, { chip: 'deleted' }).map(a => [a.id, a.deleted]), [['old', true]]);
+assert.deepEqual(shownAssets(models, deleted, { chip: 'materials' }), []);
+assert.deepEqual(chipCounts(models, deleted, here), { all: 2, models: 2, materials: 0, favourites: 1, here: 1, deleted: 1 });
+assert.match(emptyWords('materials'), /not in the library yet/);
+assert.doesNotMatch(emptyWords('materials'), /untried/i);
+assert.match(emptyWords('all', false), /Import…/);
+
+// ---- pictures
+assert.equal(storedSide(2048, 1024), 1024);
+assert.equal(storedSide(1000, 512), 512);
+assert.equal(storedSide(300, 1024), 256);
+assert.equal(storedSide(10, 1024), 64);
+assert.equal(dxtBytes(4), 8 * 3);       // 4, 2 and 1 each a block
+assert.equal(dxtBytes(1024), 699064);   // (0.67 MB: the mock's 0.70 rounds a megabyte of a million)
+assert.deepEqual(pictureSizes({ side: 1024 }).map(s => [s.side, s.on]), [[256, false], [512, false], [1024, true]]);
+assert.deepEqual(pictureSizes({ side: 64 }).map(s => s.side), [64]);
+assert.equal(textureLine({ pictures: [{ name: 'base', role: 'baseColor', width: 2048, height: 2048 }] }), 'base 2048 × 2048');
+assert.match(textureLine({ pictures: [] }), /plain/);
+
+// ---- an import's check
+const check = { ok: true, fileName: 'market_stall.glb', bytes: 4.2 * (1 << 20), found: {
+  facts: { box: [0, 0, 0, 240, 125, 173], tiles: [2.5, 1.3], storeys: 0.9, triangles: 21020, parts: 3 }, metres: [3.75, 2.7, 1.95],
+  slots: [{ name: 'Stall', pictures: [{ role: 'baseColor', name: 'colour', width: 2048, height: 2048 }, { role: 'normal', name: 'n', width: 1024, height: 1024 }] }],
+  collision: { mode: 'hulls', parts: 3 }, light: { density: 0.2 }, notes: [{ code: 'zero-area', message: '2 triangles of no area left out' }],
+  limits: { triangles: { limit: 250000 } } }, weight: { assets: [{ disk: 1.6 * (1 << 20), memory: 2.2 * (1 << 20) }] } };
+const rows = foundRows(check);
+assert.deepEqual(rows.map(r => r.what), ['Size', 'Triangles', 'Materials', 'Collision', 'Light', 'Left out']);
+// the collision as the Build makes it: filled boxes with their cell, a leak said, a mode that made none
+assert.match(collisionRow({ mode: 'boxes', cell: 24, pieces: 13, boxes: 13, notes: [] }).words, /^13 boxes filled in cells of 24 units: check it/);
+const leaky = collisionRow({ mode: 'boxes', cell: 48, pieces: 2, boxes: 2, notes: [{ code: 'collision-leak', words: 'a box reaches 20 units past its drawing' }] });
+assert.equal(leaky.mark, 'warn'); assert.match(leaky.words, /reaches 20 units past/);
+assert.match(collisionRow({ mode: 'given', pieces: 3 }).words, /3 shapes from the file's collision helpers/);
+assert.equal(collisionRow({ mode: 'hulls', error: { code: 'collision-limit', message: 'more than 8000 boxes' } }).mark, 'warn');
+assert.equal(collisionRow({ mode: 'none', pieces: 0 }).words, 'None: units walk through it');
+assert.equal(rows[0].words, '2.5 × 1.3 tiles, 0.9 storeys (3.8 × 2 × 2.7 m, read as metres)');
+assert.equal(rows[2].mark, 'warn');      // (its colour picture is stored at 1024)
+assert.match(rows[2].words, /1 slot, “Stall”: colour, normal pictures/);
+assert.equal(rows.at(-1).mark, 'none');
+assert.match(foundNote(check), /colour picture is 2048 × 2048; it is kept, and stored for the game at 1024 × 1024/);
+assert.match(foundNote(check), /1\.6 MB on disk and about 2\.2 MB of memory/);
+const refused = { ok: false, fileName: 'vendor.glb', bytes: 1000, refused: { code: 'skin', message: 'node 1 "Vendor_Body": its mesh is skinned',
+  where: 'node 1 "Vendor_Body"', remedy: 'Apply the Armature modifier.' } };
+assert.deepEqual(foundRows(refused).map(r => [r.mark, r.what]), [['bad', 'Skin'], ['ok', 'File']]);
+assert.deepEqual(refusalWords(refused.refused), { reason: 'Not imported: node 1 "Vendor_Body": its mesh is skinned.', remedy: 'Apply the Armature modifier.' });
+
+// ---- the weight box
+const M = 1 << 20;
+const forecast = { state: 'forecast', disk: 6.4 * M, memory: 9.1 * M, limit: 64 * M, parts: { texture: 5 * M, mesh: 4.1 * M, light: 0, material: 0 },
+  light: { known: 0, left: 4 }, missing: [], warn: null,
+  assets: [{ id: 'stall', name: 'Market stall', placements: 3, sizes: 2, meshes: 2, disk: 2.8 * M, memory: 3.8 * M, bytes: {} },
+           { id: 'dish', name: 'Radar dish', placements: 1, sizes: 1, meshes: 1, disk: 1.3 * M, memory: 1.8 * M, bytes: {} },
+           { id: 'barrier', placements: 12, sizes: 1, meshes: 1, disk: 0.2 * M, memory: 0.3 * M, bytes: {} },
+           { id: 'crate', placements: 1, sizes: 1, meshes: 1, disk: 0.1 * M, memory: 0.2 * M, bytes: {} }] };
+const words = boxWords(forecast, { names: { barrier: 'Jersey barrier' }, top: 3 });
+assert.equal(words.tag, 'a forecast');
+assert.deepEqual(words.figures.map(f => f.big), ['6.4 MB', 'about 9.1 MB']);
+assert.deepEqual(words.rows.map(r => [r.name, r.placed]), [['Market stall', '×3, 2 sizes'], ['Radar dish', '×1'], ['Jersey barrier', '×12']]);
+assert.equal(words.more, 1);
+assert.match(words.note, /light of 4 placements/);
+assert.equal(words.warn, null);
+const measured = { state: 'measured', disk: 6.4 * M, memory: 9.1 * M, limit: 64 * M, quick: false, map: { disk: 55.8 * M },
+  since: { disk: 1.8 * M, memory: 2 * M }, parts: { texture: 5 * M, mesh: 4.1 * M, light: 0, material: 0 }, assets: forecast.assets, warn: null };
+const said = boxWords(measured);
+assert.equal(said.tag, '+1.8 MB since the last build');
+assert.equal(said.sub, 'measured in the built map');
+assert.deepEqual(said.bar.map(b => [b.kind, b.size]), [['texture', '5.0 MB'], ['mesh', '4.1 MB']]);
+assert.equal(boxWords({ ...measured, since: null }).tag, '');
+assert.equal(said.figures[0].small, 'of the map\'s 55.8 MB on disk');
+assert.equal(said.rows[0].meshes, '2 · two sizes');
+assert.equal(said.more, 0);
+const heavy = { ...measured, memory: 70 * M, warn: { id: 'crane', memory: 24 * M, remedy: { what: 'light', saves: 7 * M, density: 0.1 } },
+  assets: [{ id: 'crane', name: 'Harbour crane', placements: 4, sizes: 1, meshes: 1, disk: 9 * M, memory: 24 * M, bytes: { light: 15 * M, texture: 6 * M, mesh: 3 * M } }] };
+const warned = boxWords(heavy);
+assert.equal(warned.figures[1].hot, true);
+assert.equal(warned.warn.name, 'Harbour crane');
+assert.match(warned.warn.words, /Heaviest: Harbour crane, about 24\.0 MB, most of it light\. Its light at density 0\.1 saves about 7\.0 MB\./);
+assert.match(warned.warn.words, /64 MB/);
+assert.equal(remedyWords({ what: 'sizes', sizes: 3, saves: M }), 'Placed at one size, not 3, it saves about 1.0 MB.');
+assert.equal(boxWords(null), null);
+console.log('asset_words: ok');

@@ -1,0 +1,641 @@
+// The asset view (the asset library plan, section 9 and 10.1; design 2A of its mock designs, with 2C's costs beside
+// each picture size and its light chip): a model opens as a document of its own over what was open, the header's
+// second button reading "Model · <name>". The map or prefab stays as it was, with its selection, camera and unsaved
+// work, out of sight, and comes back on Close. Here:
+// - the stage: the model alone on a floor of tiles with the grid, a soldier's outline for scale and a cross on the
+//   floor where its pivot is, drawn as a placement is (model_wiring.js, clipboard.js previewGroup) in the Look the dock
+//   shows, lit by the open map's light (the dock's chip: Live light);
+// - its size (one factor of the file's, 0.01 to 100) by white handles on stems out of its box (H, the rail's Size),
+//   and its pivot by moving the model on it with a view gizmo (G, the rail's Move: view_gizmo.js), both under the Snap
+//   setting on every axis (Snap off: continuous; nothing is rounded); the explicit commands (its lowest point on the
+//   ground; its box's corner, the middle of its foot, the middle of its front edge; the file's origin) in the panel;
+// - the Collision view (Shift+O, a row of the Views list: views.js) drawing its collision solids over it, the mode
+//   chosen from those the server says the Build makes;
+// - the panel: name and tags, size and pivot, materials (each slot's textures, the pictures they are made from and what
+//   each size of them costs), collision, flags (the roles a placement takes), light, weight (asset_weight.py's one
+//   placement) and notes;
+// - the header's Model menu: Save (Ctrl+S), Save as new…, Close; Place, which goes back to what was open and puts the
+//   model on the pointer as the Add panel's Models do. An asset saved elsewhere since answers Save with the conflict and
+//   the builder's two choices; one of a newer editor opens read only, saying why; one that can't be read says why.
+// Its edits are its own undo steps (Ctrl+Z, Ctrl+Y), never the map's. While it is open the map's keys, picks and views
+// stand aside (editor_state.js assetOpen: navigation.js, pointer_wiring.js, views.js read it).
+//
+// createAssetView takes what it needs of app.js as one argument object, when app.js makes it; app.js's draw loop calls
+// tick() each frame before it draws. Its own state is the model open (state) and the map's things it put aside (kept).
+import * as THREE from 'three';
+import { collisionOf, modelWeight, saveModel } from './asset_api.js';
+import { DENSITIES, MODE_TIPS, MODE_WORDS, ROLES, ROLE_WORDS, changesOf, collisionLine, collisionShort, dirtyOf, editOf, factorLine, flagsWith, liveBox,
+         liveTransform, pivotCommand, pivotLine, pivotMoved, rolesLine, rolesOf, rolesShort, sizeDragged, sizeLine } from './asset_view_rules.js';
+import { ROLE_WORDS as TEXTURE_WORDS, mb, pictureSizes, textureLine, weightWords } from './asset_words.js';
+import { drawAssetWeight } from './weight_box.js';
+import { assetCollision, setAssetCollision, setAssetOpen, snapMode } from './editor_state.js';
+import { createViewGizmo } from './view_gizmo.js';
+import { HANDLE_PICK } from './handles.js';
+import { scaleMarker } from './lights_view.js';
+import { draggedLength } from './size_rules.js';
+import { stepsOf, stepWords } from './snap_steps.js';
+import { modalOpen } from './modal.js';
+
+const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
+// the game's axes on the page's (x, y up, z): game x, y, z are the page's x, z, y
+const P = (x, y, z) => new THREE.Vector3(x, z, y);
+const TILE = 96;
+// the keys the map's own handlers keep while a model is open: the camera's (navigation.js panCamera) and the Look (K)
+const PASS = new Set(['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', 'control', 'alt', 'k', 'pageup', 'pagedown']);
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const when = iso => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+
+export function createAssetView({ $, alongLine, banner, camera, content, controls, flashHint, gizmo, lightButton, mapName, models,
+                                   previewGroup, projectId, projector, renderer, restoreSelection, select, setLibraryScope,
+                                   showPieces, showPop, viewport, world, onSaved = () => {} }) {
+  let state = null, kept = null, sizing = false, hover = null, sizeDrag = null, saving = false;
+  const stage = new THREE.Group(); stage.name = 'asset stage';
+  const holder = new THREE.Group(); stage.add(holder);
+  const solidsLayer = new THREE.Group(); stage.add(solidsLayer);
+  const handlesLayer = new THREE.Group(); handlesLayer.name = 'asset handles';
+  const handleMeshes = [];
+  const stems = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(18), 3)),
+                                       new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0.85 }));
+  stems.renderOrder = 9; handlesLayer.add(stems);
+  for (let i = 0; i < 3; i++) {
+    const material = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true });
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 12), material);
+    mesh.renderOrder = 9; mesh.raycast = () => {}; mesh.userData.material = material;
+    handlesLayer.add(mesh); handleMeshes.push(mesh);
+  }
+  handlesLayer.visible = false;
+  world.add(handlesLayer);
+
+  // ---- the stage: a floor of tiles, its grid, the pivot's cross and a soldier's outline (made for the model's box)
+  const floorMaterial = new THREE.MeshStandardMaterial({ color: 0x3e4a44, roughness: 1, metalness: 0 });
+  const gridMaterial = new THREE.LineBasicMaterial({ color: 0x8fb39a, transparent: true, opacity: 0.35 });
+  // (the pivot's cross: bright where it is seen, faint through the model)
+  const crossMaterial = new THREE.LineBasicMaterial({ color: 0xffe27a });
+  const crossThrough = new THREE.LineBasicMaterial({ color: 0xffe27a, depthTest: false, transparent: true, opacity: 0.3 });
+  const soldierMaterial = new THREE.LineBasicMaterial({ color: 0xdfe8ec, transparent: true, opacity: 0.9 });
+  const solidMaterial = new THREE.MeshBasicMaterial({ color: 0x9be37a, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
+  const solidEdges = new THREE.LineBasicMaterial({ color: 0xb8f59a, transparent: true, opacity: 0.9 });
+  let floor = null;
+  function buildFloor(box) {
+    if (floor) { stage.remove(floor); floor.traverse(o => o.geometry?.dispose()); }
+    floor = new THREE.Group();
+    const span = Math.max(6, Math.ceil(Math.max(box[3] - box[0], box[4] - box[1]) / TILE) + 6);
+    const half = Math.ceil(span / 2) * TILE;
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(2 * half, 2 * half).rotateX(-Math.PI / 2), floorMaterial);
+    plate.position.y = -0.5; plate.receiveShadow = true; plate.raycast = () => {};
+    const points = [];
+    for (let v = -half; v <= half; v += TILE) points.push(P(v, -half, 0), P(v, half, 0), P(-half, v, 0), P(half, v, 0));
+    const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), gridMaterial);
+    const c = 28, crossGeometry = new THREE.BufferGeometry().setFromPoints([P(-c, 0, 0), P(c, 0, 0), P(0, -c, 0), P(0, c, 0), P(0, 0, 0), P(0, 0, c)]);
+    const cross = new THREE.LineSegments(crossGeometry, crossMaterial), through = new THREE.LineSegments(crossGeometry, crossThrough);
+    through.renderOrder = 8;
+    // the soldier: a body of 1.8 m (115 units) on a ring, a tile beside the model's box
+    const soldier = new THREE.Group();
+    const body = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(15, 13, 72, 10)), soldierMaterial);
+    body.position.y = 36 + 24;
+    const legs = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(26, 24, 12)), soldierMaterial); legs.position.y = 12;
+    const head = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.SphereGeometry(10, 8, 6)), soldierMaterial); head.position.y = 105;
+    const ring = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CircleGeometry(26, 20).rotateX(-Math.PI / 2)), soldierMaterial);
+    soldier.add(body, legs, head, ring);
+    soldier.position.copy(P(box[0] - TILE * 0.75, (box[1] + box[4]) / 2, 0));      // (on the side away from the panel)
+    soldier.userData.tip = 'A soldier, 1.8 m: for scale';
+    floor.add(plate, lines, cross, through, soldier);
+    stage.add(floor);
+  }
+
+  // ---- the model drawn at the edit's size and pivot (the mesh is the record's, moved and scaled: asset_view_rules.js)
+  let extra = null;       // a drag's move or size not yet committed: { move } or { size }
+  const editNow = () => (extra?.size ? { ...state.edit, size: extra.size } : state.edit);
+  function apply() {
+    if (!state) return;
+    const e = editNow(), { k, move } = liveTransform(state.record, e);
+    const m = extra?.move ?? [0, 0, 0];
+    holder.scale.setScalar(k);
+    holder.position.copy(P(move[0] + m[0], move[1] + m[1], move[2] + m[2]));
+    solidsLayer.scale.copy(holder.scale); solidsLayer.position.copy(holder.position);
+    holder.updateMatrixWorld(true); solidsLayer.updateMatrixWorld(true);
+  }
+  // the box the edit stands the model in, with a drag's move
+  function boxNow() {
+    const b = liveBox(state.record, editNow()), m = extra?.move ?? [0, 0, 0];
+    return b.map((v, i) => v + m[i % 3]);
+  }
+  function drawSolids(solids) {
+    for (const child of [...solidsLayer.children]) { solidsLayer.remove(child); child.geometry?.dispose(); }
+    // (the solids are the record's, at its saved size and pivot, game axes: drawn in the page's under the same move)
+    for (const solid of solids ?? []) {
+      const positions = [];
+      for (let i = 0; i < solid.length; i += 3) positions.push(solid[i], solid[i + 2], solid[i + 1]);
+      const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      g.computeVertexNormals();
+      const mesh = new THREE.Mesh(g, solidMaterial); mesh.raycast = () => {};
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g, 20), solidEdges); edges.raycast = () => {};
+      solidsLayer.add(mesh, edges);
+    }
+    solidsLayer.visible = assetCollision;
+  }
+
+  // ---- the pivot's gizmo: the model moved on its pivot (G); size by handles (H); Select (V) neither
+  const gizmoPoint = () => {
+    if (!state || state.readOnly) return null;
+    const b = boxNow();
+    return P((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, b[2]);
+  };
+  const pivotGizmo = createViewGizmo({
+    camera, dom: renderer.domElement, world, orbit: controls, at: gizmoPoint, modes: ['translate'],
+    what: 'the model on its pivot', flashHint,
+    noTurn: 'A model is not turned here: its placements are turned in the map (R there)',
+    noCopy: 'A model is not copied here: Duplicate it on the Open window\'s Assets side',
+    said: mode => (mode === 'translate' ? `Move: drag the model on its pivot, the cross on the floor (${stepWords(snapMode, {})})` : null),
+    preview: change => { extra = change ? { move: change.move } : null; apply(); },
+    commit: change => { extra = null; edit(e => ({ ...e, pivot: pivotMoved(e, change.move) }), 'Move on its pivot'); },
+    revert: () => { extra = null; apply(); } });
+  pivotGizmo.sizes = true;        // (the rail's Size is this view's own: navigation.js toolButtons)
+  const turnOff = pivotGizmo.setMode;
+  let gizmoMode = 'translate';
+  // (the rail lights Size, Move or Select by the mode: Size is the view's own handles, the gizmo's arrows put away)
+  Object.defineProperty(pivotGizmo, 'mode', { get: () => gizmoMode });
+  pivotGizmo.setMode = next => {
+    if (next === 'size') { setSizing(true); return true; }
+    setSizing(false);
+    gizmoMode = next === 'rotate' ? gizmoMode : next;
+    return turnOff(next);
+  };
+  function setSizing(on) {
+    sizing = on && Boolean(state) && !state.readOnly;
+    if (sizing) { gizmoMode = 'size'; turnOff('off'); flashHint(`Size: drag a white handle to size the whole model about its pivot (${stepWords(snapMode, {})})`); }
+    else if (gizmoMode === 'size') gizmoMode = 'off';
+    handlesLayer.visible = sizing;
+  }
+
+  // ---- the size handles: out of the box's +x, +y and top faces (the size is one factor: any of them sizes it all)
+  function handlesNow() {
+    const b = boxNow(), c = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2];
+    return [{ key: 'x', axis: 0, at: P(b[3], c[1], c[2]), dir: P(1, 0, 0) }, { key: 'y', axis: 1, at: P(c[0], b[4], c[2]), dir: P(0, 1, 0) },
+            { key: 'z', axis: 2, at: P(c[0], c[1], b[5]), dir: P(0, 0, 1) }];
+  }
+  const handlePoint = h => h.at.clone().addScaledVector(h.dir, camera.position.distanceTo(h.at) * 0.06);
+  function updateHandles() {
+    if (!handlesLayer.visible) return;
+    const line = stems.geometry.attributes.position, list = handlesNow();
+    list.forEach((h, i) => {
+      const mesh = handleMeshes[i], p = handlePoint(h);
+      mesh.position.copy(p); scaleMarker(mesh, camera, p);
+      mesh.userData.material.color.setHex((sizeDrag?.handle.key ?? hover) === h.key ? 0xffe27a : 0xffffff);
+      line.setXYZ(2 * i, h.at.x, h.at.y, h.at.z); line.setXYZ(2 * i + 1, p.x, p.y, p.z);
+    });
+    line.needsUpdate = true;
+  }
+  function handleNear(x, y) {
+    if (!sizing) return null;
+    const project = projector();
+    return handlesNow().map(h => { const s = project(handlePoint(h)); return s && { h, d: Math.hypot(s[0] - x, s[1] - y) }; })
+      .filter(c => c && c.d <= HANDLE_PICK + 2).sort((a, b) => a.d - b.d)[0]?.h ?? null;
+  }
+  const lengthOf = (b, axis) => b[axis + 3] - b[axis];
+  function hint(words) {
+    const box = $('dragHint');
+    box.hidden = !words;
+    box.replaceChildren(...(words ? [`${words} · `, el('kbd', { textContent: 'Esc' }), ' puts it back'] : []));
+  }
+  function startSize(e) {
+    const h = handleNear(e.clientX, e.clientY);
+    if (!h) return false;
+    const from = alongLine(e.clientX, e.clientY, h.at, h.dir);
+    if (from == null) return false;
+    sizeDrag = { handle: h, from, length: lengthOf(boxNow(), h.axis), size: state.edit.size, pointerId: e.pointerId };
+    return true;
+  }
+  function moveSize(e) {
+    const d = sizeDrag, t = alongLine(e.clientX, e.clientY, d.handle.at, d.handle.dir);
+    if (t == null) return;
+    const steps = stepsOf(snapMode), step = d.handle.axis === 2 ? steps.up : steps.across;
+    const length = draggedLength(d.length, t - d.from, step);
+    extra = { size: sizeDragged(d.size, d.length, length) };
+    apply();
+    hint(`Size: ${sizeLine(state.record, editNow())}, ${factorLine(extra.size)} (${stepWords(snapMode, { up: d.handle.axis === 2 })}; about its pivot)`);
+  }
+  function endSize(keep) {
+    const d = sizeDrag, size = extra?.size;
+    sizeDrag = null; extra = null; hint('');
+    if (keep && size != null && size !== d.size) edit(e => ({ ...e, size }), 'Size');
+    else apply();
+  }
+
+  // ---- the edit: its undo steps, the panel and header drawn again
+  function edit(change, label) {
+    if (!state || state.readOnly) return;
+    state.undo.push(structuredClone(state.edit)); state.redo = [];
+    state.edit = change(structuredClone(state.edit));
+    changed(label);
+  }
+  function changed(label = null) {
+    apply();
+    pivotGizmo.place();
+    if (label) flashHint(`${label}: ${sizeLine(state.record, state.edit)}`);
+    if (solidsKey(state.edit.collision) !== state.solidsMode) void solidsFor(state.edit.collision);
+    render();
+  }
+  function undo(back) {
+    if (!state) return;
+    const from = back ? state.undo : state.redo, to = back ? state.redo : state.undo;
+    if (!from.length) { flashHint(back ? 'Nothing to undo in this model' : 'Nothing to redo in this model'); return; }
+    to.push(structuredClone(state.edit));
+    state.edit = from.pop();
+    changed(back ? 'Undone' : 'Redone');
+  }
+  // (the solids of a mode and cell: the record's own, or asked of the server for one chosen and not saved yet)
+  const cellOf = c => (c.mode === 'boxes' ? c.cell ?? state.record.collision.cell ?? 24 : null);
+  const solidsKey = c => `${c.mode}|${cellOf(c) ?? ''}`;
+  async function solidsFor(collision) {
+    const token = state.solidsToken = {}, key = solidsKey(collision);
+    state.solidsMode = key;
+    let solids = key === solidsKey(state.record.collision) ? state.record.collision.solids : null, notes = null;
+    if (solids == null) {
+      try { ({ solids, notes } = await collisionOf(state.aid, collision.mode, cellOf(collision))); } catch { solids = []; }
+    }
+    if (!state || state.solidsToken !== token) return;
+    state.solids = solids; state.solidsNotes = notes;
+    drawSolids(solids);
+    render();
+  }
+
+  // ---- the panel (design 2A's inspector): folded sections, each with its value beside its name
+  const fold = (name, value, open, ...body) => {
+    const d = el('details', { className: 'fold assetfold', open });
+    d.append(el('summary', {}, el('span', { className: 'headname', textContent: name }), el('span', { className: 'foldval', textContent: value })), ...body);
+    d.ontoggle = () => { state.open[name] = d.open; };
+    return d;
+  };
+  const segOf = (options, value, onPick, disabled = false) => el('div', { className: 'seg' }, ...options.map(([v, label, title]) => {
+    const b = el('button', { type: 'button', textContent: label, className: v === value ? 'on' : '', title: title ?? '', disabled });
+    b.onclick = () => { if (v !== value) onPick(v); };
+    return b;
+  }));
+  function render() {
+    if (!state) return;
+    const { record, edit: e, readOnly } = state, panel = $('assetPanel');
+    const dirty = dirtyOf(state.base, e);
+    $('assetTitle').textContent = `${e.name}${dirty ? ' •' : ''}`;
+    // the header's Undo and Redo are the model's while it is open (the map's put back on Close)
+    $('editUndo').hidden = $('editRedo').hidden = false;
+    $('editUndo').disabled = !state.undo.length; $('editRedo').disabled = !state.redo.length;
+    const nameInput = el('input', { type: 'text', value: e.name, maxLength: 120, className: 'assetname', spellcheck: false, disabled: readOnly });
+    nameInput.setAttribute('aria-label', 'The model\'s name');
+    nameInput.onchange = () => { const v = nameInput.value.trim(); if (v && v !== state.edit.name) edit(x => ({ ...x, name: v }), 'Renamed'); else render(); };
+    nameInput.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); nameInput.blur(); } };
+    const tags = el('div', { className: 'importtags' }, ...e.tags.map(t => {
+      const x = el('button', { type: 'button', className: 'icon chipx', textContent: '×', title: `Take the tag ${t} off`, disabled: readOnly });
+      x.onclick = () => edit(y => ({ ...y, tags: y.tags.filter(z => z !== t) }), `Tag ${t} taken off`);
+      return el('span', { className: 'chip' }, t, x);
+    }));
+    if (!readOnly) {
+      const add = el('button', { type: 'button', className: 'textbutton', textContent: '+ Tag', title: 'Add a tag' });
+      add.onclick = () => {
+        const input = el('input', { type: 'text', maxLength: 40, className: 'taginput', placeholder: 'A tag' });
+        input.onkeydown = ev => {
+          if (ev.key === 'Enter') { ev.preventDefault(); const v = input.value.trim(); if (v && !state.edit.tags.includes(v)) edit(y => ({ ...y, tags: [...y.tags, v] }), `Tagged ${v}`); else render(); }
+          else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); render(); }
+        };
+        add.replaceWith(input); input.focus();
+      };
+      tags.append(add);
+    }
+    const place = el('button', { type: 'button', className: 'labelled accent', innerHTML: '<svg class="i"><use href="#i-add"/></svg><span>Place</span>',
+                                 title: `Back to ${mapName()}, the model on the pointer: a click places it (Shift+click more, Esc stops)` });
+    place.onclick = () => void placeIt();
+    const head = [el('div', { className: 'assethead' }, nameInput),
+      el('div', { className: 'lightnote', textContent: `Model · revision ${record.revision}${record.savedAt ? ` of ${when(record.savedAt)}` : ''}${dirty ? ', changed since' : ''}` }),
+      tags, el('div', { className: 'row assetacts' }, el('span', { className: 'spacer' }), place)];
+    if (readOnly) head.push(el('div', { className: 'flagsask', textContent: `${readOnly.words} It is shown here as this editor reads it, and never saved from here.` }));
+    if (record.approximation) head.push(el('p', { className: 'lightnote', textContent: record.approximation }));
+    // size and pivot
+    const cmd = (label, which, title) => {
+      const b = el('button', { type: 'button', textContent: label, title, disabled: readOnly });
+      b.onclick = () => edit(x => ({ ...x, pivot: pivotCommand(state.record, x, which) }), label);
+      return b;
+    };
+    const sizeOne = el('button', { type: 'button', textContent: 'File\'s size', title: 'Back to the size the file has (1)', disabled: readOnly || e.size === 1 });
+    sizeOne.onclick = () => edit(x => ({ ...x, size: 1 }), 'File\'s size');
+    const sizeFold = fold('Size and pivot', sizeLine(record, e), state.open['Size and pivot'] ?? true,
+      el('p', { className: 'lightnote', textContent: `${cap(factorLine(e.size))}. Size (H) puts white handles on it: drag one to size it about its pivot.` }),
+      el('p', { className: 'lightnote', textContent: `Pivot: ${pivotLine(record, e).toLowerCase()}. Move (G) drags the model on it; a placement stands its pivot on its place.` }),
+      el('div', { className: 'row' }, cmd('On the ground', 'ground', 'Its lowest point on the floor'), cmd('Box corner', 'corner', 'Its box\'s low corner on the pivot: placed at a tile\'s corner, it covers whole tiles')),
+      el('div', { className: 'row' }, cmd('Foot\'s middle', 'centre', 'The middle of its foot on the pivot: placed at a tile\'s centre, it stands in the middle'),
+         cmd('Front edge', 'edge', 'The middle of its front edge on the pivot: placed on a tile\'s edge, its front runs along the tile line'),
+         cmd('File\'s origin', 'origin', 'The pivot the file has'), sizeOne));
+    // materials: each slot's textures with their pictures and what each size costs (read only: chosen at import)
+    const pictureCount = (record.pictures ?? []).reduce((n, s) => n + s.textures.reduce((k, t) => k + (t.pictures?.length ?? 0), 0), 0);
+    const textureRow = tx => el('div', { className: 'texturerow' },
+      el('div', { className: 'posehead' }, el('span', { className: 'headname', textContent: TEXTURE_WORDS[tx.role] ?? tx.role }),
+         el('span', { className: 'v', textContent: textureLine(tx) })),
+      el('div', { className: 'seg costseg', title: `Stored at ${tx.side} × ${tx.side} for the game (its limit ${tx.limit}): what each size holds in memory, every mip counted` },
+         ...pictureSizes(tx).map(c => el('span', { className: c.on ? 'on' : '' }, String(c.side), el('small', { textContent: mb(c.bytes, 2) })))));
+    const matFold = fold('Materials', `${record.slots.length} ${record.slots.length === 1 ? 'slot' : 'slots'} · ${pictureCount} ${pictureCount === 1 ? 'picture' : 'pictures'}`,
+      state.open.Materials ?? false,
+      ...(record.pictures ?? []).flatMap(s => [el('div', { className: 'slotname', textContent: s.name }), ...s.textures.map(textureRow)]),
+      el('p', { className: 'lightnote', textContent: 'The pictures are stored as the import chose, each at the largest size the game takes for it.' }));
+    // collision
+    // (the modes and cells the server says the store takes; the record's leaks and closed spaces said where the saved
+    // collision is shown, a mode chosen and not saved yet saying its own notes)
+    const modes = record.collision.modes ?? [record.collision.mode], cells = record.collision.cells ?? [];
+    const cell = cellOf(e.collision), saved = solidsKey(e.collision) === solidsKey(record.collision);
+    const said = saved ? (record.facts?.collision?.notes ?? []).map(n => n.words ?? n.message ?? n.code) : state.solidsNotes ?? [];
+    const colFold = fold('Collision', collisionShort(e.collision.mode, state.solids, cell), state.open.Collision ?? false,
+      el('p', { className: 'lightnote', textContent: `${collisionLine(e.collision.mode, state.solids, cell)}.` }),
+      segOf(modes.map(m => [m, MODE_WORDS[m] ?? m, MODE_TIPS[m] ?? '']), e.collision.mode,
+            m => edit(x => ({ ...x, collision: { ...x.collision, mode: m } }), `Collision ${MODE_WORDS[m] ?? m}`), readOnly),
+      ...(e.collision.mode === 'boxes' && cells.length ? [el('div', { className: 'row cellrow' }, el('span', { className: 'lightnote', textContent: 'Cells' }),
+        segOf(cells.map(c => [c, String(c), `Boxes of ${c} units: ${c < 24 ? 'closer to its drawing, more boxes' : c > 24 ? 'fewer, coarser boxes' : 'the start'}`]),
+              cell, c => edit(x => ({ ...x, collision: { ...x.collision, cell: c } }), `Collision cells of ${c}`), readOnly))] : []),
+      // (the first note in words, the rest counted and in its tip: a coarse cell's closed spaces come in numbers)
+      ...(said.length ? [el('p', { className: 'lightnote warn', title: said.join('\n'),
+                               textContent: `${cap(said[0])}${said.length > 1 ? ` (and ${said.length - 1} more)` : ''}.` })] : []),
+      el('div', { className: 'row' }, el('button', { type: 'button', textContent: assetCollision ? 'Hide it (Shift+N)' : 'Show it (Shift+O)',
+        onclick: () => setCollision(!assetCollision) })));
+    // flags: the roles a placement takes
+    const roles = rolesOf(record.roleDefaults, e);
+    const flagFold = fold('Flags', rolesShort(roles), state.open.Flags ?? false,
+      el('p', { className: 'lightnote', textContent: `A placement ${rolesLine(roles)}.` }),
+      ...ROLES.map(r => {
+        const box = el('input', { type: 'checkbox', checked: Boolean(roles[r]), disabled: readOnly });
+        box.onchange = () => edit(x => ({ ...x, flags: flagsWith(record.roleDefaults, x, r, box.checked) }), `${ROLE_WORDS[r]} ${box.checked ? 'on' : 'off'}`);
+        return el('label', { className: 'check' }, box, ` ${ROLE_WORDS[r]}`);
+      }),
+      el('p', { className: 'lightnote', textContent: 'What every placement takes, unless its own flags say otherwise.' }));
+    // light
+    const w = state.weight;
+    const lightWords = w?.light ? ` · about ${mb(w.light.memory)} a placement` : '';
+    const lightFold = fold('Light', `density ${e.light.density}${lightWords}`, state.open.Light ?? false,
+      segOf(DENSITIES.map(d => [d, String(d), `${d} lightmap texels a unit: ${d < 0.2 ? 'lighter, blurrier shadows' : d > 0.2 ? 'sharper shadows, more memory' : 'the editor\'s start'}`]),
+            e.light.density, d => edit(x => ({ ...x, light: { ...x.light, density: d } }), `Light density ${d}`), readOnly),
+      el('p', { className: 'lightnote', textContent: w?.light ? `A placement's light in this map's last build: about ${mb(w.light.memory)} of memory.`
+        : 'Each placement takes its own lightmap in a baked Build; the view shows the open map\'s live light.' }));
+    // weight
+    const ww = weightWords(w);
+    const weightBody = el('div');
+    drawAssetWeight(weightBody, w);
+    const weightFold = fold('Weight', ww ? `${ww.disk} · ${ww.memory}` : '…', state.open.Weight ?? false, weightBody);
+    // notes
+    const notes = record.notes ?? [];
+    const noteFold = fold('Notes', notes.length ? String(notes.length) : 'none', state.open.Notes ?? false,
+      notes.length ? el('ul', { className: 'notelist' }, ...notes.map(n => el('li', { textContent: n }))) : el('p', { className: 'lightnote', textContent: 'The import converted it all as the file has it.' }),
+      el('p', { className: 'lightnote', textContent: `From ${record.origin?.file ?? 'a file'}${record.origin?.at ? `, imported ${when(record.origin.at)}` : ''} · ${mb(record.bytes ?? 0)} · ${state.aid}` }));
+    panel.replaceChildren(...head, sizeFold, matFold, colFold, flagFold, lightFold, weightFold, noteFold);
+    renderMenu();
+  }
+
+  // ---- the header's Model menu
+  function renderMenu() {
+    if (!state) return;
+    const { record, readOnly } = state, dirty = dirtyOf(state.base, state.edit);
+    $('assetInfo').replaceChildren(el('strong', { textContent: state.edit.name }),
+      el('div', { textContent: `Revision ${record.revision}${record.savedAt ? `, saved ${when(record.savedAt)}` : ''}${dirty ? ' · changed since' : ''}` }));
+    $('assetSave').hidden = $('assetSaveAs').hidden = Boolean(readOnly);
+    $('assetSave').disabled = !dirty;
+    $('assetCloseTo').textContent = `back to ${mapName()}`;
+  }
+  $('assetSave').onclick = () => { showPop(null); void save(); };
+  $('assetSaveAs').onclick = () => {
+    const row = $('assetSaveAsRow');
+    row.hidden = false;
+    $('assetSaveAsName').value = `${state.edit.name} copy`;
+    $('assetSaveAsName').focus(); $('assetSaveAsName').select();
+  };
+  $('assetSaveAsOk').onclick = () => { const name = $('assetSaveAsName').value.trim(); if (name) { showPop(null); $('assetSaveAsRow').hidden = true; void save({ asNew: name }); } };
+  $('assetSaveAsName').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); $('assetSaveAsOk').click(); } };
+  $('assetClose').onclick = () => { showPop(null); void close(); };
+
+  // ---- saving: the edit's changes at the revision they were made on; a conflict answered as the builder's is
+  async function save({ asNew = null, over = null } = {}) {
+    if (!state || state.readOnly || saving) return false;
+    const changes = changesOf(state.base, state.edit);
+    if (!asNew && !Object.keys(changes).length) { flashHint('Nothing to save: the model is as saved'); return true; }
+    saving = true;
+    const aid = state.aid, name = state.edit.name;
+    try {
+      const saved = await saveModel(aid, over ?? state.record.revision, changes, asNew ? { name: asNew } : null);
+      flashHint(asNew ? `Saved as ${asNew} (a new model)` : `Saved ${name} (revision ${saved.revision})`);
+      onSaved(saved.id);
+      await reopen(saved.id);
+      return true;
+    } catch (error) {
+      if (error.status === 409 && error.body?.code === 'conflict') {
+        const revision = error.body.revision;
+        banner(`${name} was saved elsewhere (revision ${revision}).`, [
+          ['Overwrite it with this', () => save({ over: revision })],
+          ['Open the saved one', () => reopen(aid)]]);
+      } else banner(`${name} was not saved: ${error.message}`);
+      return false;
+    } finally { saving = false; }
+  }
+  // the model read again after a save (or the saved one opened): the view keeps its place
+  async function reopen(aid) {
+    const entry = await models.refreshAsset(aid);
+    if (!entry?.record) { banner(`${aid} could not be read again: ${entry?.words ?? 'its files'}`); return; }
+    const ready = await models.picture(aid);
+    if (!ready || !state) return;
+    load(aid, entry.record, ready, { keepCamera: true });
+  }
+
+  // ---- the unsaved question (the builder's dialog), and leaving
+  function askLeave(what) {
+    return new Promise(resolve => {
+      const modal = $('leaveDialog'); modal.hidden = false;
+      $('leaveName').textContent = `Save changes to ${state.edit.name} before ${what}?`;
+      const done = value => { modal.hidden = true; resolve(value); };
+      $('leaveSave').onclick = () => done('save'); $('leaveDiscard').onclick = () => done('discard'); $('leaveCancel').onclick = () => done('cancel');
+      modal.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') done('cancel'); };
+      $('leaveCancel').focus();
+    });
+  }
+  async function leave(what) {
+    if (!state || state.readOnly || !dirtyOf(state.base, state.edit)) return true;
+    const answer = await askLeave(what);
+    if (answer === 'cancel') return false;
+    if (answer === 'save') return save();
+    return true;
+  }
+
+  // ---- opening and closing: the map's things put aside and back
+  function KEEP() {
+    const keep = new Set([content, handlesLayer, pivotGizmo.helper, pivotGizmo.proxy]);
+    for (const o of world.children) if (o.isLight) { keep.add(o); if (o.target) keep.add(o.target); }
+    return keep;
+  }
+  function hideMap() {
+    for (const child of [...content.children]) if (child !== stage) { kept.roots.push(child); content.remove(child); }
+    const keep = KEEP();
+    for (const child of world.children) if (!keep.has(child) && child.visible) { kept.hidden.push(child); child.visible = false; }
+  }
+  /** A model opened in the asset view (from the Assets side, a missing model's Open, the weight box's Open). */
+  async function open(aid) {
+    if (modalOpen()) return;
+    if (state && state.aid !== aid && !await leave('opening another model')) return;
+    const entry = await models.refreshAsset(aid);
+    if (!entry?.record) {
+      // (a damaged record says what is wrong and the way back; a missing one that it is not in the library)
+      const damaged = entry?.said?.code === 'unreadable';
+      banner(`${aid} can't be opened: ${entry?.words ?? 'it can\'t be read'}.${damaged ? ' Import its file again, or restore an older copy from the Assets side\'s Deleted.' : ''}`);
+      return;
+    }
+    const ready = await models.picture(aid);
+    if (!ready) { banner(`${entry.record.name} can't be drawn: its mesh could not be read`); return; }
+    if (!state) {
+      kept = { camera: camera.position.clone(), target: controls.target.clone(), picks: gizmo.picks(), roots: [], hidden: [],
+               undo: ['editUndo', 'editRedo'].map(id => [$(id).hidden, $(id).disabled]) };
+      select(null);
+      setAssetOpen(true);
+      document.body.classList.add('assetmode');
+      content.add(stage);
+      hideMap();
+      $('assetPanel').hidden = false;
+      $('assetButton').hidden = false;
+      $('mapButton').hidden = true;
+      $('projectButton').disabled = true;
+      $('projectButton').title = 'Close the model first (its menu, Close): the project is kept as it was';
+    }
+    load(aid, entry.record, ready, { keepCamera: false });
+    pivotGizmo.setMode('translate');
+    lightButton();
+  }
+  function load(aid, record, ready, { keepCamera }) {
+    for (const child of [...holder.children]) holder.remove(child);
+    const group = previewGroup(ready.parts, null, new THREE.Matrix4());
+    group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    holder.add(group);
+    const edit = editOf(record);
+    state = { aid, record, base: edit, edit: structuredClone(edit), undo: [], redo: [], open: state?.aid === aid ? state.open : {},
+              readOnly: record.readOnly ?? null, solids: record.collision.solids, solidsMode: null, solidsNotes: null, weight: null };
+    state.solidsMode = solidsKey(record.collision);
+    extra = null;
+    buildFloor(record.facts.box);
+    drawSolids(record.collision.solids);
+    apply();
+    if (!keepCamera) frameModel();
+    pivotGizmo.place();
+    render();
+    void modelWeight(aid, projectId()).then(w => { if (state?.aid === aid && state.record === record) { state.weight = w; render(); } }).catch(() => null);
+  }
+  function frameModel() {
+    if (!state) return;
+    const b = boxNow(), centre = P((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2);
+    const radius = Math.max(96, Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2);
+    const dist = radius / Math.sin((camera.fov * Math.PI / 180) / 2) * 1.15;
+    controls.target.copy(centre);
+    camera.position.copy(centre).add(new THREE.Vector3(1, 0.75, 1.1).normalize().multiplyScalar(dist));
+    camera.near = Math.max(1, dist / 500); camera.updateProjectionMatrix();
+    controls.update();
+  }
+  /** Close: asked first where there are changes; the map or prefab back as it was. */
+  async function close() {
+    if (!state) return true;
+    if (!await leave('closing it')) return false;
+    closeNow();
+    return true;
+  }
+  function closeNow() {
+    if (!state) return;
+    if (sizeDrag) endSize(false);
+    pivotGizmo.cancel();
+    state = null; sizing = false; handlesLayer.visible = false; extra = null;
+    turnOff('off'); pivotGizmo.place();
+    content.remove(stage);
+    for (const root of kept.roots) content.add(root);
+    for (const o of kept.hidden) o.visible = true;
+    camera.position.copy(kept.camera); controls.target.copy(kept.target); controls.update();
+    setAssetOpen(false); setAssetCollision(false);
+    document.body.classList.remove('assetmode');
+    $('assetPanel').hidden = true; $('assetButton').hidden = true; $('mapButton').hidden = false;
+    $('projectButton').disabled = false; $('projectButton').title = 'Project: save, save as, open (Ctrl+S saves, Ctrl+O opens)';
+    hint('');
+    ['editUndo', 'editRedo'].forEach((id, i) => { [$(id).hidden, $(id).disabled] = kept.undo[i]; });
+    restoreSelection(kept.picks);
+    kept = null;
+    lightButton();
+  }
+  /** Place: back to what was open, the model on the pointer as the Add panel's Models put it. */
+  async function placeIt() {
+    if (!state) return;
+    const aid = state.aid, name = state.edit.name;
+    if (!await leave('placing it')) return;
+    closeNow();
+    showPieces(true); setLibraryScope('models');
+    await models.chooseModel({ model: { id: aid }, key: `model:${aid}`, name });
+  }
+  /** The Collision view (Shift+O): the solids drawn over the model. */
+  function setCollision(on) {
+    setAssetCollision(Boolean(on) && Boolean(state));
+    solidsLayer.visible = assetCollision;
+    lightButton();
+    if (state) {
+      $('dragHint').hidden = !assetCollision;
+      if (assetCollision) {
+        $('dragHint').replaceChildren(`Collision view · what the game collides with (${collisionLine(state.edit.collision.mode, state.solids, cellOf(state.edit.collision))}) · `,
+                                      el('kbd', { textContent: 'Shift+N' }), ' back to Normal');
+      }
+      render();
+    }
+  }
+
+  // ---- the keys while a model is open: its own, the camera's and the Look's; the map's stand aside
+  window.addEventListener('keydown', e => {
+    if (!state || modalOpen() || e.defaultPrevented) return;
+    const key = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey, typing = e.target.matches?.('input, textarea, select');
+    const own = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (ctrl && key === 's') { own(); void save(); return; }
+    if (ctrl && (key === 'z' || key === 'y')) { if (typing) return; own(); undo(key === 'z' && !e.shiftKey); return; }
+    if (ctrl && ['o', 'b', 'c', 'v', 'x', 'd', 'a', 'g'].includes(key)) { own(); flashHint('The model is open: Close it (its menu) to work on the map again'); return; }
+    if (typing) return;
+    if (key === 'escape') { own(); if (sizeDrag) endSize(false); else if (!pivotGizmo.cancel() && assetCollision) setCollision(false); return; }
+    if (e.shiftKey && (key === 'n' || key === 'o')) { own(); setCollision(key === 'o'); return; }
+    if (!e.shiftKey && !ctrl && !e.altKey) {
+      if (key === 'g') { own(); pivotGizmo.setMode('translate'); return; }
+      if (key === 'v') { own(); pivotGizmo.setMode('off'); return; }
+      if (key === 'h') { own(); pivotGizmo.setMode('size'); return; }
+      if (key === 'r') { own(); flashHint(pivotGizmo.noTurn); return; }
+      if (key === 'f') { own(); frameModel(); return; }
+    }
+    if (PASS.has(key) || e.key === 'Shift') return;
+    own();
+  }, { capture: true });
+  // ---- the pointer: a size handle takes a press ahead of the camera; the map's picking stands aside (pointer_wiring.js)
+  viewport.addEventListener('pointerdown', e => {
+    if (!state || e.button !== 0 || !startSize(e)) return;
+    e.stopPropagation(); e.preventDefault();
+  }, { capture: true });
+  window.addEventListener('pointermove', e => {
+    if (!state) return;
+    if (sizeDrag) { if (e.pointerId === sizeDrag.pointerId) moveSize(e); return; }
+    if (e.buttons || !sizing || e.target !== renderer.domElement) return;
+    const h = handleNear(e.clientX, e.clientY)?.key ?? null;
+    if (h !== hover) { hover = h; renderer.domElement.style.cursor = h ? 'grab' : ''; }
+  });
+  window.addEventListener('pointerup', e => { if (sizeDrag && e.pointerId === sizeDrag.pointerId) endSize(true); });
+  renderer.domElement.addEventListener('dblclick', () => { if (state) frameModel(); });
+  // the rail's Size and Frame, and the dock's Frame, are this view's own while it is open
+  $('editSize').addEventListener('click', e => { if (!state) return; e.stopImmediatePropagation(); pivotGizmo.setMode('size'); }, { capture: true });
+  $('frame').addEventListener('click', e => { if (!state) return; e.stopImmediatePropagation(); frameModel(); }, { capture: true });
+  for (const [id, back] of [['editUndo', true], ['editRedo', false]]) {
+    $(id).addEventListener('click', e => { if (!state) return; e.stopImmediatePropagation(); undo(back); }, { capture: true });
+  }
+
+  /** Each frame, before the view is drawn: the map stays aside, the handles follow the camera. */
+  function tick() {
+    if (!state) return;
+    hideMap();
+    updateHandles();
+    if (!pivotGizmo.dragging && !sizeDrag) pivotGizmo.place();
+  }
+  return {
+    open, close, tick, setCollision,
+    get isOpen() { return Boolean(state); },
+    get drawing() { return Boolean(sizeDrag) || pivotGizmo.dragging; },
+    /** The test hooks' look at it: the model open, its edit and whether it changed. */
+    info: () => (state ? { id: state.aid, revision: state.record.revision, edit: structuredClone(state.edit), dirty: dirtyOf(state.base, state.edit),
+                           box: boxNow(), readOnly: Boolean(state.readOnly), collision: assetCollision, solids: state.solids?.length ?? 0, mode: pivotGizmo.mode } : null),
+    handlePoint: key => { const h = state && handlesNow().find(x => x.key === key); return h ? projector()(handlePoint(h)) : null; },
+    gizmoPoint: () => { const p = gizmoPoint(); return p ? projector()(p) : null; },
+    save, undo,
+  };
+}

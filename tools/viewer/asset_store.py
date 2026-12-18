@@ -13,6 +13,8 @@ settings.assets_default).
       staging/<token>/              a revision written whole before it is swapped in
       previous/<kind>/<id>          the revision before the current one, kept whole (a look: <id>.json)
       deleted/<kind>/<when> <id>/   a deleted asset (asset/, and previous/ when it had one), until it is restored
+      uploads/<token>.glb           a file sent to be imported (asset_writes.py), until it is imported or let go
+      favourites.json               the assets starred ({"starred": ["<kind>/<id>"]})
 
 An id is the asset's folder (or a look's file) name, local to its kind: 1 to 64 lower-case letters, digits and
 hyphens (asset_refs.id_problem), made from the asset's name when it is imported and kept by a rename. A file of an
@@ -75,6 +77,7 @@ READ_VERSIONS = dict(model=(1,), material=(1,), look=(1,))
 FOLDERS = dict(model='models', material='materials', look='looks')
 RECORD = dict(model='asset.json', material='material.json')     # a look is one file, looks/<id>.json
 STATE = '.workshop'
+FAVOURITES = 'favourites.json'      # .workshop/favourites.json: the assets starred on this computer
 LOCK_WAIT = 30.0
 # what a tool's write may require of an asset (projects.CONDITIONS without the picture: an asset keeps none of its own;
 # its thumbnails are drawn in the cache)
@@ -825,15 +828,17 @@ class AssetStore:
         return self.import_model(made['glb'], file_name=Path(gltf).name, extra=extra, **options)
 
     def import_model(self, source, name=None, tags=(), licence=None, credits=None, asset_id=None, preview=False,
-                     file_name=None, extra=None):
+                     file_name=None, model=None, extra=None):
         """A model from a self-contained .glb (a path, or its bytes with `file_name`): read through the one checked
         reader first, then copied in as a new asset (`asset_id`, else one made from its name). `preview`: what would be
-        written, nothing written. `extra` (import_gltf's): the source files kept beside it, their given names and the
+        written, nothing written; `model`, with `preview`: the reader's model of these bytes, read already (an upload's
+        check), not read again. `extra` (import_gltf's): the source files kept beside it, their given names and the
         bundle's notes. Answers {kind, id, record, facts, ...the save's answer}."""
         try:
             data = model_file.file_bytes(source)
-            model = model_file.read(data)
-            model_file.verify_pictures(model)
+            if model is None or not preview:
+                model = model_file.read(data)
+                model_file.verify_pictures(model)
         except model_file.ModelError as error:
             raise ProjectError(422, 'This model can\'t be imported: ' + str(error), code=error.code, where=error.where,
                                **error.numbers) from None
@@ -949,6 +954,31 @@ class AssetStore:
                 raise ProjectError(500, f'The {kind} could not be put back: {os_reason(error)}.') from None
             record = self.load(kind, asset_id)
         return dict(ok=True, kind=kind, id=asset_id, revision=record.get('revision'))
+
+    # ---- favourites
+    def favourites(self):
+        """The assets starred ([`<kind>/<id>`]), kept in .workshop/favourites.json: this computer's, never a record's
+        (a star is no revision of the asset). One that can't be read is none."""
+        try:
+            kept = json.loads(self.state(FAVOURITES).read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return []
+        return [k for k in kept.get('starred', []) if isinstance(k, str)] if isinstance(kept, dict) else []
+
+    def star(self, kind, asset_id, on):
+        """The asset starred (`on`) or not, under the lock: answers the favourites."""
+        if kind not in KINDS:
+            raise ProjectError(400, f'No asset kind {kind!r}: they are {", ".join(KINDS)}.')
+        self.place(kind, asset_id)
+        key = f'{kind}/{asset_id}'
+        with self.locked():
+            starred = [k for k in self.favourites() if k != key] + ([key] if on else [])
+            try:
+                atomic_files.write_text(self.state(FAVOURITES), json.dumps(dict(starred=starred)) + '\n',
+                                        temp=self.state(f'.{uuid.uuid4().hex}.tmp'))
+            except OSError as error:
+                raise ProjectError(500, f'The favourites can\'t be written: {os_reason(error)}.') from None
+        return starred
 
 
 def model_slots(model):

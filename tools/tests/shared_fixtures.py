@@ -307,3 +307,16 @@ def box_model(size=(2.0, 1.0, 4.0), pictures=True, **transform):
     mesh = g.mesh(pos, idx, nrm, uv, material)
     g.scene([g.node(mesh, name='Box', **transform)])
     return g.data()
+
+
+def rigged_model():
+    """A .glb the import refuses: a box whose node is skinned to a bone (model_file's `skin` refusal, with its remedy)."""
+    g = Glb()
+    pos, nrm, uv, idx = box_arrays((1.0, 1.0, 1.0))
+    mesh = g.mesh(pos, idx, nrm, uv)
+    bone = g.node(name='Bone')
+    body = g.node(mesh, name='Vendor_Body')
+    g.doc['nodes'][body]['skin'] = 0
+    g.doc['skins'] = [dict(joints=[bone])]
+    g.scene([body, bone])
+    return g.data()

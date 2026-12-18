@@ -4,12 +4,13 @@
 // - what is open: the map's name and its own items (Map settings, Missions, Map picture, Map grid, Clear map: their
 //   handlers are their areas', scene_start.js shows them as the scene allows), or the prefab's name, revision and its
 //   items (Save, Save as, Export to a file, Find missing pieces);
-// - Open: two buttons, A map… and A prefab…, each with how many there are, each opening its side of the Open window
-//   (showOpen; M and, in the builder, Ctrl+O call it too);
+// - Open: three buttons, A map…, A prefab… and An asset…, each with how many there are, each opening its side of the
+//   Open window (showOpen; M and, in the builder, Ctrl+O call it too);
 // - New prefab.
-// The Open window is two dialogs that read as one, titled Open, each head carrying the same switch, Maps and Prefabs
-// with their counts (prefab_browser.js openSwitch): the map browser (map_browser.js) is its Maps side, the prefab
-// cards (prefab_browser.js) its Prefabs side. A click on the switch shuts one and shows the other in its place.
+// The Open window is three dialogs that read as one, titled Open, each head carrying the same switch, Maps, Prefabs and
+// Assets with their counts (prefab_browser.js openSwitch): the map browser (map_browser.js) is its Maps side, the
+// prefab cards (prefab_browser.js) its Prefabs side, the user's models (asset_library.js, with the Import a model
+// window, asset_import.js) its Assets side. A click on the switch shuts one and shows the other in its place.
 // Here too: the server's list of maps and the map browser made from it as the page opens (map_browser.js is the
 // dialog itself), a map's name in the lists (mapLabel), the list brought up to the server's after maps were prepared
 // elsewhere (refreshMapList), and choosing a map opening it (makeMapBrowser, from app.js's open). The map list and the
@@ -27,12 +28,36 @@ import { createMapBrowser } from './map_browser.js';
 import { connectNewMap } from './new_map.js';
 import { createMapImport, importedWords } from './map_import.js';
 import { createPrefabBrowserWindow, openSwitch } from './prefab_browser.js';
+import { createAssetLibraryWindow } from './asset_library.js';
+import { createAssetImport } from './asset_import.js';
 import { modalOpen } from './modal.js';
 
-export function createMapMenu({ $, dirty, flashHint, goTo, haveMap, recoverPrefabSources, saveProject, showPop,
+export function createMapMenu({ $, assets, dirty, flashHint, goTo, haveMap, recoverPrefabSources, saveProject, showPop,
                                 showPrefabDialog, stopPlacing }) {
   // the Open window's Prefabs side and the switch in each side's head, made with the map browser (makeMapBrowser)
-  let prefabWindow = null, mapSwitch = null, prefabSwitch = null;
+  let prefabWindow = null, mapSwitch = null, prefabSwitch = null, assetSwitch = null;
+  // its Assets side and the Import a model window, made now (they need no map): `assets` gives a model's picture, the
+  // open document's placements of it, the open project and the asset view's opening (app.js, called through)
+  const assetImport = createAssetImport({
+    els: { root: $('assetImportDialog'), form: $('assetImportForm'), close: $('assetImportClose'), file: $('assetImportFile'),
+           size: $('assetImportSize'), format: $('assetImportFormat'), progress: $('assetImportProgress'),
+           progressText: $('assetImportProgressText'), stop: $('assetImportStop'), bar: $('assetImportBar'), refused: $('assetImportRefused'),
+           grid: $('assetImportGrid'), name: $('assetImportName'), tags: $('assetImportTags'), foundLabel: $('assetImportFoundLabel'),
+           found: $('assetImportFound'), note: $('assetImportNote'), message: $('assetImportMessage'), picker: $('assetImportPicker'),
+           ok: $('assetImportOk'), cancel: $('assetImportCancel') },
+    onImported: saved => {
+      flashHint(`Imported ${saved.name}: open it to set its size and pivot, or place it from the Add panel's Models`);
+      assets.imported(saved.id);
+      if (!assetWindow.open) assetWindow.show(saved.id); else assetWindow.changed(saved.id);
+    } });
+  const assetWindow = createAssetLibraryWindow({
+    els: { root: $('openAssetDialog'), form: $('openAssetForm'), filter: $('openAssetFilter'), order: $('openAssetOrder'),
+           chips: $('openAssetChips'), note: $('openAssetNote'), cards: $('openAssetCards'), drop: $('openAssetDrop'),
+           acts: $('openAssetActs'), importButton: $('openAssetImport'), file: $('openAssetFile'), count: $('openAssetCount'),
+           ok: $('openAssetOk'), cancel: $('openAssetCancel'), close: $('openAssetClose') },
+    importer: assetImport, pictureOf: m => assets.pictureOf(m), placements: id => assets.placements(id),
+    projectId: () => assets.projectId(), onOpen: id => assets.open(id), hint: flashHint, onCounts: () => counts() });
+  assetSwitch = openSwitch($('openAssetForm').querySelector('.dialoghead'), 'assets', switchTo);
   const mapLabel = id => mapCatalogue?.maps.find(m => m.id === id)?.label ?? id ?? '';
   // Maps were prepared outside the map browser: the list it shows is brought up to the server's, entry by entry (the
   // browser keeps the array it was given).
@@ -102,12 +127,23 @@ export function createMapMenu({ $, dirty, flashHint, goTo, haveMap, recoverPrefa
   // The switch clicked: the side shown shuts (giving the focus back where the window found it) and the other shows in
   // its place, the focus on the switch's lit half.
   function switchTo(side) {
-    if (side === 'prefabs') { mapBrowser.close(); prefabWindow.show(); prefabSwitch.focus(); }
-    else { prefabWindow.close(); mapBrowser.show(); mapSwitch.focus(); }
+    mapBrowser?.close(); prefabWindow?.close(); assetWindow.close(false);
+    if (side === 'prefabs') { prefabWindow.show(); prefabSwitch.focus(); }
+    else if (side === 'assets') { assetWindow.show(); assetSwitch.focus(); }
+    else { mapBrowser.show(); mapSwitch.focus(); }
   }
-  /** The Open window on a side, 'maps' or 'prefabs': after closing the menu and stopping a placing. */
-  function showOpen(side = 'maps') {
-    if (!mapBrowser || !prefabWindow || modalOpen()) return;
+  /** The Open window on a side, 'maps', 'prefabs' or 'assets' (`pick`: the asset to choose there): after closing the
+   *  menu and stopping a placing. The Assets side opens without a map too (the asset library needs none). */
+  function showOpen(side = 'maps', pick = null) {
+    if (modalOpen()) return;
+    if (side === 'assets') {
+      if ($('mapMenu').contains(document.activeElement)) $('mapButton').focus({ preventScroll: true });
+      showPop(null);
+      if (placing) stopPlacing();
+      assetWindow.show(pick);
+      return;
+    }
+    if (!mapBrowser || !prefabWindow) return;
     // (from the menu, the window gives the focus back to the menu's button as it closes, not to a button now hidden)
     if ($('mapMenu').contains(document.activeElement)) $('mapButton').focus({ preventScroll: true });
     showPop(null);
@@ -120,9 +156,11 @@ export function createMapMenu({ $, dirty, flashHint, goTo, haveMap, recoverPrefa
   // (once it has answered).
   function counts() {
     const maps = mapCatalogue?.maps.filter(m => !m.blankBase).length ?? null, prefabs = prefabLibrary?.loaded ? prefabLibrary.usable().length : null;
+    const models = assetWindow.count;
     $('openMapsCount').textContent = plural(maps ?? 0, 'map');
     $('openPrefabsCount').textContent = prefabs != null ? plural(prefabs, 'prefab') : prefabLibrary?.error ? 'no library' : 'Prefabs';
-    mapSwitch?.paint({ maps, prefabs }); prefabSwitch?.paint({ maps, prefabs });
+    $('openAssetsCount').textContent = models != null ? plural(models, 'asset') : 'Your models';
+    for (const s of [mapSwitch, prefabSwitch, assetSwitch]) s?.paint({ maps, prefabs, assets: models });
   }
   // The menu drawn as it opens (popups.js showPop): what is open, its items, the counts.
   function renderMapMenu() {
@@ -149,10 +187,12 @@ export function createMapMenu({ $, dirty, flashHint, goTo, haveMap, recoverPrefa
     $('openPrefabs').title = `Open a prefab in the builder: your prefabs, with their pictures${builderMode ? ' (Ctrl+O)' : ''}`;
     counts();
     prefabLibrary?.refresh();
+    if (assetWindow.count == null) void assetWindow.refresh();      // (the Assets button's count, read once)
   }
 
   $('openMaps').onclick = () => showOpen('maps');
   $('openPrefabs').onclick = () => showOpen('prefabs');
+  $('openAssets').onclick = () => showOpen('assets');
   $('docNewPrefab').onclick = () => { showPop(null); goTo({ prefab: 'new' }); };
   $('docPrefabSave').onclick = () => { showPop(null); saveProject(); };
   $('docPrefabSaveAs').onclick = () => { showPop(null); showPrefabDialog(true); };
@@ -167,5 +207,5 @@ export function createMapMenu({ $, dirty, flashHint, goTo, haveMap, recoverPrefa
   };
   $('prefabRecover').onclick = () => { showPop(null); recoverPrefabSources(); };
 
-  return { makeMapBrowser, mapLabel, refreshMapList, renderMapMenu, showOpen };
+  return { assetImport, assetWindow, makeMapBrowser, mapLabel, refreshMapList, renderMapMenu, showOpen };
 }

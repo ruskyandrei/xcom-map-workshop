@@ -1,7 +1,8 @@
 // The Open window's Prefabs side (the prefab menus plan, stage M3): the prefab library as cards with their pictures,
 // to open one in the builder, and the one place the library's files are managed (rename, duplicate, export, delete,
-// import; decision P9). The window's other side, Maps, is the map browser (map_browser.js); both heads carry the same
-// switch, Maps and Prefabs with their counts (openSwitch, below), so the two dialogs read as one window, titled Open.
+// import; decision P9). The window's other sides are Maps, the map browser (map_browser.js), and Assets, the user's
+// models (asset_library.js); every head carries the same switch, Maps, Prefabs and Assets with their counts (openSwitch,
+// below), so the three dialogs read as one window, titled Open.
 //
 // createPrefabBrowserWindow takes its elements and what it calls as one argument object (map_menu.js makes it). It
 // draws from the library store (editor_state.js's prefabLibrary, prefab_library.js), read when the window shows; it
@@ -16,14 +17,15 @@ const when = iso => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'num
 const NEW = 'new';     // the New prefab card's key
 
 /**
- * The switch both sides of the Open window carry in their heads: Maps and Prefabs with their counts, `lit` the side
- * this head is on. onSide(side): show that side. Gives paint(counts), counts { maps, prefabs } (null: not known yet).
+ * The switch every side of the Open window carries in its head: Maps, Prefabs and Assets with their counts, `lit` the
+ * side this head is on. onSide(side): show that side. Gives paint(counts), counts { maps, prefabs, assets } (null: not
+ * known yet).
  */
 export function openSwitch(head, lit, onSide) {
   const seg = el('div', { className: 'seg opensides' });
   seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'What to open');
   const parts = {};
-  for (const [side, word, icon] of [['maps', 'Maps', 'i-map'], ['prefabs', 'Prefabs', 'i-prefab']]) {
+  for (const [side, word, icon] of [['maps', 'Maps', 'i-map'], ['prefabs', 'Prefabs', 'i-prefab'], ['assets', 'Assets', 'i-asset']]) {
     const button = el('button', { type: 'button', className: side === lit ? 'on' : '' });
     button.dataset.side = side;
     button.setAttribute('aria-pressed', side === lit);
@@ -37,9 +39,10 @@ export function openSwitch(head, lit, onSide) {
   }
   head.querySelector('h2').after(seg);
   return {
-    paint({ maps = null, prefabs = null } = {}) {
+    paint({ maps = null, prefabs = null, assets = null } = {}) {
       parts.maps.textContent = maps == null ? '' : String(maps);
       parts.prefabs.textContent = prefabs == null ? '' : String(prefabs);
+      parts.assets.textContent = assets == null ? '' : String(assets);
     },
     focus() { seg.querySelector('button.on').focus(); },
   };

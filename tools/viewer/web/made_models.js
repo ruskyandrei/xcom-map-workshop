@@ -142,7 +142,11 @@ export function modelWords(record, generated) {
   const g = generated?.model ?? {}, scale = scaleOf(generated);
   if (!record) return { title: g.asset ?? 'Model', sub: `Model · revision ${g.revision ?? '?'}`, state: 'Reading the model…' };
   const f = record.facts, sized = ownMesh(scale) ? ` · scale ${scale.map(v => fixed(v, 3)).join(' × ')}` : '';
-  const solids = record.collision?.mode === 'none' ? 'no collision (scenery)' : `${record.collision?.solids?.length ?? 0} collision hull${record.collision?.solids?.length === 1 ? '' : 's'}`;
+  // (a solid is a box where the asset's collision is filled boxes, a hull where it is hulls, either where the file
+  // gave them: model_collision.py)
+  const count = record.collision?.solids?.length ?? 0, mode = record.collision?.mode;
+  const noun = mode === 'boxes' ? (count === 1 ? 'box' : 'boxes') : mode === 'hulls' ? (count === 1 ? 'hull' : 'hulls') : (count === 1 ? 'solid' : 'solids');
+  const solids = mode === 'none' ? 'no collision (scenery)' : `${count} collision ${noun}`;
   return { title: record.name, sub: `Model · revision ${record.revision} · your library`,
            state: `${sizeWords(f.box, scale)}${sized} · ${f.triangles.toLocaleString('en-GB')} triangles · ${solids} · light ${record.light?.density ?? ''}` };
 }

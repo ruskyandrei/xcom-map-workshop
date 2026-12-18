@@ -34,10 +34,10 @@ import folder_scrub
 
 LOG_VERSION = 1
 # What the server writes, and what the page may send (Log.page refuses any other kind).
-SERVER_KINDS = {'session', 'job', 'request', 'requests', 'error', 'console', 'detail', 'capped', 'mark'}
+SERVER_KINDS = {'session', 'job', 'request', 'requests', 'error', 'console', 'detail', 'capped', 'mark', 'asset'}
 PAGE_KINDS = {'page', 'open', 'save', 'edit', 'select', 'view', 'window', 'slow', 'freeze', 'frames', 'notice', 'error'}
 # Past FILE_CAP only these are written: what a report can't do without.
-ALWAYS = {'session', 'job', 'error', 'mark', 'capped', 'detail'}
+ALWAYS = {'session', 'job', 'error', 'mark', 'capped', 'detail', 'asset'}
 KEEP_FILES, KEEP_DAYS, KEEP_BYTES, FILE_CAP = 20, 30, 200 << 20, 50 << 20
 PAGE_EVENTS, PAGE_BYTES = 500, 1 << 20       # one post of the page's: at most this many events and bytes
 TEXT_MAX, FIELDS_MAX = 8000, 60              # a page event's texts are cut to this, its fields to this many
@@ -196,7 +196,7 @@ class Log:
             with self.lock:
                 self._summary_due()
                 self._write(self.line(kind, src, fields, at, tab), kind)
-                if kind in ('error', 'mark', 'session', 'job'): self.file.flush()
+                if kind in ('error', 'mark', 'session', 'job', 'asset'): self.file.flush()
         except (OSError, ValueError, TypeError):
             self.failed += 1
 

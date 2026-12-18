@@ -79,6 +79,8 @@ DDS_NAME = 'page-%d.dds' % material_make.WRITER_VERSION
 CONTROL = ('URB_Bar', 'ArcadeMachine.Materials.ArcadeMachine')
 SEE_THROUGH = ('BLEND_Translucent', 'BLEND_Additive', 'BLEND_Modulate')
 _LOCKS, _LOCK = {}, threading.Lock()
+# the file's pictures each of the Build's textures of a slot is made from (material_make.slot_textures)
+ROLE_PICTURES = dict(Diffuse=('baseColor', 'emissive'), Normal=('normal',), Spc_Ems_Mpc_Opc=('metallicRoughness', 'emissive'))
 
 
 def code():
@@ -244,13 +246,16 @@ def _page_file(cache, record, data_of):
         slots = []
         for slot in record['slots']:
             textures = {}
+            named = _named_pictures(model, slot.get('source'))
             for role, t in material_make.slot_textures(model, slot.get('source')).items():
                 path = _texture_path(cache, t['key'])
                 if not path.is_file():
                     mips = material_make.encoded(cache, role, t['key'], t['make'])
                     _write(path, dds_header(mips[0][0], mips[0][1], 'DXT1', len(mips[0][2]), len(mips))
                            + b''.join(b for _, _, b in mips))
-                textures[role] = dict(key=t['key'], side=t['side'])
+                # (the file's pictures it is made from, each with its own sides: the asset view's Materials)
+                textures[role] = dict(key=t['key'], side=t['side'], limit=material_make.LIMITS[role],
+                                      pictures=[named[n] for n in ROLE_PICTURES[role] if n in named])
             slots.append(dict(name=slot['name'], textures=textures))
         solids, notes = solids_of(geo, record['collision']['mode'], record['collision'].get('cell'))
         page = dict(version=PAGE_VERSION, digest=digest, facts=asset_model.facts(geo), sections=sections, slots=slots,
@@ -260,9 +265,27 @@ def _page_file(cache, record, data_of):
         return page
 
 
+def _named_pictures(model, source):
+    """{glTF role: {role, name, width, height, bytes}} of the pictures the file's material `source` names."""
+    material = model['materials'][source] if source is not None and source < len(model['materials']) else None
+    out = {}
+    for role, index in ((material or {}).get('images') or {}).items():
+        image = model['images'][index]
+        out[role] = dict(role=role, name=image['name'], width=image['width'], height=image['height'],
+                         bytes=len(image['data']))
+    return out
+
+
+def _cells():
+    """The cells a filled box's collision may take (asset_store.COLLISION_CELLS, model_collision.CELLS)."""
+    import asset_store
+    return asset_store.COLLISION_CELLS
+
+
 def _row(store, cache, summary):
     """A listing row: the summary's words, and for a model that reads, its digest, facts and record's address."""
-    row = {k: summary.get(k) for k in ('id', 'name', 'tags', 'revision', 'savedAt', 'state', 'error') if k in summary}
+    row = {k: summary.get(k) for k in ('id', 'name', 'tags', 'revision', 'savedAt', 'state', 'error', 'schemaVersion',
+                                       'bytes') if k in summary}
     row['record'] = '/assets/models/%s.json' % summary['id']
     if summary.get('state') != 'ok':
         return row
@@ -282,7 +305,13 @@ def listing(store, cache, words=()):
         rows = store.list('model', words)
     except ProjectError as error:
         raise ProjectError(500, 'The asset library could not be read: %s' % error.message)
-    return dict(version=PAGE_VERSION, models=[_row(store, cache, r) for r in rows], folder=store.root.is_dir())
+    starred = set(store.favourites())
+    out = [_row(store, cache, r) for r in rows]
+    for row in out:
+        if 'model/' + row['id'] in starred:
+            row['favourite'] = True
+    # (the Open window's Assets side counts the deleted ones it can restore)
+    return dict(version=PAGE_VERSION, models=out, folder=store.root.is_dir(), deleted=len(store.deleted('model')))
 
 
 def _deleted(store, cache, aid):
@@ -311,14 +340,21 @@ def model(store, cache, aid, control=None):
     textures for a slot's textures (control_material), or None where there is none to read."""
     if store is None:
         raise ProjectError(404, 'No assets folder is set.', code='missing', id=aid)
+    read_only = None
     try:
         record = store.load('model', aid)
     except ProjectError as error:
         if error.extra.get('code') == 'missing':
             raise ProjectError(404, error.message, code='missing', id=aid, deleted=_deleted(store, cache, aid))
-        raise
+        if error.extra.get('code') != 'newer':
+            raise
+        record = _lenient(store, aid, error)
+        read_only = dict(code='newer', words=error.message, schemaVersion=error.extra.get('schemaVersion'))
     page = _page_file(cache, record, lambda: store.read_file('model', aid, 'model.glb', record))
     digest = page['digest']
+    # (the modes and cells the store takes, every one the Build makes, in model_collision's order)
+    import model_collision
+    modes = list(model_collision.MODES)
     textures = {}
     for slot in page['slots']:
         for role, t in slot['textures'].items():
@@ -346,9 +382,63 @@ def model(store, cache, aid, control=None):
                           bounds=bounds_of(page['facts']['box'])),
                 slots=[dict(name=s['name'], material='asset:%s:m%d' % (digest[:16], k)) for k, s in enumerate(page['slots'])],
                 materials=materials, textures=textures,
-                collision=dict(mode=record['collision']['mode'], cell=record['collision'].get('cell'), solids=page['solids']),
+                collision=dict(mode=record['collision']['mode'], cell=record['collision'].get('cell'), solids=page['solids'],
+                               modes=modes + ([record['collision']['mode']] if record['collision']['mode'] not in modes else []),
+                               cells=list(_cells())),
                 light=dict(density=record['light']['density']), flags=record.get('flags'),
-                approximation=approximation, notes=page['notes'])
+                approximation=approximation, notes=page['notes'],
+                # what the asset view edits and shows (contracts section 27a): the record's size and pivot, where it
+                # came from, its file's bytes, each slot's textures with the pictures they are made from
+                size=record['size'], pivot=record['pivot'], origin=record.get('origin'),
+                schemaVersion=record.get('schemaVersion'), bytes=record['files']['model.glb']['bytes'],
+                # (the roles a placement takes before the asset's own flags: piece_flags.MADE_SHELL's, a structure's
+                # or, with collision none, scenery's)
+                roleDefaults=_role_defaults(),
+                pictures=[dict(name=s['name'], textures=[dict(role=role, side=t['side'], limit=t.get('limit'),
+                                                              pictures=t.get('pictures', []))
+                                                         for role, t in s['textures'].items()]) for s in page['slots']],
+                **({'readOnly': read_only} if read_only else {}))
+
+
+def _role_defaults():
+    import piece_flags
+    return {k: dict(piece_flags.MADE_SHELL[k]) for k in ('structure', 'scenery')}
+
+
+def _lenient(store, aid, error):
+    """The record of a model saved by a newer editor, its fields this editor knows (and their known fields) read for
+    the asset view to show it, never to save: `error` raised again where those don't make a record this editor
+    reads."""
+    import asset_store
+    try:
+        raw = json.loads(store.record_path('model', aid).read_text(encoding='utf-8'))
+        kept = {k: v for k, v in raw.items() if k in asset_store.COMMON + ('files', 'size', 'pivot', 'slots', 'collision',
+                                                                            'light', 'flags')}
+        kept['schemaVersion'] = asset_store.SCHEMA_VERSION['model']
+        got = raw.get('collision') or {}
+        kept['collision'] = dict(mode=got.get('mode'), **({'cell': got['cell']} if 'cell' in got else {}))
+        kept['light'] = dict(density=(raw.get('light') or {}).get('density'))
+        kept['slots'] = [dict(name=s.get('name'), source=s.get('source')) for s in raw.get('slots') or [] if isinstance(s, dict)]
+        asset_store.validate('model', kept, aid)
+    except (OSError, ValueError, TypeError, AttributeError, ProjectError):
+        raise error from None
+    return kept
+
+
+def collision(store, cache, aid, mode, cell=None):
+    """The model's collision solids made in `mode` (one of asset_store.COLLISION_MODES) with `cell` (a filled box's,
+    one of asset_store.COLLISION_CELLS; None: the record's), at its saved size and pivot, and their notes: what the
+    asset view's Collision shows of a mode chosen and not saved yet."""
+    import asset_store
+    if mode not in asset_store.COLLISION_MODES:
+        raise ProjectError(400, f'No collision mode {mode!r}: they are {", ".join(asset_store.COLLISION_MODES)}.')
+    if cell is not None and cell not in asset_store.COLLISION_CELLS:
+        raise ProjectError(400, f'No collision cell {cell!r}: they are {", ".join(map(str, asset_store.COLLISION_CELLS))} units.')
+    record = store.load('model', aid)
+    cell = cell if cell is not None else record['collision'].get('cell')
+    geo, _ = asset_model.cached(cache, _digest_of(record), record, store.read_file('model', aid, 'model.glb', record))
+    solids, notes = solids_of(geo, mode, cell)
+    return dict(id=aid, mode=mode, cell=cell, solids=solids, notes=[n['words'] for n in notes])
 
 
 # ---------------------------------------------------------------- the materials
@@ -478,6 +568,13 @@ def answer(parts, query, store, cache, control=None):
         return 200, listing(store, cache, words)
     if len(parts) == 2 and parts[0] == 'models' and parts[1].endswith('.json'):
         return 200, model(store, cache, parts[1][:-5], control)
+    if len(parts) == 3 and parts[0] == 'models' and parts[2] == 'collision.json':
+        if store is None:
+            raise ProjectError(404, 'No assets folder is set.', code='missing', id=parts[1])
+        cell = (query.get('cell') or [''])[0]
+        if cell and not cell.isdigit():
+            raise ProjectError(400, f'No collision cell {cell!r}.')
+        return 200, collision(store, cache, parts[1], (query.get('mode') or [''])[0], int(cell) if cell else None)
     raise ProjectError(404, 'No such asset address.')
 
 

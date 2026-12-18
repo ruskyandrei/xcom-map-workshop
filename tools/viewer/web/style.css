@@ -1478,3 +1478,109 @@ body.tactical .buildrail .buildfly { display: none; }
 .lookcard small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .looktags { display: flex; gap: 4px; flex-wrap: wrap; min-height: 0; }
 .lookempty { color: var(--muted); padding: 20px; }
+/* The user's assets: the Open window's Assets side, the Import a model window (asset_library.js, asset_import.js; the
+   asset library plan, design 1A) */
+.openpair.three { grid-template-columns: 1fr 1fr 1fr; }
+.openpair.three button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; text-align: center; }
+.openpair.three button .i { grid-row: auto; }
+.openpair.three button kbd:empty { display: none; }
+.openpair.three button small { grid-column: auto; }
+.cardsbox { position: relative; flex: 1; min-height: 160px; display: flex; }
+.cardsbox > .opencards { flex: 1; }
+.dropzone { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; border: 2px dashed #68b6ba; border-radius: 6px; background: rgba(21, 29, 36, .94); color: #e3eaef; font-size: 15px; z-index: 2; }
+.dropzone small { display: block; margin-top: 6px; color: var(--muted); font-size: 11px; }
+.card > canvas.thumb, .card > .thumb { width: 100%; height: auto; max-width: 168px; aspect-ratio: 1; align-self: center; background: #0d1318; }
+.card > span.thumb { display: grid; place-items: center; color: var(--muted); border-radius: 3px; }
+.card > span.thumb .i { width: 44px; height: 44px; stroke-width: 1.2; }
+.card .cardline { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.card .cardline strong { flex: 1; min-width: 0; }
+.card .cardline .lookstar { border: 0; background: none; padding: 0 2px; }
+.card .weightline { color: #a9bcc6; }
+.card .weightline b { color: #e3eaef; font-weight: 600; }
+.card.deletedcard { opacity: .72; }
+.mapchip.dimchip { color: #9fb0ba; }
+.cardsempty { grid-column: 1 / -1; margin: 10px; color: var(--muted); font-size: 12px; }
+.importprogress { display: grid; gap: 6px; }
+.importprogress .busyrow { border-top: 0; padding: 0; font-size: 12px; }
+.importprogress .busyrow span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.importtags { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+.importtags .chip { display: inline-flex; align-items: center; gap: 3px; }
+.importtags .chipx { min-width: 0; min-height: 0; width: auto; height: auto; border: 0; background: none; color: var(--muted); padding: 0 1px; font-size: 13px; line-height: 1; cursor: pointer; }
+.importtags .taginput { width: 140px; background: var(--field); border: 1px solid var(--border); border-radius: 4px; color: #e3eaef; font: inherit; padding: 3px 7px; outline: none; }
+.importrow.bad .mark, .importrow.bad .what { color: #ff9c8a; }
+.importrefused .remedy { color: #d9c9a3; }
+.importrefused .exportsteps { margin: 0; color: #c8d7df; }
+/* The asset view (asset_view.js; design 2A): the map's own controls stand aside while a model is open */
+body:not(.assetmode) .assetonly { display: none !important; }
+body.assetmode #library, body.assetmode #inspector, body.assetmode #volumePanel, body.assetmode #landingPanel, body.assetmode #skyrangerPanel,
+body.assetmode #spawnPanel, body.assetmode #effectPanel, body.assetmode #diagonalPanel, body.assetmode #patchPanel, body.assetmode #gridPanel,
+body.assetmode #tacticalPanel, body.assetmode #missionPick, body.assetmode #previewChip, body.assetmode #editCount, body.assetmode #editResetAll, body.assetmode #projectBuild, body.assetmode #playGroup, body.assetmode #editBox,
+body.assetmode .buildrail, body.assetmode #editSpace, body.assetmode #editPivot, body.assetmode #editLinked, body.assetmode #sceneryGroup,
+body.assetmode #floorGroup, body.assetmode .viewsub, body.assetmode #queueChip { display: none !important; }
+#assetPanel { position: absolute; right: 12px; top: 12px; width: 300px; max-height: calc(100% - 84px); overflow: auto; padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 8px; scrollbar-gutter: stable; scrollbar-width: thin; }
+#assetPanel[hidden] { display: none; }
+#assetPanel .assetname { width: 100%; background: transparent; border: 1px solid transparent; border-radius: 4px; color: #eef3f6; font: inherit;
+  font-size: 15px; font-weight: 600; padding: 2px 4px; margin-left: -5px; }
+#assetPanel .assetname:hover, #assetPanel .assetname:focus { border-color: var(--border); background: var(--field); outline: none; }
+#assetPanel .lightnote { margin: 0; }
+#assetPanel .assetacts { margin: 0; }
+#assetPanel .accent { border-color: #3f7c7c; color: var(--accent-text); background: #1c3034; }
+#assetPanel .labelled { display: inline-flex; align-items: center; gap: 6px; }
+#assetPanel .labelled .i { width: 15px; height: 15px; }
+.assetfold .row { display: flex; flex-wrap: wrap; gap: 5px; }
+.assetfold .row button, .assetfold .seg button { min-height: 25px; padding: 3px 9px; font-size: 12px; }
+.assetfold .check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #c8d7df; margin: 2px 0; }
+.assetfold .slotname { font-size: 12px; color: #e3eaef; margin-top: 4px; }
+.assetfold .texturerow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; margin: 4px 0 6px; }
+.assetfold .texturerow .posehead { display: flex; gap: 8px; align-items: baseline; font-size: 12px; min-width: 0; }
+.assetfold .texturerow .headname { flex: none; }
+.assetfold .texturerow .v { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seg.costseg { display: flex; min-width: 0; }
+.seg.costseg > span { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 3px 4px; font-size: 12px; color: #a9bcc6;
+  border: 1px solid var(--border); margin-left: -1px; background: #1b252e; }
+.seg.costseg > span:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+.seg.costseg > span:last-child { border-radius: 0 4px 4px 0; }
+.seg.costseg > span.on { background: var(--accent-bg); border-color: #3f7c7c; color: var(--accent-text); z-index: 1; }
+.seg.costseg > span small { font-size: 10px; color: var(--muted); }
+.notelist { margin: 0; padding-left: 16px; font-size: 12px; color: #a9bcc6; display: grid; gap: 3px; }
+.weighttable { width: 100%; border-collapse: collapse; font-size: 12px; color: #c8d7df; }
+.weighttable th { text-align: right; font-weight: 500; color: var(--muted); font-size: 11px; padding: 2px 4px; }
+.weighttable th:first-child { text-align: left; }
+.weighttable td { padding: 3px 4px; border-top: 1px solid #1f2a32; text-align: right; white-space: nowrap; }
+.weighttable td:first-child { text-align: left; white-space: normal; }
+.weighttable td.muted { color: var(--muted); text-align: left; }
+.saveasrow { display: flex; gap: 6px; padding: 4px 8px; }
+.saveasrow input { flex: 1; min-width: 0; background: var(--field); border: 1px solid var(--border); border-radius: 4px; color: #e3eaef; font: inherit; padding: 4px 7px; }
+#projectButton:disabled { opacity: .55; cursor: default; }
+/* What the user's assets add to a map (weight_box.js; design 4B): the Build options window's forecast and the Build
+   window's measured box */
+.wbox { border: 1px solid var(--border); border-radius: 6px; background: #151e25; padding: 10px 12px; margin: 10px 0 4px; display: grid; gap: 7px; }
+.wbox[hidden] { display: none; }
+.wbox.warn { border-color: #8a6a2e; background: #231d12; }
+.wboxhead { display: flex; align-items: baseline; gap: 8px; }
+.wboxhead strong { font-size: 13px; color: #e3eaef; }
+.wboxhead .muted { font-size: 12px; }
+.wboxhead small { margin-left: auto; font-size: 11px; color: var(--muted); }
+.wfigs { display: flex; gap: 26px; }
+.wfig b { display: block; font-size: 20px; font-weight: 600; color: #eef3f6; line-height: 1.2; }
+.wfig small { font-size: 11px; color: var(--muted); }
+.wfig.hot b { color: #f0c070; }
+.wbar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: #0f161b; }
+.wbar span { height: 100%; }
+.wtexture { background: #5aa5c8; }
+.wmesh { background: #8fbf7a; }
+.wlight { background: #e2b85a; }
+.wkey { display: flex; gap: 12px; font-size: 11px; color: var(--muted); }
+.wkey span { display: inline-flex; align-items: center; gap: 4px; }
+.wkey i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+.wbox .weighttable { margin: 0; }
+.wnote { margin: 0; font-size: 12px; color: #c8d7df; }
+.wnote.muted { color: var(--muted); }
+.wbox.warn .wnote:not(.muted) { color: #f3d9a6; }
+.wboxacts { display: flex; gap: 8px; margin: 0; }
+.wbox .weighttable small.muted { color: var(--muted); font-size: 11px; }
+.wboxacts button { min-height: 26px; padding: 3px 10px; font-size: 12px; }
+.assetfold .cellrow { align-items: center; }
+/* (a model's found rows wrap, as design 1A's do: a collision's note is a sentence) */
+#assetImportFound .importrow .words { white-space: normal; }

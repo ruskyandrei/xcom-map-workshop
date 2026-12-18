@@ -25,11 +25,22 @@ import { PREFAB_TILES, prefabStageLevels } from './prefab_document.js';
 import { createPrefabTest } from './prefab_test.js';
 import { api as projectApi, uuid } from './project.js';
 import { createSquadDialog, squadLine } from './squad.js';
+import { forecastWeight } from './asset_api.js';
+import { drawWeightBox } from './weight_box.js';
 import { plural, short, text } from './dom_words.js';
 
 export function createBuildPlay({ $, actorIndex, findActor, bakeNote, banner, buildChanged, builderDocument, builderRecords, dirty, dragHint,
                                   flashHint, gizmo, headerMissions, mapLabel, needsPrepare, openBugReport, projectsAvailable, saveProject,
-                                  selectActors, setZones, showFileDialog, showPop, showPrepare, showSpawn, zonesNow }) {
+                                  selectActors, setZones, showFileDialog, showPop, showPrepare, showSpawn, zonesNow,
+                                  modelDocument = () => null, openAsset = () => {} }) {
+  // What the user's assets add to the map (asset_weight.py): the forecast of what is on screen for the Build options
+  // window, asked only when it places models (modelDocument(): {added} of its model placements, or null); the measured
+  // box of a finished build is its package's (builds.py assetWeight).
+  const weightForecast = projectId => {
+    const doc = modelDocument();
+    return doc?.added?.length ? forecastWeight(doc, projectId) : null;
+  };
+  let weightDrawn = null;
   // Build (Ctrl+B, the header's Build): a panel first asks whether to bake the lighting (build_options.js; off by default),
   // then the open project is saved if it has unsaved changes (Save itself never builds) and the server builds the saved
   // revision (tools/viewer/builds.py runs tools/editor/build.py, with --quick when not baking): the variant package in the
@@ -73,7 +84,7 @@ export function createBuildPlay({ $, actorIndex, findActor, bakeNote, banner, bu
           fold.querySelector('summary').focus();
         },
       },
-      times: lastBuild?.package?.times ?? {}, bakeNote: bakeNote(),
+      times: lastBuild?.package?.times ?? {}, bakeNote: bakeNote(), weight: weightForecast(project.doc.id),
       ok: 'Build', onBuild: ({ quick }) => buildProject(quick),
     });
   }
@@ -262,6 +273,13 @@ export function createBuildPlay({ $, actorIndex, findActor, bakeNote, banner, bu
       text(result, 'div', job.error ?? 'See the log.');
     }
     if (buildView.report) text(result, 'div', buildView.report, 'path');
+    // what the user's assets added to the built map (measured: the build manifest's table), drawn once a package
+    const measured = built && pkg?.assetWeight ? pkg.assetWeight : null, weightKey = measured ? `${pkg.buildId ?? pkg.folder}|${pkg.revision}` : null;
+    if (weightKey !== weightDrawn) {
+      weightDrawn = weightKey;
+      drawWeightBox($('buildResultWeight'), measured, { top: null, measured: true,
+                                                         onOpen: id => { if (!$('buildClose').hidden) $('buildClose').click(); openAsset(id); } });
+    }
     if (install) setParagraphs(text(result, 'div', '', `install ${install.state}`), install.state === 'running' ? 'Installing it and starting the game…' : install.message);
     const play = $('buildPlay'), cantPlay = playBlocked(playStatus);
     play.hidden = !playable;
@@ -462,7 +480,7 @@ export function createBuildPlay({ $, actorIndex, findActor, bakeNote, banner, bu
       note: `${what} installed in ${where} under a play name of its own, and the game started in a battle on it. ${current
         ? `Its last build (lighting ${current.quick ? 'not baked' : 'baked'}) can be played as it is, or it can be built again first.`
         : 'It is built first and played when the build ends.'}`,
-      times: lastBuild?.package?.times ?? {}, bakeNote: bakeNote(),
+      times: lastBuild?.package?.times ?? {}, bakeNote: bakeNote(), weight: weightForecast(project.doc.id),
       missions, mission: missionPickValue, missionNote: playMissionNote, saving: savingOption(missionPickValue),
       squad: squadLine(playStatus.squad),
       ok: 'Build and play', onBuild: ({ quick, mission, saving }) => playChosen(quick ? 'quick' : 'full', mission, saving),
@@ -524,8 +542,8 @@ export function createBuildPlay({ $, actorIndex, findActor, bakeNote, banner, bu
            mapBakeHelp: $('buildMapBakeHelp'), testBakeHelp: $('buildTestBakeHelp'),
            savingRow: $('buildSavingRow'), saving: $('buildSaving'), savingHelp: $('buildSavingHelp'),
            squadRow: $('buildSquadRow'), squad: $('buildSquad'),
-           close: $('buildOptionsClose'), cancel: $('buildOptionsCancel') },
-    onSquad: () => squadDialog.show() });
+           close: $('buildOptionsClose'), cancel: $('buildOptionsCancel'), weight: $('buildWeight') },
+    onSquad: () => squadDialog.show(), onAsset: id => openAsset(id) });
   // Test squad setup (squad.js; Settings menu, and the play dialog's squad line): the one squad every play lands with.
   // A save refreshes the play status, so the squad line of an open play dialog and the Settings menu follow it.
   const squadDialog = createSquadDialog({
@@ -578,7 +596,7 @@ export function createBuildPlay({ $, actorIndex, findActor, bakeNote, banner, bu
         + '.',
         Math.max(x, y) > PREFAB_TILES ? `It is too large for the ${PREFAB_TILES} by ${PREFAB_TILES} tile stage: the test will say so.` : '',
         revision, `Game install ${target}`].filter(Boolean).join(' '),
-      ok: 'Build and test', bake: false, prefabTest: true, saving: { key: playStatus?.saveKey ?? 'F5' },
+      ok: 'Build and test', bake: false, prefabTest: true, saving: { key: playStatus?.saveKey ?? 'F5' }, weight: weightForecast(null),
       squad: squadLine(playStatus?.squad),
       onBuild: ({ quick, saving }) => prefabTest.start(builderDocument(), quick, dirty() || !builder.doc.revision, saving),
     });

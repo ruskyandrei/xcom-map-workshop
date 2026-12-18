@@ -48,6 +48,8 @@
     <symbol id="i-kind" viewBox="0 0 24 24"><rect x="4" y="4" width="6.500" height="6.500" rx="1"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1"/></symbol>
     <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4.500 12a7.500 7.500 0 1 0 2.200-5.300"/><path d="M5 3.500v5h5"/><circle cx="12" cy="12" r="1.200" fill="currentColor"/></symbol>
     <symbol id="i-map" viewBox="0 0 24 24"><path d="M3.500 6.500l5.500-2 6 2 5.500-2v13l-5.500 2-6-2-5.500 2z"/><path d="M9 4.500v13M15 6.500v13"/></symbol>
+    <symbol id="i-asset" viewBox="0 0 24 24"><path d="M4 15.5l6-9 4 6 2.5-3.5 3.5 6.5z"/><circle cx="16.5" cy="6" r="1.8"/><path d="M3.5 19.5h17"/></symbol>
+    <symbol id="i-collision" viewBox="0 0 24 24"><path d="M4.5 8.5l7.5-4 7.5 4v8l-7.5 4-7.5-4z" stroke-dasharray="2.4 1.8"/><path d="M8 12.5h8M12 8.5v8"/></symbol>
     <symbol id="i-prefab" viewBox="0 0 24 24"><path d="M12 3.500l7 3.800v7.400l-7 3.800-7-3.800V7.300z"/><path d="M5 7.300l7 3.800 7-3.800M12 11.100v7.400"/><path d="M8.500 21h7"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 11v5.500M12 7.600v.4"/></symbol>
     <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4.500M12 17v.4"/></symbol>
@@ -59,6 +61,7 @@
   <header>
     <div class="brand" title="XCOM Map Workshop"><img class="logo" src="logo.svg" width="30" height="30" alt="XCOM Map Workshop"></div>
     <button id="projectButton" class="pick projectpick" type="button" data-pop="projectMenu" aria-expanded="false" aria-haspopup="menu" title="Project: save, save as, open (Ctrl+S saves, Ctrl+O opens)"><small>Project</small><span id="projectTitle">None</span></button>
+    <button id="assetButton" class="pick projectpick mappick" type="button" data-pop="assetMenu" aria-expanded="false" aria-haspopup="menu" title="The model open in the asset view: Save, Save as new and Close" hidden><small>Model</small><span id="assetTitle"></span></button>
     <button id="mapButton" class="pick projectpick mappick" type="button" data-pop="mapMenu" aria-expanded="false" aria-haspopup="menu" title="The map that is open: its settings, missions and picture, and Open: another map or a prefab"><small>Map</small><span id="mapTitle">…</span></button>
     <label class="pick" id="missionPick" hidden><small>Mission</small><select id="mission" aria-label="Mission"></select></label>
     <span id="previewChip" class="chip warn" hidden title="A patch laid over its map as the viewer reads it. Projects are made on a map opened from the map browser.">Patch preview</span>
@@ -117,6 +120,7 @@
               <label class="check" title="The map's spawn points (pods, Meld points, drop-in points, starts and other points) and the objectives of the mission the header shows (the bomb and its power nodes, things to use), as markers picked ahead of the piece behind them. The Spawns view (Shift+U) shows them alone; a data recovery's or covert extraction's parts are the EXALT view's (Shift+T)"><input id="normalSpawns" type="checkbox"> Spawn points and objectives</label>
               <label class="check" id="normalZonesRow" title="The landing zones: where the squad lands, drawn as the evac zone, the six soldier points and an arrow for the way it faces, each with its number. A click on a zone's number, or on a soldier point ahead of the piece behind it, picks it, to move and turn with its gizmo; the tile grid shows the tiles its soldiers stand on. The Landing zones view (Shift+Z) shows them alone, over everything"><input id="normalZones" type="checkbox" checked> Landing zones</label>
             </div>
+            <button id="editCollision" type="button" title="Collision view (Shift+O): what the game collides with of the model open in the asset view, drawn over it" aria-pressed="false" hidden><svg class="i"><use href="#i-collision"/></svg><span>Collision</span><kbd>Shift+O</kbd></button>
             <button id="editBuildings" type="button" title="Buildings view (Shift+B): the boxes that make pieces a building for the game, to draw, stretch, move and tie to a building and a floor. While it is on only boxes are selected, never a piece" aria-pressed="false"><svg class="i"><use href="#i-building"/></svg><span>Buildings</span><kbd>Shift+B</kbd></button>
             <button id="editLights" type="button" title="Lights view (Shift+L): the map's lights, to select, move, recolour, copy and delete. While it is on only lights are selected, never a piece" aria-pressed="false"><svg class="i"><use href="#i-light"/></svg><span>Lights</span><kbd>Shift+L</kbd></button>
             <div id="lightsFlyout" class="viewsub" role="group" aria-label="Lights view">
@@ -209,6 +213,17 @@
         <button id="projectManage" type="button" role="menuitem" title="Every project with its last build: select several and install them in the game for campaigns (as additional maps, or replacing the originals), or zip them into one map pack"><span>Manage projects…</span></button>
       </div>
     </section>
+    <section id="assetMenu" class="panel pop left mapmenu" aria-label="This model" hidden>
+      <h3>This model</h3>
+      <div id="assetInfo" class="projectinfo"></div>
+      <div class="menuitems" role="menu" aria-label="This model">
+        <button id="assetSave" type="button" role="menuitem" title="Save the model's changes as its next revision (the one before is kept)"><span>Save</span><kbd>Ctrl+S</kbd></button>
+        <button id="assetSaveAs" type="button" role="menuitem" title="Save these changes as a new model of the same file, the open one left as saved"><span>Save as new…</span></button>
+        <div id="assetSaveAsRow" class="saveasrow" hidden><input id="assetSaveAsName" maxlength="120" autocomplete="off" spellcheck="false" aria-label="The new model's name"><button id="assetSaveAsOk" type="button">Save</button></div>
+        <hr>
+        <button id="assetClose" type="button" role="menuitem" title="Close the model: the map or prefab comes back as it was (asked first where there are changes)"><span>Close the model</span><kbd id="assetCloseTo"></kbd></button>
+      </div>
+    </section>
     <section id="mapMenu" class="panel pop left mapmenu" aria-label="Map or prefab" hidden>
       <h3 id="docHead">This map</h3>
       <div id="docInfo" class="projectinfo"></div>
@@ -228,9 +243,10 @@
         <button id="prefabRecover" type="button" role="menuitem" hidden title="Look again for the pieces this prefab could not read, by the recipes it saved (after All maps has read the game's maps again)"><span>Find missing pieces</span></button>
       </div>
       <h3>Open</h3>
-      <div class="openpair">
+      <div class="openpair three">
         <button id="openMaps" type="button" title="Open another map: every map the game install plays, by mission (M)"><svg class="i"><use href="#i-map"/></svg><span>A map…</span><kbd>M</kbd><small id="openMapsCount"></small></button>
         <button id="openPrefabs" type="button" title="Open a prefab in the builder: your prefabs, with their pictures"><svg class="i"><use href="#i-prefab"/></svg><span>A prefab…</span><kbd id="openPrefabsKey"></kbd><small id="openPrefabsCount"></small></button>
+        <button id="openAssets" type="button" title="Open one of your models in the asset view: your imported models, to import, rename, duplicate, delete and restore them"><svg class="i"><use href="#i-asset"/></svg><span>An asset…</span><kbd></kbd><small id="openAssetsCount"></small></button>
       </div>
       <div class="menuitems menufoot" role="menu" aria-label="New">
         <button id="docNewPrefab" type="button" role="menuitem" title="An empty prefab builder, to build a prefab from pieces of any map"><span>New prefab</span></button>
@@ -297,7 +313,7 @@
         </div>
         <div id="modelNote" class="libscan" hidden></div>
         <div id="modelList" class="liblist" role="list"></div>
-        <div id="modelFoot" class="libfoot"></div>
+        <div class="libfoot prefabfoot"><span id="modelFoot"></span><button id="modelAll" class="textbutton" type="button" title="Every model with its picture and what it adds to a map: import, open in the asset view, rename, duplicate, delete and restore">All assets…</button></div>
       </div>
     </section>
     <section id="spawnPanel" class="panel" aria-label="Spawn point or objective" hidden>
@@ -469,6 +485,7 @@
         </details>
       </div>
     </section>
+    <section id="assetPanel" class="panel assetpanel" aria-label="The model open" hidden></section>
     <section id="inspector" class="panel" aria-label="Selected piece" hidden>
       <div id="details"></div>
       <div class="actions" role="toolbar" aria-label="Selection">
@@ -491,7 +508,8 @@
         <div id="modelFacts" class="lightnote"></div>
         <div id="modelChanged" class="lightnote warn" hidden></div>
         <div id="modelExtra" class="lightnote" hidden></div>
-        <div id="modelMissing" class="modelmissing" hidden><strong id="modelMissingHead"></strong><span id="modelMissingText"></span></div>
+        <div id="modelMissing" class="modelmissing" hidden><strong id="modelMissingHead"></strong><span id="modelMissingText"></span>
+          <div class="row"><button id="modelRestore" type="button" title="Put the deleted model back in your library under its id: every placement of it draws again" hidden>Restore</button><button id="modelImport" type="button" title="Import its .glb file into your library (the Open window's Assets side)">Import…</button></div></div>
         <div id="modelHow" class="lightnote how"></div>
       </div>
       <div id="durabilityBox" class="lightbox" hidden>
@@ -812,6 +830,7 @@
       <div id="lookGroup" class="group"><span class="label">Look</span><div id="lighting" class="seg" role="group" aria-label="Look"><button data-value="game" title="The map as the game shows it: its materials, its baked and placed lights, its fog, colour and sky (K switches the look)">Game</button><button data-value="neutral" title="Even studio light, for building (K switches the look)">Neutral</button></div></div>
       <div id="sceneryGroup" class="group"><span class="label">Scene</span><div id="scenery" class="seg" role="group" aria-label="Scene"><button data-value="interior" title="The playable interior: the area and floors the game plays on">Interior</button><button data-value="full" title="Everything in the map, with backdrops and roofs">Full</button></div></div>
       <div id="floorGroup" class="group"><span class="label">Floors</span><div id="floor" class="seg" role="group" aria-label="Show through floor"></div></div>
+      <div id="assetLightGroup" class="group assetonly"><span class="label">Light</span><span class="chip" title="The model is lit by the open map's light as the view draws it; a baked Build bakes each placement's own">Live light</span></div>
     </div>
     <div id="statsLine" class="panel" hidden><span id="status">Opening cache</span><span id="lightCount"></span><span id="stats"></span></div>
   </main>
@@ -993,6 +1012,47 @@
       <div id="openPrefabCards" class="cards opencards" role="listbox" aria-label="Prefabs"></div>
       <div id="openPrefabActs" class="openacts" hidden></div>
       <div class="mapfoot"><button id="openPrefabImport" type="button" title="Add a prefab file someone passed on to the library">Import…</button><input id="openPrefabFile" type="file" accept=".json,application/json" hidden><span id="openPrefabCount"></span><button id="openPrefabOk" class="primary" type="submit">Open</button><button id="openPrefabCancel" type="button">Cancel</button></div>
+    </form>
+  </div>
+  <div id="openAssetDialog" class="modal" hidden>
+    <form id="openAssetForm" class="panel filedialog mapdialog opendialog assetdialog" role="dialog" aria-modal="true" aria-labelledby="openAssetTitle" novalidate>
+      <div class="dialoghead"><h2 id="openAssetTitle">Open</h2><button id="openAssetClose" class="icon" type="button" title="Cancel (Esc)" aria-label="Cancel"><svg class="i"><use href="#i-close"/></svg></button></div>
+      <div class="openbar">
+        <div class="mapfind"><svg class="i"><use href="#i-search"/></svg><input id="openAssetFilter" type="search" autocomplete="off" spellcheck="false" placeholder="Find an asset: name or tag" aria-label="Find an asset" aria-controls="openAssetCards"></div>
+        <div id="openAssetOrder" class="seg" role="group" aria-label="Order"><button type="button" data-value="saved" class="on" title="The asset saved last first">Last saved</button><button type="button" data-value="name" title="By name, A to Z">Name</button></div>
+      </div>
+      <div id="openAssetChips" class="mapchips" role="group" aria-label="Show"></div>
+      <p id="openAssetPlace" class="openplace">A model is placed from the Add panel's Models (P). Drop a .glb file anywhere on this window to import it.</p>
+      <div id="openAssetNote" class="libscan" hidden></div>
+      <div class="cardsbox">
+        <div id="openAssetCards" class="cards opencards" role="listbox" aria-label="Assets"></div>
+        <div id="openAssetDrop" class="dropzone" hidden><div>Drop to import<small>A .glb model: it is checked before anything is kept</small></div></div>
+      </div>
+      <div id="openAssetActs" class="openacts" hidden></div>
+      <div class="mapfoot"><button id="openAssetImport" type="button" title="Import a model: a .glb file (glTF binary) exported from Blender">Import…</button><input id="openAssetFile" type="file" accept=".glb,model/gltf-binary" hidden><span id="openAssetCount"></span><button id="openAssetOk" class="primary" type="submit">Open</button><button id="openAssetCancel" type="button">Cancel</button></div>
+    </form>
+  </div>
+  <div id="assetImportDialog" class="modal" hidden>
+    <form id="assetImportForm" class="panel filedialog importdialog" role="dialog" aria-modal="true" aria-labelledby="assetImportTitle" novalidate>
+      <div class="dialoghead"><h2 id="assetImportTitle">Import a model</h2><button id="assetImportClose" class="icon" type="button" title="Cancel (Esc)" aria-label="Cancel"><svg class="i"><use href="#i-close"/></svg></button></div>
+      <div class="importfile"><b id="assetImportFile"></b><span id="assetImportSize"></span><span id="assetImportFormat" class="chip" hidden>glTF 2.0, binary</span></div>
+      <div id="assetImportProgress" class="importprogress" hidden>
+        <div class="busyrow"><span class="busyring"></span><span id="assetImportProgressText"></span><button id="assetImportStop" class="textbutton" type="button" title="Stop: nothing of the file is kept">Cancel</button></div>
+        <div id="assetImportBar" class="buildbar" role="presentation"><span></span></div>
+      </div>
+      <div id="assetImportRefused" class="flagsask importrefused" role="alert" hidden></div>
+      <div id="assetImportGrid" class="importgrid" hidden>
+        <label for="assetImportName">Name</label>
+        <div><input id="assetImportName" autocomplete="off" spellcheck="false" maxlength="120"></div>
+        <span>Tags</span>
+        <div id="assetImportTags" class="importtags"></div>
+      </div>
+      <small id="assetImportFoundLabel" class="setuplabel" hidden>Found in the file</small>
+      <div id="assetImportFound" class="importfound" role="list" aria-label="Found in the file" hidden></div>
+      <p id="assetImportNote" class="lightnote"></p>
+      <div id="assetImportMessage" class="filemessage" role="status" hidden></div>
+      <input id="assetImportPicker" type="file" accept=".glb,model/gltf-binary" hidden>
+      <div class="mapfoot"><span></span><button id="assetImportOk" class="primary" type="submit">Import</button><button id="assetImportCancel" type="button">Cancel</button></div>
     </form>
   </div>
   <div id="setupDialog" class="modal" hidden>
@@ -1189,6 +1249,7 @@
           <small id="buildSavingHelp"></small>
         </span>
       </label>
+      <div id="buildWeight" class="wbox" role="note" aria-label="What your assets add to the map" hidden></div>
       <div class="buildoptionsfoot"><span id="buildEstimate" class="buildestimate" role="status"></span><button id="buildOptionsCancel" type="button">Cancel</button><button id="buildOptionsLast" type="button" title="Install the project's last build as it is, without building" hidden>Install last build</button><button id="buildOptionsOk" class="primary" type="submit">Build</button></div>
     </form>
   </div>
@@ -1270,6 +1331,7 @@
       <div class="buildloghead"><small>Log</small><button id="buildLogToggle" class="link" type="button">Show the log</button></div>
       <pre id="buildLog" class="buildlog"></pre>
       <div id="buildResult" class="buildresult" role="alert" hidden></div>
+      <div id="buildResultWeight" class="wbox" role="note" aria-label="What your assets added to the map" hidden></div>
       <div class="buildfoot"><span class="playgroup"><button id="buildPlay" class="buildplay" type="button" hidden>Play in game</button><label id="buildPlaySavingRow" class="buildsaving" for="buildPlaySaving" hidden><input id="buildPlaySaving" type="checkbox"><span class="savinglabel">Enable saving</span></label></span><button id="buildCancel" type="button" hidden title="Stop the build; the last good package stays as it was">Cancel the build</button><button id="buildReport" type="button" hidden title="Zip the editor's log, its settings and checks, the project and this build's logs, to attach to a bug report">Save a bug report…</button><button id="buildCopy" type="button" hidden>Copy the folder path</button><button id="buildClose" class="primary" type="button" hidden>Close</button><button id="buildPrepare" class="primary" type="button" hidden title="Read the map from the game again (about half a minute) and open it afresh; then build again">Prepare the map</button></div>
     </section>
   </div>

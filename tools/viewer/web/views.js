@@ -10,12 +10,14 @@
 // key and, under the row of the view that is on, that view's switches. VIEWS is the one table of them: the list's on
 // marks, the button's icon and words and the views' keys (viewByKey, navigation.js) come from it. A view with a `shown`
 // test (the EXALT view: while the project serves a data recovery or a covert extraction; the Patches view: while the
-// header's mission streams a Long War patch level) has its row and its key only while that holds.
+// header's mission streams a Long War patch level) has its row and its key only while that holds. While the asset view
+// is open (asset_view.js) the map's views stand aside: the list shows Normal and the model's Collision view (Shift+O)
+// alone, which shows at no other time (`asset`).
 //
 // createViews takes what it needs of app.js as one argument object, when app.js makes it, after the selection: the
 // gizmo, the views' switches and refreshes, the Spawns view's layer and its panel (made before it: follow-up 3.24), and
 // whether a landing zone can be picked in the view that is on. It keeps no state: which view is on and the switches are editor_state.js's.
-import { areaShown, boxesShown, data, diagonalOn, effectsOn, lightRoots, lightsOn, lightsShown, normalEffects, normalLights,
+import { areaShown, assetCollision, assetOpen, boxesShown, data, diagonalOn, effectsOn, lightRoots, lightsOn, lightsShown, normalEffects, normalLights,
          normalSpawns, normalZones, ownSet, patchesOn, pickBox, pickedZone, reachShown, setBoxesShownValue, setLightsShownValue,
          setNormalEffectsValue, setNormalLightsValue, setOwnPickedValue, spawnsMode, tacticalOn, spawnsOn, volumeRoots,
          volumesOn, zonesOn } from './editor_state.js';
@@ -34,8 +36,11 @@ export function restoreNormalSwitches() {
 // The views, in the list's order: the row's id, its name, its icon, its key (with Shift), whether it is on, and the
 // name of its switch among createViews' arguments (the normal view's: setNormalView).
 export const VIEWS = [
-  { id: 'editNormal', name: 'Normal', icon: 'i-normal', key: 'n', on: () => !volumesOn && !lightsOn && !zonesOn && !effectsOn && !spawnsOn && !diagonalOn && !patchesOn && !tacticalOn,
+  { id: 'editNormal', name: 'Normal', icon: 'i-normal', key: 'n',
+    on: () => (assetOpen ? !assetCollision : !volumesOn && !lightsOn && !zonesOn && !effectsOn && !spawnsOn && !diagonalOn && !patchesOn && !tacticalOn),
     switch: null },
+  // (the asset view's: a model's collision solids over it; O, the free letter of its look)
+  { id: 'editCollision', name: 'Collision', icon: 'i-collision', key: 'o', on: () => assetCollision, switch: 'setCollisionShown', asset: true },
   { id: 'editBuildings', name: 'Buildings', icon: 'i-building', key: 'b', on: () => volumesOn, switch: 'setVolumesShown' },
   { id: 'editLights', name: 'Lights', icon: 'i-light', key: 'l', on: () => lightsOn, switch: 'setLightsShown' },
   { id: 'editZones', name: 'Landing zones', icon: 'i-zone', key: 'z', on: () => zonesOn, switch: 'setZonesShown' },
@@ -58,13 +63,13 @@ export function viewsTitle(view, views = VIEWS) {
 }
 
 export function createViews({ $, setTacticalShown, exaltServed, gizmo, patchesServed, pickZone, refreshLightShapes, refreshLightVisibility, refreshPickBox,
-                              refreshVolumes, select, setDiagonalShown, setEffectsShown, setExaltShown, setLightsShown,
+                              refreshVolumes, select, setCollisionShown, setDiagonalShown, setEffectsShown, setExaltShown, setLightsShown,
                               setPatchesShown, setSpawnsShown, setVolumesShown, setZonesShown, spawnLayer, spawnPanel, spawnsShown,
                               zonesPickedHere }) {
-  const switches = { setTacticalShown, setDiagonalShown, setEffectsShown, setExaltShown, setLightsShown, setPatchesShown, setSpawnsShown, setVolumesShown,
-                     setZonesShown };
+  const switches = { setTacticalShown, setCollisionShown, setDiagonalShown, setEffectsShown, setExaltShown, setLightsShown, setPatchesShown,
+                     setSpawnsShown, setVolumesShown, setZonesShown };
   const tests = { exaltServed, patchesServed };
-  const viewShown = v => !v.shown || Boolean(tests[v.shown]());
+  const viewShown = v => (assetOpen ? Boolean(v.asset) || !v.switch : !v.asset) && (!v.shown || Boolean(tests[v.shown]()));
   // Capture all three when opting in, then only the switch the user changed. Pasting can show lights temporarily.
   function rememberNormalSwitches(ids = Object.keys(NORMAL_SWITCHES)) {
     if (normalSwitchesAvailable()) for (const id of ids) rememberView(id, $(id).checked ? '1' : '0');
@@ -72,7 +77,7 @@ export function createViews({ $, setTacticalShown, exaltServed, gizmo, patchesSe
   for (const id of Object.keys(NORMAL_SWITCHES)) $(id).addEventListener('change', () => rememberNormalSwitches([id]));
   // The normal view: out of the Buildings view, the Lights view, the Landing zones view and the Effects view.
   function setNormalView() {
-    for (const v of VIEWS) if (v.switch && v.on()) switches[v.switch](false);
+    for (const v of VIEWS) if (v.switch && v.on() && viewShown(v)) switches[v.switch](false);
   }
   /** A view's key (with Shift) switched: the view on, or off again where it is on (the normal view's key: the normal
    *  view); false for a key no view has. */
@@ -105,10 +110,10 @@ export function createViews({ $, setTacticalShown, exaltServed, gizmo, patchesSe
     for (const v of VIEWS) {
       const on = v.on();
       $(v.id).classList.toggle('on', on); $(v.id).setAttribute('aria-pressed', on);
-      if (v.shown) $(v.id).hidden = !viewShown(v);
+      $(v.id).hidden = !viewShown(v);
     }
     // the Views button: the icon of the view that is on, marked on while a view other than the normal one is
-    const view = VIEWS.find(v => v.on()) ?? VIEWS[0];
+    const view = VIEWS.find(v => v.on() && viewShown(v)) ?? VIEWS[0];
     $('viewsIcon').setAttribute('href', `#${view.icon}`);
     $('viewsButton').classList.toggle('on', view !== VIEWS[0]);
     $('viewsButton').title = viewsTitle(view, VIEWS.filter(viewShown));

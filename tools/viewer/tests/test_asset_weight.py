@@ -1,0 +1,181 @@
+"""What the user's assets add to a map (asset_weight.py; the asset library plan, 10.8): one module for the forecast before
+a Build and the measured box after it. The forecast of a document counts each asset's variants once a scale, its
+textures once, takes a placement's light from the last Build where that placement is the same there and leaves the
+rest out (counted); the measured box is the manifest's table, never weighed again, with the map's share and the
+change since the build before; past WARN_MEMORY the box names the heaviest asset and its cheapest remedy; the routes
+answer one asset's weight and a document's forecast. (That the forecast and a real Build's measure agree within a
+tenth is the map maker's built check: tools/mapmaking/tests/test_placed_models.py BuiltEndToEnd, run with
+--pre-release where an install is set.)"""
+import json
+import shutil
+import sys
+import tempfile
+import threading
+import unittest
+from functools import partial
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE.parents[1] / 'tests'))
+import asset_weight  # noqa: E402
+import shared_fixtures as sf  # noqa: E402
+from asset_store import AssetStore  # noqa: E402
+
+
+def placed(pid, asset, scale=None, revision=1):
+    g = dict(kind='model', version=1, model=dict(asset=asset, revision=revision))
+    if scale:
+        g['scale'] = scale
+    return dict(id=pid, actor=f'A_{pid}', generated=g)
+
+
+class Forecast(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix='asset-weight-'))
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        self.store = AssetStore(self.root / 'assets')
+        self.cache = self.root / 'cache'
+        self.store.import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
+        self.store.import_model(sf.box_model(size=(1, 1, 1), pictures=False), name='Post', asset_id='post', file_name='post.glb')
+
+    def test_a_document_counts_each_variant_and_texture_once(self):
+        doc = dict(added=[placed('p1', 'crate'), placed('p2', 'crate'), placed('p3', 'crate', [2, 2, 2]),
+                          placed('p4', 'post'), placed('p5', 'gone')])
+        box = asset_weight.forecast_box(self.store, self.cache, doc)
+        self.assertEqual((box['state'], box['missing'], box['light']), ('forecast', ['gone'], dict(known=0, left=4)))
+        crate = next(a for a in box['assets'] if a['id'] == 'crate')
+        self.assertEqual((crate['placements'], crate['sizes'], crate['meshes'], crate['name']), (3, 2, 2, 'Crate'))
+        one, _ = asset_weight.forecast(*self.store.capture('model', 'crate'), self.cache)
+        # two meshes, the textures once: more than one placement's, less than twice
+        self.assertGreater(crate['memory'], one['memory'])
+        self.assertLess(crate['memory'], 2 * one['memory'])
+        self.assertEqual(crate['bytes']['texture'], one['assets'][0]['bytes']['texture'])
+        self.assertEqual(box['memory'], sum(a['memory'] for a in box['assets']))
+        self.assertEqual(box['parts']['texture'], sum(a['bytes']['texture'] for a in box['assets']))
+        # heaviest first
+        self.assertEqual([a['id'] for a in box['assets']], ['crate', 'post'])
+        self.assertIsNone(box['warn'])
+        # (kept in the cache: asked again, the same)
+        self.assertEqual(asset_weight.forecast_box(self.store, self.cache, doc), box)
+
+    def test_a_placements_light_comes_from_the_last_build_when_it_is_the_same(self):
+        record, files, digest = self.store.capture('model', 'crate')
+        last = dict(quick=False, models=[dict(placement='p1', asset='crate', digest=digest, scale=[1, 1, 1]),
+                                         dict(placement='p2', asset='crate', digest='0' * 64, scale=[1, 1, 1])],
+                    assetWeight=dict(assets=[dict(id='crate', exports=[
+                        dict(kind='light', name='L1', bytes=300000, disk=200000, placement='p1'),
+                        dict(kind='light', name='L2', bytes=300000, disk=200000, placement='p2')])]))
+        doc = dict(added=[placed('p1', 'crate'), placed('p2', 'crate'), placed('p3', 'crate')])
+        box = asset_weight.forecast_box(self.store, self.cache, doc, last)
+        self.assertEqual(box['light'], dict(known=1, left=2))
+        self.assertEqual(box['assets'][0]['bytes']['light'], 300000)
+        # a quick build's light (the flat light each placement takes, KB-41) counted as it made it, said to be a quick one's
+        box = asset_weight.forecast_box(self.store, self.cache, doc, dict(last, quick=True))
+        self.assertEqual(box['light'], dict(known=1, left=2, quick=True))
+        # one asset's card: a placement's light where the last build holds one of it the same
+        card = asset_weight.asset_box(self.store, self.cache, 'crate', last)
+        self.assertEqual(card['light'], dict(disk=200000, memory=300000))
+        self.assertEqual(card['memory'], asset_weight.forecast(record, files, digest, self.cache)[0]['memory'])
+        # (its disk by kind, as its memory is: the asset view's Weight table)
+        self.assertEqual(sum(card['disks'].values()), card['disk'])
+        self.assertEqual(set(card['disks']), set(card['bytes']))
+        self.assertIsNone(asset_weight.asset_box(self.store, self.cache, 'crate')['light'])
+
+    def test_past_the_limit_it_names_the_heaviest_and_its_remedy(self):
+        doc = dict(added=[placed('p1', 'crate'), placed('p3', 'crate', [2, 2, 2]), placed('p4', 'post')])
+        with mock.patch.object(asset_weight, 'WARN_MEMORY', 1000):
+            box = asset_weight.forecast_box(self.store, self.cache, doc)
+        self.assertEqual((box['limit'], box['warn']['id'], box['warn']['name']), (1000, 'crate', 'Crate'))
+        remedy = box['warn']['remedy']
+        self.assertIn(remedy['what'], ('pictures', 'sizes', 'triangles'))
+        self.assertGreater(remedy['saves'], 0)
+        light = dict(id='x', bytes=dict(light=900, texture=10, mesh=10), density=0.2)
+        self.assertEqual(asset_weight._remedy(light), dict(what='light', saves=675, density=0.1))
+        self.assertEqual(asset_weight._remedy(dict(id='y', bytes=dict(light=0, texture=0, mesh=900), sizes=3)),
+                         dict(what='sizes', sizes=3, saves=600))
+
+
+class Measured(unittest.TestCase):
+    MANIFEST = dict(quick=True, assetWeightBefore=dict(disk=100000, memory=200000), models=[
+        dict(placement='p1', asset='stall', scale=[1, 1, 1]), dict(placement='p2', asset='stall', scale=[2, 2, 2]),
+        dict(placement='p3', asset='tank')],
+        assetWeight=dict(version=1, disk=500000, memory=1100000, assets=[
+            dict(kind='model', id='tank', disk=100000, memory=300000, bytes={}, exports=[
+                dict(kind='mesh', name='m3', bytes=300000, disk=100000)]),
+            dict(kind='model', id='stall', disk=400000, memory=800000, bytes={}, exports=[
+                dict(kind='mesh', name='m1', bytes=200000, disk=100000), dict(kind='mesh', name='m1.BodySetup', bytes=10000,
+                                                                              disk=5000, collision=True),
+                dict(kind='mesh', name='m2', bytes=190000, disk=95000), dict(kind='texture', name='t', bytes=400000, disk=200000)])]))
+
+    def test_the_manifests_table_heaviest_first_with_its_share_and_change(self):
+        box = asset_weight.measured_box(self.MANIFEST, 5000000)
+        self.assertEqual((box['state'], box['disk'], box['memory'], box['quick']), ('measured', 500000, 1100000, True))
+        self.assertEqual([a['id'] for a in box['assets']], ['stall', 'tank'])
+        stall = box['assets'][0]
+        self.assertEqual((stall['placements'], stall['sizes'], stall['meshes']), (2, 2, 2))
+        self.assertEqual((box['map'], box['since']), (dict(disk=5000000), dict(disk=400000, memory=900000)))
+        self.assertEqual(box['parts']['texture'], 400000)
+        self.assertIsNone(asset_weight.measured_box(dict(models=[]), 100))
+        self.assertNotIn('since', asset_weight.measured_box(dict(self.MANIFEST, assetWeightBefore=None)))
+        # (its rows named as the library names them now, where it can; the manifest keeps ids)
+        named = asset_weight.measured_box(self.MANIFEST, names=dict(stall='Market stall'))
+        self.assertEqual([a.get('name') for a in named['assets']], ['Market stall', None])
+
+    def test_names_come_from_the_library_as_it_is(self):
+        root = Path(tempfile.mkdtemp(prefix='asset-weight-'))
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        AssetStore(root).import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
+        self.assertEqual(asset_weight.names_of(root, ['crate', 'gone']), dict(crate='Crate'))
+        self.assertEqual(asset_weight.names_of(None, ['crate']), {})
+
+    def test_the_package_summary_carries_it(self):
+        import builds
+        folder = Path(tempfile.mkdtemp(prefix='asset-weight-package-'))
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        (folder / 'CookedPCConsole').mkdir()
+        (folder / 'CookedPCConsole' / 'Yard.upk').write_bytes(b'x' * 4096)
+        box = builds.asset_weight_of(self.MANIFEST, folder, 'Yard')['assetWeight']
+        self.assertEqual(box['map'], dict(disk=4096))
+        self.assertEqual(builds.asset_weight_of(dict(models=[]), folder, 'Yard'), {})
+
+
+class Routes(unittest.TestCase):
+    def setUp(self):
+        from viewer import Handler
+        self.root = Path(tempfile.mkdtemp(prefix='asset-weight-routes-'))
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        AssetStore(self.root / 'assets').import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
+        builds = SimpleNamespace(assets=self.root / 'assets', cache=self.root / 'cache', output=self.root / 'builds')
+        server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, catalogue=dict(maps={}, defaultMap=None), builds=builds))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(lambda: (server.shutdown(), server.server_close(), thread.join(timeout=5)))
+        self.base = f'http://127.0.0.1:{server.server_port}'
+
+    def ask(self, method, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        try:
+            with urlopen(Request(self.base + path, data=data, method=method,
+                                 headers={'Content-Type': 'application/json'} if data else {}), timeout=60) as r:
+                return r.status, json.loads(r.read())
+        except HTTPError as error:
+            return error.code, json.loads(error.read())
+
+    def test_one_assets_weight_and_a_documents_forecast(self):
+        status, card = self.ask('GET', '/assets/models/crate/weight.json')
+        self.assertEqual((status, card['id'], card['meshes'], card['light']), (200, 'crate', 1, None))
+        self.assertGreater(card['memory'], 0)
+        status, box = self.ask('POST', '/assets/weight', dict(document=dict(added=[placed('p1', 'crate')])))
+        self.assertEqual((status, box['state'], box['memory']), (200, 'forecast', card['memory']))
+        self.assertEqual(self.ask('POST', '/assets/weight', dict(nothing=1))[0], 400)
+        self.assertEqual(self.ask('GET', '/assets/models/lamp/weight.json')[0], 404)
+
+
+if __name__ == '__main__':
+    unittest.main()
