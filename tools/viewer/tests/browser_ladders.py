@@ -311,7 +311,7 @@ def check_ladder_prefab(browser, url, open_viewer):
     assert records['left'] == [] and len(records['pieces']) == 2, records
     saved = page.evaluate("async () => viewer.savePrefab('Ladder prefab check')")
     doc = page.evaluate('id => viewer.prefabApi.load(id)', saved['id'])
-    assert doc['schemaVersion'] == 9, doc['schemaVersion']
+    assert doc['schemaVersion'] == 10, doc['schemaVersion']
     kept = sorted(doc['pieces'], key=lambda p: p['ladder']['type'])
     assert [set(p) for p in kept] == [{'actor', 'template', 'ladder', 'location', 'rotation'}] * 2, kept
     assert [(p['template'], p['ladder'], p['rotation']) for p in kept] == [

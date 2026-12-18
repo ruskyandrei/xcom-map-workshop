@@ -517,6 +517,17 @@ def _properties(g, specs, values):
     return bytes(out + struct.pack('<ii', g.name('None'), 0))
 
 
+def add_toughness(g, actor, health, flags):
+    """An actor's own toughness, as on a breaking cover block. Only the class and its package are needed here."""
+    rec = breaking_recipe(1)
+    spec = rec['toughness']
+    wanted = (spec['class'], spec['class'].rpartition('.')[0])
+    found, _ = recipe_imports(g, dict(imports=[row for row in rec['imports'] if row[0] in wanted]))
+    properties = [('Health', 'int', health)] + [(key, 'bool', True) for key in flags]
+    data = struct.pack('<i', g.next_net_index(actor)) + _properties(g, properties, {})
+    return g.new_export(found[spec['class']], actor, spec['name'], data, flags=spec['flags'])
+
+
 def export_template(g, p, cls, outer=None, outer_class=None):
     """A map export of class `cls` to copy an export-table entry from: a top-level forced-export package (outer 0) or
     a static mesh."""

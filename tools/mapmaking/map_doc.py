@@ -26,7 +26,7 @@ import json
 import math
 import uuid
 
-from piece_sources import P, copy_records, yaw
+from piece_sources import P, copy_records, durability_field, yaw
 import game_scene
 
 TILE, LEVEL = game_scene.TILE, game_scene.LEVEL
@@ -127,7 +127,7 @@ class Doc:
         return '%s_copy%d' % (base, self.serial)
 
     # ---- copies of the game's pieces ---------------------------------------------------------------------------------
-    def piece(self, source, x, y, z=0, deg=0, tag=None, flags=None, state=None, pitch=0, roll=0, extra=None):
+    def piece(self, source, x, y, z=0, deg=0, tag=None, flags=None, state=None, pitch=0, roll=0, extra=None, durability=None):
         """A copy of a piece, its pivot at (x, y, z) in the game's own units (z is not counted from the grid: on a map
         whose grid starts at another height, give `d.z(level)`). `deg` is the piece's own turn about the vertical, in
         degrees from +x toward +y (clockwise on the overhead pictures, where +y is down): 0 stands its mesh unturned,
@@ -137,7 +137,7 @@ class Doc:
         `tag` names it for the checks (default: its source's name). `flags` ({walking, cover, sight, floor, mouse:
         True or False}; flags={'cover': False} for a piece meant to give no cover, such as a thin lamp post), `state`
         ('damaged' or 'destroyed': a prop built already broken) and `extra` (more fields, as given) go on each record.
-        Gives the actors made."""
+        `durability` on the first piece is 'default', 'indestructible' or 1 to 2147483647 HP. Gives the actors made."""
         source = self.sources.get(source)
         parts = source['parts']
         if len(parts) == 1:
@@ -145,7 +145,7 @@ class Doc:
             if lighter: parts = [lighter]
         link = [None]
         made = []
-        records = copy_records(parts, x, y, z, deg, self._actor, pitch, roll)
+        records = copy_records(parts, x, y, z, deg, self._actor, pitch, roll, durability)
         if len(parts) > 1 and source.get('kind') != 'set':
             # (as the editor tags a copied assembly: its map prefab's name where it has one, a car's)
             link[0] = 'copy%d:%s' % (self.serial, parts[0].get('prefab') or game_scene.short(parts[-1]['actor']))
@@ -166,7 +166,7 @@ class Doc:
         (whole tiles, 96 across, keep a door, a ladder or a fracturing wall on the grid, and pieces that stand together
         in the map together; nothing is rounded). `source`: 'Map:Actor' or a source. An assembly's parts keep their
         places about the first part, as `piece` keeps them. `more`: the keywords of `piece` that are not about the
-        place, `flags`, `state` and `extra` (as `piece` takes them). Gives the actors made."""
+        place, `durability`, `flags`, `state` and `extra` (as `piece` takes them). Gives the actors made."""
         source = self.sources.get(source)
         first = source['parts'][0]
         x, y, z = first['loc']
@@ -184,7 +184,7 @@ class Doc:
         height `z` in game units, not a level (left out: the grid's own bottom, `d.z(0)`, which is not 0 on every map;
         on ground that stands over the grid's bottom give the ground's top, such as d.z(0) + 1.4 on asphalt 1.4 over
         it, or d.z(2) on ground two levels up). Halves and other fractions of a tile say where between tiles. `deg`
-        turns it as `piece` does (its box is measured at that turn); `more`: `piece`'s tag, flags, state, pitch, roll
+        turns it as `piece` does (its box is measured at that turn); `more`: `piece`'s tag, flags, state, durability, pitch, roll
         and extra. Gives the actors made."""
         lo, hi = self.local_box(source, deg)
         if z is None: z = self.z(0)
@@ -192,12 +192,13 @@ class Doc:
                           z - lo[2], deg, **more)
 
     # ---- pieces made from numbers ------------------------------------------------------------------------------------
-    def _made(self, look, generated, x, y, z, deg, tag, flags=None, blasts=None, further=None, pitch=0, roll=0, box=None):
+    def _made(self, look, generated, x, y, z, deg, tag, flags=None, blasts=None, further=None, pitch=0, roll=0, box=None, durability=None):
+        strength = durability_field(durability)
         part = self.sources.get(look['donor'] if isinstance(look, dict) and look.get('donor') else look)['parts'][0]
         actor = self._actor(part['actor'])
         record = {'id': self._id(), 'actor': actor, 'from': {'package': part['package'], 'level': 'base', 'actor': part['actor']},
                   'components': [part['component']], 'location': [x, y, z], 'rotation': [yaw(pitch), yaw(deg), yaw(roll)],
-                  'prefab': None, 'partner': None, 'generated': generated}
+                  'prefab': None, 'partner': None, 'generated': generated, **strength}
         if flags: record['flags'] = dict(flags)
         if blasts: generated['blasts'] = blasts         # (a made piece's blasts are part of what it is made from)
         if further is not None and blasts: generated['breaksFurther'] = further
@@ -207,24 +208,26 @@ class Doc:
         return actor
 
     def wall(self, look, x, y, z, deg, length, height=256, openings=(), blasts=None, tag='wall', thick=8, x0=0, bottom=-16,
-             tall='repeat', sides=None):
+             tall='repeat', sides=None, durability=None):
         """A wall made from numbers in a wall look, drawn from (x, y, z) toward `deg` for `length`, `thick` to each
         side of that line, from `bottom` to `height` about z. `openings`: [{x0, x1, z0, z1}] along it. `sides`: what
-        each face shows ({'A': ..., 'B': ...}); face A is the one toward +y of a wall drawn toward +x."""
+        each face shows ({'A': ..., 'B': ...}); face A is the one toward +y of a wall drawn toward +x.
+        `durability` is 'default', 'indestructible' or 1 to 2147483647 HP per fragment."""
         g = {'kind': 'fracWall', 'version': 5,
              'wall': {'x0': x0, 'x1': length, 'openings': [dict(o) for o in openings], 'seed': 100000 + self.serial + 1, 'free': 1,
                       'y0': -thick, 'y1': thick, 'z0': bottom, 'z1': height, 'tall': tall, 'look': {'mesh': look['mesh'], 'measure': 1}}}
         if sides: g['wall']['sides'] = dict(sides)
-        return self._made(look, g, x, y, z, deg, tag, blasts=blasts, box=[x0, length, -thick, thick, bottom, height])
+        return self._made(look, g, x, y, z, deg, tag, blasts=blasts, box=[x0, length, -thick, thick, bottom, height], durability=durability)
 
-    def slab(self, look, x, y, z, sx, sy, holes=(), blasts=None, tag='slab', z0=-2, z1=2, further=None, mapping=None):
+    def slab(self, look, x, y, z, sx, sy, holes=(), blasts=None, tag='slab', z0=-2, z1=2, further=None, mapping=None, durability=None):
         """A floor or roof made from numbers in a slab look: sx by sy from its corner (x, y), from z + z0 to z + z1.
-        `holes`: [{x0, x1, y0, y1}] in it."""
+        `holes`: [{x0, x1, y0, y1}] in it. `durability` is 'default', 'indestructible' or 1 to 2147483647 HP
+        per fragment. Custom HP lets a held slab break in battle."""
         s = {'x0': 0, 'x1': sx, 'y0': 0, 'y1': sy, 'holes': [dict(h) for h in holes], 'seed': 200000 + self.serial + 1, 'free': 1,
              'z0': z0, 'z1': z1, 'look': {'mesh': look['mesh'], 'measure': 1}}
         if mapping: s['mapping'] = mapping
         return self._made(look, {'kind': 'fracSlab', 'version': 4, 'slab': s}, x, y, z, 0, tag, blasts=blasts, further=further,
-                          box=[0, sx, 0, sy, z0, z1])
+                          box=[0, sx, 0, sy, z0, z1], durability=durability)
 
     def ground(self, look, shape, x, y, z, sx, sy, z0=-5, z1=3, tag='ground', mapping=None, deg=0, extra=None, flags=None):
         """Ground made from numbers in a ground look: a `shape` ('patch' is a flat one) sx by sy from its corner."""
@@ -450,14 +453,15 @@ class Doc:
 
     # ---- the document's own fields -----------------------------------------------------------------------------------
     def feature(self, op, **fields):
-        """Apply one diagonal, exalt, exalt-copy, exalt-cleanup, patch-level, patch-part or damage operation.
-        Use the fields in mapmaker patch apply --help and targets in mapmaker features <key> --json.
+        """Apply one diagonal, exalt, exalt-copy, exalt-cleanup, patch-level, patch-part, durability or damage operation.
+        Use the fields in mapmaker patch apply --help. Find pieces with mapmaker inspect <key> and mission targets
+        with mapmaker features <key> --json. For durability, value is 'default', 'indestructible' or an integer HP.
         Tile choices are explicit. World values use Snap off. Returns the change descriptions."""
         import change_lists
         import change_ops
         import patch_ops
         from types import SimpleNamespace
-        if op not in ('diagonal', 'exalt', 'exalt-copy', 'exalt-cleanup', 'patch-level', 'patch-part', 'damage'):
+        if op not in ('diagonal', 'exalt', 'exalt-copy', 'exalt-cleanup', 'patch-level', 'patch-part', 'durability', 'damage'):
             raise ValueError('Unknown feature operation %r' % op)
         item = dict(fields, op=op)
         try:

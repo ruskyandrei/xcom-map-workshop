@@ -1521,17 +1521,19 @@ class MadeEdits:
             tiles = round((float(numbers['x1']) - float(numbers['x0'])) / TILE)
             joined = len({round(at[0], 3) for at, _ in pieces}) > 1
             stacked = len({round(at[2], 3) for at, _ in pieces}) > 1
+            how = ('each part is indestructible' if rec.get('durability') == 'indestructible' else
+                   "a break passes between them as between the game's joined walls")
             self.c.note('made-split', '%s, %d tiles long and %d storeys, is made as %d walls %s (each at most %d tiles long '
-                      "and its look's storeys tall, as the game's walls are): a break passes between them as between "
-                      "the game's joined walls" % (
+                      "and its look's storeys tall, as the game's walls are): %s" % (
                           short(out), tiles, numbers.get('storeys') or wall_look_storeys(numbers)[0], len(made_copies),
                           ' and '.join(w for w, on in (('joined end to end', joined), ('stacked', stacked)) if on),
-                          FRAC_SLAB_MAX_TILES), **where)
+                          FRAC_SLAB_MAX_TILES, how), **where)
         else:
             nx, ny = (round((float(numbers[b]) - float(numbers[a])) / TILE) for a, b in (('x0', 'x1'), ('y0', 'y1')))
             # (one that holds in battle has no columns to list: the holding floors plan, B1)
+            breaks = rec['durability'] != 'indestructible' if 'durability' in rec else made.get('breaksInBattle')
             how = ("they list each other's fragments where they meet, as the game's touching pieces do, so a break "
-                   'passes between them' if made.get('breaksInBattle') else 'it holds in battle, each slab of it')
+                   'passes between them' if breaks else 'it holds in battle, each slab of it')
             self.c.note('made-split', '%s, %d by %d tiles, is made as %d slabs side by side (each at most %d by %d '
                       'tiles): %s' % (short(out), nx, ny, len(made_copies), FRAC_SLAB_MAX_TILES, FRAC_SLAB_MAX_TILES,
                                       how), **where)

@@ -1262,6 +1262,28 @@ class Builds(unittest.TestCase):
         self.assertEqual(self.tool('relight.py'), [])
         self.assertTrue(m['lightingUnchanged'])
 
+    def test_durability_alone_runs_the_native_writer_and_keeps_lighting(self):
+        piece = dict(name='XComDestructibleActor_103', target='TheWorld.PersistentLevel.XComDestructibleActor_103',
+                     durability=84)
+        change = dict(type='pieceDurability', pieces=[piece])
+        for quick, copies, stamp in ((True, [], '110100'), (False, [], '110200'),
+                                      (False, [dict(DOOR, durability=['indestructible'])], '110300')):
+            with self.subTest(quick=quick, copies=copies):
+                self.ran.clear()
+                self.spec['objects'] = [change] + copies
+                manifest = self.make(stamp=stamp, quick=quick).run()
+                writer, = self.tool('native_copy.py')
+                self.assertEqual('--bake' in writer, bool(copies))
+                self.assertEqual(self.tool('relight.py'), [])
+                edit = json.loads(Path(writer[writer.index('--copies') + 1]).read_text(encoding='utf-8'))
+                self.assertEqual(edit['pieceDurability'], [dict(name=piece['name'], durability=84)])
+                self.assertEqual([c['durability'] for c in edit['copies']], ['indestructible'] * len(copies))
+                compiled = next(s for s in manifest['stages'] if s['stage'] == 'compile')
+                self.assertEqual((compiled['pieceDurability'], compiled.get('durabilityCopies', 0)), (1, len(copies)))
+                self.assertEqual(manifest['pieceDurability'], 1 + len(copies))
+                if not quick and not copies:
+                    self.assertTrue(manifest['lightingUnchanged'])
+
     def test_a_prop_built_broken_where_it_stands_is_an_edit_of_the_light(self):
         """A project whose only change is a prop built broken where it stands (the broken props plan, S21): its mesh
         changes, so a full build bakes (native_copy.py with --bake, which hands the relight the old mesh's shadow to take

@@ -48,14 +48,17 @@ export function createMadeBreaking({ $, assemblyOf, changeWall, drawLook, flashH
     $(`${kind}BlastSize`).value = String(blastTiles);
     $(`${kind}Repair`).disabled = !n;
     $(`${kind}Broken`).textContent = n ? `Broken by ${plural(n, 'blast')}` : '';
+    // The stored battle switches remain the default. An explicit durability takes precedence.
+    const override = roots.get(selected)?.userData.durability;
     if (kind === 'slab') {
       // (an older slab's breaksFurther counts only with its blasts, as the compiler reads it: made_edits.py battle_breaks)
-      const on = slabBreaks(g);
+      const on = slabBreaks(g, override);
+      $('slabBattleRow').hidden = override != null;
       $('slabBattle').checked = on;
       $('slabBattleNote').hidden = !on;
       return;
     }
-    $(`${kind}FurtherRow`).hidden = !(keeps && n);
+    $(`${kind}FurtherRow`).hidden = override != null || !(keeps && n);
     $(`${kind}Further`).checked = Boolean(g.breaksFurther);
     // (a made wall's posts at its joints with other made walls: on unless its request says posts false, D9)
     if (kind === 'wall') $('wallPosts').checked = g.posts !== false;

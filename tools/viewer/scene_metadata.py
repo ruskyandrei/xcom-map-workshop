@@ -524,8 +524,8 @@ def fragment_breaks(p, actors, warn=None):
 #   toughness's Health, or with none to the toughness class's default, 3 (Default__XComDestructibleActor_Toughness in
 #   LWR's XComGame.upk). ApplyDamageToMe takes hits off it; a toughness with bInvincible takes none.
 # - XComFracLevelActor (walls, floors, windows): hits break off the parts in their radius, in native code that reads the
-#   toughness (ResetHealth, ApplyDamage). 852 of the install's fracturing pieces name no toughness, ordinary walls and
-#   railings among them; what the native code does then wasn't worked out.
+#   toughness (ResetHealth, ApplyDamage). The export records the asset value. A fragile or unassigned fragment
+#   starts with 1 HP (research/native/frac-hold.md, piece_durability.default_durability).
 # Other classes (XComLevelActor, StaticMeshActor, ladders) have no toughness and no health.
 PROP_CLASSES = frozenset({'XComDestructibleActor', 'XComInteractiveLevelActor', 'XComCollectible'})
 FRACTURE_CLASSES = frozenset({'XComFracLevelActor', 'XComDecoFracLevelActor'})

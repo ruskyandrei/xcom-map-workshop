@@ -33,6 +33,7 @@ import uuid
 
 import atomic_files
 import project_paths
+from piece_durability import MAX_DURABILITY, valid_durability
 
 SCHEMA = 'xcom-map-workshop/project'
 # 2: pieces' flags (overrides[].flags, added[].flags; piece flags plan); 3: effects and sounds (records of their own:
@@ -54,7 +55,8 @@ SCHEMA = 'xcom-map-workshop/project'
 # switched and their parts edited (`patches`: {level: {off?, script?, skip?}}, valid_patches; an override of a level's
 # rework area, `area`: {centre, radius}, valid_area; the patch levels plan, Part D). 20 adds EXALT cleanup choices.
 # 21 adds an optional game identity and the recipe for a locally generated blank source.
-SCHEMA_VERSION = 21
+# 22 adds per-piece durability on a base override or an added piece.
+SCHEMA_VERSION = 22
 READ_VERSIONS = tuple(range(1, SCHEMA_VERSION + 1))
 # the parts a clear marks (the compiler's mission_edits.CLEAR_PARTS; the page's clear_parts.js CLEAR_PARTS)
 CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers', 'patches')
@@ -237,6 +239,9 @@ def validate(document, project_id):
     for key in ('overrides', 'added'):
         if not isinstance(document.get(key), list) or not all(isinstance(item, dict) for item in document[key]):
             raise ProjectError(422, f'"{key}" must be a list of records.')
+        for item in document[key]:
+            if 'durability' in item and not valid_durability(item['durability']):
+                raise ProjectError(422, f'Durability must be indestructible or whole HP from 1 to {MAX_DURABILITY}.')
     # The user's groups are optional (projects saved before them have none).
     groups = document.get('groups', [])
     if not isinstance(groups, list) or not all(isinstance(item, dict) for item in groups):

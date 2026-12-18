@@ -38,7 +38,8 @@ columns moved by move_columns), then add_walls changes it:
                      height (MinZ), lowest first; its box is the tile (cut to the wall's ends), the storey, and across
                      the wall the listed fragments' boxes together. Its posts' fragments (frac_wall's `post`, the strips
                      where it meets other made walls: the holding floors plan, Part D) are listed in none, so no blast
-                     takes them (research/native/frac-hold.md). A wall turned off the quarter turns has them by the
+                     takes them (research/native/frac-hold.md). An indestructible wall has no columns.
+                     A wall turned off the quarter turns has them by the
                      same rule in its own frame (turned_columns: a tile along its own line, F-145). Its list of the
                      pieces that go with it starts empty (door_columns and group_columns fill it); its neighbours'
                      columns, by the game's rule (neighbour_columns);
@@ -48,7 +49,8 @@ columns moved by move_columns), then add_walls changes it:
                    bCanStepUpOn, and its component's), the donor's painted-out fragments (EditorPaintedVisibleFragments)
                    dropped, at scale 1 whatever its donor's (as a ground shape's: unscale); its FragmentColumns by the
                    slabs' rule (slab_columns: the piece's own 96 x 96 x 192 grid from its lowest corner less one unit,
-                   a column for every cell, research/evidence/slab-audit.py). It holds in battle unless its request's
+                   a column for every cell, research/evidence/slab-audit.py). An explicit durability sets whether it
+                   breaks in battle. Otherwise it holds unless its request's
                    `breaksInBattle` (an older one's `breaksFurther`) lets blasts break it (the holding floors plan,
                    B1 and B3: slab_holds): one that holds saves no FragmentColumns, the game's natives taking a
                    fragment's health only through them (L1), every fragment of its mesh saved not destroyable (L2),
@@ -1054,25 +1056,35 @@ def allow_chunk_removal(g, walker, data, start, keep=False):
                                             None, b'\x01' if keep else b'\x00'))
 
 
+def breaks_further(request, durability):
+    """Explicit durability wins over a pre-broken piece's legacy breaksFurther setting."""
+    return durability != 'indestructible' if durability is not None else bool(request.get('breaksFurther'))
+
+
 def slab_holds(generated):
-    """Whether a made piece's request `generated` holds in battle (the holding floors plan, B1): a made floor or roof
-    does, unless its `breaksInBattle` (or an older request's `breaksFurther`, D5) lets blasts break it; a made wall
-    never does."""
+    """By default a made wall breaks and a made slab holds unless breaksInBattle (or an older request's
+    breaksFurther) lets blasts break it."""
     return (generated.get('kind') == 'fracSlab' and not generated.get('breaksInBattle')
             and not generated.get('breaksFurther'))
 
 
+def holds_in_battle(item):
+    """The copy's durability takes precedence over the defaults of its generated mesh."""
+    value = item.get('durability')
+    return value == 'indestructible' if value is not None else slab_holds(item['generated'])
+
+
 def broken_made(item, p, comp, out, name):
     """A made piece's blasts (`item`'s generated): the fragments they knock out (item['gone']), and whether it stays
-    whole in battle (item['whole']): a made slab that holds (slab_holds), or a wall whose donor's component keeps its
+    whole in battle (item['whole']): a made slab that holds (holds_in_battle), or a wall whose donor's component keeps its
     fragments (keeps_chunks) and whose request doesn't ask it to break further (`breaksFurther`). Such a piece gets its
     hole in its mesh (made_blasts.cut), a mesh of its own name. Returns (out, its mesh name), cut or as built."""
     gone = made_blasts.hidden(out, item['generated'].get('blasts')) if item['generated']['kind'] in MADE else []
     item['gone'] = gone
     if item['generated']['kind'] == 'fracSlab':
-        item['whole'] = bool(gone) and slab_holds(item['generated'])
+        item['whole'] = bool(gone) and holds_in_battle(item)
     else:
-        item['whole'] = bool(gone) and keeps_chunks(p, comp) and not item['generated'].get('breaksFurther')
+        item['whole'] = bool(gone) and keeps_chunks(p, comp) and not breaks_further(item['generated'], item.get('durability'))
     if not item['whole']:
         return out, name
     mesh = made_blasts.cut(out['mesh'], gone)
@@ -1410,7 +1422,7 @@ def neighbour_columns(g, p, walls, pieces):
     stand in the grown map, [dict(export, original (the export whose layout its bytes keep: itself, or a copy's
     original), bounds (its vertices' box, None on an axis not known: the game's columns are already cut to it across
     and along, so the heights are what matter: FragmentBoundsMinZ and MaxZ))]. A made wall's bounds are its box.
-    Listings between two of the map's own pieces are the map's, left as they are. A made slab that holds (its record's
+    Listings between two of the map's own pieces are the map's, left as they are. A made piece that holds (its record's
     `holds`) has no columns, so no piece the pass sees keeps an entry naming it: a copy moved with the slab's donor
     keeps its donor's links to the slab (frac_columns.move_columns' partners), which would name columns it does not
     have (the holding floors plan, B1). Returns [dict(wall, other, lists (the wall's listings of the other's columns),
@@ -1422,7 +1434,7 @@ def neighbour_columns(g, p, walls, pieces):
             for w in walls if w.get('kind') in MADE]
     if not made:
         return []
-    holding = {w['copy'] for w in walls if w.get('kind') == 'fracSlab' and w.get('holds')}
+    holding = {w['copy'] for w in walls if w.get('holds')}
     every = made + [dict(x, made=False) for x in pieces if x['export'] not in {m['export'] for m in made}]
     for x in every:
         e = p.exports[x['original'] - 1]
@@ -1580,7 +1592,7 @@ def add_walls(g, p, items, grid, bake=True):
             continue
         if gen['kind'] == 'fracSlab':
             # (one that holds in battle saves its fragments not destroyable, a mesh of its own name: B1's L2)
-            hold = slab_holds(item['generated'])
+            hold = holds_in_battle(item)
             out, name = frac_slab.build(gen['slab'], template, hold=hold), frac_slab.mesh_name(gen['slab'], hold=hold)
         else:
             out, name = frac_wall.build(gen['wall'], template), frac_wall.mesh_name(gen['wall'])
@@ -1685,11 +1697,12 @@ def add_walls(g, p, items, grid, bake=True):
         # break further, let go of them (F-138). A made slab's setting follows whether it holds, whatever its donor's:
         # on for one that holds, off for one that breaks in battle (the holding floors plan, B1 and B3)
         keeps = keeps_chunks(p, comp_old)
-        holds = slab_holds(item['generated'])
+        holds = holds_in_battle(item)
         if item['generated']['kind'] == 'fracSlab':
             unkept, set_to = keeps and not holds, (holds if holds != keeps else None)
         else:
-            unkept = bool(gone) and keeps and not item.get('whole')
+            custom = item.get('durability') is not None and not holds
+            unkept = keeps and (custom or (bool(gone) and not item.get('whole')))
             set_to = False if unkept else None
         if set_to is not None:
             ec = p.exports[comp_old - 1]
@@ -1711,7 +1724,7 @@ def add_walls(g, p, items, grid, bake=True):
                                 shadowMap=shadow_record(p, shadow, sm)))
             continue
         slab = item['generated']['kind'] == 'fracSlab'
-        # (a slab that holds has none: the natives take a fragment's health only through its columns, B1's L1; a
+        # (a piece that holds has none: the natives take a fragment's health only through its columns, B1's L1; a
         # wall's posts are in none, Part D)
         held = {f for f, b in enumerate(out['fragments']) if b.get('post')}
         cols = [] if holds else made_columns(slab, boxes, [f['box'] for f in out['fragments']], matrix, grid, held)

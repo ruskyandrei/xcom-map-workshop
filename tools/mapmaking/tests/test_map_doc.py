@@ -188,6 +188,24 @@ class Placing(unittest.TestCase):
         x = self.record(actor)['location'][0]
         self.assertNotEqual(x, round(x))
 
+    def test_durability_on_existing_and_generated_pieces(self):
+        d = self.doc
+        target = 'base:XComDestructibleActor_3'
+        self.scene.by['XComDestructibleActor_3']['destruction'] = dict(kind='prop', health=12)
+        d.feature('durability', target=target, value='indestructible')
+        self.assertEqual(d.document()['overrides'][0]['durability'], 'indestructible')
+        d.feature('durability', target=target, value='default')
+        self.assertFalse(d.document()['overrides'])
+        body, door, glass = d.piece('SedanA', 0, 0, durability=60)
+        self.assertEqual(self.record(body)['durability'], 60)
+        for part in (door, glass):
+            self.assertNotIn('durability', self.record(part))
+        wall = d.wall(d.sources.get('look:wall:Warehouse Brick'), 0, 0, 0, 0, 384, durability=20)
+        slab = d.slab(d.sources.get('look:slab:Concrete Floor'), 0, 0, 256, 384, 192, durability='indestructible')
+        self.assertEqual([self.record(a)['durability'] for a in (wall, slab)], [20, 'indestructible'])
+        with self.assertRaisesRegex(ValueError, 'durability'):
+            d.piece('CrateA', 0, 0, durability=77)  # scenery
+
     def test_made_pieces(self):
         d, sources = self.doc, self.doc.sources
         brick = sources.get('look:wall:Warehouse Brick')

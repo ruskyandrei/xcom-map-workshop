@@ -31,6 +31,19 @@ class StoreTests(unittest.TestCase):
     def files(self):
         return sorted(p.name for p in self.root.iterdir() if p.is_file())
 
+    def test_durability_on_overrides_and_added_pieces(self):
+        source = dict(package='URB_Bar', level='base', actor='TheWorld.PersistentLevel.XComDestructibleActor_20')
+        doc = document(overrides=[dict(target=source, durability=120)],
+                       added=[dict(id='e1', actor=source['actor'] + '_copy1', components=['Mesh'], location=[0, 0, 0],
+                                   rotation=[0, 0, 0], durability='indestructible', **{'from': source})])
+        self.store.save(ID, doc, 0)
+        saved = self.store.load(ID)
+        for key in ('overrides', 'added'):
+            self.assertEqual(saved[key], doc[key])
+            for value in (0, -1, True, 2**31, '150', 1.5, None):
+                with self.subTest(key=key, hp=value), self.assertRaises(ProjectError):
+                    self.store.save(ID, dict(doc, **{key: [dict(doc[key][0], durability=value)]}), 1)
+
     def test_loadout_area_labels_fall_back_when_local_text_is_missing(self):
         import loadout_areas
         fallback = loadout_areas.choices(self.root)
@@ -51,6 +64,7 @@ class StoreTests(unittest.TestCase):
             doc = document(output=dict(shipAs='Bridge'), loadoutArea=0, **options)
             built = dict(project=dict(id=ID), source=doc['source'], variant='Bridge', loadoutArea=0, **options)
             self.assertIsNone(map_identity.document_problem(doc))
+            self.assertIsNone(map_identity.document_problem(dict(doc, schemaVersion=21)))
             self.assertTrue(map_identity.same_binding(doc, built))
             self.assertFalse(map_identity.same_binding(dict(doc, loadoutArea=1), built))
             self.assertTrue(map_identity.document_problem(dict(doc, schemaVersion=20)))

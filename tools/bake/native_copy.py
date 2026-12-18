@@ -3172,10 +3172,12 @@ def break_component(g, p, actor, mapping, blasts, label=None, breaks_further=Fal
                 hidden=len(out), **({'keptWhole': whole['name']} if whole else {'chunksLet': True} if keeps else {}))
 
 
-def blasts_in_place(g, p, pieces, gone=(), tiles=True, volumes=True):
+def blasts_in_place(g, p, pieces, gone=(), tiles=True, volumes=True, durability=()):
     """The map's own fracturing pieces broken where they stand (the compiler's `pieceBlasts`: name, blasts; E6): each
     one's component written by break_component, and its tiles worked out again as a flag change's are (flag_tiles). A
     piece the edit takes out of the level, or that the map hasn't, is an error. Returns (record, the volumes made)."""
+    import frac_walls
+    values = {r['name']: r['durability'] for r in durability}
     level = p.by_name['TheWorld.PersistentLevel']
     gone = set(gone)
     records, boxes = [], []
@@ -3186,7 +3188,7 @@ def blasts_in_place(g, p, pieces, gone=(), tiles=True, volumes=True):
         if index in gone:
             raise ValueError(f"{e['name']}'s blasts: the edit takes the piece out of the level")
         records.append(break_component(g, p, index, None, e['blasts'], label=e['name'],
-                                       breaks_further=bool(e.get('breaksFurther'))))
+                                       breaks_further=frac_walls.breaks_further(e, values.get(e['name']))))
         if tiles and has_mesh(p, index):
             boxes.append((e['name'], piece_box(p, index, *placed_pose(p, index))))
     tile_record, made = flag_tiles(g, p, boxes, volumes) if boxes else (None, [])
@@ -3320,6 +3322,7 @@ class BuildState:
     atmosphere: object = None       # atmosphere (the project's fog and post-process members: native_world.py)
     sun: object = None              # sun (the project's time of day: native_lights.apply_sun)
     floor_listings: tuple = ()      # floorListings (the map's pieces listed with their floor where they stand: F-148)
+    piece_durability: tuple = ()    # pieceDurability (the map's own pieces)
     # what build fills, as it goes
     p: object = filled()                # the pristine map read (build, first)
     g: object = filled()                # the variant map's growing writer (build, first)
@@ -3346,6 +3349,7 @@ class BuildState:
     poses: list = filled(list)          # each copy's (original, clone, its pose before, after, family)
     fracturing: list = filled(list)     # the fracturing copies, as (original, clone), their columns moved with them
     generated_records: list = filled(list)  # the pieces made from numbers (frac_walls.add_walls' records)
+    durability_record: dict = filled()  # the durability written on copies and originals (native_durability.apply)
     # the walls' columns (wall_columns), and what it reads that build made
     walled: set = filled(set)           # the break groups that hold a wall made from numbers
     cover_records: list = filled(list)  # the cover blocks made (cover_blocks.add_blocks' records)
@@ -3424,7 +3428,7 @@ class BuildState:
         return bool(self.copies or self.hides or self.covers or self.buildings or self.building_edits or self.cleared
                     or self.landing_zones or self.stream_tiles or self.piece_flags or not native_lights.is_empty(self.lights)
                     or self.effects or self.sounds or self.flares or self.spawns or self.background_sound or self.piece_blasts
-                    or self.piece_states or self.atmosphere or self.sun
+                    or self.piece_states or self.piece_durability or self.atmosphere or self.sun
                     or (self.diagonal_cover or {}).get('marks') or (self.diagonal_cover or {}).get('removed')
                     or self.sun_turned or self.floor_listings or self.retag
                     or sky.get('takenOut') or (sky.get('shown') and sky.get('place')))
@@ -3478,6 +3482,7 @@ def manifest_parts(st, q, bake):
                              **({'columns': info['columns']} if info.get('columns') else {}),
                              **({'generated': m['generated']['kind']} if m.get('generated') else {}),
                              **({'state': m['state']} if m.get('state') else {}),
+                             **({'durability': m['durability']} if 'durability' in m else {}),
                              **({'sizeBy': m['sizeBy'], 'drawScale3D': info['drawScale3D']} if m.get('sizeBy') else {}),
                              **({'meshScale3D': {q.name(c): s for c, s in info['meshScale3D'].items()}}
                                 if info.get('meshScale3D') else {}),
@@ -3563,6 +3568,7 @@ def manifest_parts(st, q, bake):
                   **({'pieceBlasts': dict(onCopies=blast_copies, inPlace=(blast_record or {}).get('pieces') or [],
                                           tiles=(blast_record or {}).get('tiles'))}
                      if blast_copies or blast_record else {}),
+                  **({'pieceDurability': st.durability_record} if st.durability_record else {}),
                   **({'pieceStates': dict(
                       onCopies=[dict({k: v for k, v in r.items() if k not in ('actor', 'component', 'copy')},
                                      copy=q.name(r['copy']).split('.')[-1]) for r in st.state_copies],
@@ -3840,8 +3846,9 @@ def clone_copies(st):
         # a moved piece of the map's broken by blasts: on its clone (E6)
         for (c, ai, *_), info in zip(members, infos):
             if c.get('blasts') and not c.get('generated'):
+                further = frac_walls.breaks_further(c, c.get('durability'))
                 blast_copies.append(break_component(g, p, ai, info['mapping'], c['blasts'], label=c.get('label') or c['actor'],
-                                                    breaks_further=bool(c.get('breaksFurther'))))
+                                                    breaks_further=further))
         # a prop built broken (the broken props plan, S21): its state on its clone, with its swap record's light on a
         # quick build (the bake its original had); a baked build lights it from nothing (relight_command: its cloned
         # textures are its own)
@@ -3888,6 +3895,7 @@ def clone_copies(st):
             made.append(dict(actor=c['actor'], label=c.get('label'), location=location, rotation=rotation, info=info, extra=extra,
                              **({'sizeBy': size} if size is not None else {}),
                              staged=bool(c.get('staged')), donor=c.get('donor'), generated=c.get('generated'),
+                             **({'durability': c['durability']} if 'durability' in c else {}),
                              **({'faceFiles': c['faceFiles']} if c.get('faceFiles') else {}),
                              breakGroup=c.get('breakGroup') or 0, wallGroup=c.get('wallGroup') or 0,
                              tiles=tile_info if k == 0 else None, state=c.get('state'),
@@ -3922,20 +3930,23 @@ def fracturing_copies(st):
         own = m['info'].pop('own')
         if p.cls(original) not in FRACTURING:
             continue
-        if moves is None:
-            import numpy as np
-            moves = np.asarray([carried(b0, a0) for _, _, b0, a0, _ in poses])
-        partners = {}
-        for k in np.flatnonzero(frac_columns.matching_moves(moves[i], moves)):
-            o, c = poses[k][:2]
-            if c not in own:
-                partners.setdefault(o, c)
-        m['info']['columns'] = frac_columns.move_columns(g, p, original, copy, before, after, own, partners)
+        # A piece made indestructible keeps none of the donor's columns. Its saved heights still follow the move.
+        if m.get('durability') != 'indestructible':
+            if moves is None:
+                import numpy as np
+                moves = np.asarray([carried(b0, a0) for _, _, b0, a0, _ in poses])
+            partners = {}
+            for k in np.flatnonzero(frac_columns.matching_moves(moves[i], moves)):
+                o, c = poses[k][:2]
+                if c not in own:
+                    partners.setdefault(o, c)
+            m['info']['columns'] = frac_columns.move_columns(g, p, original, copy, before, after, own, partners)
         # the fragments' saved world heights go up or down with a storey move (and stretch with a size)
         frac_columns.shift_fragment_heights(g, p, m['info']['mapping'], *reversed(height_carry(before, after)))
         fracturing.append((original, copy))
     # generated walls (frac_walls.py, plan section 0): a fracturing copy's mesh and columns made from numbers
     generated = [dict(original=original, info=m['info'], generated=m['generated'], location=after[0], rotation=after[1],
+                      durability=m.get('durability'),
                       label=m.get('label') or m['actor'], wallGroup=m.get('wallGroup') or 0,
                       faceFiles=m.get('faceFiles') or {})
                  for m, (original, copy, before, after, _) in zip(made, poses) if m.get('generated')]
@@ -3982,10 +3993,12 @@ def wall_columns(st):
     p, g, made, poses, fracturing = st.p, st.g, st.made, st.poses, st.fracturing
     generated_records, hidden, walled = st.generated_records, st.hidden, st.walled
     break_originals, cover_records = st.break_originals, st.cover_records
-    # the walls' columns without the hidden pieces and with the door copies (G8); every copy in the cutaway of its
-    # building floor (G7)
-    columns = frac_columns.edit_columns(g, p, {h['export'] for h in hidden}, [x[:4] for x in poses if x[4] == 'door'],
-                                        fracturing)
+    # An indestructible fracturing piece loses its columns. Drop every link to those columns along with links to
+    # pieces taken out of the level, before any new neighbours are listed.
+    import native_durability
+    holding = native_durability.apply(st)
+    columns = frac_columns.edit_columns(g, p, {h['export'] for h in hidden} | holding,
+                                        [x[:4] for x in poses if x[4] == 'door'], fracturing)
     # a door in a made wall's opening that nothing lists yet (a door of another map): in the wall's columns by it
     door_listings = []
     if any(r['kind'] == 'fracWall' for r in generated_records):
@@ -4254,7 +4267,8 @@ def edits_in_place(st):
     # the map's own fracturing pieces broken where they stand (E6): after every copy is made from them
     if piece_blasts:
         gone_now = st.gone()
-        blast_record, blast_volumes = blasts_in_place(g, p, piece_blasts, gone_now, tiles=tiles, volumes=not st.pieces_cleared)
+        blast_record, blast_volumes = blasts_in_place(g, p, piece_blasts, gone_now, tiles=tiles, volumes=not st.pieces_cleared,
+                                                     durability=st.piece_durability)
         hide_volumes = hide_volumes + blast_volumes
     # the map's own props built broken where they stand (the broken props plan, S21): after every copy is made from
     # them, so a copy of one is made whole unless it asks for its own state
@@ -4548,6 +4562,9 @@ def write_and_verify(st):
     # the flags read back with a fresh reader: an edit not in the map is an error, never a success
     for rec in flag_copies + (flag_record['pieces'] if flag_record else []):
         verify_roles(q, rec)
+    if st.durability_record:
+        import native_durability
+        native_durability.verify(q, st.durability_record, st.gone())
     # the props built broken read back the same way (prop_state.check)
     if st.state_copies or st.state_record:
         import prop_state
@@ -4666,6 +4683,10 @@ def build(st):
     blast reaches saved painted out with those the map paints out. A piece the game keeps whole (most roofs and floors)
     draws a copy of its mesh with those fragments cut away and stays whole in battle, unless its `breaksFurther` asks
     it to break further (break_component). The manifest's `pieceBlasts` section lists them.
+
+    A copy's `durability` and an original's `piece_durability` entry set the health or make the piece indestructible.
+    native_durability writes the actor's own toughness or empties the damage columns of a fracturing piece that holds.
+    The manifest's `pieceDurability` section lists both and their readback.
 
     Props built broken (the broken props plan, S21): a copy's `state` is written on its clone, and `piece_states` (the
     compiler's `pieceStates`: the map's own props built damaged or destroyed where they stand) on the map's pieces after
@@ -4834,7 +4855,7 @@ def edit_state(src, out, variant, doc, **options):
     skyranger = None
     diagonal_cover = atmosphere = sun = None
     kismet_cuts, floor_listings = [], []
-    stream_tiles, piece_flags, flag_ladders, piece_blasts, piece_states = [], [], [], [], []
+    stream_tiles, piece_flags, flag_ladders, piece_blasts, piece_states, piece_durability = [], [], [], [], [], []
     if isinstance(doc, dict):
         assemblies = doc.get('assemblies') or []
         lights = doc.get('lights')
@@ -4855,6 +4876,7 @@ def edit_state(src, out, variant, doc, **options):
         flag_ladders = doc.get('pieceFlagLadders') or []
         piece_blasts = doc.get('pieceBlasts') or []
         piece_states = doc.get('pieceStates') or []
+        piece_durability = doc.get('pieceDurability') or []
         diagonal_cover = doc.get('diagonalCover')
         kismet_cuts = doc.get('kismetCuts') or []
         floor_listings = doc.get('floorListings') or []
@@ -4870,7 +4892,8 @@ def edit_state(src, out, variant, doc, **options):
                       stream_tiles=stream_tiles,
                       piece_flags=piece_flags, flag_ladders=flag_ladders, effects=effects, sounds=sounds, flares=flares,
                       spawns=spawns, background_sound=background_sound, piece_blasts=piece_blasts,
-                      piece_states=piece_states, diagonal_cover=diagonal_cover, kismet_cuts=kismet_cuts, atmosphere=atmosphere, sun=sun,
+                      piece_states=piece_states, piece_durability=piece_durability, diagonal_cover=diagonal_cover,
+                      kismet_cuts=kismet_cuts, atmosphere=atmosphere, sun=sun,
                       floor_listings=floor_listings, **options)
 
 
@@ -4891,8 +4914,8 @@ def main():
                         '[{"name", "box"}], "lights": {"deletes", "changes", "adds", "area"}, "covers": [{"name", '
                         '"kind", "location", "rotation", "size", "heights", "box"}], "buildings": [{"id", "name", "kind", "floors": '
                         '[{"boxes"}]}], "pieceFlags": [{"name", "flags"}], "pieceFlagLadders": [{"actor", "foot", '
-                        '"top"}]} with a copy\'s "flags" {role: bool} (the editor\'s Build writes it; lights: editor '
-                        'lights plan 9.5; covers: cover_blocks.py; flags: piece flags plan)')
+                        '"top"}], "pieceDurability": [{"name", "durability"}]}. A copy can have "flags" {role: bool} '
+                        'and "durability" (positive integer HP or "indestructible", omitted for the original setting).')
     a.add_argument('--no-tiles', action='store_true', help='leave the copies out of the tiles (no seeds or rebuild)')
     a.add_argument('--bake', action='store_true', help='give the copies their own lighting (relight.py --native-copy)')
     a.add_argument('--cache', help='with --bake: the variant texture cache\'s name (the Build\'s <Map>_Lighting; added to '
@@ -5006,6 +5029,13 @@ def main():
               + (' (joined)' if t['joined'] else '') + f", {t['seeded']} seeded, {t['alreadyMarked']} already marked"
               + (f", outside the map's tiles: {', '.join(t['outside'])}" if t['outside'] else '')
               + f"; rebuild volumes: {t['volumes']}")
+    durability = m['nativeCopies'].get('pieceDurability')
+    if durability:
+        for rec in durability['inPlace'] + durability['onCopies']:
+            value = rec['durability']
+            if isinstance(value, int):
+                value = f"{value} HP" + (' per fragment' if rec['kind'] == 'fracture' else '')
+            print(f"{rec['label']} durability read back as {value}")
     broken = m['nativeCopies'].get('pieceBlasts')
     for how, rec in [('copy', r) for r in (broken or {}).get('onCopies') or []] + [
             ('in place', r) for r in (broken or {}).get('inPlace') or []]:

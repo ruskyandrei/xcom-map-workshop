@@ -107,6 +107,18 @@ class InPlace(unittest.TestCase):
         spec, _ = compiled([dict(target=target(WINDOW), state='damaged', flags=dict(cover=False))])
         self.assertEqual(len(states_of(spec)), 1)
 
+    def test_durability_and_the_starting_state_are_independent(self):
+        spec, report = compiled([dict(target=target(WINDOW), state='damaged', durability='indestructible')],
+                                [dict(add(WINDOW, 1, (96, -96, 0)), state='damaged', durability=15)])
+        native = native_split(spec)[1]
+        self.assertEqual(native['pieceStates'], [dict(name=WINDOW, state='damaged')])
+        self.assertEqual(native['pieceDurability'], [dict(name=WINDOW, durability='indestructible')])
+        copy, = native['copies']
+        self.assertEqual((copy['state'], copy['durability']), ('damaged', 15))
+        notes = [n['message'] for n in report['notes'] if n['code'] == 'prop-broken']
+        self.assertNotIn('a hit later breaks it further', notes[0])
+        self.assertIn('a hit later breaks it further', notes[1])
+
 
 class OnCopies(unittest.TestCase):
     def test_a_moved_piece_carries_its_state_on_its_copy(self):

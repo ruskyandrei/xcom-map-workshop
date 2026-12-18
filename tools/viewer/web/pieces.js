@@ -9,6 +9,7 @@ import { withoutLocalLights } from './lighting.js';
 import { pieceKind, inKind, setKindOptions } from './piece_categories.js';
 import { short } from './dom_words.js';
 import { stateOfRoot } from './piece_records.js';
+import { defaultDurability } from './durability.js';
 import { stateHint } from './prop_breaking.js';
 // Every piece is in a family (the compiler's FAMILIES, served by tools/viewer/families.py with the map's assemblies),
 // which says whether the Build makes it: static scenery, destructible props, collectibles, ladders, doors, cars, vans,
@@ -47,23 +48,25 @@ export function destructionNote(obj, version) {
   const why = d.defaulted ? 'no toughness set: the class default' : d.toughness;
   const health = d.health != null ? `${d.health} (${[why, ...flags].join(', ')})`
     : d.toughness ? `Unknown (${d.toughness} is in another package)` : null;
+  if (d.kind === 'fracture') {
+    const hp = defaultDurability(obj);
+    if (hp === 'indestructible') return { destructible: 'No', health: null,
+      title: 'This floor holds by default. Choose Custom durability to let it break.' };
+    const source = [d.toughness || 'no toughness set', ...flags].join(', ');
+    return { destructible: 'Yes, a part at a time', health: hp == null ? health : `${hp} per fragment (${source})`,
+      title: 'Each fragment takes damage from every affected tile column it touches. A blast can hit it more than once. '
+        + 'Fragile fragments and fragments without a toughness setting start with 1 HP.' };
+  }
   if (d.flags.includes('bInvincible')) {
     const only = d.flags.includes('bSuccumbsToDamage');
     return { destructible: only ? 'Only by one damage type' : 'No: invincible', health: only ? health : null,
       title: `Its toughness, ${d.toughness}, is invincible: ${only ? 'only the one damage type it succumbs to hurts it' : 'damage doesn\'t break it'}` };
   }
-  if (d.kind === 'fracture') {
-    if (!d.toughness) return { destructible: 'Unknown: no toughness set', health: null,
-      title: 'A fracturing piece that names no toughness (852 of the game\'s fracturing pieces don\'t): what the game\'s native code makes of it wasn\'t worked out' };
-    return { destructible: 'Yes, a part at a time', health,
-      title: `A fracturing piece (a wall, a floor, a window) loses its parts within a hit's radius: hits by ${FRACTURING_DAMAGE}, not bullets. `
-        + 'An explosion hits them for 1000, a shot for its world damage; the game\'s native code weighs that against the toughness\'s health (exactly how wasn\'t worked out)' };
-  }
   const damage = `Hits take their damage off its health (75 to 125% of each hit's), and at 0 it is destroyed. ${d.flags.includes('bFragile')
-    ? 'Fragile: any damage hurts it, bullets too' :`Only hits by ${FRACTURING_DAMAGE} hurt it; bullets don't`}`;
+    ? 'Any damage can hurt a fragile prop.' :`Damage depends on the game version and weapon. Typical sources include ${FRACTURING_DAMAGE}.`}`;
   if (obj.actorClass === 'XComCollectible') return { destructible: 'Yes: its first damage destroys it', health,
     title: `A collectible blows itself up as soon as it is damaged, whatever its health. ${damage}` };
-  return { destructible: d.flags.includes('bFragile') ? 'Yes, by any damage' : 'Yes, not by bullets', health,
+  return { destructible: d.flags.includes('bFragile') ? 'Yes, by any damage' : 'Yes', health,
     title: [damage, stateHint(obj)].filter(Boolean).join(' ') };
 }
 const ROLES = { interior: 'Play area', backdrop: 'Backdrop', roof: 'Roofs', helper: 'Helpers' };

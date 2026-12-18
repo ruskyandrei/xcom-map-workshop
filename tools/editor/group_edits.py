@@ -137,6 +137,7 @@ class GroupEdits:
             links = []   # (kind, member key, label): a copy, or an original left in place (by its short name)
             blocks = []  # member keys of its cover blocks, which break with it
             walls = []   # (member key, label) of its made walls, whose columns list the rest
+            indestructible = []  # Break together can change a prop's state without dealing damage.
             for m, key in zip(members, keys):
                 if 'group' in m:
                     continue   # a group inside it breaks by its own option
@@ -159,6 +160,11 @@ class GroupEdits:
                     continue
                 if key in self.c.ladder_edits.members:
                     entry['notBreakable'].append(short(m['added']))     # an invisible ladder stays (plan D7)
+                    continue
+                copy = copies.get(key)
+                durability = copy.get('durability') if copy else self.c.state_edits.durability.get(m.get('actor'))
+                if durability == 'indestructible':
+                    indestructible.append((copy.get('whole') or copy['label']) if copy else short(m['actor']))
                     continue
                 if key in copies:
                     c = copies[key]
@@ -185,6 +191,10 @@ class GroupEdits:
             for name in entry['notBreakable']:
                 self.c.note('group-unbreakable', '%s moves with its group but can\'t break with it (only props, cover '
                           'blocks and made walls break)' % name, **where)
+            for name in indestructible:
+                entry['notBreakable'].append(name)
+                self.c.note('group-indestructible', '%s stays in the group. Break together skips it because its '
+                            'durability is set to Indestructible.' % name, **where)
             if walls and (links or blocks):
                 if len(walls) > 1:
                     self.c.note('group-walls', 'the group has %d made walls: each lists the group\'s props and cover blocks '

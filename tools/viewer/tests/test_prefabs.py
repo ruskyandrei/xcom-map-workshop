@@ -140,7 +140,7 @@ class StoreTests(unittest.TestCase):
     def test_other_schemas_and_versions_are_refused(self):
         for doc, status, words in ((None, 422, 'not an XCOM Map Workshop prefab'), ([], 422, 'not an XCOM Map Workshop prefab'),
                                    (prefab(schema='xcom-map-workshop/project'), 422, 'not an XCOM Map Workshop prefab'),
-                                   (prefab(schemaVersion=10), 409, 'A newer editor is needed'),
+                                   (prefab(schemaVersion=11), 409, 'A newer editor is needed'),
                                    (prefab(id='../../evil'), 422, 'no valid id')):
             with self.assertRaises(ProjectError) as refused: self.store.import_file(doc)
             self.assertEqual(refused.exception.status, status, doc)
@@ -197,6 +197,15 @@ class StoreTests(unittest.TestCase):
         self.assertIs(prefabs.EFFECT_VALUE_KEYS, effect_edits.EFFECT_VALUE_KEYS)
         self.assertIs(prefabs.LIGHT_KEYS, light_edits.LIGHT_KEYS)
 
+    def test_durability_round_trip_and_invalid_values(self):
+        for revision, hp in enumerate((125, 'indestructible')):
+            doc = changed(['pieces', 0, 'durability'], hp)
+            self.store.save(ID, doc, revision)
+            self.assertEqual(self.store.load(ID)['pieces'][0]['durability'], hp)
+        for invalid in (None, 0, True, 1.5, 'default', 2**31):
+            with self.subTest(value=invalid), self.assertRaises(ProjectError):
+                validate(changed(['pieces', 0, 'durability'], invalid), ID)
+
     def test_a_lens_flare_is_a_piece_of_its_own_kind_without_values(self):
         # effects and sounds plan, stage FX6b: a copy of a map's lens flare, in schema 3 still; never a values object
         glare = dict(actor=PL + 'LensFlareSource_7_copy8', kind='flare', location=[48, 144, 300], rotation=[0, 8192, 0],
@@ -206,7 +215,7 @@ class StoreTests(unittest.TestCase):
         doc['pieces'] += [other, glare]
         doc['groups'].append(dict(id='g-flare', members=[dict(added=glare['actor']), dict(added=other['actor'])]))
         self.assertEqual(validate(doc, ID), [])
-        self.assertEqual(doc['schemaVersion'], 9)
+        self.assertEqual(doc['schemaVersion'], 10)
         self.store.save(ID, doc, 0)
         self.assertEqual(self.store.load(ID)['pieces'][-1], glare)
         row = self.store.list()[0]
@@ -333,12 +342,12 @@ class StoreTests(unittest.TestCase):
         self.store.save(ID, doc, 0)
         self.assertEqual(self.store.load(ID)['pieces'][-1], piece)
 
-    def test_schema_1_is_read_imported_as_6_and_a_stale_page_cant_save(self):
+    def test_schema_1_is_read_imported_as_current_and_a_stale_page_cant_save(self):
         # schema 2 adds a copied piece's flags (piece flags plan), 3 effects and sounds, 4 made pieces and blasts, 5 a
         # building's floors as the cursor's, 6 a copied prop built already broken
         stored = self.store.import_file(prefab(schemaVersion=1))
-        self.assertEqual(self.store.load(stored['id'])['schemaVersion'], 9)
-        for version in (2, 3, 4, 5):
+        self.assertEqual(self.store.load(stored['id'])['schemaVersion'], 10)
+        for version in range(2, 10):
             with self.assertRaises(ProjectError) as refused: self.store.save(ID, prefab(schemaVersion=version), 1)
             self.assertIn('older than the editor', refused.exception.message)
         with self.assertRaises(ProjectError) as refused: self.store.save(ID, prefab(schemaVersion=1), 1)

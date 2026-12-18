@@ -52,6 +52,7 @@ from effect_edits import EFFECT_VALUE_KEYS  # noqa: E402
 from light_edits import LIGHT_KEYS  # noqa: E402
 # an invisible ladder's animations and the most height a record holds: the compiler's (its ladder family's)
 from ladder_edits import LADDER_MAX, LADDER_TYPES  # noqa: E402
+from piece_durability import MAX_DURABILITY, valid_durability  # noqa: E402
 
 SCHEMA = 'xcom-map-workshop/prefab'
 # 2: a copied piece's flags (`flags`; piece flags plan). 3: effects and sounds (pieces with a `kind`; the effects and
@@ -64,9 +65,9 @@ SCHEMA = 'xcom-map-workshop/prefab'
 # z], as a project's added record has it; the size tool plan). 8: a made floor or roof that breaks in battle
 # (`generated.breaksInBattle`; the holding floors plan, B2: left out, it holds) and a made wall with no posts at its
 # joints (`generated.posts` false; the plan's Part D, D9: left out, it has them). 9: an invisible ladder (a piece of
-# `template` {kind: 'ladder', version} with `ladder` {type, height}; the invisible ladder plan). 1 to 8 are read too
-SCHEMA_VERSION = 9
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9)
+# `template` {kind: 'ladder', version} with `ladder` {type, height}). 10 adds per-piece durability.
+SCHEMA_VERSION = 10
+READ_VERSIONS = tuple(range(1, SCHEMA_VERSION + 1))
 STATES = ('damaged', 'destroyed')
 EFFECT_KINDS = ('effect', 'sound', 'flare')
 MAX_PARAMETERS = 64
@@ -285,6 +286,8 @@ def check_values(values, kind, what):
 
 def check_piece(piece, what):
     if not isinstance(piece, dict): raise bad(f'{what} is not a record.')
+    if 'durability' in piece and ('kind' in piece or 'template' in piece):
+        raise bad(f'{what} has no durability setting.')
     if 'kind' in piece and 'template' not in piece:
         # an effect, an ambient sound or a lens flare: a copy of a map's own, with its values at most (a flare has none)
         kind = piece['kind']
@@ -341,7 +344,7 @@ def check_piece(piece, what):
     else:
         record(piece, ('actor', 'from', 'components', 'location', 'rotation'),
                ('prefab', 'partner', 'tinted', 'recipe', 'flags', 'generated', 'blasts', 'breaksFurther', 'hidesWithFloor',
-                'state', 'sizeBy'), what)
+                'state', 'sizeBy', 'durability'), what)
         # (listed with its building's floor though it collides with nothing: true or absent, as a project's; F-148)
         if piece.get('hidesWithFloor', True) is not True: raise bad(f'{what}\'s hidesWithFloor is not true.')
         # (built already broken: damaged or destroyed, as a project's; whether the piece has that look is the compiler's)
@@ -356,6 +359,11 @@ def check_piece(piece, what):
                 if round(number(v, 1e4, f"{what}'s size"), 6) == 0: raise bad(f"{what}'s size is zero on an axis.")
             if 'generated' in piece: raise bad(f'{what} is made from numbers: it is not sized this way.')
         check_made(piece, what)
+        if 'durability' in piece:
+            if 'generated' in piece and piece['generated']['kind'] not in ('fracWall', 'fracSlab'):
+                raise bad(f'{what} has no durability setting.')
+            if not valid_durability(piece['durability']):
+                raise bad(f"{what}'s durability must be indestructible or whole HP from 1 to {MAX_DURABILITY}.")
         source = record(piece['from'], ('package', 'level', 'actor'), (), f'{what}\'s source', True)
         named(source['package'], PACKAGE, f'{what}\'s map')
         if source['level'] != 'base': raise bad(f'{what} is not a piece of a map\'s own level.')

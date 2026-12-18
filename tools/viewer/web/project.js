@@ -33,7 +33,8 @@ import { validLadder } from './ladder_path.js';
 // levels that land at it (the Skyranger place plan, E1); 19: Long War's patch levels switched and their parts edited
 // (`patches`: { level: { off?, script?, skip? } }, validPatches; an override of a level's rework area, `area`: { centre,
 // radius }; the patch levels plan, Part D). 20 adds EXALT cleanup. 21 adds mapIdentity and blankBase.
-export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 21;
+// 22 adds durability to base overrides and added pieces. Default is always omitted.
+export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 22;
 
 // Poses as saved: game units to 1/10000, rotators in native units (65536 a turn), whole where they are within 1/1000.
 export const tidyLocation = v => Number(v.toFixed(4)) + 0;
@@ -364,6 +365,10 @@ const validBlasts = b => Array.isArray(b) && b.length > 0
 // (state: one of the map's props built already broken, the broken props plan: 'damaged' or 'destroyed', alone or with
 // flags or a pose; the compiler checks the piece has that look)
 export const PROP_STATES = ['damaged', 'destroyed'];
+export const validDurability = value => value === 'indestructible' || (Number.isInteger(value) && value > 0 && value <= 2147483647);
+const validDurabilityOf = r => r.durability === undefined || (validDurability(r.durability)
+  && ['light', 'effect', 'sound', 'spawn', 'box', 'deleted', 'kind', 'template', 'cover', 'ladder'].every(k => r[k] === undefined)
+  && (r.generated === undefined || ['fracWall', 'fracSlab'].includes(r.generated?.kind)));
 const validState = (r, others) => r.state === undefined || (PROP_STATES.includes(r.state) && others.every(k => r[k] === undefined));
 // (sizeBy: a piece sized or mirrored, the size tool plan: [x, y, z] over the actor's own scale in its own axes, none
 // zero, a negative one mirroring; on one of the map's pieces, alone or with a pose, flags, blasts or a state, and on a
@@ -381,6 +386,7 @@ export const validOverride = r => (r?.area !== undefined
   ? isTarget(r.target) && r.target.level === 'stream' && validArea(r.area) && Object.keys(r).every(k => AREA_ALONE.includes(k))
   : validPieceOverride(r));
 const validPieceOverride = r => isTarget(r?.target) && validLight(r.light) && (r.flags === undefined || validFlags(r.flags))
+  && validDurabilityOf(r) && (r.durability === undefined || r.target.level === 'base')
   && validState(r, ['light', 'effect', 'sound', 'spawn', 'box', 'blasts'])
   && validSizeOf(r, ['light', 'effect', 'sound', 'spawn', 'box', 'deleted'])
   && (r.hidesWithFloor === undefined || (r.hidesWithFloor === true && r.light === undefined && r.effect === undefined
@@ -393,7 +399,7 @@ const validPieceOverride = r => isTarget(r?.target) && validLight(r.light) && (r
   && (r.box === undefined || (validSpawnBox(r.box) && r.location === undefined && r.rotation === undefined && r.light === undefined
       && r.flags === undefined && r.effect === undefined && r.sound === undefined))
   && (r.deleted === true || (finite3(r.location) && finite3(r.rotation))
-      || ((r.flags !== undefined || r.blasts !== undefined || r.hidesWithFloor !== undefined || r.state !== undefined || r.sizeBy !== undefined)
+      || ((r.flags !== undefined || r.blasts !== undefined || r.hidesWithFloor !== undefined || r.state !== undefined || r.sizeBy !== undefined || r.durability !== undefined)
           && r.location === undefined && r.rotation === undefined && r.light === undefined)
       || ((r.effect !== undefined || r.sound !== undefined) && r.location === undefined && r.rotation === undefined
           && r.light === undefined && r.flags === undefined)
@@ -439,6 +445,7 @@ const validAddedStream = e => isTarget(e.from) && e.from.level === 'stream'
   && (e.values === undefined || validLevelValues(e.values))
   && Object.keys(e).every(k => ['id', 'actor', 'kind', 'from', 'location', 'rotation', 'values', 'stage'].includes(k));
 export const validAdded = e => typeof e?.id === 'string' && typeof e.actor === 'string'
+  && validDurabilityOf(e)
   && (e.kind === 'noSpawn' ? validAddedVolume(e) : finite3(e.location) && finite3(e.rotation)
   && (['pod', 'meld'].includes(e.kind) ? validAddedSpawn(e) : ['radar', 'dropIn'].includes(e.kind) ? validAddedStream(e)
     : e.kind !== undefined ? validAddedEffect(e) : e.effect === undefined && e.sound === undefined

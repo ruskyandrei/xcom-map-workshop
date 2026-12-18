@@ -256,8 +256,9 @@ SCHEMA = 'xcom-map-workshop/project'
 # (`patches` and an override's `area`: patch_edits.py, the native edit's `streamAreas`, `streamScripts` and
 # `dropStreams` lanes; the patch levels plan, Part D). 20 adds EXALT cleanup (stream_edits.py).
 # 21 adds an independent game identity and the provenance of a locally prepared blank map.
-SCHEMA_VERSION = 21
-READ_VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21)
+# 22 adds durability on original and added pieces, including made walls, floors and roofs.
+SCHEMA_VERSION = 22
+READ_VERSIONS = tuple(range(1, SCHEMA_VERSION + 1))
 # The families whose pieces can come from another map (private/plans/done/cross-map-assets-implementation-plan.md): plain
 # scenery since EXP-37; destructible props, collectibles, fracturing pieces, doors (one actor: a leaf, or a door
 # without a frame) and physics props since EXP-39 (11 November 2026); ladders since EXP-40 run 2 the same day; effects
@@ -389,10 +390,14 @@ def blast_words(n):
             else 'its %d blasts (Break in its panel) knock out' % n)
 
 
-def battle_words(keeps, further):
+def battle_words(keeps, further, durability=None):
     """What a broken piece does in battle, for its note: a piece the game keeps whole (`keepsPieces`, the export's:
     most roofs and floors) stays whole, its hole cut into a copy of its mesh (F-139), unless its `breaksFurther` asks
     it to break further (F-138); any other breaks further, as the game's walls do."""
+    if durability == 'indestructible':
+        return '. The remaining fragments are indestructible'
+    if durability is not None:
+        return '. Each remaining fragment has %d health' % durability
     if keeps and further:
         return "; it breaks further in battle (Breaks further in battle), which the game's own roofs and floors don't"
     if keeps:
@@ -401,9 +406,13 @@ def battle_words(keeps, further):
     return ''
 
 
-def slab_battle_words(breaks):
+def slab_battle_words(breaks, durability=None):
     """What a made floor or roof does in battle, for its note (the holding floors plan, B5): it holds, blasts passing
     it by, unless its `breaksInBattle` lets them break it."""
+    if durability == 'indestructible':
+        return 'it is indestructible in battle'
+    if durability is not None:
+        return 'each fragment has %d health in battle' % durability
     if breaks:
         return ('blasts break it in battle (Breaks in battle): it breaks in parts, the tiles over its broken parts '
                 'open, and a break passes to the fracturing pieces it touches and from them to it')
@@ -979,10 +988,11 @@ class Compiler:
             text = '%s is %s %s, which builds from milestone M%d' % (short(actor), 'an' if cls[0] in 'AEIOUX' else 'a', cls, m)
         self.error('milestone', text, milestone=m, family=family, **where)
 
-    def piece(self, target, where, foreign=False, deleting=False):
+    def piece(self, target, where, foreign=False, native=False):
         """The export's components of a target {package, level, actor} of the base map, or None (with an error).
         With `foreign` (an added piece's template), a piece of another map's level is taken from the library. With
-        `deleting`, a component offset from its actor is no matter: the actor is taken out whole."""
+        `native`, a component offset from its actor is no matter. A delete takes the actor out whole and a durability
+        edit always uses the native writer, even for an interactive door."""
         if not isinstance(target, dict) or not all(isinstance(target.get(k), str) for k in ('package', 'level', 'actor')):
             self.error('malformed', 'the record names no {package, level, actor}', **where)
             return None
@@ -1005,7 +1015,7 @@ class Compiler:
         for p in parts:
             # a component turned or shifted apart from its actor: a copy made in the map itself is a clone of the
             # actor with its components, so it keeps the offset (plan R2); the patch's copier can't set one
-            if (not deleting and p.get('actorClass') not in NATIVE_CLASSES and not self.is_foreign(target)
+            if (not native and p.get('actorClass') not in NATIVE_CLASSES and not self.is_foreign(target)
                     and not is_identity(p.get('componentTransform') or IDENTITY)):
                 self.error('component-offset', '%s has a component offset from its actor, which a copy of %s %s '
                            'doesn\'t take yet' % (p['component'], 'an' if p['actorClass'][0] in 'AEIOUX' else 'a',
@@ -1228,7 +1238,7 @@ class Compiler:
     # ---------------------------------------------------------------- records
     def overrides(self):
         known = {'target', 'location', 'rotation', 'deleted', 'flags', 'blasts', 'breaksFurther', 'hidesWithFloor',
-                 'state', 'sizeBy'}
+                 'state', 'sizeBy', 'durability'}
         gated = {}      # an assembly's records: id -> (assembly, {actor: (target, record, where, parts)})
         for k, rec in enumerate(self.doc.get('overrides') or []):
             where = dict(record='overrides[%d]' % k)
@@ -1241,7 +1251,8 @@ class Compiler:
             # a part of one of Long War's patch levels (the patch levels plan, Part D): its own family, before the lights'
             # (its working lights are none of the map's: D10); its effects and sounds stay the effects' (view only)
             if self.patch_edits.owns(target) and self.effect_edits.effect_of(target) is None:
-                self.patch_edits.override(target, rec, where)
+                if self.state_edits.durability_valid(rec, where):
+                    self.patch_edits.override(target, rec, where)
                 continue
             # (a size is a piece's: never a light's, an effect's, a sound's, a spawn point's or a mission object's)
             kind = ('an effect, a sound or a lens flare' if self.effect_edits.effect_of(target) is not None
@@ -1251,7 +1262,7 @@ class Compiler:
                     else 'a light' if 'light' in rec
                     else 'a spawn point or a box' if 'spawn' in rec or 'box' in rec
                     else 'an effect, a sound or a lens flare' if any(k in rec for k in EFFECT_KINDS) else None)
-            if not self.size_checked(rec, where, kind):
+            if not self.size_checked(rec, where, kind) or (kind and not self.state_edits.durability_valid(rec, where)):
                 continue
             effect = self.effect_edits.effect_of(target)
             if effect is not None:
@@ -1284,8 +1295,8 @@ class Compiler:
                 self.note('unknown-field', 'field %r is not part of an override and is ignored' % f, **where)
             if not self.flag_edits.flags_valid(rec, where) or not self.state_edits.state_valid(rec, where):
                 continue
-            parts = self.piece(target, where, deleting=rec.get('deleted') is True)
-            if not parts:
+            parts = self.piece(target, where, native=rec.get('deleted') is True or 'durability' in rec)
+            if not parts or not self.state_edits.durability_valid(rec, where, parts):
                 continue
             if self.floor_edits.hides_with_floor(rec, short(target['actor']), where):
                 # listed with the floor it stands in (F-148): where the map has it, a lane of its own; moved, its copy
@@ -1293,7 +1304,7 @@ class Compiler:
                     self.note('floor-listing-deleted', '%s is deleted, so it is listed with no floor' % short(target['actor']), **where)
                 elif not self.pose_moves(rec, parts[0]):
                     self.floor_edits.floor_listing(target, parts, where)
-                    if not any(k in rec for k in ('flags', 'blasts', 'state')):
+                    if not any(k in rec for k in ('flags', 'blasts', 'state', 'durability')):
                         continue
                 else:
                     loc, rot = rec.get('location', parts[0]['location']), rec.get('rotation', parts[0]['rotation'])
@@ -1315,8 +1326,8 @@ class Compiler:
                         # (a car or van takes its state whole, every part by its own looks: state_edits)
                         self.state_edits.assembly_in_place(assembly, target, parts, rec['state'], where)
                     else:
-                        self.state_edits.in_place(target, parts, rec['state'], where)
-                    if not any(k in rec for k in ('flags', 'blasts')):
+                        self.state_edits.in_place(target, parts, rec['state'], where, rec.get('durability'))
+                    if not any(k in rec for k in ('flags', 'blasts', 'durability')):
                         continue
             if 'blasts' in rec:
                 # one of the map's fracturing pieces broken (custom geometry editing plan, E6)
@@ -1330,7 +1341,15 @@ class Compiler:
                     self.note('map-broken', "%s is built broken: %s the fragments "
                               "they reach, saved with those the map paints out, as the game's maps save them%s"
                               % (short(target['actor']), blast_words(len(rec['blasts'])),
-                                 battle_words(parts[0].get('keepsPieces'), rec.get('breaksFurther'))), **where)
+                                 battle_words(parts[0].get('keepsPieces'), rec.get('breaksFurther'), rec.get('durability'))),
+                              **where)
+                    if not any(k in rec for k in ('flags', 'durability')):
+                        continue
+            if 'durability' in rec:
+                if rec.get('deleted') is True:
+                    self.note('durability-deleted', '%s is deleted, so its durability is ignored' % short(target['actor']), **where)
+                elif not self.pose_moves(rec, parts[0]):
+                    self.state_edits.durability[target['actor']] = rec['durability']
                     if 'flags' not in rec:
                         continue
             if 'flags' in rec:
@@ -1587,6 +1606,8 @@ class Compiler:
                                 **({'sizeBy': size} if size else {}),
                                 **{k: v for k, v in extra.items() if k != 'helpers'}))
         self.moved_from['move:' + name] = old
+        if 'durability' in rec:
+            self.copies[-1]['durability'] = rec['durability']
         if rec.get('flags'):
             self.flag_edits.copy_flags(self.copies[-1], src, rec['flags'], name, where)
         self.cover_gap_warning(name, src, self.copies[-1], size, where)
@@ -1600,7 +1621,8 @@ class Compiler:
                 self.copies[-1]['breaksFurther'] = True
             self.note('map-broken', "%s is built broken: %s the fragments they "
                       "reach, saved with those the map paints out, as the game's maps save them%s"
-                      % (name, blast_words(len(rec['blasts'])), battle_words(src.get('keepsPieces'), rec.get('breaksFurther'))),
+                      % (name, blast_words(len(rec['blasts'])),
+                         battle_words(src.get('keepsPieces'), rec.get('breaksFurther'), rec.get('durability'))),
                       **where)
         if ladder:
             self.floor_edits.ladder_jobs.append((self.copies[-1], name, src, loc, rot, where))
@@ -1740,7 +1762,7 @@ class Compiler:
     def added(self):
         known = {'id', 'actor', 'from', 'components', 'location', 'rotation', 'prefab', 'partner', 'tinted', 'light',
                  'template', 'cover', 'flags', 'kind', 'effect', 'sound', 'generated', 'blasts', 'breaksFurther',
-                 'hidesWithFloor', 'state', 'sizeBy', 'ladder'}
+                 'hidesWithFloor', 'state', 'sizeBy', 'ladder', 'durability'}
         gated = {}      # an assembly's copies: id -> (assembly, [(source actor, record, where, parts, pose)])
         for k, rec in enumerate(self.doc.get('added') or []):
             where = dict(record='added[%d]' % k)
@@ -1763,9 +1785,9 @@ class Compiler:
                     else 'an invisible ladder' if 'ladder' in rec or (isinstance(rec.get('template'), dict)
                                                                       and rec['template'].get('kind') == 'ladder')
                     else 'a light' if 'template' in rec or 'light' in rec
-                    or self.light_edits.light_of(rec.get('from')) is not None
-                    else 'a piece made from numbers' if 'generated' in rec else None)
-            if not self.size_checked(rec, where, kind):
+                    or self.light_edits.light_of(rec.get('from')) is not None else None)
+            size_kind = kind or ('a piece made from numbers' if 'generated' in rec else None)
+            if not self.size_checked(rec, where, size_kind) or (kind and not self.state_edits.durability_valid(rec, where)):
                 continue
             if rec.get('kind') in SPAWN_COPY_KINDS:
                 # a pod, a Meld point or a no-spawn volume copied (the editor spawns plan, SP7)
@@ -1835,8 +1857,8 @@ class Compiler:
                 # (a refusal until 14 November 2026: the copy is made, in its template's own colours)
                 self.note('tint-dropped', '%s is a tinted copy: the Build makes no tint yet, so it is built in its '
                           'template\'s own colours' % short(out), **where)
-            parts = self.piece(rec.get('from'), where, foreign=True)
-            if not parts:
+            parts = self.piece(rec.get('from'), where, foreign=True, native='durability' in rec)
+            if not parts or not self.state_edits.durability_valid(rec, where, parts):
                 continue
             comps = sorted(p['component'] for p in parts)
             if sorted(rec.get('components') or []) != comps:
@@ -1986,6 +2008,8 @@ class Compiler:
         self.copies.append(dict(order=(1, out), source=name, label=short(out), location=loc, rotation=rot, box=new,
                                 member=member or 'added|' + out, actorClass=src['actorClass'], ladder=None,
                                 tag=src.get('tag'), **({'sizeBy': size} if size else {}), **extra))
+        if 'durability' in rec:
+            self.copies[-1]['durability'] = rec['durability']
         if short(out) in self.pending_listed:
             # (listed with the floor it stands in, F-148: marked once every copy is made, mark_listed_copies)
             self.floor_edits.listed_copy(short(out), short(out), new, src, self.pending_listed.pop(short(out)))
@@ -2010,9 +2034,13 @@ class Compiler:
                 self.made_edits.parts[short(out)] = drawn
                 if not piece:
                     self.made_edits.wholes.append((self.copies[-1], dict(where)))
-                self.note('generated-wall', "%s is a fracturing wall made from numbers on %s's materials: it breaks "
-                          'in parts, and a break passes to the fracturing pieces it touches and from them to it, as '
-                          "the game's walls pass theirs on" % (whole or short(out), name), **where)
+                if rec.get('durability') == 'indestructible':
+                    self.note('generated-wall', "%s is an indestructible wall made on %s's materials" %
+                              (whole or short(out), name), **where)
+                else:
+                    self.note('generated-wall', "%s is a fracturing wall made from numbers on %s's materials: it breaks "
+                              'in parts, and a break passes to the fracturing pieces it touches and from them to it, as '
+                              "the game's walls pass theirs on" % (whole or short(out), name), **where)
             elif rec['generated']['kind'] == 'ground':
                 gd, slope = rec['generated']['ground'], ground_slope(rec['generated']['ground'])
                 self.note('generated-ground', "%s is a ground %s made from numbers on %s's material: %s; it doesn't break"
@@ -2037,15 +2065,16 @@ class Compiler:
             elif rec['generated']['kind'] == 'fracSlab':
                 self.made_edits.slabs.append((self.copies[-1], dict(where)))
                 self.note('generated-slab', "%s is a floor or roof made from numbers on %s's materials: units walk on "
-                          'it, and %s' % (whole or short(out), name, slab_battle_words(rec['generated'].get('breaksInBattle'))),
+                          'it, and %s' % (whole or short(out), name,
+                                          slab_battle_words(made.get('breaksInBattle'), rec.get('durability'))),
                           **where)
             if (rec.get('generated') or {}).get('blasts') or (piece == 1 and member and self.made_edits.broken_wholes.get(member)):
                 self.note('made-broken', '%s is built broken: %s the fragments '
                           "they reach, saved as the game's maps save the pieces their designers painted out%s" % (
                               whole or short(out), blast_words(self.made_edits.broken_wholes.get(member) or len(rec['generated']['blasts'])),
-                              (made_broken_words(rec['generated'].get('breaksInBattle'))
-                               if rec['generated']['kind'] == 'fracSlab'
-                               else battle_words(src.get('keepsPieces'), rec['generated'].get('breaksFurther')))),
+                              (made_broken_words(made.get('breaksInBattle'))
+                               if made['kind'] == 'fracSlab' and 'durability' not in rec
+                               else battle_words(src.get('keepsPieces'), made.get('breaksFurther'), rec.get('durability')))),
                           **where)
         if rec.get('flags'):
             self.flag_edits.copy_flags(self.copies[-1], src, rec['flags'], short(out), where)
@@ -2065,7 +2094,8 @@ class Compiler:
                     self.copies[-1]['breaksFurther'] = True
                 self.note('map-broken', "%s is built broken: %s the fragments "
                           "they reach, saved with those the map paints out, as the game's maps save them%s"
-                          % (short(out), blast_words(len(rec['blasts'])), battle_words(src.get('keepsPieces'), rec.get('breaksFurther'))),
+                          % (short(out), blast_words(len(rec['blasts'])),
+                             battle_words(src.get('keepsPieces'), rec.get('breaksFurther'), rec.get('durability'))),
                           **where)
         if extra.get('family') == 'ladder':
             self.floor_edits.ladder_jobs.append((self.copies[-1], short(out), src, loc, rot, where))
@@ -2252,6 +2282,8 @@ class Compiler:
             # clone by the Build (tools/bake/prop_state.py).
             if any(c.get('state') for c in copies):
                 copy['states'] = [c.get('state') for c in copies]
+            if any('durability' in c for c in copies):
+                copy['durability'] = [c.get('durability') for c in copies]
             # Pieces sized or mirrored (research/editor-contracts.md section 19): each copy's multiplier over its donor's
             # scale (None for none), written into its clone's DrawScale3D by the Build (native_copy.clone_assembly).
             if any(c.get('sizeBy') for c in copies):
@@ -2331,6 +2363,11 @@ class Compiler:
             # the map's own props built broken where they stand (the broken props plan, S21): their state's look written
             # on them in the map by the Build's writer (native_split moves them there; tools/bake/prop_state.py)
             objects.append(dict(type='pieceStates', pieces=sorted(self.state_edits.edits, key=lambda e: e['name'])))
+        # A car's state can remove an individual part after its durability was read.
+        durable = [dict(name=short(actor), target=actor, durability=value)
+                   for actor, value in sorted(self.state_edits.durability.items()) if actor not in self.originals_gone]
+        if durable:
+            objects.append(dict(type='pieceDurability', pieces=durable))
         if self.blast_edits:
             # the map's own fracturing pieces broken where they stand (custom geometry editing plan, E6): their
             # components' painted fragments written in the map by the Build's writer (native_split moves them there)

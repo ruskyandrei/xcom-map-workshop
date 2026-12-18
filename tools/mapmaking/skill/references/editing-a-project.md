@@ -74,6 +74,9 @@ What the editor does is what a change does:
 
 - A piece in a group moves and turns with its group: target the group, or end the group first (`ungroup`).
 - A copied assembly (a car's parts), and one of the base map's own, moves, turns and goes whole.
+- [Durability](features.md#durability-in-battle) changes one piece's HP in battle.
+  Use `{"op":"durability","target":"base:XComDestructibleActor_70","value":45}` or set the value to
+  `"indestructible"` or `"default"`. Inspect the target again to check `effectiveDurability`.
 - A deleted thing leaves its groups. A cover block that breaks with a piece is not left standing alone when the piece
   goes: delete the block too, pair it with what replaces the piece (`pair-cover`), or say `keepCover` on the delete.
 - A new piece is resolved and named as a generator's is (`mapmaker sources resolve <key> <piece>` shows what a name

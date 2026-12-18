@@ -472,6 +472,19 @@
         <div id="patchBoxHow" class="lightnote how"></div>
         <div class="row"><button id="patchShow" type="button" title="The Patches view with this piece's level picked: its parts drawn bright over the dimmed map, and what its script changes">Show in the Patches view</button></div>
       </div>
+      <div id="durabilityBox" class="lightbox" hidden>
+        <div class="posehead"><label for="durabilityMode">Durability</label><span id="durabilityUnits"></span><button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
+        <div class="lightfields">
+          <select id="durabilityMode" aria-describedby="durabilityUnits">
+            <option value="default">Default</option>
+            <option value="indestructible">Indestructible</option>
+            <option value="custom">Custom</option>
+          </select>
+          <input id="durabilityHP" type="number" aria-label="Custom HP" aria-describedby="durabilityUnits" min="1" max="2147483647" step="1" placeholder="Enter HP" hidden>
+        </div>
+        <div id="durabilityNote" class="lightnote"></div>
+        <div class="lightnote how">Default uses the piece’s own settings. Custom sets starting HP. Each wall or floor fragment has its own HP and a blast can hit it several times. Indestructible stops battle damage. Break still edits starting damage, and linked pieces can still follow their parent.</div>
+      </div>
       <div id="pieceBreakBox" class="lightbox" hidden>
         <div class="posehead">Damage <button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
         <div class="row breakrow">

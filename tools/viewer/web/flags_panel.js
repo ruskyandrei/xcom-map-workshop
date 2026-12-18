@@ -18,6 +18,7 @@
 // about a prop's pathing gate).
 import { LEVEL, TILE } from './constants.js';
 import { isFloor } from './cover.js';
+import { createDurability } from './durability.js';
 import { plural, sentence, text } from './dom_words.js';
 import { LISTED_CLASSES, touchedFloors } from './floors.js';
 import { onHub } from './edit_hub.js';
@@ -26,7 +27,8 @@ import { lowPiece, lowScenery, made as madeFlags, normalize as normalizeFlags, p
          ROLES as FLAG_ROLES, roles as flagRoles, sceneryFloor } from './piece_flags.js';
 import { isStream, sourceKey } from './piece_records.js';
 
-export function createFlagsPanel({ $, allBuildings, boxOf, gizmo, ownSize, select, tileCorner }) {
+export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, ownSize, select, tileCorner }) {
+  const durability = createDurability({ $, flashHint, gizmo, refresh: flagsChanged });
   // Piece flags (piece flags plan; piece_flags.js): the five settings of a piece that decide how the game's tiles and
   // mouse use it (Blocks walking, Gives cover, Blocks sight, Floor, Mouse picks it), edited actor by actor for the
   // pieces explicitly picked (gizmo.picks, not the linked pieces the selection moves with); one actor's components
@@ -125,6 +127,7 @@ export function createFlagsPanel({ $, allBuildings, boxOf, gizmo, ownSize, selec
   function flagsPanel() {
     const box = $('flagsBox');
     const all = !data || volumesOn || lightsOn || zonesOn ? [] : flagTargets();
+    durability(all);
     if (flagAsk && flagAsk.key !== flagSelectionKey()) closeFlagAsk();
     if (!all.length || all.every(t => t.source.cover || t.source.ladder)) { box.hidden = true; return; }
     box.hidden = false;

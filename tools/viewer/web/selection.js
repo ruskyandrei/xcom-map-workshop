@@ -235,8 +235,9 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     field(dl, 'Class', obj.actorClass);
     // what the game's damage does to it (export 17): its toughness's health
     const breakage = destructionNote(obj, data.exporterVersion);
-    field(dl, 'Destructible', breakage.destructible).title = breakage.title;
-    if (breakage.health) field(dl, 'Health', breakage.health).title = breakage.title;
+    const custom = root.userData.durability != null;
+    field(dl, custom ? 'Default destructibility' : 'Destructible', breakage.destructible).title = breakage.title;
+    if (breakage.health) field(dl, custom ? 'Default health' : 'Health', breakage.health).title = breakage.title;
     field(dl, 'Package', obj.sourcePackage || data.source.file.split(/[\\/]/).at(-1));
     if (obj.editorLayers?.length) field(dl, 'Source layers', obj.editorLayers.join(', '));
     if (obj.provenance) {

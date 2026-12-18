@@ -1847,9 +1847,9 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>Add hole</b> cuts a hole one tile square in the free tile nearest the middle, for a ladder or stairs. Its
     blue handles move and size it, in the snap setting's steps; a hole past the edge goes.</li>
   <li><b>Reshuffle</b> gives another break pattern.</li>
-  <li id="floor-holds"><b>A floor or roof holds in battle.</b> No rocket, grenade or other blast breaks it, so a
-    building blasted from inside keeps its storeys and units never stand on a floor that is gone. Tick
-    <b class="ui">Breaks in battle</b> in its Floor section to let blasts break it as walls break: the tiles over a
+  <li id="floor-holds"><b>A floor or roof holds in battle by default.</b> To let blasts break it, tick
+    <b class="ui">Breaks in battle</b> in its Floor section or set <a href="#durability">Custom durability</a>.
+    The tiles over a
     broken part open, and a unit on it drops to the floor below, at once or at its next move. A hole made with
     <a href="#damage">Break</a> stays in a floor that holds.</li>
   <li id="floor-tiles"><b>Which tiles it is floor on.</b> The game looks for a tile's floor on one line straight down
@@ -1985,6 +1985,27 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>The Build makes the pattern as mapped,</b> in quick and baked builds alike.</li>
 </ul>
 
+<h4 id="durability">Durability in battle</h4>
+<p>Pick a destructible prop, door, wall, floor or roof. In the piece panel, use <b class="ui">Durability</b> to
+  change how much damage it can take without changing how it looks. You can select several pieces at once.
+  The setting applies to the pieces you picked, including copies and pieces in prefabs.</p>
+<ul>
+  <li><b>Default</b> shows the original HP when known. A fragile wall or one without a toughness setting
+    has 1 HP per fragment. A floor or roof you drew normally holds. Choosing Default again removes the override
+    and restores the original battle settings.</li>
+  <li><b>Indestructible</b> protects the piece from battle damage. It stays in its group but skips
+    <b class="ui">Break together</b>. You can still use <b class="ui">Break</b>
+    to make it start damaged. A game script or a linked parent such as a vehicle body can still change its state.</li>
+  <li><b>Custom</b> lets you enter a whole number of HP from 1 to 2,147,483,647. Press <kbd>Enter</kbd> to apply.
+    A prop or door has one health pool. Each fragment of a wall or floor has its own HP. A blast that reaches
+    several tiles can damage the same fragment more than once. The game resets the HP of surviving fragments
+    when you reload a save.</li>
+</ul>
+<p>Custom lets floors and roofs break even if they normally hold. Only Default uses the original
+  <b class="ui">Breaks in battle</b> and <b class="ui">Breaks further in battle</b> switches.
+  Protected <a href="#wall-posts">posts at wall joints</a> still stand. Static scenery and collectibles that
+  destroy themselves on the first hit have no durability setting.</p>
+
 <h4 id="damage">Damage: Break and Repair</h4>
 <p>A piece can be built already broken, as the game's maps keep ruined walls. The <b class="ui">Break</b> row is in the
   Wall and Floor sections of made pieces, and in a <b class="ui">Damage</b> section on the map's own fracturing
@@ -1994,12 +2015,13 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   <li><b>Press Break</b> (<kbd>B</kbd>), choose how far a blast reaches (1, 2 or 3 tiles), and click on the piece.
     Each click sets off a blast that knocks out the fragments within its reach. <kbd>Esc</kbd> stops,
     <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes a blast back, and <b class="ui">Repair</b> mends the piece whole.</li>
-  <li><b>In the game a broken wall goes on breaking</b> like any wall, but for its <a href="#wall-posts">posts</a>
+  <li><b>By default a broken wall goes on breaking</b> like any wall, but for its <a href="#wall-posts">posts</a>
     at its joints with other drawn walls. A hole in it is walked and shot through.</li>
   <li><b>A broken roof or floor stays as you broke it:</b> the game keeps its own roofs and floors whole in battle,
     and the Build cuts your hole into it for good. On one of the map's own, tick <b class="ui">Breaks further in
     battle</b>, which shows on such a piece once it is broken, to let explosions go on breaking it, as walls break. A
-    floor or roof you drew holds in battle unless its <a href="#floor-holds">Breaks in battle</a> is ticked.</li>
+    floor or roof you drew holds in battle unless its <a href="#floor-holds">Breaks in battle</a> is ticked or
+    you choose <a href="#durability">Custom durability</a>.</li>
   <li>The blasts are saved, copied and pasted with the piece.</li>
 </ul>
 <p><b>A destructible prop</b> (a window, a skylight, a wall prop, a crate, a car, a van) is built in one of its own
@@ -5057,7 +5079,7 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     view, its flight picked, kept after the landing or not, and under Long War the intro landing where the squad
     lands.</td></tr>
   <tr><td><a href="#floor-holds">Floors that hold</a></td><td>The floors and roofs you draw hold in battle unless
-    Breaks in battle is ticked, and <a href="#wall-posts">posts</a> at your walls' joints stand whatever blasts reach
+    Breaks in battle is ticked or you set <a href="#durability">Custom durability</a>, and <a href="#wall-posts">posts</a> at your walls' joints stand whatever blasts reach
     them.</td></tr>
   <tr><td><a href="#effects">The sounds effects play</a></td><td>The fires that crackle and the birds that call listed
     under Sounds in the Add panel, and a picked one's Sound section with its sounds to play.</td></tr>

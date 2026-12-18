@@ -263,7 +263,8 @@ class StageTests(unittest.TestCase):
         wall, broken = source('Wall', actor='XComDecoFracLevelActor_17'), source('Broken', actor='XComFracLevelActor_1')
         wall['generated'] = dict(kind='fracWall', version=4, wall=dict(x0=0, x1=288, openings=[dict(x0=96, x1=192, z0=0, z1=208)], seed=3),
                                  blasts=[dict(at=[48, 0, 96], radius=96)])
-        broken.update(blasts=[dict(at=[10, 20, 30], radius=96)], breaksFurther=True, flags=dict(cover=False))
+        wall['durability'] = 'indestructible'
+        broken.update(blasts=[dict(at=[10, 20, 30], radius=96)], breaksFurther=True, flags=dict(cover=False), durability=115)
         doc = snapshot(pieces=[wall, broken])
         stage.validate_snapshot(doc)
         scene = dict(name=stage.MAP, source=dict(sha256='a' * 64), exporterVersion=20, tileGrid=GRID)
@@ -272,6 +273,7 @@ class StageTests(unittest.TestCase):
                                             {p['actor']: p['from'] for p in (wall, broken)}, TEST)
         made, copy = project['added']
         self.assertEqual(made['generated'], wall['generated'])
+        self.assertEqual((made['durability'], copy['durability']), ('indestructible', 115))
         self.assertEqual((copy['blasts'], copy['breaksFurther'], copy['flags']), (broken['blasts'], True, dict(cover=False)))
         self.assertNotIn('blasts', made)
         self.assertTrue({'generated', 'blasts', 'breaksFurther'} <= set(stage.PIECE_FIELDS))

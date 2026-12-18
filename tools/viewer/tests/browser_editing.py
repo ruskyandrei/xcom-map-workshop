@@ -105,6 +105,90 @@ SIZE = """async ids => { const T = await import('/vendor/three/three.module.js')
   return box.getSize(new T.Vector3()).toArray().map(v => Math.round(v)); }"""
 
 
+def check_durability(browser, url, open_viewer):
+    """One edit per actor, including copies and made pieces. Default removes only the override."""
+    errors = []
+    page = open_viewer(browser, url, errors)
+    find = """name => viewer.data.objects.find(o => o.actor === 'TheWorld.PersistentLevel.' + name && o.layer === 'base').id"""
+    prop = page.evaluate(find, 'XComDestructibleActor_20')
+    ground = page.evaluate(find, 'XComLevelActor_242')
+    wall = page.evaluate(find, 'XComDecoFracLevelActor_9')
+    pick = lambda i: page.evaluate('id => viewer.select(id)', i)  # noqa: E731
+    mode, number = page.locator('#durabilityMode'), page.locator('#durabilityHP')
+    pick(ground)
+    assert not mode.is_visible()
+    pick(prop)
+    assert mode.input_value() == 'default' and '500 HP' in mode.inner_text(), mode.inner_text()
+    mode.select_option('custom')
+    assert number.input_value() == '500'
+    number.fill('77')
+    number.press('Escape')
+    assert mode.input_value() == 'default' and not page.evaluate('viewer.editState().overrides')
+    mode.select_option('custom')
+    number.fill('137')
+    number.press('Enter')
+    saved = page.evaluate('viewer.editState()')
+    entry, = saved['overrides']
+    assert entry == dict(target=entry['target'], durability=137), entry
+    assert page.evaluate('viewer.changes().total') == 1
+    number.fill('0')
+    number.press('Enter')
+    assert number.input_value() == '137'
+    page.locator('#editResetAll').click()
+    assert page.evaluate('viewer.changes().total') == 0
+    page.locator('#editUndo').click()
+    assert page.evaluate('viewer.editState().overrides') == saved['overrides']
+    pick(prop)
+    page.evaluate('id => viewer.select(id, true)', wall)
+    assert mode.locator('option:checked').inner_text() == 'Mixed values'
+    mode.select_option('indestructible')
+    assert [r['durability'] for r in page.evaluate('viewer.editState().overrides')] == ['indestructible'] * 2
+    page.locator('#editUndo').click()
+    assert page.evaluate('viewer.editState().overrides') == saved['overrides']
+    pick(prop)
+    mode.select_option('default')
+    assert not page.evaluate('viewer.editState().overrides')
+    page.evaluate('async state => { await viewer.applyState(state); }', saved)
+    pick(prop)
+    assert mode.input_value() == 'custom' and number.input_value() == '137'
+    pick(wall)
+    assert '80 HP' in mode.inner_text()
+    mode.select_option('indestructible')
+    saved_report(page, 'Durability ' + str(int(time.time())))
+    pick(prop)
+    number.fill('139')
+    number.press('Control+s')
+    page.wait_for_function('viewer.project().doc.overrides.some(r => r.durability === 139)')
+    page.reload()
+    page.wait_for_function("window.viewer && document.querySelector('#loading').hidden", timeout=120000)
+    pick(prop)
+    assert mode.input_value() == 'custom' and number.input_value() == '139'
+    pick(wall)
+    assert mode.input_value() == 'indestructible'
+    slab = {k: v for k, v in FLOOR.items() if k != 'breaksInBattle'}
+    made = page.evaluate(FIXTURE, [[WALL, slab], BLASTS, 384])
+    kinds = page.evaluate('ids => Object.fromEntries(ids.map(id => [viewer.roots.get(id).userData.source.added.generated?.kind, id]))', made)
+    pick(kinds['fracWall'])
+    assert 'HP per fragment' in page.locator('#durabilityUnits').inner_text()
+    mode.select_option('custom')
+    number.fill('2147483647')
+    number.press('Enter')
+    assert page.evaluate("viewer.editState().added.find(r => r.generated?.kind === 'fracWall').durability") == 2147483647
+    assert page.locator('#durabilityBox').evaluate('b => b.scrollWidth <= b.clientWidth')
+    pick(kinds['fracSlab'])
+    assert 'indestructible' in mode.locator('option:checked').inner_text()
+    assert page.locator('#slabBattleRow').is_visible()
+    mode.select_option('custom')
+    number.fill('155')
+    number.press('Enter')
+    assert not page.locator('#slabBattleRow').is_visible() and 'it breaks' in page.locator('#slabNote').text_content()
+    mode.select_option('default')
+    assert page.locator('#slabBattleRow').is_visible() and not page.locator('#slabBattle').is_checked()
+    assert 'durability' not in page.evaluate("viewer.editState().added.find(r => r.generated?.kind === 'fracSlab')")
+    page.close()
+    assert not errors, errors
+
+
 def check_made_prefab(browser, url, open_viewer):
     errors = []
     page = open_viewer(browser, url, errors)
@@ -116,6 +200,8 @@ def check_made_prefab(browser, url, open_viewer):
     made = {r['kind'] + (r['ground'] or ''): r for r in before}
     assert made['fracWall']['generated'] == WALL and made['fracWall']['flags'] == dict(cover=False), made['fracWall']
     assert made['broken']['blasts'] == BLASTS and made['broken']['breaksFurther'] is True, made['broken']
+    page.evaluate("ids => viewer.select(ids.find(id => viewer.roots.get(id).userData.source.added.generated?.kind === 'fracWall'))", ids)
+    page.locator('#durabilityMode').select_option('indestructible')
     # the selection's prefab records carry them: nothing is left out
     page.evaluate('ids => viewer.gizmo.setSelection(ids, ids[0])', ids)
     records = page.evaluate("""() => { const r = viewer.prefabRecords(); return { pieces: r.pieces, left: r.left }; }""")
@@ -123,10 +209,11 @@ def check_made_prefab(browser, url, open_viewer):
     what = lambda g, b, f, fl: json.dumps([g, b, f, fl], sort_keys=True)      # noqa: E731 (what a piece is, comparable)
     kept = sorted(what(p.get('generated'), p.get('blasts'), p.get('breaksFurther'), p.get('flags')) for p in records['pieces'] if p.get('from'))
     assert kept == sorted(what(r['generated'], r['blasts'], r['breaksFurther'], r['flags']) for r in before), kept
-    # saved (the schema as it is now, 9), read back and placed again: each piece is what it was
+    # saved (the current schema), read back and placed again: each piece is what it was
     saved = page.evaluate("async () => viewer.savePrefab('Made pieces check')")
     doc = page.evaluate('id => viewer.prefabApi.load(id)', saved['id'])
-    assert doc['schemaVersion'] == 9, doc['schemaVersion']
+    assert doc['schemaVersion'] == 10, doc['schemaVersion']
+    assert next(e for e in doc['pieces'] if e.get('generated', {}).get('kind') == 'fracWall')['durability'] == 'indestructible'
     again = page.evaluate("""async ([id, along]) => {
       const T = await import('/vendor/three/three.module.js'), doc = await viewer.prefabApi.load(id), clip = await viewer.prefabClip(doc);
       if (clip.left.length) return { left: clip.left };
@@ -137,6 +224,7 @@ def check_made_prefab(browser, url, open_viewer):
     placed = [i for i in again['ids'] if page.evaluate('id => Boolean(viewer.roots.get(id))', i)]
     after = page.evaluate(RECORDS, placed)
     assert after == before, (after, before)
+    assert page.evaluate("ids => viewer.roots.get(ids.find(id => viewer.roots.get(id).userData.source.added.generated?.kind === 'fracWall')).userData.durability", placed) == 'indestructible'
     # the placing preview draws the made pieces as they will stand: the size of what the paste made
     page.evaluate("async id => { const p = (await viewer.prefabApi.list()).prefabs.find(x => x.id === id); await viewer.choosePrefab(p); }", saved['id'])
     page.wait_for_function('Boolean(viewer.placing())', timeout=60000)
@@ -147,6 +235,7 @@ def check_made_prefab(browser, url, open_viewer):
     builder = open_viewer(browser, url.split('?')[0] + f"?prefab={saved['id']}", errors)
     builder.wait_for_function('viewer.builderMode && viewer.builderDocument().pieces.length > 0', timeout=120000)
     pieces = builder.evaluate('viewer.builderDocument().pieces')
+    assert next(e for e in pieces if e.get('generated', {}).get('kind') == 'fracWall')['durability'] == 'indestructible'
     assert sorted(what(p.get('generated'), p.get('blasts'), p.get('breaksFurther'), p.get('flags')) for p in pieces) == kept, pieces
     assert builder.evaluate('viewer.dirty()') is False
     builder.close()

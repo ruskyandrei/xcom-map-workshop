@@ -317,6 +317,7 @@ CHECKS = (
           'Stays on the map); its gizmo smooth with Snap off and by tiles with tile snap; [ and ]; no copy or delete; '
           'saved and read back', needs=('projects',), full=False),
     Check('made-prefab', editing('made_prefab'), 'made pieces kept through a prefab', needs=('projects',), full=False),
+    Check('durability', editing('durability'), 'per-piece HP and indestructible pieces', needs=('projects',), when=ON_BAR, full=False),
     Check('modals', editing('modals'), 'dialogs keep the focus and the keys', full=False),
     Check('reset-all', editing('reset_all'), 'Reset all mends a broken piece', full=False),
     Check('draw-errors', editing('draw_errors', 'save_dialog'), 'a piece the browser can\'t draw', needs=('projects',), full=False),
@@ -519,6 +520,7 @@ def ports(text):
 # Each run: the map it opens, this script's arguments (or another script of this folder), and whether it plays.
 ALL_RUNS = (
     dict(name='whole', map='URB_Bar', smoke=['--projects', '--squad']),
+    dict(name='durability', map='URB_Bar', smoke=['--projects', '--only', 'api-names,destruction,durability,made-prefab']),
     dict(name='named', map='URB_Bar', smoke=['--projects', '--only', 'speeds,library-all,library-effects,effect-values,library-flares,'
                                                                       'library-assembly,output-names']),
     dict(name='builder', map='URB_Bar', smoke=['--projects', '--only', 'builder,prefab-test']),

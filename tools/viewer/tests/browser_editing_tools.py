@@ -8,7 +8,7 @@ from browser_buildings import check_floor_on_no_collision, check_floor_paste
 def check_destruction(page, is_bar):
     """Export 17: every piece says what the game's damage does to it (`destruction`), and the panel's source details
     show it as Destructible and Health lines. On the Bar: a car (500, Toughness_SMALLCAR), its glass (a fracturing
-    piece, 10, fragile) and a ground plane (no health)."""
+    piece with fragile glass, 1 per fragment) and a ground plane (no health)."""
     assert page.evaluate("viewer.data.objects.every(o => 'destruction' in o)")
     fields = """id => { viewer.select(id); const out = {};
                   for (const dt of document.querySelectorAll('#sourceFields dt')) out[dt.textContent] = dt.nextElementSibling.textContent;
@@ -25,8 +25,8 @@ def check_destruction(page, is_bar):
         glass = page.evaluate(f"viewer.data.objects.find(o => o.actor === '{pl}XComDestructibleActor_20').partner")
         car, pane, ground = (page.evaluate(fields, page.evaluate(find, name))
                              for name in (pl + 'XComDestructibleActor_20', glass, pl + 'XComLevelActor_242'))
-        assert car['Destructible'] == 'Yes, not by bullets' and car['Health'] == '500 (Toughness_SMALLCAR)', car
-        assert pane['Destructible'] == 'Yes, a part at a time' and pane['Health'] == '10 (Toughness_GLASS, fragile)', pane
+        assert car['Destructible'] == 'Yes' and car['Health'] == '500 (Toughness_SMALLCAR)', car
+        assert pane['Destructible'] == 'Yes, a part at a time' and pane['Health'] == '1 per fragment (Toughness_GLASS, fragile)', pane
         assert ground['Destructible'] == 'No' and 'Health' not in ground, ground
         if page.evaluate('viewer.data.exporterVersion') >= 52:
             check_disappearing_prop(page, find, pl, fields, glass)
@@ -37,7 +37,7 @@ def check_destruction(page, is_bar):
 def check_disappearing_prop(page, find, pl, fields, glass):
     """A moving van door disappears. Its Damage panel explains Delete without B breaking the linked van."""
     door = page.evaluate(find, pl + 'XComDestructibleActor_17')
-    assert page.evaluate(fields, door)['Destructible'] == 'Yes, not by bullets'
+    assert page.evaluate(fields, door)['Destructible'] == 'Yes'
     assert page.locator('#pieceBreakBox').is_visible() and page.locator('#pieceBroken').is_visible()
     assert page.locator('#pieceBreak').is_disabled() and page.locator('#pieceRepair').is_disabled()
     assert not page.locator('#pieceBlastSize').is_visible() and not page.locator('#pieceFurtherRow').is_visible()

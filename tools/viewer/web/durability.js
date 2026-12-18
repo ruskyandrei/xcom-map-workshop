@@ -1,0 +1,100 @@
+// Durability belongs to a placed actor. A generated wall uses the original placement's toughness
+// even when other materials are painted on its faces. The shared cases live in editor/tests/durability_cases.json.
+import { slabBreaks } from './piece_records.js';
+import { validDurability } from './project.js';
+
+const classes = { XComDestructibleActor: 'prop', XComInteractiveLevelActor: 'prop',
+                  XComFracLevelActor: 'fracture', XComDecoFracLevelActor: 'fracture' };
+
+export function durabilityKind(piece, generated = piece?.added?.generated) {
+  const kind = classes[piece?.actorClass];
+  if (generated) return ['fracWall', 'fracSlab'].includes(generated.kind)
+    && (!piece?.actorClass || kind === 'fracture') ? 'fracture' : null;
+  return kind && piece.destruction?.kind === kind ? kind : null;
+}
+
+// The game's ResetHealth gives an unassigned or fragile fragment 1 HP. Only props respect bInvincible.
+export function defaultDurability(piece, generated = piece?.added?.generated) {
+  const kind = durabilityKind(piece, generated), d = piece?.destruction;
+  if (!kind) return null;
+  if (generated?.kind === 'fracSlab' && !slabBreaks(generated)) return 'indestructible';
+  if (!d) return null;
+  const flags = d.flags ?? [];
+  if (kind === 'fracture' && ((!d.toughness && d.health == null) || flags.includes('bFragile'))) return 1;
+  if (kind === 'prop' && flags.includes('bInvincible') && !flags.includes('bSuccumbsToDamage')) return 'indestructible';
+  return d.health ?? null;
+}
+
+function editable({ source: o }) {
+  return !o.hidden && !o.environment && !o.cover && !o.ladder && (o.added || o.layer === 'base') && durabilityKind(o);
+}
+
+const common = values => values.every(v => v === values[0]) ? values[0] : 'mixed';
+const defaultWords = value => value === 'mixed' ? 'varies' : value == null ? 'HP unknown'
+  : value === 'indestructible' ? 'indestructible' : `${value} HP`;
+
+// The Flags panel supplies the explicitly picked actors with all their components, excluding implicit partners.
+// Stage Custom until the number is confirmed, so changing a mode and typing HP is one undo step.
+export function createDurability({ $, flashHint, gizmo, refresh }) {
+  const box = $('durabilityBox'), mode = $('durabilityMode'), input = $('durabilityHP');
+  // A readout for a mixed selection, never an available setting.
+  const mixed = new Option('Mixed values', 'mixed');
+  mixed.disabled = mixed.hidden = true;
+  let targets = [], initial = null;
+  const held = t => t.roots[0].userData.durability ?? null;
+
+  function render(all) {
+    targets = all.filter(editable);
+    box.hidden = !targets.length;
+    if (box.hidden) return;
+    const n = targets.length, kind = common(targets.map(t => durabilityKind(t.source)));
+    initial = common(targets.map(t => defaultDurability(t.source)));
+    const current = common(targets.map(held));
+    mode.options[0].textContent = `Default (${defaultWords(initial)})`;
+    if (current === 'mixed' && !mixed.parentNode) mode.add(mixed);
+    if (current !== 'mixed') mixed.remove();
+    mode.value = current === null ? 'default' : typeof current === 'number' ? 'custom' : current;
+    $('durabilityUnits').textContent = kind === 'fracture' ? 'HP per fragment' : kind === 'prop' ? 'HP per object' : 'HP';
+    input.hidden = mode.value !== 'custom';
+    input.value = input.hidden ? '' : String(current);
+    const note = [];
+    if (all.length > 1) note.push(n === all.length ? `${n} selected pieces` : `Applies to ${n} of ${all.length} selected pieces`);
+    if (kind === 'mixed') note.push('Walls and floors use HP per fragment');
+    if (current == null && targets.some(t => t.source.destruction?.flags?.includes('bSuccumbsToDamage'))) {
+      note.push('Only one damage type can break it');
+    }
+    $('durabilityNote').textContent = note.join(' · ');
+  }
+
+  function commit(value) {
+    const changes = targets.filter(t => held(t) !== value).map(t => [t.roots, held(t)]);
+    if (!changes.length) { refresh(); return; }
+    const set = undo => {
+      for (const [parts, before] of changes) for (const r of parts) r.userData.durability = undo ? before : value;
+      refresh();
+    };
+    gizmo.record({ label: 'Change durability', redo: () => set(false), undo: () => set(true) });
+  }
+
+  mode.onchange = () => {
+    if (mode.value !== 'custom') { commit(mode.value === 'default' ? null : 'indestructible'); return; }
+    input.hidden = false;
+    input.value = typeof initial === 'number' ? String(initial) : '';
+    input.focus();
+    input.select();
+  };
+  input.onkeydown = e => {
+    if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); refresh(); input.blur(); }
+    if ((e.ctrlKey || e.metaKey) && ['s', 'b'].includes(e.key.toLowerCase())) input.blur();
+    if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+  };
+  input.onblur = () => {
+    if (box.hidden || input.hidden || mode.value !== 'custom') return;
+    if (validDurability(input.valueAsNumber)) commit(input.valueAsNumber);
+    else {
+      refresh();
+      flashHint('Enter whole HP from 1 to 2,147,483,647. The previous durability is unchanged.');
+    }
+  };
+  return render;
+}

@@ -180,7 +180,7 @@ class CommandLine(unittest.TestCase):
     EVERY = dict(actor='XComFracLevelActor_11', location=['0', 636, 14.5], rotation=[0.0, '16384', 0], yaw=8192,
                  label='wall', box=[[0, 0, 0], [1, 1, 1]], breakGroup='3', wallGroup=2, untried=True,
                  donor={'package': 'URB_PoliceStation', 'actor': 'StaticMeshActor_3'}, staged=True,
-                 flags={'mouse': False, 'floor': True}, generated={'kind': 'fracWall', 'version': 3},
+                 flags={'mouse': False, 'floor': True}, generated={'kind': 'fracWall', 'version': 3}, durability=123,
                  blasts=[{'at': [1, 2, 3], 'radius': 100}], breaksFurther=True, family='door', assembly='a1',
                  ladder={'foot': [1, 2, 3], 'top': [1, 2, 9]}, futureField={'kept': [1]})
     # each lane of the native edit (but copies) and the state's field it goes to
@@ -190,7 +190,7 @@ class CommandLine(unittest.TestCase):
                  flares='flares', spawns='spawns', backgroundSound='background_sound', streamTiles='stream_tiles', pieceFlags='piece_flags',
                  pieceFlagLadders='flag_ladders', pieceBlasts='piece_blasts', pieceStates='piece_states', diagonalCover='diagonal_cover',
                  kismetCuts='kismet_cuts', atmosphere='atmosphere', sun='sun', floorListings='floor_listings', retag='retag',
-                 skyranger='skyranger')
+                 skyranger='skyranger', pieceDurability='piece_durability')
 
     def run_main(self, doc, *more):
         got = {}
@@ -214,6 +214,10 @@ class CommandLine(unittest.TestCase):
             finally:
                 sys.argv, native_copy.build = argv, real
         return got['state']
+
+    def test_an_edit_of_durability_alone_runs(self):
+        lane = [dict(name='XComDestructibleActor_4', durability='indestructible')]
+        self.assertEqual(self.run_main(dict(pieceDurability=lane)).piece_durability, lane)
 
     def test_an_edit_of_diagonal_marks_alone_runs(self):
         # a project whose only change is a diagonal cover mark (or a map's mark taken away): the copy tool runs for it

@@ -1,4 +1,8 @@
-"""Props built already broken (the broken props plan, S21, D2): a piece's `state` in a project, for the compiler.
+"""Damage settings for a piece and props built already broken (the broken props plan, S21, D2).
+
+An explicit `durability` changes how much damage an actor or each of its fragments can take. The compiler writes
+it on the copy or in `pieceDurability` for an original left in place. Absence preserves the map's own settings
+and the existing behaviour of made floors and roofs.
 
 A record's `state` ("damaged" or "destroyed", on an override with no pose needed or on an added copy) is checked
 (state_valid) against the piece's looks as the export has them (export 52, `destruction.states`: tools/viewer/
@@ -29,6 +33,7 @@ for one Compiler, asks it for a piece's boxes and says what it finds through its
 with the compiler (short) it takes from compiler_tables, so it never imports the compiler.
 """
 from compiler_tables import short, union, world_box
+from piece_durability import MAX_DURABILITY, supports_durability, valid_durability
 
 STATES = ('damaged', 'destroyed')
 VEHICLES = ('car', 'van')
@@ -42,6 +47,7 @@ class StateEdits:
     def __init__(self, compiler):
         self.c = compiler
         self.edits = []             # the map's own pieces built broken where they stand: [dict(name, target, state)]
+        self.durability = {}        # actor path -> durability for the map's own pieces where they stand
         self.floor_off = set()      # their actors whose state takes the collision away (as flags' floor_off)
         self.stale = []             # [box]: where the map's saved tiles are stale for a state built in place
         self.patched = None         # {archetype short name: [patch levels]} (export 52), read once
@@ -49,6 +55,22 @@ class StateEdits:
         self.glass = set()          # the glass of a car or van built destroyed, by name (copies' too): broken out
 
     # ---------------------------------------------------------------- checks
+    def durability_valid(self, rec, where, parts=None):
+        """Validate the setting and the piece it applies to. Other edit families supply no parts."""
+        if 'durability' not in rec:
+            return True
+        name = short(where.get('entity') or where.get('target') or 'the record')
+        if not valid_durability(rec['durability']):
+            self.c.error('durability', '%s needs durability from 1 to %d or "indestructible". '
+                         'Omit durability for Default.' % (name, MAX_DURABILITY), **where)
+            return False
+        generated = rec.get('generated') if 'entity' in where else None
+        if parts and any(supports_durability(p, generated) for p in parts):
+            return True
+        self.c.error('durability-kind', '%s cannot take a durability setting. Choose a destructible prop, door, '
+                     'fracturing piece, made wall, floor or roof.' % name, **where)
+        return False
+
     def state_valid(self, rec, where, name=None):
         """Whether a record's `state` (if any) is "damaged" or "destroyed"; else an error and the record left out, as
         any malformed field."""
@@ -91,7 +113,7 @@ class StateEdits:
                     self.patched.setdefault(arch, []).append(name)
         return self.patched
 
-    def said(self, name, parts, state, where, in_place):
+    def said(self, name, parts, state, where, in_place, durability=None):
         """The notes and warnings of a piece built in `state` (the plan, 2.6 and 2.7)."""
         states = self.states_of(parts)
         emptied = [states[k] for k in (('damaged',) if state == 'damaged' else STATES) if k in states]
@@ -118,15 +140,16 @@ class StateEdits:
             name, state, 'broken' if s['look'] == 'mesh' else 'changed',
             ' and its collision off' if s.get('collisionOff') else '',
             ' and without %s' % gone if gone else '',
-            '; a hit later breaks it further' if state == 'damaged' and 'destroyed' in states else ''), **where)
+            '; a hit later breaks it further' if state == 'damaged' and 'destroyed' in states
+            and durability != 'indestructible' else ''), **where)
 
-    def builds(self, name, parts, state, where, in_place):
+    def builds(self, name, parts, state, where, in_place, durability):
         """Whether `state` builds on the piece: said when it does, a note and False when it doesn't."""
         why = self.why_not(parts, state)
         if why:
             self.c.note('state-left-out', '%s: %s, so it is built whole' % (name, why), **where)
             return False
-        self.said(name, parts, state, where, in_place)
+        self.said(name, parts, state, where, in_place, durability)
         return True
 
     # ---------------------------------------------------------------- lanes
@@ -138,10 +161,10 @@ class StateEdits:
             boxes += [world_box(dict(parts[0], mesh=s['mesh']), self.c.meshes, parts[0]['location'], parts[0]['rotation'])]
         return union(boxes)
 
-    def in_place(self, target, parts, state, where):
+    def in_place(self, target, parts, state, where, durability=None):
         """One of the map's own pieces built in `state` where it stands: into `edits` when its state builds."""
         name = short(target['actor'])
-        if not self.builds(name, parts, state, where, in_place=True):
+        if not self.builds(name, parts, state, where, in_place=True, durability=durability):
             return
         self.edits.append(dict(name=name, target=target['actor'], state=state))
         self.stale.append(self.boxes_of(parts, state))
@@ -152,7 +175,7 @@ class StateEdits:
         """A moved piece's or a copy's state, on its copy when it builds (a car's glass broken out: its own lane)."""
         if name in self.glass:
             copy['state'] = state
-        elif self.builds(name, parts, state, where, in_place=False):
+        elif self.builds(name, parts, state, where, in_place=False, durability=copy.get('durability')):
             copy['state'] = state
 
     # ---------------------------------------------------------------- cars and vans
@@ -215,7 +238,8 @@ class StateEdits:
             self.assembly_note(pivot, assembly['family'], state, fates, where)
             for member, fate in sorted(fates.items()):
                 if fate == 'look':
-                    self.said(short(member), c.actors[(c.map, 'base', member)], state, where, in_place=True)
+                    self.said(short(member), c.actors[(c.map, 'base', member)], state, where, in_place=True,
+                              durability=self.durability.get(member))
 
     def moved_assembly(self, assembly, recs):
         """The records of a car or van moved with a state (recs: {actor: (target, record, where, parts)}), before the

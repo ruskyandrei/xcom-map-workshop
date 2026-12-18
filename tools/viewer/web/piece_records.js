@@ -14,6 +14,7 @@
 // A piece's state is what it is beyond its names and place: { tinted, flags, generated, blasts, breaksFurther }.
 // - tinted: a copy of a spawned preview piece keeps its tint.
 // - flags: its piece flags (piece_flags.js).
+// - durability: custom HP or 'indestructible'. Omitted to keep the donor's behaviour.
 // - generated: a piece made from numbers (a drawn wall, floor or roof, or ground shape: custom geometry plan); a made
 //   piece's own blasts are inside it (generated.blasts, generated.breaksFurther).
 // - blasts, breaksFurther: a copy of one of the map's fracturing pieces, broken (custom geometry editing plan, E6).
@@ -46,7 +47,7 @@ export const sourceKey = o => targetKey({ package: o.sourcePackage, level: o.lay
  * any other is a newer editor's, carried as the file has it (the builder's document, prefabs.py `carried`). */
 export const PIECE_FIELDS = new Set(['actor', 'from', 'components', 'location', 'rotation', 'prefab', 'partner', 'tinted',
   'recipe', 'template', 'light', 'cover', 'ladder', 'id', 'flags', 'kind', 'effect', 'sound', 'generated', 'blasts', 'breaksFurther',
-  'hidesWithFloor', 'state', 'sizeBy']);
+  'hidesWithFloor', 'state', 'sizeBy', 'durability']);
 /** The kinds of piece made from numbers (one piece each). */
 export const MADE_KINDS = new Set(['fracWall', 'fracSlab', 'ground', 'shell']);
 
@@ -58,14 +59,16 @@ const objectOrNull = v => (v && typeof v === 'object' && !Array.isArray(v) ? v :
 /** Whether a made floor's or roof's request `g` breaks in battle (the holding floors plan, C1): its breaksInBattle,
  * or an older request's breaksFurther with its blasts (D5); breaksFurther alone the compiler drops
  * (made_edits.py battle_breaks), so that slab holds. */
-export const slabBreaks = g => g?.breaksInBattle === true || (g?.breaksFurther === true && Boolean(g?.blasts?.length));
+export const slabBreaks = (g, durability = null) => durability != null ? durability !== 'indestructible'
+  : g?.breaksInBattle === true || (g?.breaksFurther === true && Boolean(g?.blasts?.length));
 
 export function pieceState({ tinted = false, flags = null, generated = null, blasts = null, breaksFurther = false,
-                             hidesWithFloor = false, state = null, sizeBy = null } = {}) {
+                             hidesWithFloor = false, state = null, sizeBy = null, durability = null } = {}) {
   const made = objectOrNull(generated), broken = !made && Array.isArray(blasts) && blasts.length > 0, size = made ? null : sizeOrNull(sizeBy);
   return { tinted: tinted === true, flags: objectOrNull(flags) ? { ...flags } : null, generated: made ? structuredClone(made) : null,
            blasts: broken ? cloneBlasts(blasts) : null, breaksFurther: broken && breaksFurther === true,
            ...(hidesWithFloor === true ? { hidesWithFloor: true } : {}),
+           ...(durability != null ? { durability } : {}),
            ...(!made && PROP_STATES.includes(state) ? { state } : {}),
            ...(size ? { sizeBy: size } : {}) };
 }
@@ -74,14 +77,15 @@ export function pieceState({ tinted = false, flags = null, generated = null, bla
  * hidesWithFloor, propState, sizeBy }): a map's own piece is tinted where it is a spawned preview piece, a copy where it
  * was made tinted. Where userData has no size of its own (a source as the Add panel holds it), its source's. */
 export const stateOfRoot = ({ source, flags = null, blasts = null, breaksFurther = false, hidesWithFloor = false, propState = null,
-                              sizeBy = source?.sizeBy ?? null }) => pieceState({
+                              sizeBy = source?.sizeBy ?? null, durability = null }) => pieceState({
   tinted: Boolean(source?.added?.tinted || source?.provenance?.type === 'spawn'), flags,
-  generated: source?.added?.generated ?? null, blasts, breaksFurther, hidesWithFloor, state: propState, sizeBy });
+  generated: source?.added?.generated ?? null, blasts, breaksFurther, hidesWithFloor, state: propState, sizeBy, durability });
 
 /** A record's state: what a piece made from it holds (addedObject's options). A field it lacks gives the piece none. */
 export const stateOf = record => pieceState({ tinted: record?.tinted === true, flags: record?.flags ?? null,
   generated: record?.generated ?? null, blasts: record?.blasts ?? null, breaksFurther: record?.breaksFurther === true,
-  hidesWithFloor: record?.hidesWithFloor === true, state: record?.state ?? null, sizeBy: record?.sizeBy ?? null });
+  hidesWithFloor: record?.hidesWithFloor === true, state: record?.state ?? null, sizeBy: record?.sizeBy ?? null,
+  durability: record?.durability ?? null });
 
 /** A state as a record's fields: only those it has, in one spelling (and in the order a project has always written
  * them, so a state keyed before reads the same). */
@@ -90,6 +94,7 @@ export function recordFields(state) {
   return { ...(s.tinted ? { tinted: true } : {}), ...(s.generated ? { generated: s.generated } : {}), ...(s.flags ? { flags: s.flags } : {}),
            ...(s.blasts ? { blasts: s.blasts } : {}), ...(s.breaksFurther ? { breaksFurther: true } : {}),
            ...(s.hidesWithFloor ? { hidesWithFloor: true } : {}), ...(s.state ? { state: s.state } : {}),
+           ...(s.durability != null ? { durability: s.durability } : {}),
            ...(s.sizeBy ? { sizeBy: s.sizeBy } : {}) };
 }
 

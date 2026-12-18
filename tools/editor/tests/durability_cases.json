@@ -1,0 +1,104 @@
+[
+  {
+    "name": "a fragile prop keeps its health",
+    "piece": {"actorClass":"XComDestructibleActor","destruction":{"kind":"prop","toughness":"Toughness_GLASS","health":10,"flags":["bFragile"]}},
+    "supported": true, "default": 10
+  },
+  {
+    "name": "a door with class default health",
+    "piece": {"actorClass":"XComInteractiveLevelActor","destruction":{"kind":"prop","toughness":null,"health":3,"defaulted":true,"flags":[]}},
+    "supported": true, "default": 3
+  },
+  {
+    "name": "an invincible prop",
+    "piece": {"actorClass":"XComDestructibleActor","destruction":{"kind":"prop","toughness":"Metal","health":80,"flags":["bInvincible"]}},
+    "supported": true, "default": "indestructible"
+  },
+  {
+    "name": "a prop that succumbs to one damage type",
+    "piece": {"actorClass":"XComDestructibleActor","destruction":{"kind":"prop","toughness":"Metal","health":80,"flags":["bInvincible","bSuccumbsToDamage"]}},
+    "supported": true, "default": 80
+  },
+  {
+    "name": "fractures ignore invincibility and keeping the pieces does not stop damage",
+    "piece": {"actorClass":"XComFracLevelActor","keepsPieces":true,"destruction":{"kind":"fracture","toughness":"Metal","health":85,"flags":["bInvincible"]}},
+    "blasts": [{"at":[0,0,0],"radius":50}],
+    "supported": true, "default": 85
+  },
+  {
+    "name": "no toughness gives each fragment one health",
+    "piece": {"actorClass":"XComDecoFracLevelActor","destruction":{"kind":"fracture","toughness":null,"health":null,"flags":[]}},
+    "supported": true, "default": 1
+  },
+  {
+    "name": "a fragile wall gives each fragment one health",
+    "piece": {"actorClass":"XComFracLevelActor","destruction":{"kind":"fracture","toughness":"Glass","health":10,"flags":["bFragile"]}},
+    "generated": {"kind":"fracWall"},
+    "supported": true, "default": 1
+  },
+  {
+    "name": "a toughness in another package has unknown health",
+    "piece": {"actorClass":"XComFracLevelActor","destruction":{"kind":"fracture","toughness":"Imported","health":null,"flags":[]}},
+    "supported": true, "default": null
+  },
+  {
+    "name": "a custom wall uses its donor",
+    "piece": {"actorClass":"XComFracLevelActor","destruction":{"kind":"fracture","toughness":"Brick","health":60,"flags":[]}},
+    "generated": {"kind":"fracWall"},
+    "supported": true, "default": 60
+  },
+  {
+    "name": "a custom wall without its donor metadata",
+    "piece": null, "generated": {"kind":"fracWall"},
+    "supported": true, "default": null
+  },
+  {
+    "name": "a made floor normally holds",
+    "piece": {"actorClass":"XComFracLevelActor","destruction":{"kind":"fracture","toughness":"Brick","health":60,"flags":[]}},
+    "generated": {"kind":"fracSlab"},
+    "supported": true, "default": "indestructible"
+  },
+  {
+    "name": "a made roof holds even without its donor metadata",
+    "piece": null, "generated": {"kind":"fracSlab"},
+    "supported": true, "default": "indestructible"
+  },
+  {
+    "name": "a breakable slab uses its donor",
+    "piece": {"actorClass":"XComFracLevelActor","destruction":{"kind":"fracture","toughness":"Brick","health":60,"flags":[]}},
+    "generated": {"kind":"fracSlab","breaksInBattle":true},
+    "supported": true, "default": 60
+  },
+  {
+    "name": "breaksFurther without blasts is ignored on a made floor",
+    "piece": {"actorClass":"XComFracLevelActor","destruction":{"kind":"fracture","toughness":"Brick","health":60,"flags":[]}},
+    "generated": {"kind":"fracSlab","breaksFurther":true},
+    "supported": true, "default": "indestructible"
+  },
+  {
+    "name": "older broken slab projects can opt in to breaking",
+    "piece": {"actorClass":"XComFracLevelActor","destruction":{"kind":"fracture","toughness":"Brick","health":60,"flags":[]}},
+    "generated": {"kind":"fracSlab","blasts":[{"at":[0,0,0],"radius":50}],"breaksFurther":true},
+    "supported": true, "default": 60
+  },
+  {
+    "name": "a collectible always self-destructs",
+    "piece": {"actorClass":"XComCollectible","destruction":{"kind":"prop","toughness":"Metal","health":120,"flags":[]}},
+    "supported": false, "default": null
+  },
+  {
+    "name": "a ladder",
+    "piece": {"actorClass":"XComLadder","destruction":null},
+    "supported": false, "default": null
+  },
+  {
+    "name": "plain scenery",
+    "piece": {"actorClass":"XComLevelActor","destruction":null},
+    "supported": false, "default": null
+  },
+  {
+    "name": "a shell",
+    "piece": {"actorClass":"XComLevelActor","destruction":null}, "generated": {"kind":"shell"},
+    "supported": false, "default": null
+  }
+]

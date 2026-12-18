@@ -451,6 +451,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     // a prop built broken (the broken props plan): a copy's own state, drawn in its look (an original's is set by
     // applyState, with its car's or van's)
     root.userData.propState = obj.initialState ?? null;
+    root.userData.durability = obj.initialDurability ?? null;
     if (root.userData.propState) await drawLook(root, memberLook(obj, root.userData.propState));
     root.matrix.fromArray(obj.matrix); root.matrixAutoUpdate = false; root.matrixWorldNeedsUpdate = true;
     return root;
@@ -696,7 +697,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   // `placed` is the copy's matrix at its size (`sizeBy`, the size tool plan): what its root is drawn at, and its source's
   // own size from then on (a made piece has none).
   function addedObject(template, placed, { actor, entity, prefab, partner, location, rotation, tinted, flags = null, generated = null, blasts = null, breaksFurther = false,
-                                          hidesWithFloor = false, state = null, sizeBy = null }) {
+                                          hidesWithFloor = false, state = null, sizeBy = null, durability = null }) {
     if (generated && ['fracWall', 'fracSlab', 'ground', 'shell'].includes(generated.kind)) placed = unscaled(placed);
     return { ...template, ...madeShape(template, generated, location && rotation ? { location, rotation } : null), id: newId(), actor, layer: 'added', hidden: false, environment: false, hiddenBy: null, provenance: null,
       // its piece flags as made (piece flags plan): a paste's are its original's request, a project's its record's; the
@@ -708,6 +709,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
       initialBreaksFurther: Boolean(blasts?.length && !generated && breaksFurther),
       // (listed with its building's floor though it collides with nothing, F-148: a paste's its original's)
       initialHidesWithFloor: hidesWithFloor === true,
+      initialDurability: durability,
       // (a copy of a prop built broken, the broken props plan: its state, a paste's its original's; never a made piece's)
       initialState: !generated && offered(template).includes(state) ? state : null,
       // `floors` stays its original's listings (its template's, a copy's included) and `cutout` its original's: the

@@ -99,10 +99,10 @@ walked in the game:
 - **The floor a made slab 8 thick with its top on the level;** the building's floor box from one level to the next.
   The Build then lists each wall and slab with its own storey alone.
 - **A low wall 56 high** round a roof or a stairwell is the roof's parapet and low cover.
-- **Made floors and roofs hold in battle:** a rocket from below or above leaves a made floor whole with its tiles.
-  To let one break, set `generated.breaksInBattle: true` (its holes then open the tiles over them); give the slab
-  blasts with `further=True` to write `breaksFurther`. Leave both off floors soldiers stand on: on a map roof set to
-  break further, a soldier standing on a part that breaks away stays in the air until ordered to move.
+- **Made floors and roofs hold in battle by default.** To let one break, use
+  [custom durability](features.md#durability-in-battle) such as `durability=80` on a slab.
+  With the Default setting, `generated.breaksInBattle` or an older slab's `breaksFurther` still lets it break.
+  A soldier standing on a part that breaks away can stay in the air until ordered to move.
 - **Made walls keep posts at their joints:** at an L, a T or a crossing, a 32-unit strip of each wall is unbreakable,
   so a blasted building keeps its corners. Nothing to write; `generated.posts: false` turns one wall's off.
 - **Blasts near a doorway or window can misfire:** Break near a gap can take a piece out past the blast's reach and

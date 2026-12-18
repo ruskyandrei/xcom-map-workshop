@@ -150,10 +150,17 @@ together in the editor and saved in the project (`groups`, section 4).
 
 ## 4. The project document
 
-**Current contract, schema 21.** Read versions 1 through 21 without rewriting the file. Write 21 on an
+**Current contract, schema 22.** Read versions 1 through 22 without rewriting the file. Write 22 on an
 explicit save. A page that still writes an earlier version gets a conflict and must reload. The older
 version notes below describe when each field first appeared.
 
+* `durability` on a base piece override, an added piece or a prefab piece (prefab schema 10) is a positive
+  signed 32-bit integer for custom HP or `"indestructible"`. Omit it for Default. It belongs to the actor
+  alongside any `generated`, `state` or `blasts`. An explicit choice takes precedence over `breaksInBattle`
+  and `breaksFurther` without erasing either. [The default](../tools/viewer/piece_durability.py) is per
+  destructible prop or door, or per fragment of a fracturing piece. A made wall or slab can split into
+  several actors, each with the same setting. The [native edit](../tools/bake/native_durability.py)
+  uses `pieceDurability` for originals and `copies[].durability` for copies.
 * Omit `mapIdentity` to keep the Variant naming rules. For an independent map use
   `{"mode":"independent","title":"Pier 7","borrowPicture":true,"includeMiniMods":true}`. The title
   and the two true flags are optional. A false flag or a blank title is omitted. Neither flag affects

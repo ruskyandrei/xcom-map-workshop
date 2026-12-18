@@ -110,6 +110,8 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
     const added = all.filter(r => r.userData.source.added), deleted = [...all, ...lights].filter(r => r.userData.deleted);
     const flagged = all.filter(r => !r.userData.source.added && r.userData.flags), flagsBefore = flagged.map(r => r.userData.flags);
     const listed = all.filter(r => !r.userData.source.added && r.userData.hidesWithFloor);
+    const durability = all.filter(r => !r.userData.source.added && r.userData.durability != null)
+      .map(r => [r, r.userData.durability]);
     // the map's own pieces broken (Break, E6) are mended: their blasts and Breaks further in battle go (review finding 28)
     const broken = all.filter(r => !r.userData.source.added && r.userData.blasts?.length);
     const brokenBefore = broken.map(r => ({ blasts: cloneBlasts(r.userData.blasts), further: Boolean(r.userData.breaksFurther) }));
@@ -128,7 +130,7 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
     // the project's own buildings go: their boxes, which the buildings are made from
     const ownBoxes = liveVolumes().filter(r => !buildingMeta.get(r.userData.volume.building)?.map);
     if (!added.length && !deleted.length && !moved.length && !flagged.length && !listed.length && !broken.length && !groups.size && !addedLights.length && !changed.length && !areaBindings.size && !restore.count
-        && !addedEffects.length && !stays.length && !valued.length
+        && !addedEffects.length && !stays.length && !valued.length && !durability.length
         && !ownBoxes.length && !stage && !landingZones && !clearedParts && !projectMissions && !missionMoves.size && !projectSpawnRules
         && !projectBackgroundSound && !projectMapInfo && !projectAtmosphere && !projectSun && !projectSkyranger && !projectDiagonal
         && !projectPatches && !projectCleanup && !projectIdentity && projectLoadoutArea == null && !patchAreas.size) return;
@@ -165,6 +167,7 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
       redo: () => {
         for (const r of flagged) r.userData.flags = null;
         for (const r of listed) r.userData.hidesWithFloor = false;
+        for (const [r] of durability) r.userData.durability = null;
         for (const r of broken) { r.userData.blasts = null; r.userData.breaksFurther = false; drawBroken(r); }
         for (const r of stated) r.userData.propState = null;
         if (stated.length) redrawStates(stated);
@@ -182,6 +185,7 @@ export function createDeleteReset({ addEffectRoots, addLightRoots, addRoots, bas
       undo: () => {
         flagged.forEach((r, k) => { r.userData.flags = flagsBefore[k]; });
         for (const r of listed) r.userData.hidesWithFloor = true;
+        for (const [r, value] of durability) r.userData.durability = value;
         broken.forEach((r, k) => { r.userData.blasts = cloneBlasts(brokenBefore[k].blasts); r.userData.breaksFurther = brokenBefore[k].further; drawBroken(r); });
         stated.forEach((r, k) => { r.userData.propState = statesBefore[k]; });
         if (stated.length) redrawStates(stated);

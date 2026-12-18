@@ -1,4 +1,4 @@
-# Objectives, patch levels, damage and diagonal cover
+# Objectives, patch levels, durability, damage and diagonal cover
 
 Prepare the project base, then use `mapmaker features <key> --json`. Its copy has the same project,
 revision and sha256 as inspect. Use the operation examples below inside one
@@ -65,6 +65,52 @@ whole levels up. A radar stands on the floor, a spawn point 48 above it. Use flo
 actual surface height within the chosen level. A target with reset true restores its whole group.
 A cleanup exception uses the full actor path with keep, remove or null to clear the exception.
 Inspect the hold and wave warnings and test mission events in a user-controlled battle.
+
+## Durability in battle
+
+Find a destructible prop, door, fracturing piece, made wall or slab with `mapmaker inspect <key>`.
+Use `mapmaker inspect <key> --target <target> --json` before and after the edit. In `data.entries`,
+`durability` is the chosen setting, `defaultDurability` is the original value and `effectiveDurability`
+is the result. A null value means unknown. For a copy or made piece, prepare its donor map with
+`mapmaker prepare <map>` if needed. A toughness imported from another package can still lack a known HP value.
+Scenery and self-destructing collectibles have no durability setting.
+
+This [change list](editing-a-project.md) sets three pieces. Replace the copy details and targets with
+those from inspect.
+
+<!-- changes -->
+```json
+{"format":"mapmaker-changes","version":1,"operation":"fence-durability",
+ "project":"6f2b8c1e-4d7a-4e3b-9c5f-2a1d8e7b6c40",
+ "copy":{"sha256":"4f55762b22365320fe97efb22ec755804f365d1e23dc339dbe9a517de5c3abc5","revision":7},
+ "changes":[
+   {"op":"durability","target":"base:XComDestructibleActor_71","value":45},
+   {"op":"durability","target":"added:00000000-0000-4000-8000-000000000004","value":"indestructible"},
+   {"op":"durability","target":"base:XComDestructibleActor_72","value":"default"}]}
+```
+
+Custom HP is a whole number from 1 to 2147483647. It applies to the whole prop or door, or to
+each fragment of a wall, window or slab. One blast may hit a fragment several times. Fragile
+fragments and those without toughness start at 1 HP by default. A made slab normally holds.
+Custom HP lets it break in battle. Default removes the override and restores any previous battle
+break settings. The initial damage and openings stay as authored. Indestructible pieces skip new
+Break together links. An existing vehicle link or mission script can still force a change of state.
+Review the diff and compile.
+
+The `add`, `wall` and `slab` changes also take a `durability` field. In a generator, use the same
+keyword on `d.piece`, `p.copy`, `wall` or `slab`. For an assembly it applies to the first piece.
+Use individual inspect targets or `p.durability(actor, value)` in a prefab for the other parts.
+For example, on a map with the named base
+piece and a matching slab look, a generator can do the following.
+
+<!-- api -->
+```python
+def generate(ctx):
+    d = ctx.doc
+    d.feature('durability', target='base:XComDestructibleActor_71', value='indestructible')
+    look = ctx.sources.look('slab', 'Concrete Floor')
+    d.slab(look, d.x(4), d.y(6), d.z(3), 384, 192, durability=80)
+```
 
 ## A crashed version
 

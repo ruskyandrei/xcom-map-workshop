@@ -712,17 +712,19 @@ def run_review(args, result):
 # ---- the commands -------------------------------------------------------------------------------------------------
 
 def add_commands(commands):
-    p = commands.leaf('inspect', run_inspect, 'List what a map\'s working copy holds, by the targets a change list names',
+    p = commands.leaf('inspect', run_inspect, 'List targets in the working copy with their positions, flags and durability',
                       description=(
                           'List what the working copy of a map holds, as things a change list (mapmaker patch apply) can name: '
                           'each with its target (added:<id> for what the project added, base:<actor> for one of the base '
                           'map\'s own, group:<id>, building:<id>, zone:<id>, mission:<n>, or stream:<level>:<actor> with --kind mission), what it is, its names (a piece\'s '
                           'mesh and archetype, a copy\'s those of the piece it copies), its place, '
                           'turn and tile, its box in the world where it is known (or why not), the group holding it (and the outermost), '
-                          'the assembly it is part of, its flags, state and size, and whether the project keeps, moves or '
+                          'the assembly it is part of, its flags, state, size and durability in battle, and whether the project keeps, moves or '
                           'deletes a base thing. The answer\'s data.copy gives the project\'s id and the copy\'s revision and '
                           'sha256, which a change list is tied to. The base map\'s things need its export in the workspace '
-                          '(mapmaker prepare <map>). It writes nothing.'))
+                          '(mapmaker prepare <map>). For a destructible piece, durability gives the setting, '
+                          'defaultDurability its original HP or indestructible, and effectiveDurability the result. '
+                          'A null default is unknown. Prepare the donor map for a copy. It writes nothing.'))
     p.add_argument('key', help='the map\'s key')
     p.add_argument('--kind', action='append', metavar='<kind>',
                    help='only things of this kind (again for more): %s' % ', '.join(project_view.KIND_WORDS))

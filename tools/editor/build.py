@@ -1460,7 +1460,9 @@ class Build:
         # no light changes)
         # (the map's own landings tagged for an added EXALT kind's level to remove are settings too: the native edit's
         # retag, the EXALT missions plan, D1)
-        self.flags_edit = bool(self.piece_flags or self.piece_blasts or self.native.get('floorListings') or self.native.get('retag'))
+        # Durability by itself also needs the native writer and leaves the lighting unchanged.
+        self.flags_edit = bool(self.piece_flags or self.piece_blasts or self.native.get('pieceDurability')
+                               or self.native.get('floorListings') or self.native.get('retag'))
         # the map's own props built broken where they stand (the broken props plan, S21): a mesh changes, so it is an
         # edit of the light as a copy is (the relight takes the old mesh's shadow out and the new one's in), made in
         # the map by native_copy.py (tools/bake/prop_state.py)
@@ -1567,6 +1569,8 @@ class Build:
                    # props built broken (the broken props plan, S21): where they stand, and copies
                    **({'pieceStates': len(self.native['pieceStates'])} if self.native.get('pieceStates') else {}),
                    **({'stateCopies': n} if (n := sum(1 for c in self.natives if c.get('state'))) else {}),
+                   **({'pieceDurability': len(self.native['pieceDurability'])} if self.native.get('pieceDurability') else {}),
+                   **({'durabilityCopies': n} if (n := sum(1 for c in self.natives if 'durability' in c)) else {}),
                    **({'buildings': len(self.buildings)} if self.buildings else {}),
                    **({'buildingEdits': len(self.building_edits)} if self.building_edits else {}),
                    **({'cleared': self.cleared} if self.cleared else {}),
@@ -2853,6 +2857,8 @@ class Build:
                  **({'pieceFlags': len(self.piece_flags)} if self.piece_flags else {}),
                  **({'pieceStates': n} if (n := len(self.native.get('pieceStates') or [])
                                                 + sum(1 for c in self.natives if c.get('state'))) else {}),
+                 **({'pieceDurability': n} if (n := len(self.native.get('pieceDurability') or [])
+                                                    + sum(1 for c in self.natives if 'durability' in c)) else {}),
                  **({'spawnEdits': dict(moved=self.spawn_edits['moves'], valued=self.spawn_edits['values'],
                                         added=self.spawn_edits['copies'], deleted=self.spawn_edits['deletes'])}
                     if any(self.spawn_edits.values()) else {}),

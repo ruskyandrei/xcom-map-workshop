@@ -41,6 +41,16 @@ def compiled(overrides=(), added=(), s=None, **changes):
 
 
 class FlagsInPlaceTests(unittest.TestCase):
+    def test_durability_and_flags_on_the_same_piece(self):
+        s = flagged(scene())
+        name = 'XComDestructibleActor_4'
+        next(o for o in s['objects'] if o['actor'] == PL + name)['destruction'] = dict(kind='prop', health=3)
+        spec, report = compiled([dict(target=target(name), flags=dict(mouse=False), durability='indestructible')], s=s)
+        self.assertEqual(refused(report), [])
+        native = compiler.native_split(spec)[1]
+        self.assertEqual(native['pieceFlags'][0]['flags'], dict(mouse=False))
+        self.assertEqual(native['pieceDurability'], [dict(name=name, durability='indestructible')])
+
     def test_flags_alone_are_written_where_the_piece_stands(self):
         spec, report = compiled([dict(target=target('XComLevelActor_1'), flags=dict(walking=False, mouse=False))])
         self.assertEqual([o['type'] for o in spec['objects']], ['pieceFlags'])

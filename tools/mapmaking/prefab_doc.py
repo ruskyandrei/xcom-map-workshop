@@ -40,7 +40,7 @@ paths.use('viewer', 'editor')
 from command_results import CONFLICT, FAILED, UNAVAILABLE, Stop
 from editor_client import EditorError
 import game_scene
-from piece_sources import P, copy_records, yaw
+from piece_sources import P, copy_records, durability_field, yaw
 
 TILE, LEVEL = game_scene.TILE, game_scene.LEVEL
 NAMESPACE = uuid.UUID('6f1d2c1e-0000-4000-8000-00000000fab0')
@@ -135,19 +135,19 @@ class Prefab:
                 self.packages[package] = digest
 
     # ---- copies of the game's pieces ---------------------------------------------------------------------------------
-    def copy(self, source, x, y, z=0, deg=0, tag=None, flags=None, state=None, pitch=0, roll=0, hides=False):
+    def copy(self, source, x, y, z=0, deg=0, tag=None, flags=None, state=None, pitch=0, roll=0, hides=False, durability=None):
         """A copy of a piece, its pivot at (x, y, z), turned `deg` about the vertical. `source`: a source of the
         map's sources, a library name or 'Map:Actor'. An assembly's parts keep their places about the first part.
         `flags` (walking, cover, sight, floor, mouse: true or false) and `state` ('damaged' or 'destroyed') go on each
-        record as given; `hides`: listed with its building's floor though it collides with nothing. Gives the actors
-        made."""
+        record as given; `hides`: listed with its building's floor though it collides with nothing.
+        `durability` on the first piece is 'default', 'indestructible' or 1 to 2147483647 HP. Gives the actors made."""
         source = self.sources.get(source)
         parts = source['parts']
         if len(parts) == 1:
             lighter = self.sources.lighter(parts[0])
             if lighter: parts = [lighter]
         link = None
-        records = copy_records(parts, x, y, z, deg, self._actor, pitch, roll)
+        records = copy_records(parts, x, y, z, deg, self._actor, pitch, roll, durability)
         if len(parts) > 1 and source.get('kind') != 'set':
             # (as the editor tags a copied assembly: its map prefab's name where it has one, a car's)
             link = 'copy%d:%s' % (self.serial, parts[0].get('prefab') or game_scene.short(parts[-1]['actor']))
@@ -184,9 +184,24 @@ class Prefab:
         b = turned_box(self.sources.get(source)['box'], 0, 0, 0, deg)
         return [b[0], b[2], b[4]], [b[1], b[3], b[5]]
 
+    def durability(self, actor, value):
+        """Set one prefab piece's durability, including any member returned by p.copy.
+        Use 'default' to restore the original, 'indestructible' or an integer from 1 to 2147483647 HP.
+        For a map piece use d.feature('durability', target='added:' + actor, value=value)."""
+        from project_view import View
+        entry = View(dict(added=self.pieces)).resolve('added:' + actor)
+        if entry.durability is None:
+            raise ValueError('Choose a destructible prop, door, fracturing piece, made wall or slab.')
+        field = durability_field(value)
+        if field:
+            entry.record.update(field)
+        else:
+            entry.record.pop('durability', None)
+
     # ---- pieces made from numbers ------------------------------------------------------------------------------------
     def _made(self, look, generated, x, y, z, deg, tag, flags=None, blasts=None, further=None, pitch=0, roll=0, box=None,
-              hides=False):
+              hides=False, durability=None):
+        strength = durability_field(durability)
         # (a look carries its donor's parts as resolved with it: taken as they are, not looked up again by name)
         donor = self.sources.get(look if isinstance(look, dict) and look.get('parts') else
                                  look['donor'] if isinstance(look, dict) and look.get('donor') else look)
@@ -196,7 +211,7 @@ class Prefab:
         if further is not None and blasts: generated['breaksFurther'] = further
         record = {'actor': actor, 'from': {'package': part['package'], 'level': 'base', 'actor': part['actor']},
                   'components': [part['component']], 'location': [x, y, z], 'rotation': [yaw(pitch), yaw(deg), yaw(roll)],
-                  'prefab': None, 'partner': None, 'generated': generated}
+                  'prefab': None, 'partner': None, 'generated': generated, **strength}
         if flags: record['flags'] = dict(flags)
         if hides: record['hidesWithFloor'] = True
         self._donors({part['package']: (donor.get('packages') or {}).get(part['package'])})
@@ -206,27 +221,32 @@ class Prefab:
         return actor
 
     def wall(self, look, x, y, z, deg, length, height=256, openings=(), blasts=None, tag='wall', thick=8, x0=0, bottom=-16,
-             tall='repeat', sides=None, across=None, flags=None):
+             tall='repeat', sides=None, across=None, flags=None, durability=None):
         """A wall made from numbers in a wall look (sources.look('wall', ...)), drawn from (x, y, z) toward `deg` for
         `length`, `thick` to each side of that line (or `across`: [y0, y1] about it), from `bottom` to `height` about
         z. `openings`: [{x0, x1, z0, z1}] (or (x0, x1, z0, z1)) along it. `sides`: what each face shows; face A is the
-        one toward +y of a wall drawn toward +x."""
+        one toward +y of a wall drawn toward +x.
+        `durability` is 'default', 'indestructible' or 1 to 2147483647 HP per fragment."""
         y0, y1 = across if across is not None else (-thick, thick)
         holes = [dict(o) if isinstance(o, dict) else dict(zip(('x0', 'x1', 'z0', 'z1'), o)) for o in openings]
         g = {'kind': 'fracWall', 'version': 5,
              'wall': {'x0': x0, 'x1': length, 'openings': holes, 'seed': 100000 + self.serial + 1, 'free': 1,
                       'y0': y0, 'y1': y1, 'z0': bottom, 'z1': height, 'tall': tall, 'look': {'mesh': look['mesh'], 'measure': 1}}}
         if sides: g['wall']['sides'] = dict(sides)
-        return self._made(look, g, x, y, z, deg, tag, flags=flags, blasts=blasts, box=[x0, length, y0, y1, bottom, height])
+        return self._made(look, g, x, y, z, deg, tag, flags=flags, blasts=blasts, box=[x0, length, y0, y1, bottom, height],
+                          durability=durability)
 
-    def slab(self, look, x, y, z, sx, sy, holes=(), blasts=None, tag='slab', z0=-2, z1=2, further=None, mapping=None, deg=0):
+    def slab(self, look, x, y, z, sx, sy, holes=(), blasts=None, tag='slab', z0=-2, z1=2, further=None, mapping=None, deg=0,
+             durability=None):
         """A floor or roof made from numbers in a slab look (sources.look('slab', ...)): sx by sy from its corner
-        (x, y), from z + z0 to z + z1. `holes`: [{x0, x1, y0, y1}] in it."""
+        (x, y), from z + z0 to z + z1. `holes`: [{x0, x1, y0, y1}] in it.
+        `durability` is 'default', 'indestructible' or 1 to 2147483647 HP per fragment.
+        Custom HP lets a held slab break in battle."""
         s = {'x0': 0, 'x1': sx, 'y0': 0, 'y1': sy, 'holes': [dict(h) for h in holes], 'seed': 200000 + self.serial + 1, 'free': 1,
              'z0': z0, 'z1': z1, 'look': {'mesh': look['mesh'], 'measure': 1}}
         if mapping: s['mapping'] = mapping
         return self._made(look, {'kind': 'fracSlab', 'version': 4, 'slab': s}, x, y, z, deg, tag, blasts=blasts, further=further,
-                          box=[0, sx, 0, sy, z0, z1])
+                          box=[0, sx, 0, sy, z0, z1], durability=durability)
 
     def ground(self, look, x, y, z, sx, sy, shape='patch', z0=-5, z1=3, tag='ground', mapping=None, deg=0, extra=None, flags=None):
         """Ground made from numbers in a ground look (sources.look('ground', ...)): a `shape` ('patch' is a flat one)

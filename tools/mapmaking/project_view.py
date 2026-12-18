@@ -18,8 +18,9 @@ map's sources.json says of a copied piece (`known`) and the generator's tags (`t
 """
 import math
 
-from patch_ops import LEVEL as PL, PatchError, kind_of, member_key, short, target_key
+from patch_ops import LEVEL as PL, PatchError, actor_class, kind_of, member_key, short, target_key
 import game_scene
+import piece_durability
 
 TILE, STOREY = game_scene.TILE, game_scene.LEVEL
 UNIT = 360.0 / 65536          # degrees a native rotator unit turns
@@ -112,10 +113,25 @@ class Entry:
         self.id = self.actor = self.name = self.location = self.rotation = self.box = None
         self.group = self.outer = self.assembly = self.status = None
         self.flags = self.state = self.size = self.cover = None
+        self.durability = self.default_durability = None
         self.mesh = self.mesh_path = self.archetype = self.tag = self.box_why = self.unprepared = None
         self.record, self.key, self.members, self.export = None, None, None, None
         for k, v in more.items():
             setattr(self, k, v)
+
+    def read_durability(self, piece):
+        """Resolve the game's default independently of the saved override. Without a prepared donor we can
+        recognise a copy's class by its source actor, but can't tell its HP."""
+        record = self.record or {}
+        generated = record.get('generated')
+        if piece is None and not generated:
+            source = record.get('from') or {}
+            if not piece_durability.supports_durability_class(actor_class(source.get('actor'))):
+                return
+        elif not piece_durability.supports_durability(piece, generated):
+            return
+        self.durability = record.get('durability', 'default')
+        self.default_durability = piece_durability.default_durability(piece, generated)
 
     def tile(self, origin):
         if not (origin and isinstance(self.location, list) and len(self.location) == 3):
@@ -132,6 +148,9 @@ class Entry:
                 out[key] = value
         if self.box is None and self.box_why:
             out['boxWhy'] = self.box_why
+        if self.durability is not None:
+            out.update(durability=self.durability, defaultDurability=self.default_durability,
+                       effectiveDurability=self.default_durability if self.durability == 'default' else self.durability)
         if self.rotation is not None:
             out['deg'] = degrees(self.rotation)
         tile = self.tile(origin)
@@ -165,6 +184,12 @@ class Entry:
             words.append('assembly %s' % self.assembly)
         if self.members is not None:
             words.append('%d member(s)' % len(self.members))
+        if self.durability is not None:
+            def label(value):
+                return '%d HP' % value if isinstance(value, int) else value or 'unknown'
+            default = label(self.default_durability)
+            words.append('durability default (%s)' % default if self.durability == 'default'
+                         else 'durability %s (default %s)' % (label(self.durability), default))
         return ' '.join(str(w) for w in words)
 
 
@@ -273,6 +298,7 @@ class View:
         e = Entry('base:%s' % name, 'base', kind if kind != 'spawn' else 'spawn (%s)' % o.get('kind'), actor=name,
                   location=location, rotation=rotation, status=status, record=record, key=target, export=o)
         if kind == 'piece':
+            e.read_durability(o)
             e.name = self.scene.mesh(o) if 'mesh' in o else name
             e.mesh, e.mesh_path, e.archetype = (e.name if 'mesh' in o else None), mesh_path(self.scene, o), archetype_of(o)
             local = self.scene.local(o) if o.get('mesh') in (self.scene.s.get('meshes') or {}) else None
@@ -315,12 +341,15 @@ class View:
         if e.kind == 'cover block':
             e.cover = r.get('cover')
         e.tag = self.tags.get(r['actor'])
-        if source and e.kind == 'piece':
+        if source and e.kind in ('piece', 'made fracWall', 'made fracSlab'):
             # (a copy is known by the piece it copies: its mesh and archetype in that map's export, else the name its
             # map's sources.json found it by; with neither, the map it comes from is not prepared here)
             package = str(source.get('package'))
             scene = self.donor_scene(package)
             o = scene.by.get(short(source.get('actor'))) if scene is not None else None
+            e.read_durability(o)
+            if e.kind != 'piece':
+                return e
             if o is not None:
                 e.mesh, e.mesh_path, e.archetype = scene.mesh(o) if 'mesh' in o else None, mesh_path(scene, o), archetype_of(o)
             else:

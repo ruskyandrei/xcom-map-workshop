@@ -88,8 +88,9 @@ A piece's look says nothing certain about its collision, cover or whether it bre
   scenery.
 - **A cached scene without piece flags means "not known", not "collides with nothing".** Prepare the map again
   rather than treat unknown pieces as scenery.
-- **Nothing indestructible as cover unless it would be so.** `XComDestructibleActor` breaks; `XComLevelActor` never
-  does. A map often has both of one mesh (`URB_OfficePaper_EWI`'s `Dumpster_A`: one that breaks and collides, two that
+- **Nothing indestructible as cover unless it would be so.** Check [durability](features.md#durability-in-battle)
+  on an `XComDestructibleActor`. An `XComLevelActor` never breaks.
+  A map often has both of one mesh (`URB_OfficePaper_EWI`'s `Dumpster_A`: one that breaks and collides, two that
   do neither): copy the one that breaks. Stairs, pods and a lorry's bed may stand for ever; a crate, a bin, a planter
   or a vent may not. `mapmaker scene pieces <map>` gives each piece's class and flags.
 - **A piece from outside its own map's play area may not stop anyone.** Backdrop pieces (a boundary fence panel,

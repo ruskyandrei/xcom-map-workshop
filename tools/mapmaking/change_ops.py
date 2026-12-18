@@ -553,6 +553,8 @@ class Edit(ThingChanges, MissionChanges, FeatureChanges):
             actors = d.piece(source, location[0], location[1], location[2], deg=deg, pitch=pitch, roll=roll, **more)
         records = d.keep(actors)
         target = 'added:%s' % records[0]['id']
+        if 'durability' in c:
+            self.op_durability(dict(target=target, value=c['durability']))
         if c.get('ref'):
             self.refs[c['ref']] = target
         self.made.append(target)

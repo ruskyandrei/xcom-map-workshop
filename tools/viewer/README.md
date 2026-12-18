@@ -158,6 +158,10 @@ does to each piece (`destruction`, [scene_metadata.py](scene_metadata.py) `destr
 health, or a fracturing piece, which breaks a part at a time), the toughness it names (`Toughness_METAL`), that
 toughness's health and its flags (`bFragile`, `bInvincible`), or null for pieces with no health (scenery, ladders). The
 panel's source details show it as **Destructible** and **Health**, with the game's rules in the lines' tooltips.
+The **Durability** setting shows starting HP for the whole prop or for each fragment. Fragile fragments and
+those with no toughness have 1 HP. Project schema 22 and prefab schema 10 store `durability` on a piece as a
+positive integer or `"indestructible"`. Default leaves the field out. A made floor or roof holds by default
+unless its Breaks in battle setting is on. A durability override takes precedence over that setting.
 
 To include the existing experimental layouts (opened by address, as above):
 

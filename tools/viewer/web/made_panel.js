@@ -99,9 +99,10 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     const two = pickedWalls();
     $('wallJoin').hidden = two.length !== 2;
     breakRow('wall', g, o.keepsPieces);
-    $('wallNote').textContent = `Made from numbers on ${look ? `${look.package}'s` : 'its donor\'s'} materials: it breaks as the game's walls do, `
-      + 'a fragment at a time. Doorways, windows and holes are walked, seen and shot through by the lines between tiles\' centres. '
-      + 'A break passes to the walls, floors and other fracturing pieces it touches, and from them to it, as between the game\'s.';
+    $('wallNote').textContent = `Made with ${look ? `${look.package}'s` : 'its donor\'s'} materials. `
+      + 'Doorways, windows and holes are walked, seen and shot through by the lines between tiles\' centres. '
+      + (root.userData.durability === 'indestructible' ? 'The wall takes no damage in battle.'
+        : 'It breaks a fragment at a time. A break can spread between touching walls and floors.');
   }
   // The Lower and Taller buttons of the room panel (`kind` 'room': a picked wall's own top handle does it) for the wall
   // `w` (null: neither).
@@ -198,9 +199,10 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     $('slabHead').textContent = `${look?.role === 'roof' ? 'Roof' : 'Floor'} · ${isPlain(o.added.generated) ? 'plain' : madeLookName(look)}`;
     lookRow('slab', o.added.generated, madeLookName(look), tool);
     texturePanel(root, tool);
+    const breaks = slabBreaks(o.added.generated, root.userData.durability);
     const cut = slabTiles(s).some(n => n > SLAB.pieceTiles)
       ? ` The Build makes it as slabs of at most ${SLAB.pieceTiles} by ${SLAB.pieceTiles} tiles side by side`
-        + `${slabBreaks(o.added.generated) ? ': they break as one.' : '.'}` : '';
+        + `${breaks ? ' and damage can spread between them.' : '.'}` : '';
     breakRow('slab', o.added.generated, o.keepsPieces);
     // (the tiles it covers in part, short of their centres, are no floor: F-147)
     const tiles = slabTileWords(slabTilesOf(root));
@@ -225,9 +227,9 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     }));
     $('slabHole').disabled = !tool || !withHole(s);
     $('slabShuffle').disabled = !tool;
-    // (the holding floors plan, C1: it holds in battle unless Breaks in battle is ticked)
+    // Custom HP and Indestructible take precedence over the stored Breaks in battle setting.
     $('slabNote').textContent = `Made from numbers on ${look ? `${look.package}'s` : 'its donor\'s'} materials. `
-      + (slabBreaks(o.added.generated)
+      + (breaks
         ? `In battle it breaks as the game's ${look?.role === 'roof' ? 'roofs do' : 'floors do'}, a piece at a time, and a break passes to the walls and pieces it touches. `
         : 'In battle it holds: no blast breaks it. ')
       + (look?.role === 'roof' ? 'It is cut away with its building\'s top floor when the cursor is inside, and takes no clicks.'

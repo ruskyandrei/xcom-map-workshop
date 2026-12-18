@@ -364,6 +364,18 @@ class FeatureChanges:
         self.doc['exaltCleanup'] = record
         self.say('Updated EXALT cleanup')
 
+    def op_durability(self, c):
+        entry = self.target(c['target'], c.get('was'))
+        require(entry.durability is not None, 'Choose a destructible prop, door, fracturing piece, made wall or slab.')
+        value = c['value']
+        if entry.part == 'base':
+            self.set_override_field(entry.key, 'durability', None if value == 'default' else value)
+        elif value == 'default':
+            entry.record.pop('durability', None)
+        else:
+            entry.record['durability'] = value
+        self.say('%s durability set to %s' % (entry.target, value))
+
     def op_damage(self, c):
         entry = self.target(c['target'], c.get('was'))
         state = c['state']

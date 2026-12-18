@@ -514,7 +514,7 @@ def folder_readme(pack, parts):
 # 14). The build's own manifest stays as it is in the builds folder.
 PUBLIC_MANIFEST = ('schema', 'schemaVersion', 'editorVersion', 'buildId', 'builtAt', 'quick', 'variant', 'patch', 'cache',
                    'lightingInside', 'compressed', 'files', 'streams', 'config', 'intros', 'replaceStreams', 'streamCopies', 'dropPatches', 'dropStreams', 'families',
-                   'nativeCopies', 'nativeHides', 'coverBlocks', 'pieceFlags', 'spawnEdits', 'buildings', 'buildingEdits',
+                   'nativeCopies', 'nativeHides', 'coverBlocks', 'pieceFlags', 'pieceDurability', 'spawnEdits', 'buildings', 'buildingEdits',
                    'foreignPieces', 'foreignEffects', 'lights', 'lightingUnchanged', 'picture', 'pictureNote', 'leftOut',
                    'shell', 'tools', 'mapIdentity', 'blankBase', 'loadoutArea')
 PUBLIC_PROJECT = ('id', 'name', 'revision', 'savedAt')

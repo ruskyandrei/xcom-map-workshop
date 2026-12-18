@@ -169,6 +169,76 @@ class Inspect(Editing):
         self.assertIn('mapmaker prepare', answer['next'])
 
 
+class Durability(Editing):
+    PROP = 'base:XComDestructibleActor_70'
+
+    def setUp(self):
+        super().setUp()
+        data = ef.scene_data()
+        by = {o['actor']: o for o in data['objects']}
+        by[P + 'XComDestructibleActor_70']['destruction'] = dict(kind='prop', health=3, defaulted=True)
+        by[P + 'XComDestructibleActor_80']['destruction'] = dict(kind='prop', health=90, flags=['bFragile'])
+        by[P + 'XComFracLevelActor_91']['destruction'] = dict(kind='fracture', health=10, flags=['bFragile'])
+        for cls, n, damage in [('XComInteractiveLevelActor', 1, dict(kind='prop', health=5, flags=['bInvincible'])),
+                               ('XComCollectible', 2, dict(kind='prop', health=3)),
+                               ('XComFracLevelActor', 3, dict(kind='fracture', toughness=None, health=None)),
+                               ('XComDecoFracLevelActor', 4, dict(kind='fracture', toughness='Glass', health=8, flags=['bInvincible'])),
+                               ('XComDestructibleActor', 5, dict(kind='prop', toughness='Imported', health=None))]:
+            data['objects'].append(sf.placed('%s_%d' % (cls, n), '10', cls, (0, 0, 0), destruction=damage))
+        sf.write_scene(self.ws.cache, data)
+
+    def inspect(self, *targets):
+        code, answer = self.mm('inspect', 'depot', *(arg for t in targets for arg in ('--target', t)))
+        self.assertEqual(code, 0, answer)
+        return answer['data']['entries']
+
+    def test_durability_defaults_per_prop_or_fragment(self):
+        entries = self.inspect(self.PROP, 'base:XComInteractiveLevelActor_1', 'base:XComFracLevelActor_91',
+                               'base:XComFracLevelActor_3', 'base:XComDecoFracLevelActor_4', 'base:XComDestructibleActor_5')
+        self.assertEqual([e['defaultDurability'] for e in entries], [3, 'indestructible', 1, 1, 8, None])
+        self.assertTrue(all(e['durability'] == 'default' and e['effectiveDurability'] == e['defaultDurability'] for e in entries))
+        self.assertIn('defaultDurability', change_lists.help_text())
+
+    def test_durability_patch_and_reset_leave_other_settings_in_place(self):
+        glass = 'base:XComFracLevelActor_91'
+        code, answer = self.apply([dict(op='flags', target=self.PROP, flags={'cover': False}),
+                                   dict(op='durability', target=self.PROP, value=45, was=dict(defaultDurability=3)),
+                                   dict(op='durability', target=glass, value='indestructible'),
+                                   dict(op='add', ref='gate', piece='FenceGate', tile=[8, 12], durability=2147483647),
+                                   dict(op='slab', ref='roof', look='Concrete Floor', at=[0, 3200, 160], size=[192, 96], durability=1),
+                                   dict(op='durability', target='added:' + WALL, value='indestructible')])
+        self.assertEqual(code, 0, answer)
+        refs = answer['data']['refs']
+        targets = [self.PROP, glass, refs['gate'], refs['roof'], 'added:' + WALL]
+        entries = self.inspect(*targets)
+        for e, value, default in zip(entries, [45, 'indestructible', 2147483647, 1, 'indestructible'],
+                                     [3, 1, 90, 'indestructible', None]):
+            self.assertEqual((e['record']['durability'], e['durability'], e['effectiveDurability']), (value, value, value))
+            self.assertEqual(e['defaultDurability'], default)
+        roof = entries[3]['record']['generated']
+        self.assertNotIn('breaksInBattle', roof)
+        self.assertIsNone(ef.override_of(self.now()[0], 'XComDestructibleActor_90'))
+        code, answer = self.apply([dict(op='durability', target=t, value='default') for t in targets], 'restore')
+        self.assertEqual(code, 0, answer)
+        reset = self.inspect(*targets)
+        self.assertTrue(all('durability' not in (e['record'] or {}) and e['durability'] == 'default' for e in reset))
+        self.assertEqual(reset[0]['flags'], {'cover': False})
+        self.assertIsNone(reset[1]['record'])
+        self.assertEqual(reset[3]['record']['generated'], roof)
+        self.assertEqual(reset[3]['effectiveDurability'], 'indestructible')
+
+    def test_durability_refusals_do_not_save_any_part_of_the_list(self):
+        original = self.now()[1]
+        bad = [dict(op='durability', target=self.PROP, value=v) for v in (None, True, 0, 2147483648, 1.5, '10', 'custom')]
+        bad += [dict(op='durability', target=t, value=10) for t in
+                ('base:XComCollectible_2', 'base:XComLevelActor_2', 'added:' + BLOCK, 'added:' + CRATE1)]
+        for change in bad:
+            with self.subTest(change=change):
+                code, answer = self.apply([dict(op='durability', target=self.PROP, value=42), change])
+                self.assertNotEqual(code, 0, answer)
+                self.assertEqual(self.now()[1], original)
+
+
 class FindingPieces(Editing):
     """`inspect --text` finds a copy by the piece it copies: two chain-link fences the user copied from another map,
     named after their source actors (XComDestructibleActor_1), found by their mesh (Urb_PG_FencingD) and archetype once

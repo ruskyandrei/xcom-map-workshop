@@ -36,6 +36,26 @@ def layout(p):
 
 
 class Records(fx.Computer):
+    def test_durability_on_prefab_pieces(self):
+        p = made(pfx.kept_sources())
+        p.copy('CrateA', 96, 96, durability=37)
+        p.wall(p.sources.look('wall', 'Depot Brick'), 0, 376, 0, 0, 576, durability='indestructible')
+        p.slab(p.sources.look('slab', 'Depot Floor'), 0, 0, 204, 576, 384, durability=100)
+        p.copy('CrateA', 192, 96, durability='default')
+        for invalid in (False, 0, 5.5, 2147483648):
+            with self.assertRaisesRegex(ValueError, 'durability'):
+                p.copy('CrateA', 0, 0, durability=invalid)
+        doc = p.document()
+        self.assertEqual([piece.get('durability') for piece in doc['pieces']], [37, 'indestructible', 100, None])
+        self.assertNotIn('durability', doc['pieces'][-1])
+        self.assertEqual(prefabs.validate(doc, doc['id']), [])
+        body, door, glass = p.copy('SedanA', 384, 192, durability=25)
+        p.durability(glass, 1)
+        p.durability(body, 'default')
+        self.assertEqual([r.get('durability') for r in p.document()['pieces'][-3:]], [None, None, 1])
+        with self.assertRaisesRegex(ValueError, 'destructible'):
+            p.durability(p.point(96, 96, 216, (100, 100, 100), 1, 200), 3)
+
     def test_a_document_the_server_takes_in_the_schema_it_writes(self):
         p = made(pfx.kept_sources())
         layout(p)

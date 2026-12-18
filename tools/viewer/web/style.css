@@ -407,6 +407,12 @@ body.tactical .buildrail .buildfly { display: none; }
 .lightcolour label, .lightfields label { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
 .lightcolour input[type=number], .lightfields input { width: 100%; min-width: 0; }
 .lightfields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+/* Durability uses the whole row until the custom HP field is shown. */
+#durabilityBox :is(select, input) { min-width: 0; width: 100%; min-height: 26px; padding: 3px 5px;
+  background: var(--field); color: #e3eaef; border: 1px solid var(--border); border-radius: 3px; font-size: 12px; }
+#durabilityBox :is(select, input):focus { border-color: var(--accent); outline: none; }
+#durabilityHP { font-family: Consolas, monospace; }
+#durabilityMode:has(+ input[hidden]) { grid-column: 1 / -1; }
 .lightfields label { flex-direction: column; align-items: stretch; gap: 2px; }
 .lightreach, .lightnote { font-size: 12px; color: var(--muted); line-height: 1.35; }
 .lightreach:empty, .lightnote:empty { display: none; }

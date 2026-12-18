@@ -128,6 +128,12 @@ For publish and put, use the reference from the preview (data.proposal) for exac
 An existing instruction to save is enough. After a conflict preview again, review the difference and check
 that it still matches the request. Save or discard any open workspace draft before editing.
 
+## Piece durability
+
+Use `mapmaker inspect <key> --target <target> --json` to see the default and current HP.
+The [durability operation](references/features.md#durability-in-battle) sets one piece to Default,
+Indestructible or Custom HP. Use `mapmaker patch apply --help` or `mapmaker api d.piece p.copy wall slab feature`.
+
 ## Mission objects, patch levels and diagonal cover
 
 `mapmaker features <key> --json` lists available objectives and their groups, stage destinations,

@@ -42,10 +42,12 @@ export function diagonalWords(d) {
 /** A step's line under its name: what it made once done, or what it is doing while it runs (`running`). */
 export function stepDetail(key, stage, job, running) {
   if (key === 'compile' && stage) {
+    const durability = (stage.pieceDurability || 0) + (stage.durabilityCopies || 0);
     const say = (parts, where) => ((parts = parts.filter(Boolean)).length ? `${parts.join(' and ')} ${where}` : '');
     return [say([stage.nativeCopies && copyCount(stage.nativeCopies), stage.hides && plural(stage.hides, 'hidden piece')], 'made in the map'),
             say([stage.copierCopies && copyCount(stage.copierCopies), stage.patchHides && plural(stage.patchHides, 'hidden piece')], 'for the patch'),
             lightWords(stage.lights), stage.pieceFlags && `${plural(stage.pieceFlags, 'piece')} with flags changed in place`,
+            durability && `${plural(durability, 'piece')} with durability changed`,
             stage.leftOut ? `${plural(stage.leftOut, 'piece')} left out (listed below)` : '']
       .filter(Boolean).join('; ');
   }

@@ -384,14 +384,15 @@ class ThingChanges:
         look = self.look_of(d, 'wall', c['look'])
         x, y, z = c['at']
         actor = d.wall(look, x, y, z, c.get('deg', 0), c['length'], height=c.get('height', 256), openings=c.get('openings') or (),
-                       thick=c.get('thick', 8), bottom=c.get('bottom', -16), sides=c.get('sides'))
+                       thick=c.get('thick', 8), bottom=c.get('bottom', -16), sides=c.get('sides'), durability=c.get('durability'))
         self.made_piece(c, d, actor)
 
     def op_slab(self, c):
         d = self.editing_doc()
         look = self.look_of(d, 'slab', c['look'])
         x, y, z = c['at']
-        actor = d.slab(look, x, y, z, c['size'][0], c['size'][1], holes=c.get('holes') or (), z0=c.get('z0', -2), z1=c.get('z1', 2))
+        actor = d.slab(look, x, y, z, c['size'][0], c['size'][1], holes=c.get('holes') or (), z0=c.get('z0', -2), z1=c.get('z1', 2),
+                       durability=c.get('durability'))
         self.made_piece(c, d, actor)
 
     def op_ground(self, c):

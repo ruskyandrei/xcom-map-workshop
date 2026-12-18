@@ -68,7 +68,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
         }
         unit.components.push(o.component);
       } else if ((root.userData.deleted || root.userData.edit || root.userData.flags || root.userData.blasts?.length
-                  || root.userData.hidesWithFloor || root.userData.propState) && !overrides.has(sourceKey(o))) {
+                  || root.userData.hidesWithFloor || root.userData.propState || root.userData.durability != null) && !overrides.has(sourceKey(o))) {
         // (flags, blasts, a prop's state or a size alone: an override with no pose, the piece where the map has it; a
         // deleted piece has none of them; a piece sized where it stands writes its size and no pose, the size tool plan)
         const target = { package: o.sourcePackage, level: o.layer, actor: o.actor };
@@ -79,6 +79,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
               ...(root.userData.blasts?.length ? { blasts: cloneBlasts(root.userData.blasts) } : {}),
               ...(root.userData.blasts?.length && root.userData.breaksFurther ? { breaksFurther: true } : {}),
               ...(root.userData.hidesWithFloor ? { hidesWithFloor: true } : {}),
+              ...(root.userData.durability != null ? { durability: root.userData.durability } : {}),
               ...(root.userData.propState ? { state: root.userData.propState } : {}) });
       }
     }
@@ -208,6 +209,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
                                                              record.rotation ?? r.userData.source.rotation, size)), list.map(() => size));
         }
         if (record.flags) for (const r of list) r.userData.flags = { ...record.flags };
+        if (record.durability != null) for (const r of list) r.userData.durability = record.durability;
         if (record.hidesWithFloor === true) for (const r of list) r.userData.hidesWithFloor = true;
         if (record.blasts) for (const r of list) if (mapBreakable(r.userData.source)) {
           r.userData.blasts = cloneBlasts(record.blasts); r.userData.breaksFurther = record.breaksFurther === true; drawBroken(r);
@@ -357,6 +359,7 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     const stated = [];
     for (const r of all) {
       r.userData.deleted = false; r.userData.flags = null; r.userData.breaksFurther = false; r.userData.hidesWithFloor = false;
+      r.userData.durability = null;
       if (r.userData.blasts) { r.userData.blasts = null; drawBroken(r); }
       if (r.userData.propState) { r.userData.propState = null; stated.push(r); }
     }
@@ -383,12 +386,13 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
   // project's size (stage) and the project's own landing zones count once each.
   function changes() {
     let moved = 0, added = 0, deleted = 0, lights = 0;
-    const flagged = new Set(), broken = new Set();     // (broken: the map's pieces broken where they stand, E6)
+    const flagged = new Set(), broken = new Set(), durability = new Set();
     for (const root of roots.values()) {
       if (root.userData.source.added) added++;
       else if (root.userData.deleted) deleted++;
       else if (root.userData.edit) moved++;
       if (!root.userData.source.added && !root.userData.deleted && root.userData.flags) flagged.add(sourceKey(root.userData.source));
+      if (!root.userData.source.added && !root.userData.deleted && root.userData.durability != null) durability.add(sourceKey(root.userData.source));
       // (and the map's props built broken where they stand: the broken props plan)
       if (!root.userData.source.added && !root.userData.deleted && !root.userData.edit
           && (root.userData.blasts?.length || root.userData.propState)) broken.add(sourceKey(root.userData.source));
@@ -420,9 +424,9 @@ export function createDocumentState({ $, actorPose, addedEffectOf, addedLightOf,
     const patches = patchAreas.size + Object.values(projectPatches ?? {})
       .reduce((n, r) => n + (r.off ? 1 : 0) + (r.script === false ? 1 : 0) + (r.skip?.length ?? 0), 0);
     return { moved, added, deleted, lights, effects, grid, zones, buildings: built, missions, spawns, sound, info, atmosphere, sun, skyranger, diagonal, patches, cleanup,
-             identity, flags: flagged.size, broken: broken.size,
+             identity, flags: flagged.size, broken: broken.size, durability: durability.size,
              total: moved + added + deleted + lights + effects + areaBindings.size + grid + zones + built + missions + spawns + sound + info + atmosphere + sun + skyranger + diagonal
-               + patches + cleanup + identity + flagged.size + broken.size };
+               + patches + cleanup + identity + flagged.size + broken.size + durability.size };
   }
 
   // Only the current document, for this synchronous event. Explicit save and recovery snapshots

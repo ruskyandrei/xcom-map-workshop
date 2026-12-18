@@ -63,6 +63,7 @@ KINDS = {
     'size': '[x, y, z] or null',
     'number': 'a number',
     'degrees': 'degrees, from +x toward +y',
+    'durability': '"default", "indestructible" or an integer from 1 to 2147483647 HP',
     'bool': 'true or false',
     'text': 'text',
     'ref': 'a name (a letter, then letters, digits and _ . -), which later changes target as ref:<name>',
@@ -75,6 +76,7 @@ KINDS = {
 }
 
 TARGET_FIELD = ('target', 'target', 'what the change acts on')
+DURABILITY = ('durability', 'durability', 'HP per fragment. Custom HP lets a held slab break')
 WAS = ('was', 'object', 'the values the target is expected to have now ({field: value}, as inspect shows them): found '
        'otherwise, the list is a conflict')
 
@@ -131,6 +133,7 @@ OPERATIONS = {
                       ('deg', 'degrees', 'its turn (default 0, or the `as` target\'s)'),
                       ('flags', 'object', 'its flags {walking, cover, sight, floor, mouse: true or false}'),
                       ('state', 'text', 'damaged or destroyed: a prop built already broken'),
+                      ('durability', 'durability', 'applies to the first piece of an assembly'),
                       ('sizeBy', 'size', 'its size over its actor\'s own scale')],
                      required=('piece',), one_of=[('at', 'tile', 'as')]),
     'replace': Operation('7a', 'Delete the targets and add the pieces of `with` (each an add change without `op`) as one '
@@ -207,12 +210,12 @@ OPERATIONS = {
                        ('at', 'xyz', 'its start'), ('deg', 'degrees', 'the way it runs'), ('length', 'number', 'how long'),
                        ('height', 'number', 'its top (default 256)'), ('thick', 'number', 'to each side of its line (default 8)'),
                        ('bottom', 'number', 'its bottom about `at` (default -16)'),
-                       ('openings', 'array', '[{x0, x1, z0, z1}] along it'), ('sides', 'object', 'what each face shows')],
+                       ('openings', 'array', '[{x0, x1, z0, z1}] along it'), ('sides', 'object', 'what each face shows'), DURABILITY],
                       required=('look', 'at', 'length')),
     'slab': Operation('7b', 'Add a floor or roof made from numbers in a slab look, `size` from its corner `at`.',
                       [('ref', 'ref', 'a name for the slab'), ('look', 'text', 'the look\'s name or words'),
                        ('at', 'xyz', 'its corner'), ('size', 'pair', '[sx, sy]'), ('holes', 'array', '[{x0, x1, y0, y1}]'),
-                       ('z0', 'number', 'its plate\'s bottom about `at` (default -2)'), ('z1', 'number', 'its top (default 2)')],
+                       ('z0', 'number', 'its plate\'s bottom about `at` (default -2)'), ('z1', 'number', 'its top (default 2)'), DURABILITY],
                       required=('look', 'at', 'size')),
     'ground': Operation('7b', 'Add ground made from numbers in a ground look, `size` from its corner `at`.',
                         [('ref', 'ref', 'a name for it'), ('look', 'text', 'the look\'s name or words'),
@@ -317,6 +320,10 @@ OPERATIONS = {
                             [TARGET_FIELD, ('at', 'xyz', 'world location or centre'), ('yaw', 'degrees', 'piece yaw'),
                              ('radius', 'number', 'area reach in game units'), ('action', 'text', 'delete or restore')],
                             required=('target',)),
+    'durability': Operation('8', 'Set durability in battle for one destructible prop, door, fracturing piece, made wall '
+                            'or slab. HP applies to each fragment on a fracturing piece. Custom HP lets a held slab break. '
+                            'Use "default" to remove the override. Check defaultDurability with mapmaker inspect.',
+                            [TARGET_FIELD, ('value', 'durability', 'changes only the selected piece'), WAS], required=('target', 'value')),
     'damage': Operation('8', 'Set initial damage for a base piece or a copy. Break needs a mesh or material change. '
                         'If the piece disappears (look "gone"), use delete for a standalone piece. '
                         'Deleting an assembly member removes the whole assembly.',
@@ -402,6 +409,10 @@ def check_field(where, kind, value):
     elif kind in ('number', 'degrees'):
         if not _number(value):
             _refuse(where, 'a finite number')
+    elif kind == 'durability':
+        from piece_durability import valid_durability
+        if value != 'default' and not valid_durability(value):
+            _refuse(where, KINDS['durability'])
     elif kind == 'bool':
         if not isinstance(value, bool):
             _refuse(where, 'true or false')

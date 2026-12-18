@@ -61,12 +61,25 @@ def part_of(o, package):
                 prefab=o.get('prefab'), partner=o.get('partner'))
 
 
-def copy_records(parts, x, y, z, deg, name, pitch=0, roll=0):
+def durability_field(value, part=None):
+    """Shared by map and prefab generators. A made wall or slab always qualifies. A copy needs a supported actor."""
+    if value is None or value == 'default':
+        return {}
+    from piece_durability import supports_durability_class, valid_durability
+    if not valid_durability(value):
+        raise ValueError('Use "default", "indestructible" or an integer from 1 to 2147483647 HP for durability.')
+    if part is not None and not supports_durability_class(part.get('cls')):
+        raise ValueError('Only destructible props, doors and fracturing pieces can have durability. Check %s.' % part['actor'])
+    return {'durability': value}
+
+
+def copy_records(parts, x, y, z, deg, name, pitch=0, roll=0, durability=None):
     """The added-piece records of one copy of a source: each part where it stands about the first part's pivot,
     turned `deg` about the vertical. `name(base)` gives each record's actor name. The one rule a project's pieces and
     a source's measure are both made by."""
     import math
     first = parts[0]
+    strength = durability_field(durability, first)
     r = math.radians(deg - first['rot'][1] * 360 / 65536)
     records, names = [], {}
     for s in parts:
@@ -82,7 +95,9 @@ def copy_records(parts, x, y, z, deg, name, pitch=0, roll=0):
         names[s['actor']] = actor
     for s, record in records:                    # (a car's body names its glass)
         if s.get('partner') in names: record['partner'] = names[s['partner']]
-    return [record for _, record in records]
+    copies = [record for _, record in records]
+    copies[0].update(strength)
+    return copies
 
 
 class Sources:
