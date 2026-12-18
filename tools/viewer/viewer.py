@@ -247,6 +247,15 @@ class LocalServer(ThreadingHTTPServer):
         super().server_bind()
 
 
+def asset_weight_answer(handler, method, parts, query, store):
+    """(status, body) of the weight routes under /assets/ (asset_weight.answer: one asset's, a document's forecast), or
+    None for another address; a write's same-origin check holds for the forecast's POST too."""
+    import asset_weight
+    if method != 'GET' and parts == ['weight'] and not handler.same_origin():
+        raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
+    return asset_weight.answer(method, parts, query, store, handler.builds.cache, handler.body_json, handler.last_manifest)
+
+
 class Handler(SimpleHTTPRequestHandler):
     # Reuse browser connections while loading hundreds of mesh/texture files.
     # HTTP/1.0 closed a socket per asset and could exhaust Windows buffers across reloads.
@@ -1362,7 +1371,10 @@ class Handler(SimpleHTTPRequestHandler):
             if self.builds is None: raise ProjectError(404, 'This server has no assets.')
             store = asset_store.AssetStore(self.builds.assets) if self.builds.assets else None
             query = parse_qs(urlsplit(self.path).query)
-            if method == 'GET' and not asset_writes.reads(parts[1:]):
+            weighed = asset_weight_answer(self, method, parts[1:], query, store)
+            if weighed is not None:
+                status, answer = weighed
+            elif method == 'GET' and not asset_writes.reads(parts[1:]):
                 status, answer = asset_page.answer(parts[1:], query, store, self.builds.cache,
                                                    lambda: asset_page.control_material(self.library))
             else:
@@ -1379,6 +1391,14 @@ class Handler(SimpleHTTPRequestHandler):
         finally:
             self.drain_body()
         return True
+
+    def last_manifest(self, project_id):
+        """The manifest of the project `project_id`'s last package (asset_weight.last_manifest), or None."""
+        import asset_weight
+        if not project_id or self.projects is None or self.builds is None: return None
+        try: variant = (self.projects.cached(project_id).get('output') or {}).get('shipAs')
+        except (ProjectError, OSError, ValueError): return None
+        return asset_weight.last_manifest(self.builds.output, variant, project_id)
 
     # The cache filled ahead of use (precache.py): GET /precache.json (?plan=1 adds what there is to do),
     # POST /precache/start {pieces, maps} and POST /precache/cancel.

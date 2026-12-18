@@ -1821,6 +1821,12 @@ class Builds(unittest.TestCase):
         self.assertEqual(build.last_times(manifest, '0000-test'), {'full': 268})
         self.assertEqual(build.last_times(manifest, 'another'), {})
         self.assertEqual(build.last_times(manifest.with_name('none.json'), '0000-test'), {})
+        # what the user's assets added to the package replaced (the Build window's change since the last build)
+        self.assertEqual(build.last_weight(manifest, '0000-test'), dict(disk=0, memory=0))
+        manifest.write_text(json.dumps(dict(project=dict(id='0000-test'), assetWeight=dict(disk=10, memory=30))), encoding='utf-8')
+        self.assertEqual(build.last_weight(manifest, '0000-test'), dict(disk=10, memory=30))
+        self.assertIsNone(build.last_weight(manifest, 'another'))
+        self.assertIsNone(build.last_weight(manifest.with_name('none.json'), '0000-test'))
 
     def test_a_moved_ladders_helper_leaves_the_variants_copy_of_its_patch(self):
         # the compiler's streamHides (a ladder's hidden helper in patch_bar): the Build ships patch_bar_<variant>

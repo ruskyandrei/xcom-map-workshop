@@ -1,17 +1,39 @@
-"""What the user's assets add to a map (the asset library plan, 10.8): the forecast of a placement before any build,
-the server's and the map maker's (`mapmaker asset show <id>`, through tools/mapmaking/model_forecast.py), from the
-exports the Build's own writers make of it, weighed by model_weight.weigh, the table a build's manifest keeps as
-`assetWeight`.
+"""What the user's assets add to a map (the asset library plan, 10.8): one module for the forecast before a Build and for
+the measured figures after it, each given as one box record the page shows the same way everywhere (the Build options
+window, the Build window's result, an asset's card and the asset view's Weight). The server's and the map maker's
+(`mapmaker asset show <id>`, through tools/mapmaking/model_forecast.py).
 
-    table, counted = forecast(record, files, digest, cache)
+Two figures, each worked out one way: `disk`, what the assets add to the built map's file (each export compressed
+alone as the Build stores a block: model_weight.compressed_alone), and `memory`, what the game holds for the whole
+battle because of them (each export's bytes as the package keeps them: every mip of a custom texture, which never
+streams, the meshes' vertex and index buffers and collision, each slot's instance, each placement's own light).
 
-Counted: its mesh at its own size (made_model.build, written by gen_mesh.write: its vertex and index buffers), its
-collision (the body setup's convex elements, frac_walls.body_setup_boxes) and each slot's textures (material_make's
-mips, kept in the cache's materials/custom as a Build keeps them, written by texture_data). Not counted, being a
-build's alone: each slot's material instance (a copy of a game material the Build finds in the map: a few hundred
-bytes), and each placement's own light (a baked build's lightmaps; a quick build's has none). A placement at another
-scale is another mesh; two placements at one scale share one mesh and every texture.
+    table, counted = forecast(record, files, digest, cache, scale)   one placement at `scale` (the asset's own size by
+                                     default): the exports the Build's own writers make of its mesh, collision and
+                                     textures, weighed by model_weight.weigh's rule, the table a build's manifest keeps
+                                     as `assetWeight`. Not counted, being a build's alone: each slot's material instance
+                                     (a copy of a game material the Build finds in the map: a few hundred bytes), and
+                                     each placement's own light (a baked build's lightmaps; a quick build's has none). A
+                                     placement at another scale is another mesh; two at one scale share one mesh and
+                                     every texture.
+    forecast_box(store, cache, document, last)   the box of a document (a project's `added`, a prefab's `pieces`) as
+                                     it is: each asset's variants and textures forecast, a placement's light taken
+                                     from the last Build's table (`last`, its manifest) where that placement is the
+                                     same there (its asset's content and its scale), the rest left out and counted
+    measured_box(manifest, map_bytes)   the box of a built map: the manifest's `assetWeight`, never weighed again
+    asset_box(store, cache, aid, last)   one asset's: what one placement at its size adds, and a placement's light
+                                     where a last Build gives it
+
+The box: {version, state: forecast|measured, disk, memory, parts {mesh, material, texture, light: memory by kind},
+assets: [{kind, id, name?, placements, sizes, meshes, density?, disk, memory, bytes {by kind}}] heaviest first,
+limit (WARN_MEMORY), warn (null, or {id, name?, memory, remedy {what: light|pictures|sizes|triangles, saves, density?,
+sizes?}}), and the state's own: a forecast's light {known, left, quick?} and missing [ids]; a measured box's map
+{disk} and since {disk, memory} (the change since the build before it, when known)}.
+
+WARN_MEMORY is provisional: past it the box warns (never blocks), naming the heaviest asset and its cheapest remedy.
 """
+import hashlib
+import json
 import struct
 import sys
 from pathlib import Path
@@ -20,6 +42,17 @@ if str(Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.append(str(Path(__file__).resolve().parents[1]))     # tools/paths.py
 import paths  # noqa: E402
 paths.use('bake', 'upk', 'editor')
+
+# Past this much memory in the game for the user's art the box warns. Provisional: 64 MiB until a game run measures
+# what the game holds for custom art (the asset library plan's EXP-L5); change it with that run's finding.
+WARN_MEMORY = 64 << 20
+BOX_VERSION = 1
+HERE = Path(__file__).resolve().parent
+BAKE = HERE.parent / 'bake'
+# the writers a forecast is made with: a change to one makes the kept forecasts anew
+WRITERS = ('asset_model.py', 'made_model.py', 'made_mesh.py', 'made_shell.py', 'gen_mesh.py', 'frac_walls.py',
+           'cover_blocks.py', 'material_make.py', 'model_writer.py', 'model_weight.py', 'model_file.py', 'hulls.py')
+KINDS = ('mesh', 'material', 'texture', 'light')
 
 
 class _Names:
@@ -32,29 +65,60 @@ class _Names:
         return self.names.setdefault(text, len(self.names) + 1)
 
 
-def forecast(record, files, digest, cache=None):
-    """(the weight table of one placement at its asset's own size, what it counts) for the model of `record` (its
-    asset's record) and `files` (its files' bytes, model.glb's among them) of content `digest` (the module's notes)."""
+def _code():
+    import made_store
+    h = hashlib.sha256(b'asset weight %d\0' % BOX_VERSION)
+    h.update(made_store.code_digest(BAKE, WRITERS))
+    h.update(made_store.code_digest(HERE, ('asset_weight.py',)))
+    return h.hexdigest()[:12]
+
+
+def _scale(scale):
+    return tuple(round(float(v), 6) for v in (scale or (1.0, 1.0, 1.0)))
+
+
+def _kept(cache, digest, name):
+    if cache is None:
+        return None, None
+    import asset_model
+    path = asset_model.folder_of(cache, digest) / name
+    try:
+        return path, json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return path, None
+
+
+def _keep(path, value):
+    if path is None:
+        return
+    import atomic_files
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_files.write_text(path, json.dumps(value) + '\n', temp=path.with_name(path.name + '.%d.tmp' % id(value)))
+    except OSError:
+        pass        # (a cache that can't be written costs only the next forecast's time)
+
+
+def _mesh_exports(record, data, digest, cache, scale):
+    """weigh's export rows (bytes and disk) of the asset's mesh variant at `scale` with its collision, and how many
+    meshes it is made as; kept in the cache under the asset's digest and the variant."""
     import asset_model
     import cover_blocks
     import frac_walls
     import gen_mesh
     import made_model
-    import material_make
-    import model_file
     import model_weight
-    import model_writer
-    data = files['model.glb']
-    geo, _ = asset_model.cached(cache, digest, record, data)
-    scale = [1.0, 1.0, 1.0]
     density, mode = float(record['light']['density']), record['collision']['mode']
-    key = made_model.variant_key(digest, scale, mode, density)
-    g = _Names()
-    blobs, rows = {}, []
-    lay = made_model.layout(geo, scale, density, key)
+    key = made_model.variant_key(digest, list(scale), mode, density)
+    path, kept = _kept(cache, digest, 'weight-%s-%s.json' % (_code(), made_model.key_digest(key)[:16]))
+    if isinstance(kept, dict) and isinstance(kept.get('exports'), list):
+        return kept['exports'], kept['meshes']
+    geo, _ = asset_model.cached(cache, digest, record, data)
+    g, blobs, rows = _Names(), {}, []
+    lay = made_model.layout(geo, list(scale), density, key)
     n = len(lay['cuts'])
     for k in range(n):
-        out = made_model.build(geo, scale, density, mode, None, (k, n), key)
+        out = made_model.build(geo, list(scale), density, mode, None, (k, n), key)
         name = made_model.mesh_name(record['id'], key, (k, n))
         blobs[name] = gen_mesh.write(dict(out['mesh'], bodySetup=0), 0)
         rows.append(dict(asset=record['id'], kind='mesh', name=name))
@@ -63,8 +127,22 @@ def forecast(record, files, digest, cache=None):
             spec = cover_blocks.RECIPES[1]['bodySetup']
             blobs[body] = struct.pack('<i', 0) + frac_walls.body_setup_boxes(g, out['solids'], spec) + struct.pack('<i', 0)
             rows.append(dict(asset=record['id'], kind='mesh', name=body, collision=True))
+    exports = model_weight.weigh(rows, blobs.get)['assets'][0]['exports']
+    _keep(path, dict(exports=exports, meshes=n))
+    return exports, n
+
+
+def _texture_exports(record, data, digest, cache):
+    """weigh's export rows of each slot's textures (each once), kept in the cache under the asset's digest."""
+    import material_make
+    import model_file
+    import model_weight
+    import model_writer
+    path, kept = _kept(cache, digest, 'weight-%s-textures.json' % _code())
+    if isinstance(kept, dict) and isinstance(kept.get('exports'), list):
+        return kept['exports']
+    g, blobs, rows, seen = _Names(), {}, [], set()
     model = model_file.read(bytes(data))
-    seen = set()
     for slot in record['slots']:
         for role, t in material_make.slot_textures(model, slot.get('source')).items():
             if t['key'] in seen:
@@ -75,10 +153,227 @@ def forecast(record, files, digest, cache=None):
             blobs[name] = material_make.texture_data(g, mips, role, 0, 0)
             rows.append(dict(asset=record['id'], kind='texture', name=name, role=role))
     table = model_weight.weigh(rows, blobs.get)
-    counted = dict(meshes=n, textures=len(seen), collision=bool(any(r.get('collision') for r in rows)),
+    exports = table['assets'][0]['exports'] if table['assets'] else []
+    _keep(path, dict(exports=exports))
+    return exports
+
+
+def _table(by_asset):
+    """model_weight.weigh's table of export rows already weighed: {asset id: [export]} (the same sums, each export once)."""
+    import model_weight
+    assets = []
+    for aid, exports in by_asset.items():
+        a = dict(kind='model', id=aid, exports=list(exports), bytes={k: 0 for k in model_weight.KINDS}, disk=0, memory=0)
+        for e in exports:
+            a['bytes'][e['kind']] += e['bytes']
+            a['disk'] += e['disk']
+            a['memory'] += e['bytes']
+        assets.append(a)
+    out = sorted(assets, key=lambda a: a['id'])
+    return dict(version=model_weight.WEIGHT_VERSION, assets=out, disk=sum(a['disk'] for a in out),
+                memory=sum(a['memory'] for a in out))
+
+
+def forecast(record, files, digest, cache=None, scale=(1.0, 1.0, 1.0)):
+    """(the weight table of one placement at `scale`, what it counts) for the model of `record` (its asset's record)
+    and `files` (its files' bytes, model.glb's among them) of content `digest` (the module's notes)."""
+    data = files['model.glb']
+    meshes, n = _mesh_exports(record, data, digest, cache, _scale(scale))
+    textures = _texture_exports(record, data, digest, cache)
+    table = _table({record['id']: meshes + textures})
+    counted = dict(meshes=n, textures=len(textures), collision=bool(any(e.get('collision') for e in meshes)),
                    left=['each slot\'s material instance (a copy of a game material the Build finds in the map)',
                          'each placement\'s own light (a baked build\'s; a quick build gives none)'])
     return table, counted
 
 
-__all__ = ['forecast']
+# ---------------------------------------------------------------- the boxes
+
+def placements(document):
+    """[(placement id, asset id, scale)] of the models a project (`added`) or a prefab (`pieces`) places, each a
+    request asset_refs.model_problem takes."""
+    import asset_refs
+    out = []
+    for rec in list((document or {}).get('added') or []) + list((document or {}).get('pieces') or []):
+        g = rec.get('generated') if isinstance(rec, dict) else None
+        if not isinstance(g, dict) or g.get('kind') != 'model' or asset_refs.model_problem(g) or rec.get('deleted'):
+            continue
+        out.append((rec.get('id'), g['model']['asset'], _scale(g.get('scale'))))
+    return out
+
+
+def _remedy(a):
+    """The cheapest way to make the asset `a` (a box row) lighter: what is biggest of it and what halving it saves."""
+    b = a['bytes']
+    biggest = max(('light', 'texture', 'mesh'), key=lambda k: b.get(k, 0))
+    if biggest == 'light':
+        out = dict(what='light', saves=b['light'] * 3 // 4)
+        if a.get('density'):
+            out['density'] = round(a['density'] / 2, 4)
+        return out
+    if biggest == 'texture':
+        return dict(what='pictures', saves=b['texture'] * 3 // 4)
+    if a.get('sizes', 1) > 1:
+        return dict(what='sizes', sizes=a['sizes'], saves=b['mesh'] * (a['sizes'] - 1) // a['sizes'])
+    return dict(what='triangles', saves=b['mesh'] // 2)
+
+
+def _box(state, rows, **extra):
+    rows = sorted(rows, key=lambda a: (-a['memory'], a['id']))
+    parts = {k: sum(a['bytes'].get(k, 0) for a in rows) for k in KINDS}
+    memory = sum(a['memory'] for a in rows)
+    warn = None
+    if memory > WARN_MEMORY and rows:
+        top = rows[0]
+        warn = dict(id=top['id'], memory=top['memory'], remedy=_remedy(top), **({'name': top['name']} if top.get('name') else {}))
+    return dict(version=BOX_VERSION, state=state, disk=sum(a['disk'] for a in rows), memory=memory, parts=parts,
+                assets=rows, limit=WARN_MEMORY, warn=warn, **extra)
+
+
+def _row(aid, exports, **fields):
+    b = {k: 0 for k in KINDS}
+    for e in exports:
+        b[e['kind']] = b.get(e['kind'], 0) + e['bytes']
+    return dict(kind='model', id=aid, disk=sum(e['disk'] for e in exports), memory=sum(e['bytes'] for e in exports),
+                bytes=b, **fields)
+
+
+def _last_light(last, pid, aid, digest, scale):
+    """The light exports of placement `pid` in the last Build (`last`: its manifest) where it is the same there (its
+    asset's content and its scale), else None."""
+    if not isinstance(last, dict) or not pid:
+        return None
+    same = [r for r in last.get('models') or [] if r.get('placement') == pid and r.get('asset') == aid]
+    if not same or any(r.get('digest') != digest or _scale(r.get('scale')) != scale for r in same):
+        return None
+    for a in (last.get('assetWeight') or {}).get('assets') or []:
+        if a.get('id') == aid:
+            return [e for e in a.get('exports') or [] if e.get('kind') == 'light' and e.get('placement') == pid]
+    return []
+
+
+def forecast_box(store, cache, document, last=None):
+    """The box of `document` as it is (the module's notes)."""
+    from projects import ProjectError
+    by_asset = {}
+    for pid, aid, scale in placements(document):
+        by_asset.setdefault(aid, []).append((pid, scale))
+    rows, missing, known, left = [], [], 0, 0
+    quick = bool(isinstance(last, dict) and last.get('quick'))
+    for aid, placed in sorted(by_asset.items()):
+        try:
+            if store is None:
+                raise ProjectError(404, 'no assets folder', code='missing')
+            record, files, digest = store.capture('model', aid)
+        except ProjectError:
+            missing.append(aid)
+            continue
+        exports, names, meshes = [], set(), 0
+        sizes = sorted({scale for _, scale in placed})
+        for scale in sizes:
+            made, n = _mesh_exports(record, files['model.glb'], digest, cache, scale)
+            meshes += n
+            exports += made
+        exports += _texture_exports(record, files['model.glb'], digest, cache)
+        for pid, scale in placed:
+            light = None if quick else _last_light(last, pid, aid, digest, scale)
+            if light is None:
+                left += 1
+                continue
+            known += 1
+            exports += light
+        unique = []
+        for e in exports:
+            if e['name'] not in names:
+                names.add(e['name'])
+                unique.append(e)
+        rows.append(_row(aid, unique, name=record.get('name'), placements=len(placed), sizes=len(sizes), meshes=meshes,
+                         density=float(record['light']['density'])))
+    return _box('forecast', rows, light=dict(known=known, left=left, **({'quick': True} if quick else {})),
+                missing=missing)
+
+
+def measured_box(manifest, map_bytes=None):
+    """The box of a built map from its manifest's `assetWeight` (never weighed again), None when it has none.
+    `map_bytes`: the built map's file's size, for the share."""
+    table = (manifest or {}).get('assetWeight')
+    if not isinstance(table, dict) or not isinstance(table.get('assets'), list):
+        return None
+    models = [r for r in (manifest.get('models') or []) if isinstance(r, dict)]
+    rows = []
+    for a in table['assets']:
+        mine = [r for r in models if r.get('asset') == a.get('id')]
+        exports = [e for e in a.get('exports') or [] if isinstance(e, dict) and e.get('kind') in KINDS]
+        rows.append(_row(a.get('id'), exports, placements=len({r.get('placement') or r.get('actor') for r in mine}),
+                         sizes=len({_scale(r.get('scale')) for r in mine}) or 1,
+                         meshes=sum(1 for e in exports if e['kind'] == 'mesh' and not e.get('collision'))))
+    extra = {}
+    if map_bytes:
+        extra['map'] = dict(disk=int(map_bytes))
+    before = manifest.get('assetWeightBefore')
+    if isinstance(before, dict) and isinstance(before.get('disk'), int) and isinstance(before.get('memory'), int):
+        extra['since'] = dict(disk=table.get('disk', 0) - before['disk'], memory=table.get('memory', 0) - before['memory'])
+    box = _box('measured', rows, **extra)
+    # (the table's own totals, which its rows sum to: the measured figures are the Build's)
+    box.update(disk=table.get('disk', box['disk']), memory=table.get('memory', box['memory']), quick=bool(manifest.get('quick')))
+    return box
+
+
+def asset_box(store, cache, aid, last=None):
+    """One asset's weight (its card, the asset view): one placement at its own size, and a placement's light where the
+    last Build (`last`) holds one of it the same: {disk, memory, bytes, meshes, light: {disk, memory} or null}."""
+    record, files, digest = store.capture('model', aid)
+    table, counted = forecast(record, files, digest, cache)
+    a = table['assets'][0]
+    light = None
+    if isinstance(last, dict) and not last.get('quick'):
+        rows = [r for r in last.get('models') or [] if r.get('asset') == aid and r.get('digest') == digest]
+        for t in (last.get('assetWeight') or {}).get('assets') or []:
+            if t.get('id') == aid and rows:
+                lit = [e for e in t.get('exports') or [] if e.get('kind') == 'light']
+                each = len({e.get('placement') for e in lit}) or 1
+                if lit:
+                    light = dict(disk=sum(e['disk'] for e in lit) // each, memory=sum(e['bytes'] for e in lit) // each)
+    return dict(version=BOX_VERSION, id=aid, name=record.get('name'), disk=a['disk'], memory=a['memory'], bytes=a['bytes'],
+                meshes=counted['meshes'], textures=counted['textures'], density=float(record['light']['density']),
+                light=light, limit=WARN_MEMORY)
+
+
+def last_manifest(output, variant, project_id):
+    """The manifest of the project's last package (the builds folder `output`, its variant), or None."""
+    if not output or not variant or not project_id:
+        return None
+    try:
+        m = json.loads((Path(output) / variant / 'manifest.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError, TypeError):
+        return None
+    return m if isinstance(m, dict) and (m.get('project') or {}).get('id') == project_id else None
+
+
+def map_bytes(folder, variant):
+    """The size of a package's built map (CookedPCConsole/<variant>.upk), or None."""
+    try:
+        return (Path(folder) / 'CookedPCConsole' / ('%s.upk' % variant)).stat().st_size
+    except (OSError, TypeError):
+        return None
+
+
+def answer(method, parts, query, store, cache, json_body, last_of):
+    """(status, body) of the weight routes (`parts` after `assets`), or None for another address:
+    GET /assets/models/<id>/weight.json?project=<id> (asset_box), POST /assets/weight {document, project?}
+    (forecast_box). `last_of(project id)`: that project's last manifest, or None."""
+    from projects import ProjectError
+    if method == 'GET' and len(parts) == 3 and parts[0] == 'models' and parts[2] == 'weight.json':
+        if store is None:
+            raise ProjectError(404, 'No assets folder is set.', code='missing', id=parts[1])
+        return 200, asset_box(store, cache, parts[1], last_of((query.get('project') or [None])[0]))
+    if method == 'POST' and parts == ['weight']:
+        body = json_body()
+        if not isinstance(body, dict) or not isinstance(body.get('document'), dict):
+            raise ProjectError(400, 'Send {document, project?}.')
+        return 200, forecast_box(store, cache, body['document'], last_of(body.get('project')))
+    return None
+
+
+__all__ = ['BOX_VERSION', 'WARN_MEMORY', 'answer', 'asset_box', 'forecast', 'forecast_box', 'last_manifest', 'map_bytes',
+           'measured_box', 'placements']

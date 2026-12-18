@@ -2102,6 +2102,36 @@ DELETE in `Handler.ROUTES`), every write behind the server's same-origin check, 
   new|duplicate|favourite|unfavourite|delete|restore, assetKind: "model", id, name?, revision?, ...}`, and an upload's
   check a `job` line (`job: "asset import"`, `state: checked|failed`, `seconds`).
 
+## 27b. What the user's assets add to a map: the weight box (18 December 2026, asset library stage L2a)
+
+One module, [asset_weight.py](../tools/viewer/asset_weight.py), makes both figures wherever they are shown (the Build
+options window, the Build window's result, an asset's card, the asset view, an import's check, `mapmaker asset show`
+through [model_forecast.py](../tools/mapmaking/model_forecast.py)):
+
+- **On disk** (`disk`): what the assets add to the built map's file, each export compressed alone as the Build stores a
+  block (`model_weight.compressed_alone`). **Memory in the game** (`memory`, shown with "about"): what the game holds
+  for the whole battle because of them, each export's bytes as the package keeps them (every mip of a custom texture,
+  which never streams; the meshes' buffers and collision; each slot's instance; each placement's own light).
+- **Counting:** a mesh once a variant (an asset at two scales is two meshes), a texture once, light once a placement.
+- **Measured** (`measured_box(manifest, map_bytes)`): the manifest's `assetWeight`, never weighed again; the package
+  summary (`GET /projects/<id>/build.json`'s `package.assetWeight`) carries it with `map: {disk}` (the built map's
+  file) and `since: {disk, memory}` from the manifest's `assetWeightBefore` (the totals of the package it replaced,
+  `build.last_weight`; zeros when it placed none).
+- **Forecast** (`forecast_box(store, cache, document, last)`; `POST /assets/weight {document, project?}`): each asset
+  the document places captured from the store as a Build would, each scale's mesh variant and the textures made by the
+  Build's own writers and weighed (kept in the cache as `<cache>/assets/<digest>/weight-<code>-<variant>.json` and
+  `weight-<code>-textures.json`); a placement's light taken from the project's last package where that placement is
+  the same there (its asset's content digest and its scale), the rest left out and counted (`light: {known, left,
+  quick?}`); materials (a few hundred bytes each) left out; an asset the store can't give listed in `missing`.
+- **One asset** (`asset_box`; `GET /assets/models/<id>/weight.json?project=<id>`): `{id, name, disk, memory, bytes,
+  meshes, textures, density, light: {disk, memory} | null, limit}`, `light` a placement's in the project's last
+  package where it holds one of this content.
+- **The box:** `{version: 1, state: forecast|measured, disk, memory, parts: {mesh, material, texture, light} (memory by
+  kind), assets: [{kind, id, name?, placements, sizes, meshes, density?, disk, memory, bytes}] heaviest first, limit,
+  warn}`. `warn` is null under `WARN_MEMORY` (64 MiB of memory, provisional until a game run measures what the game
+  holds for custom art), else `{id, name?, memory, remedy: {what: light|pictures|sizes|triangles, saves, density?,
+  sizes?}}`: the heaviest asset and what halving its largest part saves. It never blocks a Build.
+
 ## What E0 still lacks
 
 - **Resolver discrepancy fixtures.** Test cases capturing the known differences between the preview resolver and the
