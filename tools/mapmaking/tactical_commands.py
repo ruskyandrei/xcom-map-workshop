@@ -267,7 +267,8 @@ def add_commands(commands):
             limits.add_argument('--mobility', type=int, help='internal mobility stat, for example 13 for a displayed 8.6')
             limits.add_argument('--budgets', type=float, nargs=2, help='explicit cost limits (default 6 and 14)')
             p.add_argument('--basis', choices=('stored','predicted','walking'), default='stored',
-                           help='package, reconstructed soldier graph or reciprocal starting links')
+                           help='stored uses package links (default), predicted rebuilds them as in Tactical Preview '
+                                'on built maps and prefab stages, walking uses reciprocal starting links')
             p.add_argument('--occupied', nargs=3, type=int)
         if op == 'route':
             p.add_argument('--to', nargs=3, type=int, required=True)

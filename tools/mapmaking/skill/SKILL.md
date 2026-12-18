@@ -156,13 +156,16 @@ Add --overlay to a tile or pair for a browser picture kept with the run. Check c
 source.buildId. A stale conflict needs a fresh matching build. Confirm with the user before a game test.
 See the [cover audit](references/cover-audit.md) for a corner and optional pairs assertions.
 
-Use `mapmaker tactical range <key> --from 3 8 0 --mobility-tiles 8.6 --json` for reachable stops.
+Use `mapmaker tactical range <key> --from 3 8 0 --mobility-tiles 8.6 --basis predicted --json` for reachable stops.
 Give range or route the Mobility shown in LWR. The equivalent internal stat here is --mobility 13.
 LWR truncates the internal stat times 2.4 before converting the dash distance to link costs.
 Use --budgets for explicit cost limits instead.
-Try `mapmaker tactical route <key> --from 3 8 0 --via 4 7 0 --to 4 3 0 --json`, then reverse
+Try `mapmaker tactical route <key> --from 3 8 0 --via 4 7 0 --to 4 3 0 --basis predicted --json`, then reverse
 the endpoints. Use --suggest instead of --via for a stop facing the destination or --landing 2 1
-instead of --from to start at the second zone. Compare --basis stored with --basis predicted.
+instead of --from to start at the second zone. Use --basis predicted to match Tactical Preview
+on a built map or prefab stage. After moving an obstacle, check reach and a route through the
+newly open tiles. Compare with --basis stored (the command default) for the links available
+before the battle rebuilds them. Those can still describe the old obstacle.
 Costs are cumulative. Verify the action count in play.
 
 Use `mapmaker tactical scan <key> --to 4 3 0 --only flanks --level 0 --json` for incoming threats.

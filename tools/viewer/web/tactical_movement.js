@@ -7,7 +7,7 @@ const values = Array.from({ length: 100 }, (_, i) => Math.floor((i + 1) * 20 / 3
 export function createMovement({ $, ask, overlay, rowAt, flashHint, onError }) {
   const strip = $('tacRoute'), input = $('tacMobility');
   const readMobility = () => Number(input.value.trim().replace(',', '.'));
-  let start, end, trip, bands = [], mobilityTiles = readMobility(), rangeId = 0, routeId = 0;
+  let basis, start, end, trip, bands = [], mobilityTiles = readMobility(), rangeId = 0, routeId = 0;
   function draw() {
     if (strip.hidden) return;
     overlay.route(start, end, trip);
@@ -19,7 +19,7 @@ export function createMovement({ $, ask, overlay, rowAt, flashHint, onError }) {
     overlay.route(start, end, trip);
     if (!end) return;
     try {
-      const answer = await ask('route', { from: start, to: end, mobilityTiles });
+      const answer = await ask('route', { from: start, to: end, mobilityTiles, basis });
       if (!answer || token !== routeId) return;
       trip = answer;
       overlay.route(start, end, trip);
@@ -33,7 +33,7 @@ export function createMovement({ $, ask, overlay, rowAt, flashHint, onError }) {
     route();
     if (!start || strip.hidden) return;
     try {
-      const answer = await ask('range', { from: start, mobilityTiles });
+      const answer = await ask('range', { from: start, mobilityTiles, basis });
       if (!answer || token !== rangeId) return;
       bands = answer.tiles ?? [];
       draw();
@@ -44,7 +44,10 @@ export function createMovement({ $, ask, overlay, rowAt, flashHint, onError }) {
     if (!start) { start = t; range(); }
     else { end = sameTile(t, start) ? null : t; route(); }
   }
-  function show(candidate) {
+  function show(candidate, source) {
+    // Edits can free floors whose stored links still describe the old obstacle.
+    // The battle rebuilds those links. Keep the baked links on untouched originals.
+    basis = source.original ? 'stored' : 'predicted';
     if (start && rowAt(start).status !== 'stop') start = end = null;
     if (end && rowAt(end).status !== 'stop') end = null;
     if (!start && candidate && rowAt(candidate).status === 'stop') start = candidate;

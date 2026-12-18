@@ -385,6 +385,36 @@ class Command(fx.Computer):
             self.assertEqual(len(reply['data']['result']['tiles']), 0 if op == 'scan' else 2)
             self.assertIn({'range':'2 stops within','route':'cost 1.00','scan':'0 matches'}[op], reply['summary'])
 
+    def test_tactical_movement_over_two_reopened_tiles(self):
+        import tile_links
+        from tactical_grid import Grid
+        ws = self.workspace()
+        run = SimpleNamespace(upk=ws.root / 'Yard.upk', label=lambda result: None,
+                              manifest=dict(variant='Yard', buildId='A', files={}), finish=lambda result: result)
+        # The old car took the last three tiles. Only the last one is still occupied.
+        tiles = fx.tiles([(0,y,0) for y in range(3)], stored={}, flags={(0,3,0):fx.OCCUPIED}, dims=(1,4,2))
+        m = tile_links.Map.__new__(tile_links.Map)
+        m.dims, m.corner, m.static, m.floor = tiles.dims, tiles.corner, tiles.flags, tiles.floors
+        m.cover, m.coverloc, m.p = {}, {}, None
+        grid = Grid(m)
+        grid.world = SimpleNamespace()
+
+        def ask(op, *options):
+            stdout = io.StringIO()
+            with patch.object(bc.project_checks, 'BuiltRun', return_value=contextlib.nullcontext(run)), \
+                    patch.object(Grid, 'read', return_value=grid), patch('native_copy.level_actors', return_value=[]), \
+                    contextlib.redirect_stdout(stdout):
+                code = mapmaker.main(['tactical', op, 'yard', '--from', '0', '0', '0', *options,
+                                      '--workspace', str(ws.root), '--json'])
+            self.assertEqual(code, 0, stdout.getvalue())
+            return json.loads(stdout.getvalue())['data']['result']
+
+        reach = ask('range', '--basis', 'predicted')
+        self.assertEqual([(0,1), (1,1), (2,1)], [(r['cost'], r['band']) for r in reach['tiles']])
+        route = ask('route', '--to', '0', '2', '0', '--basis', 'predicted')
+        self.assertEqual([[0,0,0], [0,1,0], [0,2,0]], route['tiles'])
+        self.assertEqual('unreachable', ask('route', '--to', '0', '2', '0', '--basis', 'stored')['status'])
+
     def test_a_map_with_no_build_is_unavailable(self):
         ws = self.workspace()
         (ws.maps / 'yard').mkdir(parents=True)

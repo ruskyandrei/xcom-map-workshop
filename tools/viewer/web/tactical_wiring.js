@@ -44,7 +44,7 @@ export function createTacticalPreview({ $, camera, world, renderer, rayAt, chose
     }
     $('tacRoute').hidden = !move || !grid;
     panel.hidden = !tacticalOn || !$('tacRoute').hidden;
-    if (grid && move) movement.show(toLift ? null : target);
+    if (grid && move) movement.show(toLift ? null : target, source);
     else if (grid) { movement.hide(); render(); }
     restingHint();
   }
