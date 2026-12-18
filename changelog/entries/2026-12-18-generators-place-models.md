@@ -10,7 +10,7 @@ tag=None, flags=None)`, and a prefab's with `p.model(...)` (the asset library pl
   unknown id is refused naming the ids the workspace has, and `mapmaker asset import`); `box` the asset's box at the
   placement's scale, a negative one mirrored; `hint` the copy the record names in `from`, the compiler's own donor rule
   (`model_donor.choose`) on the map the generator runs on, a hint only, since the compiler chooses again at each
-  compile; `refused_fields` the fields a model never carries, from the compiler's list.
+  compile.
 - [map_doc.py](../../tools/mapmaking/map_doc.py) `Doc.model` and [prefab_doc.py](../../tools/mapmaking/prefab_doc.py)
   `Prefab.model`: the record as contracts section 26 has it (`id` on a project's, none on a prefab's, `from`,
   `components`, place, turn, optional flags, `generated`); its box goes to the checks as a made piece's does. A prefab

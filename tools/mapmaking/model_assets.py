@@ -142,12 +142,4 @@ def compile_with(ws, document, folder, compile):
         return compile(pins)
 
 
-def refused_fields(record):
-    """The fields a model's record sets that it never carries, with why, as the compiler refuses them (model_edits.REFUSED;
-    `sizeBy`, its size being the request's scale): [(field, why)]. Set to nothing a field asks nothing."""
-    import model_edits
-    rules = (('sizeBy', 'a model\'s size is its scale (model-set --scale)'),) + tuple(model_edits.REFUSED)
-    return [(f, why) for f, why in rules if record.get(f) not in (None, False)]
-
-
-__all__ = ['Assets', 'compile_with', 'refused_fields']
+__all__ = ['Assets', 'compile_with']
