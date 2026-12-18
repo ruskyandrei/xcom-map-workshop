@@ -91,7 +91,8 @@ class PrefabTests:
     def __init__(self, builds, live, *, prepare=None, process_active=worker_active):
         self.builds, self.live = builds, live
         # (the library of imported maps lends a prefab's pieces too: the server's library runner names it)
-        self.prepare = prepare or (lambda *given: stage.prepare(*given, imported=getattr(self.live.library, 'imported', None)))
+        self.prepare = prepare or (lambda *given: stage.prepare(*given, imported=getattr(self.live.library, 'imported', None),
+                                                                 assets=getattr(self.builds, 'assets', None)))
         self.process_active = process_active
         self.root = builds.output.resolve() / '.prefab-tests'
         self.lock = threading.RLock()

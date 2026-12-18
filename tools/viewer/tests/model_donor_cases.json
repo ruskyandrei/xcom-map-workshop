@@ -1,0 +1,2626 @@
+{
+ "note": "The donor of a placed model (the asset library plan, 7.1): model_donor.py choose and web/model_donor.js chooseDonor give each case its `chosen` actor (short name, or null for none) and whether the hint was taken. Both sides read every case (test_model_donor.py, shared_cases_test.mjs).",
+ "cases": [
+  {
+   "name": "the lightest: an XComLevelActor of one material, first by its path",
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_9",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_9.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_3",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_3.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.StaticMeshActor_1",
+     "component": "TheWorld.PersistentLevel.StaticMeshActor_1.StaticMeshComponent_0",
+     "actorClass": "StaticMeshActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_5",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_5.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "A",
+      "B"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    }
+   ],
+   "package": "URB_Bar",
+   "hint": null,
+   "chosen": "XComLevelActor_3",
+   "taken": false
+  },
+  {
+   "name": "a hint that holds is taken",
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_9",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_9.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_3",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_3.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.StaticMeshActor_1",
+     "component": "TheWorld.PersistentLevel.StaticMeshActor_1.StaticMeshComponent_0",
+     "actorClass": "StaticMeshActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_5",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_5.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "A",
+      "B"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    }
+   ],
+   "package": "URB_Bar",
+   "hint": {
+    "package": "URB_Bar",
+    "level": "base",
+    "actor": "TheWorld.PersistentLevel.XComLevelActor_5"
+   },
+   "chosen": "XComLevelActor_5",
+   "taken": true
+  },
+  {
+   "name": "a hint in another case of the map's name holds",
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_9",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_9.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_3",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_3.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.StaticMeshActor_1",
+     "component": "TheWorld.PersistentLevel.StaticMeshActor_1.StaticMeshComponent_0",
+     "actorClass": "StaticMeshActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_5",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_5.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "A",
+      "B"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    }
+   ],
+   "package": "URB_Bar",
+   "hint": {
+    "package": "urb_bar",
+    "level": "base",
+    "actor": "TheWorld.PersistentLevel.StaticMeshActor_1"
+   },
+   "chosen": "StaticMeshActor_1",
+   "taken": true
+  },
+  {
+   "name": "a hint of the map a prefab was made on is replaced",
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_9",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_9.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_3",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_3.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.StaticMeshActor_1",
+     "component": "TheWorld.PersistentLevel.StaticMeshActor_1.StaticMeshComponent_0",
+     "actorClass": "StaticMeshActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_5",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_5.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "A",
+      "B"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    }
+   ],
+   "package": "URB_Bar",
+   "hint": {
+    "package": "URB_Cemetery",
+    "level": "base",
+    "actor": "TheWorld.PersistentLevel.XComLevelActor_5"
+   },
+   "chosen": "XComLevelActor_3",
+   "taken": false
+  },
+  {
+   "name": "a hint of a piece the map no longer has is replaced",
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_9",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_9.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_3",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_3.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.StaticMeshActor_1",
+     "component": "TheWorld.PersistentLevel.StaticMeshActor_1.StaticMeshComponent_0",
+     "actorClass": "StaticMeshActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_5",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_5.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "A",
+      "B"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    }
+   ],
+   "package": "URB_Bar",
+   "hint": {
+    "package": "URB_Bar",
+    "level": "base",
+    "actor": "TheWorld.PersistentLevel.XComLevelActor_77"
+   },
+   "chosen": "XComLevelActor_3",
+   "taken": false
+  },
+  {
+   "name": "a hint of a stream is replaced",
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_9",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_9.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_3",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_3.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.StaticMeshActor_1",
+     "component": "TheWorld.PersistentLevel.StaticMeshActor_1.StaticMeshComponent_0",
+     "actorClass": "StaticMeshActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_5",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_5.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "A",
+      "B"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    }
+   ],
+   "package": "URB_Bar",
+   "hint": {
+    "package": "URB_Bar",
+    "level": "stream",
+    "actor": "TheWorld.PersistentLevel.XComLevelActor_5"
+   },
+   "chosen": "XComLevelActor_3",
+   "taken": false
+  },
+  {
+   "name": "a hint of a sized piece is replaced (KB-64)",
+   "package": "URB_Bar",
+   "hint": {
+    "package": "URB_Bar",
+    "level": "base",
+    "actor": "TheWorld.PersistentLevel.XComLevelActor_2"
+   },
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_2",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_2.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      2,
+      2,
+      2
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_8",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_8.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    }
+   ],
+   "chosen": "XComLevelActor_8",
+   "taken": false
+  },
+  {
+   "name": "a piece with collision off is no donor (KB-66)",
+   "package": "URB_Bar",
+   "hint": null,
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_1",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_1.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ],
+     "collides": false
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_4",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_4.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    }
+   ],
+   "chosen": "XComLevelActor_4",
+   "taken": false
+  },
+  {
+   "name": "a mesh with no simple collision is no donor",
+   "package": "URB_Bar",
+   "hint": null,
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_1",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_1.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ],
+     "pieceFlags": {
+      "bodySetup": false
+     }
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_4",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_4.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    }
+   ],
+   "chosen": "XComLevelActor_4",
+   "taken": false
+  },
+  {
+   "name": "a mesh set off from its actor is no donor",
+   "package": "URB_Bar",
+   "hint": null,
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_1",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_1.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       16,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_4",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_4.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    }
+   ],
+   "chosen": "XComLevelActor_4",
+   "taken": false
+  },
+  {
+   "name": "hidden pieces, the sky and assemblies are no donors",
+   "package": "URB_Bar",
+   "hint": null,
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_1",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_1.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": true,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_2",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_2.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ],
+     "environment": true
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_3",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_3.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ],
+     "prefab": "PrefabInstance_1"
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_4",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_4.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ],
+     "partner": "TheWorld.PersistentLevel.X"
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_6",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_6.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    }
+   ],
+   "chosen": "XComLevelActor_6",
+   "taken": false
+  },
+  {
+   "name": "an actor of two mesh components is no donor",
+   "package": "URB_Bar",
+   "hint": null,
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_1",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_1.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_1",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_1.StaticMeshComponent_1",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_7",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_7.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    }
+   ],
+   "chosen": "XComLevelActor_7",
+   "taken": false
+  },
+  {
+   "name": "other classes, other maps and streams lend nothing",
+   "package": "URB_Bar",
+   "hint": null,
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.XComDestructibleActor_1",
+     "component": "TheWorld.PersistentLevel.XComDestructibleActor_1.StaticMeshComponent_0",
+     "actorClass": "XComDestructibleActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComFracLevelActor_2",
+     "component": "TheWorld.PersistentLevel.XComFracLevelActor_2.StaticMeshComponent_0",
+     "actorClass": "XComFracLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_3",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_3.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "patch_bar",
+     "layer": "inherited",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_4",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_4.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "stream",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_5",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_5.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": null,
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    }
+   ],
+   "chosen": null,
+   "taken": false
+  },
+  {
+   "name": "fewer materials before more",
+   "package": "URB_Bar",
+   "hint": null,
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_1",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_1.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "A",
+      "B"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_2",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_2.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "A",
+      "B",
+      "C"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_3",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_3.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "A",
+      "B"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ],
+     "paint": {
+      "colours": 1
+     }
+    }
+   ],
+   "chosen": "XComLevelActor_1",
+   "taken": false
+  },
+  {
+   "name": "a New map: its starter planes",
+   "package": "MW_NewMap_ab12cd34",
+   "hint": {
+    "package": "URB_Bar",
+    "level": "base",
+    "actor": "TheWorld.PersistentLevel.XComLevelActor_5"
+   },
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.StaticMeshActor_12",
+     "component": "TheWorld.PersistentLevel.StaticMeshActor_12.StaticMeshComponent_0",
+     "actorClass": "StaticMeshActor",
+     "sourcePackage": "MW_NewMap_ab12cd34",
+     "layer": "base",
+     "mesh": "Level_Design_Construction_Kit.Meshes.CFloor_864",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.StaticMeshActor_3",
+     "component": "TheWorld.PersistentLevel.StaticMeshActor_3.StaticMeshComponent_0",
+     "actorClass": "StaticMeshActor",
+     "sourcePackage": "MW_NewMap_ab12cd34",
+     "layer": "base",
+     "mesh": "Level_Design_Construction_Kit.Meshes.CFloor_864",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.StaticMeshActor_7",
+     "component": "TheWorld.PersistentLevel.StaticMeshActor_7.StaticMeshComponent_0",
+     "actorClass": "StaticMeshActor",
+     "sourcePackage": "MW_NewMap_ab12cd34",
+     "layer": "base",
+     "mesh": "Level_Design_Construction_Kit.Meshes.CFloor_864",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    }
+   ],
+   "chosen": "StaticMeshActor_12",
+   "taken": false
+  },
+  {
+   "name": "the blank test stage: its plates, for any prefab",
+   "package": "CTerrorTest_Blank",
+   "hint": {
+    "package": "URB_Bar",
+    "level": "base",
+    "actor": "TheWorld.PersistentLevel.XComLevelActor_5"
+   },
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.StaticMeshActor_0",
+     "component": "TheWorld.PersistentLevel.StaticMeshActor_0.StaticMeshComponent_0",
+     "actorClass": "StaticMeshActor",
+     "sourcePackage": "CTerrorTest_Blank",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_2",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_2.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "CTerrorTest_Blank",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": true,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    }
+   ],
+   "chosen": "StaticMeshActor_0",
+   "taken": false
+  },
+  {
+   "name": "a map with no plain piece at all",
+   "package": "URB_Bar",
+   "hint": null,
+   "objects": [],
+   "chosen": null,
+   "taken": false
+  },
+  {
+   "name": "a path the inherited level holds too is still the map's own piece",
+   "package": "URB_Bar",
+   "hint": null,
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_1",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_1.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_1",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_1.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "patch_bar",
+     "layer": "inherited",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_2",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_2.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    }
+   ],
+   "chosen": "XComLevelActor_1",
+   "taken": false
+  }
+ ]
+}

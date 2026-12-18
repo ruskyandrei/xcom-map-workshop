@@ -334,7 +334,11 @@ class Player:
                 with publication.guard(folder.parent, folder.name):
                     # Re-read here too. A save in another editor can change identity while the package is located.
                     self._same_build(folder, build or {}, self.projects.load(project_id))
-                    return installs.install_package(game, folder, zone=zone, mission=mission)
+                    installed = installs.install_package(game, folder, zone=zone, mission=mission)
+                    # (played as built: the user's assets that changed since it was built named; asset_pins)
+                    if isinstance(installed, dict) and package.get('assetsChanged'):
+                        installed = dict(installed, assetsChanged=package['assetsChanged'])
+                    return installed
             except publication.Busy as error:
                 raise installs.InstallError(str(error))
 

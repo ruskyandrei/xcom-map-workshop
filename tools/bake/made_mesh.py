@@ -49,11 +49,12 @@ def poly_area3(points):
 
 
 # ---------------------------------------------------------------------------------------------------- the lightmap
-def pack_rect(charts, density, margin, block=4):
+def pack_rect(charts, density, margin, block=4, limit=None):
     """{chart: (u0, v0)} and (width, height) for `charts` ({id: [w, h, chart density]}, in units) at `density`
     texels a unit: shelf-packed in texels, tallest first, `margin` texels round each, into the smallest rectangle of
     the widths tried (from the widest chart to the whole row), its sides rounded up to whole `block`s. The origins
-    are in the rectangle's own 0..1."""
+    are in the rectangle's own 0..1. `limit` (a placed model's, made_model.MAX_TEXELS): the smallest of the rectangles
+    whose sides are both within it, where any is; without it the smallest of all, as every older kind packs."""
     order = sorted(charts, key=lambda k: (-charts[k][1] * charts[k][2], -charts[k][0] * charts[k][2], str(k)))
     sizes = {k: (charts[k][0] * density * charts[k][2] + margin, charts[k][1] * density * charts[k][2] + margin)
              for k in order}
@@ -78,9 +79,11 @@ def pack_rect(charts, density, margin, block=4):
         out, height = place(width)
         w = block * math.ceil(width / block)
         h = block * math.ceil(height / block)
-        if best is None or w * h < best[1] * best[2] or (w * h == best[1] * best[2] and abs(w - h) < abs(best[1] - best[2])):
-            best = (out, w, h)
-    out, w, h = best
+        fits = limit is None or max(w, h) <= limit
+        if best is None or (fits and not best[3]) or (fits == best[3] and (
+                w * h < best[1] * best[2] or (w * h == best[1] * best[2] and abs(w - h) < abs(best[1] - best[2])))):
+            best = (out, w, h, fits)
+    out, w, h, _ = best
     return {k: (u / w, v / h) for k, (u, v) in out.items()}, (w, h)
 
 
@@ -178,7 +181,7 @@ def assemble(faces, records, template, R, guid, slots=6, what='a mesh', slivers_
     their fans, byte for byte."""
     L = R['lightmap']
     plain = template.get('fractured') is None
-    origins, rect = pack_rect(faces.charts, L['density'], L['margin'], L['block'])
+    origins, rect = pack_rect(faces.charts, L['density'], L['margin'], L['block'], L.get('limit'))
     # the vertices and triangles, slot by slot and fragment by fragment
     nfrag = len(records)
     by_slot = {s: [[] for _ in range(nfrag)] for s in range(slots)}

@@ -137,6 +137,8 @@ from light_edits import (LIGHT_RANGES, LIGHT_RECIPES, light_rule, light_value_pr
 # the pieces' flags family (nothing reads its tables through the compiler)
 from flag_edits import FlagEdits
 from state_edits import StateEdits  # noqa: E402
+# a placed model of the user's assets (the asset library plan, 7.1): its own family
+from model_edits import ModelEdits  # noqa: E402
 # the diagonal cover the project marks (schema 7; nothing reads its tables through the compiler)
 from diagonal_edits import DiagonalEdits  # noqa: E402
 from atmosphere_edits import AtmosphereEdits  # noqa: E402
@@ -257,7 +259,9 @@ SCHEMA = 'xcom-map-workshop/project'
 # `dropStreams` lanes; the patch levels plan, Part D). 20 adds EXALT cleanup (stream_edits.py).
 # 21 adds an independent game identity and the provenance of a locally prepared blank map.
 # 22 adds durability on original and added pieces, including made walls, floors and roofs.
-SCHEMA_VERSION = 22
+# 23 adds a placed model of the user's assets (an added piece's `generated` of kind `model`: model_edits.py, the asset
+# library plan, 7.1); a project of schema 22 builds as it did.
+SCHEMA_VERSION = 23
 READ_VERSIONS = tuple(range(1, SCHEMA_VERSION + 1))
 # The families whose pieces can come from another map (private/plans/done/cross-map-assets-implementation-plan.md): plain
 # scenery since EXP-37; destructible props, collectibles, fracturing pieces, doors (one actor: a leaf, or a door
@@ -728,11 +732,12 @@ PIECE_RECORD = re.compile(r'^((overrides|added)\[\d+\]|sun\.dome)$')
 
 
 class Compiler:
-    def __init__(self, doc, scene, enable=(), library=None, foreign=()):
+    def __init__(self, doc, scene, enable=(), library=None, foreign=(), assets=None):
         """`enable`: families built although FAMILIES doesn't build them yet (an experiment's build of a family before
         it is switched on). `library`: where a piece of another map is looked up (Library; None: such a piece is an
         error). `foreign`: families whose pieces from other maps build although FOREIGN_FAMILIES doesn't list them
-        yet."""
+        yet. `assets`: the build's captured assets (tools/viewer/asset_pins.py Pins), which its placed models are made
+        from; None, every placed model is left out saying so."""
         self.doc, self.scene = doc, scene
         self.enable = set(enable)
         self.library, self.foreign = library, set(foreign)
@@ -754,6 +759,8 @@ class Compiler:
         # walls, floors, roofs and ground shapes made from numbers (custom geometry plan): the made copies add records
         # for the family's checks, and the blasts of each cut piece's whole: their own module (review finding 23)
         self.made_edits = MadeEdits(self)
+        # placed models of the user's assets (the asset library plan, 7.1): their own module
+        self.model_edits = ModelEdits(self, assets)
         self.blast_edits = []       # the map's own pieces broken where they stand: [dict(name, target, blasts)] (E6)
         # the user's groups that break together: the break group of each copy, of each of the map's own pieces left
         # in place and of each made wall, and the report's groups: their own module (review finding 23)
@@ -1812,8 +1819,13 @@ class Compiler:
                 # (as an override's: a copy's breaksFurther goes with its blasts; a made piece's is in `generated`)
                 self.note('unknown-field', '%s: breaksFurther goes with blasts; with none it is ignored' % short(out),
                           **where)
-            if not self.flag_edits.flags_valid(rec, where) or not self.made_edits.generated_valid(rec, where) \
-                    or not self.state_edits.state_valid(rec, where, short(out)):
+            if not self.flag_edits.flags_valid(rec, where) or not self.made_edits.generated_valid(rec, where):
+                continue
+            if (rec.get('generated') or {}).get('kind') == 'model':
+                # a placed model of the user's assets, on a donor the map lends it (model_edits; the asset library plan)
+                self.model_edits.model_add(rec, where)
+                continue
+            if not self.state_edits.state_valid(rec, where, short(out)):
                 continue
             if 'flags' in rec and ('template' in rec or 'cover' in rec or 'ladder' in rec
                                    or self.light_edits.light_of(rec.get('from')) is not None):
@@ -1910,17 +1922,19 @@ class Compiler:
         loc, rot, rounding = pose
         src = parts[0]
         made = rec.get('generated')
-        plain_made = bool(made) and made['kind'] in ('ground', 'shell')
+        plain_made = bool(made) and made['kind'] in ('ground', 'shell', 'model')
+        model = bool(made) and made['kind'] == 'model'
         if plain_made and src['actorClass'] not in GROUND_CLASSES:
             self.error('malformed', "%s copies a %s: a %s is made on a plain piece's copy (%s)"
-                       % (short(out), src['actorClass'], 'ground shape' if made['kind'] == 'ground' else 'made shape',
+                       % (short(out), src['actorClass'], 'ground shape' if made['kind'] == 'ground'
+                          else 'model' if model else 'made shape',
                           ', '.join(GROUND_CLASSES)), **where)
             return
         if made and not plain_made and src['actorClass'] not in ('XComFracLevelActor', 'XComDecoFracLevelActor'):
             self.error('malformed', "%s copies a %s: only a fracturing piece's copy is made from numbers"
                        % (short(out), src['actorClass']), **where)
             return
-        if not piece:
+        if not piece and not model:
             self.loot(src, short(out), 'add', where)
         # (a made wall's height is free: its columns are made for where it stands, so only its tiles and quarter turns
         # follow its template's)
@@ -1962,6 +1976,9 @@ class Compiler:
             along = ground_box(made['ground'])
         if made and made['kind'] == 'shell':
             along = tuple(made_shell.local_box(made['shell']))
+        if model:
+            # (a model stands in its own geometry's box at its placement's scale, never its donor's: model_edits.box)
+            along = self.model_edits.box(made)
         # (a piece made from numbers is made at scale 1, whatever its donor's: the Build sets its copy's scale to 1,
         # frac_walls.unscale)
         drawn = [dict(p, scale=[1.0, 1.0, 1.0]) for p in parts] if made else parts
@@ -1994,6 +2011,11 @@ class Compiler:
                     move = full_move(src.get('floorLocation', src['location']), src['rotation'], loc, rot, size)
                     for light in area['lights']:
                         self.light_edits.copy_area_light(light, rec['from']['actor'], out, move, donor)
+        elif model:
+            # (a model is listed in the building it stands in by its own box, never its donor's, and takes none of its
+            # donor's lights: its donor lends it a class and a component's settings only)
+            if not piece or piece == 1:
+                self.floor_edits.floor_note(whole or short(out), dict(src, floors=None), new, where, [], family=None)
         elif not piece or piece == 1:
             # (a made piece's pieces: once, for the whole)
             if not (made and made['kind'] == 'ground') and not (made and made['kind'] == 'shell'
@@ -2081,6 +2103,8 @@ class Compiler:
         if (rec.get('generated') or {}).get('kind') == 'shell':
             # (each mesh of a made shape: its floor, and whether it is a deck, once its flags are planned)
             self.made_edits.shell_floor(self.copies[-1], where)
+        elif model:
+            self.model_edits.floor(self.copies[-1], where)
         self.cover_gap_warning(short(out), src, self.copies[-1], size, where)
         self.flag_edits.copy_fills_tiles(self.copies[-1], src, short(out), where)
         if rec.get('state') and not rec.get('generated'):
@@ -2577,6 +2601,8 @@ class Compiler:
                                   flags=dict(self.flag_edits.counts, inPlace=len(self.flag_edits.edits),
                                              onCopies=sum(1 for c in self.copies if c.get('flags')))),
                       errors=self.errors, warnings=self.warnings, notes=self.notes,
+                      # placed models and the assets they were made from (model_edits; the asset library plan, 7.1)
+                      **self.model_edits.report(),
                       stageGrid=self.mission_edits.stage_grid,
                       cleared={k: (dict(keepOutside=True) if keep else {}) for k, keep in self.mission_edits.parts.items()}
                       or None, landingZones=self.mission_edits.zones,
@@ -2616,14 +2642,14 @@ class Compiler:
         return spec, report
 
 
-def compile_project(doc, scene, enable=(), library=None, foreign=()):
+def compile_project(doc, scene, enable=(), library=None, foreign=(), assets=None):
     """(spec or None, report) for a project document and the export of its source map. `enable`: families to build
     although FAMILIES doesn't yet (an experiment's build). `library` (a Library): where pieces of other maps come
     from; `foreign`: families whose pieces from other maps build although FOREIGN_FAMILIES doesn't list them. The document
     is left as it was: the compiler works on a copy (it writes the Build's request versions into its records: a rock's
     moved points and a plain piece; a caller that compiled and then saved the same document saved those, which the
-    compiler refuses, EXP-84)."""
-    return Compiler(copy.deepcopy(doc), scene, enable, library, foreign).run()
+    compiler refuses, EXP-84). `assets`: the build's captured assets (asset_pins.Pins) its placed models are made from."""
+    return Compiler(copy.deepcopy(doc), scene, enable, library, foreign, assets).run()
 
 
 def stream_only(spec):

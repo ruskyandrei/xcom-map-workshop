@@ -1,0 +1,93 @@
+"""A placed model's meshes (made_model.py; the asset library plan, 6.2 to 6.5, 7.2): the placement's signed scale baked
+into positions, normals and winding, a chart an island of its unwrap, a hull round each part, cuts by the real limits,
+and one variant a distinct geometry. Moved from the proof's test_model_import.py (the 'mesh' part's tests) onto the
+model kind; the reader's own (a box's triangles, a node's move, the game's frame, a file that is no .glb) are
+test_model_file.py's."""
+import sys
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE.parents[1] / 'tests'))
+import paths  # noqa: E402,F401
+import asset_model  # noqa: E402
+import made_model  # noqa: E402
+import shared_fixtures as sf  # noqa: E402
+
+RECORD = dict(size=1.0, pivot=[0, 0, 0])
+DIGEST = 'a' * 64
+
+
+def geo(**kw):
+    return asset_model.geometry(RECORD, sf.box_model(**kw))
+
+
+def key(scale, mode='hulls', density=0.2, digest=DIGEST):
+    return made_model.variant_key(digest, scale, mode, density)
+
+
+class Placed(unittest.TestCase):
+    def test_a_mirror_keeps_every_triangle_facing_its_normals(self):
+        g = geo()
+        for scale in ([1, 1, 1], [-1, 1, 1], [1, -2, 1], [-1, -1, -1], [0.5, 3, -0.25]):
+            p = made_model.placed(g, scale)
+            n = np.cross(p['positions'][:, 1] - p['positions'][:, 0], p['positions'][:, 2] - p['positions'][:, 0])
+            self.assertTrue((np.einsum('ij,ij->i', n, p['normals'].sum(1)) > 0).all(), scale)
+            self.assertTrue(np.allclose(np.linalg.norm(p['normals'], axis=2), 1.0))
+
+    def test_its_scale_sizes_it_and_the_engine_is_left_none(self):
+        g = geo()
+        lo, hi = made_model.layout(g, [2, -1, 0.5], 0.2, key([2, -1, 0.5]))['box']
+        self.assertAlmostEqual(hi[0] - lo[0], 256.0, places=3)
+        self.assertAlmostEqual(hi[1] - lo[1], 256.0, places=3)
+        self.assertAlmostEqual(hi[2] - lo[2], 32.0, places=3)
+        self.assertLess(lo[1], 0)       # (mirrored across y: it stands on the other side of its pivot)
+
+    def test_a_chart_an_island_and_one_mesh_while_it_fits(self):
+        g = geo()
+        lay = made_model.layout(g, [1, 1, 1], 0.2, key([1, 1, 1]))
+        self.assertEqual(lay['cuts'], [(0, 12)])
+        self.assertEqual(lay['counts']['charts'], 6)
+        out = made_model.build(g, [1, 1, 1], 0.2, 'hulls', None, None, key([1, 1, 1]))
+        self.assertEqual(out['counts']['triangles'], 12)
+        self.assertEqual(out['slots'], 1)
+        self.assertLessEqual(max(out['lightmapRect']), made_model.MAX_TEXELS)
+
+    def test_its_collision_is_a_hull_round_each_part_or_none(self):
+        g = geo()
+        solids, notes = made_model.solids(g, [1, 1, 1], 'hulls')
+        self.assertEqual(len(solids), 1)
+        (lo, hi, _) = solids[0]['ElemBox']
+        self.assertEqual([round(v) for v in lo + hi], [0, 0, 0, 128, 256, 64])
+        self.assertEqual(made_model.solids(g, [1, 1, 1], 'none'), ([], []))
+        solids, notes = made_model.solids(g, [1, 1, 1], 'boxes')
+        self.assertEqual([n['code'] for n in notes], ['model-collision-mode'])
+
+    def test_cuts_follow_the_real_limits_not_a_target(self):
+        g = geo()
+        # (a lightmap density that needs more than 1,022 texels a side for the whole: cut, each part under the limit)
+        lay = made_model.layout(g, [15, 15, 15], 0.2, key([15, 15, 15]))
+        self.assertGreater(len(lay['cuts']), 1)
+        self.assertTrue(all(max(r) <= made_model.MAX_TEXELS for r in lay['rects']))
+        self.assertEqual(lay['cuts'][0][0], 0)
+        self.assertEqual(lay['cuts'][-1][1], 12)
+        with self.assertRaises(made_model.ModelBuildError) as refused:
+            made_model.layout(g, [100, 100, 100], 4.0, key([100, 100, 100], density=4.0))
+        self.assertEqual(refused.exception.code, 'model-lightmap')
+
+    def test_one_variant_a_distinct_geometry(self):
+        self.assertEqual(key([1, 1, 1]), key([1.0, 1.0, 1.0]))
+        self.assertNotEqual(key([1, 1, 1]), key([-1, 1, 1]))
+        self.assertNotEqual(key([1, 1, 1]), key([1, 1, 1], mode='none'))
+        self.assertNotEqual(key([1, 1, 1]), key([1, 1, 1], digest='b' * 64))
+        a, b = made_model.mesh_name('crate', key([1, 1, 1])), made_model.mesh_name('crate', key([1, 1, 1], digest='b' * 64))
+        self.assertNotEqual(a.lower(), b.lower())
+        self.assertTrue(made_model.mesh_name('x' * 80, key([1, 1, 1]), (2, 3)).endswith('_3of3'))
+        self.assertLessEqual(len(made_model.mesh_name('x' * 80, key([1, 1, 1]), (2, 3))), 64)
+
+
+if __name__ == '__main__':
+    unittest.main()

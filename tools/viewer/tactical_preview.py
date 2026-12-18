@@ -25,10 +25,11 @@ class Preview:
     MAX_JOBS = 32
     MAX_CELLS = 400000
 
-    def __init__(self, projects, output, tests, prefabs=None, live=None):
+    def __init__(self, projects, output, tests, prefabs=None, live=None, assets=None):
         self.live = live
         self.prefabs = prefabs
         self.inputs = projects, output, tests
+        self.assets = assets        # the user's assets folder, which a build's assets are checked against (asset_pins)
         self.lock = threading.RLock()
         self.worker = ThreadPoolExecutor(1, thread_name_prefix='preview')
         self.jobs = {}
@@ -106,7 +107,7 @@ class Preview:
                                           code=getattr(exc, 'extra', {}).get('code', 'unavailable'))
 
     def prepare(self, job, request):
-        source = Original(self.live, request) if 'original' in request else Source(*self.inputs, request, self.prefabs)
+        source = Original(self.live, request) if 'original' in request else Source(*self.inputs, request, self.prefabs, assets=self.assets)
         with TemporaryDirectory(prefix='preview-') as tmp:
             path = Path(tmp) / 'map.upk'
             source.read(path)

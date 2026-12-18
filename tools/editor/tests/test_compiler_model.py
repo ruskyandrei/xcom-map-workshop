@@ -1,0 +1,149 @@
+"""A placed model of the user's assets in the compiler (model_edits.py; the asset library plan, 7.1 and 7.4): its record
+held to the shared cases, its donor chosen in the map being built, its box its own geometry's at its scale, its copies
+cut by the real limits, its flags a structure's with its asset's over them, and a model whose asset is missing left out
+with its reason and kept."""
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parents[1] / 'tests'))
+import editor_fixtures as fx  # noqa: E402
+import shared_fixtures as sf  # noqa: E402
+import compiler  # noqa: E402
+import asset_pins  # noqa: E402
+from asset_store import AssetStore  # noqa: E402
+
+CASES = json.loads((HERE.parents[1] / 'viewer' / 'tests' / 'model_record_cases.json').read_text(encoding='utf-8'))['cases']
+PL = fx.PL
+
+
+def placed(name, asset='crate', revision=1, scale=None, hint='XComLevelActor_2', **extra):
+    g = dict(kind='model', version=1, model=dict(asset=asset, revision=revision))
+    if scale is not None:
+        g['scale'] = scale
+    rec = dict(id='m-' + name, actor=PL + name, location=[480.0, 480.0, 0.0], rotation=[0, 0, 0], generated=g,
+               **{'from': fx.target(hint)}, components=[PL + hint + '.StaticMeshComponent_0'])
+    rec.update(extra)
+    return rec
+
+
+class Models(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix='model-compile-'))
+        self.store = AssetStore(self.root / 'assets')
+        self.store.import_model(sf.box_model(size=(2.0, 1.0, 4.0)), name='Crate', asset_id='crate', file_name='crate.glb')
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def compile(self, added, store=True, scene=None):
+        doc = fx.document(added=added)
+        pins = asset_pins.capture(self.store if store else None, doc, self.root / 'pins')
+        return compiler.compile_project(doc, scene or fx.scene(), assets=pins)
+
+    def copies(self, spec):
+        copy = next(o for o in spec['objects'] if o['type'] == 'copy')
+        return [(label, gen) for label, gen in zip(copy['labels'], copy.get('generated') or []) if gen and gen.get('kind') == 'model']
+
+    def test_a_model_is_placed_on_the_lightest_plain_piece_whatever_its_hint(self):
+        for hint in ('XComLevelActor_2', 'XComDestructibleActor_4', 'XComLevelActor_5'):
+            spec, report = self.compile([placed('Crate_copy1', hint=hint)])
+            self.assertTrue(report['ok'], report['errors'])
+            self.assertEqual(fx.left_out(report), [])
+            row = report['models'][0]
+            # (XComLevelActor_2 is a usable hint; a destructible and an offset mesh are not, and the lightest is taken)
+            self.assertEqual(row['donor'], 'XComLevelActor_2' if hint == 'XComLevelActor_2' else 'XComLevelActor_1')
+            copy = next(o for o in spec['objects'] if o['type'] == 'copy')
+            self.assertEqual(copy['from'][0], row['donor'])
+            self.assertIn('generated-model', fx.noted(report))
+            self.assertIn('model-quick-light', fx.noted(report))
+
+    def test_its_box_is_its_own_geometry_at_its_scale(self):
+        spec, report = self.compile([placed('Crate_copy1', scale=[-1, 1.25, 1])])
+        copy = next(o for o in spec['objects'] if o['type'] == 'copy')
+        x0, x1, y0, y1, z0, z1 = copy['boxes'][0]
+        # (a box of 2 by 1 by 4 metres: 128 by 64 by 256 units in the game's frame, its x mirrored, its y 1.25 times)
+        self.assertAlmostEqual(x1 - x0, 128.0, places=3)
+        self.assertAlmostEqual(y1 - y0, 256.0 * 1.25, places=3)
+        self.assertAlmostEqual(z1 - z0, 64.0, places=3)
+        self.assertAlmostEqual(x1, 480.0, places=3)
+        gen = self.copies(spec)[0][1]
+        # (the request is one the Build's check takes: model_writer.check, through frac_walls.check)
+        import frac_walls
+        self.assertIs(frac_walls.check(gen), gen)
+        self.assertEqual(gen['build']['box'], [x0 - 480.0, x1 - 480.0, y0 - 480.0, y1 - 480.0, z0, z1])
+        self.assertEqual(gen['build']['cut'], [0, 1])
+        self.assertEqual(gen['build']['placement'], 'm-Crate_copy1')
+        self.assertTrue(report['models'][0]['mirrored'])
+
+    def test_its_flags_are_a_structures_with_its_assets_over_them(self):
+        spec, report = self.compile([placed('Crate_copy1')])
+        gen = self.copies(spec)[0][1]
+        self.assertEqual(gen['build']['roles'], dict(walking=True, cover=True, sight=True, floor=False, mouse=True))
+        record = self.store.load('model', 'crate')
+        self.store.save('model', 'crate', dict(record, flags=dict(floor=True, cover=False)), expected=record['revision'])
+        spec, report = self.compile([placed('Crate_copy1', revision=2)])
+        gen = self.copies(spec)[0][1]
+        self.assertEqual(gen['build']['roles'], dict(walking=True, cover=False, sight=True, floor=True, mouse=True))
+
+    def test_a_missing_asset_is_left_out_with_its_reason_and_kept(self):
+        for store, words in ((True, 'No such model'), (False, 'no assets folder is set')):
+            spec, report = self.compile([placed('Gone_copy1', asset='gone')], store=store)
+            self.assertTrue(report['ok'])
+            self.assertEqual(fx.left_out(report), ['model-missing'])
+            row = report['leftOut'][0]
+            self.assertIn('gone', row['message'])
+            self.assertIn('restore it', row['message'])
+            self.assertIn(words, row['message'])
+            self.assertEqual(report['assets'][0]['state'], 'missing')
+        # (no compile given assets at all: left out the same)
+        doc = fx.document(added=[placed('Crate_copy1')])
+        spec, report = compiler.compile_project(doc, fx.scene())
+        self.assertEqual(fx.left_out(report), ['model-missing'])
+
+    def test_a_stale_revision_builds_the_current_one_with_a_note(self):
+        spec, report = self.compile([placed('Crate_copy1', revision=7)])
+        self.assertEqual(fx.left_out(report), [])
+        self.assertIn('model-revision', fx.noted(report))
+        self.assertEqual(report['models'][0]['revision'], 1)
+
+    def test_refused_fields_and_records(self):
+        for extra, code in ((dict(durability='indestructible'), 'durability-kind'), (dict(state='broken'), 'model-field'),
+                            (dict(blasts=[]), 'model-field'), (dict(sizeBy=[2, 2, 2]), 'size-kind')):
+            spec, report = self.compile([placed('Crate_copy1', **extra)])
+            self.assertIn(code, fx.left_out(report), extra)
+        for c in CASES:
+            if c['problem'] is None:
+                continue
+            rec = placed('Crate_copy1')
+            rec['generated'] = c['generated']
+            spec, report = self.compile([rec])
+            self.assertEqual(fx.left_out(report), ['malformed'], c['name'])
+        # (a forged cut is refused by name)
+        rec = placed('Crate_copy1')
+        rec['generated'] = dict(rec['generated'], build=dict(cut=[0, 1], digest='0' * 64))
+        spec, report = self.compile([rec])
+        self.assertEqual(fx.left_out(report), ['malformed'])
+
+    def test_a_map_with_no_plain_piece_is_told_what_to_add(self):
+        scene = fx.scene()
+        scene['objects'] = [o for o in scene['objects'] if o['actorClass'] not in ('XComLevelActor', 'StaticMeshActor')]
+        spec, report = self.compile([placed('Crate_copy1')], scene=scene)
+        self.assertEqual(fx.left_out(report), ['model-donor'])
+        self.assertIn('no plain piece', report['leftOut'][0]['message'])
+
+    def test_two_equal_placements_share_their_variant_and_a_mirrored_one_does_not(self):
+        spec, report = self.compile([placed('A_copy1'), placed('B_copy2'), placed('C_copy3', scale=[-1, 1, 1])])
+        keys = {r['actor']: r['key'] for r in report['models']}
+        self.assertEqual(keys['A_copy1'], keys['B_copy2'])
+        self.assertNotEqual(keys['A_copy1'], keys['C_copy3'])
+        self.assertEqual(report['assets'][0]['placements'], ['m-A_copy1', 'm-B_copy2', 'm-C_copy3'])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -150,9 +150,13 @@ together in the editor and saved in the project (`groups`, section 4).
 
 ## 4. The project document
 
-**Current contract, schema 22.** Read versions 1 through 22 without rewriting the file. Write 22 on an
+**Current contract, schema 23.** Read versions 1 through 23 without rewriting the file. Write 23 on an
 explicit save. A page that still writes an earlier version gets a conflict and must reload. The older
 version notes below describe when each field first appeared.
+
+* Schema 23 (prefab schema 11; the asset library plan's stage L1b) adds a placed model of the user's assets: an
+  added piece (a prefab's piece) whose `generated` is `{kind: "model", version: 1, model: {asset, revision},
+  scale?}`, section 25. A project of schema 22 builds as it did.
 
 * `durability` on a base piece override, an added piece or a prefab piece (prefab schema 10) is a positive
   signed 32-bit integer for custom HP or `"indestructible"`. Omit it for Default. It belongs to the actor
@@ -1879,6 +1883,90 @@ then `POST /materials/search.json`; its answer's `data` is `{materials [compact 
 An index not made is a stop (`materials-not-scanned`, next `mapmaker looks material --scan`), an editor without the
 routes another (`no-material-index`), a stale one a warning (`materials-stale`). A running scan is one of the jobs
 that keep the workspace's server from being stopped (`workspace_server.busy`).
+
+## 26. A placed model (project schema 23, prefab schema 11; 18 December 2026, asset library stage L1b)
+
+A model of the user's assets (section 24) stands in a map or a prefab as a made piece of kind `model`: an added record
+(a prefab's piece) with the usual `id`, `actor`, `from`, `components`, `location`, `rotation` and optional `flags`, and
+
+```json
+"generated": {"kind": "model", "version": 1, "model": {"asset": "market-stall", "revision": 3}, "scale": [-1, 1.25, 1]}
+```
+
+- **`model`** names the asset at the revision last seen when the record was saved (asset_refs's form: the asset's id
+  and a whole revision). The Build takes the asset's current revision when it starts (section 24's capture, D5) and
+  says in its report which it took.
+- **`scale`** is the placement's own: three finite numbers, each 0.01 to 100 in size, a negative one mirroring that
+  axis; left out, identity. The asset's `size` (section 24) multiplies it.
+- **Nothing else** is in it: a field the check does not know (a cut, a file, a digest, a package index, a size of a
+  copy's kind, blasts) is refused, so a client can never hand the Build a resolved path or the compiler's cut. One
+  check on every side, [asset_refs.py](../tools/viewer/asset_refs.py) `model_problem` and its page twin
+  [asset_refs.js](../tools/viewer/web/asset_refs.js) `modelProblem`, held to one case file,
+  [model_record_cases.json](../tools/viewer/tests/model_record_cases.json): the compiler, the prefabs' check
+  ([prefabs.py](../tools/viewer/prefabs.py) `check_made`), the Build's and the page's (`project.js` `validAdded`).
+  A record it refuses is carried unchanged by the page and left out by the compiler with its reason.
+- **Not on a model:** a top-level `sizeBy` (its size is `generated.scale`), `durability` (a model has no hit points:
+  it is a plain piece and does not break, plan 6.6), `state` and `blasts`. Each is refused with its reason.
+- **`from`** is only a hint (section 25's donor): the compiler chooses the copy's donor in the map being built each
+  time, so neither a project nor a prefab is tied to the map it was placed on.
+
+### 26.1 How a placed model is compiled and built
+
+- **The donor.** [model_donor.py](../tools/viewer/model_donor.py) `choose` (and its page twin `chooseDonor`, both held
+  to [model_donor_cases.json](../tools/viewer/tests/model_donor_cases.json)): a piece of the map's own level, of class
+  `XComLevelActor` or `StaticMeshActor`, one mesh component, collision on, a mesh with simple collision, actor scale one
+  and its component not set off, shown, of no assembly; the hint taken while it is one, else the lightest (an
+  `XComLevelActor` first, then fewer materials, no paint, then its path). A map with none leaves the model out
+  (`model-donor`) saying what to do. A New map's starter planes and the blank stage's plates lend; nothing is read of
+  the hint's map, so neither a project nor a prefab ever asks for a map because of a model.
+- **The compiler** ([model_edits.py](../tools/editor/model_edits.py)) leaves a model out, its record kept, with a code:
+  `malformed` (its request, `model_problem`'s reason), `durability-kind`, `model-field` (a state, blasts, a partner or a
+  tint set on it), `model-missing` (the build's capture lacks its asset: missing, newer, unreadable or damaged, with
+  the store's words), `model-donor`, `model-lightmap` (one triangle's chart past the limit at its light density). Its
+  notes: `generated-model`, `model-revision` (the record names another revision than the one taken), `made-model-cut`,
+  `model-quick-light` (KB-41). Its copy stands in its own geometry's box at its scale, is listed in a building floor by
+  that box, takes none of its donor's lights or loot, and its flags are its roles (below) with its own over them.
+- **The report** gains `models` (a row a placement: `placement` (its id, else its actor), `actor`, `asset`, `named`
+  and `revision` (the record's and the one taken), `digest`, `scale`, `key` (its variant's), `cuts` (the copies' names),
+  `donor`, `hint` (whether the record's `from` was taken), `slots`, `sections`, `mirrored`, `collision`) and `assets`
+  (each asset the capture holds: `kind`, `id`, `state`, `revision`, `digest`, `placements`, `reason`).
+- **The Build's request** of each copy is the record's `generated` with the compiler's `build`: `{digest, cut: [k, n],
+  placement, roles, collides, box}` (`roles` the five flags as [piece_flags.py](../tools/viewer/piece_flags.py)
+  `model_roles` gives them: a structure's, or scenery's with collision `none`, the asset's `flags` over them; `box` the
+  cut's box in its mesh's frame). [model_writer.py](../tools/bake/model_writer.py) `check` holds it to those fields and
+  the writer holds it to the capture (its digest and box).
+- **What the Build writes** ([made_model.py](../tools/bake/made_model.py), [model_writer.py](../tools/bake/model_writer.py),
+  [material_make.py](../tools/bake/material_make.py)): a mesh a variant (the asset's content digest, signed scale,
+  collision mode, light density, cut), named `XComMapEdGeo.Model_<id>_<12 hex>[_<k>of<n>]`, a section a slot; each
+  slot's instance `XComMapEdGeo.Materials.XMW_<id>_<12 hex of the asset's content>_M<slot>` and its textures
+  `XComMapEdGeo.Materials.XMW_<id>_<12 hex of the texture's inputs>_<DIF|NRM|SPC>`, each once. The group `Materials`
+  is a package export under `XComMapEdGeo` (68-byte entry, no generations), its objects' net indices after the meshes'
+  and body setups', the package's count raised to take them. Actor and component at scale one; the copy retyped to
+  `XComLevelActor`, shown, collision as its mode, flags written always. The copy tool's record (`<Map>.fixture.json`)
+  lists each model copy in `generatedWalls` (`kind: model`, `asset`, `digest`, `placement`, `cut`, `scale`,
+  `sections`, `slots`, `materials`) and what it wrote in `models` (`meshes`, `instances`, `textures`, `shared`).
+
+### 26.2 A build's capture of the user's assets (asset_pins.py)
+
+Each build attempt captures the assets its document names once ([asset_pins.py](../tools/viewer/asset_pins.py)
+`capture`), into `<attempt>/assets` beside the server's snapshot (at start, at each queue dispatch, a Resume's too), or
+into `<work>/assets` for a build given an assets folder (`build.py --assets`, default the settings'). The folder holds
+`pins.json` (`{schema: "xcom-map-workshop/asset-pins", version: 1, rows: [...]}`) and `models/<id>/asset.json` and
+its files. A row: `{kind, id, state: ok|missing|newer|unreadable|damaged, named: [revisions the document names],
+revision, digest, files: {name: SHA-256}}` (the last three when ok) and `reason` otherwise. Every file read back is
+checked against its row. The table's digest (`table_digest`) is over the rows without `named` and `reason`.
+
+- **The manifest** gains `assets` (`{version, digest, rows, tools: {assetModel}}`), `models` (the compile report's
+  rows) and `assetWeight` ([model_weight.py](../tools/bake/model_weight.py): `{version, assets: [{kind, id, exports:
+  [{kind: mesh|material|texture|light, name, bytes, disk, role?, placement?, collision?}], bytes: {by kind}, disk,
+  memory}], disk, memory}`, from the final compressed package: `disk` the exports compressed alone in 128 KiB lzo1x
+  blocks, `memory` their bytes; a texture once, a mesh once a variant, light once a placement). The build log says
+  `assets: ...`, `models: ...` and `assets weigh ...`.
+- **Staleness.** `asset_pins.build_changes(manifest, root)` lists each asset whose state or content differs in the
+  assets folder `root` from the manifest's table (`{kind, id, built, now, words}`); a rename changes no content. Tactical
+  Preview refuses a stale build; the package summary (`assetsChanged`), the baked light's record (`assets`,
+  `assetsChanged`) and Play's result name the changes; an install warns. The queue's attempt rows and a job carry the
+  table's digest as `assets`.
 
 ## What E0 still lacks
 

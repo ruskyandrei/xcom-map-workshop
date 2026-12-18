@@ -8,7 +8,7 @@ in the game material's own textures.
 
 - [model_file.py](../../tools/bake/model_file.py) reads the file: triangles with their nodes' transforms, normals,
   texture coordinates, materials and pictures, the change to the game's frame, and the islands of the unwrap.
-- [made_shell_mesh.py](../../tools/bake/made_shell_mesh.py) is the part: the model's triangles with a lightmap chart
+- `made_shell_mesh.py` (removed in stage L1b; a placed model is [made_model.py](../../tools/bake/made_model.py)) is the part: the model's triangles with a lightmap chart
   for each island, a cut every 2,500 triangles for a model too large for one mesh, and a convex hull round each of
   the model's parts as its collision. The models' folder is the environment's `XCOM_MODELS`
   ([run_tests.py](../../tools/run_tests.py) lists it).
@@ -18,7 +18,7 @@ in the game material's own textures.
   [frac_walls.py](../../tools/bake/frac_walls.py) makes each custom material once and binds it in place of the
   look's; [made_store.py](../../tools/bake/made_store.py) counts the new files among those that decide a shape.
 
-Checked by [tests](../../tools/bake/tests/test_model_import.py) on a model the test writes (reading, the frame, the
+Checked by tests (`test_model_import.py`, moved in stage L1b to [test_made_model.py](../../tools/bake/tests/test_made_model.py) and [test_model_build.py](../../tools/bake/tests/test_model_build.py)) on a model the test writes (reading, the frame, the
 winding after the mirror, the part's check, collision and limits, the pictures, the mips and a texture's data read
 back), the made-shape tests and the repo suite, and in the game:
 [EXP-146](../../research/experiments/EXP-146-a-blender-model-in-the-game.md) (finding F-387).

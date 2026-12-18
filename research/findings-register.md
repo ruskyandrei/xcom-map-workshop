@@ -12,9 +12,8 @@ Statuses:
 
 ## Open now
 
-- F-433 (18 December, the asset library's L0 audits). The proof's material writer saves its packed mask
-  linear where the game's are sRGB, and no texture group or compression setting: on the asset library branch
-  only, for L1b's writer.
+- F-480 (18 December, the asset library's L1b trial). A placed model builds offline, quick and baked, on a map
+  and on the test stage; not played yet (its materials group, its glow and its mask want a game check).
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
   [EXP-160](experiments/EXP-160-startup-grid.md) repeated the failure. The landed layout played up to 20.
@@ -880,8 +879,32 @@ plan's A8, after F-388's eight maps).
   `PROP_Glass` and of `BLDG_Enterable` with Disable_Normals on; it slices every other output of every map an
   instance uses. `PROP_Glass`'s opacity comes out a constant (0.1 at the defaults).
 
+### F-480 · A placed model of the user's assets built offline, quick and baked, map and stage
+**Built offline; not played** (18 December 2026, the asset library's stage L1b: a private trial of a real model of
+21,020 triangles in the file, 20,992 built, one material and four pictures, imported into a scratch assets folder and
+placed twice, once turned a quarter and mirrored on x at 1.5 times, in a scratch URB_Bar project and on the blank
+test stage, then built quick and baked into scratch folders and read back).
+- **One mesh a placement where the limits allow.** Each placement's mesh holds 62,966 corners (three a triangle, under
+  65,535) with one section and three hulls; equal placements would share it, the two here are two variants. Its first
+  quick build cut the model at its own size into two meshes: the lightmap packer took the smallest rectangle by area,
+  a thin one past 1,022 texels, where a squarer one fitted. A placed model's charts now pack within the limit
+  (`made_mesh.pack_rect` `limit`): 136 by 780 and 256 by 736 texels of their own when baked. The proof (F-437) had cut
+  every 2,500 triangles.
+- **What it writes.** Its slot's instance (a copy of the control, parent `PROP_Objects`) and three textures in
+  `XComMapEdGeo.Materials`, written once for both placements: colour and normal 1,024 with 11 mips, the mask 512 with
+  10; the normal map saves SRGB off, `TC_Normalmap`, `TEXTUREGROUP_WorldNormalMap` and UnpackMin -1, the others none,
+  as the game's own (F-433). Actors and components at scale one, the copies in the level's actor list, each
+  `XComLevelActor` with a structure's flags (Floor off). On the blank stage the control is brought from URB_Bar.
+- **What it weighs** (`assetWeight`): 3.32 MB on disk and 7.02 MB in memory baked (two meshes 2.36 MB each, textures
+  1.57 MB, the two placements' lightmaps 1.05 MB), 3.02 MB and 6.02 MB quick.
+- **Times.** URB_Bar quick 9.5 s, baked 32.6 s; the stage quick 8.0 s, baked 13.1 s; the stage's preparation 0.6 s.
+- **Open.** Not played: the materials group's net indices follow the game's own content packages (URB_Bar's
+  ArcadeMachine) but no game has loaded one; the glow at `EmsValue` 1 and the sRGB mask's look want a game check.
+  The page draws a model as its hint piece (KB-89); an older queue stops once after the upgrade (KB-90). Plain Enemy
+  Within not read (no plain install here).
+
 ### F-433 · The game's textures by role: packed masks are sRGB, normals grouped and unpacked
-**Read; open for the writer** (18 December 2026, [`audit_bases.py`](../tools/upk/audit_bases.py) over the textures
+**Read; fixed in the writer by L1b, F-480** (18 December 2026, [`audit_bases.py`](../tools/upk/audit_bases.py) over the textures
 the candidates' instances name, by parameter; the plan's A4; [the summary](evidence/asset-library-l0-audits-2026-12-18.md)).
 - **Colour:** DXT1, DXT5 where alpha is read (52 of 580 for PROP_Objects; 114 of 131 BLDG_Enterable Diffuse_Base),
   sRGB, `TC_Default`, `TEXTUREGROUP_World`. **Normal:** DXT1, linear, `TC_Normalmap`, `TEXTUREGROUP_WorldNormalMap`,
@@ -892,7 +915,8 @@ the candidates' instances name, by parameter; the plan's A4; [the summary](evide
 - A texture whole in its package (`NeverStream`), as the proof's are, is mostly a UI picture of one mip (1,204 of
   1,247); 37 are world textures with full chains. None saves `FirstResourceMemMip`, which streamed ones do. No
   texture saves a `LightingGuid`.
-- **Open:** the proof's writer (`material_make.texture_data`) saves its packed mask linear where the game's are
+- **Fixed** (18 December 2026, stage L1b: `material_make.py` writes each role as the game's; F-480 read the built
+  textures back). Was open: the proof's writer (`material_make.texture_data`) saved its packed mask linear where the game's are
   sRGB, so its shine and glow masks read brighter than the same picture would in a game texture; and it writes no
   `LODGroup` or `CompressionSettings`, which the game drew without. Fix in L1b: write each role as the game's
   (SRGB on for packed masks, `TC_Normalmap` and `TEXTUREGROUP_WorldNormalMap` for normals), and convert a mask

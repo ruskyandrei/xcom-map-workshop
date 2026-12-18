@@ -67,6 +67,14 @@ def skin_donors(copies, map_name):
     for c in copies or []:
         for d in made_shell.skin_looks(c.get('generated'), map_name):
             out.append(dict(d, copy=c.get('actor')))
+        # a placed model's material is a copy of the control instance (material_control.py), brought from its map as a
+        # skin's material is where the map being built is another (the asset library plan, 8.3)
+        if (c.get('generated') or {}).get('kind') == 'model':
+            import material_control
+            if material_control.MAP.lower() != str(map_name).lower():
+                row = dict(map=material_control.MAP, material=material_control.MATERIAL, copy=c.get('actor'))
+                if not any(r.get('material') == row['material'] and r['map'] == row['map'] for r in out):
+                    out.append(row)
     return out
 
 

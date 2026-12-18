@@ -2037,6 +2037,11 @@ def _install_rotation(game, folder, mode, now=None):
         warnings.append(f'{", ".join(rivals)} replace{"s" if len(rivals) == 1 else ""} {base} too: for a mission the game asks for by name, it plays one of them.')
     if rs_why:
         warnings.append(f'The project leaves scripted drop-ins where placed; nothing is written for it: {rs_why}.')
+    # (a build made of other revisions of the user's assets than the library holds now: installed as built, said;
+    # asset_pins.build_changes)
+    import asset_pins
+    if changed := asset_pins.build_changes(m):
+        warnings.append(asset_pins.stale_words(changed) + ' It is installed as it was built: build it again to take them.')
     if (m.get('config') or {}).get('mapInfo') and settings.game_kind(game) == 'lwr':
         # (LWR 3.00.00 beta 17's map info: a map pack's block or card carries it; this install writes DefaultMaps.ini's
         # records alone)

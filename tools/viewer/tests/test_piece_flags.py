@@ -56,6 +56,12 @@ def made_cases():
                           dict(skins=[dict(), dict(seeThrough='glass')]), dict(skins=[dict(seeThrough='field')]),
                           dict(role='ground', skins=[dict(seeThrough='glass'), dict(seeThrough='field')])):
                 out.append([cls, record, 'shell', list(pf.made(cls, record, 'shell', shell)), shell])
+            # (a placed model: a structure's flags, scenery's with no collision, its asset's flags over them; the
+            # asset library plan, 6.6)
+            for model in (dict(collision=dict(mode='hulls')), dict(collision=dict(mode='none')),
+                          dict(collision=dict(mode='hulls'), flags=dict(floor=True, cover=False)),
+                          dict(collision=dict(mode='boxes'), flags=dict(walking=False, sight=False, mouse=False))):
+                out.append([cls, record, 'model', list(pf.made(cls, record, 'model', model)), model])
     return out
 
 

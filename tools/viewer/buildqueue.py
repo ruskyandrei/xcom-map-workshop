@@ -745,6 +745,9 @@ class BuildQueue:
         folder = self.attempts / attempt_id
         try:
             document, sha, path, snapshot, picture = capture_project(self.projects, project_id, folder)
+            # (its assets captured at this dispatch, each attempt anew, a Resume's too: the asset library plan, 4.4)
+            from builds import capture_assets
+            _, pins = capture_assets(document, folder, context.get('assets'))
         except ProjectError as error:
             return self._ended(item_id, attempt_id, 'failed', error=f'It could not be read: {error.message}')
         except OSError as error:
@@ -777,7 +780,8 @@ class BuildQueue:
 
             def captured():
                 row = self._row(item_id)
-                row['attempt'].update(revision=revision, digest=sha, file=str(path), **({'picture': picture} if picture else {}))
+                row['attempt'].update(revision=revision, digest=sha, file=str(path), **({'picture': picture} if picture else {}),
+                                      **({'assets': pins.digest()} if pins.rows else {}))
                 row.update(variant=variant, name=document.get('name') or row['name'])
             if not self._transition(captured):
                 self._back(item_id, None)
@@ -785,7 +789,8 @@ class BuildQueue:
                 return False
         try:
             handle = self.builds.start_queued(document, snapshot=snapshot, context=context, saved_file=path, owner=self.token,
-                                              attempt_id=attempt_id, log=folder / 'build.log', digest=sha, picture=picture)
+                                              attempt_id=attempt_id, log=folder / 'build.log', digest=sha, picture=picture,
+                                              assets=pins.digest() if pins.rows else None)
         except ProjectError as error:
             self.builds.unclaim(project_id, self.token)
             if error.extra.get('code') == 'build-slot':

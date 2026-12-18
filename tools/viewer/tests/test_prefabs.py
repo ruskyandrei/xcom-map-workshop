@@ -62,6 +62,26 @@ class StoreTests(unittest.TestCase):
     def files(self):
         return sorted(p.name for p in self.root.iterdir() if p.is_file())
 
+    def test_a_placed_model_is_kept_whole_and_its_request_held_to_the_shared_check(self):
+        # (schema 11: a model of the user's assets, kept through a save and a reload whether or not the library has it;
+        # a request the shared check refuses is refused here too, durability on a model with its reason)
+        model = dict(actor=PL + 'Crate_copy9', **{'from': dict(package='URB_Bar', level='base', actor=PL + 'Wall_1')},
+                     components=[PL + 'Wall_1.StaticMeshComponent_3'], location=[96, 48, 0], rotation=[0, 0, 0],
+                     prefab=None, partner=None,
+                     generated=dict(kind='model', version=1, model=dict(asset='gone-crate', revision=4), scale=[-1, 2, 1]))
+        doc = prefab()
+        doc['pieces'].append(model)
+        self.store.save(ID, doc, 0)
+        self.assertEqual(self.store.load(ID)['pieces'][-1], model)
+        for bad, words in ((dict(model, generated=dict(model['generated'], cut=[0, 1])), "can't place"),
+                           (dict(model, generated=dict(model['generated'], scale=[0, 1, 1])), "can't place"),
+                           (dict(model, durability='indestructible'), 'no hit points')):
+            doc = prefab()
+            doc['pieces'].append(bad)
+            with self.assertRaises(ProjectError) as refused:
+                self.store.save(ID, doc, 1)
+            self.assertIn(words, refused.exception.message)
+
     def test_save_numbers_revisions_keeps_the_previous_and_lists(self):
         first = self.store.save(ID, prefab(), 0)
         self.assertEqual((first['revision'], first['file']), (1, 'Corner shop.json'))
@@ -140,7 +160,7 @@ class StoreTests(unittest.TestCase):
     def test_other_schemas_and_versions_are_refused(self):
         for doc, status, words in ((None, 422, 'not an XCOM Map Workshop prefab'), ([], 422, 'not an XCOM Map Workshop prefab'),
                                    (prefab(schema='xcom-map-workshop/project'), 422, 'not an XCOM Map Workshop prefab'),
-                                   (prefab(schemaVersion=11), 409, 'A newer editor is needed'),
+                                   (prefab(schemaVersion=12), 409, 'A newer editor is needed'),
                                    (prefab(id='../../evil'), 422, 'no valid id')):
             with self.assertRaises(ProjectError) as refused: self.store.import_file(doc)
             self.assertEqual(refused.exception.status, status, doc)
@@ -215,7 +235,7 @@ class StoreTests(unittest.TestCase):
         doc['pieces'] += [other, glare]
         doc['groups'].append(dict(id='g-flare', members=[dict(added=glare['actor']), dict(added=other['actor'])]))
         self.assertEqual(validate(doc, ID), [])
-        self.assertEqual(doc['schemaVersion'], 10)
+        self.assertEqual(doc['schemaVersion'], 11)
         self.store.save(ID, doc, 0)
         self.assertEqual(self.store.load(ID)['pieces'][-1], glare)
         row = self.store.list()[0]
@@ -346,8 +366,8 @@ class StoreTests(unittest.TestCase):
         # schema 2 adds a copied piece's flags (piece flags plan), 3 effects and sounds, 4 made pieces and blasts, 5 a
         # building's floors as the cursor's, 6 a copied prop built already broken
         stored = self.store.import_file(prefab(schemaVersion=1))
-        self.assertEqual(self.store.load(stored['id'])['schemaVersion'], 10)
-        for version in range(2, 10):
+        self.assertEqual(self.store.load(stored['id'])['schemaVersion'], 11)
+        for version in range(2, 11):
             with self.assertRaises(ProjectError) as refused: self.store.save(ID, prefab(schemaVersion=version), 1)
             self.assertIn('older than the editor', refused.exception.message)
         with self.assertRaises(ProjectError) as refused: self.store.save(ID, prefab(schemaVersion=1), 1)

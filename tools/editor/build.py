@@ -947,6 +947,10 @@ class BuildInputs:
     # the library of imported maps' folder (tools/viewer/map_sources.py; --imported, else the settings'), or None: a
     # base map the install has no file of is looked for there
     imported: object = None
+    # the user's assets its placed models are made from (tools/viewer/asset_pins.py; --assets): a capture (a folder
+    # holding pins.json, the server's, made beside its snapshot) taken as it is, or an assets folder, captured into the
+    # work folder as the build starts; None, no assets folder (every placed model is left out saying so)
+    assets: object = None
 
 
 class Build:
@@ -967,6 +971,9 @@ class Build:
         self.foreign = tuple(inputs.foreign)
         self.cache, self.output, self.lwr = Path(inputs.cache), Path(inputs.output), Path(inputs.lwr)
         self.imported = Path(inputs.imported) if inputs.imported else None
+        self.assets_given = Path(inputs.assets) if inputs.assets else None
+        self.pins = None            # the build's captured assets (capture_assets: asset_pins.Pins)
+        self.asset_weight = None    # what they add to the map (weigh_assets: model_weight's table), or None
         self.udk = Path(inputs.udk) if inputs.udk else None
         self.radius = inputs.radius
         # patchtool's work folder: the builds folder's own, so a build needs nothing from our lab's layout
@@ -1180,6 +1187,8 @@ class Build:
         # the builds folder's package of this name must be this project's, checked before any costly work (and again
         # as the new one goes in: package)
         owned_folder(self.output, self.variant, self.doc.get('id'))
+        # (the user's assets it names, captured once, after the checks that write nothing)
+        self.capture_assets()
         if 'blankBase' not in self.doc:
             # A pinned generation can predate the mission level even when a newer export is available (F-415).
             minimum = 60 if any(mapsini.needs_stream_refresh(r) for r in records) else EXPORT_MINIMUM
@@ -1202,6 +1211,58 @@ class Build:
         self.unpacked()
         self.stage('snapshot', project=self.doc.get('id'), revision=self.doc.get('revision'), base=str(self.base),
                    export=str(self.export))
+
+    def capture_assets(self):
+        """The user's assets the project names, captured once for this attempt (asset_pins.capture; the asset library
+        plan, 4.4): a capture given (the server's, beside its snapshot) is taken as it is; an assets folder is captured
+        into the work folder's `assets` under the store's lock. Every later stage (the compile, the map edit, the
+        manifest) reads that capture alone, never the live folder."""
+        import asset_pins
+        if self.assets_given is not None and asset_pins.pinned_folder(self.assets_given):
+            folder = self.assets_given
+        else:
+            from asset_store import AssetStore
+            store = AssetStore(self.assets_given) if self.assets_given is not None else None
+            folder = self.work / 'assets'
+            try:
+                asset_pins.capture(store, self.doc, folder)
+            except ProjectError as error:
+                raise BuildError("the project's assets could not be captured: %s" % error.message)
+        try:
+            self.pins = asset_pins.Pins(folder, cache=self.cache)
+        except asset_pins.PinError as error:
+            raise BuildError(str(error))
+        self.pins_folder = folder
+        rows = self.pins.rows
+        if rows:
+            self.echo('assets: %s' % '; '.join(
+                '%s %s revision %s' % (r['kind'], r['id'], r['revision']) if r['state'] == 'ok'
+                else '%s %s %s' % (r['kind'], r['id'], r['state']) for r in rows))
+
+    def weigh_assets(self, package):
+        """The weight table of the placed models in the built map `package` (model_weight.measure, with the copy
+        tool's record of what it wrote), echoed in one line; None where the build placed none."""
+        if not (self.compile_report or {}).get('models'):
+            return None
+        try:
+            fixture = json.loads((self.lit / ('%s.fixture.json' % self.variant)).read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return None
+        import model_weight
+        try:
+            table = model_weight.measure(package, fixture)
+        except (OSError, ValueError, KeyError) as error:
+            self.echo('note: what the assets add to the map could not be read (%s)' % error)
+            return None
+        if model_weight.line(table):
+            self.echo(model_weight.line(table))
+        return table
+
+    def asset_args(self):
+        """The copy tool's arguments for the captured assets (native_copy.py --assets, --asset-cache), where any."""
+        if not self.pins or not self.pins.rows:
+            return []
+        return ['--assets', str(self.pins_folder), '--asset-cache', str(self.cache)]
 
     def work_folder(self):
         """Where the build works (its logs, records, the lit map, the package before it goes in place): the folder
@@ -1419,13 +1480,23 @@ class Build:
             import build_shapes
             preparing.enter_context(decomp.warming(self.donor_hints(library)))
             build_shapes.prepare(self.doc.get('added'))
-        spec, report = compiler.compile_project(self.doc, self.scene, self.enable, library, self.foreign)
+        # (the captured assets, where the project names any: its placed models are made from them alone)
+        spec, report = compiler.compile_project(self.doc, self.scene, self.enable, library, self.foreign,
+                                                **({'assets': self.pins} if self.pins and self.pins.rows else {}))
         report['export'] = str(self.export)
         if self.quick:
             # a quick Build that turns the sun or moon keeps the map's shadows of it (light_edits.stale_sun)
             compiler.stale_sun(report)
         self.compile_report = report
         compiler.write_json(self.work / 'compile-report.json', report)
+        if report.get('models'):
+            self.echo('models: %s' % '; '.join('%s (%s revision %d%s)' % (r['actor'], r['asset'], r['revision'],
+                                                                     ', %d meshes' % len(r['cuts']) if len(r['cuts']) > 1 else '')
+                                               for r in report['models']))
+            if self.quick:
+                # (KNOWN-BUGS.md KB-41: a quick build's made pieces take one even light each)
+                self.echo('note: a quick build lights each placed model evenly, with no shadows of its own (KB-41); a '
+                          'full build bakes its light')
         if spec is None:
             raise BuildError('the project does not compile: %s' % '; '.join(e['message'] for e in report['errors']))
         # the pieces the compiler left out (plan "sturdier prefabs", R4): the build goes on without them, and the
@@ -1862,6 +1933,11 @@ class Build:
         if not foreign_faces and any((c.get('generated') or {}).get('kind') == 'shell' for c in self.natives):
             import made_shell
             foreign_faces = any(made_shell.skin_looks(c.get('generated'), self.map) for c in self.natives)
+        # (and a placed model on a map other than its material's control's: the control brought the same way,
+        # wall_faces.skin_donors)
+        if not foreign_faces and any((c.get('generated') or {}).get('kind') == 'model' for c in self.natives):
+            import wall_faces
+            foreign_faces = bool(wall_faces.skin_donors(self.natives, self.map))
         if not (any(c.get('donor') for c in self.natives) or foreign_effects or foreign_sound or foreign_faces):
             return
         out = self.work / 'transplant'
@@ -1921,7 +1997,7 @@ class Build:
             # the staged one with the effects and sounds of other maps in it (transplant)
             self.cache_name, self.unchanged = None, True
             self.tool('making the edit in the map', [sys.executable, '-B', '-u', NATIVE_COPY, self.source, self.lit,
-                                                    self.variant, '--copies', self.copies],
+                                                    self.variant, '--copies', self.copies] + self.asset_args(),
                       self.work / 'logs' / 'native-copy.log')
             self.relit = dict(written=0, unchanged=0, skipped=0, shadowMaps=0, copies=[], nativeCopies=[], hidden=0,
                               lightingUnchanged=True, coverBlocks=len(self.covers),
@@ -1944,7 +2020,7 @@ class Build:
                       [sys.executable, '-B', '-u', NATIVE_COPY, self.source, self.lit, self.variant, '--copies',
                        self.copies, '--bake', '--cache', self.cache_name, '--receivers-near', '%g' % self.radius]
                       + pieces + (['--edit-spec', self.spec] if self.has_patch else [])
-                      + (['--sun-turned'] if self.sun_turned else []),
+                      + (['--sun-turned'] if self.sun_turned else []) + self.asset_args(),
                       self.work / 'logs' / 'native-copy.log')
         else:
             # the relight alone, on a copy of the map whose name table holds the cache's name (named_base)
@@ -2187,7 +2263,7 @@ class Build:
             # as they are (editor lights plan, 4.3). The map is the base map, or the staged one with the pieces of
             # other maps in it (transplant)
             self.tool('making the edit in the map', [sys.executable, '-B', '-u', NATIVE_COPY, self.source, self.lit,
-                                                    self.variant, '--copies', self.copies],
+                                                    self.variant, '--copies', self.copies] + self.asset_args(),
                       self.work / 'logs' / 'native-copy.log')
             if not (self.lit / ('%s.upk' % self.variant)).is_file():
                 raise BuildError('native_copy.py made no %s.upk' % self.variant)
@@ -2750,6 +2826,8 @@ class Build:
         # an imported base's streams the install lacks ship with the build, under the variant's names
         replace.update(self.library_stream_copies(cooked_dir, records, replace))
         self.compress(cooked_dir)
+        # what the user's assets add to the map, read from the final package (model_weight.py; the plan's 10.8)
+        self.asset_weight = self.weigh_assets(cooked_dir / ('%s.upk' % self.variant))
         files = {'CookedPCConsole/%s' % f.name: sha256(f) for f in sorted(cooked_dir.iterdir())}
         name = re.sub(r'[^\x20-\x7E]|"|\|', '', self.doc.get('name') or '').strip() or 'variant'
         # LWR's display names end in " |<n>", plain EW's don't: a record without an ending follows the install's
@@ -2807,6 +2885,12 @@ class Build:
                  **({key: self.doc[key] for key in ('mapIdentity', 'blankBase', 'loadoutArea') if key in self.doc}),
                  **({'prefabTest': self.doc['prefabTest']} if 'prefabTest' in self.doc else {}),
                  **({'leftOut': self.left_out} if self.left_out else {}),
+                 # the user's assets it was made from (asset_pins: by kind and id, the revision and content taken, the
+                 # tools' versions; asset_pins.changes reads it against the store) and its placed models
+                 **({'assets': self.pins.table()} if self.pins and self.pins.rows else {}),
+                 **({'models': self.compile_report['models']} if (self.compile_report or {}).get('models') else {}),
+                 # what they add to the map on disk and in the game's memory (model_weight.py)
+                 **({'assetWeight': self.asset_weight} if self.asset_weight else {}),
                  **({'shell': self.shelled} if self.shelled else {}),
                  # cache: the texture cache a package ships, None since every build keeps its lightmaps inside the map
                  # (a package from before names its own; installs.read_package refuses it)
@@ -3003,6 +3087,9 @@ def main(argv=None):
                         'stage): a larger package, the same content')
     a.add_argument('--imported', type=Path, help='the library of imported maps (default: the settings\' imported '
                                                   'folder; with --pinned, none unless given)')
+    a.add_argument('--assets', type=Path, help="the user's assets its placed models are made from: an assets folder "
+                                                "(default: the settings' assets folder; with --pinned, none unless given), "
+                                                'or a capture of one (a folder holding pins.json)')
     args = a.parse_args(argv)
     if args.attempt and not PROJECT_ID.fullmatch(args.attempt):
         a.error('--attempt takes a UUID')
@@ -3010,12 +3097,13 @@ def main(argv=None):
         if not (args.lwr and args.cache and args.output and Path(args.project).suffix.lower() == '.json'):
             a.error('--pinned needs the project file, --game, --cache and --output')
         s = dict(projects=None, cache=None, output=None, udk=None)
-        lwr, udk, imported = args.lwr, args.udk, args.imported
+        lwr, udk, imported, assets = args.lwr, args.udk, args.imported, args.assets
     else:
         s = settings_module.load_settings()
         lwr = args.lwr or (settings_module.resolve_game(s['game'])[0] if s['game'] else None)
         udk = args.udk or s['udk']
         imported = args.imported or s.get('imported')
+        assets = args.assets or s.get('assets')
     if not lwr:
         a.error('set the game install (viewer.py settings, or --lwr)')
     try:
@@ -3032,7 +3120,7 @@ def main(argv=None):
         Build(BuildInputs(project, args.cache or s['cache'], args.output or s['output'], lwr, udk, radius=args.radius,
                           enable=args.family, quick=args.quick, foreign=args.foreign_family, games=games,
                           projects=args.projects, attempt=args.attempt, saved_file=args.saved_file,
-                          work=args.work, compress=args.compress, imported=imported)).run()
+                          work=args.work, compress=args.compress, imported=imported, assets=assets)).run()
     except BuildError as error:
         if error.code:
             print('build failed code: %s' % error.code)

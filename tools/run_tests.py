@@ -185,10 +185,6 @@ ENVIRONMENT = (
             "cache's .made-shapes folder, so a shape is made once for every build and the server until its numbers or "
             "the code that makes it change (build_outputs.py's Builds set it too, in their scratch cache).",
             'nothing is kept on disk: each process makes the shapes it needs again.'),
-        Var('XCOM_MODELS',
-            "The folder of models made outside the game (<id>/model.glb), which a made shape's 'mesh' part and a "
-            'custom skin read (tools/bake/made_shell_mesh.py: a proof of concept, EXP-146).',
-            'no model is found: such a part is refused.'),
         Var('XCOM_WORKSHOP_TEST_FOLDER',
             'The test folder tools/viewer/prefab_tests.py hands to the PowerShell it starts to look for a process still '
             'working in it.',

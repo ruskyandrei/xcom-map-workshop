@@ -212,8 +212,8 @@ const shellGround = shell => (shell?.role ?? 'structure') === 'ground' && shellC
  * settings, as the Build makes it: piece_flags.made_settings' twin (contract.madeGround, contract.classDefaults); a
  * made shape (`shell`, its numbers) takes the ground shape's writes where it is made as one (shellGround). */
 function madeSettings(contract, cls, raw, source, kind, shell = null) {
-  const g = kind === 'shell' ? contract.madeShell : contract.madeGround;
-  if (!['ground', 'shell'].includes(kind) || !g) return [cls, { ...raw }, { ...source }];
+  const g = ['shell', 'model'].includes(kind) ? contract.madeShell : contract.madeGround;
+  if (!['ground', 'shell', 'model'].includes(kind) || !g) return [cls, { ...raw }, { ...source }];
   const next = g.retyped[cls] ?? cls, family = contract.classes[next];
   if (!family) return [next, {}, {}];
   const table = contract.classDefaults?.[next] ?? {}, outRaw = {}, outSource = {};
@@ -221,7 +221,7 @@ function madeSettings(contract, cls, raw, source, kind, shell = null) {
     if (prop in raw && (next === cls || ['actor', 'archetype'].includes(source[prop]))) { outRaw[prop] = raw[prop]; outSource[prop] = source[prop] ?? 'class'; }
     else { outRaw[prop] = table[prop] ?? false; outSource[prop] = source[prop] === 'assumed' ? 'assumed' : 'table'; }
   }
-  if (kind === 'shell' && !shellGround(shell)) return [next, outRaw, outSource];
+  if (kind === 'model' || (kind === 'shell' && !shellGround(shell))) return [next, outRaw, outSource];
   const ground = contract.madeGround ?? {};
   for (const [prop, w] of Object.entries(ground.always ?? {}))
     if (w.classes.includes(cls) && prop in outRaw) { outRaw[prop] = w.value; outSource[prop] = 'build'; }
@@ -241,6 +241,18 @@ export function shellRoles(contract, shell) {
   return out;
 }
 
+/** Whether a placed model collides: its asset's collision mode is not 'none' (piece_flags.model_collides). */
+export const modelCollides = model => model?.collision?.mode !== 'none';
+
+/** A placed model's role flags as the Build writes them: piece_flags.model_roles' twin (a structure's, scenery's with
+ * no collision, its asset's `flags` over them; `model` the asset's record). */
+export function modelRoles(contract, model) {
+  const m = contract.madeShell ?? {};
+  const out = { ...(modelCollides(model) ? m.structure : m.scenery) };
+  for (const [k, v] of Object.entries(model?.flags ?? {})) if (k in out) out[k] = Boolean(v);
+  return out;
+}
+
 /** [class, record] of a piece made from numbers on a donor whose export record is `record`: piece_flags.made's twin
  * (its settings as the Build makes them, simple collision of its own, and a ground shape collides; a made shape's
  * role flags written on them first, `shell` its numbers, and it collides as its collision mode says). */
@@ -248,11 +260,13 @@ export function made(contract, cls, record, kind, shell = null) {
   const raw = {}, source = {};
   for (const [k, [v, s]] of Object.entries(record?.raw ?? {})) { raw[k] = v; source[k] = s; }
   const [next, r, s] = madeSettings(contract, cls, raw, source, kind, shell);
-  if (kind === 'shell' && contract.classes[next]) {
-    const written = plan(contract, next, r, shellRoles(contract, shell), Object.keys(s).filter(k => s[k] === 'assumed'));
+  if (['shell', 'model'].includes(kind) && contract.classes[next]) {
+    const wanted = kind === 'model' ? modelRoles(contract, shell) : shellRoles(contract, shell);
+    const written = plan(contract, next, r, wanted, Object.keys(s).filter(k => s[k] === 'assumed'));
     for (const [prop, value] of written.writes) if (prop in r) { r[prop] = Boolean(value); s[prop] = 'build'; }
   }
-  const collides = kind === 'ground' ? true : kind === 'shell' ? shellCollides(shell) : record?.collides;
+  const collides = kind === 'ground' ? true : kind === 'shell' ? shellCollides(shell)
+    : kind === 'model' ? modelCollides(shell) : record?.collides;
   const out = { ...record, family: contract.classes[next] ?? null, raw: Object.fromEntries(Object.keys(r).map(k => [k, [r[k], s[k]]])),
                 collides, bodySetup: true };
   if (contract.classes[next]) {

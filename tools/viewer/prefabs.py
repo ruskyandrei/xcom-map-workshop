@@ -65,8 +65,10 @@ SCHEMA = 'xcom-map-workshop/prefab'
 # z], as a project's added record has it; the size tool plan). 8: a made floor or roof that breaks in battle
 # (`generated.breaksInBattle`; the holding floors plan, B2: left out, it holds) and a made wall with no posts at its
 # joints (`generated.posts` false; the plan's Part D, D9: left out, it has them). 9: an invisible ladder (a piece of
-# `template` {kind: 'ladder', version} with `ladder` {type, height}). 10 adds per-piece durability.
-SCHEMA_VERSION = 10
+# `template` {kind: 'ladder', version} with `ladder` {type, height}). 10 adds per-piece durability. 11: a placed model
+# of the user's assets (a piece's `generated` of kind `model`, held to asset_refs.model_problem; the asset library plan,
+# 7.1): its `from` is only a hint, so its map is no donor the prefab needs.
+SCHEMA_VERSION = 11
 READ_VERSIONS = tuple(range(1, SCHEMA_VERSION + 1))
 STATES = ('damaged', 'destroyed')
 EFFECT_KINDS = ('effect', 'sound', 'flare')
@@ -95,7 +97,7 @@ BUILDING_KINDS = ('building', 'ufo')
 # check (made_edits.MadeEdits.generated_valid, which the Build and Test in game run): here they are numbers, words and
 # short texts in records and lists, at most MADE_DEPTH deep and MADE_VALUES in all. A blast list is made_blasts.py's
 # shape.
-MADE_KINDS = ('fracWall', 'fracSlab', 'ground', 'shell')
+MADE_KINDS = ('fracWall', 'fracSlab', 'ground', 'shell', 'model')
 MADE_DEPTH, MADE_VALUES, MAX_BLASTS = 6, 4096, 64
 # a made shape's numbers (the made shells plan, 3.3, decision D16) are deeper and larger: they are held to the shape's
 # own limits, the ones the compiler holds them to (tools/bake/made_shell.py LIMITS, limits_problem), so a project and a
@@ -220,6 +222,12 @@ def check_made(piece, what):
     if isinstance(piece.get('generated'), dict) and piece['generated'].get('kind') == 'shell':
         # (a made shape's request: refused where the compiler leaves it out, kept where it takes it: check_shell)
         check_shell(piece['generated'], what)
+    elif isinstance(piece.get('generated'), dict) and piece['generated'].get('kind') == 'model':
+        # (a placed model of the user's assets, schema 11: the one check every side asks, asset_refs.model_problem; a
+        # valid reference to an asset this library lacks is kept, the Build leaving the piece out with its reason)
+        import asset_refs
+        problem = asset_refs.model_problem(piece['generated'])
+        if problem: raise bad(f'{what} is a model the Build can\'t place: {problem[1]}.')
     elif 'generated' in piece:
         g = record(piece['generated'], ('kind', 'version'), ('wall', 'slab', 'ground', 'shell', 'blasts', 'breaksFurther', 'breaksInBattle',
                                                              'posts'),
@@ -360,6 +368,9 @@ def check_piece(piece, what):
             if 'generated' in piece: raise bad(f'{what} is made from numbers: it is not sized this way.')
         check_made(piece, what)
         if 'durability' in piece:
+            if 'generated' in piece and piece['generated']['kind'] == 'model':
+                raise bad(f'{what} is a model, which has no hit points: it is a plain piece and does not break '
+                          '(the asset library plan, 6.6).')
             if 'generated' in piece and piece['generated']['kind'] not in ('fracWall', 'fracSlab'):
                 raise bad(f'{what} has no durability setting.')
             if not valid_durability(piece['durability']):

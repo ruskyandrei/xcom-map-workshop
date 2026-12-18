@@ -150,6 +150,25 @@ def capture(projects, project_id, folder):
     return document, sha, path, snapshot, picture
 
 
+def capture_assets(document, folder, root):
+    """The user's assets `document` names, captured for its build beside its snapshot in `folder` (asset_pins.capture,
+    into folder/assets) from the assets folder `root` (None: none set, every asset named missing): the capture's
+    folder and Pins. ProjectError when the store stays busy, OSError when the capture can't be written."""
+    import asset_pins
+    from asset_store import AssetStore
+    dest = Path(folder) / 'assets'
+    pins = asset_pins.capture(AssetStore(root) if root else None, document, dest)
+    return dest, pins
+
+
+def assets_changed(manifest, root):
+    """{'assetsChanged': [{kind, id, words}]} of a package whose assets changed in the folder `root` since it was
+    built (asset_pins.build_changes), or {}."""
+    import asset_pins
+    found = asset_pins.build_changes(manifest, root)
+    return {'assetsChanged': [dict(kind=c['kind'], id=c['id'], words=c['words']) for c in found]} if found else {}
+
+
 def owned_variants(root):
     """The variants (output.shipAs, lower case) the project files in the folder `root` ship as, or None when the
     folder or a file in it can't be read now (then no variant is taken for one that no project ships as). A file that
@@ -296,7 +315,7 @@ class Attempt:
 
 class BuildRunner:
     def __init__(self, projects, cache, output, command=None, reveal_with=None, launch=procs.launch, enable=(),
-                 orphans=True, imported=None):
+                 orphans=True, imported=None, assets=None):
         """projects: the ProjectStore; cache: the viewer cache the page shows; output: the builds folder.
         command(project_file) gives the build's command line, reveal_with(arguments) runs Explorer (tests stub both);
         launch: how a process tree is started (procs.launch); enable: families every build makes although the
@@ -310,6 +329,7 @@ class BuildRunner:
         self.reveal_with = reveal_with or (explorer if sys.platform == 'win32' else None)
         self.families = [a for f in enable for a in ('--family', f)]
         self.imported = ['--imported', str(imported)] if imported else []
+        self.assets = Path(assets) if assets else None     # the user's assets (asset_store.py): captured at each start
         self.command = command or (lambda f: [sys.executable, '-B', '-u', str(BUILD), str(f), '--cache', str(self.cache),
                                               '--output', str(self.output)] + self.families + self.imported)
         self.launch = launch
@@ -338,20 +358,28 @@ class BuildRunner:
         folder = self.attempts() / attempt_id
         try:
             document, sha, path, snapshot, picture = capture(self.projects, project_id, folder)
+            # (the assets it names captured beside it, once, so no stage of the build reads the live folder: 4.4)
+            pinned, pins = capture_assets(document, folder, self.assets)
         except OSError as error:
             shutil.rmtree(folder, ignore_errors=True)
             raise ProjectError(500, f'The project could not be captured for its build: {error}')
-        command = self.command(snapshot) + ['--saved-file', str(path), '--projects', str(self.projects.root)]
+        except ProjectError:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        command = self.command(snapshot) + ['--saved-file', str(path), '--projects', str(self.projects.root),
+                                            '--assets', str(pinned)]
         try:
-            self._start(document, command, quick, attempt_id=attempt_id, snapshot=str(snapshot), digest=sha, picture=picture)
+            self._start(document, command, quick, attempt_id=attempt_id, snapshot=str(snapshot), digest=sha, picture=picture,
+                        assets=pins.digest() if pins.rows else None)
         except BaseException:
             shutil.rmtree(folder, ignore_errors=True)       # nothing was launched from it
             raise
         return self.status(project_id)
 
     def pinned_command(self, document, output, game, udk):
-        return [sys.executable, '-B', '-u', str(BUILD), str(document), '--cache', str(self.cache),
-                '--output', str(output), '--game', str(game)] + (['--udk', str(udk)] if udk else []) + self.families + self.imported
+        return ([sys.executable, '-B', '-u', str(BUILD), str(document), '--cache', str(self.cache),
+                 '--output', str(output), '--game', str(game)] + (['--udk', str(udk)] if udk else []) + self.families
+                + self.imported + (['--assets', str(self.assets)] if self.assets else []))
 
     def start_pinned(self, document, output, game, udk, quick, started):
         """Build a private project file into its own fresh artifact directory under the shared lock."""
@@ -369,19 +397,25 @@ class BuildRunner:
                    '--saved-file', str(saved_file)]
         if context.get('udk'):
             command += ['--udk', str(context['udk'])]
+        # (its assets as captured at its dispatch beside its snapshot: capture_assets)
+        import asset_pins
+        if asset_pins.pinned_folder(Path(snapshot).parent / 'assets'):
+            command += ['--assets', str(Path(snapshot).parent / 'assets')]
         command += self.families
         command += ['--imported', str(context['imported'])] if context.get('imported') else self.imported
         for game in context.get('checkGames') or ():
             command += ['--check-game', str(game)]
         return command
 
-    def start_queued(self, document, *, snapshot, context, saved_file, owner, attempt_id, log, digest=None, picture=None):
+    def start_queued(self, document, *, snapshot, context, saved_file, owner, attempt_id, log, digest=None, picture=None,
+                     assets=None):
         """A full build of the queue's snapshot (buildqueue.py): its Attempt. The queue holds the reservation."""
         return self._start(document, self.queue_command(snapshot, context, saved_file), False, log=log, origin='queue',
-                           owner=owner, attempt_id=attempt_id, snapshot=str(snapshot), digest=digest, picture=picture)
+                           owner=owner, attempt_id=attempt_id, snapshot=str(snapshot), digest=digest, picture=picture,
+                           assets=assets)
 
     def _start(self, document, command, quick, *, log=None, started=None, origin='foreground', owner=None, attempt_id=None,
-               output=None, snapshot=None, digest=None, picture=None):
+               output=None, snapshot=None, digest=None, picture=None, assets=None):
         attempt_id = attempt_id or str(uuid4())
         variant = (document.get('output') or {}).get('shipAs')
         output = Path(output) if output else self.output
@@ -398,7 +432,9 @@ class BuildRunner:
                        stage=None, stages=[], lines=[], startedAt=now(), finishedAt=None, error=None, errorCode=None, running=None,
                        progress=None, **({'snapshot': snapshot} if snapshot else {}),
                        # the captured bytes' SHA-256 and the picture's (capture): the manifest names the same
-                       **({'digest': digest} if digest else {}), **({'picture': picture} if picture else {}))
+                       **({'digest': digest} if digest else {}), **({'picture': picture} if picture else {}),
+                       # (the captured assets' table digest, asset_pins.table_digest: the manifest's assets.digest)
+                       **({'assets': assets} if assets else {}))
             attempt = Attempt(attempt_id, origin, owner, job, output, variant, snapshot)
             attempt.tree = self.launch(command + ['--attempt', attempt_id] + (['--quick'] if quick else []),
                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8',
@@ -893,7 +929,10 @@ class BuildRunner:
                     # Diagonal cover view's panel says what the last build gave a mark
                     **({'diagonalCover': m['diagonalCover']} if isinstance(m.get('diagonalCover'), dict) else {}),
                     # whether it has a light of its own, which the page asks for (light: build_light.py)
-                    **({'light': True} if build_light.has_light(m) else {}))
+                    **({'light': True} if build_light.has_light(m) else {}),
+                    # the user's assets it was made from that changed since in the assets folder (asset_pins): Play and
+                    # an install of it are the build's, not the project's now
+                    **assets_changed(m, self.assets))
 
     def light(self, project_id, caches=None):
         """The project's last Build's own light (build_light.light: exported into the cache the first time it is asked
@@ -901,7 +940,7 @@ class BuildRunner:
         the Build did not write are."""
         variant = (self.projects.load(project_id).get('output') or {}).get('shipAs')
         try:
-            return build_light.light(self.cache, self.output, project_id, variant, caches)
+            return build_light.light(self.cache, self.output, project_id, variant, caches, assets=self.assets)
         except build_light.LightError as error:
             raise ProjectError(error.status, error.message)
 
