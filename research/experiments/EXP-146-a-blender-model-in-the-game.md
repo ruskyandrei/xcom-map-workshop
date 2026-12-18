@@ -15,7 +15,7 @@ instance and textures that our tools wrote, not the game's cook.
 - **The reader** ([model_file.py](../../tools/bake/model_file.py)): the triangles with every node's transform applied,
   put in the game's frame (64 units a metre, z up, left-handed: the file's (x, y, z) is the game's (x, z, y)), and
   the islands of its unwrap (3,860).
-- **The shape** ([made_shell_mesh.py](../../tools/bake/made_shell_mesh.py)): a made shape (kind `shell`) with one part
+- **The shape** (`made_shell_mesh.py`, removed in stage L1b, whose placed model is [made_model.py](../../tools/bake/made_model.py)): a made shape (kind `shell`) with one part
   of a new kind `mesh` that names the model. The model's own normals and texture coordinates are kept. Its lightmap
   has a chart for each island, sized by the island's area on the model. Its collision is a convex hull round each of
   the model's three parts.

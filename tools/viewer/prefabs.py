@@ -97,7 +97,7 @@ BUILDING_KINDS = ('building', 'ufo')
 # check (made_edits.MadeEdits.generated_valid, which the Build and Test in game run): here they are numbers, words and
 # short texts in records and lists, at most MADE_DEPTH deep and MADE_VALUES in all. A blast list is made_blasts.py's
 # shape.
-MADE_KINDS = ('fracWall', 'fracSlab', 'ground', 'shell')
+MADE_KINDS = ('fracWall', 'fracSlab', 'ground', 'shell', 'model')
 MADE_DEPTH, MADE_VALUES, MAX_BLASTS = 6, 4096, 64
 # a made shape's numbers (the made shells plan, 3.3, decision D16) are deeper and larger: they are held to the shape's
 # own limits, the ones the compiler holds them to (tools/bake/made_shell.py LIMITS, limits_problem), so a project and a

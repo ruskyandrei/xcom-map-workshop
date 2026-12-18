@@ -28,8 +28,8 @@ caller uses, and checks the whole file before it makes anything of it (the asset
   error is a `ModelError` with a `code`, `where` (the node, primitive, material, picture or the file) and `remedy`.
   `verify_pictures` decodes each picture once, one at a time.
 
-The proof's made shape part ([made_shell_mesh.py](../../tools/bake/made_shell_mesh.py)) reads through it unchanged
-otherwise, and its 14 tests pass ([test_model_import.py](../../tools/bake/tests/test_model_import.py), its
+The proof's made shape part (`made_shell_mesh.py` (removed in stage L1b; a placed model is [made_model.py](../../tools/bake/made_model.py))) reads through it unchanged
+otherwise, and its 14 tests pass (`test_model_import.py`, moved in stage L1b to [test_made_model.py](../../tools/bake/tests/test_made_model.py) and [test_model_build.py](../../tools/bake/tests/test_model_build.py), its
 frame test taking `to_game`'s new answer). The tests make every file in code: a `.glb` writer, a box and small
 pictures for every suite's tests are in [shared_fixtures.py](../../tools/tests/shared_fixtures.py) (`Glb`,
 `box_model`, `png_bytes`).

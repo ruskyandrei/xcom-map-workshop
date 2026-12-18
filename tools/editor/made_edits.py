@@ -36,6 +36,7 @@ from compiler_tables import (FRAC_SLAB_LOOKS, GROUND_LOOKS, HEADROOM, MADE_KINDS
                              keyable, made_wall_along, short, stacked_heights, tidy, tile_corner, union, wall_heights,
                              wall_look_storeys, world_box)
 from export_math import transform
+import asset_refs
 import looks
 import piece_flags
 import ground as ground_shapes
@@ -79,7 +80,7 @@ GROUND_MAX_TILES = 64       # (one plain piece, not cut: B4; ground.MAX_TILES)
 # its donor (custom geometry plan, M4: {mesh, measure}, looks.py) comes with a wall's version 3 and a slab's or ground
 # shape's version 2, which always name one
 GENERATED_VERSIONS = {'fracWall': (1, 2, 3, 4, 5), 'fracSlab': (1, 2, 3, 4), 'ground': (1, 2, 3, 4, 5), 'shell': (1,),
-                      'relit': (1,)}
+                      'relit': (1,), 'model': (1,)}
 DONOR_LOOK_SINCE = {'fracWall': 3, 'fracSlab': 2, 'ground': 2}
 # a made piece with no look chosen (custom geometry editing plan, B2, 19 November 2026): drawn plain in the editor, its
 # numbers its kind's default look's as version 1 has them; the Build makes it in that look (D-1) and warns made-no-look,
@@ -726,6 +727,14 @@ class MadeEdits:
             and g.get('version') in GENERATED_VERSIONS[g['kind']]
         if ok and g['kind'] == 'shell':
             return self.shell_valid(rec, g, where)
+        if isinstance(g, dict) and g.get('kind') == 'model':
+            # a placed model of the user's assets (the asset library plan, 7.1): asset_refs' one check, every side's
+            problem = asset_refs.model_problem(g)
+            if problem:
+                self.c.error('malformed', "%s is a model the Build can't place: %s, so it is left out of the build"
+                             % (short(rec.get('actor') or '?'), problem[1]), model=problem[0], **where)
+                return False
+            return True
         if ok and g['version'] == FREE_VERSION.get(g['kind']):
             return self.free_generated(rec, g, num, where)
         # (a plain piece's numbers are checked as version 1's; a rock's with points as its look's version)

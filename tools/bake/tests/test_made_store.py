@@ -301,7 +301,7 @@ class Sources(unittest.TestCase):
         # (the check above once split the process's output on spaces, and in a folder with a space in its name
         # checked nothing: here a module named only inside a function is found)
         local = {p.stem for p in BAKE.glob('*.py')}
-        self.assertIn('material_make.py', local_imports('made_shell.py', local))
+        self.assertIn('gen_mesh.py', local_imports('made_shell.py', local))     # (made_shell.build's own import)
 
     def test_the_digest_holds_the_python_and_the_format(self):
         made_store._DIGEST.clear()

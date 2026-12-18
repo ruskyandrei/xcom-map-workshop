@@ -222,9 +222,12 @@ class FlagEdits:
         """A copy's flags (a moved original's, an added piece's): its request goes with the copy, which the Build
         writes once it is made."""
         kind = (copy.get('generated') or {}).get('kind')
+        # (a placed model's facts stand for a made shape's numbers: model_edits.facts)
+        shell = (self.c.model_edits.facts(copy['generated']) if kind == 'model'
+                 else (copy.get('generated') or {}).get('shell'))
         applied, plan = self.flag_plan(src, flags, name, where, copy.get('box'), made=kind,
                                        scenery=self.c.floor_edits.scenery_reaches(copy.get('box'), copy=True),
-                                       shell=(copy.get('generated') or {}).get('shell'))
+                                       shell=shell)
         if applied is None:
             return
         copy['flags'] = applied
@@ -233,6 +236,8 @@ class FlagEdits:
         # made_edits.shell_floor makes it none)
         if kind == 'shell':
             collides = piece_flags.shell_collides((copy.get('generated') or {}).get('shell'))
+        elif kind == 'model':
+            collides = piece_flags.model_collides(shell)
         else:
             collides = kind == 'ground' or plan['scenery'] == 'on' or src.get('pieceFlags', {}).get('collides') is not False
         # (a piece that closes its tile is no floor: 'off' to the floor checks)

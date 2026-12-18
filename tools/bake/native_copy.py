@@ -3323,6 +3323,10 @@ class BuildState:
     sun: object = None              # sun (the project's time of day: native_lights.apply_sun)
     floor_listings: tuple = ()      # floorListings (the map's pieces listed with their floor where they stand: F-148)
     piece_durability: tuple = ()    # pieceDurability (the map's own pieces)
+    # the placed models' captured assets (asset_pins.py: the folder the Build captured them into, --assets) and the
+    # viewer cache their geometry and textures' mips are kept in (--asset-cache); None: the edit places no model
+    assets: object = None
+    asset_cache: object = None
     # what build fills, as it goes
     p: object = filled()                # the pristine map read (build, first)
     g: object = filled()                # the variant map's growing writer (build, first)
@@ -3349,6 +3353,7 @@ class BuildState:
     poses: list = filled(list)          # each copy's (original, clone, its pose before, after, family)
     fracturing: list = filled(list)     # the fracturing copies, as (original, clone), their columns moved with them
     generated_records: list = filled(list)  # the pieces made from numbers (frac_walls.add_walls' records)
+    model_report: dict = filled(dict)       # the placed models' meshes, instances and textures (model_writer.Models)
     durability_record: dict = filled()  # the durability written on copies and originals (native_durability.apply)
     # the walls' columns (wall_columns), and what it reads that build made
     walled: set = filled(set)           # the break groups that hold a wall made from numbers
@@ -3411,6 +3416,15 @@ class BuildState:
     # the record (manifest_parts)
     sections: list = filled(list)       # the manifest's section of each copy
     copy_members: dict = filled(dict)   # the lights listed in the copies' lightmaps by membership
+
+    def pins(self):
+        """The captured assets (asset_pins.Pins) of `assets`, read once; None where none were given."""
+        if self.assets is None:
+            return None
+        if getattr(self, '_pins', None) is None:
+            import asset_pins
+            self._pins = asset_pins.Pins(self.assets, cache=self.asset_cache)
+        return self._pins
 
     @property
     def pieces_cleared(self):
@@ -3536,8 +3550,12 @@ def manifest_parts(st, q, bake):
                   **({'startTiles': st.start_tiles} if st.start_tiles else {}),
                   **({'tilesForgot': st.forgot} if st.forgot else {}),
                   **({'generatedWalls': [dict(r, copy=q.name(r['copy']).split('.')[-1],
-                                              **({'mesh': q.name(r['mesh'])} if r.get('mesh') else {}))
+                                              **({'mesh': q.name(r['mesh'])} if r.get('mesh') else {}),
+                                              **({'materials': [q.name(i) for i in r['materials']]}
+                                                 if r.get('materials') else {}))
                                          for r in generated_records]} if generated_records else {}),
+                  # (the placed models' meshes, instances and textures, each written once: model_writer.Models)
+                  **({'models': st.model_report['models']} if st.model_report.get('models') else {}),
                   **({'doorListings': [dict(door=p.name(d['original']).split('.')[-1], copy=q.name(d['door']).split('.')[-1],
                                             wall=q.name(d['wall']).split('.')[-1], columns=d['columns'])
                                        for d in door_listings]} if door_listings else {}),
@@ -3790,7 +3808,7 @@ def clone_copies(st):
             # (collides: the export's rule, which the page reads, F-289; a made shape's collision and floor are its own,
             # its collision mode's and its flags', whatever its donor: below)
             if p.cls(ai) not in SCENERY_CLASSES or collides(p, ai) or not has_mesh(p, ai) \
-                    or (c.get('generated') or {}).get('kind') == 'shell':
+                    or (c.get('generated') or {}).get('kind') in ('shell', 'model'):
                 continue
             # (the user's Floor off gives way to nothing: such a copy keeps its collision off, piece flags plan 6.2;
             # the editor shows the Floor on for such a copy until it is turned off)
@@ -3814,6 +3832,11 @@ def clone_copies(st):
         # whatever its role (piece_flags.shell_ground and shell_collides say the same to the flags)
         for c, ai, location, rotation, *_ in members:
             gen = c.get('generated') or {}
+            if gen.get('kind') == 'model':
+                # (a placed model collides by its asset's collision mode, its floor as its flags say: written below)
+                shell_collision(g, p, ai, infos[[m[1] for m in members].index(ai)]['mapping'],
+                                collides=bool(gen['build']['collides']))
+                continue
             if gen.get('kind') != 'shell':
                 continue
             mapping = infos[[m[1] for m in members].index(ai)]['mapping']
@@ -3826,12 +3849,21 @@ def clone_copies(st):
         # plates, which a made shape may take as its donor, are hidden by its equipping (shell.py --hide-ground), and
         # the S0 game check found its made shapes hidden with them
         for c, ai, location, rotation, *_ in members:
-            if (c.get('generated') or {}).get('kind') in ('shell', 'ground') and p.effective(ai, 'bHidden', False):
+            if (c.get('generated') or {}).get('kind') in ('shell', 'ground', 'model') and p.effective(ai, 'bHidden', False):
                 show_copy(g, p, ai, infos[[m[1] for m in members].index(ai)]['mapping'])
         # the copies' flags, on their clones (the bPathColliding make_walkable wrote counts as theirs; a ground
         # shape's writes are made_settings')
         for (c, ai, *_), info in zip(members, infos):
             kind = (c.get('generated') or {}).get('kind')
+            if kind == 'model':
+                # (a placed model's flags are written always: its roles as the compiler resolved them from its asset, a
+                # structure's with the asset's flags over them, the copy's own over those; the asset library plan, 6.6)
+                b = c['generated']['build']
+                request = dict(b['roles'], **(c.get('flags') or {}))
+                facts = dict(collision=dict(mode='hulls' if b['collides'] else 'none'), flags=dict(b['roles']))
+                flag_copies.append(set_roles(g, p, ai, info['actor'], request, label=c.get('label') or c['actor'],
+                                             made=kind, shell=facts))
+                continue
             if kind == 'shell':
                 # (a made shape's flags are written always: its role's defaults, the copy's own over them, planned on
                 # what the Build made of its donor, ground_collision's writes on one of the ground role among them)
@@ -3863,6 +3895,7 @@ def clone_copies(st):
         if tiles and any(touches_tiles(p, ai, (c.get('flags') or {}).get('walking')) or ai in walked
                          or ((c.get('generated') or {}).get('kind') == 'shell'
                              and piece_flags.shell_collides(c['generated']['shell']))
+                         or ((c.get('generated') or {}).get('kind') == 'model' and c['generated']['build']['collides'])
                          for c, ai, *_ in members):
             box = assembly_box(p, [(ai, loc, rot, size) for _, ai, loc, rot, _, size in members])
             # a generated wall (frac_walls.py) stands in its own box, not its donor's
@@ -3954,7 +3987,8 @@ def fracturing_copies(st):
     if generated:
         import frac_walls
         with bt.measure('generatedMeshes'):
-            generated_records = frac_walls.add_walls(g, p, generated, level_grid(p), bake=bake)
+            generated_records = frac_walls.add_walls(g, p, generated, level_grid(p), bake=bake, assets=st.pins(),
+                                                     cache=st.asset_cache, report=st.model_report)
         for r in generated_records:
             light = r.get('light') or {}
             lit = ('%d x %d texels of its own' % tuple(light['rect']) if light.get('kind') == 'rect'
@@ -3975,6 +4009,11 @@ def fracturing_copies(st):
             elif r['kind'] == 'ground':
                 print('    %s: a ground shape made from numbers as %s, %d triangles, one collision element; its lightmap %s'
                       % (r['label'], r['meshName'], r['triangles'], lit))
+            elif r['kind'] == 'model':
+                print('    %s: the model %s (cut %d of %d) as %s, %d triangles, %d section%s, %d collision element%s; its '
+                      'lightmap %s' % (r['label'], r['asset'], r['cut'][0] + 1, r['cut'][1], r['meshName'], r['triangles'],
+                                       r['sections'], '' if r['sections'] == 1 else 's', r['solids'],
+                                       '' if r['solids'] == 1 else 's', lit))
             elif r['kind'] == 'shell':
                 # (its collision elements beside the game's own large pieces' counts: made shells plan, 6.3)
                 print('    %s: a made shape (%s) as %s, %d triangles, %d skin%s, %d collision element%s%s; its lightmap %s'
@@ -4080,7 +4119,7 @@ def edit_buildings(st):
         if bi is not None:
             replaced[bi] = None if e.get('deleted') else [x for f in e['floors'] for x in [f['boxes']]]
     # a van's parts are in its own building's cutaway, which comes with them
-    made_walls = {r['copy'] for r in generated_records if r['kind'] in ('fracWall', 'fracSlab', 'ground', 'shell')}
+    made_walls = {r['copy'] for r in generated_records if r['kind'] in ('fracWall', 'fracSlab', 'ground', 'shell', 'model')}
     floor_caches = edit_floor_caches(g, p, [x[:4] for x in poses if x[4] != 'van' and x[1] not in made_walls], replaced)
     # walls made from numbers in the map's own buildings they stand in, by their own boxes (M3 item 7)
     made_floors = list_made_walls(g, p, generated_records, replaced) if made_walls else []
@@ -4929,6 +4968,11 @@ def main():
                    help="with --bake: keep the relit pieces in DIR for the project's next build (relight.py "
                         '--piece-cache; needs --base)')
     a.add_argument('--base', metavar='SHA', help='with --piece-cache: the SHA-256 of the map before any of the edit')
+    a.add_argument('--assets', type=Path, metavar='DIR',
+                   help="the build's captured assets (tools/viewer/asset_pins.py: a folder with pins.json), which its "
+                        'placed models are made from')
+    a.add_argument('--asset-cache', type=Path, metavar='DIR',
+                   help="with --assets: the viewer cache, where a model's geometry and its textures' mips are kept")
     a.add_argument('--sun-turned', action='store_true',
                    help="with --bake: the map's sun points another way than it was baked for: the relight traces its "
                         'shadows again for the whole map (relight.py --sun-turned)')
@@ -4937,7 +4981,7 @@ def main():
     st = edit_state(args.src, args.out, args.variant, doc, bake=args.bake, cache=args.cache,
                     receivers_near=args.receivers_near, jobs=args.jobs, tiles=not args.no_tiles,
                     edit_spec=args.edit_spec, piece_cache=args.piece_cache, base=args.base,
-                    sun_turned=args.sun_turned)
+                    sun_turned=args.sun_turned, assets=args.assets, asset_cache=args.asset_cache)
     for item in args.copy:
         if len(item) not in (4, 5):
             a.error(f'--copy takes ACTOR X Y Z [YAW], not {item}')

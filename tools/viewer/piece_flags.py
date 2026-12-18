@@ -146,6 +146,23 @@ def shell_roles(shell):
             out.update(MADE_SHELL['seeThrough'][kind])
     return out
 
+def model_collides(model):
+    """Whether a placed model collides: every collision mode of its asset but 'none' (the asset library plan, 6.5)."""
+    collision = model.get('collision') if isinstance(model, dict) else None
+    return not (isinstance(collision, dict) and collision.get('mode') == 'none')
+
+
+def model_roles(model):
+    """A placed model's role flags as the Build writes them (the asset library plan, 6.6): a structure's (MADE_SHELL:
+    it blocks walking and sight, gives cover, takes mouse hits and is no floor), scenery's where its collision mode is
+    'none', and its asset's own `flags` over them; the placement's flags go over these, as any copy's do. `model` is the
+    asset's record (asset_store's: its collision and flags), or None: a structure's."""
+    model = model if isinstance(model, dict) else {}
+    out = dict(MADE_SHELL['structure'] if model_collides(model) else MADE_SHELL['scenery'])
+    out.update({k: bool(v) for k, v in (model.get('flags') or {}).items() if k in out})
+    return out
+
+
 # Why a role is not a setting of a class (the panel greys the row with it)
 NOT_READ = {
     ('plain', 'walking'): 'the game never counts a %s for walking: its tile build reads only XCOM\'s level pieces',
@@ -761,7 +778,7 @@ def made_settings(cls, raw, source, kind, shell=None):
     planned on what ground_collision left (an explicit Floor off was lost on the donor's bPathColliding). web/piece_flags.js
     madeSettings is the twin."""
     raw, source = dict(raw), dict(source)
-    if kind not in ('ground', 'shell'):
+    if kind not in ('ground', 'shell', 'model'):
         return cls, raw, source
     # (a made shape is retyped as a ground shape is, and its role's flags then planned on that: MADE_SHELL)
     new = (MADE_GROUND if kind == 'ground' else MADE_SHELL)['retyped'].get(cls, cls)
@@ -775,7 +792,8 @@ def made_settings(cls, raw, source, kind, shell=None):
             out_raw[prop], out_source[prop] = raw[prop], source.get(prop, 'class')
         else:
             out_raw[prop], out_source[prop] = table.get(prop, False), 'assumed' if source.get(prop) == 'assumed' else 'table'
-    if kind == 'shell' and not shell_ground(shell):
+    if kind == 'model' or (kind == 'shell' and not shell_ground(shell)):
+        # (a placed model is a structure's copy, never a ground shape's: the asset library plan, 6.6)
         return new, out_raw, out_source
     for prop, w in MADE_GROUND['always'].items():
         if cls in w['classes'] and prop in out_raw:
@@ -790,16 +808,19 @@ def made(cls, record, kind, shell=None):
     """(class, record) of a piece made from numbers on a donor whose export record (describe's) is `record`:
     made_settings' class and settings, its roles from them, simple collision of its own, and a ground shape collides.
     A made shape (`shell`, its numbers) has its role's flags (shell_roles) written on those settings first, as the Build
-    writes them, and collides as its collision mode says (shell_collides). web/piece_flags.js made is the twin."""
+    writes them, and collides as its collision mode says (shell_collides); a placed model (kind 'model', `shell` its
+    asset's record) the same with model_roles and model_collides. web/piece_flags.js made is the twin."""
     raw = {k: v[0] for k, v in (record.get('raw') or {}).items()}
     source = {k: v[1] for k, v in (record.get('raw') or {}).items()}
     new, raw, source = made_settings(cls, raw, source, kind, shell)
-    if kind == 'shell' and family_of(new) is not None:
-        written = plan(new, raw, shell_roles(shell), [k for k, v in source.items() if v == 'assumed'])
+    if kind in ('shell', 'model') and family_of(new) is not None:
+        wanted = model_roles(shell) if kind == 'model' else shell_roles(shell)
+        written = plan(new, raw, wanted, [k for k, v in source.items() if v == 'assumed'])
         for prop, value in written['writes']:
             if prop in raw:
                 raw[prop], source[prop] = bool(value), 'build'
-    collides_ = (True if kind == 'ground' else shell_collides(shell) if kind == 'shell' else record.get('collides'))
+    collides_ = (True if kind == 'ground' else shell_collides(shell) if kind == 'shell'
+                 else model_collides(shell) if kind == 'model' else record.get('collides'))
     facts = dict(collides=collides_, bodySetup=True, assumed=[k for k, v in source.items() if v == 'assumed'])
     out = dict(record, family=family_of(new), raw={k: [raw[k], source[k]] for k in raw}, collides=collides_, bodySetup=True)
     if family_of(new) is not None:

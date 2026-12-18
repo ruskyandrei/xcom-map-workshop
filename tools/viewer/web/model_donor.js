@@ -37,7 +37,9 @@ const before = (a, b) => {
 export function chooseDonor(objects, pkg, hint = null) {
   const byActor = new Map();
   for (const obj of objects ?? []) {
-    if (obj && typeof obj.actor === 'string') byActor.set(obj.actor, [...(byActor.get(obj.actor) ?? []), obj]);
+    // (an actor's components in the map's own level: the same path in an inherited level is another piece)
+    if (obj && typeof obj.actor === 'string' && obj.layer === 'base' && String(obj.sourcePackage ?? '').toLowerCase() === String(pkg).toLowerCase())
+      byActor.set(obj.actor, [...(byActor.get(obj.actor) ?? []), obj]);
   }
   const good = [...byActor.values()].filter(parts => parts.length === 1 && usableDonor(parts[0], pkg) === null).map(parts => parts[0]);
   if (!good.length) return null;

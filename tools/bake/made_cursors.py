@@ -432,6 +432,12 @@ def is_deck(copy):
     its floor on (a structure is no floor by default: piece_flags.MADE_SHELL), so it brings cursor floors of its own
     over its box as a made floor does (made shells plan, 6.4, 6.5). A shape whose collision mode is 'none' collides
     with nothing (piece_flags.shell_collides), so it is no floor and no deck whatever its flags say."""
+    if copy and (copy.get('generated') or {}).get('kind') == 'model':
+        # (a placed model: its roles and collision as the compiler resolved them from its asset, the asset library
+        # plan 6.6; its floor on by its asset's flags or its own)
+        b = copy['generated'].get('build') or {}
+        floor = (copy.get('flags') or {}).get('floor', (b.get('roles') or {}).get('floor'))
+        return bool(b.get('collides')) and floor is True
     if not copy or (copy.get('generated') or {}).get('kind') != 'shell':
         return False
     shell = copy['generated'].get('shell') or {}

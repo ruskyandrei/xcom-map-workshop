@@ -1,135 +1,235 @@
-"""A material of a model's own (model_file.py) written into the map being built: textures made from the model's
-pictures, and an instance of a game material that draws with them. A proof of concept
-(research/experiments/EXP-146-a-blender-model-in-the-game.md).
+"""A placed model's materials written into the map being built (the asset library plan, 8.2 to 8.4): for each of its
+slots, textures made from the model's own pictures (its .glb's, as the build captured it) and an instance of a game
+material that draws with them. First played as a proof (research/experiments/EXP-146-a-blender-model-in-the-game.md);
+L0's audits (F-433) fixed what its textures carry.
 
 The game compiles no shaders, and a material whose shader is not in its shader cache draws as the default material
-(EU-3). So a new material is an instance of one of the game's: a copy of a game instance (the skin's look, the
-`base`) with its texture parameters pointed at new textures. The base here is an instance of PROP_Objects with no
-shader permutation of its own (URB_Bar's ArcadeMachine: Diffuse, Normal, Spc_Ems_Mpc_Opc and the scalar EmsValue),
-so the copy is its tagged properties alone.
+(EU-3). So a model's material is a copy of a game instance: the control (material_control.resolve: URB_Bar's
+ArcadeMachine.Materials.ArcadeMachine, an instance of PROP_Objects with no shader permutation of its own, which reads
+Diffuse, Normal, Spc_Ems_Mpc_Opc and the scalar EmsValue), its texture parameters pointed at the new textures. A map that
+is not URB_Bar has the control brought in by the Build's staging (transplant, wall_faces.skin_donors), as a made shape's
+skin of another map is.
 
-A skin asks for it with `custom`:
+What a slot's pictures become (glTF's metal and roughness model against the game's older one; the plan's 8.4):
 
-  model     the model's id (made_shell_mesh.py's folder): the pictures are its material's
-  hash      the first 16 hex digits of the model file's SHA-256 (as the mesh part's)
-  material  which of the model's materials (left out, 0)
-  size      the longest side the colour and normal textures are made at (left out, SIZE; a power of two, 64 to 2048);
-            the packed texture is made at half
-  glow      the instance's EmsValue: how bright its glowing parts are (left out, the base's)
-
-What the pictures become (glTF's metal and roughness model against the game's older one, so by eye):
-
-  Diffuse          the base colour, with the emission's colour where the model glows (the game's glow is the Diffuse
-                   times the mask below); DXT1, sRGB
+  Diffuse          the base colour times its factor, with the emission's colour where the model glows (the game's
+                   glow is the Diffuse times the mask below by EmsValue), filtered in linear light and stored sRGB:
+                   DXT1, TC_Default, TEXTUREGROUP_World (both the class's defaults, saved as the game saves them: not)
   Normal           the normal map with its green channel turned round (glTF's points up the picture, the game's
-                   down); DXT1, linear, UnpackMin -1 as the game's
-  Spc_Ems_Mpc_Opc  red the shine (1 - roughness, raised where metallic), green the glow mask (the emission's
-                   brightest channel), blue nothing; DXT1, linear
+                   down), each mip's normals made unit length again: DXT1, linear (SRGB false), TC_Normalmap,
+                   TEXTUREGROUP_WorldNormalMap, UnpackMin -1 on its first three channels, as the game's own
+  Spc_Ems_Mpc_Opc  red the shine (1 - roughness, raised where metallic), green the glow mask (the emission's brightest
+                   channel), blue nothing: values filtered as they are and stored sRGB as the game's packed masks are
+                   (514 of 516 for PROP_Objects, F-433), each value v saved as the sRGB code of v, so the shader, which
+                   reads the texture through sRGB, reads v: DXT1, TC_Default, World
+  EmsValue         1 (the proof's 3 clipped: the plan's 8.4)
 
-Each texture is a Texture2D with every mip in the map, never streamed, laid out as the game's own (read from
-URB_Bar's ArcadeMachine textures: the mips down to 4 x 4 three times over, MipTailBaseIdx the last mip's number).
+Sides: a power of two from MIN_SIDE up to the role's limit (LIMITS: 1024 colour and normal, 512 the packed mask; F-388's
+cap for the world groups), the largest under the longer side of the role's largest picture; square in this stage
+(a rectangular picture is stretched to the square; rectangles are a later stage's). A role with no picture is made at
+MIN_SIDE of its constant. Every mip in the map, never streamed (`NeverStream`, no texture cache), laid out as the proof's
+played: each mip down to 1 by 1, the ones under 4 by 4 saved as one 4 by 4 block each, MipTailBaseIdx the last mip's
+number. Mips are encoded by the threaded dxt1.encode_mips and kept under <cache>/materials/custom/<key>/ (cached), the
+key a SHA-256 of what they are made from (the pictures' bytes, the factors, the side, the role and WRITER_VERSION), so
+an asset placed again, in any map, encodes nothing.
+
+    slot_textures(model, source)  {role: dict(key, side, make)}: what a slot's textures are made from (`source` the
+                                  file's material index, None for triangles with none: white, flat, dull)
+    encoded(cache, role, key, make, pool)
+                                  [(width, height, DXT1 bytes)] a texture's mips, from the cache or made and kept
+    texture_data(g, mips, role, net, at)
+                                  a Texture2D's export data
+    instance_data(g, p, base, walker, textures, net)
+                                  the control's copy, naming `textures` ({role: export}), EmsValue 1, a lighting GUID of
+                                  its own
 """
 import hashlib
 import io
+import json
+import os
 import struct
+import tempfile
+from pathlib import Path
 
 import numpy as np
 
 import dxt1
-import made_shell_mesh
-import model_file
 
-SIZE = 1024
-SIZES = (64, 128, 256, 512, 1024, 2048)
-FIELDS = {'model', 'hash', 'material', 'size', 'glow'}
+WRITER_VERSION = 1
 ROLES = ('Diffuse', 'Normal', 'Spc_Ems_Mpc_Opc')
 SUFFIX = dict(Diffuse='DIF', Normal='NRM', Spc_Ems_Mpc_Opc='SPC')
+LIMITS = dict(Diffuse=1024, Normal=1024, Spc_Ems_Mpc_Opc=512)
+MIN_SIDE = 64
+GLOW = 1.0                  # the instance's EmsValue
+FOLDER = ('materials', 'custom')
+# what each role's texture saves beyond its sizes and format, as the game's own of the role save it (F-433): a colour
+# texture and a packed mask save none (sRGB on, TC_Default and TEXTUREGROUP_World are the class's defaults)
+ROLE_PROPERTIES = dict(
+    Diffuse=dict(srgb=True, compression=None, group=None, unpack=None),
+    Normal=dict(srgb=False, compression='TC_Normalmap', group='TEXTUREGROUP_WorldNormalMap', unpack=-1.0),
+    Spc_Ems_Mpc_Opc=dict(srgb=True, compression=None, group=None, unpack=None))
 
 
-def check(custom):
-    """Why a skin's `custom` can't be made, or None."""
-    if not isinstance(custom, dict) or set(custom) - FIELDS:
-        return 'its custom is {model, hash, material?, size?, glow?}'
-    if not made_shell_mesh._valid_id(custom.get('model')):
-        return "its custom's model is an id"
-    if not isinstance(custom.get('hash'), str):
-        return "its custom's hash is the model file's"
-    if custom.get('size', SIZE) not in SIZES:
-        return "its custom's size is one of %s" % ', '.join(map(str, SIZES))
-    m = custom.get('material', 0)
-    if not (isinstance(m, int) and not isinstance(m, bool) and m >= 0):
-        return "its custom's material is a number"
-    g = custom.get('glow')
-    if g is not None and not (isinstance(g, (int, float)) and not isinstance(g, bool) and 0 <= g <= 100):
-        return "its custom's glow is 0 to 100"
-    return None
+# ---------------------------------------------------------------- colour
+def to_linear(c):
+    """sRGB codes (0..1) as linear light."""
+    c = np.asarray(c, np.float64)
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def to_srgb(v):
+    """Linear values (0..1) as sRGB codes."""
+    v = np.clip(np.asarray(v, np.float64), 0.0, 1.0)
+    return np.where(v <= 0.0031308, v * 12.92, 1.055 * v ** (1 / 2.4) - 0.055)
 
 
 # ---------------------------------------------------------------- the pictures
-def _picture(image, size):
-    """A picture's bytes (PNG or JPEG) as (size, size, 3) floats in 0..1 (its alpha dropped)."""
+def _picture(data, side):
+    """A picture's bytes (PNG or JPEG) as (side, side, 3) codes in 0..1 (its alpha dropped)."""
     from PIL import Image
-    with Image.open(io.BytesIO(image['data'])) as im:
+    with Image.open(io.BytesIO(data)) as im:
         im = im.convert('RGB')
-        if im.size != (size, size):
-            im = im.resize((size, size), Image.LANCZOS if max(im.size) < size else Image.BOX)
+        if im.size != (side, side):
+            im = im.resize((side, side), Image.LANCZOS if max(im.size) < side else Image.BOX)
         return np.asarray(im, np.float64) / 255.0
 
 
-def pictures(custom):
-    """{role: (size, size, 3) floats} of the three textures the instance takes, from the model's material's
-    pictures (the module's notes). ValueError where the model or its material can't be read."""
-    path = made_shell_mesh.path_of(custom['model'])
-    if path is None or not path.is_file():
-        raise ValueError("the model %s is not in the models' folder" % custom['model'])
-    if made_shell_mesh.file_hash(path) != custom['hash']:
-        raise ValueError("the model %s's file is not the one the skin was made with" % custom['model'])
-    model = model_file.read(path)
-    index = custom.get('material', 0)
-    if index >= len(model['materials']):
-        raise ValueError('the model %s has no material %d' % (custom['model'], index))
-    material = model['materials'][index]
-    size = custom.get('size', SIZE)
-    half = max(size // 2, 64)
-
-    def role(name, at, default):
-        if name not in material['images']:
-            return np.full((at, at, 3), default, np.float64)
-        return _picture(model['images'][material['images'][name]], at)
-    f = material['factors']
-    base = role('baseColor', size, 1.0) * np.array(f['baseColor'][:3], np.float64)
-    glow = role('emissive', size, 1.0) * np.array(f['emissive'], np.float64)
-    if 'emissive' not in material['images'] and not any(f['emissive']):
-        glow = np.zeros_like(base)
-    diffuse = np.clip(np.maximum(base, glow), 0.0, 1.0)
-    normal = role('normal', size, (0.5, 0.5, 1.0))
-    normal[:, :, 1] = 1.0 - normal[:, :, 1]
-    mr = role('metallicRoughness', half, 1.0)
-    rough, metal = mr[:, :, 1] * f['roughness'], mr[:, :, 2] * f['metallic']
-    glow_half = role('emissive', half, 1.0) * np.array(f['emissive'], np.float64) if glow.any() else np.zeros((half, half, 3))
-    packed = np.zeros((half, half, 3))
-    packed[:, :, 0] = np.clip((1.0 - rough) * (0.35 + 0.65 * metal), 0.0, 1.0)
-    packed[:, :, 1] = np.clip(glow_half.max(2), 0.0, 1.0)
-    return dict(Diffuse=diffuse, Normal=normal, Spc_Ems_Mpc_Opc=packed)
+def side_of(role, images):
+    """The role's side (the module's notes) for the pictures `images` ([model_file image]) it is made from."""
+    longest = max([max(int(i.get('width') or 0), int(i.get('height') or 0)) for i in images] or [0])
+    side = MIN_SIDE
+    while side * 2 <= min(longest, LIMITS[role]):
+        side *= 2
+    return side
 
 
-def mip_chain(image, normal=False):
-    """[(width, height, DXT1 bytes)] of a square picture whose side is a power of two: each mip the mean of four
-    texels of the one before (a normal map's made unit length again), down to one texel; the two under 4 x 4 are
-    saved as one block, as the game's are."""
-    out = []
-    level = image
+def slot_textures(model, source):
+    """{role: dict(key, side, make)} of a slot (the module's notes): `make()` gives the top mip as the role's values,
+    colour in linear light, the normal as unit vectors in 0..1, the mask as its values."""
+    material = model['materials'][source] if source is not None and source < len(model['materials']) else None
+    images = model['images']
+    f = (material or {}).get('factors') or dict(baseColor=[1, 1, 1, 1], metallic=0.0, roughness=1.0, emissive=[0, 0, 0])
+    named = (material or {}).get('images') or {}
+
+    def pic(name):
+        return images[named[name]] if name in named else None
+
+    def digest(*pics):
+        return [hashlib.sha256(p['data']).hexdigest() if p else None for p in pics]
+    base, glow, normal, mr = pic('baseColor'), pic('emissive'), pic('normal'), pic('metallicRoughness')
+    glows = glow is not None or any(f['emissive'])
+    sides = dict(Diffuse=side_of('Diffuse', [p for p in (base, glow) if p]),
+                 Normal=side_of('Normal', [p for p in (normal,) if p]),
+                 Spc_Ems_Mpc_Opc=side_of('Spc_Ems_Mpc_Opc', [p for p in (mr, glow) if p]))
+
+    def colour(name, p, side, default):
+        return to_linear(_picture(p['data'], side)) if p else np.full((side, side, 3), default, np.float64)
+
+    def diffuse():
+        s = sides['Diffuse']
+        lit = colour('baseColor', base, s, 1.0) * np.array(f['baseColor'][:3], np.float64)
+        if not glows:
+            return np.clip(lit, 0.0, 1.0)
+        shine = colour('emissive', glow, s, 1.0) * np.array(f['emissive'], np.float64)
+        return np.clip(np.maximum(lit, shine), 0.0, 1.0)
+
+    def normal_map():
+        s = sides['Normal']
+        if normal is None:
+            out = np.zeros((s, s, 3))
+            out[:, :, 2] = 1.0
+            return out * 0.5 + 0.5
+        n = _picture(normal['data'], s)
+        n[:, :, 1] = 1.0 - n[:, :, 1]
+        return _unit(n)
+
+    def mask():
+        s = sides['Spc_Ems_Mpc_Opc']
+        values = _picture(mr['data'], s) if mr else np.ones((s, s, 3))
+        rough, metal = values[:, :, 1] * f['roughness'], values[:, :, 2] * f['metallic']
+        out = np.zeros((s, s, 3))
+        out[:, :, 0] = np.clip((1.0 - rough) * (0.35 + 0.65 * metal), 0.0, 1.0)
+        if glows:
+            shine = colour('emissive', glow, s, 1.0) * np.array(f['emissive'], np.float64)
+            out[:, :, 1] = np.clip(shine.max(2), 0.0, 1.0)
+        return out
+    inputs = dict(Diffuse=(diffuse, dict(pictures=digest(base, glow), base=f['baseColor'][:3], glow=f['emissive'] if glows else None)),
+                  Normal=(normal_map, dict(pictures=digest(normal))),
+                  Spc_Ems_Mpc_Opc=(mask, dict(pictures=digest(mr, glow), roughness=f['roughness'], metallic=f['metallic'],
+                                              glow=f['emissive'] if glows else None)))
+    out = {}
+    for role, (make, what) in inputs.items():
+        key = hashlib.sha256(json.dumps([WRITER_VERSION, role, sides[role], what], sort_keys=True).encode()).hexdigest()
+        out[role] = dict(key=key, side=sides[role], make=make)
+    return out
+
+
+def _unit(n):
+    """Codes 0..1 of vectors made unit length again (a flat normal where one is nothing)."""
+    v = n * 2.0 - 1.0
+    length = np.linalg.norm(v, axis=2, keepdims=True)
+    flat = np.zeros_like(v)
+    flat[:, :, 2] = 1.0
+    return np.where(length > 1e-9, v / np.where(length > 1e-9, length, 1.0), flat) * 0.5 + 0.5
+
+
+def levels(role, top):
+    """Each mip's codes in 0..1 as the texture stores them, down to 1 by 1: colour halved in linear light then
+    stored sRGB, a normal map's vectors halved and made unit again, a mask's values halved and stored sRGB."""
+    out, level = [], top
     while True:
+        out.append(_unit(level) if role == 'Normal' else to_srgb(level))
         side = level.shape[0]
-        block = level if side >= 4 else np.repeat(np.repeat(level, 4 // side, 0), 4 // side, 1)
-        out.append((max(side, 4), max(side, 4), dxt1.encode_blocks(dxt1.image_blocks(block).reshape(-1, 16, 3))))
         if side == 1:
             return out
         level = level.reshape(side // 2, 2, side // 2, 2, 3).mean((1, 3))
-        if normal:
-            v = level * 2.0 - 1.0
-            length = np.linalg.norm(v, axis=2, keepdims=True)
-            level = (v / np.where(length > 1e-9, length, 1.0)) * 0.5 + 0.5
+
+
+def encode(role, top, pool=None):
+    """[(width, height, DXT1 bytes)] (the module's notes: under 4 by 4 one 4 by 4 block)."""
+    images = []
+    for level in levels(role, top):
+        side = level.shape[0]
+        images.append(level if side >= 4 else np.repeat(np.repeat(level, 4 // side, 0), 4 // side, 1))
+    blocks = dxt1.encode_mips(images, pool)
+    return [(max(i.shape[1], 4), max(i.shape[0], 4), b) for i, b in zip(images, blocks)]
+
+
+def _cache_file(cache, key):
+    return Path(cache).joinpath(*FOLDER, key, 'mips')
+
+
+def encoded(cache, role, key, make, pool=None):
+    """A texture's mips (encode), read from the cache under `key` or made and kept there (None: kept nowhere). An
+    entry cut off or of another writer is made again."""
+    path = _cache_file(cache, key) if cache else None
+    if path is not None:
+        try:
+            raw = path.read_bytes()
+            head, _, body = raw.partition(b'\n')
+            meta = json.loads(head)
+            if meta.get('version') == WRITER_VERSION and meta.get('key') == key and meta.get('role') == role:
+                out, at = [], 0
+                for w, h, n in meta['mips']:
+                    out.append((w, h, body[at:at + n]))
+                    at += n
+                if at == len(body) and all(len(b) == n for (_, _, b), (_, _, n) in zip(out, meta['mips'])):
+                    return out
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    mips = encode(role, make(), pool)
+    if path is not None:
+        head = json.dumps(dict(version=WRITER_VERSION, key=key, role=role,
+                               mips=[[w, h, len(b)] for w, h, b in mips])).encode() + b'\n'
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            fd, temp = tempfile.mkstemp(dir=path.parent, prefix='.mips-')
+            with os.fdopen(fd, 'wb') as out:
+                out.write(head + b''.join(b for _, _, b in mips))
+            os.replace(temp, path)
+        except OSError:
+            pass        # (a cache that can't be written costs only the next build's encoding)
+    return mips
 
 
 # ---------------------------------------------------------------- the exports
@@ -137,23 +237,32 @@ def _tag(g, name, kind, size, index=0):
     return struct.pack('<iiiiii', g.name(name), 0, g.name(kind), 0, size, index)
 
 
+def _enum(g, name, enum, value):
+    return _tag(g, name, 'ByteProperty', 8) + struct.pack('<iiii', g.name(enum), 0, g.name(value), 0)
+
+
 def texture_data(g, mips, role, net, at):
     """A texture export's data for a place at the logical offset `at` (each mip's record saves its own position):
-    the net index, the properties as the game's textures of the role save them (without a texture cache: NeverStream
-    in its place), the native data with every mip in the package."""
+    the net index, the properties as the game's textures of the role save them (ROLE_PROPERTIES; without a texture
+    cache: NeverStream in its place), the native data with every mip in the package."""
+    rp = ROLE_PROPERTIES[role]
     side = mips[0][0]
     out = bytearray(struct.pack('<i', net))
     for name in ('SizeX', 'SizeY', 'OriginalSizeX', 'OriginalSizeY'):
         out += _tag(g, name, 'IntProperty', 4) + struct.pack('<i', side)
-    out += _tag(g, 'Format', 'ByteProperty', 8) + struct.pack('<iiii', g.name('EPixelFormat'), 0, g.name('PF_DXT1'), 0)
+    out += _enum(g, 'Format', 'EPixelFormat', 'PF_DXT1')
     out += _tag(g, 'MipTailBaseIdx', 'IntProperty', 4) + struct.pack('<i', len(mips) - 1)
-    if role != 'Diffuse':
+    if not rp['srgb']:
         out += _tag(g, 'SRGB', 'BoolProperty', 0) + b'\x00'
     out += _tag(g, 'NeverStream', 'BoolProperty', 0) + b'\x01'
     out += _tag(g, 'CompressionNoAlpha', 'BoolProperty', 0) + b'\x01'
-    if role == 'Normal':
+    if rp['unpack'] is not None:
         for k in range(3):
-            out += _tag(g, 'UnpackMin', 'FloatProperty', 4, k) + struct.pack('<f', -1.0)
+            out += _tag(g, 'UnpackMin', 'FloatProperty', 4, k) + struct.pack('<f', rp['unpack'])
+    if rp['compression']:
+        out += _enum(g, 'CompressionSettings', 'TextureCompressionSettings', rp['compression'])
+    if rp['group']:
+        out += _enum(g, 'LODGroup', 'TextureGroup', rp['group'])
     out += struct.pack('<ii', g.name('None'), 0)
     out += struct.pack('<iiii', 0, 0, 0, at + len(out) + 16)            # the source art: none
     out += struct.pack('<i', len(mips))
@@ -188,15 +297,14 @@ def _elements(walker, data, at, size):
     return out
 
 
-def add(g, p, base, custom, walker):
-    """The custom material made in the map being grown (`g`, a package_grow.Grower over the map `p`): three textures
-    and a copy of the instance `base` (an export of the map: the skin's look's material) that names them, all
-    top-level objects named from the model and its file's hash. Returns dict(material: the instance's export,
-    textures {role: export}, bytes: what they add to the map). ValueError where the base can't take them."""
+def control_rows(g, p, base, walker):
+    """(data, rows) of the control instance `base` (an export of the map): its data as the grower holds it, and the
+    offsets of its texture parameters' values ({role: offset}), its EmsValue's and its LightingGuid's. ValueError
+    where it is not the control the module's notes name."""
     import props as legacy_props
     if base <= 0 or p.cls(base) != 'MaterialInstanceConstant':
-        raise ValueError("a custom skin's look names a material instance the map holds (not %s)" % (
-            p.cls(base) if base else 'nothing'))
+        raise ValueError("a model's material is copied from a material instance the map holds (not %s)"
+                         % (p.cls(base) if base else 'nothing'))
     e = p.exports[base - 1]
     start = legacy_props.props_start(p.data, e, p.names) - e['off']
     data = bytearray(g.export_data(base))
@@ -209,29 +317,35 @@ def add(g, p, base, custom, walker):
     slots = {row['name']: row for row in arrays.get('TextureParameterValues[0]', [])}
     missing = [role for role in ROLES if role not in slots or slots[role]['kind'] != 'ObjectProperty']
     if missing:
-        raise ValueError('the base instance %s sets no texture for %s' % (p.name(base), ', '.join(missing)))
-    made = pictures(custom)
-    stem = 'XMW_%s_%s' % (custom['model'].replace('-', '_'), custom['hash'][:8])
-    template = struct.unpack_from('<i', data, slots['Diffuse']['value'])[0]
-    if template <= 0 or p.cls(template) != 'Texture2D':
-        raise ValueError("the base instance %s's Diffuse is no texture of the map's" % p.name(base))
-    entry = g.entries[template - 1]
-    cls, flags = entry.get('<i', 0), entry.get('<Q', 24)
-    textures, added = {}, 0
+        raise ValueError('the control instance %s sets no texture for %s' % (p.name(base), ', '.join(missing)))
+    ems = next((r for r in arrays.get('ScalarParameterValues[0]', []) if r['name'] == 'EmsValue'), None)
+    if ems is None or ems['kind'] != 'FloatProperty':
+        raise ValueError('the control instance %s sets no EmsValue' % p.name(base))
+    return data, dict(textures={role: slots[role]['value'] for role in ROLES}, ems=ems['value'], guid=arrays.get('guid'))
+
+
+def instance_data(g, p, base, walker, textures, net, stem):
+    """The control's copy (its data) for a slot: its texture parameters `textures` ({role: export}), EmsValue GLOW, a
+    lighting GUID of its own (from `stem`), net index `net`."""
+    data, rows = control_rows(g, p, base, walker)
     for role in ROLES:
-        mips = mip_chain(made[role], normal=role == 'Normal')
-        body = texture_data(g, mips, role, g.next_net_index(0), g.next_offset())
-        textures[role] = g.new_export(cls, 0, '%s_%s' % (stem, SUFFIX[role]), body, flags=flags, number=0)
-        struct.pack_into('<i', data, slots[role]['value'], textures[role])
-        added += len(body)
-    if custom.get('glow') is not None:
-        row = next((r for r in arrays.get('ScalarParameterValues[0]', []) if r['name'] == 'EmsValue'), None)
-        if row is None or row['kind'] != 'FloatProperty':
-            raise ValueError('the base instance %s sets no EmsValue to change' % p.name(base))
-        struct.pack_into('<f', data, row['value'], float(custom['glow']))
-    if 'guid' in arrays:
-        data[arrays['guid']:arrays['guid'] + 16] = hashlib.md5((stem + '|lighting').encode()).digest()
-    own = g.entries[base - 1]
-    struct.pack_into('<i', data, 0, g.next_net_index(0))
-    material = g.new_export(own.get('<i', 0), 0, stem, bytes(data), flags=own.get('<Q', 24), number=0)
-    return dict(material=material, textures=textures, bytes=added + len(data))
+        struct.pack_into('<i', data, rows['textures'][role], textures[role])
+    struct.pack_into('<f', data, rows['ems'], GLOW)
+    if rows['guid'] is not None:
+        data[rows['guid']:rows['guid'] + 16] = hashlib.md5((stem + '|lighting').encode()).digest()
+    struct.pack_into('<i', data, 0, net)
+    return bytes(data)
+
+
+def control_texture(g, p, base, walker):
+    """The control's Diffuse texture (an export of the map): the entry a new texture's is copied from."""
+    data, rows = control_rows(g, p, base, walker)
+    template = struct.unpack_from('<i', data, rows['textures']['Diffuse'])[0]
+    if template <= 0 or p.cls(template) != 'Texture2D':
+        raise ValueError("the control instance %s's Diffuse is no texture of the map's" % p.name(base))
+    return template
+
+
+__all__ = ['GLOW', 'LIMITS', 'MIN_SIDE', 'ROLES', 'ROLE_PROPERTIES', 'SUFFIX', 'WRITER_VERSION', 'control_rows',
+           'control_texture', 'encode', 'encoded', 'instance_data', 'levels', 'side_of', 'slot_textures', 'texture_data',
+           'to_linear', 'to_srgb']

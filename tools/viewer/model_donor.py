@@ -82,7 +82,9 @@ def choose(objects, package, hint=None):
     when the map has no such piece."""
     by_actor = {}
     for obj in objects or []:
-        if isinstance(obj, dict) and isinstance(obj.get('actor'), str):
+        # (an actor's components in the map's own level: the same path in an inherited level is another piece)
+        if isinstance(obj, dict) and isinstance(obj.get('actor'), str) and obj.get('layer') == 'base' \
+                and str(obj.get('sourcePackage') or '').casefold() == str(package).casefold():
             by_actor.setdefault(obj['actor'], []).append(obj)
     good = [parts[0] for actor, parts in by_actor.items() if len(parts) == 1 and usable(parts[0], package) is None]
     if not good:

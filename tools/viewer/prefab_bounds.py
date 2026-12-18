@@ -111,7 +111,7 @@ def component_place(o):
     return m
 
 
-MADE = ('fracWall', 'fracSlab', 'ground', 'shell')     # the kinds made from numbers (frac_walls.MADE and PLAIN)
+MADE = ('fracWall', 'fracSlab', 'ground', 'shell', 'model')     # the kinds made from numbers (frac_walls.MADE and PLAIN)
 
 
 def made_box(generated):
@@ -122,6 +122,10 @@ def made_box(generated):
     from compiler import ground_box, slab_heights
     from compiler_tables import made_wall_along, stacked_heights, wall_heights
     kind = generated['kind']
+    if kind == 'model':
+        # (a placed model stands in its asset's geometry at its scale, which the asset library holds, not the prefab:
+        # unknown here, as a piece whose donor is unread is; the page and the Build box it from its asset)
+        raise ValueError("a model's box is its asset's")
     if kind == 'shell':
         import made_shell
         return list(made_shell.local_box(generated['shell']))

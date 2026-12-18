@@ -49,7 +49,7 @@ export const PIECE_FIELDS = new Set(['actor', 'from', 'components', 'location', 
   'recipe', 'template', 'light', 'cover', 'ladder', 'id', 'flags', 'kind', 'effect', 'sound', 'generated', 'blasts', 'breaksFurther',
   'hidesWithFloor', 'state', 'sizeBy', 'durability']);
 /** The kinds of piece made from numbers (one piece each). */
-export const MADE_KINDS = new Set(['fracWall', 'fracSlab', 'ground', 'shell']);
+export const MADE_KINDS = new Set(['fracWall', 'fracSlab', 'ground', 'shell', 'model']);
 
 export const cloneBlasts = blasts => blasts.map(b => ({ at: [...b.at], radius: b.radius }));
 const objectOrNull = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);

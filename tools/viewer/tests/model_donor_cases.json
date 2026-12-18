@@ -2483,6 +2483,144 @@
    "objects": [],
    "chosen": null,
    "taken": false
+  },
+  {
+   "name": "a path the inherited level holds too is still the map's own piece",
+   "package": "URB_Bar",
+   "hint": null,
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_1",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_1.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_1",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_1.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "patch_bar",
+     "layer": "inherited",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_2",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_2.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    }
+   ],
+   "chosen": "XComLevelActor_1",
+   "taken": false
   }
  ]
 }

@@ -123,13 +123,13 @@ import props as legacy_props  # noqa: E402
 
 PACKAGE = 'XComMapEdGeo'
 CUT_PACKAGE = 'XComMapEdCut'    # the map's own meshes copied with a broken piece's hole cut in (cut_copy, F-139)
-KINDS = ('fracWall', 'fracSlab', 'ground', 'shell', 'relit')
+KINDS = ('fracWall', 'fracSlab', 'ground', 'shell', 'relit', 'model')
 MADE = ('fracWall', 'fracSlab')     # the fracturing kinds made from numbers (their own mesh and columns)
-PLAIN = ('ground', 'shell')         # the kinds made as a plain static mesh on a plain piece (no columns)
+PLAIN = ('ground', 'shell', 'model')    # the kinds made as a plain static mesh on a plain piece (no columns)
 SHELL_VERSIONS = (1,)               # a made shape's request (made shells plan, 3.3)
 # the kinds whose copy stands at scale 1 whatever its donor's (their numbers and looks are in world units: the editor
 # draws them so, custom geometry plan M4b item 5)
-UNSCALED = ('fracWall', 'fracSlab', 'ground', 'shell')
+UNSCALED = ('fracWall', 'fracSlab', 'ground', 'shell', 'model')
 # the classes a ground shape copies (plain pieces with a StaticMeshComponent, which the editor copies natively)
 GROUND_CLASSES = ('XComLevelActor', 'StaticMeshActor', 'XComOpacityFadeLevelActor')
 # the request's versions: 1, a wall's numbers; 2 (custom geometry plan, M3 item 2 and M4 item 1), with its end styles
@@ -154,6 +154,10 @@ def check(generated):
     """The copy's `generated` request, checked: dict(kind, version, wall) or ValueError."""
     if not isinstance(generated, dict) or generated.get('kind') not in KINDS:
         raise ValueError('a generated piece of an unknown kind: %r' % (generated,))
+    if generated['kind'] == 'model':
+        # a placed model of the user's assets (the asset library plan, 7.1): its record's and the compiler's fields
+        import model_writer
+        return model_writer.check(generated)
     if generated['kind'] == 'shell':
         if generated.get('version') not in SHELL_VERSIONS:
             raise ValueError('a made shape of request version %r (this Build knows %s)'
@@ -270,6 +274,9 @@ def wall_box(p, actor, location, rotation, generated):
     comp = mesh_component(p, actor)
     if kind == 'shell':
         return world_box(made_shell.local_box(generated['shell']), piece_matrix(p, comp, location, rotation, kind))
+    if kind == 'model':
+        # (its box as the compiler found it from the captured asset; add_walls holds the mesh to it)
+        return world_box(generated['build']['box'], piece_matrix(p, comp, location, rotation, kind))
     generated = looks.resolved(generated, p, p.name(actor))
     box = (local_box(generated['wall']) if kind == 'fracWall' else frac_slab.local_box(generated['slab']) if kind == 'fracSlab'
            else ground.local_box(generated['ground']))
@@ -1273,6 +1280,39 @@ def _find_material(p, path):
 MATERIAL_CLASSES = ('Material', 'MaterialInstanceConstant', 'MaterialInstanceTimeVarying')
 
 
+def model_control_path():
+    """The path of the game instance a model's material is copied from (material_control.MATERIAL)."""
+    import material_control
+    return material_control.MATERIAL
+
+
+def model_control_map():
+    import material_control
+    return material_control.MAP
+
+
+_POOL = []
+
+
+def _pool():
+    """The threads the textures' blocks are encoded on (dxt1.encode_mips: NumPy lets go of the GIL), made once."""
+    if not _POOL:
+        from concurrent.futures import ThreadPoolExecutor
+        _POOL.append(ThreadPoolExecutor(max(1, min(8, os.cpu_count() or 1))))
+    return _POOL[0]
+
+
+def model_record(item, out):
+    """A placed model's copy's fields of add_walls' record: its asset, content, placement and cut (the stable
+    identities a later stage binds baked light by), its sections and its materials."""
+    gen = item['generated']
+    b = gen['build']
+    return dict(asset=gen['model']['asset'], digest=b['digest'], placement=b['placement'], cut=list(b['cut']),
+                scale=list(gen.get('scale') or [1.0, 1.0, 1.0]), sections=out['slots'], slots=len(item['skinMaterials']),
+                materials=list(item['skinMaterials']), collides=b['collides'], simpleCollision=b['collides'],
+                notes=[n['code'] for n in out.get('notes') or []])
+
+
 def simple_flags(item):
     """Whether a made shape's mesh saves the simple-collision flags true (every mode but 'none')."""
     return made_shell.collision_mode(item['generated']['shell']) != 'none'
@@ -1540,11 +1580,13 @@ def _assemble_shells(built):
         built[k] = (*built[k][:4], meshes[index], built[k][5])
 
 
-def add_walls(g, p, items, grid, bake=True):
+def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None):
     """The generated copies `items` ([dict(original: the donor actor's export, info: clone_assembly's dict for the
     copy, generated, location, rotation, label)]) made in the map being grown: returns a record for each (dict(kind,
     copy, mesh, bodySetup, fragments, columns, vertices, triangles, box, light)). `bake`: the Build bakes the lighting
-    (each wall's lightmap its own rectangle, which the relight fills); without, each wall gets an even light."""
+    (each wall's lightmap its own rectangle, which the relight fills); without, each wall gets an even light. `assets`:
+    the build's captured assets (asset_pins.Pins) its placed models are made from, `cache` the viewer cache their
+    textures' mips are kept in (model_writer.py); `report` (a dict) is given the models' `models` (Models.report)."""
     import frac_columns
     import native_copy
     walker = native_copy.Walker(p, g)
@@ -1552,11 +1594,12 @@ def add_walls(g, p, items, grid, bake=True):
     dominant = None
     opened = {}         # (the maps of faces' looks, read once: wall_faces.face_inputs)
     templates = {}
+    models = None       # (the placed models: model_writer.Models, made with the first)
     for i, item in enumerate(items):
         bt.progress('Building shapes', i, len(items))
         original = item['original']
         # (a look named by its donor takes its recipe from the catalogue, or from measuring the donor here)
-        gen = item['resolved'] = check(item['generated'] if item['generated'].get('kind') == 'shell'
+        gen = item['resolved'] = check(item['generated'] if item['generated'].get('kind') in ('shell', 'model')
                                        else looks.resolved(item['generated'], p, p.name(original)))
         comp_old = donor_component(p, original, gen['kind'])
         if gen['kind'] in PLAIN:
@@ -1570,6 +1613,16 @@ def add_walls(g, p, items, grid, bake=True):
         donor_mesh = p.own(comp_old, 'StaticMesh') or p.effective(comp_old, 'StaticMesh', None)
         if gen['kind'] == 'relit':
             records.append(dict(kind='relit', copy=item['info']['actor'], label=item.get('label')))
+            continue
+        if gen['kind'] == 'model':
+            # (a placed model: its meshes made once a variant on one template, the first model's donor's, so two
+            # placements of one variant share their mesh whatever their donors: model_writer.Models)
+            import model_writer
+            if models is None:
+                models = model_writer.Models(assets, model_writer.template_of(p, donor_mesh))
+                models.donor_mesh = donor_mesh
+            out, name = models.mesh(gen)
+            built.append((item, comp_old, models.donor_mesh, models.template, out, name))
             continue
         if gen['kind'] == 'shell':
             if donor_mesh not in templates:
@@ -1604,21 +1657,6 @@ def add_walls(g, p, items, grid, bake=True):
         bt.progress('Building shapes', len(items), len(items))
     if not built:
         return records
-    # a skin with textures of a model's own (material_make.py, EXP-146): the instance made once for the skins that
-    # ask for the same one, in place of the look's material it is a copy of
-    customs = {}
-    for item, *_ in built:
-        if item['generated'].get('kind') != 'shell':
-            continue
-        for k, skin in enumerate(item['resolved']['shell']['skins']):
-            if not skin.get('custom'):
-                continue
-            import material_make
-            key = (item['skinMaterials'][k], json.dumps(skin['custom'], sort_keys=True))
-            if key not in customs:
-                customs[key] = material_make.add(g, p, item['skinMaterials'][k], skin['custom'], walker)
-            item['skinMaterials'][k] = customs[key]['material']
-            item['customMaterials'] = item.get('customMaterials', 0) + 1
     dominant = dominant_shadow(p)
     names = sorted({b[5] for b in built})
     package = _package(g, p, names)
@@ -1633,7 +1671,8 @@ def add_walls(g, p, items, grid, bake=True):
                     or cover_blocks.export_template(g, p, 'RB_BodySetup', outer_class='StaticMesh'))
         index = len(g.entries) + 1
         mesh = dict(out['mesh'], bodySetup=index + 1)
-        simple = item['generated'].get('kind') == 'shell' and made_shell.collision_mode(item['generated']['shell']) != 'none'
+        simple = ((item['generated'].get('kind') == 'shell' and made_shell.collision_mode(item['generated']['shell']) != 'none')
+                  or (item['generated'].get('kind') == 'model' and item['generated']['build']['collides']))
         head = struct.pack('<i', net) + mesh_properties(g, p, donor_mesh, index + 1, simple=simple)
         # (its fragments as the map's own cook saves them: an imported map of Enemy Unknown's format is licensee 59)
         data = head + gen_mesh.write(mesh, g.next_offset() + len(head), licensee=g.h['lic'])
@@ -1645,6 +1684,22 @@ def add_walls(g, p, items, grid, bake=True):
             raise RuntimeError("the generated mesh's body setup did not get the planned index")
         g.entries[index].put('<i', 8, index)
         made[name] = index
+    if models is not None:
+        # the placed models' materials and textures, in the package's group (model_writer.py): their net indices after
+        # the meshes' and body setups', the package's count raised to take them
+        control = _find_material(p, model_control_path())
+        if not control:
+            raise ValueError("the map holds no %s, which a model's material is copied from (the Build's staging brings "
+                             'it from %s)' % (model_control_path(), model_control_map()))
+        added = models.materials(g, p, walker, package, 2 * len(names) + 1,
+                                 [b[0] for b in built if b[0]['generated'].get('kind') == 'model'], control,
+                                 cache=cache, pool=_pool())
+        e = g.entries[package - 1]
+        e.put('<I', 48, 2 * len(names) + 1 + added)
+        e.data[52:68] = hashlib.md5(('%s|%s|%s' % (PACKAGE, ','.join(names), ','.join(
+            sorted(models.report()['meshes'])) + '|%d' % added)).encode()).digest()
+        if report is not None:
+            report['models'] = models.report()
     bt.phase('shapeComponents')
     for i, (item, comp_old, donor_mesh, template, out, name) in enumerate(built):
         bt.progress('Fitting shape components', i, len(built))
@@ -1653,6 +1708,7 @@ def add_walls(g, p, items, grid, bake=True):
         is_wall = item['generated']['kind'] == 'fracWall'
         plain = item['generated']['kind'] in PLAIN
         is_shell = item['generated']['kind'] == 'shell'
+        is_model = item['generated']['kind'] == 'model'
         matrix = piece_matrix(p, comp_old, item['location'], item['rotation'], item['generated']['kind'])
         if item['generated']['kind'] in UNSCALED and donor_scale(p, comp_old) is not None:
             unscale(g, p, item['original'], info['actor'], comp_old, comp_new)
@@ -1673,7 +1729,7 @@ def add_walls(g, p, items, grid, bake=True):
             # (at its donor's density, as before; its own textures are no larger than the game's largest, its ring in;
             # a made shape at its own density: its donor is any plain piece, often a stage's plate of a small atlas,
             # which would squeeze a large shape's lightmap to a few texels, F-310)
-            atlas = None if is_shell else atlas_size(p, comp_old)
+            atlas = None if is_shell or is_model else atlas_size(p, comp_old)
             out['lightmapRect'] = fit_rect(fit_rect(out['lightmapRect'], atlas), (OWN_MAX - 2, OWN_MAX - 2))
             with bt.measure('shapeLightmaps'):
                 light = own_light(g, p, comp_old, out['lightmapRect'])
@@ -1693,8 +1749,8 @@ def add_walls(g, p, items, grid, bake=True):
         gone = item.get('gone') or []
         g.relocate(comp_new, component_data(g, walker, p, comp_old, comp_new, made[name], out, paint, matrix, light,
                                             shadow, plain=plain, gone=gone, faces=faces))
-        if is_shell:
-            # (a made shape's Materials: its skins', slot by slot)
+        if is_shell or is_model:
+            # (a made shape's Materials: its skins', slot by slot; a model's, its slots' own instances)
             import native_copy
             ec = p.exports[comp_old - 1]
             g.relocate(comp_new, bytes(native_copy.set_object_array(
@@ -1734,6 +1790,7 @@ def add_walls(g, p, items, grid, bake=True):
                                     'role': made_shell.role_of(item['generated']['shell']),
                                     'collides': made_shell.collision_mode(item['generated']['shell']) != 'none'}
                                    if is_shell else {}),
+                                **(model_record(item, out) if is_model else {}),
                                 lightmapRect=out['lightmapRect'],
                                 light=(None if light is None else dict(kind='rect', rect=light['rect']) if light['kind'] == 'rect'
                                        else dict(kind='even', piece=light['piece'], light=round(light['light'], 4))),
