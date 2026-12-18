@@ -3,6 +3,8 @@ workspace's assets (map_doc.Doc.model, prefab_doc.Prefab.model) checked by the c
 workspace's store, its box the asset's at its scale. Every model is made by the test (shared_fixtures.box_model) and
 kept in a scratch folder; the user's own assets are never read. No game install is read."""
 import copy
+import json
+import os
 import shutil
 import tempfile
 import unittest
@@ -524,6 +526,145 @@ class Publishing(pf.Steps, pf.TwoEditors):
         self.assertEqual(answer['data']['code'], 'assets-not-in-library', answer)
         self.assertIn('market-stall', answer['summary'])
         self.assertEqual(self.editor_files(), before)
+
+
+
+STALLS = """\
+def generate(ctx):
+    d = ctx.doc
+    d.model('market-stall', d.x(4), d.y(4), d.z(0), tag='stall')
+    d.model('market-stall', d.x(8), d.y(4), d.z(0), deg=90, scale=[-1, 1, 1], tag='mirrored stall')
+"""
+
+
+class EndToEnd(fx.Computer):
+    """An agent's run from a fresh workspace with the editor's own tools only, offline (a stand-in server, a made-up
+    game): it imports a model, places it from a generator, checks the map, reads what it needs and what it weighs, and
+    is refused clearly where it should be. The build and its proof are the pre-release run's (BuiltEndToEnd)."""
+
+    def setUp(self):
+        super().setUp()
+        self.ws = self.workspace()
+        self.stand = sf.Stand(self, self.ws, sf.Library())
+        data = dict(sf.scene_data())
+        data['objects'] = [dict(o, sourcePackage=sf.MAP, layer='base') for o in data['objects']]
+        self.folder, _ = sf.make_map(self.ws, store=self.stand.projects, scene=data)
+
+    def mm(self, *argv):
+        with self.stand.serving():
+            code, answer, err = sf.run_main(*argv, '--workspace', self.ws.root)
+        self.assertNotEqual(answer.get('data', {}).get('code'), 'internal', err)
+        return code, answer
+
+    def generator(self, text):
+        self.folder.generator.parent.mkdir(parents=True, exist_ok=True)
+        self.folder.generator.write_text(text, encoding='utf-8', newline='\n')
+
+    def test_import_place_check_and_be_refused(self):
+        glb = self.home / 'downloads' / 'Market Stall.glb'
+        glb.parent.mkdir()
+        glb.write_bytes(box_model())
+        code, answer = self.mm('asset', 'import', glb, '--id', 'market-stall')
+        self.assertEqual(code, 0, answer)
+        code, answer = self.mm('asset', 'show', 'market-stall')
+        self.assertEqual(code, 0, answer)
+        self.assertGreater(answer['data']['forecast']['memory'], 0)
+        self.assertIn('One placement adds about', answer['summary'])
+        # (a generator that names an id the workspace has not is refused with the ids it has)
+        self.generator(STALLS.replace("'market-stall', d.x(4)", "'market-stal', d.x(4)"))
+        code, answer = self.mm('generate', 'yard')
+        self.assertNotEqual(code, 0, answer)
+        self.assertIn('market-stall', json.dumps(answer))
+        self.generator(STALLS)
+        code, answer = self.mm('generate', 'yard')
+        self.assertEqual(code, 0, answer)
+        document = json.loads((self.ws.projects / 'Spine Yard.json').read_text(encoding='utf-8'))
+        models = [r for r in document['added'] if (r.get('generated') or {}).get('kind') == 'model']
+        self.assertEqual(len(models), 2)
+        code, answer = self.mm('check', 'project', 'yard')
+        self.assertNotIn('model-missing', [f['code'] for f in answer['findings']], answer)
+        self.assertEqual(answer['data']['coverage']['pieces']['byHow'].get('asset'), 2, answer['data']['coverage'])
+        code, answer = self.mm('inspect', 'yard')
+        self.assertEqual(code, 0, answer)
+        said = [e for e in answer['data']['entries'] if e.get('model')]
+        self.assertEqual({e['model']['name'] for e in said}, {'Market Stall'})
+        code, answer = self.mm('needs', 'yard')
+        asset, = [r for r in answer['data']['needs'] if r['role'] == 'asset']
+        self.assertEqual((asset['id'], asset['state'], asset['records']), ('market-stall', 'present', 2))
+        self.assertFalse([r for r in answer['data']['needs'] if r['role'] == 'donor'])      # (a model asks for no map)
+        # the asset gone from the workspace: named, nothing crashes, and needs says how to bring it back
+        shutil.rmtree(asset_store.AssetStore(self.ws.settings()['assets']).place('model', 'market-stall'))
+        code, answer = self.mm('check', 'project', 'yard')
+        missing = [f for f in answer['findings'] if f['code'] == 'model-missing']
+        self.assertEqual(len(missing), 2, answer['findings'])
+        self.assertIn('market-stall', missing[0]['message'])
+        code, answer = self.mm('needs', 'yard')
+        asset, = [r for r in answer['data']['needs'] if r['role'] == 'asset']
+        self.assertEqual(asset['state'], 'missing')
+        self.assertIn('mapmaker asset import', asset['next'])
+
+
+
+@unittest.skipUnless(os.environ.get('XCOM_PRE_RELEASE_TESTS'), 'a real quick build, run with --pre-release')
+class BuiltEndToEnd(unittest.TestCase):
+    """The same run on the selected install, in a scratch workspace on a test port: a New map places the model, it is
+    compiled and built quick, `check size` says what it added, and the asset saved again since makes every check of
+    that build a conflict naming it (stale-assets). Nothing of the user's is written; no game runs."""
+
+    def setUp(self):
+        import settings
+        import workspace
+        import workspace_server
+        game, why = settings.game_install(settings.load_settings())
+        if not game or settings.game_kind(game) not in ('lwr', 'ew'):
+            self.skipTest('requires Enemy Within or Long War Rebalance (%s)' % why)
+        for name in ('CB2_MP_Blank', 'URB_Bar'):
+            if not (settings.game_cooked(game) / (name + '.upk')).is_file():
+                self.skipTest('requires the blank stage and Bar on the selected install')
+        if not fx.VENDOR.is_file() or workspace_server.port_taken(8793):
+            self.skipTest('requires installed viewer files and test port 8793')
+        tmp = tempfile.TemporaryDirectory(prefix='model-workspace-')
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        workspace.init(self.home / 'work')
+        self.ws = workspace.Workspace(self.home / 'work')
+        self.addCleanup(workspace_server.stop, self.ws, wait=600)
+        workspace_server.start(self.ws, ports=[8793])
+
+    def command(self, *args, code=0):
+        got, result, err = sf.run_main(*args, '--workspace', self.ws.root)
+        self.assertEqual(got, code, '%s\n%s\n%s' % (args, str(result)[:1700], err[-1200:]))
+        return result
+
+    def test_build_and_proof(self):
+        import map_runs
+        glb = self.home / 'Market Stall.glb'
+        glb.write_bytes(box_model())
+        self.command('asset', 'import', glb, '--id', 'market-stall')
+        self.command('blank', 'Stalls', '--key', 'stalls', '--size', '20', '20', '6')
+        folder = map_runs.map_of(self.ws, 'stalls')
+        folder.generator.write_text(STALLS, encoding='utf-8', newline='\n')
+        self.command('generate', 'stalls')
+        compiled = self.command('compile', 'stalls')
+        self.assertNotIn('model-missing', [f['code'] for f in compiled['findings']], compiled['findings'])
+        built = self.command('build', 'stalls', '--quick')
+        self.assertEqual([a['id'] for a in built['data']['assets']], ['market-stall'])
+        size = self.command('check', 'size', 'stalls')
+        stall, = size['data']['assets']['assets']
+        self.assertEqual((stall['id'], stall['placements']), ('market-stall', 2))
+        self.assertGreater(stall['memory'], 0)
+        self.assertIn('Your assets:', size['summary'])
+        runs = self.command('runs', 'stalls')
+        self.assertEqual(runs['data']['runs'][0]['current'], True)
+        store = asset_store.AssetStore(self.ws.settings()['assets'])
+        record = store.load('model', 'market-stall')
+        store.save('model', 'market-stall', dict(record, size=1.5), expected=record['revision'])
+        stale = self.command('check', 'size', 'stalls', code=3)
+        self.assertEqual(stale['data']['code'], 'stale-assets')
+        self.assertIn('market-stall', stale['summary'])
+        runs = self.command('runs', 'stalls')
+        self.assertFalse(runs['data']['runs'][0]['current'])
+        self.assertTrue(runs['data']['runs'][0]['assetsChanged'])
 
 
 if __name__ == '__main__':
