@@ -1246,7 +1246,7 @@ def shell_materials(p, shell, files=None, opened=None):
     out = []
     for k, skin in enumerate(shell['skins']):
         path = skin['look']['material']
-        found = _find_material(p, path)
+        found = material_source.find(p, path)
         if not found:
             raise ValueError("skin %d's material %s is not in the map (its look's map %s was not staged)"
                              % (k, path, skin['look'].get('map') or 'is not named'))

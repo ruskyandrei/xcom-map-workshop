@@ -100,8 +100,9 @@ def stage(dest, donors, cooked, schema, donor_class, donor_file):
     (transplant.Destination) grows, as assets with what they refer to, each once and only where the map has none of
     that path (transplant.bring with assets). `donor_class` and `donor_file` are transplant's Donor and donor_file.
     Returns (report rows [dict(map, file, actors, skins (the materials skins named), materials, objectsBrought,
-    objectsReused, bytes, brought)], {map: its file})."""
-    import frac_walls
+    objectsReused, bytes, brought)], {map: its file}). The materials are found and brought by material_source's rule
+    for a pinned source: the look's map, what the map being staged holds not brought again."""
+    import material_source
     import transplant
     rows, files = [], {}
     by_map = {}
@@ -118,21 +119,18 @@ def stage(dest, donors, cooked, schema, donor_class, donor_file):
                 refs = donor_materials(donor.p, actor)
             except FaceError as error:
                 raise transplant.DonorError('donor-changed', str(error)) from None
-            for ref in refs:
-                if ref > 0 and ref not in wanted and dest.assets.get(donor.key(ref)) is None:
-                    wanted.append(ref)
+            material_source.missing(dest, donor, refs, wanted)
         for material in dict.fromkeys(d['material'] for d in group if d.get('material')):
-            ref = frac_walls._find_material(donor.p, material)
+            ref = material_source.find(donor.p, material)
             if not ref:
                 raise transplant.DonorError('donor-changed', '%s holds no material %s, which a made shape\'s skin names'
                                             % (path.name, material))
-            if ref > 0 and ref not in wanted and dest.assets.get(donor.key(ref)) is None:
-                wanted.append(ref)
+            material_source.missing(dest, donor, [ref], wanted)
         row = dict(map=path.stem, file=str(path), actors=sorted({d['actor'] for d in group if d.get('actor')}),
                    skins=sorted({d['material'] for d in group if d.get('material')}), materials=len(wanted),
                    objectsBrought=0, objectsReused=0, bytes=0, brought=[])
         if wanted:
-            r = transplant.bring(dest.g, dest, donor, wanted, assets=True)
+            r = material_source.bring_roots(dest, donor, wanted)
             row.update(objectsBrought=len(r['brought']), objectsReused=r['reused'], bytes=r['bytes'], brought=r['brought'])
         rows.append(row)
     return rows, files

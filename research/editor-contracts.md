@@ -1925,6 +1925,35 @@ An index not made is a stop (`materials-not-scanned`, next `mapmaker looks mater
 routes another (`no-material-index`), a stale one a warning (`materials-stale`). A running scan is one of the jobs
 that keep the workspace's server from being stopped (`workspace_server.busy`).
 
+### Where the Build takes a material named by its path (stage M2, first half; 18 December 2026)
+
+[material_source.py](../tools/bake/material_source.py) is the one rule; the Build does not call it yet (the second half
+of stage M2 does), but `wall_faces.stage` finds and brings a face look's and a skin's materials through its `find`,
+`missing` and `bring_roots` (built bytes the same as before). For each path, in order:
+
+1. `here`: the destination holds it (an export, or an import of a package loaded before any map) or an earlier bring of
+   the Build did; another version there is still the one drawn, with the note `here-differs` naming what differs.
+2. `startup`: an always-loaded package (`material_control.ALWAYS_LOADED`) holds it as an export, read from its tables
+   (`always_loaded(game)`): the destination imports it, its packages' imports first.
+3. `holder`: of the index entry's holders (game maps first), the one whose copy adds the fewest bytes to the
+   destination (`transplant.closure` against it), then the fewest objects, then the index's own order (bytes into an
+   empty map, objects) and the package's name, whatever order the entry lists them in; at most `LIMIT` (4) weights
+   are opened, one map of each. The index's `differing` maps are rejected without opening; an opened holder is
+   compared with the entry (`describe`, `reference`, `differs`: its class, parent, static switches as it draws and the
+   textures its parameters bind, where both sides hold the root, its physical material, each instance of its chain's
+   scalar and vector values, each bound texture's format and size) and rejected as `another version` with what
+   differs.
+4. `pinned` (`pins {path: map}`): the map named, found with `find`'s spelling rules; its import is `startup`.
+
+A source is `{path, how, package, file, sha256, cls, bytes, objects, differs, notes, rejected [{package, why,
+differs}]}`; `how: unavailable` adds `code` (`not-indexed`, `not-held`, `level`, `refused`, `no-compatible`) and
+`words`. `bring(dest, sources, opener)` brings each map's paths in one closure (what the destination holds or a bring
+brought is reused, so a dependency comes once), refuses an unavailable source (`Unavailable` with its code) and a map
+whose file is not the one chosen (`source-changed`); `changed(sources)` lists those. `lookup(cache, game, paths)`
+gives the entries (with their chains' instances) and its notes: `materials-not-scanned` where the cache has no index
+(every holder was read now; Cache everything or `mapmaker looks material --scan` makes it), `materials-stale` where
+the install changed since.
+
 ## 26. A placed model (project schema 23, prefab schema 11; 18 December 2026, asset library stage L1b)
 
 A model of the user's assets (section 24) stands in a map or a prefab as a made piece of kind `model`: an added record

@@ -1,14 +1,17 @@
 """The records and helpers more than one suite's tests share (review finding 58): their one home, which each suite's
 fixtures module names and takes what its tests need from (tools/viewer/tests/viewer_fixtures.py,
 tools/bake/tests/fixtures.py, tools/editor/tests/editor_fixtures.py), so that no suite reads another's folder or
-imports another's tests. It imports none of the tools.
+imports another's tests. It imports none of the tools when it loads: material_map and material_schema import the
+mesh writer and the schema reader as they run, which a suite's tests have on their path.
 
 The DefaultMaps records' file stays beside tools/patch/tests/test_ship_record.ps1, the patch tool's test it was copied
 for, which reads it there too (and the change ledger links it there); this module is the one place the Python tests
 name it.
 
 A small package made from nothing (made_up_package), for the readers' and writers' tests of the upk, editor and
-viewer suites."""
+viewer suites; a map made from nothing that holds a material, its master, texture, mesh and placed component
+(material_map, with the schema its instance is walked by: material_schema), for the material index's tests and the
+Build's material source's."""
 from pathlib import Path
 import struct
 
@@ -307,3 +310,125 @@ def box_model(size=(2.0, 1.0, 4.0), pictures=True, **transform):
     mesh = g.mesh(pos, idx, nrm, uv, material)
     g.scene([g.node(mesh, name='Box', **transform)])
     return g.data()
+
+
+def material_map(cache='Textures', span=2.0, tile=2.0, paint=None, quad=96.0, kit='Kit', desc=None):
+    """A map package made from nothing (shared_fixtures.made_up_package) that holds what the material index reads
+    (material_scan.read_records): the world and its level; a top-level package `kit` (Kit) with a master material Kit.Master
+    (one texture sample parameter, Diffuse, whose default is the texture; its compiled resource, of one texture), an
+    instance of it Kit.Wall (its Diffuse set to the texture, its scalar Tile `tile`), a DXT1 texture Kit.Wall_DIF of 8 by
+    8 (Format PF_DXT1; its top mip in the texture cache `cache` when given, else in the package; its second mip in the
+    package) and a mesh Kit.Quad (a square `quad` units a side, two triangles, its texture coordinates running 0 to
+    `span`); and a mesh component in the level drawing the quad in Kit.Wall (its own painted colours `paint`, four
+    bytes as stored, or none). With `desc` the master also saves that text as its Desc: the same material in a heavier
+    package (what the material index does not compare). Returns (the package's bytes, the texture cache's
+    bytes)."""
+    import gen_mesh
+    names = ('Parent', 'ObjectProperty', 'TextureParameterValues', 'ArrayProperty', 'ScalarParameterValues',
+             'ParameterName', 'NameProperty', 'ParameterValue', 'FloatProperty', 'StructProperty', 'ExpressionGUID',
+             'Guid', 'Diffuse', 'Tile', 'Texture', 'TextureFileCacheName', 'Format', 'ByteProperty', 'EPixelFormat',
+             'PF_DXT1', 'StaticMesh', 'Materials', 'SizeX', 'SizeY', 'IntProperty', cache or 'Textures',
+             *(('Desc', 'StrProperty') if desc else ()))
+    shape = [('World', 'TheWorld', 0), ('Level', 'PersistentLevel', 1), ('Package', kit, 0),
+             ('Texture2D', 'Wall_DIF', 3), ('Material', 'Master', 3),
+             ('MaterialExpressionTextureSampleParameter2D', 'MaterialExpressionTextureSampleParameter2D_0', 5),
+             ('MaterialInstanceConstant', 'Wall', 3), ('StaticMesh', 'Quad', 3), ('StaticMeshComponent', 'Comp_0', 2)]
+    index = made_up_package([o + (b'',) for o in shape], extra_names=names)[1]['index']
+    none = struct.pack('<2i', 0, 0)
+
+    def fname(n):
+        return struct.pack('<2i', index[n], 0)
+
+    def tag(name, kind, value, sub=None):
+        return fname(name) + fname(kind) + struct.pack('<2i', len(value), 0) + (fname(sub) if sub else b'') + value
+
+    def param(name, kind, value):
+        return (tag('ParameterName', 'NameProperty', fname(name)) + tag('ParameterValue', kind, value)
+                + tag('ExpressionGUID', 'StructProperty', bytes(range(16)), 'Guid') + none)
+    # the texture: two DXT1 mips, the first in the cache (when there is one), the second in the package
+    top, second = bytes(range(32)), bytes(range(100, 108))
+    tfc = top if cache else b''
+    props = tag('Format', 'ByteProperty', fname('PF_DXT1'), 'EPixelFormat')
+    props += tag('SizeX', 'IntProperty', struct.pack('<i', 8)) + tag('SizeY', 'IntProperty', struct.pack('<i', 8))
+    if cache:
+        props += tag('TextureFileCacheName', 'NameProperty', fname(cache))
+
+    def texture(at):
+        # (an inline payload's record says where the payload lies: just past itself; `at` is where the body starts)
+        start = at + 4 + len(props) + 8
+        native = struct.pack('<4i', 0, 0, 0, start + 16) + struct.pack('<i', 2)
+        if cache:
+            native += struct.pack('<4i', 1, 32, 32, 0) + struct.pack('<2i', 8, 8)
+        else:
+            native += struct.pack('<4i', 0, 32, 32, start + len(native) + 16) + top + struct.pack('<2i', 8, 8)
+        native += struct.pack('<4i', 0, 8, 8, start + len(native) + 16) + second + struct.pack('<2i', 4, 4)
+        native += bytes(16) + struct.pack('<3i', 0, 0, 0)     # its cache's GUID; no PVRTC, Flash or ATITC mips
+        return struct.pack('<i', 0) + props + none + native
+    # the master: its expression and its compiled resource (material IDs and one texture: material_facts' reads)
+    resource = (struct.pack('<i', 0) + struct.pack('<i', 0) + struct.pack('<i', 0) + bytes(range(16, 32))
+                + struct.pack('<I', 1) + struct.pack('<2i', 1, 4) + bytes(24) + struct.pack('<i', 0) + struct.pack('<I', 0)
+                + bytes(16) + struct.pack('<i', 0) + struct.pack('<i', 0))
+    master = struct.pack('<i', 0) + (tag('Desc', 'StrProperty', fstring(desc)) if desc else b'') + none + resource
+    expression = struct.pack('<i', 0) + tag('ParameterName', 'NameProperty', fname('Diffuse')) + \
+        tag('Texture', 'ObjectProperty', struct.pack('<i', 4)) + none
+    instance = struct.pack('<i', 0) + tag('Parent', 'ObjectProperty', struct.pack('<i', 5))
+    instance += tag('TextureParameterValues', 'ArrayProperty', struct.pack('<i', 1) + param('Diffuse', 'ObjectProperty', struct.pack('<i', 4)))
+    instance += tag('ScalarParameterValues', 'ArrayProperty', struct.pack('<i', 1) + param('Tile', 'FloatProperty', struct.pack('<f', tile)))
+    instance += none
+    component = struct.pack('<i', 0) + tag('StaticMesh', 'ObjectProperty', struct.pack('<i', 8))
+    component += tag('Materials', 'ArrayProperty', struct.pack('<2i', 1, 7)) + none
+    if paint:
+        # one LOD record with override colours: no lightmap (type 0), the colours' flag, stride and count, the array
+        component += (struct.pack('<i', 1) + struct.pack('<i', 0) + struct.pack('<i', 0) + struct.pack('<i', 0)
+                      + bytes([1]) + struct.pack('<2I', 4, 4) + struct.pack('<2i', 4, 4) + bytes(paint) * 4)
+    else:
+        component += struct.pack('<i', 0)
+
+    def mesh(at):
+        positions = [(0.0, 0.0, 0.0), (quad, 0.0, 0.0), (quad, quad, 0.0), (0.0, quad, 0.0)]
+        uvs = [(0.0, 0.0), (span, 0.0), (span, span), (0.0, span)]
+        vertices = [(bytes([255, 128, 128, 255]), bytes([128, 128, 255, 255]), [uv]) for uv in uvs]
+        lod = dict(sections=[dict(material=7, collision=1, oldCollision=1, shadow=1, first=0, triangles=2, minVertex=0,
+                                  maxVertex=3, slot=0, fragments=[], platform=0)],
+                   positionHead=[12, 4], positionStride=12, positions=positions, texcoords=1, vertexStride=12,
+                   fullUVs=0, vertexHead=4, vertices=vertices, colourHead=[0, 0], colourArray=None, colours=None,
+                   vertexCount=4, indices=(2, [0, 2, 1, 0, 3, 2]), wireframe=(0, []), adjacency=(0, []))
+        m = dict(bounds=gen_mesh.bounds_of(positions), bodySetup=0,
+                 kdop=gen_mesh.kdop_tree(positions, [(0, 2, 1, 0), (0, 3, 2, 0)]), version=18, optimisation=[],
+                 simplified=0, lods=[lod], tail=dict(lodInfo=0, thumbnail=bytes(16), source=(0, b''), crc=0,
+                                                       guid=bytes(16), positionsVersion=0, factors=[], removeDegenerates=0))
+        return struct.pack('<i', 0) + none + gen_mesh.write(m, at + 12)
+    bodies = {'TheWorld': struct.pack('<i', 0) + none,
+              'PersistentLevel': struct.pack('<i', 0) + none + struct.pack('<ii', 2, 0),
+              kit: struct.pack('<i', 0) + none, 'Wall_DIF': texture(0), 'Master': master,
+              'MaterialExpressionTextureSampleParameter2D_0': expression, 'Wall': instance, 'Quad': mesh(0),
+              'Comp_0': component}
+    # the texture's and the mesh's records name where they lie: made once to learn their places, then again with them
+    _, places = made_up_package([(c, o, w, bodies[o]) for c, o, w in shape], extra_names=names)
+
+    def place(name):
+        return places['end'] + sum(len(bodies[o]) for _, o, _ in shape[:[o for _, o, _ in shape].index(name)])
+    bodies['Wall_DIF'] = texture(place('Wall_DIF'))
+    bodies['Quad'] = mesh(place('Quad'))
+    data, _ = made_up_package([(c, o, w, bodies[o]) for c, o, w in shape], extra_names=names)
+    return data, tfc
+
+
+def material_schema():
+    """The script packages' schema (tools/upk/schema.py's form) of what material_map's instance saves: what a
+    closure of it reads its arrays' elements by."""
+    import schema
+    guid = 'Core.Object.Guid'
+    value = lambda kind: dict(kind='ScriptStruct', super=None, order=['ParameterName', 'ParameterValue', 'ExpressionGUID'],  # noqa: E731
+                              props=dict(ParameterName=dict(kind='NameProperty'), ParameterValue=dict(kind=kind),
+                                         ExpressionGUID=dict(kind='StructProperty', struct=guid)))
+    owner = 'Engine.MaterialInstanceConstant'
+    structs = {owner: dict(kind='Class', super=None, order=[], props=dict(
+                   Parent=dict(kind='ObjectProperty'),
+                   TextureParameterValues=dict(kind='ArrayProperty', inner=dict(kind='StructProperty', struct=owner + '.TextureParameterValue')),
+                   ScalarParameterValues=dict(kind='ArrayProperty', inner=dict(kind='StructProperty', struct=owner + '.ScalarParameterValue')))),
+               owner + '.TextureParameterValue': value('ObjectProperty'),
+               owner + '.ScalarParameterValue': value('FloatProperty'),
+               guid: dict(kind='ScriptStruct', super=None, order=['A', 'B', 'C', 'D'],
+                          props={k: dict(kind='IntProperty') for k in 'ABCD'})}
+    return schema.Schema(dict(structs=structs, raw=[guid]))
