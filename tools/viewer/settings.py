@@ -6,9 +6,9 @@ where every program sees the same file (the Microsoft Store's Python redirects w
 folder of its own, out of sight of PowerShell and the lab tools).
 The XCOM_MAP_WORKSHOP_SETTINGS environment variable names another file (tests use it). Unset folders take defaults
 (default_folders): in a release, projects and builds in the editor's own folder; else, and the cache always, under
-Documents\\XCOM Map Workshop. The game install has no default: building needs it set. UDK is optional (only a
-patch would need it, and no edit the editor builds has one). The doctor reports each prerequisite as found, missing
-or wrong, with what to do.
+Documents\\XCOM Map Workshop; the user's assets there too, for every copy (assets_default). The game install has no
+default: building needs it set. UDK is optional (only a patch would need it, and no edit the editor builds has one).
+The doctor reports each prerequisite as found, missing or wrong, with what to do.
 
 The game install is XCOM: Enemy Within with Long War Rebalance, or plain Enemy Within (game_kind tells them apart):
 what is Long War's in it (landing-zone and mini-mod config, LWR's streamed patches) is used where the install has it.
@@ -36,9 +36,8 @@ APP = 'XCOM Map Workshop'
 # prefabs: the user's prefab library (tools/viewer/prefabs.py), one file for each prefab; unset, a `prefabs` folder
 # beside the projects folder. imported: the library of imported maps (tools/viewer/map_sources.py), one folder for each
 # map; unset, an `Imported maps` folder beside the projects folder. assets: the user's own models, materials and saved
-# looks (tools/viewer/asset_store.py); unset, an `assets` folder beside the projects folder, found as the prefab
-# library is (`beside_projects`): what a user imports outlives every upgrade, so it is never in a folder an upgrade
-# replaces, and a portable copy unpacked somewhere new finds the one already in Documents.
+# looks (tools/viewer/asset_store.py); unset, Documents\XCOM Map Workshop\assets for every copy of the editor, wherever
+# its projects are (assets_default): what a user imports outlives every upgrade and every copy's folder.
 KEYS = ('projects', 'output', 'cache', 'game', 'install', 'udk', 'lab', 'prefabs', 'imported', 'assets')
 IMPORTED_FOLDER = 'Imported maps'
 ASSETS_FOLDER = 'assets'
@@ -120,16 +119,18 @@ def default_folders(root=None, home=None):
     return result
 
 
-def beside_projects(projects, stored, name):
-    """The folder `name` beside the projects folder (`projects`), the default of a library the user fills (the prefab
-    library, the user's assets): or, while the settings set no projects folder of their own (`stored`), the one of
-    that name under Documents\\XCOM Map Workshop when it holds anything and the one beside the projects nothing. So a
-    portable copy unpacked somewhere new finds the library an earlier copy or an install kept in Documents, even with
-    no projects there, and never puts it out of sight."""
-    here = projects.parent / name
-    previous = documents() / APP / name
-    return (previous if stored.get('projects') is None and _holds_anything(previous) and not _holds_anything(here)
-            else here)
+def assets_default(projects):
+    """Where the user's assets are kept when the settings name no folder for them: Documents\\XCOM Map
+    Workshop\\assets, for every copy of the editor (installed or portable, a release or the repository, its own folder
+    writable or not), wherever its projects are. What a user imports is kept across editor upgrades, so it is never in
+    a copy's own folder: a newer copy unpacked into a new folder finds the same library, and deleting an older copy's
+    folder deletes none of it. One exception, so no imports go out of sight: while that folder holds nothing and an
+    `assets` folder beside the projects folder (`projects`) holds something (the default of earlier builds of the asset
+    library, never released), that one is the library. Nothing is moved or copied: the user can name either folder in
+    the settings, or move the files into Documents, after which that one is taken."""
+    home = documents() / APP / ASSETS_FOLDER
+    beside = Path(projects).parent / ASSETS_FOLDER
+    return beside if not _holds_anything(home) and _holds_anything(beside) else home
 
 
 def load_settings(path=None):
@@ -144,11 +145,16 @@ def load_settings(path=None):
         if value is None: continue
         if not isinstance(value, str) or not value.strip(): raise ValueError(f'{path}: "{key}" must be a folder path')
         result[key] = Path(value)
-    # the prefab library and the user's assets go beside the projects, wherever they are
+    # the prefab library goes beside the projects, wherever they are
     if result['prefabs'] is None:
-        result['prefabs'] = beside_projects(result['projects'], stored, 'prefabs')
+        beside_projects = result['projects'].parent / 'prefabs'
+        previous = documents() / APP / 'prefabs'
+        # A portable upgrade can find a standalone prefab library in Documents even with no projects there.
+        result['prefabs'] = (previous if stored.get('projects') is None and _holds_anything(previous)
+                             and not _holds_anything(beside_projects) else beside_projects)
+    # the user's assets are under Documents\XCOM Map Workshop, for every copy of the editor
     if result['assets'] is None:
-        result['assets'] = beside_projects(result['projects'], stored, ASSETS_FOLDER)
+        result['assets'] = assets_default(result['projects'])
     # the imported maps go beside the projects too (a release's own folder, else Documents\XCOM Map Workshop)
     if result['imported'] is None:
         result['imported'] = result['projects'].parent / IMPORTED_FOLDER

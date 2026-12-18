@@ -47,7 +47,9 @@ class Computer(unittest.TestCase):
         self.user = self.home / 'user'
         self.user.mkdir()
         self.user_settings = self.user / 'settings.json'
-        stores = {key: str(self.user / name) for key, name in (('projects', 'projects'), ('output', 'builds'), ('cache', 'cache'))}
+        # (the assets named too: unset, they are the real Documents' library, which a test never reaches)
+        stores = {key: str(self.user / name) for key, name in (('projects', 'projects'), ('output', 'builds'), ('cache', 'cache'),
+                                                               ('assets', 'assets'))}
         self.user_settings.write_text(json.dumps(dict(stores, game=str(self.game))), encoding='utf-8', newline='\n')
         before = os.environ.get('XCOM_MAP_WORKSHOP_SETTINGS')
         os.environ['XCOM_MAP_WORKSHOP_SETTINGS'] = str(self.user_settings)

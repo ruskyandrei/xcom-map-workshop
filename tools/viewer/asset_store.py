@@ -1,5 +1,6 @@
 """The user's own assets on disk (the asset library plan, sections 3, 4.2 and 4.3): models, materials made from
-pictures and saved looks, in the folder the `assets` setting names (by default beside the projects: settings.py).
+pictures and saved looks, in the folder the `assets` setting names (by default Documents\\XCOM Map Workshop\\assets:
+settings.assets_default).
 
     models/<id>/asset.json          xcom-map-workshop/model, schemaVersion 1: the record
     models/<id>/model.glb           the self-contained .glb the user imported, as it was

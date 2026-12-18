@@ -1531,8 +1531,9 @@ them is seen as a change to it.
 - **The workspace's stores are a settings file.** The server and every tool the map maker starts get
   `XCOM_MAP_WORKSHOP_SETTINGS` naming `.mapmaker/settings.json`, whose cache, projects, builds, prefabs, imported
   maps, assets and logs folders are the workspace's; the game folder is the only thing read from the user's own
-  settings. A workspace made before the `assets` setting has none in its file and takes `.mapmaker/assets`, the
-  folder beside its projects.
+  settings. A workspace made before the `assets` setting has none in its file and takes `.mapmaker/assets` all the
+  same: a store the file does not name is the workspace's own folder ([workspace.py](../tools/mapmaking/workspace.py)
+  `Workspace.settings`), never the editor's default, which for the assets is the user's own library (section 24).
   Its test server runs with `--dry-play` and an install folder of the workspace's, so nothing reaches the game.
 - **Routes it reads and writes** on its own server: the map catalogue and a map's export, `/library.json?index=1`
   and `/library/piece.json`, `/looks/{walls,slabs,ground}.json`, `POST /prefabs/size`, the project routes (a save
@@ -1680,11 +1681,16 @@ When a contract changes, update the producer, all affected consumers and the shi
 
 ## 24. The user's assets on disk (asset schema 1; 18 December 2026, asset library stage L1a)
 
-The user's own models, materials made from pictures and saved looks are kept in the **assets folder**: the `assets`
-setting, by default beside the projects (`<editor>\assets` in a release, else `Documents\XCOM Map Workshop\assets`; a
-portable copy unpacked somewhere new takes a library already under Documents while its settings name no projects
-folder: `settings.beside_projects`, as for the prefab library). A workspace keeps its own in `.mapmaker/assets`
-(section 23). [asset_store.py](../tools/viewer/asset_store.py) (`AssetStore`) is the one reader and writer.
+The user's own models, materials made from pictures and saved looks are kept in the **assets folder**: the folder the
+`assets` setting names, else `Documents\XCOM Map Workshop\assets` (`settings.assets_default`), for every copy of the
+editor, installed or portable, run from a release or the repository, its own folder writable or not. It does not
+follow the projects folder, which in a release is the editor's own: what a user imports is kept across editor
+upgrades, so it is never in a copy's own folder, a newer copy unpacked into a new folder finds the same library, and
+deleting an older copy's folder deletes none of it. One exception keeps imports in sight: while the Documents folder
+holds nothing and an `assets` folder beside the projects holds something (the default of earlier, unreleased builds of
+the asset library), that one is taken; nothing is moved or copied, and once the Documents folder holds anything it is
+the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
+[asset_store.py](../tools/viewer/asset_store.py) (`AssetStore`) is the one reader and writer.
 
 | Path under `<assets>` | Holds |
 | --- | --- |
