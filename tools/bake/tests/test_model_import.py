@@ -128,7 +128,8 @@ class ReadsAModel(Models):
 
     def test_the_games_frame_is_z_up_and_64_units_a_metre(self):
         m = model_file.read(made_shell_mesh.path_of('box'))
-        points, normals = model_file.to_game(m)
+        game = model_file.to_game(m)
+        points, normals = game['positions'], game['normals']
         flat = points.reshape(-1, 3)
         # the file's box is 2 wide (x), 1 high (y) and 4 deep (z): in the game x 128, y 256, z 64
         np.testing.assert_allclose(flat.max(0) - flat.min(0), [128.0, 256.0, 64.0])
