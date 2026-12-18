@@ -17,6 +17,10 @@
 - **Commit whenever a piece of work is done**, without waiting to be asked: a fix, a feature or a stage of a plan,
   once its tests pass, on the branch it was done on, with its ledger entry in the same commit. Leave nothing finished
   lying uncommitted at the end of a turn. Push only when the user asks.
+- **Move finished plans to done.** In the same turn that finishes implementing and checking a plan, move it
+  from `private/plans/todo` to `private/plans/done`. Do the same when a plan is replaced, naming its successor.
+  Move its supporting files with it and update links. Keep unfinished work in `todo`, including any follow-up
+  split out of a finished plan. These files stay private and out of Git.
 - **Clean up when work is merged.** In the turn that merges a branch into main, remove its worktree
   (`git worktree remove`) and delete the branch (`git branch -d`, which refuses a branch that is not merged). The
   same holds for the worktrees subagents make under `.claude/worktrees`: whoever merges an agent's branch removes
@@ -51,10 +55,9 @@
   Experiment notes, the findings register and the change ledger write placeholders too.
 - **This repository is public.** Nothing that identifies a person or a computer goes into it: no name, account,
   folder, hardware or anyone's Discord name. What cannot be public lives in `private/`, which Git ignores: our diff
-  of the unlicensed XComGame stubs, copies of other projects' source files, the Discord feedback list, the plans
-  (`private/plans/todo` for the ones not built yet, `private/plans/done` for the ones built or replaced), and every
-  picture of an experiment or check (`private/shots/`, where `mark_shots.py` writes). A note says in words what a
-  picture showed. The `repo` suite checks this; run it before a commit that adds notes or documents.
+  of the unlicensed XComGame stubs, copies of other projects' source files, the Discord feedback list, the plans,
+  and every picture of an experiment or check (`private/shots/`, where `mark_shots.py` writes). A note says in words
+  what a picture showed. The `repo` suite checks this; run it before a commit that adds notes or documents.
 - **Use targeted tests during development.** Run the full suite only when the user explicitly requests it or
   immediately before merging a large feature branch. Use [tools/run_tests.py](tools/run_tests.py) with suite
   names and `-k` to select the relevant tests. It prints
