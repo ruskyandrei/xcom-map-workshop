@@ -745,6 +745,23 @@ At the outer end of the wing the soldier had full cover but no step-out. The sto
 37 units below the ground to the side. Raising the rock shelf put the cover point at the surface and
 restored the step-out. At the other wall a ramp less than a unit above the flat floor cost two tiles
 all their cover (F-81). Extending the flat bank four units over the ramp restored it.
+
+### F-436 · The control a model's material is copied from is found on every game copy read
+**Read** (18 December 2026, [`material_control.py`](../tools/bake/material_control.py) on the four game copies of
+one computer, all Long War Rebalance; no plain Enemy Within install was there).
+- `resolve` finds URB_Bar among the install's maps as a donor is found, then
+  `ArcadeMachine.Materials.ArcadeMachine` (an instance of `PROP_Objects` with no permutation of its own), its
+  parent in the map, its three textures (all in `Textures.tfc`), EmsValue 3, its physical material
+  `PhysicalMaterials.PM_Metal` (held by `XComGame.upk`, not `Startup.upk`) and, asked to, the shader cache's map of
+  `PROP_Objects` with no switches. It took 5.5 s with the shader cache (the cache's own opening is most of it).
+- The four copies hold the same 152 Firaxis packages byte for byte and the same shader cache: what holds on one
+  holds on each.
+- A missing or changed part raises `Missing` with a code and what to do (verify the game's files, or point the game
+  setting at a complete install): `map-missing`, `map-unreadable`, `base-missing`, `base-changed`, `parent-missing`,
+  `texture-missing`, `startup-missing`, `shaders-missing`. Tested on a made-up install with each part taken away.
+- Not read: plain Enemy Within. Its URB_Bar and shader cache are Firaxis's as LWR's are (LWR does not cook the
+  game's maps), but its `XComGame.upk` is not LWR's: whether it holds PM_Metal is to be read there (EXP-L3).
+
 ### F-389: 24 copies of a 21,000-triangle model cost the game under a tenth of a map's own frame
 **Measured** (13 December 2026, [EXP-147](experiments/EXP-147-many-copies-of-a-heavy-model.md): two hidden runs on
 the LWR v3 lab copy, `stat unit` read off the game's pictures; one PC, a quick build.)
