@@ -1933,6 +1933,11 @@ class Build:
         if not foreign_faces and any((c.get('generated') or {}).get('kind') == 'shell' for c in self.natives):
             import made_shell
             foreign_faces = any(made_shell.skin_looks(c.get('generated'), self.map) for c in self.natives)
+        # (and a placed model on a map other than its material's control's: the control brought the same way,
+        # wall_faces.skin_donors)
+        if not foreign_faces and any((c.get('generated') or {}).get('kind') == 'model' for c in self.natives):
+            import wall_faces
+            foreign_faces = bool(wall_faces.skin_donors(self.natives, self.map))
         if not (any(c.get('donor') for c in self.natives) or foreign_effects or foreign_sound or foreign_faces):
             return
         out = self.work / 'transplant'

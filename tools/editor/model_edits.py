@@ -85,7 +85,8 @@ class ModelEdits:
         out = rec['actor']
         g = rec['generated']
         for field, why in REFUSED:
-            if field in rec:
+            # (a field set to nothing asks nothing: a prefab's pieces carry partner and prefab as null)
+            if rec.get(field) not in (None, False):
                 self.refuse(rec, where, 'durability-kind' if field == 'durability' else 'model-field',
                             '%s is not set on a model: %s' % (field, why))
                 return

@@ -112,7 +112,8 @@ def match_changed_donors(snapshot, cache, game, imported=None):
     those pieces matched by their recipes, as placing does (prefabs.recover_sources), with a warning naming the map.
     A piece with no match is left out."""
     expected = {d['package'].casefold(): d['sha256'] for d in snapshot.get('donors', []) if 'sha256' in d}
-    packages = {p['from']['package'] for p in snapshot['pieces'] if p.get('from')}
+    packages = {p['from']['package'] for p in snapshot['pieces']
+                if p.get('from') and (p.get('generated') or {}).get('kind') != 'model'}
     if not expected or game is None:
         return snapshot, []
     changed = []
@@ -144,9 +145,11 @@ def resolve_sources(snapshot, cache, game, imported=None):
     among them, `imported`). A piece whose source can't be had is left out of the snapshot and named in `notes`."""
     snapshot, notes = match_changed_donors(snapshot, cache, game, imported)
     sources = {}
+    # (a placed model's `from` is a hint the stage's own plain pieces stand in for, model_donor: no map is read for it)
+    model = lambda piece: (piece.get('generated') or {}).get('kind') == 'model'  # noqa: E731
     for piece in snapshot['pieces']:
         source = piece.get('from')
-        if source and 'kind' not in piece:
+        if source and 'kind' not in piece and not model(piece):
             key = source['package'], source['actor']
             sources[key] = dict(source, actor=compiler.short(source['actor']))
     resolved = dict(zip(sources, read_pieces(cache, game, sources.values(), imported)))
@@ -156,6 +159,8 @@ def resolve_sources(snapshot, cache, game, imported=None):
     donors, records, targets, gone = {}, {}, {}, []
     for piece in snapshot['pieces']:
         source = piece.get('from')
+        if model(piece):
+            continue
         if not source:
             template = piece['template']
             kind, version = template['kind'], template['version']
@@ -290,7 +295,10 @@ def make_project(snapshot, scene, placement, targets, test_id, levels=PLAYED_LEV
             kept = {k: v for k, v in record[kind].items() if k == 'follow'}
             if kept: record[kind] = kept
             else: del record[kind]
-        if 'from' in record:
+        if 'from' in record and source not in targets and (record.get('generated') or {}).get('kind') == 'model':
+            # (a placed model's `from` is only a hint, which no map lends on the stage: its donor is the stage's own)
+            pass
+        elif 'from' in record:
             record['from'] = targets[source]
             record.pop('recipe', None)
             if record.get('partner'):
@@ -352,11 +360,11 @@ def add_sky(project, ids, placement, grid, cache, game, donors):
     project['nextSerial'] = len(project['added']) + 1
 
 
-def compile_stage(project, scene, library, ids, donors):
+def compile_stage(project, scene, library, ids, donors, assets=None):
     """(report, errors, issues): the compiler's report of the stage's project; `errors` stop the test (the
     document's own, the stage's); `issues` are what the test's window lists and builds all the same: the pieces left
     out first, then the warnings, each with its piece's name in the prefab (`actor`)."""
-    spec, report = compiler.compile_project(project, scene, library=library)
+    spec, report = compiler.compile_project(project, scene, library=library, assets=assets)
     labels = {v: k for k, v in ids['added'].items()}
 
     def named(row):
@@ -411,10 +419,22 @@ def compile_stage(project, scene, library, ids, donors):
     return report, errors, gone + warnings
 
 
-def prepare(snapshot, test_id, cache, game, imported=None):
+def prepare(snapshot, test_id, cache, game, imported=None, assets=None):
     """Return the project, placement and real compiler report, or a structured ProjectError. `imported`: the library
-    of imported maps, whose maps lend the prefab's pieces too."""
+    of imported maps, whose maps lend the prefab's pieces too. `assets`: the user's assets folder, which the prefab's
+    placed models are captured from for the stage's size and compile (the test's build captures them again)."""
     validate_snapshot(snapshot)
+    import tempfile
+    import asset_pins
+    with tempfile.TemporaryDirectory(prefix='stage-assets-') as folder:
+        pins = asset_pins.capture(asset_pins.store_at(assets), snapshot, Path(folder) / 'assets', tries=1) \
+            if asset_pins.references(snapshot) else None
+        if pins is not None:
+            pins.cache = cache
+        return _prepare(snapshot, test_id, cache, game, imported, pins)
+
+
+def _prepare(snapshot, test_id, cache, game, imported, pins):
     base = lwr_file(game, 'CookedPCConsole', MAP + '.upk')
     if not base.is_file():
         refuse([issue('stage-missing', f'The game install has no {MAP}.upk.')])
@@ -429,12 +449,12 @@ def prepare(snapshot, test_id, cache, game, imported=None):
         refuse([issue('stage-grid', 'The blank map does not have the expected tile grid.')])
     snapshot, records, targets, donors, notes = resolve_sources(snapshot, cache, game, imported)
     library = compiler.Library(cache, game, imported)
-    size = measure(snapshot, library, resolved=records)
+    size = measure(snapshot, library, resolved=records, assets=pins)
     if size['unknown']:
         notes.extend(left('piece-geometry', f'The geometry of {actor} could not be read.', actor=actor)
                      for actor in size['unknown'])
         snapshot = without(snapshot, size['unknown'])
-        size = measure(snapshot, library, resolved=records)
+        size = measure(snapshot, library, resolved=records, assets=pins)
     if not snapshot['pieces'] and not snapshot.get('buildings'):
         refuse([issue('snapshot-empty', 'Nothing of this prefab can be built: every piece was left out.')] + notes,
                size=size)
@@ -446,7 +466,7 @@ def prepare(snapshot, test_id, cache, game, imported=None):
     placement = place(size['bounds'], grid, spawns)
     project, ids = make_project(snapshot, scene, placement, targets, test_id, stage_levels(size['bounds']))
     add_sky(project, ids, placement, grid, cache, game, donors)
-    report, errors, issues = compile_stage(project, scene, library, ids, donors)
+    report, errors, issues = compile_stage(project, scene, library, ids, donors, pins)
     if digest_of(base) != sha or donors.get(scene['name'], sha) != sha:
         errors.append(issue('stage-changed', 'The blank map changed during test preparation.'))
     issues = notes + issues

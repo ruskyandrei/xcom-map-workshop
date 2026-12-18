@@ -114,7 +114,7 @@ def component_place(o):
 MADE = ('fracWall', 'fracSlab', 'ground', 'shell', 'model')     # the kinds made from numbers (frac_walls.MADE and PLAIN)
 
 
-def made_box(generated):
+def made_box(generated, assets=None):
     """The box a piece made from numbers stands in, in its mesh's frame, [x0, x1, y0, y1, z0, z1], as the compiler
     boxes it (compiler.py's copies: made_wall_along and stacked_heights, slab_heights, ground_box, a shell's
     local_box): its own numbers', never its donor's mesh, which is no part of what it draws. A wall of a look the
@@ -123,9 +123,17 @@ def made_box(generated):
     from compiler_tables import made_wall_along, stacked_heights, wall_heights
     kind = generated['kind']
     if kind == 'model':
-        # (a placed model stands in its asset's geometry at its scale, which the asset library holds, not the prefab:
-        # unknown here, as a piece whose donor is unread is; the page and the Build box it from its asset)
-        raise ValueError("a model's box is its asset's")
+        # (a placed model stands in its asset's geometry at its scale: from a capture of the assets (asset_pins.Pins),
+        # as the compiler boxes it; without one it is unknown, as a piece whose donor is unread is)
+        if assets is None:
+            raise ValueError("a model's box is its asset's")
+        import asset_refs
+        import made_model
+        aid = generated['model']['asset']
+        record = assets.model(aid)['record']
+        scale, density = asset_refs.scale_of(generated), float(record['light']['density'])
+        key = made_model.variant_key(assets.row('model', aid)['digest'], scale, record['collision']['mode'], density)
+        return list(made_model.local_box(assets.geometry(aid), scale, density, None, key))
     if kind == 'shell':
         import made_shell
         return list(made_shell.local_box(generated['shell']))
@@ -142,7 +150,7 @@ def made_box(generated):
     return [along[0], along[1], float(across[0]), float(across[1]), *stacked_heights(wall)]
 
 
-def measure(document, library=None, *, resolved=None, recipes=None):
+def measure(document, library=None, *, resolved=None, recipes=None, assets=None):
     from compiler import COVER_RECIPES, cover_shape
     from library import pieces_root
     boxes, unknown, records = [], [], {}
@@ -204,11 +212,15 @@ def measure(document, library=None, *, resolved=None, recipes=None):
             # donor a tile long, or ground on a donor 12 tiles across, gave the prefab another size than it draws.
             # Its donor's record unread, it is unknown, as a plain piece's is.
             try:
-                _, objects = donor(piece['from'])
-                b = made_box(piece['generated'])
+                b = made_box(piece['generated'], assets)
                 corners = np.array([[x, y, z, 1] for x, y, z in itertools.product(b[0:2], b[2:4], b[4:6])])
                 pose = np.array(transform(piece['location'], piece['rotation'], [1, 1, 1]))
-                posed = np.concatenate([corners @ (pose @ component_place(objects[c])).T for c in piece['components']])
+                if piece['generated']['kind'] == 'model':
+                    # (a model's donor is chosen where it is built, its mesh where its actor is: model_donor)
+                    posed = corners @ pose.T
+                else:
+                    _, objects = donor(piece['from'])
+                    posed = np.concatenate([corners @ (pose @ component_place(objects[c])).T for c in piece['components']])
                 box = [*posed[:, :3].min(axis=0).tolist(), *posed[:, :3].max(axis=0).tolist()]
                 if not all(math.isfinite(v) for v in box): raise ValueError('Nonfinite geometry')
             except (ProjectError, OSError, ValueError, KeyError, TypeError, IndexError, ImportError, AttributeError,
