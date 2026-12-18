@@ -1773,6 +1773,14 @@ only from the editor's own origin):
 (`estimates.pieces.materials`). On the command line: `python -B tools/viewer/viewer.py materials scan|status|search
 [words] [--cache <cache>] [--game <install>] [--imported <library>] [--jobs 6] [--stop-file <file>]`.
 
+**What the map maker reads of it.** `mapmaker looks material <words> [--setting <words>] [--tiles] [--on plain |
+fracturing] [--scan] [--limit 60]` ([piece_sources.py](../tools/mapmaking/piece_sources.py) `run_materials`) asks the
+workspace's server `GET /materials.json`, with `--scan` `POST /materials/scan` and follows `GET /materials/scan.json`,
+then `POST /materials/search.json`; its answer's `data` is `{materials [compact entries], total, index (the summary)}`.
+An index not made is a stop (`materials-not-scanned`, next `mapmaker looks material --scan`), an editor without the
+routes another (`no-material-index`), a stale one a warning (`materials-stale`). A running scan is one of the jobs
+that keep the workspace's server from being stopped (`workspace_server.busy`).
+
 ## What E0 still lacks
 
 - **Resolver discrepancy fixtures.** Test cases capturing the known differences between the preview resolver and the

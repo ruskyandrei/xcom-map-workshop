@@ -432,6 +432,81 @@ class ResolveCommand(fx.Computer):
         self.assertIn('looked up again when next used', stale['message'])
 
 
+class MaterialsCommand(fx.Computer):
+    """mapmaker looks material: the game's materials by name, from the server's index (material_index.py's routes)."""
+
+    ENTRY = dict(path='TexLibrary_Surfaces.Materials.WallBrickD_Tan', name='WallBrickD_Tan', cls='MaterialInstanceConstant',
+                 root='GEN_MaterialParents.Master_Materials.BLDG_Enterable', permutation='own', blend='BLEND_Opaque',
+                 tags=['stone'], tiling=dict(kind='tiles', why='its uses run past one repeat and agree on it'),
+                 repeat=dict(u=192.0, v=192.1, spread=[0.999, 1.001], uses=27, source='uses'),
+                 support=dict(plain='measured', fracturing='untested'), uses=dict(plain=113, fracturing=0), holders=15,
+                 source='Act1_IntroLevel', bytes=38828, paint='ffffffff', twin=None, swatch='a9ded904d43ecea4')
+
+    def setUp(self):
+        super().setUp()
+        self.ws = self.workspace()
+        self.stand = sf.Stand(self, self.ws)
+        self.ready, self.stale = False, None
+        routes = self.stand.editor.routes
+        routes[('GET', '/materials.json')] = lambda body: dict(
+            ready=self.ready, stale=self.stale, summary=dict(game=5025) if self.ready else None,
+            scan=dict(state='ready' if self.ready else 'idle'), last=None)
+
+        def scanned(body):
+            self.ready = True
+            return dict(state='ready', progress=dict(what='reading the materials', done=2, total=2, fraction=1.0))
+        routes[('POST', '/materials/scan')] = lambda body: (202, dict(state='running'))
+        routes[('GET', '/materials/scan.json')] = sf.scripted([
+            dict(state='running', progress=dict(what='reading the materials', done=1, total=2, fraction=0.5)), scanned])
+        routes[('POST', '/materials/search.json')] = lambda body: dict(
+            total=3, entries=[self.ENTRY], stale=self.stale, summary=dict(game=5025))
+
+    def run_looks(self, *words):
+        with self.stand.serving():
+            return sf.run_main('looks', 'material', *words, '--workspace', self.ws.root)
+
+    def test_an_index_not_made_is_said_with_how_to_make_it(self):
+        code, answer, _ = self.run_looks('brick')
+        self.assertEqual((code, answer['status'], answer['data']['code']), (4, UNAVAILABLE, 'materials-not-scanned'))
+        self.assertIn("has not been built in this workspace's cache", answer['summary'])
+        self.assertTrue(answer['next'].startswith('mapmaker looks material --scan'))
+        self.assertEqual(self.stand.asked('POST', '/materials/search.json'), [])
+
+    def test_a_scan_then_a_search_by_words_and_filters(self):
+        code, answer, err = self.run_looks('brick', 'wall', '--scan', '--tiles', '--on', 'plain', '--setting', 'stone',
+                                           '--limit', '1')
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(len(self.stand.asked('POST', '/materials/scan')), 1)
+        self.assertIn('reading the materials 1/2', err)
+        [(_, _, body)] = self.stand.asked('POST', '/materials/search.json')
+        self.assertEqual(body, dict(words='brick wall', setting='stone', tiles=True, on='plain', limit=1))
+        self.assertEqual((answer['data']['materials'], answer['data']['total']), ([self.ENTRY], 3))
+        lines = answer['summary'].splitlines()
+        self.assertTrue(lines[0].startswith('TexLibrary_Surfaces.Materials.WallBrickD_Tan'), lines[0])
+        self.assertIn('tiles 192x192', lines[0])
+        self.assertIn('plain measured', lines[0])
+        self.assertEqual(lines[1], '... and 2 more (add a word, or --limit)')
+        self.assertIn("can't be put on a piece yet", answer['summary'])
+        # made: no second scan, and an index out of date is said
+        self.stale = dict(changed=['URB_Bar'], missing=[], gone=[], inputs=['Textures.tfc'])
+        code, answer, _ = self.run_looks('brick')
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(len(self.stand.asked('POST', '/materials/scan')), 1)
+        [warning] = [f for f in answer['findings'] if f['code'] == 'materials-stale']
+        self.assertIn('1 map, Textures.tfc', warning['message'])
+
+    def test_the_material_flags_belong_to_material(self):
+        with self.stand.serving():
+            code, answer, _ = sf.run_main('looks', 'wall', 'brick', '--tiles', '--workspace', self.ws.root)
+        self.assertEqual((code, answer['status']), (2, USAGE))
+        self.assertIn('--tiles is for mapmaker looks material only', answer['summary'])
+
+    def test_an_editor_without_the_index_says_so(self):
+        del self.stand.editor.routes[('GET', '/materials.json')]
+        code, answer, _ = self.run_looks('brick')
+        self.assertEqual((code, answer['data']['code']), (4, 'no-material-index'))
+
+
 def game_short(actor):
     return actor.split('.')[-1]
 

@@ -103,7 +103,7 @@ class Scans(Install):
         seen = []
         result = self.scan(progress=lambda done, total, name: seen.append((done, total)))
         self.assertEqual((result['state'], result['read'], result['kept'], result['failed']), ('done', 2, 0, []))
-        self.assertEqual(seen, [(0, 2), (1, 2), (2, 2)])
+        self.assertEqual(seen, [(0, 2), (1, 2), (2, 2), (2, 2)])     # (the last: merging)
         self.assertEqual(sorted(f.name.split('-')[0] for f in mi.packages_folder(self.cache).glob('*.json')), ['URB_A', 'URB_B'])
         index = mi.load_index(self.cache)
         self.assertEqual((index['version'], index['counts']['game'], index['counts']['roots'], index['counts']['instances']),
@@ -364,6 +364,7 @@ class Reads(Install):
             brief = mi.precache_scan(self.game, self.cache, 1, None, self.imported)      # (one job: no processes)
         self.assertEqual((brief['state'], brief['read'], brief['failed']), ('done', 2, 0))
         self.assertIn("progress: reading the game's materials 2/2", out.getvalue())
+        self.assertIn("progress: merging the index of the game's materials 2/2", out.getvalue())
         self.assertEqual(mi.plan_summary(self.cache, self.game, self.imported)['missing'], 0)
         # a scan that can't run is the brief's error, never the pieces'
         with mock.patch.object(mi, 'scan', side_effect=mi.Busy('another scan')):

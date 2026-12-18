@@ -275,6 +275,12 @@ def busy(client):
     if scan.get('state') == 'running': doing.append('the piece library is being read')
     precache = client.get('/precache.json')
     if precache.get('state') == 'running': doing.append('the cache is being filled')
+    try:
+        materials = client.get('/materials/scan.json')
+    except EditorError as error:
+        if not error.missing: raise         # (an editor from before the index of the game's materials)
+        materials = {}
+    if materials.get('state') == 'running': doing.append("the game's materials are being read")
     maps = client.get('/maps.json')
     probe = maps.get('defaultMap') or next((m['id'] for m in maps.get('maps') or []), None)
     if probe:

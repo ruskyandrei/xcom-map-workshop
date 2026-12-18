@@ -232,6 +232,7 @@ class Records(fx.Computer):
                   ('GET', '/projects/p1/build.json'): lambda body: dict(state='running'),
                   ('GET', '/library/scan.json'): lambda body: dict(state='idle'),
                   ('GET', '/precache.json'): lambda body: dict(state='idle'),
+                  ('GET', '/materials/scan.json'): lambda body: dict(state='running'),
                   ('GET', '/maps.json'): lambda body: dict(defaultMap=None, maps=[]),
                   ('POST', '/server/stop'): lambda body: stops.append(body) or dict(stopping=True)}
         editor = fx.FakeEditor(routes)
@@ -243,6 +244,7 @@ class Records(fx.Computer):
             workspace_server.stop(ws)
         self.assertEqual(stop.exception.status, CONFLICT)
         self.assertIn('Yard is building', stop.exception.message)
+        self.assertIn("the game's materials are being read", stop.exception.message)
         self.assertEqual(stops, [])
         self.assertTrue(ws.server_record.exists())
 

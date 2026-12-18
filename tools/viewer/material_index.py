@@ -60,6 +60,7 @@ LOCK_WAIT = 600.0           # seconds a scan waits for another (the server's, Ca
 SEARCH_MOST = 200           # the most entries a search answers
 PATHS_MOST = 64             # the most paths one request resolves (library_assets.MATERIALS_MOST)
 LOOKS = ('walls', 'slabs', 'ground', 'bands', 'paint')     # the catalogues under tools/bake/looks
+MERGING = 'merging'         # progress's name once every package is read and the index is being merged
 
 
 class Busy(ValueError):
@@ -304,6 +305,8 @@ def scan(game, cache, jobs=None, progress=None, stop=None, imported=None, wait=L
                          total=total, read=read, kept=kept, failed=failed, pending=pending)
             _write_json(state_path(cache), state)
             return dict(state, summary=None)
+        if progress:
+            progress(total, total, MERGING)
         index = merge(cache, game, imported, work, results, round(time.monotonic() - started, 1))
         _write_json(index_path(cache), index)
         prune(cache, index)
@@ -334,8 +337,9 @@ def precache_scan(game, cache, jobs=None, stop=None, imported=None):
     (dict(state, read, kept, failed, total, seconds) or dict(state 'failed', error)), with progress lines."""
     try:
         result = scan(game, cache, jobs, stop=stop, imported=imported,
-                      progress=lambda done, total, name: print('progress: reading the game\'s materials %d/%d'
-                                                               % (done, total), flush=True))
+                      progress=lambda done, total, name: print('progress: %s %d/%d' % (
+                          'merging the index of the game\'s materials' if name == MERGING else 'reading the game\'s materials',
+                          done, total), flush=True))
     except (Busy, ValueError, OSError) as error:
         return dict(state='failed', error=str(error))
     return {k: (len(v) if k == 'failed' else v) for k, v in result.items() if k in ('state', 'read', 'kept', 'failed',
@@ -836,8 +840,8 @@ def command(args, error):
     if args.action == 'scan':
         try:
             result = scan(game, cache, args.jobs, stop=args.stop_file, imported=imported,
-                          progress=lambda done, total, name: print(f'progress: reading the materials {done}/{total}',
-                                                                   flush=True))
+                          progress=lambda done, total, name: print('progress: %s %d/%d' % (
+                              'merging the index' if name == MERGING else 'reading the materials', done, total), flush=True))
         except (Busy, ValueError) as problem:
             error(str(problem))
         print('result: ' + json.dumps(result), flush=True)
