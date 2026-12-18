@@ -1743,8 +1743,11 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   and `source` alone is the file's own, `asset_store.reset_slot`), `collision` (`{mode: hulls|boxes|given|none, cell?: 12|24|48}`;
   an import takes `given` when the file has usable `UCX_`/`UBX_` helpers, else `boxes` with `cell` 24; a record
   without `cell` reads as 24, and one of `hulls` written before stays `hulls`: section 26.3), `light` (`{density}`,
-  lightmap texels a unit, 0.001 to 4; imports take 0.2) and optional `flags` (`walking`, `cover`, `sight`, `floor`,
-  `mouse`, each true or false). Its one file is `model.glb` (role `model`).
+  lightmap texels a unit, 0.001 to 4; imports take 0.2), optional `flags` (`walking`, `cover`, `sight`, `floor`,
+  `mouse`, each true or false) and optional `detail` (`{level}`, 0 to 99: the level of detail built where the file's
+  drawing nodes are named as levels, `_LOD0`, `.lod1` and the like, [model_detail.py](../tools/bake/model_detail.py);
+  the nodes of no level are built at every level; an import of a file of two or more levels takes the finest, a save
+  naming a level the file lacks is refused, 422 `detail-level`; left out, every part is built and a note says so). Its one file is `model.glb` (role `model`).
 - **A material** adds `base` (`{game: "Package.Group.Name"}` or null), `pictures` (`{<slot>: <file>}`: every file a
   slot's, every slot's file kept), `repeat` (two numbers or absent) and `values` (`{<name>: a number, or three or
   four}`). Its pictures are PNG, JPEG or DDS (told by their bytes, which must match the name), at most 4,096 pixels a

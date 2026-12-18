@@ -108,6 +108,7 @@ def run_show(args):
                        pictures=[dict(name=i['name'], width=i['width'], height=i['height'], bytes=len(i['data']))
                                  for i in model['images']], record=record)
     result.data['materials'] = report_slots(result, geo.get('materials') or [])
+    result.data['detail'] = report_detail(result, geo.get('detail'))
     result.keep(store.place('model', args.id), 'the asset\'s folder')
     result.summary = ('model %s, "%s", revision %d: %s by %s tiles and %s storeys (%s levels) at size %g, %d triangles, '
                       '%d slot(s)' % (args.id, record['name'], record['revision'], facts['tiles'][0], facts['tiles'][1],
@@ -162,6 +163,12 @@ def run_import(args):
     for note in answer['facts']['notes']:
         result.note(note['code'], note['message'], where=note['where'])
     report_slots(result, answer['facts'].get('slots') or [])
+    levels = answer['facts'].get('detail')
+    if levels:
+        result.note('detail-levels', 'its parts are named as %d levels of detail (%s): the import builds level %d, the '
+                    'finest, and lists the others (mapmaker asset set <id> --detail <level> builds another)' % (
+                        len(levels['levels']), ', '.join('level %d %d triangles' % (r['level'], r['triangles'])
+                                                         for r in levels['levels']), levels['finest']))
     facts = answer['facts']
     result.data.update(answer, file=str(source))
     if args.preview:
@@ -202,6 +209,15 @@ def report_slots(result, rows):
         for n in row.get('notes') or []:
             result.note(n['code'], 'its slot "%s": %s' % (row['name'], n['words']), slot=row['name'])
     return rows
+
+
+def report_detail(result, detail):
+    """The model's levels of detail and the one built (asset_model.detail_of's `detail`), said; the record back."""
+    if not detail or not detail.get('levels'):
+        return None
+    for n in detail.get('notes') or []:
+        result.note(n['code'], n['words'])
+    return detail
 
 
 def tile_forecast(record, geo):

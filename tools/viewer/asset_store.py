@@ -90,6 +90,7 @@ COLLISION_MODES = ('hulls', 'boxes', 'given', 'none')   # model_collision.MODES
 COLLISION_CELLS = (12, 24, 48)  # a filled box's cell (model_collision.CELLS); left out: 24
 COLLISION_CELL = 24
 LIGHT_DENSITY = (0.001, 4.0)
+DETAIL_LEVELS = 100         # a model's detail level, 0 to 99 (model_detail.LEVELS); left out: every part built
 SLOT_GLOW = (0.0, 16.0)     # a slot's glow strength, the game's EmsValue (model_slots.GLOW_RANGE); left out: 1
 MODEL_LIGHT = 0.2           # a model's lightmap texels a unit to start with (the plan's 6.4)
 PIVOT_MAX = 1e6
@@ -195,7 +196,7 @@ def _files(document, roles):
 
 
 def _validate_model(document):
-    _record(document, COMMON + ('files', 'size', 'pivot', 'slots', 'collision', 'light', 'flags'), 'it',
+    _record(document, COMMON + ('files', 'size', 'pivot', 'slots', 'collision', 'light', 'flags', 'detail'), 'it',
             ('files', 'size', 'pivot', 'slots', 'collision', 'light'))
     files = _files(document, ('model',))
     if [n for n, e in files.items() if e['role'] == 'model'] != ['model.glb']:
@@ -234,6 +235,11 @@ def _validate_model(document):
         raise bad(f'its collision\'s cell is not {", ".join(map(str, COLLISION_CELLS))} units.')
     light = _record(document['light'], ('density',), 'its light', ('density',))
     _number(light['density'], *LIGHT_DENSITY, 'its light density')
+    if 'detail' in document:
+        detail = _record(document['detail'], ('level',), 'its detail', ('level',))
+        level = detail['level']
+        if isinstance(level, bool) or not isinstance(level, int) or not 0 <= level < DETAIL_LEVELS:
+            raise bad(f'its detail level is not a whole number from 0 to {DETAIL_LEVELS - 1}.')
     if 'flags' in document:
         flags = document['flags']
         if not isinstance(flags, dict) or not flags or any(k not in FLAG_ROLES for k in flags) or \
@@ -654,6 +660,7 @@ class AssetStore:
                     raise ProjectError(422, 'This model can\'t be imported: ' + str(error), code=error.code,
                                        where=error.where, **error.numbers) from None
             _same_slots(record, [s if s >= 0 else None for s in model['slots']])
+            _same_detail(record, model)
         if kind == 'model':
             self._slot_materials(record)
         self.recover()
@@ -717,8 +724,11 @@ class AssetStore:
                 if name not in files and (named is None or name in named):
                     kept[name] = self.read_file(kind, asset_id, name, current)
         if kind == 'model' and 'model.glb' in kept:
-            # (the file kept as it was: the slots are still its, as the current record names them)
+            # (the file kept as it was: the slots are still its, as the current record names them; a detail level
+            # set anew is held to the file's levels, which takes reading it)
             _same_slots(document, [s.get('source') for s in current.get('slots') or []])
+            if document.get('detail') and document.get('detail') != current.get('detail'):
+                _same_detail(document, model_file.read(kept['model.glb']))
         wanted = {**kept, **files}
         document['files'] = {name: dict(role='model' if kind == 'model' else 'picture', bytes=len(data),
                                         sha256=hashlib.sha256(data).hexdigest())
@@ -807,7 +817,13 @@ class AssetStore:
         record = dict(name=name, tags=list(tags), origin=dict(how='import', file=original, at=stamp),
                       licence=licence, credits=credits, size=1, pivot=[0, 0, 0],
                       slots=model_slots(model), collision=import_collision(model), light=dict(density=MODEL_LIGHT))
+        import model_detail
+        levels = model_detail.groups(model)
+        if levels:
+            # (a file of several levels of detail builds its finest; the others are listed, never dropped unsaid)
+            record['detail'] = dict(level=levels['finest'])
         facts = model_file.facts(model)
+        facts['detail'] = levels
         import model_slots as conversion
         # (what each slot's conversion changes or leaves out: a cut-out, glass or a double-sided slot drawn opaque and
         # one-sided, its occlusion, its glow's colour; said at the import, never passed over)
@@ -915,6 +931,20 @@ def import_collision(model):
     editor itself."""
     usable = [h for h in model.get('helpers') or [] if h.get('matched') and not h.get('degenerate')]
     return dict(mode='given') if usable else dict(mode='boxes', cell=COLLISION_CELL)
+
+
+def _same_detail(record, model):
+    """A model's record's detail level is one its file names (model_detail.groups), or refused (422 detail-level)."""
+    level = (record.get('detail') or {}).get('level')
+    if level is None:
+        return
+    import model_detail
+    levels = model_detail.groups(model)
+    have = [r['level'] for r in (levels or {}).get('levels', [])]
+    if level not in have:
+        named = ', '.join(map(str, have)) or 'it names no levels'
+        raise ProjectError(422, f'Its detail level {level} is none its file names ({named}).', code='detail-level',
+                           level=level, levels=have)
 
 
 def _same_slots(record, have):

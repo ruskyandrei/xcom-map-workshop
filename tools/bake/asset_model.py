@@ -37,16 +37,19 @@ import numpy as np
 
 import made_store
 import model_collision
+import model_detail
 import model_file
 import model_slots
 
-ASSET_MODEL_VERSION = 3     # what an entry's payload holds; raised when it changes (2: helpers and collision; 3: the
-                            # second texture coordinates, tangents, vertex colours and the slots' notes)
+ASSET_MODEL_VERSION = 4     # what an entry's payload holds; raised when it changes (2: helpers and collision; 3: the
+                            # second texture coordinates, tangents, vertex colours and the slots' notes; 4: the detail
+                            # level built)
 FOLDER = 'assets'           # under the cache folder: <cache>/assets/<digest>/
 ENTRY = 'geometry'          # (made_store's kind: at most eight letters)
 CAP = 2 << 30               # the folder's most bytes (2 GiB): past it the entries read longest ago go, to CAP * 3/4
 STALE_TEMP = 3600.0
-SOURCES = ('asset_model.py', 'hulls.py', 'made_store.py', 'model_collision.py', 'model_file.py', 'model_slots.py')
+SOURCES = ('asset_model.py', 'hulls.py', 'made_store.py', 'model_collision.py', 'model_detail.py', 'model_file.py',
+           'model_slots.py')
 TILE, LEVEL, STOREY = 96.0, 64.0, 192.0     # a tile across, a level and a storey of three levels up, in game units
 DIGEST = re.compile(r'[0-9a-f]{64}')
 HERE = Path(__file__).resolve().parent
@@ -59,7 +62,7 @@ def geometry(record, data, limits=None):
     module's notes), with its collision in that frame (model_collision.make by the record's `collision`; one that
     can't be made is dict(error=...), which the Build refuses with its reason). A model_file.ModelError where the file
     is not one the reader takes."""
-    model = model_file.read(data, limits)
+    model = detail_of(model_file.read(data, limits), record.get('detail'))
     size = float(record.get('size', 1.0))
     game = model_file.to_game(model, size)
     pivot = np.array(record.get('pivot', [0, 0, 0]), np.float64) * size
@@ -73,10 +76,37 @@ def geometry(record, data, limits=None):
                colors=game['colors'], given={k: np.asarray(v, bool) for k, v in model['given'].items()},
                part=model['part'], material=model['material'], parts=list(model['parts']), slots=list(model['slots']),
                box=box, triangles=len(positions), notes=list(model['notes']), dropped=int(model['dropped']),
-               helpers=helpers)
+               helpers=helpers, drawn=list(model['drawn']), detail=model['detail'])
     geo['collision'] = collision(geo, record, limits)
     geo['materials'] = model_slots.rows(model, record.get('slots'))
     return geo
+
+
+PER_TRIANGLE = ('positions', 'normals', 'uvs', 'uv2', 'tangents', 'colors', 'part', 'material')
+
+
+def detail_of(model, detail):
+    """The model with only the triangles of its record's detail level (model_detail.chosen), its levels and what is
+    said of them in `detail` (dict(levels: model_detail.groups, level, notes)) and the names of the parts it draws in
+    `drawn`. A level its file doesn't name is a ModelError (detail-level)."""
+    try:
+        keep, drawn, notes = model_detail.chosen(model, detail)
+    except ValueError as error:
+        raise model_file.ModelError('detail-level', str(error), remedy='Set a level its file names, or none.') from None
+    out = dict(model, drawn=drawn, detail=dict(levels=model_detail.groups(model), level=(detail or {}).get('level'),
+                                               notes=notes))
+    if not keep.all():
+        if not keep.any():
+            raise model_file.ModelError('detail-level', 'its detail level %s draws no triangle' % (detail or {}).get('level'))
+        for key in PER_TRIANGLE:
+            if out.get(key) is not None:
+                out[key] = out[key][keep]
+        out['given'] = {k: v[keep] for k, v in model['given'].items()}
+        for key in ('uv2', 'tangents', 'colors'):
+            if out[key] is not None and not out['given'][key].any():
+                out[key] = None
+    out['notes'] = list(model['notes']) + [dict(code=n['code'], message=n['words'], where='the file') for n in notes]
+    return out
 
 
 def collision(geo, record, limits=None):
@@ -100,7 +130,8 @@ def facts(geo):
     return dict(box=[round(v, 3) for v in box], size=[round(v, 3) for v in size],
                 tiles=[round(size[0] / TILE, 2), round(size[1] / TILE, 2)], levels=round(size[2] / LEVEL, 2),
                 storeys=round(size[2] / STOREY, 2), triangles=geo['triangles'], parts=len(geo['parts']),
-                slots=len(geo['slots']), dropped=geo['dropped'], collision=collision_facts(geo.get('collision')))
+                slots=len(geo['slots']), dropped=geo['dropped'], collision=collision_facts(geo.get('collision')),
+                detail=geo.get('detail'))
 
 
 def collision_facts(made):
@@ -144,7 +175,8 @@ def encode(digest, geo):
                  part=np.ascontiguousarray(geo['part'], np.int64).tobytes(),
                  material=np.ascontiguousarray(geo['material'], np.int64).tobytes(),
                  helpers=_plain(geo.get('helpers') or []), collision=_plain(geo.get('collision')),
-                 materials=_plain(geo.get('materials') or []),
+                 materials=_plain(geo.get('materials') or []), drawn=list(geo.get('drawn') or geo['parts']),
+                 detail=_plain(geo.get('detail')),
                  given={k: np.ascontiguousarray(v, np.bool_).tobytes() for k, v in (geo.get('given') or {}).items()})
     for key, kind, width in ARRAYS:
         value[key] = np.ascontiguousarray(geo[key], kind).tobytes()
@@ -179,7 +211,7 @@ def decode(digest, data):
         out.update(part=np.frombuffer(value['part'], np.int64).copy(), material=np.frombuffer(value['material'], np.int64).copy(),
                    parts=value['parts'], slots=value['slots'], box=value['box'], triangles=n, notes=value['notes'],
                    dropped=value['dropped'], helpers=value['helpers'], collision=value['collision'],
-                   materials=value['materials'],
+                   materials=value['materials'], drawn=value['drawn'], detail=value['detail'],
                    given={k: np.frombuffer(v, np.bool_).copy() for k, v in value['given'].items()})
     except (KeyError, ValueError, TypeError):
         return None

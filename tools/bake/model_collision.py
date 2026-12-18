@@ -202,7 +202,7 @@ def part_hulls(geo):
 def given(geo):
     """dict(pieces, notes): the file's helpers (the module's notes) for the drawing nodes the asset draws."""
     pieces, notes = [], []
-    drawn = set(geo['parts'])
+    drawn = set(geo.get('drawn') or geo['parts'])
     loose = {_loose(p) for p in drawn}
     for h in geo.get('helpers') or []:
         if h.get('degenerate') or not h.get('matched'):

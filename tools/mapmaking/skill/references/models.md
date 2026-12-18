@@ -46,6 +46,13 @@ tags do), and `revision`. A refusal ends with status `failed`, `data.code` (for 
 `limit-triangles`) and `data.where`. A damaged asset (its file is not the one its record names) is a `conflict` with
 code `damaged`: say so and don't import it again over the top.
 
+## Levels of detail
+
+A file that holds one thing at several levels of detail, its nodes named `<name>_LOD0`, `<name>_LOD1` (or `.lod1`),
+is imported building its finest level: the import's note (`detail-levels`) and `mapmaker asset show <id>`'s
+`data.detail` list each level with its triangles, and the nodes with no level are built at every level. Another level
+is the asset's `detail`; one the file does not name is refused. Nothing is left out without a note saying so.
+
 ## Its materials
 
 Each of the file's materials is a slot, drawn with its own pictures on a game material of the older kind (colour,

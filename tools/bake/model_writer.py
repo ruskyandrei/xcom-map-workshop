@@ -133,7 +133,9 @@ class Models:
             m = self._model(gen)
             aid, digest = gen['model']['asset'], m['digest']
             if digest not in read:
-                read[digest] = model_file.read(bytes(m['data']))
+                # (the parts of its detail level only: another level's vertex colours paint nothing of it)
+                import asset_model
+                read[digest] = asset_model.detail_of(model_file.read(bytes(m['data'])), m['record'].get('detail'))
             model = read[digest]
             mats = []
             for k, slot in enumerate(m['record']['slots']):
