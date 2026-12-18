@@ -260,6 +260,36 @@ def changes(table, store):
     return out
 
 
+def store_at(root):
+    """The AssetStore of the folder `root`, or None for none set."""
+    if not root:
+        return None
+    from asset_store import AssetStore
+    return AssetStore(root)
+
+
+def settings_root():
+    """The settings' assets folder (settings.py: beside the projects unless set), or None where they can't be read."""
+    try:
+        import settings
+        return settings.load_settings().get('assets')
+    except (OSError, ValueError):
+        return None
+
+
+SETTINGS = object()     # build_changes' root: the settings' assets folder, read only where a build names assets
+
+
+def build_changes(manifest, root=SETTINGS):
+    """changes() of a build's manifest (its `assets` table; a build of no asset has none) against the assets folder
+    `root` (None: none set): the one call the editor's checks of a build against the project make. Usable from the map
+    maker too (its proof of a build reads the same manifest)."""
+    table = (manifest or {}).get('assets') if isinstance(manifest, dict) else None
+    if not table:
+        return []
+    return changes(table, store_at(settings_root() if root is SETTINGS else root))
+
+
 def stale_words(found):
     """One sentence for changes(): '' for none."""
     if not found:
@@ -267,5 +297,6 @@ def stale_words(found):
     return 'Built with other assets than the library holds now: %s.' % '; '.join(f['words'] for f in found)
 
 
-__all__ = ['PINS', 'PINS_SCHEMA', 'PINS_VERSION', 'PinError', 'Pins', 'capture', 'changes', 'canonical', 'empty_table',
+__all__ = ['PINS', 'PINS_SCHEMA', 'PINS_VERSION', 'PinError', 'Pins', 'build_changes', 'capture', 'changes', 'canonical',
+           'empty_table', 'store_at',
            'pinned_folder', 'references', 'stale_words', 'table_digest']

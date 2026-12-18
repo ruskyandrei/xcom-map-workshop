@@ -1700,7 +1700,8 @@ def serve_cache(args, ap, server, exact):
     # a scratch projects folder beside the settings' builds folder (a test server given --projects alone) must not
     # make every real variant look abandoned to the prune at start: only each variant's newest are then kept whole
     builds = BuildRunner(projects, cache_root, args.builds or settings['output'], enable=args.family,
-                         orphans=not (args.projects and not args.builds), imported=imported)
+                         orphans=not (args.projects and not args.builds), imported=imported,
+                         assets=settings.get('assets'))
     # the editor log (editor_log.py): the folders as now written as placeholders, those this server was given too
     log_folder = None if args.no_log else (args.logs or editor_log.default_folder())
     log_roots = lambda current: editor_log.roots(current, projects=projects.root, builds=builds.output,  # noqa: E731
@@ -1730,7 +1731,7 @@ def serve_cache(args, ap, server, exact):
                                       cache=Path(cache_root) / '.gamedata')
     prefab_tests = PrefabTests(builds, live)
     from tactical_preview import Preview
-    server.tactical = Preview(projects, builds.output, prefab_tests, prefabs, live)
+    server.tactical = Preview(projects, builds.output, prefab_tests, prefabs, live, assets=builds.assets)
     precache = None if exact else PrecacheRunner(live, cache_root)
     # a new project's map name (outputnames.py): checked against the projects, the builds, the game install the
     # editor reads and the one Play in game uses (both followed when the page picks another install)
@@ -1768,7 +1769,9 @@ def serve_cache(args, ap, server, exact):
         return dict(projects=str(projects.root.resolve()), output=str(builds.output.resolve()),
                     cache=str(Path(cache_root).resolve()), game=str(Path(game).resolve()),
                     udk=str(Path(current['udk']).resolve()) if current.get('udk') else None, checkGames=check,
-                    imported=str(imported.resolve()))
+                    imported=str(imported.resolve()),
+                    # (the user's assets, captured from at each attempt's dispatch: builds.capture_assets)
+                    assets=str(Path(current['assets']).resolve()) if current.get('assets') else None)
     queue = BuildQueue(projects, builds, queue_context)
 
     def settings_guard():

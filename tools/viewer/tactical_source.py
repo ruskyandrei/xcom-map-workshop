@@ -38,8 +38,9 @@ def identity(manifest, mission=None, placement=None):
 
 
 class Source:
-    def __init__(self, projects, output, tests, request, prefabs=None):
+    def __init__(self, projects, output, tests, request, prefabs=None, assets=None):
         self.projects, self.tests = projects, tests
+        self.assets = assets        # the user's assets folder: a build made of other assets is stale (asset_pins)
         self.request = request
         if not isinstance(request, dict) or set(request) - {'project', 'revision', 'mission', 'test', 'prefab'}:
             raise ValueError('Expected a saved project or prefab test.')
@@ -109,6 +110,10 @@ class Source:
                         or source.get('exporterVersion') != EXPORT_VERSION
                         or (manifest.get('picture') and manifest['picture'].get('sha256') != pictures.named(self.doc))):
                     raise stale('This build does not match the saved project. A quick build is enough.')
+                # (an asset it was made from changed, was deleted or came back since: asset_pins.build_changes)
+                import asset_pins
+                if found := asset_pins.build_changes(manifest, self.assets):
+                    raise stale(asset_pins.stale_words(found) + ' A quick build is enough.')
             rel = settings.COOKED + '/' + self.variant + '.upk'
             paths = [self.paths[0]] + [self.folder / name for name in manifest['files']]
             if rel not in manifest['files'] or any(p.resolve().parent != self.folder.resolve() / settings.COOKED for p in paths[1:]):

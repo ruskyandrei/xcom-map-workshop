@@ -133,7 +133,7 @@ def prune(cache, keep):
             shutil.rmtree(old, ignore_errors=True)
 
 
-def light(cache, output, project_id, variant, caches=None):
+def light(cache, output, project_id, variant, caches=None, assets=None):
     """The project's last Build's light for the page: what the cache holds of it (exported the first time), with what
     its manifest says: {buildId, builtAt, revision, map, actors (builtActors), project (asBuilt), pieces, textures,
     base (where its files are served)}. LightError(404) where the project's last package has none."""
@@ -157,9 +157,15 @@ def light(cache, output, project_id, variant, caches=None):
                 raise LightError(500, f'The light of the project\'s last Build could not be read: {error}')
     except publication.Busy as error:
         raise LightError(409, str(error))
+    # (the assets it was made from, and those that changed since in the folder `assets`: asset_pins; a light baked on
+    # another revision of a model is not the project's as built)
+    import asset_pins
+    changed = asset_pins.build_changes(m, assets)
     return dict(buildId=m['buildId'], builtAt=m.get('builtAt'), revision=(m.get('project') or {}).get('revision'),
                 map=(m.get('source') or {}).get('map'), actors=m['builtActors'], project=m['asBuilt'],
-                pieces=record['pieces'], textures=record['textures'], base='%s%s/' % (URL, m['buildId']))
+                pieces=record['pieces'], textures=record['textures'], base='%s%s/' % (URL, m['buildId']),
+                **({'assets': m['assets']} if m.get('assets') else {}),
+                **({'assetsChanged': [dict(kind=c['kind'], id=c['id'], words=c['words']) for c in changed]} if changed else {}))
 
 
 def main(argv=None):
