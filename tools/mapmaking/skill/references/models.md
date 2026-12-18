@@ -22,6 +22,14 @@ nothing here reaches the user's own asset library.
   command says an asset is damaged.
 - `mapmaker asset list [<words>] [--type model|material|look]` lists the assets, any newer or unreadable ones said.
 
+## From Blender
+
+The editor ships a script for Blender, `tools/blender/export_for_workshop.py` in its folder, with its guide,
+`Models from Blender.md`: it exports the selected objects as the editor reads them best (modifiers applied,
+triangulated, each object's origin its pivot, `UCX_`/`UBX_` collision objects, tangents, optionally a lightmap texture
+set) from a temporary copy, and stops on a procedural material, which must be baked to pictures first. When the user
+works in Blender, point them to it rather than to the plain glTF exporter.
+
 ## What a file must be
 
 A self-contained glTF binary (`.glb`), everything inside the one file, its pictures included, or a `.gltf` with the

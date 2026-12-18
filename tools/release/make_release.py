@@ -32,7 +32,8 @@ What goes in (dist/release/XCOM-Map-Workshop-<version>/, then the zip and the in
   browser driver the map maker's headless page runs on (its own Node.js driver inside it; no browser: the page runs
   in a compatible local browser);
 - the launchers and the getting-started README (tools/release/): "XCOM Map Workshop.cmd" and mapmaker.cmd, the map
-  maker's command (both staged with CRLF line ends, whatever their source's); the agent's entry point, an AGENTS.md
+  maker's command (both staged with CRLF line ends, whatever their source's); "Models from Blender.md", the guide to
+  the Blender export script (tools/blender, an extra: Blender runs it, the editor never imports it); the agent's entry point, an AGENTS.md
   and a CLAUDE.md that imports it (INSTALLED-AGENTS.md, INSTALLED-CLAUDE.md: what the folder is and how an agent
   makes or finds a workspace outside it; never the repository's own); the licence (LICENSE) and
   THIRD-PARTY-NOTICES.txt (Python's licence, each package's licence files, those of its .dist-info and those inside
@@ -111,7 +112,10 @@ EXTRAS = ('viewer/requirements.txt', 'viewer/version.py',
           'bake/looks/walls.json', 'bake/looks/slabs.json', 'bake/looks/ground.json', 'bake/looks/paint.json',
           'bake/looks/bands.json',
           'viewer/background_sounds.json', 'viewer/atmosphere_defaults.json', 'viewer/atmospheres.json',
-          'viewer/sun_curve.json', 'viewer/dropship_flights.json', 'viewer/patch_actions.json')
+          'viewer/sun_curve.json', 'viewer/dropship_flights.json', 'viewer/patch_actions.json',
+          # the script an artist runs inside Blender to export a model for the editor (it imports Blender's bpy: no
+          # module of ours imports it, and the embedded Python never runs it)
+          'blender/export_for_workshop.py')
 # the map maker's data, copied as Git tracks it (never an untracked file): its skill and the workspace's templates
 # whole, and of its examples only what EXAMPLES.txt there lists (one path a line under examples/, a file or a folder of
 # them; # starts a comment), with the list, so an example ships once it is named there and not before. None of it is
@@ -130,6 +134,7 @@ REFUSED_FOLDERS = ('private', '.mapmaker', 'maps', 'runs', 'cache', 'projects', 
 # written for an agent given only this folder; their sources are named apart so that an agent working on this
 # repository never reads them as its own, and the repository's developer AGENTS.md and CLAUDE.md never ship.
 TEMPLATES = {'XCOM Map Workshop.cmd': 'XCOM Map Workshop.cmd', 'mapmaker.cmd': 'mapmaker.cmd', 'README.md': 'GETTING-STARTED.md',
+             'Models from Blender.md': 'BLENDER-EXPORT.md',
              'AGENTS.md': 'INSTALLED-AGENTS.md', 'CLAUDE.md': 'INSTALLED-CLAUDE.md'}
 INSTALLER = HERE / 'installer.iss'
 ISCC_PLACES = ('Inno Setup 7', 'Inno Setup 6')
