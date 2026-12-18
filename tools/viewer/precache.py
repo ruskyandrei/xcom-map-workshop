@@ -17,10 +17,14 @@ piece version (library.PIECE_VERSION) or a map an older exporter prepared.
 
 The state: {state: idle | running | done | cancelled | failed, phase: 'pieces' | 'maps' | None, what, done, total,
 fraction, seconds, startedAt, error, options, pieces: {made, kept, failed, failures, pruned} | None,
-maps: {made, failed, failures} | None}.
+maps: {made, failed, failures} | None, materials: {state, read, kept, failed, total, seconds} | None}. The plan has
+`materials` too ({ready, stale, packages, missing}: material_index.plan_summary), and its part of the pieces'
+estimate (`estimates.pieces.materials`).
 
 The pieces are `viewer.py library precache` in a process of its own (library.precache: a donor map to a worker); it
-reads the library first when it is not there or the install's maps changed. It is a contained process tree, as a
+reads the library first when it is not there or the install's maps changed, and after the pieces it makes the index
+of the game's materials (material_index.precache_scan: the packages not read yet, then the merge), with the same
+stop file. It is a contained process tree, as a
 build is (procs.launch; review finding 48): its workers end with it, a kill ends the whole tree by its job (never by a
 process id that may have been reused), and it ends with the server. It writes a donor's pieces under the same lock as
 the server's own piece requests (library.donor_lock), so the two never write the same files at once. The maps go one after another through
@@ -99,6 +103,7 @@ class PrecacheRunner:
     def plan(self):
         import library
         pieces = dict(ready=False, stale=False, total=None, kept=None, missing=None, maps=None)
+        materials = None
         runner = self.live.library
         if runner is not None:
             try:
@@ -112,6 +117,12 @@ class PrecacheRunner:
                                   missing=missing, maps=len(donors))
             except (ProjectError, OSError, ValueError) as error:
                 pieces['error'] = getattr(error, 'message', None) or str(error)
+            # the game's materials by name, which the pieces' process makes after the pieces (material_index.py)
+            if getattr(runner, 'material_index', None) is not None:
+                try:
+                    materials = runner.material_index.plan()
+                except (ProjectError, OSError, ValueError) as error:
+                    materials = dict(error=getattr(error, 'message', None) or str(error))
         else:
             pieces['error'] = 'This server has no library.'
         maps = dict(available=self.live.exports is not None, total=0, ready=0, outdated=0, missing=0)
@@ -127,9 +138,14 @@ class PrecacheRunner:
         except OSError:
             free = None
         todo_maps = maps['missing'] + maps['outdated']
-        return dict(pieces=pieces, maps=maps, free=free, estimates=dict(
-            pieces=dict(seconds=round((pieces['missing'] or 0) * PIECE_SECONDS) + (0 if pieces['ready'] and not pieces['stale'] else 40),
-                        bytes=(pieces['missing'] or 0) * PIECE_BYTES, known=pieces['ready']),
+        # (the material index is made in the pieces' process: its part is in the pieces' estimate, and said apart)
+        import material_index
+        missing = (materials or {}).get('missing') or 0
+        made = dict(seconds=round(missing * material_index.PACKAGE_SECONDS), bytes=missing * material_index.PACKAGE_BYTES)
+        return dict(pieces=pieces, maps=maps, materials=materials, free=free, estimates=dict(
+            pieces=dict(seconds=round((pieces['missing'] or 0) * PIECE_SECONDS) + (0 if pieces['ready'] and not pieces['stale'] else 40)
+                        + made['seconds'], bytes=(pieces['missing'] or 0) * PIECE_BYTES + made['bytes'],
+                        known=pieces['ready'], materials=made),
             maps=dict(seconds=todo_maps * MAP_SECONDS, bytes=maps['missing'] * MAP_BYTES)))
 
     # ------------------------------------------------------------------------------------------------ the job
@@ -137,11 +153,11 @@ class PrecacheRunner:
         job = self.job
         if not job:
             return dict(state='idle', phase=None, what=None, done=0, total=0, fraction=None, seconds=None,
-                        startedAt=None, error=None, options=None, pieces=None, maps=None)
+                        startedAt=None, error=None, options=None, pieces=None, maps=None, materials=None)
         seconds = round(time.monotonic() - job['started'], 1) if job['state'] == 'running' else job['seconds']
         return dict(state=job['state'], phase=job['phase'], what=job['what'], done=job['done'], total=job['total'],
                     fraction=job['fraction'], seconds=seconds, startedAt=job['startedAt'], error=job['error'],
-                    options=job['options'], pieces=job['pieces'], maps=job['maps'])
+                    options=job['options'], pieces=job['pieces'], maps=job['maps'], materials=job['materials'])
 
     def running(self):
         """Whether the job runs."""
@@ -171,7 +187,7 @@ class PrecacheRunner:
                 return self._status()
             job = dict(state='running', phase=None, what='Starting', done=0, total=0, fraction=None, seconds=0,
                        startedAt=now(), started=time.monotonic(), error=None, options=want, pieces=None, maps=None,
-                       cancelled=False, pid=None)
+                       materials=None, cancelled=False, pid=None)
             self.job = job
             editor_log.write('job', job='cache everything', state='started', **want)
             threading.Thread(target=self._run, args=(job,), daemon=True).start()
@@ -264,6 +280,7 @@ class PrecacheRunner:
             raise ProjectError(500, 'Caching the pieces stopped: %s' % (lines[-1] if lines else 'exit %d' % code))
         failed = result.get('failed') or []
         with self.lock:
+            job['materials'] = result.get('materials')
             job['pieces'] = dict(made=result.get('made', 0), kept=result.get('kept', 0), failed=len(failed),
                                  failures=['%s of %s: %s' % (f['actor'], f['package'], f['error'])
                                            for f in failed[:FAILURES_SHOWN]],

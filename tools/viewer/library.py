@@ -19,7 +19,8 @@ kept in `shared` by the readers of many: share()), with the install's cooked fol
                                a map's materials by their paths, with their textures (a made shape's skins: drawn in
                                their own materials where no piece of their map is placed), kept in the same folder
   load_state(), save_state()   the user's favourites and recently used pieces: library.json beside settings.json
-  LibraryRunner                the scan as the server runs it: one at a time, with its progress
+  LibraryRunner                the scan as the server runs it: one at a time, with its progress; its `material_index`,
+                               the index of the game's materials by name (material_index.MaterialIndexRunner)
 
   python tools/viewer/viewer.py library scan [--cache <cache>] [--game <install>] [--imported <library>] [--jobs 6]
                                              [--only MAP ... [--merge]]
@@ -210,6 +211,9 @@ class LibraryRunner:
         self.piece_lock = threading.Lock()
         self.job = None
         self._index = None          # (mtime, index, its JSON bytes)
+        # the game's materials by name (material_index.py): made again with this runner when the install changes
+        from material_index import MaterialIndexRunner
+        self.material_index = MaterialIndexRunner(self.cache, game, self.imported, resolve_game=self.install)
 
     def install(self):
         if self.game is None:

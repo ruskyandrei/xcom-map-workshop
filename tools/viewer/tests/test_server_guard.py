@@ -75,10 +75,11 @@ class Server(unittest.TestCase):
     def test_dispatch_order_and_first_answer(self):
         orders = {
             'GET': ('imports map families collision wave background_sound atmospheres sun_curve flights patch_actions '
-                    'generated looks play squad manager queue setup precache library prefabs prefab_tests log project'),
+                    'generated looks play squad manager queue setup precache library materials prefabs prefab_tests log '
+                    'project'),
             'HEAD': 'wave background_sound',
-            'POST': ('stop imports map generated play squad manager queue setup precache library prefabs prefab_tests '
-                     'log project'),
+            'POST': ('stop imports map generated play squad manager queue setup precache library materials prefabs '
+                     'prefab_tests log project'),
             'PUT': 'squad library prefabs project',
             'DELETE': 'squad prefabs manager project',
         }

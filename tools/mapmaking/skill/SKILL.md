@@ -77,7 +77,11 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    <key> <piece>...` shows what a name gives (the map and actor it is copied from) and its measured box, which is
    worth reading before you lay a piece out (`--prefer <map>` as a generator's `prefer`). A generator resolves a
    name by itself, so this is for looking, not a step it needs. `mapmaker looks wall <words>` (or `slab`, `ground`)
-   finds the looks of made walls, floors and ground. Save whole buildings as prefabs:
+   finds the looks of made walls, floors and ground. `mapmaker looks material brick --tiles` searches every
+   material of the game's maps by its path, with its repeat and whether the game draws it on a plain or a
+   fracturing piece (`--on fracturing`, `--setting <words>`), from an index the workspace's server makes once
+   (`mapmaker looks material --scan`, about a minute). A material by its path can't be put on a piece yet: a made
+   piece takes a look. Save whole buildings as prefabs:
    `mapmaker prefab from-building <map> <building> "<name>"` ([prefabs.md](references/prefabs.md)). A model made
    outside the game (a `.glb`) comes into the workspace with `mapmaker asset import <file> --preview`, then without
    `--preview`; `mapmaker asset show <id>` gives its size in tiles and storeys ([models.md](references/models.md)).

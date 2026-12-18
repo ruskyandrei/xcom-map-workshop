@@ -469,7 +469,17 @@ def run_resolve(args):
     return result
 
 
+MATERIAL_SCAN_SECONDS = 1800       # the longest a material index scan is followed (a cold one takes about a minute)
+MATERIAL_ONLY = ('setting', 'tiles', 'on', 'scan')
+
+
 def run_looks(args):
+    if args.kind == 'material':
+        return run_materials(args)
+    given = [f for f in MATERIAL_ONLY if getattr(args, f, None)]
+    if given:
+        raise Stop(USAGE, '--%s is for mapmaker looks material only' % given[0],
+                   next='mapmaker looks %s %s' % (args.kind, ' '.join(args.words)))
     ws = workspace.current(args)
     result = Result('looks', args.kind)
     with workspace_server.session(ws) as client:
@@ -488,6 +498,82 @@ def run_looks(args):
     return result
 
 
+def ensure_materials(client, scan=False, wait=MATERIAL_SCAN_SECONDS):
+    """The state of the index of the game's materials (GET /materials.json); with `scan`, made or brought up to date
+    first (POST /materials/scan, followed). Stop when the server has no such index or it is not made."""
+    try:
+        status = client.get('/materials.json')
+    except EditorError as error:
+        if error.missing:
+            raise Stop(UNAVAILABLE, 'this editor has no index of the game\'s materials', code='no-material-index',
+                       next='update the editor: this one is older than its index of the game\'s materials')
+        raise
+    if scan and (not status.get('ready') or status.get('stale') or status['scan'].get('state') == 'running'):
+        progress('reading the materials of every map of the install (about a minute, once; then only what changes)')
+        if status['scan'].get('state') != 'running':
+            client.post('/materials/scan')
+
+        def done(answer):
+            if answer.get('state') == 'failed':
+                raise Stop(FAILED, 'the material index could not be made: %s' % (answer.get('error') or 'the scan failed'),
+                           code='material-scan-failed')
+            return answer.get('state') != 'running'
+        said = []
+
+        def step(answer):
+            line = '  %(what)s %(done)d/%(total)d' % answer['progress'] if answer.get('progress') else None
+            if line and line not in said[-1:]:
+                said.append(line)
+                progress(line)
+        try:
+            client.follow('/materials/scan.json', done, wait, every=3, progress=step)
+        except TimeoutError as error:
+            raise Stop(FAILED, str(error), next='mapmaker looks material --scan again: the reading goes on in the server')
+        status = client.get('/materials.json')
+        if status['scan'].get('state') == 'cancelled':
+            raise Stop(FAILED, 'the scan of the game\'s materials was cancelled; what it read is kept',
+                       next='mapmaker looks material --scan')
+    if not status.get('ready'):
+        raise Stop(UNAVAILABLE, 'the index of the game\'s materials has not been built in this workspace\'s cache',
+                   code='materials-not-scanned', next='mapmaker looks material --scan (it reads every map of the install '
+                   'once, about a minute; then only what changes)')
+    return status
+
+
+def material_line(e):
+    repeat = e.get('repeat') or {}
+    tiling = e['tiling']['kind'] + (' %.0fx%.0f' % (repeat['u'], repeat['v']) if repeat.get('u') and repeat.get('v') else '')
+    return '%-58s %-17s plain %-9s frac %-9s %s%s' % (
+        e['path'][:58], tiling[:17], e['support']['plain'], e['support']['fracturing'], ', '.join(e['tags'][:2])[:40],
+        '  (imported maps only)' if e.get('imported') else '')
+
+
+def run_materials(args):
+    """mapmaker looks material: the game's materials by name, from the server's index of them."""
+    ws = workspace.current(args)
+    result = Result('looks', 'material')
+    with workspace_server.session(ws) as client:
+        status = ensure_materials(client, scan=args.scan)
+        found = client.post('/materials/search.json', dict(words=' '.join(args.words), setting=args.setting,
+                                                            tiles=bool(args.tiles), on=args.on, limit=args.limit))
+    stale = found.get('stale') or status.get('stale')
+    if stale:
+        changed = len(stale.get('changed') or []) + len(stale.get('missing') or []) + len(stale.get('gone') or [])
+        result.warn('materials-stale', 'the install changed since the index was made (%d map%s%s): what it says of '
+                    'those may be out of date' % (changed, '' if changed == 1 else 's',
+                                                  ', ' + ', '.join(stale['inputs']) if stale.get('inputs') else ''),
+                    next='mapmaker looks material --scan')
+    lines = [material_line(e) for e in found['entries']]
+    if found['total'] > len(found['entries']):
+        lines.append('... and %d more (add a word, or --limit)' % (found['total'] - len(found['entries'])))
+    result.data.update(materials=found['entries'], total=found['total'], index=found.get('summary'))
+    result.summary = ('\n'.join(lines) if lines else 'No material matches.') + (
+        '\nA material is named by its path; support says whether the game draws it on a plain or a fracturing piece '
+        '(played, measured, untested, incompatible or unknown). A made wall, floor or ground takes a look '
+        '(mapmaker looks wall|slab|ground): a material by its path can\'t be put on a piece yet.')
+    return result
+
+
 def add_commands(commands):
     commands.group('sources', 'The pieces a map copies from: resolved and measured')
     p = commands.leaf('resolve', run_resolve, 'Resolve pieces for a map and print each one\'s measured box', group='sources',
@@ -500,9 +586,20 @@ def add_commands(commands):
     p.add_argument('--prefer', metavar='<map>', help='take each library name\'s placing in this map where it has one (as a '
                    'generator\'s ctx.sources.name(name, prefer=map)); a name it does not place is taken from another map, '
                    'and that is said')
-    p = commands.leaf('looks', run_looks, 'List the looks a made wall, floor or ground can take',
+    p = commands.leaf('looks', run_looks, 'List the looks a made wall, floor or ground can take, or the game\'s materials',
                       description='List the catalogue of looks for pieces made from numbers: each one\'s name (what a generator '
-                      'asks for), its setting and its size.')
-    p.add_argument('kind', choices=sorted(LOOK_KINDS), help='wall, slab (floors and roofs) or ground')
-    p.add_argument('words', nargs='*', help='words the name or setting must hold (any case)')
+                      'asks for), its setting and its size. With material, search every material of the game\'s maps by '
+                      'its path, root, tags or tiling, from an index the server makes once (--scan): its tiling and '
+                      'repeat, and whether the game draws it on a plain or a fracturing piece. A material by its path '
+                      'can\'t be put on a piece yet; a made piece takes a look.')
+    p.add_argument('kind', choices=sorted(LOOK_KINDS) + ['material'],
+                   help='wall, slab (floors and roofs), ground, or material (the game\'s materials by name)')
+    p.add_argument('words', nargs='*', help='words the name or setting (for material: the path, root or tags) must hold (any case)')
     p.add_argument('--limit', type=int, default=60)
+    p.add_argument('--setting', metavar='<words>', help='material: only those with a tag holding these words (brick, '
+                   'industrial, floor: tiles)')
+    p.add_argument('--tiles', action='store_true', help='material: only those that tile (a repeat its uses agree on)')
+    p.add_argument('--on', choices=('plain', 'fracturing'), help='material: only those the game draws on that kind of '
+                   'piece (played or measured)')
+    p.add_argument('--scan', action='store_true', help='material: make the index first, or bring it up to date (reads '
+                   'every map of the install once, about a minute; then only what changed)')
