@@ -16,7 +16,8 @@ and the viewer's modules, never the compiler.
                             asset the project names (asset_pins' state and what it was used for)
 
 The Build's request of a model's copy is the record's own (asset_refs.model_problem's fields) with the compiler's
-`build`: {digest: the captured content's, cut: [k, n], placement: the record's id or its actor}. A client's record can
+`build`: {digest: the captured content's, cut: [k, n], placement: the record's id or its actor, roles and collides: its
+game settings and collision from its asset, box: the cut's box in its mesh's frame}. A client's record can
 never hold it (model_problem refuses the field); the Build's check (frac_walls.check_model) holds a request to the
 captured asset by its digest.
 
@@ -125,8 +126,10 @@ class ModelEdits:
         actors = []
         roles = piece_flags.model_roles(record)
         for k in range(n):
+            lo, hi = lay['boxes'][k] if n > 1 else lay['box']
             gen = dict(g, build=dict(digest=row['digest'], cut=[k, n], placement=placement, roles=roles,
-                                     collides=piece_flags.model_collides(record)))
+                                     collides=piece_flags.model_collides(record),
+                                     box=[float(v) for j in range(3) for v in (lo[j], hi[j])]))
             name = out if n == 1 else '%s_part%d' % (out, k + 1)
             actors.append(short(name))
             extra = dict(piece=k + 1, member='added|' + out, whole=short(out)) if n > 1 else None

@@ -127,19 +127,6 @@ def _charts(p):
     return island, unit, lo, cuv
 
 
-def _corners(points):
-    """Each triangle's corners as made_mesh.assemble writes it: three, or four where a corner lies on the line of its
-    neighbours (made_mesh.collinear_corner: then it is fanned from its centre)."""
-    n = len(points)
-    out = np.full(n, 3, np.int64)
-    for k in range(3):
-        a, b, c = points[:, k - 1], points[:, k], points[:, (k + 1) % 3]
-        cr = np.linalg.norm(np.cross(b - a, c - b), axis=1)
-        limit = 1e-6 * np.maximum(1.0, np.linalg.norm(a - b, axis=1) * np.linalg.norm(b - c, axis=1))
-        out[cr < limit] = 4
-    return out
-
-
 def _share(island, cuv, first, end):
     """The charts of triangles first..end, each cut down to their share: {island: [w, h, 1.0]} and each island's low
     corner {island: (s0, t0)}."""
@@ -159,7 +146,7 @@ def _share(island, cuv, first, end):
 
 def _rect(island, cuv, first, end, density):
     charts, _ = _share(island, cuv, first, end)
-    return made_mesh.pack_rect(charts, density, MARGIN, BLOCK)[1]
+    return made_mesh.pack_rect(charts, density, MARGIN, BLOCK, MAX_TEXELS)[1]
 
 
 def layout(geo, scale, density, key=None):
@@ -173,9 +160,10 @@ def layout(geo, scale, density, key=None):
                 return held
     p = placed(geo, scale)
     island, unit, lows, cuv = _charts(p)
-    corners = _corners(p['positions'])
-    cum = np.concatenate([[0], np.cumsum(corners)])
-    n = len(corners)
+    # (three corners a triangle, as made_mesh.assemble writes a model's: it fans no triangle from its centre, so a
+    # mesh of n triangles has 3n corners at most, a degenerate one left out)
+    n = len(p['positions'])
+    cum = np.arange(n + 1) * 3
 
     def fits(first, end):
         if cum[end] - cum[first] > MAX_VERTICES:
@@ -306,7 +294,7 @@ def build(geo, scale, density, mode, template=None, cut=None, key=None):
     first, end = lay['cuts'][k]
     faces = _faces(lay, first, end)
     template = frac_slab.two_channels(template or default_template())
-    R = dict(made_shell.RECIPE, lightmap=dict(made_shell.RECIPE['lightmap'], density=float(density)))
+    R = dict(made_shell.RECIPE, lightmap=dict(made_shell.RECIPE['lightmap'], density=float(density), limit=MAX_TEXELS))
     pts = [pt for poly in faces.polys for pt in poly['points']]
     centre = tuple((min(q[j] for q in pts) + max(q[j] for q in pts)) / 2 for j in range(3))
     guid = hashlib.md5(('model|%s|%d/%d' % (key or variant_key('', scale, mode, density), k, n)).encode()).digest()

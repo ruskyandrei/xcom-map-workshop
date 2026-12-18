@@ -73,6 +73,10 @@ class Models(unittest.TestCase):
         self.assertAlmostEqual(z1 - z0, 64.0, places=3)
         self.assertAlmostEqual(x1, 480.0, places=3)
         gen = self.copies(spec)[0][1]
+        # (the request is one the Build's check takes: model_writer.check, through frac_walls.check)
+        import frac_walls
+        self.assertIs(frac_walls.check(gen), gen)
+        self.assertEqual(gen['build']['box'], [x0 - 480.0, x1 - 480.0, y0 - 480.0, y1 - 480.0, z0, z1])
         self.assertEqual(gen['build']['cut'], [0, 1])
         self.assertEqual(gen['build']['placement'], 'm-Crate_copy1')
         self.assertTrue(report['models'][0]['mirrored'])

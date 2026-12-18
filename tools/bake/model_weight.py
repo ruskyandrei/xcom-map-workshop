@@ -102,6 +102,17 @@ def measure(package, fixture):
             if body:
                 rows.append(dict(asset=r['asset'], kind='mesh', name=q.name(body), collision=True))
 
+    # (each placement's own light: its component's lightmap textures and its shadow maps' textures, read from the
+    # component as the relight left it; a quick build's even light has none of its own)
+    for r in [w for w in (fixture.get('nativeCopies') or {}).get('generatedWalls') or [] if w.get('kind') == 'model']:
+        actor = q.by_name.get('TheWorld.PersistentLevel.' + str(r.get('copy')))
+        comp = q.own(actor, 'StaticMeshComponent') if actor else None
+        if not comp:
+            continue
+        for name in own_light(q, comp):
+            if name not in {x['name'] for x in rows}:
+                rows.append(dict(asset=r['asset'], kind='light', name=name, placement=r.get('placement')))
+
     def data_of(name):
         index = q.by_name.get(name)
         if not index:
@@ -109,6 +120,27 @@ def measure(package, fixture):
         e = q.exports[index - 1]
         return q.data[e['off']:e['off'] + e['size']]
     return weigh(rows, data_of)
+
+
+def own_light(q, comp):
+    """The names of the textures and shadow maps of a mesh component's own light in the package `q`: its LOD 0
+    lightmap's textures (lightmap_fields) and each shadow map it lists with its texture."""
+    import lightmap_fields
+    out = []
+    try:
+        lods = lightmap_fields.component_fields(q, comp)['lods']
+    except (ValueError, KeyError, IndexError):
+        lods = []
+    for s in ((lods[0].get('lightmap') or {}).get('slots') or []) if lods else []:
+        if s.get('index', 0) > 0:
+            out.append(q.name(s['index']))
+    for sm in q.refs(q.effective(comp, 'ShadowMaps')) if q.effective(comp, 'ShadowMaps') else []:
+        if sm > 0:
+            out.append(q.name(sm))
+            tex = q.own(sm, 'Texture')
+            if tex and tex > 0:
+                out.append(q.name(tex))
+    return list(dict.fromkeys(out))
 
 
 def line(table):
