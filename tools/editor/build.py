@@ -1938,7 +1938,10 @@ class Build:
         if not foreign_faces and any((c.get('generated') or {}).get('kind') == 'model' for c in self.natives):
             import wall_faces
             foreign_faces = bool(wall_faces.skin_donors(self.natives, self.map))
-        if not (any(c.get('donor') for c in self.natives) or foreign_effects or foreign_sound or foreign_faces):
+        # (and the effects and sounds a breaking model plays, from the map that holds them: model_breaks.py)
+        foreign_breaks = any(a.get('donor') for a in self.native.get('breakAssets') or [])
+        if not (any(c.get('donor') for c in self.natives) or foreign_effects or foreign_sound or foreign_faces
+                or foreign_breaks):
             return
         out = self.work / 'transplant'
         self.tool(None, [sys.executable, '-B', '-u', TRANSPLANT, self.base, out, '--edit', self.copies, '--cooked',
