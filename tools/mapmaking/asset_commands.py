@@ -110,7 +110,33 @@ def run_show(args):
     result.summary = ('model %s, "%s", revision %d: %s by %s tiles and %s storeys (%s levels) at size %g, %d triangles, '
                       '%d slot(s)' % (args.id, record['name'], record['revision'], facts['tiles'][0], facts['tiles'][1],
                                       facts['storeys'], facts['levels'], record['size'], facts['triangles'], facts['slots']))
+    weight = _forecast(record, files, digest, cache, result)
+    if weight:
+        result.summary += '. ' + weight
     return result
+
+
+def _forecast(record, files, digest, cache, result):
+    """What one placement would add to a built map (model_forecast.py), in data.forecast and words; a build's
+    `mapmaker check size` gives what it did add."""
+    import made_model
+    import model_forecast
+    try:
+        table, counted = model_forecast.forecast(record, files, digest, cache)
+    except (made_model.ModelBuildError, ValueError) as error:
+        result.note('no-forecast', 'what a placement would add to a map can\'t be worked out before a build: %s' % error)
+        return None
+    result.data['forecast'] = dict(table, counted=counted)
+
+    def mb(n):
+        return '%.2f MB' % (n / 1048576) if n >= 104858 else '%.1f KB' % (n / 1024)
+    result.note('forecast', 'one placement at its own size adds about %s to the map on disk and %s to the game\'s memory: '
+                'its %d mesh(es)%s and %d texture(s), the Build\'s own writers\' bytes; not counted: %s. A build\'s '
+                'mapmaker check size <key> gives what it added' % (
+                    mb(table['disk']), mb(table['memory']), counted['meshes'], ' with their collision' if counted['collision'] else '',
+                    counted['textures'], '; '.join(counted['left'])))
+    return 'One placement adds about %s on disk and %s in the game\'s memory (meshes and textures)' % (
+        mb(table['disk']), mb(table['memory']))
 
 
 def run_import(args):

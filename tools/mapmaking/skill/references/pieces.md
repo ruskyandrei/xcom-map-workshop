@@ -135,7 +135,9 @@ in length. A change list's `resize` uses absolute factors in `sizeBy`. Keep the 
 
 A record can size and mirror a game piece with `sizeBy: [x, y, z]`: a multiplier over the piece's own scale on its
 own axes (X forward, Y right, Z up), three finite non-zero numbers. A negative factor mirrors that axis; the pose
-stays a plain rotation. The editor's Size tool and Mirror command write the same field.
+stays a plain rotation. The editor's Size tool and Mirror command write the same field. A placed model is sized and mirrored by its
+own `scale` (`d.model(..., scale=[-1, 1, 1])`, a change list's `model-set`), never by `sizeBy`
+([models.md](models.md)).
 
 <!-- api -->
 ```python

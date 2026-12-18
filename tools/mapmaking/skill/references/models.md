@@ -2,8 +2,8 @@
 
 Read this when a map or a prefab needs a thing the game's pieces don't give and a model of it exists as a file (a
 `.glb` exported from Blender or another tool), or when the user hands you one. The workspace keeps its own models,
-materials and saved looks in its assets store (`.mapmaker/assets`); nothing here reaches the user's own asset
-library, and nothing here places a model in a map.
+materials and saved looks in its assets store (`.mapmaker/assets`), and its builds take their models from there;
+nothing here reaches the user's own asset library.
 
 ## The commands
 
@@ -45,3 +45,52 @@ content: it changes when its file or its size, pivot, slots, collision or light 
 tags do), and `revision`. A refusal ends with status `failed`, `data.code` (for example `morph`, `skin`, `external`,
 `limit-triangles`) and `data.where`. A damaged asset (its file is not the one its record names) is a `conflict` with
 code `damaged`: say so and don't import it again over the top.
+
+## Placing a model
+
+A placed model is a made piece of kind `model`: the game draws it in its own textures, on a copy of a plain piece of
+the map being built (its donor, which the compiler chooses again at every compile: the record's `from` is only a
+hint, so neither a project nor a prefab asks for a map because of a model). A generator places one with `d.model`
+(a prefab's with `p.model`); `mapmaker api model` gives both. The asset's id is the one `mapmaker asset list` shows.
+
+<!-- api -->
+```python
+def generate(ctx):
+    d = ctx.doc
+    stall = d.model('market-stall', d.x(8), d.y(5), d.z(0), deg=90, tag='stall')
+    d.model('market-stall', d.x(12), d.y(5), d.z(0), scale=[-1, 1, 1], tag='stall mirrored')
+```
+
+- **Its pivot** is the file's origin (moved by the asset's own pivot; `mapmaker asset show` gives its box about it):
+  (x, y, z) is that pivot's place, `deg` its turn as `piece` turns. Export a model with its origin where it meets the
+  ground.
+- **Its size** is the asset's own; `scale=[sx, sy, sz]` is the placement's on top of it, each 0.01 to 100 across. A
+  negative factor mirrors that axis (a mirrored stall faces the other way). Each scale is a mesh of its own in the
+  build: two placements at one scale share one. A model made at the wrong size is fixed in its source file and
+  imported again, not by scaling every placement.
+- **Its flags** (`flags={'cover': False}`, `{'floor': True}`) go over the asset's own roles. A model has no hit
+  points and does not break: what must break is a made shape or the game's own pieces.
+- **A refusal names its reason** when the generator runs: an id the workspace has not (with the ids it has), a scale
+  out of range, a map with no plain piece to copy it on.
+- **A change list** adds one with `model` and changes its asset or scale with `model-set`; `move`, `rotate`, `flags`
+  and `delete` work on it as on any made piece (`mapmaker patch apply --help`).
+
+## What to check
+
+- `mapmaker check project <key>`: its box is its asset's at its scale; it is in the overlap, support and doorway
+  lists, and a model whose asset the workspace lacks is named (`model-missing`) with the ids it has.
+- `mapmaker compile <key>`: the models are captured from the workspace's assets as a Build captures them; the
+  compile's notes say which revision each took and how it was cut.
+- `mapmaker check cover <key>` on a quick build: a model is judged as one thing over its built collision. A side
+  that ends 32 to 56 units into a tile (`cover-gap`) fills that tile, and the tile beyond is too far for cover: move or
+  scale the model so its face is within 32 units of a tile line or 56 or more into the tile.
+- `mapmaker asset show <id>` says what one placement would add to the map on disk and in the game's memory, before
+  any build; `mapmaker check size <key>` says what the build's models did add ("Your assets"). Custom textures stay
+  in the game's memory all battle.
+- `mapmaker build <key>` names the models it was built with (`data.assets`). Every check of that build compares them
+  with the workspace's assets: a model changed or deleted since makes the build stale (`stale-assets`), and the check
+  says which; build again.
+- `mapmaker needs <key>` lists the assets a project places beside its maps. `publish`, `put` and `prefab import`
+  refuse a project or prefab whose models the user's library is not known to hold (`assets-not-in-library`):
+  bringing an asset into the user's library is not available from mapmaker yet, so say so to the user and take the
+  models out, or ask them to import the files into their editor's assets.

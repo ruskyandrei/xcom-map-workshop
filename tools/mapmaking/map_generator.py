@@ -71,7 +71,10 @@ class Context:
         self.ws, self.key, self.name = ws, folder.key, record.get('name')
         self.scene, self.sources, self.seed, self.out = scene, sources, seed, out
         self.rng = random.Random(seed)
-        self.doc = map_doc.Doc(base, scene, sources)
+        # (the workspace's models, which d.model places: model_assets.py)
+        import model_assets
+        self.assets = model_assets.Assets.of(ws) if ws is not None else None
+        self.doc = map_doc.Doc(base, scene, sources, assets=self.assets)
         self.pastes, self.intents = [], {}
 
     def scene_of(self, map_id):

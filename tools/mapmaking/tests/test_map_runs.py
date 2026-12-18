@@ -560,8 +560,9 @@ class Building(fx.Computer):
                       notes=[dict(code='n'), dict(code='n')], counts=dict(added=5, moved=0, deleted=2))
 
         def compiled(spec):
-            def compile_project(doc, scene, enable=(), library=None, foreign=()):
+            def compile_project(doc, scene, enable=(), library=None, foreign=(), assets=None):
                 calls.append((doc, scene, library))
+                self.assertIsNone(assets)          # (a project that places no model captures no asset)
                 return spec, json.loads(json.dumps(report))
             return compile_project
         with mock.patch.object(compiler, 'compile_project', compiled(None)), self.stand.serving():

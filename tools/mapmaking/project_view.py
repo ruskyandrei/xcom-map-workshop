@@ -114,6 +114,7 @@ class Entry:
         self.group = self.outer = self.assembly = self.status = None
         self.flags = self.state = self.size = self.cover = None
         self.durability = self.default_durability = None
+        self.model = None           # a placed model's {asset, name, revision, scale, hitPoints}
         self.mesh = self.mesh_path = self.archetype = self.tag = self.box_why = self.unprepared = None
         self.record, self.key, self.members, self.export = None, None, None, None
         for k, v in more.items():
@@ -142,7 +143,7 @@ class Entry:
     def as_dict(self, origin=None):
         out = dict(target=self.target, part=self.part, kind=self.kind)
         for key in ('id', 'actor', 'name', 'mesh', 'archetype', 'tag', 'location', 'rotation', 'box', 'group', 'outer',
-                    'assembly', 'status', 'flags', 'state', 'size', 'cover', 'members'):
+                    'assembly', 'status', 'flags', 'state', 'size', 'cover', 'members', 'model'):
             value = getattr(self, key)
             if value is not None:
                 out[key] = value
@@ -163,6 +164,11 @@ class Entry:
         words = [self.target, self.kind]
         if self.cover is not None:
             words.append(cover_words(self.cover))
+        if self.model is not None:
+            m = self.model
+            words.append('the model %s%s, revision %s, scale %s, no hit points%s' % (
+                m['asset'], ' "%s"' % m['name'] if m.get('name') else '', m.get('revision'),
+                '/'.join('%g' % v for v in m['scale']), ' (%s)' % m['missing'] if m.get('missing') else ''))
         if self.mesh and self.mesh != self.name:
             words.append(self.mesh)
         if self.name and self.name != self.actor:
@@ -198,8 +204,9 @@ class View:
     prepared export or None (a copy's box, mesh and archetype are its donor's); `known(map, actor)` the name the map's
     sources.json found a copied piece by, or None; `tags` {actor: the generator's tag}."""
 
-    def __init__(self, document, scene=None, scenes=None, known=None, tags=None):
+    def __init__(self, document, scene=None, scenes=None, known=None, tags=None, assets=None):
         self.doc, self.scene, self.scenes = document, scene, scenes or (lambda name: None)
+        self.assets = assets            # the workspace's models (model_assets.Assets): a placed model's name and box
         self.known, self.tags = known or (lambda package, actor: None), tags or {}
         self.map = str((document.get('source') or {}).get('map') or (scene.map if scene else ''))
         self.origin = list(scene.origin) if scene is not None else None
@@ -341,6 +348,9 @@ class View:
         if e.kind == 'cover block':
             e.cover = r.get('cover')
         e.tag = self.tags.get(r['actor'])
+        if e.kind == 'made model':
+            self.model_words(e, r['generated'])
+            return e
         if source and e.kind in ('piece', 'made fracWall', 'made fracSlab'):
             # (a copy is known by the piece it copies: its mesh and archetype in that map's export, else the name its
             # map's sources.json found it by; with neither, the map it comes from is not prepared here)
@@ -360,6 +370,22 @@ class View:
                              if scene is None else 'the export of %s has no %s with a mesh\'s bounds' % (package, short(source.get('actor'))))
         return e
 
+    def model_words(self, e, g):
+        """A placed model said by its asset: its id and name, the revision it names, its scale, and that it has no hit
+        points (it is a plain piece and does not break); its box is its asset's at its scale."""
+        ref = g.get('model') if isinstance(g.get('model'), dict) else {}
+        scale = g.get('scale') if isinstance(g.get('scale'), list) else [1, 1, 1]
+        e.model = dict(asset=ref.get('asset'), revision=ref.get('revision'), scale=scale, hitPoints='none')
+        e.name = ref.get('asset')
+        if self.assets is not None:
+            try:
+                m = self.assets.model(ref.get('asset'))
+                e.model.update(name=m['record'].get('name'), current=m['record'].get('revision'))
+                e.name = '%s (%s)' % (m['record'].get('name'), ref.get('asset'))
+            except (ValueError, TypeError) as error:
+                e.model['missing'] = str(error)
+                e.box_why = 'its asset is not in the workspace: %s' % error
+
     def donor_scene(self, package):
         """The export of the map a copy comes from: the base map's, or another prepared here, else None."""
         return self.scene if self.scene is not None and package.lower() == str(self.scene.map).lower() else self.scenes(package)
@@ -377,6 +403,9 @@ class View:
             _, (sx, sy), (lo, hi) = shape
             return turned_box([0, sx, 0, sy, lo, hi], loc, rot)
         generated = r.get('generated') if isinstance(r.get('generated'), dict) else None
+        if generated and generated.get('kind') == 'model':
+            local = self.assets.box(generated) if self.assets is not None else None
+            return turned_box([local[0], local[1], local[2], local[3], local[4], local[5]], loc, rot) if local else None
         if generated:
             numbers = generated.get('wall') or generated.get('slab') or generated.get('ground')
             if isinstance(numbers, dict) and all(isinstance(numbers.get(k), (int, float)) for k in ('x0', 'x1', 'y0', 'y1', 'z0', 'z1')):

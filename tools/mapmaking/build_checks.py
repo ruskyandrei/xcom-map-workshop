@@ -681,7 +681,10 @@ class BuiltMap:
         self.notes = list(play.notes)
         self.tiles = BuildTiles(m.dims, m.corner, m.static, m.floor, play.links)
         self.live = set(a for a in native_copy.level_actors(self.p) if a > 0)
-        self.pieces = project_checks.Pieces(run.document, run.scene, run.sources, run.tags)
+        import model_assets
+        ws = getattr(run, 'ws', None)
+        self.pieces = project_checks.Pieces(run.document, run.scene, run.sources, run.tags, None, None,
+                                            model_assets.Assets.of(ws) if ws is not None else None)
         for item in self.pieces.items:
             own = (rename or {}).get(project_checks.short(item['actor']))
             if own:
@@ -691,10 +694,11 @@ class BuiltMap:
         self.buildings = building_tools.survey(self.p)
         self.order = native_copy.rebuild_order(self.p)
         self.reach = set(native_copy.rebuild_order(self.p, queued=False))
-        # (the decks: made floors and shapes, invisible floors; made ground is ground)
+        # (the decks: made floors and shapes, invisible floors, a model whose Floor is on; made ground is ground)
         made = {}
         for a, item in self.matched.items():
-            if item['kind'] in ('fracSlab', 'shell') or item['kind'] == 'cover' and (item['record'].get('cover') or {}).get('type') == 'floor':
+            if (item['kind'] in ('fracSlab', 'shell') or item['kind'] == 'cover' and (item['record'].get('cover') or {}).get('type') == 'floor'
+                    or item['kind'] == 'model' and (item.get('roles') or {}).get('floor')):
                 made[a] = item['label']
         self.made = made
         self.zones = collections.defaultdict(list)

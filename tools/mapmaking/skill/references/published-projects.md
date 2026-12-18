@@ -78,6 +78,9 @@ changed or a name is taken, inspect the list again before doing anything else. N
 - **The revision moves while the user plays and saves.** Check it again right before writing; on a conflict stop,
   fetch and diff. A different file can have the same revision. Follow the carry step even then.
   Publish and put use the exact preview reference from data.proposal with --proposal and --apply.
+  A project that places a model of the workspace's assets travels by its asset's id only: `publish` and `put` refuse
+  it (`assets-not-in-library`, naming the models) while the user's library is not known to hold them, a model the
+  user's own copy already places excepted ([models.md](models.md)).
   If a workspace edit or destination change invalidates it, review again before sending.
 - **A publish or put cut short is recovered, never sent again whole.** A lost answer, a refused picture or an outcome
   the command calls unknown leaves the transfer under way in `maps/<key>/published` (what it was sending, and what

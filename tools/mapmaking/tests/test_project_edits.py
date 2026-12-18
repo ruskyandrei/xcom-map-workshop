@@ -812,6 +812,12 @@ class EachOperation(Editing):
         ('shell-collision', [dict(op='shell', ref='ledge', donor='CrateA', shell=ef.SHELL, at=[0, 3400, -32]),
                              {'op': 'shell-collision', 'target': 'ref:ledge', 'collision': {'mode': 'none'}}],
          dict(op='shell-collision', target='added:' + WALL, collision=dict(mode='none')), 'not-shell'),
+        # (a model of the workspace's assets: the case's workspace holds market-stall, a box made by the test)
+        ('model', dict(op='model', asset='market-stall', at=[0, 3400, -32], deg=15, scale=[-1, 1, 1.5]),
+         dict(op='model', asset='no-such-model', at=[0, 3400, -32]), 'model-refused'),
+        ('model-set', [dict(op='model', ref='stall', asset='market-stall', at=[0, 3400, -32]),
+                       dict(op='model-set', target='ref:stall', scale=[2, 2, 2])],
+         dict(op='model-set', target='added:' + WALL, scale=[1, 1, 1]), 'not-model'),
         ('made', dict(op='made', target='added:' + WALL, set=dict(z1=300, tall='stretch')),
          dict(op='made', target='added:' + WALL, set=dict(x1=-10)), 'bad-made'),
         ('opening', dict(op='opening', target='added:' + WALL, index=0, by=[96, 0]),
@@ -838,6 +844,10 @@ class EachOperation(Editing):
                 self.folder, self.saved = ef.fetched(self.ws, self.stand)
                 self.id = self.saved['id']
                 ef.prefab(self.ws)
+                if name.startswith('model'):
+                    import asset_store
+                    asset_store.AssetStore(self.ws.settings()['assets']).import_model(
+                        fx.box_model(), name='Market Stall', asset_id='market-stall', file_name='Market Stall.glb')
                 ef.serve_pastes(self.stand, self.ws, self.id, ['bad-' + name, 'good-' + name])
                 before, data, _ = self.now()
                 with mock.patch.object(project_edits, 'page_session', ef.PastingPage(self.ws, left=self.LEFT.get(name, 0))):

@@ -31,8 +31,12 @@ const describe = ({source: s, volume}) => {
 };
 const roots = [...viewer.roots.values()].filter(r => !r.userData.deleted);
 const made = roots.filter(({userData: {source}}) => ['fracWall', 'fracSlab', 'ground'].includes(source.added?.generated?.kind));
+// (a placed model's mesh, its asset's geometry, is waited on through the page's hook for it, where the page has one)
+const modelReady = typeof viewer.modelMeshReady === 'function' ? viewer.modelMeshReady : null;
+const models = roots.filter(({userData: {source}}) => source.added?.generated?.kind === 'model');
+const waited = modelReady ? models : [];
 const deadline = Date.now() + 60000;
-while (made.some(r => !viewer.wallMeshReady(r.userData.source.id))) {
+while (made.some(r => !viewer.wallMeshReady(r.userData.source.id)) || waited.some(r => !modelReady(r.userData.source.id))) {
   if (Date.now() > deadline) return {refused: 'A made mesh did not load. Check the project sources and try again.'};
   await new Promise(resolve => setTimeout(resolve, 100));
 }
@@ -58,7 +62,7 @@ const members = [...new Map(group.map(r => {
 })).values()];
 const drop = viewer.dropToSurface();
 if (drop.moved) viewer.gizmo.undo();
-return {...drop, members};
+return {...drop, members, unwaitedModels: modelReady ? 0 : models.length};
 """
 
 
@@ -119,6 +123,10 @@ def measure(client, args, result, doc):
     names = [m['name'] for m in members]
     result.data.update(selection=names, distance=distance, dryRun=args.dry_run, saved=False, offPose=drop.get('offPose', False))
     result.note('selection', 'Selection with linked pieces and locked groups included: ' + ', '.join(names))
+    if drop.get('unwaitedModels'):
+        result.note('models-not-waited', '%d placed model(s) are in the scene, and this editor\'s page gives no hook that says '
+                    'when a model\'s mesh has loaded: the drop measured what had loaded when it ran. Check the drop in the '
+                    'view before building' % drop['unwaitedModels'])
     if not drop['moved']:
         result.summary = drop['message']
         return doc

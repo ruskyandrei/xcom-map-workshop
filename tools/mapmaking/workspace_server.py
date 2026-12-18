@@ -2,9 +2,9 @@
 plan, section 5.1).
 
 The server is the editor's own (`viewer.py serve`) on a free test port (8790-8799), given the workspace's settings
-file and every store by argument: its cache, projects, builds, prefabs, imported maps, squad file and logs are the
-workspace's, and Play in game is switched off twice over (--dry-play, and an empty folder as its install). Nothing it
-does reaches the user's editor or game.
+file and every store by argument: its cache, projects, builds, prefabs, imported maps, assets, squad file and logs
+are the workspace's, and Play in game is switched off twice over (--dry-play, and an empty folder as its install).
+Nothing it does reaches the user's editor or game.
 
     with session(ws) as client:        # the running server, or one started for this command and stopped after it
         client.get('/maps.json')
@@ -58,7 +58,8 @@ def command(ws, port, token, python=None):
     """The server's command line: every store named, so none falls back on the user's."""
     return [python or sys.executable, '-B', str(VIEWER), 'serve', str(ws.cache), '--port', str(port), '--no-open',
             '--projects', str(ws.projects), '--builds', str(ws.builds), '--prefabs', str(ws.prefabs),
-            '--imported', str(ws.imported), '--squad', str(ws.squad), '--logs', str(ws.logs),
+            '--imported', str(ws.imported), '--assets', str(ws.settings()['assets']), '--squad', str(ws.squad),
+            '--logs', str(ws.logs),
             '--dry-play', '--install', str(ws.install), '--stop-token', token]
 
 
@@ -213,7 +214,7 @@ def _start(ws, python=None, ports=TEST_PORTS, wait=START_SECONDS, spawn=_spawn, 
         raise Stop(CONFLICT, now['detail'], next=now.get('next'))
     if now['state'] == 'stale':
         ws.server_record.unlink(missing_ok=True)
-    for name in ('cache', 'projects', 'builds', 'prefabs', 'imported', 'install', 'logs'):
+    for name in ('cache', 'projects', 'builds', 'prefabs', 'imported', 'assets', 'install', 'logs'):
         getattr(ws, name).mkdir(parents=True, exist_ok=True)
     log = ws.logs / 'server.out.txt'
     last = None

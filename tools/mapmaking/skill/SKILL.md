@@ -217,7 +217,8 @@ def generate(ctx):
 
 - `ctx.doc` writes records: `piece` and `at_tile` (copies of game pieces), `like` (a copy standing as its own map
   has it, at its place, turn and tilt, moved by any amount: `d.like('<map>:<actor>', dx=..., dy=...)`), `wall`,
-  `slab`, `ground` and `shell` (made from numbers), `cover` (cover blocks, blockers, invisible floors), `ladder`,
+  `slab`, `ground` and `shell` (made from numbers), `model` (a model of the workspace's assets, drawn in its own
+  textures: [models.md](references/models.md)), `cover` (cover blocks, blockers, invisible floors), `ladder`,
   `light`, `effect`, `group`, `move_base` (one of the base map's own spawn points, pieces or effects moved, as the
   editor's move writes it: `d.move_base('XComAlienPod_0', x, y, z)`; `d.spawns()` and `mapmaker scene left <key>`
   list the base's spawn points and where they stand), `delete_base` (one of the base map's own pieces, effects,
@@ -257,7 +258,16 @@ def generate(ctx):
 - **Things that make sense where they stand**: seats face tables, cars stand along streets, a roof worth a fight has a
   way up ([placement.md](references/placement.md), [buildings.md](references/buildings.md)).
 - **Shapes no game piece gives** (a hull, a curved wall, high ground) are made from numbers
-  ([shapes.md](references/shapes.md)).
+  ([shapes.md](references/shapes.md)): they fit the game's own pieces, take its materials, can break and can be
+  walked on. A thing with a form of its own that numbers give badly (a statue, a market stall, a machine), of which a
+  model exists or the user hands you one, is a model of the workspace's assets
+  ([models.md](references/models.md)): drawn in its own textures, it has no hit points and never breaks, and its
+  textures add to the map's memory (`mapmaker asset show <id>` says how much).
+
+<!-- api -->
+```python
+stall = ctx.doc.model('market-stall', ctx.doc.x(8), ctx.doc.y(5), ctx.doc.z(0), deg=90, scale=[1, 1, 1.2], tag='stall')
+```
 
 ## Working on a map the user already has
 

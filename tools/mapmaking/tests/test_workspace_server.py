@@ -160,6 +160,20 @@ class RealServer(fx.Computer):
 
 
 class Records(fx.Computer):
+    def test_the_command_names_the_workspaces_assets(self):
+        # (the asset library plan, 22.1: a workspace's Builds capture its own models, never the user's library, which
+        # the editor's settings default to when a file names none)
+        ws = self.workspace()
+        line = workspace_server.command(ws, 8790, 'token')
+        self.assertEqual(line[line.index('--assets') + 1], str(ws.assets))
+        self.assertNotIn(str(self.user), ' '.join(line))
+        # a settings file that names another assets folder is followed, as mapmaker asset reads it
+        other = self.home / 'other assets'
+        named = json.loads(ws.settings_file.read_text(encoding='utf-8'))
+        ws.settings_file.write_text(json.dumps(dict(named, assets=str(other))), encoding='utf-8')
+        line = workspace_server.command(ws, 8790, 'token')
+        self.assertEqual(os.path.normcase(line[line.index('--assets') + 1]), os.path.normcase(str(other.resolve())))
+
     def test_no_record_is_stopped(self):
         ws = self.workspace()
         self.assertEqual(workspace_server.status(ws)['state'], 'stopped')

@@ -51,6 +51,7 @@ FIELDS = (
     ('out', 'this run\'s folder (pathlib.Path), for files of the generator\'s own'),
     ('key', 'the map\'s key (its folder under maps/)'),
     ('name', 'the project\'s name'),
+    ('assets', 'the workspace\'s models (model_assets.Assets: .ids(), .model(id) its record and facts), which d.model and p.model place'),
 )
 
 

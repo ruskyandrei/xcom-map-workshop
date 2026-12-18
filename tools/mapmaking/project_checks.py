@@ -90,7 +90,7 @@ def footprint(b):
 
 def kind_of(record):
     """What an added record is: 'cover' (a cover block, a Blocker or an invisible floor), a template's kind (a light),
-    a made piece's kind (fracWall, fracSlab, ground, shell), an effect's or mission record's kind, or 'copy'."""
+    a made piece's kind (fracWall, fracSlab, ground, shell, model), an effect's or mission record's kind, or 'copy'."""
     template = (record.get('template') or {}).get('kind')
     if template:
         return template
@@ -183,6 +183,27 @@ def made_box(record):
     return None
 
 
+def model_box(record, assets):
+    """(a placed model's box in the world: its asset's box at its scale, turned about its pivot; why it has none, or None).
+    `assets`: the workspace's models (model_assets.Assets)."""
+    import asset_refs
+    g = record.get('generated') or {}
+    problem = asset_refs.model_problem(g)
+    if problem:
+        return None, 'its record is not one the compiler takes (%s)' % problem[1]
+    if assets is None:
+        return None, 'the workspace\'s assets were not read'
+    try:
+        assets.model(g['model']['asset'])
+    except ValueError as error:
+        return None, str(error)
+    local = assets.box(g)
+    loc = record.get('location')
+    if not local or not (isinstance(loc, list) and len(loc) == 3):
+        return None, 'it has no place'
+    return map_doc.turned_box(local, *loc, yaw_deg(record.get('rotation'))), None
+
+
 def cover_box(record):
     """A cover block's box in the world (its footprint turned by its yaw about its corner)."""
     c = record['cover']
@@ -196,8 +217,10 @@ class Pieces:
     """What the checks know of a project's pieces: one dict a record (actor, label, kind, cls, box, link, groups,
     record) and the base map's own pieces left standing (base True), and what could not be boxed (`unknown`)."""
 
-    def __init__(self, document, scene=None, sources=None, tags=None, boxes=None, donor=None):
+    def __init__(self, document, scene=None, sources=None, tags=None, boxes=None, donor=None, assets=None):
         self.document, self.scene, self.tags = document, scene, tags or {}
+        self.assets = assets            # the workspace's models (model_assets.Assets): a placed model's box is its asset's
+        self.models_missing = {}        # actor -> (asset id, why it has no box)
         self.sources = sources if isinstance(sources, SourceBoxes) else SourceBoxes(sources)
         self.donor = donor              # donor(package) -> game_scene.Scene or None (a prepared map's export)
         self.items, self.base, self.unknown = [], [], collections.Counter()
@@ -231,6 +254,22 @@ class Pieces:
             item['cls'] = 'made'
             if boxes.get(actor):
                 item['box'], item['how'] = list(boxes[actor]), 'generator'
+        elif kind == 'model':
+            # (its asset's box at its scale, as the compiler stands its copy in it; its collision its asset's mode)
+            item['cls'] = 'model'
+            item['asset'] = ((record.get('generated') or {}).get('model') or {}).get('asset')
+            box, why = model_box(record, self.assets)
+            if box is not None:
+                item['box'], item['how'] = box, 'asset'
+                import piece_flags
+                asset = self.assets.model(item['asset'])['record']
+                item['collides'] = piece_flags.model_collides(asset)
+                # (its roles as the Build writes them: its asset's, the placement's flags over them)
+                roles = piece_flags.model_roles(asset)
+                roles.update({k: bool(v) for k, v in (record.get('flags') or {}).items() if k in roles and v is not None})
+                item['roles'] = roles
+            else:
+                self.models_missing[actor] = (item['asset'], why)
         elif kind == 'copy':
             found = self.sources.get(record)
             if found:
@@ -350,8 +389,8 @@ def where_of(origin, box, z_origin=0.0):
 def check_overlaps(result, pieces, origin):
     """Two solid things standing in one place: copies and made walls among themselves and against the base map's
     pieces left standing. Parts of one assembly and members of one group are left to each other."""
-    solid = [p for p in pieces.boxed(('copy', 'fracWall', 'shell')) if p['box'][5] - p['box'][4] >= FLAT
-             and p['cls'] not in DOOR_CLASSES]
+    solid = [p for p in pieces.boxed(('copy', 'fracWall', 'shell', 'model')) if p['box'][5] - p['box'][4] >= FLAT
+             and p['cls'] not in DOOR_CLASSES and p.get('collides') is not False]
     walls = {id(p) for p in solid if p['kind'] in ('fracWall', 'shell')}
     base = [p for p in pieces.base if p['box'][5] - p['box'][4] >= FLAT and footprint(p['box']) < 1500 * 1500
             and p.get('collides') is not False and p.get('role') != 'backdrop']
@@ -393,7 +432,8 @@ def check_overlaps(result, pieces, origin):
 def surfaces(pieces):
     """What a thing can stand on: made ground and floors, the tops of copies and made pieces, the base map's pieces
     left standing. [(box, label)]."""
-    out = [(p['box'], p['label']) for p in pieces.boxed(('copy', 'fracWall', 'fracSlab', 'ground', 'shell'))]
+    out = [(p['box'], p['label']) for p in pieces.boxed(('copy', 'fracWall', 'fracSlab', 'ground', 'shell', 'model'))
+           if p.get('collides') is not False]
     out += [(p['box'], p['label']) for p in pieces.base if p.get('role') != 'backdrop']
     return out
 
@@ -406,7 +446,7 @@ def check_support(result, pieces, origin, floors=(), pasted=None):
     of the building's own, which no box here stands for), so it is to judge, not an error; its prefab's own test is the
     verdict."""
     pasted = pasted or {}
-    things = [p for p in pieces.boxed(('copy',)) if p['box'][5] - p['box'][4] >= 4.0 and p['cls'] not in DOOR_CLASSES]
+    things = [p for p in pieces.boxed(('copy', 'model')) if p['box'][5] - p['box'][4] >= 4.0 and p['cls'] not in DOOR_CLASSES]
     under = surfaces(pieces)
     originals = {id(p['box']): p for p in things if p.get('offset') is not None}
     index = grid_index([dict(box=b) for b, _ in under]) if under else None
@@ -485,7 +525,8 @@ def door_openings(record):
 def check_doors(result, pieces, origin):
     """A solid thing standing in a made wall's doorway or in the tile before it on either side."""
     walls = pieces.boxed(('fracWall',))
-    solid = [p for p in pieces.boxed(('copy', 'shell')) if p['box'][5] - p['box'][4] >= SOLID and p['cls'] not in DOOR_CLASSES]
+    solid = [p for p in pieces.boxed(('copy', 'shell', 'model')) if p['box'][5] - p['box'][4] >= SOLID and p['cls'] not in DOOR_CLASSES
+             and p.get('collides') is not False]
     solid += [p for p in pieces.base if p['box'][5] - p['box'][4] >= SOLID and p.get('collides') is not False
               and p['cls'] not in DOOR_CLASSES and p.get('role') != 'backdrop' and footprint(p['box']) < 1500 * 1500]
     index = grid_index(solid) if solid else None
@@ -902,15 +943,20 @@ PARTS = ('overlaps', 'support', 'doors', 'grid', 'blocks', 'breakables', 'groups
 
 
 def check_document(result, document, scene, sources=None, tags=None, boxes=None, donor=None, parts=PARTS, key=None,
-                   floors=None, pasted=None):
+                   floors=None, pasted=None, assets=None):
     """Every part over a document; each part's counts in result.data['coverage'][part]. A part that fails to run is an
     error of its own (`part-failed`), never a pass. `scene`: the base map's export (game_scene.Scene); `pasted`: the
     pieces pastes made, {actor: prefab} (pasted_pieces)."""
     origin = list(scene.origin)
     stage = (document.get('stage') or {}).get('grid')
     dims = (list(stage) + scene.dimensions[len(stage):]) if stage else list(scene.dimensions)
-    pieces = Pieces(document, scene, sources, tags, boxes, donor)
+    pieces = Pieces(document, scene, sources, tags, boxes, donor, assets)
     labels = {p['actor']: p['label'] for p in pieces.items}
+    for actor, (asset, why) in sorted(pieces.models_missing.items()):
+        # (the compiler leaves such a model out of the build, model-missing, the project keeping it)
+        result.warn('model-missing', '%s places the model %s, which has no box here: %s. The Build leaves it out (the project '
+                    'keeps it), and the overlap, support and door parts leave it out' % (labels.get(actor, short(actor)), asset, why),
+                    actor=actor, next='mapmaker asset list (the workspace\'s models); mapmaker asset import <file.glb> brings one in')
     if floors is None:
         floors = base_floors(document, scene)
     coverage = result.data.setdefault('coverage', {})
@@ -1239,8 +1285,9 @@ def run_check_project(args):
         result.note('tags-older', 'the pieces\' names come from run %s\'s tags (the generation this save stands on)' % saved.tags_from)
     progress('checking the project\'s document (revision %s)' % saved.document.get('revision'))
     parts = PARTS if not args.only else tuple(p for p in PARTS if p in args.only)
+    import model_assets
     check_document(result, saved.document, saved.scene, saved.sources, saved.tags, saved.boxes if saved.boxes else None,
-                   donor_scenes(ws), parts=parts, key=args.key, pasted=saved.pasted)
+                   donor_scenes(ws), parts=parts, key=args.key, pasted=saved.pasted, assets=model_assets.Assets.of(ws))
     c = result.data['coverage']
     result.summary = summary_line([
         ('pieces', c['pieces']['added']), ('boxed', c['pieces']['boxed']),

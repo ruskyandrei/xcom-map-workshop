@@ -24,6 +24,14 @@ What is observed of a package (editor_reads.observe):
 A New map's base names a recipe (`blankBase`). blank_status reports it as 'generated', checked
 against the local inputs and export. It never needs a remote map file.
 
+A placed model (contracts section 26) needs its asset, not a map: its `from` is only a hint of the copy the compiler
+chooses in the map being built, so it names no map here. Each asset a document places is a row of role 'asset':
+{package (its id, as a row names what it needs), role, kind ('model'), id, revision (the newest revision its records
+name), revisions, records, prefabs, want (None: a record names no content digest)}. `judge_asset` judges it against
+what the workspace's assets hold of it (editor_reads.observe_assets: {state ('ok', 'missing', 'newer', 'unreadable'),
+revision, digest, reason}): present when the workspace holds it in a state a Build takes (the Build takes its current
+revision, the record's being the last seen), else missing or unavailable with what makes it present.
+
 A normal judged row adds origin ('game' or 'imported': a map the user brought into the editor, which keeps its own package
 name and companion files), have (the hash the workspace holds it at, or None), state, why (words), next (the command
 that makes it, or None) and blocked (what can't run in the workspace while it is not present):
@@ -59,6 +67,8 @@ def named_packages(document):
     def walk(value):
         if isinstance(value, dict):
             generated = value.get('generated')
+            if isinstance(generated, dict) and generated.get('kind') == 'model':
+                return          # (a model's `from` is a hint only: it asks for no map)
             if isinstance(generated, dict) and generated.get('kind') in ('shell', 'fracWall'):
                 import paths
                 paths.use('bake')
@@ -140,7 +150,54 @@ def requirements(document, prefabs=()):
             _named(row, donor.get('sha256'), 'prefab %s' % name)
             if name not in row['prefabs']: row['prefabs'].append(name)
     rows += sorted((r for r in by.values() if r['role'] == 'donor'), key=lambda r: r['package'].casefold())
-    return _settle(rows)
+    return _settle(rows) + asset_requirements(document, prefabs)
+
+
+def asset_requirements(document, prefabs=()):
+    """The assets a project (its `added`) or a prefab (its `pieces`) places, a row each (the module's notes), by id; a
+    request the compiler's rule refuses names nothing (the compiler leaves it out with its reason)."""
+    import paths
+    paths.use('viewer')
+    import asset_refs
+    by = {}
+    for rec in list(document.get('added') or []) + list(document.get('pieces') or []):
+        g = rec.get('generated') if isinstance(rec, dict) else None
+        if not isinstance(g, dict) or g.get('kind') != 'model' or asset_refs.model_problem(g):
+            continue
+        ref = g['model']
+        row = by.setdefault(ref['asset'], dict(package=ref['asset'], role='asset', kind='model', id=ref['asset'], revision=None,
+                                               revisions=[], records=0, prefabs=[], want=None, wants={}))
+        row['records'] += 1
+        if ref['revision'] not in row['revisions']:
+            row['revisions'] = sorted(row['revisions'] + [ref['revision']])
+        row['revision'] = row['revisions'][-1]
+    return [by[k] for k in sorted(by)]
+
+
+def judge_asset(row, seen):
+    """An asset's requirement judged against what the workspace's assets hold of it (`seen`, the module's notes): the
+    row with have (the content digest held, or None), state, why, next and blocked."""
+    out = dict(row, origin='workspace', have=None, state=None, why=None, next=None, blocked=None, digest=None)
+    state = (seen or {}).get('state', 'missing')
+    blocked = ('the %d placement(s) of %s, which compile and build leave out (model-missing); the project keeps them'
+               % (row['records'], row['id']))
+    if state == 'ok':
+        out.update(have=seen.get('digest'), digest=seen.get('digest'), state=PRESENT, why='the workspace holds the %s %s at '
+                   'revision %s (%s)%s' % (row['kind'], row['id'], seen.get('revision'), _short(seen.get('digest')),
+                                           '; its records name revision %s, and a Build takes the one held' % row['revision']
+                                           if seen.get('revision') != row['revision'] else ''))
+        return out
+    if state == 'missing':
+        out.update(state=MISSING, blocked=blocked, why='the workspace has no %s %s (its records name revision %s)' % (
+            row['kind'], row['id'], row['revision']),
+            next='mapmaker asset import <the %s\'s .glb> --id %s (the file the user has)' % (row['kind'], row['id']))
+        return out
+    out.update(state=UNAVAILABLE, blocked=blocked, why='the workspace\'s %s %s %s%s' % (
+        row['kind'], row['id'], 'was saved by a newer editor' if state == 'newer' else 'can\'t be read',
+        ' (%s)' % seen['reason'] if seen.get('reason') else ''),
+        provide='run the newer editor\'s mapmaker, or import the file again under another id' if state == 'newer'
+        else 'mapmaker asset check %s says what is wrong' % row['id'])
+    return out
 
 
 def blank_status(row, requirements, error, key):

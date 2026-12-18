@@ -185,7 +185,9 @@ def run_inspect(args):
     record = owner.record or folder.record()
     document, _, digest = map_ownership.saved_file(ws, record['id'])
     scene, why = scene_or_none(ws, document)
-    view = project_view.View(document, scene, prepared(ws), known=sources_known(folder), tags=generator_tags(folder, document.get('id')))
+    import model_assets
+    view = project_view.View(document, scene, prepared(ws), known=sources_known(folder), tags=generator_tags(folder, document.get('id')),
+                             assets=model_assets.Assets.of(ws))
     result = Result('inspect', args.key)
     result.revision = document.get('revision')
     copy_now = copy_record(folder, owner, document, digest)
@@ -328,7 +330,9 @@ def compile_document(ws, document):
     game, note = editor_settings.game_install(ws.settings())
     if game is None:
         raise Stop(UNAVAILABLE, 'the game install: %s' % note, code='no-game')
-    spec, report = compiler.compile_project(document, scene.s, [], compiler.Library(ws.cache, game, ws.imported), [])
+    import model_assets
+    spec, report = model_assets.compile_with(ws, document, None, lambda assets: compiler.compile_project(
+        document, scene.s, [], compiler.Library(ws.cache, game, ws.imported), [], assets=assets))
     report['compiled'] = spec is not None
     return report
 
@@ -447,8 +451,9 @@ def apply(ws, folder, owner, ledger, changes, document, data, digest, scene, why
         if not kept_sources:
             kept_sources.append(piece_sources.Sources(folder.sources_file, client))
         return kept_sources[0]
+    import model_assets
     edit = change_ops.Edit(document, changes, scene, sources=sources, scenes=prepared(ws),
-                           paste=scratch_paste(ws, client, folder, changes))
+                           paste=scratch_paste(ws, client, folder, changes), assets=model_assets.Assets.of(ws))
     try:
         edit.run()
     except patch_ops.PatchError as error:

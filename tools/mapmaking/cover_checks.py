@@ -28,7 +28,10 @@ A piece is judged when it is a copy of the cover family's classes, 40 or more hi
 a door or a window, not part of a pasted prefab, its cover not switched off (flags={'cover': False}: a piece meant to
 give none), its collision not wholly past the grid (a fence or a post just past an edge marks the edge; the edge's
 tiles are to have no cover from it). The parts of one copied assembly (a car, its doors and its glass) are judged as
-one thing: their built collision together, labelled by the first part.
+one thing: their built collision together, labelled by the first part. A placed model is judged as one thing over its
+built cuts' collision (its copy, or each <actor>_part<k>), its cover its asset's role with the placement's flags over it;
+a side of that collision that ends 32 to 56 units into a tile is warned of (`cover-gap`, the compiler's rule for a sized
+copy, F-318): the game fills that tile and the tile beyond is too far for cover.
 Which built piece a record became is found by its place and turn in the build, and by its mesh where several built
 pieces stand there (a game building's fractured walls and floors share one pivot); a copy that still can't be told
 apart from another piece is listed once to judge, never audited as the pieces together. A copy that collides with
@@ -252,7 +255,42 @@ def judged(built, pieces, pasted=None):
             passed['not of the cover family (%s)' % cls].append(p['label'])
             continue
         judge_box(built, p, mine, p['box'], block_boxes, out, passed)
+    for p in pieces.items:
+        if p['kind'] == 'model':
+            judge_model(built, p, pasted, block_boxes, out, passed)
     return out, passed
+
+
+def model_cuts(built, p):
+    """The built pieces a placed model became: its copy, or each of its cuts (<actor>_part<k>: one mesh holds at most
+    so many vertices, model_edits), by their names; by its place and turn where the names are not read."""
+    name = game_scene.short(p['actor'])
+    named = [pc for pc in built.poses() if pc.name == name or (pc.name.startswith(name + '_part') and pc.name[len(name) + 5:].isdigit())]
+    return named or built.pieces_of(p['record'])
+
+
+def judge_model(built, p, pasted, block_boxes, out, passed):
+    """A placed model judged as one thing over its built cuts' collision (the asset library plan, 22.5), with the
+    faces of that collision that end in a tile's cover gap (the compiler's cover_gaps, F-318): such a side fills its tile,
+    and the tile beyond it is too far for cover."""
+    if p['actor'] in pasted or any(g.get('prefab') for g in p['groups']):
+        passed[PASTED].append(p['label'])
+        return
+    if p.get('roles') is None:
+        passed['its asset is not in the workspace'].append(p['label'])
+        return
+    if not p['roles'].get('cover'):
+        passed['its cover switched off'].append(p['label'])
+        return
+    mine = model_cuts(built, p)
+    if not mine:
+        passed['not found in the build'].append(p['label'])
+        return
+    before = len(out)
+    judge_box(built, p, mine, p['box'], block_boxes, out, passed)
+    if len(out) > before:
+        import compiler
+        out[-1]['gaps'] = compiler.cover_gaps(out[-1]['box'], built.corner[:2], built.corner[2])
 
 
 def built_of(built, pieces, p):
@@ -370,7 +408,7 @@ def audit(built, pieces, pasted=None):
             else:
                 lacking.append((list(t), why[0] if why else '?'))
         p, b = r['item'], r['box']
-        out.append(dict(label=p['label'], actor=p['actor'], block=r['block'], sides=got + sum(1 for _, w in lacking if not w.startswith('low cover')),
+        out.append(dict(label=p['label'], actor=p['actor'], block=r['block'], gaps=r.get('gaps') or [], sides=got + sum(1 for _, w in lacking if not w.startswith('low cover')),
                         lacking=lacking, low=kinds.count('low'), high=kinds.count('high'),
                         size=[round(b[1] - b[0]), round(b[3] - b[2]), round(b[5] - b[4])],
                         at=[round((b[0] + b[1]) / 2 - built.corner[0], 1), round((b[2] + b[3]) / 2 - built.corner[1], 1)],
@@ -383,6 +421,13 @@ def report_audit(result, rows, passed):
     """The audit's rows as findings: a side tile that reads no cover (or low beside a high block) is an error; a copy
     that collides with nothing is to judge; what was passed over is counted."""
     for r in rows:
+        if r.get('gaps'):
+            # (the compiler's rule for a sized copy, cover_gaps, on a model's built collision: F-318)
+            result.warn('cover-gap', '%s ends %s: the game fills that tile, so no one stands there, and the tile beyond is too '
+                        'far from it for cover (a tile finds cover within 88 units of its middle). A face within 32 units of '
+                        'a tile line, or 56 or more into the tile, keeps cover on that side: move or scale the model' % (
+                            r['label'], ' and '.join('%d units into the tile past its %s side' % (d, side) for side, d in r['gaps'])),
+                        r['tile'], actor=r['actor'], sides=[side for side, _ in r['gaps']])
         if not r['lacking']:
             continue
         what = 'the %s cover block %s' % (r['block'], r['label']) if r['block'] else r['label']
@@ -407,12 +452,13 @@ def report_audit(result, rows, passed):
                 passedOver={why: len(v) for why, v in sorted(passed.items())})
 
 
-def check_cover(result, built, document, scene, sources=None, tags=None, donor=None, pasted=None, identity=None, key=None):
+def check_cover(result, built, document, scene, sources=None, tags=None, donor=None, pasted=None, identity=None, key=None,
+                assets=None):
     """The four lists on a built map and the document it was built from; counts in result.data['coverage'], the corner
     leans' rows in result.data['leans'], each with the build's `identity` (its project, revision, package hash, run).
     `pasted`: the pieces pastes made ({actor: prefab name}), left out and named with the command that audits them.
     `key`: the map's, for the commands the answer names."""
-    pieces = project_checks.Pieces(document, scene, sources, tags, None, donor)
+    pieces = project_checks.Pieces(document, scene, sources, tags, None, donor, assets)
     labels = {p['actor']: p['label'] for p in pieces.items}
     coverage = result.data.setdefault('coverage', {})
     origin = list(scene.origin)
@@ -668,7 +714,9 @@ def check_prefab_cover(ws, prefab):
                     packageSha256=(build.record.get('files') or {}).get(build.upk.name), buildRun=build.test,
                     mode='quick' if build.record.get('quick') else 'full', translation=build.shift, stageTile=build.tile)
     built = Built(build.upk)
-    check_cover(result, built, document, build.scene, tags=tags, donor=project_checks.donor_scenes(ws), identity=identity)
+    import model_assets
+    check_cover(result, built, document, build.scene, tags=tags, donor=project_checks.donor_scenes(ws), identity=identity,
+                assets=model_assets.Assets.of(ws))
     result.data.update(translation=build.shift, tile=build.tile)
     result.note('stage', build.stage_words())
     earlier = next(((build.folder / ('cover-words-%s.json' % r['test']), r['test'])
@@ -713,8 +761,9 @@ def run_check_cover(args):
     with open_build(args) as (ws, run, built):
         result = Result('check cover', args.key)
         run.label(result)
+        import model_assets
         check_cover(result, built, run.document, run.scene, run.sources, run.tags, project_checks.donor_scenes(ws), run.pasted,
-                    identity=map_identity(run), key=args.key)
+                    identity=map_identity(run), key=args.key, assets=model_assets.Assets.of(ws))
         keep_words(result, built, run.run.path(WORDS), *earlier_words(run))
         cover_summary(result)
         result.next = ('read each fault\'s step: mapmaker cover why %s <i> <j> <level> --hits; fix, build again and check again'

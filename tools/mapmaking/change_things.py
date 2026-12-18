@@ -432,6 +432,41 @@ class ThingChanges:
         entry.record['generated'] = candidate
         self.say('%s collision set (%d solids)' % (entry.target, report['solids']))
 
+    def op_model(self, c):
+        """A model of the workspace's assets, made and checked as a generator's d.model makes it."""
+        d = self.editing_doc(sources=False)
+        x, y, z = c['at']
+        try:
+            actor = d.model(c['asset'], x, y, z, deg=c.get('deg', 0), scale=c.get('scale'), flags=c.get('flags'))
+        except ValueError as error:
+            raise PatchError(str(error), 'model-refused')
+        record = d.keep([actor])[0]
+        self.made_one(c, 'added:%s' % record['id'], 'the model %s' % c['asset'])
+
+    def op_model_set(self, c):
+        """A placed model's asset or scale, checked by the compiler's rule and against the workspace's assets."""
+        entry = self.target(c['target'], c.get('was'))
+        g = entry.record.get('generated') if entry.part == 'added' else None
+        if not isinstance(g, dict) or g.get('kind') != 'model':
+            raise PatchError('%s is a %s, not a placed model' % (entry.target, entry.kind), 'not-model')
+        if 'asset' not in c and 'scale' not in c:
+            raise PatchError('model-set changes the asset or the scale: give one', 'usage')
+        if self.assets is None:
+            raise PatchError('a model is checked against the workspace\'s assets, and none are at hand', 'no-assets')
+        asset = c.get('asset', (g.get('model') or {}).get('asset'))
+        scale = c['scale'] if 'scale' in c else g.get('scale')
+        try:
+            new = self.assets.request(asset, scale)
+        except ValueError as error:
+            raise PatchError('%s: the model is refused: %s' % (entry.target, error), 'model-refused')
+        entry.record['generated'] = new
+        words = []
+        if 'asset' in c:
+            words.append('the model %s (revision %d)' % (asset, new['model']['revision']))
+        if 'scale' in c:
+            words.append('scale %s' % (new.get('scale') or 'the asset\'s own'))
+        self.say('%s: %s' % (entry.target, ', '.join(words)))
+
     def made_piece(self, c, d, actor):
         record = [r for r in d.added if r['actor'] == actor][0]
         g = record['generated']
@@ -444,7 +479,9 @@ class ThingChanges:
     def made_numbers(self, entry):
         g = entry.record.get('generated') if entry.part == 'added' else None
         if not isinstance(g, dict) or g.get('kind') not in MADE_KINDS:
-            raise PatchError('%s is a %s: made numbers are a made wall\'s, floor\'s or ground\'s' % (entry.target, entry.kind), 'not-made')
+            raise PatchError('%s is a %s: made numbers are a made wall\'s, floor\'s or ground\'s%s' % (
+                entry.target, entry.kind, ' (a model\'s asset and scale are set by model-set)' if (g or {}).get('kind') == 'model'
+                else ''), 'not-made')
         numbers = g.get(MADE_KINDS[g['kind']])
         if not isinstance(numbers, dict) or numbers.get('free') != 1:
             raise PatchError('%s is a made %s of an older form, without free numbers: change its size once in the editor (the page '

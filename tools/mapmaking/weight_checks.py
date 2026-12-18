@@ -14,7 +14,9 @@ light: its pieces carry their sources' lighting, so the comparison is for a full
 `check size` reads the built package: its files, the lightmaps held inside the map (and what they would weigh at the
 size of what their pieces read), the meshes, textures and sounds held inside it, the largest by piece, and exports
 whose bytes are another's; against what the Build itself reported (its manifest: the lightmaps it put inside, the
-compression).
+compression). Your assets: what each placed model adds, as the Build measured it (its manifest's assetWeight, never
+worked out again): its placements, meshes and textures, its bytes on disk and in the game's memory, and their share
+of the package.
 
 `sources lightest` weighs each piece the map copies by the lighting a copy of its source carries (the Build's crop
 rule: the part of each lightmap and shadow map its records read), against every other placing of the same mesh, class,
@@ -321,6 +323,41 @@ def size_findings(result, survey, manifest, large):
                         mb(held['bytes']), held.get('textures', 0), mb(s['inside']), s['insideTextures']))
 
 
+def asset_part(manifest, total):
+    """What the user's assets add to the built map, as the Build measured it (its manifest's `assetWeight`, contracts
+    section 26.2; never worked out again): dict(assets [dict(kind, id, placements, meshes, textures, materials, light,
+    disk, memory, bytes, share)], disk, memory, share (of the package's bytes on disk)), or None when it places none."""
+    weight = manifest.get('assetWeight')
+    placed = collections.Counter(r.get('asset') for r in manifest.get('models') or [] if isinstance(r, dict))
+    if not weight or not weight.get('assets'):
+        return None if not placed else dict(assets=[], disk=None, memory=None, share=None, unweighed=sorted(placed))
+    rows = []
+    for a in weight['assets']:
+        exports = a.get('exports') or []
+        count = collections.Counter(e.get('kind') for e in exports if not e.get('collision'))
+        rows.append(dict(kind=a.get('kind'), id=a.get('id'), placements=placed.get(a.get('id'), 0), meshes=count['mesh'],
+                         textures=count['texture'], materials=count['material'], light=count['light'],
+                         disk=a.get('disk'), memory=a.get('memory'), bytes=a.get('bytes'),
+                         share=round(a.get('disk', 0) / total, 4) if total else None))
+    return dict(assets=rows, disk=weight.get('disk'), memory=weight.get('memory'),
+                share=round(weight.get('disk', 0) / total, 4) if total else None, version=weight.get('version'))
+
+
+def asset_lines(part):
+    """The assets part in words: its totals, then a line an asset."""
+    if part is None:
+        return []
+    if not part['assets']:
+        return ['Your assets: the build places %s but its manifest has no weight of them (a build of an earlier editor, or '
+                'one whose weighing failed: its log says)' % ', '.join(part['unweighed'])]
+    out = ['Your assets: %s on disk (%.1f%% of the package) and %s in the game\'s memory' % (
+        mb(part['disk']), 100 * (part['share'] or 0), mb(part['memory']))]
+    for a in part['assets']:
+        out.append('  %s %s: %d placement(s), %d mesh(es), %d texture(s): %s on disk, %s in memory' % (
+            a['kind'], a['id'], a['placements'], a['meshes'], a['textures'], mb(a['disk']), mb(a['memory'])))
+    return out
+
+
 def run_check_size(args):
     ws = workspace.current(args)
     with project_checks.BuiltRun(ws, args.key, getattr(args, 'build_run', None)) as run:
@@ -363,6 +400,10 @@ def check_size(run, args):
                              if compressed else None, donors=[dict(map=d.get('map'), pieces=d.get('pieces'), bytes=d.get('bytes'))
                                                               for d in m.get('donors') or []]))
     total = sum(size for size, _ in files)
+    report['assets'] = asset_part(m, total)
+    if report['assets'] and report['assets'].get('unweighed'):
+        result.note('assets-unweighed', 'the build places %s, and its manifest has no measure of what they add (assetWeight): '
+                    'build it again with this editor' % ', '.join(report['assets']['unweighed']))
     lines = ['The package: %s in %d file(s)%s' % (mb(total), len(files), ' (compressed from %s)' % mb(compressed['before'])
                                                    if compressed.get('before') else '')]
     lines += ['  %-10s %s' % (mb(size), name) for size, name in files[:4]]
@@ -373,6 +414,7 @@ def check_size(run, args):
     for cls, h in heavy.items():
         lines.append('%s held inside: %d, %s; the largest: %s' % (cls, h['count'], mb(h['bytes']),
                                                                   ', '.join('%s %s' % (n, mb(b)) for b, n in h['largest'][:4])))
+    lines += asset_lines(report['assets'])
     if m.get('quick'):
         lines.append('(a quick build: its lighting is its sources\'; a full build bakes and crops its own)')
     result.summary = '\n'.join(lines)
