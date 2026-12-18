@@ -253,35 +253,55 @@ class Store(unittest.TestCase):
         self.assertEqual(calls['faces_of'], 0)
 
 
+def local_imports(name, local):
+    """The modules of tools/bake that module `name` (a file name) names in an import anywhere in it: at its top or
+    inside a function, which a fresh process's import does not run."""
+    named = set()
+    for node in ast.walk(ast.parse((BAKE / name).read_text(encoding='utf-8'))):
+        if isinstance(node, ast.Import):
+            named |= {a.name.split('.')[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            named.add(node.module.split('.')[0])
+    return {n + '.py' for n in named & local}
+
+
 class Sources(unittest.TestCase):
     def test_every_file_that_decides_a_shape_is_in_the_digest(self):
-        # every module made_shell imports, whole (in a fresh process), and every import inside them at any depth
+        # every module made_shell imports, whole (in a fresh process: one file a line, so a folder with a space in
+        # its name is one path), and every module any of them names in an import, inside a function too, at any depth
         code = ('import sys, os; sys.path.insert(0, %r); before = set(sys.modules); import made_shell; '
                 'print("\\n".join(sorted(m.__file__ for n, m in sys.modules.items() if n not in before '
                 'and getattr(m, "__file__", None))))' % str(BAKE))
         out = subprocess.run([sys.executable, '-B', '-c', code], capture_output=True, text=True, check=True).stdout
-        modules = {Path(f).resolve() for f in out.split()}
-        mine = {Path(f).name for f in modules if Path(f).parent == BAKE}
-        self.assertFalse({Path(f).name for f in modules if Path(f).parent.parent == BAKE.parent and
-                          Path(f).parent != BAKE}, 'made_shell imports modules of other tool folders')
+        modules = {Path(f).resolve() for f in out.splitlines() if f.strip()}
+        loaded = {f.name for f in modules if f.parent == BAKE}
+        self.assertIn('made_shell.py', loaded, 'the fresh process\'s modules were not read: %r' % out[:200])
+        self.assertFalse({f.name for f in modules if f.parent.parent == BAKE.parent and f.parent != BAKE},
+                         'made_shell imports modules of other tool folders')
         local = {p.stem for p in BAKE.glob('*.py')}
-        named = set()
-        for name in mine:
-            tree = ast.parse((BAKE / name).read_text(encoding='utf-8'))
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Import):
-                    named |= {a.name.split('.')[0] for a in node.names}
-                elif isinstance(node, ast.ImportFrom) and node.module:
-                    named.add(node.module.split('.')[0])
+        mine, todo = set(), ['made_shell.py']
+        while todo:
+            name = todo.pop()
+            if name in mine:
+                continue
+            mine.add(name)
+            todo.extend(local_imports(name, local) - mine)
+        self.assertEqual(sorted(loaded - mine), [], 'modules a fresh import loads that no import names')
+        for name in sorted(mine):
             # the data files they read
             for data in re.findall(r"'([\w/]+\.json)'", (BAKE / name).read_text(encoding='utf-8')):
                 hits = [p for p in BAKE.rglob(Path(data).name)]
                 self.assertTrue(any(str(p.relative_to(BAKE)).replace('\\', '/') in made_store.SOURCES for p in hits),
                                 '%s reads %s' % (name, data))
-        self.assertEqual(sorted({n + '.py' for n in named & local} - mine), [])
         self.assertEqual(sorted(mine - set(made_store.SOURCES)), [])
         self.assertTrue(all((BAKE / name).is_file() for name in made_store.SOURCES))
         self.assertIn('made_store.py', made_store.SOURCES)
+
+    def test_the_import_closure_reads_imports_inside_functions(self):
+        # (the check above once split the process's output on spaces, and in a folder with a space in its name
+        # checked nothing: here a module named only inside a function is found)
+        local = {p.stem for p in BAKE.glob('*.py')}
+        self.assertIn('material_make.py', local_imports('made_shell.py', local))
 
     def test_the_digest_holds_the_python_and_the_format(self):
         made_store._DIGEST.clear()
