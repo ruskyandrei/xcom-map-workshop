@@ -188,6 +188,11 @@ def set_span(walker, g, p, index, spans, like=None, props=None):
     """The unturned volume `index` given new world spans on some axes, {axis: (lo, hi)}, the other axes kept as they
     are: its Location and DrawScale3D set, its DrawScale kept. A clone made in `g` names its source as `like` (its
     brush, place and scale are that one's). `props` sets integer properties too. Returns the new box."""
+    return place_spans(walker, g, p, index, spans, like, props)['box']
+
+
+def place_spans(walker, g, p, index, spans, like=None, props=None):
+    """Fit world spans as in set_span, returning the placement for the shell report."""
     source = like or index
     origin, extent = native_copy.brush_bounds(p, source)
     location = list(p.own(source, 'Location', [0.0, 0.0, 0.0]))
@@ -204,8 +209,9 @@ def set_span(walker, g, p, index, spans, like=None, props=None):
     for name, value in (props or {}).items():
         data = native_lights.set_property(walker, g, data, start, name, 'IntProperty', None, struct.pack('<i', value))
     g.relocate(index, bytes(data))
-    return [location[k] + whole * scale[k] * (origin[k] - extent[k]) for k in range(3)] + \
-           [location[k] + whole * scale[k] * (origin[k] + extent[k]) for k in range(3)]
+    box = [location[k] + whole * scale[k] * (origin[k] - extent[k]) for k in range(3)] + \
+          [location[k] + whole * scale[k] * (origin[k] + extent[k]) for k in range(3)]
+    return dict(location=location, scale=scale, box=box)
 
 
 def camera_volumes_out(walker, g, p, old, box):
@@ -522,11 +528,12 @@ def resize(walker, g, p, nx, ny, ground=True, nz=None, floor_off=()):
         data = native_lights.set_property(walker, g, data, start, name, 'IntProperty', None, struct.pack('<i', value))
     data = native_lights.set_property(walker, g, data, start, 'WorldBounds', 'StructProperty', 'Box', bytes(bounds))
     g.relocate(world, bytes(data))
-    lo, hi = native_copy.brush_box(p, volume)
-    spans = {0: ((96.0 * nx) / (hi[0] - lo[0]), origin[0]), 1: ((96.0 * ny) / (hi[1] - lo[1]), origin[1])}
+    # New map has already scaled the stock brush. Fit the target bounds to the local brush,
+    # since a ratio against the current world box would discard the starter's scale.
+    spans = {0: (origin[0], origin[0] + 96.0 * nx), 1: (origin[1], origin[1] + 96.0 * ny)}
     if nz != grid['nz']:
-        spans[2] = ((seed_map.FLOOR * nz) / (hi[2] - lo[2]), origin[2])
-    stretched = place_volume(walker, g, p, volume, spans)
+        spans[2] = (origin[2], origin[2] + seed_map.FLOOR * nz)
+    stretched = place_spans(walker, g, p, volume, spans)
     top = origin[2] + 3 * seed_map.FLOOR
     if scenery:     # up to the level over the highest walkable scenery's
         import math

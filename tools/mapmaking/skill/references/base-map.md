@@ -46,7 +46,11 @@ def generate(ctx):
 ```
 
 Run `mapmaker compile pier` and check for pieces or landing zones outside the new grid.
-The origin and placed objects stay where they were. Check the [mission requirements](missions.md)
+The origin and placed objects stay where they were. Rebuild with `mapmaker build pier --quick`
+to update the playable bounds. If a resized New map built with 0.11.0 shows reachable tiles
+that reject moves or kill units, rebuild the saved project with a fixed editor. Keep its starter.
+For a playtest, check movement across the old edge on continuous ground inside the new grid.
+Check the [mission requirements](missions.md)
 before adding EXALT, UFO or Council bomb missions.
 
 ## Choosing a game identity

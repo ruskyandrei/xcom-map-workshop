@@ -148,6 +148,7 @@ class LargerGrid(unittest.TestCase):
             self.assertTrue(set(shell.soldier_points(self.p)) <= live)
             wd = world_links.parse_container(world_grid.container_of(p)[1])
             self.assertEqual(tuple(wd['dims']), (21, 52, 6))
+            self.assertEqual(scene_metadata.game_grid(p)['notes'], [])
             self.assertEqual(len(wd['floor']), 21 * 52)
             self.assertTrue(all(t['value']['actor'] in live and p.cls(t['value']['actor']) == 'XComLevelActor'
                                 for t in wd['floor'].values()))
@@ -170,6 +171,7 @@ class LargerGrid(unittest.TestCase):
             grown = shell.equip(first['shelled'], Path(work) / 'grown', cooked=BLANK.parent, grid=(49, 45), levels=6)
             self.assertEqual(grown['resized']['planesLaid'], 0)
             p = Package(grown['shelled'])
+            self.assertEqual(scene_metadata.game_grid(p)['notes'], [])
             live = shell.listed(p) - {0}
             wd = world_links.parse_container(world_grid.container_of(p)[1])
             owners = {t['value']['actor'] for t in wd['floor'].values()}
@@ -177,6 +179,20 @@ class LargerGrid(unittest.TestCase):
             self.assertEqual(len(owners), 30)
             self.assertTrue(owners <= live)
             self.assertEqual(sum(p.cls(i) == 'XComCursorVolume' for i in live), 2)
+
+    def test_resize_keeps_scaled_height_then_restores_the_stock_brush(self):
+        with tempfile.TemporaryDirectory() as work:
+            source = self.p.path
+            for nx, ny, nz in [(74, 38, 7), (36, 36, 7), (36, 36, 12)]:
+                result = shell.equip(source, Path(work) / f'{nx}-{ny}-{nz}', cooked=BLANK.parent,
+                                     grid=(nx, ny), levels=nz)
+                source = result['shelled']
+                p = Package(source)
+                grid = scene_metadata.game_grid(p)
+                self.assertEqual(grid['dimensions'], [nx, ny, nz])
+                self.assertEqual(grid['notes'], [])
+                for actual, reported in zip(shell.grid_box(p), result['resized']['levelVolume']['box']):
+                    self.assertAlmostEqual(actual, reported, places=2)
 
     def test_starter_lighting_separates_only_repeated_ground_rectangles(self):
         import lightmap_textures

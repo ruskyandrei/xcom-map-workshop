@@ -174,6 +174,13 @@ class NewMap(unittest.TestCase):
         edited = client.project(map_runs.map_of(self.ws, 'sister').record()['id'])
         self.assertEqual(edited['stage']['grid'], [39, 49, 11])
         self.assertEqual(edited['blankBase']['grid'], [47, 53, 14])
+        # Tile counts alone can hide a level volume that stops short of the far edges.
+        import scene_metadata
+        from package import Package
+        name = edited['output']['shipAs']
+        grid = scene_metadata.game_grid(Package(self.ws.builds / name / settings.COOKED / (name + '.upk')))
+        self.assertEqual(grid['dimensions'], edited['stage']['grid'])
+        self.assertEqual(grid['notes'], [])
         self.assertNotIn('cleared', edited)
         self.command('variant', 'jetty', 'seawall')
         for key in ('sister', 'seawall'):
