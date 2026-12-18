@@ -1598,6 +1598,7 @@ def main():
     serve.add_argument("--install",type=Path,help="The game folder Play in game installs into and starts (default: the install setting, else the game install); tests use a scratch copy")
     serve.add_argument("--logs",type=Path,help="The editor log's folder (default: logs beside the settings file); a test server given a scratch settings file writes there already")
     serve.add_argument("--imported",type=Path,help="The library of imported maps' folder (default: the imported setting); tests use a scratch folder")
+    serve.add_argument("--assets",type=Path,help="The user's assets folder its Builds capture models from (default: the assets setting); a test server or a map maker's workspace server names its own")
     serve.add_argument("--no-log",action="store_true",help="Keep no editor log (and make no bug reports)")
     serve.add_argument("--stop-token",help="A test server its starter can end: POST /server/stop {token} with this token stops it as closing it would (the map maker's workspace server); never for the main server")
     conf = sub.add_parser("settings",help="Show the editor settings, or set them (a folder path, or an empty string to clear)")
@@ -1764,7 +1765,7 @@ def serve_cache(args, ap, server, exact):
     # make every real variant look abandoned to the prune at start: only each variant's newest are then kept whole
     builds = BuildRunner(projects, cache_root, args.builds or settings['output'], enable=args.family,
                          orphans=not (args.projects and not args.builds), imported=imported,
-                         assets=settings.get('assets'))
+                         assets=args.assets or settings.get('assets'))
     # the editor log (editor_log.py): the folders as now written as placeholders, those this server was given too
     log_folder = None if args.no_log else (args.logs or editor_log.default_folder())
     log_roots = lambda current: editor_log.roots(current, projects=projects.root, builds=builds.output,  # noqa: E731
@@ -1834,7 +1835,7 @@ def serve_cache(args, ap, server, exact):
                     udk=str(Path(current['udk']).resolve()) if current.get('udk') else None, checkGames=check,
                     imported=str(imported.resolve()),
                     # (the user's assets, captured from at each attempt's dispatch: builds.capture_assets)
-                    assets=str(Path(current['assets']).resolve()) if current.get('assets') else None)
+                    assets=str(Path(args.assets or current['assets']).resolve()) if (args.assets or current.get('assets')) else None)
     queue = BuildQueue(projects, builds, queue_context)
 
     def settings_guard():
