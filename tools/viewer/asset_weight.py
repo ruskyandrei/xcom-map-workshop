@@ -334,7 +334,8 @@ def asset_box(store, cache, aid, last=None):
                 each = len({e.get('placement') for e in lit}) or 1
                 if lit:
                     light = dict(disk=sum(e['disk'] for e in lit) // each, memory=sum(e['bytes'] for e in lit) // each)
-    return dict(version=BOX_VERSION, id=aid, name=record.get('name'), disk=a['disk'], memory=a['memory'], bytes=a['bytes'],
+    disks = {k: sum(e['disk'] for e in a['exports'] if e['kind'] == k) for k in KINDS}
+    return dict(version=BOX_VERSION, id=aid, name=record.get('name'), disk=a['disk'], memory=a['memory'], bytes=a['bytes'], disks=disks,
                 meshes=counted['meshes'], textures=counted['textures'], density=float(record['light']['density']),
                 light=light, limit=WARN_MEMORY)
 

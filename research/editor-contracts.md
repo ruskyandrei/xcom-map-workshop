@@ -2059,8 +2059,10 @@ The page reads the user's models through the server ([asset_page.py](../tools/vi
   `{name, textures: [{role: Diffuse|Normal|Spc_Ems_Mpc_Opc, side (stored), limit, pictures: [{role (the file's:
   baseColor, emissive, normal, metallicRoughness), name, width, height, bytes}]}]}`) and, for a model saved by a newer
   editor, `readOnly: {code: "newer", words, schemaVersion}` (its fields this editor knows, read to be shown; the store
-  still refuses every write to it). **`GET /assets/models/<id>/collision.json?mode=<mode>`**: `{id, mode, solids,
-  notes}`, the solids a mode would make at the saved size and pivot.
+  still refuses every write to it), and `roleDefaults: {structure, scenery}` (the roles a placement takes before the
+  asset's own `flags`: `piece_flags.MADE_SHELL`'s, scenery's where its collision mode is `none`; the asset view's Flags).
+  **`GET /assets/models/<id>/collision.json?mode=<mode>`**: `{id, mode, solids, notes}`, the solids a mode would make
+  at the saved size and pivot.
 
 ## 27a. What the page writes of the user's assets (18 December 2026, asset library stage L2a)
 
@@ -2124,7 +2126,7 @@ through [model_forecast.py](../tools/mapmaking/model_forecast.py)):
   the same there (its asset's content digest and its scale), the rest left out and counted (`light: {known, left,
   quick?}`); materials (a few hundred bytes each) left out; an asset the store can't give listed in `missing`.
 - **One asset** (`asset_box`; `GET /assets/models/<id>/weight.json?project=<id>`): `{id, name, disk, memory, bytes,
-  meshes, textures, density, light: {disk, memory} | null, limit}`, `light` a placement's in the project's last
+  disks (on disk by kind, as `bytes` is memory by kind), meshes, textures, density, light: {disk, memory} | null, limit}`, `light` a placement's in the project's last
   package where it holds one of this content.
 - **The box:** `{version: 1, state: forecast|measured, disk, memory, parts: {mesh, material, texture, light} (memory by
   kind), assets: [{kind, id, name?, placements, sizes, meshes, density?, disk, memory, bytes}] heaviest first, limit,

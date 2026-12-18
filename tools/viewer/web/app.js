@@ -21,7 +21,7 @@ import { createPrefabLibrary } from './prefab_library.js';
 import { emptyPrefabScene, orderedWrites } from './prefab_document.js';
 import { fromOf, isStream } from './piece_records.js';
 import { assemblyPlace } from './link_rule.js';
-import { activeMapId, allRoots, areaShown, assigning, builderMode, cachePrefix, coverDrag, data, lighting,
+import { activeMapId, allRoots, areaShown, assigning, builder, builderMode, cachePrefix, coverDrag, data, lighting,
          effectsDirty, effectsOn, eventMemo, floorTileLayer, geometryCache, ghostDirty, gridDrag, gridTool, groupIndex, lastLightSync,
          lastBuild, leaving, library, libraryRecords, libraryScope, lightDrag, lightRoots, lightsDirty, lightsOn, likenessOn,
          lineCollision, lookPicker, mapBrowser, mapCatalogue, missionPickValue, normalEffects,
@@ -86,6 +86,8 @@ import { createPatchesWiring } from './patches_wiring.js';
 import { createHandles, HANDLE_PICK } from './handles.js';
 import { showImportNotes, showLinked, showSceneMenus, showSceneTitle } from './scene_start.js';
 import { createTestApi } from './test_api.js';
+import { createAssetView } from './asset_view.js';
+import { restoreModel } from './asset_api.js';
 import { createNavigation } from './navigation.js';
 import { createMirror } from './mirror.js';
 import { createSizeTool } from './size_tool.js';
@@ -271,7 +273,12 @@ const models = createModelWiring({ buildRoot, gizmo, gltfLoader, loaded, materia
   flashHint: message => flashHint(message), sceneChanged: () => sceneChanged(), select: (id, add, keep) => select(id, add, keep),
   startPlacing: (clip, entry) => startPlacing(clip, entry), stopPlacing: () => stopPlacing() });
 // a placed model's Model section of the piece panel (model_panel.js)
-createModelPanel({ $, models, roots, lastBuildOf: () => (lastBuild?.project === project?.doc.id ? lastBuild : null) });
+createModelPanel({ $, models, roots, lastBuildOf: () => (lastBuild?.project === project?.doc.id ? lastBuild : null),
+  // (a missing model's ways back: its deleted copy restored, every placement drawn again; or the Assets side's import)
+  restore: (entry, aid) => restoreModel(entry).then(() => { flashHint(`Restored ${aid}`); return models.refreshAsset(aid); })
+    .then(() => { assetWindow.changed(aid); modelsTab?.refresh(); select(selected, false, true); })
+    .catch(error => banner(`${aid} was not restored: ${error.message}`)),
+  importer: () => showOpen('assets') });
 // The map's families and assemblies (map_families.js): the families set as the map's arrive, each original's assembly
 // with its link tag, and a piece's assembly (the map's own, or another map's as its records are read); made where the
 // families' use was, after the gizmo, which it regroups (nothing of it runs as the page loads but its two tables made).
@@ -545,8 +552,11 @@ const { choosePrefab, drawPrefabPictures, prefabClip, prefabPlacementProblem, pr
 // The menu of the map or prefab that is open and the Open window's opener (map_menu.js): a map's name, the list brought
 // up to the server's, the map browser made as the page opens, the menu drawn as it opens with its items' handlers (a
 // prefab's Save, Save as, Export and Find missing pieces; Open's two buttons; New prefab).
-const { makeMapBrowser, mapLabel, refreshMapList, renderMapMenu, showOpen } = createMapMenu({
+const { assetWindow, makeMapBrowser, mapLabel, refreshMapList, renderMapMenu, showOpen } = createMapMenu({
   $, dirty, flashHint, goTo, recoverPrefabSources, saveProject, showPop, showPrefabDialog,
+  // the Assets side's cards and opening (made further down: called through, since they are not made yet while this runs)
+  assets: { pictureOf: m => modelsTab.pictureOf(m), placements: id => models.placements(id), projectId: () => project?.doc.id ?? null,
+            open: id => assetView.open(id), imported: () => modelsTab?.refresh() },
   // (made with the prefab library, further down: called through, since it is not made yet while this runs)
   haveMap: name => haveMap(name),
   // (made further down: called through, since it is not made yet while this runs)
@@ -569,7 +579,11 @@ const { followBuild, followQueueForProject, landHere, openBuild, openPrefabTest,
   showFileDialog: (mode, waitForSave) => showFileDialog(mode, waitForSave),
   // (made with the Spawns and Landing zones views, further down: called through, since they are not made yet while
   // this runs)
-  setZones: (next, words) => setZones(next, words), showSpawn: (actor, stream) => showSpawn(actor, stream) });
+  setZones: (next, words) => setZones(next, words), showSpawn: (actor, stream) => showSpawn(actor, stream),
+  // (what the user's assets add: the open document's model placements, and the asset view made further down)
+  modelDocument: () => ({ added: [...roots.values()].filter(r => !r.userData.deleted && isModel(r.userData.source))
+    .map(r => ({ id: r.userData.source.id, generated: r.userData.source.added.generated })) }),
+  openAsset: id => assetView.open(id) });
 // The game install and the editor's checks (setup.js): a first run asks for the install before anything else.
 const setupDialog = createSetupDialog({
   els: { root: $('setupDialog'), form: $('setupForm'), title: $('setupTitle'), intro: $('setupIntro'), found: $('setupFound'),
@@ -860,7 +874,7 @@ const { lightButton, rememberNormalSwitches, setNormalView, syncLights, viewByKe
   $, exaltServed, gizmo, pickZone, refreshLightShapes, refreshLightVisibility, refreshPickBox, refreshVolumes, select,
   setEffectsShown, setExaltShown, setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, spawnLayer, spawnPanel, spawnsShown,
   zonesPickedHere, setDiagonalShown: on => setDiagonalShown(on), patchesServed: () => patchesServed(),
-  setPatchesShown: on => setPatchesShown(on), setTacticalShown: on => tactical.toggle(on) });
+  setPatchesShown: on => setPatchesShown(on), setTacticalShown: on => tactical.toggle(on), setCollisionShown: on => assetView.setCollision(on) });
 // The Diagonal cover view (diagonal_wiring.js): the marks drawn, picked, switched, turned, moved with its gizmo and
 // deleted, the Add panel's Diagonal cover entry and its placing, its panel; after
 // the views, whose switches it calls.
@@ -914,6 +928,17 @@ const { addLarge, announceCarried, boxMatrix, carryCopy, chooseEntry, chooseLibr
   deleteZone, deleteSpawn, deletePicked, deletePicks,
   // (made further down: called through, since they are not made yet while this runs)
   deleteSelection: quiet => deleteSelection(quiet), stopWallDrawing: () => stopWallDrawing() });
+// The asset view (asset_view.js): a model of the user's open as a document over the map or prefab, which stays as it
+// is, with its selection and camera, until it is closed; after the clipboard, whose drawn copy and placing it uses.
+const assetView = createAssetView({
+  $, alongLine, banner, camera, content, controls, flashHint, gizmo, models, previewGroup, projector, renderer, select, setLibraryScope,
+  showPieces, viewport, world,
+  mapName: () => (builderMode ? builder.doc?.name ?? 'the prefab' : mapLabel(activeMapId) || 'the map'),
+  projectId: () => project?.doc.id ?? null,
+  restoreSelection: picks => { gizmo.setSelection(picks.ids, picks.active, picks.loose); select(picks.active, false, true); },
+  onSaved: id => { assetWindow.changed(id); modelsTab?.refresh(); },
+  // (made further down: called through, since they are not made yet while this runs)
+  lightButton: () => lightButton(), showPop: id => showPop(id) });
 // The made pieces (made_handles.js and the four modules below, made in their code's order: ARCHITECTURE.md, "The
 // page"). A made piece: what it is, its look's donor, its state and its changes (each one undo step), and its
 // handles and drags; the modules below are given its functions.
@@ -1163,7 +1188,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening, read = 
     setDiagonalShown, pickedMarks, pickMarks, diagonalGizmo, diagonalWarnings, showOpen, precachePictures,
     setPatchesShown, patchesState, patchPartsAt, pickLevel, pickChange, pickArea,
     pageTables: () => ({ meshes: geometryCache.size, materials: materialCache.size, textures: texturePromises.size, records: libraryRecords.size }),
-    models, modelsTab,
+    models, modelsTab, assetView, assetWindow,
     $, addVolumes, addWallOpening, allBuildings, applyPrefabDocument, bombHelperFix, boxOf, BUILD_TOOLS, pickAll, sizeHandleScreens, typedSize, resetSize, sizeWhy,
     applyState: async (...args) => {
       if (!await restoreOriginals()) throw Error('Could not restore the original pieces.');
@@ -1400,10 +1425,11 @@ setPrefabTab(createPrefabTab({
 // drawn a frame at a time and what they loaded let go after, as Cache everything's are
 setModelsTab(createModelsTab({
   els: { box: $('libModels'), filter: $('modelFilter'), tag: $('modelTag'), sort: $('modelSort'), favourites: $('modelFavourites'),
-         inMap: $('modelInMap'), note: $('modelNote'), list: $('modelList'), foot: $('modelFoot') },
+         inMap: $('modelInMap'), note: $('modelNote'), list: $('modelList'), foot: $('modelFoot'), all: $('modelAll') },
   listing: () => models.listing(), onChoose: entry => models.chooseModel(entry), prepare: id => models.picture(id),
   paint: (ready, canvas) => pieces.paintThumbs([{ object: previewGroup(ready.parts, null, new THREE.Matrix4()), box: ready.box, thumb: canvas }]),
-  placements: id => models.placements(id), release: pictureTables, recall, remember, document: () => (builderMode ? 'prefab' : 'map') }));
+  placements: id => models.placements(id), release: pictureTables, onAll: () => showOpen('assets'), flashHint,
+  document: () => (builderMode ? 'prefab' : 'map') }));
 segmented($('libScope'), () => setLibraryScope($('libScope').value));
 setLibraryScopeValue(LIBRARY_SCOPES[recall('workshop.libraryScope')] ? recall('workshop.libraryScope') : 'map');
 $('libScope').value = libraryScope;
@@ -1559,7 +1585,7 @@ for (const event of ['pointerdown', 'pointerup', 'pointermove', 'wheel', 'keydow
 controls.addEventListener('change', wakeView);
 function needsDraw(now) {
   return now < awakeUntil || now - lastDraw >= 100 || lastRender !== renderer.info.render.frame ||
-    renderer.shadowMap.needsUpdate || gameLook() || likenesses.size || placing || gizmo.controls.dragging ||
+    renderer.shadowMap.needsUpdate || gameLook() || likenesses.size || placing || gizmo.controls.dragging || assetView.drawing ||
     lightDrag || wallDrag || gridDrag || volumeDrag || sizeDrag || textureDrag || coverDrag ||
     !$('loading').hidden || !$('busyMark').hidden;
 }
@@ -1624,6 +1650,7 @@ renderer.setAnimationLoop(() => {
   // the map's baked shadows of its sun stand for its own light alone: a turned sun takes the live shadow map (B3)
   updateSunShadows();
   tactical.tick(now);
+  assetView.tick();     // (the asset view: the map kept aside, its handles following the camera)
   if (!restoringProject && needsDraw(now)) {
     drawFrame();
     lastDraw = now; lastRender = renderer.info.render.frame;

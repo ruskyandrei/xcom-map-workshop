@@ -1,0 +1,120 @@
+// What is pure about the asset view (asset_view.js; the asset library plan, section 9 and 6.2): where the model stands
+// for the size and pivot being edited, the explicit pivot commands, the edit's changes to save, the flags and the
+// collision modes in words, held by tests/asset_view_test.mjs. Everything is in the game's axes (x, y across, z up) and
+// game units; a tile is 96 across, a storey 192 up.
+//
+// The record's mesh (asset_page.py) is the model at its saved size s0 with its saved pivot p0: each point is
+// G · s0 − p0 · s0, G the file's point in game units at size one. At an edited size s and pivot p a point is
+// G · s − p · s = (point + p0 · s0) · k − p · s with k = s / s0: the drawn mesh scaled by k about the stage's origin
+// and moved by s · (p0 − p). The stage's origin is the pivot (a placement stands its pivot on its place); the size
+// scales about it (D19).
+
+export const SIZE_LOW = 0.01, SIZE_HIGH = 100;
+export const ROLES = ['walking', 'cover', 'sight', 'floor', 'mouse'];
+export const ROLE_WORDS = { walking: 'blocks walking', cover: 'gives cover', sight: 'blocks sight', floor: 'a floor to stand on', mouse: 'takes the mouse' };
+export const MODE_WORDS = { hulls: 'Hulls', boxes: 'Boxes', given: 'In the file', none: 'None' };
+export const DENSITIES = [0.05, 0.1, 0.2, 0.4, 0.8];
+
+/** The edit's numbers as the record has them (what the view starts from and compares with). */
+export function editOf(record) {
+  return { name: record.name, tags: [...(record.tags ?? [])], size: record.size ?? 1, pivot: [...(record.pivot ?? [0, 0, 0])],
+           collision: { mode: record.collision?.mode ?? 'hulls' }, light: { density: record.light?.density ?? 0.2 },
+           flags: record.flags ? { ...record.flags } : null };
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** The fields the edit changed from the saved record ({} for none): what Save sends (asset_writes.py EDITABLE). */
+export function changesOf(base, edit) {
+  const out = {};
+  for (const key of ['name', 'tags', 'size', 'pivot', 'collision', 'light']) if (!same(base[key], edit[key])) out[key] = edit[key];
+  const flags = edit.flags && Object.keys(edit.flags).length ? edit.flags : null;
+  if (!same(base.flags ?? null, flags)) out.flags = flags;
+  return out;
+}
+export const dirtyOf = (base, edit) => Object.keys(changesOf(base, edit)).length > 0;
+
+/** The drawn mesh's scale and move (game axes) for the edit: { k, move }. */
+export function liveTransform(record, edit) {
+  const s0 = record.size ?? 1, p0 = record.pivot ?? [0, 0, 0];
+  return { k: edit.size / s0, move: [0, 1, 2].map(i => edit.size * (p0[i] - edit.pivot[i])) };
+}
+/** The model's box (x0, y0, z0, x1, y1, z1) as the edit stands it on the stage. */
+export function liveBox(record, edit) {
+  const b = record.facts.box, { k, move } = liveTransform(record, edit);
+  return [0, 1, 2, 3, 4, 5].map(i => b[i] * k + move[i % 3]);
+}
+/** The model's box at size one about the file's origin (pivot 0): what the pivot commands measure. */
+export function fileBox(record) {
+  const b = record.facts.box, s0 = record.size ?? 1, p0 = record.pivot ?? [0, 0, 0];
+  return [0, 1, 2, 3, 4, 5].map(i => b[i] / s0 + p0[i % 3]);
+}
+/** The pivot after an explicit command (the plan's 6.2): 'ground' its lowest point on the ground, 'corner' the box's
+ *  low corner (a tile's corner when placed on one), 'centre' the middle of its foot, 'edge' the middle of its front
+ *  edge, 'origin' the file's own origin. Exact values: a command is no drag, and nothing is rounded. */
+export function pivotCommand(record, edit, which) {
+  const f = fileBox(record), p = [...edit.pivot];
+  const r = v => Math.round(v * 1e4) / 1e4;
+  if (which === 'origin') return [0, 0, 0];
+  if (which === 'ground') return [p[0], p[1], r(f[2])];
+  if (which === 'corner') return [r(f[0]), r(f[1]), p[2]];
+  if (which === 'centre') return [r((f[0] + f[3]) / 2), r((f[1] + f[4]) / 2), p[2]];
+  if (which === 'edge') return [r((f[0] + f[3]) / 2), r(f[1]), p[2]];
+  return p;
+}
+/** The pivot after the model was moved on its pivot by `move` (game units, the gizmo's): the pivot goes the other way,
+ *  at the model's size. */
+export const pivotMoved = (edit, move) => edit.pivot.map((v, i) => Math.round((v - move[i] / edit.size) * 1e4) / 1e4);
+/** The size after a handle's drag made a length of `from` units `to`: the factor's, kept from 0.01 to 100. */
+export function sizeDragged(size, from, to) {
+  const next = size * (to / from);
+  return Math.min(SIZE_HIGH, Math.max(SIZE_LOW, Math.round(next * 1e5) / 1e5));
+}
+/** The size in words: tiles across and storeys up at the edit's size, and its factor of the file's. */
+export function sizeLine(record, edit) {
+  const b = liveBox(record, edit), f = v => (Math.round(v * 10) / 10).toString();
+  return `${f((b[3] - b[0]) / 96)} × ${f((b[4] - b[1]) / 96)} tiles, ${f((b[5] - b[2]) / 192)} storeys`;
+}
+export const factorLine = size => (size === 1 ? 'at the file\'s own size' : `${Math.round(size * 1000) / 1000} × the file's size`);
+/** The pivot in words: where it is in the model's box. */
+export function pivotLine(record, edit) {
+  const f = fileBox(record), p = edit.pivot, near = (a, b) => Math.abs(a - b) < 0.5;
+  const ground = near(p[2], f[2]) ? 'on its lowest point' : p[2] < f[2] ? 'under it' : 'above its lowest point';
+  const across = near(p[0], f[0]) && near(p[1], f[1]) ? 'its box\'s corner' : near(p[0], (f[0] + f[3]) / 2) && near(p[1], (f[1] + f[4]) / 2) ? 'the middle of its foot'
+    : near(p[0], (f[0] + f[3]) / 2) && near(p[1], f[1]) ? 'the middle of its front edge' : p.every(v => near(v, 0)) ? 'the file\'s origin' : 'a point of its own';
+  return `At ${across}, ${ground}`;
+}
+
+/** The roles a placement takes from the asset (piece_flags.model_roles): a structure's, or scenery's where its
+ *  collision mode is none, the asset's own flags over them. `defaults` {structure, scenery} the server's. */
+export function rolesOf(defaults, edit) {
+  const out = { ...(edit.collision.mode === 'none' ? defaults?.scenery : defaults?.structure) };
+  for (const [k, v] of Object.entries(edit.flags ?? {})) if (k in out) out[k] = Boolean(v);
+  return out;
+}
+/** The flags after a role is set: the asset's own where it differs from the default, none where it does not. */
+export function flagsWith(defaults, edit, role, on) {
+  const base = edit.collision.mode === 'none' ? defaults?.scenery : defaults?.structure;
+  const flags = { ...(edit.flags ?? {}) };
+  if (Boolean(base?.[role]) === on) delete flags[role]; else flags[role] = on;
+  return Object.keys(flags).length ? flags : null;
+}
+/** The roles in a short line ("blocks walking and sight, gives cover · no floor"). */
+export function rolesLine(roles) {
+  const blocks = ['walking', 'sight'].filter(k => roles[k]);
+  return [blocks.length ? `blocks ${blocks.join(' and ')}` : 'blocks nothing', roles.cover ? 'gives cover' : 'no cover', roles.floor ? 'a floor' : 'no floor']
+    .join(' · ');
+}
+/** The roles in a fold's one line ("blocks · cover · no floor"). */
+export function rolesShort(roles) {
+  return [roles.walking || roles.sight ? 'blocks' : 'open', roles.cover ? 'cover' : 'no cover', roles.floor ? 'floor' : 'no floor'].join(' · ');
+}
+/** The collision in a fold's one line ("Hulls · 3 solids"). */
+export function collisionShort(mode, solids) {
+  const n = solids?.length ?? 0;
+  return mode === 'none' ? 'None' : `${MODE_WORDS[mode] ?? mode} · ${n} ${n === 1 ? 'solid' : 'solids'}`;
+}
+/** The collision line: what the mode makes, with the solids drawn. */
+export function collisionLine(mode, solids) {
+  if (mode === 'none') return 'None: units walk through it, and it gives no cover';
+  const n = solids?.length ?? 0;
+  return `${n} ${n === 1 ? 'solid' : 'solids'}: ${mode === 'hulls' ? 'a hull round each of its parts' : MODE_WORDS[mode] ?? mode}`;
+}

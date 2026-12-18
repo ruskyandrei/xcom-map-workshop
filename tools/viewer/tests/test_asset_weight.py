@@ -82,6 +82,9 @@ class Forecast(unittest.TestCase):
         card = asset_weight.asset_box(self.store, self.cache, 'crate', last)
         self.assertEqual(card['light'], dict(disk=200000, memory=300000))
         self.assertEqual(card['memory'], asset_weight.forecast(record, files, digest, self.cache)[0]['memory'])
+        # (its disk by kind, as its memory is: the asset view's Weight table)
+        self.assertEqual(sum(card['disks'].values()), card['disk'])
+        self.assertEqual(set(card['disks']), set(card['bytes']))
         self.assertIsNone(asset_weight.asset_box(self.store, self.cache, 'crate')['light'])
 
     def test_past_the_limit_it_names_the_heaviest_and_its_remedy(self):

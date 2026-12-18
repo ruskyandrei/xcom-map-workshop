@@ -12,7 +12,10 @@
 // on and fixed, its reason as the tooltip.
 // A play also names the test squad it lands with (squad.js): a line under the mission that opens Test squad setup,
 // refreshed when the squad is saved there (setSquad).
+// What the user's assets add to the map (the asset library plan, 10.8; design 4B): a forecast box above the foot, for a
+// project or prefab that places models (weight_box.js), its warning's button opening the heaviest in the asset view.
 import { savingDefault } from './storage.js';
+import { drawWeightBox } from './weight_box.js';
 import { setParagraphs } from './missions.js';
 import { text } from './dom_words.js';
 // (the queue's clock: whole seconds down, so 119.6 s is 1:59, not 1:60; review finding 34)
@@ -63,8 +66,8 @@ function showIdentity(note, identity, hide) {
 /** els: root, form, title, note, bake (the checkbox), estimate, ok (the submit button), last, close, cancel, the
  *  mission row: missionRow, mission (the select), missionNote, the saving row: savingRow, saving (the checkbox),
  *  savingHelp, and the squad's line: squadRow, squad (its button). onSquad(): the squad's line was clicked. */
-export function createBuildOptions({ els, onSquad = null }) {
-  let identityBox = null;
+export function createBuildOptions({ els, onSquad = null, onAsset = null }) {
+  let identityBox = null, weightAsked = null;
   let lastFocus = null, times = {}, onBuild = null, onLast = null, noteOf = null, building = true;
   let savingOf = null, savingWanted = false;      // savingOf: show's `saving`, or null (no saving row)
   function hide() {
@@ -119,12 +122,13 @@ export function createBuildOptions({ els, onSquad = null }) {
    * nothing (a map alone): no bake option and no estimate. saving: null (a build alone: no saving row), or {key: the
    * key that starts the battle, mission: the mission value when there is no choice, forcedFor(value): why that
    * mission needs saving on, or null}; the callbacks then get `saving` too. squad: the test squad's line for a play
-   * (squad.js squadLine), or null.
+   * (squad.js squadLine), or null. weight: null, or a promise of what the user's assets add to the map (asset_weight.py's
+   * forecast box), drawn when it comes.
    * Enter presses the focused button, Space toggles the checkbox, Esc or Cancel closes.
    */
   function show({ title, note, times: seconds = {}, ok = 'Build', onBuild: buildIt, last = null, onLast: skip = null,
                   bakeNote = null, bake = false, prefabTest = false, missions = null, mission = null, missionNote = null,
-                  build = true, saving = null, squad = null, identity = null }) {
+                  build = true, saving = null, squad = null, identity = null, weight = null }) {
     lastFocus = document.activeElement;
     times = seconds; onBuild = buildIt; onLast = skip; noteOf = missionNote; building = build;
     savingOf = saving; savingWanted = savingDefault();
@@ -153,6 +157,14 @@ export function createBuildOptions({ els, onSquad = null }) {
       missionChanged();
     } else savingChanged();
     estimate();
+    if (els.weight) {
+      els.weight.hidden = true;
+      const asked = weightAsked = weight;
+      weight?.then(box => {
+        if (asked !== weightAsked || els.root.hidden) return;
+        drawWeightBox(els.weight, box, { top: 3, onOpen: onAsset && (id => { hide(); onAsset(id); }) });
+      }).catch(() => null);
+    }
     els.root.hidden = false;
     setTimeout(() => (last ? els.last : els.ok).focus(), 0);
   }

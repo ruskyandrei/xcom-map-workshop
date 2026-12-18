@@ -2,7 +2,7 @@
 import { LEVEL } from './constants.js';
 import { anyGizmoBusy } from './view_gizmo.js';
 import {
-  allRoots, assigning, breaking, coverDrag, diagonalOn, effectsOn, lightDrag, lightsOn, lookPicking, normalZones,
+  allRoots, assetOpen, assigning, breaking, coverDrag, diagonalOn, effectsOn, lightDrag, lightsOn, lookPicking, normalZones,
   tacticalOn, patchesOn, pickBox, pickDrag, pickedSpawn, pickedZone, placing, roots, selected, setGhostDirty, setPointer,
   setTipDirty, sizeDrag, spawnPlacing, spawnsOn, textureDrag, volumeDrag, volumesOn, wallDrag, wallDrawing,
   zonePlacing, zonesOn
@@ -25,12 +25,13 @@ export function createPointerWiring({
   // A cover piece's handles likewise (cover-block-handles-plan.md). A made piece's texture handles, while its Texture
   // mapping fold is open, before them all (they show alone).
   const startHandleDrag = e => {
-    if (tacticalOn) return;
+    if (tacticalOn || assetOpen) return;
     if (!startTextureDrag(e) && !startVolumeDrag(e) && !startCoverDrag(e) && !startWallDrag(e) && !startSizeDrag(e) && !startPickDrag(e)) return;
     pointerStart = null; e.stopImmediatePropagation(); e.preventDefault();
   };
   renderer.domElement.addEventListener('pointerdown', startHandleDrag, { capture: true });
   const moveHandleDrag = e => {
+    if (assetOpen) return;      // (the asset view's own handles: asset_view.js)
     if (tacticalOn) { if (!e.buttons) tactical.hover(e); return; }
     if (textureDrag) { if (e.pointerId === textureDrag.pointerId) moveTextureDrag(e); e.stopImmediatePropagation(); return; }
     if (volumeDrag) { if (e.pointerId === volumeDrag.pointerId) moveVolumeDrag(e); e.stopImmediatePropagation(); return; }
@@ -68,14 +69,14 @@ export function createPointerWiring({
   // The sun or moon's marker (sun_wiring.js, in the Lights view and while Map settings is open) takes a press on it first:
   // dragged along its arc it sets the time of day, one undo step.
   const pressSun = e => {
-    if (!startSunDrag(e)) return;
+    if (assetOpen || !startSunDrag(e)) return;
     pointerStart = null; e.stopImmediatePropagation(); e.preventDefault();
   };
   renderer.domElement.addEventListener('pointerdown', pressSun, { capture: true });
   const dragSun = e => {
     const drag = sunDrag();
     if (drag) { if (e.pointerId === drag.pointerId) moveSunDrag(e); e.stopImmediatePropagation(); return; }
-    hoverSun(e);
+    if (!assetOpen) hoverSun(e);
   };
   renderer.domElement.addEventListener('pointermove', dragSun, { capture: true });
   const releaseSun = e => {
@@ -87,13 +88,13 @@ export function createPointerWiring({
   // A light's drag handle under the press takes it, ahead of the gizmo, the camera and picking (capture listeners run
   // before the controls' own on the canvas).
   const pressLight = e => {
-    if (tacticalOn) return;
+    if (tacticalOn || assetOpen) return;
     if (!startLightDrag(e)) return;
     pointerStart = null; e.stopImmediatePropagation(); e.preventDefault();
   };
   renderer.domElement.addEventListener('pointerdown', pressLight, { capture: true });
   const dragLight = e => {
-    if (tacticalOn) return;
+    if (tacticalOn || assetOpen) return;
     if (lightDrag) { if (e.pointerId === lightDrag.pointerId) moveLightDrag(e); return; }
     if (!gizmo.controls.dragging && e.buttons === 0) hoverHandle(handlesNear(e.clientX, e.clientY)[0]?.h.key ?? null);
   };
@@ -105,9 +106,10 @@ export function createPointerWiring({
   renderer.domElement.addEventListener('pointerup', releaseLight, { capture: true });
   const cancelLight = () => endLightDrag(false);
   renderer.domElement.addEventListener('pointercancel', cancelLight);
-  // A press on a gizmo handle (any gizmo's: view_gizmo.js) never also picks the piece behind it.
+  // A press on a gizmo handle (any gizmo's: view_gizmo.js) never also picks the piece behind it; nor does any press
+  // while the asset view is open (the map is out of sight: asset_view.js)
   const startPick = e => {
-    pointerStart = anyGizmoBusy() ? null : [e.clientX, e.clientY];
+    pointerStart = anyGizmoBusy() || assetOpen ? null : [e.clientX, e.clientY];
   };
   renderer.domElement.addEventListener('pointerdown', startPick);
   const finishPick = e => {
@@ -176,7 +178,7 @@ export function createPointerWiring({
   renderer.domElement.addEventListener('pointerleave', leavePointer);
   const cameraChanged = () => { setGhostDirty(true); setTipDirty(true); };
   controls.addEventListener('change', cameraChanged);
-  const framePicked = () => (effectsOn ? frameEffect() : selected && !gizmo.busy() && frame(allRoots.get(selected)));
+  const framePicked = () => (assetOpen ? null : effectsOn ? frameEffect() : selected && !gizmo.busy() && frame(allRoots.get(selected)));
   renderer.domElement.addEventListener('dblclick', framePicked);
 
   // A grid press stops immediate propagation before startPick runs.

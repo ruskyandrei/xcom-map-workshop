@@ -122,6 +122,11 @@ export let tacticalOn = false;
 export function setTacticalOn(next) { tacticalOn = next; }
 export let patchesOn = false;
 export function setPatchesOnValue(next) { patchesOn = next; }
+// The asset view (asset_view.js): a model of the user's open over the map or prefab, whose keys, picks and views stand
+// aside meanwhile (navigation.js, pointer_wiring.js, views.js); and its Collision view (Shift+O) on.
+export let assetOpen = false, assetCollision = false;
+export function setAssetOpen(next) { assetOpen = next; }
+export function setAssetCollision(next) { assetCollision = next; }
 export let patchPicked = null;
 export function setPatchPicked(next) { patchPicked = next; }
 export let changePicked = null;

@@ -390,10 +390,18 @@ def model(store, cache, aid, control=None):
                 # came from, its file's bytes, each slot's textures with the pictures they are made from
                 size=record['size'], pivot=record['pivot'], origin=record.get('origin'),
                 schemaVersion=record.get('schemaVersion'), bytes=record['files']['model.glb']['bytes'],
+                # (the roles a placement takes before the asset's own flags: piece_flags.MADE_SHELL's, a structure's
+                # or, with collision none, scenery's)
+                roleDefaults=_role_defaults(),
                 pictures=[dict(name=s['name'], textures=[dict(role=role, side=t['side'], limit=t.get('limit'),
                                                               pictures=t.get('pictures', []))
                                                          for role, t in s['textures'].items()]) for s in page['slots']],
                 **({'readOnly': read_only} if read_only else {}))
+
+
+def _role_defaults():
+    import piece_flags
+    return {k: dict(piece_flags.MADE_SHELL[k]) for k in ('structure', 'scenery')}
 
 
 def _lenient(store, aid, error):

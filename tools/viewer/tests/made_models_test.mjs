@@ -80,7 +80,7 @@ assert.deepEqual(ids(shownModels(models, { inMap: id => (id === 'radar' ? 3 : 0)
 assert.equal(modelLine(models[0]), '2.5 × 1.3 tiles, 0.9 storeys · 21,020 triangles');
 assert.match(modelLine({ state: 'newer' }), /newer editor/);
 assert.match(modelLine({ state: 'unreadable', error: 'bad file' }), /bad file/);
-assert.match(EMPTY_WORDS, /mapmaker asset import/);
+assert.match(EMPTY_WORDS, /All assets…/);
 
 // ---- the Model section's changed line: the last Build's assetsChanged (builds.py assets_changed)
 assert.equal(changedWords('crate', null), '');

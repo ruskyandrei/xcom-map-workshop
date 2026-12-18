@@ -1,0 +1,73 @@
+// What the user's assets add to a map, drawn (the asset library plan, 10.8; design 4B of its mock designs): the box of
+// asset_weight.py's record, in asset_words.js boxWords' words, the same wherever it shows. In the Build options window
+// a forecast above the window's foot: both figures large, the bar of what they are made of (pictures, meshes, light),
+// the three heaviest assets and "All N…" for the rest; in the Build window's result the measured box: both figures, the
+// map's share, the change since the last build and every asset (placed, meshes, on disk, memory), heaviest first. Past
+// the limit it is the warning box: the heaviest asset, its cheapest remedy and a button that opens it in the asset
+// view. It never blocks a Build. And one asset's table (the asset view's Weight): its pictures, meshes and collision,
+// and a placement's light where a last build gives it.
+import { boxWords, mb } from './asset_words.js';
+
+const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
+const LEGEND = { texture: 'pictures', mesh: 'meshes', light: 'light' };
+
+/** The box drawn into `root` (emptied first; hidden for none). `top`: rows shown before "All N…" (null: every one);
+ *  `names` {id: name}; `onOpen(id)`: the warning's button. */
+export function drawWeightBox(root, box, { top = 3, names = {}, onOpen = null, measured = false } = {}) {
+  const w = boxWords(box, { names, top });
+  root.replaceChildren();
+  root.hidden = !w;
+  if (!w) return;
+  root.className = `wbox${w.warn ? ' warn' : ''}`;
+  root.append(el('div', { className: 'wboxhead' }, el('strong', { textContent: w.head }), el('span', { className: 'muted', textContent: w.sub }),
+                 el('small', { className: w.since ? 'since' : '', textContent: w.tag })));
+  root.append(el('div', { className: 'wfigs' }, ...w.figures.map(f => el('div', { className: `wfig${f.hot ? ' hot' : ''}` },
+    el('b', { textContent: f.big }), el('small', { textContent: f.small })))));
+  if (w.bar.length) {
+    root.append(el('div', { className: 'wbar', role: 'img', ariaLabel: 'What it is made of' },
+      ...w.bar.map(b => el('span', { className: `w${b.kind}`, style: `width:${Math.max(1, Math.round(b.share * 100))}%`, title: `${LEGEND[b.kind]}: ${Math.round(b.share * 100)}%` }))));
+    root.append(el('div', { className: 'wkey', title: 'What the memory in the game is made of' },
+                   ...w.bar.map(b => el('span', {}, el('i', { className: `w${b.kind}` }), `${LEGEND[b.kind]} ${b.size}`))));
+  }
+  // past the limit: the heaviest asset and its cheapest remedy, before the list (design 4B's warning)
+  if (w.warn) root.append(el('p', { className: 'wnote', textContent: w.warn.words }));
+  const table = el('table', { className: 'weighttable' });
+  if (measured) table.append(el('thead', {}, el('tr', {}, ...['Asset', 'Placed', 'Meshes', 'On disk', 'Memory'].map(h => el('th', { textContent: h })))));
+  const body = el('tbody');
+  // (a forecast's row: the name and how it is placed, small beside it; a measured one's: a column each)
+  const rows = list => list.map(r => el('tr', {}, measured ? el('td', { textContent: r.name }) : el('td', {}, r.name, el('small', { className: 'muted', textContent: ` ${r.placed}` })),
+    ...(measured ? [el('td', { textContent: r.placed }), el('td', { textContent: r.meshes })] : []), el('td', { textContent: r.disk }), el('td', { textContent: r.memory })));
+  body.append(...rows(w.rows));
+  table.append(body);
+  root.append(table);
+  const actions = el('div', { className: 'row wboxacts' });
+  if (w.warn && onOpen) {
+    const open = el('button', { type: 'button', textContent: `Open ${w.warn.name}`, title: 'Open it in the asset view, to make it lighter' });
+    open.onclick = () => onOpen(w.warn.id);
+    actions.append(open);
+  }
+  if (w.more) {
+    const all = el('button', { type: 'button', textContent: `All ${w.all}…`, title: 'Every asset, heaviest first' });
+    all.onclick = () => { body.replaceChildren(...rows(boxWords(box, { names, top: null }).rows)); all.remove(); };
+    actions.append(all);
+  }
+  if (actions.childElementCount) root.append(actions);
+  if (w.note) root.append(el('p', { className: 'wnote muted', textContent: w.note }));
+}
+
+/** One asset's weight (asset_weight.asset_box) as the asset view's Weight shows it: the line and its table. */
+export function drawAssetWeight(root, w) {
+  root.replaceChildren();
+  if (!w) { root.append(el('p', { className: 'lightnote', textContent: 'Working out what it adds to a map…' })); return; }
+  const light = w.light ? `, and about ${mb(w.light.memory)} more a placement for its light (going by this map's last build)` : '';
+  root.append(el('p', { className: 'lightnote', textContent: `In a map: ${mb(w.disk)} on disk, about ${mb(w.memory)} of memory in the game${light}.` }));
+  const d = w.disks ?? {}, b = w.bytes ?? {};
+  const rows = [[`${w.textures} ${w.textures === 1 ? 'picture' : 'pictures'}`, d.texture, b.texture],
+                [`${w.meshes} ${w.meshes === 1 ? 'mesh' : 'meshes'} with collision`, d.mesh, b.mesh]];
+  if (w.light) rows.push(['Light, a placement', w.light.disk, w.light.memory]);
+  root.append(el('table', { className: 'weighttable' },
+    el('thead', {}, el('tr', {}, el('th', { textContent: '' }), el('th', { textContent: 'On disk' }), el('th', { textContent: 'Memory' }))),
+    el('tbody', {}, ...rows.map(([what, disk, memory]) => el('tr', {}, el('td', { textContent: what }), el('td', { textContent: mb(disk ?? 0) }),
+                                                             el('td', { textContent: `about ${mb(memory ?? 0)}` }))))));
+  if (!w.light) root.append(el('p', { className: 'lightnote', textContent: 'Each placement adds its own light in a baked Build: this map\'s next one shows how much.' }));
+}

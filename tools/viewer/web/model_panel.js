@@ -2,12 +2,15 @@
 // designs): one Model section of a few lines under the actions row, before the usual folds. Its facts (size in tiles
 // and storeys at its scale, triangles, collision, light), whether its asset changed in the library since this map's
 // last Build, the line that a size or a mirror of its own adds a mesh to the built map, and a missing asset's box
-// (what the view draws and what the Build does until it is back). Its heading and source fields are selection.js's;
+// (what the view draws and what the Build does until it is back), with Restore where the library keeps its deleted
+// copy and Import… (the Open window's Assets side, asset_library.js). Its heading and source fields are selection.js's;
 // its Flags, Durability, Size and Place folds are those of any piece.
 //
 // createModelPanel takes what it needs as one argument object: the page's element lookup, the model wiring
 // (model_wiring.js: entryOf, recordOf), the scene's roots and the last Build's status (lastBuildOf(): editor_state.js
-// lastBuild, for the open project, or null). Registered with the edit hub's select runs (edit_hub.js); no state.
+// lastBuild, for the open project, or null), and a missing model's two ways back (restore(entry, aid): the deleted copy
+// restored and drawn again; importer(): the Assets side's import). Registered with the edit hub's select runs
+// (edit_hub.js); no state.
 import { onHub } from './edit_hub.js';
 import { extraMeshWords, isModel, missingWords, modelWords, scaleOf } from './made_models.js';
 
@@ -18,7 +21,7 @@ export function changedWords(aid, build) {
   return found ? `Changed in your library since this map's last Build (${found.words}): build again to bring it in.` : '';
 }
 
-export function createModelPanel({ $, models, roots, lastBuildOf }) {
+export function createModelPanel({ $, models, roots, lastBuildOf, restore = null, importer = null }) {
   onHub('select-sections', 'model', root => { $('modelBox').hidden = !isModel(root?.userData.source); });
   onHub('select-piece', 'model', (root, obj) => { if (isModel(obj)) panel(obj); });
   onHub('select-chips', 'model', (chips, root) => {
@@ -50,6 +53,11 @@ export function createModelPanel({ $, models, roots, lastBuildOf }) {
     if (missing) {
       $('modelMissingHead').textContent = missing.head;
       $('modelMissingText').textContent = missing.state;
+      const kept = entry.said?.deleted?.entry ?? null;
+      $('modelRestore').hidden = !kept || !restore;
+      $('modelRestore').onclick = () => restore?.(kept, aid);
+      $('modelImport').hidden = !importer;
+      $('modelImport').onclick = () => importer?.();
     }
     $('modelHow').textContent = missing
       ? 'A missing model still picks, moves, turns, copies and deletes as any piece; its place, turn and size are kept in the project.'

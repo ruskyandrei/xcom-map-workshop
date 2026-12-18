@@ -29,7 +29,7 @@ import { gameToView } from './handles.js';
 import { CORNERS, marksNow, middleOf } from './diagonal_marks.js';
 import { tileCorner } from './map_grid.js';
 
-export function createTestApi({ $, showOpen, precachePictures, pageTables, models, modelsTab, addVolumes, addWallOpening, alignToGamePose, alignToGrid, alignToLevel,
+export function createTestApi({ $, showOpen, precachePictures, pageTables, models, modelsTab, assetView, assetWindow, addVolumes, addWallOpening, alignToGamePose, alignToGrid, alignToLevel,
                                 allBuildings, applyPrefabDocument, applyState,
                                 bombHelperFix, boxOf, BUILD_TOOLS, builderDocument, builderRecords,
                                 buildingsFromVolumes, camera, changes, choosePrefab, chosenStorey, clearMap, clearParts, clearPlan,
@@ -162,6 +162,9 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, model
     modelOf: id => { const o = roots.get(id)?.userData.source; return o?.added?.generated?.kind === 'model'
       ? { generated: structuredClone(o.added.generated), from: o.added.from, mesh: o.mesh, box: Boolean(roots.get(id).userData.modelBox) } : null; },
     modelsTab,
+    // the asset library (asset_view.js, asset_library.js): the asset view (open(id), close(), info(), handlePoint(key),
+    // gizmoPoint(), save(), undo(back)) and the Open window's Assets side
+    assetView, assetWindow,
     // the Size tool (size_tool.js): its handles on the screen, a typed dimension (game axis 0, 1, 2), Reset size, and why
     // what is picked isn't sized (null: it is)
     sizeHandles: () => sizeHandleScreens(), typedSize: (g, v) => typedSize(g, v), resetSize: () => resetSize(), sizeWhy: () => sizeWhy(),
