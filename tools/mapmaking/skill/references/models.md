@@ -17,6 +17,10 @@ nothing here reaches the user's own asset library.
 - `mapmaker asset show <id>` gives the model's size in tiles (96 game units across), levels (64 up) and storeys
   (three levels) at its size and pivot, its slots, collision and light, each import limit beside what the model comes
   to, its revision, its content digest and each file's SHA-256.
+- `mapmaker asset set <id> --collision boxes --cell 12` (and `--density <texels a unit>`, `--charts auto|second|first|split`,
+  `--detail <level>|all`, `--glow <slot>=<strength>`, `--reset-slot <slot>`) changes what the model is built as, in a
+  new revision; `--preview` says what would change. Nothing changes by itself: set a mode, a cell or a level when a
+  check says one would serve better.
 - `mapmaker asset check <id>` checks its files against their hashes, reads the model again with the import's limits
   and makes again what the cache keeps of it where that is missing. Run it after copying a workspace, or when a
   command says an asset is damaged.
@@ -63,7 +67,8 @@ code `damaged`: say so and don't import it again over the top.
 A file that holds one thing at several levels of detail, its nodes named `<name>_LOD0`, `<name>_LOD1` (or `.lod1`),
 is imported building its finest level: the import's note (`detail-levels`) and `mapmaker asset show <id>`'s
 `data.detail` list each level with its triangles, and the nodes with no level are built at every level. Another level
-is the asset's `detail`; one the file does not name is refused. Nothing is left out without a note saying so.
+is the asset's `detail` (`mapmaker asset set <id> --detail 1`, or `--detail all`); one the file does not name is
+refused. Nothing is left out without a note saying so.
 
 ## Its materials
 
@@ -73,7 +78,8 @@ normal, one shine and one glow mask). `mapmaker asset import` and `mapmaker asse
 
 - **Glow** (`slot-glow`): the game's glow is the colour texture times the glow mask, so where a slot glows its colour
   becomes the glow's hue, lit by the map's light too; the note gives the share that glows and the colours. An
-  emission brighter than 1 is clipped (`slot-glow-bright`, with the glow strength that keeps it).
+  emission brighter than 1 is clipped (`slot-glow-bright`, with the glow strength that keeps it): `mapmaker asset set
+  <id> --glow <slot>=<strength>` sets it, `--reset-slot <slot>` gives the file's own back.
 - **Vertex colours** are multiplied into the colour once (`slot-vertex-colour`); faces that share texels and have other
   colours are averaged there (`slot-vertex-colour-shared`).
 - **Metal** keeps its colour, with a white highlight and no reflections (`slot-metal`).
@@ -99,7 +105,13 @@ What a soldier walks into, stands on and takes cover behind is the model's colli
 placement at its pivot on a tile corner does to the tiles (`data.tiles`: the tiles it fills, the cover it gives each
 way, the tiles a side 32 to 56 units into its tile leaves without cover), from the Build's own tile rule; `mapmaker
 asset check <id>` warns of a closed passage and such a cover gap. A different place on the grid, a turn or a scale
-change the gaps: the compile and `mapmaker check project <key>` forecast each placement where it stands.
+change the gaps: the compile and `mapmaker check project <key>` forecast each placement where it stands. A doorway the
+boxes close wants a finer cell (`mapmaker asset set <id> --cell 12`) or the file's own collision objects; a model that
+should be walked through, `--collision none`.
+
+`mapmaker asset show <id>` also says how its lightmap is laid out (`data.mesh`: the method that served, `second` for
+the file's second texture coordinates, `first` for its texture's islands or `split`, with why the others could not)
+and its vertices with identical corners joined.
 
 ## Placing a model
 

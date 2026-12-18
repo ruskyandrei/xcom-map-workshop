@@ -111,6 +111,33 @@ class Assets(fx.Computer):
         self.assertFalse((self.ws.assets / 'models' / 'stall-c').exists())
         self.assertEqual(self.asset('check', 'stall-a')[1]['status'], 'ok')
 
+    def test_an_agent_sets_what_a_model_is_built_as_and_nothing_else_changes(self):
+        self.asset('import', self.file)
+        code, answer = self.asset('set', 'market-stall', '--collision', 'boxes', '--cell', '48', '--preview')
+        self.assertEqual((code, answer['revision'], answer['data']['changes']), (0, 1, ['collision cell 24, mode boxes -> '
+                                                                                      'cell 48, mode boxes']), answer)
+        code, answer = self.asset('set', 'market-stall', '--cell', '12', '--density', '0.4', '--charts', 'split',
+                                  '--glow', 'Baked=2.5')
+        self.assertEqual((code, answer['status'], answer['revision']), (0, 'ok', 2), answer)
+        record = json.loads((self.ws.assets / 'models' / 'market-stall' / 'asset.json').read_text(encoding='utf-8'))
+        self.assertEqual((record['collision'], record['light'], record['slots'][0]['glow']),
+                         (dict(mode='boxes', cell=12), dict(density=0.4, charts='split'), 2.5))
+        self.assertEqual(answer['data']['collision']['cell'], 12)
+        self.assertIn('tiles', answer['data'])
+        code, answer = self.asset('set', 'market-stall', '--reset-slot', '1', '--charts', 'auto', '--collision', 'hulls')
+        record = json.loads((self.ws.assets / 'models' / 'market-stall' / 'asset.json').read_text(encoding='utf-8'))
+        self.assertEqual((record['slots'], record['light'], record['collision']),
+                         ([dict(name='Baked', source=0)], dict(density=0.4), dict(mode='hulls')))
+        code, answer = self.asset('set', 'market-stall', '--collision', 'hulls')
+        self.assertEqual((code, answer['revision'], answer['data']['changes']), (0, 3, []))
+        for argv, status in ((('--glow', 'Glass=2'), 'usage'), (('--glow', '2'), 'usage'), (('--cell', '24'), 'usage'),
+                             (('--detail', 'finest'), 'usage'), (('--detail', '1'), 'failed'), (('--density', '9'), 'failed')):
+            with self.subTest(argv):
+                code, answer = self.asset('set', 'market-stall', *argv)
+                self.assertEqual(answer['status'], status, answer)
+        self.assertEqual(json.loads((self.ws.assets / 'models' / 'market-stall' / 'asset.json').read_text(
+            encoding='utf-8'))['revision'], 3)
+
     def test_the_cache_is_made_again_when_deleted(self):
         self.asset('import', self.file)
         cache = self.ws.settings()['cache']
@@ -146,7 +173,7 @@ class Assets(fx.Computer):
         self.assertEqual((code, answer['status']), (4, 'unavailable'))
 
     def test_every_command_has_its_help(self):
-        for name in ('list', 'show', 'import', 'check'):
+        for name in ('list', 'show', 'import', 'set', 'check'):
             with self.subTest(name):
                 with self.assertRaises(SystemExit) as stopped:
                     main_text('asset', name, '--help')

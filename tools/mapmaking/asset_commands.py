@@ -9,6 +9,11 @@ the editor's own store (tools/viewer/asset_store.py) and the one checked reader 
                                                 a self-contained .glb, or a .gltf with its files (those given, or its
                                                 folder's), copied into the workspace as a new model, read through the
                                                 checked reader first; --preview writes nothing
+    mapmaker asset set <id> [--collision ...] [--cell ...] [--density ...] [--charts ...] [--detail ...]
+                    [--glow <slot>=<n>] [--reset-slot <slot>] [--preview]
+                                                change what a model is built as: its collision and cell, its light
+                                                density and chart method, its detail level, a slot's glow strength, a
+                                                slot back to the file's own; a new revision, or with --preview nothing
     mapmaker asset check <id> [--type ...]      its files against their hashes, its model read again with the import's
                                                 limits, and what the cache keeps of it made again where it is missing
 
@@ -354,6 +359,129 @@ def _check_model(args, result, record, files, digest, cache):
     return result
 
 
+def _slot_index(record, word):
+    """The index of the slot `word` names (its name, any case, or its number from 1), or a Stop naming the slots."""
+    slots = record['slots']
+    names = [s['name'] for s in slots]
+    if word.isdigit() and 1 <= int(word) <= len(slots):
+        return int(word) - 1
+    found = [k for k, n in enumerate(names) if n.lower() == word.lower()]
+    if len(found) == 1:
+        return found[0]
+    raise Stop(USAGE, 'the model has no slot "%s": its slots are %s (by name or number from 1)' % (
+        word, ', '.join('%d "%s"' % (k + 1, n) for k, n in enumerate(names))), code='slot')
+
+
+def changed_record(record, args):
+    """(the record with the options' changes, [what changed in words]), nothing changed in `record` itself."""
+    import copy
+    new = copy.deepcopy(record)
+    said = []
+    if args.collision is not None or args.cell is not None:
+        mode = args.collision or new['collision']['mode']
+        coll = dict(mode=mode)
+        cell = args.cell if args.cell is not None else new['collision'].get('cell')
+        if mode == 'boxes':
+            coll['cell'] = cell or asset_store.COLLISION_CELL
+        elif args.cell is not None:
+            raise Stop(USAGE, '--cell is the filled boxes\' cell: give it with --collision boxes, or to a model whose '
+                       'collision is boxes', code='cell')
+        if coll != new['collision']:
+            said.append('collision %s -> %s' % (_words(new['collision']), _words(coll)))
+            new['collision'] = coll
+    if args.density is not None or args.charts is not None:
+        light = dict(new['light'])
+        if args.density is not None:
+            light['density'] = args.density
+        if args.charts is not None:
+            if args.charts == 'auto':
+                light.pop('charts', None)
+            else:
+                light['charts'] = args.charts
+        if light != new['light']:
+            said.append('light %s -> %s' % (_words(new['light']), _words(light)))
+            new['light'] = light
+    if args.detail is not None:
+        if args.detail != 'all' and not args.detail.isdigit():
+            raise Stop(USAGE, '--detail is a level\'s number (0 the finest) or all, not %r' % args.detail, code='detail')
+        detail = None if args.detail == 'all' else dict(level=int(args.detail))
+        if detail != new.get('detail'):
+            said.append('detail %s -> %s' % ((new.get('detail') or {}).get('level', 'all'), args.detail))
+            if detail is None:
+                new.pop('detail', None)
+            else:
+                new['detail'] = detail
+    for word in args.reset_slot or ():
+        k = _slot_index(new, word)
+        reset = asset_store.reset_slot(new['slots'][k])
+        if reset != new['slots'][k]:
+            said.append('slot "%s" back to the file\'s own' % new['slots'][k]['name'])
+            new['slots'][k] = reset
+    for item in args.glow or ():
+        word, _, value = item.rpartition('=')
+        if not word:
+            raise Stop(USAGE, '--glow is <slot>=<strength> (a slot\'s name or number from 1), not %r' % item, code='glow')
+        try:
+            strength = float(value)
+        except ValueError:
+            raise Stop(USAGE, 'a glow strength is a number, not %r' % value, code='glow')
+        k = _slot_index(new, word)
+        slot = dict(new['slots'][k])
+        if strength == 1.0:
+            slot.pop('glow', None)
+        else:
+            slot['glow'] = strength
+        if slot != new['slots'][k]:
+            said.append('slot "%s" glow %g -> %g' % (slot['name'], new['slots'][k].get('glow', 1.0), strength))
+            new['slots'][k] = slot
+    return new, said
+
+
+def _words(value):
+    return ', '.join('%s %s' % (k, v) for k, v in sorted(value.items()))
+
+
+def run_set(args):
+    ws, store, cache = _asset(args)
+    result = Result('asset set', args.id)
+    try:
+        record = store.load('model', args.id)
+    except ProjectError as error:
+        raise stopped(error)
+    new, said = changed_record(record, args)
+    result.data.update(id=args.id, changes=said, before={k: record.get(k) for k in FIELDS},
+                       after={k: new.get(k) for k in FIELDS})
+    if not said:
+        result.summary = 'model %s, revision %d: nothing to change (it is built so already).' % (args.id, record['revision'])
+        result.revision = record['revision']
+        return result
+    if args.preview:
+        result.summary = 'Would set model %s: %s. Nothing was written.' % (args.id, '; '.join(said))
+        result.revision = record['revision']
+        result.next = 'mapmaker asset set %s ... without --preview' % args.id
+        return result
+    try:
+        answer = store.save('model', args.id, new, expected=record['revision'])
+        record, files, digest = store.capture('model', args.id)
+        geo, _ = asset_model.cached(cache, digest, record, files['model.glb'])
+    except ProjectError as error:
+        raise stopped(error)
+    except model_file.ModelError as error:
+        raise Stop(FAILED, 'the model no longer reads as set: %s' % error, code=error.code)
+    result.revision = answer['revision']
+    result.data.update(revision=answer['revision'], digest=answer['digest'])
+    result.keep(store.place('model', args.id), 'the asset\'s folder')
+    report_collision(result, record, geo, warn=True)
+    result.data['detail'] = report_detail(result, geo.get('detail'))
+    result.summary = 'Set model %s (revision %d): %s. A build takes it from now; one built before is stale.' % (
+        args.id, answer['revision'], '; '.join(said))
+    result.next = 'mapmaker asset show %s' % args.id
+    return result
+
+
+FIELDS = ('collision', 'light', 'detail', 'slots')
+
+
 def add_commands(commands):
     commands.group('asset', 'The workspace\'s own assets: models made outside the game, materials and saved looks')
     kinds = asset_store.KINDS
@@ -393,6 +521,26 @@ def add_commands(commands):
     p.add_argument('--tag', action='append', metavar='<tag>', help='a tag (again for each)')
     p.add_argument('--licence', help='the licence it came with')
     p.add_argument('--credits', help='who made it, as they want to be credited')
+    p = commands.leaf('set', run_set, 'Change what one of the workspace\'s models is built as', group='asset',
+                      description=(
+        'Change what a model of the workspace is built as, in a new revision of its asset (the store\'s checks, as an '
+        'editor\'s save): its collision (given: the file\'s UCX_/UBX_ helpers; boxes: filled boxes of --cell 12, 24 or 48 '
+        'units; hulls: a convex hull a part; none), its light density (lightmap texels a unit, 0.001 to 4) and the way '
+        'its light charts are laid (auto, or second, first or split to ask for one), its detail level where its file '
+        'names levels (a number, or all), a slot\'s glow strength (--glow <slot>=<strength>, the game\'s EmsValue, 0 to '
+        '16) and a slot back to the file\'s own material and glow (--reset-slot). It says what changed, then the '
+        'collision and its tile forecast as asset show does; a build made before is stale. --preview writes nothing. '
+        'Nothing is changed by itself: a mode, a cell or a level is the one given.'))
+    p.add_argument('id', help='the model\'s id (mapmaker asset list gives them)')
+    p.add_argument('--collision', choices=asset_store.COLLISION_MODES, help='its collision\'s mode')
+    p.add_argument('--cell', type=int, choices=asset_store.COLLISION_CELLS, help='the filled boxes\' cell, in units')
+    p.add_argument('--density', type=float, metavar='<texels a unit>', help='its light density (0.001 to 4)')
+    p.add_argument('--charts', choices=asset_store.LIGHT_CHARTS, help='how its light charts are laid (auto: in order)')
+    p.add_argument('--detail', metavar='<level>|all', help='the detail level built, or all')
+    p.add_argument('--glow', action='append', metavar='<slot>=<strength>', help='a slot\'s glow strength (again for each)')
+    p.add_argument('--reset-slot', action='append', metavar='<slot>', help='a slot back to the file\'s own (again for '
+                   'each)')
+    p.add_argument('--preview', action='store_true', help='say what would change, and write nothing')
     p = commands.leaf('check', run_check, 'Check one of the workspace\'s assets', group='asset', description=(
         'Check one asset of the workspace: every file against the SHA-256 its record names, a model read again through '
         'the checked reader with the import\'s limits (each limit beside what it comes to), its slots against its file, '
