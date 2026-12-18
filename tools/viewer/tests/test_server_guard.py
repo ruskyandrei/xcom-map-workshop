@@ -78,10 +78,10 @@ class Server(unittest.TestCase):
                     'generated looks play squad manager queue setup precache library materials assets prefabs prefab_tests '
                     'log project'),
             'HEAD': 'wave background_sound',
-            'POST': ('stop imports map generated play squad manager queue setup precache library materials prefabs '
+            'POST': ('stop imports map generated play squad manager queue setup precache library materials assets prefabs '
                      'prefab_tests log project'),
-            'PUT': 'squad library prefabs project',
-            'DELETE': 'squad prefabs manager project',
+            'PUT': 'squad library assets prefabs project',
+            'DELETE': 'squad assets prefabs manager project',
         }
         for method, names in orders.items():
             order = names.split()

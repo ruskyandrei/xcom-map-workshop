@@ -1187,13 +1187,14 @@ What the server writes:
 | Kind | Fields |
 | --- | --- |
 | `session` | `logVersion`, `version`, `python`, `os`, `cpus`, `memoryMb`, `utcOffsetMinutes`, `port`, `main`, `editor` (release or repository), `game` (lwr, longwar, ew), `exported` (maps in the cache) |
-| `job` | `job` (export, library scan, cache everything, build, play, settings), `state` (started, then its end: ready, built, done, failed, cancelled, ended, changed), and its own: a map, a project and variant, `quick`, `origin`, `attempt`, `seconds`, a build's `stages` [{stage, seconds}], `error`, `exitCode` |
+| `job` | `job` (export, library scan, cache everything, build, play, settings, asset import), `state` (started, then its end: ready, built, done, failed, cancelled, ended, changed), and its own: a map, a project and variant, `quick`, `origin`, `attempt`, `seconds`, a build's `stages` [{stage, seconds}], `error`, `exitCode` |
 | `request` | `method`, `route` (the path, without its query), `status`, `took`, `bytes`, `error` (a refusal's words): a request that is not a GET or HEAD, failed, or took 500 ms or more; with Record in detail, every one. The page's own posts of the log are left out |
 | `requests` | Once a minute: `seconds`, `routes` {`<method> /<first part>`: {n, ms}} of the reads not written one by one (the page's own files by kind: `GET /*.js`), the server's `memoryMb` and `cpuSeconds` |
 | `error` | `where` (server: a route's failure, with its `route`; thread: a thread's, with its `thread`; log: the page's lost events), `words`, `stack` |
 | `console` | `stream` (out, err), `words`: a line the server printed |
 | `detail` | `on`: Record in detail switched |
 | `mark` | `why` (bug report), `file`, `parts`: a bug report saved |
+| `asset` | `do` (upload, upload cancel, import, save, rename, save as new, duplicate, favourite, unfavourite, delete, restore), `assetKind`, `id` (or `upload`), `name`, `revision`, and its own (section 27a): a write to the user's assets |
 | `capped` | `words`: the file reached its cap |
 
 What the page sends (POST /log {tab, events: [{kind, at (its Date.now()), ...}], lost}; at most 500 events and 1 MB a
@@ -2000,8 +2001,7 @@ checked against its row. The table's digest (`table_digest`) is over the rows wi
 ## 27. What the page reads of the user's assets (18 December 2026, asset library stage L2a)
 
 The page reads the user's models through the server ([asset_page.py](../tools/viewer/asset_page.py), the store
-`builds.assets` from the settings), never the assets folder itself. Reads only: an import, a save and a delete are a
-later stage's.
+`builds.assets` from the settings), never the assets folder itself. These are the reads; section 27a has the writes.
 
 - **`GET /assets/models.json`** (`?q=words`, matched as `AssetStore.list` matches: every word in the name, id or a
   tag): `{version: 1, folder: bool (the folder exists), models: [row]}`, a row `{id, name, tags, revision, savedAt,
@@ -2051,6 +2051,56 @@ later stage's.
 - **A prefab's size** (`POST /prefabs/size`) boxes a placed model by its asset as the store has it now
   (`asset_page.LiveAssets`, read as a build's capture is); the prefab list's own size of a saved prefab still leaves a
   model's box unknown (its store has no assets folder).
+- **Added by L2a's second part:** a listing row's `favourite` (true when starred), `schemaVersion` and `bytes`, and the
+  listing's `deleted` (how many deleted models can be restored); the record's `size`, `pivot`, `origin`, `schemaVersion`,
+  `bytes` (its file's), `collision.modes` (the modes the Build makes, in `asset_store.COLLISION_MODES` order:
+  `asset_page.collision_modes` leaves out a mode `made_model.solids` answers with its `model-collision-mode` note, so a
+  later stage's mode appears once the Build makes it; the record's own mode always listed), `pictures` (each slot's
+  `{name, textures: [{role: Diffuse|Normal|Spc_Ems_Mpc_Opc, side (stored), limit, pictures: [{role (the file's:
+  baseColor, emissive, normal, metallicRoughness), name, width, height, bytes}]}]}`) and, for a model saved by a newer
+  editor, `readOnly: {code: "newer", words, schemaVersion}` (its fields this editor knows, read to be shown; the store
+  still refuses every write to it). **`GET /assets/models/<id>/collision.json?mode=<mode>`**: `{id, mode, solids,
+  notes}`, the solids a mode would make at the saved size and pivot.
+
+## 27a. What the page writes of the user's assets (18 December 2026, asset library stage L2a)
+
+[asset_writes.py](../tools/viewer/asset_writes.py), routed by `handle_assets` beside the reads (GET, POST, PUT and
+DELETE in `Handler.ROUTES`), every write behind the server's same-origin check, each answered as JSON with
+`Cache-Control: no-store` and a refusal `{error, code?, ...}`.
+
+- **An upload** (`POST /assets/uploads?name=<the file's name>`, the file's bytes as the body): `201 {upload, bytes,
+  fileName}`. `upload` is 32 hex the server makes; the file is kept as `.workshop/uploads/<upload>.glb` with its record
+  `<upload>.json` (`fileName`, `bytes`, `sha256`, `at`), its name words only. Bounds: the body's length at most
+  `UPLOAD_BYTES` (`model_file.FILE_BYTES`, 256 MiB), refused before a byte is kept (`413 {code: "limit-bytes", limit,
+  found, remedy}`); at most `UPLOADS_MOST` (4) waiting (`409 code busy`); room on the disk for it and 64 MiB more (`507
+  code disk`); read in 1 MiB pieces, and one cut short keeps nothing (`400 code short`). An upload left six hours is let
+  go by the next.
+- **Its check** (`GET /assets/uploads/<upload>.json`): `{upload, fileName, bytes, container, ok}`; `ok` true adds `id`
+  (proposed), `name`, `tags`, `exists`, `found: {facts (asset_model.facts at size one), slots: [{name, source,
+  pictures: [{role, name, width, height, bytes}]}], metres, mirrored, islands, pictures, notes: [{code, message,
+  where}], limits (asset_model.limit_table), collision: {mode, parts}, light: {density}}` and `weight` (what one
+  placement adds: section 27b's table for one asset) or `weightError`; `ok` false adds `refused` (model_file.ModelError's
+  `{code, message, where, remedy, limit?, found?}`), and the upload is let go there and then: nothing of it is kept.
+- **The import** (`POST /assets/uploads/<upload>/save {name, tags}`): `201 {kind, id, name, revision, digest}`, read
+  again by `AssetStore.import_model`; the upload let go either way. **Cancel**: `DELETE /assets/uploads/<upload>`.
+- **An edit** (`PUT /assets/models/<id>.json {expectedRevision, changes, asNew?}`): the saved record with `changes`
+  over it, of `EDITABLE` (`name`, `tags`, `size`, `pivot`, `collision`, `light`, `flags`) only (another field is a 400),
+  `collision` and `light` field by field, `flags` null or `{}` taken out; every field not changed is sent back as it
+  was read, so a newer tool's field is never dropped. `expectedRevision` the revision the edit was made on: another
+  saved since is `409 {code: "conflict", revision}` (Overwrite sends again with that revision; Open the saved one reads
+  it). `asNew: {name}` saves a new model of the same file at revision 1 (`{..., asNew: true, source}`). A rename is an
+  edit of `name` (the id stays).
+- **Duplicate** (`POST /assets/models/<id>/duplicate {name?}`, default "<name> copy"), **favourite** (`POST
+  /assets/models/<id>/favourite {on}`: `.workshop/favourites.json`, `{"starred": ["model/<id>"]}`, this computer's,
+  no revision of the asset; a deleted model keeps its star for its restore).
+- **Delete** (`DELETE /assets/models/<id>.json?expectedRevision=<n>`): moved to the deleted assets
+  (`AssetStore.delete`): `{ok, kind, id, entry, kept, name, revision}`; the page says first what in the open document it
+  affects (its placements, drawn as missing boxes until it is restored). **`GET /assets/deleted.json`**: `{deleted:
+  [{kind, id, entry, name, revision, when: "YYYYMMDD"}]}`, newest first. **Restore** (`POST /assets/restore {kind:
+  "model", entry}`): `{ok, kind, id, revision, name}`; `409 code taken` while another model has its id.
+- **The log** (section 18): each write an `asset` line `{do: upload|upload cancel|import|save|rename|save as
+  new|duplicate|favourite|unfavourite|delete|restore, assetKind: "model", id, name?, revision?, ...}`, and an upload's
+  check a `job` line (`job: "asset import"`, `state: checked|failed`, `seconds`).
 
 ## What E0 still lacks
 

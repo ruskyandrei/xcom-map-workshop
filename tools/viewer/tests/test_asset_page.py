@@ -252,12 +252,13 @@ class Server(unittest.TestCase):
             status, png, _ = self.get(t['url'] + '.png')
             self.assertEqual((status, png[:4]), (200, b'\x89PNG'))
 
-    def test_a_missing_model_is_a_404_with_its_id_and_writes_are_refused(self):
+    def test_a_missing_model_is_a_404_with_its_id_and_reads_write_nothing(self):
         status, body, _ = self.get('/assets/models/lamp.json')
         self.assertEqual((status, json.loads(body)['code'], json.loads(body)['id']), (404, 'missing', 'lamp'))
-        self.assertEqual(self.get('/assets/models/crate.json', 'DELETE')[0], 405)
-        self.assertEqual(self.get('/assets/models.json', 'POST')[0], 405)
+        # (the writes are asset_writes.py's, tests/test_asset_writes.py: the listing's address takes none)
+        self.assertIn(self.get('/assets/models.json', 'POST')[0], (404, 405))
         self.assertEqual(self.get('/assets/models/Bad%20Id.json')[0], 404)
+        self.assertEqual(self.store.load('model', 'crate')['revision'], 1)
 
     def test_the_assets_folder_is_never_a_file_route(self):
         glb = (self.root / 'assets' / 'models' / 'crate' / 'model.glb').read_bytes()
