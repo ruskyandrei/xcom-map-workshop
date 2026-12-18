@@ -242,6 +242,31 @@ def box_arrays(size=(2.0, 1.0, 4.0)):
     return pos, nrm, uv, idx
 
 
+def parts_model(parts, helpers=(), pictures=False):
+    """A .glb of boxes, one node each: `parts` [(name, size (metres), translation, extra node fields)] drawn, and
+    `helpers` [(node name, size, translation, extra node fields)] boxes named as collision helpers (UCX_/UBX_), every
+    node a root of the default scene. With `pictures`, one material of four small pictures on every part."""
+    g = Glb()
+    material = None
+    if pictures:
+        textures = [g.picture(png_bytes(c), n) for c, n in (((200, 100, 50), 'base'), ((128, 128, 255), 'normal'),
+                                                             ((0, 128, 0), 'mr'), ((0, 255, 255), 'glow'))]
+        material = g.material('Baked', base=textures[0], normal=textures[1], mr=textures[2], glow=textures[3])
+    roots = []
+    for row in parts:
+        name, size, move = row[:3]
+        extra = row[3] if len(row) > 3 else {}
+        pos, nrm, uv, idx = box_arrays(size)
+        roots.append(g.node(g.mesh(pos, idx, nrm, uv, material), name=name, translation=list(move), **extra))
+    for row in helpers:
+        name, size, move = row[:3]
+        extra = row[3] if len(row) > 3 else {}
+        pos, _, _, idx = box_arrays(size)
+        roots.append(g.node(g.mesh(pos, idx), name=name, translation=list(move), **extra))
+    g.scene(roots)
+    return g.data()
+
+
 def box_model(size=(2.0, 1.0, 4.0), pictures=True, **transform):
     """A .glb of one box (box_arrays) under a node named Box with `transform` (translation, rotation, scale or
     matrix), with one material of four small pictures when `pictures`."""

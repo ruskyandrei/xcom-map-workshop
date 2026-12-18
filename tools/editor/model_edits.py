@@ -28,6 +28,7 @@ into n meshes is n copies `<actor>_part<k>`, as a made shape is (made_edits.spli
 import asset_refs
 import made_cursors
 import made_model
+import model_collision
 import model_donor
 import piece_flags
 from compiler_tables import short, tidy
@@ -48,6 +49,7 @@ class ModelEdits:
         self.uses = {}              # asset id -> [placement ids]
         self.layouts = {}           # variant key -> (geometry, layout)
         self.geometry = {}          # asset id -> geometry (asset_model's, of the captured revision)
+        self.forecasts = {}         # actor -> model_tiles.forecast of its placement (cover_gaps)
 
     # ---------------------------------------------------------------- the records
     def refuse(self, rec, where, code, words):
@@ -104,6 +106,10 @@ class ModelEdits:
         mode = record['collision']['mode']
         key = made_model.variant_key(row['digest'], scale, mode, density)
         geo = self.geometry[aid]
+        coll = made_model.made_collision(geo, mode, (record['collision'] or {}).get('cell'))
+        if coll.get('error'):
+            self.refuse(rec, where, coll['error']['code'], coll['error']['message'])
+            return
         try:
             lay = made_model.layout(geo, scale, density, key)
         except made_model.ModelBuildError as error:
@@ -148,10 +154,13 @@ class ModelEdits:
                                         rotationRounding=tidy(rounding, 6), pieces=len(made)))
         slots = len(record['slots'])
         self.c.note('generated-model', "%s is the model %s (revision %d, %d triangles, %d material%s), made on a copy of "
-                    "%s; it doesn't break, its collision %s, and the editor predicts nothing of its tiles: the cover "
-                    'beside it is read off the built map' % (
+                    "%s; it doesn't break, and its collision is %s" % (
                         short(out), aid, row['revision'], lay['counts']['triangles'], slots, '' if slots == 1 else 's',
-                        short(donor['actor']), 'a hull round each of its parts' if mode != 'none' else 'none'), **where)
+                        short(donor['actor']), collision_words(coll)), **where)
+        for n in coll.get('notes') or []:
+            if n['code'] in ('collision-leak', 'collision-closed', 'collision-none', 'collision-given-none'):
+                self.c.note('model-' + n['code'], '%s: %s' % (short(out), n['words']), **where)
+        self.cover_gaps(rec, out, geo, scale, mode, record, pose, roles, where)
         if not any(w['code'] == 'model-quick-light' for w in self.c.notes):
             self.c.note('model-quick-light', 'a quick build lights each made piece evenly (a model too: KB-41); a baked '
                         'build gives it its own light and shadows')
@@ -161,6 +170,38 @@ class ModelEdits:
                                 key=made_model.key_digest(key)[:16], cuts=actors, donor=short(donor['actor']),
                                 hint=donor['hint'], slots=slots, sections=slots,
                                 mirrored=made_model.mirrors(scale), collision=mode))
+
+    def cover_gaps(self, rec, out, geo, scale, mode, record, pose, roles, where):
+        """A placed model whose collision fills a tile and gives the next none (F-318: a side 32 to 56 units into its
+        tile), forecast from its solids at its place and turn on the map's tile grid over flat ground at its foot
+        (model_tiles.forecast, the Build's tile emulation): a warning naming the tiles, as `cover-gap` is for a sized
+        copy. One that gives no cover, or collides with nothing, has none to lose; the record's own flags go over its
+        asset's roles."""
+        own = rec.get('flags') if isinstance(rec.get('flags'), dict) else {}
+        flags = dict(roles, **{k: bool(v) for k, v in own.items() if k in roles and isinstance(v, bool)})
+        if mode == 'none' or not flags.get('cover') or self.c.grid_origin is None:
+            return
+        import model_tiles
+        try:
+            elements, _ = made_model.solids(geo, scale, mode, (record['collision'] or {}).get('cell'))
+        except made_model.ModelBuildError:
+            return
+        if not elements:
+            return
+        loc, rot, _ = pose
+        corners = [model_tiles._turned(model_collision.corners_of(e), loc, rot) for e in elements]
+        foot = min(float(c[:, 2].min()) for c in corners)
+        f = model_tiles.forecast(elements, loc, rot, self.c.grid_origin, foot, flags)
+        self.forecasts[short(out)] = f
+        if f['gaps']:
+            sides = sorted({w for g in f['gaps'] for w in g['ways']})
+            self.c.warn('cover-gap', '%s ends in %d tile%s past its side: the game fills each, so no one stands there, '
+                        'and the tile beyond it (%s) is too far from the side for cover (a tile finds cover within 88 '
+                        'units of its middle). A side within 32 units of a tile line, or 56 or more into the tile, keeps '
+                        'cover: move, turn or scale the model, or set a finer collision' % (
+                            short(out), len(f['gaps']), '' if len(f['gaps']) == 1 else 's',
+                            ', '.join('at %.0f, %.0f' % (g['at'][0], g['at'][1]) for g in f['gaps'][:6])),
+                        sides=sides, tiles=[g['at'] for g in f['gaps']], **where)
 
     def box(self, generated):
         """The box a model's copy (the compiler's request, with its `build`) stands in, in its mesh's frame."""
@@ -201,4 +242,17 @@ class ModelEdits:
         return dict(models=sorted(self.placed, key=lambda r: r['placement']), assets=rows)
 
 
-__all__ = ['ModelEdits', 'REFUSED']
+def collision_words(made):
+    """A model's collision in words: its mode and what it is made of (model_collision.make's)."""
+    n = len(made.get('pieces') or [])
+    mode = made['mode']
+    if mode == 'none' or not n:
+        return 'none (it is walked and seen through)'
+    if mode == 'boxes':
+        return '%d filled box%s of %g units' % (n, '' if n == 1 else 'es', made.get('cell', 24))
+    if mode == 'given':
+        return 'the %d solid%s its file gives' % (n, '' if n == 1 else 's')
+    return 'a convex hull round each of its %d part%s' % (n, '' if n == 1 else 's')
+
+
+__all__ = ['ModelEdits', 'REFUSED', 'collision_words']

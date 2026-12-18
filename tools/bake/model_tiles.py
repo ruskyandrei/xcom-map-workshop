@@ -1,0 +1,151 @@
+"""What a placed model's collision does to the tiles round it, worked out before any build (the asset library plan, 6.5
+and 9.4: a forecast): the Build's own tile emulation (tile_build's two passes, tile_rule's cover step, over tile_world's
+traces: research/native/cover-build.md) run on the model's solids at its place and turn, over flat ground.
+
+    forecast(solids, location, rotation, origin, floor, roles, margin)
+        dict(corner, dims, tiles, filled, partly, floors, covered, gaps, counts): `solids` the placed collision
+        (made_model.solids' elements, the mesh's frame, the placement's scale baked in), turned by the actor's
+        `rotation` (a rotator: pitch, yaw and roll in the game's units, 65,536 a turn; a fraction of a unit is kept)
+        and moved to `location`; the tile grid's lines through `origin` (x, y: a tile corner of the map)
+        and its ground's top at `floor`; `roles` the model's flags as the Build writes them (piece_flags.model_roles:
+        walking, cover, sight, floor); `margin` tiles round its footprint looked at.
+
+Each tile of the answer: dict(tile [i, j, level] of the region, at (its middle's x, y and its floor's z, world units),
+filled (fully occupied: nobody stands there), partly, floor (somewhere to stand), cover {way: 'low' | 'high'}, gaps
+[ways]) for every tile the model fills, gives cover to or leaves a gap beside, and every floor it makes. A way is the
+world axis the cover faces toward: '-X', '+X', '-Y' or '+Y' (cover-build.md's E is -X). A gap is a tile beside one the
+model fills whose cover sweep toward it meets the model's side too far into that tile (step 5 of cover-build.md's
+section 4: farther than 88 units from the tile's middle): the side fills its tile and gives the next none (F-318), what
+the compiler's `cover-gap` warns of for a sized copy.
+
+The ground is one flat slab of the grid's size (an XComLevelActor, a valid destination); nothing else of a map is in it,
+so a forecast is the model alone: a map's own pieces, slopes and floors decide the rest, which a build reads.
+"""
+import math
+
+import numpy as np
+
+import model_collision
+import tile_batch
+import tile_build
+import tile_rule
+import tile_world
+import export_math  # noqa: E402  (tools/viewer, which tile_world puts on the path)
+
+TILE, LEVEL = 96.0, 64.0
+WAYS = {'N': '+Y', 'S': '-Y', 'E': '-X', 'W': '+X'}       # cover-build.md section 4's directions as world axes
+GAP_STEP = 'location outside the tile'
+MARGIN = 2
+
+
+def _turned(points, location, rotation):
+    m = np.array(export_math.transform(location, rotation, [1.0, 1.0, 1.0]), np.float64)
+    return np.asarray(points, np.float64) @ m[:3, :3].T + m[:3, 3]
+
+
+def model_flags(roles):
+    """The model's piece's flags in the traces (piece_flags.primary_writes for each role)."""
+    roles = dict(dict(walking=True, cover=True, sight=True, floor=False), **(roles or {}))
+    return dict(bAlwaysConsiderForCover=bool(roles['walking']), bIgnoreForCover=not roles['cover'],
+                bBlockUnitVisibility=bool(roles['sight']), bPathColliding=bool(roles['floor']), bCanStepUpOn=True)
+
+
+def forecast(solids, location=(0.0, 0.0, 0.0), rotation=(0.0, 0.0, 0.0), origin=(0.0, 0.0), floor=0.0, roles=None,
+             margin=MARGIN):
+    """The tiles round a placed model (the module's notes)."""
+    world_solids = [_turned(model_collision.corners_of(e), location, rotation) for e in solids]
+    if world_solids:
+        allpts = np.concatenate(world_solids)
+        lo, hi = allpts.min(0), allpts.max(0)
+    else:
+        lo = hi = np.asarray(location, np.float64)
+    i0 = int(math.floor((lo[0] - origin[0]) / TILE)) - margin
+    j0 = int(math.floor((lo[1] - origin[1]) / TILE)) - margin
+    i1 = int(math.floor((hi[0] - origin[0]) / TILE)) + margin + 1
+    j1 = int(math.floor((hi[1] - origin[1]) / TILE)) + margin + 1
+    levels = max(1, int(math.ceil((max(hi[2], floor) - floor) / LEVEL)) + 2)
+    # (a map's grid corner, WorldBounds.Min, lies one unit under its level volume: cover-build.md section 0)
+    corner = (origin[0] + i0 * TILE, origin[1] + j0 * TILE, floor - 1.0)
+    dims = (i1 - i0, j1 - j0, levels)
+    scene = tile_world.World.empty()
+    g0, g1 = np.array([corner[0] - TILE, corner[1] - TILE, floor - 16.0]), \
+        np.array([corner[0] + (dims[0] + 1) * TILE, corner[1] + (dims[1] + 1) * TILE, floor])
+    ground = scene.add(tile_world.solid_piece('ground', 'XComLevelActor', [(
+        model_collision.corners_of(([float(v) for v in g0], [float(v) for v in g1])), None, None)]))
+    piece = None
+    if world_solids:
+        piece = scene.add(tile_world.solid_piece('model', 'XComLevelActor', [(p, None, None) for p in world_solids],
+                                                 flags=model_flags(roles)))
+    view = tile_rule.Tiles(corner, dims, {}, {})
+    order = [(x, y, z) for z in range(dims[2]) for y in range(dims[1]) for x in range(dims[0])]
+    occupied = tile_batch.occupancy(scene, view, order)
+    floors = tile_batch.floors(scene, view, order)
+    for k, tile in enumerate(order):
+        tile_build.first_pass(scene, view, tile, occupied[k], floors[k])
+    near = {t: bool(view.flag(t) & tile_build.NEAR) for t in order}
+    swept = tile_batch.blocking(scene, view, order)
+    covers, stops = {}, {}
+    for k, tile in enumerate(order):
+        tile_build.standing_room(view, tile)
+        if tile_rule.candidate(view, tile):
+            notes = {}
+            result = tile_rule.cover(scene, view, tile, False, notes=notes)
+            view.flags[tile] = view.flag(tile) | result['static']
+            covers[tile], stops[tile] = result, notes
+        if near[tile]:
+            view.flags[tile] = view.flag(tile) | tile_build.blocking(scene, view, tile, swept[k])
+    return _answer(view, order, covers, stops, piece, ground, corner, dims)
+
+
+def _answer(view, order, covers, stops, piece, ground, corner, dims):
+    """The forecast's tiles and counts from the passes' results (the module's notes)."""
+    occ, partly = tile_rule.OCCUPIED, tile_rule.PARTLY
+    filled = {t for t in order if view.flag(t) & occ and not view.flag(t) & partly}
+    out, gaps, covered = [], [], 0
+    for t in order:
+        f = view.flag(t)
+        row = dict(tile=list(t), filled=t in filled, partly=bool(f & occ and f & partly), floor=bool(f & tile_rule.FLOOR))
+        fl = view.floor.get(t)
+        on_model = row['floor'] and fl is not None and fl.get('actor') is piece and piece is not None
+        p = view.position(t)
+        row['at'] = [round(float(p[0]), 2), round(float(p[1]), 2), round(float(fl['loc'][2]) if fl else float(p[2]), 2)]
+        result = covers.get(t)
+        if result:
+            row['cover'] = {WAYS[name]: ('low' if r['low'] else 'high') for name, r in result['parts'].items()
+                            if piece is not None and r['hit'] == piece.name}
+        way_gaps = []
+        for name, step in (stops.get(t) or {}).items():
+            e = next(e for e in tile_rule.TABLE if e['name'] == name)
+            n = (t[0] + e['d'][0], t[1] + e['d'][1], t[2])
+            if step == GAP_STEP and n in filled:
+                way_gaps.append(WAYS[name])
+        if way_gaps:
+            row['gaps'] = sorted(way_gaps)
+            gaps.append(dict(tile=list(t), at=row['at'], ways=row['gaps']))
+        if row.get('cover'):
+            covered += 1
+        if row['filled'] or row['partly'] or row.get('cover') or way_gaps or (row['floor'] and on_model):
+            row['onModel'] = bool(on_model)
+            out.append(row)
+    floors = [r for r in out if r['floor'] and r.get('onModel')]
+    return dict(corner=[float(v) for v in corner], dims=list(dims), tiles=out,
+                filled=[r['tile'] for r in out if r['filled']], partly=[r['tile'] for r in out if r['partly']],
+                floors=[r['tile'] for r in floors], gaps=gaps,
+                counts=dict(filled=len(filled), partly=sum(1 for r in out if r['partly']), covered=covered,
+                            low=sum(1 for r in out for v in (r.get('cover') or {}).values() if v == 'low'),
+                            high=sum(1 for r in out for v in (r.get('cover') or {}).values() if v == 'high'),
+                            floors=len(floors), gaps=len(gaps)))
+
+
+def words(f):
+    """One sentence of a forecast's counts."""
+    c = f['counts']
+    return ('it fills %d tile%s%s, gives %d tile%s cover (%d side%s low, %d high)%s%s' % (
+        c['filled'], '' if c['filled'] == 1 else 's', ' (and %d in part)' % c['partly'] if c['partly'] else '',
+        c['covered'], '' if c['covered'] == 1 else 's', c['low'], '' if c['low'] == 1 else 's', c['high'],
+        ', makes %d floor tile%s on it' % (c['floors'], '' if c['floors'] == 1 else 's') if c['floors'] else '',
+        ', and leaves %d tile%s beside a filled one with no cover from it (a side too far into its tile: F-318)'
+        % (c['gaps'], '' if c['gaps'] == 1 else 's') if c['gaps'] else ''))
+
+
+__all__ = ['GAP_STEP', 'WAYS', 'forecast', 'model_flags', 'words']

@@ -33,14 +33,15 @@ from pathlib import Path
 import numpy as np
 
 import made_store
+import model_collision
 import model_file
 
-ASSET_MODEL_VERSION = 1     # what an entry's payload holds; raised when it changes
+ASSET_MODEL_VERSION = 2     # what an entry's payload holds; raised when it changes (2: helpers and collision)
 FOLDER = 'assets'           # under the cache folder: <cache>/assets/<digest>/
 ENTRY = 'geometry'          # (made_store's kind: at most eight letters)
 CAP = 2 << 30               # the folder's most bytes (2 GiB): past it the entries read longest ago go, to CAP * 3/4
 STALE_TEMP = 3600.0
-SOURCES = ('asset_model.py', 'made_store.py', 'model_file.py')
+SOURCES = ('asset_model.py', 'hulls.py', 'made_store.py', 'model_collision.py', 'model_file.py')
 TILE, LEVEL, STOREY = 96.0, 64.0, 192.0     # a tile across, a level and a storey of three levels up, in game units
 DIGEST = re.compile(r'[0-9a-f]{64}')
 HERE = Path(__file__).resolve().parent
@@ -49,7 +50,9 @@ ARRAYS = (('positions', np.float64, 3), ('normals', np.float64, 3), ('uvs', np.f
 
 def geometry(record, data, limits=None):
     """The model of the asset `record` (its `size` and `pivot`) from its .glb's bytes, in the game's frame (the
-    module's notes). A model_file.ModelError where the file is not one the reader takes."""
+    module's notes), with its collision in that frame (model_collision.make by the record's `collision`; one that
+    can't be made is dict(error=...), which the Build refuses with its reason). A model_file.ModelError where the file
+    is not one the reader takes."""
     model = model_file.read(data, limits)
     size = float(record.get('size', 1.0))
     game = model_file.to_game(model, size)
@@ -57,9 +60,27 @@ def geometry(record, data, limits=None):
     positions = game['positions'] - pivot
     flat = positions.reshape(-1, 3)
     box = [float(v) for v in flat.min(0)] + [float(v) for v in flat.max(0)]
-    return dict(positions=positions, normals=game['normals'], uvs=game['uvs'], part=model['part'],
-                material=model['material'], parts=list(model['parts']), slots=list(model['slots']), box=box,
-                triangles=len(positions), notes=list(model['notes']), dropped=int(model['dropped']))
+    helpers = [dict({k: v for k, v in h.items() if k != 'points'},
+                    points=(np.asarray(h['points'])[:, [0, 2, 1]] * (model_file.UNITS_A_METRE * size) - pivot).tolist())
+               for h in model.get('helpers') or []]
+    geo = dict(positions=positions, normals=game['normals'], uvs=game['uvs'], part=model['part'],
+               material=model['material'], parts=list(model['parts']), slots=list(model['slots']), box=box,
+               triangles=len(positions), notes=list(model['notes']), dropped=int(model['dropped']), helpers=helpers)
+    geo['collision'] = collision(geo, record, limits)
+    return geo
+
+
+def collision(geo, record, limits=None):
+    """The asset's collision in its own frame (model_collision.make by its record's `collision`), or dict(mode, cell,
+    error={code, message, limit, found}) where it can't be made."""
+    asked = dict(record.get('collision') or {})
+    asked.setdefault('mode', 'hulls')
+    asked.setdefault('cell', model_collision.CELL)
+    try:
+        return model_collision.make(geo, asked, limits and {k: v for k, v in limits.items() if k in model_collision.LIMITS})
+    except model_collision.CollisionError as error:
+        return dict(mode=asked['mode'], cell=float(asked['cell']), pieces=[], notes=[], leaks=[], closed=[], counts={},
+                    error=dict(code=error.code, message=str(error), **error.numbers))
 
 
 def facts(geo):
@@ -70,17 +91,34 @@ def facts(geo):
     return dict(box=[round(v, 3) for v in box], size=[round(v, 3) for v in size],
                 tiles=[round(size[0] / TILE, 2), round(size[1] / TILE, 2)], levels=round(size[2] / LEVEL, 2),
                 storeys=round(size[2] / STOREY, 2), triangles=geo['triangles'], parts=len(geo['parts']),
-                slots=len(geo['slots']), dropped=geo['dropped'])
+                slots=len(geo['slots']), dropped=geo['dropped'], collision=collision_facts(geo.get('collision')))
+
+
+def collision_facts(made):
+    """What a report says of a model's collision (make's): its mode and cell, its pieces by kind, its leaks and closed
+    spaces with their boxes, its notes, and why it has none where it can't be made."""
+    if not made:
+        return None
+    out = dict(mode=made['mode'], pieces=len(made['pieces']),
+               boxes=sum(1 for p in made['pieces'] if p['kind'] == 'box'),
+               hulls=sum(1 for p in made['pieces'] if p['kind'] == 'hull'),
+               leaks=[dict(r) for r in made.get('leaks') or []], closed=[dict(r) for r in made.get('closed') or []],
+               notes=[dict(n) for n in made.get('notes') or []])
+    if made['mode'] == 'boxes':
+        out['cell'] = made['cell']
+    if made.get('error'):
+        out['error'] = dict(made['error'])
+    return out
 
 
 def limit_table(record, model, file_bytes):
     """{limit: dict(found, limit, within)} for each of the import's limits (model_file.LIMITS): the model's triangles
-    and slots, its pictures' longest side, its file's bytes."""
+    and slots, its pictures' longest side, its file's bytes, its collision helpers."""
     side = max([max(i['width'], i['height']) for i in model['images']] or [0])
     found = dict(triangles=len(model['positions']) + int(model['dropped']), slots=len(model['slots']), picture=side,
-                 bytes=file_bytes)
+                 bytes=file_bytes, helpers=len(model.get('helpers') or []))
     return {k: dict(found=found[k], limit=model_file.LIMITS[k], within=found[k] <= model_file.LIMITS[k])
-            for k in ('triangles', 'slots', 'picture', 'bytes')}
+            for k in ('triangles', 'slots', 'picture', 'bytes', 'helpers')}
 
 
 # ---------------------------------------------------------------- the derived cache
@@ -95,10 +133,24 @@ def encode(digest, geo):
                  slots=[int(s) for s in geo['slots']], box=[float(v) for v in geo['box']],
                  notes=[dict(n) for n in geo['notes']], dropped=int(geo['dropped']),
                  part=np.ascontiguousarray(geo['part'], np.int64).tobytes(),
-                 material=np.ascontiguousarray(geo['material'], np.int64).tobytes())
+                 material=np.ascontiguousarray(geo['material'], np.int64).tobytes(),
+                 helpers=_plain(geo.get('helpers') or []), collision=_plain(geo.get('collision')))
     for key, kind, width in ARRAYS:
         value[key] = np.ascontiguousarray(geo[key], kind).tobytes()
     return made_store.encode(ENTRY, entry_name(digest), value)
+
+
+def _plain(value):
+    """A value as marshal keeps it: numpy's numbers and arrays as Python's."""
+    if isinstance(value, dict):
+        return {k: _plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(v) for v in value]
+    if isinstance(value, np.ndarray):
+        return _plain(value.tolist())
+    if isinstance(value, np.generic):
+        return value.item()
+    return value
 
 
 def decode(digest, data):
@@ -111,7 +163,7 @@ def decode(digest, data):
         out = {key: np.frombuffer(value[key], kind).reshape(n, 3, width).copy() for key, kind, width in ARRAYS}
         out.update(part=np.frombuffer(value['part'], np.int64).copy(), material=np.frombuffer(value['material'], np.int64).copy(),
                    parts=value['parts'], slots=value['slots'], box=value['box'], triangles=n, notes=value['notes'],
-                   dropped=value['dropped'])
+                   dropped=value['dropped'], helpers=value['helpers'], collision=value['collision'])
     except (KeyError, ValueError, TypeError):
         return None
     if len(out['part']) != n or len(out['material']) != n:

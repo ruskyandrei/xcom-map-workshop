@@ -71,14 +71,15 @@ def run_list(args):
 
 
 def _model_facts(store, cache, asset_id, result):
-    """(record, the model as read, its geometry's facts, its limits, the digest, the files' bytes) of a model."""
+    """(record, the model as read, its geometry's facts, its limits, the digest, the files' bytes, its geometry) of a
+    model."""
     record, files, digest = store.capture('model', asset_id)
     data = files['model.glb']
     model = model_file.read(data)
     geo, made = asset_model.cached(cache, digest, record, data)
     result.note('cache', 'its geometry was %s' % ('made and kept in the cache' if made else 'read from the cache'),
                 where=str(asset_model.folder_of(cache, digest)) if cache else None)
-    return record, model, asset_model.facts(geo), asset_model.limit_table(record, model, len(data)), digest, files
+    return record, model, asset_model.facts(geo), asset_model.limit_table(record, model, len(data)), digest, files, geo
 
 
 def run_show(args):
@@ -91,7 +92,7 @@ def run_show(args):
             result.revision = record['revision']
             result.summary = '%s %s, "%s", revision %d.' % (args.type, args.id, record['name'], record['revision'])
             return result
-        record, model, facts, limits, digest, files = _model_facts(store, cache, args.id, result)
+        record, model, facts, limits, digest, files, geo = _model_facts(store, cache, args.id, result)
     except ProjectError as error:
         raise stopped(error)
     except model_file.ModelError as error:
@@ -110,6 +111,10 @@ def run_show(args):
     result.summary = ('model %s, "%s", revision %d: %s by %s tiles and %s storeys (%s levels) at size %g, %d triangles, '
                       '%d slot(s)' % (args.id, record['name'], record['revision'], facts['tiles'][0], facts['tiles'][1],
                                       facts['storeys'], facts['levels'], record['size'], facts['triangles'], facts['slots']))
+    import model_tiles
+    tiles = report_collision(result, record, geo)
+    if tiles is not None:
+        result.summary += '; on a tile corner %s' % model_tiles.words(tiles)
     weight = _forecast(record, files, digest, cache, result)
     if weight:
         result.summary += '. ' + weight
@@ -185,6 +190,66 @@ def run_check(args):
     if args.type != 'model':
         result.summary = '%s %s, revision %d: its record and files read.' % (args.type, args.id, record['revision'])
         return result
+    return _check_model(args, result, record, files, digest, cache)
+
+
+def tile_forecast(record, geo):
+    """What one placement of the model at its pivot, unturned and at its own size, with the grid's tile lines through
+    its pivot and flat ground at its foot, does to the tiles (model_tiles.forecast, the Build's tile emulation on its
+    collision), or None where it has no collision."""
+    import made_model
+    import model_tiles
+    import piece_flags
+    mode = record['collision']['mode']
+    elements, _ = made_model.solids(geo, [1.0, 1.0, 1.0], mode, record['collision'].get('cell'))
+    if not elements:
+        return None
+    return model_tiles.forecast(elements, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0), float(geo['box'][2]),
+                                piece_flags.model_roles(record))
+
+
+def report_collision(result, record, geo, warn=False):
+    """The model's collision (asset_model.collision_facts) and its tile forecast into data.collision and data.tiles,
+    in words; `warn`: a closed passage and a cover gap as warnings (what can keep a soldier from a tile or from
+    cover), else notes. A collision that can't be made is an error with its remedy."""
+    import made_model
+    import model_tiles
+    facts = asset_model.collision_facts(geo['collision'])
+    if facts is None or facts['mode'] != record['collision']['mode']:
+        facts = asset_model.collision_facts(made_model.made_collision(geo, record['collision']['mode'],
+                                                                       record['collision'].get('cell')))
+    result.data['collision'] = facts
+    if facts.get('error'):
+        result.error(facts['error']['code'], facts['error']['message'])
+        return None
+    say = result.warn if warn else result.note
+    for n in facts['notes']:
+        code = n['code']
+        (say if code in ('collision-closed', 'collision-given-none') else result.note)(code, n['words'])
+    kind = {'boxes': 'filled boxes of %s units' % facts.get('cell'), 'given': 'the file\'s own solids',
+            'hulls': 'a convex hull round each part', 'none': 'none'}[facts['mode']]
+    result.note('collision', 'its collision is %s: %d piece(s) (%d box(es), %d hull(s)), %d leak(s), %d closed '
+                'space(s)' % (kind, facts['pieces'], facts['boxes'], facts['hulls'], len(facts['leaks']),
+                              len(facts['closed'])))
+    try:
+        tiles = tile_forecast(record, geo)
+    except made_model.ModelBuildError as error:
+        result.error(error.code, str(error))
+        return None
+    if tiles is None:
+        return None
+    result.data['tiles'] = tiles
+    result.note('tiles', 'placed with its pivot on a tile corner, unturned, on flat ground at its foot (a forecast: the '
+                'Build\'s tile rule on its collision; a built map\'s tiles are read with mapmaker tactical): '
+                + model_tiles.words(tiles))
+    if tiles['gaps']:
+        say('cover-gap', '%d tile(s) beside one it fills get no cover from it (a side 32 to 56 units into its tile, '
+            'F-318), at %s: placed elsewhere on the grid, or turned, the sides fall otherwise' % (
+                len(tiles['gaps']), ', '.join('%.0f, %.0f' % (g['at'][0], g['at'][1]) for g in tiles['gaps'][:6])))
+    return tiles
+
+
+def _check_model(args, result, record, files, digest, cache):
     data = files['model.glb']
     try:
         model = model_file.read(data)
@@ -208,8 +273,7 @@ def run_check(args):
         result.error('cache-stale', 'the cache\'s geometry is not what the files make now')
     result.note('cache', 'its geometry was %s' % ('made again and kept in the cache' if made else
                                                   'read from the cache, as the files make it'))
-    result.skip('collision', 'the collision is a hull per part of the model, which leaves no gap or leak to find; '
-                'filled boxes, whose leaks and closed gaps are checked here, come in a later stage')
+    report_collision(result, record, geo, warn=True)
     facts = asset_model.facts(geo)
     result.data.update(limits=limits, facts=facts)
     result.summary = 'model %s, revision %d: %s.' % (
@@ -230,8 +294,10 @@ def add_commands(commands):
     p = commands.leaf('show', run_show, 'Say what one of the workspace\'s assets is', group='asset', description=(
         'One asset of the workspace: a model\'s size in tiles (96 units across), levels (64 up) and storeys (three '
         'levels) at its size and pivot, its slots, collision and light, each import limit beside what it comes to, its '
-        'revision, its content digest and each file\'s SHA-256, and what the reader noted of its file. Its geometry is '
-        'read from the cache, or made and kept there.'))
+        'revision, its content digest and each file\'s SHA-256, and what the reader noted of its file. Its collision '
+        '(data.collision: its mode, pieces, leaks and closed spaces) and a forecast of the tiles one placement fills and '
+        'gives cover to (data.tiles), and what one placement adds to a map (data.forecast). Its geometry is read from the '
+        'cache, or made and kept there.'))
     p.add_argument('id', help='the asset\'s id (mapmaker asset list gives them)')
     p.add_argument('--type', choices=kinds, default='model', help='its kind (default: model)')
     p = commands.leaf('import', run_import, 'Copy a .glb into the workspace as a new model', group='asset', description=(
@@ -252,7 +318,9 @@ def add_commands(commands):
         'Check one asset of the workspace: every file against the SHA-256 its record names, a model read again through '
         'the checked reader with the import\'s limits (each limit beside what it comes to), its slots against its file, '
         'and its geometry in the cache, made again where it is missing or damaged and compared with what the files make '
-        'now. A model\'s collision is a hull per part for now, so there are no filled boxes\' leaks to find yet: said as '
-        'skipped.'))
+        'now. Its collision is made by its mode (filled boxes, the file\'s helpers, a hull per part or none): a passage '
+        'the boxes close, a file that gives no usable helper and a cover gap are warned of, a leak noted; and the tiles one '
+        'placement at its pivot on a tile corner fills, gives cover to or leaves without cover are forecast by the Build\'s '
+        'tile rule (data.tiles).'))
     p.add_argument('id', help='the asset\'s id')
     p.add_argument('--type', choices=kinds, default='model', help='its kind (default: model)')

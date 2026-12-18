@@ -54,6 +54,7 @@ import io
 import json
 import math
 import os
+import re
 import struct
 from pathlib import Path
 
@@ -65,7 +66,8 @@ TRIANGLES = 250_000         # a model's triangles, every instance of a reused me
 SLOTS = 16                  # the material slots its triangles take (none is one: the neutral slot)
 PICTURE_SIDE = 4096         # pixels on a picture's longer side
 FILE_BYTES = 256 << 20      # the file's bytes (256 MiB)
-LIMITS = dict(triangles=TRIANGLES, slots=SLOTS, picture=PICTURE_SIDE, bytes=FILE_BYTES)
+HELPERS = 64                # the collision helpers (UCX_, UBX_ nodes) a file may give: 6.7's supplied pieces
+LIMITS = dict(triangles=TRIANGLES, slots=SLOTS, picture=PICTURE_SIDE, bytes=FILE_BYTES, helpers=HELPERS)
 # What bounds the reading itself, so a hostile file can't make the reader allocate more than this: the JSON's depth,
 # the counts of the lists it holds, the drawing nodes after expansion, one accessor's elements, and the decoded vertex
 # data in all (WORK_BYTES, worked out from the accessors' counts before any array is made).
@@ -97,6 +99,11 @@ _ROLES = (('baseColor', ('pbrMetallicRoughness', 'baseColorTexture')),
 PICTURES = {'image/png': b'\x89PNG\r\n\x1a\n', 'image/jpeg': b'\xff\xd8\xff'}
 EXPORT = ('In Blender: File > Export > glTF 2.0, format glTF Binary (.glb), with Apply Modifiers on and no '
           'compression.')
+# Collision helpers (the asset library plan, 6.5): a node named UCX_<part>_<n> is a convex hull and UBX_<part>_<n> a box
+# for the drawing node named <part> (Unreal's convention, which Blender's and other exporters keep); Blender's .001 on
+# a copied name is passed over. A helper is never drawn and never counted as the model's triangles.
+HELPER = re.compile(r'^(UCX|UBX)_(.+?)(?:_(\d+))?(?:\.\d{3})?$', re.IGNORECASE)
+HELPER_POINTS = 4096        # the most corners one helper may have
 
 
 class ModelError(ValueError):
@@ -534,7 +541,7 @@ def read(source, limits=None):
     limits = dict(LIMITS, **(limits or {}))
     doc, binary = _container(file_bytes(source, limits['bytes']))
     f = _File(doc, binary, limits)
-    instances = f.instances(f.roots())
+    instances, helpers = _split_helpers(f, f.instances(f.roots()), limits)
     # every primitive's triangles and slot, and every accessor it reads, worked out before any array is made
     plan, triangles, slots, used = [], 0, [], {}
     for k, world in instances:
@@ -591,7 +598,86 @@ def read(source, limits=None):
     for key in ('positions', 'normals', 'uvs', 'part', 'material'):
         out[key] = np.concatenate(out[key])
     out.update(slots=[s for s in slots if (out['material'] == s).any()], materials=materials, images=images,
-               notes=f.notes, dropped=dropped)
+               notes=f.notes, dropped=dropped, helpers=_helper_solids(f, helpers, out['parts']))
+    return out
+
+
+def helper_of(name):
+    """(kind 'hull' or 'box', the drawing node's name it is for) of a collision helper's node name (HELPER), or None."""
+    m = HELPER.match(name or '')
+    if not m or not m.group(2):
+        return None
+    return ('hull' if m.group(1).upper() == 'UCX' else 'box'), m.group(2)
+
+
+def _split_helpers(f, instances, limits):
+    """(the drawing instances, the helpers' [(node, world)]): a node named as a helper (HELPER) is collision, never
+    drawn or counted as a triangle of the model; more than limits['helpers'] refused."""
+    drawn, helpers = [], []
+    for k, world in instances:
+        name = f.nodes[k].get('name')
+        (helpers if isinstance(name, str) and helper_of(name) else drawn).append((k, world))
+    if len(helpers) > limits['helpers']:
+        raise ModelError('limit-helpers', 'it gives %d collision helpers (UCX_ and UBX_ nodes), more than the %d one model '
+                         'may have' % (len(helpers), limits['helpers']), limit=limits['helpers'], found=len(helpers),
+                         remedy='Join small helpers into fewer convex pieces, or leave them out and let the editor fill '
+                         'the model with boxes.')
+    if not drawn and helpers:
+        raise ModelError('no-triangles', 'it holds only collision helpers (UCX_ and UBX_ nodes) and nothing to draw',
+                         remedy='Export the model\'s meshes with its helpers.')
+    return drawn, helpers
+
+
+def _helper_solids(f, helpers, parts):
+    """Each helper's corners in the file's frame (its node's transforms composed), with its kind, the drawing node it
+    is for, and whether that node is in the file: [dict(name, kind, target, matched, points (k, 3), mirrored)].
+    Every corner of every primitive of its mesh counts; triangles and normals are not read. A helper of fewer than four
+    distinct corners, or none off one plane, is kept with `degenerate` saying why: it gives no solid."""
+    out = []
+    names = set(parts)
+    loose = {re.sub(r'\.\d{3}$', '', p) for p in parts}
+    for k, world in helpers:
+        node = f.nodes[k]
+        where = _named('node', k, node)
+        kind, target = helper_of(node['name'])
+        mesh = f.meshes[node['mesh']]
+        prims = mesh.get('primitives')
+        if not isinstance(prims, list) or not prims or not all(isinstance(p, dict) for p in prims):
+            raise ModelError('mesh', 'its mesh has no list of primitives', where=where)
+        points = []
+        for j, p in enumerate(prims):
+            att = p.get('attributes')
+            if not isinstance(att, dict) or 'POSITION' not in att:
+                raise ModelError('mesh', 'it has no positions', where='%s primitive %d' % (where, j))
+            count, width, _, a = f.accessor_shape(att['POSITION'], where)
+            if a.get('type') != 'VEC3' or a.get('componentType') != FLOAT:
+                raise ModelError('accessor', 'its positions are not three floats a corner', where=where)
+            if sum(len(q) for q in points) + count > HELPER_POINTS:
+                raise ModelError('helper', 'it has more than %d corners: a collision helper is a simple solid'
+                                 % HELPER_POINTS, where=where, remedy='Simplify the helper (Decimate, or a Convex Hull of '
+                                 'it) and export again.')
+            points.append(f.accessor(att['POSITION'], where).astype(np.float64))
+        pts = np.concatenate(points) @ world[:3, :3].T + world[:3, 3]
+        if not np.isfinite(pts).all():
+            raise ModelError('transform', 'its transform comes to numbers that are not finite', where=where)
+        row = dict(name=node['name'][:120], kind=kind, target=target[:120], node=k,
+                   matched=target in names or target in loose, points=pts,
+                   mirrored=bool(np.linalg.det(world[:3, :3]) < 0))
+        unique = np.unique(np.round(pts, 6), axis=0)
+        span = float(np.ptp(unique, axis=0).max()) if len(unique) else 0.0
+        if len(unique) < 4:
+            row['degenerate'] = 'it has %d distinct corner%s, and a solid needs four' % (len(unique), '' if len(unique) == 1 else 's')
+        else:
+            centred = unique - unique.mean(0)
+            s = np.linalg.svd(centred, compute_uv=False)
+            if s[-1] <= max(span, 1e-9) * 1e-6 * math.sqrt(len(unique)):
+                row['degenerate'] = 'its corners lie in one plane (or on one line), so it holds no space'
+        out.append(row)
+        if 'degenerate' in row:
+            f.note('helper-degenerate', 'its collision helper gives no solid: %s; it is left out' % row['degenerate'], where=where)
+        elif not row['matched']:
+            f.note('helper-unmatched', 'its collision helper names %s, which is no drawing node of the file; it is left '
+                   'out (name it UCX_ or UBX_ and a drawing node\'s name)' % target[:60], where=where)
     return out
 
 

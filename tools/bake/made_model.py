@@ -13,11 +13,10 @@ under the placement's own signed scale.
                                 need (MAX_VERTICES corners, MAX_TEXELS texels a side, F-437), cut between triangles,
                                 each mesh's charts its own share: dict(cuts [(first, end)], boxes [(lo, hi)] in the
                                 mesh's frame, box (the whole's), rects [(w, h)], counts)
-    solids(geo, scale, mode)    the collision: for mode `hulls`, a convex hull round each of the model's parts (its
-                                drawing nodes), made from the corners farthest out in HULL_POINTS directions, which sits
-                                inside the part's true hull and touches it there (the proof's rule, kept for this
-                                stage); `none` nothing. `boxes` and `given` are made in a later stage: the Build makes
-                                hulls for them, with a note. Each solid is given to the one mesh its middle is in.
+    solids(geo, scale, mode)    the collision by the asset's mode (model_collision.py: the file's helpers, filled boxes,
+                                a true convex hull round each drawing node, or none), made once in the asset's frame and
+                                kept with its geometry (asset_model), baked under the placement's scale as the mesh is.
+                                Each solid is given to the one mesh its middle is in.
     build(geo, scale, density, mode, template, cut, key)
                                 one mesh (gen_mesh's form, a plain static mesh, a section a material slot) on the donor's
                                 decoded mesh `template` (default_template() for none), with its solids, lightmap
@@ -44,7 +43,6 @@ import threading
 import numpy as np
 
 import frac_slab
-import hulls
 import made_mesh
 import made_shell
 import model_file
@@ -52,7 +50,7 @@ import model_file
 MODEL_VERSION = 1           # the Build's request of kind model (frac_walls.MODEL_VERSIONS); raised when what it makes changes
 MAX_VERTICES = 65535        # a mesh's most corners (every index buffer in the game is 16-bit: F-388)
 MAX_TEXELS = 1022           # a mesh's lightmap rectangle's longest side, inside its own texture of 1,024 with its texel ring
-HULL_POINTS = 32            # a part's hull's most corners
+HULL_POINTS = 32            # a part's hull's most corners (model_collision.HULL_POINTS)
 COLLISION_MODES = ('hulls', 'boxes', 'given', 'none')
 NAME_ID = 24                # the most of an asset's id a mesh's name keeps
 MARGIN = made_shell.RECIPE['lightmap']['margin']
@@ -216,43 +214,30 @@ def local_box(geo, scale, density, cut=None, key=None):
     return [v for k in range(3) for v in (lo[k], hi[k])]
 
 
-def _directions(n):
-    """About n directions spread evenly over the sphere (a spiral), the six axes first (the proof's)."""
-    out = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]
-    golden = math.pi * (3 - math.sqrt(5))
-    for k in range(n - 6):
-        z = 1 - 2 * (k + 0.5) / (n - 6)
-        r = math.sqrt(max(0.0, 1 - z * z))
-        out.append((r * math.cos(golden * k), r * math.sin(golden * k), z))
-    return np.array(out, np.float64)
+def made_collision(geo, mode, cell=None):
+    """The asset's collision in its own frame (model_collision.make's) for `mode`: the one its geometry was made with
+    (asset_model.geometry, kept in the cache) where the mode and cell are those, else made now."""
+    import model_collision
+    have = geo.get('collision')
+    if have and have['mode'] == mode and (cell is None or float(cell) == float(have.get('cell', 0))):
+        return have
+    try:
+        return model_collision.make(geo, dict(mode=mode, cell=cell or model_collision.CELL))
+    except model_collision.CollisionError as error:
+        return dict(mode=mode, pieces=[], notes=[], error=dict(code=error.code, message=str(error), **error.numbers))
 
 
-def solids(geo, scale, mode):
-    """(elements, notes): the collision as frac_walls.body_setup_boxes takes it (hulls.hull_element's fields) by the
-    asset's collision mode (the module's notes), and a note for each part that has none and why."""
+def solids(geo, scale, mode, cell=None):
+    """(elements, notes): the collision as frac_walls.body_setup_boxes takes it (a box (lo, hi), or hulls.hull_element's
+    fields) by the asset's collision mode (model_collision.py: given, boxes, hulls or none) under the placement's signed
+    scale, and the collision's notes. ModelBuildError where it can't be made (a limit), with its reason."""
+    import model_collision
     if mode == 'none':
         return [], []
-    notes = []
-    if mode in ('boxes', 'given'):
-        notes.append(dict(code='model-collision-mode', words='its collision mode %s is made in a later stage of the '
-                          'editor: the Build makes a hull round each of its parts' % mode))
-    p = placed(geo, scale)
-    directions = _directions(HULL_POINTS)
-    out = []
-    for k, name in enumerate(p['parts']):
-        pts = p['positions'][p['part'] == k].reshape(-1, 3)
-        if len(pts) < 4:
-            notes.append(dict(code='model-part-flat', words='its part %s has too few corners for a hull: it has no '
-                              'collision' % name))
-            continue
-        picked = np.unique(np.argmax(pts @ directions.T, axis=0))
-        corners = np.unique(np.round(pts[picked], 2), axis=0)
-        try:
-            out.append(hulls.hull_element([tuple(map(float, c)) for c in corners]))
-        except ValueError:
-            notes.append(dict(code='model-part-flat', words='its part %s is flat (its corners make no solid): it has no '
-                              'collision' % name))
-    return out, notes
+    made = made_collision(geo, mode, cell)
+    if made.get('error'):
+        raise ModelBuildError(made['error']['code'], made['error']['message'])
+    return model_collision.placed(made, scale), [dict(code=n['code'], words=n['words']) for n in made.get('notes') or []]
 
 
 def default_template():
@@ -303,7 +288,9 @@ def build(geo, scale, density, mode, template=None, cut=None, key=None):
                                  slots=len(lay['placed']['slots']), what='a model')
     except ValueError as error:
         raise ModelBuildError('model-vertices', str(error))
-    elements, notes = solids(geo, scale, mode)
+    if lay.get('solids', (None,))[0] != mode:
+        lay['solids'] = (mode,) + solids(geo, scale, mode)      # (once a variant: every cut shares them out)
+    _, elements, notes = lay['solids']
     out['solids'] = made_shell._shared(elements, lay['boxes'])[k] if n > 1 else elements
     out['notes'] = notes
     out['slots'] = len(lay['placed']['slots'])

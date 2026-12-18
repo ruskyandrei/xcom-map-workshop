@@ -86,7 +86,9 @@ MAX_TAGS, TAG = 32, re.compile(r'[^\x00-\x1f]{1,40}')
 MAX_SLOTS = model_file.SLOTS
 MAX_FILES = 64
 FILE_NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,62}\.(?:glb|png|jpg|tga|dds)')
-COLLISION_MODES = ('hulls', 'boxes', 'given', 'none')   # (made in later stages, but for hulls: the record names them)
+COLLISION_MODES = ('hulls', 'boxes', 'given', 'none')   # model_collision.MODES
+COLLISION_CELLS = (12, 24, 48)  # a filled box's cell (model_collision.CELLS); left out: 24
+COLLISION_CELL = 24
 LIGHT_DENSITY = (0.001, 4.0)
 MODEL_LIGHT = 0.2           # a model's lightmap texels a unit to start with (the plan's 6.4)
 PIVOT_MAX = 1e6
@@ -218,9 +220,11 @@ def _validate_model(document):
         if source in sources:
             raise bad('two of its slots take one material of the file.')
         sources.add(source)
-    collision = _record(document['collision'], ('mode',), 'its collision', ('mode',))
+    collision = _record(document['collision'], ('mode', 'cell'), 'its collision', ('mode',))
     if collision['mode'] not in COLLISION_MODES:
         raise bad(f'its collision is none of {", ".join(COLLISION_MODES)}.')
+    if 'cell' in collision and (isinstance(collision['cell'], bool) or collision['cell'] not in COLLISION_CELLS):
+        raise bad(f'its collision\'s cell is not {", ".join(map(str, COLLISION_CELLS))} units.')
     light = _record(document['light'], ('density',), 'its light', ('density',))
     _number(light['density'], *LIGHT_DENSITY, 'its light density')
     if 'flags' in document:
@@ -773,7 +777,7 @@ class AssetStore:
         stamp = now()
         record = dict(name=name, tags=list(tags), origin=dict(how='import', file=original, at=stamp),
                       licence=licence, credits=credits, size=1, pivot=[0, 0, 0],
-                      slots=model_slots(model), collision=dict(mode='hulls'), light=dict(density=MODEL_LIGHT))
+                      slots=model_slots(model), collision=import_collision(model), light=dict(density=MODEL_LIGHT))
         facts = model_file.facts(model)
         if preview:
             chosen = asset_id or self.new_id('model', name)
@@ -863,6 +867,14 @@ def model_slots(model):
     order they first come; `source` None for the neutral slot of triangles with none)."""
     return [dict(name=model['materials'][s]['name'] if s >= 0 else 'No material', source=s if s >= 0 else None)
             for s in model['slots']]
+
+
+def import_collision(model):
+    """A new model's collision (the asset library plan, D15): the file's helpers where it gives any for the parts it
+    draws (UCX_ or UBX_ nodes), else filled boxes of COLLISION_CELL; either is changed on the asset, never by the
+    editor itself."""
+    usable = [h for h in model.get('helpers') or [] if h.get('matched') and not h.get('degenerate')]
+    return dict(mode='given') if usable else dict(mode='boxes', cell=COLLISION_CELL)
 
 
 def _same_slots(record, have):

@@ -881,6 +881,22 @@ plan's A8, after F-388's eight maps).
   `PROP_Glass` and of `BLDG_Enterable` with Disable_Normals on; it slices every other output of every map an
   instance uses. `PROP_Glass`'s opacity comes out a constant (0.1 at the defaults).
 
+### F-530 · A model's collision by its mode, and its tiles forecast before a build
+**Built offline** (18 December 2026, the asset library's stage L1c; a private trial on the real model of F-480, 20,992
+triangles in three parts, about 316 by 404 by 145 units at its own size; not played).
+- **Filled boxes** (an import's default when the file gives no helpers): at a cell of 24 units 98 boxes in 0.5 s, five
+  closed spaces reported; at 12, 357 boxes in 0.9 s, two closed; at 48, 46 boxes in 0.14 s, one closed. No leaks.
+- **A true hull a part** (qhull, built up to 32 corners where a part needs more): three hulls in 0.19 s, against
+  L1b's 32-direction hulls, which lay inside the true hull (each corner a vertex extreme in one of 32 directions) and so
+  moved where cover began.
+- **The forecast**, one placement at its pivot on a tile corner over flat ground, by the Build's tile emulation: every
+  mode fills 12 tiles. Filled boxes give 10 tiles cover (8 sides low, 6 high, at 24 units); hulls give 6 tiles high
+  cover and no low cover, the low parts swallowed by their part's hull. Every mode leaves 2 tiles beside a filled one
+  without cover from it (a side 32 to 56 units into its tile, F-318).
+- **Fix** (code): [model_collision.py](../tools/bake/model_collision.py), [model_tiles.py](../tools/bake/model_tiles.py);
+  the compiler warns `cover-gap` on a placed model from its forecast, `mapmaker asset show`/`check` and `check
+  project`'s `models` part report it. Left: the game's own tiles for a model of filled boxes (a game run).
+
 ### F-481 · Placed models play: their materials group loads, they draw, light, block, give cover and survive a load
 **Verified** (18 December 2026, [EXP-190](experiments/EXP-190-placed-models-in-the-game.md): F-480's baked URB_Bar
 build, a model of about 21,000 triangles placed twice, one hidden run on the LWR v3 lab copy with saving).

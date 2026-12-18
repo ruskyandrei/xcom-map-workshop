@@ -19,6 +19,9 @@ its findings to one Result:
                 pallet, a pod with its own site) is listed for a look
     faces       a made wall's face showing another material than the rest of its room or of the outside
     leftovers   the base map's own pieces left inside the grid of a cleared project
+    models      a placed model whose collision fills a tile and leaves the tile beside it without cover (F-318: a side
+                32 to 56 units into its tile), forecast from its asset's collision by the Build's tile rule (a forecast:
+                the cover audit on a build is the verdict)
 
 A piece's box comes from the map's sources (maps/<key>/sources.json: each source's measured box, turned and sized
 as the record places it), from a made piece's own numbers, or from a prepared map's export (a mesh's rough bounds);
@@ -939,7 +942,45 @@ def check_leftovers(result, document, scene, pieces, dims):
 
 # ---- one run of every part ------------------------------------------------------------------------------------------
 
-PARTS = ('overlaps', 'support', 'doors', 'grid', 'blocks', 'breakables', 'groups', 'faces', 'leftovers')
+PARTS = ('overlaps', 'support', 'doors', 'grid', 'blocks', 'breakables', 'groups', 'faces', 'leftovers', 'models')
+
+
+def check_models(result, pieces, origin):
+    """Each placed model whose collision fills a tile and gives the tile beyond no cover (F-318), forecast before any
+    build from its asset's collision at its place, turn and scale on the map's tile grid over flat ground at its foot
+    (model_tiles.forecast, the Build's tile rule): `cover-gap`, as the compiler's for a sized copy; a built map's own
+    tiles are mapmaker check cover's. A model whose cover is off, or that collides with nothing, has none to lose."""
+    import asset_refs
+    import made_model
+    import model_tiles
+    models = [p for p in pieces.items if p['kind'] == 'model' and p.get('roles') is not None]
+    gaps = forecast = 0
+    for p in models:
+        if not p['roles'].get('cover') or not p.get('collides'):
+            continue
+        g = p['record']['generated']
+        try:
+            asset = pieces.assets.model(p['asset'])['record']
+            elements, _ = made_model.solids(pieces.assets.geometry(p['asset']), asset_refs.scale_of(g),
+                                            asset['collision']['mode'], asset['collision'].get('cell'))
+        except (ValueError, KeyError) as error:
+            result.skip('model-forecast', '%s: its tiles can\'t be forecast (%s)' % (p['label'], error), actor=p['actor'])
+            continue
+        if not elements:
+            continue
+        rotation = p['record'].get('rotation') or [0, 0, 0]
+        f = model_tiles.forecast(elements, p['record']['location'], rotation, origin[:2], p['box'][4], p['roles'])
+        forecast += 1
+        for gap in f['gaps']:
+            gaps += 1
+            result.warn('cover-gap', '%s fills the tile beside %.0f, %.0f with a side too far into it for that tile to have '
+                        'cover from it (%s; F-318): no one stands in the filled tile, and this one gets none. A side within '
+                        '32 units of a tile line, or 56 or more into the tile, keeps cover: move, turn or scale the model, '
+                        'or set a finer collision (a forecast on its collision; mapmaker check cover reads a build)' % (
+                            p['label'], gap['at'][0], gap['at'][1], ', '.join(gap['ways'])),
+                        where_of(origin, [gap['at'][0] - 48, gap['at'][0] + 48, gap['at'][1] - 48, gap['at'][1] + 48,
+                                          gap['at'][2], gap['at'][2]], origin[2]), actor=p['actor'], ways=gap['ways'])
+    return dict(models=len(models), forecast=forecast, gaps=gaps)
 
 
 def check_document(result, document, scene, sources=None, tags=None, boxes=None, donor=None, parts=PARTS, key=None,
@@ -977,7 +1018,8 @@ def check_document(result, document, scene, sources=None, tags=None, boxes=None,
                breakables=lambda: check_breakables(result, pieces, origin),
                groups=lambda: check_groups(result, document, labels),
                faces=lambda: check_faces(result, document, origin, labels),
-               leftovers=lambda: check_leftovers(result, document, scene, pieces, dims))
+               leftovers=lambda: check_leftovers(result, document, scene, pieces, dims),
+               models=lambda: check_models(result, pieces, origin))
     for part in parts:
         try:
             coverage[part] = run[part]()

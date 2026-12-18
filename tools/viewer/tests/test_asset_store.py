@@ -57,7 +57,7 @@ class Importing(Library):
         record = self.store.load('model', 'market-stall')
         self.assertEqual(record['origin']['file'], 'market_stall.glb')
         self.assertEqual((record['size'], record['pivot'], record['collision'], record['light']),
-                         (1, [0, 0, 0], {'mode': 'hulls'}, {'density': 0.2}))
+                         (1, [0, 0, 0], {'mode': 'boxes', 'cell': 24}, {'density': 0.2}))
         self.assertEqual(record['slots'], [dict(name='Baked', source=0)])
         self.assertEqual((record['tags'], record['licence'], record['credits']), (['market'], 'CC-BY-4.0', 'A maker'))
         data = source.read_bytes()

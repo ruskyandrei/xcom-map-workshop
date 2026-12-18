@@ -1736,9 +1736,11 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
 - **A model** adds `size` (one factor, 0.01 to 100: the file's metres `(x, y, z)` are `(x, z, y) * 64 * size` game
   units), `pivot` (three game units at size 1: the point of the model at the placement's origin, so a change of size
   keeps it), `slots` (`[{name, source}]`, one for each of the file's materials its triangles take, `source` its index
-  in the file or null for triangles with none; 1 to 16), `collision` (`{mode: hulls|boxes|given|none}`; imports take
-  `hulls`), `light` (`{density}`, lightmap texels a unit, 0.001 to 4; imports take 0.2) and optional `flags`
-  (`walking`, `cover`, `sight`, `floor`, `mouse`, each true or false). Its one file is `model.glb` (role `model`).
+  in the file or null for triangles with none; 1 to 16), `collision` (`{mode: hulls|boxes|given|none, cell?: 12|24|48}`;
+  an import takes `given` when the file has usable `UCX_`/`UBX_` helpers, else `boxes` with `cell` 24; a record
+  without `cell` reads as 24, and one of `hulls` written before stays `hulls`: section 26.3), `light` (`{density}`,
+  lightmap texels a unit, 0.001 to 4; imports take 0.2) and optional `flags` (`walking`, `cover`, `sight`, `floor`,
+  `mouse`, each true or false). Its one file is `model.glb` (role `model`).
 - **A material** adds `base` (`{game: "Package.Group.Name"}` or null), `pictures` (`{<slot>: <file>}`: every file a
   slot's, every slot's file kept), `repeat` (two numbers or absent) and `values` (`{<name>: a number, or three or
   four}`). Its pictures are PNG, JPEG or DDS (told by their bytes, which must match the name), at most 4,096 pixels a
@@ -1790,7 +1792,10 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   extension but `KHR_materials_emissive_strength` and `KHR_texture_transform` refused with the node, slot or file and
   what to do; no path outside the file followed. Triangles of no area are dropped and counted; a model with none left
   is refused. Limits: 250,000 triangles after instancing, 16 slots, 4,096 pixels a picture's side, 256 MiB a file,
-  each error giving both numbers.
+  64 collision helpers, each error giving both numbers. A node named `UCX_<part>[_<n>]` or `UBX_<part>[_<n>]` (any
+  case, Blender's `.001` kept off) is a collision helper, never drawn or counted as the model's triangles: its corners
+  are returned in `helpers` (`{name, kind: hull|box, target, node, matched, points, mirrored}`), one that matches no
+  drawn node's name noted `helper-unmatched`, one of no volume `helper-degenerate`; a file of helpers alone is refused.
 - **Agents** read and write a workspace's store with `mapmaker asset list|show|import|check`
   ([asset_commands.py](../tools/mapmaking/asset_commands.py), the skill's
   [models page](../tools/mapmaking/skill/references/models.md)).
@@ -1974,6 +1979,36 @@ audit judges it over its built cuts and warns of a face in a tile's cover gap by
 ([cover_checks.py](../tools/mapmaking/cover_checks.py)). `mapmaker check size` reads the manifest's `assetWeight`
 (never weighing again); `mapmaker asset show` forecasts one placement with `model_weight.weigh` over the exports the
 Build's own writers make of its mesh, collision and textures ([model_forecast.py](../tools/mapmaking/model_forecast.py)).
+
+### 26.3 A model's collision and the tiles it forecasts (asset library stage L1c)
+
+[model_collision.py](../tools/bake/model_collision.py) `make(geo, collision)` makes a model's collision once, in the
+asset's frame (game units at its size, about its pivot), kept in the cache with its geometry as `geo['collision']`:
+`{mode, cell, pieces, notes, leaks, closed, counts}`, a piece `{kind: box, lo, hi}` or `{kind: hull, part, points,
+loops, miss}`. One that can't be made keeps `error` (`{code, message, limit, found}`) and the compiler leaves the
+placement out with that code.
+
+| Mode | Its pieces |
+| --- | --- |
+| `given` | the file's helpers: a `UBX_` box on the axes is a box; one turned in whole quarter-or-other turns becomes the hull of its eight corners (`collision-helper-turned`), one a parent's uneven scale skews too (`collision-helper-skewed`); a `UCX_` is the hull of its corners (`collision-helper-concave` when they are not convex). None usable: no collision, `collision-given-none` warned |
+| `boxes` | filled boxes: the cells of a grid of `cell` units (12, 24 or 48) that a triangle touches, an empty cell more each way, the outside flooded and the rest solid, joined into boxes along x, then y, then z in a stable order, each box's sides drawn in to the triangles they hold (a thin sheet: 2 units about it). The grid is bounded before it is made (2^24 cells, `limit-collision-grid`) and the boxes after (8,000, `limit-collision-boxes`), both numbers given with the remedy. `leaks`: hollows the flood reached through a narrow opening (`collision-leak`, a note); `closed`: open space under or between parts the boxes fill, found at half the cell (`collision-closed`, warned: a doorway or a passage a coarse cell seals) |
+| `hulls` | a true convex hull round each drawn part (qhull), at most 32 corners: a part whose hull needs more is built up from its farthest corners, its `miss` the farthest any corner lies outside (`collision-hull-built`); a flat or empty part has none (`collision-part-flat`) |
+| `none` | nothing: scenery walked and seen through |
+
+- **Placed** (`model_collision.placed(made, scale)`, the Build's and the forecast's): the placement's signed scale is
+  baked in as into the mesh, the actor at scale one (F-319). A box stays a box under any scale (a mirror swaps its
+  ends); a hull's corners are scaled and, under an odd number of mirrors, its faces' loops reversed so they face out.
+  A turn stays on the actor: boxes are boxes of the mesh's frame.
+- **The forecast** ([model_tiles.py](../tools/bake/model_tiles.py) `forecast(solids, location, rotation, origin,
+  floor, roles)`): the Build's own tile emulation (`tile_world`, `tile_batch`, `tile_build`, `tile_rule`;
+  [cover-build.md](native/cover-build.md)) over a world of flat ground at `floor` and the placed solids, on the tile
+  grid whose lines pass through `origin`: `{corner, dims, tiles: [{tile, at, filled, partly, floor, cover: {-X|+X|-Y|+Y:
+  low|high}, gaps, onModel}], filled, partly, floors, gaps: [{tile, at, ways}], counts}`. A gap is a free tile beside a
+  filled one that gets no cover from it because that side ends 32 to 56 units into the filled tile (F-318).
+  `model_tiles.words` says it in a line. Used by the compiler's `cover-gap` warning on a placed model (its place, turn
+  and scale on the map's grid), by `mapmaker asset show` and `asset check` (one placement at its pivot on a tile
+  corner: `data.collision`, `data.tiles`) and by `mapmaker check project`'s `models` part; the page may call it through
+  a route of its own.
 
 ### 26.2 A build's capture of the user's assets (asset_pins.py)
 

@@ -46,6 +46,26 @@ tags do), and `revision`. A refusal ends with status `failed`, `data.code` (for 
 `limit-triangles`) and `data.where`. A damaged asset (its file is not the one its record names) is a `conflict` with
 code `damaged`: say so and don't import it again over the top.
 
+## Its collision
+
+What a soldier walks into, stands on and takes cover behind is the model's collision, made by its mode:
+
+- **The file's own** (`given`), which an import takes when the file has collision helpers: a node named
+  `UBX_<part>_<n>` is a box and `UCX_<part>_<n>` a convex hull for the drawn node `<part>`, never drawn themselves
+  (at most 64). A helper of no volume or with no part of that name is named and left out.
+- **Filled boxes** (`boxes`), which an import takes otherwise: the cells of a grid of 24 units (12 or 48 can be set)
+  that the model's triangles touch, filled inside and joined into boxes. A doorway or passage narrower than a few
+  cells can be closed by them (`collision-closed`, a warning that says where); a hollow open through a gap is filled
+  only where the flood can't reach (`collision-leak`, a note).
+- **A hull round each part** (`hulls`): one convex shape a part, which swallows a part's hollows and low steps.
+- **None** (`none`): scenery walked and seen through.
+
+`mapmaker asset show <id>` gives the collision (`data.collision`: mode, cell, pieces, leaks, closed spaces) and what one
+placement at its pivot on a tile corner does to the tiles (`data.tiles`: the tiles it fills, the cover it gives each
+way, the tiles a side 32 to 56 units into its tile leaves without cover), from the Build's own tile rule; `mapmaker
+asset check <id>` warns of a closed passage and such a cover gap. A different place on the grid, a turn or a scale
+change the gaps: the compile and `mapmaker check project <key>` forecast each placement where it stands.
+
 ## Placing a model
 
 A placed model is a made piece of kind `model`: the game draws it in its own textures, on a copy of a plain piece of
@@ -78,7 +98,8 @@ def generate(ctx):
 ## What to check
 
 - `mapmaker check project <key>`: its box is its asset's at its scale; it is in the overlap, support and doorway
-  lists, and a model whose asset the workspace lacks is named (`model-missing`) with the ids it has.
+  lists, and a model whose asset the workspace lacks is named (`model-missing`) with the ids it has. Its `models`
+  part forecasts each placement's tiles from its collision and warns of a cover gap (`cover-gap`) before any build.
 - `mapmaker compile <key>`: the models are captured from the workspace's assets as a Build captures them; the
   compile's notes say which revision each took and how it was cut.
 - `mapmaker check cover <key>` on a quick build: a model is judged as one thing over its built collision. A side

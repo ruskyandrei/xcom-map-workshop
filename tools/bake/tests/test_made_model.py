@@ -56,7 +56,7 @@ class Placed(unittest.TestCase):
         self.assertEqual(out['slots'], 1)
         self.assertLessEqual(max(out['lightmapRect']), made_model.MAX_TEXELS)
 
-    def test_its_collision_is_a_hull_round_each_part_or_none(self):
+    def test_its_collision_is_its_modes_a_hull_round_each_part_filled_boxes_or_none(self):
         g = geo()
         solids, notes = made_model.solids(g, [1, 1, 1], 'hulls')
         self.assertEqual(len(solids), 1)
@@ -64,7 +64,8 @@ class Placed(unittest.TestCase):
         self.assertEqual([round(v) for v in lo + hi], [0, 0, 0, 128, 256, 64])
         self.assertEqual(made_model.solids(g, [1, 1, 1], 'none'), ([], []))
         solids, notes = made_model.solids(g, [1, 1, 1], 'boxes')
-        self.assertEqual([n['code'] for n in notes], ['model-collision-mode'])
+        self.assertEqual([[round(v) for v in s[0] + s[1]] for s in solids], [[0, 0, 0, 128, 256, 64]])
+        self.assertEqual(notes, [])
 
     def test_cuts_follow_the_real_limits_not_a_target(self):
         g = geo()
