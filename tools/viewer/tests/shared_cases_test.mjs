@@ -21,7 +21,9 @@
 // - tools/bake/tests/building_cursor_cases.json: floors.js madeStoreys with building areas and buildingUnordered
 //   (made_cursors.storeys and unordered in test_made_cursors.py);
 // - tools/editor/tests/opening_play_cases.json: walls.js gridCrossings, rowTiles and openingPlay (made_edits.grid_crossings,
-//   row_tiles and opening_play in test_compiler_free.py).
+//   row_tiles and opening_play in test_compiler_free.py);
+// - tests/asset_ref_cases.json: asset_refs.js referenceProblem, sizeProblem and scaleProblem (asset_refs.py's in
+//   test_asset_refs.py).
 // Run: node tools/viewer/tests/shared_cases_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -31,6 +33,7 @@ import { buildingUnordered, copyFloors, floorAt, madeStoreys, slabFloorTiles, sl
 import { prefabStageLevels } from '../web/prefab_document.js';
 import { freeWallJoins, gridCrossings, heldStrips, madeWallPosts, openingPlay, rowTiles, wallJoins } from '../web/walls.js';
 import { framePoint, mappingOrigin, materialTiling, surfaceAt, surfaceExtent, surfacePlane, uv } from '../web/made_mapping.js';
+import { referenceProblem, scaleProblem, sizeProblem } from '../web/asset_refs.js';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const near = (a, b, eps, what) => {
@@ -155,7 +158,15 @@ for (const c of openingCases) {
   assert.deepEqual([crossings, taken], [c.crossings, c.taken], c.case);
   assert.deepEqual(c.wall.openings.map(o => openingPlay(c.wall, o, crossings, taken)), c.plays, c.case);
 }
+// a reference to an asset or a game material, an asset's size and a placement's scale: asset_refs.py's cases
+const refs = read('./asset_ref_cases.json');
+assert.ok(refs.references.length >= 30 && refs.sizes.length >= 8 && refs.scales.length >= 8);
+const code = problem => problem && problem.code;
+for (const c of refs.references) assert.equal(code(referenceProblem(c.value, c.field)), c.problem, c.case);
+for (const c of refs.sizes) assert.equal(code(sizeProblem(c.value)), c.problem, `size: ${c.case}`);
+for (const c of refs.scales) assert.equal(code(scaleProblem(c.value)), c.problem, `scale: ${c.case}`);
 console.log(`shared_cases_test: ok (${cones.length} cones, ${poses.length} poses, ${floors.floorAt.length + floors.copyFloors.length} floor `
   + `cases, ${stages.length} stage heights, ${joints.length} wall joints, ${freeJoints.length} free-form joints, `
   + `${origins.length} texture origins, ${tilings.length} material tilings, ${slopes.length} ramp slopes, `
-  + `${slabCases.length} made slabs' tiles, ${areaCases.length} buildings' cursor floors, ${openingCases.length} walls' openings)`);
+  + `${slabCases.length} made slabs' tiles, ${areaCases.length} buildings' cursor floors, ${openingCases.length} walls' openings, `
+  + `${refs.references.length + refs.sizes.length + refs.scales.length} asset references and scales)`);
