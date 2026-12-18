@@ -293,9 +293,10 @@ def forecast_box(store, cache, document, last=None):
                 missing=missing)
 
 
-def measured_box(manifest, map_bytes=None):
+def measured_box(manifest, map_bytes=None, names=None):
     """The box of a built map from its manifest's `assetWeight` (never weighed again), None when it has none.
-    `map_bytes`: the built map's file's size, for the share."""
+    `map_bytes`: the built map's file's size, for the share; `names`: {asset id: its name in the library now}, for the
+    rows (the manifest keeps ids only)."""
     table = (manifest or {}).get('assetWeight')
     if not isinstance(table, dict) or not isinstance(table.get('assets'), list):
         return None
@@ -306,7 +307,8 @@ def measured_box(manifest, map_bytes=None):
         exports = [e for e in a.get('exports') or [] if isinstance(e, dict) and e.get('kind') in KINDS]
         rows.append(_row(a.get('id'), exports, placements=len({r.get('placement') or r.get('actor') for r in mine}),
                          sizes=len({_scale(r.get('scale')) for r in mine}) or 1,
-                         meshes=sum(1 for e in exports if e['kind'] == 'mesh' and not e.get('collision'))))
+                         meshes=sum(1 for e in exports if e['kind'] == 'mesh' and not e.get('collision')),
+                         **({'name': names[a.get('id')]} if names and names.get(a.get('id')) else {})))
     extra = {}
     if map_bytes:
         extra['map'] = dict(disk=int(map_bytes))
@@ -338,6 +340,20 @@ def asset_box(store, cache, aid, last=None):
     return dict(version=BOX_VERSION, id=aid, name=record.get('name'), disk=a['disk'], memory=a['memory'], bytes=a['bytes'], disks=disks,
                 meshes=counted['meshes'], textures=counted['textures'], density=float(record['light']['density']),
                 light=light, limit=WARN_MEMORY)
+
+
+def names_of(assets, ids):
+    """{id: name} of the models `ids` in the user's assets folder `assets` as they are now (those that can be read)."""
+    if not assets:
+        return {}
+    from asset_store import AssetStore
+    store, out = AssetStore(Path(assets)), {}
+    for aid in ids:
+        try:
+            out[aid] = store.load('model', aid)['name']
+        except Exception:
+            pass        # (deleted, damaged or newer: the row keeps its id)
+    return out
 
 
 def last_manifest(output, variant, project_id):

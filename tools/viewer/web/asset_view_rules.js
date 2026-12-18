@@ -52,7 +52,7 @@ export function fileBox(record) {
  *  edge, 'origin' the file's own origin. Exact values: a command is no drag, and nothing is rounded. */
 export function pivotCommand(record, edit, which) {
   const f = fileBox(record), p = [...edit.pivot];
-  const r = v => Math.round(v * 1e4) / 1e4;
+  const r = v => Math.round(v * 1e3) / 1e3;
   if (which === 'origin') return [0, 0, 0];
   if (which === 'ground') return [p[0], p[1], r(f[2])];
   if (which === 'corner') return [r(f[0]), r(f[1]), p[2]];

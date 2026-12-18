@@ -2115,7 +2115,9 @@ through [model_forecast.py](../tools/mapmaking/model_forecast.py)):
   for the whole battle because of them, each export's bytes as the package keeps them (every mip of a custom texture,
   which never streams; the meshes' buffers and collision; each slot's instance; each placement's own light).
 - **Counting:** a mesh once a variant (an asset at two scales is two meshes), a texture once, light once a placement.
-- **Measured** (`measured_box(manifest, map_bytes)`): the manifest's `assetWeight`, never weighed again; the package
+- **Measured** (`measured_box(manifest, map_bytes, names)`): the manifest's `assetWeight`, never weighed again, its rows
+  named as the library names them now (`names_of`: the manifest keeps ids only; a row the library can't read keeps its
+  id); the package
   summary (`GET /projects/<id>/build.json`'s `package.assetWeight`) carries it with `map: {disk}` (the built map's
   file) and `since: {disk, memory}` from the manifest's `assetWeightBefore` (the totals of the package it replaced,
   `build.last_weight`; zeros when it placed none).

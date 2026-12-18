@@ -25,7 +25,8 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
   let models = [], deleted = [], loaded = false, error = null, chosen = null, chip = 'all', order = 'saved', busy = null, lastFocus = null;
   const weights = new Map();      // id|revision -> its weight (asset_box), or a promise of it
   const cards = () => [...els.cards.querySelectorAll('.card')];
-  const rowOf = id => models.find(m => m.id === id) ?? deleted.find(d => d.entry === id) ?? null;
+  // (a deleted one marked as the Deleted chip's cards are: its actions are Restore's)
+  const rowOf = id => models.find(m => m.id === id) ?? ((d => d && { ...d, deleted: true })(deleted.find(d => d.entry === id))) ?? null;
 
   function note(message) {
     els.note.hidden = !message;
@@ -201,7 +202,8 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
       models = answer.models ?? []; deleted = gone.deleted ?? []; error = null;
     } catch (e) { error = e.message; }
     loaded = true;
-    if (pick) chosen = pick;
+    // (the first model chosen once they are read, as the mock has it; the Import card only while there is none)
+    if (pick) chosen = pick; else if (chosen === IMPORT) chosen = null;
     onCounts(models.length);
     render();
   }

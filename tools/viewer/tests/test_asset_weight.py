@@ -123,6 +123,16 @@ class Measured(unittest.TestCase):
         self.assertEqual(box['parts']['texture'], 400000)
         self.assertIsNone(asset_weight.measured_box(dict(models=[]), 100))
         self.assertNotIn('since', asset_weight.measured_box(dict(self.MANIFEST, assetWeightBefore=None)))
+        # (its rows named as the library names them now, where it can; the manifest keeps ids)
+        named = asset_weight.measured_box(self.MANIFEST, names=dict(stall='Market stall'))
+        self.assertEqual([a.get('name') for a in named['assets']], ['Market stall', None])
+
+    def test_names_come_from_the_library_as_it_is(self):
+        root = Path(tempfile.mkdtemp(prefix='asset-weight-'))
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        AssetStore(root).import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
+        self.assertEqual(asset_weight.names_of(root, ['crate', 'gone']), dict(crate='Crate'))
+        self.assertEqual(asset_weight.names_of(None, ['crate']), {})
 
     def test_the_package_summary_carries_it(self):
         import builds

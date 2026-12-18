@@ -204,6 +204,10 @@ CHECKS = (
     Check('models', lambda c: __import__('browser_models').check_models(c),
           'a model of the user\'s assets placed from the Models tab on the Bar and in the builder, sized, mirrored, saved '
           'and opened again; a missing one kept as its box', needs=('projects',), when=ON_BAR, full=False),
+    Check('assets', lambda c: __import__('browser_assets').check_assets(c),
+          'the user\'s asset library: a model imported on the Assets side, opened in the asset view, sized and its pivot '
+          'moved by handles, saved, placed, built with what it adds shown; a refused file; delete and restore',
+          needs=('projects',), when=ON_BAR, full=False),
     Check('library', lambda c: check_library(c.page, c.is_bar), 'the Add panel: this map\'s pieces'),
     Check('cover', on_page(check_cover), 'cover blocks and invisible floors'),
     Check('floor-placing', lambda c: check_floor_placing(c.page, c.is_bar), 'floor pieces placed and stacked'),
@@ -531,6 +535,8 @@ ALL_RUNS = (
     dict(name='builder', map='URB_Bar', smoke=['--projects', '--only', 'builder,prefab-test,drop-surface']),
     # (its server's scratch assets folder holds a generated model: browser_models.fixture_assets)
     dict(name='models', map='URB_Bar', smoke=['--projects', '--only', 'models'], assets=True),
+    # (its server's scratch assets folder starts empty: the library's first import)
+    dict(name='assets', map='URB_Bar', smoke=['--projects', '--only', 'assets']),
     dict(name='editing', map='URB_Bar', smoke=['--projects', '--only', 'made-prefab,modals,reset-all,draw-errors,look-undo,failed-reads,'
                                                                         'let-go,paste-buildings,squad-read,ladder-floor,small-defects,'
                                                                         'grid-panel,made-break,made-openings,rock-corner,select-kind,diagonal,'

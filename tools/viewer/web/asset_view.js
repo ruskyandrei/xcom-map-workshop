@@ -461,8 +461,9 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     if (state && state.aid !== aid && !await leave('opening another model')) return;
     const entry = await models.refreshAsset(aid);
     if (!entry?.record) {
-      const damaged = entry?.said?.code === 'damaged';
-      banner(`${aid} can't be opened: ${entry?.words ?? 'it can\'t be read'}${damaged ? ' Import the file again, or restore the copy kept under Deleted.' : ''}`);
+      // (a damaged record says what is wrong and the way back; a missing one that it is not in the library)
+      const damaged = entry?.said?.code === 'unreadable';
+      banner(`${aid} can't be opened: ${entry?.words ?? 'it can\'t be read'}.${damaged ? ' Import its file again, or restore an older copy from the Assets side\'s Deleted.' : ''}`);
       return;
     }
     const ready = await models.picture(aid);

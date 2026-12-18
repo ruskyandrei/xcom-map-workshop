@@ -1532,10 +1532,11 @@ body.assetmode #floorGroup, body.assetmode .viewsub, body.assetmode #queueChip {
 .assetfold .row button, .assetfold .seg button { min-height: 25px; padding: 3px 9px; font-size: 12px; }
 .assetfold .check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #c8d7df; margin: 2px 0; }
 .assetfold .slotname { font-size: 12px; color: #e3eaef; margin-top: 4px; }
-.assetfold .texturerow { display: grid; gap: 3px; margin: 4px 0 6px; }
-.assetfold .texturerow .posehead { display: flex; gap: 8px; align-items: baseline; font-size: 12px; }
+.assetfold .texturerow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; margin: 4px 0 6px; }
+.assetfold .texturerow .posehead { display: flex; gap: 8px; align-items: baseline; font-size: 12px; min-width: 0; }
+.assetfold .texturerow .headname { flex: none; }
 .assetfold .texturerow .v { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.seg.costseg { display: flex; }
+.seg.costseg { display: flex; min-width: 0; }
 .seg.costseg > span { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 3px 4px; font-size: 12px; color: #a9bcc6;
   border: 1px solid var(--border); margin-left: -1px; background: #1b252e; }
 .seg.costseg > span:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }

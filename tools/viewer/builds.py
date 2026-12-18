@@ -169,12 +169,14 @@ def assets_changed(manifest, root):
     return {'assetsChanged': [dict(kind=c['kind'], id=c['id'], words=c['words']) for c in found]} if found else {}
 
 
-def asset_weight_of(manifest, folder, variant):
-    """{'assetWeight': the measured box} of a package whose Build weighed the user's assets (asset_weight.py), or {}."""
+def asset_weight_of(manifest, folder, variant, assets=None):
+    """{'assetWeight': the measured box} of a package whose Build weighed the user's assets (asset_weight.py), or {};
+    its rows named from the user's assets folder `assets` as it is now."""
     if not manifest.get('assetWeight'):
         return {}
     import asset_weight
-    box = asset_weight.measured_box(manifest, asset_weight.map_bytes(folder, variant))
+    ids = [a.get('id') for a in manifest['assetWeight'].get('assets') or [] if isinstance(a, dict)]
+    box = asset_weight.measured_box(manifest, asset_weight.map_bytes(folder, variant), asset_weight.names_of(assets, ids))
     return {'assetWeight': box} if box else {}
 
 
@@ -944,7 +946,7 @@ class BuildRunner:
                     **assets_changed(m, self.assets),
                     # what those assets added to the map, measured by the Build (asset_weight.measured_box: the Build
                     # window's box)
-                    **asset_weight_of(m, folder, variant))
+                    **asset_weight_of(m, folder, variant, self.assets))
 
     def light(self, project_id, caches=None):
         """The project's last Build's own light (build_light.light: exported into the cache the first time it is asked
