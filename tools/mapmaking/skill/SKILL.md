@@ -25,11 +25,13 @@ take its pictures and run its checks after the build they are of has ended.
 
 - **The workspace** (this folder): its own maps, prefabs, assets, builds and test server. Everything you make and try
   lives here. Nothing here can reach the user's editor or game.
-- **The user's editor**: their projects, prefabs and imported maps. Only `fetch`, `fetch-map`, `projects`, `project-folder`,
-  `publish`, `put`, `recover`, `needs --editor`, `prefab list --editor`, `prefab fetch`, `prefab import` and
-  `prefab recover` talk to it. Of those, `fetch`, `fetch-map`, `projects`, `needs --editor`, `prefab list --editor`
-  and `prefab fetch` only read there, copying what they take (if anything) into the workspace. The others write only
-  with `--apply`. Use it only with the user's permission for that map, prefab or change to project folders.
+- **The user's editor**: their projects, prefabs, assets and imported maps. Only `fetch`, `fetch-map`, `projects`,
+  `project-folder`, `publish`, `put`, `recover`, `needs --editor`, `prefab list --editor`, `prefab fetch`,
+  `prefab import`, `prefab recover`, `asset list --editor`, `asset fetch`, `asset import --editor` and
+  `asset recover --editor` talk to it. Of those, `fetch`, `fetch-map`, `projects`, `needs --editor`,
+  `prefab list --editor`, `prefab fetch`, `asset list --editor` and `asset fetch` only read there, copying what they
+  take (if anything) into the workspace. The others write only with `--apply`. Use it only with the user's permission
+  for that map, prefab, model or change to project folders.
 - **The game**: only the user plays it. A check in the workspace is not a check in the game; say which you did.
 
 ## Before the first map
@@ -86,7 +88,8 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    outside the game (a `.glb`) comes into the workspace with `mapmaker asset import <file> --preview`, then without
    `--preview`; `mapmaker asset show <id>` gives its size in tiles and storeys, its collision and the tiles it fills
    and covers, and `mapmaker asset set <id> --cell 12` and its other options change what it is built as
-   ([models.md](references/models.md)).
+   ([models.md](references/models.md)). `mapmaker asset list --editor` lists the user's own models, and
+   `mapmaker asset fetch <id> --editor` copies one into the workspace to place it.
 4. **Write the generator**, `maps/<key>/generator.py` (below), and run it: `mapmaker generate <key>`. Each run
    starts from the saved base, so the same generator and seed give the same map. It saves over the map's project
    only while that project is as the last generation, settings command or `new` left it: a change made by hand in
@@ -132,7 +135,10 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
 10. **Publish only on the user's word**: `mapmaker publish <key> --editor` shows what would be saved to their editor;
     `mapmaker publish <key> --editor --proposal <reference> --apply` saves it. After that the project is theirs too. A publish that ends in
     part, or whose outcome it calls unknown, is finished by `mapmaker recover <key> --editor` (then `--apply`), never
-    by publishing or putting it again.
+    by publishing or putting it again. A map that places a model of the workspace waits for the model: publish names
+    `mapmaker asset import <id> --editor --proposal` for each one the user's library lacks, which shows what would be
+    written there; on their yes for that model, `mapmaker asset import <id> --editor --proposal <reference> --apply`
+    writes it, then publish again ([models.md](references/models.md#giving-a-model-to-the-users-library)).
 
 For publish and put, use the reference from the preview (data.proposal) for exactly the work approved.
 An existing instruction to save is enough. After a conflict preview again, review the difference and check

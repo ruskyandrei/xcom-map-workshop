@@ -1194,7 +1194,7 @@ What the server writes:
 | `console` | `stream` (out, err), `words`: a line the server printed |
 | `detail` | `on`: Record in detail switched |
 | `mark` | `why` (bug report), `file`, `parts`: a bug report saved |
-| `asset` | `do` (upload, upload cancel, import, save, rename, save as new, duplicate, favourite, unfavourite, delete, restore), `assetKind`, `id` (or `upload`), `name`, `revision`, and its own (section 27a): a write to the user's assets |
+| `asset` | `do` (upload, upload cancel, import, save, rename, save as new, duplicate, favourite, unfavourite, delete, restore, offer), `assetKind`, `id` (or `upload`), `name`, `revision`, and its own (sections 27a and 27c; an agent's offer says `by: agent` and the `proposal` it was reviewed as): a write to the user's assets |
 | `capped` | `words`: the file reached its cap |
 
 What the page sends (POST /log {tab, events: [{kind, at (its Date.now()), ...}], lost}; at most 500 events and 1 MB a
@@ -1548,11 +1548,13 @@ them is seen as a change to it.
   routes, `POST /projects/<id>/build` with `build.json`, and the build queue. On the user's editor it uses only the
   project, picture and prefab routes and the imported maps' read routes, read only unless a command is given
   `--apply` ([project_patch.py](../tools/mapmaking/project_patch.py),
-  [editor_reads.py](../tools/mapmaking/editor_reads.py)). The commands that talk to the user's editor are `fetch`,
-  `fetch-map`, `projects`, `project-folder`, `publish`, `put`, `recover`, `needs --editor`, `prefab list --editor`, `prefab fetch`,
-  `prefab import` and `prefab recover`. Of those, `fetch`, `fetch-map`, `projects`, `needs --editor`,
-  `prefab list --editor` and `prefab fetch` only read there, copying what they take into the workspace (`needs`
-  takes nothing: it says what a map's working copy needs of the maps it is made of).
+  [editor_reads.py](../tools/mapmaking/editor_reads.py), [asset_transfers.py](../tools/mapmaking/asset_transfers.py)).
+  The commands that talk to the user's editor are `fetch`, `fetch-map`, `projects`, `project-folder`, `publish`, `put`,
+  `recover`, `needs --editor`, `prefab list --editor`, `prefab fetch`, `prefab import`, `prefab recover`,
+  `asset list --editor`, `asset fetch`, `asset import --editor` and `asset recover --editor`. Of those, `fetch`,
+  `fetch-map`, `projects`, `needs --editor`, `prefab list --editor`, `prefab fetch`, `asset list --editor` and
+  `asset fetch` only read there, copying what they take into the workspace (`needs` takes nothing: it says what a
+  map's working copy needs of the maps and models it is made of). The asset commands' routes are section 27c's.
 - **What it reads of the user's library** it copies, never moves or changes. `GET /prefabs.json` gives each prefab's
   id, exact name, revision, tiles and whether a preview is kept, and a file the server can't read as an entry with
   `error`, named by its file; `GET /prefabs/<id>/recovery.json` says whether a page keeps unsaved changes of it.
@@ -1638,11 +1640,12 @@ them is seen as a change to it.
   document starts from the cleared base as the server saved it, so its schema is the server's.
 - **What a project needs of assets, and what it may send.** A placed model needs its asset, never a map (its `from`
   is a hint only): `project_needs.requirements` gives a row of role `asset` (`kind`, `id`, the `revision` its records
-  name) judged against the workspace's assets ([project_needs.py](../tools/mapmaking/project_needs.py)). The editor
-  answers no question about the user's assets yet, so `publish`, `put` and `prefab import` refuse a document placing
-  a model that the user's own copy of it (a put's baseline, the library's prefab an import replaces) does not place
-  (`assets-not-in-library`, unavailable, nothing written) ([project_patch.py](../tools/mapmaking/project_patch.py)
-  `new_assets`). The page's `viewer.modelMeshReady(id)`, where the page has it, is what `mapmaker drop` waits on for a
+  name) judged against the workspace's assets ([project_needs.py](../tools/mapmaking/project_needs.py)) and, asked
+  of the user's editor, against their library. `publish`, `put` and `prefab import` refuse a document placing a model
+  the user's library lacks or holds at an older revision than the workspace's (`assets-not-in-library`,
+  `assets-older-in-library`, unavailable, nothing written), naming the offer that brings it there, `mapmaker asset
+  import <id> --editor --proposal`, written only with its reference and `--apply` (section 27c;
+  [asset_transfers.py](../tools/mapmaking/asset_transfers.py) `library_check`). The page's `viewer.modelMeshReady(id)`, where the page has it, is what `mapmaker drop` waits on for a
   model's mesh ([surface_drop.py](../tools/mapmaking/surface_drop.py)).
 - **Intact layouts and variants.** New with --keep-layout saves the original grid and layout through the page.
   Variant starts from the saved copy with independent identity and keeps the source as @parent.
@@ -1819,7 +1822,11 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   drawn node's name noted `helper-unmatched`, one of no volume `helper-degenerate`; a file of helpers alone is refused.
 - **Agents** read and write a workspace's store with `mapmaker asset list|show|import|check`
   ([asset_commands.py](../tools/mapmaking/asset_commands.py), the skill's
-  [models page](../tools/mapmaking/skill/references/models.md)).
+  [models page](../tools/mapmaking/skill/references/models.md)), and the user's through their editor (section 27c).
+- **A revision as another library holds it** (`AssetStore.adopt(kind, id, record, files, expected)`): a model or a
+  material put in whole, its revision, dates, origin and other fields kept, its id this store's, written, checked and
+  swapped in as a save is, only while this store's revision of that id is `expected` (0: none); every file the record
+  names given and held to its hash. A map maker's copy of one of the user's assets.
 
 ## 25. The game's materials by name (material index version 1)
 
@@ -2244,6 +2251,69 @@ through [model_forecast.py](../tools/mapmaking/model_forecast.py)):
   warn}`. `warn` is null under `WARN_MEMORY` (64 MiB of memory, provisional until a game run measures what the game
   holds for custom art), else `{id, name?, memory, remedy: {what: light|pictures|sizes|triangles, saves, density?,
   sizes?}}`: the heaviest asset and what halving its largest part saves. It never blocks a Build.
+
+## 27c. What an agent reads of the user's assets and offers to them (18 December 2026, asset library stage L2a part 3)
+
+[asset_offers.py](../tools/viewer/asset_offers.py), asked first by `handle_assets`, beside the page's reads and writes.
+A read writes nothing in the assets folder (a model's geometry and weight are derived into the cache under its content
+digest); a write is behind the server's same-origin check and answered with `Cache-Control: no-store`.
+
+- **`GET /assets/library.json?q=<words>&weight=0|1`**: `{version: 1, offers: 1, folder (the assets folder's path, or
+  null with no store set), conditions: ["revision", "drafts"], models: [row], deleted: [{kind, id, entry, name,
+  revision, when}], recovered}`, a row `{id, name, tags, revision, savedAt, state: ok|newer|unreadable, error?,
+  schemaVersion, bytes, drafts, digest, size, slots, collision (its mode), facts {box, tiles, levels, storeys,
+  triangles, parts}, weight {disk, memory} | weightError}` (`weight` one placement's, `asset_weight.forecast`; left out
+  with `weight=0`). An editor without this route answers 404 with no `code`: the map maker calls it an older editor
+  (`old-editor`) and reads or writes nothing more of its assets.
+- **`GET /assets/models/<id>/files.json`**: `{version, kind: "model", id, revision, savedAt, schemaVersion, digest,
+  name, record (the record as the store keeps it), files: [{name, role, bytes, sha256}], pictures: [{name, width,
+  height, bytes, sha256}] (its file's), drafts}`; 404 `missing` (with `deleted`, how many deleted copies are kept),
+  409 `newer`, 409 `damaged`.
+- **`GET /assets/models/<id>/file?name=<file>&sha256=<digest>`**: one of its files, its bytes checked against its
+  record; a digest that is not the record's now, 409 `changed` with `found` and `revision` (the model was saved
+  meanwhile); a name its record lacks, 404.
+- **`GET /assets/offers/<upload>.json`**: `{upload, waiting, bytes?}`: whether an upload is still waiting, nothing read
+  as a model and nothing let go (an upload's check, section 27a, lets a file it can't read go).
+- **An offer**: the bundle first, `POST /assets/uploads?name=<id>.zip&bundle=1` (section 27a's upload with
+  `BUNDLE_BYTES`, twice the model's limit and 1 MiB, for a model with its kept `source/` files), a zip of stored files
+  holding every file the record names; then **`POST /assets/models/<id>/offer {upload, record, expectedRevision,
+  require, proposal}`**: every file of the zip held to the record's `files` (names, bytes, SHA-256; a file it does not
+  name, one missing, one compressed, other bytes: 422 `bundle`), then `AssetStore.save` with the store's own checks
+  (the record whole by the validator, the model through the one checked reader, `expectedRevision` and `require`
+  (`{revision, drafts}`) in its lock: 409 `conflict`, or 409 with `failed`). The upload is let go either way. `201
+  {kind, id, revision, savedAt, digest, files, required, by: "agent"}`. The record's bookkeeping (`name`, `tags`,
+  `origin`, `licence`, `credits`) is the agent's; `id`, `revision`, `created` and `savedAt` the store's. The log's
+  `asset` line: `{do: offer, by: agent, assetKind: model, id, name, revision, expected, proposal, bytes}`.
+- **The map maker's side** ([asset_transfers.py](../tools/mapmaking/asset_transfers.py)): `asset list --editor` reads
+  the listing; `asset fetch <id> --editor [--as <id>]` reads `files.json` and each file by its hash, reads `files.json`
+  again (a save meanwhile stops it, `moved-while-read`), and keeps the user's record whole in the workspace
+  (`AssetStore.adopt`: its revision, dates and origin kept, so the content digest is theirs); `asset import <id>
+  --editor [--as <id>] [--proposal [<reference>]] [--apply]` judges the offer by content digest and the workspace's
+  link to the user's model (`.mapmaker/asset-links/model-<id>.json`: `{kind, id, how: fetched|offered|same, theirs {id,
+  revision, digest, savedAt, name}, library, editor, at, workspace {revision, digest}, history}`): `add` (their library
+  has none of that id), `revise` (theirs is the very revision the workspace's copy came from: written over it),
+  `same` (nothing to write), else refused with nothing written: `id-taken` (another model), `theirs-changed` (they
+  saved theirs since), `theirs-newer`, `theirs-unreadable`, `draft`; each refusal names `--as <new id>`. The preview
+  writes the proposal (`.mapmaker/asset-transfers/model-<id>/proposals/<reference>.json`: `{action, id, source,
+  library, workspace {revision, digest, files}, theirs {revision, digest, drafts} | null, expected, at, editor, words,
+  differs [{field, theirs, ours, words}], weight {disk, memory}, record}`); the reference is the first 16 hex of the
+  SHA-256 of the canonical review (`action, id, source, library, workspace, theirs, expected`). `--apply` reads the
+  library again and sends only when the review is the same (`changed-since-review` says what moved), keeping
+  `pending.json` before the first request, the bundle beside it, and requiring `{revision: expected, drafts: "none"}`;
+  a lost answer is read back before anything is sent again, and at most twice. Offered under `--as`, the workspace
+  keeps a copy under that id (adopted from the user's saved record). `asset recover [<id>] [--editor] [--apply]`
+  settles a transfer cut short: a fetch whole in the workspace (recorded) or not (its half-copied files taken away); an
+  offer by what the user's library holds (as offered: recorded; as found: closed, its waiting upload let go by `DELETE
+  /assets/uploads/<upload>`; otherwise a stop, nothing written over). Nothing is sent again.
+- **What a write may name.** `publish`, `put` and `prefab import` hold the models a document places to the listing
+  (`asset_transfers.library_check`), by content digest: a model their library lacks (`assets-not-in-library`, the
+  step `asset import <id> --editor --proposal`; or, when the workspace has none either, the step that brings its file
+  in), one it holds at the revision the workspace's newer copy came from (`assets-older-in-library`), one offered under
+  another id (`asset-offered-as`), another model of that id (`asset-id-taken`) and one both sides changed
+  (`asset-both-changed`) refuse it with nothing written; one the user's own copy places, one they hold as the workspace
+  does or newer than the workspace's unchanged copy, needs nothing. `needs --editor` and a fetch name `asset fetch <id>
+  --editor` for a model the workspace lacks and the user's library holds, and add the offer's line (`offer`, a
+  `need-offer` warning) for one their library lacks or holds older.
 
 ## What E0 still lacks
 

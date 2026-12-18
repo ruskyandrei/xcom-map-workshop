@@ -30,7 +30,11 @@ chooses in the map being built, so it names no map here. Each asset a document p
 name), revisions, records, prefabs, want (None: a record names no content digest)}. `judge_asset` judges it against
 what the workspace's assets hold of it (editor_reads.observe_assets: {state ('ok', 'missing', 'newer', 'unreadable'),
 revision, digest, reason}): present when the workspace holds it in a state a Build takes (the Build takes its current
-revision, the record's being the last seen), else missing or unavailable with what makes it present.
+revision, the record's being the last seen), else missing or unavailable with what makes it present. Asked of the
+user's editor too (asset_transfers.needs_rows: {state, revision, digest, fetch?, offer?, newer?, older?, other?}), a
+model the workspace lacks and the user's library holds is fetched (`asset fetch <id> --editor`), and one the user's
+library lacks, or holds at an older revision than the workspace's, adds `offer`: the `asset import <id> --editor
+--proposal` line publish and put wait for (the workspace's own checks and builds do not).
 
 A normal judged row adds origin ('game' or 'imported': a map the user brought into the editor, which keeps its own package
 name and companion files), have (the hash the workspace holds it at, or None), state, why (words), next (the command
@@ -174,23 +178,35 @@ def asset_requirements(document, prefabs=()):
     return [by[k] for k in sorted(by)]
 
 
-def judge_asset(row, seen):
-    """An asset's requirement judged against what the workspace's assets hold of it (`seen`, the module's notes): the
-    row with have (the content digest held, or None), state, why, next and blocked."""
-    out = dict(row, origin='workspace', have=None, state=None, why=None, next=None, blocked=None, digest=None)
+def judge_asset(row, seen, theirs=None):
+    """An asset's requirement judged against what the workspace's assets hold of it (`seen`, the module's notes) and,
+    when the user's editor was asked, what their library holds (`theirs`): the row with have (the content digest held,
+    or None), state, why, next, blocked, library (`theirs`) and offer (the step publishing waits for, or None)."""
+    out = dict(row, origin='workspace', have=None, state=None, why=None, next=None, blocked=None, digest=None,
+               library=theirs, offer=(theirs or {}).get('offer'))
     state = (seen or {}).get('state', 'missing')
     blocked = ('the %d placement(s) of %s, which compile and build leave out (model-missing); the project keeps them'
                % (row['records'], row['id']))
+    there = '' if theirs is None else '; the user\'s library %s' % (
+        'has none of it' if theirs.get('state') == 'none' else 'could not say' if theirs.get('state') == 'unknown' else
+        'holds it at revision %s, %s' % (theirs.get('revision'), 'older than the workspace\'s' if theirs.get('older') else
+                                         'newer than the workspace\'s copy' if theirs.get('newer') else
+                                         'another model of its id' if theirs.get('other') else 'the same'))
     if state == 'ok':
         out.update(have=seen.get('digest'), digest=seen.get('digest'), state=PRESENT, why='the workspace holds the %s %s at '
-                   'revision %s (%s)%s' % (row['kind'], row['id'], seen.get('revision'), _short(seen.get('digest')),
-                                           '; its records name revision %s, and a Build takes the one held' % row['revision']
-                                           if seen.get('revision') != row['revision'] else ''))
+                   'revision %s (%s)%s%s' % (row['kind'], row['id'], seen.get('revision'), _short(seen.get('digest')),
+                                             '; its records name revision %s, and a Build takes the one held' % row['revision']
+                                             if seen.get('revision') != row['revision'] else '', there))
+        if (theirs or {}).get('newer'):
+            out['next'] = theirs['fetch']
         return out
     if state == 'missing':
-        out.update(state=MISSING, blocked=blocked, why='the workspace has no %s %s (its records name revision %s)' % (
-            row['kind'], row['id'], row['revision']),
-            next='mapmaker asset import <the %s\'s .glb> --id %s (the file the user has)' % (row['kind'], row['id']))
+        fetch = (theirs or {}).get('fetch')
+        out.update(state=MISSING, blocked=blocked, why='the workspace has no %s %s (its records name revision %s)%s' % (
+            row['kind'], row['id'], row['revision'], there),
+            next=fetch or ('mapmaker asset import <the %s\'s .glb> --id %s (the file the user has)%s' % (
+                row['kind'], row['id'], '' if theirs is not None else ', or, if it is one of the user\'s models, mapmaker '
+                'asset fetch %s --editor' % row['id'])))
         return out
     out.update(state=UNAVAILABLE, blocked=blocked, why='the workspace\'s %s %s %s%s' % (
         row['kind'], row['id'], 'was saved by a newer editor' if state == 'newer' else 'can\'t be read',

@@ -17,8 +17,9 @@ the editor's own store (tools/viewer/asset_store.py) and the one checked reader 
     mapmaker asset check <id> [--type ...]      its files against their hashes, its model read again with the import's
                                                 limits, and what the cache keeps of it made again where it is missing
 
-Everything here is the workspace's: nothing reaches the user's own asset library (a later stage offers an asset to it
-on the user's word, as `prefab import` does a prefab). An asset is named by its id, local to its kind.
+Everything here is the workspace's. The user's own asset library is read and written by asset_transfers.py alone:
+`asset list --editor`, `asset fetch`, `asset import <id> --editor` (an offer, written only on the user's yes with
+--proposal <reference> --apply) and `asset recover`. An asset is named by its id, local to its kind.
 """
 from pathlib import Path
 
@@ -30,6 +31,7 @@ import model_file  # noqa: E402
 from projects import ProjectError  # noqa: E402
 
 from command_results import CONFLICT, FAILED, UNAVAILABLE, USAGE, Result, Stop
+from editor_client import MAIN
 import workspace
 
 
@@ -54,6 +56,9 @@ def _asset(args):
 
 
 def run_list(args):
+    if getattr(args, 'editor', None):
+        import asset_transfers
+        return asset_transfers.run_editor_list(args)
     ws, store, _ = _asset(args)
     result = Result('asset list', str(ws.root))
     try:
@@ -189,6 +194,12 @@ def _gltf_files(source, more):
 
 
 def run_import(args):
+    if getattr(args, 'editor', None):
+        import asset_transfers
+        return asset_transfers.run_offer(args)
+    if args.apply or args.proposal is not None or args.as_id:
+        raise Stop(USAGE, '--proposal, --apply and --as offer a model of the workspace to the user\'s library: give '
+                   '--editor with them', code='usage', next='mapmaker asset import <id> --editor --proposal')
     ws, store, _ = _asset(args)
     source = Path(args.file)
     result = Result('asset import', str(source))
@@ -483,14 +494,21 @@ FIELDS = ('collision', 'light', 'detail', 'slots')
 
 
 def add_commands(commands):
-    commands.group('asset', 'The workspace\'s own assets: models made outside the game, materials and saved looks')
+    commands.group('asset', 'The workspace\'s own assets (models made outside the game, materials and saved looks), and '
+                   'the user\'s asset library through their editor')
     kinds = asset_store.KINDS
-    p = commands.leaf('list', run_list, 'List the workspace\'s assets', group='asset', description=(
+    p = commands.leaf('list', run_list, 'List the workspace\'s assets, or with --editor the user\'s', group='asset', description=(
         'List the workspace\'s own assets (its store: .mapmaker/assets), each with its kind, id, name, tags, revision and '
         'schema. One saved by a newer editor is listed as such and left as it is; one that can\'t be read is listed with '
-        'why. A save that stopped part way is settled first. Nothing of the user\'s own library is read.'))
+        'why. A save that stopped part way is settled first. With --editor, the user\'s own asset library instead, read '
+        'through their running editor and only read there: each model\'s id, name, tags, revision, content digest, size '
+        'in tiles and storeys, triangles, what one placement adds to a map (on disk and in the game\'s memory), whether a '
+        'page keeps unsaved changes of it, and what this workspace holds of it (the same model, an older copy, another '
+        'model of its id); mapmaker asset fetch <id> --editor copies one here.'))
     p.add_argument('words', nargs='*', help='words the asset\'s name, id or tags must all hold (any case)')
     p.add_argument('--type', choices=kinds, help='only assets of this kind')
+    p.add_argument('--editor', nargs='?', const=MAIN, metavar='<url>', help='the user\'s editor, on this computer (alone: '
+                   '%s): list its asset library instead, only reading there' % MAIN)
     p = commands.leaf('show', run_show, 'Say what one of the workspace\'s assets is', group='asset', description=(
         'One asset of the workspace: a model\'s size in tiles (96 units across), levels (64 up) and storeys (three '
         'levels) at its size and pivot, its slots, collision and light, each import limit beside what it comes to, its '
@@ -500,8 +518,8 @@ def add_commands(commands):
         'cache, or made and kept there.'))
     p.add_argument('id', help='the asset\'s id (mapmaker asset list gives them)')
     p.add_argument('--type', choices=kinds, default='model', help='its kind (default: model)')
-    p = commands.leaf('import', run_import, 'Copy a .glb or a .gltf into the workspace as a new model', group='asset',
-                      description=(
+    p = commands.leaf('import', run_import, 'Copy a .glb or a .gltf into the workspace as a new model, or with --editor '
+                      'offer a workspace model to the user\'s library', group='asset', description=(
         'Read a self-contained glTF binary file (.glb, as Blender exports one) through the editor\'s one checked reader '
         'and copy it into the workspace\'s assets as a new model: its id made from its name (or --id), size 1, pivot at '
         'the file\'s origin, a slot for each material its triangles take. A .gltf is read with the files it names: those '
@@ -511,8 +529,19 @@ def add_commands(commands):
         'asset\'s source/. Refused, with what to do and nothing written, when the file is not one the reader takes: '
         'skins or shape keys, compression, more than 250,000 triangles (each instance counted), 16 materials, 4,096 '
         'pixels a picture\'s side or 256 MiB. --preview says what would be imported and writes nothing. The original '
-        'files are never referred to again.'))
-    p.add_argument('file', type=Path, help='the .glb or .gltf file, or a folder holding one .gltf')
+        'files are never referred to again. '
+        'With --editor <id> is a model of the workspace, offered to the user\'s own asset library through their running '
+        'editor: the preview (--editor alone, or with --proposal) writes a proposal saying exactly what would be written '
+        '(a new model, or a new revision over the user\'s revision N that the workspace\'s copy came from, with what '
+        'differs: size, pivot, collision, light, slots, its files and their pictures; what a placement adds to a map) and '
+        'names it by a reference, writing nothing there; --proposal <reference> --apply writes it, on the user\'s yes for '
+        'that model, only while their library still holds what was reviewed (the revision, no unsaved changes kept by a '
+        'page), the editor checking the same as it writes. A model of that id in their library that is another model, or '
+        'one they saved since, is never written over: --as <id> offers it under another id (the workspace keeps a copy '
+        'under that id for its maps to name). The model travels whole, with its kept source/ files. An offer cut short is '
+        'settled by mapmaker asset recover, never by offering again.'))
+    p.add_argument('file', type=Path, help='the .glb or .gltf file, or a folder holding one .gltf; with --editor, the id '
+                   'of a model of the workspace')
     p.add_argument('more', type=Path, nargs='*', metavar='<file>',
                    help='a .gltf\'s files (its buffers and pictures), when not every file of its folder is to be read')
     p.add_argument('--preview', action='store_true', help='say what would be imported, and write nothing')
@@ -521,6 +550,14 @@ def add_commands(commands):
     p.add_argument('--tag', action='append', metavar='<tag>', help='a tag (again for each)')
     p.add_argument('--licence', help='the licence it came with')
     p.add_argument('--credits', help='who made it, as they want to be credited')
+    p.add_argument('--editor', nargs='?', const=MAIN, metavar='<url>', help='offer the workspace\'s model <id> to the '
+                   'user\'s asset library through their editor, on this computer (alone: %s)' % MAIN)
+    p.add_argument('--as', dest='as_id', metavar='<id>', help='with --editor: the id it takes in the user\'s library '
+                   '(default: its own)')
+    p.add_argument('--proposal', nargs='?', const='', metavar='<reference>', help='with --editor: alone, preview the offer '
+                   'and write its proposal; with the reference the preview named and --apply, write it')
+    p.add_argument('--apply', action='store_true', help='with --editor and --proposal <reference>: write the offer (only on '
+                   'the user\'s yes)')
     p = commands.leaf('set', run_set, 'Change what one of the workspace\'s models is built as', group='asset',
                       description=(
         'Change what a model of the workspace is built as, in a new revision of its asset (the store\'s checks, as an '

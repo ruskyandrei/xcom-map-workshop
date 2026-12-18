@@ -2,8 +2,9 @@
 
 Read this when a map or a prefab needs a thing the game's pieces don't give and a model of it exists as a file (a
 `.glb` exported from Blender or another tool), or when the user hands you one. The workspace keeps its own models,
-materials and saved looks in its assets store (`.mapmaker/assets`), and its builds take their models from there;
-nothing here reaches the user's own asset library.
+materials and saved looks in its assets store (`.mapmaker/assets`), and its builds take their models from there.
+The user's own asset library is read with `mapmaker asset list --editor` and `mapmaker asset fetch <id> --editor`, and
+a model reaches it only by an offer written on the user's yes (below).
 
 ## The commands
 
@@ -158,7 +159,43 @@ def generate(ctx):
 - `mapmaker build <key>` names the models it was built with (`data.assets`). Every check of that build compares them
   with the workspace's assets: a model changed or deleted since makes the build stale (`stale-assets`), and the check
   says which; build again.
-- `mapmaker needs <key>` lists the assets a project places beside its maps. `publish`, `put` and `prefab import`
-  refuse a project or prefab whose models the user's library is not known to hold (`assets-not-in-library`):
-  bringing an asset into the user's library is not available from mapmaker yet, so say so to the user and take the
-  models out, or ask them to import the files into their editor's assets.
+- `mapmaker needs <key>` lists the assets a project places beside its maps; `mapmaker needs <key> --editor` also
+  says what the user's library holds of each, with the step for each it lacks.
+
+## The user's models
+
+- `mapmaker asset list --editor [<words>]` lists the user's own library through their editor, only reading there:
+  each model's id, name, tags, revision, content digest, size in tiles and storeys, triangles, what one placement adds
+  to a map, and what the workspace holds of it (`data.models[].here`: the same model, an older copy of it, another model
+  of its id).
+- `mapmaker asset fetch <id> --editor` copies one of them into the workspace whole (its record and every file), keeping
+  its revision, dates and origin, so its content digest is theirs; `--as <id>` keeps it under another id. It never
+  writes over a model of the workspace's own of that id. Place it, check it and build with it as with any model here.
+- A project fetched from the user's editor that places their models says so in its needs: `mapmaker fetch` and
+  `mapmaker needs <key> --editor` name `mapmaker asset fetch <id> --editor` for each model the workspace lacks.
+
+## Giving a model to the user's library
+
+A map or prefab that places a model of the workspace reaches the user's editor only once their library holds that
+very model: `publish`, `put` and `prefab import` refuse it until then (`assets-not-in-library` for one it lacks,
+`assets-older-in-library` for one it holds at an older revision than the workspace's), naming the step for each. The
+order of work, after the map is checked and built in the workspace:
+
+1. `mapmaker publish <key> --editor` (or `put`, or `prefab import`): its refusal names each model and its step.
+2. `mapmaker asset import <id> --editor --proposal` writes a proposal (`data.proposal`, its file under
+   `.mapmaker/asset-transfers/model-<id>/proposals`) saying exactly what would be written: a new model, or a new
+   revision over the user's revision N that the workspace's copy came from; what differs (`data.differs`: size, pivot,
+   collision, light, slots, its files and their pictures); what a placement adds to a map. Nothing is written there.
+   Tell the user what it says.
+3. Only on the user's yes for that model: `mapmaker asset import <id> --editor --proposal <reference> --apply`. The
+   editor writes it only while their library is as the proposal found it (the same revision, no unsaved changes of it
+   in a page), and logs that an agent offered it. A changed library refuses it (`changed-since-review`): preview again.
+4. `mapmaker publish <key> --editor`, then with its reference `--apply`, as for any map.
+
+Their model is never written over: one of that id that is another model (`id-taken`) or one they saved since the
+workspace took it (`theirs-changed`) stops the offer with nothing written, and `--as <new id>` offers the workspace's
+under another id (the workspace keeps a copy under that id: point the map's placements at it, by the generator's
+`d.model` or a `model-set` change, before publishing). A model made from a `.gltf` travels with its kept `source/`
+files. An offer or a fetch cut short (an answer lost, `unknown-outcome`) is settled by
+`mapmaker asset recover <id> --editor`, which says what the user's library holds and what it would do, then `--apply`:
+it is never offered again whole.

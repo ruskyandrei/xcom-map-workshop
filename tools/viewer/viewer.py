@@ -256,6 +256,12 @@ def asset_weight_answer(handler, method, parts, query, store):
     return asset_weight.answer(method, parts, query, store, handler.builds.cache, handler.body_json, handler.last_manifest)
 
 
+def asset_weight_one(handler, record, files, digest):
+    """One placement's weight table of a model (asset_weight.forecast), for an agent's listing (asset_offers.py)."""
+    import asset_weight
+    return asset_weight.forecast(record, files, digest, handler.builds.cache)[0]
+
+
 class Handler(SimpleHTTPRequestHandler):
     # Reuse browser connections while loading hundreds of mesh/texture files.
     # HTTP/1.0 closed a socket per asset and could exhaust Windows buffers across reloads.
@@ -1371,7 +1377,16 @@ class Handler(SimpleHTTPRequestHandler):
             if self.builds is None: raise ProjectError(404, 'This server has no assets.')
             store = asset_store.AssetStore(self.builds.assets) if self.builds.assets else None
             query = parse_qs(urlsplit(self.path).query)
-            weighed = asset_weight_answer(self, method, parts[1:], query, store)
+            # (an agent's reads and offers first: asset_offers.py; a write from the server's own origin only)
+            import asset_offers
+            if method != 'GET' and parts[1:2] == ['models'] and parts[3:4] == ['offer'] and not self.same_origin():
+                raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
+            offered = asset_offers.answer(method, parts[1:], query, store, self.builds.cache, self.body_json,
+                                          lambda record, files, digest: asset_weight_one(self, record, files, digest))
+            if offered is not None and isinstance(offered[1], asset_offers.File):
+                self.send_bytes(offered[1].data)
+                return True
+            weighed = offered or asset_weight_answer(self, method, parts[1:], query, store)
             if weighed is not None:
                 status, answer = weighed
             elif method == 'GET' and not asset_writes.reads(parts[1:]):
@@ -1476,6 +1491,16 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header('Content-Length',str(len(payload)))
         self.end_headers()
         if body:self.wfile.write(payload)
+
+    def send_bytes(self, data, kind='application/octet-stream'):
+        """Bytes read and checked already (an asset's file: asset_offers.py), never cached."""
+        self.send_response(200)
+        self.send_header('Content-Type', kind)
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        for at in range(0, len(data), 1 << 20):
+            self.wfile.write(data[at:at + (1 << 20)])
 
     def send_file(self, path, kind='application/octet-stream'):
         """A file's bytes as they are, read and sent a block at a time (a large map is never held whole)."""

@@ -164,8 +164,11 @@ def needs(ws, client, document, url, prefabs=(), key=None):
         seen = observe(ws, rows, client)
         judged += [project_needs.judge(row, seen[row['package'].casefold()], editor_arg(url)) for row in rows]
     if assets:
+        import asset_transfers
         held = observe_assets(ws, assets)
-        judged += [project_needs.judge_asset(row, held.get(row['id'])) for row in assets]
+        theirs = asset_transfers.needs_rows(ws, client, assets, url) if client is not None else None
+        judged += [project_needs.judge_asset(row, held.get(row['id']), (theirs or {}).get(row['id']) if theirs is not None
+                                             else None) for row in assets]
     return judged
 
 
@@ -280,7 +283,12 @@ def report_needs(result, judged, what):
         else:
             result.warn('need-%s' % row['state'], '%s%s. Until then it can\'t run: %s' % (
                 line, '. Next: %s' % row['next'] if row['next'] else '', row['blocked']), row['package'])
-    nexts = list(dict.fromkeys(r['next'] for r in judged if r['next']))
+    for row in judged:
+        if row.get('offer'):
+            result.warn('need-offer', 'asset %s: the user\'s library %s: publish and put wait for its offer: %s' % (
+                row['id'], 'holds an older revision than the workspace\'s' if (row.get('library') or {}).get('older') else
+                'has none of it', row['offer']), row['id'])
+    nexts = list(dict.fromkeys([r['next'] for r in judged if r['next']] + [r['offer'] for r in judged if r.get('offer')]))
     if not judged:
         return '%s needs no map of the game.' % what, nexts
     maps = [r for r in judged if r['role'] != 'asset']
