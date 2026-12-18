@@ -1265,6 +1265,27 @@ def picture_words(document, data):
     return '%s, %d bytes' % (named[:12], len(data))
 
 
+def new_assets(document, theirs=None):
+    """The assets `document` places (its `added`, a prefab's `pieces`) that the user's library is not known to hold:
+    those the editor's own copy `theirs` (a put's baseline, the library's prefab an import replaces; None for none)
+    does not place: [ids]. The editor answers no question about its assets yet, and an asset the user's own copy places
+    is the user's."""
+    import project_needs
+    mine = {r['id'] for r in project_needs.asset_requirements(document)}
+    held = {r['id'] for r in project_needs.asset_requirements(theirs)} if theirs else set()
+    return sorted(mine - held)
+
+
+def assets_refusal(ids, what, key=None):
+    """(code, words, next) of the refusal of a write that would send models the user's library lacks."""
+    return ('assets-not-in-library',
+            '%s places the model(s) %s, which the user\'s asset library is not known to hold: sent as it is, it would name '
+            'assets the user\'s editor can\'t find, and its Builds would leave those models out. Bringing an asset into the '
+            'user\'s library is not available from mapmaker yet. Nothing was written' % (what, ', '.join(ids)),
+            'take the models out of it (mapmaker inspect%s lists them; a delete change for each), or ask the user to import '
+            'the models\' files into their editor\'s assets, then try again' % (' %s' % key if key else ''))
+
+
 @answering('publish')
 def run_publish(args, result):
     ws = workspace.current(args)
@@ -1280,6 +1301,10 @@ def run_publish(args, result):
     if doc.get('schemaVersion') != SCHEMA_VERSION:
         raise Stop(UNAVAILABLE, 'the working copy is of schema %s: the editor takes %d' % (doc.get('schemaVersion'), SCHEMA_VERSION),
                    code='older-schema', next='mapmaker upgrade %s' % args.key)
+    lacking = new_assets(doc)
+    if lacking:
+        code, words, next_step = assets_refusal(lacking, 'maps/%s' % args.key, args.key)
+        raise Stop(UNAVAILABLE, words, code=code, next=next_step)
     if pictures.named(doc) and work.picture is None:
         raise Stop(UNAVAILABLE, 'the working copy names a map picture (%s) the workspace does not keep' % pictures.named(doc)[:12],
                    code='picture-missing', next='set the picture again on the workspace\'s server')
@@ -1376,6 +1401,10 @@ def run_put(args, result):
     if doc.get('schemaVersion') != SCHEMA_VERSION:
         blockers.append((UNAVAILABLE, 'older-schema', 'the working copy is of schema %s' % doc.get('schemaVersion'),
                          'mapmaker upgrade %s' % args.key))
+    lacking = new_assets(doc, baseline)
+    if lacking:
+        code, words, next_step = assets_refusal(lacking, 'maps/%s' % args.key, args.key)
+        blockers.append((UNAVAILABLE, code, words, next_step))
     client, identity = connect(ws, args.editor, result, writes=args.apply)
     if not _same(identity.get('projects'), (base_record.get('editor') or {}).get('projects')):
         raise Stop(CONFLICT, 'the baseline was taken from the editor whose projects are in %s; this one keeps them in %s'
@@ -1708,6 +1737,11 @@ def run_prefab_import(args, result):
     client, identity = connect(ws, args.editor, result, writes=args.apply)
     library, theirs, target = library_now(client, prefab_id, name)
     same_id = target['revision'] > 0
+    lacking = new_assets(document, _read_prefab(client, prefab_id, 'the library\'s prefab') if same_id else None)
+    if lacking:
+        code, words, next_step = assets_refusal(lacking, 'the prefab %r' % name)
+        raise Stop(UNAVAILABLE, words, code=code, next=next_step.replace('mapmaker inspect lists them; a delete change for '
+                                                                          'each', 'its generator places them'))
     result.target = '%s (%s)' % (name, prefab_id)
     result.data.update(id=prefab_id, name=name, picture=bool(picture), editor=client.base,
                        idClash=same_id and dict(name=target['name'], revision=target['revision']),

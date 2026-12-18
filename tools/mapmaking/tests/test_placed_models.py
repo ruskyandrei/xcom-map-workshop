@@ -424,5 +424,107 @@ class Proof(fx.Computer):
         self.assertEqual(map_runs.assets_changed(ws, dict(manifest, assets=None)), [])
 
 
+
+def model_record(n, asset='market-stall', at=(96, 96, 0)):
+    """A placed model as the editor saves one in a project (contracts section 26), on the Bar."""
+    return {'id': '00000000-0000-4000-8000-0000000000%02d' % (90 + n), 'actor': P + 'XComLevelActor_2_copy%d' % (90 + n),
+            'from': dict(package='URB_Bar', level='base', actor=P + 'XComLevelActor_2'),
+            'components': [P + 'XComLevelActor_2.StaticMeshComponent_0'], 'location': list(at), 'rotation': [0, 0, 0],
+            'prefab': None, 'partner': None, 'generated': {'kind': 'model', 'version': 1, 'model': {'asset': asset, 'revision': 1}}}
+
+
+class Needs(unittest.TestCase):
+    """What a project or prefab needs of the workspace's assets (project_needs' `asset` role), and which of its
+    models a write to the user's editor would send to a library not known to hold them (project_patch.new_assets)."""
+
+    def test_an_asset_is_a_need_and_a_models_hint_asks_for_no_map(self):
+        import project_needs
+        doc = sf.project_document(ID, added=[model_record(1), model_record(2), model_record(3, asset='water-tank'),
+                                             dict(model_record(4), generated={'kind': 'model', 'version': 1, 'model': 'bad'})])
+        rows = project_needs.requirements(doc)
+        self.assertEqual([r['role'] for r in rows], ['base', 'asset', 'asset'])        # (no donor: URB_Bar is a hint only)
+        stall = rows[1]
+        self.assertEqual((stall['id'], stall['kind'], stall['revision'], stall['records'], stall['want']), ('market-stall', 'model', 1, 2, None))
+        present = project_needs.judge_asset(stall, dict(state='ok', revision=3, digest='d' * 64))
+        self.assertEqual((present['state'], present['digest']), ('present', 'd' * 64))
+        self.assertIn('a Build takes the one held', present['why'])
+        missing = project_needs.judge_asset(rows[2], dict(state='missing'))
+        self.assertEqual(missing['state'], 'missing')
+        self.assertIn('mapmaker asset import', missing['next'])
+        self.assertIn('model-missing', missing['blocked'])
+        self.assertEqual(project_needs.judge_asset(stall, dict(state='newer'))['state'], 'unavailable')
+        prefab = dict(pieces=[{k: v for k, v in model_record(1).items() if k != 'id'}], donors=[])
+        self.assertEqual([(r['role'], r['id']) for r in project_needs.requirements(prefab)], [('asset', 'market-stall')])
+
+    def test_the_workspaces_assets_are_observed(self):
+        import editor_reads
+        import mapmaking_fixtures
+        computer = mapmaking_fixtures.Computer('setUp')
+        computer.setUp()
+        self.addCleanup(computer.doCleanups)
+        ws = computer.workspace()
+        asset_store.AssetStore(ws.settings()['assets']).import_model(box_model(), name='Market Stall', asset_id='market-stall',
+                                                                     file_name='stall.glb')
+        seen = editor_reads.observe_assets(ws, [dict(kind='model', id='market-stall'), dict(kind='model', id='water-tank')])
+        self.assertEqual((seen['market-stall']['state'], seen['market-stall']['revision']), ('ok', 1))
+        self.assertEqual(len(seen['market-stall']['digest']), 64)
+        self.assertEqual(seen['water-tank']['state'], 'missing')
+
+    def test_a_write_names_the_models_the_users_copy_does_not_place(self):
+        import project_patch
+        mine = dict(added=[model_record(1), model_record(3, asset='water-tank')])
+        self.assertEqual(project_patch.new_assets(mine), ['market-stall', 'water-tank'])
+        self.assertEqual(project_patch.new_assets(mine, dict(added=[model_record(5)])), ['water-tank'])
+        self.assertEqual(project_patch.new_assets(dict(added=[])), [])
+        code, words, next_step = project_patch.assets_refusal(['water-tank'], 'maps/yard', 'yard')
+        self.assertEqual(code, 'assets-not-in-library')
+        self.assertIn('not available from mapmaker yet', words)
+        self.assertIn('Nothing was written', words)
+        self.assertIn('mapmaker inspect yard', next_step)
+
+
+
+import patch_fixtures as pf  # noqa: E402
+
+
+class Publishing(pf.Steps, pf.TwoEditors):
+    """publish, put and prefab import refuse a project or prefab that places a model the user's library is not known
+    to hold, naming it, with nothing written to the user's editor (two real editor servers on a made-up game)."""
+
+    def test_publish_and_put_refuse_a_model_and_write_nothing(self):
+        import uuid
+        key, _ = self.made_here('Stalls %s' % uuid.uuid4().hex[:6], added=[model_record(1)])
+        before = self.editor_files()
+        for more in ((), ('--apply',)):
+            code, answer = self.mm('publish', key, '--editor', self.editor_url, *more)
+            self.assertNotEqual(code, 0, answer)
+            self.assertEqual(answer['data']['code'], 'assets-not-in-library', answer)
+            self.assertIn('market-stall', answer['summary'])
+            self.assertIn('not available from mapmaker yet', answer['summary'])
+        self.assertEqual(self.editor_files(), before)
+        key, project_id = self.published('Yard %s' % uuid.uuid4().hex[:6])
+        self.edit(self.work, project_id, lambda doc: doc['added'].append(model_record(2, asset='water-tank')))
+        before = self.editor_files()
+        code, answer = self.mm('put', key, '--editor', self.editor_url)
+        self.assertNotEqual(code, 0, answer)
+        self.assertEqual(answer['data']['code'], 'assets-not-in-library', answer)
+        self.assertIn('water-tank', answer['summary'])
+        self.assertEqual(self.editor_files(), before)
+
+    def test_prefab_import_refuses_a_model(self):
+        import uuid
+        from prefabs import PrefabStore
+        prefab_id, name = str(uuid.uuid4()), 'Stall %s' % uuid.uuid4().hex[:6]
+        document = pf.prefab(prefab_id, name)
+        document['pieces'].append({k: v for k, v in model_record(1).items() if k != 'id'})
+        PrefabStore(self.ws.prefabs).save(prefab_id, document, 0)
+        before = self.editor_files()
+        code, answer = self.mm('prefab', 'import', prefab_id, '--editor', self.editor_url)
+        self.assertNotEqual(code, 0, answer)
+        self.assertEqual(answer['data']['code'], 'assets-not-in-library', answer)
+        self.assertIn('market-stall', answer['summary'])
+        self.assertEqual(self.editor_files(), before)
+
+
 if __name__ == '__main__':
     unittest.main()

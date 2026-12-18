@@ -124,9 +124,30 @@ def _usable(ws, package, digest):
         return False
 
 
+def observe_assets(ws, rows):
+    """What the workspace's assets hold of each asset requirement: {id: {state, revision, digest, reason}}."""
+    import asset_store
+    store = asset_store.AssetStore(ws.settings()['assets'])
+    out = {}
+    for row in rows:
+        try:
+            record, _, digest = store.capture(row['kind'], row['id'])
+            out[row['id']] = dict(state='ok', revision=record.get('revision'), digest=digest)
+        except ProjectError as error:
+            code = error.extra.get('code')
+            out[row['id']] = dict(state='missing' if code == 'missing' else 'newer' if code == 'newer' else 'unreadable',
+                                  reason=error.message)
+        except OSError as error:
+            out[row['id']] = dict(state='unreadable', reason=str(error))
+    return out
+
+
 def needs(ws, client, document, url, prefabs=(), key=None):
-    """The judged requirements of a document (project_needs.requirements and judge) against the workspace."""
+    """The judged requirements of a document (project_needs.requirements and judge) against the workspace: its maps,
+    then the assets it places."""
     rows = project_needs.requirements(document, prefabs)
+    assets = [r for r in rows if r['role'] == 'asset']
+    rows = [r for r in rows if r['role'] != 'asset']
     judged = []
     if rows and 'blankBase' in rows[0]:
         import new_map
@@ -142,6 +163,9 @@ def needs(ws, client, document, url, prefabs=(), key=None):
     if rows:
         seen = observe(ws, rows, client)
         judged += [project_needs.judge(row, seen[row['package'].casefold()], editor_arg(url)) for row in rows]
+    if assets:
+        held = observe_assets(ws, assets)
+        judged += [project_needs.judge_asset(row, held.get(row['id'])) for row in assets]
     return judged
 
 
@@ -259,8 +283,10 @@ def report_needs(result, judged, what):
     nexts = list(dict.fromkeys(r['next'] for r in judged if r['next']))
     if not judged:
         return '%s needs no map of the game.' % what, nexts
+    maps = [r for r in judged if r['role'] != 'asset']
+    models = [r for r in judged if r['role'] == 'asset']
     words = ', '.join('%d %s' % (n, state) for state, n in counts.items() if n)
-    return '%s needs %d map(s): %s.' % (what, len(judged), words), nexts
+    return '%s needs %d map(s)%s: %s.' % (what, len(maps), ' and %d asset(s)' % len(models) if models else '', words), nexts
 
 
 # ---- the user's prefab library -------------------------------------------------------------------------------------------
