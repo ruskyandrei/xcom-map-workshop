@@ -1,9 +1,8 @@
 # XCOM Map Workshop (preview)
 
-A map editor for XCOM: Enemy Within. It opens one of the game's maps in your browser, lets you move, turn, delete
-and copy its pieces, add pieces from the game's other maps, and builds the result into a new map, a variant, with
-its lighting baked, that the game plays like its own. A map can also be cleared and built up again from pieces and
-prefabs, with its own size, buildings and landing zones.
+A map editor for XCOM: Enemy Within. Open a game map in your browser or press **M** and choose **New map…**
+to start from scratch. Move and copy pieces, add buildings and landing zones, and bake the lighting.
+Build a variant of a game map or give your project its own campaign identity with **Independent map**.
 
 This is a preview: [What builds](#what-builds-in-this-preview) lists what the Build makes, and projects saved with
 it may not open in a later version.
@@ -14,7 +13,8 @@ and what the editor can't do yet. Setup offers to open it when it finishes; late
 
 ## Check a map before playing
 
-Open **Views → Tactical Preview** (Shift+V). For edits, save and build first. A quick build works.
+**Tactical Preview is a work in progress (WIP).** Open **Views → Tactical Preview** (Shift+V).
+For edits, save and build first. A quick build works.
 Inspect a target, then hover or click a shooter. Choose Movement under the same row to try a route.
 The predictions read intact package data and exclude mission scripts. See Tactical Preview in the guide
 or use `mapmaker tactical --help` in an agent workspace.
@@ -67,6 +67,21 @@ checks, if something seems wrong.
 ## New in this version
 
 Each of these has its own section in the user guide, most with pictures.
+
+New in 0.11.0:
+- **New map…** starts with a flat floor, sky, squad landing and evacuation area. Choose the dimensions,
+  resize as you work and pick from seven mission types in Long War Rebalance.
+- **Tactical Preview (WIP)** checks sight, cover, flanks and movement on the intact map. Press **Shift+V**.
+- **Map settings → Map identity** lets a supported project use its own campaign family. Preview mission
+  names and choose an Area of Operations description for the Long War Rebalance loadout screen.
+- **Map → Missions…** offers seven paired Council missions across five layouts. To play Rescue Dr. Marazuki
+  and Asset Recovery on Research Outpost Redux, keep the original layout as a Variant, tick those missions
+  and use **Replace**. Moving a rescue squad leaves the exit in place.
+- **Landing zones** lets you choose a fast-rope intro. **Project folders** let you move a batch of projects
+  and search inside collapsed folders.
+- **Upgrading** prepares each map again on first open. Keep a backup before saving if you might return
+  to 0.10.0. Rebuild affected projects and export packs again to pick up the fixes to Covert Extraction,
+  building cutaways, cover and lighting.
 
 New in 0.10.0:
 - **Make or edit maps with a coding agent.** Open **Help → Working with AI agents** for setup and sample prompts.

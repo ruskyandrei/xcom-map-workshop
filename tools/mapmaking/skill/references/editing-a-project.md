@@ -212,4 +212,5 @@ When an exact description such as chain-link finds nothing, try a broader mesh t
 Use `mapmaker inspect <key> --kind mission` to list mission entries and the prepared levels' own
 targets. Check that the mission uses the selected level. A `stream:<level>:<actor>` drop-in moves
 by whole tiles and levels with `move`. Use [EXALT](features.md) for grouped hold areas and extra
-wave points. Landing and evacuation groups follow their zone.
+wave points. EXALT landing and evacuation groups follow their zone. For a paired Council rescue,
+moving the squad start leaves the scripted exit in place. Keep a clear route to it.

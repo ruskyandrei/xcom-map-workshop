@@ -142,6 +142,7 @@ saved map with `mapmaker variant bar evening`. This includes hand edits. Its pro
 are new, its picture starts empty and the original keeps its editor binding. `mapmaker diff evening@parent evening`
 compares with the source snapshot. For a shared UFO layout see [missions](references/missions.md).
 
+**Tactical Preview is a work in progress (WIP).** Treat results as predictions for the intact map.
 Use `mapmaker tactical summary <key> --json` to verify the current package. Read one tile with
 `mapmaker tactical tile <key> 3 4 0 --explain --json`. Coordinates are zero-based. For a prefab,
 use `--prefab <name>` in place of the key and use stage tiles. Check the placement

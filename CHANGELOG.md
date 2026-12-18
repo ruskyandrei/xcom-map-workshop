@@ -12,7 +12,7 @@ this ledger records the tools and documents.
 
 | Month | Days |
 | --- | --- |
-| [December 2026](changelog/2026-12.md) | 1 to 15 December. Size and Mirror, EXALT missions, the Skyranger, imported maps, Long War patches, map making with an agent, faster builds and Find. Releases 0.9.0 to 0.10.0. |
+| [December 2026](changelog/2026-12.md) | 1 to 18 December. Size and Mirror, EXALT missions, the Skyranger, imports, Long War patches, agent support, faster builds, Find, New map, Tactical Preview and paired Council missions. Releases 0.9.0 to 0.11.0. |
 | [November 2026](changelog/2026-11.md) | 5 to 30 November: from the first blank-map experiment to releases 0.6.0 to 0.8.3 |
 
 Before 5 November 2026 the history is in Git and in the experiment notes.

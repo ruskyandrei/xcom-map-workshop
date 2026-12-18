@@ -154,10 +154,9 @@ So pick the base for those things first, and for the layout second:
 - **Green scenery just outside the grid stays after a clear.** Trees, shrubs and grass a few tiles past the edge
   are outside the play area and survive "keep the outside". On a snow map delete them by name, or they show green
   at every low camera angle.
-- **A kept map building must be edited to survive.** On a cleared map a building of the base that the project
-  leaves exactly as it was is dropped by the Build: its pieces stand, but nothing of it hides or cuts away. Change
-  one of its boxes by a unit or more (a floor's top a little higher) so the Build keeps it, and never rebuild it
-  from its boxes as a new building (see [buildings](buildings.md#the-maps-own-buildings)).
+- **To keep a building after Clear map**, restore its original pieces. The Build keeps surviving floor
+  groups without a box edit. Leave the [original building](buildings.md#the-maps-own-buildings) in place
+  and check the volumes with `mapmaker check build <key>`.
 - **A base van can own a building volume.** A van the clear leaves (or deletes) can carry a building of its own;
   the compiler warns `building-overlap` against it and the Build drops it with the van. Read the built map's
   buildings in `mapmaker check build <key>` to see that it is gone.

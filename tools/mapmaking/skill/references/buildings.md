@@ -83,8 +83,9 @@ ctx.doc.base_floor_box('XComFloorVolume_32', box)
 
 - **Keep a base building as its own record** (`replaces`), never rebuilt from its boxes: a remade one lists by the
   Build's rule and gets hulls and roofs wrong.
-- **On a cleared map a base building survives only as an edit in place:** change one of its boxes by a unit or more
-  (a floor's top a little higher), or the Build drops it and nothing of it cuts away (see [base map](base-map.md)).
+- **After Clear map**, restoring the original pieces keeps the surviving floor groups without a box edit.
+  An explicit building deletion still takes precedence. Rebuild and check the volumes with
+  `mapmaker check build <key>` (see [base map](base-map.md)).
 
 ## Making a building of several storeys
 

@@ -2995,23 +2995,24 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
     warns of it too, naming the piece.</li>
   <li><b class="ui">Land here</b>, with a project open, plays its build in the game with the squad landing at the
     picked zone. It builds first when the build is not of what is on screen.</li>
-  <li id="level-landing"><b>Where a mission lands.</b> Most data recoveries and covert extractions bring a landing of
-    their own, and so does each one you add; a few use the map's own landing and have none. A zone's panel has a tick
-    for each mission the project serves that brings one, such as
-    <b class="ui">Data recovery lands here</b>. Ticked, the Build lays that mission's landing out at the zone, its
-    evac with it (see the <a href="#exalt">EXALT view</a>). A mission lands at one zone, so a tick on another zone
-    moves it there; only a normal or inside zone takes one. Every zone is numbered; a zone where missions land is
-    drawn in violet, with <b>EXALT</b> beside its number.
+  <li id="level-landing"><b>Where a mission lands.</b> Most EXALT missions and some
+    <a href="#missions">paired Council missions</a> have their own landing. Pick a normal or inside zone
+    and tick the mission in its panel, for example <b class="ui">Data recovery lands here</b>.
+    A mission lands at one zone. Ticking another zone moves the squad there. The numbered zone turns
+    violet and shows <b>EXALT</b> for EXALT missions alone or <b>M</b> when a Council mission uses it.
     <ul>
-      <li><b>No zone ticked:</b> while the header shows the mission, its level's own landing is drawn where its level
-        has it, in violet, with <b>EXALT</b> in place of a number. A click on its badge picks it. Its panel says where
+      <li><b>Paired Council missions</b> keep their own landing where they have one until you move it.
+        Moving a rescue squad leaves the scripted exit in place. Keep the route to it clear.</li>
+      <li><b>EXALT missions</b> move their evacuation area with the landing (see the <a href="#exalt">EXALT view</a>).</li>
+      <li><b>No zone ticked.</b> When the mission in the header has its own landing, the view shows it
+        in violet with <b>EXALT</b> or <b>M</b> in place of a number. A click on its badge picks it. Its panel says where
         it stands, with no Long War or Plain EW tick, no copy and no delete. Moved or turned, it becomes a landing
         zone of its own, ticked for the mission, with Long War off. Delete that zone and the landing is back where its
         level has it.</li>
-      <li><b>A mission you add</b> has no landing until a zone is ticked for it: the <b class="ui">Place</b> on its
-        Landing row in the EXALT view's list ticks it on the zone that holds the map's landing 1. Every mission of the
-        map shares one intro, whose dropship lands at the <a href="#skyranger">Skyranger</a> (where you placed it,
-        else beside zone 1). Ticked on a zone more than eight tiles from the Skyranger, the added mission gets a note
+      <li><b>An EXALT mission you add</b> needs a zone. Click <b class="ui">Place</b> on its
+        Landing row in the EXALT view to select the map's landing 1. With the shared dropship intro,
+        the ship lands at the <a href="#skyranger">Skyranger</a> (where you placed it, else beside zone 1).
+        Ticked on a zone more than eight tiles from the Skyranger, the added mission gets a note
         in the zone's panel and in the Build's notes: its squad starts away from where the intro landed.</li>
     </ul></li>
 </ul>
@@ -3379,6 +3380,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </ul>
 
 <h3 id="tactical">Tactical Preview</h3>
+<p><b>Work in progress (WIP).</b> The preview predicts shots and movement on the intact map.
+  Check important shots and routes in a battle, especially around destructible cover.</p>
 <p>Choose <b>Views → Tactical Preview</b> or press <kbd>Shift</kbd>+<kbd>V</kbd>.
   Opening it reads the grid and leaves the camera, project and Snap alone. On an untouched map it
   identifies the original package. For an edited map, save and build when prompted. A quick build is enough.
@@ -4960,8 +4963,32 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </ul>
 
 <h2 id="new">New in this version</h2>
-<p>Follow the links for details of each addition since version 0.4.1. The latest changes are in 0.10.0, followed by
-  0.9.3, 0.9.2, 0.9.1, 0.9.0, 0.8.3, 0.8.2, 0.8.1, 0.8.0, 0.7.2, 0.7.1, 0.7.0, 0.6.0, 0.5.3, 0.5.2, 0.5.1 and 0.5.0.</p>
+<p>Follow the links for details of each addition since version 0.4.1. The latest changes are in 0.11.0, followed by
+  0.10.0, 0.9.3, 0.9.2, 0.9.1, 0.9.0, 0.8.3, 0.8.2, 0.8.1, 0.8.0, 0.7.2, 0.7.1, 0.7.0, 0.6.0, 0.5.3, 0.5.2, 0.5.1 and 0.5.0.</p>
+<table class="wrapfirst">
+  <tr><th>New in 0.11.0</th><th>What it is</th></tr>
+  <tr><td><a href="#new-map">New map</a></td><td>Press <kbd>M</kbd> and choose <b>New map…</b>.
+    Pick a size and start with a flat floor, a sky, a squad landing and an evacuation area.
+    Resize the grid as you work. Long War Rebalance offers seven mission types on new maps.</td></tr>
+  <tr><td><a href="#tactical">Tactical Preview (WIP)</a></td><td>Press <kbd>Shift</kbd>+<kbd>V</kbd>
+    to check sight, cover, flanks, move and dash ranges, and routes. For edited maps, save and build first.
+    A quick build is enough.</td></tr>
+  <tr><td><a href="#map-identity">Independent maps</a></td><td>Give a project its own campaign family,
+    preview the mission names and choose the Area of Operations description in Long War Rebalance.</td></tr>
+  <tr><td><a href="#missions">Paired Council missions</a></td><td>Use one edited layout for more missions.
+    For example, select Rescue Dr. Marazuki and Asset Recovery on Research Outpost Redux. Use Replace.</td></tr>
+  <tr><td><a href="#rope-intro">Fast-rope landings</a></td><td>Choose Rope in Landing zones to have the
+    squad descend on ropes. Missions with a separate intro keep it.</td></tr>
+  <tr><td><a href="#project-folders">Project folders</a></td><td>Move several projects together, undo a move
+    and search inside collapsed folders.</td></tr>
+  <tr><td><a href="#building-copy-map">Building volumes</a></td><td>Empty slots after the last floor no longer
+    lock the original building's boxes. You can adjust the roof on both Research Outpost layouts.</td></tr>
+  <tr><td><a href="#settings">View settings</a></td><td>Remember Lights, Floor boxes and Effects and sounds.
+    To reduce graphics memory use on dense displays, choose <b>Limit 3D resolution to 1×</b> in View options.</td></tr>
+  <tr><td><a href="#build">Rebuilding older maps</a></td><td>Rebuild and export packs again for the fixes to
+    Covert Extraction, restored buildings, cover and lighting. Keep a backup before saving a project
+    if you may need to open it in 0.10.0.</td></tr>
+</table>
 <table class="wrapfirst">
   <tr><th>New in 0.10.0</th><th>What it is</th></tr>
   <tr><td><a href="#agent-maps">Making maps with an AI agent</a></td><td>Set up a workspace, describe a new map
@@ -5095,7 +5122,6 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </table>
 <table class="wrapfirst">
   <tr><th>New in 0.7.1</th><th>What it is</th></tr>
-  <tr><td><a href="#tactical">Tactical Preview</a></td><td>Inspect cover, sight and flanks or preview a route on the current build</td></tr>
   <tr><td><a href="#diagonal">The Diagonal cover view</a></td><td>Diagonal cover placed by hand: marks added from the
     Add panel, their corners switched, full or half cover, <a href="#diagonal-follow">following their walls</a>. The
     Build gives diagonal cover only where there is a mark.</td></tr>
