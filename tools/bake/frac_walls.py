@@ -95,6 +95,7 @@ passes a break on one step in the game (the damaged column's damage, up to its h
 joined made walls, a made wall against one of the map's walls, and a wall on a storey floor break together where they
 meet, as the game's do."""
 import hashlib
+import json
 import os
 import struct
 import sys
@@ -1603,6 +1604,21 @@ def add_walls(g, p, items, grid, bake=True):
         bt.progress('Building shapes', len(items), len(items))
     if not built:
         return records
+    # a skin with textures of a model's own (material_make.py, EXP-146): the instance made once for the skins that
+    # ask for the same one, in place of the look's material it is a copy of
+    customs = {}
+    for item, *_ in built:
+        if item['generated'].get('kind') != 'shell':
+            continue
+        for k, skin in enumerate(item['resolved']['shell']['skins']):
+            if not skin.get('custom'):
+                continue
+            import material_make
+            key = (item['skinMaterials'][k], json.dumps(skin['custom'], sort_keys=True))
+            if key not in customs:
+                customs[key] = material_make.add(g, p, item['skinMaterials'][k], skin['custom'], walker)
+            item['skinMaterials'][k] = customs[key]['material']
+            item['customMaterials'] = item.get('customMaterials', 0) + 1
     dominant = dominant_shadow(p)
     names = sorted({b[5] for b in built})
     package = _package(g, p, names)

@@ -745,6 +745,61 @@ At the outer end of the wing the soldier had full cover but no step-out. The sto
 37 units below the ground to the side. Raising the rock shelf put the cover point at the surface and
 restored the step-out. At the other wall a ramp less than a unit above the flat floor cost two tiles
 all their cover (F-81). Extending the flat bank four units over the ramp restored it.
+### F-389: 24 copies of a 21,000-triangle model cost the game under a tenth of a map's own frame
+**Measured** (13 December 2026, [EXP-147](experiments/EXP-147-many-copies-of-a-heavy-model.md): two hidden runs on
+the LWR v3 lab copy, `stat unit` read off the game's pictures; one PC, a quick build.)
+- **Seen.** With all 24 in view (504,000 triangles, 48 actors, one material) the render thread's Draw read 0.92 to
+  1.09 ms and the graphics card 0.41 to 0.48 ms, against 0.69 to 0.75 and 0.20 to 0.22 ms with nothing in view.
+  URB_Bar pulled back read 3.48 to 3.60 and 2.42 to 2.44 ms. The game thread read 5 to 6 ms on both.
+- **Memory and loading.** The block's game held 1,031 MB of private memory, URB_Bar's 1,212 MB. Bringing the level
+  up took 0.47 and 0.52 s. The log has one "Cooking Convex" line a mesh, not one an actor.
+- **What follows.** Triangles in few meshes are cheap; the game's own maps pay for their hundreds of pieces. A
+  heavy model warrants a note for its file size and for weak graphics cards, not a refusal. Not read: turn
+  processing, a baked build, a weaker PC.
+
+### F-388: The game's own meshes are under 9,000 triangles, and it shows no world texture above 1,024
+**Read** (13 December 2026: eight install maps and the LWR v3 copy's settings, by a throwaway script; not played.
+A first read for the asset library plan; its audit A8 redoes the meshes over the whole install.)
+- **Meshes.** URB_Bar, URB_CommercialAlley, CSmallScout_Roadhouse, LAbductor_FarmOutskirts, EWI_HQAssault,
+  AlienBase01, URB_PierA and CLrgScout_DeepWoods hold 1,832 distinct static and fracturing meshes:
+  - triangles: median 312, nine in ten under 1,505, 99 in 100 under 4,539, the most 8,814
+    (`HQAsltWall9x1_DoorGroupA_FRC`); the Skyranger on the ground 8,674, the background mountains 8,704;
+  - vertices about as many as triangles (the most 8,707); every index buffer is 16-bit; eight meshes have more
+    than one level of detail;
+  - a map's placed mesh components come to 217,000 triangles (URB_Bar, 505 components) to 655,000
+    (LAbductor_FarmOutskirts, 936), hidden and backdrop pieces counted.
+- **Textures.** `DefaultEngine.ini` gives `TEXTUREGROUP_World`, `WorldNormalMap` and `WorldSpecular`
+  `MaxLODSize=1024` (`WorldHIGH` 2048), so a world texture's mips above 1,024 are never shown (EU-5 met the same
+  rule). Streaming is on (`bUseTextureStreaming`, `UseTextureFileCache`).
+- **The program.** `XComEW.exe` is 32-bit and large-address-aware. EXP-86 read its private memory in a battle at
+  1.23 to 1.39 GB and all textures at 256 to 320 MB.
+- **What follows.** EXP-146's model (21,020 triangles) is more than twice the game's largest mesh and a tenth of
+  URB_Bar's whole. A texture of a model's own larger than 1,024 a side is weight only.
+
+### F-387: The game draws a material instance and textures the Build wrote, on a mesh read from a Blender file
+**Verified** (13 December 2026, [EXP-146](experiments/EXP-146-a-blender-model-in-the-game.md): one hidden run on the
+LWR v3 lab copy of a baked prefab test build; a proof of concept on a branch, not in a release.)
+- **Asked.** Whether a material and textures written by our tools, not the game's cook, are drawn (the material
+  library plan's first game run), and whether a model made outside the game can stand in a map as a piece.
+- **Built.** A model of 21,020 triangles read from a `.glb` (glTF 2.0, Blender's export) as a made shape's part of
+  kind `mesh`; three new `Texture2D` exports with every mip in the map (DXT1, `NeverStream`, laid out as the game's
+  own of each role); a new `MaterialInstanceConstant`, a copy of a game instance of `PROP_Objects` that has no
+  shader permutation of its own, its texture parameters pointed at the new textures; all top-level objects of the
+  map.
+- **Seen.** The model is drawn in its own textures, glows where its emission is, is lit by the bake, stays clean
+  far off, blocks walking and sight, gives cover 50 to a soldier against it, and is whole after a blast. The log has
+  no line about a missing or incomplete shader map.
+- **What follows.**
+  - A new material is an instance of a game material: the game's shader cache already has the parent's shaders, and
+    an instance without a permutation needs nothing compiled (EU-3 says what a material without them draws as).
+  - Textures need no texture cache: every mip inside the map is enough, as F-140's lightmaps are.
+  - glTF's frame is (x, y up, z) in metres, right-handed; the game's is the file's (x, z, y) times 64. The change
+    mirrors, so each face is wound by its normal again. A normal map's green channel is turned round.
+  - On `PROP_Objects` the glow showed with the emission's colour written into the colour texture and its mask into
+    the packed texture's green channel (how the shader joins them was not read). At the arcade machine's `EmsValue`
+    of 3 a bright emission burns out to white.
+- **Not tried.** Instances with a permutation of their own as the base, other master materials, alpha, save and
+  load, plain Enemy Within.
 
 ### F-386: New floors had no movement links when Long War picked spawn locations
 **Fixed and played** (13 December 2026, [EXP-145](experiments/EXP-145-starting-links.md)).

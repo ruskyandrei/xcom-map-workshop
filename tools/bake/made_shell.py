@@ -61,6 +61,7 @@ import hulls
 import made_mesh
 import made_shell_loft
 import made_shell_land
+import made_shell_mesh
 import made_shell_plate
 import made_shell_profile as prof
 import made_shell_rough
@@ -108,6 +109,10 @@ PART_MODULES['surface'] = made_shell_surface
 PART_FIELDS['surface'] = made_shell_surface.FIELDS
 MODES += ('land',)
 SKIN_MODES += ('box',)
+# a model made outside the game, drawn as it is (made_shell_mesh.py: a proof of concept, EXP-146)
+PART_KINDS += ('mesh',)
+PART_MODULES['mesh'] = made_shell_mesh
+PART_FIELDS['mesh'] = made_shell_mesh.FIELDS
 
 
 def skin_looks(generated, map_name):
@@ -401,8 +406,14 @@ def check_fields(shell, sized):
 
 
 def check_skin(skin, k):
-    if not isinstance(skin, dict) or set(skin) - {'look', 'map', 'colour', 'seeThrough', 'paint'}:
-        raise ShellError('skin', 'skin %d is {look, map, colour?, seeThrough?, paint?}' % k)
+    if not isinstance(skin, dict) or set(skin) - {'look', 'map', 'colour', 'seeThrough', 'paint', 'custom'}:
+        raise ShellError('skin', 'skin %d is {look, map, colour?, seeThrough?, paint?, custom?}' % k)
+    if 'custom' in skin:
+        # (textures of the model's own on an instance of the look's material: material_make.py, EXP-146)
+        import material_make
+        why = material_make.check(skin['custom'])
+        if why:
+            raise ShellError('skin', 'skin %d: %s' % (k, why))
     if 'seeThrough' in skin and skin['seeThrough'] not in SEE_THROUGH:
         raise ShellError('skin', "skin %d's seeThrough is one of %s" % (k, ', '.join(SEE_THROUGH)))
     if 'paint' in skin:
@@ -701,6 +712,8 @@ def solids(shell):
                                                    float(shell.get('tolerance', TOLERANCE)), shell['skins'])
             elif part['kind'] == 'surface':
                 pieces = made_shell_surface.collision(part, tol, thick, mode, k)
+            elif part['kind'] == 'mesh':
+                pieces = made_shell_mesh.collision(part)
             else:
                 pieces = made_shell_plate.collision(part, tol, thick, k)
         except prof.ProfileError as error:
