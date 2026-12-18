@@ -66,7 +66,7 @@ from mesh import glb_bytes  # noqa: E402
 from projects import ProjectError  # noqa: E402
 from texture import dds_header  # noqa: E402
 
-PAGE_VERSION = 1
+PAGE_VERSION = 2            # 2: a solid may be a box, by the asset's collision mode and cell (model_collision.py)
 URL = '/cache-assets/'
 TEXTURES = 'textures'
 HERE = Path(__file__).resolve().parent
@@ -172,13 +172,23 @@ def glb_of(arrays):
     return glb_bytes(mesh), sections
 
 
-def solids_of(geo, mode):
+# a box's twelve triangles by its corners as model_collision.corners_of numbers them (bit k of a corner's number: its
+# high side on axis k); the page draws a solid two-sided, so their winding is not held
+BOX_TRIANGLES = (0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3)
+
+
+def solids_of(geo, mode, cell=None):
     """The collision solids at scale one as the page's ground reads take them (cover_wiring.js collisionMesh): each a
-    flat list of its triangles' corners, game axes."""
-    elements, notes = made_model.solids(geo, [1.0, 1.0, 1.0], mode)
+    flat list of its triangles' corners, game axes. A solid is a hull or a box, by the asset's mode and `cell`
+    (made_model.solids)."""
+    import model_collision
+    elements, notes = made_model.solids(geo, [1.0, 1.0, 1.0], mode, cell)
     out = []
     for e in elements:
-        v, tris = e['VertexData'], e['FaceTriData']      # (the triangles' corner indices, three a triangle)
+        if isinstance(e, dict):
+            v, tris = e['VertexData'], e['FaceTriData']      # (the triangles' corner indices, three a triangle)
+        else:
+            v, tris = model_collision.corners_of(e), BOX_TRIANGLES
         out.append([round(float(x), 3) for i in tris for x in v[int(i)]])
     return out, notes
 
@@ -242,7 +252,7 @@ def _page_file(cache, record, data_of):
                            + b''.join(b for _, _, b in mips))
                 textures[role] = dict(key=t['key'], side=t['side'])
             slots.append(dict(name=slot['name'], textures=textures))
-        solids, notes = solids_of(geo, record['collision']['mode'])
+        solids, notes = solids_of(geo, record['collision']['mode'], record['collision'].get('cell'))
         page = dict(version=PAGE_VERSION, digest=digest, facts=asset_model.facts(geo), sections=sections, slots=slots,
                     solids=solids, notes=[n['words'] for n in notes] + [str(n.get('message') or n.get('code'))
                                                                          for n in geo['notes'] if isinstance(n, dict)])
@@ -317,13 +327,16 @@ def model(store, cache, aid, control=None):
                                                        srgb=material_make.ROLE_PROPERTIES[role]['srgb'])
     base, why = (control() if control else (None, 'the game install is not set'))
     materials, approximation = {}, None
+    # (a slot's glow strength is its record's, the Build's EmsValue for it: material_make.instance_data)
+    glows = {s['name']: s['glow'] for s in record.get('slots') or [] if isinstance(s, dict) and s.get('glow') is not None}
     for k, slot in enumerate(page['slots']):
         ids = {role: 'asset:' + t['key'][:24] for role, t in slot['textures'].items()}
         mid = 'asset:%s:m%d' % (digest[:16], k)
+        glow = glows.get(slot['name'], material_make.GLOW)
         if base is not None:
-            materials[mid] = slot_material(base, ids, '%s · %s' % (record['name'], slot['name']), textures)
+            materials[mid] = slot_material(base, ids, '%s · %s' % (record['name'], slot['name']), textures, glow)
         else:
-            materials[mid] = plain_material(ids, '%s · %s' % (record['name'], slot['name']))
+            materials[mid] = plain_material(ids, '%s · %s' % (record['name'], slot['name']), glow)
     if base is None:
         approximation = ('Drawn in a plain material (its colour texture, lit by the view\'s lights): the game\'s '
                          'shader could not be read here (%s). The Build draws it in the game\'s.' % why)
@@ -333,29 +346,29 @@ def model(store, cache, aid, control=None):
                           bounds=bounds_of(page['facts']['box'])),
                 slots=[dict(name=s['name'], material='asset:%s:m%d' % (digest[:16], k)) for k, s in enumerate(page['slots'])],
                 materials=materials, textures=textures,
-                collision=dict(mode=record['collision']['mode'], solids=page['solids']),
+                collision=dict(mode=record['collision']['mode'], cell=record['collision'].get('cell'), solids=page['solids']),
                 light=dict(density=record['light']['density']), flags=record.get('flags'),
                 approximation=approximation, notes=page['notes'])
 
 
 # ---------------------------------------------------------------- the materials
 
-def plain_material(ids, name):
+def plain_material(ids, name, glow=material_make.GLOW):
     """A slot drawn plainly: its colour texture, a little shine, no program (the labelled approximation)."""
     return dict(name=name, parents=[], diffuse=ids.get('Diffuse'), normal=ids.get('Normal'), opacity=None, emissive=None,
                 blend='BLEND_Opaque', twoSided=False, vectors=dict(TintColor=[1, 1, 1, 1], SpcColor_SpcGloss=[1, 1, 1, 10]),
-                scalars=dict(EmsValue=material_make.GLOW), staticSwitches={},
+                scalars=dict(EmsValue=float(glow)), staticSwitches={},
                 render=dict(family='generic', diffuseParameter='Diffuse', uv=dict(channel=0, scale=[1, 1])),
                 approximation=True)
 
 
-def slot_material(base, ids, name, textures):
+def slot_material(base, ids, name, textures, glow=material_make.GLOW):
     """A slot's page material: the control's record (control_material's `record`) naming the slot's textures, its
     program's samplers of the Build's roles the slot's (with their sRGB reading), any other the control's own (its
     texture records added to `textures`)."""
     rec = json.loads(json.dumps(base['record']))
     rec.update(name=name, diffuse=ids.get('Diffuse'), normal=ids.get('Normal'), opacity=None, emissive=None)
-    rec['scalars'] = dict(rec.get('scalars') or {}, EmsValue=material_make.GLOW)
+    rec['scalars'] = dict(rec.get('scalars') or {}, EmsValue=float(glow))
     # (the Build's instance keeps the control's cut-out, which reads the packed mask's alpha: the slot's DXT1 mask is
     # opaque throughout, so nothing is cut, and the page draws it whole)
     rec['render'] = {k: v for k, v in (rec.get('render') or {}).items() if not k.startswith('opacity')}

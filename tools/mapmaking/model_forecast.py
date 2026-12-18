@@ -46,10 +46,13 @@ def forecast(record, files, digest, cache=None):
     key = made_model.variant_key(digest, scale, mode, density)
     g = _Names()
     blobs, rows = {}, []
-    lay = made_model.layout(geo, scale, density, key)
+    charts = record['light'].get('charts', 'auto')
+    lay = made_model.layout(geo, scale, density, key, charts)
     n = len(lay['cuts'])
+    made = []
     for k in range(n):
-        out = made_model.build(geo, scale, density, mode, None, (k, n), key)
+        out = made_model.build(geo, scale, density, mode, None, (k, n), key, record['collision'].get('cell'), charts)
+        made.append(dict(out['counts']))
         name = made_model.mesh_name(record['id'], key, (k, n))
         blobs[name] = gen_mesh.write(dict(out['mesh'], bodySetup=0), 0)
         rows.append(dict(asset=record['id'], kind='mesh', name=name))
@@ -58,7 +61,7 @@ def forecast(record, files, digest, cache=None):
             spec = cover_blocks.RECIPES[1]['bodySetup']
             blobs[body] = struct.pack('<i', 0) + frac_walls.body_setup_boxes(g, out['solids'], spec) + struct.pack('<i', 0)
             rows.append(dict(asset=record['id'], kind='mesh', name=body, collision=True))
-    model = model_file.read(bytes(data))
+    model = asset_model.detail_of(model_file.read(bytes(data)), record.get('detail'))
     seen = set()
     for slot in record['slots']:
         for role, t in material_make.slot_textures(model, slot.get('source')).items():
@@ -71,6 +74,11 @@ def forecast(record, files, digest, cache=None):
             rows.append(dict(asset=record['id'], kind='texture', name=name, role=role))
     table = model_weight.weigh(rows, blobs.get)
     counted = dict(meshes=n, textures=len(seen), collision=bool(any(r.get('collision') for r in rows)),
+                   mesh=dict(vertices=sum(m['vertices'] for m in made), corners=lay['counts']['corners'],
+                             triangles=lay['counts']['triangles'], charts=lay['charts']['count'],
+                             method=lay['charts']['method'], split=lay['charts']['split'],
+                             tried=[list(t) for t in lay['charts']['tried']], rects=[list(r) for r in lay['rects']],
+                             collapsed=sum(m['collapsed'] for m in made)),
                    left=['each slot\'s material instance (a copy of a game material the Build finds in the map)',
                          'each placement\'s own light (a baked build\'s; a quick build gives none)'])
     return table, counted

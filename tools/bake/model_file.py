@@ -10,6 +10,13 @@ streams, indices and the pictures as PNG or JPEG). `read(path or bytes)` gives
   normals     (n, 3, 3) each corner's normal, turned by the inverse transpose of the node's transform; a mesh that saves
               none takes its faces'
   uvs         (n, 3, 2) each corner's first texture coordinates (u right, v down, as the game's)
+  uv2         (n, 3, 2) each corner's second texture coordinates (TEXCOORD_1, a lightmap's unwrap), or None when no
+              primitive has them; `given['uv2']` (n,) which triangles' primitives had them (zeros for the others)
+  tangents    (n, 3, 4) each corner's tangent (TANGENT: xyz turned by the node's transform as a direction, w its
+              bitangent's sign, times -1 under a node that mirrors), or None when no primitive has them;
+              `given['tangents']` (n,) which triangles' had them
+  colors      (n, 3, 4) each corner's vertex colour (COLOR_0, linear, alpha 1 where it gives three), or None when no
+              primitive has them (white for a primitive without)
   part        (n,) the instance each triangle is of (an index into `parts`, the drawing nodes' names)
   material    (n,) the file's material of each triangle, or -1 for none (the neutral slot)
   parts       the drawing nodes' names, one an instance
@@ -54,6 +61,7 @@ import io
 import json
 import math
 import os
+import re
 import struct
 from pathlib import Path
 
@@ -65,7 +73,8 @@ TRIANGLES = 250_000         # a model's triangles, every instance of a reused me
 SLOTS = 16                  # the material slots its triangles take (none is one: the neutral slot)
 PICTURE_SIDE = 4096         # pixels on a picture's longer side
 FILE_BYTES = 256 << 20      # the file's bytes (256 MiB)
-LIMITS = dict(triangles=TRIANGLES, slots=SLOTS, picture=PICTURE_SIDE, bytes=FILE_BYTES)
+HELPERS = 64                # the collision helpers (UCX_, UBX_ nodes) a file may give: 6.7's supplied pieces
+LIMITS = dict(triangles=TRIANGLES, slots=SLOTS, picture=PICTURE_SIDE, bytes=FILE_BYTES, helpers=HELPERS)
 # What bounds the reading itself, so a hostile file can't make the reader allocate more than this: the JSON's depth,
 # the counts of the lists it holds, the drawing nodes after expansion, one accessor's elements, and the decoded vertex
 # data in all (WORK_BYTES, worked out from the accessors' counts before any array is made).
@@ -86,17 +95,25 @@ _SIZES = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT2': 4, 'MAT3': 9, 'M
 FLOAT, UBYTE, USHORT, UINT = 5126, 5121, 5123, 5125
 # what each attribute this reader reads may be: (types, component types, normalized integers allowed)
 _ATTRIBUTES = {'POSITION': (('VEC3',), (FLOAT,), False), 'NORMAL': (('VEC3',), (FLOAT,), False),
-               'TEXCOORD_0': (('VEC2',), (FLOAT, UBYTE, USHORT), True)}
+               'TEXCOORD_0': (('VEC2',), (FLOAT, UBYTE, USHORT), True),
+               'TEXCOORD_1': (('VEC2',), (FLOAT, UBYTE, USHORT), True),
+               'TANGENT': (('VEC4',), (FLOAT,), False),
+               'COLOR_0': (('VEC3', 'VEC4'), (FLOAT, UBYTE, USHORT), True)}
+# the attributes read beside the positions, each a value a corner (held to the positions' count)
+_CORNER_ATTRIBUTES = ('NORMAL', 'TEXCOORD_0', 'TEXCOORD_1', 'TANGENT', 'COLOR_0')
 # what a file may carry that is read later or not at all, said in a note rather than passed over in silence
-_LATER = {'TEXCOORD_1': 'a second texture coordinate set (for the lightmap) is kept in the file and not read yet',
-          'TANGENT': 'the file\'s tangents are kept in it and not read: the Build works out its own',
-          'COLOR_0': 'vertex colours are kept in the file and not read yet: the model draws without them'}
+_LATER = {}
 _ROLES = (('baseColor', ('pbrMetallicRoughness', 'baseColorTexture')),
           ('metallicRoughness', ('pbrMetallicRoughness', 'metallicRoughnessTexture')),
           ('normal', ('normalTexture',)), ('emissive', ('emissiveTexture',)), ('occlusion', ('occlusionTexture',)))
 PICTURES = {'image/png': b'\x89PNG\r\n\x1a\n', 'image/jpeg': b'\xff\xd8\xff'}
 EXPORT = ('In Blender: File > Export > glTF 2.0, format glTF Binary (.glb), with Apply Modifiers on and no '
           'compression.')
+# Collision helpers (the asset library plan, 6.5): a node named UCX_<part>_<n> is a convex hull and UBX_<part>_<n> a box
+# for the drawing node named <part> (Unreal's convention, which Blender's and other exporters keep); Blender's .001 on
+# a copied name is passed over. A helper is never drawn and never counted as the model's triangles.
+HELPER = re.compile(r'^(UCX|UBX)_(.+?)(?:_(\d+))?(?:\.\d{3})?$', re.IGNORECASE)
+HELPER_POINTS = 4096        # the most corners one helper may have
 
 
 class ModelError(ValueError):
@@ -138,8 +155,9 @@ def _container(data):
     magic, version, length = GLB_HEADER.unpack_from(data)
     if magic != b'glTF':
         if data.lstrip()[:1] == b'{':
-            raise ModelError('container', 'it is a .gltf file, whose buffers and pictures are files beside it: this '
-                             'editor reads the self-contained .glb', remedy=EXPORT)
+            raise ModelError('container', 'it is a .gltf file, whose buffers and pictures are files beside it: import it '
+                             'with them (its folder, or the files it names), or export a self-contained .glb',
+                             remedy=EXPORT)
         raise ModelError('container', 'it is not a .glb file (it does not start with glTF)', remedy=EXPORT)
     if version != 2:
         raise ModelError('version', 'it is glTF version %d: only version 2 is read' % version, remedy=EXPORT)
@@ -534,7 +552,7 @@ def read(source, limits=None):
     limits = dict(LIMITS, **(limits or {}))
     doc, binary = _container(file_bytes(source, limits['bytes']))
     f = _File(doc, binary, limits)
-    instances = f.instances(f.roots())
+    instances, helpers = _split_helpers(f, f.instances(f.roots()), limits)
     # every primitive's triangles and slot, and every accessor it reads, worked out before any array is made
     plan, triangles, slots, used = [], 0, [], {}
     for k, world in instances:
@@ -545,7 +563,7 @@ def read(source, limits=None):
                     used[index] = f.accessor_shape(index, what)
             count = f.triangle_count(p, what)
             vertices = f.accessor_shape(p['attributes']['POSITION'], what)[0]
-            for name in ('NORMAL', 'TEXCOORD_0'):
+            for name in _CORNER_ATTRIBUTES:
                 if name in p['attributes']:
                     if f.accessor_shape(p['attributes'][name], what)[0] != vertices:
                         raise ModelError('count', 'its %s has %d values and its positions %d' % (
@@ -573,14 +591,16 @@ def read(source, limits=None):
                          remedy='Make it lighter (Decimate in Blender) or split it into several models.')
     materials = _materials(f)
     images = _images(f, limits)
-    out = dict(positions=[], normals=[], uvs=[], part=[], material=[], parts=[], instances=[])
+    keys = ('positions', 'normals', 'uvs', 'part', 'material', 'uv2', 'tangents', 'colors', 'has_uv2', 'has_tangents',
+            'has_colors')
+    out = dict({k: [] for k in keys}, parts=[], instances=[])
     dropped = 0
     for k, world, p, what, count in plan:
         part = _part(f, k, world, out)
         made, gone = _primitive(f, world, p, what, materials, part)
         dropped += gone
         if made is not None:
-            for key in ('positions', 'normals', 'uvs', 'part', 'material'):
+            for key in keys:
                 out[key].append(made[key])
     if dropped:
         f.note('zero-area', '%d triangle%s of no area left out' % (dropped, '' if dropped == 1 else 's'))
@@ -588,11 +608,105 @@ def read(source, limits=None):
         raise ModelError('no-triangles', 'it draws no triangle%s' % (' with any area' if dropped else ''),
                          remedy='Export the objects that make the model (Blender: Limit to Selected, with the meshes '
                          'selected).')
-    for key in ('positions', 'normals', 'uvs', 'part', 'material'):
+    for key in keys:
         out[key] = np.concatenate(out[key])
+    given = dict(uv2=out.pop('has_uv2'), tangents=out.pop('has_tangents'), colors=out.pop('has_colors'))
+    for key in ('uv2', 'tangents', 'colors'):
+        if not given[key].any():
+            out[key] = None
+    out['given'] = given
+    _attribute_notes(f, given, len(out['positions']))
     out.update(slots=[s for s in slots if (out['material'] == s).any()], materials=materials, images=images,
-               notes=f.notes, dropped=dropped)
+               notes=f.notes, dropped=dropped, helpers=_helper_solids(f, helpers, out['parts']))
     return out
+
+
+def helper_of(name):
+    """(kind 'hull' or 'box', the drawing node's name it is for) of a collision helper's node name (HELPER), or None."""
+    m = HELPER.match(name or '')
+    if not m or not m.group(2):
+        return None
+    return ('hull' if m.group(1).upper() == 'UCX' else 'box'), m.group(2)
+
+
+def _split_helpers(f, instances, limits):
+    """(the drawing instances, the helpers' [(node, world)]): a node named as a helper (HELPER) is collision, never
+    drawn or counted as a triangle of the model; more than limits['helpers'] refused."""
+    drawn, helpers = [], []
+    for k, world in instances:
+        name = f.nodes[k].get('name')
+        (helpers if isinstance(name, str) and helper_of(name) else drawn).append((k, world))
+    if len(helpers) > limits['helpers']:
+        raise ModelError('limit-helpers', 'it gives %d collision helpers (UCX_ and UBX_ nodes), more than the %d one model '
+                         'may have' % (len(helpers), limits['helpers']), limit=limits['helpers'], found=len(helpers),
+                         remedy='Join small helpers into fewer convex pieces, or leave them out and let the editor fill '
+                         'the model with boxes.')
+    if not drawn and helpers:
+        raise ModelError('no-triangles', 'it holds only collision helpers (UCX_ and UBX_ nodes) and nothing to draw',
+                         remedy='Export the model\'s meshes with its helpers.')
+    return drawn, helpers
+
+
+def _helper_solids(f, helpers, parts):
+    """Each helper's corners in the file's frame (its node's transforms composed), with its kind, the drawing node it
+    is for, and whether that node is in the file: [dict(name, kind, target, matched, points (k, 3), mirrored)].
+    Every corner of every primitive of its mesh counts; triangles and normals are not read. A helper of fewer than four
+    distinct corners, or none off one plane, is kept with `degenerate` saying why: it gives no solid."""
+    out = []
+    names = set(parts)
+    loose = {re.sub(r'\.\d{3}$', '', p) for p in parts}
+    for k, world in helpers:
+        node = f.nodes[k]
+        where = _named('node', k, node)
+        kind, target = helper_of(node['name'])
+        mesh = f.meshes[node['mesh']]
+        prims = mesh.get('primitives')
+        if not isinstance(prims, list) or not prims or not all(isinstance(p, dict) for p in prims):
+            raise ModelError('mesh', 'its mesh has no list of primitives', where=where)
+        points = []
+        for j, p in enumerate(prims):
+            att = p.get('attributes')
+            if not isinstance(att, dict) or 'POSITION' not in att:
+                raise ModelError('mesh', 'it has no positions', where='%s primitive %d' % (where, j))
+            count, width, _, a = f.accessor_shape(att['POSITION'], where)
+            if a.get('type') != 'VEC3' or a.get('componentType') != FLOAT:
+                raise ModelError('accessor', 'its positions are not three floats a corner', where=where)
+            if sum(len(q) for q in points) + count > HELPER_POINTS:
+                raise ModelError('helper', 'it has more than %d corners: a collision helper is a simple solid'
+                                 % HELPER_POINTS, where=where, remedy='Simplify the helper (Decimate, or a Convex Hull of '
+                                 'it) and export again.')
+            points.append(f.accessor(att['POSITION'], where).astype(np.float64))
+        pts = np.concatenate(points) @ world[:3, :3].T + world[:3, 3]
+        if not np.isfinite(pts).all():
+            raise ModelError('transform', 'its transform comes to numbers that are not finite', where=where)
+        row = dict(name=node['name'][:120], kind=kind, target=target[:120], node=k,
+                   matched=target in names or target in loose, points=pts,
+                   mirrored=bool(np.linalg.det(world[:3, :3]) < 0))
+        unique = np.unique(np.round(pts, 6), axis=0)
+        span = float(np.ptp(unique, axis=0).max()) if len(unique) else 0.0
+        if len(unique) < 4:
+            row['degenerate'] = 'it has %d distinct corner%s, and a solid needs four' % (len(unique), '' if len(unique) == 1 else 's')
+        else:
+            centred = unique - unique.mean(0)
+            s = np.linalg.svd(centred, compute_uv=False)
+            if s[-1] <= max(span, 1e-9) * 1e-6 * math.sqrt(len(unique)):
+                row['degenerate'] = 'its corners lie in one plane (or on one line), so it holds no space'
+        out.append(row)
+        if 'degenerate' in row:
+            f.note('helper-degenerate', 'its collision helper gives no solid: %s; it is left out' % row['degenerate'], where=where)
+        elif not row['matched']:
+            f.note('helper-unmatched', 'its collision helper names %s, which is no drawing node of the file; it is left '
+                   'out (name it UCX_ or UBX_ and a drawing node\'s name)' % target[:60], where=where)
+    return out
+
+
+def _attribute_notes(f, given, n):
+    """What the file's second texture coordinates, tangents and vertex colours come to, said once for the file."""
+    for key, words in (('uv2', 'a second set of texture coordinates (a lightmap unwrap)'), ('tangents', 'tangents'),
+                       ('colors', 'vertex colours')):
+        k = int(given[key].sum())
+        if 0 < k < n:
+            f.note('partly-' + key, '%d of its %d triangles have %s and the rest none' % (k, n, words))
 
 
 def _attribute_type(f, name, index, what):
@@ -634,6 +748,21 @@ def _primitive(f, world, p, what, materials, part):
     # (only the corners the triangles use are taken, then made doubles: a reused mesh's stream is read once)
     corners = pos[tri].astype(np.float64) @ linear.T + move
     uv = f.accessor(att['TEXCOORD_0'], what)[tri].astype(np.float64) if 'TEXCOORD_0' in att else None
+    uv2 = f.accessor(att['TEXCOORD_1'], what)[tri].astype(np.float64) if 'TEXCOORD_1' in att else None
+    if 'TANGENT' in att:
+        # (a tangent is a direction: turned by the transform itself, made unit again; its w, the bitangent's side, turns
+        # with the mirror)
+        raw = f.accessor(att['TANGENT'], what)[tri].astype(np.float64)
+        tan = np.concatenate([raw[:, :, :3] @ linear.T, np.where(raw[:, :, 3:] < 0, -1.0, 1.0)
+                              * (-1.0 if np.linalg.det(linear) < 0 else 1.0)], 2)
+    else:
+        tan = None
+    if 'COLOR_0' in att:
+        raw = f.accessor(att['COLOR_0'], what)[tri].astype(np.float64)
+        col = np.concatenate([raw, np.ones(raw.shape[:2] + (1,))], 2) if raw.shape[2] == 3 else raw
+        col = np.clip(col, 0.0, 1.0)
+    else:
+        col = None
     slot = p.get('material', -1)
     if uv is None:
         if slot >= 0 and materials[slot]['images']:
@@ -647,7 +776,7 @@ def _primitive(f, world, p, what, materials, part):
         nrm = None
     if mirrored:                                # (the front face's corners turn the other way round)
         corners, uv = corners[:, [0, 2, 1]], uv[:, [0, 2, 1]]
-        nrm = None if nrm is None else nrm[:, [0, 2, 1]]
+        nrm, uv2, tan, col = (None if a is None else a[:, [0, 2, 1]] for a in (nrm, uv2, tan, col))
     cross = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
     twice = np.linalg.norm(cross, axis=1)
     edges = np.stack([corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 1], corners[:, 0] - corners[:, 2]], 1)
@@ -657,6 +786,7 @@ def _primitive(f, world, p, what, materials, part):
     if not keep.any():
         return None, dropped
     corners, uv, cross, twice = corners[keep], uv[keep], cross[keep], twice[keep]
+    uv2, tan, col = (None if a is None else a[keep] for a in (uv2, tan, col))
     face = cross / twice[:, None]
     if nrm is None:
         nrm = np.repeat(face[:, None, :], 3, 1)
@@ -669,8 +799,15 @@ def _primitive(f, world, p, what, materials, part):
             length = np.where(flat[:, :, None], 1.0, length)
         nrm = nrm / length
     n = len(corners)
+    if tan is not None:
+        length = np.linalg.norm(tan[:, :, :3], axis=2, keepdims=True)
+        tan = np.concatenate([np.where(length > 1e-12, tan[:, :, :3] / np.where(length > 1e-12, length, 1.0), 0.0),
+                              tan[:, :, 3:]], 2)
     return dict(positions=corners, normals=nrm, uvs=uv, part=np.full(n, part, np.int64),
-                material=np.full(n, slot, np.int64)), dropped
+                material=np.full(n, slot, np.int64),
+                uv2=np.zeros((n, 3, 2)) if uv2 is None else uv2, has_uv2=np.full(n, uv2 is not None),
+                tangents=np.zeros((n, 3, 4)) if tan is None else tan, has_tangents=np.full(n, tan is not None),
+                colors=np.ones((n, 3, 4)) if col is None else col, has_colors=np.full(n, col is not None)), dropped
 
 
 def _texture(f, info, role, k, material):
@@ -784,12 +921,19 @@ def verify_pictures(model):
 # ---------------------------------------------------------------- in the game's frame
 
 def to_game(model, size=1.0):
-    """The model's triangles in the game's frame: dict(positions, normals, uvs), each (n, 3, k): (x, y, z) -> (x, z, y),
-    positions times UNITS_A_METRE * `size`, and two corners of each triangle swapped, since the change of frame
-    mirrors (so cross(b - a, c - a) still points to the front)."""
+    """The model's triangles in the game's frame: dict(positions, normals, uvs, uv2, tangents, colors), each (n, 3, k)
+    (the last three None where the model has none): (x, y, z) -> (x, z, y), positions times UNITS_A_METRE * `size`,
+    and two corners of each triangle swapped, since the change of frame mirrors (so cross(b - a, c - a) still points to
+    the front). A tangent turns as a direction; its sign stays the file's: the frame's mirror turns the bitangent once
+    and the game's v, which runs the other way from glTF's bitangent, once more (the asset library plan, 6.3)."""
     order, corners = [0, 2, 1], [0, 2, 1]
+    tangents = model.get('tangents')
+    if tangents is not None:
+        tangents = np.concatenate([tangents[:, corners][:, :, order], tangents[:, corners][:, :, 3:]], 2)
     return dict(positions=model['positions'][:, corners][:, :, order] * (UNITS_A_METRE * size),
-                normals=model['normals'][:, corners][:, :, order], uvs=model['uvs'][:, corners])
+                normals=model['normals'][:, corners][:, :, order], uvs=model['uvs'][:, corners],
+                uv2=None if model.get('uv2') is None else model['uv2'][:, corners], tangents=tangents,
+                colors=None if model.get('colors') is None else model['colors'][:, corners])
 
 
 def islands(model, grain=1.0 / 16384):

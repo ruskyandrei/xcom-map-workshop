@@ -75,6 +75,15 @@ class Assets:
             return ValueError('the workspace\'s model %s can\'t be read: %s' % (asset_id, error))
         return dict(record=record, digest=digest, facts=asset_model.facts(geo))
 
+    def geometry(self, asset_id):
+        """The folder's model's geometry (asset_model.cached, its collision with it), or ValueError as model's."""
+        import asset_model
+        got = self.model(asset_id)
+        if 'geometry' not in got:
+            _, files, digest = self.store.capture('model', asset_id)
+            got['geometry'] = asset_model.cached(self.cache, digest, got['record'], files['model.glb'])[0]
+        return got['geometry']
+
     def request(self, asset_id, scale=None, revision=None):
         """A placed model's `generated` naming the asset at `revision` (default: its current one), checked by the
         compiler's rule and against the folder: ValueError with the reason."""

@@ -469,6 +469,7 @@ records are out of rotation.
 | Opened maps | `Documents\XCOM Map Workshop\cache\` (safe to delete; maps are read again when opened) |
 | Build logs | `<editor folder>\builds\.work\<variant>-<time>\logs\` |
 | What Play in game installed | `<game folder>\XCOM Map Workshop\` (records and backups) |
+| Exporting a model from Blender | `Models from Blender.md` beside this file, and its script `tools\blender\export_for_workshop.py` |
 
 The editor folder is where it is installed (by default `%LOCALAPPDATA%\Programs\XCOM Map Workshop`), or where you unpacked the zip.
 Upgrading keeps your projects, builds and prefabs. The exceptions use `Documents\XCOM Map Workshop` instead:

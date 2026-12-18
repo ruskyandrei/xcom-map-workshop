@@ -63,17 +63,80 @@ class Assets(fx.Computer):
         data = answer['data']
         self.assertEqual((data['facts']['tiles'], data['facts']['storeys'], data['facts']['levels']), ([1.33, 2.67], 0.33, 1.0))
         self.assertEqual(data['slots'], [dict(name='Baked', source=0)])
+        # (each slot's binding and what its conversion changes: this one glows, and says what that does to its colour)
+        row, = data['materials']
+        self.assertEqual((row['name'], row['source'], row['glow'], row['alpha']), ('Baked', 0, 1.0, 'OPAQUE'))
+        self.assertIn('slot-glow', [n['code'] for n in row['notes']])
+        self.assertIn('slot-glow', [f['code'] for f in answer['findings']])
         self.assertEqual(data['limits']['triangles'], dict(found=12, limit=250_000, within=True))
         self.assertEqual(len(data['digest']), 64)
         self.assertEqual(list(data['files']), ['model.glb'])
         self.assertEqual((data['revision'], data['licence'], data['tags']), (1, 'CC0', ['market']))
+        self.assertEqual((data['collision']['mode'], data['collision']['cell'], data['collision']['pieces']), ('boxes', 24, 1))
+        self.assertEqual(data['tiles']['counts']['filled'], 6)      # (128 by 256 on a tile corner: two by three tiles, ...)
         code, answer = self.asset('check', 'market-stall')
         self.assertEqual((code, answer['status']), (0, 'ok'), answer)
-        self.assertIn('skipped', [f['level'] for f in answer['findings']])
+        # (... its +X side 32 units into its tile: the tiles beyond get no cover from it, F-318)
+        gap = [f for f in answer['findings'] if f['code'] == 'cover-gap']
+        self.assertEqual([f['level'] for f in gap], ['warning'])
+        self.assertEqual({w for g in answer['data']['tiles']['gaps'] for w in g['ways']}, {'-X'})
         code, answer = self.asset('list', 'market')
         self.assertEqual([r['id'] for r in answer['data']['assets']], ['market-stall'])
         self.assertEqual(self.asset('list', 'nothing-like-it')[1]['data']['assets'], [])
         self.assertFalse(self.user_assets.exists())
+
+    def test_a_gltf_comes_in_with_its_files_by_itself_its_folder_or_the_files_given(self):
+        from shared_fixtures import to_gltf
+        folder = self.home / 'downloads' / 'stall'
+        folder.mkdir()
+        text, files = to_gltf(box_model())
+        (folder / 'Stall.gltf').write_bytes(text)
+        for name, data in files.items():
+            (folder / name).write_bytes(data)
+        (folder / 'readme.txt').write_text('not part of it', encoding='utf-8', newline='\n')
+        code, answer = self.asset('import', folder / 'Stall.gltf', '--preview')
+        self.assertEqual((code, answer['status'], answer['data']['facts']['triangles']), (0, 'ok', 12), answer)
+        self.assertIn('bundle-unused', [f['code'] for f in answer['findings']])
+        code, answer = self.asset('import', folder, '--id', 'stall-a')
+        self.assertEqual((code, answer['status']), (0, 'ok'), answer)
+        record = json.loads((self.ws.assets / 'models' / 'stall-a' / 'asset.json').read_text(encoding='utf-8'))
+        self.assertIn('source/scene.gltf', record['files'])
+        self.assertTrue((self.ws.assets / 'models' / 'stall-a' / 'source' / 'buffer-0.bin').is_file())
+        given = [folder / 'Stall.gltf'] + [folder / n for n in files]
+        code, answer = self.asset('import', *given, '--id', 'stall-b')
+        self.assertEqual((code, answer['status']), (0, 'ok'), answer)
+        self.assertNotIn('bundle-unused', [f['code'] for f in answer['findings']])
+        code, answer = self.asset('import', folder / 'Stall.gltf', folder / 'model.bin', '--id', 'stall-c')
+        self.assertEqual((code, answer['status'], answer['data']['code']), (1, 'failed', 'bundle-missing'), answer)
+        self.assertFalse((self.ws.assets / 'models' / 'stall-c').exists())
+        self.assertEqual(self.asset('check', 'stall-a')[1]['status'], 'ok')
+
+    def test_an_agent_sets_what_a_model_is_built_as_and_nothing_else_changes(self):
+        self.asset('import', self.file)
+        code, answer = self.asset('set', 'market-stall', '--collision', 'boxes', '--cell', '48', '--preview')
+        self.assertEqual((code, answer['revision'], answer['data']['changes']), (0, 1, ['collision cell 24, mode boxes -> '
+                                                                                      'cell 48, mode boxes']), answer)
+        code, answer = self.asset('set', 'market-stall', '--cell', '12', '--density', '0.4', '--charts', 'split',
+                                  '--glow', 'Baked=2.5')
+        self.assertEqual((code, answer['status'], answer['revision']), (0, 'ok', 2), answer)
+        record = json.loads((self.ws.assets / 'models' / 'market-stall' / 'asset.json').read_text(encoding='utf-8'))
+        self.assertEqual((record['collision'], record['light'], record['slots'][0]['glow']),
+                         (dict(mode='boxes', cell=12), dict(density=0.4, charts='split'), 2.5))
+        self.assertEqual(answer['data']['collision']['cell'], 12)
+        self.assertIn('tiles', answer['data'])
+        code, answer = self.asset('set', 'market-stall', '--reset-slot', '1', '--charts', 'auto', '--collision', 'hulls')
+        record = json.loads((self.ws.assets / 'models' / 'market-stall' / 'asset.json').read_text(encoding='utf-8'))
+        self.assertEqual((record['slots'], record['light'], record['collision']),
+                         ([dict(name='Baked', source=0)], dict(density=0.4), dict(mode='hulls')))
+        code, answer = self.asset('set', 'market-stall', '--collision', 'hulls')
+        self.assertEqual((code, answer['revision'], answer['data']['changes']), (0, 3, []))
+        for argv, status in ((('--glow', 'Glass=2'), 'usage'), (('--glow', '2'), 'usage'), (('--cell', '24'), 'usage'),
+                             (('--detail', 'finest'), 'usage'), (('--detail', '1'), 'failed'), (('--density', '9'), 'failed')):
+            with self.subTest(argv):
+                code, answer = self.asset('set', 'market-stall', *argv)
+                self.assertEqual(answer['status'], status, answer)
+        self.assertEqual(json.loads((self.ws.assets / 'models' / 'market-stall' / 'asset.json').read_text(
+            encoding='utf-8'))['revision'], 3)
 
     def test_the_cache_is_made_again_when_deleted(self):
         self.asset('import', self.file)
@@ -110,7 +173,7 @@ class Assets(fx.Computer):
         self.assertEqual((code, answer['status']), (4, 'unavailable'))
 
     def test_every_command_has_its_help(self):
-        for name in ('list', 'show', 'import', 'check'):
+        for name in ('list', 'show', 'import', 'set', 'check'):
             with self.subTest(name):
                 with self.assertRaises(SystemExit) as stopped:
                     main_text('asset', name, '--help')

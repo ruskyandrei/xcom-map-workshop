@@ -9,22 +9,38 @@ nothing here reaches the user's own asset library.
 
 - `mapmaker asset import <file> --preview` reads the file through the editor's checked reader and says what it would
   be: its id, triangles, slots (one for each material its triangles take) and size in metres. It writes nothing.
+  A `.gltf` comes with its files: `mapmaker asset import <model.gltf>` reads the files of its folder that it names
+  (or give its folder, or the `.gltf` and its files one after another); the workspace keeps them under the asset's
+  `source/` and builds from one `.glb` made of them.
 - `mapmaker asset import <file>` copies it in as a new model (`--name`, `--id`, `--tag`, `--licence` and `--credits`
   give what the file can't say). The workspace keeps its own copy: the original can be moved or deleted afterwards.
 - `mapmaker asset show <id>` gives the model's size in tiles (96 game units across), levels (64 up) and storeys
   (three levels) at its size and pivot, its slots, collision and light, each import limit beside what the model comes
   to, its revision, its content digest and each file's SHA-256.
+- `mapmaker asset set <id> --collision boxes --cell 12` (and `--density <texels a unit>`, `--charts auto|second|first|split`,
+  `--detail <level>|all`, `--glow <slot>=<strength>`, `--reset-slot <slot>`) changes what the model is built as, in a
+  new revision; `--preview` says what would change. Nothing changes by itself: set a mode, a cell or a level when a
+  check says one would serve better.
 - `mapmaker asset check <id>` checks its files against their hashes, reads the model again with the import's limits
   and makes again what the cache keeps of it where that is missing. Run it after copying a workspace, or when a
   command says an asset is damaged.
 - `mapmaker asset list [<words>] [--type model|material|look]` lists the assets, any newer or unreadable ones said.
 
+## From Blender
+
+The editor ships a script for Blender, `tools/blender/export_for_workshop.py` in its folder, with its guide,
+`Models from Blender.md`: it exports the selected objects as the editor reads them best (modifiers applied,
+triangulated, each object's origin its pivot, `UCX_`/`UBX_` collision objects, tangents, optionally a lightmap texture
+set) from a temporary copy, and stops on a procedural material, which must be baked to pictures first. When the user
+works in Blender, point them to it rather than to the plain glTF exporter.
+
 ## What a file must be
 
-A self-contained glTF binary (`.glb`): everything inside the one file, its pictures included. The reader refuses,
-naming the node, slot or file and what to do, rather than guessing:
+A self-contained glTF binary (`.glb`), everything inside the one file, its pictures included, or a `.gltf` with the
+files it names beside it. The reader refuses, naming the node, slot or file and what to do, rather than guessing:
 
-- a `.gltf` with its buffers or pictures beside it: export as glTF Binary (`.glb`);
+- a `.gltf` naming a file that is not given, a web address, an absolute, drive or parent path, or two files whose names
+  differ only in case: export again with the files beside it, or as glTF Binary (`.glb`);
 - skins (an armature) or shape keys: apply them and export the evaluated mesh;
 - compressed or sparse geometry, points or lines only, strips and fans, and extensions it can't read: export with
   compression off and the mesh as triangles;
@@ -45,6 +61,57 @@ content: it changes when its file or its size, pivot, slots, collision or light 
 tags do), and `revision`. A refusal ends with status `failed`, `data.code` (for example `morph`, `skin`, `external`,
 `limit-triangles`) and `data.where`. A damaged asset (its file is not the one its record names) is a `conflict` with
 code `damaged`: say so and don't import it again over the top.
+
+## Levels of detail
+
+A file that holds one thing at several levels of detail, its nodes named `<name>_LOD0`, `<name>_LOD1` (or `.lod1`),
+is imported building its finest level: the import's note (`detail-levels`) and `mapmaker asset show <id>`'s
+`data.detail` list each level with its triangles, and the nodes with no level are built at every level. Another level
+is the asset's `detail` (`mapmaker asset set <id> --detail 1`, or `--detail all`); one the file does not name is
+refused. Nothing is left out without a note saying so.
+
+## Its materials
+
+Each of the file's materials is a slot, drawn with its own pictures on a game material of the older kind (colour,
+normal, one shine and one glow mask). `mapmaker asset import` and `mapmaker asset show <id>` say for each slot
+(`data.materials`, each row's `notes`) what the conversion changes or leaves out:
+
+- **Glow** (`slot-glow`): the game's glow is the colour texture times the glow mask, so where a slot glows its colour
+  becomes the glow's hue, lit by the map's light too; the note gives the share that glows and the colours. An
+  emission brighter than 1 is clipped (`slot-glow-bright`, with the glow strength that keeps it): `mapmaker asset set
+  <id> --glow <slot>=<strength>` sets it, `--reset-slot <slot>` gives the file's own back.
+- **Vertex colours** are multiplied into the colour once (`slot-vertex-colour`); faces that share texels and have other
+  colours are averaged there (`slot-vertex-colour-shared`).
+- **Metal** keeps its colour, with a white highlight and no reflections (`slot-metal`).
+- **Left out or drawn otherwise**, each said: the occlusion picture (`slot-occlusion`), a cut-out or see-through slot
+  drawn opaque (`slot-opaque`), a double-sided slot drawn from its front only (`slot-one-sided`). When the look
+  matters, fix it in the file (bake the cut-out's leaves as geometry, give a fence real bars) and import again.
+
+## Its collision
+
+What a soldier walks into, stands on and takes cover behind is the model's collision, made by its mode:
+
+- **The file's own** (`given`), which an import takes when the file has collision helpers: a node named
+  `UBX_<part>_<n>` is a box and `UCX_<part>_<n>` a convex hull for the drawn node `<part>`, never drawn themselves
+  (at most 64). A helper of no volume or with no part of that name is named and left out.
+- **Filled boxes** (`boxes`), which an import takes otherwise: the cells of a grid of 24 units (12 or 48 can be set)
+  that the model's triangles touch, filled inside and joined into boxes. A doorway or passage narrower than a few
+  cells can be closed by them (`collision-closed`, a warning that says where); a hollow open through a gap is filled
+  only where the flood can't reach (`collision-leak`, a note).
+- **A hull round each part** (`hulls`): one convex shape a part, which swallows a part's hollows and low steps.
+- **None** (`none`): scenery walked and seen through.
+
+`mapmaker asset show <id>` gives the collision (`data.collision`: mode, cell, pieces, leaks, closed spaces) and what one
+placement at its pivot on a tile corner does to the tiles (`data.tiles`: the tiles it fills, the cover it gives each
+way, the tiles a side 32 to 56 units into its tile leaves without cover), from the Build's own tile rule; `mapmaker
+asset check <id>` warns of a closed passage and such a cover gap. A different place on the grid, a turn or a scale
+change the gaps: the compile and `mapmaker check project <key>` forecast each placement where it stands. A doorway the
+boxes close wants a finer cell (`mapmaker asset set <id> --cell 12`) or the file's own collision objects; a model that
+should be walked through, `--collision none`.
+
+`mapmaker asset show <id>` also says how its lightmap is laid out (`data.mesh`: the method that served, `second` for
+the file's second texture coordinates, `first` for its texture's islands or `split`, with why the others could not)
+and its vertices with identical corners joined.
 
 ## Placing a model
 
@@ -78,7 +145,8 @@ def generate(ctx):
 ## What to check
 
 - `mapmaker check project <key>`: its box is its asset's at its scale; it is in the overlap, support and doorway
-  lists, and a model whose asset the workspace lacks is named (`model-missing`) with the ids it has.
+  lists, and a model whose asset the workspace lacks is named (`model-missing`) with the ids it has. Its `models`
+  part forecasts each placement's tiles from its collision and warns of a cover gap (`cover-gap`) before any build.
 - `mapmaker compile <key>`: the models are captured from the workspace's assets as a Build captures them; the
   compile's notes say which revision each took and how it was cut.
 - `mapmaker check cover <key>` on a quick build: a model is judged as one thing over its built collision. A side

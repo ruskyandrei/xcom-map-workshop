@@ -100,10 +100,12 @@ class Models:
         cut = tuple(generated['build']['cut'])
         if (key, cut) not in self.meshes:
             geo = self.assets.geometry(generated['model']['asset'])
+            charts = record['light'].get('charts', 'auto')
             out = made_model.build(geo, asset_refs.scale_of(generated), float(record['light']['density']),
-                                   record['collision']['mode'], self.template, cut, key)
+                                   record['collision']['mode'], self.template, cut, key,
+                                   record['collision'].get('cell'), charts)
             box = made_model.local_box(geo, asset_refs.scale_of(generated), float(record['light']['density']),
-                                       cut if cut[1] > 1 else None, key)
+                                       cut if cut[1] > 1 else None, key, charts)
             if any(abs(a - b) > 0.01 for a, b in zip(box, generated['build']['box'])):
                 raise ValueError('the model %s does not stand in the box it was compiled with: compile it again'
                                  % generated['model']['asset'])
@@ -133,7 +135,9 @@ class Models:
             m = self._model(gen)
             aid, digest = gen['model']['asset'], m['digest']
             if digest not in read:
-                read[digest] = model_file.read(bytes(m['data']))
+                # (the parts of its detail level only: another level's vertex colours paint nothing of it)
+                import asset_model
+                read[digest] = asset_model.detail_of(model_file.read(bytes(m['data'])), m['record'].get('detail'))
             model = read[digest]
             mats = []
             for k, slot in enumerate(m['record']['slots']):
@@ -157,12 +161,16 @@ class Models:
                     self.written['textures'].append(dict(name=name, export=index, role=role, side=mips[0][0],
                                                          mips=len(mips), bytes=len(body), asset=aid, key=t['key'][:16]))
                 name = instance_name(aid, digest, k)
-                data = material_make.instance_data(g, p, control, walker, textures, net + counted, name)
+                # (its glow strength the record's; a slot naming a library material is built with the file's own:
+                # model_slots' note, which the compiler shows)
+                data = material_make.instance_data(g, p, control, walker, textures, net + counted, name,
+                                                   float(slot.get('glow', material_make.GLOW)))
                 index = g.add_export(control, data, number=0, name_index=g.name(name))
                 g.entries[index - 1].put('<i', 8, group)
                 counted += 1
                 self.instances[(digest, k)] = index
                 self.written['instances'].append(dict(name=name, export=index, asset=aid, slot=k, bytes=len(data),
+                                                      glow=float(slot.get('glow', material_make.GLOW)),
                                                       textures={r: g_name(g, i) for r, i in textures.items()}))
                 mats.append(index)
             item['skinMaterials'] = mats

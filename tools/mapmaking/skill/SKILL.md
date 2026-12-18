@@ -84,7 +84,9 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    piece takes a look. Save whole buildings as prefabs:
    `mapmaker prefab from-building <map> <building> "<name>"` ([prefabs.md](references/prefabs.md)). A model made
    outside the game (a `.glb`) comes into the workspace with `mapmaker asset import <file> --preview`, then without
-   `--preview`; `mapmaker asset show <id>` gives its size in tiles and storeys ([models.md](references/models.md)).
+   `--preview`; `mapmaker asset show <id>` gives its size in tiles and storeys, its collision and the tiles it fills
+   and covers, and `mapmaker asset set <id> --cell 12` and its other options change what it is built as
+   ([models.md](references/models.md)).
 4. **Write the generator**, `maps/<key>/generator.py` (below), and run it: `mapmaker generate <key>`. Each run
    starts from the saved base, so the same generator and seed give the same map. It saves over the map's project
    only while that project is as the last generation, settings command or `new` left it: a change made by hand in

@@ -12,17 +12,20 @@ skin of another map is.
 
 What a slot's pictures become (glTF's metal and roughness model against the game's older one; the plan's 8.4):
 
-  Diffuse          the base colour times its factor, with the emission's colour where the model glows (the game's
-                   glow is the Diffuse times the mask below by EmsValue), filtered in linear light and stored sRGB:
-                   DXT1, TC_Default, TEXTUREGROUP_World (both the class's defaults, saved as the game saves them: not)
+  Diffuse          the base colour times its factor times the vertex colours (model_slots: one colour into the
+                   factor, varying ones painted through the texture coordinates), and where the model glows the
+                   emission's hue at full value (the game's glow is the Diffuse times the mask below by EmsValue,
+                   F-483: model_slots.glow_colour), filtered in linear light and stored sRGB: DXT1, TC_Default,
+                   TEXTUREGROUP_World (both the class's defaults, saved as the game saves them: not)
   Normal           the normal map with its green channel turned round (glTF's points up the picture, the game's
                    down), each mip's normals made unit length again: DXT1, linear (SRGB false), TC_Normalmap,
                    TEXTUREGROUP_WorldNormalMap, UnpackMin -1 on its first three channels, as the game's own
-  Spc_Ems_Mpc_Opc  red the shine (1 - roughness, raised where metallic), green the glow mask (the emission's brightest
-                   channel), blue nothing: values filtered as they are and stored sRGB as the game's packed masks are
+  Spc_Ems_Mpc_Opc  red the shine (1 - roughness, raised where metallic: model_slots.shine), green the glow mask (the
+                   emission's brightest channel, its factor and strength applied, clipped to 1), blue nothing: values
+                   filtered as they are and stored sRGB as the game's packed masks are
                    (514 of 516 for PROP_Objects, F-433), each value v saved as the sRGB code of v, so the shader, which
                    reads the texture through sRGB, reads v: DXT1, TC_Default, World
-  EmsValue         1 (the proof's 3 clipped: the plan's 8.4)
+  EmsValue         the slot's glow strength, 1 unless its record says (the proof's 3 clipped: the plan's 8.4)
 
 Sides: a power of two from MIN_SIDE up to the role's limit (LIMITS: 1024 colour and normal, 512 the packed mask; F-388's
 cap for the world groups), the largest under the longer side of the role's largest picture; square in this stage
@@ -34,17 +37,17 @@ key a SHA-256 of what they are made from (the pictures' bytes, the factors, the 
 an asset placed again, in any map, encodes nothing.
 
     slot_textures(model, source)  {role: dict(key, side, make)}: what a slot's textures are made from (`source` the
-                                  file's material index, None for triangles with none: white, flat, dull)
+                                  file's material index, None for triangles with none: white, flat, dull; the
+                                  model's vertex colours, where it has any, those of the slot's triangles)
     encoded(cache, role, key, make, pool)
                                   [(width, height, DXT1 bytes)] a texture's mips, from the cache or made and kept
     texture_data(g, mips, role, net, at)
                                   a Texture2D's export data
-    instance_data(g, p, base, walker, textures, net)
-                                  the control's copy, naming `textures` ({role: export}), EmsValue 1, a lighting GUID of
-                                  its own
+    instance_data(g, p, base, walker, textures, net, stem, glow)
+                                  the control's copy, naming `textures` ({role: export}), EmsValue `glow` (1), a
+                                  lighting GUID of its own
 """
 import hashlib
-import io
 import json
 import os
 import struct
@@ -54,13 +57,15 @@ from pathlib import Path
 import numpy as np
 
 import dxt1
+import model_slots
+from model_slots import to_linear, to_srgb  # noqa: F401  (this module's names since the proof)
 
-WRITER_VERSION = 1
+WRITER_VERSION = 2          # 2: the glow's hue in the Diffuse, vertex colours (the asset library's L1c)
 ROLES = ('Diffuse', 'Normal', 'Spc_Ems_Mpc_Opc')
 SUFFIX = dict(Diffuse='DIF', Normal='NRM', Spc_Ems_Mpc_Opc='SPC')
 LIMITS = dict(Diffuse=1024, Normal=1024, Spc_Ems_Mpc_Opc=512)
 MIN_SIDE = 64
-GLOW = 1.0                  # the instance's EmsValue
+GLOW = model_slots.GLOW     # the instance's EmsValue unless the slot's record gives its glow
 FOLDER = ('materials', 'custom')
 # what each role's texture saves beyond its sizes and format, as the game's own of the role save it (F-433): a colour
 # texture and a packed mask save none (sRGB on, TC_Default and TEXTUREGROUP_World are the class's defaults)
@@ -70,28 +75,8 @@ ROLE_PROPERTIES = dict(
     Spc_Ems_Mpc_Opc=dict(srgb=True, compression=None, group=None, unpack=None))
 
 
-# ---------------------------------------------------------------- colour
-def to_linear(c):
-    """sRGB codes (0..1) as linear light."""
-    c = np.asarray(c, np.float64)
-    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
-
-
-def to_srgb(v):
-    """Linear values (0..1) as sRGB codes."""
-    v = np.clip(np.asarray(v, np.float64), 0.0, 1.0)
-    return np.where(v <= 0.0031308, v * 12.92, 1.055 * v ** (1 / 2.4) - 0.055)
-
-
 # ---------------------------------------------------------------- the pictures
-def _picture(data, side):
-    """A picture's bytes (PNG or JPEG) as (side, side, 3) codes in 0..1 (its alpha dropped)."""
-    from PIL import Image
-    with Image.open(io.BytesIO(data)) as im:
-        im = im.convert('RGB')
-        if im.size != (side, side):
-            im = im.resize((side, side), Image.LANCZOS if max(im.size) < side else Image.BOX)
-        return np.asarray(im, np.float64) / 255.0
+_picture = model_slots.picture
 
 
 def side_of(role, images):
@@ -106,9 +91,9 @@ def side_of(role, images):
 def slot_textures(model, source):
     """{role: dict(key, side, make)} of a slot (the module's notes): `make()` gives the top mip as the role's values,
     colour in linear light, the normal as unit vectors in 0..1, the mask as its values."""
-    material = model['materials'][source] if source is not None and source < len(model['materials']) else None
+    material = model_slots.material_of(model, source)
     images = model['images']
-    f = (material or {}).get('factors') or dict(baseColor=[1, 1, 1, 1], metallic=0.0, roughness=1.0, emissive=[0, 0, 0])
+    f = model_slots.factors(material)
     named = (material or {}).get('images') or {}
 
     def pic(name):
@@ -118,20 +103,33 @@ def slot_textures(model, source):
         return [hashlib.sha256(p['data']).hexdigest() if p else None for p in pics]
     base, glow, normal, mr = pic('baseColor'), pic('emissive'), pic('normal'), pic('metallicRoughness')
     glows = glow is not None or any(f['emissive'])
+    colours = model_slots.vertex_colours(model, source)
+    factor = np.array(f['baseColor'][:3], np.float64)
+    painted = None
+    if colours is not None and colours[0] == 'one':
+        factor = factor * np.array(colours[1])
+    elif colours is not None:
+        painted = colours
     sides = dict(Diffuse=side_of('Diffuse', [p for p in (base, glow) if p]),
                  Normal=side_of('Normal', [p for p in (normal,) if p]),
                  Spc_Ems_Mpc_Opc=side_of('Spc_Ems_Mpc_Opc', [p for p in (mr, glow) if p]))
+    if painted is not None:
+        sides['Diffuse'] = max(sides['Diffuse'], min(model_slots.colour_side(len(painted[1])), LIMITS['Diffuse']))
 
-    def colour(name, p, side, default):
+    def colour(p, side, default):
         return to_linear(_picture(p['data'], side)) if p else np.full((side, side, 3), default, np.float64)
+
+    def emission(side):
+        return colour(glow, side, 1.0) * np.array(f['emissive'], np.float64)
 
     def diffuse():
         s = sides['Diffuse']
-        lit = colour('baseColor', base, s, 1.0) * np.array(f['baseColor'][:3], np.float64)
+        lit = colour(base, s, 1.0) * factor
+        if painted is not None:
+            lit = lit * model_slots.paint_colours(painted[1], painted[2], s)[0]
         if not glows:
             return np.clip(lit, 0.0, 1.0)
-        shine = colour('emissive', glow, s, 1.0) * np.array(f['emissive'], np.float64)
-        return np.clip(np.maximum(lit, shine), 0.0, 1.0)
+        return model_slots.glow_colour(lit, emission(s))[0]
 
     def normal_map():
         s = sides['Normal']
@@ -146,14 +144,17 @@ def slot_textures(model, source):
     def mask():
         s = sides['Spc_Ems_Mpc_Opc']
         values = _picture(mr['data'], s) if mr else np.ones((s, s, 3))
-        rough, metal = values[:, :, 1] * f['roughness'], values[:, :, 2] * f['metallic']
         out = np.zeros((s, s, 3))
-        out[:, :, 0] = np.clip((1.0 - rough) * (0.35 + 0.65 * metal), 0.0, 1.0)
+        out[:, :, 0] = model_slots.shine(values[:, :, 1] * f['roughness'], values[:, :, 2] * f['metallic'])
         if glows:
-            shine = colour('emissive', glow, s, 1.0) * np.array(f['emissive'], np.float64)
-            out[:, :, 1] = np.clip(shine.max(2), 0.0, 1.0)
+            out[:, :, 1] = model_slots.glow_colour(np.zeros((s, s, 3)), emission(s))[1]
         return out
-    inputs = dict(Diffuse=(diffuse, dict(pictures=digest(base, glow), base=f['baseColor'][:3], glow=f['emissive'] if glows else None)),
+    painted_key = None
+    if painted is not None:
+        painted_key = hashlib.sha256(np.ascontiguousarray(painted[1], np.float64).tobytes()
+                                     + np.ascontiguousarray(painted[2], np.float64).tobytes()).hexdigest()
+    inputs = dict(Diffuse=(diffuse, dict(pictures=digest(base, glow), base=[float(v) for v in factor],
+                                         glow=f['emissive'] if glows else None, painted=painted_key)),
                   Normal=(normal_map, dict(pictures=digest(normal))),
                   Spc_Ems_Mpc_Opc=(mask, dict(pictures=digest(mr, glow), roughness=f['roughness'], metallic=f['metallic'],
                                               glow=f['emissive'] if glows else None)))
@@ -324,13 +325,14 @@ def control_rows(g, p, base, walker):
     return data, dict(textures={role: slots[role]['value'] for role in ROLES}, ems=ems['value'], guid=arrays.get('guid'))
 
 
-def instance_data(g, p, base, walker, textures, net, stem):
-    """The control's copy (its data) for a slot: its texture parameters `textures` ({role: export}), EmsValue GLOW, a
-    lighting GUID of its own (from `stem`), net index `net`."""
+def instance_data(g, p, base, walker, textures, net, stem, glow=GLOW):
+    """The control's copy (its data) for a slot: its texture parameters `textures` ({role: export}), EmsValue `glow`
+    (the slot's glow strength, GLOW unless its record gives one), a lighting GUID of its own (from `stem`), net index
+    `net`."""
     data, rows = control_rows(g, p, base, walker)
     for role in ROLES:
         struct.pack_into('<i', data, rows['textures'][role], textures[role])
-    struct.pack_into('<f', data, rows['ems'], GLOW)
+    struct.pack_into('<f', data, rows['ems'], float(glow))
     if rows['guid'] is not None:
         data[rows['guid']:rows['guid'] + 16] = hashlib.md5((stem + '|lighting').encode()).digest()
     struct.pack_into('<i', data, 0, net)

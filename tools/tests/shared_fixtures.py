@@ -169,12 +169,13 @@ class Glb:
             accessor.update(min=[float(v) for v in flat.min(0)], max=[float(v) for v in flat.max(0)])
         return self._add('accessors', accessor)
 
-    def mesh(self, positions, indices=None, normals=None, uvs=None, material=None, mode=None, extra=None):
+    def mesh(self, positions, indices=None, normals=None, uvs=None, material=None, mode=None, extra=None, more=None):
         """A mesh of one primitive: its corners (positions, normals, uvs) and triangles (indices, or None: the corners
-        in threes)."""
+        in threes); `more` {attribute: accessor} adds others (TEXCOORD_1, TANGENT, COLOR_0: made with `accessor`)."""
         att = dict(POSITION=self.accessor(positions))
         if normals is not None: att['NORMAL'] = self.accessor(normals)
         if uvs is not None: att['TEXCOORD_0'] = self.accessor(uvs, 'VEC2')
+        att.update(more or {})
         prim = dict(attributes=att)
         if indices is not None:
             prim['indices'] = self.accessor(indices, 'SCALAR', USHORT if max(indices) < 65536 else UINT)
@@ -194,14 +195,20 @@ class Glb:
         image = self._add('images', dict(bufferView=self.view(data), mimeType=mime, name=name))
         return self._add('textures', dict(source=image))
 
-    def material(self, name='Material', **slots):
-        """A material whose pictures are textures of this file: base, normal, mr (metal and roughness), glow."""
-        pbr, m = {}, dict(name=name)
+    def material(self, name='Material', pbr=None, extra=None, **slots):
+        """A material whose pictures are textures of this file: base, normal, mr (metal and roughness), glow,
+        occlusion; `pbr` and `extra` add fields to its pbrMetallicRoughness and to it (factors, alphaMode,
+        doubleSided, extensions)."""
+        pbr, m = dict(pbr or {}), dict(name=name)
         if 'base' in slots: pbr['baseColorTexture'] = dict(index=slots['base'])
         if 'mr' in slots: pbr['metallicRoughnessTexture'] = dict(index=slots['mr'])
         if 'normal' in slots: m['normalTexture'] = dict(index=slots['normal'])
+        if 'occlusion' in slots: m['occlusionTexture'] = dict(index=slots['occlusion'])
         if 'glow' in slots: m.update(emissiveTexture=dict(index=slots['glow']), emissiveFactor=[1, 1, 1])
         m['pbrMetallicRoughness'] = pbr
+        m.update(extra or {})
+        if 'extensions' in m:
+            self.doc['extensionsUsed'] = sorted(set(self.doc.get('extensionsUsed', [])) | set(m['extensions']))
         return self._add('materials', m)
 
     def scene(self, roots, default=True):
@@ -240,6 +247,51 @@ def box_arrays(size=(2.0, 1.0, 4.0)):
         uv += [(u0, v0), (u0 + 0.28, v0), (u0 + 0.28, v0 + 0.4), (u0, v0 + 0.4)]
         idx += [base, base + 1, base + 2, base, base + 2, base + 3]
     return pos, nrm, uv, idx
+
+
+def to_gltf(glb, buffer='model.bin', pictures='picture-%d.png'):
+    """(the .gltf's text, {file name: bytes}) of a .glb written as a .gltf with its buffer and each picture a file
+    beside it (`pictures` % its index), as an exporter's glTF Separate writes one."""
+    import json
+    length, = struct.unpack_from('<I', glb, 12)
+    doc = json.loads(glb[20:20 + length])
+    binary = glb[20 + length + 8:]
+    files = {}
+    views = doc.get('bufferViews', [])
+    for k, image in enumerate(doc.get('images', [])):
+        v = views[image.pop('bufferView')]
+        name = pictures % k
+        files[name] = binary[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']]
+        image.pop('mimeType', None)
+        image['uri'] = name
+    doc['buffers'] = [dict(byteLength=len(binary), uri=buffer)]
+    files[buffer] = binary
+    return json.dumps(doc, indent=1).encode('utf-8'), files
+
+
+def parts_model(parts, helpers=(), pictures=False):
+    """A .glb of boxes, one node each: `parts` [(name, size (metres), translation, extra node fields)] drawn, and
+    `helpers` [(node name, size, translation, extra node fields)] boxes named as collision helpers (UCX_/UBX_), every
+    node a root of the default scene. With `pictures`, one material of four small pictures on every part."""
+    g = Glb()
+    material = None
+    if pictures:
+        textures = [g.picture(png_bytes(c), n) for c, n in (((200, 100, 50), 'base'), ((128, 128, 255), 'normal'),
+                                                             ((0, 128, 0), 'mr'), ((0, 255, 255), 'glow'))]
+        material = g.material('Baked', base=textures[0], normal=textures[1], mr=textures[2], glow=textures[3])
+    roots = []
+    for row in parts:
+        name, size, move = row[:3]
+        extra = row[3] if len(row) > 3 else {}
+        pos, nrm, uv, idx = box_arrays(size)
+        roots.append(g.node(g.mesh(pos, idx, nrm, uv, material), name=name, translation=list(move), **extra))
+    for row in helpers:
+        name, size, move = row[:3]
+        extra = row[3] if len(row) > 3 else {}
+        pos, _, _, idx = box_arrays(size)
+        roots.append(g.node(g.mesh(pos, idx), name=name, translation=list(move), **extra))
+    g.scene(roots)
+    return g.data()
 
 
 def box_model(size=(2.0, 1.0, 4.0), pictures=True, **transform):
