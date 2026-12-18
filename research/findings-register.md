@@ -749,6 +749,24 @@ At the outer end of the wing the soldier had full cover but no step-out. The sto
 restored the step-out. At the other wall a ramp less than a unit above the flat floor cost two tiles
 all their cover (F-81). Extending the flat bank four units over the ramp restored it.
 
+### F-437 · EXP-146's split came from the shape's corner budget, not the 16-bit limit; the proof timed again
+**Measured** (18 December 2026, offline on the asset library branch, the proof's private model and its staged
+prefab test; [EXP-146](experiments/EXP-146-a-blender-model-in-the-game.md) corrected).
+- **The split.** The model's 20,988 faces (21,020 triangles less 32 of no area) went into two meshes of 14,968 and
+  6,020 faces. `made_shell_mesh` gives the model a cut every 2,500 triangles (`CUT_TRIANGLES`), and
+  `made_shell._extent` budgets a face's corners and one more (a fanned face's centre) against `CUT_VERTICES` 60,000:
+  six cuts budget 59,872 corners, a seventh would pass 60,000. The meshes have 44,906 and 18,060 vertices, 62,966 in
+  all, under the 16-bit index limit of 65,535. EXP-146 said three vertices a triangle passed 65,535; they do not.
+  Counted at three corners a face the whole model needs 62,964, still over `CUT_VERTICES` (which keeps room under
+  65,535): it would split at the present budget either way.
+- **Times on the merged branch** (median of three, one PC): making the shape (`made_shell.build_all`) 3.2 s, its
+  check 0.1 s; the pictures read and sized 0.43 s; their DXT1 mips 2.25 s as `material_make.mip_chain` makes them,
+  1.08 s through `dxt1.encode_mips` with a thread pool of 32 (the same bytes). The baked test's light stage, run
+  again on its staged inputs: 14.6 to 14.9 s, of which the made meshes with their material 4.6 s, the relight 5.3 s
+  and the copies 1.8 s (18.0 s on 13 December, by the server's log of the run).
+- **Fix.** None needed for the record beyond EXP-146's note. For the feature: count three corners a triangle (or
+  join corners) for a model and budget against the real limit (the plan's 6.3), and use `encode_mips` with a pool.
+
 ### F-436 · The control a model's material is copied from is found on every game copy read
 **Read** (18 December 2026, [`material_control.py`](../tools/bake/material_control.py) on the four game copies of
 one computer, all Long War Rebalance; no plain Enemy Within install was there).

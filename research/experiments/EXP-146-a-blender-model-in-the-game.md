@@ -39,9 +39,13 @@ instance and textures that our tools wrote, not the game's cook.
 
 ## Offline
 
-- The record passes the compiler's check. The Build makes the shape as two meshes (44,906 and 18,060 vertices: every
-  triangle keeps three vertices of its own, so 21,020 triangles pass one mesh's 65,535), with lightmaps of 168 by 552
-  and 48 by 652 texels, and three hulls of 16, 27 and 25 corners.
+- The record passes the compiler's check. The Build makes the shape as two meshes (44,906 and 18,060 vertices), with
+  lightmaps of 168 by 552 and 48 by 652 texels, and three hulls of 16, 27 and 25 corners. Corrected on 18 December
+  2026 (F-437): this note first said the model split because three vertices a triangle passed one mesh's 65,535,
+  which the numbers do not bear out (62,966 vertices in all). The split came from how the shape is cut and budgeted:
+  the part takes a cut every 2,500 triangles, and the made shape budgets each face's corners and one more against
+  60,000, so six cuts (14,968 faces, 59,872 budgeted corners) filled the first mesh and the last three cuts made the
+  second.
 - A quick and a baked prefab test build both end with no issue. The baked map read back holds the three textures
   (699,618, 699,727 and 175,331 bytes), the instance (760 bytes, its parent `PROP_Objects`, its parameters the new
   textures) and both meshes' components with the instance as their one material. The textures' top mips decode to
@@ -86,13 +90,31 @@ The run's map is `pt_4e0dccbad722`, the model's origin at (384, 336, 0). A soldi
 
 - The editor's page shows the base material's textures on the model, and has no way to bring a model in: the
   model's file was put in a folder by hand (`XCOM_MODELS`).
-- Vertices are not joined where triangles meet, which costs three times the vertices and made two meshes of one
-  model.
+- Vertices are not joined where triangles meet, which costs three times the vertices. (Joining them alone would not
+  have made one mesh: the split is made before assembly, by the cuts and the corner budget above.)
 - Collision is one hull a part of the model. A model with an inside to walk in, or with cover that should follow
   its shape more closely, needs collision made for it (given in the file, or cut automatically).
 - The glow's strength is the base instance's unless the skin gives one (`glow`); not tried.
 - Not tried: saving and loading a battle with the model, a model with see-through or cut-out parts, several
   materials on one model, a model that breaks, plain Enemy Within.
 - Each model's textures stay in memory for the whole battle (1.6 MB here at 1024).
+
+## Timed again (18 December 2026)
+
+On the asset library branch (main with the proof merged), offline, one PC, the median of three runs of the model
+above (21,020 triangles; four pictures made into three textures). No time of the first run was recorded here; the server's log of its baked
+test gave the light stage 18.0 s.
+
+| Step | Time |
+| --- | --- |
+| Making the shape (`made_shell.build_all`; its check 0.1 s more) | 3.2 s |
+| Reading and sizing the pictures (`material_make.pictures`) | 0.43 s |
+| Encoding the three textures' DXT1 mips as the proof does (`material_make.mip_chain`, one thread) | 2.25 s |
+| The same mips through main's `dxt1.encode_mips` with a pool of 32 threads (the same bytes) | 1.08 s |
+| The baked test's light stage (`native_copy.py --bake` on its staged inputs, a fresh piece cache) | 14.6 to 14.9 s |
+| of which the made meshes with their material | 4.6 s |
+| of which the relight | 5.3 s |
+
+The proof's material still encodes on one thread: `encode_mips` is not used by it. Finding F-437.
 
 The run's pictures and log stay in the lab folder; none is kept in the repository.
