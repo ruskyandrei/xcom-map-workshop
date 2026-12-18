@@ -13,7 +13,9 @@ Statuses:
 ## Open now
 
 - F-480 (18 December, the asset library's L1b trial). A placed model builds offline, quick and baked, on a map
-  and on the test stage; not played yet (its materials group, its glow and its mask want a game check).
+  and on the test stage; the baked map build played in [EXP-190](experiments/EXP-190-placed-models-in-the-game.md)
+  (its materials group, sRGB mask and role properties drew rightly, F-481). Left: the quick and stage builds in the
+  game, KB-89, KB-90, plain Enemy Within.
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
   [EXP-160](experiments/EXP-160-startup-grid.md) repeated the failure. The landed layout played up to 20.
@@ -945,7 +947,8 @@ load steps).
   cursor lands on ..., not on ...". `key TAB` round to the soldier again put the camera back and the aim worked.
 
 ### F-480 · A placed model of the user's assets built offline, quick and baked, map and stage
-**Built offline; not played** (18 December 2026, the asset library's stage L1b: a private trial of a real model of
+**Built offline; the baked map build played in [EXP-190](experiments/EXP-190-placed-models-in-the-game.md)**
+(18 December 2026, the asset library's stage L1b: a private trial of a real model of
 21,020 triangles in the file, 20,992 built, one material and four pictures, imported into a scratch assets folder and
 placed twice, once turned a quarter and mirrored on x at 1.5 times, in a scratch URB_Bar project and on the blank
 test stage, then built quick and baked into scratch folders and read back).
@@ -963,9 +966,11 @@ test stage, then built quick and baked into scratch folders and read back).
 - **What it weighs** (`assetWeight`): 3.32 MB on disk and 7.02 MB in memory baked (two meshes 2.36 MB each, textures
   1.57 MB, the two placements' lightmaps 1.05 MB), 3.02 MB and 6.02 MB quick.
 - **Times.** URB_Bar quick 9.5 s, baked 32.6 s; the stage quick 8.0 s, baked 13.1 s; the stage's preparation 0.6 s.
-- **Open.** Not played: the materials group's net indices follow the game's own content packages (URB_Bar's
-  ArcadeMachine) but no game has loaded one; the glow at `EmsValue` 1 and the sRGB mask's look want a game check.
-  The page draws a model as its hint piece (KB-89); an older queue stops once after the upgrade (KB-90). Plain Enemy
+- **Played** (EXP-190, the baked URB_Bar build on the LWR v3 lab copy): the game loaded the group
+  `XComMapEdGeo.Materials` (its net indices following URB_Bar's ArcadeMachine), drew the sRGB mask and each texture's
+  role properties as the game's own, the glow at `EmsValue` 1 lit where the mask puts it (pale parts near white, F-483), the mirrored placement right
+  side out, and kept it all through a save and load (F-481); the textures' memory matched `assetWeight` (F-482).
+- **Open.** The quick build and the stage's builds not played. The page draws a model as its hint piece (KB-89); an older queue stops once after the upgrade (KB-90). Plain Enemy
   Within not read (no plain install here).
 
 ### F-433 · The game's textures by role: packed masks are sRGB, normals grouped and unpacked
