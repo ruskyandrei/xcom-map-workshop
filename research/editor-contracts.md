@@ -1999,6 +1999,14 @@ audit judges it over its built cuts and warns of a face in a tile's cover gap by
 ([cover_checks.py](../tools/mapmaking/cover_checks.py)). `mapmaker check size` reads the manifest's `assetWeight`
 (never weighing again); `mapmaker asset show` forecasts one placement with `model_weight.weigh` over the exports the
 Build's own writers make of its mesh, collision and textures ([model_forecast.py](../tools/mapmaking/model_forecast.py)).
+`mapmaker asset set <id>` ([asset_commands.py](../tools/mapmaking/asset_commands.py) `changed_record`, stage L1c)
+changes a workspace model's `collision` (mode, cell), `light` (density, charts), `detail` and a slot's `glow`, or puts
+a slot back to the file's own (`asset_store.reset_slot`), in one save through the store's validator at the record's
+revision: a mode, a cell or a level is only ever the one given; with `--preview` nothing is written.
+
+A model from Blender comes through [export_for_workshop.py](../tools/blender/export_for_workshop.py), the script the
+release ships for an artist to run inside Blender (never imported by the editor): the selection's evaluated meshes,
+triangulated, with their `UCX_`/`UBX_` helpers, tangents and an optional second texture set, in one `.glb`.
 
 ### 26.2 A build's capture of the user's assets (asset_pins.py)
 
