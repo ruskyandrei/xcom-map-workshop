@@ -75,6 +75,10 @@ class Importing(Library):
         self.imported()
         second, _ = self.imported(name='Market Stall!')
         self.assertEqual(second['id'], 'market-stall-2')
+        # an id given that is taken is said as taken, and nothing changes
+        before = files_of(self.root / 'models')
+        self.refused(409, 'taken', self.imported, asset_id='market-stall')
+        self.assertEqual(files_of(self.root / 'models'), before)
         self.assertEqual(asset_store.slug('Con'), 'con-1')
         self.assertEqual(asset_store.slug('  ***  '), 'model')
 
@@ -324,7 +328,13 @@ class MaterialsAndLooks(Library):
         self.assertEqual(self.store.read_file('material', 'rust', 'diffuse.png'), pictures['diffuse.png'])
         # a picture is what its name says, and every picture has its slot
         self.refused(422, None, self.store.save, 'material', 'rust', loaded, {'diffuse.png': b'GIF89a' + bytes(20)}, expected=2)
-        self.refused(422, None, self.store.save, 'material', 'rust', dict(loaded, pictures={'Diffuse': 'diffuse.png'}), expected=2)
+        self.refused(422, None, self.store.save, 'material', 'rust',
+                     dict(loaded, pictures={'Diffuse': 'diffuse.png', 'Gloss': 'gloss.png'}), expected=2)
+        # a slot taken out takes its picture with it; the revision before keeps it
+        fewer = self.store.save('material', 'rust', dict(loaded, pictures={'Diffuse': 'diffuse.png'}), expected=2)
+        self.assertEqual(list(fewer['files']), ['diffuse.png'])
+        self.assertFalse((self.root / 'materials' / 'rust' / 'normal.png').exists())
+        self.assertTrue((self.root / '.workshop' / 'previous' / 'material' / 'rust' / 'normal.png').is_file())
 
     def test_a_saved_look_round_trip(self):
         record = dict(name='Brick', tags=[], origin=dict(how='made'), licence=None, credits=None, piece='wall',

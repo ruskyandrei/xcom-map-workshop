@@ -55,6 +55,8 @@ class Assets(fx.Computer):
         code, answer = self.asset('import', self.file, '--tag', 'market', '--licence', 'CC0')
         self.assertEqual((code, answer['revision'], answer['data']['id']), (0, 1, 'market-stall'), answer)
         self.assertTrue((self.ws.assets / 'models' / 'market-stall' / 'model.glb').is_file())
+        code, answer = self.asset('import', self.file, '--id', 'market-stall')     # (an id that is taken)
+        self.assertEqual((code, answer['status'], answer['data']['code']), (3, 'conflict', 'taken'), answer)
         self.file.unlink()                          # the workspace keeps its own copy
         code, answer = self.asset('show', 'market-stall')
         self.assertEqual(code, 0, answer)

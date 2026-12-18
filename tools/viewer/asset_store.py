@@ -596,7 +596,8 @@ class AssetStore:
 
     # ---- writing
     def new_id(self, kind, name):
-        """A free id made from `name` (slug), with -2, -3... when it is taken here (or kept among the deleted)."""
+        """A free id made from `name` (slug), with -2, -3... when it is taken here. (A deleted asset's id may be
+        taken again: restoring it then waits until that id is free.)"""
         base = slug(name, kind)
         taken = {p.name.lower()[:-5] if kind == 'look' else p.name.lower()
                  for p in (self.kind_folder(kind).iterdir() if self.kind_folder(kind).is_dir() else [])}
@@ -675,9 +676,11 @@ class AssetStore:
 
     def _save_folder(self, kind, asset_id, document, files, current, boundary):
         kept = {}
+        # a material's pictures that no slot names any more go with the revision before; the rest are kept
+        named = set((document.get('pictures') or {}).values()) if kind == 'material' else None
         if current is not None:
             for name in current.get('files') or {}:
-                if name not in files:
+                if name not in files and (named is None or name in named):
                     kept[name] = self.read_file(kind, asset_id, name, current)
         if kind == 'model' and 'model.glb' in kept:
             # (the file kept as it was: the slots are still its, as the current record names them)
@@ -778,6 +781,9 @@ class AssetStore:
                         sha256=hashlib.sha256(data).hexdigest())
         with self.locked():
             chosen = asset_id or self.new_id('model', name)
+            if self.place('model', chosen).exists():
+                raise ProjectError(409, f'There is a model {chosen} already: import this one with another id.',
+                                   code='taken', id=chosen)
             answer = self.save('model', chosen, record, {'model.glb': data}, expected=0, read=model)
         return dict(answer, record=self.load('model', chosen), facts=facts)
 
