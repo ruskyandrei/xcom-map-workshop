@@ -3930,6 +3930,7 @@ def clone_copies(st):
                              staged=bool(c.get('staged')), donor=c.get('donor'), generated=c.get('generated'),
                              **({'durability': c['durability']} if 'durability' in c else {}),
                              **({'faceFiles': c['faceFiles']} if c.get('faceFiles') else {}),
+                             **({'materialSlots': c['materialSlots']} if c.get('materialSlots') else {}),
                              breakGroup=c.get('breakGroup') or 0, wallGroup=c.get('wallGroup') or 0,
                              tiles=tile_info if k == 0 else None, state=c.get('state'),
                              walkable=ai in walked,
@@ -3981,7 +3982,8 @@ def fracturing_copies(st):
     generated = [dict(original=original, info=m['info'], generated=m['generated'], location=after[0], rotation=after[1],
                       durability=m.get('durability'),
                       label=m.get('label') or m['actor'], wallGroup=m.get('wallGroup') or 0,
-                      faceFiles=m.get('faceFiles') or {})
+                      faceFiles=m.get('faceFiles') or {},
+                      **({'materialSlots': m['materialSlots']} if m.get('materialSlots') else {}))
                  for m, (original, copy, before, after, _) in zip(made, poses) if m.get('generated')]
     generated_records = []
     if generated:

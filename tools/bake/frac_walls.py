@@ -1259,6 +1259,46 @@ _find_material = material_source.find
 MATERIAL_CLASSES = material_source.MATERIAL_CLASSES
 
 
+def named_slots(g, walker, p, comp_old, comp_new, rows, plain):
+    """The made piece's component `comp_new` (in the map `g` grows over `p`, its donor's `comp_old`) with game materials
+    named by their paths over its slots: `rows` [{slot, material: {path}, destroyed?: {path} | None}] (a copy's
+    `materialSlots`, stage M2's trial hook: material_source.py staged them). `Materials[slot]` becomes the material;
+    a fracturing piece's `DestroyedMaterials[slot]` becomes `destroyed` where the row gives one (None: no entry, the
+    material kept when broken, F-590), its donor's where it gives none. Lists shorter than a slot are grown with empty
+    entries (the mesh's own material, none when broken). ValueError for a material the map does not hold, or a
+    destroyed material on a plain piece. Returns the component's bytes."""
+    import native_copy
+    if plain and any('destroyed' in row for row in rows):
+        raise ValueError('a plain piece has no destroyed materials')
+    ec = p.exports[comp_old - 1]
+    start = legacy_props.props_start(p.data, ec, p.names) - ec['off']
+    data = bytearray(g.export_data(comp_new))
+    lists = {}
+    for key in ('Materials', 'DestroyedMaterials'):
+        inherited = p.effective(comp_old, key, None)
+        lists[key] = native_copy.object_array(walker, data, start, key) or (list(p.refs(inherited)) if inherited else [])
+
+    def found(path):
+        ref = material_source.find(p, path)
+        if not ref:
+            raise ValueError('the map holds no material %s, which a slot names (it was not staged)' % path)
+        return ref
+    destroyed = False
+    for row in rows:
+        k = int(row['slot'])
+        mats = lists['Materials']
+        mats += [0] * (k + 1 - len(mats))
+        mats[k] = found(row['material']['path'])
+        if 'destroyed' in row:
+            listed = lists['DestroyedMaterials']
+            listed += [0] * (k + 1 - len(listed))
+            listed[k] = found(row['destroyed']['path']) if row['destroyed'] else 0
+            destroyed = True
+    for key in ('Materials',) + (('DestroyedMaterials',) if destroyed else ()):
+        data = native_copy.set_object_array(walker, g, data, start, key, lists[key])
+    return bytes(data)
+
+
 def model_control_path():
     """The path of the game instance a model's material is copied from (material_control.MATERIAL)."""
     import material_control
@@ -1744,6 +1784,9 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
             g.relocate(comp_new, bytes(native_copy.set_object_array(
                 walker, g, bytearray(g.export_data(comp_new)), legacy_props.props_start(p.data, ec, p.names) - ec['off'],
                 'Materials', mats)))
+        if item.get('materialSlots'):
+            # (game materials named by their paths over its slots, and their destroyed materials: named_slots)
+            g.relocate(comp_new, named_slots(g, walker, p, comp_old, comp_new, item['materialSlots'], plain))
         # a broken piece whose donor keeps its fragments: kept whole, its hole in its mesh (broken_made), or, asked to
         # break further, let go of them (F-138). A made slab's setting follows whether it holds, whatever its donor's:
         # on for one that holds, off for one that breaks in battle (the holding floors plan, B1 and B3)

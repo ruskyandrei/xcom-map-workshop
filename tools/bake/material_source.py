@@ -26,6 +26,8 @@ A **pinned** source (a skin's map, a face look's donor map: what the catalogue p
   choose(dest, wanted, entries, opener, ...)    {path: source} by the rule above
   bring(dest, sources, opener)                  the sources' materials brought into the map `dest` grows, each holder's
                                                 in one closure, each dependency once; startup imports added
+  named_sources(copies), stage_named(dest, copies, opener)   the sources a native edit's copies name over their slots
+                                                (`materialSlots`, stage M2's trial hook), and those brought
   changed(sources)                              the paths whose chosen map's file is no longer the one chosen
   missing(dest, donor, refs, wanted)            a pinned donor's materials the destination lacks (preference 1 alone)
   bring_roots(dest, donor, roots)               those brought (wall_faces.stage's two lookups)
@@ -371,13 +373,17 @@ def bring(dest, sources, opener):
     one closure (transplant.bring with assets: what the destination holds, or an earlier map brought, is reused), the
     maps in the order of their names; each startup material imported. Unavailable for a source that is unavailable or
     whose map's file changed since it was chosen (`source-changed`: choose again). Returns dict(rows [dict(package,
-    sha256, paths, objectsBrought, objectsReused, bytes, brought)], imported [path], here [path])."""
+    sha256, paths, objectsBrought, objectsReused, bytes, brought, already (its paths the map held by then: an earlier
+    map's copy brought them with its own))], imported [path], here [path])."""
     from library_donors import digest_of
     rows, imported, here, by_map = [], [], [], {}
     for path, s in sources.items():
         if s['how'] == 'unavailable':
             raise Unavailable(s['code'], path, s['words'])
         if s['how'] == 'here':
+            if not (held(dest.p, path) or brought(dest, path)):
+                raise Unavailable('source-changed', path, 'the map no longer holds %s, which was chosen as its own: '
+                                  'choose its source again' % path)
             here.append(path)
         elif s['how'] == 'startup':
             import_material(dest, s.get('path') or path, s['cls'])
@@ -394,12 +400,39 @@ def bring(dest, sources, opener):
                                   'chosen from (the install changed): choose its source again' % (s['package'], path))
         roots = missing(dest, donor, [donor.p.by_name[path] for path, _ in group])
         row = dict(package=Path(donor.path).stem, sha256=sha, paths=[p for p, _ in group], objectsBrought=0,
-                   objectsReused=0, bytes=0, brought=[])
+                   objectsReused=0, bytes=0, brought=[],
+                   already=[p for p, _ in group if donor.p.by_name[p] not in roots])
         if roots:
             r = bring_roots(dest, donor, roots)
             row.update(objectsBrought=len(r['brought']), objectsReused=r['reused'], bytes=r['bytes'], brought=r['brought'])
         rows.append(row)
     return dict(rows=rows, imported=imported, here=here)
+
+
+def named_sources(copies):
+    """{path: source} of every material a copy of the native edit names by its path over its slots (`materialSlots`
+    [{slot, material: {path, source}, destroyed?: {path, source} | None}], choose's sources as the Build chose them),
+    each path once; ValueError for a path named with two sources."""
+    out = {}
+    for c in copies or []:
+        for row in c.get('materialSlots') or []:
+            for named in (row.get('material'), row.get('destroyed')):
+                if not named:
+                    continue
+                source = dict(named.get('source') or {}, path=named['path'])
+                if 'how' not in source:
+                    raise ValueError('%s is named with no source' % named['path'])
+                if named['path'] in out and out[named['path']] != source:
+                    raise ValueError('%s is named with two sources' % named['path'])
+                out[named['path']] = source
+    return out
+
+
+def stage_named(dest, copies, opener):
+    """The materials the copies name by their paths (named_sources) brought into the map `dest` grows (bring): its
+    report, or None where none is named."""
+    sources = named_sources(copies)
+    return bring(dest, sources, opener) if sources else None
 
 
 def import_material(dest, path, cls):

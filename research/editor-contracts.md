@@ -1965,6 +1965,16 @@ Notes: `not-drawn-so`, `masked`, `see-through`, `two-sided`, `unlit`, `paint`, `
 `bands`, `repeat-ambiguous`, `repeat-unknown`, and on a fracturing piece `break`; `destroyed` is the entry's `twin`, the
 `DestroyedMaterials` entry F-592's rule writes. Index version 2 gives an entry its root's `usage` for it.
 
+**The Build's hook for materials by name** (the first half's, for EXP-193's trial; no compiler writes it yet): a native
+edit copy of a made piece may carry `materialSlots` `[{slot, material {path, source}, destroyed? {path, source} |
+null}]`, `source` being `choose`'s `{how, package, sha256, cls}`. `transplant.stage_edit` brings every named source
+(`material_source.stage_named`; its report's `namedMaterials`: `bring`'s, refused as `donor-changed` for a file that
+changed and `no-donor` otherwise); the copier carries the key to `frac_walls.add_walls`, where `named_slots` writes
+`Materials[slot]` and, where the row names `destroyed`, `DestroyedMaterials[slot]` (null: an empty entry), growing a
+list with empty entries; a row without `destroyed` leaves the donor's entry, and a plain piece refuses one. A copy
+without the key builds as before. The Build's own `transplant` step runs the staging tool only for foreign pieces,
+effects, sounds, faces or skins: the second half adds `materialSlots` to that condition.
+
 ## 26. A placed model (project schema 23, prefab schema 11; 18 December 2026, asset library stage L1b)
 
 A model of the user's assets (section 24) stands in a map or a prefab as a made piece of kind `model`: an added record

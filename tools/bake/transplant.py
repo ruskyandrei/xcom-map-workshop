@@ -59,6 +59,7 @@ import decomp  # noqa: E402
 import native_fields  # noqa: E402
 import package_grow  # noqa: E402
 import schema as schema_module  # noqa: E402
+import material_source  # noqa: E402
 import typed_props  # noqa: E402
 import wall_faces  # noqa: E402
 from package import Package, link_caches  # noqa: E402
@@ -560,7 +561,13 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
         face_donors = wall_faces.foreign_donors(copies, map_path.stem) + wall_faces.skin_donors(copies, map_path.stem)
     except wall_faces.FaceError as error:
         raise DonorError('no-donor', str(error)) from None
-    if not wanted and not effects_wanted and not sound and not face_donors:
+    # (and game materials the made pieces name by their paths over their slots, `materialSlots`: their chosen sources
+    # brought, tools/bake/material_source.py)
+    try:
+        named = material_source.named_sources(copies)
+    except ValueError as error:
+        raise DonorError('no-donor', str(error)) from None
+    if not wanted and not effects_wanted and not sound and not face_donors and not named:
         return map_path, edit, report
     if schema is None:
         schema = schema_module.Schema(schema_module.build(cooked))
@@ -674,6 +681,18 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
         report['faceMaterials'], face_files = wall_faces.stage(
             dest, face_donors, cooked, schema, lambda path, given: Donor(path, donor_schema(path, cooked, given)),
             lambda folder, package: donor_file(folder, package, imported))
+    if named:
+        opened = {}
+
+        def opener(package):
+            if package.lower() not in opened:
+                path = donor_file(cooked, package, imported)
+                opened[package.lower()] = Donor(path, donor_schema(path, cooked, schema))
+            return opened[package.lower()]
+        try:
+            report['namedMaterials'] = material_source.stage_named(dest, copies, opener)
+        except material_source.Unavailable as error:
+            raise DonorError('donor-changed' if error.code == 'source-changed' else 'no-donor', str(error)) from None
     target = out / 'staged' / map_path.name
     target.parent.mkdir(parents=True, exist_ok=True)
     report['writer'] = dest.g.write(str(target))
