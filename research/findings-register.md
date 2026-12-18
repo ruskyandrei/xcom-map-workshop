@@ -824,6 +824,23 @@ version 2; [evidence](evidence/asset-library-m2-fitness-2026-12-18.md)).
 - Notes on the offered ones: cut-out 1,265, no repeat to tile by 931, unknown repeat 660, see-through 315, ambiguous
   repeat 318, painted 284, unlit 237, two-sided 209, a band 46.
 
+### F-596 · Game materials by name build on made walls, a floor and a ground shape (EXP-193's trial, not played)
+**Built offline** (18 December 2026; a private trial through the Build's `materialSlots` hook, quick and baked, on
+URB_Bar's car park; nothing seen in the game yet: EXP-193 plays it).
+- 22 made pieces: 18 walls in the outside wall's look (ComKit Wall_ExtCROWN_384A), two floors, two ground shapes, each
+  case beside a twin with its look's own materials. Named on their slots: a ground material (ENV_Terrain) and a
+  PROP_Objects instance on walls' faces, a BLDG_Enterable brick, a material F-594 refuses (the expected failure), a
+  brick with its twin on the faces and a concrete on the inside faces under three `DestroyedMaterials` choices (A5's
+  rule, none, the donor's left), the map's own inside wall material on an outside face, a tiling brick on a long wall
+  and across a join, a dirt material on a floor's top, a stucco on a ground shape.
+- `material_source` chose a holder for each of 13 paths (two the map's own), rejected none, and brought them from 10
+  maps in one closure each: 106 objects, 197,440 bytes, 74 reused from the map; two of them brought their root masters
+  (ENV_Terrain 34 objects, ENV_ForestGround 31). The baked map is 24.6 MB (17.6 MB quick).
+- Read back, every piece's `Materials` and `DestroyedMaterials` are as asked slot by slot, the twins' as their donor's;
+  a made wall has its look's six sections (slot 5 the inside faces), the floor two (top and edges, underside), the
+  ground shape one with triangles (slot 2). The outside wall's donor saves no `bUsesDestroyedMaterials` (its class
+  default, on); the floor's donor saves it on.
+
 ### F-463 · A material's world repeat belongs to its uses, not to it alone
 **Measured** (18 December 2026, offline: the material index over the whole install, audit A2;
 [evidence](evidence/asset-library-m1-index-2026-12-18.md)).
