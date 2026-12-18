@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 import spine_fixtures as sf
+import mapmaking_fixtures as fx
 import test_project_edits
 from mapmaking_fixtures import box_model
 import asset_store
@@ -386,6 +387,41 @@ class Weight(unittest.TestCase):
         self.assertEqual((counted['meshes'], counted['textures'], counted['collision']), (1, 3, True))
         self.assertGreater(a['memory'], a['disk'])          # (compressed on disk; held whole in memory)
         self.assertTrue(all(e['name'].startswith('XComMapEdGeo.') for e in a['exports'] if e['kind'] == 'texture'))
+
+
+
+class Proof(fx.Computer):
+    """The map maker's proof of a build (map_runs.prove, contracts section 23) compares the models it was built with,
+    its manifest's pinned table, with the workspace's assets now: a model edited since makes the build stale, named."""
+
+    def test_a_model_edited_after_the_build_makes_it_stale(self):
+        import json
+        import types
+        import asset_pins
+        import map_runs
+        from command_results import CONFLICT, Stop
+        ws = self.workspace()
+        store = asset_store.AssetStore(ws.settings()['assets'])
+        store.import_model(box_model(), name='Market Stall', asset_id='market-stall', file_name='stall.glb')
+        document = dict(added=[dict(actor='A_copy1', generated={'kind': 'model', 'version': 1,
+                                                                'model': {'asset': 'market-stall', 'revision': 1}})])
+        asset_pins.capture(store, document, self.home / 'pins')
+        rows = json.loads((self.home / 'pins' / asset_pins.PINS).read_text(encoding='utf-8'))['rows']
+        manifest = dict(project=dict(id='p', revision=1, sha256='a' * 64), source=dict(map='URB_Spine', sha256='b' * 64),
+                        variant='Yard', attempt='1', quick=True, assets=dict(version=1, rows=rows))
+        run = types.SimpleNamespace(name='0001', map=types.SimpleNamespace(ws=ws, key='yard'), record=dict(build=dict(
+            identity=map_runs.manifest_identity(manifest), files={'Yard.upk': 'c' * 64}, mode='quick', variant='Yard')))
+        map_runs.prove(run, manifest, {'Yard.upk': 'c' * 64})           # (as built: proven)
+        self.assertEqual(map_runs.assets_changed(ws, manifest), [])
+        record = store.load('model', 'market-stall')
+        store.save('model', 'market-stall', dict(record, size=2.0), expected=record['revision'])
+        with self.assertRaises(Stop) as stale:
+            map_runs.prove(run, manifest, {'Yard.upk': 'c' * 64})
+        self.assertEqual((stale.exception.status, stale.exception.code), (CONFLICT, 'stale-assets'))
+        self.assertIn('market-stall', stale.exception.message)
+        self.assertIn('mapmaker build yard --quick', stale.exception.next)
+        # (a build of no model has no table: nothing to compare)
+        self.assertEqual(map_runs.assets_changed(ws, dict(manifest, assets=None)), [])
 
 
 if __name__ == '__main__':

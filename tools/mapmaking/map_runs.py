@@ -407,14 +407,27 @@ def proven_build(run):
 
 def prove(run, manifest, files):
     """Stop (a conflict, code `stale-build`) unless a package's manifest and files are those the run's build was
-    proven by."""
+    proven by, and (code `stale-assets`) when a model it was built with is not, in the workspace's assets now, the one
+    it captured (asset_pins.build_changes on its manifest's table: an edit, a delete, a restore)."""
     build = run.record['build']
     problems = identity_problems(build['identity'], manifest)
+    again = 'mapmaker build %s%s' % (run.map.key, ' --quick' if build.get('mode') == 'quick' else '')
     if problems or files != build['files']:
-        again = 'mapmaker build %s%s' % (run.map.key, ' --quick' if build.get('mode') == 'quick' else '')
         raise Stop(CONFLICT, 'the package of %s is no longer the one run %s built (%s): what that run found about it is '
                    'stale' % (build['variant'], run.name, problem_words(problems) or 'its files differ'), code='stale-build',
                    next='%s, then the checks again' % again)
+    changed = assets_changed(run.map.ws, manifest)
+    if changed:
+        raise Stop(CONFLICT, 'run %s built %s with other models than the workspace holds now (%s): what that run found '
+                   'about it is stale' % (run.name, build['variant'], '; '.join(c['words'] for c in changed)),
+                   code='stale-assets', next='%s, then the checks again' % again)
+
+
+def assets_changed(ws, manifest):
+    """The assets a build's manifest captured that the workspace's assets folder holds otherwise now (asset_pins
+    .build_changes: [{kind, id, built, now, words}]); [] for a build of no model."""
+    import asset_pins
+    return asset_pins.build_changes(manifest, ws.settings()['assets'])
 
 
 def copy_package(run, into, builds=None):
@@ -782,6 +795,17 @@ def build_saved(ws, key, client, quick=True, wait=None):
                     % (manifest.get('pictureNote') or 'the Build gave no reason'))
     for item in manifest.get('leftOut') or []:
         result.warn(item.get('code') or 'left-out', 'left out of the build: %s' % item.get('message'), item.get('actor'))
+    rows = [r for r in (manifest.get('assets') or {}).get('rows') or [] if isinstance(r, dict)]
+    if rows:
+        # (the models it was built with, captured from the workspace's assets: what its proof compares)
+        result.data['assets'] = [dict(kind=r.get('kind'), id=r.get('id'), state=r.get('state'), revision=r.get('revision'),
+                                      digest=r.get('digest')) for r in rows]
+        result.note('assets', 'built with the workspace\'s %s' % ', '.join(
+            '%s %s %s' % (r.get('kind'), r.get('id'), 'revision %s (%s)' % (r.get('revision'), str(r.get('digest'))[:12])
+                          if r.get('state') == 'ok' else '(%s)' % r.get('state')) for r in rows))
+        changed = assets_changed(ws, manifest)
+        if changed:
+            result.warn('stale-assets', 'a model changed while it built: %s. Build again' % '; '.join(c['words'] for c in changed))
     result.keep(kept, 'the package\'s manifest')
     result.summary = 'A %s build of revision %s (attempt %s, run %s): %s, %.1f MB%s.' % (
         'quick' if quick else 'full (lit)', document.get('revision'), attempt, run.name, expected['variant'], result.data['megabytes'],
@@ -871,7 +895,17 @@ def run_runs(args):
     current_sha = sha256(saved[1]) if saved else None
     variant = ((saved[0].get('output') or {}).get('shipAs')) if saved else None
     package = package_now(ws, variant) if variant else (None, None)
-    rows = [run_row(r.record, current_sha, package) for r in folder.all_runs()[:args.limit]]
+    runs = folder.all_runs()[:args.limit]
+    rows = [run_row(r.record, current_sha, package) for r in runs]
+    for run, row in zip(runs, rows):
+        if row['current']:
+            # (a build of the save as it is now, of models the workspace holds otherwise now, is no current build)
+            try:
+                changed = assets_changed(ws, read_json(run.path('manifest.json')))
+            except (OSError, ValueError):
+                changed = []
+            if changed:
+                row.update(current=False, assetsChanged=[c['words'] for c in changed])
     result.data['runs'] = rows
     result.revision = saved[0].get('revision') if saved else None
     # (the newest attempt of each kind, apart: a quick build's checks are never a baked one's)
@@ -895,6 +929,8 @@ def newest_words(r, current_sha):
         return ', current'
     if r['state'] == 'built' and not r['verified']:
         return ', unverified'
+    if r.get('assetsChanged'):
+        return ', built with models changed since (%s)' % '; '.join(r['assetsChanged'])
     if r['sha256'] != current_sha:
         return ', of an earlier save'
     return ', its package replaced since' if r['state'] == 'built' else ''
