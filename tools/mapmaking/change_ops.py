@@ -112,7 +112,7 @@ class Edit(ThingChanges, MissionChanges, FeatureChanges):
         self.warnings.append('%s: %s' % (self.where, words))
 
     def view(self):
-        view = project_view.View(self.doc, None, self.scenes)
+        view = project_view.View(self.doc, None, self.scenes, assets=self.assets)
         view.scene, view.origin, view.assemblies = self.scene, list(self.scene.origin) if self.scene else None, self.assemblies
         return view
 

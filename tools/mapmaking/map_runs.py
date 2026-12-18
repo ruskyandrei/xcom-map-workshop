@@ -544,7 +544,10 @@ def compile_saved(ws, key, client):
     game, note = editor_settings.game_install(ws.settings())
     if game is None:
         raise Stop(UNAVAILABLE, 'the game install: %s' % note, code='no-game')
-    spec, report = compiler.compile_project(document, scene.s, [], compiler.Library(ws.cache, game, ws.imported), [])
+    # (the models it places captured from the workspace's assets beside the run, as a Build captures them)
+    import model_assets
+    spec, report = model_assets.compile_with(ws, document, run.path('assets'), lambda assets: compiler.compile_project(
+        document, scene.s, [], compiler.Library(ws.cache, game, ws.imported), [], assets=assets))
     report['export'] = str(scene.path)
     kept = run.keep_json('compile-report.json', report)
     for level, items in (('error', report.get('errors') or []), ('warning', report.get('warnings') or [])):

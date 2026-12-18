@@ -10,6 +10,8 @@ asset found in the workspace's store (`mapmaker asset list` lists the same), and
 The donor is the compiler's choice at each compile (model_donor.choose on the map being built); a record's `from` is
 only a hint, so the hint here is the same rule's choice on the map the generator runs on. Nothing here writes.
 """
+from pathlib import Path
+
 import paths
 paths.use('viewer', 'bake', 'editor')
 
@@ -120,6 +122,26 @@ class Assets:
         return donor['from'], donor.get('component') or game_scene.short(donor['actor'])
 
 
+def compile_with(ws, document, folder, compile):
+    """`compile(assets)` given the models `document` names captured from the workspace's assets into `folder`, as a
+    Build captures them (asset_pins.capture), so the map maker's compile reads the workspace's models; None when it
+    names none. `folder` None: a scratch folder of the workspace's, gone after."""
+    import asset_pins
+    if not asset_pins.references(document):
+        return compile(None)
+    assets = Assets.of(ws)
+    if folder is not None:
+        pins = asset_pins.capture(assets.store, document, folder)
+        pins.cache = assets.cache
+        return compile(pins)
+    import tempfile
+    ws.state.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=ws.state, prefix='compile-assets-') as scratch:
+        pins = asset_pins.capture(assets.store, document, Path(scratch) / 'assets')
+        pins.cache = assets.cache
+        return compile(pins)
+
+
 def refused_fields(record):
     """The fields a model's record sets that it never carries, with why, as the compiler refuses them (model_edits.REFUSED;
     `sizeBy`, its size being the request's scale): [(field, why)]. Set to nothing a field asks nothing."""
@@ -128,4 +150,4 @@ def refused_fields(record):
     return [(f, why) for f, why in rules if record.get(f) not in (None, False)]
 
 
-__all__ = ['Assets', 'refused_fields']
+__all__ = ['Assets', 'compile_with', 'refused_fields']

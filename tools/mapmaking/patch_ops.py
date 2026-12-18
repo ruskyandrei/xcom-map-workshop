@@ -90,6 +90,20 @@ def kind_of(record, override=False):
     return 'piece'
 
 
+def model_of(record):
+    """A placed model's request (its `generated` of kind model), or None."""
+    g = record.get('generated') if isinstance(record, dict) else None
+    return g if isinstance(g, dict) and g.get('kind') == 'model' else None
+
+
+def model_words(g):
+    """A placed model said by its asset: its id, the revision it names, its scale, and that it has no hit points."""
+    ref = g.get('model') if isinstance(g.get('model'), dict) else {}
+    scale = g.get('scale') if isinstance(g.get('scale'), list) else [1, 1, 1]
+    return 'the model %s, revision %s, scale %s, no hit points' % (
+        ref.get('asset'), ref.get('revision'), '/'.join('%g' % v if isinstance(v, (int, float)) else str(v) for v in scale))
+
+
 def _number(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
@@ -163,7 +177,8 @@ def _record_changes(part, a, b, ident, word, override=False):
             r = B[key]
             source = r.get('from') if isinstance(r.get('from'), dict) else None
             text = ('the map\'s own %s %s %s' % (kind_of(r, True), short(key), _override_words(r)) if override else
-                    '%s %s %s at %s%s' % (said['added'], kind_of(r), short(key), _place(r), ' (from %s %s)' % (
+                    '%s %s %s at %s%s' % (said['added'], kind_of(r), short(key), _place(r), ' (%s)' % model_words(model_of(r))
+                                          if model_of(r) else ' (from %s %s)' % (
                         source.get('package'), short(source.get('actor'))) if source else ''))
             out.append(_change(part, 'deleted' if override and r.get('deleted') else 'added', key, text, kind=kind_of(r, override)))
     for key in A:
@@ -182,6 +197,10 @@ def _record_changes(part, a, b, ident, word, override=False):
         if 'rotation' in fields: words.append('turned %s -> %s' % (_shown(old.get('rotation')), _shown(new.get('rotation'))))
         if 'deleted' in fields: words.append('deleted' if new.get('deleted') else 'deleted no more')
         rest = [f for f in fields if f not in ('location', 'rotation', 'deleted')]
+        if 'generated' in rest and model_of(old) and model_of(new):
+            # (a model's asset or scale, said by the asset)
+            rest.remove('generated')
+            words.append('%s -> %s' % (model_words(model_of(old)), model_words(model_of(new))))
         words += ['%s %s -> %s' % (f, _shown(old.get(f), 60), _shown(new.get(f), 60)) for f in rest]
         change = 'moved' if set(fields) <= {'location', 'rotation'} else 'deleted' if fields == ['deleted'] and new.get('deleted') else 'changed'
         out.append(_change(part, change, key, '%s %s %s %s' % (said['changed'], kind_of(new, override), short(key), '; '.join(words)),

@@ -197,5 +197,151 @@ class ChangeLists(test_project_edits.Editing):
                 self.assertEqual(self.now()[1], data)
 
 
+
+class Element:
+    def __init__(self, lo, hi):
+        self.lo, self.hi = lo, hi
+
+
+class BuiltPiece:
+    """A built piece as tile_world reads one: its actor's name, class and what the cover sweep meets of it."""
+
+    def __init__(self, name, box, cls='XComLevelActor'):
+        self.actor, self.name, self.cls = 0, name, cls
+        self.box_solids = [Element(box[0::2], box[1::2])] if box else []
+
+
+class FakeBuilt:
+    corner, dims = (0.0, 0.0, 0.0), (20, 20, 3)
+
+    def __init__(self, pieces):
+        self._poses = {pc: ((0, 0, 0), (0, 0, 0)) for pc in pieces}
+
+    def poses(self):
+        return self._poses
+
+    def pieces_of(self, record, mesh=None):
+        return []
+
+
+class Checks(unittest.TestCase):
+    """What the checks know of a placed model: its box from its asset at its scale, its roles, the overlap, support and
+    door parts, a missing asset named, inspect and the diff's words, the cover audit over its built cuts."""
+
+    def setUp(self):
+        self.assets = store_with_models(self, 'market-stall')
+        self.scene = game_scene.Scene(sf.scene_data())
+        self.doc = Doc(base(), self.scene, sf.kept_sources(), assets=self.assets)
+
+    def pieces(self, document=None, assets='mine'):
+        import project_checks
+        return project_checks.Pieces(document or self.doc.document(), None, None, self.doc.tags,
+                                     assets=self.assets if assets == 'mine' else assets)
+
+    def test_its_box_and_roles_are_its_assets(self):
+        d = self.doc
+        a = d.model('market-stall', 960, 0, 0, deg=90, scale=[1, 1, 1.5], flags={'floor': True})
+        item = next(p for p in self.pieces().items if p['actor'] == a)
+        self.assertEqual((item['kind'], item['cls'], item['how'], item['asset']), ('model', 'model', 'asset', 'market-stall'))
+        want = turned_box([0, 128, 0, 256, 0, 96], 960, 0, 0, 90)
+        for got, w in zip(item['box'], want):
+            self.assertAlmostEqual(got, w, places=2)
+        self.assertTrue(item['collides'])
+        self.assertTrue(item['roles']['cover'])
+        self.assertTrue(item['roles']['floor'])          # (the placement's flag over the asset's role: a deck)
+
+    def test_overlap_and_support_take_models(self):
+        import command_results
+        import project_checks
+        d = self.doc
+        d.model('market-stall', 0, 0, 0, tag='one')
+        d.model('market-stall', 10, 10, 0, tag='two')
+        d.model('market-stall', 960, 960, 300, tag='high')
+        result = command_results.Result('check project', 'yard')
+        project_checks.check_overlaps(result, self.pieces(), [0, 0, 0])
+        floors = [(48 + 96 * i, 48 + 96 * j, 0) for i in range(12) for j in range(12)]
+        project_checks.check_support(result, self.pieces(), [0, 0, 0], floors)
+        found = {(f['code'], f['message'].split(' ')[0]) for f in result.findings}
+        self.assertIn('overlap', {c for c, _ in found})
+        floats = [f for f in result.findings if f['code'] == 'floats']
+        self.assertEqual(len(floats), 1)
+        self.assertIn('high', floats[0]['message'])
+
+    def test_a_missing_asset_is_named_and_nothing_crashes(self):
+        import command_results
+        import project_checks
+        d = self.doc
+        a = d.model('market-stall', 0, 0, 0, tag='stall')
+        document = d.document()
+        gone = store_with_models(self, 'water-tank')
+        result = command_results.Result('check project', 'yard')
+        data = dict(sf.scene_data(), lights=[], lightMetadata=dict(version=1, areaMatcher=1))
+        project_checks.check_document(result, document, game_scene.Scene(data), assets=gone, key='yard')
+        missing = [f for f in result.findings if f['code'] == 'model-missing']
+        self.assertEqual(len(missing), 1, result.findings)
+        self.assertIn('market-stall', missing[0]['message'])
+        self.assertIn(game_scene.short(a), missing[0]['message'])
+        self.assertIn('water-tank', missing[0]['message'])       # (the ids the workspace has)
+        self.assertFalse([f for f in result.findings if f['code'] == 'part-failed'], result.findings)
+
+    def test_inspect_and_the_diff_say_it_by_its_asset(self):
+        import patch_ops
+        import project_view
+        d = self.doc
+        d.model('market-stall', 960, 0, 0)
+        before = copy.deepcopy(d.document())
+        a = d.model('market-stall', 0, 0, 0, scale=[-1, 1, 1])
+        after = d.document()
+        record = next(r for r in after['added'] if r['actor'] == a)
+        e = project_view.View(after, self.scene, assets=self.assets).added_entry(record)
+        self.assertEqual(e.kind, 'made model')
+        out = e.as_dict()
+        self.assertEqual(out['model'], dict(asset='market-stall', revision=1, scale=[-1.0, 1.0, 1.0], hitPoints='none',
+                                            name='Market Stall', current=1))
+        self.assertIn('no hit points', e.line())
+        self.assertIn('"Market Stall"', e.line())
+        self.assertNotIn('durability', out)
+        self.assertIsNotNone(out['box'])
+        changes = patch_ops.diff(before, after)['changes']
+        said = [c['text'] for c in changes if c['part'] == 'added']
+        self.assertTrue(any('the model market-stall, revision 1, scale -1/1/1, no hit points' in s for s in said), said)
+        again = copy.deepcopy(after)
+        next(r for r in again['added'] if r['actor'] == a)['generated']['scale'] = [2, 2, 2]
+        said = [c['text'] for c in patch_ops.diff(after, again)['changes']]
+        self.assertTrue(any('scale -1/1/1' in s and 'scale 2/2/2' in s for s in said), said)
+        gone = project_view.View(after, self.scene, assets=store_with_models(self)).added_entry(record)
+        self.assertIn('no model market-stall', gone.as_dict()['model']['missing'])
+
+    def test_the_cover_audit_judges_a_model_over_its_cuts_and_warns_of_the_gap(self):
+        import command_results
+        import cover_checks
+        d = self.doc
+        a = d.model('market-stall', 10, 0, 0, tag='stall')
+        b = d.model('market-stall', 480, 480, 0, tag='kiosk', flags={'cover': False})
+        name = game_scene.short(a)
+        # (the stall built as two cuts; its collision ends 42 units into the tile past its +X side)
+        built = FakeBuilt([BuiltPiece(name + '_part1', [10, 74, 0, 256, 0, 64]),
+                           BuiltPiece(name + '_part2', [74, 138, 0, 256, 0, 64]),
+                           BuiltPiece(game_scene.short(b), [480, 608, 480, 736, 0, 64])])
+        rows, passed = cover_checks.judged(built, self.pieces())
+        row, = rows
+        self.assertEqual(row['item']['actor'], a)
+        self.assertEqual(len(row['built']), 2)
+        self.assertEqual(row['box'], [10.0, 138.0, 0.0, 256.0, 0.0, 64.0])
+        self.assertEqual(row['gaps'], [('+X', 42)])
+        self.assertIn('kiosk', ' '.join(passed['its cover switched off']))
+        result = command_results.Result('check cover', 'yard')
+        cover_checks.report_audit(result, [dict(label=row['item']['label'], actor=a, block=None, gaps=row['gaps'], lacking=[],
+                                                sides=4, tile=[0, 0, 0])], passed)
+        gap, = [f for f in result.findings if f['code'] == 'cover-gap']
+        self.assertEqual(gap['level'] if 'level' in gap else gap.get('kind'), 'warning')
+        self.assertIn('42 units into the tile past its +X side', gap['message'])
+
+    def test_the_drop_waits_for_a_models_mesh_where_the_page_says(self):
+        import surface_drop
+        self.assertIn("typeof viewer.modelMeshReady === 'function'", surface_drop.DROP)
+        self.assertIn('unwaitedModels', surface_drop.DROP)
+
+
 if __name__ == '__main__':
     unittest.main()

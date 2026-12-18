@@ -20,7 +20,7 @@ Checked: [test_project_edits.py](../../tools/mapmaking/tests/test_project_edits.
 move, turn, flags, scale back to the asset's own, delete; each refusal leaves the saved copy byte for byte);
 `run_tests.py mapmaking -k test_placed_models -k test_project_edits -k test_change_lists`.
 
-Known gaps: `model-set` names the asset's current revision whether or not the asset changed, as a save of the page
-does.
+Known gaps: `model-set` names the asset's current revision whether or not the asset changed (the revision last seen,
+which the Build reads only as a note).
 
 Agent use: `mapmaker patch apply --help` lists both operations with their fields; `mapmaker asset list` gives the ids.
