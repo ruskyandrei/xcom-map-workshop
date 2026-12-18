@@ -13,7 +13,9 @@ Statuses:
 ## Open now
 
 - F-480 (18 December, the asset library's L1b trial). A placed model builds offline, quick and baked, on a map
-  and on the test stage; not played yet (its materials group, its glow and its mask want a game check).
+  and on the test stage; the baked map build played in [EXP-190](experiments/EXP-190-placed-models-in-the-game.md)
+  (its materials group, sRGB mask and role properties drew rightly, F-481). Left: the quick and stage builds in the
+  game, KB-89, KB-90, plain Enemy Within.
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
   [EXP-160](experiments/EXP-160-startup-grid.md) repeated the failure. The landed layout played up to 20.
@@ -879,8 +881,74 @@ plan's A8, after F-388's eight maps).
   `PROP_Glass` and of `BLDG_Enterable` with Disable_Normals on; it slices every other output of every map an
   instance uses. `PROP_Glass`'s opacity comes out a constant (0.1 at the defaults).
 
+### F-481 · Placed models play: their materials group loads, they draw, light, block, give cover and survive a load
+**Verified** (18 December 2026, [EXP-190](experiments/EXP-190-placed-models-in-the-game.md): F-480's baked URB_Bar
+build, a model of about 21,000 triangles placed twice, one hidden run on the LWR v3 lab copy with saving).
+- **Loads and draws.** The instance and three textures in `XComMapEdGeo.Materials`, the editor's own group, load with
+  the map: both placements are drawn in the model's own colours and detail, and the log has no line about a missing
+  shader map, a default material or any of the four objects.
+- **The roles as written** (F-433's fix): the packed mask stored as sRGB and the normal as `TC_Normalmap`
+  in `TEXTUREGROUP_WorldNormalMap` draw rightly: shine soft and on the armour, glow only where the mask puts it.
+- **Size and mirror in the mesh.** The placement at scale (-1.5, 1.5, 1.5), turned a quarter, with its actor and
+  component at scale one, is drawn half again as large, turned, and right side out (every face solid and lit from
+  outside).
+- **One mesh of 62,966 vertices** draws whole; the baked lighting sits on both like the ground round them.
+- **Collision.** A tile wholly inside the footprint gets no path (the cursor rests on the model's top); a soldier on
+  the tile beside a side that stops 8 units short of the tile edge reads cover 50, flags 8194, a half shield.
+- **Save and reload.** After a quicksave and its load both are drawn the same, the soldier still reads cover 50 and the
+  footprint still gets no path.
+
+### F-482 · The game holds a placed model's textures whole, at the size the Build's estimate gives
+**Verified** (18 December 2026, [EXP-190](experiments/EXP-190-placed-models-in-the-game.md), the console's
+`ListTextures`, which writes one row a texture to the log: sizes, `Max Size` and `Current Size` in KB, LOD group,
+name, `Streaming`, usage count).
+- The three textures are held at their full authored size, not streamed (`NO`), each used twice (by the two
+  placements' meshes): colour and normal 1,024 by 1,024 at 682 KB each, the mask 512 by 512 at 170 KB; 1,534 KB in all.
+- The Build's `assetWeight` puts them at 1,574,731 bytes, 0.25 % above the game's count: the estimate can be shown
+  to the user as what the textures cost in memory. For scale, the whole battle held 196,137 KB of textures
+  (`Total size: Current= 196137`), so these are 0.8 % of it.
+- The game's own textures of the same sizes (URB_Bar's arcade machine) stream and sat at 128 a side in the same table:
+  a placed model's textures cost their full size for the whole battle, the game's own only what the camera asks.
+- **Left.** The meshes' memory was not read in the game.
+
+### F-483 · At the glow strength 1 a pale glowing part still reads near white
+**Seen** (18 December 2026, [EXP-190](experiments/EXP-190-placed-models-in-the-game.md), a close shot).
+- The model's glow colour is cyan (its emissive texture's glowing texels about (64, 199, 243)) and the colour under
+  them a pale cyan (about 144, 212, 225). At the instance's `EmsValue` 1 its tubes are near white in their middle with
+  pale blue at their sides and shading across them; the small slots and windows read light blue. At 3 (EXP-146) the
+  tubes were burnt out to white.
+- The glow adds onto the colour texture, which carries the glow colour where the model glows (EXP-146): a part whose
+  colour is already pale reaches white at a lower strength than a dark one. A model that should glow in a saturated
+  colour needs a darker or more saturated colour under the glow, or a lower strength.
+
+### F-484 · Actors inside or against a placed model's collision log `ZELC ... returned normal with incorrect length`
+**Accepted** (18 December 2026, [EXP-190](experiments/EXP-190-placed-models-in-the-game.md), the game's log).
+- Lines `ZELC: Component '<the model's mesh>' with Owner '<the same>' returned normal with incorrect length
+  (0.000000).  ChkActor: <actor>`: for the second placement with the map's street lamp standing inside its footprint
+  (its emitter, 5, and a physics asset, 18), and for two Sectoids that stood against the models' sides (99 and 6) and
+  the trace manager (4). The log has the same line for the game's own pieces (a warehouse kit wall, a research outpost
+  wall) in other runs; nothing else went wrong with those actors.
+- One of the Sectoids stood on a tile the model's bounds cover 61 of 96 units of, pushed 29 units off the tile's
+  middle against the model. Which tiles a placed model closes is the game's to decide from its hulls (F-318); not
+  followed further.
+- **Seen with it.** The trial's places put a street lamp inside the second placement and the first one's gun rail
+  inside a truck's open box; the build kept both as placed and said nothing about the overlap.
+
+### F-485 · A load in a hidden run on lab3: the console goes off again, and Load Game opens on another game's tab
+**Verified** (18 December 2026, [EXP-190](experiments/EXP-190-placed-models-in-the-game.md); the game-test skill's
+load steps).
+- **The console.** Long War's `LWRSET console off` is logged again as the loaded battle starts (T-54), so console and
+  `shot` steps after a load are typed into the game as hotkeys: here they opened the shot view on a Sectoid (nothing
+  fired; `key ESCAPE` closed it). Send `key 0x91` after the load's wait, before any console step.
+- **The save list.** Load Game opened on the tab of an older Ironman game of the profile (its save first), not on
+  the run's quicksave; `key Q` moved to the tab with the quicksave (the tabs are game numbers, shown in the list's
+  header). Take the shot of the list the skill asks for before the first `key RETURN`, and change tabs if needed.
+- **After a pod reveal.** A teleport that revealed a pod left the camera on the pod: the next `goto` failed with "The
+  cursor lands on ..., not on ...". `key TAB` round to the soldier again put the camera back and the aim worked.
+
 ### F-480 · A placed model of the user's assets built offline, quick and baked, map and stage
-**Built offline; not played** (18 December 2026, the asset library's stage L1b: a private trial of a real model of
+**Built offline; the baked map build played in [EXP-190](experiments/EXP-190-placed-models-in-the-game.md)**
+(18 December 2026, the asset library's stage L1b: a private trial of a real model of
 21,020 triangles in the file, 20,992 built, one material and four pictures, imported into a scratch assets folder and
 placed twice, once turned a quarter and mirrored on x at 1.5 times, in a scratch URB_Bar project and on the blank
 test stage, then built quick and baked into scratch folders and read back).
@@ -898,9 +966,11 @@ test stage, then built quick and baked into scratch folders and read back).
 - **What it weighs** (`assetWeight`): 3.32 MB on disk and 7.02 MB in memory baked (two meshes 2.36 MB each, textures
   1.57 MB, the two placements' lightmaps 1.05 MB), 3.02 MB and 6.02 MB quick.
 - **Times.** URB_Bar quick 9.5 s, baked 32.6 s; the stage quick 8.0 s, baked 13.1 s; the stage's preparation 0.6 s.
-- **Open.** Not played: the materials group's net indices follow the game's own content packages (URB_Bar's
-  ArcadeMachine) but no game has loaded one; the glow at `EmsValue` 1 and the sRGB mask's look want a game check.
-  The page draws a model as its hint piece (KB-89); an older queue stops once after the upgrade (KB-90). Plain Enemy
+- **Played** (EXP-190, the baked URB_Bar build on the LWR v3 lab copy): the game loaded the group
+  `XComMapEdGeo.Materials` (its net indices following URB_Bar's ArcadeMachine), drew the sRGB mask and each texture's
+  role properties as the game's own, the glow at `EmsValue` 1 lit where the mask puts it (pale parts near white, F-483), the mirrored placement right
+  side out, and kept it all through a save and load (F-481); the textures' memory matched `assetWeight` (F-482).
+- **Open.** The quick build and the stage's builds not played. The page draws a model as its hint piece (KB-89); an older queue stops once after the upgrade (KB-90). Plain Enemy
   Within not read (no plain install here).
 
 ### F-433 · The game's textures by role: packed masks are sRGB, normals grouped and unpacked

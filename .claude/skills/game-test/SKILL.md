@@ -120,7 +120,9 @@ python tools/lab/hidden_game.py --game lab3 --map <Map> --squad tools/viewer/tes
 On `lab3` the console is off until a key turns it on (T-54): send `key 0x91` **after** the battle has loaded (after
 the wait for the intro's end, as a `send`, or as a `--step` behind the `wait 50`). Sent earlier it is undone as the
 battle loads, and console and `shot` steps are then typed into the game as hotkeys. The `waitlog` above matches an
-early line about 12 seconds in; the `wait 50` after it does the real waiting.
+early line about 12 seconds in; the `wait 50` after it does the real waiting. A loaded save turns it off again
+(`LWRSET console off` in the log): send `key 0x91` after every load's wait too, before any console or `shot` step
+(EXP-190's were typed as hotkeys and opened the shot view on an alien; F-485).
 
 Run it in the background; it is ready when `<out>\inbox` exists. Always give `--squad`: the game's own squad for this
 start cannot walk, and a move order then hangs the game. `--no-aliens` gives an empty map; `--play-file` takes a
@@ -187,7 +189,9 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   the map's highest (URB_Bar: 3, `m_iMaxFloor`): there it picks whatever is highest under the cursor, a roof or a
   platform 640 up alike.
 - **Put a soldier somewhere at once**: `aim <out> <x> <y> "console TeleportToCursor"`, then `key TAB` round to him
-  again (his paths are stale until he is reselected).
+  again (his paths are stale until he is reselected). A teleport that reveals a pod leaves the camera on the pod,
+  and the next `goto` or `aim` fails ("The cursor lands on ..."): `key TAB` round to him once more to bring the
+  camera back (F-485).
 - **Aliens**: `aim <out> <x> <y> "console DropSectoid"` (also DropMuton, DropThinMan, DropFloater and the rest of
   the cheat manager's Drop list). `console ToggleInvincibility` and `console killaliens 1` exist too.
 - **Shoot**: `key 1` (the shot view), `shot`, `key RETURN`.
@@ -230,9 +234,12 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
 - **Next soldier**: `key TAB`. **End the turn**: `console EndTurn`, then wait about 25 seconds.
 - Menus go by the arrow keys and Enter, `key ESCAPE` backs out.
 - **Save** (a `--saving` session): `key F10` is the quicksave; wait 8. **Load**: `key ESCAPE` (the pause menu),
-  `key DOWN 2`, `key RETURN` (Load Game: the newest save is first and selected; take a shot to be sure),
-  `key RETURN`, `key RETURN` again for the box that asks, then wait 60 for the map. Read the units again after a
-  load. The run's saves and the profile are put back when the session ends, so no save outlives it.
+  `key DOWN 2`, `key RETURN` (Load Game: the newest save of the tab it opens on is first and selected; take a shot
+  to be sure), `key RETURN`, `key RETURN` again for the box that asks, then wait 60 for the map. The list can open on
+  another game's tab (on lab3, an old Ironman game's): the tabs at its top are the profile's games, `key Q` and
+  `key E` move between them, and the run's save is the `QUICKSAVE` dated now; change tabs until the shot shows it
+  (F-485). After the load, `key 0x91` on lab3 (above), then read the units again. The run's saves and the profile are
+  put back when the session ends, so no save outlives it.
 - A move ordered onto a tile with a prop ends on a tile beside it: `goto` then says where he is.
 
 ### Sounds
