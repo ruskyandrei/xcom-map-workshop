@@ -54,6 +54,11 @@ findings F-430 to F-436) and EXP-146. Add a row or change a status in the commit
 Nothing has **failed** yet. Every row but the first is a material of the game's own; a written one (a recipe rather
 than a copy) is untested on every base.
 
+Over every material of the install (stage M1's index of the game's materials, F-461), each one whose root a map
+holds has a shader map with FLocalVertexFactory shaders, so no cell is incompatible on LWR. The index gives each game
+material its support from this table's **played** and **failed** rows (`tools/viewer/material_rows.py` `RUNS`, held to
+this table by `test_material_index.py`), else `measured` or `untested` by its uses, else `unknown`.
+
 ## What the editor's page draws of each (the Game look)
 
 From the same audits (A7): the page's slice of each base's compiled program, at the master's defaults. A case here

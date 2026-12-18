@@ -749,6 +749,61 @@ At the outer end of the wing the soldier had full cover but no step-out. The sto
 restored the step-out. At the other wall a ramp less than a unit above the flat floor cost two tiles
 all their cover (F-81). Extending the flat bank four units over the ramp restored it.
 
+### F-463 · A material's world repeat belongs to its uses, not to it alone
+**Measured** (18 December 2026, offline: the material index over the whole install, audit A2;
+[evidence](evidence/asset-library-m1-index-2026-12-18.md)).
+- Of the 3,692 materials with a path of their own, 1,000 tile with a repeat their uses agree on (within a factor of
+  two between the 10th and 90th percentile), 943 lie within one repeat wherever they are drawn (unwrapped props,
+  sheets of parts, atlases), 319 are ambiguous (the uses disagree, or some tile and some do not), 46 are trim bands
+  and 1,384 are drawn by no placed mesh at all (particles, decals, skeletal meshes, the interface).
+- The tiling ones: median 204 units a repeat, quartiles 191 and 384; 192 by 192 (two tiles) is the commonest, then
+  96 by 192, 320 by 320, 96 by 96 and 288 by 288.
+- One material's repeat strays between pieces: against the ground looks' own pieces, 70 of 109 tiling materials agree
+  within 10% with the median over all their uses and 39 do not (the spread runs about 0.75 to 1.2), and a look's
+  piece can stretch its material far from every other use (1,683 units a repeat along u where the rest have 192).
+  Against the band catalogue the uses agree within 10% for 47 of its 68 materials.
+- **Rule.** The index's repeat and tiling are a material's defaults for a made piece and a filter for a search; a
+  made piece's own texture coordinates set its repeat, and a look taken from a catalogue keeps the catalogue's
+  measure for its piece. `material_rows.repeat_of` takes the band catalogue's measure over the uses' where it has one.
+
+### F-462 · 1,333 of the game's 5,025 materials are maps' own instances, made for one placed piece
+**Measured** (18 December 2026, offline: the material index over the whole install).
+- Paths under a map's level (`TheWorld.PersistentLevel.<actor>.<component>.<name>`), every one a
+  `MaterialInstanceConstant` (mostly a tint of a prop's or a fracturing piece's material, whose parent draws with a
+  permutation: 1,183 of the 1,192 instances that take a parent's permutation are these). They are counted among L0's
+  5,025 and 4,256 and are no material to copy: a closure of one is refused (`not an asset of the donor`).
+- **Fix.** The index lists them with the restriction `level` and its search never answers one; its counts give them
+  (`levelOwn`). What a placed piece's own instance tints is the piece's to keep (the library's pieces copy it with
+  the piece).
+
+### F-461 · Every game material whose root a map holds has shaders with FLocalVertexFactory
+**Measured** (18 December 2026, offline: the material index over the whole install, audit A1; F-430's question
+asked of every material, not only the candidate bases).
+- The install's shader cache has a shader map for all 4,860 materials whose root some map holds: 4,826 by the exact
+  rule, 34 by values alone (`material_programs.match`), 867 maps in all, and every one of them has FLocalVertexFactory
+  shaders. So on this install no material is confirmed incompatible with a plain or a fracturing made piece; what is
+  not known is whether the game's other code paths (a fracturing piece's broken state, a permutation's switches)
+  draw it right, which only a game run says.
+- The 165 materials under the 41 roots no map holds (decal and effect masters: charred, blood, weapon scars) are
+  `unknown`: their shaders can't be matched without the root's record. Unknown is never taken as incompatible.
+- **Rule.** A material's support on a kind of piece is `played` or `failed` only from a game run of its base,
+  permutation and kind (the support table, `material_rows.RUNS`, counted on the install kind it was played on),
+  `measured` where its shaders are there and the game's own maps draw it on that kind of piece, `untested` where only
+  its shaders are known, `incompatible` only where the cache lacks them.
+
+### F-460 · The index of the game's materials matches L0 and takes half a minute
+**Measured** (18 December 2026, offline: `viewer.py materials scan` into a scratch cache, ten workers).
+- 156 donor maps (the install's 152 and 4 of the library of imported maps) read in 34 s cold and merged again in 5 to
+  8 s warm; the records take 39.6 MB (about 250 KB a map) and the index 15.6 MB. Through a workspace's own test
+  server with six workers and the shader cache decompressed for the first time it took 70 s.
+- The counts are L0's: 5,025 materials held by the game's maps, 782 roots, 4,256 instances, 1,607 with a
+  permutation of their own, 41 roots no map holds. 198 more are held only by the imported maps, kept apart.
+- 86 paths are held in more than one version (vectors differ in 78); the index takes the version most game maps hold
+  and never offers another as the source.
+- A map's tables alone name its materials in about a tenth of a second (`material_scan.locate`), against a second to
+  open it and about four to read its record whole: a caller that needs a few paths reads only the maps that hold them
+  (a cold `resolve` of two paths held by 17 maps: 23.5 s, again 2.5 s).
+
 ### F-437 · EXP-146's split came from the shape's corner budget, not the 16-bit limit; the proof timed again
 **Measured** (18 December 2026, offline on the asset library branch, the proof's private model and its staged
 prefab test; [EXP-146](experiments/EXP-146-a-blender-model-in-the-game.md) corrected).
