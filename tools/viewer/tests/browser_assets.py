@@ -5,10 +5,14 @@ put aside), its size changed by a white handle and its pivot by the view gizmo w
 undo step each, saved as revision 2, then Place: the map back and the model on the pointer, placed with a click. Where
 an install is set: the project saved, Build options showing the forecast of what the model adds, a quick Build whose
 window shows the measured box. A rigged file refused with its remedy, leaving the library as it was; the model deleted
-from its card and restored.
+from its card and restored. A large generated file sent with the network held back: its progress shown and moving,
+Cancel closing the window and leaving nothing in the server's uploads or its library; a file dropped on the Assets side
+opening the Import a model window with what was found, cancelled, nothing kept.
 
 Its run's server starts with an empty scratch assets folder (never the owner's): a server whose library is not empty
 skips the empty side's part."""
+import base64
+import struct
 import sys
 import tempfile
 import time
@@ -31,6 +35,23 @@ def fixtures(folder):
     good.write_bytes(sf.box_model(size=(1.0, 1.0, 1.2)))
     bad.write_bytes(sf.rigged_model())
     return good, bad
+
+
+def large_file(folder, megabytes=64):
+    """A large .glb (a glTF container whose binary chunk is `megabytes` MiB of filler) in `folder`: sent for its
+    progress and its Cancel, never read as a model."""
+    size = megabytes << 20
+    head = b'{"asset":{"version":"2.0"},"buffers":[{"byteLength":%d}]}' % size
+    head += b' ' * (-len(head) % 4)
+    path = folder / 'smoke-large.glb'
+    with open(path, 'wb') as f:
+        f.write(struct.pack('<4sII', b'glTF', 2, 12 + 8 + len(head) + 8 + size))
+        f.write(struct.pack('<I4s', len(head), b'JSON') + head)
+        f.write(struct.pack('<I4s', size, b'BIN\0'))
+        block = bytes(range(256)) * 4096
+        for _ in range(megabytes):
+            f.write(block)
+    return path
 
 
 def listing(page):
@@ -180,6 +201,76 @@ def check_refused_and_restore(page, bad, aid):
     key(page, 'Escape')
 
 
+def uploads_of(page):
+    """The names of the files waiting in the server's uploads (its assets folder, the agents' listing names it)."""
+    sys.path.insert(0, str(HERE.parent))
+    import asset_store
+    root = page.evaluate("() => fetch('/assets/library.json?weight=0', { cache: 'no-store' }).then(r => r.json()).then(r => r.folder)")
+    folder = Path(root) / asset_store.STATE / 'uploads' if root else None
+    return sorted(p.name for p in folder.iterdir()) if folder and folder.is_dir() else []
+
+
+def settled(page, before, seconds=30):
+    """The server's uploads back as they were `before` (an aborted send is let go when its connection closes)."""
+    end = time.time() + seconds
+    while time.time() < end and uploads_of(page) != before:
+        time.sleep(0.5)
+    return uploads_of(page)
+
+
+def check_progress_and_cancel(page, large):
+    """A large file sent with the network held back: its progress moves, Cancel closes the window and keeps nothing."""
+    assets_side(page)
+    before, models = uploads_of(page), [m['id'] for m in listing(page)['models']]
+    cdp = page.context.new_cdp_session(page)
+    cdp.send('Network.enable')
+    cdp.send('Network.emulateNetworkConditions', dict(offline=False, latency=0, downloadThroughput=-1, uploadThroughput=8 << 20))
+    try:
+        with page.expect_file_chooser() as chooser:
+            page.locator('#openAssetImport').click()
+        chooser.value.set_files(str(large))
+        page.wait_for_selector('#assetImportDialog:not([hidden])', timeout=20000)
+        sent = "() => +(/: (\\d+)%/.exec(document.querySelector('#assetImportProgressText').textContent) ?? [0, -1])[1]"
+        page.wait_for_function(f"() => ({sent})() >= 1", timeout=60000)
+        first = page.evaluate(sent)
+        page.wait_for_function(f"() => ({sent})() > {first}", timeout=60000)
+        later = page.evaluate(sent)
+        assert 0 < first < later < 100, (first, later)
+        assert page.locator('#assetImportProgress').is_visible() and 'Sending smoke-large.glb' in page.locator('#assetImportProgressText').inner_text()
+        page.locator('#assetImportStop').click()
+        page.wait_for_selector('#assetImportDialog', state='hidden', timeout=20000)
+    finally:
+        cdp.send('Network.emulateNetworkConditions', dict(offline=False, latency=0, downloadThroughput=-1, uploadThroughput=-1))
+        cdp.detach()
+    assert settled(page, before) == before, uploads_of(page)
+    assert [m['id'] for m in listing(page)['models']] == models
+
+
+def check_dropped(page, good):
+    """A file dropped on the Assets side: the drop zone while it is over, the Import window with what was found;
+    cancelled, nothing kept."""
+    assets_side(page)
+    before, models = uploads_of(page), [m['id'] for m in listing(page)['models']]
+    zone = page.evaluate("""([name, data]) => {
+      const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+      const dt = new DataTransfer(); dt.items.add(new File([bytes], name, { type: 'model/gltf-binary' }));
+      const form = document.querySelector('#openAssetForm');
+      for (const type of ['dragenter', 'dragover']) form.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+      const shown = !document.querySelector('#openAssetDrop').hidden;
+      form.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      return shown && document.querySelector('#openAssetDrop').hidden; }""", ['smoke-dropped.glb', base64.b64encode(good.read_bytes()).decode()])
+    assert zone, 'the drop zone shows while a file is over the window, and goes when it is dropped'
+    page.wait_for_selector('#assetImportDialog:not([hidden])', timeout=20000)
+    page.wait_for_function("() => !document.querySelector('#assetImportFound').hidden", timeout=120000)
+    assert 'smoke-dropped.glb' in page.locator('#assetImportDialog').inner_text()
+    assert 'Collision' in page.locator('#assetImportFound').inner_text()
+    page.locator('#assetImportCancel').click()
+    page.wait_for_selector('#assetImportDialog', state='hidden', timeout=20000)
+    assert settled(page, before) == before, uploads_of(page)
+    assert [m['id'] for m in listing(page)['models']] == models
+    key(page, 'Escape')
+
+
 def check_assets(ctx):
     errors = []
     if not ctx.args.projects:
@@ -193,6 +284,8 @@ def check_assets(ctx):
             check_place(page, aid)
             check_build(page)
             check_refused_and_restore(page, bad, aid)
+            check_progress_and_cancel(page, large_file(Path(folder)))
+            check_dropped(page, good)
         assert not errors, errors
     finally:
         page.close()
