@@ -22,7 +22,10 @@ deleted or retried on a guess.
 (a byte-range lock on Windows, flock elsewhere): it is released when its holder ends, however it ends, and never taken
 from a live holder because time passed. Builds take it to put a package in place, readers (Install in the game, the map
 pack, Play in game) to read or copy one, so no reader sees half a swap. `FileLock` is the same lock for other files
-(the server's ownership of its build queue: buildqueue.py).
+(the server's ownership of its build queue: buildqueue.py; the user's asset library: asset_store.py).
+
+`swap_folder` and `recover_folder` do the same for a store whose documents are folders (an asset's record and its
+files): a revision staged whole, swapped in under a journal, the one before it kept whole (the notes at their place).
 """
 import contextlib
 import json
@@ -340,3 +343,133 @@ def recover_all(output, wait=0.0):
         except OSError as error:
             results[variant] = dict(state='blocked', reason='%s could not be settled: %s' % (variant, error))
     return results
+
+
+# ---- a folder of several files swapped whole (the user's assets: asset_store.py)
+#
+# A store whose documents are folders (an asset's record and its files) saves a revision by writing it whole into a
+# staging folder, then swapping it in, keeping the folder that was there whole as the previous revision. As for a
+# package, the swap is renames under a journal, written before anything moves:
+#
+#   1. the journal (`journal`): the final folder, the staged one, where the folder that was there goes for now
+#      (`aside`) and where the previous revision is kept (`previous`), and how the new folder is told (`check`: a file
+#      of it and that file's SHA-256);
+#   2. the folder that was there renamed aside; 3. the staged one renamed into place; 4. the journal says committed;
+#   5. the older previous revision deleted and the one set aside kept as the previous; 6. the journal deleted.
+#
+# `recover_folder` settles a journal left by a writer that stopped: a new folder wholly in place (its check file's
+# hash) is kept and the steps after it finished; otherwise the folder set aside comes back. A journal it can't read,
+# or whose paths leave the store's root, blocks with the reason: nothing is moved on a guess. The store's writer
+# holds its own lock (FileLock) around a save and a recovery.
+
+FOLDER_SCHEMA = 'xcom-map-workshop/folder-swap'
+
+
+def move_folder(source, target):
+    """A folder (or a file) renamed, a refusal of the rename tried again for a while (a scanner holding a file): the
+    one place a store of folders moves them."""
+    return _move(source, target)
+
+
+def _digest_of(path):
+    import hashlib
+    try:
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def swap_folder(journal, final, staging, previous, check, root, boundary=None):
+    """Put `staging` in place as `final`, the folder that was there kept whole as `previous` (an older one there
+    deleted). `check`: (a file name of the new folder, its SHA-256). `root`: the store's folder, which every path must
+    be inside. boundary(name), when given, is called after each step (tests stop there). Returns a list of warnings (an
+    older revision that could not be deleted yet). A PublishError when the new folder could not be put in place: the
+    old one is then as it was."""
+    journal, final, staging, previous = Path(journal), Path(final), Path(staging), Path(previous)
+    boundary = boundary or (lambda name: None)
+    settled = recover_folder(journal, root)
+    if settled and settled.get('state') == 'blocked':
+        raise Blocked(settled['reason'])
+    for path in (final, staging, previous, journal):
+        if not _within(path, root):
+            raise PublishError('%s is not inside %s' % (path, root))
+    aside = previous.with_name('%s.%s.aside' % (previous.name, uuid.uuid4().hex[:12]))
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    aside.parent.mkdir(parents=True, exist_ok=True)
+    _write(journal, dict(schema=FOLDER_SCHEMA, schemaVersion=SCHEMA_VERSION, state='prepared', final=str(final),
+                         staging=str(staging), aside=str(aside), previous=str(previous),
+                         check=dict(file=check[0], sha256=check[1]), at=time.time()))
+    boundary('journal')
+    moved = False
+    try:
+        if final.exists():
+            _move(final, aside)
+            moved = True
+            boundary('old-aside')
+        _move(staging, final)
+    except OSError as error:
+        try:
+            if moved:
+                _move(aside, final)
+            journal.unlink(missing_ok=True)
+        except OSError as rollback:
+            raise Blocked('The swap needs recovery (%s): close the files in %s and try again.' % (rollback, final)) from error
+        raise PublishError('%s could not be put in place (%s); it is as it was.' % (final.name, error)) from error
+    boundary('new-in-place')
+    _write(journal, dict(json.loads(journal.read_text(encoding='utf-8')), state='committed'))
+    boundary('committed')
+    warnings = _keep_aside(aside, previous)
+    boundary('kept')
+    journal.unlink(missing_ok=True)
+    return warnings
+
+
+def _keep_aside(aside, previous):
+    """The folder set aside made the previous revision: the older one there deleted first."""
+    warnings = []
+    if aside.exists():
+        if previous.exists():
+            try:
+                shutil.rmtree(previous) if previous.is_dir() else previous.unlink()
+            except OSError as error:
+                warnings.append('the revision before the last, %s, could not be deleted yet (%s)' % (previous, error))
+                return warnings
+        _move(aside, previous)
+    return warnings
+
+
+def recover_folder(journal, root):
+    """Settle a folder swap's journal (the notes above), the store's lock held by the caller. None when there is none,
+    else dict(state, reason): committed (the new folder kept, the one before it kept as the previous revision),
+    restored (the folder that was there put back), kept (nothing had moved), blocked (it can't be settled)."""
+    journal = Path(journal)
+    if not journal.is_file():
+        return None
+    try:
+        data = json.loads(journal.read_text(encoding='utf-8'))
+        if not isinstance(data, dict) or data.get('schema') != FOLDER_SCHEMA or data.get('schemaVersion') != SCHEMA_VERSION:
+            raise ValueError('not a folder swap\'s journal of this editor')
+        final, staging, aside, previous = (Path(data[k]) for k in ('final', 'staging', 'aside', 'previous'))
+        check = data['check']
+        if not all(_within(p, root) for p in (final, staging, aside, previous)) or data.get('state') not in ('prepared', 'committed') \
+                or not isinstance(check, dict) or not isinstance(check.get('file'), str) or '/' in check['file'] \
+                or '\\' in check['file'] or not isinstance(check.get('sha256'), str):
+            raise ValueError('its paths or its state are not a journal\'s')
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        return dict(state='blocked', reason='%s can\'t be settled (%s): writes there wait until it is looked at and moved '
+                                            'away' % (journal, error))
+    new_in_place = final.is_dir() and _digest_of(final / check['file']) == check['sha256']
+    if data['state'] == 'committed' or new_in_place:
+        warnings = _keep_aside(aside, previous)
+        journal.unlink(missing_ok=True)
+        return dict(state='committed', reason='the new revision of %s is in place%s' % (
+            final.name, ('; ' + warnings[0]) if warnings else ''))
+    if aside.exists():
+        if final.exists():
+            return dict(state='blocked', reason='%s and the copy set aside, %s, are both there: writes wait until one is '
+                                                'moved away' % (final, aside))
+        _move(aside, final)
+        journal.unlink(missing_ok=True)
+        return dict(state='restored', reason='the revision of %s before the save that stopped is back in place' % final.name)
+    journal.unlink(missing_ok=True)
+    return dict(state='kept', reason='nothing had moved: %s is as it was' % final.name)

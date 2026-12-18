@@ -1,0 +1,45 @@
+{
+ "schema": "xcom-map-workshop/model",
+ "schemaVersion": 1,
+ "id": "crate",
+ "revision": 3,
+ "name": "Crate",
+ "tags": [
+  "props",
+  "wood"
+ ],
+ "origin": {
+  "how": "import",
+  "file": "crate.glb",
+  "at": "2026-12-18T10:00:00Z"
+ },
+ "licence": "CC0",
+ "credits": "Made in code by the tests",
+ "size": 1.5,
+ "pivot": [
+  0,
+  0,
+  0
+ ],
+ "slots": [
+  {
+   "name": "No material",
+   "source": null
+  }
+ ],
+ "collision": {
+  "mode": "hulls"
+ },
+ "light": {
+  "density": 0.2
+ },
+ "created": "2026-12-18T10:00:00Z",
+ "savedAt": "2026-12-18T10:05:00Z",
+ "files": {
+  "model.glb": {
+   "role": "model",
+   "bytes": 760,
+   "sha256": "36eb4a662e474def14666061d365d478cf4e68660e46d8e5c32f3a4d367372b7"
+  }
+ }
+}

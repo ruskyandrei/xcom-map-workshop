@@ -1,0 +1,869 @@
+"""The user's own assets on disk (the asset library plan, sections 3, 4.2 and 4.3): models, materials made from
+pictures and saved looks, in the folder the `assets` setting names (by default beside the projects: settings.py).
+
+    models/<id>/asset.json          xcom-map-workshop/model, schemaVersion 1: the record
+    models/<id>/model.glb           the self-contained .glb the user imported, as it was
+    materials/<id>/material.json    xcom-map-workshop/material, schemaVersion 1
+    materials/<id>/<slot>.<ext>     its pictures, named by their slot and their kind (told by their bytes)
+    looks/<id>.json                 xcom-map-workshop/look, schemaVersion 1: a saved look
+    .workshop/                      what stays on this computer (hidden on Windows):
+      store.lock                    the store's lock, held by whoever writes (publication.FileLock)
+      journal/<kind>-<id>.json      a revision being swapped in (publication.swap_folder), settled before any listing
+      staging/<token>/              a revision written whole before it is swapped in
+      previous/<kind>/<id>          the revision before the current one, kept whole (a look: <id>.json)
+      deleted/<kind>/<when> <id>/   a deleted asset (asset/, and previous/ when it had one), until it is restored
+
+An id is the asset's folder (or a look's file) name, local to its kind: 1 to 64 lower-case letters, digits and
+hyphens (asset_refs.id_problem), made from the asset's name when it is imported and kept by a rename. A file of an
+asset is named by its role (`model.glb`) or slot and kind (`diffuse.png`), never by the file the user chose: the
+original's name is kept as text in the record (`origin.file`), never used as a path.
+
+A record keeps the id, the revision, the name, tags, when it was made and saved, where it came from (`origin`), the
+licence and credits given with it, and each file's role, bytes and SHA-256 (`files`); a model adds its size and pivot,
+its slots, collision, light and flags (`validate` says each one's form). Every save writes a whole revision: its files
+written and hashed in a staging folder, its record checked, a model's file read through the one checked reader
+(model_file.read), the revision it was based on checked (`expected`, 0 for a new asset; 409 with the revision when
+another was saved since) with the conditions a tool's write names (`require`: projects.conditions, revision and
+drafts) under the store's lock, and the folder swapped in at once with the one before kept whole. A save that stops
+part way leaves the asset as it was, or as the new revision whole: the journal is settled before the store is listed
+or written again. Import copies the chosen file in: nothing refers to the original afterwards, and moving or removing
+it changes nothing. Deleting moves the asset to .workshop/deleted, from which `restore` puts it back.
+
+What an older editor wrote is read as it is and never written on open: a record of a schema this editor reads is
+checked whole (a file put in the folder by hand is trusted no more than an import); one of a newer schema is listed
+as such (`state: newer`) and refused for any change, so it is never overwritten by an older format; one that can't be
+read is listed with the reason. A change of format is written only when the user saves that asset.
+
+content_digest(kind, record, file_digests) is the asset's content: a SHA-256 over its canonical record (all but its
+bookkeeping: its id, revision, when it was saved and made, its name, tags, origin, licence and credits) and each file's
+SHA-256 by name and role, so two machines' revision 3 are told apart by it, and a rename, or the same model imported
+under another id, leaves it as it was. What is derived from it (tools/bake/asset_model.py) lives in the cache under
+that digest.
+"""
+import contextlib
+import hashlib
+import json
+import math
+import os
+import re
+import shutil
+import struct
+import sys
+import threading
+import time
+import uuid
+from pathlib import Path
+
+if str(Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.append(str(Path(__file__).resolve().parents[1]))     # tools/paths.py (review finding 54)
+import paths  # noqa: E402
+import atomic_files  # noqa: E402
+import asset_refs  # noqa: E402
+import publication  # noqa: E402
+from projects import SHA256, ProjectError, conditions, hide, now, os_reason, unmet  # noqa: E402
+
+paths.use('bake')
+import model_file  # noqa: E402
+
+KINDS = ('model', 'material', 'look')
+SCHEMAS = dict(model='xcom-map-workshop/model', material='xcom-map-workshop/material', look='xcom-map-workshop/look')
+# The schema this editor writes, and every schema it reads (each kept readable for as long as a user's disk can hold
+# one: a fixture of each is in tests/asset_fixtures).
+SCHEMA_VERSION = dict(model=1, material=1, look=1)
+READ_VERSIONS = dict(model=(1,), material=(1,), look=(1,))
+FOLDERS = dict(model='models', material='materials', look='looks')
+RECORD = dict(model='asset.json', material='material.json')     # a look is one file, looks/<id>.json
+STATE = '.workshop'
+LOCK_WAIT = 30.0
+# what a tool's write may require of an asset (projects.CONDITIONS without the picture: an asset keeps none of its own;
+# its thumbnails are drawn in the cache)
+CONDITIONS = ('revision', 'drafts')
+# what the content digest leaves out: what names and describes an asset, not what it gives a map
+BOOKKEEPING = ('id', 'revision', 'savedAt', 'created', 'name', 'tags', 'origin', 'licence', 'credits')
+COMMON = ('schema', 'schemaVersion', 'id', 'revision', 'name', 'tags', 'created', 'savedAt', 'origin', 'licence', 'credits')
+MAX_TAGS, TAG = 32, re.compile(r'[^\x00-\x1f]{1,40}')
+MAX_SLOTS = model_file.SLOTS
+MAX_FILES = 64
+FILE_NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,62}\.(?:glb|png|jpg|tga|dds)')
+COLLISION_MODES = ('hulls', 'boxes', 'given', 'none')   # (made in later stages, but for hulls: the record names them)
+LIGHT_DENSITY = (0.001, 4.0)
+MODEL_LIGHT = 0.2           # a model's lightmap texels a unit to start with (the plan's 6.4)
+PIVOT_MAX = 1e6
+PICTURE_KINDS = (('png', b'\x89PNG\r\n\x1a\n'), ('jpg', b'\xff\xd8\xff'), ('dds', b'DDS '))
+SLOT_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,63}')
+LOOK_PIECES = ('wall', 'slab', 'ground')
+LOOK_VALUES = 4096          # a saved look's numbers and words in all, as data only
+FLAG_ROLES = ('walking', 'cover', 'sight', 'floor', 'mouse')
+ORIGINS = ('import', 'made')
+
+
+def bad(message, status=422, **extra):
+    return ProjectError(status, 'This asset can\'t be used: ' + message, **extra)
+
+
+# ---------------------------------------------------------------- records
+
+def _text(value, most, what, empty=False):
+    if not isinstance(value, str) or len(value) > most or (not empty and not value.strip()) or any(ord(c) < 32 and c not in '\n\t' for c in value):
+        raise bad(f'{what} is not a text of {"0" if empty else "1"} to {most} characters.')
+    return value
+
+
+def _number(value, low, high, what):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not low <= value <= high:
+        raise bad(f'{what} is not a number from {low:g} to {high:g}.')
+    return value
+
+
+def _record(value, known, what, required=()):
+    if not isinstance(value, dict):
+        raise bad(f'{what} is not a record.')
+    missing = [k for k in required if k not in value]
+    if missing:
+        raise bad(f'{what} lacks {", ".join(missing)}.')
+    unknown = sorted(str(k) for k in set(value) - set(known))
+    if unknown:
+        raise bad(f'{what} has {", ".join(unknown[:4])}, which this editor doesn\'t know.')
+    return value
+
+
+def _data(value, what, budget, depth=0):
+    """A saved look's numbers as data only: records with word keys, lists, finite numbers, true or false, null and
+    short texts, at most 8 deep and LOOK_VALUES in all."""
+    budget[0] -= 1
+    if budget[0] < 0 or depth > 8:
+        raise bad(f'{what} holds too much.')
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if not isinstance(k, str) or not SLOT_NAME.fullmatch(k):
+                raise bad(f'{what} has a field this editor can\'t take.')
+            _data(v, what, budget, depth + 1)
+    elif isinstance(value, list):
+        for v in value:
+            _data(v, what, budget, depth + 1)
+    elif isinstance(value, str):
+        _text(value, 200, what, empty=True)
+    elif value is not None and not isinstance(value, bool):
+        _number(value, -1e9, 1e9, what)
+
+
+def _common(document, kind, asset_id):
+    if document.get('id') != asset_id:
+        raise bad('the record belongs to another asset (its id is not its folder\'s name).')
+    _text(document.get('name'), 120, 'its name')
+    tags = document.get('tags', [])
+    if not isinstance(tags, list) or len(tags) > MAX_TAGS or not all(isinstance(t, str) and TAG.fullmatch(t) for t in tags):
+        raise bad(f'its tags are not a list of up to {MAX_TAGS} words of up to 40 characters.')
+    revision = document.get('revision')
+    if isinstance(revision, bool) or not isinstance(revision, int) or not 1 <= revision <= asset_refs.REVISION_MAX:
+        raise bad('its revision is not a whole number from 1.')
+    for key in ('created', 'savedAt'):
+        _text(document.get(key), 40, f'its {key}')
+    origin = _record(document.get('origin'), ('how', 'file', 'at'), 'its origin', ('how',))
+    if origin['how'] not in ORIGINS:
+        raise bad('its origin is not an import or made here.')
+    if 'file' in origin:
+        _text(origin['file'], 255, 'its origin\'s file name')
+    if 'at' in origin:
+        _text(origin['at'], 40, 'its origin\'s time')
+    if document.get('licence') is not None:
+        _text(document['licence'], 200, 'its licence')
+    if document.get('credits') is not None:
+        _text(document['credits'], 2000, 'its credits')
+
+
+def _files(document, roles):
+    """Its files: {name: {role, bytes, sha256}}, each name a plain file name, each role one `roles` allows."""
+    files = document.get('files')
+    if not isinstance(files, dict) or not 1 <= len(files) <= MAX_FILES:
+        raise bad(f'its files are not a record of 1 to {MAX_FILES}.')
+    for name, entry in files.items():
+        if not isinstance(name, str) or not FILE_NAME.fullmatch(name):
+            raise bad('it names a file this editor doesn\'t keep (%r).' % str(name)[:60])
+        _record(entry, ('role', 'bytes', 'sha256'), f'its file {name}', ('role', 'bytes', 'sha256'))
+        if entry['role'] not in roles:
+            raise bad(f'its file {name} has a role this editor doesn\'t know.')
+        if isinstance(entry['bytes'], bool) or not isinstance(entry['bytes'], int) or not 0 < entry['bytes'] <= model_file.FILE_BYTES:
+            raise bad(f'its file {name}\'s size is not a number of bytes.')
+        if not isinstance(entry['sha256'], str) or not SHA256.fullmatch(entry['sha256']):
+            raise bad(f'its file {name}\'s hash is not a SHA-256.')
+    return files
+
+
+def _validate_model(document):
+    _record(document, COMMON + ('files', 'size', 'pivot', 'slots', 'collision', 'light', 'flags'), 'it',
+            ('files', 'size', 'pivot', 'slots', 'collision', 'light'))
+    files = _files(document, ('model',))
+    if [n for n, e in files.items() if e['role'] == 'model'] != ['model.glb']:
+        raise bad('it keeps its model as anything but one model.glb.')
+    problem = asset_refs.size_problem(document['size'])
+    if problem:
+        raise bad(problem[1] + '.')
+    pivot = document['pivot']
+    if not isinstance(pivot, list) or len(pivot) != 3:
+        raise bad('its pivot is not three numbers.')
+    for v in pivot:
+        _number(v, -PIVOT_MAX, PIVOT_MAX, 'its pivot')
+    slots = document['slots']
+    if not isinstance(slots, list) or not 1 <= len(slots) <= MAX_SLOTS:
+        raise bad(f'its slots are not a list of 1 to {MAX_SLOTS}.')
+    sources = set()
+    for k, slot in enumerate(slots):
+        _record(slot, ('name', 'source'), f'its slot {k + 1}', ('name', 'source'))
+        _text(slot['name'], 120, f'its slot {k + 1}\'s name')
+        source = slot['source']
+        if source is not None and (isinstance(source, bool) or not isinstance(source, int) or not 0 <= source < model_file.MAX_ITEMS):
+            raise bad(f'its slot {k + 1}\'s source is not one of the file\'s materials.')
+        if source in sources:
+            raise bad('two of its slots take one material of the file.')
+        sources.add(source)
+    collision = _record(document['collision'], ('mode',), 'its collision', ('mode',))
+    if collision['mode'] not in COLLISION_MODES:
+        raise bad(f'its collision is none of {", ".join(COLLISION_MODES)}.')
+    light = _record(document['light'], ('density',), 'its light', ('density',))
+    _number(light['density'], *LIGHT_DENSITY, 'its light density')
+    if 'flags' in document:
+        flags = document['flags']
+        if not isinstance(flags, dict) or not flags or any(k not in FLAG_ROLES for k in flags) or \
+                any(not isinstance(v, bool) for v in flags.values()):
+            raise bad('its flags are not walking, cover, sight, floor and mouse, each true or false.')
+
+
+def _validate_material(document):
+    _record(document, COMMON + ('files', 'base', 'pictures', 'repeat', 'values'), 'it', ('files', 'base', 'pictures'))
+    files = _files(document, ('picture',))
+    if document['base'] is not None:
+        problem = asset_refs.reference_problem(document['base'], 'material')
+        if problem or 'game' not in document['base']:
+            raise bad('its base is not one of the game\'s materials ({"game": "Package.Group.Name"}).')
+    pictures = document['pictures']
+    if not isinstance(pictures, dict) or len(pictures) > MAX_FILES:
+        raise bad('its pictures are not a record of its slots.')
+    for slot, name in pictures.items():
+        if not isinstance(slot, str) or not SLOT_NAME.fullmatch(slot):
+            raise bad('it has a picture slot this editor can\'t take.')
+        if name not in files:
+            raise bad(f'its slot {slot} names a picture it does not keep.')
+    if sorted(files) != sorted(set(pictures.values())):
+        raise bad('it keeps a picture no slot takes.')
+    repeat = document.get('repeat')
+    if repeat is not None:
+        if not isinstance(repeat, list) or len(repeat) != 2:
+            raise bad('its repeat is not two numbers.')
+        for v in repeat:
+            _number(v, 1, 1e5, 'its repeat')
+    values = document.get('values', {})
+    if not isinstance(values, dict) or len(values) > 64:
+        raise bad('its values are not a record of up to 64.')
+    for key, value in values.items():
+        if not isinstance(key, str) or not SLOT_NAME.fullmatch(key):
+            raise bad('it has a value this editor can\'t take.')
+        if isinstance(value, list):
+            if len(value) not in (3, 4):
+                raise bad(f'its value {key} is not a number, or three or four.')
+            for v in value:
+                _number(v, -1e6, 1e6, f'its value {key}')
+        else:
+            _number(value, -1e6, 1e6, f'its value {key}')
+
+
+def _validate_look(document):
+    _record(document, COMMON + ('piece', 'look', 'trims', 'body', 'mappings', 'materials'), 'it', ('piece', 'look'))
+    if document['piece'] not in LOOK_PIECES:
+        raise bad(f'its piece is none of {", ".join(LOOK_PIECES)}.')
+    _text(document['look'], 200, 'its base look')
+    trims = document.get('trims')
+    if trims is not None and trims != 'none':
+        _record(trims, ('look', 'side'), 'its trims', ('look', 'side'))
+        _text(trims['look'], 200, 'its trims\' look')
+        if trims['side'] not in ('A', 'B'):
+            raise bad('its trims\' side is not A or B.')
+    budget = [LOOK_VALUES]
+    for key in ('body', 'mappings'):
+        if key in document:
+            if not isinstance(document[key], dict):
+                raise bad(f'its {key} is not a record.')
+            _data(document[key], f'its {key}', budget)
+    materials = document.get('materials', {})
+    if not isinstance(materials, dict) or len(materials) > 32:
+        raise bad('its materials are not a record of up to 32 zones.')
+    for zone, entry in materials.items():
+        if not isinstance(zone, str) or not SLOT_NAME.fullmatch(zone):
+            raise bad('it has a zone this editor can\'t take.')
+        _record(entry, ('material',), f'its zone {zone}', ('material',))
+        problem = asset_refs.reference_problem(entry['material'], 'material')
+        if problem:
+            raise bad(f'its zone {zone}: {problem[1]}.')
+
+
+VALIDATORS = dict(model=_validate_model, material=_validate_material, look=_validate_look)
+
+
+def check_schema(document, kind, writing=False):
+    """A record of `kind` of a schema this editor reads; `writing`: of the one it writes. A record of a newer schema
+    is a 409 with `code` newer and its `schemaVersion`: listed as such, never changed."""
+    if not isinstance(document, dict) or document.get('schema') != SCHEMAS[kind]:
+        raise ProjectError(422, f'This is not an XCOM Map Workshop {kind}.', code='unreadable')
+    version = document.get('schemaVersion')
+    if isinstance(version, int) and not isinstance(version, bool) and version > SCHEMA_VERSION[kind]:
+        raise ProjectError(409, f'This {kind} was saved by a newer editor ({kind} schema {version}; this editor reads '
+                                f'{", ".join(map(str, READ_VERSIONS[kind]))}). It is left as it is: open it with the '
+                                f'newer editor.', code='newer', schemaVersion=version)
+    if version not in READ_VERSIONS[kind]:
+        raise ProjectError(422, f'This {kind}\'s schema version {version!r} is not one this editor reads.', code='unreadable')
+    if writing and version != SCHEMA_VERSION[kind]:
+        raise ProjectError(409, f'A save writes {kind} schema {SCHEMA_VERSION[kind]}.', code='stale')
+
+
+def validate(kind, document, asset_id, writing=False):
+    """The whole record checked (the module's notes); a ProjectError that says why."""
+    if kind not in KINDS:
+        raise ProjectError(400, f'No asset kind {kind!r}: they are {", ".join(KINDS)}.')
+    check_schema(document, kind, writing)
+    _common(document, kind, asset_id)
+    VALIDATORS[kind](document)
+
+
+def content_digest(kind, record, file_digests):
+    """The asset's content (the module's notes): a SHA-256 of its canonical record without its bookkeeping and of
+    each file's SHA-256 (`file_digests`: {name: SHA-256 of the bytes as read}) by name and role."""
+    kept = {k: v for k, v in record.items() if k not in BOOKKEEPING and k != 'files'}
+    files = {name: dict(role=entry['role'], sha256=file_digests[name]) for name, entry in sorted((record.get('files') or {}).items())}
+    canonical = json.dumps(dict(kept, files=files), sort_keys=True, separators=(',', ':'), ensure_ascii=False)
+    return hashlib.sha256(b'xcom-map-workshop asset content 1\0' + kind.encode() + b'\0' + canonical.encode('utf-8')).hexdigest()
+
+
+def picture_kind(data):
+    """'png', 'jpg' or 'dds' by a picture's first bytes, or None."""
+    return next((k for k, magic in PICTURE_KINDS if data.startswith(magic)), None)
+
+
+def check_picture(name, data):
+    """A material's picture: its kind told by its bytes, the one its name says, its sides from its header within the
+    import's limit (model_file.PICTURE_SIDE). Nothing is decoded."""
+    kind = picture_kind(data)
+    if kind is None or not name.endswith('.' + kind):
+        raise bad(f'its picture {name} is not the {name.rsplit(".", 1)[-1].upper()} picture its name says.')
+    if kind == 'dds':
+        if len(data) < 128:
+            raise bad(f'its picture {name} is cut short.')
+        height, width = struct.unpack_from('<II', data, 12)
+    else:
+        import io
+        from PIL import Image
+        try:
+            with Image.open(io.BytesIO(data)) as im:
+                width, height = im.size
+        except (OSError, ValueError, Image.DecompressionBombError) as error:
+            raise bad(f'its picture {name} does not read ({error}).') from None
+    side = max(width, height)
+    if side > model_file.PICTURE_SIDE:
+        raise bad(f'its picture {name} is {width} by {height} pixels, more than the {model_file.PICTURE_SIDE} a side a '
+                  f'picture may have: make it smaller.', limit=model_file.PICTURE_SIDE, found=side)
+
+
+def slug(name, fallback='model'):
+    """An asset id made from a name: lower-case letters and digits, everything else one hyphen, at most 48 long."""
+    text = re.sub(r'[^a-z0-9]+', '-', str(name).lower()).strip('-')[:48].strip('-') or fallback
+    return text + '-1' if text in asset_refs.DEVICES else text
+
+
+# ---------------------------------------------------------------- the store
+
+class AssetStore:
+    """The assets folder (`root`): listed, read, saved, imported, deleted and restored (the module's notes)."""
+
+    def __init__(self, root):
+        self.root = Path(root)
+        self.lock = threading.RLock()
+        self._held, self._depth = None, 0
+        self.recovered = []         # what the last recovery settled: [dict(journal, state, reason)]
+
+    # ---- places
+    def kind_folder(self, kind):
+        if kind not in KINDS:
+            raise ProjectError(400, f'No asset kind {kind!r}: they are {", ".join(KINDS)}.')
+        return self.root / FOLDERS[kind]
+
+    def place(self, kind, asset_id):
+        """The asset's folder (a look's file)."""
+        problem = asset_refs.id_problem(asset_id)
+        if problem:
+            raise ProjectError(404, f'No such {kind}: {problem[1]}.')
+        folder = self.kind_folder(kind)
+        return folder / (asset_id + '.json' if kind == 'look' else asset_id)
+
+    def record_path(self, kind, asset_id):
+        place = self.place(kind, asset_id)
+        return place if kind == 'look' else place / RECORD[kind]
+
+    def state(self, *parts):
+        return self.root.joinpath(STATE, *parts)
+
+    def _state_folder(self, *parts):
+        top = self.state()
+        if not top.is_dir():
+            top.mkdir(parents=True, exist_ok=True)
+            hide(top)
+        folder = self.state(*parts)
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
+
+    def journal(self, kind, asset_id):
+        return self.state('journal', f'{kind}-{asset_id}.json')
+
+    def previous(self, kind, asset_id):
+        return self.state('previous', kind, asset_id + ('.json' if kind == 'look' else ''))
+
+    # ---- the lock
+    @contextlib.contextmanager
+    def locked(self, wait=None, reading=False):
+        """The store's lock, held by this process (one thread at a time) and against other programs
+        (publication.FileLock on .workshop/store.lock). `reading`: a store that can't be written is read unlocked."""
+        with self.lock:
+            if self._depth == 0:
+                if reading and not self.state().is_dir():
+                    lock = None                 # (nothing has been written: there is no journal to settle)
+                else:
+                    try:
+                        self._state_folder()
+                        lock = publication.FileLock(self.state('store.lock'))
+                        got = lock.acquire(LOCK_WAIT if wait is None else wait)
+                    except OSError as error:
+                        if not reading:
+                            raise ProjectError(500, f'The asset library can\'t be written: {os_reason(error)}.') from None
+                        lock, got = None, True
+                    if not got:
+                        raise ProjectError(409, 'Another program is writing the asset library; try again in a moment.',
+                                           code='busy')
+                self._held = lock
+            self._depth += 1
+            try:
+                yield
+            finally:
+                self._depth -= 1
+                if self._depth == 0:
+                    if self._held is not None:
+                        self._held.release()
+                    self._held = None
+
+    def recover(self):
+        """Every interrupted save settled (publication.recover_folder) and staging folders no journal names removed,
+        under the lock. Gives what was settled; a journal that can't be settled is listed `blocked` and left."""
+        found = []
+        with self.locked(reading=True):
+            if self._held is None:
+                return found
+            journals = sorted(self.state('journal').glob('*.json')) if self.state('journal').is_dir() else []
+            for journal in journals:
+                result = publication.recover_folder(journal, self.root)
+                if result:
+                    found.append(dict(result, journal=journal.name))
+            live = set()
+            for journal in journals:
+                try:
+                    live.add(Path(json.loads(journal.read_text(encoding='utf-8'))['staging']).name)
+                except (OSError, ValueError, KeyError, TypeError):
+                    pass
+            staging = self.state('staging')
+            if staging.is_dir():
+                for folder in staging.iterdir():
+                    if folder.name not in live:
+                        shutil.rmtree(folder, ignore_errors=True)
+        self.recovered = found
+        return found
+
+    # ---- reading
+    def _read_record(self, path):
+        try:
+            return json.loads(path.read_text(encoding='utf-8'))
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as error:
+            raise ProjectError(422, f'{path.name} could not be read: {error}', code='unreadable') from None
+
+    def _summary(self, kind, asset_id, record):
+        files = record.get('files') or {}
+        out = dict(kind=kind, id=asset_id, name=record.get('name'), tags=record.get('tags', []),
+                   revision=record.get('revision'), savedAt=record.get('savedAt'), schemaVersion=record.get('schemaVersion'),
+                   state='ok', bytes=sum(e.get('bytes', 0) for e in files.values() if isinstance(e, dict)))
+        if kind == 'model':
+            out.update(size=record.get('size'), slots=len(record.get('slots') or []))
+        if kind == 'look':
+            out.update(piece=record.get('piece'))
+        return out
+
+    def list(self, kind=None, words=()):
+        """Every asset's summary (of `kind`, or all), by kind then name; one whose name or tags don't hold every word
+        of `words` (any case) left out. An asset of a newer schema is listed with `state: newer`, one that can't be read
+        with `state: unreadable` and its `error`. Interrupted saves are settled first."""
+        self.recover()
+        out = []
+        with self.locked(reading=True):
+            for k in ([kind] if kind else KINDS):
+                folder = self.kind_folder(k)
+                try:
+                    entries = sorted(folder.iterdir(), key=lambda p: p.name.lower()) if folder.is_dir() else []
+                except OSError:
+                    entries = []
+                for entry in entries:
+                    if entry.name.startswith('.'):
+                        continue
+                    asset_id = entry.name[:-5] if k == 'look' and entry.name.endswith('.json') else entry.name
+                    if (k == 'look') != entry.is_file():
+                        continue
+                    if asset_refs.id_problem(asset_id):
+                        out.append(dict(kind=k, id=asset_id, name=entry.name, state='unreadable',
+                                        error='Its name is not an asset id (lower-case letters, digits and hyphens).'))
+                        continue
+                    out.append(self._row(k, asset_id))
+        words = [w.lower() for w in words]
+        if words:
+            out = [r for r in out if all(w in ' '.join([str(r.get('name') or ''), r['id'], *map(str, r.get('tags') or [])]).lower()
+                                         for w in words)]
+        return sorted(out, key=lambda r: (KINDS.index(r['kind']), str(r.get('name') or '').lower(), r['id']))
+
+    def _row(self, kind, asset_id):
+        try:
+            record = self.load(kind, asset_id)
+        except ProjectError as error:
+            row = dict(kind=kind, id=asset_id, state='newer' if error.extra.get('code') == 'newer' else 'unreadable',
+                       error=error.message)
+            if error.extra.get('code') == 'newer':
+                try:
+                    raw = self._read_record(self.record_path(kind, asset_id)) or {}
+                    row.update(name=raw.get('name'), revision=raw.get('revision'), schemaVersion=raw.get('schemaVersion'))
+                except ProjectError:
+                    pass
+            return row
+        return self._summary(kind, asset_id, record)
+
+    def load(self, kind, asset_id):
+        """The asset's record, checked whole; a 404 when there is none, a 409 (`code` newer) for a newer schema's."""
+        path = self.record_path(kind, asset_id)
+        with self.locked(reading=True):
+            record = self._read_record(path)
+        if record is None:
+            raise ProjectError(404, f'No such {kind}: {asset_id}.', code='missing')
+        validate(kind, record, asset_id)
+        return record
+
+    def read_file(self, kind, asset_id, name, record=None):
+        """One of the asset's files, as kept: a 409 (`code` damaged) when its bytes are not the ones its record names."""
+        record = record or self.load(kind, asset_id)
+        entry = (record.get('files') or {}).get(name)
+        if entry is None or not FILE_NAME.fullmatch(name):
+            raise ProjectError(404, f'The {kind} {asset_id} keeps no file {name}.', code='missing')
+        try:
+            data = (self.place(kind, asset_id) / name).read_bytes()
+        except OSError as error:
+            raise ProjectError(409, f'The {kind} {asset_id}\'s {name} can\'t be read: {os_reason(error)}.', code='damaged') from None
+        if len(data) != entry['bytes'] or hashlib.sha256(data).hexdigest() != entry['sha256']:
+            raise ProjectError(409, f'The {kind} {asset_id}\'s {name} is not the file its record names (changed or '
+                                    f'damaged on disk).', code='damaged')
+        return data
+
+    def capture(self, kind, asset_id):
+        """(record, {name: bytes}, content digest) of the asset's current revision, read whole under the lock so a save
+        can't replace it mid-read, every file checked against its record."""
+        with self.locked(reading=True):
+            record = self.load(kind, asset_id)
+            files = {name: self.read_file(kind, asset_id, name, record) for name in sorted(record.get('files') or {})}
+        return record, files, content_digest(kind, record, {n: hashlib.sha256(b).hexdigest() for n, b in files.items()})
+
+    def drafts(self, kind, asset_id):
+        """The drafts a page keeps of an asset ([file]): none in this stage, whose page has none; the folder they will
+        be kept in is the one `require`'s drafts condition reads."""
+        folder = self.state('drafts', kind, asset_id)
+        try:
+            return sorted(p for p in folder.iterdir() if p.name.startswith('recovery') and p.suffix == '.json')
+        except OSError:
+            return []
+
+    def require(self, kind, asset_id, require, current):
+        """A tool's conditional write (projects.conditions: the revision, no drafts; an asset keeps no picture), checked
+        against the saved record `current` (or None) in the lock: what was checked, or a 409 naming what failed."""
+        wanted = conditions(require)
+        if 'picture' in wanted:
+            raise ProjectError(400, f'An asset keeps no picture of its own to require: this server checks '
+                                    f'{", ".join(CONDITIONS)} of an asset.')
+        found = {}
+        if 'revision' in wanted:
+            found['revision'] = current.get('revision', 0) if isinstance(current, dict) else 0
+        if 'drafts' in wanted:
+            found['drafts'] = len(self.drafts(kind, asset_id))
+        return unmet(kind, wanted, found)
+
+    # ---- writing
+    def new_id(self, kind, name):
+        """A free id made from `name` (slug), with -2, -3... when it is taken here (or kept among the deleted)."""
+        base = slug(name, kind)
+        taken = {p.name.lower()[:-5] if kind == 'look' else p.name.lower()
+                 for p in (self.kind_folder(kind).iterdir() if self.kind_folder(kind).is_dir() else [])}
+        for n in range(1, 10000):
+            candidate = base if n == 1 else f'{base[:60]}-{n}'
+            if candidate not in taken:
+                return candidate
+        raise ProjectError(409, f'No free id for {name!r}.')
+
+    def save(self, kind, asset_id, record, files=None, expected=0, require=None, boundary=None, read=None):
+        """Write the asset's next revision whole (the module's notes) if `expected` is its revision now (0: there is
+        none). `record`: its fields (the store sets schema, schemaVersion, id, revision, savedAt, created and files);
+        `files`: {name: bytes}, those the new revision takes anew (the others it keeps are the current revision's,
+        read and checked here). `read`: the model a caller has read from `files`' model.glb already (import_model), not
+        read again. Answers {kind, id, revision, savedAt, digest, files}."""
+        if kind not in KINDS:
+            raise ProjectError(400, f'No asset kind {kind!r}: they are {", ".join(KINDS)}.')
+        self.place(kind, asset_id)
+        if isinstance(expected, bool) or not isinstance(expected, int) or expected < 0:
+            raise ProjectError(400, 'expectedRevision must be a whole number.')
+        if require is not None:
+            conditions(require)
+        if not isinstance(record, dict):
+            raise bad('the record is not a record.')
+        files = dict(files or {})
+        for name, data in files.items():
+            if not isinstance(name, str) or not FILE_NAME.fullmatch(name) or not isinstance(data, (bytes, bytearray)):
+                raise bad('it names a file this editor doesn\'t keep (%r).' % str(name)[:60])
+        if kind == 'look' and files:
+            raise bad('a saved look keeps no files.')
+        if kind == 'material':
+            for name, data in files.items():
+                check_picture(name, bytes(data))
+        if kind == 'model' and 'model.glb' in files:
+            # the one checked reader, before anything is written (it is the expensive part: outside the lock)
+            model = read
+            if model is None:
+                try:
+                    model = model_file.read(bytes(files['model.glb']))
+                    model_file.verify_pictures(model)
+                except model_file.ModelError as error:
+                    raise ProjectError(422, 'This model can\'t be imported: ' + str(error), code=error.code,
+                                       where=error.where, **error.numbers) from None
+            _same_slots(record, [s if s >= 0 else None for s in model['slots']])
+        self.recover()
+        with self.locked():
+            current = self._current(kind, asset_id)
+            revision = current.get('revision', 0) if current else 0
+            if expected != revision:
+                raise ProjectError(409, f'This {kind} was saved elsewhere since (revision {revision}).', revision=revision,
+                                   code='conflict')
+            required = self.require(kind, asset_id, require, current) if require is not None else None
+            stamp = now()
+            document = {k: v for k, v in record.items() if k not in ('schema', 'schemaVersion', 'id', 'revision', 'savedAt',
+                                                                      'created', 'files')}
+            document = dict(schema=SCHEMAS[kind], schemaVersion=SCHEMA_VERSION[kind], id=asset_id, revision=revision + 1,
+                            **document, created=(current or {}).get('created') or stamp, savedAt=stamp)
+            if kind == 'look':
+                answer = self._save_look(asset_id, document, current)
+            else:
+                answer = self._save_folder(kind, asset_id, document, files, current, boundary)
+            if required is not None:
+                answer['required'] = required
+            return answer
+
+    def _current(self, kind, asset_id):
+        """The saved record (None when there is none), checked: a newer schema's or an unreadable one is never written
+        over."""
+        record = self._read_record(self.record_path(kind, asset_id))
+        if record is None:
+            if self.place(kind, asset_id).exists():
+                raise ProjectError(409, f'The {kind} {asset_id}\'s folder holds no record: move it away first.', code='unreadable')
+            return None
+        validate(kind, record, asset_id)
+        return record
+
+    def _save_folder(self, kind, asset_id, document, files, current, boundary):
+        kept = {}
+        if current is not None:
+            for name in current.get('files') or {}:
+                if name not in files:
+                    kept[name] = self.read_file(kind, asset_id, name, current)
+        if kind == 'model' and 'model.glb' in kept:
+            # (the file kept as it was: the slots are still its, as the current record names them)
+            _same_slots(document, [s.get('source') for s in current.get('slots') or []])
+        wanted = {**kept, **files}
+        document['files'] = {name: dict(role='model' if kind == 'model' else 'picture', bytes=len(data),
+                                        sha256=hashlib.sha256(data).hexdigest())
+                             for name, data in sorted(wanted.items())}
+        validate(kind, document, asset_id, writing=True)
+        token = uuid.uuid4().hex
+        staging = self._state_folder('staging') / token
+        try:
+            staging.mkdir()
+            for name, data in wanted.items():
+                with open(staging / name, 'wb') as f:
+                    f.write(data)
+                    f.flush()
+                    os.fsync(f.fileno())
+            text = json.dumps(document, indent=1, ensure_ascii=False) + '\n'
+            with open(staging / RECORD[kind], 'w', encoding='utf-8', newline='\n') as f:
+                f.write(text)
+                f.flush()
+                os.fsync(f.fileno())
+            # every file read back from the staging folder and held to its hash before the swap
+            for name, entry in document['files'].items():
+                if hashlib.sha256((staging / name).read_bytes()).hexdigest() != entry['sha256']:
+                    raise ProjectError(500, f'{name} did not read back as it was written; nothing was saved.')
+            self._state_folder('previous', kind)
+            self._state_folder('journal')
+            self.kind_folder(kind).mkdir(parents=True, exist_ok=True)
+            warnings = publication.swap_folder(
+                self.journal(kind, asset_id), self.place(kind, asset_id), staging, self.previous(kind, asset_id),
+                (RECORD[kind], hashlib.sha256(text.encode('utf-8')).hexdigest()), self.root, boundary)
+        except publication.PublishError as error:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise ProjectError(409 if isinstance(error, publication.Blocked) else 500, str(error), code='swap') from None
+        except OSError as error:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise ProjectError(500, f'Nothing was saved in {self.root}: {os_reason(error)}.') from None
+        except BaseException:
+            if not self.journal(kind, asset_id).is_file():
+                shutil.rmtree(staging, ignore_errors=True)
+            raise
+        digest = content_digest(kind, document, {n: e['sha256'] for n, e in document['files'].items()})
+        out = dict(kind=kind, id=asset_id, revision=document['revision'], savedAt=document['savedAt'], digest=digest,
+                   files=document['files'])
+        if warnings:
+            out['notes'] = warnings
+        return out
+
+    def _save_look(self, asset_id, document, current):
+        validate('look', document, asset_id, writing=True)
+        path = self.place('look', asset_id)
+        try:
+            self.kind_folder('look').mkdir(parents=True, exist_ok=True)
+            if current is not None:
+                previous = self.previous('look', asset_id)
+                self._state_folder('previous', 'look')
+                shutil.copyfile(path, previous.with_name(previous.name + '.tmp'))
+                atomic_files.replace(previous.with_name(previous.name + '.tmp'), previous)
+            atomic_files.write_text(path, json.dumps(document, indent=1, ensure_ascii=False) + '\n', sync=True,
+                                    temp=path.with_name(f'.{uuid.uuid4().hex}.tmp'))
+        except OSError as error:
+            raise ProjectError(500, f'Nothing was saved in {self.root}: {os_reason(error)}.') from None
+        return dict(kind='look', id=asset_id, revision=document['revision'], savedAt=document['savedAt'],
+                    digest=content_digest('look', document, {}), files={})
+
+    def import_model(self, source, name=None, tags=(), licence=None, credits=None, asset_id=None, preview=False,
+                     file_name=None):
+        """A model from a self-contained .glb (a path, or its bytes with `file_name`): read through the one checked
+        reader first, then copied in as a new asset (`asset_id`, else one made from its name). `preview`: what would be
+        written, nothing written. Answers {kind, id, record, facts, ...the save's answer}."""
+        try:
+            data = model_file.file_bytes(source)
+            model = model_file.read(data)
+            model_file.verify_pictures(model)
+        except model_file.ModelError as error:
+            raise ProjectError(422, 'This model can\'t be imported: ' + str(error), code=error.code, where=error.where,
+                               **error.numbers) from None
+        except OSError as error:
+            raise ProjectError(404, f'The file can\'t be read: {os_reason(error)}.', code='missing') from None
+        original = file_name or (Path(source).name if not isinstance(source, (bytes, bytearray)) else 'model.glb')
+        original = ''.join(c for c in str(original) if ord(c) >= 32)[:255] or 'model.glb'
+        name = (name or Path(original).stem or 'Model').strip()[:120] or 'Model'
+        if asset_id is not None:
+            problem = asset_refs.id_problem(asset_id)
+            if problem:
+                raise ProjectError(400, problem[1] + '.')
+        stamp = now()
+        record = dict(name=name, tags=list(tags), origin=dict(how='import', file=original, at=stamp),
+                      licence=licence, credits=credits, size=1, pivot=[0, 0, 0],
+                      slots=model_slots(model), collision=dict(mode='hulls'), light=dict(density=MODEL_LIGHT))
+        facts = model_file.facts(model)
+        if preview:
+            chosen = asset_id or self.new_id('model', name)
+            exists = self.record_path('model', chosen).exists()
+            return dict(kind='model', id=chosen, preview=True, exists=exists, record=record, facts=facts, bytes=len(data),
+                        sha256=hashlib.sha256(data).hexdigest())
+        with self.locked():
+            chosen = asset_id or self.new_id('model', name)
+            answer = self.save('model', chosen, record, {'model.glb': data}, expected=0, read=model)
+        return dict(answer, record=self.load('model', chosen), facts=facts)
+
+    # ---- deleting and restoring
+    def delete(self, kind, asset_id, expected=None):
+        """The asset moved to .workshop/deleted (its previous revision with it), not erased: answers {kept, entry}. A
+        newer schema's asset is left untouched (409). `expected`, when given, must be its revision now."""
+        self.recover()
+        with self.locked():
+            current = self._current(kind, asset_id)
+            if current is None:
+                raise ProjectError(404, f'No such {kind}: {asset_id}.', code='missing')
+            if expected is not None and current.get('revision') != expected:
+                raise ProjectError(409, f'This {kind} was saved elsewhere since (revision {current.get("revision")}).',
+                                   revision=current.get('revision'), code='conflict')
+            entry = f'{time.strftime("%Y%m%d-%H%M%S")} {asset_id}'
+            folder = self._state_folder('deleted', kind)
+            for n in range(2, 1000):
+                if not (folder / entry).exists():
+                    break
+                entry = f'{time.strftime("%Y%m%d-%H%M%S")}-{n} {asset_id}'
+            target = folder / entry
+            try:
+                target.mkdir()
+                place = self.place(kind, asset_id)
+                publication.move_folder(place, target / place.name)
+                previous = self.previous(kind, asset_id)
+                if previous.exists():
+                    publication.move_folder(previous, target / ('previous' + previous.suffix))
+            except OSError as error:
+                raise ProjectError(500, f'The {kind} could not be moved to the deleted assets: {os_reason(error)}.') from None
+            return dict(ok=True, kind=kind, id=asset_id, entry=entry, kept=target.relative_to(self.root).as_posix())
+
+    def deleted(self, kind=None):
+        """The deleted assets kept: [{kind, id, entry, name, revision}], newest first."""
+        out = []
+        for k in ([kind] if kind else KINDS):
+            folder = self.state('deleted', k)
+            for entry in sorted(folder.iterdir(), reverse=True) if folder.is_dir() else []:
+                asset_id = entry.name.split(' ', 1)[-1]
+                path = entry / (asset_id + '.json' if k == 'look' else asset_id)
+                try:
+                    record = self._read_record(path if k == 'look' else path / RECORD[k]) or {}
+                except ProjectError:
+                    record = {}
+                out.append(dict(kind=k, id=asset_id, entry=entry.name, name=record.get('name'), revision=record.get('revision')))
+        return out
+
+    def restore(self, kind, entry):
+        """A deleted asset put back under its id, which must be free: answers {kind, id, revision}."""
+        folder = self.state('deleted', kind)
+        if not isinstance(entry, str) or entry not in [p.name for p in (folder.iterdir() if folder.is_dir() else [])]:
+            raise ProjectError(404, f'No such deleted {kind}.', code='missing')
+        asset_id = entry.split(' ', 1)[-1]
+        place = self.place(kind, asset_id)
+        with self.locked():
+            if place.exists():
+                raise ProjectError(409, f'Another {kind} has the id {asset_id} now: delete or rename it first.', code='taken')
+            source = folder / entry / place.name
+            self.kind_folder(kind).mkdir(parents=True, exist_ok=True)
+            try:
+                publication.move_folder(source, place)
+                previous = folder / entry / ('previous' + ('.json' if kind == 'look' else ''))
+                if previous.exists() and not self.previous(kind, asset_id).exists():
+                    self._state_folder('previous', kind)
+                    publication.move_folder(previous, self.previous(kind, asset_id))
+                shutil.rmtree(folder / entry, ignore_errors=True)
+            except OSError as error:
+                raise ProjectError(500, f'The {kind} could not be put back: {os_reason(error)}.') from None
+            record = self.load(kind, asset_id)
+        return dict(ok=True, kind=kind, id=asset_id, revision=record.get('revision'))
+
+
+def model_slots(model):
+    """A model's slots as its record keeps them: [{name, source}], one for each material its triangles take (in the
+    order they first come; `source` None for the neutral slot of triangles with none)."""
+    return [dict(name=model['materials'][s]['name'] if s >= 0 else 'No material', source=s if s >= 0 else None)
+            for s in model['slots']]
+
+
+def _same_slots(record, have):
+    """A model's record names the slots its file has (`have`: their sources), each once."""
+    want = [s.get('source') for s in record.get('slots') or [] if isinstance(s, dict)]
+    if sorted(map(str, want)) != sorted(map(str, have)):
+        raise bad('its slots are not the materials its file\'s triangles take (%d in the file).' % len(have))
+
+
+__all__ = ['AssetStore', 'KINDS', 'SCHEMAS', 'SCHEMA_VERSION', 'READ_VERSIONS', 'content_digest', 'validate',
+           'model_slots', 'slug']
