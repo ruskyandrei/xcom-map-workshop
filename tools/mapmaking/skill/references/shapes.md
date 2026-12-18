@@ -128,6 +128,10 @@ option), or the light checks look for lighting the quick build never made.
 
 ## Making a shape
 
+A shape or a model? A made shape fits the game's own pieces, takes the game's materials and can break; a model of the
+workspace's assets ([models.md](models.md)) is drawn in its own textures and never breaks. Make from numbers what
+joins the map's walls, floors and ground; place a model for a thing with a form of its own, whose file exists.
+
 A made shape is a record of kind `shell` on a copy of a plain game piece (its donor): numbers the Build turns into a
 mesh with its own collision, lightmap and flags. A generator writes those numbers with the shape tools' libraries
 (`make` for profiles, paths, lofts and plates; `fit` to carry a piece's section along its open edge, bridge or close
