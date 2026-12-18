@@ -305,6 +305,8 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   moment; the Build brings them from their home map. What can't come (a piece of a level a mission streams in, a light
   the editor has no recipe for) is named in a banner, and the rest is placed. The copy is kept by this browser tab
   only, until the next copy; for something to keep or pass on, save a <a href="#prefabs">prefab</a>.</p>
+<p>To bring <a href="#nospawn">no-spawn volumes</a> between maps, copy them in the Spawns view.
+  Other spawn markers stay on their own map.</p>
 </div>
 
 <div class="task">
@@ -3203,6 +3205,10 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   in the <a href="#snap">snap's steps</a>, smoothly with snap off, by whole tiles and levels with snap on tiles. It is
   moved, stretched, copied (<kbd>Shift</kbd> on an arrow, <kbd>Ctrl</kbd>+<kbd>D</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd>
   and <kbd>Ctrl</kbd>+<kbd>V</kbd>), deleted and added like one.</p>
+<p>To reuse several boxes, select them in <b class="ui">Spawns</b> and press <kbd>Ctrl</kbd>+<kbd>C</kbd>.
+  Open the other map in the same tab, press <kbd>Ctrl</kbd>+<kbd>V</kbd> and click to place them together.
+  Snap affects placement. The boxes keep their sizes, spacing and both exclusion settings.
+  One undo removes the whole paste.</p>
 <figure class="zoom">
   <img src="shots/spawns-volume.webp" width="1080" height="675" alt="A no-spawn volume picked in the Spawns view, round a van in the Bar's street: its box, its white handles, its arrows and its panel">
 </figure>
@@ -3446,7 +3452,11 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
   straight tiles in one move or twenty in a dash on clear ground. The preview recovers the
   internal stat before applying LWR’s 2.4 multiplier and dropping the fraction. Obstacles,
   special moves and abilities can change the result.</p>
+<p>On a built map or prefab stage, the preview predicts which tiles connect after your edits.
+  For example, a shorter car can leave room to walk behind it. An untouched map uses its original connections.</p>
 <p>In an agent workspace use <code>mapmaker tactical --help</code> for the same queries.
+  For <code>range</code> and <code>route</code>, add <code>--basis predicted</code> to match a built map
+  or prefab stage. These commands use the stored connections by default.
   Use <code>--prefab-space</code> for the tile numbers in the builder.
   Tile and pair accept <code>--overlay</code> for a picture of the editor. Without it they need no browser.</p>
 
@@ -4994,8 +5004,25 @@ footer { margin-top: 70px; padding-top: 18px; border-top: 1px solid var(--line);
 </ul>
 
 <h2 id="new">New in this version</h2>
-<p>Follow the links for details of each addition since version 0.4.1. The latest changes are in 0.11.0, followed by
+<p>Follow the links for details of each addition since version 0.4.1. The latest changes are in 0.11.1, followed by 0.11.0,
   0.10.0, 0.9.3, 0.9.2, 0.9.1, 0.9.0, 0.8.3, 0.8.2, 0.8.1, 0.8.0, 0.7.2, 0.7.1, 0.7.0, 0.6.0, 0.5.3, 0.5.2, 0.5.1 and 0.5.0.</p>
+<table class="wrapfirst">
+  <tr><th>New in 0.11.1</th><th>What it is</th></tr>
+  <tr><td><a href="#new-map">Resized maps</a></td><td>Rebuild any map you created with <b>New map</b>
+    and then resized. The playable area now matches the grid. Replace installed copies and export packs again.</td></tr>
+  <tr><td><a href="#durability">Durability</a></td><td>Set custom HP or protect individual pieces from damage
+    in maps and prefabs. For walls and floors, the HP applies to each fragment.</td></tr>
+  <tr><td><a href="#align-to">Drop to surface</a></td><td>Press <kbd>End</kbd> to lower the selection
+    to the first visible surface, keeping its angles and spacing.</td></tr>
+  <tr><td><a href="#nospawn">No-spawn volumes</a></td><td>Copy boxes between maps with their dimensions,
+    spacing and exclusion settings.</td></tr>
+  <tr><td><a href="#tactical">Tactical Preview (WIP)</a></td><td>Movement ranges and routes include tiles
+    opened up by your edits.</td></tr>
+  <tr><td><a href="#rope-intro">Fast-rope landings</a></td><td>Choose <b>Rope</b> on maps that already
+    have a fast-rope intro.</td></tr>
+  <tr><td><a href="#build">Upgrading from 0.11.0</a></td><td>Back up projects and prefabs before saving
+    if you might return to 0.11.0. It cannot open files saved in 0.11.1.</td></tr>
+</table>
 <table class="wrapfirst">
   <tr><th>New in 0.11.0</th><th>What it is</th></tr>
   <tr><td><a href="#new-map">New map</a></td><td>Press <kbd>M</kbd> and choose <b>New map…</b>.

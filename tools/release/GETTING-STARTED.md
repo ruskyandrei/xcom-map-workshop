@@ -68,6 +68,18 @@ checks, if something seems wrong.
 
 Each of these has its own section in the user guide, most with pictures.
 
+New in 0.11.1:
+- **Upgrading from 0.11.0** keeps prepared maps usable. Back up projects and prefabs before saving
+  if you might go back. Version 0.11.0 cannot open files saved in 0.11.1.
+- **Rebuild resized maps** made with **New map…** to fix tiles that refused moves or killed units.
+  Replace installed copies and export affected packs again.
+- **Durability** in the piece panel lets you set custom HP or make a piece indestructible.
+  Walls and floors take the HP per fragment.
+- **Align → Drop to surface** (**End**) lowers a selection onto the first visible surface in maps and prefabs.
+- **Spawns** lets you copy no-spawn volumes between maps in the same tab with **Ctrl+C** and **Ctrl+V**.
+- **Tactical Preview (WIP)** includes tiles freed by edits in movement ranges and routes.
+- **Landing zones** now accepts **Rope** on maps that already have a fast-rope intro.
+
 New in 0.11.0:
 - **New map…** starts with a flat floor, sky, squad landing and evacuation area. Choose the dimensions,
   resize as you work and pick from seven mission types in Long War Rebalance.
