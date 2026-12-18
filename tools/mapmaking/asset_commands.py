@@ -5,8 +5,10 @@ the editor's own store (tools/viewer/asset_store.py) and the one checked reader 
     mapmaker asset list [<words>] [--type model|material|look]   the workspace's assets, newer or unreadable ones said
     mapmaker asset show <id> [--type ...]       one asset: its size in tiles and storeys, slots, limits, revision and
                                                 digests
-    mapmaker asset import <file> [--preview]    a self-contained .glb copied into the workspace as a new model, read
-                                                through the checked reader first; --preview writes nothing
+    mapmaker asset import <file> [<file> ...] [--preview]
+                                                a self-contained .glb, or a .gltf with its files (those given, or its
+                                                folder's), copied into the workspace as a new model, read through the
+                                                checked reader first; --preview writes nothing
     mapmaker asset check <id> [--type ...]      its files against their hashes, its model read again with the import's
                                                 limits, and what the cache keeps of it made again where it is missing
 
@@ -157,15 +159,45 @@ def _forecast(record, files, digest, cache, result):
         mb(table['disk']), mb(table['memory']))
 
 
+def _gltf_files(source, more):
+    """(gltf's name, {name: size}, read) of a .gltf (or a folder holding one) and the files given with it
+    (model_bundle's listing); a Stop where there is no one .gltf."""
+    import model_bundle
+    try:
+        if more:
+            sizes, gltf, where = model_bundle.files_listing([source] + list(more))
+            return gltf, sizes, lambda name: Path(where[name]).read_bytes()
+        folder = source if source.is_dir() else source.parent
+        sizes = model_bundle.listing(folder)
+        if source.is_dir():
+            found = [n for n in sizes if n.lower().endswith('.gltf')]
+            if len(found) != 1:
+                raise Stop(USAGE, '%s holds %d .gltf files: name the one to import' % (source, len(found)),
+                           code='bundle-gltf', next='mapmaker asset import <folder>/<model.gltf>')
+            gltf = found[0]
+        else:
+            gltf = source.name
+        return gltf, sizes, lambda name: (folder / name).read_bytes()
+    except model_bundle.BundleError as error:
+        raise Stop(FAILED, 'This model can\'t be imported: %s' % error, code=error.code,
+                   next='fix the files as the message says and import again (nothing was written)')
+
+
 def run_import(args):
     ws, store, _ = _asset(args)
     source = Path(args.file)
     result = Result('asset import', str(source))
-    if not source.is_file():
-        raise Stop(UNAVAILABLE, '%s is not a file' % source, code='missing', next='name the .glb file to import')
+    gltf = source.is_dir() or source.suffix.lower() == '.gltf' or bool(args.more)
+    if not source.exists() or (not gltf and not source.is_file()):
+        raise Stop(UNAVAILABLE, '%s is not a file' % source, code='missing', next='name the .glb or .gltf file to import')
+    options = dict(name=args.name, tags=args.tag or (), licence=args.licence, credits=args.credits, asset_id=args.id,
+                   preview=args.preview)
     try:
-        answer = store.import_model(source, name=args.name, tags=args.tag or (), licence=args.licence,
-                                    credits=args.credits, asset_id=args.id, preview=args.preview)
+        if gltf:
+            name, sizes, read = _gltf_files(source, args.more)
+            answer = store.import_gltf(name, sizes, read, **options)
+        else:
+            answer = store.import_model(source, **options)
     except ProjectError as error:
         stop = stopped(error)
         if error.status == 422 and error.extra.get('where'):
@@ -173,6 +205,8 @@ def run_import(args):
         raise stop
     for note in answer['facts']['notes']:
         result.note(note['code'], note['message'], where=note['where'])
+    for row in answer['facts'].get('sources') or []:
+        result.note('source', '%s keeps "%s" (%d bytes)' % (row['file'], row['name'], row['bytes']))
     report_slots(result, answer['facts'].get('slots') or [])
     levels = answer['facts'].get('detail')
     if levels:
@@ -338,14 +372,21 @@ def add_commands(commands):
         'cache, or made and kept there.'))
     p.add_argument('id', help='the asset\'s id (mapmaker asset list gives them)')
     p.add_argument('--type', choices=kinds, default='model', help='its kind (default: model)')
-    p = commands.leaf('import', run_import, 'Copy a .glb into the workspace as a new model', group='asset', description=(
+    p = commands.leaf('import', run_import, 'Copy a .glb or a .gltf into the workspace as a new model', group='asset',
+                      description=(
         'Read a self-contained glTF binary file (.glb, as Blender exports one) through the editor\'s one checked reader '
         'and copy it into the workspace\'s assets as a new model: its id made from its name (or --id), size 1, pivot at '
-        'the file\'s origin, a slot for each material its triangles take. Refused, with what to do and nothing written, '
-        'when the file is not one the reader takes: a .gltf with files beside it, skins or shape keys, compression, more '
-        'than 250,000 triangles (each instance counted), 16 materials, 4,096 pixels a picture\'s side or 256 MiB. '
-        '--preview says what would be imported and writes nothing. The original file is never referred to again.'))
-    p.add_argument('file', type=Path, help='the .glb file')
+        'the file\'s origin, a slot for each material its triangles take. A .gltf is read with the files it names: those '
+        'given after it, or with none given the files of its folder (a folder may be given in its place when it holds '
+        'one .gltf); only those files are opened (no address is fetched, no absolute, parent, drive or device path or '
+        'link followed, names differing only in case refused), and they are made into one .glb and kept under the '
+        'asset\'s source/. Refused, with what to do and nothing written, when the file is not one the reader takes: '
+        'skins or shape keys, compression, more than 250,000 triangles (each instance counted), 16 materials, 4,096 '
+        'pixels a picture\'s side or 256 MiB. --preview says what would be imported and writes nothing. The original '
+        'files are never referred to again.'))
+    p.add_argument('file', type=Path, help='the .glb or .gltf file, or a folder holding one .gltf')
+    p.add_argument('more', type=Path, nargs='*', metavar='<file>',
+                   help='a .gltf\'s files (its buffers and pictures), when not every file of its folder is to be read')
     p.add_argument('--preview', action='store_true', help='say what would be imported, and write nothing')
     p.add_argument('--name', help='the asset\'s name (default: the file\'s name)')
     p.add_argument('--id', help='its id (default: one made from its name)')

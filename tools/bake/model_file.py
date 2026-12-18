@@ -155,8 +155,9 @@ def _container(data):
     magic, version, length = GLB_HEADER.unpack_from(data)
     if magic != b'glTF':
         if data.lstrip()[:1] == b'{':
-            raise ModelError('container', 'it is a .gltf file, whose buffers and pictures are files beside it: this '
-                             'editor reads the self-contained .glb', remedy=EXPORT)
+            raise ModelError('container', 'it is a .gltf file, whose buffers and pictures are files beside it: import it '
+                             'with them (its folder, or the files it names), or export a self-contained .glb',
+                             remedy=EXPORT)
         raise ModelError('container', 'it is not a .glb file (it does not start with glTF)', remedy=EXPORT)
     if version != 2:
         raise ModelError('version', 'it is glTF version %d: only version 2 is read' % version, remedy=EXPORT)

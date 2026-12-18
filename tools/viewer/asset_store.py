@@ -85,7 +85,8 @@ COMMON = ('schema', 'schemaVersion', 'id', 'revision', 'name', 'tags', 'created'
 MAX_TAGS, TAG = 32, re.compile(r'[^\x00-\x1f]{1,40}')
 MAX_SLOTS = model_file.SLOTS
 MAX_FILES = 64
-FILE_NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,62}\.(?:glb|png|jpg|tga|dds)')
+FILE_NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,62}\.(?:glb|png|jpg|tga|dds)|source/[a-z0-9][a-z0-9_-]{0,62}\.(?:gltf|bin|png|jpg)')
+SOURCE = 'source/'          # a model imported from a .gltf keeps the files it was made from here (role source)
 COLLISION_MODES = ('hulls', 'boxes', 'given', 'none')   # model_collision.MODES
 COLLISION_CELLS = (12, 24, 48)  # a filled box's cell (model_collision.CELLS); left out: 24
 COLLISION_CELL = 24
@@ -165,13 +166,23 @@ def _common(document, kind, asset_id):
         raise bad('its revision is not a whole number from 1.')
     for key in ('created', 'savedAt'):
         _text(document.get(key), 40, f'its {key}')
-    origin = _record(document.get('origin'), ('how', 'file', 'at'), 'its origin', ('how',))
+    origin = _record(document.get('origin'), ('how', 'file', 'at', 'sources'), 'its origin', ('how',))
     if origin['how'] not in ORIGINS:
         raise bad('its origin is not an import or made here.')
     if 'file' in origin:
         _text(origin['file'], 255, 'its origin\'s file name')
     if 'at' in origin:
         _text(origin['at'], 40, 'its origin\'s time')
+    if 'sources' in origin:
+        # (a model made from a .gltf and its files: each kept source/ file with the name it was given as, text only)
+        sources = origin['sources']
+        if not isinstance(sources, list) or len(sources) > MAX_FILES:
+            raise bad(f'its origin\'s sources are not a list of up to {MAX_FILES}.')
+        for k, row in enumerate(sources):
+            _record(row, ('file', 'name'), f'its origin\'s source {k + 1}', ('file', 'name'))
+            if row['file'] not in (document.get('files') or {}) or not row['file'].startswith(SOURCE):
+                raise bad(f'its origin\'s source {k + 1} is none of its source/ files.')
+            _text(row['name'], 1024, f'its origin\'s source {k + 1}\'s name')
     if document.get('licence') is not None:
         _text(document['licence'], 200, 'its licence')
     if document.get('credits') is not None:
@@ -187,7 +198,7 @@ def _files(document, roles):
         if not isinstance(name, str) or not FILE_NAME.fullmatch(name):
             raise bad('it names a file this editor doesn\'t keep (%r).' % str(name)[:60])
         _record(entry, ('role', 'bytes', 'sha256'), f'its file {name}', ('role', 'bytes', 'sha256'))
-        if entry['role'] not in roles:
+        if entry['role'] not in roles or (entry['role'] == 'source') != name.startswith(SOURCE):
             raise bad(f'its file {name} has a role this editor doesn\'t know.')
         if isinstance(entry['bytes'], bool) or not isinstance(entry['bytes'], int) or not 0 < entry['bytes'] <= model_file.FILE_BYTES:
             raise bad(f'its file {name}\'s size is not a number of bytes.')
@@ -199,7 +210,7 @@ def _files(document, roles):
 def _validate_model(document):
     _record(document, COMMON + ('files', 'size', 'pivot', 'slots', 'collision', 'light', 'flags', 'detail'), 'it',
             ('files', 'size', 'pivot', 'slots', 'collision', 'light'))
-    files = _files(document, ('model',))
+    files = _files(document, ('model', 'source'))
     if [n for n, e in files.items() if e['role'] == 'model'] != ['model.glb']:
         raise bad('it keeps its model as anything but one model.glb.')
     problem = asset_refs.size_problem(document['size'])
@@ -733,8 +744,8 @@ class AssetStore:
             if document.get('detail') and document.get('detail') != current.get('detail'):
                 _same_detail(document, model_file.read(kept['model.glb']))
         wanted = {**kept, **files}
-        document['files'] = {name: dict(role='model' if kind == 'model' else 'picture', bytes=len(data),
-                                        sha256=hashlib.sha256(data).hexdigest())
+        document['files'] = {name: dict(role='source' if name.startswith(SOURCE) else 'model' if kind == 'model' else
+                                        'picture', bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
                              for name, data in sorted(wanted.items())}
         validate(kind, document, asset_id, writing=True)
         token = uuid.uuid4().hex
@@ -742,6 +753,7 @@ class AssetStore:
         try:
             staging.mkdir()
             for name, data in wanted.items():
+                (staging / name).parent.mkdir(parents=True, exist_ok=True)       # (a model's source/ files)
                 with open(staging / name, 'wb') as f:
                     f.write(data)
                     f.flush()
@@ -795,11 +807,29 @@ class AssetStore:
         return dict(kind='look', id=asset_id, revision=document['revision'], savedAt=document['savedAt'],
                     digest=content_digest('look', document, {}), files={})
 
+    def import_gltf(self, gltf, sizes, read, **options):
+        """A model from a .gltf and its files (model_bundle: `gltf` its name among `sizes` {name: size}, the files
+        given, read by `read(name)`), made into one self-contained .glb that is imported as import_model imports one,
+        the .gltf and the files it names kept under source/ (their given names as text, origin.sources)."""
+        import model_bundle
+        try:
+            made = model_bundle.bundle(gltf, sizes, read)
+        except model_file.ModelError as error:
+            raise ProjectError(422, 'This model can\'t be imported: ' + str(error), code=error.code, where=error.where,
+                               **error.numbers) from None
+        except OSError as error:
+            raise ProjectError(404, f'A file can\'t be read: {os_reason(error)}.', code='missing') from None
+        stored = model_bundle.stored_names(made['sources'])
+        extra = dict(files={stored[s['name']]: s['data'] for s in made['sources']},
+                     sources=[dict(file=stored[s['name']], name=s['name']) for s in made['sources']], notes=made['notes'])
+        return self.import_model(made['glb'], file_name=Path(gltf).name, extra=extra, **options)
+
     def import_model(self, source, name=None, tags=(), licence=None, credits=None, asset_id=None, preview=False,
-                     file_name=None):
+                     file_name=None, extra=None):
         """A model from a self-contained .glb (a path, or its bytes with `file_name`): read through the one checked
         reader first, then copied in as a new asset (`asset_id`, else one made from its name). `preview`: what would be
-        written, nothing written. Answers {kind, id, record, facts, ...the save's answer}."""
+        written, nothing written. `extra` (import_gltf's): the source files kept beside it, their given names and the
+        bundle's notes. Answers {kind, id, record, facts, ...the save's answer}."""
         try:
             data = model_file.file_bytes(source)
             model = model_file.read(data)
@@ -817,7 +847,10 @@ class AssetStore:
             if problem:
                 raise ProjectError(400, problem[1] + '.')
         stamp = now()
-        record = dict(name=name, tags=list(tags), origin=dict(how='import', file=original, at=stamp),
+        origin = dict(how='import', file=original, at=stamp)
+        if extra:
+            origin['sources'] = extra['sources']
+        record = dict(name=name, tags=list(tags), origin=origin,
                       licence=licence, credits=credits, size=1, pivot=[0, 0, 0],
                       slots=model_slots(model), collision=import_collision(model), light=dict(density=MODEL_LIGHT))
         import model_detail
@@ -827,6 +860,9 @@ class AssetStore:
             record['detail'] = dict(level=levels['finest'])
         facts = model_file.facts(model)
         facts['detail'] = levels
+        if extra:
+            facts['notes'] = list(extra['notes']) + facts['notes']
+            facts['sources'] = [dict(row, bytes=len(extra['files'][row['file']])) for row in extra['sources']]
         import model_slots as conversion
         # (what each slot's conversion changes or leaves out: a cut-out, glass or a double-sided slot drawn opaque and
         # one-sided, its occlusion, its glow's colour; said at the import, never passed over)
@@ -841,7 +877,8 @@ class AssetStore:
             if self.place('model', chosen).exists():
                 raise ProjectError(409, f'There is a model {chosen} already: import this one with another id.',
                                    code='taken', id=chosen)
-            answer = self.save('model', chosen, record, {'model.glb': data}, expected=0, read=model)
+            answer = self.save('model', chosen, record, {'model.glb': data, **((extra or {}).get('files') or {})},
+                               expected=0, read=model)
         return dict(answer, record=self.load('model', chosen), facts=facts)
 
     # ---- deleting and restoring

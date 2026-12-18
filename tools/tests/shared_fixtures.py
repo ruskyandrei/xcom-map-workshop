@@ -249,6 +249,26 @@ def box_arrays(size=(2.0, 1.0, 4.0)):
     return pos, nrm, uv, idx
 
 
+def to_gltf(glb, buffer='model.bin', pictures='picture-%d.png'):
+    """(the .gltf's text, {file name: bytes}) of a .glb written as a .gltf with its buffer and each picture a file
+    beside it (`pictures` % its index), as an exporter's glTF Separate writes one."""
+    import json
+    length, = struct.unpack_from('<I', glb, 12)
+    doc = json.loads(glb[20:20 + length])
+    binary = glb[20 + length + 8:]
+    files = {}
+    views = doc.get('bufferViews', [])
+    for k, image in enumerate(doc.get('images', [])):
+        v = views[image.pop('bufferView')]
+        name = pictures % k
+        files[name] = binary[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']]
+        image.pop('mimeType', None)
+        image['uri'] = name
+    doc['buffers'] = [dict(byteLength=len(binary), uri=buffer)]
+    files[buffer] = binary
+    return json.dumps(doc, indent=1).encode('utf-8'), files
+
+
 def parts_model(parts, helpers=(), pictures=False):
     """A .glb of boxes, one node each: `parts` [(name, size (metres), translation, extra node fields)] drawn, and
     `helpers` [(node name, size, translation, extra node fields)] boxes named as collision helpers (UCX_/UBX_), every

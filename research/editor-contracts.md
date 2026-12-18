@@ -1715,7 +1715,8 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
 | Path under `<assets>` | Holds |
 | --- | --- |
 | `models/<id>/asset.json` | a model's record (`xcom-map-workshop/model`, `schemaVersion` 1) |
-| `models/<id>/model.glb` | the self-contained `.glb` imported, as it was |
+| `models/<id>/model.glb` | the self-contained `.glb` imported, as it was, or made from a `.gltf` and its files |
+| `models/<id>/source/scene.gltf`, `source/buffer-<k>.bin`, `source/picture-<k>.<png or jpg>` | a model imported from a `.gltf`: the `.gltf` and the files it names, as given (role `source`; the names given kept as text in `origin.sources`, `[{file, name}]`) |
 | `materials/<id>/material.json` | a material's record (`xcom-map-workshop/material`, 1) |
 | `materials/<id>/<slot>.<png, jpg or dds>` | its pictures, each named by its slot and its kind told by its bytes |
 | `looks/<id>.json` | a saved look (`xcom-map-workshop/look`, 1) |
@@ -1779,7 +1780,14 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   never been written is read without making `.workshop`. A file whose bytes are not those its record names is a 409
   `damaged` and is never carried into a new revision.
 - **Import** reads the chosen file whole (at most 256 MiB, refused before it is read), checks it with the reader and
-  decodes its pictures, then saves it as revision 1 of a new model. Nothing refers to the original afterwards.
+  decodes its pictures, then saves it as revision 1 of a new model. Nothing refers to the original afterwards. A
+  `.gltf` is imported with its files ([model_bundle.py](../tools/bake/model_bundle.py), `AssetStore.import_gltf`):
+  the files given (or its folder's, links refused) are the only ones read; each buffer's and picture's address is
+  decoded and resolved against them (a `data:` address in base64 decoded in place; a scheme, an absolute, drive,
+  parent or device path, a stream refused, `bundle-uri`; a name missing, `bundle-missing`; names differing only in
+  case, `bundle-case`); at most 63 files, 256 MiB read and 64 Mi pixels decoded (read from the headers), each limit
+  with both numbers; the buffers and pictures joined into one `.glb`, which is what the asset's `model.glb` is and
+  everything reads; the files it names nowhere left out and noted (`bundle-unused`).
 - **Delete** moves the asset and its previous revision to `.workshop/deleted`; `restore` puts one back while its id
   is free.
 - **The content digest** (`asset_store.content_digest`) is a SHA-256 over `xcom-map-workshop asset content 1`, the

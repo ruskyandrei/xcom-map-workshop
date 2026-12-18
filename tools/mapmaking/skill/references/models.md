@@ -9,6 +9,9 @@ nothing here reaches the user's own asset library.
 
 - `mapmaker asset import <file> --preview` reads the file through the editor's checked reader and says what it would
   be: its id, triangles, slots (one for each material its triangles take) and size in metres. It writes nothing.
+  A `.gltf` comes with its files: `mapmaker asset import <model.gltf>` reads the files of its folder that it names
+  (or give its folder, or the `.gltf` and its files one after another); the workspace keeps them under the asset's
+  `source/` and builds from one `.glb` made of them.
 - `mapmaker asset import <file>` copies it in as a new model (`--name`, `--id`, `--tag`, `--licence` and `--credits`
   give what the file can't say). The workspace keeps its own copy: the original can be moved or deleted afterwards.
 - `mapmaker asset show <id>` gives the model's size in tiles (96 game units across), levels (64 up) and storeys
@@ -21,10 +24,11 @@ nothing here reaches the user's own asset library.
 
 ## What a file must be
 
-A self-contained glTF binary (`.glb`): everything inside the one file, its pictures included. The reader refuses,
-naming the node, slot or file and what to do, rather than guessing:
+A self-contained glTF binary (`.glb`), everything inside the one file, its pictures included, or a `.gltf` with the
+files it names beside it. The reader refuses, naming the node, slot or file and what to do, rather than guessing:
 
-- a `.gltf` with its buffers or pictures beside it: export as glTF Binary (`.glb`);
+- a `.gltf` naming a file that is not given, a web address, an absolute, drive or parent path, or two files whose names
+  differ only in case: export again with the files beside it, or as glTF Binary (`.glb`);
 - skins (an armature) or shape keys: apply them and export the evaluated mesh;
 - compressed or sparse geometry, points or lines only, strips and fans, and extensions it can't read: export with
   compression off and the mesh as triangles;

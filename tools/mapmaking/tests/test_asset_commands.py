@@ -85,6 +85,32 @@ class Assets(fx.Computer):
         self.assertEqual(self.asset('list', 'nothing-like-it')[1]['data']['assets'], [])
         self.assertFalse(self.user_assets.exists())
 
+    def test_a_gltf_comes_in_with_its_files_by_itself_its_folder_or_the_files_given(self):
+        from shared_fixtures import to_gltf
+        folder = self.home / 'downloads' / 'stall'
+        folder.mkdir()
+        text, files = to_gltf(box_model())
+        (folder / 'Stall.gltf').write_bytes(text)
+        for name, data in files.items():
+            (folder / name).write_bytes(data)
+        (folder / 'readme.txt').write_text('not part of it', encoding='utf-8', newline='\n')
+        code, answer = self.asset('import', folder / 'Stall.gltf', '--preview')
+        self.assertEqual((code, answer['status'], answer['data']['facts']['triangles']), (0, 'ok', 12), answer)
+        self.assertIn('bundle-unused', [f['code'] for f in answer['findings']])
+        code, answer = self.asset('import', folder, '--id', 'stall-a')
+        self.assertEqual((code, answer['status']), (0, 'ok'), answer)
+        record = json.loads((self.ws.assets / 'models' / 'stall-a' / 'asset.json').read_text(encoding='utf-8'))
+        self.assertIn('source/scene.gltf', record['files'])
+        self.assertTrue((self.ws.assets / 'models' / 'stall-a' / 'source' / 'buffer-0.bin').is_file())
+        given = [folder / 'Stall.gltf'] + [folder / n for n in files]
+        code, answer = self.asset('import', *given, '--id', 'stall-b')
+        self.assertEqual((code, answer['status']), (0, 'ok'), answer)
+        self.assertNotIn('bundle-unused', [f['code'] for f in answer['findings']])
+        code, answer = self.asset('import', folder / 'Stall.gltf', folder / 'model.bin', '--id', 'stall-c')
+        self.assertEqual((code, answer['status'], answer['data']['code']), (1, 'failed', 'bundle-missing'), answer)
+        self.assertFalse((self.ws.assets / 'models' / 'stall-c').exists())
+        self.assertEqual(self.asset('check', 'stall-a')[1]['status'], 'ok')
+
     def test_the_cache_is_made_again_when_deleted(self):
         self.asset('import', self.file)
         cache = self.ws.settings()['cache']

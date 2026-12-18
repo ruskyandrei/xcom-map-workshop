@@ -130,6 +130,7 @@ def capture(store, document, dest, tries=TRIES, wait=WAIT):
         folder.mkdir(parents=True, exist_ok=True)
         atomic_files.write_text(folder / 'asset.json', json.dumps(record, indent=1, sort_keys=True) + '\n')
         for name, data in files.items():
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)       # (a model's source/ files)
             atomic_files.write_bytes(folder / name, data)
     table = dict(schema=PINS_SCHEMA, version=PINS_VERSION, rows=rows)
     atomic_files.write_text(dest / PINS, json.dumps(table, indent=1, sort_keys=True) + '\n')
