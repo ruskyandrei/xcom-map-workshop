@@ -1,0 +1,1514 @@
+{
+ "read": "2026-12-18",
+ "census": {
+  "meshes": 6504,
+  "unreadable": 0,
+  "byClass": {
+   "FracturedStaticMesh": {
+    "meshes": 664,
+    "triangles": {
+     "p50": 940,
+     "p90": 2869,
+     "p99": 5308,
+     "max": 8814
+    },
+    "vertices": {
+     "p50": 965,
+     "p90": 2916,
+     "p99": 5088,
+     "max": 8707
+    },
+    "sections": {
+     "p50": 3,
+     "p90": 6,
+     "p99": 7,
+     "max": 9
+    },
+    "lightmapResolution": {
+     "p50": 128,
+     "p90": 288,
+     "p99": 448,
+     "max": 576
+    },
+    "collisionPieces": {
+     "p50": 2,
+     "p90": 7,
+     "p99": 13,
+     "max": 16
+    },
+    "noSimpleCollision": 0,
+    "convexHulls": {
+     "p50": 0,
+     "p90": 1,
+     "p99": 2,
+     "max": 4
+    },
+    "lods": 0,
+    "secondUV": 664
+   },
+   "StaticMesh": {
+    "meshes": 5840,
+    "triangles": {
+     "p50": 332,
+     "p90": 1565,
+     "p99": 4848,
+     "max": 33516
+    },
+    "vertices": {
+     "p50": 311,
+     "p90": 1433,
+     "p99": 4282,
+     "max": 30174
+    },
+    "sections": {
+     "p50": 1,
+     "p90": 2,
+     "p99": 3,
+     "max": 9
+    },
+    "lightmapResolution": {
+     "p50": 32,
+     "p90": 172,
+     "p99": 428,
+     "max": 1024
+    },
+    "collisionPieces": {
+     "p50": 1,
+     "p90": 3,
+     "p99": 9,
+     "max": 50
+    },
+    "noSimpleCollision": 325,
+    "convexHulls": {
+     "p50": 0,
+     "p90": 1,
+     "p99": 6,
+     "max": 38
+    },
+    "lods": 11,
+    "secondUV": 5580
+   }
+  },
+  "bySize": {
+   "under a tile": {
+    "meshes": 978,
+    "triangles": {
+     "p50": 168,
+     "p90": 652,
+     "p99": 1888,
+     "max": 15777
+    },
+    "vertices": {
+     "p50": 156,
+     "p90": 543,
+     "p99": 1682,
+     "max": 9815
+    },
+    "sections": {
+     "p50": 1,
+     "p90": 1,
+     "p99": 2,
+     "max": 4
+    },
+    "lightmapResolution": {
+     "p50": 32,
+     "p90": 44,
+     "p99": 64,
+     "max": 140
+    },
+    "collisionPieces": {
+     "p50": 1,
+     "p90": 1,
+     "p99": 3,
+     "max": 8
+    },
+    "noSimpleCollision": 76,
+    "convexHulls": {
+     "p50": 0,
+     "p90": 1,
+     "p99": 2,
+     "max": 8
+    },
+    "lods": 0,
+    "secondUV": 884
+   },
+   "1 to 2 tiles": {
+    "meshes": 1171,
+    "triangles": {
+     "p50": 266,
+     "p90": 1012,
+     "p99": 2846,
+     "max": 8192
+    },
+    "vertices": {
+     "p50": 255,
+     "p90": 916,
+     "p99": 2372,
+     "max": 4225
+    },
+    "sections": {
+     "p50": 1,
+     "p90": 2,
+     "p99": 2,
+     "max": 4
+    },
+    "lightmapResolution": {
+     "p50": 32,
+     "p90": 72,
+     "p99": 120,
+     "max": 160
+    },
+    "collisionPieces": {
+     "p50": 1,
+     "p90": 2,
+     "p99": 4,
+     "max": 5
+    },
+    "noSimpleCollision": 64,
+    "convexHulls": {
+     "p50": 0,
+     "p90": 1,
+     "p99": 1,
+     "max": 4
+    },
+    "lods": 1,
+    "secondUV": 1114
+   },
+   "2 to 4 tiles": {
+    "meshes": 1741,
+    "triangles": {
+     "p50": 357,
+     "p90": 1308,
+     "p99": 3496,
+     "max": 6563
+    },
+    "vertices": {
+     "p50": 360,
+     "p90": 1219,
+     "p99": 2733,
+     "max": 5352
+    },
+    "sections": {
+     "p50": 1,
+     "p90": 2,
+     "p99": 5,
+     "max": 6
+    },
+    "lightmapResolution": {
+     "p50": 32,
+     "p90": 96,
+     "p99": 160,
+     "max": 256
+    },
+    "collisionPieces": {
+     "p50": 1,
+     "p90": 3,
+     "p99": 6,
+     "max": 18
+    },
+    "noSimpleCollision": 55,
+    "convexHulls": {
+     "p50": 0,
+     "p90": 1,
+     "p99": 3,
+     "max": 12
+    },
+    "lods": 0,
+    "secondUV": 1702
+   },
+   "4 to 8 tiles": {
+    "meshes": 1000,
+    "triangles": {
+     "p50": 536,
+     "p90": 2470,
+     "p99": 5282,
+     "max": 9800
+    },
+    "vertices": {
+     "p50": 550,
+     "p90": 2242,
+     "p99": 4860,
+     "max": 14002
+    },
+    "sections": {
+     "p50": 1,
+     "p90": 3,
+     "p99": 6,
+     "max": 7
+    },
+    "lightmapResolution": {
+     "p50": 64,
+     "p90": 160,
+     "p99": 256,
+     "max": 500
+    },
+    "collisionPieces": {
+     "p50": 1,
+     "p90": 4,
+     "p99": 8,
+     "max": 14
+    },
+    "noSimpleCollision": 43,
+    "convexHulls": {
+     "p50": 0,
+     "p90": 1,
+     "p99": 5,
+     "max": 10
+    },
+    "lods": 7,
+    "secondUV": 966
+   },
+   "8 tiles or more": {
+    "meshes": 1614,
+    "triangles": {
+     "p50": 728,
+     "p90": 2762,
+     "p99": 7168,
+     "max": 33516
+    },
+    "vertices": {
+     "p50": 688,
+     "p90": 2807,
+     "p99": 6612,
+     "max": 30174
+    },
+    "sections": {
+     "p50": 1,
+     "p90": 4,
+     "p99": 7,
+     "max": 9
+    },
+    "lightmapResolution": {
+     "p50": 128,
+     "p90": 320,
+     "p99": 556,
+     "max": 1024
+    },
+    "collisionPieces": {
+     "p50": 1,
+     "p90": 7,
+     "p99": 16,
+     "max": 50
+    },
+    "noSimpleCollision": 87,
+    "convexHulls": {
+     "p50": 0,
+     "p90": 1,
+     "p99": 9,
+     "max": 38
+    },
+    "lods": 3,
+    "secondUV": 1578
+   }
+  },
+  "all": {
+   "meshes": 6504,
+   "triangles": {
+    "p50": 368,
+    "p90": 1784,
+    "p99": 4924,
+    "max": 33516
+   },
+   "vertices": {
+    "p50": 350,
+    "p90": 1737,
+    "p99": 4428,
+    "max": 30174
+   },
+   "sections": {
+    "p50": 1,
+    "p90": 3,
+    "p99": 6,
+    "max": 9
+   },
+   "lightmapResolution": {
+    "p50": 40,
+    "p90": 200,
+    "p99": 448,
+    "max": 1024
+   },
+   "collisionPieces": {
+    "p50": 1,
+    "p90": 4,
+    "p99": 10,
+    "max": 50
+   },
+   "noSimpleCollision": 325,
+   "convexHulls": {
+    "p50": 0,
+    "p90": 1,
+    "p99": 5,
+    "max": 38
+   },
+   "lods": 11,
+   "secondUV": 6244
+  },
+  "heaviest": [
+   {
+    "mesh": "VEH_Lv1Skyranger.Meshes.HoverBindJointInterior",
+    "triangles": 33516,
+    "vertices": 30174,
+    "sections": 3,
+    "longest": 1047.2,
+    "cls": "StaticMesh"
+   },
+   {
+    "mesh": "FX_Globe.Clouds_Flowing",
+    "triangles": 15777,
+    "vertices": 9815,
+    "sections": 1,
+    "longest": 80.0,
+    "cls": "StaticMesh"
+   },
+   {
+    "mesh": "BridgeSupport.Meshes.bridgeCableA",
+    "triangles": 10912,
+    "vertices": 9160,
+    "sections": 2,
+    "longest": 22248.4,
+    "cls": "StaticMesh"
+   },
+   {
+    "mesh": "BridgeSupport.Meshes.bridgeCableB",
+    "triangles": 10912,
+    "vertices": 9160,
+    "sections": 2,
+    "longest": 22248.4,
+    "cls": "StaticMesh"
+   },
+   {
+    "mesh": "FX_Globe.Globe",
+    "triangles": 9800,
+    "vertices": 5149,
+    "sections": 1,
+    "longest": 470.7,
+    "cls": "StaticMesh"
+   },
+   {
+    "mesh": "CityscapePlates.Meshes.CityscapePlateC",
+    "triangles": 9790,
+    "vertices": 16482,
+    "sections": 3,
+    "longest": 192000.0,
+    "cls": "StaticMesh"
+   },
+   {
+    "mesh": "FX_Globe.Globe_Six_Sided",
+    "triangles": 9488,
+    "vertices": 5161,
+    "sections": 6,
+    "longest": 470.7,
+    "cls": "StaticMesh"
+   },
+   {
+    "mesh": "CHH_GermanSoldiers_MOD.Meshes.GermChryssalidVictim",
+    "triangles": 9264,
+    "vertices": 5908,
+    "sections": 3,
+    "longest": 87.2,
+    "cls": "StaticMesh"
+   },
+   {
+    "mesh": "VEH_Firestorm.Meshes.VEH_Firestorm",
+    "triangles": 9160,
+    "vertices": 6727,
+    "sections": 3,
+    "longest": 1040.9,
+    "cls": "StaticMesh"
+   },
+   {
+    "mesh": "HQAslt_Wall.Fractured.HQAsltWall9x1_DoorGroupA_FRC",
+    "triangles": 8814,
+    "vertices": 8707,
+    "sections": 3,
+    "longest": 893.1,
+    "cls": "FracturedStaticMesh"
+   },
+   {
+    "mesh": "BackgroundMountains_A.Meshes.Mountains",
+    "triangles": 8704,
+    "vertices": 5651,
+    "sections": 1,
+    "longest": 979.2,
+    "cls": "StaticMesh"
+   },
+   {
+    "mesh": "VEH_Lv1Skyranger_MOD.Meshes.VEH_Skyranger_Grounded_REV",
+    "triangles": 8674,
+    "vertices": 6612,
+    "sections": 2,
+    "longest": 1668.9,
+    "cls": "StaticMesh"
+   }
+  ],
+  "mostSections": [
+   {
+    "mesh": "URB_FastFood_Building.Meshes.FF_BuildingBoundary",
+    "sections": 9,
+    "triangles": 2284
+   },
+   {
+    "mesh": "URB_StreetHurricane_FRAC.Meshes.Building_A",
+    "sections": 9,
+    "triangles": 4241
+   },
+   {
+    "mesh": "URB_TruckStop_FRAC.Meshes.TS_WallShared_FRACTURED",
+    "sections": 9,
+    "triangles": 4190
+   },
+   {
+    "mesh": "URB_GasStation_FRAC.MeshesXEW.GSWallDivider_FRACTURED",
+    "sections": 8,
+    "triangles": 3058
+   },
+   {
+    "mesh": "URB_OfficePaper_FRAC.Meshes.OPWarehouseWallWest_FRACTURED",
+    "sections": 8,
+    "triangles": 4567
+   },
+   {
+    "mesh": "URB_StreetHurricane_FRAC.Meshes.Building_B",
+    "sections": 8,
+    "triangles": 2075
+   },
+   {
+    "mesh": "BLDG_IceCreamShop.Meshes.BLDG_MeltTutIntB_FRACTURED",
+    "sections": 7,
+    "triangles": 2429
+   },
+   {
+    "mesh": "BLDG_IceCreamShop.Meshes.ICStoreCore_384CRightC_FRACTURED",
+    "sections": 7,
+    "triangles": 186
+   }
+  ],
+  "maps": {
+   "Act1_IntroLevel": {
+    "components": 529,
+    "plain": 522,
+    "fracturing": 5,
+    "instanced": 2,
+    "triangles": 351827,
+    "sections": 681,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "Act2_Pier": {
+    "components": 828,
+    "plain": 806,
+    "fracturing": 20,
+    "instanced": 2,
+    "triangles": 415697,
+    "sections": 947,
+    "debris": 41,
+    "debrisTriangles": 5822
+   },
+   "Act2_Pier_Asian": {
+    "components": 921,
+    "plain": 899,
+    "fracturing": 20,
+    "instanced": 2,
+    "triangles": 410431,
+    "sections": 1048,
+    "debris": 38,
+    "debrisTriangles": 5396
+   },
+   "AlienBase01": {
+    "components": 1071,
+    "plain": 1069,
+    "fracturing": 0,
+    "instanced": 2,
+    "triangles": 958675,
+    "sections": 1071,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "AlienBase02": {
+    "components": 1244,
+    "plain": 1242,
+    "fracturing": 0,
+    "instanced": 2,
+    "triangles": 895426,
+    "sections": 1242,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "CAbductor_Cliffside": {
+    "components": 1271,
+    "plain": 1223,
+    "fracturing": 46,
+    "instanced": 2,
+    "triangles": 733211,
+    "sections": 1480,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "CAbductor_ScorchedEarth": {
+    "components": 1283,
+    "plain": 1234,
+    "fracturing": 47,
+    "instanced": 2,
+    "triangles": 719356,
+    "sections": 1473,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "CB2_MP_Blank": {
+    "components": 27,
+    "plain": 22,
+    "fracturing": 3,
+    "instanced": 2,
+    "triangles": 10476,
+    "sections": 26,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "CBattleship_01": {
+    "components": 1313,
+    "plain": 1122,
+    "fracturing": 189,
+    "instanced": 2,
+    "triangles": 1338566,
+    "sections": 1476,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "CBattleship_02": {
+    "components": 1311,
+    "plain": 1119,
+    "fracturing": 190,
+    "instanced": 2,
+    "triangles": 1335222,
+    "sections": 1475,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "CLrgScout_City": {
+    "components": 1199,
+    "plain": 1197,
+    "fracturing": 0,
+    "instanced": 2,
+    "triangles": 879185,
+    "sections": 1263,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "CLrgScout_DeepWoods": {
+    "components": 1680,
+    "plain": 1678,
+    "fracturing": 0,
+    "instanced": 2,
+    "triangles": 726874,
+    "sections": 1950,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "CLrgScout_ForestTrench": {
+    "components": 1649,
+    "plain": 1645,
+    "fracturing": 2,
+    "instanced": 2,
+    "triangles": 798310,
+    "sections": 1945,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "CLrgScout_Stonewall": {
+    "components": 1209,
+    "plain": 1206,
+    "fracturing": 1,
+    "instanced": 2,
+    "triangles": 635943,
+    "sections": 1378,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "CLrgScout_TheBarrens": {
+    "components": 1378,
+    "plain": 1375,
+    "fracturing": 1,
+    "instanced": 2,
+    "triangles": 568995,
+    "sections": 1504,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "Command1": {
+    "components": 85,
+    "plain": 85,
+    "fracturing": 0,
+    "instanced": 0,
+    "triangles": 57063,
+    "sections": 31,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "COverseer_DeepWoods": {
+    "components": 1600,
+    "plain": 1596,
+    "fracturing": 2,
+    "instanced": 2,
+    "triangles": 706846,
+    "sections": 1886,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "COverseer_ForestTrench": {
+    "components": 1562,
+    "plain": 1558,
+    "fracturing": 2,
+    "instanced": 2,
+    "triangles": 777163,
+    "sections": 1875,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "COverseer_Stonewall": {
+    "components": 1256,
+    "plain": 1252,
+    "fracturing": 2,
+    "instanced": 2,
+    "triangles": 584783,
+    "sections": 1472,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "COverseer_TheBarrens": {
+    "components": 1036,
+    "plain": 1020,
+    "fracturing": 14,
+    "instanced": 2,
+    "triangles": 554267,
+    "sections": 1193,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "CSmallScout_Badlands": {
+    "components": 1333,
+    "plain": 1331,
+    "fracturing": 0,
+    "instanced": 2,
+    "triangles": 534251,
+    "sections": 1485,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "CSmallScout_DirtRoad": {
+    "components": 1190,
+    "plain": 1187,
+    "fracturing": 1,
+    "instanced": 2,
+    "triangles": 605436,
+    "sections": 1462,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "CsmallScout_Farm": {
+    "components": 1300,
+    "plain": 1200,
+    "fracturing": 98,
+    "instanced": 2,
+    "triangles": 765802,
+    "sections": 1399,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "CSmallScout_Marshlands": {
+    "components": 2097,
+    "plain": 2095,
+    "fracturing": 0,
+    "instanced": 2,
+    "triangles": 790710,
+    "sections": 2506,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "CSmallScout_NukedCity": {
+    "components": 1282,
+    "plain": 1271,
+    "fracturing": 9,
+    "instanced": 2,
+    "triangles": 776023,
+    "sections": 1445,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "CSmallScout_Quagmire": {
+    "components": 1393,
+    "plain": 1391,
+    "fracturing": 0,
+    "instanced": 2,
+    "triangles": 635853,
+    "sections": 1718,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "CSmallScout_Roadhouse": {
+    "components": 1255,
+    "plain": 1227,
+    "fracturing": 26,
+    "instanced": 2,
+    "triangles": 530690,
+    "sections": 1448,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "CSupplyShip_OverlookA": {
+    "components": 2379,
+    "plain": 2318,
+    "fracturing": 59,
+    "instanced": 2,
+    "triangles": 966292,
+    "sections": 2604,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "CSupplyShip_Wildfire": {
+    "components": 1566,
+    "plain": 1505,
+    "fracturing": 59,
+    "instanced": 2,
+    "triangles": 1035777,
+    "sections": 1937,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "DEMO_SonOfFacemelt": {
+    "components": 941,
+    "plain": 927,
+    "fracturing": 12,
+    "instanced": 2,
+    "triangles": 391114,
+    "sections": 1046,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "DLC1_1_LowFriends": {
+    "components": 1348,
+    "plain": 1337,
+    "fracturing": 9,
+    "instanced": 2,
+    "triangles": 319358,
+    "sections": 1657,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "DLC1_2_CnfndLight": {
+    "components": 1299,
+    "plain": 1297,
+    "fracturing": 0,
+    "instanced": 2,
+    "triangles": 443144,
+    "sections": 1636,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "DLC1_3_Gangplank": {
+    "components": 1171,
+    "plain": 978,
+    "fracturing": 191,
+    "instanced": 2,
+    "triangles": 1191843,
+    "sections": 1380,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "DLC2_1_Portent": {
+    "components": 1077,
+    "plain": 1032,
+    "fracturing": 43,
+    "instanced": 2,
+    "triangles": 420156,
+    "sections": 1356,
+    "debris": 130,
+    "debrisTriangles": 26802
+   },
+   "DLC2_2_Deluge": {
+    "components": 957,
+    "plain": 939,
+    "fracturing": 16,
+    "instanced": 2,
+    "triangles": 398468,
+    "sections": 1058,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "DLC2_3_Furies": {
+    "components": 1377,
+    "plain": 1324,
+    "fracturing": 51,
+    "instanced": 2,
+    "triangles": 808667,
+    "sections": 1736,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "EWI_ChryssalidHive": {
+    "components": 1346,
+    "plain": 1327,
+    "fracturing": 17,
+    "instanced": 2,
+    "triangles": 587626,
+    "sections": 1460,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "EWI_ExaltHQAssault": {
+    "components": 1154,
+    "plain": 1115,
+    "fracturing": 37,
+    "instanced": 2,
+    "triangles": 447888,
+    "sections": 1441,
+    "debris": 220,
+    "debrisTriangles": 45504
+   },
+   "EWI_HQAssault": {
+    "components": 1417,
+    "plain": 1374,
+    "fracturing": 41,
+    "instanced": 2,
+    "triangles": 514540,
+    "sections": 1547,
+    "debris": 71,
+    "debrisTriangles": 14615
+   },
+   "EWI_HQAssault_MP": {
+    "components": 1300,
+    "plain": 1264,
+    "fracturing": 34,
+    "instanced": 2,
+    "triangles": 483154,
+    "sections": 1373,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "EWI_MeldTutorial": {
+    "components": 876,
+    "plain": 817,
+    "fracturing": 57,
+    "instanced": 2,
+    "triangles": 376608,
+    "sections": 1063,
+    "debris": 91,
+    "debrisTriangles": 18873
+   },
+   "LAbductor_FarmOutskirts": {
+    "components": 1346,
+    "plain": 1295,
+    "fracturing": 49,
+    "instanced": 2,
+    "triangles": 832527,
+    "sections": 1605,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "LAbductor_WindingStream": {
+    "components": 1695,
+    "plain": 1646,
+    "fracturing": 47,
+    "instanced": 2,
+    "triangles": 804045,
+    "sections": 2108,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "LLrgScout_CreepyForest": {
+    "components": 1296,
+    "plain": 1293,
+    "fracturing": 1,
+    "instanced": 2,
+    "triangles": 718182,
+    "sections": 1575,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "LLrgScout_Hillside": {
+    "components": 1323,
+    "plain": 1320,
+    "fracturing": 1,
+    "instanced": 2,
+    "triangles": 708995,
+    "sections": 1466,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "LSmallScout_River": {
+    "components": 1225,
+    "plain": 1223,
+    "fracturing": 0,
+    "instanced": 2,
+    "triangles": 552500,
+    "sections": 1416,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "LSmallScout_Rivervalley": {
+    "components": 1505,
+    "plain": 1503,
+    "fracturing": 0,
+    "instanced": 2,
+    "triangles": 851271,
+    "sections": 1806,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "LSupplyShip_ForestGrove": {
+    "components": 2238,
+    "plain": 2176,
+    "fracturing": 60,
+    "instanced": 2,
+    "triangles": 1119660,
+    "sections": 2607,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "LSupplyShip_RockyGorge": {
+    "components": 1745,
+    "plain": 1684,
+    "fracturing": 59,
+    "instanced": 2,
+    "triangles": 841485,
+    "sections": 1935,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "TempleShip": {
+    "components": 1709,
+    "plain": 1707,
+    "fracturing": 0,
+    "instanced": 2,
+    "triangles": 1038248,
+    "sections": 1678,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "URB_Bar": {
+    "components": 970,
+    "plain": 908,
+    "fracturing": 60,
+    "instanced": 2,
+    "triangles": 367877,
+    "sections": 1127,
+    "debris": 109,
+    "debrisTriangles": 22653
+   },
+   "URB_Bar_Terror": {
+    "components": 936,
+    "plain": 877,
+    "fracturing": 57,
+    "instanced": 2,
+    "triangles": 346837,
+    "sections": 1096,
+    "debris": 107,
+    "debrisTriangles": 22435
+   },
+   "URB_Boulevard": {
+    "components": 671,
+    "plain": 649,
+    "fracturing": 20,
+    "instanced": 2,
+    "triangles": 309675,
+    "sections": 774,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "URB_Boulevard_Euro": {
+    "components": 835,
+    "plain": 808,
+    "fracturing": 25,
+    "instanced": 2,
+    "triangles": 372169,
+    "sections": 995,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "URB_CemeteryGrand": {
+    "components": 1474,
+    "plain": 1450,
+    "fracturing": 22,
+    "instanced": 2,
+    "triangles": 575599,
+    "sections": 1787,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "URB_CommercialAlley": {
+    "components": 1230,
+    "plain": 1132,
+    "fracturing": 96,
+    "instanced": 2,
+    "triangles": 435460,
+    "sections": 1584,
+    "debris": 102,
+    "debrisTriangles": 21020
+   },
+   "URB_CommercialAlley_EWI": {
+    "components": 1168,
+    "plain": 1070,
+    "fracturing": 96,
+    "instanced": 2,
+    "triangles": 420994,
+    "sections": 1527,
+    "debris": 102,
+    "debrisTriangles": 21020
+   },
+   "URB_CommercialAlley_Terror": {
+    "components": 1129,
+    "plain": 1032,
+    "fracturing": 95,
+    "instanced": 2,
+    "triangles": 420829,
+    "sections": 1481,
+    "debris": 105,
+    "debrisTriangles": 21609
+   },
+   "URB_CommercialRestaurant": {
+    "components": 1056,
+    "plain": 971,
+    "fracturing": 83,
+    "instanced": 2,
+    "triangles": 463940,
+    "sections": 1361,
+    "debris": 100,
+    "debrisTriangles": 20626
+   },
+   "URB_CommercialStreet": {
+    "components": 913,
+    "plain": 846,
+    "fracturing": 65,
+    "instanced": 2,
+    "triangles": 313215,
+    "sections": 1181,
+    "debris": 97,
+    "debrisTriangles": 20143
+   },
+   "URB_CommercialStreet_Terror": {
+    "components": 901,
+    "plain": 835,
+    "fracturing": 64,
+    "instanced": 2,
+    "triangles": 306074,
+    "sections": 1163,
+    "debris": 81,
+    "debrisTriangles": 16779
+   },
+   "URB_ConvienienceStore": {
+    "components": 806,
+    "plain": 725,
+    "fracturing": 79,
+    "instanced": 2,
+    "triangles": 319898,
+    "sections": 1105,
+    "debris": 58,
+    "debrisTriangles": 11992
+   },
+   "URB_ConvienienceStore_EWI": {
+    "components": 877,
+    "plain": 794,
+    "fracturing": 81,
+    "instanced": 2,
+    "triangles": 341278,
+    "sections": 1187,
+    "debris": 78,
+    "debrisTriangles": 16134
+   },
+   "URB_ConvienienceStore_Terror": {
+    "components": 786,
+    "plain": 710,
+    "fracturing": 74,
+    "instanced": 2,
+    "triangles": 330754,
+    "sections": 1073,
+    "debris": 79,
+    "debrisTriangles": 16223
+   },
+   "URB_Demolition_EWI": {
+    "components": 1190,
+    "plain": 1185,
+    "fracturing": 3,
+    "instanced": 2,
+    "triangles": 555336,
+    "sections": 1368,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "URB_FastFood": {
+    "components": 998,
+    "plain": 967,
+    "fracturing": 29,
+    "instanced": 2,
+    "triangles": 281375,
+    "sections": 1097,
+    "debris": 18,
+    "debrisTriangles": 3642
+   },
+   "URB_FastFood_EWI": {
+    "components": 919,
+    "plain": 883,
+    "fracturing": 34,
+    "instanced": 2,
+    "triangles": 300832,
+    "sections": 1046,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "URB_GasStation_EWI": {
+    "components": 1050,
+    "plain": 1023,
+    "fracturing": 25,
+    "instanced": 2,
+    "triangles": 513248,
+    "sections": 1166,
+    "debris": 11,
+    "debrisTriangles": 2281
+   },
+   "URB_Highway1": {
+    "components": 1057,
+    "plain": 1032,
+    "fracturing": 23,
+    "instanced": 2,
+    "triangles": 430068,
+    "sections": 1150,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "URB_HighwayBridge": {
+    "components": 608,
+    "plain": 587,
+    "fracturing": 19,
+    "instanced": 2,
+    "triangles": 318855,
+    "sections": 626,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "URB_HighwayConstruction": {
+    "components": 796,
+    "plain": 770,
+    "fracturing": 24,
+    "instanced": 2,
+    "triangles": 316513,
+    "sections": 856,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "URB_HighwayConstruction_EWI": {
+    "components": 1173,
+    "plain": 1166,
+    "fracturing": 5,
+    "instanced": 2,
+    "triangles": 467389,
+    "sections": 1326,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "URB_HighwayFallen": {
+    "components": 814,
+    "plain": 798,
+    "fracturing": 14,
+    "instanced": 2,
+    "triangles": 422033,
+    "sections": 986,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "URB_IndustrialOffice": {
+    "components": 1159,
+    "plain": 1086,
+    "fracturing": 71,
+    "instanced": 2,
+    "triangles": 390616,
+    "sections": 1406,
+    "debris": 88,
+    "debrisTriangles": 18138
+   },
+   "URB_LiquorStore": {
+    "components": 1024,
+    "plain": 952,
+    "fracturing": 70,
+    "instanced": 2,
+    "triangles": 410063,
+    "sections": 1312,
+    "debris": 74,
+    "debrisTriangles": 15380
+   },
+   "URB_MilitaryAmmo": {
+    "components": 1298,
+    "plain": 1276,
+    "fracturing": 20,
+    "instanced": 2,
+    "triangles": 761719,
+    "sections": 1401,
+    "debris": 61,
+    "debrisTriangles": 9366
+   },
+   "URB_OfficePaper": {
+    "components": 1008,
+    "plain": 947,
+    "fracturing": 59,
+    "instanced": 2,
+    "triangles": 422021,
+    "sections": 1172,
+    "debris": 25,
+    "debrisTriangles": 3629
+   },
+   "URB_OfficePaper_EWI": {
+    "components": 1055,
+    "plain": 1009,
+    "fracturing": 44,
+    "instanced": 2,
+    "triangles": 408387,
+    "sections": 1193,
+    "debris": 183,
+    "debrisTriangles": 37402
+   },
+   "URB_OfficePaper_Terror": {
+    "components": 1052,
+    "plain": 1002,
+    "fracturing": 48,
+    "instanced": 2,
+    "triangles": 418272,
+    "sections": 1245,
+    "debris": 167,
+    "debrisTriangles": 30357
+   },
+   "URB_PierA": {
+    "components": 939,
+    "plain": 915,
+    "fracturing": 22,
+    "instanced": 2,
+    "triangles": 437697,
+    "sections": 1081,
+    "debris": 37,
+    "debrisTriangles": 5254
+   },
+   "URB_PierA_Asian": {
+    "components": 1013,
+    "plain": 989,
+    "fracturing": 22,
+    "instanced": 2,
+    "triangles": 402487,
+    "sections": 1141,
+    "debris": 41,
+    "debrisTriangles": 5822
+   },
+   "URB_PierA_Terror": {
+    "components": 1041,
+    "plain": 1009,
+    "fracturing": 30,
+    "instanced": 2,
+    "triangles": 507079,
+    "sections": 1232,
+    "debris": 78,
+    "debrisTriangles": 15944
+   },
+   "URB_PoliceStation": {
+    "components": 933,
+    "plain": 863,
+    "fracturing": 68,
+    "instanced": 2,
+    "triangles": 435636,
+    "sections": 1168,
+    "debris": 167,
+    "debrisTriangles": 34227
+   },
+   "URB_ResearchOutpost": {
+    "components": 809,
+    "plain": 729,
+    "fracturing": 78,
+    "instanced": 2,
+    "triangles": 425210,
+    "sections": 1040,
+    "debris": 185,
+    "debrisTriangles": 35984
+   },
+   "URB_ResearchOutpost_EWI": {
+    "components": 825,
+    "plain": 745,
+    "fracturing": 78,
+    "instanced": 2,
+    "triangles": 432480,
+    "sections": 1059,
+    "debris": 185,
+    "debrisTriangles": 35984
+   },
+   "URB_RooftopsConst": {
+    "components": 1063,
+    "plain": 1012,
+    "fracturing": 49,
+    "instanced": 2,
+    "triangles": 489242,
+    "sections": 1209,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "URB_RooftopsConst_Asian": {
+    "components": 1110,
+    "plain": 1059,
+    "fracturing": 49,
+    "instanced": 2,
+    "triangles": 487978,
+    "sections": 1252,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "URB_SlaughterhouseA": {
+    "components": 950,
+    "plain": 898,
+    "fracturing": 50,
+    "instanced": 2,
+    "triangles": 392978,
+    "sections": 1129,
+    "debris": 231,
+    "debrisTriangles": 47401
+   },
+   "URB_SmallCemetery": {
+    "components": 1165,
+    "plain": 1139,
+    "fracturing": 24,
+    "instanced": 2,
+    "triangles": 347177,
+    "sections": 1296,
+    "debris": 50,
+    "debrisTriangles": 10360
+   },
+   "URB_StreetHurricane": {
+    "components": 545,
+    "plain": 530,
+    "fracturing": 13,
+    "instanced": 2,
+    "triangles": 292279,
+    "sections": 592,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "URB_StreetHurricane_Terror": {
+    "components": 529,
+    "plain": 517,
+    "fracturing": 10,
+    "instanced": 2,
+    "triangles": 274112,
+    "sections": 583,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "URB_StreetOverpass": {
+    "components": 1038,
+    "plain": 1019,
+    "fracturing": 17,
+    "instanced": 2,
+    "triangles": 378014,
+    "sections": 1074,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "URB_StreetOverpass_EWI": {
+    "components": 965,
+    "plain": 943,
+    "fracturing": 20,
+    "instanced": 2,
+    "triangles": 563200,
+    "sections": 1005,
+    "debris": 4,
+    "debrisTriangles": 808
+   },
+   "URB_TrainStation": {
+    "components": 886,
+    "plain": 853,
+    "fracturing": 31,
+    "instanced": 2,
+    "triangles": 403043,
+    "sections": 1283,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "URB_Trainyard": {
+    "components": 1075,
+    "plain": 1055,
+    "fracturing": 18,
+    "instanced": 2,
+    "triangles": 655952,
+    "sections": 1129,
+    "debris": 0,
+    "debrisTriangles": 0
+   },
+   "URB_TruckStop": {
+    "components": 959,
+    "plain": 910,
+    "fracturing": 47,
+    "instanced": 2,
+    "triangles": 454548,
+    "sections": 1269,
+    "debris": 52,
+    "debrisTriangles": 10666
+   },
+   "URB_TruckStop_EWI": {
+    "components": 973,
+    "plain": 924,
+    "fracturing": 47,
+    "instanced": 2,
+    "triangles": 451058,
+    "sections": 1276,
+    "debris": 35,
+    "debrisTriangles": 7095
+   }
+  },
+  "baseMaps": {
+   "count": 97,
+   "components": {
+    "p0": 27,
+    "p50": 1110,
+    "max": 2379
+   },
+   "triangles": {
+    "p0": 10476,
+    "p50": 463940,
+    "max": 1338566
+   },
+   "sections": {
+    "p0": 26,
+    "p50": 1296,
+    "max": 2607
+   },
+   "debrisTriangles": {
+    "p0": 0,
+    "p50": 0,
+    "max": 47401
+   }
+  }
+ },
+ "lightmaps": {
+  "fracturing": {
+   "textured": 3513,
+   "vertex": 0,
+   "longerSide": {
+    "p50": 62,
+    "p90": 222,
+    "p99": 374,
+    "max": 574
+   }
+  },
+  "plain": {
+   "textured": 101282,
+   "vertex": 5,
+   "longerSide": {
+    "p50": 30,
+    "p90": 98,
+    "p99": 254,
+    "max": 1022
+   }
+  },
+  "debris": {
+   "textured": 3264,
+   "vertex": 0,
+   "longerSide": {
+    "p50": 30,
+    "p90": 30,
+    "p99": 30,
+    "max": 30
+   }
+  }
+ }
+}

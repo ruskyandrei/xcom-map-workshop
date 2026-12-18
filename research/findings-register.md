@@ -12,6 +12,9 @@ Statuses:
 
 ## Open now
 
+- F-433 (18 December, the asset library's L0 audits). The proof's material writer saves its packed mask
+  linear where the game's are sRGB, and no texture group or compression setting: on the asset library branch
+  only, for L1b's writer.
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
   [EXP-160](experiments/EXP-160-startup-grid.md) repeated the failure. The landed layout played up to 20.
@@ -762,6 +765,118 @@ one computer, all Long War Rebalance; no plain Enemy Within install was there).
 - Not read: plain Enemy Within. Its URB_Bar and shader cache are Firaxis's as LWR's are (LWR does not cook the
   game's maps), but its `XComGame.upk` is not LWR's: whether it holds PM_Metal is to be read there (EXP-L3).
 
+### F-435 · The install's meshes: 6,504 distinct, the largest 33,516 triangles; a map is up to 1.3 million
+**Read** (18 December 2026, [`audit_bases.py`](../tools/upk/audit_bases.py) over the 152 Firaxis packages of the
+install; [asset-library-meshes-2026-12-18.json](evidence/asset-library-meshes-2026-12-18.json); the asset library
+plan's A8, after F-388's eight maps).
+- **Meshes** (5,840 static, 664 fracturing; first level of detail): triangles 368 at the median, 1,784 at the 90th
+  percentile, 4,924 at the 99th, 33,516 the most (the Skyranger's interior frame; then a cloud sphere of 15,777 and
+  two bridge cables of 10,912). Fracturing meshes: 940, 2,869, 5,308, 8,814. Vertices about as many. Sections 1, 3,
+  6, 9. Simple collision pieces 1, 4, 10, 50; 325 static meshes have none. 11 have a second level of detail, 6,244 a
+  second UV set. By size: under a tile 168 triangles at the median and 1,888 at the 99th; 8 tiles or more 728 and
+  7,168.
+- **Lightmaps.** A mesh's own resolution 40 at the median, 448 at the 99th, 1,024 the most; a placed plain
+  component's rectangle 30 texels on its longer side at the median, 254 at the 99th, 1,022 the most; a fracturing
+  one's 62, 374, 574.
+- **Maps.** A base map's placed mesh components (debris apart, hidden and backdrop counted, an instancer once): 27 to
+  2,379, 1,110 at the median; triangles 10,476 to 1,338,566 (a battleship), 463,940 at the median; sections (draws)
+  26 to 2,607, 1,296 at the median. URB_Bar: 970 components, 367,877 triangles. F-388's 217,000 and 505 for URB_Bar
+  were by a rule its script did not record.
+- **What follows for the plan's 6.7.** A 21,020-triangle model is under the game's largest mesh and a twentieth of a
+  median map; one of 250,000 (the import limit) is half a median map in one piece. The notes' thresholds may be read
+  from these percentiles by size; the draws (sections) stay the first measure (F-389).
+
+### F-434 · What each candidate base samples, and where the page's slice falls back
+**Read** (18 December 2026, [`audit_bases.py`](../tools/upk/audit_bases.py): each master's compiled programs as
+`shader_slice` makes them, each output followed back to what it reads; the plan's A7;
+[the summary](evidence/asset-library-l0-audits-2026-12-18.md)).
+- `PROP_Objects` without switches: colour reads Diffuse rgb; the cut-out Spc_Ems_Mpc_Opc's alpha less a folded 1/3;
+  the glow Diffuse rgb, the packed green, EmsValue and TintColor; the highlight Diffuse rgb, the packed red and
+  SpcColor_SpcGloss (its alpha the power); the normal Normal rgb. The packed blue is read only with Reflect on, with
+  the Reflect texture and RefValue. So the proof's packed texture (red shine, green glow) uses the right channels.
+- `PROP_DifEms_Nrm` glows from Diffuse's alpha (EmsValue); `PROP_DifOpc_Nrm` cuts out by Diffuse's alpha;
+  `ALIEN_Base` glows by EmsColor_EmsValue (its instances' EmsValue is read by nothing); `ALIEN_Exterior` reads a
+  fixed texture by its place in its compiled list, which a copy must bring; `VEH_Objects` reads its normal's green
+  and alpha (a DXT5 normal) and has no highlight but its reflection; the BLDG masters read their base pair
+  (Diffuse_Base, Normal_Base) unless DualDiffuse or Damaged switch more in, `BLDG_Floors` cutting out by
+  Damage_Diffuse's alpha and vertex colour.
+- **Controls that stay controls**: the parameters above (EmsValue, TintColor, SpcColor_SpcGloss, RefValue,
+  SpcContrast, Tile, TileXY, ColorMod, EmsColor). **Folded**: every cut-out's threshold (1/3, the masters'
+  OpacityMaskClipValue unsaved) and the masters' own constants.
+- **The page falls back** for the highlight of `PROP_Objects` with Reflect on (an engine light term), the normal of
+  `PROP_Glass` and of `BLDG_Enterable` with Disable_Normals on; it slices every other output of every map an
+  instance uses. `PROP_Glass`'s opacity comes out a constant (0.1 at the defaults).
+
+### F-433 · The game's textures by role: packed masks are sRGB, normals grouped and unpacked
+**Read; open for the writer** (18 December 2026, [`audit_bases.py`](../tools/upk/audit_bases.py) over the textures
+the candidates' instances name, by parameter; the plan's A4; [the summary](evidence/asset-library-l0-audits-2026-12-18.md)).
+- **Colour:** DXT1, DXT5 where alpha is read (52 of 580 for PROP_Objects; 114 of 131 BLDG_Enterable Diffuse_Base),
+  sRGB, `TC_Default`, `TEXTUREGROUP_World`. **Normal:** DXT1, linear, `TC_Normalmap`, `TEXTUREGROUP_WorldNormalMap`,
+  UnpackMin -1 on its first three (vehicles' DXT5, `TC_NormalmapAlpha`, all four). **Packed masks**
+  (Spc_Ems_Mpc_Opc, Spc_Ems_Ref_Opc, Spc_Ems_Mod_Ref): DXT1 mostly, **sRGB** (514 of 516 for PROP_Objects),
+  `TC_Default`, World or WorldSpecular. Sides mostly 1024 and 512, every chain to 1 by 1, the large mips in
+  `Textures.tfc`.
+- A texture whole in its package (`NeverStream`), as the proof's are, is mostly a UI picture of one mip (1,204 of
+  1,247); 37 are world textures with full chains. None saves `FirstResourceMemMip`, which streamed ones do. No
+  texture saves a `LightingGuid`.
+- **Open:** the proof's writer (`material_make.texture_data`) saves its packed mask linear where the game's are
+  sRGB, so its shine and glow masks read brighter than the same picture would in a game texture; and it writes no
+  `LODGroup` or `CompressionSettings`, which the game drew without. Fix in L1b: write each role as the game's
+  (SRGB on for packed masks, `TC_Normalmap` and `TEXTUREGROUP_WorldNormalMap` for normals), and convert a mask
+  picture to sRGB values.
+
+### F-432 · What a game material instance saves: the control's recipe
+**Read** (18 December 2026, [`audit_bases.py`](../tools/upk/audit_bases.py)'s recipes; the plan's A3;
+[the summary](evidence/asset-library-l0-audits-2026-12-18.md)).
+- The control (URB_Bar's ArcadeMachine, 760 bytes) saves ScalarParameterValues (EmsValue 3; the master's default is
+  1), TextureParameterValues (Diffuse, Spc_Ems_Mpc_Opc, Normal), PhysMaterial (PM_Metal), Parent (PROP_Objects),
+  ReferencedTextureGuids (three, zero), ParentLightingGuid, LightingGuid. It sets no vector: SpcColor_SpcGloss
+  (1, 1, 1, 10), TintColor (white) and SelectionColor are the master's.
+- Over the install: `ReferencedTextureGuids` is zero in every material, an instance saving as many as its parent
+  (3,579 of 4,102); a parameter's `ExpressionGUID` is the root master's expression's (11,611 of 11,654); 863 rows
+  name a parameter the master lacks, which nothing reads.
+- **What follows:** an instance can be written from names and values: Parent, a texture row per texture the program
+  samples (name, texture, the master's expression GUID), the scalars and vectors to change, the base's physical
+  material, the parent's count of zero GUIDs, a new LightingGuid and the parent's ParentLightingGuid. The master must
+  be in the map (no candidate is in a package the game always loads), and so must any fixed texture of its compiled
+  list. A permutation instance carries a compiled resource of its own and is copied, not written.
+
+### F-431 · The candidate masters and the material survey, over the whole install
+**Read** (18 December 2026, [`audit_bases.py`](../tools/upk/audit_bases.py), 152 packages;
+[asset-library-bases-2026-12-18.json](evidence/asset-library-bases-2026-12-18.json) and its
+[summary](evidence/asset-library-l0-audits-2026-12-18.md); the plan's 2.1 table, which had no record).
+- 5,025 materials (4,256 instances) under 782 roots; 511 roots have one material, 515 no texture parameter; 1,607
+  instances have a permutation of their own and 1,651 are instances of instances; the median instance is 392 bytes
+  without a permutation and 1,065 with one.
+- The candidates, instances (own permutation): PROP_Objects 815 (402), PROP_DifEms_Nrm 356 (2), PROP_DifOpc_Nrm 104
+  (1), PROP_Glass 44 (37), VEH_Objects 1,084 (75, and every other one an instance of those), ALIEN_Base 101 (99),
+  ALIEN_Exterior 9 (0), BLDG_Enterable 249 (238), BLDG_Accessories 203 (187), BLDG_Floors 130 (130). Each master is
+  an export of every map that uses it (50 to 95 maps), the same in each.
+- The plan's table was wrong in places: PROP_Objects has 413 instances drawing without a permutation (not 76 of
+  186); PROP_DifEms_Nrm two with one; PROP_Glass 37 of 44 with one; Reflect is a switch of PROP_Objects as well as a
+  texture; ALIEN_Base reads EmsColor_EmsValue, not EmsValue.
+- Best to copy, with no permutation and every sampled texture set: GraveyardStone_A's MINST_GraveyardStoneLarge for
+  PROP_Objects (the control ArcadeMachine qualifies too), LumberPile's for PROP_DifEms_Nrm, CountryRoad_Rubble for
+  PROP_DifOpc_Nrm; for a fracturing base, BLDG_Enterable's 11 such instances (Brick_Brown, ConcreteBroken), or its
+  permutation with every switch off (ComKitPubBaseAFull, 44 fracturing uses). VEH_Objects and BLDG_Floors have no
+  instance without a permutation.
+
+### F-430 · One vertex factory draws the candidate bases on plain and fracturing meshes
+**Read** (18 December 2026, [`audit_bases.py`](../tools/upk/audit_bases.py) against the install's shader cache; the
+plan's A1).
+- Every candidate master's shader maps hold `FLocalVertexFactory` (35 shaders for an opaque master, 50 for glass, 62
+  for a masked one), with `FGPUSkinVertexFactory` and, for the three PROP masters with `bUsedWithInstancedMeshes`,
+  `FInstancedStaticMeshVertexFactory`. No vertex factory of the cache is a fracturing mesh's own: `BLDG_Enterable`,
+  the one master with `bUsedWithFracturedMeshes`, holds `FLocalVertexFactory` alone.
+- The game's own maps put the candidates on fracturing components without that flag: PROP_DifEms_Nrm 448 sections,
+  ALIEN_Base 272, PROP_Objects 247, BLDG_Floors 361 (BLDG_Enterable 2,693, BLDG_Accessories 1,320).
+- A permutation adds no factory or shader type: each of a master's maps covers the same factories with the same
+  count; it changes the program. 5 of PROP_Objects' 8 maps, 8 of BLDG_Enterable's 11 and 14 of BLDG_Floors' 21 are
+  drawn by an instance.
+- **What follows:** on a fracturing mesh a base needs its shader map, not a usage flag; which base draws right on a
+  made wall is still a game question (EXP-M2), the support table records it
+  ([asset-library-support.md](evidence/asset-library-support.md)).
+
 ### F-389: 24 copies of a 21,000-triangle model cost the game under a tenth of a map's own frame
 **Measured** (13 December 2026, [EXP-147](experiments/EXP-147-many-copies-of-a-heavy-model.md): two hidden runs on
 the LWR v3 lab copy, `stat unit` read off the game's pictures; one PC, a quick build.)
@@ -800,7 +915,8 @@ LWR v3 lab copy of a baked prefab test build; a proof of concept on a branch, no
   library plan's first game run), and whether a model made outside the game can stand in a map as a piece.
 - **Built.** A model of 21,020 triangles read from a `.glb` (glTF 2.0, Blender's export) as a made shape's part of
   kind `mesh`; three new `Texture2D` exports with every mip in the map (DXT1, `NeverStream`, laid out as the game's
-  own of each role); a new `MaterialInstanceConstant`, a copy of a game instance of `PROP_Objects` that has no
+  own of each role, but for their texture group, compression setting and the packed mask's colour space: F-433,
+  corrected 18 December 2026); a new `MaterialInstanceConstant`, a copy of a game instance of `PROP_Objects` that has no
   shader permutation of its own, its texture parameters pointed at the new textures; all top-level objects of the
   map.
 - **Seen.** The model is drawn in its own textures, glows where its emission is, is lit by the bake, stays clean
