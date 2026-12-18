@@ -343,5 +343,50 @@ class Checks(unittest.TestCase):
         self.assertIn('unwaitedModels', surface_drop.DROP)
 
 
+
+class Weight(unittest.TestCase):
+    """What placed models add to a map: `check size`'s part read from the build's manifest (assetWeight, never worked
+    out again), and `asset show`'s forecast of one placement before any build."""
+
+    MANIFEST = dict(models=[dict(placement='a', asset='market-stall'), dict(placement='b', asset='market-stall'),
+                            dict(placement='c', asset='water-tank')],
+                    assetWeight=dict(version=1, disk=300000, memory=900000, assets=[
+                        dict(kind='model', id='market-stall', disk=200000, memory=600000, bytes=dict(mesh=1, texture=2),
+                             exports=[dict(kind='mesh', name='m', bytes=1, disk=1), dict(kind='mesh', name='m.b', collision=True,
+                                                                                          bytes=1, disk=1),
+                                      dict(kind='texture', name='t1', bytes=1, disk=1), dict(kind='texture', name='t2', bytes=1, disk=1),
+                                      dict(kind='material', name='i', bytes=1, disk=1)]),
+                        dict(kind='model', id='water-tank', disk=100000, memory=300000, bytes={}, exports=[])]))
+
+    def test_the_size_part_reads_the_manifest(self):
+        import weight_checks
+        part = weight_checks.asset_part(self.MANIFEST, 3000000)
+        stall, tank = part['assets']
+        self.assertEqual((stall['placements'], stall['meshes'], stall['textures'], stall['materials']), (2, 1, 2, 1))
+        self.assertEqual((stall['disk'], stall['memory'], stall['share']), (200000, 600000, 0.0667))
+        self.assertEqual((tank['placements'], part['disk'], part['memory'], part['share']), (1, 300000, 900000, 0.1))
+        lines = weight_checks.asset_lines(part)
+        self.assertIn('Your assets: 0.3 MB on disk (10.0% of the package) and 0.9 MB in the game\'s memory', lines[0])
+        self.assertIn('model market-stall: 2 placement(s), 1 mesh(es), 2 texture(s): 0.2 MB on disk, 0.6 MB in memory', lines[1])
+        self.assertIsNone(weight_checks.asset_part({}, 100))
+        older = weight_checks.asset_part(dict(models=self.MANIFEST['models']), 100)
+        self.assertEqual(older['unweighed'], ['market-stall', 'water-tank'])
+        self.assertIn('no weight of them', weight_checks.asset_lines(older)[0])
+
+    def test_asset_show_forecasts_one_placement(self):
+        import model_forecast
+        import model_weight
+        assets = store_with_models(self, 'market-stall')
+        record, files, digest = assets.store.capture('model', 'market-stall')
+        table, counted = model_forecast.forecast(record, files, digest, assets.cache)
+        self.assertEqual(table['version'], model_weight.WEIGHT_VERSION)
+        a, = table['assets']
+        self.assertEqual(a['id'], 'market-stall')
+        self.assertEqual(sorted({e['kind'] for e in a['exports']}), ['mesh', 'texture'])
+        self.assertEqual((counted['meshes'], counted['textures'], counted['collision']), (1, 3, True))
+        self.assertGreater(a['memory'], a['disk'])          # (compressed on disk; held whole in memory)
+        self.assertTrue(all(e['name'].startswith('XComMapEdGeo.') for e in a['exports'] if e['kind'] == 'texture'))
+
+
 if __name__ == '__main__':
     unittest.main()
