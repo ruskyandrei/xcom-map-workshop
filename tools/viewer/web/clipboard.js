@@ -29,7 +29,7 @@ import { isFloor } from './cover.js';
 import { CARRIED_KEY, CARRIED_TOLD, CARRIED_WORDS, carriedVolumes, packCarried, unpackCarried, volumeClip } from './carried_clip.js';
 import { activeMapId, allRoots, boxesShown, builder, builderMode, buildingMeta, chooseToken, clipboard, copySerial, data, diagonalOn, effectRoots,
          geometryCache, groupIndex, hintTimer, library, libraryScope, lightsShown, nextChooseToken,
-         nextCopySerial, ownSet, pickedEffect, pickedSpawn, pickedZone, pieces, placing, pointer, prefabTab, project, roots, setClipboard, setGhostDirty,
+         modelsTab, nextCopySerial, ownSet, pickedEffect, pickedSpawn, pickedZone, pieces, placing, pointer, prefabTab, project, roots, setClipboard, setGhostDirty,
          setGroups, setLibraryScopeValue, setPlacing, snapMode, spawnsOn, volumesOn, zonesOn } from './editor_state.js';
 import { onHub } from './edit_hub.js';
 import { recordName } from './effects_rules.js';
@@ -359,7 +359,8 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     const group = new THREE.Group();
     for (const { source, matrix: placed, values, state } of parts) {
       // (a made piece of a prefab, its donor's source and its numbers: drawn from its made mesh once loaded, prefabClip)
-      const made = state?.generated && !data.meshes[source.mesh]?.made ? madeShape(source, state.generated) : null;
+      // (a placed model's source is its own, its box until its mesh is drawn: drawn from its mesh once loaded too)
+      const made = state?.generated && (!data.meshes[source.mesh]?.made || data.meshes[source.mesh]?.model) ? madeShape(source, state.generated) : null;
       const drawn = made?.mesh && loaded(geometryCache, made.mesh) ? made : null, matrix = drawn ? unscaled(placed) : placed;
       if (source.isEffect) {
         const holder = new THREE.Group(), marker = makeEffectMarker(source);
@@ -398,7 +399,8 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
   const ghostMaterial = new THREE.MeshBasicMaterial({ color: 0x82d5ce, transparent: true, opacity: 0.45, depthWrite: false });
   const ghostHidden = new THREE.MeshBasicMaterial({ color: 0x82d5ce, transparent: true, opacity: 0.15, depthWrite: false, depthTest: false });
   // (libraryScope, the All maps library, library, and chooseToken: editor_state.js)
-  const LIBRARY_SCOPES = { map: 'libFilter', all: 'libAllFilter', prefabs: 'prefabFilter' };
+  // (Models: the user's models of their assets, models_tab.js)
+  const LIBRARY_SCOPES = { map: 'libFilter', all: 'libAllFilter', prefabs: 'prefabFilter', models: 'modelFilter' };
   function setLibraryScope(scope) {
     setLibraryScopeValue(LIBRARY_SCOPES[scope] ? scope : 'map');
     remember('workshop.libraryScope', libraryScope);
@@ -408,6 +410,7 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     if (builderMode && pieces.open && libraryScope === 'map') pieces.show(true, pieceEntries, true);
     library.show(pieces.open && libraryScope === 'all');
     prefabTab.show(pieces.open && libraryScope === 'prefabs');
+    modelsTab?.show(pieces.open && libraryScope === 'models');
     if (libraryScope !== 'all') hoverLikeness(null);
     if (placing?.entry) stopPlacing();
     if (pieces.open) $(LIBRARY_SCOPES[libraryScope]).focus({ preventScroll: true });
@@ -488,6 +491,7 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     $('libMap').hidden = libraryScope !== 'map';
     library.show(on && libraryScope === 'all');
     prefabTab.show(on && libraryScope === 'prefabs');
+    modelsTab?.show(on && libraryScope === 'models');
     pieces.show(on, pieceEntries, builderMode);
     if (!on && placing?.entry) stopPlacing();
     if (!on) stopWallDrawing();
@@ -548,13 +552,13 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
     addBoxOutlines(ghost, clip);
     ghost.visible = false; ghost.matrixAutoUpdate = false; world.add(ghost);
     setPlacing({ clip, entry, ghost, turns: 0 }); setGhostDirty(true);
-    gizmo.hold(true); pieces.setChosen(entry); library.setChosen(entry); prefabTab.setChosen(entry); restingHint();
+    gizmo.hold(true); pieces.setChosen(entry); library.setChosen(entry); prefabTab.setChosen(entry); modelsTab?.setChosen(entry); restingHint();
   }
   function stopPlacing() {
     if (!placing) return;
     world.remove(placing.ghost);
     placing.ghost.traverse(part => part.isSkinnedMesh && part.skeleton.dispose());
-    setPlacing(null); gizmo.hold(false); pieces.setChosen(null); library.setChosen(null); prefabTab.setChosen(null);
+    setPlacing(null); gizmo.hold(false); pieces.setChosen(null); library.setChosen(null); prefabTab.setChosen(null); modelsTab?.setChosen(null);
     clearTimeout(hintTimer); restingHint();
   }
   // The preview sits where a click would place the piece; it hides when the cursor is off the view.
@@ -746,6 +750,12 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
   // collected again once a frame at most while the tab is shown
   let recollect = false;
   onHub('edit', 'add-panel', () => {
+    // (the Models tab's rows count each model's placements: drawn again with them, once a frame at most)
+    if (pieces.open && libraryScope === 'models' && !recollect) {
+      recollect = true;
+      requestAnimationFrame(() => { recollect = false; if (pieces.open && libraryScope === 'models') modelsTab?.render(); });
+      return;
+    }
     if (!builderMode || recollect || !pieces.open || libraryScope !== 'map') return;
     recollect = true;
     requestAnimationFrame(() => {

@@ -61,8 +61,8 @@ export function actorPose(source, matrix, sizeBy = source.sizeBy ?? null) {
 // The render matrix that puts a source piece's actor at a game pose and a size (the inverse of actorPose): gizmo.js's.
 export { movedMatrix };
 
-export function createScenePieces({ assetUrl, camera, content, coverVersion, drawBroken, flashHint, gltfLoader,
-                                    gridOrigin, isMade, loadingState, pickables, renderer, select, textureLoader,
+export function createScenePieces({ assetUrl, builtModel, camera, content, coverVersion, drawBroken, flashHint, gltfLoader,
+                                    gridOrigin, isMade, loadingState, modelShape, pickables, renderer, select, textureLoader,
                                     texturePromises, lookChanged, wantFaceTemplate }) {
   // Picking: the first visible, unclipped piece under a screen point, or null.
   function rayAt(clientX, clientY) {
@@ -417,7 +417,9 @@ gl_Position.z = gl_Position.w * 0.999999;`);
       // doesn't draw are; the Build makes it all the same
       const made = data.meshes[obj.mesh];
       if (!made?.made || !made.fallback) throw error;
-      if (!made.warned) { made.warned = true; flashHint(`${made.name}: the editor can't draw it in its look here, so it shows its donor; the Build makes it`); }
+      // (a placed model whose mesh can't be read: its box, model_wiring.js)
+      if (!made.warned) { made.warned = true; flashHint(made.model ? `${made.name}: its mesh could not be read here (${error?.message ?? error}), so the view draws its box; the Build makes it from your library`
+        : `${made.name}: the editor can't draw it in its look here, so it shows its donor; the Build makes it`); }
       obj.mesh = made.fallback.mesh; obj.materials = [...made.fallback.materials];
       base = await geometryOf(obj);
     }
@@ -454,6 +456,8 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     root.userData.durability = obj.initialDurability ?? null;
     if (root.userData.propState) await drawLook(root, memberLook(obj, root.userData.propState));
     root.matrix.fromArray(obj.matrix); root.matrixAutoUpdate = false; root.matrixWorldNeedsUpdate = true;
+    // (a placed model drawn as its box while its mesh comes: drawn in it when it does, model_wiring.js)
+    if (obj.added?.generated?.kind === 'model') builtModel(root);
     return root;
   }
   // A piece drawn in a look of its own (a prop built broken: prop_breaking.js memberLook's): its state's mesh with that
@@ -684,6 +688,8 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     if (generated?.kind === 'ground') return madeGroundShape(template, generated.ground, data.meshes);
     // (a made shape: its mesh asked for by POST with its numbers, its skins' materials the map's own of their paths)
     if (generated?.kind === 'shell') return madeShellShape(template, generated.shell, data.meshes, data.materials);
+    // (a placed model of the user's assets: its asset's mesh at its scale, or its box while that comes: model_wiring.js)
+    if (generated?.kind === 'model') return modelShape(template, generated);
     return generated?.kind === 'fracWall' ? madeWallShape(template, generated.wall, generated.blasts, data.meshes) : {};
   }
   // An added piece: a copy of one source component, as its own actor (output name, entity id, prefab and partner).
@@ -698,7 +704,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   // own size from then on (a made piece has none).
   function addedObject(template, placed, { actor, entity, prefab, partner, location, rotation, tinted, flags = null, generated = null, blasts = null, breaksFurther = false,
                                           hidesWithFloor = false, state = null, sizeBy = null, durability = null }) {
-    if (generated && ['fracWall', 'fracSlab', 'ground', 'shell'].includes(generated.kind)) placed = unscaled(placed);
+    if (generated && ['fracWall', 'fracSlab', 'ground', 'shell', 'model'].includes(generated.kind)) placed = unscaled(placed);
     return { ...template, ...madeShape(template, generated, location && rotation ? { location, rotation } : null), id: newId(), actor, layer: 'added', hidden: false, environment: false, hiddenBy: null, provenance: null,
       // its piece flags as made (piece flags plan): a paste's are its original's request, a project's its record's; the
       // template's settings (pieceFlags) stay its baseline

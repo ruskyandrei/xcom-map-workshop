@@ -45,7 +45,8 @@ export const RUNS = {
     'room',          // made_panel.js: the Room section
     'tools',         // navigation.js: the gizmo's buttons, snap, the axes, the pivot and Selected
     'project',       // document_session.js: the project's title, its save state and its draft
-    'add-panel',     // clipboard.js: the prefab builder's This prefab tab follows the prefab's pieces
+    'add-panel',     // clipboard.js: the prefab builder's This prefab tab follows the prefab's pieces, and the Models
+                     // tab its placements' counts
     'lights',        // lights_wiring.js: the lights drawn follow, and their warnings
     'baked-light',   // app.js: the Game look's baked light (baked_light.js): the map's pieces moved, deleted or relit, and
                      // the added ones, lit live (B4)
@@ -134,6 +135,7 @@ export const RUNS = {
     'lights',        // lights_wiring.js: the light section
     'cover',         // cover_wiring.js: the cover section and the invisible ladder's
     'made',          // made_panel.js: the Wall, Floor and Ground sections
+    'model',         // model_panel.js: a placed model's Model section
     'break',         // made_breaking.js: the Break row of one of the map's fracturing pieces
     'patches',       // patches_wiring.js: the Long War patch section of a patch level's piece, and the view's panel
   ],
@@ -152,11 +154,13 @@ export const RUNS = {
   // a piece picked (given its root and its source), before its name and chips
   'select-piece': [
     'made',          // made_panel.js: a made piece's sections
+    'model',         // model_panel.js: a placed model's Model section
     'break',         // made_breaking.js: the Break row of one of the map's fracturing pieces
   ],
   // a piece's chips (given the chips' row and the root)
   'select-chips': [
     'flags',         // flags_panel.js: the flags chip
+    'model',         // model_panel.js: a missing model's chip
   ],
 };
 

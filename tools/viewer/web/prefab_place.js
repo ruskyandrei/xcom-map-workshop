@@ -32,8 +32,8 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
                                     busyPaint, busyStart, copyable, coverOf, coverVersion, effectTemplate,
                                     effectViewOnly, flashHint, ghostEdges, ghostLine, gltfLoader, goTo, gridNow, groupTree,
                                     isForeignTarget, ladderOf, libraryTemplate, lightPose, lightsBlocked, linkOf, loadSkinMaterials,
-                                    madeShape, mapChain, matrixBox, memberOf, movedMatrix, nextFrame, physicalBox,
-                                    previewGroup, readEffectRecords, readLibraryRecords, recipeLight, recordId, rootName,
+                                    madeShape, mapChain, matrixBox, memberOf, meshFor, modelSource, modelsOf, movedMatrix, nextFrame,
+                                    physicalBox, previewGroup, readEffectRecords, readLibraryRecords, readModels, recipeLight, recordId, rootName,
                                     saveBuilder, selectionGroup, shellsOf, snapshot, startPlacing, stopPlacing, templateFor,
                                     track, withStorableCone }) {
   // ---- Prefabs (prefab plan 5.6 and 5.7; prefabs.js, tools/viewer/prefabs.py). A prefab is what a paste makes, saved:
@@ -191,7 +191,9 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
   async function prefabClip(doc, step = null, { plain = null } = {}) {
     const base = gridBase(), here = v => v.map((x, k) => x + base[k]), left = [];
     const records = doc.pieces.map(p => ({ ...p, location: here(p.location) }));
-    const foreign = [...new Map(records.filter(p => !p.template && !p.kind && isForeignTarget(p.from)).map(p => [targetKey(p.from), p.from])).values()];
+    // (a placed model's `from` is only a hint, never read: its own template, model_wiring.js modelSource)
+    const foreign = [...new Map(records.filter(p => !p.template && !p.kind && p.generated?.kind !== 'model' && isForeignTarget(p.from))
+      .map(p => [targetKey(p.from), p.from])).values()];
     // (its effects and sounds of other maps: their templates, as a project's copies read them)
     const foreignFx = [...new Map(records.filter(p => p.kind && !p.template && isForeignTarget(p.from)).map(p => [targetKey(p.from), p.from])).values()];
     const unread = foreign.filter(f => !libraryRecords.has(`${f.package}|${short(f.actor)}`.toLowerCase()));
@@ -239,6 +241,10 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
         const l = optionsOf(p, 'light'), made = lightsBlocked() ? null : recipeLight(l.recipe, l.light, l.location, l.rotation);
         if (!made) { left.push(`${short(l.actor)}: a ${l.recipe.kind} light${lightsBlocked() ? ` (${lightsBlocked()})` : ', which this editor can\'t make yet'}`); continue; }
         entries.push({ source: made.source, matrix: new THREE.Matrix4().fromArray(made.source.matrix), values: made.values, unit: l.actor, key });
+      } else if (p.generated?.kind === 'model') {
+        // a placed model: its own template, its donor chosen in this map (model_wiring.js modelSource)
+        const source = modelSource(p), state = stateOf(p), o = optionsOf(p, 'piece', state);
+        entries.push({ source, matrix: movedMatrix(source, o.location, o.rotation, null), unit: o.actor, key, link: o.prefab, partner: o.partner, state });
       } else {
         const failure = failed.get(targetKey(p.from));
         if (failure) { left.push(failure); continue; }
@@ -255,6 +261,11 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
     // only of made shapes): drawn in them, not their donor's (library_templates.js loadSkinMaterials); a skin that
     // can't be is drawn in its donor's, and said, the piece placed all the same
     const unskinned = await loadSkinMaterials(shellsOf(records));
+    // its placed models' records and meshes read, so its card and the placing draw them as they will stand; one the
+    // assets lack is drawn as its box, and said (model_wiring.js)
+    const missing = await readModels(modelsOf(records));
+    await Promise.all(entries.filter(e => e.state?.generated?.kind === 'model').map(e => meshFor(e.state.generated)));
+    if (missing.length) left.push(`${plural(missing.length, 'model')} of it ${missing.length === 1 ? 'is' : 'are'} not in your library (${missing[0].said?.id ?? missing[0].words}): drawn as ${missing.length === 1 ? 'its box' : 'boxes'}, kept, and left out of the Build until ${missing.length === 1 ? 'it is' : 'they are'} back`);
     if (unskinned.length) flashHint(unskinned.length > 1 ? `${unskinned[0]} (and ${unskinned.length - 1} more)` : unskinned[0]);
     // its made pieces' meshes asked for now, so the placing preview draws them as they will stand (previewGroup); one
     // the server can't draw shows its donor there, and the paste says why (buildRoot)
@@ -347,7 +358,8 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
   async function savePrefab(name, records = prefabRecords(), replace = null, { step = null, going = () => true } = {}) {
     if (!records || (!records.pieces.length && !records.buildings.length)) throw Error('Nothing selected can go into a prefab');
     if (records.size && !records.size.supported) throw Error(records.size.errors.join('; '));
-    const sources = [...new Map(records.pieces.filter(p => p.from && !p.kind).map(p => {
+    // (a placed model's `from` is a hint only: nothing of its map is read, model_wiring.js)
+    const sources = [...new Map(records.pieces.filter(p => p.from && !p.kind && p.generated?.kind !== 'model').map(p => {
       const source = { package: p.from.package, level: 'base', actor: short(p.from.actor) };
       return [recordId(source), source];
     })).values()];

@@ -29,7 +29,8 @@ export const mirrors = scale => scale.filter(v => v < 0).length % 2 === 1;
 /** A box [x0, y0, z0, x1, y1, z1] (game axes) under a signed scale. */
 export function scaledBox(box, scale) {
   const out = [];
-  for (let k = 0; k < 3; k++) { const a = box[k] * scale[k], b = box[k + 3] * scale[k]; out[k] = Math.min(a, b); out[k + 3] = Math.max(a, b); }
+  // (+ 0: no -0 from a mirrored zero)
+  for (let k = 0; k < 3; k++) { const a = box[k] * scale[k], b = box[k + 3] * scale[k]; out[k] = Math.min(a, b) + 0; out[k + 3] = Math.max(a, b) + 0; }
   return out;
 }
 /** A box [x0, y0, z0, x1, y1, z1] as the scene's mesh bounds: centre, half sizes and the sphere's radius. */
@@ -145,13 +146,17 @@ export function modelWords(record, generated) {
   return { title: record.name, sub: `Model · revision ${record.revision} · your library`,
            state: `${sizeWords(f.box, scale)}${sized} · ${f.triangles.toLocaleString('en-GB')} triangles · ${solids} · light ${record.light?.density ?? ''}` };
 }
-/** A missing model's words (plan section 5): { chip, state } from what the server said of it (its 404's body: its
- *  `deleted` entry, when the assets keep it). */
+/** A missing model's words (plan section 5): { chip, head, state } from what the server said of it (its 404's body:
+ *  its `deleted` entry, when the assets keep it). */
 export function missingWords(id, said) {
   const d = said?.deleted;
   const when = d?.when && /^\d{8}$/.test(d.when) ? new Date(Date.UTC(+d.when.slice(0, 4), +d.when.slice(4, 6) - 1, +d.when.slice(6, 8)))
     .toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : null;
-  const where = d ? `Deleted from your library${when ? ` on ${when}` : ''}. The view draws its last known box`
-    : `Not in your library (${id}): a project from another computer, or a model not imported here. The view draws a marker`;
-  return { chip: 'Missing', state: `${where}, and the Build leaves it out, with a warning, until it is back. Its place, turn and size are kept.` };
+  const head = d ? `Deleted from your library${when ? ` on ${when}` : ''}.` : 'Not in your library.';
+  const where = d ? 'The view draws its last known box'
+    : `${id} is a model of another computer's library, or one not imported here. The view draws a marker`;
+  return { chip: 'Missing', head, state: `${where}, and the Build leaves it out, with a warning, until it is back. Its place, turn and size are kept.` };
 }
+/** The notes an opening says of its missing models (model_wiring.js readModels' entries): one each. */
+export const missingNotes = missing => missing.map(e => `The model ${e.said?.id ?? 'named'} is ${e.said?.deleted ? 'deleted from your library'
+  : e.status === 404 ? 'not in your library' : `not readable (${e.words})`}, so the view draws it as a box and the Build leaves it out until it is back`);

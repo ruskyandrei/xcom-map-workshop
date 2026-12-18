@@ -51,6 +51,7 @@
 // and mapping tidied; an older wall whose faces changed places stays in the free form). Pure: no three.js, no page
 // state; made_mirror_test.mjs holds it.
 import { freeRequest, isFree, toolFree } from './made_free.js';
+import { mirroredModel } from './made_models.js';
 import { groundBox, versionedGround } from './ground.js';
 import { tidySurface } from './made_mapping.js';
 import { faceOf, FACES, other, ownMesh, tidySides } from './wall_faces.js';
@@ -92,6 +93,8 @@ export function mirroredMade(generated, axis, { seedPoints = null, halfTurn = fa
   if (![0, 1, 2].includes(axis)) throw new RangeError(`a mirror's axis is 0, 1 or 2 (it has ${axis})`);
   // (a made shape, kind 'shell', is a script's: made_shells.js)
   if (generated?.kind === 'shell') return { refused: MIRROR_WORDS.shell };
+  // (a placed model: one factor of its own scale turned, its pivot staying: made_models.js)
+  if (generated?.kind === 'model') return mirroredModel(generated, axis);
   const key = KEY[generated?.kind], n = key ? generated[key] : null;
   if (!n || typeof n !== 'object') return { refused: MIRROR_WORDS.kind };
   const free = isFree(generated);

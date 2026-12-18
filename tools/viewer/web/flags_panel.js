@@ -67,9 +67,11 @@ export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, own
   // [class, flags record] a piece's flags are planned on: its own, or for a wall, floor or ground made from numbers what
   // the Build makes of its donor's (piece_flags.js made: collision of its own; a ground shape on a static mesh actor is
   // made a level piece that collides, 19 November 2026: flags on made pieces).
+  // (a placed model: its roles and collision are its asset's, the template's `model`: model_wiring.js modelSource)
   function flagSource(o) {
     const kind = o.added?.generated?.kind;
-    return kind && o.pieceFlags ? madeFlags(flagContract(), o.actorClass, o.pieceFlags, kind, o.added?.generated?.shell) : [o.actorClass, o.pieceFlags];
+    return kind && o.pieceFlags ? madeFlags(flagContract(), o.actorClass, o.pieceFlags, kind, kind === 'model' ? o.model : o.added?.generated?.shell)
+      : [o.actorClass, o.pieceFlags];
   }
   // Whether the Build's floor for low scenery reaches a piece where it stands (F-100; piece_flags.js lowScenery says
   // which pieces it gives collision): a copy or a moved piece in the tile grid as the project has it
@@ -95,8 +97,8 @@ export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, own
     const c = flagContract(), [cls, pf] = flagSource(t.source), { raw: own, assumed } = flagRaw(pf);
     const boxes = t.roots.map(r => boxOf(r)).filter(Boolean);
     const box = boxes.length ? boxes.reduce((a, b) => a.map((v, k) => (k % 2 ? Math.max(v, b[k]) : Math.min(v, b[k])))) : null;
-    // (a made shape is never low scenery: the Build's floor for it passes made shapes by; review finding 6c)
-    const scenery = t.source.added?.generated?.kind !== 'shell' && lowScenery(c, cls, pf.collides, box) && sceneryReached(t, box)
+    // (a made shape or a placed model is never low scenery: the Build's floor for it passes them by; review finding 6c)
+    const scenery = !['shell', 'model'].includes(t.source.added?.generated?.kind) && lowScenery(c, cls, pf.collides, box) && sceneryReached(t, box)
       ? sceneryFloor(own, request) : null;
     const raw = scenery?.raw ?? own, collides = scenery ? scenery.collides : pf.collides;
     const plan = planFlags(c, cls, raw, request, assumed);
@@ -190,7 +192,9 @@ export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, own
     whyLine.dataset.rest = rows.querySelector('.haswhy') ? 'Point at a marked flag for what limits it.' : '';
     showWhy(null);
     const changedRoles = rows.querySelectorAll('.changed').length;
-    $('flagsCount').textContent = [changedRoles ? `${changedRoles} changed` : usable.length ? 'as the map has them' : 'not available',
+    // (a placed model's are its asset's roles: piece_flags.js modelRoles)
+    const own = usable.length && usable.every(t => t.source.added?.generated?.kind === 'model') ? 'as the model has them' : 'as the map has them';
+    $('flagsCount').textContent = [changedRoles ? `${changedRoles} changed` : usable.length ? own : 'not available',
       all.length > 1 ? plural(usable.length, 'piece') : ''].filter(Boolean).join(' · ');
     $('flagsCount').classList.toggle('changed', changedRoles > 0);
     const lines = [...shared.map(k => c.limits[k]), ...[...blocked].map(([why, n]) => `${all.length > 1 ? `${plural(n, 'piece')}: ` : ''}${why}`)];

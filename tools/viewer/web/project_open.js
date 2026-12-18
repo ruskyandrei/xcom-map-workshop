@@ -43,6 +43,14 @@ export function startTemplates(doc, load) {
   };
 }
 
+// The user's models the project places (the asset library plan, 7.3): their records and meshes asked for while the base
+// pieces load, so that a heavy model does not slow the open; a model missing or failing is told of by the restore.
+// `read`: the model wiring's readAhead (model_wiring.js), given the placements; null where there are none.
+export function startModels(doc, read) {
+  const placed = (doc?.added ?? []).filter(r => validAdded(r) && r.generated?.kind === 'model');
+  return placed.length ? read(placed).catch(() => null) : null;
+}
+
 // Use the same deletion predicate as the saved override reader. A hidden mesh of a base actor
 // remains a helper even when its other components are deleted.
 export const deletedPart = o => isStream(o) || (!o.hidden && !o.environment);

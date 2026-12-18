@@ -469,5 +469,32 @@ def answer(parts, query, store, cache, control=None):
     raise ProjectError(404, 'No such asset address.')
 
 
-__all__ = ['PAGE_VERSION', 'URL', 'answer', 'bounds_of', 'code', 'control_material', 'file_path', 'glb_of', 'listing',
+class LiveAssets:
+    """The user's assets as they are now, read as a build's captured assets are (asset_pins.Pins' interface: row,
+    model, geometry), for what boxes a prefab's placed model without a build: the prefab's size the page asks for and a
+    saved prefab's (prefab_bounds.measure). A model the store can't give raises as Pins does (asset_pins.PinError)."""
+
+    def __init__(self, store, cache=None):
+        self.store, self.cache, self._kept = store, cache, {}
+
+    def model(self, aid):
+        import asset_pins
+        if aid not in self._kept:
+            try:
+                record = self.store.load('model', aid)
+                data = self.store.read_file('model', aid, 'model.glb', record)
+            except (ProjectError, OSError, ValueError) as error:
+                raise asset_pins.PinError('missing', 'the asset %s can\'t be read (%s)' % (aid, error)) from None
+            self._kept[aid] = dict(record=record, data=data, digest=_digest_of(record), row=None)
+        return self._kept[aid]
+
+    def row(self, kind, aid):
+        return dict(kind=kind, id=aid, state='ok', digest=self.model(aid)['digest']) if kind == 'model' else None
+
+    def geometry(self, aid):
+        m = self.model(aid)
+        return asset_model.cached(self.cache, m['digest'], m['record'], m['data'])[0]
+
+
+__all__ = ['PAGE_VERSION', 'URL', 'LiveAssets', 'answer', 'bounds_of', 'code', 'control_material', 'file_path', 'glb_of', 'listing',
            'model', 'page_arrays', 'plain_material', 'slot_material', 'solids_of']

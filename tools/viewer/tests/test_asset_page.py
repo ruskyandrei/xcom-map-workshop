@@ -181,6 +181,23 @@ class Store(unittest.TestCase):
         self.assertEqual(deleted['facts']['box'], [0.0, 0.0, 0.0, 128.0, 256.0, 64.0])
         self.assertRegex(deleted['when'], r'^\d{8}$')
 
+    def test_a_prefabs_model_is_boxed_by_its_asset_as_the_store_has_it(self):
+        # (prefab_bounds.measure with asset_page.LiveAssets, as POST /prefabs/size asks: the box the compiler gives it)
+        from prefab_bounds import made_box, measure
+        live = asset_page.LiveAssets(self.store, self.cache)
+        generated = dict(kind='model', version=1, model=dict(asset='crate', revision=1), scale=[2, 1, -1])
+        box = made_box(generated, live)
+        # (the crate 128 by 256 by 64 at scale one: twice as long, upside down)
+        self.assertEqual([round(v, 3) + 0.0 for v in box], [0.0, 256.0, 0.0, 256.0, -64.0, 0.0])
+        doc = dict(pieces=[dict(actor='TheWorld.PersistentLevel.StaticMeshActor_0_copy1', generated=generated,
+                                components=['C'], location=[0, 0, 64], rotation=[0, 0, 0])], buildings=[], donors=[],
+                   floor=dict(tiles=[3, 3]))
+        size = measure(doc, None, assets=live)
+        self.assertEqual(size['unknown'], [])
+        self.assertEqual(measure(doc, None)['unknown'], ['TheWorld.PersistentLevel.StaticMeshActor_0_copy1'])
+        with self.assertRaises(ValueError):
+            live.model('not-here')
+
     def test_only_a_digests_page_mesh_and_a_keys_page_texture_have_a_file(self):
         d, k = 'a' * 64, 'b' * 64
         self.assertEqual(asset_page.file_path(self.cache, f'{d}/page-0123456789ab.glb'), self.cache / 'assets' / d / 'page-0123456789ab.glb')

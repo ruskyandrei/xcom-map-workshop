@@ -5,8 +5,10 @@ import * as THREE from 'three';
 import { dropSweep } from './surface_drop.js';
 
 export function dropPiece(root) {
-  const { source, deleted, parts } = root.userData;
-  return !deleted && !source.hidden && !source.environment && !source.cover && !source.ladder && Boolean(parts?.length);
+  const { source, deleted, parts, modelBox } = root.userData;
+  // (a placed model drawn as its box, its files coming or its asset missing, neither drops nor holds one up: only what
+  // is drawn of it does, model_wiring.js)
+  return !deleted && !source.hidden && !source.environment && !source.cover && !source.ladder && !modelBox && Boolean(parts?.length);
 }
 
 // Keep just the side shown by each cut plane. Interpolate at the cut so even a triangle

@@ -201,6 +201,9 @@ CHECKS = (
     Check('align', on_page(check_align), 'Align'),
     Check('drop-surface', lambda c: __import__('browser_drop_surface').check_drop_surface(c),
           'Drop to Surface on a ramp, with End and Align, on a map and in the prefab builder', when=ON_BAR, full=False),
+    Check('models', lambda c: __import__('browser_models').check_models(c),
+          'a model of the user\'s assets placed from the Models tab on the Bar and in the builder, sized, mirrored, saved '
+          'and opened again; a missing one kept as its box', needs=('projects',), when=ON_BAR, full=False),
     Check('library', lambda c: check_library(c.page, c.is_bar), 'the Add panel: this map\'s pieces'),
     Check('cover', on_page(check_cover), 'cover blocks and invisible floors'),
     Check('floor-placing', lambda c: check_floor_placing(c.page, c.is_bar), 'floor pieces placed and stacked'),
@@ -526,6 +529,8 @@ ALL_RUNS = (
     dict(name='named', map='URB_Bar', smoke=['--projects', '--only', 'speeds,library-all,library-effects,effect-values,library-flares,'
                                                                       'library-assembly,output-names']),
     dict(name='builder', map='URB_Bar', smoke=['--projects', '--only', 'builder,prefab-test,drop-surface']),
+    # (its server's scratch assets folder holds a generated model: browser_models.fixture_assets)
+    dict(name='models', map='URB_Bar', smoke=['--projects', '--only', 'models'], assets=True),
     dict(name='editing', map='URB_Bar', smoke=['--projects', '--only', 'made-prefab,modals,reset-all,draw-errors,look-undo,failed-reads,'
                                                                         'let-go,paste-buildings,squad-read,ladder-floor,small-defects,'
                                                                         'grid-panel,made-break,made-openings,rock-corner,select-kind,diagonal,'
@@ -645,7 +650,9 @@ def start_server(port, folder, cache, extra=()):
     scratch cache and the user's game install, read only) and --dry-play, so that nothing starts the game."""
     if port_taken(port): raise SystemExit(f'port {port} is taken: --all starts servers of its own there; free it first, or give --ports')
     game = own_game()
-    (folder / 'settings.json').write_text(json.dumps(dict(cache=str(cache), **({'game': str(game)} if game else {})), indent=1),
+    # (the user's assets a scratch folder too: a run never reads the owner's, settings.py's default)
+    (folder / 'settings.json').write_text(json.dumps(dict(cache=str(cache), assets=str(folder / 'assets'),
+                                                          **({'game': str(game)} if game else {})), indent=1),
                                           encoding='utf-8', newline='\n')
     log = open(folder / 'server.log', 'wb')
     proc = subprocess.Popen([sys.executable, '-B', str(REPO / 'tools' / 'viewer' / 'viewer.py'), 'serve', '--port', str(port), '--no-open',
@@ -717,6 +724,7 @@ def run_all(args):
             command += ['--screenshot', str(folder / 'maps.png')] if run['script'] == 'browser_maps_smoke.py' else ['--map', run['map']]
         else:
             command = [sys.executable, '-B', __file__, '--url', url, '--screenshot', str(folder / 'smoke.png'), *run['smoke']]
+        if run.get('assets'): __import__('browser_models').fixture_assets(folder / 'assets')
         proc, log = start_server(port, folder, cache, ['--install', str(play_install)] if run.get('play') else [])
         started = time.time()
         try:

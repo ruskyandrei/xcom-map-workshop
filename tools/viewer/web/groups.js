@@ -100,6 +100,8 @@ export function createGroups({ $, flashHint, gizmo, goTo, groupables, groupChip,
   // cover blocks in the parts of it they stand by (the Build's frac_walls.group_columns), so they go when that part breaks.
   // With a made wall one prop or cover block is enough.
   const breakWallCount = g => ownKeys(g).filter(k => liveMembers().get(k)[0].userData.source.added?.generated?.kind === 'fracWall').length;
+  // Its placed models (the asset library plan, 6.6): plain pieces with no hit points, which never break with it.
+  const modelCount = g => ownKeys(g).filter(k => liveMembers().get(k)[0].userData.source.added?.generated?.kind === 'model').length;
   // The selected pieces as units: each piece stands for the outermost group all of whose pieces are selected
   // (groupKey(id)), or for itself (its member key).
   function selectionUnits(keys) {
@@ -183,8 +185,8 @@ export function createGroups({ $, flashHint, gizmo, goTo, groupables, groupChip,
     $('groupBreakRow').classList.toggle('off', !can && !g.breakTogether);
     $('groupBreak').disabled = !can && !g.breakTogether;
     const note = $('groupNote');
-    const own = ownKeys(g).length, stay = own - breakable - blocks - (can ? walls : 0);
-    note.hidden = !(!can || (g.breakTogether && (stay > 0 || blocks || walls || inner)));
+    const own = ownKeys(g).length, stay = own - breakable - blocks - (can ? walls : 0), models = modelCount(g);
+    note.hidden = !(!can || (g.breakTogether && (stay > 0 || blocks || walls || inner || models)));
     note.classList.toggle('how', !can);
     $('groupBreakRow').title = !can ? 'Needs two breakable pieces (props) of the group\'s own, or one and a cover block or a made wall' : BREAK_TOGETHER_TITLE;
     note.textContent = !can
@@ -192,7 +194,8 @@ export function createGroups({ $, flashHint, gizmo, goTo, groupables, groupChip,
       : [walls ? `Its props and cover blocks go when the part of ${walls === 1 ? 'its made wall' : 'a made wall of it'} they stand by breaks.` : '',
          blocks ? `${blocks === 1 ? 'Its cover block goes' : `Its ${blocks} cover blocks go`} when a breakable piece of the group is destroyed${walls ? ' or the wall behind it breaks' : ''}; nothing else destroys ${blocks === 1 ? 'it' : 'them'}.` : '',
          stay > 0 ? `${plural(stay, 'piece')} of the group ${stay === 1 ? 'is' : 'are'} not breakable and stay${stay === 1 ? 's' : ''} standing.` : '',
-         inner ? 'The groups inside it break by their own option.' : ''].filter(Boolean).join(' ');
+         inner ? 'The groups inside it break by their own option.' : '',
+         models ? `${models === 1 ? 'Its model doesn\'t' : `Its ${models} models don't`} break with it: a model is a plain piece, with no hit points.` : ''].filter(Boolean).join(' ');
   }
   // A change to the groups as one undo step; the panel and the selection follow.
   function changeGroups(edit, message) {

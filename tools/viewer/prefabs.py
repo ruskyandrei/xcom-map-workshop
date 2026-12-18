@@ -404,7 +404,9 @@ def check_piece(piece, what):
 def recover_sources(document, index, read):
     """Propose exact recipe replacements while preserving the prefab's actor identities and edits."""
     # (an effect or a sound has no recipe to match by: it stays as saved)
-    pieces = [p for p in document['pieces'] if p.get('from') and 'kind' not in p]
+    # (nor a placed model, whose `from` is a hint only: schema 11)
+    pieces = [p for p in document['pieces'] if p.get('from') and 'kind' not in p
+              and (p.get('generated') or {}).get('kind') != 'model']
     donors = {d['package'].casefold(): d for d in document.get('donors', [])}
     entries = {e['key']: e for e in (index or {}).get('entries', []) if e['placeable']}
     records, healthy, changes, reasons = {}, set(), {}, {}

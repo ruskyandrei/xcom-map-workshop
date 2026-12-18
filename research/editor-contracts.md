@@ -2008,6 +2008,20 @@ later stage's.
   `scaledArrays`, made_model.placed's rule and the Build's corner frames), held to `asset_page.page_arrays` by
   [model_scale_cases.json](../tools/viewer/tests/model_scale_cases.json): one geometry for each asset and signed scale
   (`modelMeshKey`), one texture for each key.
+- **On the page** ([model_wiring.js](../tools/viewer/web/model_wiring.js)): a placed model is a piece of its own,
+  never its donor (its template names the donor `model_donor.js` chooses in the open map as `from`, a hint; in the
+  prefab builder the blank stage's plate), drawn as its box until its files come, as a dashed and hatched box at its
+  last known bounds when its asset is missing, and listed on floors and picked by its own box. Size writes
+  `generated.scale` (one undo step, its mesh drawn again), Mirror turns one factor's sign
+  ([made_mirror_cases.json](../tools/viewer/tests/made_mirror_cases.json) `models`), Select all of a kind groups by
+  asset id, Drop to surface lands it by its drawn mesh and refuses a box. The test hooks: `viewer.modelMeshReady(id)`
+  (its own mesh drawn), `viewer.modelsReady()` (every placed model drawn, or missing), `viewer.modelOf(id)`
+  (`{generated, from, mesh, box}`), `viewer.modelsTab`; [browser_models.py](../tools/viewer/tests/browser_models.py)
+  is the check (`browser_smoke.py --only models`, its own run in `--all` with a generated model in the run's scratch
+  assets folder).
+- **A prefab's size** (`POST /prefabs/size`) boxes a placed model by its asset as the store has it now
+  (`asset_page.LiveAssets`, read as a build's capture is); the prefab list's own size of a saved prefab still leaves a
+  model's box unknown (its store has no assets folder).
 
 ## What E0 still lacks
 

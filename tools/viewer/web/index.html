@@ -248,7 +248,7 @@
     </section>
     <section id="library" class="panel" aria-label="Pieces to add" hidden>
       <div class="libhead"><h3>Add a piece</h3><button id="libraryLarge" class="icon" type="button" title="Larger: the panel over most of the view, the pieces as cards with large pictures (a click on one, or Esc, brings it back to its size)" aria-label="Larger" aria-pressed="false"><svg class="i"><use href="#i-maximise"/></svg></button><button id="libraryClose" class="icon" type="button" title="Close (P)" aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button></div>
-      <div id="libScope" class="seg libscope" role="group" aria-label="Which pieces"><button type="button" data-value="map" title="The pieces this map has">This map</button><button type="button" data-value="all" title="The pieces of every map of the game: the Build brings a placed one from its home map">All maps</button><button type="button" data-value="prefabs" title="Your prefabs: sets of pieces, lights and buildings saved to place in any map as one thing">Prefabs</button></div>
+      <div id="libScope" class="seg libscope" role="group" aria-label="Which pieces"><button type="button" data-value="map" title="The pieces this map has">This map</button><button type="button" data-value="all" title="The pieces of every map of the game: the Build brings a placed one from its home map">All maps</button><button type="button" data-value="prefabs" title="Your prefabs: sets of pieces, lights and buildings saved to place in any map as one thing">Prefabs</button><button type="button" data-value="models" title="Your models: imported from Blender files, kept in your library">Models</button></div>
       <div id="libMap" class="libscopebox">
       <div class="libfilter"><svg class="i"><use href="#i-search"/></svg><input id="libFilter" type="search" autocomplete="off" spellcheck="false" placeholder="Filter by name, kind or material" aria-label="Filter pieces"></div>
       <div class="libtools">
@@ -284,6 +284,20 @@
         <div id="prefabNote" class="libscan" hidden></div>
         <div id="prefabList" class="liblist" role="list"></div>
         <div class="libfoot prefabfoot"><span id="prefabFoot"></span><button id="prefabAll" class="textbutton" type="button" title="Every prefab with its picture, to open one in the builder, and to rename, duplicate, export, delete or import prefabs">All prefabs…</button></div>
+      </div>
+      <div id="libModels" class="libscopebox" hidden>
+        <div class="libfilter"><svg class="i"><use href="#i-search"/></svg><input id="modelFilter" type="search" autocomplete="off" spellcheck="false" placeholder="Filter by name or tag" aria-label="Filter your models"></div>
+        <div class="libtools">
+          <select id="modelTag" aria-label="Tag"></select>
+          <select id="modelSort" aria-label="Sort"><option value="saved">Last saved</option><option value="name">A to Z</option><option value="size">Largest first</option></select>
+        </div>
+        <div class="libchecks">
+          <label title="Only the models starred as favourites"><input id="modelFavourites" type="checkbox"> Favourites</label>
+          <label title="Only the models placed in this map"><input id="modelInMap" type="checkbox"> In this map</label>
+        </div>
+        <div id="modelNote" class="libscan" hidden></div>
+        <div id="modelList" class="liblist" role="list"></div>
+        <div id="modelFoot" class="libfoot"></div>
       </div>
     </section>
     <section id="spawnPanel" class="panel" aria-label="Spawn point or objective" hidden>
@@ -471,6 +485,14 @@
         <div id="patchBoxText" class="patchbody"></div>
         <div id="patchBoxHow" class="lightnote how"></div>
         <div class="row"><button id="patchShow" type="button" title="The Patches view with this piece's level picked: its parts drawn bright over the dimmed map, and what its script changes">Show in the Patches view</button></div>
+      </div>
+      <div id="modelBox" class="lightbox" hidden>
+        <div class="posehead"><span class="headname">Model</span> <button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>
+        <div id="modelFacts" class="lightnote"></div>
+        <div id="modelChanged" class="lightnote warn" hidden></div>
+        <div id="modelExtra" class="lightnote" hidden></div>
+        <div id="modelMissing" class="modelmissing" hidden><strong id="modelMissingHead"></strong><span id="modelMissingText"></span></div>
+        <div id="modelHow" class="lightnote how"></div>
       </div>
       <div id="durabilityBox" class="lightbox" hidden>
         <div class="posehead"><label for="durabilityMode">Durability</label><span id="durabilityUnits"></span><button class="howbutton" type="button" aria-label="About this section" title="What this does"><svg class="i"><use href="#i-info"/></svg></button></div>

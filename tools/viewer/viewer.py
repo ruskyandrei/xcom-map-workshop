@@ -596,7 +596,11 @@ class Handler(SimpleHTTPRequestHandler):
                 document = request.get('document') if isinstance(request, dict) else None
                 # (a read: a prefab saved by an earlier editor is placed as it is, not refused as a stale page's save)
                 self.prefabs.validate(document, document.get('id') if isinstance(document, dict) else None, writing=False)
-                self.send_json(200, measure(document, self.library))
+                # (a placed model is boxed by its asset as the store has it now: asset_page.LiveAssets)
+                import asset_page, asset_store
+                assets = asset_page.LiveAssets(asset_store.AssetStore(self.builds.assets), self.builds.cache) \
+                    if self.builds is not None and self.builds.assets else None
+                self.send_json(200, measure(document, self.library, assets=assets))
             elif parts == ['prefabs', 'recover-sources'] and method == 'POST':
                 request = self.body_json()
                 document = request.get('document') if isinstance(request, dict) else None

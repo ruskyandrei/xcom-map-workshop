@@ -172,6 +172,13 @@ export function createAlign({ $, assemblyOf, copyablePieces, flashHint, floorBas
       return { moved: distance > 0, distance, message, offPose };
     }
     const all = copyablePieces(), pieces = all.filter(dropPiece);
+    // (a placed model drawn as its box: what it would land on is its mesh's, not yet drawn)
+    const boxed = all.find(r => r.userData.modelBox && !r.userData.deleted);
+    if (boxed) {
+      const o = boxed.userData.source;
+      return result(`${o.model?.name ?? 'The model'} is drawn as its box (${o.model?.missing ? 'its asset is not in your library' : 'its files are still coming'}): `
+        + 'Drop to surface lands a model by its drawn mesh, so it waits for that');
+    }
     if (!pieces.length) return result('Select a piece to drop to a surface');
     const distance = surfaceDistance(pieces, roots.values());
     if (distance == null) return result('The selection has no mesh to drop');

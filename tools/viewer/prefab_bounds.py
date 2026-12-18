@@ -155,8 +155,10 @@ def measure(document, library=None, *, resolved=None, recipes=None, assets=None)
     from library import pieces_root
     boxes, unknown, records = [], [], {}
     hashes = {d['package'].casefold(): d.get('sha256') for d in document.get('donors', [])} if recipes is not None else {}
+    # (a placed model's `from` is a hint only, never read: its box is its asset's, made_box)
     sources = {(p['from']['package'], p['from']['actor']): dict(p['from'], actor=p['from']['actor'].split('.')[-1])
-               for p in document['pieces'] if p.get('from') and 'kind' not in p}
+               for p in document['pieces'] if p.get('from') and 'kind' not in p
+               and (p.get('generated') or {}).get('kind') != 'model'}
     # Every record read in one batch (the server's library: the install found and its maps listed once, each donor
     # opened once, a piece not exported yet exported then): asked one by one, each piece looked the install up and
     # listed its cooked folder again, about 13 s for an 800-piece selection with every piece already exported. A
