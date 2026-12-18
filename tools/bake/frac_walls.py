@@ -116,6 +116,7 @@ import ground  # noqa: E402
 import gen_mesh  # noqa: E402
 import looks  # noqa: E402
 import made_shell  # noqa: E402
+import material_source  # noqa: E402
 import native_fields  # noqa: E402
 import wall_faces  # noqa: E402
 from package import FormatError, Reader  # noqa: E402
@@ -1245,7 +1246,7 @@ def shell_materials(p, shell, files=None, opened=None):
     out = []
     for k, skin in enumerate(shell['skins']):
         path = skin['look']['material']
-        found = _find_material(p, path)
+        found = material_source.find(p, path)
         if not found:
             raise ValueError("skin %d's material %s is not in the map (its look's map %s was not staged)"
                              % (k, path, skin['look'].get('map') or 'is not named'))
@@ -1253,31 +1254,49 @@ def shell_materials(p, shell, files=None, opened=None):
     return out
 
 
-def _find_material(p, path):
-    """A material's export or import in `p` by its path (package.group.name, any case), or 0: the material of that
-    path (an object of that path of another class is none); else, the path's first part being the map's own name, the
-    map's own material of the rest of it (a map saves its own objects without its name); else the one material whose
-    path ends in it (a path given without its package; where two packages hold one, none, as nothing says which). A
-    path with a package never finds another package's material of the same name."""
-    want = path.lower()
-    hit = p.by_name.get(path)
-    if hit and p.cls(hit) in MATERIAL_CLASSES:
-        return hit
-    named = list(p.by_name.items()) + [(p.name(-i), -i) for i in range(1, len(p.imports) + 1)]
-    materials = [(name.lower(), index) for name, index in named if p.cls(index) in MATERIAL_CLASSES]
-    found = next((index for name, index in materials if name == want), 0)
-    if found:
-        return found
-    head, _, rest = want.partition('.')
-    if rest and head == Path(p.path).stem.lower():
-        found = next((index for name, index in materials if name == rest), 0)
-        if found:
-            return found
-    under = [index for name, index in materials if name.endswith('.' + want)]
-    return under[0] if len(under) == 1 else 0
+# a material by its path in a package: material_source.py's, the one finder
+_find_material = material_source.find
+MATERIAL_CLASSES = material_source.MATERIAL_CLASSES
 
 
-MATERIAL_CLASSES = ('Material', 'MaterialInstanceConstant', 'MaterialInstanceTimeVarying')
+def named_slots(g, walker, p, comp_old, comp_new, rows, plain):
+    """The made piece's component `comp_new` (in the map `g` grows over `p`, its donor's `comp_old`) with game materials
+    named by their paths over its slots: `rows` [{slot, material: {path}, destroyed?: {path} | None}] (a copy's
+    `materialSlots`, stage M2's trial hook: material_source.py staged them). `Materials[slot]` becomes the material;
+    a fracturing piece's `DestroyedMaterials[slot]` becomes `destroyed` where the row gives one (None: no entry, the
+    material kept when broken, F-590), its donor's where it gives none. Lists shorter than a slot are grown with empty
+    entries (the mesh's own material, none when broken). ValueError for a material the map does not hold, or a
+    destroyed material on a plain piece. Returns the component's bytes."""
+    import native_copy
+    if plain and any('destroyed' in row for row in rows):
+        raise ValueError('a plain piece has no destroyed materials')
+    ec = p.exports[comp_old - 1]
+    start = legacy_props.props_start(p.data, ec, p.names) - ec['off']
+    data = bytearray(g.export_data(comp_new))
+    lists = {}
+    for key in ('Materials', 'DestroyedMaterials'):
+        inherited = p.effective(comp_old, key, None)
+        lists[key] = native_copy.object_array(walker, data, start, key) or (list(p.refs(inherited)) if inherited else [])
+
+    def found(path):
+        ref = material_source.find(p, path)
+        if not ref:
+            raise ValueError('the map holds no material %s, which a slot names (it was not staged)' % path)
+        return ref
+    destroyed = False
+    for row in rows:
+        k = int(row['slot'])
+        mats = lists['Materials']
+        mats += [0] * (k + 1 - len(mats))
+        mats[k] = found(row['material']['path'])
+        if 'destroyed' in row:
+            listed = lists['DestroyedMaterials']
+            listed += [0] * (k + 1 - len(listed))
+            listed[k] = found(row['destroyed']['path']) if row['destroyed'] else 0
+            destroyed = True
+    for key in ('Materials',) + (('DestroyedMaterials',) if destroyed else ()):
+        data = native_copy.set_object_array(walker, g, data, start, key, lists[key])
+    return bytes(data)
 
 
 def model_control_path():
@@ -1765,6 +1784,9 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
             g.relocate(comp_new, bytes(native_copy.set_object_array(
                 walker, g, bytearray(g.export_data(comp_new)), legacy_props.props_start(p.data, ec, p.names) - ec['off'],
                 'Materials', mats)))
+        if item.get('materialSlots'):
+            # (game materials named by their paths over its slots, and their destroyed materials: named_slots)
+            g.relocate(comp_new, named_slots(g, walker, p, comp_old, comp_new, item['materialSlots'], plain))
         # a broken piece whose donor keeps its fragments: kept whole, its hole in its mesh (broken_made), or, asked to
         # break further, let go of them (F-138). A made slab's setting follows whether it holds, whatever its donor's:
         # on for one that holds, off for one that breaks in battle (the holding floors plan, B1 and B3)

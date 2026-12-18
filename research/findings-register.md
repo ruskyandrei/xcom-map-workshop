@@ -752,6 +752,97 @@ At the outer end of the wing the soldier had full cover but no step-out. The sto
 restored the step-out. At the other wall a ramp less than a unit above the flat floor cost two tiles
 all their cover (F-81). Extending the flat bank four units over the ramp restored it.
 
+### F-590 · At its first break a fracturing piece draws every slot in its destroyed material, where it has one
+**Read** (18 December 2026, offline: a copy of the game's executable, read-only, and the script packages' property
+chains; the asset library plan's audit A5; [evidence](evidence/asset-library-a5-destroyed-materials-2026-12-18.md)).
+- `DestroyedMaterials` is Enemy Within's addition to `Engine.FracturedBaseComponent` (an array of materials at the
+  component's +0x334), switched on by its `bUsesDestroyedMaterials` (bit 8 of the dword at +0x300).
+- The component's `GetMaterial(slot)` returns `DestroyedMaterials[slot]` when that flag is on, the slot is inside the
+  list, its entry is set and any fragment is hidden (the mesh's fragment count differs from the visible count).
+  Otherwise it returns `Materials[slot]`, else the mesh's material for the element. So the whole piece swaps at the
+  first break, slot by slot, and a slot with no entry keeps its intact material.
+- The list is made in the editor (one function makes `<material>_Destroyed`, an instance with the `Damaged` switch on,
+  or takes the material itself where it has no such switch), not in the battle: in a cooked game that function only
+  logs that it can't, and nothing in the executable reaches its one caller. No script reads or writes the list.
+- **What follows:** a made piece given a material by name must write that slot's entry too, or a break shows the
+  donor's look on it (F-592).
+
+### F-591 · The game's destroyed materials are `_Destroyed` children with `Damaged` on, the material itself, or none
+**Measured** (18 December 2026, offline: [`audit_destroyed.py`](../tools/upk/audit_destroyed.py) over the 152 Firaxis
+packages; [evidence](evidence/asset-library-a5-destroyed-materials-2026-12-18.md)).
+- Only `FracturedStaticMeshComponent`s save a list: 1,328 placed (828 deco pieces, 500 plain fracturing pieces), 123
+  more take one from their archetype, 89 archetypes. `XComDecoFracLevelActor`'s class default switches it on (all 959
+  placed deco pieces); plain `XComFracLevelActor`s save it on themselves where they use it (535 of 2,639).
+- Of 9,605 slots: 4,209 have a twin (the intact's name with `_Destroyed`, an instance of it with `Damaged` on: 229
+  distinct, all instances, mostly BLDG_Enterable, BLDG_Accessories and BLDG_Floors); 1,390 have the intact material
+  itself (the inside faces' destruction material and PROP instances); 20 another; 3,986 none (glass, every ALIEN base,
+  vehicles, and every piece with the flag off).
+- A list is as long as its mesh's elements (1,415 components) or one short (122, the last element left out); never
+  longer. 44 of the 152 maps hold one.
+
+### F-592 · A made piece keeps its donor's destroyed materials, so a slot given another material would change at a break
+**Read** (18 December 2026, offline: the Build's code, `native_copy.clone_assembly`, `frac_walls.add_walls`,
+`wall_faces.materials_list`; F-590's rule; EXP-110's break agrees).
+- A made wall, floor or roof is a clone of its donor and keeps its donor's `DestroyedMaterials` and flag: a wall in the
+  donor's own look swaps to the donor's twins at a break, as the game's walls do. A face showing another look has that
+  look's slots appended to `Materials` alone, past the list, and keeps its intact material after a break (EXP-110: both
+  faces kept their look round the break).
+- A slot given a material by name with the list left as it is would draw the named material until the first break and
+  the donor's twin after it. **Rule for stage M2's Build:** write the slot's entry with the material's own twin where the
+  game's maps give it one (the index's `twin`), else leave it empty (the intact material is kept, as the game's own
+  "same" entries do); grow the list to the slot. EXP-193 builds both and the hazard side by side.
+
+### F-593 · Stage M2's audit A5 tool and what it leaves unread
+**Read** (18 December 2026, offline).
+- [`tools/upk/audit_destroyed.py`](../tools/upk/audit_destroyed.py) (a research tool, not shipped) reads every
+  donor map in about ten seconds and writes the counts of F-591 and the class defaults of the components' flags.
+- Not read: whether the vertex colours the game paints round broken fragments (`bUseVertexColorDestruction`) confine a
+  twin's `Damaged` look to the break's surroundings; plain Enemy Within's `XComGame.upk` default and executable (the
+  same rule is expected: the Firaxis maps are the same and Long War Rebalance ships the same default).
+
+### F-594 · A lit piece needs a material marked for static lighting; the fracturing mark is not checked
+**Read and measured** (18 December 2026, offline: a copy of the game's executable, read-only; the material index over
+the install; [evidence](evidence/asset-library-m2-fitness-2026-12-18.md)).
+- In the cooked game the engine's check of a material's usage (`UMaterial::SetMaterialUsage`, at `0x008D1200` in the
+  copy read) logs "Material %s missing %s=True!" and answers no where the flag is off, and the caller then draws the
+  engine's default material (the editor sets the flag instead). The static lighting usage is asked by four functions
+  of the renderer; the fracturing usage is asked by one function only, not on the fracturing mesh's drawing path
+  that was read (inferred, medium).
+- The maps agree: of 3,630 materials drawn on placed plain or fracturing meshes, 3,617 have roots with
+  `bUsedWithStaticLighting`; the 13 without are effects and interface materials. Of 320 drawn on fracturing
+  components, 204 have roots without `bUsedWithFracturedMeshes` (F-430 found it of the candidate bases).
+- **What follows:** a made piece (lightmapped) is refused a material whose root lacks the static lighting usage (573
+  of 5,025, effects and interface materials); the fracturing usage decides nothing. EXP-193 puts one such material on a
+  wall to see it (the expected failure).
+
+### F-595 · Of the game's 5,025 materials, 2,954 can be offered on any made piece
+**Measured** (18 December 2026, offline: [`material_fit.py`](../tools/viewer/material_fit.py) over the material index,
+version 2; [evidence](evidence/asset-library-m2-fitness-2026-12-18.md)).
+- Offered on each use (a made shape, a ground shape, a made wall or floor) 2,954; refused 1,906 (a map's own instance
+  1,333, no static lighting usage 573, no copy can be brought 1); unknown 165 (the root in no map read).
+- Evidence: on a plain piece 236 played (PROP_Objects with no permutation, EXP-146, Long War Rebalance only), 1,894
+  drawn so by the game's maps, 824 inferred; on a fracturing piece 308 drawn so, 2,646 inferred (one vertex factory
+  draws both, F-430, F-594). 236 have a destroyed twin.
+- Notes on the offered ones: cut-out 1,265, no repeat to tile by 931, unknown repeat 660, see-through 315, ambiguous
+  repeat 318, painted 284, unlit 237, two-sided 209, a band 46.
+
+### F-596 · Game materials by name build on made walls, a floor and a ground shape (EXP-193's trial, not played)
+**Built offline** (18 December 2026; a private trial through the Build's `materialSlots` hook, quick and baked, on
+URB_Bar's car park; nothing seen in the game yet: EXP-193 plays it).
+- 22 made pieces: 18 walls in the outside wall's look (ComKit Wall_ExtCROWN_384A), two floors, two ground shapes, each
+  case beside a twin with its look's own materials. Named on their slots: a ground material (ENV_Terrain) and a
+  PROP_Objects instance on walls' faces, a BLDG_Enterable brick, a material F-594 refuses (the expected failure), a
+  brick with its twin on the faces and a concrete on the inside faces under three `DestroyedMaterials` choices (A5's
+  rule, none, the donor's left), the map's own inside wall material on an outside face, a tiling brick on a long wall
+  and across a join, a dirt material on a floor's top, a stucco on a ground shape.
+- `material_source` chose a holder for each of 13 paths (two the map's own), rejected none, and brought them from 10
+  maps in one closure each: 106 objects, 197,440 bytes, 74 reused from the map; two of them brought their root masters
+  (ENV_Terrain 34 objects, ENV_ForestGround 31). The baked map is 24.6 MB (17.6 MB quick).
+- Read back, every piece's `Materials` and `DestroyedMaterials` are as asked slot by slot, the twins' as their donor's;
+  a made wall has its look's six sections (slot 5 the inside faces), the floor two (top and edges, underside), the
+  ground shape one with triangles (slot 2). The outside wall's donor saves no `bUsesDestroyedMaterials` (its class
+  default, on); the floor's donor saves it on.
+
 ### F-463 · A material's world repeat belongs to its uses, not to it alone
 **Measured** (18 December 2026, offline: the material index over the whole install, audit A2;
 [evidence](evidence/asset-library-m1-index-2026-12-18.md)).

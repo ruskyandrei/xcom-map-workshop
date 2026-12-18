@@ -12,6 +12,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / 'tests'))
 from shared_fixtures import minimal_mesh, record  # noqa: E402,F401  (the records every suite shares)
 from shared_fixtures import Glb, box_arrays, box_model, parts_model, png_bytes, to_gltf  # noqa: E402,F401  (a model made in code)
+from shared_fixtures import made_up_package, material_map, material_schema  # noqa: E402,F401  (a map with a material)
 sys.path.insert(0, str(HERE.parents[1] / 'upk'))
 import props as legacy_props  # noqa: E402
 

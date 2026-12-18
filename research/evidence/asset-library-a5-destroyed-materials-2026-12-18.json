@@ -1,0 +1,435 @@
+{
+ "beyondElements": {},
+ "byOwner": {
+  "FracturedStaticMeshActor": {
+   "components": 1,
+   "flagOn": 0,
+   "vertexColourOn": 0,
+   "withList": 0
+  },
+  "XComDecoFracLevelActor": {
+   "components": 959,
+   "flagOn": 959,
+   "vertexColourOn": 959,
+   "withList": 916
+  },
+  "XComFracLevelActor": {
+   "components": 2639,
+   "flagOn": 535,
+   "vertexColourOn": 1041,
+   "withList": 535
+  }
+ },
+ "carriers": [
+  {
+   "cls": "FracturedStaticMeshComponent",
+   "count": 828,
+   "owner": "XComDecoFracLevelActor",
+   "placed": true
+  },
+  {
+   "cls": "FracturedStaticMeshComponent",
+   "count": 500,
+   "owner": "XComFracLevelActor",
+   "placed": true
+  },
+  {
+   "cls": "FracturedStaticMeshComponent",
+   "count": 51,
+   "owner": "XComDecoFracLevelActor",
+   "placed": false
+  },
+  {
+   "cls": "FracturedStaticMeshComponent",
+   "count": 38,
+   "owner": "XComFracLevelActor",
+   "placed": false
+  }
+ ],
+ "classDefaults": {
+  "Engine.Default__FracturedBaseComponent": {
+   "bPreventChunkRemoval": null,
+   "bRequiresVertexColorInit": true,
+   "bUseVertexColorDestruction": null,
+   "bUsesDestroyedMaterials": null
+  },
+  "Engine.Default__FracturedStaticMeshActor.FracturedStaticMeshComponent0": {
+   "bPreventChunkRemoval": null,
+   "bRequiresVertexColorInit": null,
+   "bUseVertexColorDestruction": null,
+   "bUsesDestroyedMaterials": null
+  },
+  "Engine.Default__FracturedStaticMeshComponent": {
+   "bPreventChunkRemoval": null,
+   "bRequiresVertexColorInit": null,
+   "bUseVertexColorDestruction": null,
+   "bUsesDestroyedMaterials": null
+  },
+  "XComGame.Default__XComDecoFracLevelActor.FracturedStaticMeshComponent0": {
+   "bPreventChunkRemoval": null,
+   "bRequiresVertexColorInit": null,
+   "bUseVertexColorDestruction": true,
+   "bUsesDestroyedMaterials": true
+  },
+  "XComGame.Default__XComFracLevelActor.FracturedStaticMeshComponent0": {
+   "bPreventChunkRemoval": null,
+   "bRequiresVertexColorInit": null,
+   "bUseVertexColorDestruction": null,
+   "bUsesDestroyedMaterials": null
+  }
+ },
+ "components": {
+  "components": 3599,
+  "flagOff": 2105,
+  "flagOn": 1494,
+  "flagOnNoList": 43,
+  "inherits": 123,
+  "none": 2148,
+  "saves": 1328,
+  "vertexColourOff": 1599,
+  "vertexColourOn": 2000
+ },
+ "destroyed": {
+  "cls": {
+   "MaterialInstanceConstant": 229
+  },
+  "count": 229,
+  "damaged": {
+   "Damaged on": 214,
+   "Damaged unset": 15
+  },
+  "intactShared": {
+   "1": 222,
+   "2": 7
+  },
+  "mostUsed": [
+   {
+    "holders": 34,
+    "intact": [
+     "GEN_MaterialParents.Destruction.Building_Fracturable_InteriorFaces"
+    ],
+    "path": "GEN_MaterialParents.Destruction.Building_Fracturable_InteriorFaces",
+    "root": "GEN_MaterialParents.Destruction.Building_Fracturable_DecoFrac",
+    "uses": 1097
+   },
+   {
+    "holders": 17,
+    "intact": [
+     "TexLibrary_TrimCK.Materials.TRIMSETCK_BSixToothA_DarkBrown"
+    ],
+    "path": "TexLibrary_TrimCK.Materials.TRIMSETCK_BSixToothA_DarkBrown_Destroyed",
+    "root": "GEN_MaterialParents.Master_Materials.BLDG_Accessories",
+    "uses": 158
+   },
+   {
+    "holders": 9,
+    "intact": [
+     "TexLibrary_Surfaces.Materials.Brick_LightGrey-Dirty_BLEND"
+    ],
+    "path": "TexLibrary_Surfaces.Materials.Brick_LightGrey-Dirty_BLEND_Destroyed",
+    "root": "GEN_MaterialParents.Master_Materials.BLDG_Enterable",
+    "uses": 135
+   },
+   {
+    "holders": 6,
+    "intact": [
+     "TexLibrary_TrimCK.Materials.TRIMSETCK_DBlockB_DarkBlue"
+    ],
+    "path": "TexLibrary_TrimCK.Materials.TRIMSETCK_DBlockB_DarkBlue_Destroyed",
+    "root": "GEN_MaterialParents.Master_Materials.BLDG_Accessories",
+    "uses": 125
+   },
+   {
+    "holders": 6,
+    "intact": [
+     "TexLibrary_Surfaces.Materials.Brick_DarkRed-DarkGrey_BLEND"
+    ],
+    "path": "TexLibrary_Surfaces.Materials.Brick_DarkRed-DarkGrey_BLEND_Destroyed",
+    "root": "GEN_MaterialParents.Master_Materials.BLDG_Enterable",
+    "uses": 122
+   },
+   {
+    "holders": 21,
+    "intact": [
+     "CommercialColumn.Materials.CommercialColumnCore",
+     "GEN_MaterialParents.Destruction.Building_Fracturable_DecoFrac"
+    ],
+    "path": "CommercialColumn.Materials.CommercialColumnCore",
+    "root": "GEN_MaterialParents.Master_Materials.PROP_DifOpc_Nrm",
+    "uses": 120
+   },
+   {
+    "holders": 3,
+    "intact": [
+     "TexLibrary_Surfaces.Materials.Brick_LightTan-DarkTan_BLEND"
+    ],
+    "path": "TexLibrary_Surfaces.Materials.Brick_LightTan-DarkTan_BLEND_Destroyed",
+    "root": "GEN_MaterialParents.Master_Materials.BLDG_Enterable",
+    "uses": 78
+   },
+   {
+    "holders": 5,
+    "intact": [
+     "TexLibrary_Interiors.Materials.WallPlasterA_BeigeGrey"
+    ],
+    "path": "TexLibrary_Interiors.Materials.WallPlasterA_BeigeGrey_Destroyed",
+    "root": "GEN_MaterialParents.Master_Materials.BLDG_Enterable",
+    "uses": 73
+   },
+   {
+    "holders": 5,
+    "intact": [
+     "TexLibrary_Interiors.Materials.WallPlasterA_Beige"
+    ],
+    "path": "TexLibrary_Interiors.Materials.WallPlasterA_Beige_Destroyed",
+    "root": "GEN_MaterialParents.Master_Materials.BLDG_Enterable",
+    "uses": 68
+   },
+   {
+    "holders": 5,
+    "intact": [
+     "TexLibrary_Surfaces.Materials.StuccoPlain"
+    ],
+    "path": "TexLibrary_Surfaces.Materials.StuccoPlain_Destroyed",
+    "root": "GEN_MaterialParents.Master_Materials.BLDG_Enterable",
+    "uses": 62
+   },
+   {
+    "holders": 5,
+    "intact": [
+     "TexLibrary_SurfacesCK.Materials.ComKitPubBaseINTAFull"
+    ],
+    "path": "TexLibrary_SurfacesCK.Materials.ComKitPubBaseINTAFull_Destroyed",
+    "root": "GEN_MaterialParents.Master_Materials.BLDG_Enterable",
+    "uses": 59
+   },
+   {
+    "holders": 4,
+    "intact": [
+     "TexLibrary_SurfacesCK.Materials.ConcreteBaseC"
+    ],
+    "path": "TexLibrary_SurfacesCK.Materials.ConcreteBaseC_Destroyed",
+    "root": "GEN_MaterialParents.Master_Materials.BLDG_Enterable",
+    "uses": 57
+   }
+  ],
+  "permutation": {
+   "none": 8,
+   "own permutation": 221
+  },
+  "roots": {
+   "GEN_MaterialParents.Destruction.Building_Fracturable_DecoFrac": 2,
+   "GEN_MaterialParents.Master_Materials.BLDG_Accessories": 67,
+   "GEN_MaterialParents.Master_Materials.BLDG_Enterable": 102,
+   "GEN_MaterialParents.Master_Materials.BLDG_Floors": 45,
+   "GEN_MaterialParents.Master_Materials.PROP_DifEms": 1,
+   "GEN_MaterialParents.Master_Materials.PROP_DifEms_Nrm": 4,
+   "GEN_MaterialParents.Master_Materials.PROP_DifOpc_Nrm": 1,
+   "GEN_MaterialParents.Master_Materials.PROP_Objects": 5,
+   "GEN_MaterialParents.Master_Materials.PROP_Objects_Tile": 1,
+   "HQ_MasterMaterials.Materials.HQ_Props": 1
+  }
+ },
+ "failed": {},
+ "intactDamagedSwitch": {
+  "intact Damaged on, destroyed none": 14,
+  "intact Damaged on, destroyed same": 18
+ },
+ "lengths": {
+  "equal": 1415,
+  "none": 2062,
+  "shorter": 122
+ },
+ "maps": 152,
+ "mapsWithLists": {
+  "with": 44,
+  "without": 108
+ },
+ "masters": {
+  "FX_Fire_Trees.Singles.M_Log_Burning": {
+   "none": 1
+  },
+  "FX_Vehicle_Destruction.M_Destroyed_Hull_Burning": {
+   "none": 1
+  },
+  "GEN_MaterialParents.Destruction.Building_Fracturable_DecoFrac": {
+   "none": 196,
+   "other": 20,
+   "same": 1119
+  },
+  "GEN_MaterialParents.M_Glass_Breakable": {
+   "none": 585
+  },
+  "GEN_MaterialParents.Master_Materials.ALIEN_Base": {
+   "none": 272
+  },
+  "GEN_MaterialParents.Master_Materials.ALIEN_Base_NoLMSPC": {
+   "none": 1268
+  },
+  "GEN_MaterialParents.Master_Materials.ALIEN_Base_Tint": {
+   "none": 100
+  },
+  "GEN_MaterialParents.Master_Materials.ALIEN_Exterior": {
+   "none": 110
+  },
+  "GEN_MaterialParents.Master_Materials.BLDG_Accessories": {
+   "none": 32,
+   "same": 1,
+   "twin": 1287
+  },
+  "GEN_MaterialParents.Master_Materials.BLDG_Enterable": {
+   "none": 99,
+   "same": 10,
+   "twin": 2584
+  },
+  "GEN_MaterialParents.Master_Materials.BLDG_Floors": {
+   "none": 16,
+   "same": 7,
+   "twin": 338
+  },
+  "GEN_MaterialParents.Master_Materials.PROP_DifEms": {
+   "none": 15,
+   "same": 9
+  },
+  "GEN_MaterialParents.Master_Materials.PROP_DifEms_Nrm": {
+   "none": 379,
+   "same": 69
+  },
+  "GEN_MaterialParents.Master_Materials.PROP_DifOpc_Nrm": {
+   "none": 28,
+   "same": 100
+  },
+  "GEN_MaterialParents.Master_Materials.PROP_Objects": {
+   "none": 188,
+   "same": 59
+  },
+  "GEN_MaterialParents.Master_Materials.PROP_Objects_Tile": {
+   "none": 2,
+   "same": 13
+  },
+  "GEN_MaterialParents.Master_Materials.VEH_Objects": {
+   "none": 49
+  },
+  "GEN_MaterialParents.Obsolete_Materials.Basic_Material": {
+   "none": 3
+  },
+  "GEN_MaterialParents.Obsolete_Materials.Building_Tiling_Material": {
+   "none": 22
+  },
+  "GEN_MaterialParents.Obsolete_Materials.Burning_Tree": {
+   "none": 2
+  },
+  "GenericDestructionLibrary.Materials.M_Alien_Machinery": {
+   "none": 376
+  },
+  "GenericDestructionLibrary.Materials.M_Alien_Machinery_Frac": {
+   "none": 110
+  },
+  "GenericDestructionLibrary.Materials.M_Hole_Square": {
+   "none": 10
+  },
+  "HQAslt_Signs.Materials.HQ_Decalsigns": {
+   "none": 3
+  },
+  "HQAslt_Signs.Materials.HQ_DecalsignsC": {
+   "none": 3
+  },
+  "HQAslt_Signs.Materials.HQ_DecalsignsD": {
+   "none": 1
+  },
+  "HQ_MasterMaterials.Materials.HQ_Props": {
+   "same": 3
+  },
+  "fishMarket.Materials.PROP_DifSnown_NrmWorld": {
+   "none": 21
+  },
+  "none": {
+   "none": 94
+  }
+ },
+ "others": [
+  {
+   "destroyedRoot": "GEN_MaterialParents.Master_Materials.PROP_DifOpc_Nrm",
+   "intactRoot": "GEN_MaterialParents.Destruction.Building_Fracturable_DecoFrac",
+   "slots": 20
+  }
+ ],
+ "read": "2026-12-18",
+ "seconds": 10,
+ "shorter": [
+  {
+   "components": 46,
+   "elements": 3,
+   "length": 2,
+   "owner": "XComDecoFracLevelActor"
+  },
+  {
+   "components": 32,
+   "elements": 5,
+   "length": 4,
+   "owner": "XComDecoFracLevelActor"
+  },
+  {
+   "components": 26,
+   "elements": 4,
+   "length": 3,
+   "owner": "XComDecoFracLevelActor"
+  },
+  {
+   "components": 10,
+   "elements": 2,
+   "length": 1,
+   "owner": "XComDecoFracLevelActor"
+  },
+  {
+   "components": 4,
+   "elements": 2,
+   "length": 1,
+   "owner": "XComFracLevelActor"
+  },
+  {
+   "components": 2,
+   "elements": 7,
+   "length": 6,
+   "owner": "XComDecoFracLevelActor"
+  },
+  {
+   "components": 1,
+   "elements": 8,
+   "length": 7,
+   "owner": "XComDecoFracLevelActor"
+  },
+  {
+   "components": 1,
+   "elements": 6,
+   "length": 5,
+   "owner": "XComDecoFracLevelActor"
+  }
+ ],
+ "slots": {
+  "none": 3986,
+  "other": 20,
+  "same": 1390,
+  "twin": 4209
+ },
+ "slotsFlagOn": {
+  "none": 195,
+  "other": 20,
+  "same": 1390,
+  "twin": 4209
+ },
+ "twinSwitches": {
+  "Damaged on": 4209,
+  "Disable_Normals off": 69,
+  "Disable_Normals on": 91,
+  "DualColorMod on": 146,
+  "DualDiffuse on": 1225,
+  "Refelction on": 1,
+  "UseDestructionAlpha off": 39,
+  "UseDestructionAlpha on": 2
+ },
+ "twins": {
+  "child": 4209,
+  "not a child": 20
+ }
+}

@@ -163,9 +163,9 @@ def entry(path, holders, importers, shaders, catalogue, digest, textures, kind=N
     out.update(root=root, chain=links, rootHeld=root_rec is not None)
     if root_rec is not None:
         out.update(blend=root_rec.get('BlendMode') or 'BLEND_Opaque', lighting=root_rec.get('LightingModel') or 'MLM_Phong',
-                   twoSided=bool(root_rec.get('TwoSided')))
+                   twoSided=bool(root_rec.get('TwoSided')), usage=list(root_rec.get('usage') or []))
     else:
-        out.update(blend=None, lighting=None, twoSided=None)
+        out.update(blend=None, lighting=None, twoSided=None, usage=None)
     out['permutation'] = ('own' if 'permutation' in rec else
                           'parent' if any('permutation' in materials.get(x, {}) for x in links[1:-1]) else 'none')
     out['switches'] = switches(materials, links)

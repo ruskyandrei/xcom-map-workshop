@@ -1821,11 +1821,12 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   ([asset_commands.py](../tools/mapmaking/asset_commands.py), the skill's
   [models page](../tools/mapmaking/skill/references/models.md)).
 
-## 25. The game's materials by name (material index version 1)
+## 25. The game's materials by name (material index version 2)
 
 The index of every material the donor maps hold ([material_index.py](../tools/viewer/material_index.py), stage M1 of
 the asset library plan): what a later stage reads to put a game material on a made wall, floor or ground shape by its
-path, with no donor map to choose. Its format is `MATERIAL_INDEX_VERSION` (1), apart from the library's
+path, with no donor map to choose. Its format is `MATERIAL_INDEX_VERSION` (2 since stage M2's first half: an entry's
+`usage`), apart from the library's
 `MATERIAL_VERSION` (a material's page record) and `PIECE_VERSION`; `test_material_index.py` holds what a record and an
 entry hold to `material_fingerprints.json`, so a change to either that does not raise it fails. Everything is in the
 cache folder; nothing leaves the computer.
@@ -1862,7 +1863,8 @@ seconds}`. An entry, one a path ([material_rows.py](../tools/viewer/material_row
   bytes a copy brings, then by name: the first is the source), `differing` `[{packages, differs [fields], imported?}]`
   (holders of another version of the path, never the source), `imported` (only maps of the library of imported maps
   hold it), `importers` (maps that only import it: none of them can supply it);
-- `root`, `chain` (itself to its root), `rootHeld`, `blend`, `lighting`, `twoSided`, `permutation` (`none` | `own` |
+- `root`, `chain` (itself to its root), `rootHeld`, `blend`, `lighting`, `twoSided`, `usage` (its root's
+  `bUsedWith...` flags that are on; null where the root is held by no map read), `permutation` (`none` | `own` |
   `parent`), `switches` `{name: on}` (as it draws), `parameters` `{textures, scalars, vectors}` (its textures as it
   draws them, its own scalars and vectors), `phys`, `dependencies`;
 - `shader` `{match (exact | values | base | none | unknown), map, factories {vertex factory: shaders}}` (audit A1);
@@ -1925,6 +1927,55 @@ then `POST /materials/search.json`; its answer's `data` is `{materials [compact 
 An index not made is a stop (`materials-not-scanned`, next `mapmaker looks material --scan`), an editor without the
 routes another (`no-material-index`), a stale one a warning (`materials-stale`). A running scan is one of the jobs
 that keep the workspace's server from being stopped (`workspace_server.busy`).
+
+### Where the Build takes a material named by its path (stage M2, first half; 18 December 2026)
+
+[material_source.py](../tools/bake/material_source.py) is the one rule; the Build does not call it yet (the second half
+of stage M2 does), but `wall_faces.stage` finds and brings a face look's and a skin's materials through its `find`,
+`missing` and `bring_roots` (built bytes the same as before). For each path, in order:
+
+1. `here`: the destination holds it (an export, or an import of a package loaded before any map) or an earlier bring of
+   the Build did; another version there is still the one drawn, with the note `here-differs` naming what differs.
+2. `startup`: an always-loaded package (`material_control.ALWAYS_LOADED`) holds it as an export, read from its tables
+   (`always_loaded(game)`): the destination imports it, its packages' imports first.
+3. `holder`: of the index entry's holders (game maps first), the one whose copy adds the fewest bytes to the
+   destination (`transplant.closure` against it), then the fewest objects, then the index's own order (bytes into an
+   empty map, objects) and the package's name, whatever order the entry lists them in; at most `LIMIT` (4) weights
+   are opened, one map of each. The index's `differing` maps are rejected without opening; an opened holder is
+   compared with the entry (`describe`, `reference`, `differs`: its class, parent, static switches as it draws and the
+   textures its parameters bind, where both sides hold the root, its physical material, each instance of its chain's
+   scalar and vector values, each bound texture's format and size) and rejected as `another version` with what
+   differs.
+4. `pinned` (`pins {path: map}`): the map named, found with `find`'s spelling rules; its import is `startup`.
+
+A source is `{path, how, package, file, sha256, cls, bytes, objects, differs, notes, rejected [{package, why,
+differs}]}`; `how: unavailable` adds `code` (`not-indexed`, `not-held`, `level`, `refused`, `no-compatible`) and
+`words`. `bring(dest, sources, opener)` brings each map's paths in one closure (what the destination holds or a bring
+brought is reused, so a dependency comes once), refuses an unavailable source (`Unavailable` with its code) and a map
+whose file is not the one chosen (`source-changed`); `changed(sources)` lists those. `lookup(cache, game, paths)`
+gives the entries (with their chains' instances) and its notes: `materials-not-scanned` where the cache has no index
+(every holder was read now; Cache everything or `mapmaker looks material --scan` makes it), `materials-stale` where
+the install changed since.
+
+**Whether a material can be offered on a piece** ([material_fit.py](../tools/viewer/material_fit.py), from an entry
+alone): `fitness(entry, use)` for `use` `plain` (a made shape), `fracturing` (a made wall, breakable floor or roof) or
+`ground` (a ground shape) is `{path, use, status (offered | refused | unknown), evidence (played | measured | inferred),
+reasons [{code, words}], notes [{code, words}], repeat {u, v, source} | null, tiling, destroyed, facts {factories,
+permutation, blend, twoSided, lighting, staticLighting, fracturedFlag, drawn {plain, fracturing}} | null}`. Refused: `not-indexed`,
+`level`, `refused`, `shaders`, `failed`, `no-static-lighting` (F-594); unknown: `shaders-unknown`, `usage-unknown`.
+Notes: `not-drawn-so`, `masked`, `see-through`, `two-sided`, `unlit`, `paint`, `imported`, `variants`, `no-repeat`,
+`bands`, `repeat-ambiguous`, `repeat-unknown`, and on a fracturing piece `break`; `destroyed` is the entry's `twin`, the
+`DestroyedMaterials` entry F-592's rule writes. Index version 2 gives an entry its root's `usage` for it.
+
+**The Build's hook for materials by name** (the first half's, for EXP-193's trial; no compiler writes it yet): a native
+edit copy of a made piece may carry `materialSlots` `[{slot, material {path, source}, destroyed? {path, source} |
+null}]`, `source` being `choose`'s `{how, package, sha256, cls}`. `transplant.stage_edit` brings every named source
+(`material_source.stage_named`; its report's `namedMaterials`: `bring`'s, refused as `donor-changed` for a file that
+changed and `no-donor` otherwise); the copier carries the key to `frac_walls.add_walls`, where `named_slots` writes
+`Materials[slot]` and, where the row names `destroyed`, `DestroyedMaterials[slot]` (null: an empty entry), growing a
+list with empty entries; a row without `destroyed` leaves the donor's entry, and a plain piece refuses one. A copy
+without the key builds as before. The Build's own `transplant` step runs the staging tool only for foreign pieces,
+effects, sounds, faces or skins: the second half adds `materialSlots` to that condition.
 
 ## 26. A placed model (project schema 23, prefab schema 11; 18 December 2026, asset library stage L1b)
 

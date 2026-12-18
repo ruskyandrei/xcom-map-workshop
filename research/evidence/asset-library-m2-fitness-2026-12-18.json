@@ -1,0 +1,107 @@
+{
+ "counts": {
+  "game": 5025,
+  "imported": 198,
+  "instances": 4256,
+  "levelOwn": 1333,
+  "materials": 5223,
+  "ownPermutation": 1607,
+  "roots": 782,
+  "tiles": 1272,
+  "unheld": 3
+ },
+ "install": {
+  "kind": "lwr",
+  "label": "Long War Rebalance"
+ },
+ "materials": 5025,
+ "uses": {
+  "fracturing": {
+   "notes": {
+    "bands": 46,
+    "break": 2954,
+    "masked": 1265,
+    "no-repeat": 931,
+    "not-drawn-so": 2646,
+    "paint": 284,
+    "repeat-ambiguous": 318,
+    "repeat-unknown": 660,
+    "see-through": 315,
+    "two-sided": 209,
+    "unlit": 237,
+    "variants": 8
+   },
+   "offered": {
+    "inferred": 2646,
+    "measured": 308
+   },
+   "offeredTotal": 2954,
+   "reasons": {
+    "level": 1333,
+    "no-static-lighting": 573,
+    "refused": 1,
+    "shaders-unknown": 165
+   },
+   "refused": 1906,
+   "unknown": 165
+  },
+  "ground": {
+   "notes": {
+    "bands": 46,
+    "masked": 1265,
+    "no-repeat": 931,
+    "not-drawn-so": 824,
+    "paint": 284,
+    "repeat-ambiguous": 318,
+    "repeat-unknown": 660,
+    "see-through": 315,
+    "two-sided": 209,
+    "unlit": 237,
+    "variants": 8
+   },
+   "offered": {
+    "inferred": 824,
+    "measured": 1894,
+    "played": 236
+   },
+   "offeredTotal": 2954,
+   "reasons": {
+    "level": 1333,
+    "no-static-lighting": 573,
+    "refused": 1,
+    "shaders-unknown": 165
+   },
+   "refused": 1906,
+   "unknown": 165
+  },
+  "plain": {
+   "notes": {
+    "bands": 46,
+    "masked": 1265,
+    "no-repeat": 931,
+    "not-drawn-so": 824,
+    "paint": 284,
+    "repeat-ambiguous": 318,
+    "repeat-unknown": 660,
+    "see-through": 315,
+    "two-sided": 209,
+    "unlit": 237,
+    "variants": 8
+   },
+   "offered": {
+    "inferred": 824,
+    "measured": 1894,
+    "played": 236
+   },
+   "offeredTotal": 2954,
+   "reasons": {
+    "level": 1333,
+    "no-static-lighting": 573,
+    "refused": 1,
+    "shaders-unknown": 165
+   },
+   "refused": 1906,
+   "unknown": 165
+  }
+ }
+}
