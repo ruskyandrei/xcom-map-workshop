@@ -11,9 +11,8 @@ import sys
 import unittest
 
 import mapmaking_fixtures as fx
-sys.path.insert(0, str(fx.REPO / 'tools' / 'tests'))
-from shared_fixtures import Glb, box_model  # noqa: E402  (the models every suite makes in code)
-import mapmaker  # noqa: E402
+from mapmaking_fixtures import Glb, box_model
+import mapmaker
 
 
 def main_json(*argv):

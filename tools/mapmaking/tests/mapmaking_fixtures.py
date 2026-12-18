@@ -20,6 +20,8 @@ import workspace  # noqa: E402
 
 REPO = HERE.parents[2]
 VENDOR = REPO / 'tools' / 'viewer' / 'web' / 'vendor' / 'three' / 'three.module.js'
+sys.path.insert(0, str(REPO / 'tools' / 'tests'))
+from shared_fixtures import Glb, box_model  # noqa: E402,F401  (a model made in code, as every suite makes it)
 
 
 def fake_game(root, kind='lwr'):
