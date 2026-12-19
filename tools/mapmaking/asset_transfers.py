@@ -522,12 +522,13 @@ def run_offer(args, result):
     for row in found:
         result.note('differs-' + row['field'], row['words'], where=row.get('name'))
     weight = _weight(record, files, digest, ws, result)
+    wreck = wreck_of_offer(store, client, record, result)
     review, reference = review_of(ours, theirs, action, target, aid, listing, client)
     home = home_of(ws, aid)
     proposal = dict(review, at=now(), editor=client.base, words=words, differs=found, weight=weight,
                     record={k: record.get(k) for k in FIELDS + ('origin',)})
     write_json(home / 'proposals' / ('%s.json' % reference), proposal)
-    result.data.update(proposal=reference, review=review, differs=found, weight=weight)
+    result.data.update(proposal=reference, review=review, differs=found, weight=weight, **({'wreck': wreck} if wreck else {}))
     result.keep(home / 'proposals' / ('%s.json' % reference), 'the proposal: what would be written')
     result.note('proposal', 'proposal %s: %s, model %s %r (the workspace\'s revision %s, %s) with %d file(s)%s%s' % (
         reference, words, target, record['name'], record['revision'], digest[:12], len(files),
@@ -548,6 +549,39 @@ def run_offer(args, result):
         raise Stop(CONFLICT, 'the offer is no longer the one reviewed (%s): nothing was written' % changed_since(reviewed, review),
                    code='changed-since-review', next=_hint(aid, client.base, target, '--proposal') + ' (a new review)')
     return carry_out_offer(ws, client, identity, listing, review, reference, ours, result)
+
+
+def wreck_of_offer(store, client, record, result):
+    """What an offer of a breaking model says of its wreck (asset_breaks.wreck_of), which it does not carry (an offer
+    is one model): {id, workspace: revision or None, theirs: {state, revision, digest} or None, same}, said as a note,
+    or a warning where the user's library lacks it or holds another model of its id (the model then breaks leaving
+    nothing there, until the wreck is offered: mapmaker asset import <wreck> --editor --proposal). None for one that
+    leaves none."""
+    import asset_breaks
+    wid = asset_breaks.wreck_of(record)
+    if not wid:
+        return None
+    mine = ours_of(store, wid)
+    theirs = theirs_of(client, wid)
+    same = bool(mine and theirs and theirs.get('state') == 'ok' and theirs.get('digest') == mine[2])
+    named = record['breaks']['wreck'].get('revision')
+    out = dict(id=wid, named=named, workspace=mine[0]['revision'] if mine else None, same=same,
+               theirs=None if theirs is None else {k: theirs.get(k) for k in ('state', 'revision', 'digest')})
+    offer = 'mapmaker asset import %s %s --proposal' % (wid, editor_arg(client.base))
+    if same and isinstance(theirs.get('revision'), int) and isinstance(named, int) and named > theirs['revision']:
+        result.warn('wreck-revision', 'it leaves the model %s as its wreck, revision %s, and the user\'s library holds it '
+                    'at revision %s: their editor refuses a wreck named past its revision. Set it again on the workspace\'s '
+                    'model (mapmaker asset set %s --breaks wreck=%s) or offer the wreck first (%s)'
+                    % (wid, named, theirs['revision'], record['id'], wid, offer), wreck=wid)
+    elif same:
+        result.note('wreck', 'it leaves the model %s as its wreck, which the user\'s library holds as it is here '
+                    '(revision %s)' % (wid, theirs.get('revision')), wreck=wid)
+    else:
+        result.warn('wreck-not-offered', 'it leaves the model %s as its wreck, which this offer does not carry (an offer is '
+                    'one model) and the user\'s library %s: there it breaks and leaves nothing until the wreck is offered '
+                    '(%s)' % (wid, 'lacks' if theirs is None else 'holds as another model' if theirs.get('state') == 'ok'
+                              else 'can\'t read', offer), wreck=wid, next=offer)
+    return out
 
 
 def _weight(record, files, digest, ws, result):

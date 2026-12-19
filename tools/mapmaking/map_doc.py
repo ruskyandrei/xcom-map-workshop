@@ -261,15 +261,18 @@ class Doc:
             box = report.get('box')
         return self._made(donor, g, x, y, z, deg, tag, flags=flags, box=box)
 
-    def model(self, asset, x, y, z, deg=0, scale=None, tag=None, flags=None):
+    def model(self, asset, x, y, z, deg=0, scale=None, tag=None, flags=None, durability=None):
         """A model of the workspace's assets (`mapmaker asset list`; `mapmaker asset import <file.glb>` brings one in):
         the asset of id `asset`, its pivot at (x, y, z), turned `deg` about the vertical as `piece` turns. `scale`
         [sx, sy, sz] is the placement's own on the asset's size, each 0.01 to 100 across, a negative one mirroring that
         axis (left out: the asset's size alone). `flags` as `piece` takes them, over the asset's own roles. Checked
         first by the compiler's own rule and against the workspace's assets: ValueError with the reason (an unknown id
         names the ids the workspace has). The record names the asset's current revision; the copy it is built on is the
-        compiler's choice at each compile (its `from` is only a hint). It has no hit points and does not break. Gives
-        the actor made."""
+        compiler's choice at each compile (its `from` is only a hint). It breaks in battle as its asset says (`mapmaker
+        asset show`: its hit points, what it leaves, its presets; `mapmaker asset set --breaks` sets them), or stays
+        whole where its asset does; `durability` ('default', 'indestructible' or 1 to 2147483647 HP) goes over the
+        asset's hit points (on a model whose asset stays whole the compiler and mapmaker check warn that it does
+        nothing). Gives the actor made."""
         if self.assets is None:
             raise ValueError('%s: a model is placed from the workspace\'s assets, and this document was given none' % (tag or asset))
         try:
@@ -281,6 +284,7 @@ class Doc:
         record = {'id': self._id(), 'actor': actor, 'from': hint, 'components': [component], 'location': [x, y, z],
                   'rotation': [0, yaw(deg), 0], 'prefab': None, 'partner': None, 'generated': g}
         if flags: record['flags'] = dict(flags)
+        record.update(durability_field(durability))
         self.added.append(record)
         self.tags[record['actor']] = tag or asset
         box = self.assets.box(g)

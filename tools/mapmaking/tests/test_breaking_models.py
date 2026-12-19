@@ -1,0 +1,143 @@
+"""A model that breaks, through the map maker (asset_break_commands.py, model_break_checks.py; the asset library plan,
+32.3 and 32.4; stage B1): `mapmaker asset set --breaks` writes the record the editor's store checks, `asset show` and
+`asset check` say how it breaks, what it leaves (its wreck's tiles) and its blast, a generator's and a change list's
+model take a durability, the project view says its hit points, and `mapmaker check` warns of a missing wreck, a
+durability on a model that stays whole and a blast near the squad's start. Every model is made by the test; the
+user's own assets are never read."""
+import unittest
+
+import spine_fixtures as sf
+import mapmaking_fixtures as fx
+from mapmaking_fixtures import box_model
+import asset_store
+import game_scene
+from map_doc import Doc
+
+from test_asset_commands import main_json
+from test_placed_models import base, store_with_models
+
+
+class Commands(fx.Computer):
+    def setUp(self):
+        super().setUp()
+        self.ws = self.workspace()
+        store = asset_store.AssetStore(self.ws.settings()['assets'])
+        store.import_model(box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
+        store.import_model(box_model(size=(2.0, 0.9, 4.0)), name='Crate wreck', asset_id='crate-wreck', file_name='w.glb')
+        self.store = store
+
+    def asset(self, *argv):
+        return main_json('asset', *argv, '--workspace', self.ws.root)
+
+    def test_an_agent_makes_a_model_break_and_reads_it_back(self):
+        code, answer = self.asset('set', 'crate', '--breaks', 'wreck=crate-wreck', '--hit-points', '60', '--blast', 'car',
+                                  '--burns-first', 'off', '--wreck-offset', 'move=0,0,4', '--preview')
+        self.assertEqual(code, 0, answer)
+        self.assertNotIn('breaks', self.store.load('model', 'crate'))
+        code, answer = self.asset('set', 'crate', '--breaks', 'wreck=crate-wreck', '--hit-points', '60', '--blast', 'car',
+                                  '--burns-first', 'off', '--wreck-offset', 'move=0,0,4')
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(self.store.load('model', 'crate')['breaks'],
+                         dict(hitPoints=60, wreck=dict(asset='crate-wreck', revision=1), blast='car', burnsFirst=False,
+                              wreckOffset=dict(move=[0.0, 0.0, 4.0])))
+        self.assertIn('model-blast', [f['code'] for f in answer['findings']])
+        code, answer = self.asset('show', 'crate')
+        self.assertEqual(code, 0, answer)
+        self.assertIn('It breaks in battle at 60 hit points', answer['summary'])
+        self.assertEqual(answer['data']['breaks']['hitPoints'], 60)
+        self.assertTrue(answer['data']['wreckTiles']['words'].startswith('its wreck '))
+        notes = ' '.join(f['message'] for f in answer['findings'] if f['code'] == 'breaks')
+        self.assertIn('radius 165 (1.7 tiles)', notes)
+        code, answer = self.asset('check', 'crate')
+        self.assertEqual(code, 0, answer)
+        self.assertIn('model-blast', [f['code'] for f in answer['findings']])
+        # (a wreck may not break: refused by the store with the remedy; a model may not be its own wreck)
+        code, answer = self.asset('set', 'crate-wreck', '--breaks', 'nothing')
+        self.assertNotEqual(code, 0, answer)
+        self.assertEqual(answer['data']['code'], 'wreck-breaks')
+        code, answer = self.asset('set', 'crate', '--breaks', 'wreck=crate')
+        self.assertNotEqual(code, 0, answer)
+        self.assertIn('its own wreck', answer['summary'])
+        # (an unknown preset, an option of a break on a model that stays whole: usage, nothing written)
+        self.assertEqual(self.asset('set', 'crate', '--effect', 'confetti')[0], 2)
+        self.assertEqual(self.asset('set', 'crate-wreck', '--hit-points', '5')[0], 2)
+        # (the wreck gone: show and check say it leaves nothing)
+        self.store.delete('model', 'crate-wreck')
+        code, answer = self.asset('check', 'crate')
+        self.assertIn('model-wreck-missing', [f['code'] for f in answer['findings']])
+        code, answer = self.asset('show', 'crate')
+        self.assertTrue(answer['data']['wreckTiles'].get('missing'))
+        # (off: it stays whole again)
+        code, answer = self.asset('set', 'crate', '--breaks', 'off')
+        self.assertEqual(code, 0, answer)
+        self.assertNotIn('breaks', self.store.load('model', 'crate'))
+        code, answer = self.asset('show', 'crate')
+        self.assertIn('it stays whole in battle', answer['summary'])
+
+
+class Placements(unittest.TestCase):
+    def setUp(self):
+        self.assets = store_with_models(self, 'crate', 'crate-wreck', 'stall')
+        r = self.assets.store.load('model', 'crate')
+        r['breaks'] = dict(hitPoints=60, wreck=dict(asset='crate-wreck', revision=1), blast='car')
+        self.assets.store.save('model', 'crate', r, expected=r['revision'])
+        self.assets = type(self.assets)(self.assets.root, self.assets.cache)        # (read afresh)
+        self.scene = game_scene.Scene(sf.scene_data())
+        self.doc = Doc(base(), self.scene, sf.kept_sources(), assets=self.assets)
+
+    def test_a_placement_takes_a_durability_and_the_view_says_its_hit_points(self):
+        import project_view
+        d = self.doc
+        a = d.model('crate', 0, 0, 0, durability=25)
+        b = d.model('stall', 960, 0, 0)
+        records = {r['actor']: r for r in d.added}
+        self.assertEqual(records[a]['durability'], 25)
+        with self.assertRaises(ValueError):
+            d.model('crate', 0, 0, 0, durability=0)
+        view = project_view.View(d.document(), self.scene, assets=self.assets)
+        e = view.added_entry(records[a]).as_dict()
+        self.assertEqual((e['model']['hitPoints'], e['durability'], e['defaultDurability'], e['effectiveDurability']),
+                         (60, 25, 60, 25))
+        self.assertEqual(e['model']['breaks'], dict(wreck='crate-wreck', effect=None, blast='car'))
+        self.assertIn('breaks at 60 hit points, leaving its wreck crate-wreck', view.added_entry(records[a]).line())
+        whole = view.added_entry(records[b])
+        self.assertNotIn('durability', whole.as_dict())
+        self.assertIn('no hit points', whole.line())
+
+    def test_the_check_warns_of_a_missing_wreck_a_needless_durability_and_a_blast_near_the_squad(self):
+        import command_results
+        import model_break_checks
+        import project_checks
+        d = self.doc
+        d.model('crate', 0, 0, 0, tag='crate')
+        d.model('stall', 960, 0, 0, tag='stall', durability=40)
+        document = d.document()
+        # (the squad's start: a landing zone beside the crate)
+        document['landingZones'] = [dict(id='z1', kind='start', box=[100, 300, 0, 200])]
+        pieces = project_checks.Pieces(document, None, None, d.tags, assets=self.assets)
+        result = command_results.Result('check project', 'yard')
+        counts = model_break_checks.check(result, pieces, document, None, [0, 0, 0])
+        self.assertEqual(counts, dict(breaking=1, wrecksMissing=0, wholeWithDurability=1, blastsNear=1))
+        codes = [f['code'] for f in result.findings]
+        self.assertEqual(sorted(codes), ['durability-model-whole', 'model-blast-near'])
+        near = next(f for f in result.findings if f['code'] == 'model-blast-near')
+        self.assertIn('landing zone z1', near['message'])
+        # (the wreck gone: named; the landing zone far off: no blast warning)
+        self.assets.store.delete('model', 'crate-wreck')
+        assets = type(self.assets)(self.assets.root, self.assets.cache)
+        document['landingZones'] = [dict(id='z1', kind='start', box=[3000, 3200, 3000, 3200])]
+        result = command_results.Result('check project', 'yard')
+        model_break_checks.check(result, project_checks.Pieces(document, None, None, d.tags, assets=assets), document,
+                                 None, [0, 0, 0])
+        self.assertEqual(sorted(f['code'] for f in result.findings), ['durability-model-whole', 'model-wreck-missing'])
+
+
+class ChangeLists(unittest.TestCase):
+    def test_the_model_operation_takes_a_durability(self):
+        import change_lists
+        op = change_lists.OPERATIONS['model']
+        self.assertIn('durability', [f[0] for f in op.fields])
+
+
+if __name__ == '__main__':
+    unittest.main()

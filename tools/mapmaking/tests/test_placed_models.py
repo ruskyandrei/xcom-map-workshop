@@ -311,7 +311,7 @@ class Checks(unittest.TestCase):
         self.assertIsNotNone(out['box'])
         changes = patch_ops.diff(before, after)['changes']
         said = [c['text'] for c in changes if c['part'] == 'added']
-        self.assertTrue(any('the model market-stall, revision 1, scale -1/1/1, no hit points' in s for s in said), said)
+        self.assertTrue(any('the model market-stall, revision 1, scale -1/1/1' in s for s in said), said)
         again = copy.deepcopy(after)
         next(r for r in again['added'] if r['actor'] == a)['generated']['scale'] = [2, 2, 2]
         said = [c['text'] for c in patch_ops.diff(after, again)['changes']]

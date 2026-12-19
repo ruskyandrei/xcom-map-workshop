@@ -271,8 +271,9 @@ def generate(ctx):
   ([shapes.md](references/shapes.md)): they fit the game's own pieces, take its materials, can break and can be
   walked on. A thing with a form of its own that numbers give badly (a statue, a market stall, a machine), of which a
   model exists or the user hands you one, is a model of the workspace's assets
-  ([models.md](references/models.md)): drawn in its own textures, it has no hit points and never breaks, and its
-  textures add to the map's memory (`mapmaker asset show <id>` says how much).
+  ([models.md](references/models.md)): drawn in its own textures, it stays whole or breaks as its asset says
+  (`mapmaker asset set <id> --breaks nothing|wreck=<id>`), and its textures add to the map's memory (`mapmaker asset
+  show <id>` says how much).
 
 <!-- api -->
 ```python

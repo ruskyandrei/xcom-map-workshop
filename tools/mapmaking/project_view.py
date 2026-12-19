@@ -128,7 +128,7 @@ class Entry:
         self.group = self.outer = self.assembly = self.status = None
         self.flags = self.state = self.size = self.cover = None
         self.durability = self.default_durability = None
-        self.model = None           # a placed model's {asset, name, revision, scale, hitPoints}
+        self.model = None           # a placed model's {asset, name, revision, scale, hitPoints, breaks?}
         self.materials = None       # a made piece's game materials by zone, {zone: path} (made_materials.py)
         self.mesh = self.mesh_path = self.archetype = self.tag = self.box_why = self.unprepared = None
         self.record, self.key, self.members, self.export = None, None, None, None
@@ -181,9 +181,12 @@ class Entry:
             words.append(cover_words(self.cover))
         if self.model is not None:
             m = self.model
-            words.append('the model %s%s, revision %s, scale %s, no hit points%s' % (
+            words.append('the model %s%s, revision %s, scale %s, %s%s' % (
                 m['asset'], ' "%s"' % m['name'] if m.get('name') else '', m.get('revision'),
-                '/'.join('%g' % v for v in m['scale']), ' (%s)' % m['missing'] if m.get('missing') else ''))
+                '/'.join('%g' % v for v in m['scale']),
+                'no hit points' if m.get('hitPoints') == 'none' else 'breaks at %s hit points, leaving %s' % (
+                    f"{m['hitPoints']:,}", 'its wreck %s' % m['breaks']['wreck'] if (m.get('breaks') or {}).get('wreck')
+                    else 'nothing'), ' (%s)' % m['missing'] if m.get('missing') else ''))
         if self.mesh and self.mesh != self.name:
             words.append(self.mesh)
         if self.name and self.name != self.actor:
@@ -389,8 +392,9 @@ class View:
         return e
 
     def model_words(self, e, g):
-        """A placed model said by its asset: its id and name, the revision it names, its scale, and that it has no hit
-        points (it is a plain piece and does not break); its box is its asset's at its scale."""
+        """A placed model said by its asset: its id and name, the revision it names, its scale, and its hit points
+        where its asset breaks (`breaks` {wreck, effect, blast}; its durability then a prop's, the asset's hit points its
+        default), or none (a plain piece that stays whole); its box is its asset's at its scale."""
         ref = g.get('model') if isinstance(g.get('model'), dict) else {}
         scale = g.get('scale') if isinstance(g.get('scale'), list) else [1, 1, 1]
         e.model = dict(asset=ref.get('asset'), revision=ref.get('revision'), scale=scale, hitPoints='none')
@@ -400,6 +404,13 @@ class View:
                 m = self.assets.model(ref.get('asset'))
                 e.model.update(name=m['record'].get('name'), current=m['record'].get('revision'))
                 e.name = '%s (%s)' % (m['record'].get('name'), ref.get('asset'))
+                b = m['record'].get('breaks')
+                if isinstance(b, dict):
+                    import asset_breaks
+                    e.model.update(hitPoints=b.get('hitPoints'), breaks=dict(
+                        wreck=asset_breaks.wreck_of(m['record']), effect=b.get('effect'), blast=b.get('blast')))
+                    e.durability = (e.record or {}).get('durability', 'default')
+                    e.default_durability = b.get('hitPoints')
             except (ValueError, TypeError) as error:
                 e.model['missing'] = str(error)
                 e.box_why = 'its asset is not in the workspace: %s' % error

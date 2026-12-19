@@ -1,0 +1,221 @@
+"""How a model of the workspace breaks in battle (the asset library plan, 32.3; stage B1): the options of `mapmaker asset
+set` that write its record's `breaks`, and what `asset show` and `asset check` say of it, through the editor's own
+checks and words (tools/viewer/asset_breaks.py, tools/bake/break_presets.py).
+
+    mapmaker asset set <id> --breaks nothing|wreck=<id>|off [--hit-points <n>] [--effect <preset>|none]
+                    [--blast <preset>|none] [--burns-first on|off] [--wreck-offset move=<x>,<y>,<z> | turn=<degrees> |
+                    size=<s> | none]
+        --breaks nothing     it breaks and leaves nothing (its tiles freed)
+        --breaks wreck=<id>  it breaks and leaves the workspace's model <id> where it stood (a wreck breaks no further)
+        --breaks off         it stays whole (the record's `breaks` taken out)
+        --hit-points <n>     its hit points, 1 to 2,147,483,647 (default 90 when it starts to break); a placement's
+                             durability goes over them
+        --effect, --blast    a preset by name (break_presets: dust, metal, sparks, splinters, glass, fire; small, car,
+                             large), none to take it out; one no game run has shown yet is kept in the record and built
+                             without it, said
+        --burns-first        a blast's burning turn before it explodes (on or off; the car's burns by default)
+        --wreck-offset       the wreck's place against the model, pivot on pivot (again for each part; none: no offset)
+
+A model's break is checked as the editor's store checks it: a model may not be its own wreck, a wreck may not break, a
+model that is another's wreck may not; a wreck the workspace lacks is said (the model leaves nothing until it is there).
+"""
+import paths
+paths.use('viewer', 'bake')
+import asset_breaks  # noqa: E402
+import break_presets  # noqa: E402
+
+from command_results import USAGE, Stop
+
+OPTIONS = ('breaks', 'hit_points', 'effect', 'blast', 'burns_first', 'wreck_offset')
+
+
+def add_arguments(p):
+    """The options of `asset set` that write how the model breaks."""
+    p.add_argument('--breaks', metavar='nothing|wreck=<id>|off', help='how it breaks in battle: leaving nothing, leaving '
+                   'the workspace\'s model <id> as its wreck, or off (it stays whole)')
+    p.add_argument('--hit-points', type=int, metavar='<n>', help='its hit points when it breaks, 1 to 2147483647 (default '
+                   '%d); a placement\'s durability goes over them' % asset_breaks.DEFAULT_HIT_POINTS)
+    p.add_argument('--effect', metavar='<preset>|none', help='what it shows and sounds as it breaks: %s, or none' % ', '.join(
+        break_presets.names('effect')))
+    p.add_argument('--blast', metavar='<preset>|none', help='its explosion: %s, or none (hurts units and breaks what is in '
+                   'reach)' % ', '.join(break_presets.names('blast')))
+    p.add_argument('--burns-first', choices=('on', 'off'), help='a blast\'s burning turn before it explodes')
+    p.add_argument('--wreck-offset', action='append', metavar='move=<x>,<y>,<z>|turn=<deg>|size=<s>|none',
+                   help='the wreck\'s place against the model, pivot on pivot, in game units (again for each part); none '
+                   'takes it out')
+
+
+def given(args):
+    return any(getattr(args, k, None) is not None for k in OPTIONS)
+
+
+def _offset(items, before):
+    out = dict(before or {})
+    for item in items:
+        if item == 'none':
+            out = {}
+            continue
+        key, _, value = item.partition('=')
+        try:
+            if key == 'move':
+                parts = [float(v) for v in value.split(',')]
+                if len(parts) != 3:
+                    raise ValueError
+                out['move'] = parts
+            elif key in ('turn', 'size'):
+                out[key] = float(value)
+            else:
+                raise ValueError
+        except ValueError:
+            raise Stop(USAGE, '--wreck-offset is move=<x>,<y>,<z>, turn=<degrees>, size=<s> or none, not %r' % item,
+                       code='wreck-offset')
+    return out
+
+
+def _revision(store, wid):
+    """The workspace's revision of the model `wid`, 1 where it lacks it (the store's save then says so: it leaves
+    nothing until it is there)."""
+    try:
+        return store.load('model', wid)['revision']
+    except Exception:       # noqa: BLE001
+        return 1
+
+
+def changed(record, args, said, store):
+    """The record's `breaks` as the options set them (in `record`, a copy the caller made), each change in `said`."""
+    if not given(args):
+        return
+    before = record.get('breaks') if isinstance(record.get('breaks'), dict) else None
+    b = dict(before) if before else None
+    if args.breaks is not None:
+        if args.breaks == 'off':
+            b = None
+        elif args.breaks == 'nothing':
+            b = dict(b or {}, hitPoints=(b or {}).get('hitPoints', asset_breaks.DEFAULT_HIT_POINTS))
+            for k in ('wreck', 'wreckOffset'):
+                b.pop(k, None)
+        elif args.breaks.startswith('wreck='):
+            wid = args.breaks[len('wreck='):]
+            b = dict(b or {}, hitPoints=(b or {}).get('hitPoints', asset_breaks.DEFAULT_HIT_POINTS),
+                     wreck=dict(asset=wid, revision=_revision(store, wid)))
+        else:
+            raise Stop(USAGE, '--breaks is nothing, wreck=<id> or off, not %r' % args.breaks, code='breaks')
+    rest = [k for k in OPTIONS[1:] if getattr(args, k, None) is not None]
+    if rest and b is None:
+        raise Stop(USAGE, 'the model stays whole: give --breaks nothing or --breaks wreck=<id> with --%s'
+                   % rest[0].replace('_', '-'), code='breaks')
+    if b is not None:
+        if args.hit_points is not None:
+            b['hitPoints'] = args.hit_points
+        for kind in ('effect', 'blast'):
+            value = getattr(args, kind)
+            if value is None:
+                continue
+            if value == 'none':
+                b.pop(kind, None)
+            elif not break_presets.known(kind, value):
+                raise Stop(USAGE, 'no %s preset %r: they are %s' % (kind, value, ', '.join(break_presets.names(kind))),
+                           code='break-preset')
+            else:
+                b[kind] = value
+        if 'blast' not in b:
+            b.pop('burnsFirst', None)
+        if args.burns_first is not None:
+            if 'blast' not in b:
+                raise Stop(USAGE, '--burns-first is a blast\'s: give it a --blast too', code='burns-first')
+            b['burnsFirst'] = args.burns_first == 'on'
+        if args.wreck_offset:
+            if 'wreck' not in b:
+                raise Stop(USAGE, '--wreck-offset places a wreck: give --breaks wreck=<id> too', code='wreck-offset')
+            offset = _offset(args.wreck_offset, b.get('wreckOffset'))
+            if offset:
+                b['wreckOffset'] = offset
+            else:
+                b.pop('wreckOffset', None)
+    if b == before:
+        return
+    if b is None:
+        record.pop('breaks', None)
+        said.append('it stays whole (no longer breaks)')
+    else:
+        record['breaks'] = b
+        said.append('breaks: %s' % '; '.join(asset_breaks.describe(record)[:1]))
+
+
+def show(result, store, cache, record, geo):
+    """What `asset show` says of how the model breaks: its record's `breaks`, the editor's words, and the tiles its
+    wreck leaves (model_tiles.of_wreck); the summary's words, or None for one that stays whole."""
+    b = record.get('breaks') if isinstance(record.get('breaks'), dict) else None
+    result.data['breaks'] = b
+    names = {}
+    wid = asset_breaks.wreck_of(record)
+    if wid:
+        try:
+            names[wid] = store.load('model', wid)['name']
+        except Exception:       # noqa: BLE001  (a wreck the workspace lacks: said below)
+            pass
+    lines = asset_breaks.describe(record, names)
+    for line in lines:
+        result.note('breaks', line)
+    if b is None:
+        return None
+    summary = lines[0].rstrip('.')
+    if wid:
+        tiles = wreck_tiles(store, cache, record, geo, wid)
+        result.data['wreckTiles'] = tiles
+        if tiles.get('words'):
+            result.note('wreck-tiles', 'after it breaks: %s' % tiles['words'])
+    return summary
+
+
+def wreck_tiles(store, cache, record, geo, wid):
+    """{wreck, words, counts?} of what the wreck does to the tiles, the model on a tile corner unturned (asset_page's
+    tiles of the wreck, through model_tiles.of_wreck)."""
+    import asset_model
+    import model_tiles
+    from projects import ProjectError
+    try:
+        wrec, wfiles, wdigest = store.capture('model', wid)
+        wgeo, _ = asset_model.cached(cache, wdigest, wrec, wfiles['model.glb'])
+        f = model_tiles.of_wreck(record, geo, wrec, wgeo)
+    except ProjectError as error:
+        return dict(wreck=wid, missing=True, words='its wreck %s can\'t be read (%s): it breaks and leaves nothing'
+                    % (wid, error.message.rstrip('.')))
+    except Exception as error:      # noqa: BLE001  (a collision that can't be made: said, never a stop)
+        return dict(wreck=wid, words='its wreck\'s tiles can\'t be forecast (%s)' % error)
+    if f is None:
+        return dict(wreck=wid, words='its wreck has no collision: soldiers walk and see through it')
+    return dict(wreck=wid, counts=f['counts'], words='its wreck ' + model_tiles.words(f))
+
+
+def check(result, store, record):
+    """What `asset check` says of how the model breaks: a wreck the workspace lacks or that breaks (warnings: the model
+    builds leaving nothing), each preset no game run has shown yet (a note: built without it), a blast's reach."""
+    b = record.get('breaks') if isinstance(record.get('breaks'), dict) else None
+    if b is None:
+        return
+    wid = asset_breaks.wreck_of(record)
+    if wid:
+        try:
+            wreck = store.load('model', wid)
+            if isinstance(wreck.get('breaks'), dict):
+                result.warn('wreck-breaks', 'its wreck %s breaks itself, which a wreck may not: it builds leaving nothing '
+                            '(mapmaker asset set %s --breaks off)' % (wid, wid), wreck=wid)
+        except Exception as error:      # noqa: BLE001
+            result.warn('model-wreck-missing', 'its wreck %s is not in the workspace (%s): it breaks and leaves nothing '
+                        'until it is there (mapmaker asset import, or --breaks wreck=<another id>)'
+                        % (wid, getattr(error, 'message', error)), wreck=wid)
+    for kind in ('effect', 'blast'):
+        name = b.get(kind)
+        if name and break_presets.known(kind, name) and not break_presets.offered(kind, name):
+            result.note('break-preset-waits', 'its %s preset %s is %s: it is built without it until then' % (
+                kind, name, break_presets.STATUS_WORDS.get(break_presets.status(kind, name)[0], 'not offered yet')))
+    if b.get('blast') and break_presets.known('blast', b['blast']):
+        far, damage = break_presets.reach(b['blast'])
+        result.warn('model-blast', 'it explodes as it breaks: %d damage within %d units (%.1f tiles), hurting soldiers and '
+                    'aliens and breaking what stands in reach. Keep it away from where the squad starts and from '
+                    'objectives (mapmaker check says where one stands too near)' % (damage, far, far / 96.0),
+                    blast=b['blast'], reach=far)
+
+
+__all__ = ['OPTIONS', 'add_arguments', 'changed', 'check', 'given', 'show', 'wreck_tiles']

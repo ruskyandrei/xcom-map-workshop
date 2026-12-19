@@ -151,6 +151,8 @@ def references(store, aid, record, also=None):
     also = also or {}
     notes = []
     w = wreck_of(record)
+    if w == aid:
+        w = None        # (its own wreck: the record's validator refuses it, code wreck-self)
     if w:
         wanted = record['breaks']['wreck']['revision']
         if w in also:

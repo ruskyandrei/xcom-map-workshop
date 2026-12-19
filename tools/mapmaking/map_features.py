@@ -366,7 +366,12 @@ class FeatureChanges:
 
     def op_durability(self, c):
         entry = self.target(c['target'], c.get('was'))
-        require(entry.durability is not None, 'Choose a destructible prop, door, fracturing piece, made wall or slab.')
+        if entry.kind == 'made model' and entry.durability is None:
+            asset = (entry.model or {}).get('asset')
+            require(False, 'The model %s stays whole in battle, as its asset says: set the asset to break first (mapmaker '
+                    'asset set %s --breaks nothing, or --breaks wreck=<id>), then its durability.' % (asset, asset))
+        require(entry.durability is not None, 'Choose a destructible prop, door, fracturing piece, made wall, slab or a '
+                'model whose asset breaks.')
         value = c['value']
         if entry.part == 'base':
             self.set_override_field(entry.key, 'durability', None if value == 'default' else value)
