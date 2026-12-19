@@ -50,6 +50,17 @@ line, and its finding in the [findings register](research/findings-register.md) 
   them a floor on top.
 - **Finding.** [F-623](research/findings-register.md).
 
+### KB-136 · A model that burned before it blew burns again after a load
+
+- **What happens.** A model whose blast burns first (the car's, the large one) burns for a turn, then blows and leaves
+  its wreck with no fire. After a save is loaded the wreck is on fire again, with the fire's crackle looping, for the
+  rest of the battle; its blast's damage is also run again at the load (nobody was hurt).
+- **Since.** 19 December 2026 (the asset library's stage B1 trial, EXP-198), on the asset library branch only.
+- **Workaround.** Give it hit points low enough that one hit destroys it (at 1 HP it never burns first).
+- **Cause.** A load replays a broken prop's damaged-state actions as well as its destroyed ones, and nothing stops the
+  fire on a prop in its last state.
+- **Finding.** [F-727](research/findings-register.md).
+
 ### KB-123 · In the Game look a model's live light draws faces turned to the sun dark
 
 - **What happens.** In the asset view's Game look with live light (Stage or As in map), a model can draw black or
