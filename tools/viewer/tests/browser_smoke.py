@@ -206,7 +206,9 @@ CHECKS = (
           'and opened again; a missing one kept as its box', needs=('projects',), when=ON_BAR, full=False),
     Check('assets', lambda c: __import__('browser_assets').check_assets(c),
           'the user\'s asset library: a model imported on the Assets side, opened in the asset view, sized and its pivot '
-          'moved by handles, saved, placed, built with what it adds shown; a refused file; delete and restore',
+          'moved by handles, saved, placed, built with what it adds shown; a refused file; delete and restore; a reimport '
+          'previewed and saved, the Tiles view drawn and redrawn, a bundle exported and imported into a second library '
+          '(--second-port), a conflict kept as both',
           needs=('projects',), when=ON_BAR, full=False),
     Check('library', lambda c: check_library(c.page, c.is_bar), 'the Add panel: this map\'s pieces'),
     Check('cover', on_page(check_cover), 'cover blocks and invisible floors'),
@@ -730,6 +732,8 @@ def run_all(args):
             command += ['--screenshot', str(folder / 'maps.png')] if run['script'] == 'browser_maps_smoke.py' else ['--map', run['map']]
         else:
             command = [sys.executable, '-B', __file__, '--url', url, '--screenshot', str(folder / 'smoke.png'), *run['smoke']]
+            # (a second server's port, for a check that starts one: the next port of the list, free while this run runs)
+            if len(args.ports) > 1: command += ['--second-port', str(args.ports[(k + 1) % len(args.ports)])]
         if run.get('assets'): __import__('browser_models').fixture_assets(folder / 'assets')
         proc, log = start_server(port, folder, cache, ['--install', str(play_install)] if run.get('play') else [])
         started = time.time()
@@ -780,6 +784,8 @@ def main():
     ap.add_argument("--all",action="store_true",help="Run every check on fresh test servers of its own (ports 8795-8798), one after another")
     ap.add_argument("--ports",type=ports,default=ALL_PORTS,help="With --all: the test servers' ports instead, as a,b,c,d (8790-8799)")
     ap.add_argument("--runs",help="With --all: only these of its runs, by name, comma-separated (%s)" % ', '.join(r['name'] for r in ALL_RUNS))
+    ap.add_argument("--second-port",type=int,help="A free test server port (8790-8799) a check may start a second server on (the assets "
+                    "check's second library); --all gives each run the other port of its list")
     ap.add_argument("--write-api-names",action="store_true",help="Write window.viewer's names on the Bar, the blank map and in the "
                     "builder, read from the test server --url names, into viewer_api_names.json (what api-names compares), and stop")
     ap.add_argument("--scratch",help="With --all: the folder for the servers' scratch folders and the report (default: a new temporary one)")
@@ -799,6 +805,8 @@ def main():
         if args.url or args.only: ap.error('--all starts its own servers and runs every check: no --url or --only with it')
         return run_all(args)
     if args.ports != ALL_PORTS: ap.error('--ports is for --all (with --url, the server is the one it names)')
+    if args.second_port is not None and (not 8790 <= args.second_port <= 8799 or args.second_port == urlsplit(args.url or '').port):
+        ap.error('--second-port is a test server port (8790-8799) other than --url\'s')
     if args.runs: ap.error('--runs is for --all')
     if not args.url or not args.screenshot: ap.error('--url and --screenshot are needed (or --all)')
     refuse_main_server(args.url)
