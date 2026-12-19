@@ -3312,8 +3312,9 @@ data.usedBy), `asset delete <id> [--type]` (`material-in-use` warned, it goes ah
 `looks material --mine` (each one's zone form `{asset, revision}`), `asset set <model> --material <slot>=<id>|file`.
 A generator's `materials=` and the change list's `material` operation take `{asset, revision[, mapping]}`; `check
 project`'s `materials` part judges them on the workspace's store (`custom-material-missing`, next `mapmaker looks
-material --mine`), `needs` gives a row of role `asset`, kind `material` each, and `check size` the build's row of kind
-`material`.
+material --mine`), its `models` part a placed model's (and its wreck's) slot bound to one the store lacks
+(`model-slot-material-missing`, as the compile's, its coverage `slotMaterialsMissing`), `needs` gives a row of role
+`asset`, kind `material` each, and `check size` the build's row of kind `material`.
 
 **Bundles** ([asset_bundles.py](../tools/viewer/asset_bundles.py), bundle version 1, its kinds `model`, `material`,
 `prefab`): a material travels as `materials/<id>/material.json` (its record as the store keeps it) and its pictures
