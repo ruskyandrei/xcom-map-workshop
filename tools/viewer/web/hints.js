@@ -13,7 +13,7 @@
 // it too.
 import { plural, text } from './dom_words.js';
 import { logEvent } from './editor_log.js';
-import { assetCollision, assetLightmap, assetOpen, assetTiles, assetTurn, tacticalOn, hintTimer, ownSet, pickTool, placeBanner, placing, setHintTimer, spawnPlacing, zonePlacing } from './editor_state.js';
+import { assetBreaking, assetCollision, assetLightmap, assetOpen, assetTiles, assetTurn, assetWreck, tacticalOn, hintTimer, ownSet, pickTool, placeBanner, placing, setHintTimer, spawnPlacing, zonePlacing } from './editor_state.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -88,6 +88,19 @@ export function createHints({ $, gizmo }) {
     if (assetOpen && assetLightmap) {
       hint.hidden = false; hint.replaceChildren('Lightmap view · a checker cell a texel, red lines where a chart ends · ');
       text(hint, 'kbd', 'Shift+N'); hint.append(' back to Normal');
+      return;
+    }
+    // (the Wreck view: the model's own offset to its wreck, moved, turned and sized with the view's gizmo: asset_wreck_view.js)
+    if (assetOpen && assetWreck) {
+      hint.hidden = false; hint.replaceChildren('Wreck view · the wreck over the whole model, pivot on pivot · ');
+      text(hint, 'kbd', 'G'); hint.append(' moves, '); text(hint, 'kbd', 'R'); hint.append(' turns, '); text(hint, 'kbd', 'H');
+      hint.append(' sizes it against this model only · '); text(hint, 'kbd', 'Shift+N'); hint.append(' back to Normal');
+      return;
+    }
+    // (the Breaking fold open on a model that breaks: its blast's ring, and Play: asset_breaking.js)
+    if (assetOpen && assetBreaking) {
+      hint.hidden = false; hint.replaceChildren(`Breaking${assetBreaking.ring ? ': the blast\'s reach is the ring on the tiles' : ''} · `);
+      text(hint, 'kbd', 'Space'); hint.append(' plays the break');
       return;
     }
     if (pickTool) {

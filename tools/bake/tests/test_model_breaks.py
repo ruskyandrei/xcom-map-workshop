@@ -12,6 +12,8 @@ import types
 import unittest
 from pathlib import Path
 
+import numpy as np
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE.parents[1] / 'tests'))
@@ -40,6 +42,7 @@ class Requests(unittest.TestCase):
         self.assertIs(model_breaks.check(full), full)
         model_breaks.check(request(health=1, invincible=True))
         model_breaks.check(request(health=2 ** 31 - 1))
+        model_breaks.check(request(health=5, shadow='none'))
         for wrong, words in ((request(), 'hit points'), (request(health=0), 'hit points'),
                              (dict(request(health=5), version=1), 'version'),
                              (request(health=5, light='baked'), 'light'),
@@ -49,7 +52,8 @@ class Requests(unittest.TestCase):
                              (dict(request(health=5), presets=1), 'compile it again'),
                              (request(health=5, effect='smoke'), 'no effect preset'),
                              (request(health=5, blast='huge'), 'no blast preset'),
-                             (request(health=5, burnsFirst='yes'), 'burnsFirst')):
+                             (request(health=5, burnsFirst='yes'), 'burnsFirst'),
+                             (request(health=5, shadow='faint'), 'baked shadow')):
             with self.subTest(wrong=wrong), self.assertRaisesRegex(model_breaks.BreakError, words):
                 model_breaks.check(wrong)
 
@@ -161,7 +165,8 @@ class BreakingModels(unittest.TestCase):
                  ('GroupB', None, request(health=40), 1),
                  ('Fire', None, request(health=5, effect='fire'), None),
                  ('Turned', None, request(health=5, wreck=turned), None),
-                 ('Plain', None, None, None)]
+                 ('Plain', None, None, None),
+                 ('NoShadow', None, request(health=5, shadow='none'), None)]
         copies = []
         for k, (label, scale, breaks, group) in enumerate(cases):
             copies.append(dict(actor='XComLevelActor_131', label=label, location=[-1728.0, -1100.0 + 240 * k, 0.0],
@@ -279,6 +284,19 @@ class BreakingModels(unittest.TestCase):
         self.assertEqual(self.d['GroupB']['children'], [a])
         self.assertEqual(sorted(self.m['nativeCopies']['breakGroups']['1']), sorted([a.split('.')[-1], b.split('.')[-1]]))
 
+    def test_one_of_no_baked_shadow_saves_its_component_casting_none(self):
+        # (stage B2: the relight leaves out a component that saves bCastStaticShadow off, shadows.is_caster)
+        import shadows
+        q = self.q
+        self.assertIs(self.d['NoShadow']['staticShadow'], False)
+        self.assertEqual(self.rec['NoShadow']['breaks']['shadow'], 'none')
+        for label in ('Hide1', 'Wreck90', 'Plain'):
+            self.assertIs(self.d[label]['staticShadow'], True, label)
+            self.assertNotIn('shadow', self.rec[label].get('breaks') or {})
+        self.assertFalse(shadows.is_caster(q, q.own(self.sec['NoShadow'], 'StaticMeshComponent')))
+        # (its events are those of any model that leaves nothing)
+        self.assertEqual([e['cls'] for e in self.d['NoShadow']['destroyed']], ['Hide'])
+
     def test_the_piece_keeps_what_its_old_archetypes_gave_it(self):
         kept = self.rec['Car']['breaks']['kept']
         self.assertIn('bCastDynamicShadow', kept['component'])     # (the donor's archetype's, which the class default changes)
@@ -357,6 +375,125 @@ class PlainModels(unittest.TestCase):
                     sys.modules['model_breaks'] = real
                 built[name] = (root / name / 'Plain.upk').read_bytes()
             self.assertEqual(built['stand-in'], built['real'])
+
+
+@unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
+class BakedShadow(unittest.TestCase):
+    """(asset library stage B2) A crate that breaks, built baked at one place on URB_Bar's outdoor ground twice: with
+    its baked shadow kept (the default, as the game's props keep theirs, F-710) the ground round it is relit darker
+    than the map's bake; with none its component saves bCastStaticShadow off, the relight leaves it out as a caster,
+    nothing but the crate itself is relit, and the ground's texels under it read as the map's bake. Read from the
+    built packages' own lighting textures."""
+    PLACE = [-1728.0, -1440.0, 0.0]
+
+    @classmethod
+    def setUpClass(cls):
+        import native_copy
+        from package import Package
+        cls.tmp = tempfile.TemporaryDirectory()
+        root = Path(cls.tmp.name)
+        pins = fixture_store(root)
+        cls.p = Package(str(BAR))
+        cls.built = {}
+        for shadow in ('kept', 'none'):
+            breaks = request(health=5, **({'shadow': 'none'} if shadow == 'none' else {}))
+            copies = [dict(actor='XComLevelActor_131', label='Crate', location=cls.PLACE, rotation=[0, 0, 0],
+                           generated=model_request(pins, 'crate', 'Crate', None, breaks))]
+            out = root / shadow
+            m = native_copy.build(native_copy.BuildState(str(BAR), out, 'Shadow', copies, assets=root / 'pins',
+                                                         asset_cache=root / 'cache', bake=True, cache='Shadow_Lighting'))
+            relit = json.loads((out / 'Shadow.relight.json').read_text(encoding='utf-8'))
+            # (the textures the relight did not write are read where the game reads them: the map's own cache)
+            import package as viewer_package
+            viewer_package.link_caches(out, Path(BAR).parent)
+            cls.built[shadow] = dict(m=m, q=Package(out / 'Shadow.upk'), relit=relit)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def crate(self, shadow):
+        b = self.built[shadow]
+        (rec,) = b['m']['nativeCopies']['generatedWalls']
+        (copy,) = b['m']['nativeCopies']['copies']
+        return rec, b['q'].name(b['q'].own(copy['export'], 'StaticMeshComponent'))
+
+    def ground_light(self, p, name, box):
+        """The flat light and the shadow-map values of the component `name`'s texels on the ground round the crate's
+        world box (within a tile of it, at its foot), or None where it has none there."""
+        import lightmap_encode
+        import lightmap_texels
+        import lightmap_textures
+        import lighting_records
+        import shadowmaps
+        ci = p.by_name[name]
+        lm = lighting_records.component_record(p, ci)['lods'][0]['lightmap']
+        if lm.get('type') != 2:
+            return None
+        nac_i, dmc_i = lm['slots'][0]['index'], lm['slots'][1]['index']
+        nac = lightmap_textures.top_mip_rgb(p, nac_i)
+        h, w = nac.shape[:2]
+        t = lightmap_texels.rasterise(lightmap_texels.component_mesh(p, ci), lightmap_texels.world_matrix(p, ci),
+                                      lm, [w, h], normals_only=True)
+        x, y, z = t['world'][:, 0], t['world'][:, 1], t['world'][:, 2]
+        near = ((x > box[0] - 96) & (x < box[1] + 96) & (y > box[2] - 96) & (y < box[3] + 96)
+                & (np.abs(z - box[4]) < 4))
+        if near.sum() < 8:
+            return None
+        px, py = t['px'][near], t['py'][near]
+        colour, directional = lightmap_encode.decode(nac[py, px], lightmap_textures.top_mip_rgb(p, dmc_i)[py, px],
+                                                     lm['slots'][1]['scale'])
+        flat = (colour * directional.sum(-1, keepdims=True)).mean(-1)
+        # (each shadow map read at the same points: the lightmap's texel back to the mesh's coordinates, then through
+        # the shadow map's own scale and bias)
+        (ls_x, ls_y), (lb_x, lb_y) = lm['coordinateScale'], lm['coordinateBias']
+        u, v = ((px + 0.5) / w - lb_x) / ls_x, ((py + 0.5) / h - lb_y) / ls_y
+        shade = []
+        for sm in shadowmaps.shadow_maps(p, ci):
+            raw, sw, sh = lightmap_textures.top_mip_bytes(p, sm['texture'])
+            image = np.frombuffer(raw, np.uint8).reshape(sh, sw) / 255.0
+            sx = np.clip(np.floor((u * sm['scale'][0] + sm['bias'][0]) * sw), 0, sw - 1).astype(np.int64)
+            sy = np.clip(np.floor((v * sm['scale'][1] + sm['bias'][1]) * sh), 0, sh - 1).astype(np.int64)
+            shade.append(image[sy, sx])
+        return dict(flat=flat, shade=np.concatenate(shade) if shade else np.zeros(0))
+
+    def test_kept_the_ground_round_it_is_relit_darker(self):
+        rec, comp = self.crate('kept')
+        relit = [c['component'] for c in self.built['kept']['relit']['components'] if c['component'] != comp]
+        self.assertTrue(relit)
+        drops = []
+        for name in relit:
+            before, after = self.ground_light(self.p, name, rec['box']), self.ground_light(self.built['kept']['q'], name, rec['box'])
+            if before is None or after is None:
+                continue
+            drops.append(float((before['flat'] - after['flat']).mean() + ((before['shade'] - after['shade']).mean()
+                                                                           if len(before['shade']) else 0.0)))
+        self.assertTrue(drops, 'no ground under the crate was relit')
+        self.assertGreater(max(drops), 0.01, drops)
+
+    def test_none_casts_nothing_and_the_ground_under_it_reads_as_the_maps_bake(self):
+        import shadows
+        rec, comp = self.crate('none')
+        b = self.built['none']
+        self.assertFalse(shadows.is_caster(b['q'], b['q'].by_name[comp]))
+        self.assertEqual(rec['breaks']['shadow'], 'none')
+        # (nothing but the crate is relit: no edit box of it as a caster reaches another piece)
+        self.assertEqual([c['component'] for c in b['relit']['components']], [comp])
+        # (it is still lit itself: its own lightmap written, as the kept one's is)
+        self.assertGreater(b['relit']['components'][0]['texels']['ours'], 0)
+        # (the ground the kept crate darkens reads here as the map's bake, texel for texel)
+        kept_rec, kept_comp = self.crate('kept')
+        compared = 0
+        for c in self.built['kept']['relit']['components']:
+            if c['component'] == kept_comp:
+                continue
+            before, after = self.ground_light(self.p, c['component'], rec['box']), self.ground_light(b['q'], c['component'], rec['box'])
+            if before is None:
+                continue
+            np.testing.assert_allclose(after['flat'], before['flat'], atol=1e-6)
+            np.testing.assert_allclose(after['shade'], before['shade'], atol=1e-6)
+            compared += 1
+        self.assertGreater(compared, 0)
 
 
 @unittest.skipUnless(BAR and BAR.exists() and ALIEN and ALIEN.exists(), NO_BAR or NO_ALIEN)

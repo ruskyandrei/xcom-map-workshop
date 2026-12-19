@@ -134,6 +134,12 @@ export function setAssetTurn(next) { assetTurn = next; }
 // (and its Lightmap view, Shift+M: the Build's chart layout drawn on it at the density chosen: asset_lightmap_view.js)
 export let assetLightmap = false;
 export function setAssetLightmap(next) { assetLightmap = next; }
+// (and its Wreck view, Shift+K: the wreck over the whole model, the model's offset to it moved with the view's gizmo:
+// asset_wreck_view.js; and the Breaking fold open on a model that breaks, { ring } while its blast's ring is drawn, for
+// the hint's line: asset_breaking.js)
+export let assetWreck = false, assetBreaking = null;
+export function setAssetWreck(next) { assetWreck = next; }
+export function setAssetBreaking(next) { assetBreaking = next; }
 export let patchPicked = null;
 export function setPatchPicked(next) { patchPicked = next; }
 export let changePicked = null;

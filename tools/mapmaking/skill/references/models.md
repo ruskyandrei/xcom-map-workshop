@@ -178,6 +178,10 @@ nothing or another model of the workspace as its wreck where it stood, with an e
   it: the compile says so (`break-preset-waits`), and `mapmaker asset show <id>` says each preset's state
   (`data.breakPresets`: name, label, offered, words).
 - A wreck is built with no baked light of its own: the scene lights it, flat and dark, as the game's alien cover is.
+- `--baked-shadow none` makes a breaking model cast no baked shadow, before it breaks or after: as the game's own
+  props do, a model that is gone leaves its baked shadow on the ground (`--baked-shadow kept`, the default), which is
+  plain to see under a large one that leaves nothing. It is still lit itself. `mapmaker asset show <id>` says which
+  (`data.bakedShadow`), and `mapmaker compile <key>`'s note on each placement of it says it casts no baked shadow.
 - A wreck is a plain model: it breaks no further (a wreck that breaks is refused, and so is a break on a model that is
   another's wreck), and the build makes it one mesh at each placement's scale.
 - `mapmaker asset show <id>` says how it breaks, its hit points, its presets, a blast's reach in tiles, and the tiles
@@ -207,6 +211,9 @@ nothing or another model of the workspace as its wreck where it stood, with an e
   kept for the same inputs; its pictures show the light the game will give it, and the Tiles picture is then its
   build's own tiles, not the forecast. `--light map` with `--map <map>` takes them under that map's light (a Bake
   preview then bakes the map's sun on the blank stage, without its sky light, shade or lamps).
+  `--wreck` also takes the Wreck view of a model that leaves a wreck (`wreck.png`): the wreck where it stands against
+  the model by its offset (`mapmaker asset set <id> --wreck-offset turn=<degrees>`), the whole model as an outline, and the
+  wreck's tiles and cover on the floor.
   The shot list (`shots.json`) gives each picture's look, view, camera and light.
 - `mapmaker asset show <id>` says what one placement would add to the map on disk and in the game's memory, before
   any build; `mapmaker check size <key>` says what the build's models did add ("Your assets"). Custom textures stay

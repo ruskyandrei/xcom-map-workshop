@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -55,6 +56,8 @@ class Records(unittest.TestCase):
                     wreckOffset=dict(move=[12.5, 0, -4], turn=-30, size=0.8), effect='sparks', blast='car', burnsFirst=False)
         asset_store.validate('model', self.record(**good), 'crate')
         asset_store.validate('model', self.record(hitPoints=1), 'crate')
+        asset_store.validate('model', self.record(hitPoints=1, bakedShadow='none'), 'crate')
+        asset_store.validate('model', self.record(hitPoints=1, bakedShadow='kept'), 'crate')
         for wrong, words in ((dict(hitPoints=None), 'hit points'), (dict(hitPoints=0), 'hit points'), (dict(hitPoints=2 ** 31), 'hit points'),
                              (dict(hitPoints=True), 'hit points'), (dict(hitPoints=5, colour='red'), "doesn't know"),
                              (dict(hitPoints=5, wreck='wreck'), 'not a model of the library'),
@@ -66,7 +69,8 @@ class Records(unittest.TestCase):
                              (dict(good, wreckOffset=dict(spin=1)), 'wreck offset'),
                              (dict(hitPoints=5, effect='Dust!'), "preset's name"),
                              (dict(hitPoints=5, burnsFirst=True), 'no blast'),
-                             (dict(good, burnsFirst='yes'), 'true or false')):
+                             (dict(good, burnsFirst='yes'), 'true or false'),
+                             (dict(hitPoints=5, bakedShadow='faint'), 'bakedShadow')):
             with self.subTest(wrong=wrong), self.assertRaises(ProjectError) as refused:
                 asset_store.validate('model', self.record(**wrong), 'crate')
             self.assertIn(words, refused.exception.message)
@@ -152,6 +156,11 @@ class Records(unittest.TestCase):
         got = asset_page.model(self.store, self.root / 'cache', 'crate')
         self.assertEqual(got['breaks']['hitPoints'], 90)
         self.assertIn('radius 165', ' '.join(got['breaksWords']))
+        self.save(hitPoints=90, wreck=dict(asset='wreck', revision=1), effect='dust')
+        with mock.patch.dict(break_presets.OFFERED, {('effect', 'dust'): ('built', '')}):
+            words = ' '.join(asset_page.model(self.store, self.root / 'cache', 'crate')['breaksWords'])
+        self.assertNotIn('until then', words)
+        self.assertNotIn('Dust', words)
         rows = {r['id']: r for r in asset_page.listing(self.store, self.root / 'cache')['models']}
         self.assertEqual(rows['crate']['breaks']['wreck'], dict(asset='wreck', revision=1))
         self.assertNotIn('breaks', rows['wreck'])
@@ -173,6 +182,23 @@ class Records(unittest.TestCase):
         self.assertIn('radius 165 (1.7 tiles)', text)
         self.assertIn('burns a turn first', text)
         self.assertIn('away from where the squad starts', text)
+        # (the editor's own words say what the Build makes: a preset it does not offer is not named in them, nor a
+        # blast's burning and reach when the blast is one it does not offer; mapmaker asset show's words, above, say it)
+        table = {('effect', 'dust'): ('built', ''), ('blast', 'large'): ('built', ''), ('blast', 'car'): ('played', '')}
+        with mock.patch.dict(break_presets.OFFERED, table):
+            page = ' '.join(asset_breaks.describe(self.record(hitPoints=90, effect='dust', blast='large'), page=True))
+            offered = ' '.join(asset_breaks.describe(self.record(hitPoints=90, blast='car'), page=True))
+        self.assertNotIn('dust', page.lower())
+        self.assertNotIn('until then', page)
+        self.assertNotIn('burns', page)
+        self.assertNotIn('away from where the squad starts', page)
+        self.assertIn('radius 165', offered)
+        # (its baked shadow: kept unsaid, as the game's props' (F-710); none said, stage B2)
+        self.assertNotIn('baked shadow', text)
+        self.assertEqual(asset_breaks.baked_shadow(self.record(hitPoints=90)), 'kept')
+        none = self.record(hitPoints=90, bakedShadow='none')
+        self.assertEqual(asset_breaks.baked_shadow(none), 'none')
+        self.assertIn('It casts no baked shadow', asset_breaks.describe(none)[-1])
         self.assertEqual(asset_breaks.hit_points(self.record(hitPoints=90), None), (90, False))
         self.assertEqual(asset_breaks.hit_points(self.record(hitPoints=90), 'indestructible'), (90, True))
         self.assertEqual(asset_breaks.hit_points(self.record(hitPoints=90), 12), (12, False))

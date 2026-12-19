@@ -27,8 +27,8 @@ import { lowPiece, lowScenery, made as madeFlags, normalize as normalizeFlags, p
          ROLES as FLAG_ROLES, roles as flagRoles, sceneryFloor } from './piece_flags.js';
 import { isStream, sourceKey } from './piece_records.js';
 
-export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, ownSize, select, tileCorner }) {
-  const durability = createDurability({ $, flashHint, gizmo, refresh: flagsChanged });
+export function createFlagsPanel({ $, allBuildings, boxOf, flashHint, gizmo, openAsset = null, ownSize, select, tileCorner }) {
+  const durability = createDurability({ $, flashHint, gizmo, refresh: flagsChanged, openAsset });
   // Piece flags (piece flags plan; piece_flags.js): the five settings of a piece that decide how the game's tiles and
   // mouse use it (Blocks walking, Gives cover, Blocks sight, Floor, Mouse picks it), edited actor by actor for the
   // pieces explicitly picked (gizmo.picks, not the linked pieces the selection moves with); one actor's components
