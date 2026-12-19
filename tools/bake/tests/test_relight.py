@@ -352,7 +352,7 @@ class SceneCounts(unittest.TestCase):
         mats = np.array([m for m, _ in notes], np.int32)
         with mock.patch.object(relight, 'world_lightmass_settings', return_value={}), \
                 mock.patch.object(relight.shadows, 'caster_triangles', return_value=(tris, owners, mats)), \
-                mock.patch.object(relight.shadows, 'Occluder', lambda triangles: None), \
+                mock.patch.object(relight.shadows, 'Occluder', lambda triangles, owners=None: None), \
                 mock.patch('albedo.Albedo', Albedo):
             return relight.Scene(Package(), lights=[])
 

@@ -20,6 +20,15 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** The page gives a ground shape one section, bound to its donor's first material, while its mesh's top is
   slot 2, so neither the look's material nor a named one reaches it.
 - **Finding.** [F-804](research/findings-register.md).
+### KB-152 · In the Game look, a made face named with the cemetery grass draws black until it is built
+
+- **What happens.** A made wall's face (or its inside faces) named `Grass_GreenYellow` draws black in the Game look
+  while the piece is lit live: before its first baked Build, or after a change since. It draws dark olive in the
+  Neutral look and dark green once a baked Build lights it. The built map draws it as the game draws its twin.
+- **Since.** 19 December 2026 (stage M3a's trial), on the asset library branch only.
+- **Workaround.** Judge a named terrain material in the Neutral look, or after a baked Build.
+- **Cause.** Not read: the material's live light in the editor's own drawing; KB-123 is the likely kin.
+- **Finding.** [F-835](research/findings-register.md).
 
 ### KB-142 · A band's texture handles stand on the whole face
 
@@ -54,26 +63,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** Not traced: the preview's light (no sky on the blank stage), the asset view's grade or its exposure.
 - **Finding.** [F-641](research/findings-register.md).
 
-### KB-145 · A raised made floor under a roof draws black from above in a baked map
-
-- **What happens.** In a room built of made walls with a made floor on its upper storey and a roof, the floor's top
-  draws flat black when the roof is cut away, whatever its material (its look's own or one named on it), and stays
-  black after the roof is broken. The room's inside wall faces draw as dark.
-- **Since.** Seen 19 December 2026 (EXP-195, a baked build by day); made rooms built before this are likely the same.
-- **Workaround.** None tried; a light inside the room might help.
-- **Cause.** Not read; likely the bake lights the floor under the roof with no light inside the room, and a baked
-  light does not change when the roof breaks.
-- **Finding.** [F-783](research/findings-register.md).
-
-### KB-146 · A made wall's break draws its inside faces flat black
-
-- **What happens.** Round a hole blasted in a made wall, the cut faces (jambs and sills) are flat near-black bands
-  with no texture, by day and by night, on a wall in its look's own materials as on one with named materials.
-- **Since.** Seen in EXP-193 (18 to 19 December 2026, at night) and EXP-195 (19 December 2026, by day).
-- **Workaround.** None.
-- **Cause.** Not read; likely the inside faces are hidden when the map is baked and get no light of their own. A
-  material named on them shows nothing, which is why the editor does not offer that zone.
-- **Finding.** [F-781](research/findings-register.md) (and F-601).
 
 ### KB-106 · A build queue saved by an older editor stops at its first build after the upgrade
 

@@ -213,8 +213,8 @@ class Doc:
         side of that line, from `bottom` to `height` about z. `openings`: [{x0, x1, z0, z1}] along it. `sides`: what
         each face shows ({'A': ..., 'B': ...}); face A is the one toward +y of a wall drawn toward +x.
         `durability` is 'default', 'indestructible' or 1 to 2147483647 HP per fragment. `materials`: game materials
-        on its zones by path, {'A': path, 'B.band': path, 'trim': path} (piece_sources.zoned: a face's surface and
-        band, its trim; the look's own stays where none is named)."""
+        on its zones by path, {'A': path, 'B.band': path, 'trim': path, 'inside': path} (piece_sources.zoned: a face's
+        surface and band, its trim, the faces a break shows; the look's own stays where none is named)."""
         g = {'kind': 'fracWall', 'version': 5,
              'wall': {'x0': x0, 'x1': length, 'openings': [dict(o) for o in openings], 'seed': 100000 + self.serial + 1, 'free': 1,
                       'y0': -thick, 'y1': thick, 'z0': bottom, 'z1': height, 'tall': tall, 'look': {'mesh': look['mesh'], 'measure': 1}}}

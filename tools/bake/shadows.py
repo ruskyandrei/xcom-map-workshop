@@ -166,6 +166,56 @@ class Occluder:
         return dict(triangle=tri, piece=piece, distance=dist, front=front, point=point)
 
 
+PASS_STEP = 0.01        # how far past a passed triangle a ray goes on (both of two coincident faces are passed)
+PASSES = 64             # the most triangles of its own piece a ray passes; one still going after them is not blocked
+
+
+class Passing:
+    """An Occluder's view that lets rays through the triangles of some pieces (`owners`, numbers of the occluder's
+    owners array): what the game's bake does for a fracturing piece's inside faces, which take their direct light as
+    though their own piece were not there (F-830). `blocked` answers as Occluder.blocked for every other triangle; a
+    ray that meets a passed one goes on from just past it (PASS_STEP), at most PASSES times."""
+
+    def __init__(self, occluder, owners):
+        if occluder.owners is None:
+            raise ValueError('a Passing view needs an occluder built with its triangles\' owners')
+        self.occluder, self.count = occluder, occluder.count
+        self.passed = np.isin(occluder.owners, np.asarray(list(owners)))
+
+    def blocked(self, origins, targets, chunk=4_000_000):
+        origins = np.asarray(origins, np.float64)
+        d = np.asarray(targets, np.float64) - origins
+        length = np.linalg.norm(d, axis=1)
+        out = np.zeros(len(origins), bool)
+        if not self.count:
+            return out
+        dirs = np.zeros_like(d)
+        ok = length > 1e-6
+        dirs[ok] = d[ok] / length[ok, None]
+        start, left = origins.copy(), length * (1 - 1e-4)
+        todo = np.flatnonzero(ok)
+        for _ in range(PASSES):
+            if not len(todo):
+                break
+            hits = []
+            for k in range(0, len(todo), chunk):
+                s = todo[k:k + chunk]
+                res = self.occluder.scene.run(start[s].astype(np.float32), dirs[s].astype(np.float32),
+                                              dists=left[s].astype(np.float32), output=1)
+                hits.append((np.asarray(res['primID'], np.int64), np.asarray(res['tfar'], np.float64)))
+            prim = np.concatenate([h[0] for h in hits])
+            far = np.concatenate([h[1] for h in hits])
+            hit = prim >= 0
+            through = np.zeros(len(todo), bool)
+            through[hit] = self.passed[prim[hit]]
+            out[todo[hit & ~through]] = True
+            on, step = todo[through], far[through] + PASS_STEP
+            start[on] += dirs[on] * step[:, None]
+            left[on] -= step
+            todo = on[left[on] > 0]
+        return out
+
+
 def disk_samples(count):
     """`count` stratified points in the unit disk (concentric rings), as (count, 2)."""
     n = max(1, int(round(math.sqrt(count))))

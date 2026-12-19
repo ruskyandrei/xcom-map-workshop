@@ -1023,6 +1023,12 @@ lighting changed; [build.py](../tools/editor/build.py) `built_actors`) adds:
   added piece's among them).
 - `asBuilt`: the project document as the Build read it.
 
+The light it writes for a made piece, or a piece of another map, is the relight's lit from nothing: a fracturing
+mesh's inside faces (the faces a break shows) take the direct light that passes through the piece itself and no
+bounce, in the lightmap and the sun's shadow map, as the game's bake lights its own breaking pieces' (F-830, since 19
+December 2026; before, they were left black). The page draws a piece as built by these texels; a piece broken in the
+editor since its Build is lit live until the next one.
+
 GET `/projects/<id>/build-light.json` ([builds.py](../tools/viewer/builds.py), [build_light.py](../tools/viewer/build_light.py))
 exports the light of the project's last package, where it is such a Build, into the cache the first time it is asked
 for (`<cache>/builds/<buildId>/`: `light.json` and the atlases; the variant's older Builds' folders go), with export 45's
@@ -2051,7 +2057,8 @@ mapping?}` (`mapping` a uv_mapping value). The zones:
 | wall | a face's surface, `A.surface`, `B.surface` | `wall.sides.X.surface` | yes |
 | wall | a face's band (the base band at its foot), `A.band`, `B.band` | `wall.sides.X.band` | yes |
 | wall | the trim (the crown and the other strips no face draws) | `wall.materials.trim` | yes |
-| wall | `inside` (the faces a break shows), `caps`, `ends` | `wall.materials.<zone>` | no: left to the look, warned |
+| wall | `inside` (the faces a break shows: the look's interior slot, in the look's mapping) | `wall.materials.inside` | yes (since stage M3a, 19 December 2026: the Build lights those faces as the game's walls', F-830) |
+| wall | `caps`, `ends` | `wall.materials.<zone>` | no: left to the look, warned |
 | floor or roof | `top` (with its edges: one slot), `underside` | `slab.materials.<zone>` | yes |
 | floor or roof | `edges`, `inside` | `slab.materials.<zone>` | no |
 | ground shape | `top` (with its sides: one slot) | `ground.materials.top` | yes |
@@ -2121,8 +2128,8 @@ show a row a zone ([zone_rows.js](../tools/viewer/web/zone_rows.js) `ZONE_ROWS`,
 look picker with a Looks side, which sets the face's look whole and takes its surface and band out, and a Materials
 side, which sets its surface alone), a Band row under a face whose look draws a band (a face naming its surface alone
 shows its band "with the surface"), one Trims row for the wall (the record keeps one `trim` zone; its strips on both
-faces), and under the Body fold what a break shows and its fragments, as the look gives them, not settable yet (a
-zone moved from made_materials.js `LATER` into `ZONES` switches its row on). A floor or roof: "Top and edges", its
+faces), and under the Body fold what a break shows (settable since stage M3a) and its fragments (a zone moved from
+made_materials.js `LATER` into `ZONES` switches its row on). A floor or roof: "Top and edges", its
 underside under a fold; a ground shape: "Top and sides". A row's Choose… opens the picker on its Materials side (a
 band's and the trims' with no Looks side), its reset icon gives the look's own back; a choice or a reset is one undo
 step on the piece and the pieces a look change takes (made_looks_wiring.js `lookTargets`; a room's rows: its walls),

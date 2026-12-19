@@ -182,7 +182,9 @@ A made wall, floor, roof or ground shape takes its look's materials. It can also
 (`Package.Group.Name`) on a zone, and the Build brings that material into the map from a map that holds it:
 
 - **A wall:** each face's surface (`A`, `B`), the band at its foot apart (`A.band`, `B.band`: naming the surface alone
-  takes the band too), and the trim (`trim`: the crown's strip on top). The inside faces a break shows keep the look's.
+  takes the band too), the trim (`trim`: the crown's strip on top), and the inside faces a break shows (`inside`:
+  the jambs and sills round a hole, in the look's own mapping; a baked build lights them where the sun or a light falls
+  on them through the wall, and leaves them dark where none does, as the game's walls).
 - **A floor or roof:** its `top` (with its edges) and its `underside`.
 - **A ground shape:** its `top` (with its sides).
 

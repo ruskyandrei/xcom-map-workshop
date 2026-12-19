@@ -77,12 +77,12 @@ def zoned(generated, materials, tag='piece'):
     """Shared by map and prefab generators: a made piece's request with the game materials `materials` names on its
     zones ({zone: material}), by the record's one rule (tools/viewer/made_materials.py set_zone, which the compiler
     reads). A zone is 'A.surface', 'A.band', 'B.surface' or 'B.band' (a wall's faces: 'A' and 'B' say their surface),
-    'trim' (a wall), 'top' or 'underside' (a floor or roof), 'top' (a ground shape: its sides too); a material is its
-    path ('Package.Group.Name', mapmaker looks material --on wall|floor|ground finds one), a dict {game: path,
-    mapping?}, a material made from pictures {asset: id, revision: n, mapping?} (mapmaker looks material --mine lists
-    them), or a zone {material: {game} | {asset, revision}, mapping?}, or None to name none. ValueError naming the
-    zone where the rule refuses it; a material the install or the library lacks, or the Build does not offer there,
-    is the compile's warning, not this."""
+    'trim' or 'inside' (a wall: its crown, the faces a break shows), 'top' or 'underside' (a floor or roof), 'top' (a
+    ground shape: its sides too); a material is its path ('Package.Group.Name', mapmaker looks material --on
+    wall|floor|ground finds one), a dict {game: path, mapping?}, a material made from pictures {asset: id, revision: n,
+    mapping?} (mapmaker looks material --mine lists them), or a zone {material: {game} | {asset, revision}, mapping?},
+    or None to name none. ValueError naming the zone where the rule refuses it; a material the install or the library
+    lacks, or the Build does not offer there, is the compile's warning, not this."""
     import made_materials
     if not materials:
         return generated

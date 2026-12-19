@@ -95,6 +95,16 @@ class ZoneTests(unittest.TestCase):
         self.assertEqual([r['slot'] for r in c['materialSlots']], [4])
         self.assertNotIn('slotMapping', c['generated']['wall'])
 
+    def test_the_inside_goes_on_the_interior_slot_with_the_looks_mapping(self):
+        # (the faces a break shows: the look's interior slot, lit as the game's walls' are there, F-830)
+        spec, report = compile_with([made(wall(materials=dict(inside=zone(GRASS))))])
+        self.assertTrue(report['ok'], refused(report))
+        (c,) = native_made(spec)
+        self.assertEqual(c['materialSlots'], [dict(slot=5, material=dict(path=GRASS), destroyed=None)])
+        self.assertNotIn('slotMapping', c['generated']['wall'])
+        self.assertEqual(rows(report), [('XComFracLevelActor_11_copy1', 'inside', GRASS, 'named')])
+        self.assertNotIn('zone-not-offered', warned(report))
+
     def test_refused_unknown_and_missing_materials_are_left_off(self):
         unknown = entry('Odd.Materials.Unread', usage=())
         unknown['usage'] = None
@@ -123,7 +133,7 @@ class ZoneTests(unittest.TestCase):
     def test_reserved_zones_and_an_uncaptured_material_are_left_with_their_reason(self):
         # (a material from pictures a compile was given no assets for: left to the look, saying what to do)
         record = made(wall(sides=dict(A=dict(surface=dict(material=dict(asset='blue-tile', revision=2)))),
-                           materials=dict(inside=zone(BRICK))))
+                           materials=dict(caps=zone(BRICK))))
         spec, report = compile_with([record])
         self.assertTrue(report['ok'], refused(report))
         self.assertIn('custom-material-missing', warned(report))
@@ -189,7 +199,7 @@ class ZoneTests(unittest.TestCase):
 
 class Mapping(unittest.TestCase):
     def test_only_a_walls_faces_are_mapped_by_their_slots(self):
-        # (a wall's trim, and the inside faces a later stage offers, keep the look's own mapping: never a face's)
+        # (a wall's trim and its inside faces, and the caps and ends a later stage offers, keep the look's own mapping)
         import made_materials
         import material_fit
         import zone_edits

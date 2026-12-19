@@ -89,16 +89,19 @@ assert.deepEqual(ZONE_ROWS.fracSlab.map(r => r.label), ['Top and edges', 'Unders
 assert.deepEqual(ZONE_ROWS.ground.map(r => r.label), ['Top and sides']);
 assert.equal(settable('fracWall', 'A.band'), true);
 assert.equal(settable('fracWall', 'trim'), true);
-assert.equal(settable('fracWall', 'inside'), false);
-assert.equal(later('fracWall', 'inside'), true);
+assert.equal(settable('fracWall', 'inside'), true);
+assert.equal(later('fracWall', 'inside'), false);
+assert.equal(settable('fracSlab', 'inside'), false);
+assert.equal(later('fracSlab', 'inside'), true);
 assert.equal(settable('fracSlab', 'underside'), true);
 const wallLook = { mesh: 'Kit.Meshes.Wall_FRACTURED', measure: 1 };
 const wall = () => ({ kind: 'fracWall', version: 5, wall: { free: 1, x0: 0, x1: 384, y0: -8, y1: 8, z0: -16, z1: 384, tall: 'repeat', openings: [], seed: 2, look: wallLook } });
 const zones = { 'A.surface': [0, 1], 'A.band': [0], 'B.surface': [2], 'B.band': [], trim: [3], inside: [4] };
 let shown = zoneRows('fracWall', wall(), zones);
 assert.deepEqual(shown.map(r => [r.zone, r.state]), [['A.surface', 'look'], ['A.band', 'look'], ['B.surface', 'look'], ['trim', 'look'], ['inside', 'look']]);
-assert.equal(shown.find(r => r.zone === 'inside').later, true);
-assert.ok(shown.find(r => r.zone === 'inside').laterTitle.length > 10);
+assert.equal(shown.find(r => r.zone === 'inside').later, false);
+assert.equal(shown.find(r => r.zone === 'inside').settable, true);
+assert.equal(shown.find(r => r.zone === 'inside').laterTitle, undefined);
 // the zones not known yet: a band shows only when named
 shown = zoneRows('fracWall', wall(), null);
 assert.deepEqual(shown.map(r => r.zone), ['A.surface', 'B.surface', 'trim']);
@@ -134,6 +137,9 @@ assert.deepEqual(zoneOf(withZoneMaterial(fitted, 'A.surface', 'P.Stone_A').gener
 assert.equal(zoneOf(withZoneMapping(fitted, 'A.surface', null).generated, 'A.surface').mapping, undefined);
 const trimmed = withZoneMaterial(wall(), 'trim', 'P.Brick_A').generated;
 assert.equal(withZoneMapping(trimmed, 'trim', along).problem.code, 'zone-mapping');
+const insideNamed = withZoneMaterial(wall(), 'inside', 'P.Brick_A').generated;
+assert.equal(zoneOf(insideNamed, 'inside').material.game, 'P.Brick_A');
+assert.match(withZoneMapping(insideNamed, 'inside', along).problem.words, /break shows/);
 assert.equal(withZoneMaterial(named, 'A.surface', null).generated.wall.sides, undefined);
 // a material never changes a piece's shape: with every zone named and mapped, the request without its materials is the
 // one it was

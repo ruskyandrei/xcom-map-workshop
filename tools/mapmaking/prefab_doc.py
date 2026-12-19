@@ -229,7 +229,7 @@ class Prefab:
         z. `openings`: [{x0, x1, z0, z1}] (or (x0, x1, z0, z1)) along it. `sides`: what each face shows; face A is the
         one toward +y of a wall drawn toward +x.
         `durability` is 'default', 'indestructible' or 1 to 2147483647 HP per fragment. `materials`: game materials
-        on its zones by path, {'A': path, 'B.band': path, 'trim': path} (piece_sources.zoned)."""
+        on its zones by path, {'A': path, 'B.band': path, 'trim': path, 'inside': path} (piece_sources.zoned)."""
         y0, y1 = across if across is not None else (-thick, thick)
         holes = [dict(o) if isinstance(o, dict) else dict(zip(('x0', 'x1', 'z0', 'z1'), o)) for o in openings]
         g = {'kind': 'fracWall', 'version': 5,
