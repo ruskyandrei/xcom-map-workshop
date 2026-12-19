@@ -23,7 +23,9 @@ class Fragments(unittest.TestCase):
         # (the Bar's inside wall: cells 96 by 80, a wall 384 long two storeys tall)
         self.assertIn("breaks into smaller pieces than its look's: cells 67.882 along by 56.569 up where its look's are 96 by 80",
                       note['message'])
-        self.assertEqual((note['fragments'], note['look']), ('smaller', 20))
+        # (about how many times its look's fragments: the cells' areas, which a storey's split cuts alike)
+        self.assertIn("so about 2.0 times its look's fragments", note['message'])
+        self.assertEqual((note['fragments'], note['look'], note['ratio']), ('smaller', 20, 2.0))
         self.assertGreater(note['count'], 1.5 * note['look'])
 
     def test_null_is_its_looks_and_none_compiles_as_before(self):

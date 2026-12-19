@@ -892,9 +892,10 @@ class MadeEdits:
 
     def fragments_field(self, numbers, name, where):
         """A wall's `fragments` (wall_fragments.PRESETS: the pieces a break makes against its look's) checked and said:
-        one the Build makes is noted with its cells and about how many fragments it makes where its look makes how
-        many (its lattice's seeds, before its gaps cut them); null is taken out (its look's); another is refused (False:
-        the wall is left out, as any malformed numbers)."""
+        one the Build makes is noted with its cells and about how many times its look's fragments it makes (the ratio of
+        the cells' areas: a storey's split and the gaps cut cells of either alike; the note's `count` and `look` are the
+        lattices' seeds before they cut them); null is taken out (its look's); another is refused (False: the wall is
+        left out, as any malformed numbers)."""
         value = numbers.get('fragments')
         if value is None:
             numbers.pop('fragments', None)
@@ -911,10 +912,11 @@ class MadeEdits:
             count, was = len(frac_wall.free_seeds(n, R)), len(frac_wall.free_seeds(n, own))
         except (looks.LookError, ValueError, KeyError, TypeError):
             return True         # (the Build's own check of the numbers says what is wrong)
+        ratio = (own['cell'][0] * own['cell'][1]) / (R['cell'][0] * R['cell'][1])
         self.c.note('fragments-preset', "%s breaks into %s pieces than its look's: cells %g along by %g up where its "
-                    "look's are %g by %g, about %d fragments where its look makes %d (its mesh, and the Build, about as "
-                    'much heavier or lighter)' % (name, value, *R['cell'], *own['cell'], count, was),
-                    fragments=value, count=count, look=was, **where)
+                    "look's are %g by %g, so about %.1f times its look's fragments (its mesh, and the Build, about as "
+                    'much heavier or lighter)' % (name, value, *R['cell'], *own['cell'], ratio),
+                    fragments=value, count=count, look=was, ratio=round(ratio, 3), **where)
         return True
 
     def free_generated(self, rec, g, num, where):
