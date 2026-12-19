@@ -66,7 +66,7 @@ the instance it was copied from.
 - One planter (`TrainStationPlanter`) carries 532,480 lighting texels a copy even at its lightest; forty of them
   were 21 M of a map's 52 M. `Planter_A` (`URB_TrainStation`) carries 24,576.
 - A glass railing panel carried 139,264 texels a copy where its neighbour carried 8,192.
-- A bare snowy pine (`pineTree_Snow`) carries 98,304 texels a copy; a cluster of pines carries 3,072.
+- A snowy pine (`pineTree_Snow`) carries 98,304 texels a copy. A cluster of pines carries 3,072.
 
 So:
 
@@ -178,8 +178,12 @@ Two traps, both reported by the Build:
 
 - **Tall sight-blocking pieces cost play time.** See [placement](placement.md#laying-out-cover): keep them few and
   apart.
-- **A snowy pine is a bare trunk.** The hive's `pineTree_Snow` is a snowy trunk with a few branches, in the game as
-  in the editor: a winter tree, not a full pine. Clusters (`pine_Periphery`) make a forest past the grid.
+- **Check the space above a tree.** Both editor looks show the full crown of intact pines, snowy pines, gnarly
+  trees and cherry trees. The game can show just the trunk and a few branches near the camera. The source box
+  and floor listings still use the close-up mesh. Check overhead clearance in a picture, for example
+  `mapmaker shots map LAbductor_FarmOutskirts --at 95,4,7 --distance 3200 --look game` after preparing that map.
+  Pick a tree by its trunk. Placement and Drop to surface pass through the leaves.
+  Clusters (`pine_Periphery`) make a forest past the grid.
 - **Effects and sounds come from other maps too.** The Add panel's effects list every map's, and a particle system
   can carry its own sound (fires crackle, birds call): see
   [light and weather](light-weather.md#effects-that-make-sound).

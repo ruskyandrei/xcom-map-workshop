@@ -38,7 +38,7 @@ from package import Package
 import publication
 import settings
 
-FORMAT = 1
+FORMAT = 2       # full trees use LOD 1's lightmap and sun shadow, as on the original map
 FOLDER = 'builds'               # <cache>/builds/<buildId>/
 URL = '/cache-builds/'          # where the page reads a Build's files (viewer.py translate_path)
 BUILD_ID = re.compile(r'([A-Za-z][A-Za-z0-9_]*)-\d{8}-\d{6}(?:-[0-9a-f]{8})?')     # build.py: <variant>-<stamp>[-<attempt>]
@@ -92,10 +92,11 @@ def read(package_path, m, out, caches=None):
             mesh = p.effective(ci, 'StaticMesh', 0)
             if mesh <= 0 or p.cls(mesh) not in MESHES:
                 continue
+            tree = exporter.tree_for(mesh, p.refs(p.effective(ci, 'Materials')))
         except UNREADABLE as error:
             exporter.warn(p.name(ci), f'its mesh was not read: {error}')
             continue
-        baked = exporter.baked(ci, mesh)
+        baked = exporter.baked(ci, mesh, 1 if tree else 0)
         if baked:
             pieces[p.name(ci)] = baked
     return dict(format=FORMAT, buildId=m['buildId'], pieces=dict(sorted(pieces.items())),
@@ -108,14 +109,16 @@ def export(package_path, m, cache, caches=None):
     target = folder(cache, m['buildId'])
     with _EXPORTING:
         if (target / 'light.json').is_file():
-            return json.loads((target / 'light.json').read_text(encoding='utf-8'))
+            kept = json.loads((target / 'light.json').read_text(encoding='utf-8'))
+            if kept.get('format') == FORMAT:
+                return kept
         temp = target.parent / ('.export-%s' % uuid4().hex[:8])
         temp.mkdir(parents=True)
         try:
             record = read(package_path, m, temp, caches)
             atomic_files.write_text(temp / 'light.json', json.dumps(record, indent=1) + '\n')
             if target.exists():
-                shutil.rmtree(target)       # (a folder without its record: an export cut short)
+                shutil.rmtree(target)       # (an older format or an export cut short)
             atomic_files.replace(temp, target)
         finally:
             shutil.rmtree(temp, ignore_errors=True)

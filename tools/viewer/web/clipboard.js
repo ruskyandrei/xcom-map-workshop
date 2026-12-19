@@ -376,7 +376,8 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
         group.add(holder);
         continue;
       }
-      const mesh = drawn?.mesh ?? source.mesh, materials = drawn?.materials ?? source.materials, gltf = loaded(geometryCache, mesh);
+      const view = source.tree ?? source;
+      const mesh = drawn?.mesh ?? view.mesh, materials = drawn?.materials ?? view.materials, gltf = loaded(geometryCache, mesh);
       if (!gltf) continue;
       const root = clonePiece(gltf.scene, data.meshes[mesh]);
       let i = 0;

@@ -56,6 +56,26 @@ class Matching(unittest.TestCase):
 
 @unittest.skipUnless(CACHE and CACHE.exists(), NO_CACHE)
 class Kept(unittest.TestCase):
+    def test_charring_plane_keeps_both_game_textures_and_translucency(self):
+        import export
+        from package import Package
+        path, why = labpaths.install_map('CSmallScout_Farm')
+        if not path or not path.exists():
+            self.skipTest(why)
+        p = Package(path)
+        actor = p.by_name['TheWorld.PersistentLevel.XComLevelActor_503']
+        ci = next(i for i in p.children[actor] if p.cls(i) == 'StaticMeshComponent')
+        with tempfile.TemporaryDirectory() as folder:
+            exporter = export.Exporter(p, Path(folder), programs=material_programs.Programs())
+            plane = exporter.component(actor, ci)
+            self.assertNotIn('tree', plane)
+            material = exporter.materials[plane['materials'][0]]
+            self.assertEqual(material['blend'], 'BLEND_Translucent')
+            program = material['program']
+            self.assertTrue({'glow', 'opacity'} <= program['outputs'].keys())
+            names = {exporter.textures[t['texture']]['name'].split('.')[-1] for t in program['textures'].values()}
+            self.assertEqual(names, {'T_FireSmoke_Scrolling', 'T_Destruction_Large_B'})
+
     def test_kept_cache_reads_the_same(self):
         folder = Path(tempfile.mkdtemp(prefix='kept-cache-'))
         try:

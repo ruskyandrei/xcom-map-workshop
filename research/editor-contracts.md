@@ -973,6 +973,11 @@ file's `volume`). Colours are 0 to 1 (a `Color` member's bytes over 255).
 
 ## 11. A piece's baked light in the export (exports 44 and 45)
 
+Since export 65, a tree with a short close-up trunk can carry an optional `tree` drawing with its own
+`mesh` and `materials`. That mesh has `lod: 1` and includes the crown. The piece's top-level mesh,
+materials and painted vertex colours still describe LOD 0. A tree's lightmap and sun shadow use the
+drawn mesh's UVs and atlas rectangles, including in a cached Build's light (format 2).
+
 Each of the map's own lightmapped pieces (and its streamed levels'; never a piece of another map, which is lit where it
 is put) carries ([baked_light.py](../tools/viewer/baked_light.py); F-180, F-181):
 

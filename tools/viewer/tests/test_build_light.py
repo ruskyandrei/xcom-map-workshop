@@ -124,6 +124,17 @@ class TheBuildsLight(unittest.TestCase):
         self.assertEqual((target / 'texture-build-901.dds').read_bytes(), b'DDS colour')
         self.assertEqual(sorted(p.name for p in (self.cache / 'builds').iterdir()), sorted([BUILD_ID, other.name]))
 
+    def test_refresh_a_build_cached_before_tree_lightmaps(self):
+        target = build_light.folder(self.cache, BUILD_ID)
+        target.mkdir(parents=True)
+        (target / 'light.json').write_text('{"format": 1, "pieces": {}}', encoding='utf-8')
+        with mock.patch.object(build_light, 'read', side_effect=read_stand_in) as read:
+            for _ in range(2):
+                record = build_light.export(self.output / 'map.upk', manifest(), self.cache)
+                self.assertEqual(record['format'], build_light.FORMAT)
+                self.assertTrue(record['pieces'])
+            read.assert_called_once()
+
     def test_a_package_reads_its_textures_caches_from_the_folder_it_is_told(self):
         maps = self.root / 'maps'
         maps.mkdir()

@@ -172,7 +172,9 @@ export function collectPieces({ roots, data, groups, frameOf, boundsOf, live = n
     if (known) { known.count++; continue; }
     // The biggest part names the entry and holds the pivot: a car's body, not its glass.
     const pivot = sources.reduce((a, b) => (radius(b) > radius(a) ? b : a));
-    const frame = frameOf(pivot), box = boundsOf(sources, frame), size = box.getSize(new THREE.Vector3());
+    const frame = frameOf(pivot), box = boundsOf(sources, frame);
+    // Frame the whole crown but report the same source dimensions as All maps.
+    const size = (sources.some(s => s.tree) ? boundsOf(sources, frame, false) : box).getSize(new THREE.Vector3());
     const mesh = data.meshes[pivot.mesh].name, kind = pieceKind(pivot.actorClass, pieceFamily(pivot));
     // A prefab's parts go by the prefab's name; anything else by its biggest mesh.
     const prefab = sources.length > 1 && outer(pivot.archetype) && sources.every(s => outer(s.archetype) === outer(pivot.archetype))

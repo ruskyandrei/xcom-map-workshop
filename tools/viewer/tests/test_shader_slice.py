@@ -163,6 +163,18 @@ class MadeUp(unittest.TestCase):
         run(program, uv0=(0.25, 0.125), textures={k: sample for k in program['textures']})
         np.testing.assert_allclose(seen[0][0], [1.0, 0.5])
 
+    def test_translucent_mesh_uv_times_absolute_literal(self):
+        import sm3
+        # The mesh factory uses a negative literal read through abs to pass the UV unchanged.
+        for mod, scale in ((11, 1), (12, -1)):
+            vs = vertex_shader().replace(code([s('c', 5, 'zzww')]), code([s('c', 5, 'yyww', mod)]))
+            outputs = ss.vertex_outputs(sm3.decode(vs))
+            for c in (0, 1):
+                self.assertEqual(outputs['texcoord', 0, c].terms, {('texcoord', 0, c): scale})
+            self.assertEqual(outputs['texcoord', 0, 3].constant_value(), 0)
+        vs = vertex_shader().replace(code([s('v', 2, 'xyxx')]), code([s('v', 2, 'xyxx', 11)]))
+        self.assertIsInstance(ss.vertex_outputs(sm3.decode(vs))['texcoord', 0, 0], ss.Complex)
+
     def test_an_input_it_cannot_follow_is_refused(self):
         body = (op(66, [d('r', 2), s('v', 2), s('s', 0)]) + END)          # texcoord1: ViewProjection times y
         with self.assertRaises(ss.Refused) as caught:
@@ -341,6 +353,20 @@ class Install(unittest.TestCase):
         colours = {t.get('parameter'): (0.3, 0.6, 0.9, 1) for t in program['textures'].values()}
         out = run(program, textures=self.textures(program, colours))['diffuse'][0]
         np.testing.assert_allclose(out, [0.3, 0.6, 0.9], rtol=1e-6)
+
+    def test_scorch_plane_draws_the_red_mask_and_unlit_colour(self):
+        # M_Scorch_Env_Inverted on a mesh. Farm and Badlands use different powers of the same mask.
+        smap = self.cache.find_maps('a85e59de43b9f4fa21fda0b1c4e83cc1')[0]
+        for power in (5, 10):
+            values = dict(vectors={'Color': [0.1, 0.12, 0.13, 1]}, scalars={'Brightness': 0.3, 'Power': power})
+            program = ss.slice_material(self.cache, smap, values, translucent=True)
+            self.assertTrue(program.get('unlit'))
+            self.assertIn('opacity', program['outputs'])
+            for red in (0, 0.1, 1):
+                textures = self.textures(program, {'Decal_Mask': (red, 1, 1, 0.4), None: (0.5, 0.5, 0.5, 1)})
+                out = run(program, textures=textures)
+                np.testing.assert_allclose(out['opacity'][0], [1 - (1 - red)**power], atol=1e-6)
+                np.testing.assert_allclose(out['glow'][0], [0.015, 0.018, 0.0195], atol=1e-6)
 
     def test_tinted_building_multiplies_its_tint(self):
         values = {'vectors': {'CMod Color': [1, 0.2, 0.1, 1]}}

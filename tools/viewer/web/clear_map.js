@@ -49,7 +49,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
                                  editedKey, explicitZones, flashHint, gizmo, grabView, lightViewOnly, liveVolumes,
                                  missionFloorLost, missionReached, ownSize, projectChanged, projectsAvailable,
                                  refreshInstalls, removeEffectRoots, removeLightRoots, removeRoots, sceneChanged, setMissionMoves,
-                                 setStage, showPop, spawnFamilyBuilds, spawnsAvailable, world, zoneSoldiers,
+                                 setStage, showPop, sourceBounds, spawnFamilyBuilds, spawnsAvailable, world, zoneSoldiers,
                                  zoneState }) {
   // The landing zone's pieces (compiler.LANDING_PREFIXES, F-45): from the server's families, else by their archetype.
   const LANDING_PREFIXES = ['dgn_dropshipsoldierspawn.', 'veh_lv1skyranger_mod.prefabs.'];
@@ -159,7 +159,7 @@ export function createClearMap({ $, addEffectRoots, addLightRoots, addRoots, all
       if (o.added) { added.push(r); addedActors.add(o.actor); continue; }
       if (isStream(o) || o.hidden || o.environment || r.userData.deleted) continue;
       if (isLanding(o)) { landing.add(o.actor); continue; }
-      if (area) { const b = new THREE.Box3().setFromObject(r); if (!b.isEmpty()) (boxes.get(o.actor) ?? boxes.set(o.actor, []).get(o.actor)).push(b); }
+      if (area) { const b = sourceBounds(r); if (!b.isEmpty()) (boxes.get(o.actor) ?? boxes.set(o.actor, []).get(o.actor)).push(b); }
       originals.push(r);
     }
     // across, an actor wholly outside the play area: every part's box beyond the same side or another

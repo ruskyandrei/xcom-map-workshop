@@ -54,7 +54,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
                                    groundHeight, headerMission, headerMissions, isLanding, landHere, LANDING_SHOWN, landingLayer,
                                    lightButton, ownSize, projectChanged, rayAt, renderer, restingHint, select,
                                    setEffectsShown, setLightsShown, setPickedSpawn, setSpawnsShown, setVolumesShown,
-                                   sky = {}, stopPickBox, world, zonesNow }) {
+                                   sky = {}, sourceBounds, stopPickBox, world, zonesNow }) {
   // ---------------------------------------------------------------- landing zones (Clear map plan, section 4)
   // Each zone drawn as its footprint: the evac zone's box (faint), the six soldier points as dots, an arrow the way the
   // squad faces, its number, and for a zone that is one of the map's own landings the grounded Skyranger's outline. A
@@ -615,17 +615,16 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     // the floor tiles of the ground's level (the compiler's check_zones)
     const level = soldierTile(ox, oy, ground)[2];
     const floor = new Set((data.tactical?.floorTiles ?? []).filter(f => floorStays(f.actor) && f.tile[2] === level).map(f => `${f.tile[0]},${f.tile[1]}`));
-    const flat = [...roots.values()].filter(r => r.userData.source.added && !r.userData.deleted).map(r => new THREE.Box3().setFromObject(r))
-      .filter(b => b.max.y - b.min.y <= 40 && Math.abs(b.max.y - ground) <= 20);
-    const tall = [...roots.values()].filter(r => r.userData.source.added && !r.userData.deleted).map(r => new THREE.Box3().setFromObject(r))
-      .filter(b => b.max.y - b.min.y > 40 && b.min.y < ground + 150 && b.max.y > ground + 8);
+    const added = [...roots.values()].filter(r => r.userData.source.added && !r.userData.deleted).map(r => sourceBounds(r));
+    const flat = added.filter(b => b.max.y - b.min.y <= 40 && Math.abs(b.max.y - ground) <= 20);
+    const tall = added.filter(b => b.max.y - b.min.y > 40 && b.min.y < ground + 150 && b.max.y > ground + 8);
     // and the map's own pieces the project leaves standing that the game counts for walking, standing on the ground
     // (a box starting more than a quarter level under it is the ground's), not the landing's own (the compiler's
     // map_blockers, KB-53)
     tall.push(...[...roots.values()].filter(r => !r.userData.source.added && !r.userData.deleted && !r.userData.source.foreign
                                             && r.userData.source.layer !== 'stream' && !isLanding(r.userData.source)
                                             && !r.userData.source.hidden && ownWalking(r))
-      .map(r => new THREE.Box3().setFromObject(r))
+      .map(r => sourceBounds(r))
       .filter(b => b.max.y - b.min.y > 40 && b.min.y >= ground - LEVEL / 4 && b.min.y < ground + 150 && b.max.y > ground + 8));
     // on a map grown as it is, the map's own low scenery past its far sides: the Build makes it walkable (F-100; the
     // compiler's scenery_floor), and the map's saved floor tiles stop at its own grid; not a piece whose Floor the
@@ -634,7 +633,7 @@ export function createZonesWiring({ $, banner, camera, controls, copyThing, edit
     const scenery = stage?.grid && !cleared ? [...roots.values()]
       .filter(r => !r.userData.source.added && !r.userData.deleted && r.userData.source.actorClass === 'XComLevelActor'
                    && r.userData.flags?.floor !== false)
-      .map(r => new THREE.Box3().setFromObject(r))
+      .map(r => sourceBounds(r))
       .filter(b => b.max.y - b.min.y <= 32 && b.min.y >= oz - sz / 4 && b.max.y <= oz + nz * sz && (b.max.x > ox1 || b.max.z > oy1) && Math.abs(b.max.y - ground) <= 20) : [];
     flat.push(...scenery);
     const bare = [], blocked = [];

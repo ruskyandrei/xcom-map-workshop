@@ -1,4 +1,4 @@
-"""LOD-0 EW mesh reader. All offsets are checked against the export boundary."""
+"""EW static meshes at LOD 0, plus the complete tree for the view. Reads stay inside the export."""
 import math
 import struct
 from package import FormatError
@@ -25,6 +25,15 @@ def read_mesh(p, index):
     r.i32()  # simplified
     lod_count = r.count()
     if not 1 <= lod_count <= 16: raise FormatError(f"Invalid LOD count {lod_count}")
+    mesh = dict(name=p.name(index), bounds=bounds, version=version, lods=lod_count)
+    mesh.update(_read_lod(r))
+    mesh["lod0End"] = r.pos
+    mesh["exportEnd"] = r.end
+    return mesh
+
+
+def _read_lod(r):
+    """One cooked LOD through its triangle indices. The wireframe and adjacency arrays follow."""
     raw = bulk(r)
     if raw["size"]: raise FormatError("Unexpected cooked raw-triangle payload")
     sections = []
@@ -60,8 +69,7 @@ def read_mesh(p, index):
     if element_size not in (2, 4): raise FormatError("Unsupported index size")
     ids = list(struct.unpack(f"<{ni}{'H' if element_size == 2 else 'I'}", indices))
     if any(i >= nv for i in ids): raise FormatError("Index outside vertex stream")
-    out = dict(name=p.name(index), bounds=bounds, version=version, lods=lod_count,
-               positions=[], normals=[], tangents=[], uvs=[[] for _ in range(texcoords)],
+    out = dict(positions=[], normals=[], tangents=[], uvs=[[] for _ in range(texcoords)],
                colors=[], indices=ids, sections=sections)
     for i in range(nv):
         x, y, z = struct.unpack_from("<3f", positions, i * 12)
@@ -88,9 +96,66 @@ def read_mesh(p, index):
         for first, triangles in s["fragments"]:
             if first < 0 or triangles < 0 or first + triangles * 3 > ni:
                 raise FormatError("Fragment outside index buffer")
-    out["lod0End"] = r.pos
-    out["exportEnd"] = r.end
     return out
+
+
+# These trees fade out at the top of a short trunk near the camera. LOD 1 has the whole
+# tree in one section, with its own material. Other trees (including swamp trees) can
+# already be complete at LOD 0. Names are package paths, compared as UE names.
+_TREE_MATERIAL = {name.casefold(): material.casefold() for name, material in (
+    ("Tree_A.Meshes.pineTree", "Tree_A.Materials.pineLOD1_MI"),
+    ("Tree_A.Meshes.gnarlyTree", "Tree_A.Materials.gnarlyTreeLOD1"),
+    ("Tree_A.Meshes.CherryBlossom", "Tree_A.Materials.CherryBlossomLOD1_MI"),
+    ("SnowForest_Ground.Meshes.pineTree_Snow", "SnowForest_Ground.Materials.PineTrees"),
+    ("FX_Fire_Trees.Singles.pineTree_Burning_A", "FX_Fire_Trees.Singles.M_Pine_Tree_Single_Burning_LOD1"),
+    ("FX_Fire_Trees.Singles.pineTree_Burning_B", "FX_Fire_Trees.Singles.M_Pine_Tree_Single_Burning_LOD1"),
+)}
+
+
+def _tree_bounds(mesh):
+    """Bounds in the package's XYZ order, from the vertices the triangles use."""
+    pos = mesh["positions"]
+    points = [(pos[3*i], pos[3*i+2], pos[3*i+1]) for i in set(mesh["indices"])]
+    limits = [(min(axis), max(axis)) for axis in zip(*points)]
+    centre = [(lo + hi) / 2 for lo, hi in limits]
+    extent = [(hi - lo) / 2 for lo, hi in limits]
+    return centre + extent + [max(math.dist(centre, point) for point in points)]
+
+
+def tree_preview(p, index, mesh=None):
+    """The whole cooked tree for display, or None. Keep read_mesh's LOD 0 for edits and builds.
+
+    Supply the original mesh when exporting geometry. A light-only export reads just the trees.
+    """
+    name = mesh["name"] if mesh is not None else p.name(index)
+    expected = _TREE_MATERIAL.get(name.casefold())
+    if not expected:
+        return None
+    if mesh is None:
+        mesh = read_mesh(p, index)
+    if mesh.get("lods", 0) < 2 or not mesh["indices"]:
+        return None
+    trunk = [s for s in mesh["sections"] if s["count"]]
+    if len(trunk) != 2 or "fade" not in p.name(trunk[1]["material"]).casefold():
+        return None
+    r = p.native(index)
+    r.take(mesh["lod0End"] - r.pos)
+    r.array_bytes()     # wireframe, then adjacency (native_fields._static_lod)
+    r.array_bytes()
+    whole = _read_lod(r)
+    if len(whole["sections"]) != 1 or not whole["indices"]:
+        return None
+    part = whole["sections"][0]
+    if (part["slot"] != 0 or part["first"] != 0 or part["count"] != len(whole["indices"]) or part["material"] <= 0
+            or p.name(part["material"]).casefold() != expected):
+        return None
+    # The six full trees are roughly twice as tall and at least twice as wide, with the
+    # same foot. Reject an ordinary reduction or a detached top in a different cook.
+    near, far = _tree_bounds(mesh), _tree_bounds(whole)
+    if (near[5] <= 0 or far[5] < 1.5 * near[5] or max(far[3:5]) < 1.5 * max(near[3:5])
+            or abs((near[2] - near[5]) - (far[2] - far[5])) > near[5] * 0.1):
+        return None
+    return dict(mesh, **whole, bounds=far)
 
 
 def write_glb(mesh, path):

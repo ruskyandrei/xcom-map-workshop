@@ -88,7 +88,7 @@ const fmt = v => String(Math.round(v * 100) / 100);
 export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedChanged, controls, cutaway, editedKey, flashHint, gizmo,
                                       headerMission, headerMissions, lightButton, pickAll, projector, rayAt, renderer, restingHint,
                                       sceneChanged, select, setDiagonalShown, setEffectsShown, setExaltShown, setLightsShown,
-                                      setSpawnsShown, setVolumesShown, setZonesShown, showLandingLayer, stopPickBox, world }) {
+                                      setSpawnsShown, setVolumesShown, setZonesShown, showLandingLayer, sourceBounds, stopPickBox, world }) {
   const layer = new THREE.Group();
   layer.name = 'patchLayer'; layer.renderOrder = 8;
   world.add(layer);
@@ -147,7 +147,7 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
       if (rs.some(r => r.userData.deleted)) { piecesGone.push({ ...p, gone: true }); continue; }
       if (!rs.some(r => r.userData.edit)) { pieces.push(p); continue; }
       const b = new THREE.Box3();
-      for (const r of rs) { r.updateMatrixWorld(true); b.expandByObject(r); }
+      for (const r of rs) b.union(sourceBounds(r));
       pieces.push({ ...p, moved: true, box: b.isEmpty() ? p.box : gameBox(b), location: placeOf(rs[0]) });
     }
     return { ...partsAs(raw, name, areasNow()), pieces, piecesGone };
@@ -170,17 +170,17 @@ export function createPatchesWiring({ $, alongLine, boxEdgeAt, camera, clearedCh
       if (isStream(o)) {
         const k = `${o.stream}|${o.actor}`;
         if (r.userData.deleted) gone.add(k);
-        else if (!moved.has(k)) moved.set(k, { location: placeOf(r), box: gameBox(new THREE.Box3().setFromObject(r)) });
+        else if (!moved.has(k)) moved.set(k, { location: placeOf(r), box: gameBox(sourceBounds(r)) });
         continue;
       }
       const k = `map|${o.actor}`;
       if (o.added) {
         if (r.userData.deleted) continue;
-        const box = gameBox(new THREE.Box3().setFromObject(r)), was = copies.get(o.actor);
+        const box = gameBox(sourceBounds(r)), was = copies.get(o.actor);
         copies.set(o.actor, was ? { ...was, box: [0, 1, 2].map(i => Math.min(was.box[i], box[i])).concat([3, 4, 5].map(i => Math.max(was.box[i], box[i]))) }
           : addedActor(o, [r.position.x, r.position.z, r.position.y], box));
       } else if (r.userData.deleted) gone.add(k);
-      else if (!moved.has(k)) moved.set(k, { location: [r.position.x, r.position.z, r.position.y], box: gameBox(new THREE.Box3().setFromObject(r)) });
+      else if (!moved.has(k)) moved.set(k, { location: [r.position.x, r.position.z, r.position.y], box: gameBox(sourceBounds(r)) });
     }
     for (const [k, edit] of areas) {
       if (edit.deleted) { gone.add(k); continue; }

@@ -90,8 +90,9 @@ const lines = new Map([['old', {}]]);
 const world = { traverse: f => [{ geometry: old.geometry }, { geometry: drawnMesh.geometry, material: drawnMaterial }].forEach(f) };
 let busy = true, resumed = 0;
 const release = createTableRelease({ tables, loaded, collision: () => lines, world, busy: () => busy, resume: () => { resumed++; }, wait: 5,
-                                     roots: () => new Map([['r1', { userData: { source: { mesh: 'placed' } } }]]) });
+                                     roots: () => new Map([['r1', { userData: { source: { mesh: 'placed', tree: { mesh: 'drawn' } } } }]]) });
 const before = release.snapshot();
+put(tables.meshes, 'placed', mesh('trunk'));
 put(tables.meshes, 'drawn', drawnMesh);
 put(tables.meshes, 'lost', lost);
 put(tables.meshes, 'loading', undefined);       // (still loading, or failed: someone else's)
@@ -102,7 +103,7 @@ put(tables.textures, 'lost', lostMap);
 put(tables.textures, 'program', sampler);
 put(tables.textures, 'effect', effect);
 // (a record's load is not the tables' track: what it gives is noted as it comes, idle() waiting for it)
-tables.records.set('keeps', Promise.resolve({ sources: [{ mesh: 'drawn' }] }));
+tables.records.set('keeps', Promise.resolve({ sources: [{ mesh: 'placed' }] }));
 tables.records.set('goes', Promise.resolve({ sources: [{ mesh: 'lost' }] }));
 let reading;
 tables.records.set('reading', new Promise(resolve => { reading = resolve; }));
@@ -126,7 +127,7 @@ reading({ sources: [{ mesh: 'lost' }] });
 await idle;
 assert.equal(release.holding, false);
 assert.equal(resumed, 1);
-assert.deepEqual([...tables.meshes.keys()].sort(), ['drawn', 'loading', 'old']);
+assert.deepEqual([...tables.meshes.keys()].sort(), ['drawn', 'loading', 'old', 'placed']);
 assert.deepEqual([...tables.materials.keys()], ['drawn']);
 assert.deepEqual([...tables.textures.keys()], ['drawn', 'program', 'effect']);
 assert.deepEqual([...tables.records.keys()].sort(), ['failing', 'keeps']);      // (a failed one drops itself: libraryTemplate)

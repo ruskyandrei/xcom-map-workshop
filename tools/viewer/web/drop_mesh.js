@@ -42,12 +42,19 @@ function* triangles(part, planes) {
   }
 }
 
+// Leaf cards span empty space. As with picking, use the trunk for contact in either direction.
+function* surfaces(root, moving) {
+  for (const part of root.userData.parts) {
+    if (!part.visible || !part.material.visible || (!moving && part.userData.shadowBeforeGhost !== undefined)) continue;
+    if (part.userData.trunk) yield* part.userData.trunk;
+    else yield part;
+  }
+}
+
 function* movingFaces(pieces) {
   for (const root of pieces) {
     root.updateMatrixWorld(true);
-    for (const part of root.userData.parts) {
-      if (part.visible && part.material.visible) yield* triangles(part);
-    }
+    for (const part of surfaces(root, true)) yield* triangles(part);
   }
 }
 
@@ -59,8 +66,7 @@ export function surfaceDistance(pieces, scene) {
     if (moving.has(root) || !root.visible || !dropPiece(root)) continue;
     // A pose just set or undone can still be waiting for the next frame.
     if (root.matrixWorldNeedsUpdate) root.updateMatrixWorld(true);
-    for (const part of root.userData.parts) {
-      if (!part.visible || !part.material.visible || part.userData.shadowBeforeGhost !== undefined) continue;
+    for (const part of surfaces(root, false)) {
       const g = part.geometry;
       if (!part.isSkinnedMesh && !part.morphTargetInfluences) {
         if (!g.boundingBox) g.computeBoundingBox();

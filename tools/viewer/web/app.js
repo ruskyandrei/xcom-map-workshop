@@ -226,7 +226,7 @@ function readLooks() {
 // (nothing of it runs as the page loads but a few tables and vectors made).
 const { addedObject, addRoots, baseMatrix, boundsOf, boxOf, buildPieces, buildRoot, drawLook, loaded, madeShape, material,
         materialCache, materialKey, movedBox, originalOf, partsOf, pick, pickAll, placeObjects, programFrame, rayAt, recipeOf, removeRoots,
-        prepareShapes, previewMaterials, restoreGraphics, templateFor, texture, track, unscaled, vertexBox } = createScenePieces({
+        prepareShapes, previewMaterials, restoreGraphics, sourceBounds, templateFor, texture, track, unscaled, vertexBox } = createScenePieces({
   camera, content, gltfLoader, gridOrigin, pickables, renderer, textureLoader, texturePromises,
   lookChanged: () => { setTileKey(null); touchShadows(); refreshBaked(); if (builderMode) refreshBuilder(); },
   // (made further down: called through, since they are not made yet while this runs)
@@ -673,7 +673,7 @@ const { chooseMission, clearMap, clearParts, clearPlan, floorStays, groundGrid, 
         headerMissions, isLanding, mapPicture, missionName, missionsPanel, outsideBox, pointOutside,
         readLandingLines, refreshGroundGrid, showClearMap, showMissions, sizeNotes, startMissionPicker,
         zonesNow } = createClearMap({
-  $, addLightRoots, addRoots, banner, cloneGroups, editedKey, flashHint, gizmo, grabView, lightViewOnly, ownSize,
+  $, addLightRoots, addRoots, banner, cloneGroups, editedKey, flashHint, gizmo, grabView, lightViewOnly, ownSize, sourceBounds,
   projectChanged, projectsAvailable, refreshInstalls, removeLightRoots, removeRoots, sceneChanged, setStage, showPop,
   world,
   // (made further down: called through, since they are not made yet while this runs)
@@ -786,7 +786,7 @@ const { zoneClip, carried, clearedChanged, copyZone, deleteZone, explicitZones, 
         zoneGizmoWanted, zoneHit, zoneProxy, zonesAt, zonesPickedHere, zoneSoldiers, zoneState } = createZonesWiring({
   $, banner, camera, controls, editChanged, flashHint, floorStays, gizmo, groundHeight, headerMission, headerMissions,
   isLanding, landHere, LANDING_SHOWN, landingLayer, ownSize, projectChanged, rayAt, renderer, restingHint,
-  setEffectsShown, setLightsShown, setPickedSpawn, setSpawnsShown, world, zonesNow, sky: skyHooks,
+  setEffectsShown, setLightsShown, setPickedSpawn, setSpawnsShown, sourceBounds, world, zonesNow, sky: skyHooks,
   // (made further down: called through, since they are not made yet while this runs)
   select: (id, add, keep) => select(id, add, keep), lightButton: () => lightButton(),
   setVolumesShown: on => setVolumesShown(on), stopPickBox: () => stopPickBox(), copyThing: cut => copyThing(cut) });
@@ -796,7 +796,7 @@ const { hiddenActors: skyrangerHidden, placeNow: skyrangerPlaceNow, skyrangerGiz
         skyrangerProxy, view: skyrangerView, flights: skyrangerFlights, zoneFlightOf: skyrangerZoneFlight,
         zoneShip: skyrangerZoneShip } = Object.assign(skyHooks, (() => {
   const w = createSkyrangerWiring({ $, camera, controls, editChanged, flashHint, floorStays, gizmo, isLanding, landingLayer,
-                                    projectChanged, redraw: () => refreshLandingZones(), renderer, world, zonesNow });
+                                    projectChanged, redraw: () => refreshLandingZones(), renderer, sourceBounds, world, zonesNow });
   return { ...w, why: w.skyrangerWhy };
 })());
 // The Buildings view and box select (buildings_wiring.js): the project's buildings as boxes and the map's own, the
@@ -860,7 +860,7 @@ const { areaNameOf, chooseArea, partEditable, patchClick, patchDelete, patchesAs
         patchMirror, patchPartsAt, pickArea, pickChange, pickLevel, setPatchesShown, updatePatchHandle } = createPatchesWiring({
   $, alongLine, boxEdgeAt, camera, clearedChanged, controls, editedKey, flashHint, gizmo, headerMission, headerMissions, lightButton, pickAll,
   projector, rayAt, renderer, restingHint: () => restingHint(), sceneChanged, select, setDiagonalShown, setEffectsShown, setExaltShown,
-  setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, showLandingLayer, stopPickBox, world,
+  setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, showLandingLayer, sourceBounds, stopPickBox, world,
   // (made further down: called through)
   cutaway: () => cutaway() });
 // Select all of a kind (select_kind.js): every drawn piece or effect of a picked one's kind, the button and the

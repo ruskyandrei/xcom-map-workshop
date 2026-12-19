@@ -29,12 +29,12 @@ UNREADABLE = (FormatError, ValueError, IndexError, KeyError, struct.error, OSErr
 DOMINANT = ('DominantDirectionalLightComponent',)
 
 
-def lightmap(p, component, mesh):
-    """The piece's LOD 0 directional lightmap: dict(colour, directions: the atlases' export indices, scale0, scale1:
+def lightmap(p, component, mesh, level=0):
+    """The displayed LOD's directional lightmap: dict(colour, directions: the atlases' export indices, scale0, scale1:
     the slots' [r, g, b] scales, uvScale, uvBias, channel: the mesh's lightmap UV channel), or None when it has none (a
     vertex lightmap, none at all)."""
     record = lighting_records.component_record(p, component)
-    lod = record['lods'][0] if record['lods'] else None
+    lod = record['lods'][level] if 0 <= level < len(record['lods']) else None
     lm = lod['lightmap'] if lod else None
     if not lm or lm.get('type') != 2 or len(lm.get('slots') or []) < 2 or not all(s['index'] > 0 for s in lm['slots'][:2]):
         return None
@@ -46,13 +46,13 @@ def lightmap(p, component, mesh):
                 uvBias=[round(float(v), 7) for v in lm['coordinateBias']], channel=int(channel))
 
 
-def sun_shadow(p, component, guid):
-    """The piece's LOD 0 shadow map of the light whose LightGuid is `guid` (hex): dict(texture: its export index,
+def sun_shadow(p, component, guid, level=0):
+    """The displayed LOD's shadow map of the light whose LightGuid is `guid` (hex): dict(texture: its export index,
     uvScale, uvBias, factor: a plain shadow factor rather than a distance field), or None."""
     if not guid:
         return None
     record = lighting_records.component_record(p, component)
-    lod = record['lods'][0] if record['lods'] else None
+    lod = record['lods'][level] if 0 <= level < len(record['lods']) else None
     for ref in (lod['shadowMaps'] if lod else []):
         if ref <= 0:
             continue

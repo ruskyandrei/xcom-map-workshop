@@ -1,5 +1,5 @@
 {
- "pieceVersion": 15,
+ "pieceVersion": 16,
  "maps": {
   "a3ae5a73457c3c3f": {
    "XComLevelActor_25": "f3e6613a3d561c62",
@@ -7,8 +7,8 @@
    "XComDestructibleActor_340": "1c1f45a0d479d31b",
    "XComFracLevelActor_5": "3e0185fc8dae1f15",
    "XComInteractiveLevelActor_6": "9ff420f2d66b5ebe",
-   "XComDestructibleActor_63": "c11d8ad76d1eb139",
-   "KAsset_0": "8afb2ee3108d1f91"
+   "XComDestructibleActor_63": "5d5a05cbfa2c8c71",
+   "KAsset_0": "09e73acc94c6a58a"
   }
  }
 }
