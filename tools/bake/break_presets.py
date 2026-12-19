@@ -1,5 +1,5 @@
-"""The presets a model that breaks plays (the asset library plan, 32.8; findings F-613, F-614, F-710 to F-716 and
-F-729 to F-733): each
+"""The presets a model that breaks plays (the asset library plan, 32.8; findings F-613, F-614, F-710 to F-716,
+F-729 to F-733 and F-737 to F-739, F-762, F-763): each
 effect preset the game's own effect, its sound and its parameter set, each blast preset the radius and damage of the
 game's own with its explosion and sound, and the car's fire for one that burns first. A model's record names a preset
 (`breaks.effect`, `breaks.blast`); what the name is made of lives here only, so a later editor can change a preset
@@ -14,13 +14,9 @@ without touching an asset. model_breaks.py writes what they expand to.
                                     'played' is offered (offered()); the others are built and checked offline and wait
                                     for their run. A trial builds them by naming them in TRYING or in the environment
                                     variable XMW_TRY_BREAKS (`effect/<name>`, `blast/<name>`, `*` for all, split by
-                                    commas), read by the compiler's process; `rebuilt/<name>` (or `rebuilt/*`) builds
-                                    an offered effect as its `rebuilt` make-up (make_up)
-    rebuilt(effect)                 whether this process's trial builds the effect as its `rebuilt` make-up (the
-                                    compiler says so in the request: `rebuilt`, so the Build follows it)
-    make_up(effect, rebuilt_)       an effect preset as it is built: its table entry, or with `rebuilt_` (None: as
-                                    rebuilt() says) the entry with its `rebuilt` fields over it
-    expand(effect, blast, box, burns_first, footprint, rebuilt_)
+                                    commas), read by the compiler's process
+    make_up(effect)                 an effect preset as it is built: its table entry
+    expand(effect, blast, box, burns_first, footprint)
                                     dict(destroyed, damaged, lasting): the events of the presets for a model of the
                                     mesh-frame box `box` ([x0, x1, y0, y1, z0, z1]), and whether the model stays in its
                                     destroyed state for good (the fire's: the game's lasting effects save
@@ -31,7 +27,7 @@ without touching an asset. model_breaks.py writes what they expand to.
                                     middle, foot high, its radius the edge plus the footprint's larger half
     reach(blast, footprint)         (the farthest it reaches from the model's middle, its damage)
     beyond(blast, footprint)        (the least, the most) it reaches beyond the footprint's sides, or None unknown
-    assets_of(effect, blast, burns_first, rebuilt_)
+    assets_of(effect, blast, burns_first)
                                     the paths of the effects, sounds and impact definitions the presets play (what the
                                     map must hold)
     words(kind, name, footprint)    the preset in words, with the blast's reach in tiles and its damage
@@ -56,8 +52,9 @@ F-733).
 """
 import os
 
-VERSION = 3        # 3: stage B1b: EXP-198's presets offered (fire, metal, dust as Rubble, the large blast), the small
-#                    blast counted from the model's sides, the impact definitions and the whole heights
+VERSION = 4        # 3: stage B1b: EXP-198's presets offered (fire, metal, dust as Rubble, the large blast), the small
+#                    blast counted from the model's sides, the impact definitions and the whole heights; 4: stage B3:
+#                    EXP-201's offered (sparks, glass, splinters, the small blast), dust's and metal's trial make-up gone
 
 # (a parameter: (name, 'color', (r, g, b, a), vector) its Color and the Vector the game's sets save beside it;
 # (name, 'scalar', value or None for none saved); (name, 'vector', scalar, vector); (name, 'size') the model's half
@@ -140,18 +137,18 @@ IMPACTS = 'FX_Destruction_Data_Types.Impacts_Destructibles.'
 IMPACT_MED, IMPACT_LARGE, IMPACT_NO_FLOOR = IMPACTS + 'Med', IMPACTS + 'Large', IMPACTS + 'Med_NoFloor'
 EFFECTS = {
     # (shown as Rubble: EXP-198 saw its chunks and heard it, and no dust cloud; its name stays dust, records name it.
-    # `rebuilt`: its make-up after stage B1b's reading, built only for a trial (XMW_TRY_BREAKS rebuilt/dust))
+    # Dust and metal are built as EXP-198 played them: half the height in Size_Z and no impact definition, where their
+    # reference props' actions name one, Med and Large. EXP-201 played the dust made as the props' are (F-762: many
+    # chunks, burning sparks and small fires, two small puffs, no cloud), which was not taken)
     'dust': dict(effects=[('FX_Destructible_Templates.Masonry', _MASONRY, None)], label='Rubble',
                  sounds=['SoundAmbience.StoneRubbleMediumCue'], reference='ParkingBlock.Archetypes.ARC_ParkingBlock',
-                 words='chunks of rubble flying as the game\'s concrete blocks break, and the sound of falling stone',
-                 rebuilt=dict(heights='whole', impacts={'FX_Destructible_Templates.Masonry': IMPACT_MED})),
+                 words='chunks of rubble flying as the game\'s concrete blocks break, and the sound of falling stone'),
     'metal': dict(effects=[('FX_Destructible_Templates.Metal', _METAL, None)],
                   sounds=['SoundAmbience.DebrisMetalCue'],
                   reference='CommercialKitchenCounter.Archetypes.ARC_CommercialKitchenCounter',
-                  words='metal debris and its clatter, as the game\'s kitchen counters break',
-                  rebuilt=dict(heights='whole', impacts={'FX_Destructible_Templates.Metal': IMPACT_LARGE})),
-    # (the three not offered are made as the game makes their reference props': the whole height, and the impact
-    # definition their actions name, F-732 and F-733)
+                  words='metal debris and its clatter, as the game\'s kitchen counters break'),
+    # (splinters, glass and sparks are made as the game makes their reference props': the whole height, and the impact
+    # definition their actions name, F-732 and F-733; played so in EXP-201)
     'splinters': dict(effects=[('FX_Destructible_Templates.Wood', _WOOD, None)],
                       sounds=['SoundAmbience.DebrisWoodMediumCue'],
                       reference='DinerTable.Archetypes.ARC_DinerTableWood_Dest',
@@ -207,9 +204,11 @@ OFFERED = {
     ('effect', 'dust'): ('played', 'EXP-198: a few chunks in the blast\'s frame and its sound, no dust cloud: shown as '
                                    'Rubble (F-724)'),
     ('effect', 'metal'): ('played', 'EXP-198: a few pale chunks in the blast\'s frame and its sound (F-724)'),
-    ('effect', 'splinters'): ('built', 'EXP-198: its pieces seen, its sound not caught (F-724)'),
-    ('effect', 'glass'): ('built', 'EXP-198: its shards seen, its sound not caught (F-724)'),
-    ('effect', 'sparks'): ('built', 'EXP-198: both its sounds heard, no spark seen (F-724)'),
+    ('effect', 'splinters'): ('played', 'EXP-198, EXP-201: its planks seen and its sound action run; its wave not caught '
+                                        'in five listens (F-724, F-763)'),
+    ('effect', 'glass'): ('played', 'EXP-201: its shards seen and its sound heard (F-763)'),
+    ('effect', 'sparks'): ('played', 'EXP-201: orange spark streaks and dark chunks in the blast\'s frame (F-739); both '
+                                     'its sounds heard in EXP-198 (F-724)'),
     ('effect', 'fire'): ('played', 'EXP-198: the car\'s fire on the wreck over turns and a load, one fire (F-725)'),
 }
 # a trial's own: the keys of OFFERED a private trial builds as if offered (('*',) any; (kind, '*') any of a kind),
@@ -296,21 +295,9 @@ def burns(blast, burns_first=None):
     return BLASTS[blast]['burns'] if burns_first is None else bool(burns_first)
 
 
-def rebuilt(effect):
-    """Whether this process builds the effect preset `effect` as its `rebuilt` make-up: an offered one with one, which a
-    trial names (XMW_TRY_BREAKS rebuilt/<name> or rebuilt/*)."""
-    spec = EFFECTS.get(effect) or {}
-    return bool(spec.get('rebuilt')) and (('rebuilt', effect) in TRYING or ('rebuilt', '*') in TRYING)
-
-
-def make_up(effect, rebuilt_=None):
-    """The effect preset `effect` as it is built: its table entry, or with `rebuilt_` (None: as this process's trial
-    says, rebuilt()) its `rebuilt` fields over it."""
-    spec = dict(EFFECTS[effect])
-    if (rebuilt(effect) if rebuilt_ is None else rebuilt_) and spec.get('rebuilt'):
-        spec.update(spec['rebuilt'])
-    spec.pop('rebuilt', None)
-    return spec
+def make_up(effect):
+    """The effect preset `effect` as it is built: its table entry."""
+    return dict(EFFECTS[effect])
 
 
 def _footprint(footprint):
@@ -415,16 +402,16 @@ def _effect(system, params, position=None, heights=None, impact=None):
     return out
 
 
-def expand(effect=None, blast=None, box=None, burns_first=None, footprint=None, rebuilt_=None):
-    """dict(destroyed, damaged, lasting): the events of an effect preset (EFFECTS, as make_up builds it: `rebuilt_` the
-    request's) and a blast preset (BLASTS) for a model of the mesh-frame box `box` ([x0, x1, y0, y1, z0, z1]), and
+def expand(effect=None, blast=None, box=None, burns_first=None, footprint=None):
+    """dict(destroyed, damaged, lasting): the events of an effect preset (EFFECTS, as make_up builds it) and a blast
+    preset (BLASTS) for a model of the mesh-frame box `box` ([x0, x1, y0, y1, z0, z1]), and
     whether it stays destroyed for good. The blasts are placed_blasts' on `footprint` (the box where none is given),
     their offsets in the actor's frame from its pivot; a burning one's fire stands in the model's middle, a third of its
     height up. An effect's parameters keep their 'size' rows: model_breaks writes the extents there (its `heights`
     'whole': Size_Z the whole height), and an effect names its reference's impact definition where it has one."""
     destroyed, damaged, lasting = [], [], False
     if effect:
-        spec = make_up(effect, rebuilt_)
+        spec = make_up(effect)
         impacts = spec.get('impacts') or {}
         destroyed += [_effect(system, params, position, spec.get('heights'), impacts.get(system))
                       for system, params, position in spec['effects']]
@@ -443,10 +430,10 @@ def expand(effect=None, blast=None, box=None, burns_first=None, footprint=None, 
     return dict(destroyed=destroyed, damaged=damaged, lasting=lasting)
 
 
-def assets_of(effect=None, blast=None, burns_first=None, rebuilt_=None):
+def assets_of(effect=None, blast=None, burns_first=None):
     """The paths of the effects, sounds and impact definitions the presets play (what the map must hold: transplant's
     breakAssets)."""
-    e = expand(effect, blast, None, burns_first, None, rebuilt_)
+    e = expand(effect, blast, None, burns_first, None)
     out = []
     for state in ('destroyed', 'damaged'):
         for ev in e[state]:
@@ -477,4 +464,4 @@ def state():
 __all__ = ['BLASTS', 'BRING_BYTES', 'BRING_DISK', 'DONORS', 'EFFECTS', 'FIRE', 'IMPACT_LARGE', 'IMPACT_MED',
            'IMPACT_NO_FLOOR', 'OFFERED', 'STATUS_WORDS', 'TRYING', 'VERSION', 'assets_of', 'beyond', 'bring_bytes',
            'bring_disk', 'burns', 'expand', 'known', 'label', 'listing', 'make_up', 'name_of', 'names', 'offered',
-           'placed_blasts', 'reach', 'rebuilt', 'state', 'status', 'words']
+           'placed_blasts', 'reach', 'state', 'status', 'words']

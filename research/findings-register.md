@@ -7815,7 +7815,8 @@ alien at z 111 the first sign).
 ### F-724 · The debris presets in the game: pieces in the first frame, three sounds heard, sparks unseen
 **Open** for the splinters' sound only (19 December 2026,
 [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md); the sparks' look and glass' sound in
-[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md), F-739, F-763).
+[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md), F-739, F-763). Every debris preset is
+offered since stage B3 (19 December 2026), splinters on its look with its sound action run.
 - Every effect and sound action of the five debris presets ran (`bActivated` True after the break), and the emitter
   pool kept components of `FX_Destructible_Templates.Masonry`, `.Glass` and `P_Sparks_Burst`.
 - In the blast's own frame (the console's `shot` in its line; the next picture 5.5 s later shows nothing): dust three or
@@ -7828,6 +7829,8 @@ alien at z 111 the first sign).
   wait for their sound; sparks for its look (F-717's impact definitions are untried).
 - **EXP-201**, the presets rebuilt: sparks seen in the blast's frame (F-739); glass' `BuildingWindowBreak14` heard
   once in three listens; the wood waves not in three, while the bench's was (F-763).
+- **Stage B3**: sparks, glass and splinters are offered (break_presets `OFFERED`, the table's `VERSION` 4). The
+  splinters' wave stays not heard here: what is left open is whether the game plays it, not whether it is offered.
 
 ### F-725 · The fire preset burns on the wreck across turns and a load, one fire
 **Verified** (19 December 2026, [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md)).
@@ -7936,7 +7939,9 @@ trial EXP-201 is built to play what this changed.
   debris cue. Glass heard once in three (`BuildingWindowBreak14`), wood in none of three while the bench's was.
 
 ### F-732 · The game's debris sets size Size_Z to about the prop's whole height; the presets gave half
-**Fixed** for splinters, glass and sparks; dust and metal **built for a trial** (19 December 2026, stage B1b; EXP-201).
+**Verified** for splinters, glass and sparks (19 December 2026, stage B1b;
+[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md)); dust and metal **Accepted** with half
+(EXP-201's whole-height dust not taken, F-762; its trial make-up removed in stage B3).
 - 963 debris actions of URB_Bar, URB_CommercialStreet, URB_ConvienienceStore and URB_OfficePaper, each set's sizes
   against its prop's mesh bounds: Size_X and Size_Y a median 0.96 of the half extents, Size_Z a median 1.75 of the half
   height (metal 1.97, masonry 2.50, wood 1.42, glass 1.30 to 2.39, machine 1.72). The shop television: 70, 15, 94
@@ -7949,7 +7954,10 @@ trial EXP-201 is built to play what this changed.
   from above; no side view was taken to compare heights.
 
 ### F-733 · Impact definitions: an explosion's burning sparks and small fires beside the debris
-**Fixed** for splinters and sparks; dust and metal **built for a trial** (19 December 2026, stage B1b; EXP-201). F-717.
+**Verified** for splinters and sparks (19 December 2026, stage B1b;
+[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md)); dust and metal **Accepted** without
+(the rubble with one drew small fires and few puffs, F-762, and was not taken; its trial make-up removed in stage B3).
+F-717.
 - `PlayEffectCue.SpawnEffects` spawns the template with its set at the bounds' bottom middle, and where the action
   names `WeaponImpactDefinitions` a second effect at the same place with the same set: the definition's cue for the
   last damage's type. `Impacts_Destructibles.Med`, `.Large` and `.Med_NoFloor` give an explosion's (and a flame's)
@@ -8051,8 +8059,9 @@ F-726, F-729.
 - The circuit panel's own break, the reference, was not seen (F-766).
 
 ### F-762 · The rubble rebuilt draws chunks, burning sparks and small fires, and only a little dust
-**Open** (19 December 2026, [EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md)). F-732,
-F-733, F-734.
+**Open** for a dust cloud (19 December 2026, [EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md)).
+F-732, F-733, F-734. The make-up was not taken: Rubble stays as EXP-198 played it, and stage B3 removed the trial's
+`rebuilt` make-up of dust and metal (`XMW_TRY_BREAKS` `rebuilt/<name>` builds nothing now).
 - Slowed for real (F-764), at 0.14 and 0.28 s of game time: some forty grey chunks over the case's top, a dozen burning
   sparks, and two small grey-brown dust puffs at its foot. The blast's own frame: chunks only. 3.7 s on: five or six
   small fires round and on the case, gone by 7 s.
@@ -8062,8 +8071,9 @@ F-733, F-734.
   (masonry with `Large`, its own set). Whether dust should take more is open.
 
 ### F-763 · Glass's sound heard; the splinters' still not caught while the bench's was
-**Verified** for glass, **Open** for splinters (19 December 2026,
-[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md)). F-724, F-731.
+**Verified** for glass, **Open** for splinters' sound (19 December 2026,
+[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md)). F-724, F-731. Both offered since
+stage B3, splinters on its look.
 - `type ListWaves` in the blast's own `aim`, answered 2.1 s after the break, the camera 1,256 above a soldier beside
   the case: e6 glass `BuildingWindowBreak14` 0.31 on the second take; e7, and e6's first try, nothing.
 - Splinters: nothing for e4, e5 and e4's second take (that one listed in the blast's own line, too early, then at

@@ -20,8 +20,7 @@ compiler's families (tools/repo/structure.json): ModelEdits (model_edits.py) ask
 
 A blast's warning (`model-blast`) says its reach on this placement: the whole model's collision box at its scale
 (footprint) gives how far beyond its sides it reaches, and a blast counted from them (the small one) its place and
-radius, which the request carries (`footprint`). An effect a trial builds as its make-up after stage B1b
-(break_presets.rebuilt) says so in the request (`rebuilt`).
+radius, which the request carries (`footprint`).
 
 A preset a game run has not shown (break_presets.offered) is left out with a note naming it, never silently; a wreck the
 capture lacks, that breaks itself or is made as more than one mesh at the placement's scale is left out with a
@@ -85,9 +84,6 @@ class ModelBreaks:
                 continue
             first[kind] = name
             words.append('plays %s %s' % (name, kind))
-        if first.get('effect') and break_presets.rebuilt(first['effect']):
-            # (a trial's make-up of an offered effect, said in the request so the Build makes the same: break_presets)
-            first['rebuilt'] = True
         if 'blast' in first:
             if 'burnsFirst' in b:
                 first['burnsFirst'] = bool(b['burnsFirst'])
@@ -102,8 +98,7 @@ class ModelBreaks:
                             short(out), break_presets.words('blast', first['blast'], f)), reach=round(far, 1),
                         damage=damage, **({'beyond': list(break_presets.beyond(first['blast'], f))} if f else {}),
                         **where)
-        for path in break_presets.assets_of(first.get('effect'), first.get('blast'), first.get('burnsFirst'),
-                                            bool(first.get('rebuilt'))):
+        for path in break_presets.assets_of(first.get('effect'), first.get('blast'), first.get('burnsFirst')):
             if path not in self.plays:
                 self.plays.append(path)
         if shadow == 'none':

@@ -125,9 +125,10 @@ class Choices(unittest.TestCase):
             switched = asset_break_page.choices(self.store, 'crate')
         self.assertTrue(next(r for r in switched['effects'] if r['name'] == 'metal')['offered'])
         self.assertEqual(asset_break_page.presets()['blasts'], got['blasts'])
-        # (what EXP-198 played is offered, each by its label and words: dust is shown as Rubble)
+        # (what EXP-198 and EXP-201 played is offered, each by its label and words: dust is shown as Rubble)
         self.assertEqual([(r['name'], r['label']) for r in got['effects'] if r['offered']],
-                         [('dust', 'Rubble'), ('metal', 'Metal'), ('fire', 'Fire')])
+                         [('dust', 'Rubble'), ('metal', 'Metal'), ('splinters', 'Splinters'), ('glass', 'Glass'),
+                          ('sparks', 'Sparks'), ('fire', 'Fire')])
         self.assertEqual([r['name'] for r in got['blasts'] if r['offered']], ['car', 'large'])
         dust = next(r for r in got['effects'] if r['name'] == 'dust')
         self.assertEqual(dust['words'], break_presets.words('effect', 'dust'))

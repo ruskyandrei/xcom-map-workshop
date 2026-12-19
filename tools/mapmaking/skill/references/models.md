@@ -172,10 +172,10 @@ nothing or another model of the workspace as its wreck where it stood, with an e
   `size=<s>`, again for each, place it against the model, pivot on pivot); `--breaks off` makes it stay whole again.
 - `--effect <preset>` and `--blast <preset>` name what it shows and sounds as it breaks and its explosion, as the
   game's own props play them; `none` takes one out. Offered: the effects `dust` (shown as Rubble: chunks of rubble
-  and the sound of falling stone; `mapmaker asset set <id> --effect rubble` names it too), `metal` and `fire`, and the
-  blasts `car` and `large`. `--burns-first on|off` says whether a blast burns a turn before it explodes. A preset no
-  game run has shown yet (`sparks`, `splinters`, `glass`, the `small` blast) is kept in the record and built without
-  it: the compile says so (`break-preset-waits`), and `mapmaker asset show <id>` says each preset's state
+  and the sound of falling stone; `mapmaker asset set <id> --effect rubble` names it too), `metal`, `splinters`,
+  `glass`, `sparks` and `fire`, and the blasts `car` and `large`. `--burns-first on|off` says whether a blast burns a
+  turn before it explodes. A preset no game run has shown yet (the `small` blast) is kept in the record and built
+  without it: the compile says so (`break-preset-waits`), and `mapmaker asset show <id>` says each preset's state
   (`data.breakPresets`: name, label, offered, words).
 - A wreck is built with no baked light of its own: the scene lights it, flat and dark, as the game's alien cover is.
 - `--baked-shadow none` makes a breaking model cast no baked shadow, before it breaks or after: as the game's own

@@ -106,21 +106,27 @@ class BreakingModels(unittest.TestCase):
         self.assertTrue(all(a['donor']['package'] for a in native['breakAssets']))
 
     def test_presets_not_yet_shown_in_the_game_are_left_out_with_a_note(self):
+        # (every preset is offered since stage B3: two are taken back for this test, as a later preset would wait)
         self.breaks(hitPoints=10, effect='sparks', blast='small')
-        spec, report = self.compile([placed('Crate_copy1')])
-        first = self.requests(spec)['Crate_copy1']
-        self.assertNotIn('effect', first)
-        self.assertNotIn('blast', first)
-        self.assertEqual(sorted(w['message'].split(' preset ')[1].split(' ')[0] for w in report['notes']
-                                if w['code'] == 'break-preset-waits'), ['small', 'sparks'])
-        self.assertNotIn('breakAssets', compiler.native_split(spec)[1])
+        was = {k: break_presets.OFFERED[k] for k in (('effect', 'sparks'), ('blast', 'small'))}
         try:
-            break_presets.TRYING.add(('*',))
+            break_presets.OFFERED.update({k: ('built', 'a test') for k in was})
             spec, report = self.compile([placed('Crate_copy1')])
             first = self.requests(spec)['Crate_copy1']
-            self.assertEqual((first['effect'], first['blast']), ('sparks', 'small'))
+            self.assertNotIn('effect', first)
+            self.assertNotIn('blast', first)
+            self.assertEqual(sorted(w['message'].split(' preset ')[1].split(' ')[0] for w in report['notes']
+                                    if w['code'] == 'break-preset-waits'), ['small', 'sparks'])
+            self.assertNotIn('breakAssets', compiler.native_split(spec)[1])
+            try:
+                break_presets.TRYING.add(('*',))
+                spec, report = self.compile([placed('Crate_copy1')])
+                first = self.requests(spec)['Crate_copy1']
+                self.assertEqual((first['effect'], first['blast']), ('sparks', 'small'))
+            finally:
+                break_presets.TRYING.discard(('*',))
         finally:
-            break_presets.TRYING.discard(('*',))
+            break_presets.OFFERED.update(was)
 
     def test_a_small_blast_is_counted_from_the_whole_models_sides_and_every_blast_says_its_reach_beyond_them(self):
         # (F-729: the small blast at the middle of the model's collision box, half a tile past its farthest side; the
@@ -159,26 +165,26 @@ class BreakingModels(unittest.TestCase):
         self.assertEqual(warning['beyond'], list(break_presets.beyond('car', f)))
         self.assertIn('units beyond its sides', warning['message'])
 
-    def test_a_trial_builds_an_offered_effect_as_its_rebuilt_make_up_and_says_so_in_the_request(self):
-        # (stage B1b: dust with the whole height and its reference's impact definition, only where a trial asks)
+    def test_dust_is_built_as_exp198_played_it(self):
+        # (stage B3: the trial make-up EXP-201 played, the whole height and its reference's impact definition, was not
+        # taken, F-762: dust has half the height and none, whatever a trial names)
         self.breaks(hitPoints=10, effect='dust')
-        spec, _ = self.compile([placed('Crate_copy1')])
-        self.assertNotIn('rebuilt', self.requests(spec)['Crate_copy1'])
-        self.assertNotIn(break_presets.IMPACT_MED, [a['path'] for a in compiler.native_split(spec)[1]['breakAssets']])
         try:
             break_presets.TRYING.add(('rebuilt', 'dust'))
             spec, _ = self.compile([placed('Crate_copy1')])
         finally:
             break_presets.TRYING.discard(('rebuilt', 'dust'))
         first = self.requests(spec)['Crate_copy1']
-        self.assertIs(first['rebuilt'], True)
-        self.assertIn(break_presets.IMPACT_MED, [a['path'] for a in compiler.native_split(spec)[1]['breakAssets']])
+        self.assertNotIn('rebuilt', first)
+        self.assertNotIn(break_presets.IMPACT_MED, [a['path'] for a in compiler.native_split(spec)[1]['breakAssets']])
         masonry = model_breaks.events(first, None)['destroyed'][0]
-        self.assertEqual((masonry['impact'], masonry['heights']), (break_presets.IMPACT_MED, 'whole'))
+        self.assertEqual((masonry.get('impact'), masonry.get('heights')), (None, None))
 
-    def test_the_presets_exp198_played_are_built(self):
-        # (fire, metal and dust, shown as Rubble, and the large blast: offered since EXP-198, F-724 to F-726)
-        for effect, blast in (('dust', 'large'), ('metal', None), ('fire', None)):
+    def test_the_presets_exp198_and_exp201_played_are_built(self):
+        # (fire, metal and dust, shown as Rubble, and the large blast: offered since EXP-198, F-724 to F-726; splinters,
+        # glass and sparks since EXP-201, F-739, F-763)
+        for effect, blast in (('dust', 'large'), ('metal', None), ('splinters', None), ('glass', None), ('sparks', None),
+                              ('fire', None)):
             with self.subTest(effect=effect):
                 record = self.store.load('model', 'crate')
                 record['breaks'] = dict(hitPoints=10, effect=effect, **({'blast': blast} if blast else {}))

@@ -29,6 +29,12 @@ BLANK, NO_BLANK = labpaths.install_map('CB2_MP_Blank')
 PL = 'TheWorld.PersistentLevel.'
 DIGEST = 'ab' * 32
 BOX = [-64.0, 64.0, -32.0, 32.0, 0.0, 128.0]
+# the impact definitions the reference props' actions name that the presets do not play (dust and metal, built as
+# EXP-198 played them: F-733, F-762)
+REFERENCE_IMPACTS = {'dust': {'FX_Destructible_Templates.Masonry': break_presets.IMPACT_MED},
+                     'metal': {'FX_Destructible_Templates.Metal': break_presets.IMPACT_LARGE}}
+# the blasts offered (item 2 of stage B3 offers the small one once the page draws its true reach)
+SMALL_OFFERED = ['car', 'large']
 
 
 def request(**fields):
@@ -44,7 +50,7 @@ class Requests(unittest.TestCase):
         model_breaks.check(request(health=1, invincible=True))
         model_breaks.check(request(health=2 ** 31 - 1))
         model_breaks.check(request(health=5, shadow='none'))
-        model_breaks.check(request(health=5, effect='dust', rebuilt=True, blast='small', footprint=[-1, 1, -2, 2, 0, 3]))
+        model_breaks.check(request(health=5, effect='dust', blast='small', footprint=[-1, 1, -2, 2, 0, 3]))
         for wrong, words in ((request(), 'hit points'), (request(health=0), 'hit points'),
                              (dict(request(health=5), version=1), 'version'),
                              (request(health=5, light='baked'), 'light'),
@@ -56,8 +62,7 @@ class Requests(unittest.TestCase):
                              (request(health=5, blast='huge'), 'no blast preset'),
                              (request(health=5, burnsFirst='yes'), 'burnsFirst'),
                              (request(health=5, shadow='faint'), 'baked shadow'),
-                             (request(health=5, rebuilt=True), 'only with an effect'),
-                             (request(health=5, effect='dust', rebuilt='yes'), 'rebuilt'),
+                             (request(health=5, effect='dust', rebuilt=True), 'no rebuilt'),
                              (request(health=5, blast='small', footprint=[10, 0, 0, 1, 0, 1]), 'footprint'),
                              (request(health=5, blast='small', footprint=[0, 1, 0, 1]), 'footprint')):
             with self.subTest(wrong=wrong), self.assertRaisesRegex(model_breaks.BreakError, words):
@@ -114,36 +119,28 @@ class Requests(unittest.TestCase):
         e = model_breaks.events(request(health=5, blast='small'), BOX)['destroyed']
         self.assertEqual([x['radius'] for x in e if x['kind'] == 'blast'], [112.0])
 
-    def test_the_effects_not_offered_are_made_as_their_reference_props_and_dust_and_metal_so_for_a_trial(self):
-        # (F-732, F-733: the whole height in Size_Z, and the impact definition the reference prop's action names)
-        def made(name, rebuilt=None):
+    def test_splinters_glass_and_sparks_are_made_as_their_reference_props_and_dust_and_metal_as_played(self):
+        # (F-732, F-733: the whole height in Size_Z, and the impact definition the reference prop's action names, as
+        # EXP-201 played them; dust and metal as EXP-198 played them: half the height, no impact definition, their
+        # trial make-up of the props' kind not taken after EXP-201, F-762)
+        def made(name):
             return {e['system']: (e.get('heights'), e.get('impact'))
-                    for e in break_presets.expand(name, None, BOX, None, None, rebuilt)['destroyed'] if e['kind'] == 'effect'}
+                    for e in break_presets.expand(name, None, BOX, None, None)['destroyed'] if e['kind'] == 'effect'}
         self.assertEqual(made('sparks'), {'FX_Destructible_Templates.Machine_Human': ('whole', break_presets.IMPACT_NO_FLOOR),
                                           'FX_Environmental_XPack.P_Sparks_Burst': ('whole', None)})
         self.assertEqual(made('splinters'), {'FX_Destructible_Templates.Wood': ('whole', break_presets.IMPACT_MED)})
         self.assertEqual(made('glass'), {'FX_Destructible_Templates.Glass': ('whole', None)})
-        # (dust and metal as EXP-198 played them, unless the request says rebuilt)
         self.assertEqual(made('dust'), {'FX_Destructible_Templates.Masonry': (None, None)})
-        self.assertEqual(made('dust', True), {'FX_Destructible_Templates.Masonry': ('whole', break_presets.IMPACT_MED)})
-        self.assertEqual(made('metal', True), {'FX_Destructible_Templates.Metal': ('whole', break_presets.IMPACT_LARGE)})
+        self.assertEqual(made('metal'), {'FX_Destructible_Templates.Metal': (None, None)})
         self.assertNotIn(break_presets.IMPACT_MED, break_presets.assets_of('dust'))
-        self.assertIn(break_presets.IMPACT_MED, break_presets.assets_of('dust', None, None, True))
+        self.assertNotIn(break_presets.IMPACT_LARGE, break_presets.assets_of('metal'))
         self.assertIn(break_presets.IMPACT_NO_FLOOR, break_presets.assets_of('sparks'))
-        self.assertFalse(break_presets.rebuilt('dust'))
-        try:
-            break_presets.TRYING.add(('rebuilt', 'dust'))
-            self.assertTrue(break_presets.rebuilt('dust'))
-            self.assertFalse(break_presets.rebuilt('sparks'))       # (it has no other make-up: it is made so)
-            self.assertIn(break_presets.IMPACT_MED, break_presets.assets_of('dust'))
-        finally:
-            break_presets.TRYING.discard(('rebuilt', 'dust'))
-        # (every path any make-up plays has a donor and its bringing's cost)
+        self.assertFalse(any('rebuilt' in spec for spec in break_presets.EFFECTS.values()))
+        # (every path a preset plays has a donor and its bringing's cost)
         for name in break_presets.EFFECTS:
-            for rebuilt in (False, True):
-                for path in break_presets.assets_of(name, None, None, rebuilt):
-                    self.assertIn(path, break_presets.DONORS, path)
-                    self.assertTrue(break_presets.bring_bytes(path) and break_presets.bring_disk(path), path)
+            for path in break_presets.assets_of(name, None, None):
+                self.assertIn(path, break_presets.DONORS, path)
+                self.assertTrue(break_presets.bring_bytes(path) and break_presets.bring_disk(path), path)
         # (the size rows: Size_Z the whole height where the make-up says so)
         e = dict(params=[('Size_X', 'size'), ('Size_Z', 'size')], heights='whole')
         self.assertEqual([r[-1][2] for r in model_breaks._params(e, BOX)], [64.0, 128.0])
@@ -159,10 +156,11 @@ class Requests(unittest.TestCase):
             self.assertFalse(break_presets.expand(name, 'car', BOX)['lasting'], name)
 
     def test_what_is_offered_waits_for_its_game_run(self):
-        # (EXP-194 played the car's blast; EXP-198 the large one, fire, metal and dust, which is shown as Rubble)
-        self.assertEqual([n for n in break_presets.names('blast') if break_presets.offered('blast', n)], ['car', 'large'])
+        # (EXP-194 played the car's blast; EXP-198 the large one, fire, metal and dust, which is shown as Rubble;
+        # EXP-201 splinters, glass, sparks and the small blast counted from the model's sides)
+        self.assertEqual([n for n in break_presets.names('blast') if break_presets.offered('blast', n)], SMALL_OFFERED)
         self.assertEqual([n for n in break_presets.names('effect') if break_presets.offered('effect', n)],
-                         ['dust', 'metal', 'fire'])
+                         ['dust', 'metal', 'splinters', 'glass', 'sparks', 'fire'])
         self.assertEqual(break_presets.label('effect', 'dust'), 'Rubble')
         self.assertEqual(break_presets.label('blast', 'large'), 'Large')
         self.assertEqual([break_presets.name_of('effect', w) for w in ('RUBBLE', 'dust', ' Metal', 'smoke', None)],
@@ -170,13 +168,16 @@ class Requests(unittest.TestCase):
         self.assertIn('rubble', break_presets.words('effect', 'dust'))
         self.assertNotIn('dust', break_presets.words('effect', 'dust'))
         rows = {r['name']: r for r in break_presets.listing('effect')}
-        self.assertEqual((rows['dust']['label'], rows['dust']['offered'], rows['sparks']['offered']), ('Rubble', True, False))
+        self.assertEqual((rows['dust']['label'], rows['dust']['offered'], rows['sparks']['offered']), ('Rubble', True, True))
+        # (a trial builds what is not offered: a blast of a kind, any of a kind, or all)
+        waiting = [n for n in break_presets.names('blast') if not break_presets.offered('blast', n)]
         try:
-            break_presets.TRYING.add(('effect', '*'))
-            self.assertTrue(all(break_presets.offered('effect', n) for n in break_presets.names('effect')))
-            self.assertFalse(break_presets.offered('effect', 'smoke'))
+            break_presets.TRYING.add(('blast', '*'))
+            self.assertTrue(all(break_presets.offered('blast', n) for n in break_presets.names('blast')))
+            self.assertFalse(break_presets.offered('blast', 'huge'))
         finally:
-            break_presets.TRYING.discard(('effect', '*'))
+            break_presets.TRYING.discard(('blast', '*'))
+        self.assertEqual([n for n in break_presets.names('blast') if not break_presets.offered('blast', n)], waiting)
         for (kind, name), (state, evidence) in break_presets.OFFERED.items():
             self.assertTrue(break_presets.known(kind, name), name)
             self.assertIn(state, ('played', 'built', 'failed'))
@@ -243,7 +244,7 @@ class BreakingModels(unittest.TestCase):
                  ('Plain', None, None, None),
                  ('NoShadow', None, request(health=5, shadow='none'), None),
                  ('Splinters', None, request(health=5, effect='splinters'), None),
-                 ('Rebuilt', None, request(health=5, effect='metal', rebuilt=True), None)]
+                 ('Glass', None, request(health=5, effect='glass'), None)]
         copies = []
         for k, (label, scale, breaks, group) in enumerate(cases):
             copies.append(dict(actor='XComLevelActor_131', label=label, location=[-1728.0, -1100.0 + 240 * k, 0.0],
@@ -350,19 +351,19 @@ class BreakingModels(unittest.TestCase):
         self.assertEqual(d['damaged'][2]['properties'], dict(DamageAmount=1000, DamageType='XComGame.XComDamageType_Explosion'))
 
     def test_an_effect_names_its_reference_props_impact_definition_and_sizes_by_the_whole_height(self):
-        # (F-732, F-733: the splinters as the game's diner table makes them, and metal as a trial rebuilds it; metal as
-        # EXP-198 played it: no impact definition, Size_Z the half height)
+        # (F-732, F-733: the splinters as the game's diner table makes them, the glass as its window does (no impact
+        # definition); metal as EXP-198 played it: no impact definition, Size_Z the half height)
         box = self.rec['Splinters']['box']
         for label, system, impact in (('Splinters', 'FX_Destructible_Templates.Wood', break_presets.IMPACT_MED),
-                                      ('Rebuilt', 'FX_Destructible_Templates.Metal', break_presets.IMPACT_LARGE)):
+                                      ('Glass', 'FX_Destructible_Templates.Glass', None)):
             with self.subTest(label=label):
-                effect = next(e for e in self.d[label]['destroyed'] if e['cls'] == 'PlayEffectCue')
+                effect = next(e for e in self.d[label]['destroyed'] if e['cls'] == 'PlayEffectCue' and e['systems'] == [system])
                 self.assertEqual(effect['systems'], [system])
                 self.assertEqual(effect['properties'].get('WeaponImpactDefinitions'), impact)
                 self.assertAlmostEqual(effect['params']['Size_Z'], box[5] - box[4], places=1)
                 self.assertAlmostEqual(effect['params']['Size_X'], (box[1] - box[0]) / 2, places=1)
-                self.assertIn(impact, self.rec[label]['breaks']['plays'])
-        self.assertIs(self.rec['Rebuilt']['breaks']['presets']['rebuilt'], True)
+                if impact:
+                    self.assertIn(impact, self.rec[label]['breaks']['plays'])
         metal = self.d['Wreck90']['destroyed'][1]
         self.assertNotIn('WeaponImpactDefinitions', metal['properties'])
         self.assertNotIn('rebuilt', self.rec['Wreck90']['breaks']['presets'])
@@ -431,8 +432,8 @@ class PresetsAsTheGame(unittest.TestCase):
                 ours = [(system, rows) for system, rows, _ in spec['effects']]
                 self.assertEqual(sorted(s for s, _ in played if s in {o for o, _ in ours}), sorted(s for s, _ in ours))
                 # (the impact definition each action names, as the game's make-up of it gives it: F-733; dust and
-                # metal as built for a trial, EXP-198 having played them without)
-                game_like = break_presets.make_up(name, True).get('impacts') or {}
+                # metal are played without the ones their reference props name, EXP-198, F-762)
+                game_like = dict(break_presets.make_up(name).get('impacts') or {}, **REFERENCE_IMPACTS.get(name, {}))
                 self.assertEqual({s: game_like.get(s) for s, _ in ours}, {s: impacts[s] for s, _ in ours})
                 for system, rows in ours:
                     game = dict(played)[system]

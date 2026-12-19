@@ -2447,14 +2447,13 @@ The findings are F-610 to F-617, F-710 to F-717 and F-729 to F-735.
   the prefabs' check, the projects' and the page's `validDurabilityOf`). Whether its asset breaks is the compiler's
   and the checks' to say: on a model that stays whole it is ignored with a warning (`durability-model-whole`).
 - **What the compiler asks.** The first cut's request `breaks`: `{version: 2, health, invincible?, wreck?: {asset,
-  digest, offset?: {move, turn, size}, slots?}, light?, presets, effect?, rebuilt?, blast?, footprint?, burnsFirst?}`;
+  digest, offset?: {move, turn, size}, slots?}, light?, presets, effect?, blast?, footprint?, burnsFirst?}`;
   every further cut's the same without wreck, effect and blast (it hides). The health is the placement's durability,
   else the asset's hit points. A preset no game run has shown is left out with a note (`break-preset-waits`), one
   unknown likewise (`break-preset-unknown`); a blast is warned of with its reach (`model-blast`: its `reach` from the
   model's middle and `beyond`, the least and the most it reaches past the sides of the whole model's collision box at
   its scale, `model_breaks.footprint`). A blast counted from the model's sides (the small one, F-729) carries that box
-  as `footprint`, from which the Build places it; an offered effect a trial builds in its later make-up says `rebuilt`
-  (`XMW_TRY_BREAKS` `rebuilt/<name>`), so the Build makes the same (break_presets.make_up). The wreck comes from the build's
+  as `footprint`, from which the Build places it. The wreck comes from the build's
   capture: a wreck missing from it, that breaks, whose collision can't be made or that is more than one mesh at the
   placement's scale builds as leaving nothing, warned (`model-wreck-missing`). The wreck's tiles after the break are
   noted (`model-wreck-tiles`: model_tiles.of_wreck, its top a floor, F-715). The report's model row carries `breaks`
@@ -2472,12 +2471,13 @@ The findings are F-610 to F-617, F-710 to F-717 and F-729 to F-735.
   row to the game's props of URB_Bar by a test, with the impact definition each action names); the fire is the car's
   lasting fire, on the destroyed event, the actor saving `TimeBeforeDeath` -1 so it stays in its destroyed state
   (F-712, F-713). `OFFERED` says which a game run has shown: the car's blast (EXP-194); the large blast, fire, metal
-  and dust, shown as Rubble (EXP-198, F-724 to F-726). The small blast, sparks, splinters and glass wait for EXP-201
-  (`XMW_TRY_BREAKS` builds them for a trial). The small blast is one blast at the middle of the request's `footprint`,
+  and dust, shown as Rubble (EXP-198, F-724 to F-726); sparks, glass and splinters (EXP-201, F-739, F-763; the
+  splinters' sound action runs, its wave not caught). The small blast waits for the page to draw its true reach
+  (`XMW_TRY_BREAKS` builds what waits for a trial). The small blast is one blast at the middle of the request's `footprint`,
   at its foot, of radius 48 plus the footprint's larger half (`edge`, break_presets.placed_blasts; F-729); the others
   are their own offsets from the pivot. Splinters, glass and sparks are made as their reference props' (Size_Z the
   whole height, `heights`; the impact definition, `impacts`: F-732, F-733); dust and metal stay as EXP-198 played
-  them, with that make-up under `rebuilt` for a trial. A load replays a broken model's started actions as it replays
+  them (EXP-201's make-up of dust as its prop's, F-762, was not taken). The table's `VERSION` is 4 since stage B3. A load replays a broken model's started actions as it replays
   the game's cars' (F-735, KB-136).
 - **What the Build writes.** The copy retyped to `XComDestructibleActor` with no archetype, its component's archetype
   `Default__XComDestructibleActor.StaticMeshComponent0`; what its old archetypes saved (but their subobjects, its place
@@ -2502,7 +2502,7 @@ The findings are F-610 to F-617, F-710 to F-717 and F-729 to F-735.
   scenes before and after the edit (no edit box of it, no piece relit for it), and lights it itself (F-850).
 - **The record.** The model's row of `generatedWalls` gains `breaks`: `{version, actorClass, health, invincible,
   toughness, look ('gone' or 'wreck'), destroyed and damaged (the actions' exports), kept, presets {version, effect,
-  blast, burns, lasting, rebuilt?, footprint?}, plays [paths], shadow? ('none'), wreck?: {name, asset, export, box, collides, slots, offset, solids,
+  blast, burns, lasting, footprint?}, plays [paths], shadow? ('none'), wreck?: {name, asset, export, box, collides, slots, offset, solids,
   triangles, vertices, placedBy?}, record?: {light, lightmap, shadowMaps, shadowMap?, piece?}}`.
 - **Weight** (section 27b, weight version 4): the wreck is a mesh of its asset's row (`wreckOf`), its pictures and
   instances as any model's; a lit wreck's shadow map is light; what the staging brought is the kind `effect`, with

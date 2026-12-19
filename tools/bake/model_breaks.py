@@ -24,9 +24,8 @@ goes on (the fire), `TimeBeforeDeath` -1, so it stays in its destroyed state as 
          light: 'none' (the wreck's destroyed record with no lightmap, as the UFO maps' alien cover saves 310 of
          theirs: F-611; WRECK_LIGHT) or 'even' (one texel of the nearest lit piece of the map, and one of its shadow
          map), presets: break_presets.VERSION (the table it was compiled under), effect?, blast?: a preset's name,
-         rebuilt?: true (the effect built as its trial make-up, break_presets.make_up), footprint?: [x0, x1, y0, y1,
-         z0, z1] the whole model's collision box in the mesh's frame (a blast counted from its sides:
-         break_presets.placed_blasts; model_breaks.footprint),
+         footprint?: [x0, x1, y0, y1, z0, z1] the whole model's collision box in the mesh's frame (a blast counted
+         from its sides: break_presets.placed_blasts; model_breaks.footprint),
          burnsFirst?: true or false (break_presets.burns), shadow?: 'none' (stage B2: its component saves
          bCastStaticShadow off, so the relight leaves it out as a caster, shadows.is_caster, and nothing of it is on
          the ground's or the other pieces' light before or after it breaks; it is lit itself) or 'kept' (absent: it
@@ -117,7 +116,7 @@ def check(breaks):
     if not isinstance(breaks, dict) or breaks.get('version') != VERSION:
         raise BreakError('a model that breaks says {version: %d, health, ...}: compile it again' % VERSION)
     known = {'version', 'health', 'invincible', 'wreck', 'light', 'presets', 'effect', 'blast', 'burnsFirst', 'shadow',
-             'rebuilt', 'footprint'}
+             'footprint'}
     if set(breaks) - known:
         raise BreakError('a model that breaks has no %s' % ', '.join(sorted(set(breaks) - known)))
     h = breaks.get('health')
@@ -148,8 +147,6 @@ def check(breaks):
         raise BreakError('burnsFirst is true or false')
     if breaks.get('shadow', 'kept') not in SHADOWS:
         raise BreakError('its baked shadow is one of %s' % ', '.join(SHADOWS))
-    if not isinstance(breaks.get('rebuilt', False), bool) or (breaks.get('rebuilt') and not breaks.get('effect')):
-        raise BreakError('rebuilt is true or false, and only with an effect')
     f = breaks.get('footprint')
     if f is not None and not (isinstance(f, list) and len(f) == 6 and all(_number(v) for v in f)
                               and f[0] <= f[1] and f[2] <= f[3] and f[4] <= f[5]):
@@ -158,10 +155,10 @@ def check(breaks):
 
 
 def events(breaks, box):
-    """The request's events (break_presets.expand): dict(destroyed, damaged, lasting); its effect made as the request
-    says (`rebuilt`), its blasts on its `footprint` (the box where it names none)."""
+    """The request's events (break_presets.expand): dict(destroyed, damaged, lasting); its blasts on its `footprint`
+    (the box where it names none)."""
     return break_presets.expand(breaks.get('effect'), breaks.get('blast'), box, breaks.get('burnsFirst'),
-                                breaks.get('footprint'), bool(breaks.get('rebuilt')))
+                                breaks.get('footprint'))
 
 
 def footprint(geo, scale, mode, cell=None):
@@ -526,10 +523,8 @@ def make(g, p, walker, item, comp_old, comp_new, made, dominant=None, matrix=Non
                damaged=[a for _, a in damaged], kept=dict(actor=sorted(actor_raw), component=sorted(comp_raw), **kept),
                presets=dict(version=b['presets'], effect=b.get('effect'), blast=b.get('blast'),
                             burns=break_presets.burns(b.get('blast'), b.get('burnsFirst')), lasting=plays['lasting'],
-                            **({'rebuilt': True} if b.get('rebuilt') else {}),
                             **({'footprint': b['footprint']} if b.get('footprint') else {})),
-               plays=[path for path in break_presets.assets_of(b.get('effect'), b.get('blast'), b.get('burnsFirst'),
-                                                               bool(b.get('rebuilt')))],
+               plays=[path for path in break_presets.assets_of(b.get('effect'), b.get('blast'), b.get('burnsFirst'))],
                **({'shadow': 'none'} if b.get('shadow') == 'none' else {}))
     if wreck:
         rec['wreck'] = {k: wreck[k] for k in ('name', 'asset', 'export', 'box', 'collides', 'slots', 'offset',

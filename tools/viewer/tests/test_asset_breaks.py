@@ -177,8 +177,11 @@ class Records(unittest.TestCase):
         # (dust is shown by its label, Rubble, offered since EXP-198: nothing said of a game run)
         self.assertIn('Rubble: chunks of rubble', text)
         self.assertNotIn('until then', text)
-        sparks = ' '.join(asset_breaks.describe(self.record(hitPoints=90, effect='sparks')))
-        self.assertIn('until then', sparks)             # (sparks wait for theirs)
+        # (a preset a game run has not shown says it waits: every one is offered since stage B3, so one is taken back)
+        with mock.patch.dict(break_presets.OFFERED, {('effect', 'sparks'): ('built', '')}):
+            sparks = ' '.join(asset_breaks.describe(self.record(hitPoints=90, effect='sparks')))
+        self.assertIn('until then', sparks)
+        self.assertNotIn('until then', ' '.join(asset_breaks.describe(self.record(hitPoints=90, effect='sparks'))))
         # (the small blast's true reach: half a tile past the model's farthest side, F-729)
         small = ' '.join(asset_breaks.describe(self.record(hitPoints=90, blast='small')))
         self.assertIn('48 units (0.5 tiles) past its farthest side', small)
