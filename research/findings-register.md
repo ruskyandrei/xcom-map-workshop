@@ -1354,6 +1354,11 @@ and TS_WallStoreEast, one `ExplodeIt 192 1 35` each, pictured from outside).
 - **What follows:** the zone is harmless as built (it reads as a broken inside), but a user naming a patterned material
   would not recognise it: the inside faces need a mapping of their own (world-scaled, as the faces') before the zone
   shows a named material. KB-153.
+- **Fix** (19 December 2026, stage M3b, offline): a material named on a wall's inside now gives those faces a mapping
+  of its own, its repeat in game units laid by each face's own plane (`insideMapping`,
+  [frac_wall.py](../tools/bake/frac_wall.py) `mapped_inside`, lowered by
+  [zone_edits.py](../tools/editor/zone_edits.py) `inside_mapping`; the look's own inside untouched); KB-153 taken out.
+  Its look in the game is EXP-203's to see.
 
 ### F-840 · A made room with a light inside draws its floor's top and its inside walls lit from above
 **Verified** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md): R1 and R0, a point

@@ -2065,7 +2065,7 @@ mapping?}` (`mapping` a uv_mapping value). The zones:
 | wall | a face's band (the base band at its foot), `A.band`, `B.band` | `wall.sides.X.band` | yes |
 | wall | a face's trims alone (its trims' strips, the crown on its side among them), `A.trim`, `B.trim` | `wall.sides.X.trim` | yes (since stage M3b, 19 December 2026) |
 | wall | the trim (every trim and cap slot no face draws: both faces' trims and the caps, after a face's own) | `wall.materials.trim` | yes |
-| wall | `inside` (the faces a break shows: the look's interior slot, in the look's mapping) | `wall.materials.inside` | yes (since stage M3a, 19 December 2026: the Build lights those faces as the game's walls', F-830) |
+| wall | `inside` (the faces a break shows: the look's interior slot; named, mapped by its material's own repeat, each face by its own plane, since stage M3b) | `wall.materials.inside` | yes (since stage M3a, 19 December 2026: the Build lights those faces as the game's walls', F-830) |
 | wall | `caps`, `ends` | `wall.materials.<zone>` | no: left to the look, warned |
 | floor or roof | `top` (with its edges: one slot), `underside` | `slab.materials.<zone>` | yes |
 | floor or roof | `edges`, `inside` | `slab.materials.<zone>` | no |
@@ -2141,7 +2141,12 @@ offered: section 27g), `zone-empty`, `zone-shares-slot`, `materials-look` (the l
 destroyed {path} | null}` on a fracturing piece (its twin `<material>_Destroyed` where the index's entry names one
 the index holds, else null: no entry), `{slot, material {path}}` on a ground shape. Its mapping: the zone's own, else
 the piece's explicit mapping of that role, else the material's default for a tiling material (`{mode: size, u, v,
-world: true}` at its repeat: it runs on across joins), else the look's; the trim keeps its strips' own. A wall's face
+world: true}` at its repeat: it runs on across joins), else the look's; the trim keeps its strips' own. A wall's
+inside (stage M3b, KB-153's fix) lowers into the numbers' `insideMapping`, `{mode: size, u, v}` at its material's own
+repeat (a material from pictures' own; 192, a storey's height, along an axis it gives none on), which
+frac_wall.mapped_inside lays on each face inside the wall by its own plane (an upright one across the wall and up its
+run, its picture standing up; a level one along its run and across the wall), not aligned to the world; a record's own
+`insideMapping` is not taken, and a wall naming no inside material keeps its look's mapping there. A wall's face
 zones lower into the numbers' `slotMapping` `[{face, slots, surface}]` (frac_wall.mapped_faces applies each over its
 slots' own heights: `{mode: size, modeV: fit, ...}` repeats along the wall and fits the zone's height once, its
 picture's foot at the zone's foot), a slab's and a ground shape's into `mapping.surfaces[role]` (a ground top into

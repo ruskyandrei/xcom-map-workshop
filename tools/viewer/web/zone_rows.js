@@ -135,7 +135,7 @@ export const zoneMapping = (g, zone) => zoneOf(g, zone)?.mapping ?? null;
 export function withZoneMapping(g, zone, surface) {
   const entry = zoneOf(g, zone);
   if (!entry) return { problem: { code: 'zone-unnamed', words: 'name a material on it first: a mapping goes with its material' } };
-  if (!MAPPING_ROLE[zone.split('.').pop()]) return { problem: { code: 'zone-mapping', words: zone === 'inside' ? "the faces a break shows keep their look's mapping" : "a trim's strips keep their own mapping" } };
+  if (!MAPPING_ROLE[zone.split('.').pop()]) return { problem: { code: 'zone-mapping', words: zone === 'inside' ? "the faces a break shows take its material's own repeat, each by its own plane" : "a trim's strips keep their own mapping" } };
   const { mapping: _was, ...rest } = entry;
   return setZone(g, zone, surface ? { ...rest, mapping: structuredClone(surface) } : rest);
 }

@@ -87,7 +87,7 @@ export function zoneProblem(entry, zone, kind) {
   if (Object.hasOwn(entry, 'mapping')) {
     const role = MAPPING_ROLE[zone] ?? null;
     if (!role) return problemOf('zone-mapping', `the ${zone} takes no mapping of its own: ${zone === 'trim' ? "a trim's strips keep their own"
-      : zone === 'inside' ? "the faces a break shows keep the look's" : 'it is not offered yet'}`);
+      : zone === 'inside' ? "the faces a break shows take its material's own repeat" : 'it is not offered yet'}`);
     const why = surfaceProblem(entry.mapping, role);
     if (why) return problemOf('zone-mapping', `the ${zone}'s mapping: ${why}`);
   }

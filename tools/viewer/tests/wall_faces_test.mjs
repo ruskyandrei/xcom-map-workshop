@@ -131,6 +131,10 @@ const free = { free: 1, x0: 0, x1: 384, y0: -8, y1: 8, z0: -16, z1: 384, seed: 3
   // (a wall's fragments go to its mesh as the Build takes them: stage M3b, wall_fragments.py)
   assert.equal(freeNumbers('fracWall', { ...free, fragments: 'smaller' }).fragments, 'smaller');
   assert.equal('fragments' in freeNumbers('fracWall', { ...free, fragments: null }), false);
+  // (its inside in a named material: the server's lowering's mapping, KB-153's fix)
+  const inside = { mode: 'size', u: 384, v: 384 };
+  assert.deepEqual(freeNumbers('fracWall', free, null, null, null, { insideMapping: inside }).insideMapping, inside);
+  assert.equal('insideMapping' in freeNumbers('fracWall', free, null, null, null, {}), false);
 }
 globalThis.fetch = was;
 forgetLooks();

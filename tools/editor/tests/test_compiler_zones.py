@@ -95,15 +95,31 @@ class ZoneTests(unittest.TestCase):
         self.assertEqual([r['slot'] for r in c['materialSlots']], [4])
         self.assertNotIn('slotMapping', c['generated']['wall'])
 
-    def test_the_inside_goes_on_the_interior_slot_with_the_looks_mapping(self):
-        # (the faces a break shows: the look's interior slot, lit as the game's walls' are there, F-830)
+    def test_the_inside_goes_on_the_interior_slot_at_its_materials_repeat(self):
+        # (the faces a break shows: the look's interior slot, lit as the game's walls' are there, F-830; mapped by the
+        # material's own repeat, each face by its own plane, KB-153's fix: grass's 384)
         spec, report = compile_with([made(wall(materials=dict(inside=zone(GRASS))))])
         self.assertTrue(report['ok'], refused(report))
         (c,) = native_made(spec)
         self.assertEqual(c['materialSlots'], [dict(slot=5, material=dict(path=GRASS), destroyed=None)])
         self.assertNotIn('slotMapping', c['generated']['wall'])
+        self.assertEqual(c['generated']['wall']['insideMapping'], dict(mode='size', u=384.0, v=384.0))
         self.assertEqual(rows(report), [('XComFracLevelActor_11_copy1', 'inside', GRASS, 'named')])
+        self.assertEqual(report['namedMaterials'][0]['mapping'], 'material')
         self.assertNotIn('zone-not-offered', warned(report))
+        # (a material in bands: its uses' repeat each way, as one that tiles; a record's own is not taken)
+        spec, _ = compile_with([made(wall(materials=dict(inside=zone(DADO)), insideMapping=dict(mode='size', u=1, v=1)))])
+        (c,) = native_made(spec)
+        self.assertEqual(c['generated']['wall']['insideMapping'], dict(mode='size', u=192.0, v=192.0))
+        # (a wall naming no inside material: its look's own mapping there, none written)
+        spec, _ = compile_with([made(wall(insideMapping=dict(mode='size', u=1, v=1)))])
+        self.assertNotIn('insideMapping', native_made(spec)[0]['generated']['wall'])
+
+    def test_the_pages_answer_carries_the_inside_mapping(self):
+        import zone_edits
+        answer = zone_edits.page_answer(wall(materials=dict(inside=zone(BRICK))), table())
+        self.assertEqual(answer['insideMapping'], dict(mode='size', u=192.0, v=192.0))
+        self.assertNotIn('slotMapping', answer)
 
     def test_refused_unknown_and_missing_materials_are_left_off(self):
         unknown = entry('Odd.Materials.Unread', usage=())
@@ -244,13 +260,21 @@ class FaceTrims(unittest.TestCase):
 
 class Mapping(unittest.TestCase):
     def test_only_a_walls_faces_are_mapped_by_their_slots(self):
-        # (a wall's trim and its inside faces, and the caps and ends a later stage offers, keep the look's own mapping)
+        # (a wall's trims, and the caps and ends a later stage offers, keep the look's own mapping; its inside its
+        # material's repeat)
         import made_materials
         import material_fit
         import zone_edits
         fit = material_fit.fitness(entry(BRICK), 'fracturing', 'lwr')
-        for zone in ('trim', 'inside', 'caps', 'ends'):
+        for zone in ('trim', 'A.trim', 'caps', 'ends'):
             self.assertEqual(zone_edits.mapped('fracWall', zone, made_materials.game_zone(BRICK), fit, {}), ('look', None), zone)
+        self.assertEqual(zone_edits.mapped('fracWall', 'inside', made_materials.game_zone(BRICK), fit, {}),
+                         ('material', dict(mode='size', u=192.0, v=192.0)))
+        # (a material from pictures: its own repeat, a storey's height along an axis it fits once)
+        self.assertEqual(zone_edits.inside_mapping(dict(surface=dict(mode='size', modeV='fit', u=128.0, v=1.0))),
+                         dict(mode='size', u=128.0, v=192.0))
+        # (a game material whose uses give no repeat: a storey's height each way)
+        self.assertEqual(zone_edits.inside_mapping(dict(repeat=None)), dict(mode='size', u=192.0, v=192.0))
         for zone in ('A.surface', 'B.band'):
             self.assertEqual(zone_edits.mapped('fracWall', zone, made_materials.game_zone(BRICK), fit, {})[0], 'material', zone)
 

@@ -236,7 +236,9 @@ def _shaped(wall):
 # slots after the wall's own (wall_profile.faced, the wall faces from any look plan); `trims` {A, B}, what each face's
 # trims are apart from what it shows: 'none', a side of its look or {look, side} of another (wall_profile.faced, stage
 # M3b); `fragments`, the size of the pieces a break makes against its look's: one of wall_fragments.PRESETS ('smaller',
-# 'larger'; left out, its look's cells); `look` and `plain` as the request says. `storeys` means
+# 'larger'; left out, its look's cells); `insideMapping`, a surface (uv_mapping's) its faces inside take, laid by each
+# one's plane (mapped_inside; a material named on its inside: tools/editor/zone_edits.py); `look` and `plain` as the
+# request says. `storeys` means
 # nothing there. The cells' seeds are a lattice of the look's cell size counted from the frame's origin (the whole
 # wall's, for a piece), each lattice cell's seed placed in it by a hash of the seed and the cell's place, so a change of
 # size moves only the cells it cuts (free_seeds). A leaning end's cells are a column of bands, so nothing but the end
@@ -616,6 +618,38 @@ def mapped_faces(faces, wall):
                 ext = (extent[0], extent[1]) + heights[zone]
         poly['uv0'] = uv_mapping.mapped(mine, [(x + ox, z + oz) for x, _, z in poly['points']], ext, origin,
                                         uv_mapping.face_signs('faces', poly['normal']))
+
+
+def mapped_inside(faces, wall):
+    """A free wall's faces inside it (the faces a break shows: interior polygons) given the texture of its numbers'
+    `insideMapping` (a surface, uv_mapping's words; a named material's own repeat: tools/editor/zone_edits.py, stage M3b,
+    KB-153), where they carry one: each laid by its own plane in game units, so a pattern keeps its size on every cut
+    face. An upright face (a jamb, a cell's side; its normal nearer along the wall than up) reads across the wall as a
+    and up its run as b, its picture standing up as a wall's face's does; a level one (a sill, a lintel, a cell's
+    ledge) reads along its run as a and across the wall as b, as a top does (an underside mirrored). The run is taken
+    from the whole wall's frame (whole_origin), so a split wall's pieces go on as one. Every other face keeps its
+    texture, and a wall naming none keeps its look's mapping inside."""
+    surface = wall.get('insideMapping')
+    if not surface:
+        return
+    ox, oz = whole_origin(wall)
+    for poly in faces.polys:
+        if not poly['interior']:
+            continue
+        nx, _, nz = poly['normal']
+        length = math.hypot(nx, nz) or 1.0
+        ex, ez = -nz / length, nx / length            # (its run in the wall's plane, across its normal)
+        upright = abs(nx) > abs(nz)
+        if (upright and ez < 0) or (not upright and ex < 0):
+            ex, ez = -ex, -ez
+        if upright:
+            points = [(y, (x + ox) * ex + (z + oz) * ez) for x, y, z in poly['points']]
+            signs = (1.0 if nx > 0 else -1.0, -1.0)
+        else:
+            points = [((x + ox) * ex + (z + oz) * ez, y) for x, y, z in poly['points']]
+            signs = (1.0 if nz > 0 else -1.0, 1.0)
+        extent = (min(a for a, _ in points), max(a for a, _ in points), min(b for _, b in points), max(b for _, b in points))
+        poly['uv0'] = uv_mapping.mapped(surface, points, extent, (0.0, 0.0), signs)
 
 
 def mapped_end(poly, maps, heights, wall, extent, origin, ox, oz):
@@ -1650,6 +1684,7 @@ def build(wall, template=None):
     lean_ends(faces, wall)
     if is_free(wall):
         mapped_faces(faces, numbers)
+        mapped_inside(faces, numbers)
         for poly in faces.polys:
             poly['uv0'] = free_form.held(poly['uv0'], 'a face of a wall')
     for rec in records:

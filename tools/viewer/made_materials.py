@@ -183,7 +183,7 @@ def zone_problem(entry, zone, kind):
             role = 'top'
         if role is None:
             return ('zone-mapping', "the %s takes no mapping of its own: %s" % (
-                zone, "a trim's strips keep their own" if zone == 'trim' else "the faces a break shows keep the look's"
+                zone, "a trim's strips keep their own" if zone == 'trim' else "the faces a break shows take its material's own repeat"
                 if zone == 'inside' else 'it is not offered yet'))
         try:
             uv_mapping.check({'surfaces': {role: entry['mapping']}})

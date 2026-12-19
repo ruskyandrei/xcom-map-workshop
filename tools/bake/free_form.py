@@ -88,6 +88,9 @@ def mapping(numbers, what):
                 raise uv_mapping.MappingError('its zones\' mappings are [{face: A or B, slots: [slot], surface}]')
             for m in maps:
                 uv_mapping.check({'surfaces': {'faces': m['surface']}})
+        # (a wall's faces inside it mapped by a named material's repeat: a surface, frac_wall.mapped_inside)
+        if numbers.get('insideMapping') is not None:
+            uv_mapping.check({'surfaces': {'faces': numbers['insideMapping']}})
     except uv_mapping.MappingError as error:
         raise NumbersError('mapping', "%s's texture mapping: %s" % (what, error)) from None
 

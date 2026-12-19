@@ -78,7 +78,7 @@ class Cases(unittest.TestCase):
         mapped = dict(wall['wall']['materials']['inside'], mapping=dict(mode='size', u=100, v=100))
         code, words = made_materials.zone_problem(mapped, 'inside', 'fracWall')
         self.assertEqual(code, 'zone-mapping')
-        self.assertIn("keep the look's", words)
+        self.assertIn("take its material's own repeat", words)
         older = next(c['generated'] for c in CASES if c['name'] == 'an older wall naming a material')
         self.assertIn('free form', made_materials.problem(older)[1])
 

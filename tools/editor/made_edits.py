@@ -960,7 +960,7 @@ class MadeEdits:
         g = None if g is None else self.posts_field(g, name, where)
         if g is None:
             return False
-        numbers = {k: v for k, v in n.items() if k not in ('plain', 'mappingOrigin', 'slotMapping')}
+        numbers = {k: v for k, v in n.items() if k not in ('plain', 'mappingOrigin', 'slotMapping', 'insideMapping')}
         # (a pose that is malformed is the pose's check to refuse, after this)
         pose = [rec.get('location', [0.0, 0.0, 0.0]), rec.get('rotation', [0, 0, 0])]
         well = all(isinstance(p, list) and len(p) == 3 and all(num(v) for v in p) for p in pose)

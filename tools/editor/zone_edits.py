@@ -22,13 +22,15 @@ hands each such piece here once its numbers are put into the Build's form, and t
   entry's tiling and repeat, F-463), its repeat aligned to the world, so it runs on across joins; else its look's own.
   A wall face's zone is mapped by its slots (`slotMapping` [{face, slots, surface}] in the Build's numbers: frac_wall
   maps those faces, a fit across the zone's own height), a slab's top or underside and a ground shape's top (with its
-  sides) by the piece's own surfaces (`mapping`).
+  sides) by the piece's own surfaces (`mapping`). A wall's inside (the faces a break shows) is mapped by its material's
+  own repeat in game units (`insideMapping`, a surface: frac_wall.mapped_inside lays it by each face's own plane;
+  inside_mapping), since stage M3b (KB-153: before, they kept the look's mapping, the whole texture over each face).
 
 The table of materials is the Build's capture (material_source.capture: the compiler's `materials`), or one this family
 captures from the library's cache and install when it is given none (the map maker's compile). The report's
 `namedMaterials` has a row a zone: {piece, zone, material, status (named | refused | unknown | missing | left | empty
 | lost), words, slots, destroyed, mapping (own | piece | material | look), use, notes}, and `namedTable` {indexed, stale,
-notes}. A wall's zones other than its faces (the trim, the inside; the caps and ends a later stage offers) keep the
+notes}. A wall's zones other than its faces and its inside (the trim; the caps and ends a later stage offers) keep the
 look's mapping. A face's trims (`A.trim`, `B.trim`, stage M3b) keep their strips' own mapping too, and go on the slots
 of the trims the face's `trims` names (made_zones.wall_slots). `page_answer` is the same lowering for the page (POST
 /materials/zones.json): the slots' paths and the mappings its mesh is made with.
@@ -48,6 +50,25 @@ FRACTURING = ('fracWall', 'fracSlab')
 WORDS = {'A.surface': "face 1's surface", 'A.band': "face 1's band", 'A.trim': "face 1's trims", 'B.surface': "face 2's surface",
          'B.band': "face 2's band", 'B.trim': "face 2's trims", 'trim': 'trim', 'top': 'top', 'underside': 'underside',
          'inside': 'inside faces', 'caps': 'caps', 'ends': 'ends', 'edges': 'edges', 'sides': 'sides'}
+
+
+INSIDE_REPEAT = 192.0      # game units: an inside's repeat for a named material that gives none (a storey's height)
+
+
+def inside_mapping(fit):
+    """A wall's faces inside it in a named material (stage M3b, KB-153): its repeat in game units each way, laid by each
+    face's own plane (frac_wall.mapped_inside), so a pattern keeps its size on every cut face: a game material's uses'
+    repeat, a material from pictures' own (custom_zones.mapping_of's surface), INSIDE_REPEAT along an axis it gives
+    none on (it does not tile there, or its uses give none). Not aligned to the world: a face inside a wall has no
+    neighbour to line up with."""
+    s = fit.get('surface') or {}
+    if 'surface' in fit:
+        u = s['u'] if s.get('mode') == 'size' and s.get('u') else INSIDE_REPEAT
+        v = s['v'] if s.get('modeV', s.get('mode')) == 'size' and s.get('v') else INSIDE_REPEAT
+    else:
+        r = fit.get('repeat') or {}
+        u, v = (round(float(r[k]), 2) if r.get(k) else INSIDE_REPEAT for k in ('u', 'v'))
+    return dict(mode='size', u=u, v=v)
 
 
 def default_mapping(fit):
@@ -190,7 +211,7 @@ def _lowered(kind, g, numbers, table, custom=None):
         return out
     kept.sort(key=lambda k: made_materials.ZONE_ORDER.index(k[0]))
     rows = made_zones.named_slots(zones, [(z, custom_zones.key_of(e)) for z, e, _ in kept])
-    slots, slot_maps = {}, []
+    slots, slot_maps, inside = {}, [], None
     mapping = dict((numbers.get('mapping') or {}).get('surfaces') or {})
     out_mapping = dict(mapping)
     for (zone, entry, fit), r in zip(kept, rows):
@@ -219,7 +240,9 @@ def _lowered(kind, g, numbers, table, custom=None):
             slots[s] = dict(slot=s, material=dict(fit['slot']) if 'slot' in fit else dict(path=path),
                             **({'destroyed': dict(path=twin) if twin else None} if kind in FRACTURING else {}))
         how, surface = mapped(kind, zone, entry, fit, mapping)
-        if kind == 'fracWall' and how in ('own', 'material'):
+        if kind == 'fracWall' and zone == 'inside':
+            inside = surface
+        elif kind == 'fracWall' and how in ('own', 'material'):
             slot_maps.append(dict(face=zone[0], slots=list(r['slots']), surface=surface))
         elif how in ('own', 'material'):
             for role in (('top', 'sides') if kind == 'ground' else (zone,)):
@@ -233,6 +256,8 @@ def _lowered(kind, g, numbers, table, custom=None):
     n = dict(numbers)
     if slot_maps:
         n['slotMapping'] = slot_maps
+    if inside:
+        n['insideMapping'] = inside
     if out_mapping != mapping:
         n['mapping'] = dict(numbers.get('mapping') or {}, surfaces=out_mapping)
     out['numbers'] = n
@@ -243,8 +268,10 @@ def _lowered(kind, g, numbers, table, custom=None):
 
 def mapped(kind, zone, entry, fit, mapping):
     """(how, surface) a zone is mapped (the module's words)."""
+    if kind == 'fracWall' and zone == 'inside':
+        return 'material', inside_mapping(fit)      # (its own repeat, each face by its own plane: KB-153's fix)
     if kind == 'fracWall' and not (zone[:2] in ('A.', 'B.') and zone[2:] in ('surface', 'band')):
-        return 'look', None          # (a trim's strips keep their own mapping, and so do the faces a break shows)
+        return 'look', None          # (a trim's strips keep their own mapping)
     if 'mapping' in entry:
         return 'own', dict(entry['mapping'])
     role = 'faces' if kind == 'fracWall' else ('top' if kind == 'ground' else zone)
@@ -284,17 +311,17 @@ def zones_of(kind, numbers):
 
 def page_answer(g, table, custom=None):
     """What the page draws a made piece's named zones from (POST /materials/zones.json): dict(kind, slotMapping?,
-    surfaces?, slots [{slot, path} or {slot, asset, revision, digest}], rows, zoneHeights? (a wall's: each mapped face
-    zone's heights, _zone_heights)) for its request `g` (the record's, zones
-    and all), lowered as the Build lowers it (`custom`: the materials from pictures as the store holds them,
-    custom_zones.Captured's form). The page puts the mappings into the numbers it asks its mesh with, and the slots'
-    materials on its parts (the records of /materials/records.json, a material from pictures' of
+    insideMapping? (a wall's inside's: frac_wall.mapped_inside), surfaces?, slots [{slot, path} or {slot, asset,
+    revision, digest}], rows, zoneHeights? (a wall's: each mapped face zone's heights, _zone_heights)) for its request
+    `g` (the record's, zones and all), lowered as the Build lowers it (`custom`: the materials from pictures as the store
+    holds them, custom_zones.Captured's form). The page puts the mappings into the numbers it asks its mesh with, and
+    the slots' materials on its parts (the records of /materials/records.json, a material from pictures' of
     /assets/material/<id>.json)."""
     kind = g.get('kind') if isinstance(g, dict) else None
     if kind not in KEY or made_materials.problem(g) or not isinstance(g.get(KEY[kind]), dict):
         raise ValueError("a made wall, floor, roof or ground shape of the free form whose materials the editor reads")
     n = made_materials.stripped(g)[KEY[kind]]
-    numbers = {k: v for k, v in n.items() if k not in ('plain', 'mappingOrigin', 'slotMapping')}
+    numbers = {k: v for k, v in n.items() if k not in ('plain', 'mappingOrigin', 'slotMapping', 'insideMapping')}
     out = lowered(kind, g, numbers, table, custom)
     surfaces = (out['numbers'].get('mapping') or {}).get('surfaces')
 
@@ -305,6 +332,7 @@ def page_answer(g, table, custom=None):
         return dict(slot=s['slot'], path=m['path'])
     return dict(kind=kind, slots=[slot_of(s) for s in out['slots']],
                 rows=out['rows'], **({'slotMapping': out['numbers']['slotMapping']} if out['numbers'].get('slotMapping') else {}),
+                **({'insideMapping': out['numbers']['insideMapping']} if out['numbers'].get('insideMapping') else {}),
                 **({'surfaces': surfaces} if surfaces != (numbers.get('mapping') or {}).get('surfaces') else {}),
                 **({'zoneHeights': _zone_heights(out['numbers'])} if kind == 'fracWall' and out['numbers'].get('slotMapping') else {}))
 

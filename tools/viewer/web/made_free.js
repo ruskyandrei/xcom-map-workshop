@@ -191,6 +191,8 @@ export function freeNumbers(kind, n, ends = null, pose = null, posts = null, zon
     // (the pieces a break makes against its look's: tools/bake/wall_fragments.py's preset, left out for its look's)
     if (n.fragments) out.fragments = n.fragments;
     if (zones?.slotMapping) out.slotMapping = structuredClone(zones.slotMapping);
+    // (its faces inside in a named material, by that material's repeat: the server's lowering, zone_edits.py)
+    if (zones?.insideMapping) out.insideMapping = structuredClone(zones.insideMapping);
   } else if (kind === 'fracSlab') out.holes = (n.holes ?? []).map(h => ({ x0: h.x0, x1: h.x1, y0: h.y0, y1: h.y1 }));
   else {
     out.shape = n.shape;
