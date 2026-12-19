@@ -1081,6 +1081,47 @@ def check_models(result, pieces, origin):
     return dict(models=len(models), forecast=forecast, gaps=gaps)
 
 
+def check_slot_materials(result, pieces):
+    """Each placed model (and the wreck it leaves) whose slot is bound to a material from pictures the workspace lacks
+    or can't read: `model-slot-material-missing`, as the compiler's (model_edits.bound_slots): the slot is built in its
+    file's own material until the material is back. Once a model and slot, whatever its placements."""
+    import asset_breaks
+    from projects import ProjectError
+    said, missing = set(), 0
+    for p in pieces.items:
+        if p['kind'] != 'model' or not p.get('asset'):
+            continue
+        try:
+            record = pieces.assets.model(p['asset'])['record']
+        except (ValueError, TypeError):
+            continue        # (the model itself missing: model-missing says so)
+        owners = [(p['asset'], record)]
+        wid = asset_breaks.wreck_of(record)
+        if wid:
+            try:
+                owners.append((wid, pieces.assets.model(wid)['record']))
+            except (ValueError, TypeError):
+                pass        # (model-wreck-missing says so)
+        for aid, rec in owners:
+            for slot in rec.get('slots') or []:
+                ref = slot.get('material') if isinstance(slot, dict) else None
+                if not isinstance(ref, dict) or 'asset' not in ref or (aid, slot.get('name')) in said:
+                    continue
+                try:
+                    pieces.assets.store.load('material', ref['asset'])
+                    continue
+                except (ProjectError, OSError) as error:
+                    why = getattr(error, 'message', None) or str(error)
+                said.add((aid, slot.get('name')))
+                missing += 1
+                result.warn('model-slot-material-missing', '%s: the slot "%s" of %s names the material %s, which the workspace '
+                            'lacks or can\'t read (%s): the Build builds that slot in its file\'s own material until it is '
+                            'back' % (p['label'], slot.get('name'), aid, ref['asset'], why.rstrip('.')), actor=p['actor'],
+                            material=ref['asset'], next='mapmaker asset list --type material (the workspace\'s); mapmaker '
+                                                        'asset set %s --material "%s=<another id>"' % (aid, slot.get('name')))
+    return dict(slotMaterialsMissing=missing)
+
+
 def no_materials():
     return dict(indexed=False, entries={}, twins={}, notes=[dict(code='materials-not-scanned', words='no index of the game\'s '
                                                                  'materials was read for this check')])
@@ -1125,7 +1166,8 @@ def check_document(result, document, scene, sources=None, tags=None, boxes=None,
                # (and its breaking models: their wrecks, a durability on a whole one, a blast near the squad or an
                # objective: model_break_checks.py)
                models=lambda: dict(check_models(result, pieces, origin),
-                                   **model_break_checks.check(result, pieces, document, scene, origin)),
+                                   **model_break_checks.check(result, pieces, document, scene, origin),
+                                   **check_slot_materials(result, pieces)),
                materials=lambda: check_materials(result, document, labels, materials or no_materials, custom))
     for part in parts:
         try:

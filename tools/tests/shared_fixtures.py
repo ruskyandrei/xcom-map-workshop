@@ -531,3 +531,167 @@ def material_schema():
                guid: dict(kind='ScriptStruct', super=None, order=['A', 'B', 'C', 'D'],
                           props={k: dict(kind='IntProperty') for k in 'ABCD'})}
     return schema.Schema(dict(structs=structs, raw=[guid]))
+
+
+# ---------------------------------------------------------------- what a Build makes, offline (the asset library's M5)
+
+def built_offline(spec, pins=None, cache=None):
+    """What a Build makes of a compiled project's (or prefab's) made pieces and placed models, offline, as SHA-256s,
+    for the tests that compare two builds by what they write (the asset library plan, 17.4: an upgrade, a library
+    taken from another, a cold cache against a warm one). Each mesh is made by its generator as the Build's
+    frac_walls.add_walls makes it, on the generator's default template where the Build takes a donor's (frac_wall,
+    frac_slab, ground; a placed model and its wreck by model_writer.Models and model_breaks.wreck_mesh from `pins`, the
+    build's captured assets, an asset_pins.Pins); each texture's mips as material_make.encoded makes them (under
+    `cache`, the viewer cache, where given: a warm cache's are read back, a cold one's made). The tools' modules are
+    imported here, as they run, from the caller's path.
+
+    dict(meshes {copy label: SHA-256 of its mesh as gen_mesh writes it, with its solids, fragments and the wreck's
+          where it leaves one},
+         mips {texture name: SHA-256 of its mips' bytes}: a model's own slots' textures (model_writer.texture_name)
+          and each material from pictures' (custom_materials.texture_name) on the base its use is built on,
+         bindings {copy label: SHA-256 of what its slots are bound to: its materialSlots rows, a model's slot plans})"""
+    import hashlib
+    import json
+    import compiler
+    import custom_materials
+    import frac_slab
+    import frac_wall
+    import gen_mesh
+    import ground
+    import looks
+    import material_make
+    import material_pictures
+    import model_breaks
+    import model_file
+    import model_writer
+    import asset_model
+
+    def sha(data):
+        return hashlib.sha256(data).hexdigest()
+
+    def mesh_sha(out):
+        rest = repr((out.get('solids'), out.get('fragments'), out.get('lightmapRect'), out.get('counts')))
+        return sha(gen_mesh.write(dict(out['mesh'], bodySetup=0), 0) + rest.encode())
+
+    _, native = compiler.native_split(spec)
+    if pins is not None and cache is not None:
+        pins.cache = cache
+    models = model_writer.Models(pins) if pins is not None else None
+    if models is not None:
+        models.donor_mesh = None        # (the Build's: the first model's donor; none offline)
+    meshes, mips, bindings = {}, {}, {}
+
+    def material_mips(aid, base):
+        m = pins.material(aid)
+        for role, t in material_pictures.textures(m['record'], m['files'], base).items():
+            name = custom_materials.texture_name(aid, t['key'], role)
+            if name not in mips:
+                got = material_make.encoded(cache, role, t['key'], t['make'], None, t['alpha'])
+                mips[name] = sha(b''.join(b for _, _, b in got))
+
+    for c in native['copies']:
+        g = c.get('generated')
+        if not g:
+            continue
+        label = c.get('label') or c.get('actor')
+        rows = c.get('materialSlots') or []
+        for r in rows:
+            m = r.get('material') or {}
+            if 'asset' in m and pins is not None:
+                material_mips(m['asset'], m.get('base', material_pictures.MADE_BASE))
+        kind = g.get('kind')
+        if kind == 'model':
+            out, _ = models.mesh(g)
+            parts = [mesh_sha(out)]
+            if (g.get('build') or {}).get('breaks'):
+                for name, entry in sorted(model_breaks.wreck_mesh(models, dict(generated=g)).items()):
+                    parts.append(name + ':' + mesh_sha(entry[4]))
+            meshes[label] = sha('|'.join(parts).encode())
+            record = pins.model(g['model']['asset'])['record']
+            model = asset_model.detail_of(model_file.read(bytes(pins.model(g['model']['asset'])['data'])), record.get('detail'))
+            plans = model_writer.slot_plans(g, record)
+            for k, slot in enumerate(record['slots']):
+                if plans[k].get('material'):
+                    material_mips(plans[k]['material']['asset'], plans[k]['base'])
+                    continue
+                for role, t in material_make.slot_textures(model, slot.get('source'), plans[k]).items():
+                    name = model_writer.texture_name(g['model']['asset'], t['key'], role)
+                    if name not in mips:
+                        got = material_make.encoded(cache, role, t['key'], t['make'], None, t['alpha'])
+                        mips[name] = sha(b''.join(b for _, _, b in got))
+            bindings[label] = sha(json.dumps(dict(rows=rows, slots=plans), sort_keys=True).encode())
+            continue
+        if kind in ('fracWall', 'fracSlab', 'ground'):
+            gen = looks.resolved(g)
+            if kind == 'fracWall':
+                out = frac_wall.build(gen['wall'])
+            elif kind == 'fracSlab':
+                out = frac_slab.build(gen['slab'])
+            else:
+                out = ground.build(gen['ground'], None)
+            meshes[label] = mesh_sha(out)
+        bindings[label] = sha(json.dumps(rows, sort_keys=True).encode())
+    return dict(meshes=meshes, mips=mips, bindings=bindings)
+
+
+def compile_scene():
+    """A small scene of URB_Bar's pieces for a compile (the editor suite's editor_fixtures.scene, its first pieces): two
+    plain pieces (XComLevelActor_1 and _2: a placed model's donor, a ground shape's), a destructible one and a fracturing
+    one (XComFracLevelActor_11: a made wall's or slab's), on Bar's grid, the base map's SHA-256 'a' * 64 (a document's
+    source names it so). export_math and resolver come from the caller's path (tools/viewer)."""
+    from export_math import transform
+    from resolver import place
+    pl = 'TheWorld.PersistentLevel.'
+
+    def part(name, cls='XComLevelActor', at=(0, 0, 0)):
+        obj = dict(id=name, actor=pl + name, component=pl + name + '.StaticMeshComponent_0', sourcePackage='URB_Bar',
+                   layer='base', actorClass=cls, mesh='m', materials=[], location=list(at), rotation=[0, 0, 0],
+                   scale=[1, 1, 1], hidden=False, floors=[], prefab=None, partner=None,
+                   componentTransform=transform([0, 0, 0], [0, 0, 0], [1, 1, 1]))
+        place(obj, obj['location'], obj['rotation'], obj['scale'])
+        return obj
+    objects = [part('XComLevelActor_1'), part('XComLevelActor_2', at=(96, 0, 0)),
+               part('XComDestructibleActor_4', cls='XComDestructibleActor', at=(0, -96, 0)),
+               part('XComFracLevelActor_11', cls='XComFracLevelActor', at=(0, -900, 0))]
+    return dict(name='URB_Bar', source=dict(sha256='a' * 64), tileGrid=dict(origin=[-2783.9998, -1920.0, 0.0]),
+                objects=objects, meshes={'m': dict(bounds=[0, 0, 50, 48, 48, 50, 100])}, materials={}, textures={},
+                buildings=[], diagnostics=[], exporterVersion=18, lightMetadata=dict(version=1, areaMatcher=1), lights=[])
+
+
+def compile_document(added=(), pieces=None, **changes):
+    """A project document (schema 24) of URB_Bar placing `added` ([record], each its `generated` and `from`), as the
+    compiler takes one with compile_scene; `pieces` (a prefab's) taken as its added records."""
+    pl = 'TheWorld.PersistentLevel.'
+    out = []
+    for k, rec in enumerate(list(added) + list(pieces or [])):
+        rec = dict(rec)
+        rec.setdefault('id', '00000000-0000-4000-8000-%012d' % (k + 1))
+        rec.setdefault('from', dict(package='URB_Bar', level='base', actor=pl + 'XComLevelActor_1'))
+        rec.setdefault('components', [rec['from']['actor'] + '.StaticMeshComponent_0'])
+        rec.setdefault('location', [480.0 + 288.0 * k, 480.0, 0.0])
+        rec.setdefault('rotation', [0, 0, 0])
+        out.append(rec)
+    doc = dict(schema='xcom-map-workshop/project', schemaVersion=24, id='5005037f-f7ac-4287-97f6-d1cab95360f9',
+               name='Bar remix', mode='edit', revision=3,
+               source=dict(map='URB_Bar', package='URB_Bar.upk', sha256='a' * 64, exporterVersion=12),
+               output=dict(shipAs='URB_Bar_BarRemix_5005', patch='patch_urb_bar_barremix_5005'),
+               overrides=[], added=out, nextSerial=len(out))
+    doc.update(changes)
+    return doc
+
+
+def placed_model(name, asset, revision=1, **extra):
+    """An added record placing the model `asset` (its actor `name`), on XComLevelActor_1 as its donor's hint."""
+    return dict(actor='TheWorld.PersistentLevel.' + name,
+                generated=dict(kind='model', version=1, model=dict(asset=asset, revision=revision)), **extra)
+
+
+def made_piece(generated, name, at=None):
+    """An added record of a made piece (`generated`: a fracWall, fracSlab or ground request) on the scene's fracturing
+    piece (a wall or slab) or plain piece (ground)."""
+    pl = 'TheWorld.PersistentLevel.'
+    donor = 'XComLevelActor_2' if generated.get('kind') == 'ground' else 'XComFracLevelActor_11'
+    rec = dict(actor=pl + name, generated=generated, **{'from': dict(package='URB_Bar', level='base', actor=pl + donor)})
+    if at is not None:
+        rec['location'] = list(at)
+    return rec

@@ -1,0 +1,43 @@
+{
+ "schema": "xcom-map-workshop/model",
+ "schemaVersion": 1,
+ "id": "cart-wreck",
+ "revision": 1,
+ "name": "Cart wreck",
+ "tags": [],
+ "origin": {
+  "how": "import",
+  "file": "cart.glb",
+  "at": "2026-12-19T09:01:00Z"
+ },
+ "licence": null,
+ "credits": null,
+ "size": 1,
+ "pivot": [
+  0,
+  0,
+  0
+ ],
+ "slots": [
+  {
+   "name": "Burnt",
+   "source": 0
+  }
+ ],
+ "collision": {
+  "mode": "boxes",
+  "cell": 24
+ },
+ "light": {
+  "density": 0.2
+ },
+ "created": "2026-12-19T09:01:00Z",
+ "savedAt": "2026-12-19T09:01:00Z",
+ "files": {
+  "model.glb": {
+   "role": "model",
+   "bytes": 1464,
+   "sha256": "d50f25b8bc2ad9ef49e9674d768d4375f5e0b7d8e6807f3b495bf4e051ca255d"
+  }
+ }
+}

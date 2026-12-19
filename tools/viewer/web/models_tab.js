@@ -43,10 +43,12 @@ export function createModelsTab({ els, listing, onChoose, prepare, paint, releas
   const favourites = new Set();
   const starred = () => { favourites.clear(); for (const m of models) if (m.favourite) favourites.add(m.id); };
   // ---- the pictures: one waiting row's a frame (drawThumbs, from the draw loop), what their batch loaded let go after
-  const pictures = new Map(), waiting = [];      // model id + digest -> its picture (a canvas drawn once); the rows to draw
+  const pictures = new Map(), waiting = [];      // model id + what it shows -> its picture (a canvas drawn once); the rows to draw
   let batch = null;
+  // (what it shows: the listing's `drawn`, its digest and the content of each material its slots are bound to, so a
+  // bound material saved since is drawn anew)
   function pictureOf(m) {
-    const key = `${m.id}|${m.digest}`;
+    const key = `${m.id}|${m.drawn ?? m.digest}`;
     if (!pictures.has(key)) {
       const canvas = el('canvas'); canvas.width = canvas.height = 256;
       pictures.set(key, canvas);

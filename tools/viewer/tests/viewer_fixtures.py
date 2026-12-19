@@ -597,6 +597,59 @@ def schema1_library(root):
     return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob('*')) if p.is_file()}
 
 
+# The fields stages after the first added to schema 1 in place (C1's own collision boxes, B3's model and wreck imported
+# as a pair, M3b's per-face trims and fragments on a saved look), kept as records of their own beside the first library
+# (asset_fixtures/schema-1-grown), so the first stays as it was written: a kiosk whose boxes are its own and whose slot is
+# bound to the material of the first library, a cart and its wreck as a pair's import writes them, and a look whose faces'
+# trims are set and whose fragments are smaller. Their models' bytes are made by grown_glb (frozen, as schema1_glb).
+SCHEMA1_GROWN = ASSET_FIXTURES / 'schema-1-grown'
+GROWN_MODELS = {'kiosk': ('Paint', (2.0, 2.5, 1.0), (0.8, 0.3, 0.1)), 'cart': ('Paint', (2.0, 1.0, 2.0), (0.85, 0.45, 0.15)),
+                'cart-wreck': ('Burnt', (2.0, 0.25, 2.0), (0.2, 0.16, 0.14))}
+# a box's faces (four corners of the unit box and the face's normal each), kept here so no other table changes the bytes
+GROWN_FACES = (((0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0), (0, 0, -1)), ((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1), (0, 0, 1)),
+               ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1), (0, -1, 0)), ((0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0), (0, 1, 0)),
+               ((0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0), (-1, 0, 0)), ((1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1), (1, 0, 0)))
+
+
+def grown_glb(aid):
+    """A grown fixture model's model.glb (GROWN_MODELS: one box of its size in metres, its low corner at the origin, in
+    one material of a plain colour), written byte for byte: the box's 24 corners, their normals and 36 indices packed
+    here, its document's text fixed."""
+    material, size, colour = GROWN_MODELS[aid]
+    pos, nrm, idx = [], [], []
+    for a, b, c, d, n in GROWN_FACES:
+        base = len(pos)
+        pos += [tuple(p[k] * size[k] for k in range(3)) for p in (a, b, c, d)]
+        nrm += [n] * 4
+        idx += [base, base + 1, base + 2, base, base + 2, base + 3]
+    text = ('{"asset":{"version":"2.0","generator":"schema 1 grown fixture"},"scene":0,"scenes":[{"nodes":[0]}],'
+            '"nodes":[{"name":"%s","mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1},'
+            '"indices":2,"material":0}]}],"materials":[{"name":"%s","pbrMetallicRoughness":{"baseColorFactor":'
+            '[%s,1],"metallicFactor":0,"roughnessFactor":1}}],"accessors":[{"bufferView":0,"componentType":5126,'
+            '"count":24,"type":"VEC3","min":[0,0,0],"max":[%s]},{"bufferView":1,"componentType":5126,"count":24,'
+            '"type":"VEC3"},{"bufferView":2,"componentType":5123,"count":36,"type":"SCALAR"}],"bufferViews":['
+            '{"buffer":0,"byteOffset":0,"byteLength":288},{"buffer":0,"byteOffset":288,"byteLength":288},'
+            '{"buffer":0,"byteOffset":576,"byteLength":72}],"buffers":[{"byteLength":648}]}'
+            % (aid, material, ','.join('%g' % v for v in colour), ','.join('%g' % v for v in size))).encode()
+    text += b' ' * (-len(text) % 4)
+    binary = (struct.pack('<72f', *[v for p in pos for v in p]) + struct.pack('<72f', *[v for n in nrm for v in n])
+              + struct.pack('<36H', *idx))
+    body = struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(binary), b'BIN\x00') + binary
+    return b'glTF' + struct.pack('<II', 2, 12 + len(body)) + body
+
+
+def schema1_grown_library(root):
+    """The first schema-1 library (schema1_library) with the grown one beside it in `root`: {relative path: bytes} of
+    everything written."""
+    import shutil
+    root = Path(root)
+    schema1_library(root)
+    shutil.copytree(SCHEMA1_GROWN, root, dirs_exist_ok=True)
+    for aid in GROWN_MODELS:
+        (root / 'models' / aid / 'model.glb').write_bytes(grown_glb(aid))
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob('*')) if p.is_file()}
+
+
 def _schema1_png(which):
     """A 1 by 1 picture written byte for byte (its chunks and CRCs packed here, so no encoder's version changes it)."""
     import zlib

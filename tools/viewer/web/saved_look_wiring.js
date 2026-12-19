@@ -45,6 +45,8 @@ export function createSavedLooks({ assetUrl, boundsOf, faceTemplate, flashHint, 
     listing = null;
     for (const k of [...pictures.keys()]) if (!id || k.startsWith(`${id}|`)) pictures.delete(k);
   }
+  /** A material from pictures saved: the listing read again, whose `drawn` is new for the looks that name it. */
+  function materialSaved() { listing = null; }
 
   /** The look a saved look's base is (looks.js lookFromEntry's, the default look's, or a plain one), or { why }. */
   async function baseLook(choices) {
@@ -95,7 +97,8 @@ export function createSavedLooks({ assetUrl, boundsOf, faceTemplate, flashHint, 
   /** A look's card picture (the Assets side's, the window's Open): a canvas, drawn by drawFrame when its sample is
    *  ready. */
   function pictureOf(row, side = 'A') {
-    const key = `${row.id}|${row.revision}|${side}`;
+    // (kept by what it shows: the listing's `drawn`, its content and each material from pictures it names)
+    const key = `${row.id}|${row.drawn ?? row.revision}|${side}`;
     const canvas = el('canvas', { width: SIDE.width, height: SIDE.height });
     const copy = () => { const kept = pictures.get(key); if (kept?.dataset.drawn) canvas.getContext('2d').drawImage(kept, 0, 0); canvas.dataset.drawn = kept?.dataset.drawn ?? ''; };
     if (!pictures.has(key)) {
@@ -175,5 +178,5 @@ export function createSavedLooks({ assetUrl, boundsOf, faceTemplate, flashHint, 
     }
     return n;
   }
-  return { apply, baseLook, changed, drawFrame, here, list, pickerSide, pictureOf, prepare, get busy() { return waiting.length > 0; } };
+  return { apply, baseLook, changed, drawFrame, here, list, materialSaved, pickerSide, pictureOf, prepare, get busy() { return waiting.length > 0; } };
 }

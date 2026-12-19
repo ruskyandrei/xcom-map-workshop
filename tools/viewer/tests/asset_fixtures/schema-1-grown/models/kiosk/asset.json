@@ -1,0 +1,75 @@
+{
+ "schema": "xcom-map-workshop/model",
+ "schemaVersion": 1,
+ "id": "kiosk",
+ "revision": 2,
+ "name": "Kiosk",
+ "tags": [
+  "street"
+ ],
+ "origin": {
+  "how": "import",
+  "file": "kiosk.glb",
+  "at": "2026-12-19T09:00:00Z"
+ },
+ "licence": "CC0",
+ "credits": "Made in code by the tests",
+ "size": 1,
+ "pivot": [
+  0,
+  0,
+  0
+ ],
+ "slots": [
+  {
+   "name": "Paint",
+   "source": 0,
+   "material": {
+    "asset": "blue-tile",
+    "revision": 1
+   }
+  }
+ ],
+ "collision": {
+  "mode": "own",
+  "boxes": [
+   {
+    "centre": [
+     64,
+     -32,
+     80
+    ],
+    "size": [
+     128,
+     64,
+     160
+    ]
+   },
+   {
+    "centre": [
+     64,
+     -32,
+     172
+    ],
+    "size": [
+     48,
+     8,
+     24
+    ],
+    "turn": 15
+   }
+  ]
+ },
+ "light": {
+  "density": 0.2
+ },
+ "created": "2026-12-19T09:00:00Z",
+ "savedAt": "2026-12-19T09:00:00Z",
+ "files": {
+  "model.glb": {
+   "role": "model",
+   "bytes": 1456,
+   "sha256": "7f88c59a994961df5bb639d871c65fa84f7b972786a23d4838901de280955fc1"
+  }
+ }
+}

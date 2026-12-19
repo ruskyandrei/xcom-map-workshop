@@ -1,0 +1,50 @@
+{
+ "schema": "xcom-map-workshop/model",
+ "schemaVersion": 1,
+ "id": "cart",
+ "revision": 2,
+ "name": "Cart",
+ "tags": [],
+ "origin": {
+  "how": "import",
+  "file": "cart.glb",
+  "at": "2026-12-19T09:02:00Z"
+ },
+ "licence": null,
+ "credits": null,
+ "size": 1,
+ "pivot": [
+  0,
+  0,
+  0
+ ],
+ "slots": [
+  {
+   "name": "Paint",
+   "source": 0
+  }
+ ],
+ "collision": {
+  "mode": "boxes",
+  "cell": 24
+ },
+ "light": {
+  "density": 0.2
+ },
+ "breaks": {
+  "hitPoints": 90,
+  "wreck": {
+   "asset": "cart-wreck",
+   "revision": 1
+  }
+ },
+ "created": "2026-12-19T09:02:00Z",
+ "savedAt": "2026-12-19T09:02:00Z",
+ "files": {
+  "model.glb": {
+   "role": "model",
+   "bytes": 1456,
+   "sha256": "ee19f75a9e8c3c5f7655ceb5bf3258144c1f96477df6daaa5e49e06019b09cbd"
+  }
+ }
+}

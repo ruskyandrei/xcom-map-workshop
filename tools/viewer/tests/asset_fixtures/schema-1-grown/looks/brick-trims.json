@@ -1,0 +1,51 @@
+{
+ "schema": "xcom-map-workshop/look",
+ "schemaVersion": 1,
+ "id": "brick-trims",
+ "revision": 1,
+ "name": "Brick, trims of its own",
+ "tags": [],
+ "origin": {
+  "how": "made"
+ },
+ "licence": null,
+ "credits": null,
+ "piece": "wall",
+ "setting": "bar interior",
+ "choices": {
+  "look": {
+   "mesh": "URB_Bar_FRAC.Meshes.URB_BarIntWallB_FRACTURED",
+   "measure": 1
+  },
+  "sides": {
+   "A": {
+    "surface": {
+     "material": {
+      "asset": "blue-tile",
+      "revision": 1
+     }
+    },
+    "trims": "none"
+   },
+   "B": {
+    "base": {
+     "look": {
+      "mesh": "URB_Bar_FRAC.Meshes.URB_BarIntWallA_FRACTURED",
+      "measure": 1
+     },
+     "side": "B"
+    },
+    "trims": {
+     "look": {
+      "mesh": "URB_Bar_FRAC.Meshes.URB_BarIntWallA_FRACTURED",
+      "measure": 1
+     },
+     "side": "A"
+    }
+   }
+  },
+  "fragments": "smaller"
+ },
+ "created": "2026-12-19T09:03:00Z",
+ "savedAt": "2026-12-19T09:03:00Z"
+}

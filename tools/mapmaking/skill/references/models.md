@@ -230,8 +230,10 @@ nothing or another model of the workspace as its wreck where it stood, with an e
 - `mapmaker check project <key>`: its box is its asset's at its scale; it is in the overlap, support and doorway
   lists, and a model whose asset the workspace lacks is named (`model-missing`) with the ids it has. Its `models`
   part forecasts each placement's tiles from its collision and warns of a cover gap (`cover-gap`) before any build,
-  and of a breaking model's wreck the workspace lacks (`model-wreck-missing`), a durability on a model that stays
-  whole (`durability-model-whole`) and a blast in reach of the squad's start or an objective (`model-blast-near`).
+  and of a breaking model's wreck the workspace lacks (`model-wreck-missing`), a slot bound to a material from
+  pictures the workspace lacks (`model-slot-material-missing`: the Build builds that slot in its file's own until the
+  material is back), a durability on a model that stays whole (`durability-model-whole`) and a blast in reach of the
+  squad's start or an objective (`model-blast-near`).
 - `mapmaker compile <key>`: the models are captured from the workspace's assets as a Build captures them; the
   compile's notes say which revision each took and how it was cut.
 - `mapmaker check cover <key>` on a quick build: a model is judged as one thing over its built collision. A side
@@ -253,8 +255,8 @@ nothing or another model of the workspace as its wreck where it stood, with an e
   any build; `mapmaker check size <key>` says what the build's models did add ("Your assets"). Custom textures stay
   in the game's memory all battle.
 - `mapmaker build <key>` names the models it was built with (`data.assets`). Every check of that build compares them
-  with the workspace's assets: a model changed or deleted since makes the build stale (`stale-assets`), and the check
-  says which; build again.
+  with the workspace's assets: a model, its wreck or a material from pictures changed or deleted since makes the
+  build stale (`stale-assets`), and the check says which; build again.
 - `mapmaker needs <key>` lists the assets a project places beside its maps; `mapmaker needs <key> --editor` also
   says what the user's library holds of each, with the step for each it lacks.
 

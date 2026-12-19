@@ -388,7 +388,8 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   const fold = (name, value, open, ...body) => {
     const d = el('details', { className: 'fold assetfold', open });
     d.append(el('summary', {}, el('span', { className: 'headname', textContent: name }), el('span', { className: 'foldval', textContent: value })), ...body);
-    d.ontoggle = () => { state.open[name] = d.open; };
+    // (a fold made open queues its toggle event: one that comes after the view closed has no state to keep it in)
+    d.ontoggle = () => { if (state) state.open[name] = d.open; };
     return d;
   };
   const segOf = (options, value, onPick, disabled = false) => el('div', { className: 'seg' }, ...options.map(([v, label, title]) => {

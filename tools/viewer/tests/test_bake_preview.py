@@ -320,5 +320,107 @@ class Jobs(Store):
             bake_preview.answer(self.previews, 'GET', ['bakes', 'not-a-job.json'], {}, self.store, None)
 
 
+
+class BoundMaterials(Jobs):
+    """A model whose slot is bound to a material made from pictures (stage M5): the job's capture holds the material as
+    the store keeps it, the draft's edits on the model alone (they were put on every asset captured with it, and the
+    material was captured unreadable, so the preview was baked in the file's own material); and the material's
+    textures are inputs, so a picture replaced is a new bake and a repeat changed is not."""
+
+    def setUp(self):
+        super().setUp()
+        sf.save_material(self.store, 'tile', 'Blue tile', colour=(40, 70, 160), surface='tile')
+        self.store.save('model', 'box', dict({k: v for k, v in self.record.items() if k != 'files'},
+                                             slots=[dict(s, material=dict(asset='tile', revision=1)) for s in self.record['slots']]),
+                        expected=1)
+        self.record = self.store.load('model', 'box')
+        self.digest = asset_page._digest_of(self.record)
+
+    def material(self, **changes):
+        record = self.store.load('material', 'tile')
+        files = {n: self.store.read_file('material', 'tile', n, record) for n in record['files']}
+        fields = {k: v for k, v in record.items() if k not in ('files',) and k not in changes}
+        if 'colour' in changes:
+            files = dict(files, **{record['pictures']['colour']: sf.png_bytes(changes.pop('colour'), (128, 64))})
+        self.store.save('material', 'tile', dict(fields, **changes), files, expected=record['revision'])
+
+    def look(self):
+        return self.previews.start('box', self.request(look=True), self.store)[1]['state']
+
+    def test_the_job_captures_the_material_as_kept_and_its_edits_on_the_model_alone(self):
+        status, view = self.previews.start('box', self.request(changes=dict(size=1.5)), self.store)
+        self.assertEqual(status, 202, view)
+        assets = Path(self.wait_command()['assets'])
+        pins = json.loads((assets / 'pins.json').read_text(encoding='utf-8'))
+        rows = {(r['kind'], r['id']): r for r in pins['rows']}
+        self.assertEqual(rows[('material', 'tile')]['state'], 'ok', rows)
+        self.assertEqual(rows[('material', 'tile')]['digest'], self.store.capture('material', 'tile')[2])
+        self.assertEqual(json.loads((assets / 'models' / 'box' / 'asset.json').read_text(encoding='utf-8'))['size'], 1.5)
+        self.assertEqual(view['key'], bake_preview.inputs_of('box', self.record, bake_preview.draft_of(self.record, dict(size=1.5)),
+                                                             self.record['files'], bake_preview.stage_of(STAGE), 0,
+                                                             bake_preview.slot_materials(
+                                                                 self.record, lambda i: self.store.capture('material', i)))[1])
+        self.gate.write_text('go')
+        self.wait(view['id'], 'ready')
+
+    def wait_command(self):
+        end = time.monotonic() + 6
+        while not self.commands and time.monotonic() < end:
+            time.sleep(.02)
+        return self.commands[0]
+
+    def test_a_picture_replaced_bakes_anew_and_a_repeat_changed_does_not(self):
+        status, view = self.previews.start('box', self.request(), self.store)
+        self.gate.write_text('go')
+        self.wait(view['id'], 'ready')
+        self.assertTrue(self.cleared(view['id']))
+        self.assertEqual(self.look(), 'ready')
+        self.material(repeat=[64, 64])
+        self.assertEqual(self.look(), 'ready')          # (a slot's look is its model's mapping: the repeat is not read)
+        self.material(colour=(200, 30, 30))
+        self.assertEqual(self.look(), 'none')
+        status, view = self.previews.start('box', self.request(), self.store)
+        self.wait(view['id'], 'ready')
+        self.assertTrue(self.cleared(view['id']))
+        self.material(values=dict(shine=0.9))          # (its shine is light the relight reads)
+        self.assertEqual(self.look(), 'none')
+        # (baked again; then the material deleted: its state is the input, a new bake; restored, the kept one found)
+        status, view = self.previews.start('box', self.request(), self.store)
+        self.wait(view['id'], 'ready')
+        self.assertTrue(self.cleared(view['id']))
+        self.assertEqual(self.look(), 'ready')
+        self.store.delete('material', 'tile')
+        self.assertEqual(bake_preview.slot_materials(self.record, lambda i: self.store.capture('material', i)), dict(tile='missing'))
+        self.assertEqual(self.look(), 'none')
+        (entry,) = [d['entry'] for d in self.store.deleted('material') if d['id'] == 'tile']
+        self.store.restore('material', entry)
+        self.assertEqual(self.look(), 'ready')
+
+    def test_the_installs_blank_stage_is_an_input(self):
+        """Another install, or the install's blank stage changed: a new bake; the same bytes elsewhere: the same."""
+        stage = self.root / 'XEW' / 'XComGame' / 'CookedPCConsole' / 'CB2_MP_Blank.upk'
+        stage.parent.mkdir(parents=True)
+        stage.write_bytes(b'blank stage, one')
+        none = self.look()
+        self.gate.write_text('go')
+        status, view = self.previews.start('box', self.request(), self.store)
+        self.wait(view['id'], 'ready')
+        self.assertTrue(self.cleared(view['id']))
+        self.assertEqual((none, self.look()), ('none', 'ready'))
+        self.assertEqual(self.previews.jobs[view['id']]['inputs']['stageMap'], bake_preview.stage_digest(self.root))
+        stage.write_bytes(b'blank stage, two')
+        self.assertEqual(self.look(), 'none')
+        stage.write_bytes(b'blank stage, one')
+        self.assertEqual(self.look(), 'ready')
+
+    def test_a_model_bound_to_none_keeps_the_key_it_had(self):
+        record = dict(self.record, slots=[{k: v for k, v in s.items() if k != 'material'} for s in self.record['slots']])
+        draft = bake_preview.draft_of(record, {})
+        plain = bake_preview.inputs_of('box', record, draft, record['files'], bake_preview.stage_of(STAGE), 0)
+        self.assertEqual(bake_preview.inputs_of('box', record, draft, record['files'], bake_preview.stage_of(STAGE), 0,
+                                                bake_preview.slot_materials(draft, None)), plain)
+        self.assertNotIn('materials', plain[0])
+
+
 if __name__ == '__main__':
     unittest.main()
