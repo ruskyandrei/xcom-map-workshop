@@ -1,7 +1,9 @@
 """A material's program (shader_slice.py, shader_eval.py): made-up shaders for each rule (a lerp by the vertex
-colour, a UV scaled in the pixel shader, an input it refuses), and on the install ENV_ForestGround's program as the
-game mixes its layers, a one-texture prop, a tinted building, a cut-out, a material reading two UV channels, and the
-colour sliced from the lightmap pass agreeing with the pass without one."""
+colour, a UV scaled in the pixel shader, an input it refuses, a lightmap pass whose highlight dots the camera's
+reflection with the basis before its normal's), and on the install ENV_ForestGround's program as the game mixes its
+layers, a one-texture prop, a tinted building, a cut-out, a material reading two UV channels, the colour sliced from
+the lightmap pass agreeing with the pass without one, a prop's normal its normal map's whatever the camera, and no
+lightmap pass of the install giving a normal that turns with the camera (F-632)."""
 from pathlib import Path
 import json
 import struct
@@ -301,6 +303,100 @@ class Particles(unittest.TestCase):
         self.assertIsNone(ss.stream('FParticleVertexFactory', 'texcoord', 3, 0))
 
 
+# the lightmap basis as the game's lightmap pass holds it
+BASIS_C6 = floats(-0.707106769, -0.408248305, 0.577350259, 0.707106769)
+BASIS_C7 = floats(0.816496611, 0.577350259, 0, 0)
+
+
+def basis_dots(reg, out):
+    """dp2add/dp3 rows of `reg` with the three basis vectors into register `out`'s xyz."""
+    return (op(90, [d('r', out, 'x'), s('r', reg, 'yzzw'), s('c', 7), s('c', 7, 'zzzz')])
+            + op(8, [d('r', out, 'y'), s('r', reg), s('c', 6)])
+            + op(8, [d('r', out, 'z'), s('r', reg, 'yzxw'), s('c', 6, 'yzww')]))
+
+
+def lightmap_pass(highlight_first=True, normal_map=True):
+    """ps_3_0 of a lightmap pass as PROP_Objects' compiles (F-632): the camera vector (texcoord6) reflected about the
+    normal (R = 2 (N.V) N - V) and dotted with the basis for the lightmap's highlight, the normal (its normal map read
+    by UV 0 and unpacked) dotted with it for the diffuse weights, the highlight's dots first or last. Without a normal
+    map the normal is (0, 0, 1), folded away: only the reflection is dotted."""
+    w = [0xFFFF0300] + ctab([('PixelTexture2D_0', 3, 0, 1)])
+    w += op(81, [d('c', 1)] + floats(2, -1, 0, 1)) + op(81, [d('c', 6)] + BASIS_C6) + op(81, [d('c', 7)] + BASIS_C7)
+    w += dcl(5, 0, d('v', 0, 'xy')) + dcl(5, 6, d('v', 1, 'xyz'))
+    w += op(31, [0x80000000 | (2 << 27), d('s', 0)])
+    w += op(36, [d('r', 1, 'xyz'), s('v', 1)])                                         # nrm r1.xyz, v1: V
+    if normal_map:
+        w += op(66, [d('r', 2), s('v', 0), s('s', 0)])                                 # texld r2, v0, s0
+        w += op(4, [d('r', 2, 'xyz'), s('r', 2), s('c', 1, 'xxxx'), s('c', 1, 'yyyy')])  # 2 t - 1
+        w += op(36, [d('r', 3, 'xyz'), s('r', 2)])                                     # nrm r3.xyz: N
+        w += op(8, [d('r', 1, 'w'), s('r', 3), s('r', 1)])                             # N.V
+        w += op(5, [d('r', 2, 'xyz'), s('r', 1, 'wwww'), s('r', 3)])
+        w += op(4, [d('r', 1, 'xyz'), s('r', 2), s('c', 1, 'xxxx'), s('r', 1, mod=1)])   # R = 2 (N.V) N - V
+        diffuse, highlight = basis_dots(3, 5), basis_dots(1, 4)
+        w += (highlight + diffuse) if highlight_first else (diffuse + highlight)
+        w += op(2, [d('r', 4, 'xyz'), s('r', 4), s('r', 5)])
+    else:
+        w += op(4, [d('r', 1, 'xyz'), s('r', 1, 'zzzz'), s('c', 1, 'zzxz'), s('r', 1, mod=1)])   # R = (0, 0, 2 V.z) - V
+        w += basis_dots(1, 4)
+    w += op(1, [d('oC', 0, 'xyz'), s('r', 4)]) + op(1, [d('oC', 0, 'w'), s('c', 1, 'wwww')])
+    return code(w + [0x0000FFFF])
+
+
+def lightmap_part(ps):
+    """The pass as slice_material's `part` makes it: UV 0 from texcoord0, the tangent-space camera vector from
+    texcoord6 (as numeric_kinds names it), its texture the Normal parameter."""
+    import sm3
+    vs_out = {('texcoord', 0, c): ss.Affine({('texcoord', 0, c): 1.0}) for c in range(2)}
+    vs_out.update({('texcoord', 6, c): ss.Complex({('constant', 'CameraWorldPos')}) for c in range(3)})
+    kinds = {('texcoord', 6, c): {'kind': 'cameraVector', 'component': c} for c in range(3)}
+    uniforms = {'pixelVectors': [], 'pixelScalars': [], 'texturesCube': [], 'vertexVectors': [], 'vertexScalars': [],
+                'textures2d': [shader_cache.Expr('TextureParameter', {'name': 'Normal', 'index': 0})]}
+    program = {'version': ss.PROGRAM_VERSION, 'shaders': {}, 'ends': {}, 'inputs': {}, 'constants': {}, 'textures': {},
+               'code': [], 'outputs': {}, 'refused': {}}
+    return ss.Part('n', ss.Flow(sm3.decode(ps)), vs_out, uniforms, {}, program, kinds=kinds), program
+
+
+def normal_at(program, texel, camera):
+    """The program's normal output for one normal-map texel and one tangent-space camera vector."""
+    inputs = {'uv0': np.array([[0.25, 0.75]]), 'cameraVector': np.array([camera], dtype=np.float64)}
+    textures = {k: flat(texel) for k in program['textures']}
+    return shader_eval.run(program, inputs, textures, n=1)['normal'][0]
+
+
+class LightmapNormal(unittest.TestCase):
+    """The normal is the register the lightmap pass dots with the basis for its diffuse weights, never the camera's
+    reflection its highlight dots with the same basis (F-632, KB-123: that normal had turned a model's light with the
+    camera)."""
+
+    def test_the_normal_not_the_reflection(self):
+        texel = (0.7, 0.4, 0.9, 1.0)
+        unpacked = np.array(texel[:3]) * 2 - 1
+        unpacked /= np.linalg.norm(unpacked)
+        for first in (True, False):
+            part, program = lightmap_part(lightmap_pass(highlight_first=first))
+            program['outputs']['normal'] = ss.normal_end(part)
+            kinds = {src_['kind'] for srcs in program['inputs'].values() for src_ in srcs if src_}
+            self.assertEqual(kinds, {'uv'}, first)                         # the camera is not read
+            for camera in ([0.0, 0.0, 1.0], [0.6, -0.3, 0.74], [-0.8, 0.5, 0.33]):
+                np.testing.assert_allclose(normal_at(program, texel, camera), unpacked, rtol=1e-6, atol=1e-7,
+                                           err_msg=f'highlight first {first}, camera {camera}')
+
+    def test_only_the_reflection_is_refused(self):
+        part, program = lightmap_part(lightmap_pass(normal_map=False))
+        with self.assertRaises(ss.Refused) as caught:
+            ss.normal_end(part)
+        self.assertIn('reflection', str(caught.exception))
+        self.assertEqual(program['code'], [])
+
+    def test_made_from_camera(self):
+        import sm3
+        part, _ = lightmap_part(lightmap_pass())
+        dots = [i for i, ins in enumerate(part.flow.code) if ins.op in ('dp3', 'dp2add') and any(s_.reg.index in (6, 7) and s_.reg.kind == 'c' for s_ in ins.srcs)]
+        made = [ss.made_from_camera(part, i, part.flow.code[i].srcs[0].reg) for i in dots]
+        self.assertEqual(made, [True] * 3 + [False] * 3)            # the highlight's three dots, then the normal's
+        self.assertEqual(part.flow.code[dots[3]].srcs[0].reg, sm3.Register('r', 3))
+
+
 @unittest.skipUnless(CACHE and CACHE.exists(), NO_CACHE)
 class Install(unittest.TestCase):
     @classmethod
@@ -366,6 +462,52 @@ class Install(unittest.TestCase):
                 if s_ and s_['kind'] == 'uv':
                     channels.setdefault(s_['channel'], set()).add(s_['component'])
         self.assertEqual(channels, {0: {0, 1}, 1: {0, 1}})
+
+    def test_a_props_normal_is_its_normal_maps(self):
+        # PROP_Objects (the arcade machine's master, and every model slot's control): its lightmap pass dots the
+        # camera's reflection with the basis before the normal (F-632); the normal is the normal map's, whatever the
+        # camera
+        program, _ = self.program('acad640d49963317188f94ad316e49b8')
+        texel = (0.7, 0.4, 0.9, 1.0)
+        unpacked = np.array(texel[:3]) * 2 - 1
+        unpacked /= np.linalg.norm(unpacked)
+        colours = {t.get('parameter'): texel for t in program['textures'].values()}
+        for camera in ([0.0, 0.0, 1.0], [0.6, -0.3, 0.74], [-0.8, 0.5, 0.33]):
+            out = shader_eval.run(program, dict(self.inputs(), cameraVector=np.array([camera])), self.textures(program, colours))
+            np.testing.assert_allclose(out['normal'][0], unpacked, rtol=1e-6, atol=1e-7, err_msg=str(camera))
+
+    def inputs(self):
+        return {'uv0': np.array([[0.25, 0.75]]), 'uv1': np.array([[0.5, 0.5]]), 'uv2': np.array([[0.1, 0.1]]),
+                'uv3': np.array([[0.2, 0.4]]), 'color': np.array([[1.0, 1.0, 1.0, 1.0]]),
+                'worldPosition': np.array([[10.0, 20.0, -500.0, 1.0]]), 'worldTangent': np.array([[1.0, 0, 0]]),
+                'worldBinormal': np.array([[0, 1.0, 0]]), 'worldNormal': np.array([[0, 0, 1.0]]), 'tangentSign': np.array([1.0])}
+
+    def test_no_normal_turns_with_the_camera(self):
+        # every lightmap pass of the install: its normal, where it slices, is the same for any camera vector with flat
+        # textures (a bump offset moves only where its textures are read; a reflection would turn)
+        sliced = turned = 0
+        for smap in self.cache.maps:
+            refs = self.cache.shader_refs(smap).get(ss.FACTORY) or {}
+            ps, vs = ss.pick(refs, ss.LMAP_PS, ss.FOW), ss.pick(refs, ss.LMAP_VS, ('',))
+            if not ps or not vs:
+                continue
+            vshader = self.cache.shader(refs[vs])
+            program = {'version': ss.PROGRAM_VERSION, 'shaders': {}, 'ends': {}, 'inputs': {}, 'constants': {},
+                       'textures': {}, 'code': [], 'outputs': {}, 'refused': {}}
+            try:
+                part = ss.Part('n', ss.Flow(self.cache.shader(refs[ps])), ss.vertex_outputs(vshader), self.cache.uniforms(smap),
+                               {}, program, kinds=ss.numeric_kinds(vshader))
+                program['outputs']['normal'] = ss.normal_end(part)
+                outs = [shader_eval.run(program, dict(self.inputs(), cameraVector=np.array([camera])),
+                                        {k: flat((0.7, 0.4, 0.9, 0.5)) for k in program['textures']})['normal'][0]
+                        for camera in ([0.6, -0.3, 0.74], [-0.8, 0.5, 0.33])]
+            except ss.Refused:
+                continue
+            sliced += 1
+            if not np.allclose(outs[0], outs[1], atol=1e-5):
+                turned += 1
+        self.assertGreater(sliced, 400)
+        self.assertEqual(turned, 0, f'{turned} of {sliced} lightmap passes give a normal that turns with the camera')
 
     def test_lightmap_pass_gives_the_same_colour(self):
         program, smap = self.program('172d031942d928ea4848ee82989329c6')

@@ -18,11 +18,11 @@ Statuses:
   its group, and a car's blast on it is a car's. A gone model's shadow is the game's own (F-710); the fire is the car's
   and lasts (F-713). Left for EXP-198: the debris effects with the game's whole parameter sets (F-714), the wreck's top
   as a floor (F-715), a second mesh's collision.
-- F-630, F-641, F-645 (19 December, stage L3b; [EXP-197](experiments/EXP-197-the-asset-views-light-against-the-game.md)
+- F-641, F-645 (19 December, stage L3b; [EXP-197](experiments/EXP-197-the-asset-views-light-against-the-game.md)
   played its trial, F-631). The game lights a model's sun-facing sides as the Bake preview does (F-640), a cut model
-  as one, with sharp shadows (F-643). Left: the page's live light drawing those sides dark (F-630, KB-123, a page bug
-  by the game's answer), the preview darker and warmer than the game (F-641, KB-125), and cover on a tile the model
-  gives it, not stood on (F-645).
+  as one, with sharp shadows (F-643). The page's live light drawing those sides dark (F-630, KB-123) was a page bug
+  by the game's answer and is fixed in the slice of a material's normal (F-632, F-633), offline. Left: the preview
+  darker and warmer than the game (F-641, KB-125), and cover on a tile the model gives it, not stood on (F-645).
 - F-654 (19 December, stage M2's second half). Game materials named on made pieces' zones are the project format's
   (F-653), built offline; the trial for EXP-195 waits on a day map: a wall's inside faces given a material, a raised
   floor broken from below and above, a roof, a building's wall cut down, a prefab's named pieces.
@@ -6798,9 +6798,10 @@ traps, in the game-test skill).
 ## The asset view's light (the asset library plan, stage L3b)
 
 ### F-630 · A model's live light in the Game look draws faces turned to the sun dark, changing as the camera turns
-**Open** (19 December 2026, stage L3b's offline trial; KB-123). **The game lights those faces**
-([EXP-197](experiments/EXP-197-the-asset-views-light-against-the-game.md), F-640): the page's live light is wrong, a
-page bug; its cause is still not found.
+**Fixed** (19 December 2026, stage L3b's offline trial; KB-123, taken out). The cause: the program's `normal` was the
+camera's reflection about the normal, which the lightmap pass's highlight dots with the basis first (F-632); the fix
+and its readings are F-632 and F-633. **The game lights those faces**
+([EXP-197](experiments/EXP-197-the-asset-views-light-against-the-game.md), F-640), so it was a page bug.
 - **What was seen.** A plain box imported with no material (glTF's default: white, rough, metal) was opened in the
   asset view in the Game look, lit live, under both Stage and As in map (URB_TruckStop_EWI's sun, 39.8 degrees up).
   It drew black from the battle camera's first turn, with the sun behind the camera, top face included. At other
@@ -6832,6 +6833,54 @@ page bug; its cause is still not found.
   (14 s and 21 s), from the battle camera at zoom 1 and near, at 1600 by 1000. The map view's pictures of the
   placements were taken in their Build's light.
 - **Where it is.** The notes and the checks for the game test are kept privately with the trial.
+
+### F-632 · A material's program took the camera's reflection for its normal, where its lightmap pass's highlight dots that with the basis first
+**Fixed** (19 December 2026; F-630, KB-123; program version 2, export 64, piece version 16).
+- **The cause.** `shader_slice.normal_end` took the first register the lightmap pass dots with the lightmap's three
+  basis vectors. PROP_Objects' pass works out the camera's reflection about the normal (R = 2 (N·V) N - V) and dots
+  it with the basis for the highlight it takes from the lightmap (raised to a power by log and exp) before it dots the
+  normal itself for the diffuse weights. So the program's `normal` was R, and the page lit a face by R against the
+  light: black where the sun stands behind the camera and strikes the face at a slant (R points away from it), bright
+  where R met the sun, right only where the face is square to the view.
+- **Not new.** The same picture of the same box (Game look, the same map's sun, the same camera) at 04ea9931 (before
+  L1d's slots on their bases), 8f605b7b (L1d merged) and f1db2224 gave the same pixels: it came with the program's
+  normal, not with L1d or the light stage.
+- **How wide.** Any material whose lightmap pass takes a highlight from the lightmap. Of the install's 854 shader maps
+  with such a pass, the old rule gave 741 normals and 606 of them turned with the camera; on URB_TruckStop_EWI's export
+  139 of 312 programs' normals read the camera vector (PROP_Objects, PROP_DifOpc_Nrm, BLDG_Floors, BLDG_Accessories,
+  PROP_DifEms and more), while PROP_DifEms_Nrm (the map's drum pallet's) and BLDG_Enterable read none. A game prop on
+  one of those masters turned with the camera in the map view too: its live sun and its directional lightmap read the
+  same normal.
+- **The fix.** `normal_end` passes over a dotted register worked out from the tangent-space camera vector
+  (`made_from_camera`: its instructions followed back, a texture read's value a leaf, so a bump offset's normal is
+  kept) and takes the next. Where only the reflection is dotted (161 maps: a flat normal the compiler folded away) the
+  normal is refused, and the page keeps the mesh's own. Program version 2; export 64 and piece version 16, so that
+  programs sliced by the old rule are made again. The asset page slices its slots' programs as it serves them: a
+  restarted server draws models with the fix.
+- **The bases a model's slot is drawn on.** PROP_Objects (the control) and PROP_DifOpc_Nrm (the cut-out base) had R
+  and now have the normal map's normal; PROP_DifEms_Nrm (the glowing base) and BLDG_Enterable are unchanged;
+  PROP_Glass has no normal, before and after. A slot's backs are its base's program on turned triangles.
+
+### F-633 · A model's live light read face by face before and after F-632's fix
+**Fixed**, offline (19 December 2026; F-630).
+- **How it was read.** A plain box imported with no material (1.3 by 1 by 0.6 metres) in the asset view, the battle
+  camera at zoom 0.6, headless at 1600 by 1000; a patch at each face's middle, luma 0 to 255.
+- **As in map** (URB_TruckStop_EWI's sun, 39.8 degrees up, behind the camera at turn 0). Before: from turn 0 the three
+  faces the sun strikes read 2.1; from turn 2 the east face 113.5 and the top 145; from turn 4 the top 216; from turn 6
+  the south face 116.7. After: the east face 157.8, the south 166.3 and the top 171.5 to 176.5 from every turn; the
+  faces turned from the sun 3.6 to 7.3.
+- **A Bake preview** of the same: before, the top 32.1 from turn 0 and 186.5 from turn 2, the east face 52.8 and 87.9
+  (its directional lightmap read the same normal); after, the east face 145.9, the south 166.8 and the top 169.0 from
+  both.
+- **The stage's sun** (heading 139, height 40): after, the lit faces 192 to 214 from every turn, the Neutral look's
+  208 to 228, a Bake preview's 186 to 205.
+- **The map view.** The box placed plainly and mirrored, in live light: the faces the sun strikes 153 to 194 from turns
+  0 and 2, alike in both placements; shaded 3.1. The specimen model placed plainly and mirrored draws its sun-facing
+  sides lit.
+- **Noted, not changed.** A face turned from the sun reads 0 to 7 in the Game look's live light, under the stage's
+  fill too: a live static piece takes no sky light there (F-182); a Bake preview gives it 33 to 42.
+- EXP-197's game run, in which the game agreed with the Bake preview and not with the live light, was played before
+  this fix.
 
 ### F-640 · In the game a placed model's sun-facing sides are lit as its Bake preview draws them, not as its live light
 **Verified** (19 December 2026, [EXP-197](experiments/EXP-197-the-asset-views-light-against-the-game.md); F-630,

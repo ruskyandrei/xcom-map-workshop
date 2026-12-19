@@ -213,7 +213,9 @@ CHECKS = (
     Check('asset-light', lambda c: __import__('browser_assets').check_asset_light(c),
           'the asset view\'s light and looks (stage L3b): Source look and Compare\'s divider, Game camera, the Lightmap '
           'view, the stage\'s sun and test light by their gizmos (Snap off and on), and where an install is set a Bake '
-          'preview run to its end, made stale, cancelled and left behind by opening another model',
+          'preview run to its end, made stale, cancelled and left behind by opening another model; a plain box\'s '
+          'sun-facing faces in the Game look\'s live light read the same from two turns, near the Neutral look\'s and a '
+          'Bake preview\'s (KB-123)',
           needs=('projects',), when=ON_BAR, full=False),
     Check('library', lambda c: check_library(c.page, c.is_bar), 'the Add panel: this map\'s pieces'),
     Check('cover', on_page(check_cover), 'cover blocks and invisible floors'),

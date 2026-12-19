@@ -14,7 +14,8 @@ Where each output ends (`ENDS`):
 - colour: the value the shader scales by `DiffuseOverrideParameter`'s w and adds its xyz to (the engine's override
   for its view modes), in whatever form (mad, mul then add);
 - highlight: the same with `SpecularOverrideParameter`; its power is the exponent of the `pow` whose result scales it;
-- normal: the register dotted with the lightmap basis constants;
+- normal: the register dotted with the lightmap basis constants that is not made from the camera vector (the lightmap
+  highlight dots the camera's reflection with them too: normal_end);
 - glow: the base pass's colour output with every engine light term set to zero and folded;
 - cut-out: the value `texkill` tests in the base pass;
 - opacity (a see-through material): the base pass's output alpha.
@@ -46,7 +47,8 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'upk'))
 import sm3  # noqa: E402
 
-PROGRAM_VERSION = 1
+PROGRAM_VERSION = 2       # 2: `normal` is the material's normal, never the lightmap highlight's reflection of the
+                          # camera, which version 1 took where the pass dotted it with the basis first (F-632)
 FACTORY = 'FLocalVertexFactory'
 COMPONENTS = 'xyzw'
 FLOW = {'if', 'else', 'endif', 'loop', 'endloop', 'rep', 'endrep', 'call', 'callnz', 'ret', 'label', 'break'}
@@ -1053,18 +1055,62 @@ def specular_power(light, end):
 
 
 def normal_end(lmap):
-    """The normal: the register the lightmap pass dots with the basis constants (its xyz)."""
+    """The normal: the register the lightmap pass dots with the basis constants (its xyz) to weigh the lightmap's three
+    directions. A pass that also takes a highlight from the lightmap (PROP_Objects' and most props' and buildings')
+    dots the camera's reflection about the normal with the same basis, often first (F-632): a register made from the
+    camera vector is never the normal, so the first dotted register that is not is taken. Where none is left the
+    normal is a constant the compiler folded (a material with no normal map): refused, and the page keeps the mesh's
+    own."""
     flow = lmap.flow
     basis_regs = {reg for reg, values in flow.literals.items()
                   if any(abs(v - b) < 1e-6 for v in values for b in BASIS[:2])}
+    reflected = False
     for i, ins in enumerate(flow.code):
         if ins.op in ('dp3', 'dp2add') and any(s.reg in basis_regs for s in ins.srcs):
             other = [s for s in ins.srcs[:2] if s.reg not in basis_regs]
             if len(other) != 1:
                 continue
             reg = other[0].reg
+            try:
+                if made_from_camera(lmap, i, reg):
+                    reflected = True
+                    continue
+            except Refused:
+                continue
             return lmap.output(i, reg, [0, 1, 2])
+    if reflected:
+        raise Refused('end', 'only the camera\'s reflection is dotted with the lightmap basis (a folded normal)')
     raise Refused('end', 'no normal dotted with the lightmap basis')
+
+
+def made_from_camera(part, end, reg):
+    """Whether `reg`'s xyz as it stands before instruction `end` is worked out from the tangent-space camera vector (a
+    reflection or a highlight's half vector), not only read through a texture's coordinates (as a bump offset reads
+    it): its instructions followed back as `backward` does, a texture read's value a leaf."""
+    flow = part.flow
+    needed = {(reg, c) for c in range(3)}
+    for i in range(end - 1, -1, -1):
+        ins = flow.code[i]
+        if ins.dest is None or ins.op in FLOW or ins.op == 'texkill':
+            continue
+        hit = [COMPONENTS.index(c) for c in ins.dest.mask if (ins.dest.reg, COMPONENTS.index(c)) in needed]
+        if not hit:
+            continue
+        for c in hit:
+            needed.discard((ins.dest.reg, c))
+        if ins.op not in ('texld', 'texldl'):
+            needed |= set(reads(ins, hit))
+    for leaf, c in needed:
+        dcl = flow.inputs.get(leaf) if leaf.kind == 'v' else None
+        if dcl is None or dcl.usage is None:
+            continue
+        try:
+            source = pixel_input(dcl, c, part.vs_out, part.tag, part.kinds, part.factory, part.screen)
+        except Refused:
+            continue
+        if source.get('kind') == 'cameraVector':
+            return True
+    return False
 
 
 def _hex(sid):

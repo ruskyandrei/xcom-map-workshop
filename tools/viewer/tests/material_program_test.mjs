@@ -33,6 +33,31 @@ for (const c of cases) {
   assert.equal(programGlsl(other).key, glsl.key, c.name);
 }
 
+// a material's normal never turns with the camera (F-632, KB-123): each case's normal is the same run again with other
+// tangent-space camera vectors; the prop's (PROP_Objects, every model slot's control) is its normal map's, unpacked,
+// and its program reads no camera vector at all (its lightmap pass's highlight dots the camera's reflection with the
+// basis before the normal: program version 1 had taken that reflection for the normal)
+for (const c of cases.filter(x => x.program.outputs.normal)) {
+  const textures = Object.fromEntries(Object.entries(c.textures).map(([k, colour]) => [k, () => colour]));
+  const at = camera => runProgram(c.program, { ...c.inputs, cameraVector: camera }, textures).normal;
+  const first = at([0.6, -0.3, 0.74]);
+  for (const camera of [[0, 0, 1], [-0.8, 0.5, 0.33], [0.1, 0.9, 0.42]]) {
+    at(camera).forEach((v, k) => assert.ok(Math.abs(v - first[k]) < 1e-6, `${c.name}: its normal turns with the camera ${camera}`));
+  }
+}
+{
+  const prop = cases.find(c => c.base === 'acad640d49963317188f94ad316e49b8');
+  assert.ok(prop.program.version >= 2 && prop.program.outputs.normal, 'the prop case: program version 2, a normal');
+  assert.equal(inputsRead(prop.program).cameraVector, false);
+  assert.doesNotMatch(programGlsl(prop.program).vertexBody, /vProgCamera/);
+  const normalMap = Object.entries(prop.program.textures).find(([, t]) => t.parameter === 'Normal')[0];
+  const texel = prop.textures[normalMap];
+  const unpacked = texel.slice(0, 3).map(v => 2 * v - 1), length = Math.hypot(...unpacked);
+  const textures = Object.fromEntries(Object.entries(prop.textures).map(([k, colour]) => [k, () => colour]));
+  const normal = runProgram(prop.program, { ...prop.inputs, cameraVector: [-0.8, 0.5, 0.33] }, textures).normal;
+  normal.forEach((v, k) => assert.ok(Math.abs(v - unpacked[k] / length) < 1e-6, `the prop's normal ${normal} is its normal map's`));
+}
+
 // what each reads
 const forest = cases.find(c => c.name === 'ENV_ForestGround').program;
 const read = inputsRead(forest);
