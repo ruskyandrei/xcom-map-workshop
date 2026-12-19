@@ -981,7 +981,7 @@ assetAtmosphere = () => assetView.atmosphere();
 const materialView = createMaterialView({
   $, banner, camera, controls, flashHint, mapName: () => (builderMode ? builder.doc?.name ?? 'the prefab' : mapLabel(activeMapId) || 'the map'),
   material, materialCache, materialKey, projector, renderer, track, viewport, frame: assetView.frame, importer: () => assetImport,
-  closeModel: () => assetView.close(), onSaved: id => { materialCards.changed(id); assetWindow.changed(id); zoneRows.forgetOffers(); },
+  closeModel: () => assetView.close(), onSaved: id => { materialCards.changed(id); assetWindow.changed(id); zoneRows.forgetOffers(); zones.materialSaved(id); },
   // (made further down: called through, since they are not made yet while this runs)
   lightButton: () => lightButton(), showPop: id => showPop(id) });
 // The made pieces (made_handles.js and the four modules below, made in their code's order: ARCHITECTURE.md, "The

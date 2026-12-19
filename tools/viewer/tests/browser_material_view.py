@@ -1,0 +1,477 @@
+"""Materials made from pictures in the editor (browser_smoke.py --only material-view; the asset library plan, section 41,
+mock 5B; stage L4b). On the Bar, with pictures the check makes in the page: a GIF dropped alone refused with its
+remedy, nothing opened; a colour picture and an OpenGL normal map dropped on the view opening a draft at once, each
+picture's reading said, the normal's green guessed from its name and changed (one undo step), a texture's size chosen
+with its cost; the repeat's white dot dragged with Snap off (nothing rounded) and Snap on (the step), undone; a draft
+closed asks first and says it is not kept; saved, then saved again as a new material mapped Along (fitted once up);
+the Assets side's Materials chip and In this map; a made wall's face given the first under the picker's Mine (drawn,
+one undo step, undone, redone) and its band the second (its texture handles on the band: KB-142); a material saved
+again offering its zone "Update to revision 2", never on its own; a made ground on the Bar's floor look drawn in its
+donor's three materials, its top (slot 2) given a material from pictures (KB-148); a model's slot bound to one under
+Choose… (Mine only), drawn, Reset, bound again and saved; `mapmaker shots asset`'s page steps for a material; and where
+a game install is set, the project set up only through the page saved, built quick, and its built map read back: the
+wall's face, the ground's top and the model's slot each hold the material's instance.
+
+The run's server holds the fixture model in its scratch assets folder and is given the settings' game install, read
+only (browser_smoke.py ALL_RUNS: assets=True, install=True); a server without them skips the parts that need them.
+Every material and model it makes is named after the run, so it runs again on the same server."""
+import sys
+import time
+from pathlib import Path
+
+from browser_common import open_viewer, skip, type_project_name
+from browser_walls import key
+import browser_material_pick as bmp
+
+HERE = Path(__file__).resolve().parent
+
+# Pictures made in the page: a brick colour picture, a normal map with its rows' edges raised, a GIF the server refuses.
+PICTURES = r"""async specs => {
+  const out = [];
+  for (const [name, kind, w, h] of specs) {
+    if (kind === 'gif') { out.push(new File([new Uint8Array([71, 73, 70, 56, 57, 97, 1, 0, 1, 0, 0, 0, 0])], name, { type: 'image/gif' })); continue; }
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    if (kind === 'brick') {
+      g.fillStyle = '#c8c0b0'; g.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += h / 8) for (let x = ((y / (h / 8)) % 2) * w / 8; x < w + w / 4; x += w / 4) {
+        g.fillStyle = `hsl(${8 + (x * 7 + y * 3) % 14}, 55%, ${34 + (x + y) % 12}%)`; g.fillRect(x - w / 8 + 3, y + 3, w / 4 - 6, h / 8 - 6);
+      }
+    } else {
+      const img = g.createImageData(w, h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = 4 * (y * w + x), ry = y % (h / 8), edge = ry < 4 ? -0.5 : ry > h / 8 - 4 ? 0.5 : 0;
+        img.data[i] = 128; img.data[i + 1] = 128 + edge * 120; img.data[i + 2] = 230; img.data[i + 3] = 255;
+      }
+      g.putImageData(img, 0, 0);
+    }
+    out.push(new File([await new Promise(r => c.toBlob(r, 'image/png'))], name, { type: 'image/png' }));
+  }
+  return out;
+}"""
+# The pictures dropped on an element of the page, as a drag from the desktop drops them.
+DROP = """async ([specs, target]) => {
+  const files = await (%s)(specs);
+  const dt = new DataTransfer(); for (const f of files) dt.items.add(f);
+  const el = document.querySelector(target);
+  for (const type of ['dragenter', 'dragover']) el.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+  el.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  return files.map(f => f.name);
+}""" % PICTURES
+INFO = 'viewer.materialView.info()'
+# A ground patch on the Bar's floor piece's look (three slots, its top the third: KB-148), pasted on that piece.
+GROUND_LOOK = dict(mesh='URB_Bar_FRAC.Meshes.URB_Bar_384CFloor', material='TexLibrary_Roof.Materials.Roof_AsphaltA-B_BLEND', measure=1)
+GROUND = dict(kind='ground', version=5, ground=dict(free=1, x0=0, x1=384, y0=0, y1=384, z0=-8, z1=0, shape='patch', seed=1, look=GROUND_LOOK))
+PASTE_GROUND = """async ([made, at]) => {
+  const T = await import('/vendor/three/three.module.js');
+  const donor = [...viewer.roots.values()].find(r => viewer.data.meshes[r.userData.source.mesh]?.name === made.ground.look.mesh);
+  if (!donor) return null;
+  await viewer.pasteSnapshot({ entries: [{ source: donor.userData.source, matrix: donor.matrix.clone(),
+    state: { tinted: false, flags: null, generated: made, blasts: null, breaksFurther: false } }], pivotIndex: 0, name: 'ground' },
+    new T.Matrix4().makeTranslation(...at));
+  return [viewer.gizmo.picks().ids[0], donor.userData.source.id];
+}"""
+# A piece's parts: their materials' uuids and triangles, and its source's materials
+PARTS = """id => { const r = viewer.roots.get(id); return { materials: r.userData.source.materials,
+  parts: r.userData.parts.map(p => ({ uuid: p.material?.uuid ?? null, tris: (p.geometry.index ? p.geometry.index.count : p.geometry.attributes.position.count) / 3 })) }; }"""
+
+
+def info(page):
+    return page.evaluate(f'() => {INFO}')
+
+
+def drop(page, specs, target='#viewport'):
+    return page.evaluate(DROP, [specs, target])
+
+
+def banner_text(page):
+    return page.evaluate("() => document.getElementById('projectBanner')?.hidden === false ? document.getElementById('projectBanner').textContent : ''")
+
+
+def check_refused(page, stamp):
+    """A GIF dropped alone: refused with its remedy, said in the banner; no material opened."""
+    drop(page, [[f'Smoke{stamp}_BaseColor.gif', 'gif', 1, 1]])
+    page.wait_for_function("() => document.getElementById('projectBanner')?.hidden === false && /No material made/.test(document.getElementById('projectBanner').textContent)",
+                           timeout=60000)
+    words = banner_text(page)
+    assert 'Not read:' in words and 'untried' not in words.lower(), words
+    assert not page.evaluate('viewer.materialView.isOpen')
+    page.evaluate("() => document.querySelector('#projectBanner button.close')?.click()")
+    return words
+
+
+def check_draft(page, stamp):
+    """A colour picture and an OpenGL normal map dropped on the view: a draft at once, its reading said, drawn; the
+    green changed and back; a size chosen with its cost. Gives the draft's info."""
+    names = drop(page, [[f'Smoke{stamp}_BaseColor.png', 'brick', 512, 512], [f'Smoke{stamp}_NormalGL.png', 'normal', 512, 512]])
+    page.wait_for_function(f"() => {INFO}?.drawnNow", timeout=120000)
+    m = info(page)
+    assert m['draft'] and not m['id'] and m['edit']['name'] == f'Smoke{stamp}', m['edit']['name']
+    assert page.evaluate("document.body.classList.contains('materialmode')") and page.evaluate("document.getElementById('lighting').value") == 'game'
+    rows = {r['what']: r for r in m['reading']}
+    assert set(rows) == set(names) and all(r['mark'] == 'ok' for r in rows.values()), m['reading']
+    assert rows[names[0]]['words'].startswith('Colour') and rows[names[1]]['words'].startswith('Normal'), m['reading']
+    assert m['edit']['normal']['green'] == 'opengl', m['edit']['normal']
+    assert 'Read from your pictures' in page.evaluate("document.getElementById('assetPanel').textContent")
+    # the green: DirectX chosen (one undo step), then put back by Ctrl+Z
+    page.locator('#assetPanel .matslot[data-role="normal"] .seg button', has_text='DirectX').click()
+    assert info(page)['edit']['normal'] == {'green': 'directx', 'by': 'given'} and info(page)['undo'] == 1
+    key(page, 'Control+z')
+    assert info(page)['edit']['normal']['green'] == 'opengl' and info(page)['undo'] == 0
+    # a size: the colour's next smaller one, its cost on its button
+    sizes = page.locator('#assetPanel .matslot[data-role="colour"] .costseg button')
+    page.wait_for_function("() => document.querySelectorAll('#assetPanel .matslot[data-role=\"colour\"] .costseg button').length > 1", timeout=60000)
+    assert all(sizes.nth(k).locator('small').inner_text() for k in range(sizes.count()))
+    other = next(k for k in range(sizes.count()) if sizes.nth(k).get_attribute('aria-pressed') == 'false')
+    label = sizes.nth(other).inner_text()
+    sizes.nth(other).click()
+    chosen = info(page)['edit']['sizes']['colour']
+    assert str(chosen[0]) in label, (chosen, label)
+    page.wait_for_function(f"() => {INFO}?.drawnNow && {INFO}.page.weight.textures.some(t => t.role === 'colour' && t.size[0] === {chosen[0]})", timeout=120000)
+    return info(page)
+
+
+def dot_drag(page, which, dx, dy):
+    at = page.evaluate(f"() => {INFO}.stage.dots[{which!r}]")
+    assert at, page.evaluate(f"() => {INFO}.stage")
+    page.mouse.move(at[0], at[1])
+    page.mouse.down()
+    page.mouse.move(at[0] + dx / 2, at[1] + dy / 2, steps=4)
+    page.mouse.move(at[0] + dx, at[1] + dy, steps=4)
+    page.mouse.up()
+    page.wait_for_timeout(200)
+
+
+def check_repeat(page):
+    """The wall's white dot dragged: Snap off, nothing rounded; Snap on, the linear step; each one undo step."""
+    dots = page.evaluate(f"() => {INFO}.stage.dots")
+    which = next(k for k in dots if k.startswith('wall'))
+    before = info(page)['edit']['repeat']
+    depth = info(page)['undo']
+    page.evaluate("viewer.setSnapMode('off')")
+    dot_drag(page, which, 37, -23)
+    after = info(page)['edit']['repeat']
+    assert after != before and info(page)['undo'] == depth + 1, (before, after)
+    assert any(abs(v - round(v)) > 1e-6 or round(v) % 16 for v in after), f'Snap off rounded the repeat: {after}'
+    key(page, 'Control+z')
+    assert info(page)['edit']['repeat'] == before
+    page.evaluate("viewer.setSnapMode('tile')")
+    dot_drag(page, which, 60, -40)
+    snapped = info(page)['edit']['repeat']
+    s = page.evaluate("async () => (await import('/snap_steps.js')).stepsOf('tile')")
+    steps = [s['across'], s['up']]
+    # (Keep its shape: the axis led moved by whole steps, the other in proportion)
+    assert snapped != before and any(snapped[i] != before[i] and abs((snapped[i] - before[i]) / steps[i] - round((snapped[i] - before[i]) / steps[i])) < 1e-6
+                                     for i in (0, 1)), (before, snapped, steps)
+    key(page, 'Control+z')
+    assert info(page)['edit']['repeat'] == before
+    page.evaluate("viewer.setSnapMode('off')")
+    return dict(off=after, on=snapped, steps=steps)
+
+
+def check_leave_draft(page):
+    """Close on a draft: the question says a draft not saved is not kept; Cancel keeps it open."""
+    page.locator('#materialButton').click()
+    page.locator('#materialClose').click()
+    page.wait_for_selector('#leaveDialog:not([hidden])', timeout=10000)
+    words = page.locator('#leaveName').inner_text()
+    assert 'A draft that is not saved is not kept' in words, words
+    page.locator('#leaveCancel').click()
+    assert page.evaluate('viewer.materialView.isOpen')
+    return words
+
+
+def save(page):
+    page.locator('#assetPanel button.accent', has_text='Save').click()
+    page.wait_for_function(f"() => {INFO}?.id && !{INFO}.dirty", timeout=120000)
+    return info(page)
+
+
+def check_save_as_along(page, stamp):
+    """The saved material mapped Along (fitted once up) and saved as a new one: Save as new from its menu."""
+    page.locator('#assetPanel .seg button', has_text='Along, fitted once up').click()
+    assert info(page)['edit']['mapping'] == 'along'
+    page.locator('#materialButton').click()
+    page.locator('#materialSaveAs').click()
+    page.locator('#materialSaveAsName').fill(f'Smoke{stamp} dado')
+    page.locator('#materialSaveAsOk').click()
+    page.wait_for_function(f"() => {INFO}?.edit.name === 'Smoke{stamp} dado' && !{INFO}.dirty", timeout=120000)
+    return info(page)
+
+
+def close_view(page):
+    page.locator('#materialButton').click()
+    page.locator('#materialClose').click()
+    page.wait_for_function('() => !viewer.materialView.isOpen', timeout=30000)
+
+
+def assets_cards(page, chip):
+    page.evaluate("() => viewer.showOpen('assets')")
+    page.wait_for_selector('#openAssetDialog:not([hidden])', timeout=20000)
+    page.wait_for_function("() => viewer.assetWindow.count !== null", timeout=30000)
+    page.evaluate(f"() => viewer.assetWindow.setChip({chip!r})")
+    page.wait_for_timeout(300)
+    state = page.evaluate('() => viewer.assetWindow.state()')
+    page.locator('#openAssetClose').click()
+    page.wait_for_selector('#openAssetDialog', state='hidden', timeout=10000)
+    return state
+
+
+def entry(page, pid, zone):
+    return page.evaluate("([id, zone]) => viewer.zoneMaterialOf(id, zone)?.entry?.material ?? null", [pid, zone])
+
+
+def drawn(page, pid, zone):
+    return page.evaluate("([id, zone]) => (viewer.zoneMaterialOf(id, zone)?.drawn ?? []).map(d => [d.slot, String(d.id ?? ''), String(d.name ?? '')])", [pid, zone])
+
+
+def choose_mine(page, opener, aid, both):
+    """The picker opened by `opener` on its Materials side, its Mine chip, the material `aid` chosen."""
+    bmp.open_materials(page, opener, both=both)
+    page.locator('.lookpicker .matchips button[data-chip="mine"]').click()
+    card = page.locator(f'.lookpicker .matcard[data-path="asset:{aid}"]')
+    card.wait_for(timeout=30000)
+    card.click()
+
+
+def check_wall(page, first, dado):
+    """A made wall's face given the first material under Mine (drawn, one undo step, undone and redone); its band the
+    Along one, the band's texture handles on the band (KB-142). Gives the wall's id."""
+    wall, = bmp.paste(page, [bmp.WALL])
+    page.evaluate('id => viewer.select(id)', wall)
+    page.wait_for_selector('#wallFaceRows:not([hidden])')
+    depth = page.evaluate('viewer.gizmo.undoDepth()')
+    choose_mine(page, lambda: page.locator('#wallFaceA .facechoose').click(), first['id'], True)
+    page.wait_for_function("([id, aid]) => viewer.zoneMaterialOf(id, 'A.surface')?.entry?.material?.asset === aid", arg=[wall, first['id']], timeout=30000)
+    assert entry(page, wall, 'A.surface') == {'asset': first['id'], 'revision': 1}
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth + 1
+    page.wait_for_function("([id, aid]) => (viewer.zoneMaterialOf(id, 'A.surface')?.drawn ?? []).length && viewer.zoneMaterialOf(id, 'A.surface').drawn"
+                           ".every(d => [d.id, d.name].some(v => String(v).startsWith(`asset:${aid}:`)))", arg=[wall, first['id']], timeout=60000)
+    key(page, 'Control+z')
+    page.wait_for_function("id => viewer.zoneMaterialOf(id, 'A.surface')?.entry === null || !viewer.zoneMaterialOf(id, 'A.surface')?.entry", arg=wall, timeout=10000)
+    key(page, 'Control+y')
+    page.wait_for_function("([id, aid]) => viewer.zoneMaterialOf(id, 'A.surface')?.entry?.material?.asset === aid", arg=[wall, first['id']], timeout=10000)
+    # its band: the material mapped Along, fitted once up; the band's texture handles on the band's own heights
+    page.evaluate('id => viewer.select(id)', wall)
+    page.wait_for_function("() => viewer.zoneRowsState().some(r => r.zone === 'A.band')", timeout=10000)
+    choose_mine(page, lambda: page.locator('.lightbox:not([hidden]) .zonerow[data-zone="A.band"] .zonechoose').click(), dado['id'], False)
+    page.wait_for_function("([id, aid]) => viewer.zoneMaterialOf(id, 'A.band')?.entry?.material?.asset === aid", arg=[wall, dado['id']], timeout=30000)
+    page.evaluate('id => viewer.select(id)', wall)
+    page.wait_for_timeout(300)
+    # (the row picked: a click on it, unless choosing for it picked it already, as a second click lets it go)
+    if page.evaluate('viewer.zoneActive()') != {'id': wall, 'zone': 'A.band'}:
+        page.locator('.lightbox:not([hidden]) .zonerow[data-zone="A.band"]').click()
+    assert page.evaluate('viewer.zoneActive()') == {'id': wall, 'zone': 'A.band'}, page.evaluate('viewer.zoneActive()')
+    if not page.evaluate("document.getElementById('texFold').open"):
+        page.locator('#texFold > summary').click()
+    page.wait_for_function('() => viewer.textureHandles()?.slide', timeout=30000)
+    h = page.evaluate('viewer.textureHandles()')
+    # (the Bar's look's band runs 12 to 192 up the face: the pattern's corner at its foot or top, not the face's 384)
+    assert any(abs(h['at'][1] - z) < 1e-3 for z in (12, 192)), h
+    page.locator('#texFold > summary').click()
+    key(page, 'Escape')
+    return wall, h['at']
+
+
+def check_update(page, wall, first):
+    """The first material changed and saved (revision 2) from the Assets side's card: the wall's zone still names
+    revision 1, its row offering "Update to revision 2", which takes it in one undo step."""
+    page.evaluate("() => viewer.showOpen('assets')")
+    page.wait_for_selector('#openAssetDialog:not([hidden])', timeout=20000)
+    page.evaluate("() => viewer.assetWindow.setChip('materials')")
+    page.locator(f'#openAssetCards .card[data-id="material:{first["id"]}"]').dblclick()
+    page.wait_for_function(f"() => {INFO}?.id === {first['id']!r} && {INFO}.drawnNow", timeout=120000)
+    page.locator('#assetPanel .fold summary', has_text='Values').click()
+    shine = page.locator('#assetPanel input[aria-label="shine"]')
+    shine.fill('0.6'); shine.press('Enter')
+    assert info(page)['dirty']
+    saved = save(page)
+    assert saved['revision'] == 2, saved['revision']
+    close_view(page)
+    assert entry(page, wall, 'A.surface') == {'asset': first['id'], 'revision': 1}, 'a saved material changed a zone on its own'
+    page.evaluate('id => viewer.select(id)', wall)
+    button = page.locator('.lightbox:not([hidden]) .zoneupdate').first
+    button.wait_for(timeout=30000)
+    assert button.inner_text() == 'Update to revision 2', button.inner_text()
+    depth = page.evaluate('viewer.gizmo.undoDepth()')
+    button.click()
+    page.wait_for_function("([id, aid]) => viewer.zoneMaterialOf(id, 'A.surface')?.entry?.material?.revision === 2", arg=[wall, first['id']], timeout=30000)
+    assert page.evaluate('viewer.gizmo.undoDepth()') == depth + 1
+
+
+def check_ground(page, first):
+    """A made ground on the Bar's floor look: drawn in its donor's three materials, its top (slot 2) too; then its top
+    given the material from pictures, drawn on that slot (KB-148)."""
+    got = page.evaluate(PASTE_GROUND, [GROUND, [0, 900, 400]])
+    if got is None:
+        return skip('material-view', 'the made ground on the Bar\'s floor look: no piece of that mesh on the map')
+    ground, donor = got
+    page.wait_for_function("id => viewer.wallMeshReady(id)", arg=ground, timeout=90000)
+    g, d = page.evaluate(PARTS, ground), page.evaluate(PARTS, donor)
+    assert g['materials'] == d['materials'] and len(g['parts']) == 3, (g, d)
+    tops = [k for k, p in enumerate(g['parts']) if p['tris']]
+    assert 2 in tops and all(g['parts'][k]['uuid'] for k in tops), g
+    page.evaluate('id => viewer.select(id)', ground)
+    page.wait_for_function("() => viewer.zoneRowsState().some(r => r.zone === 'top')", timeout=10000)
+    choose_mine(page, lambda: page.locator('.lightbox:not([hidden]) .zonerow[data-zone="top"] .zonechoose').click(), first['id'], True)
+    page.wait_for_function("([id, aid]) => viewer.zoneMaterialOf(id, 'top')?.entry?.material?.asset === aid", arg=[ground, first['id']], timeout=30000)
+    page.wait_for_function("([id, aid]) => (viewer.zoneMaterialOf(id, 'top')?.drawn ?? []).some(d => d.slot === 2 && [d.id, d.name].some(v => String(v).startsWith(`asset:${aid}:`)))",
+                           arg=[ground, first['id']], timeout=60000)
+    key(page, 'Escape')
+    return ground
+
+
+def check_slot(page, first, stamp):
+    """A copy of the fixture model: its slot bound to the material under Choose… (Mine only), drawn; Reset; bound again
+    and saved, the record keeping {asset, revision}. Gives the copy's id and name."""
+    from browser_models import FIXTURE
+    name = f'Smoke{stamp} crate'
+    aid = page.evaluate("""([fixture, name]) => fetch(`/assets/models/${fixture}/duplicate`, { method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) }).then(r => r.json()).then(j => j.id)""", [FIXTURE, name])
+    # (a copy of a fixture another run bound starts with the file's own: its binding taken away through the same route)
+    page.evaluate("""async id => { const r = await (await fetch(`/assets/models/${id}.json`, { cache: 'no-store' })).json();
+        if (!r.slots.some(s => s.binding)) return;
+        await fetch(`/assets/models/${id}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ expectedRevision: r.revision, changes: { slots: r.slots.map(s => ({ name: s.name, glow: s.glow, material: null })) } }) }); }""", aid)
+    page.evaluate(f"() => viewer.assetView.open({aid!r})")
+    page.wait_for_function(f"() => viewer.assetView.info()?.id === {aid!r}", timeout=60000)
+    page.evaluate("""() => { const f = [...document.querySelectorAll('#assetPanel details')].find(d => d.querySelector('.headname')?.textContent === 'Materials');
+        if (f) f.open = true; }""")
+    row = page.locator('#assetPanel .slotbind').first
+    row.wait_for(timeout=30000)
+    assert "the file's own" in row.inner_text(), row.inner_text()
+    row.locator('button', has_text='Choose').click()
+    page.wait_for_function("() => viewer.lookPickerState()?.materials?.ready || viewer.lookPickerState()?.materials?.error", timeout=60000)
+    st = page.evaluate('viewer.lookPickerState()')
+    assert st['materials']['chip'] == 'mine' and not st['sides'], st
+    assert all(c['path'].startswith('asset:') for c in st['materials']['cards']), 'a model\'s slot is offered only your materials'
+    page.locator(f'.lookpicker .matcard[data-path="asset:{first["id"]}"]').click()
+    page.wait_for_function("() => viewer.assetView.info().edit.slots[0].material", timeout=30000)
+    slot = page.evaluate('viewer.assetView.info().edit.slots[0]')
+    assert slot['material'] == {'asset': first['id'], 'revision': 2}, slot
+    page.wait_for_function(f"() => /Drawn in Yours: Smoke{stamp}/.test(document.querySelector('#assetPanel .slotbind')?.textContent ?? '')", timeout=60000)
+    page.locator('#assetPanel .slotbind button', has_text='Reset').click()
+    assert not page.evaluate('viewer.assetView.info().edit.slots[0].material ?? null'), page.evaluate('viewer.assetView.info().edit.slots[0]')
+    page.locator('#assetPanel .slotbind button', has_text='Choose').click()
+    page.wait_for_function("() => viewer.lookPickerState()?.materials?.ready", timeout=60000)
+    page.locator(f'.lookpicker .matcard[data-path="asset:{first["id"]}"]').click()
+    page.wait_for_function("() => viewer.assetView.info().edit.slots[0].material", timeout=30000)
+    page.evaluate('() => viewer.assetView.save()')
+    page.wait_for_function('() => !viewer.assetView.info().dirty', timeout=60000)
+    record = page.evaluate(f"() => fetch('/assets/models/{aid}.json', {{ cache: 'no-store' }}).then(r => r.json())")
+    bound = [s for s in record['slots'] if s.get('binding')]
+    assert bound and bound[0]['binding'] == {'asset': first['id'], 'revision': 2}, record['slots']
+    page.locator('#assetButton').click()
+    page.locator('#assetClose').click()
+    page.wait_for_function('() => !viewer.assetView.isOpen', timeout=60000)
+    return aid, name
+
+
+def check_shots_steps(page, first):
+    """`mapmaker shots asset`'s steps for a material (material_shots.py), run in this page: opened, made ready, a
+    picture's view from the battle camera and near the wall, then put back."""
+    for folder in (HERE.parents[1], HERE.parents[1] / 'mapmaking'):
+        if str(folder) not in sys.path:
+            sys.path.insert(0, str(folder))
+    import material_shots as ms
+    run = lambda body, arg: page.evaluate('async (arg) => {%s}' % body, arg)      # noqa: E731
+    opened = run(ms.OPEN, [first['id']])
+    assert opened['id'] == first['id'] and opened['revision'] == 2, opened
+    canvas = run(ms.READY, ['stage'])['canvas']
+    assert canvas['width'] > 0 and canvas['height'] > 0
+    far = run(ms.SHOT, ['game', None, 2, 1])
+    near = run(ms.SHOT, ['game', 'wall', 0, None])
+    assert not far.get('late') and far['camera']['turn'] == 2 and near['camera']['sample'] == 'wall', (far, near)
+    assert page.evaluate("document.getElementById('materialBoxes').checked") is not None
+    run("viewer.materialView.forPicture(false); document.getElementById('mapmakerShots')?.remove();", None)
+    close_view(page)
+
+
+def used_materials(path):
+    """{component export: [the names of its slots' materials]} of the built map's components that override materials."""
+    for folder in (HERE.parents[1] / 'bake', HERE.parents[1], HERE.parent):
+        if str(folder) not in sys.path:
+            sys.path.insert(0, str(folder))
+    from package import Package
+    q = Package(str(path))
+    out = {}
+    for i in range(1, len(q.exports) + 1):
+        if not q.cls(i).endswith('StaticMeshComponent'):
+            continue
+        raw = q.effective(i, 'Materials')
+        if raw:
+            out[i] = (q.cls(i), [q.name(m).split('.')[-1] if m else '' for m in q.refs(raw)])
+    return out
+
+
+def check_build(page, first, stamp):
+    """Where a game install is set: the project (set up only through the page) saved, built quick, and its built map
+    read back: the wall's face, the ground's top and the model's slot hold the material's instance."""
+    sys.path.insert(0, str(HERE.parent))
+    from settings import load_settings
+    if not load_settings().get('game'):
+        return skip('material-view', 'the quick Build read back: needs a game install in the settings')
+    key(page, 'Control+s')
+    page.wait_for_selector('#fileDialog:not([hidden])')
+    type_project_name(page, f'Smoke materials {stamp}')
+    page.locator('#fileName').press('Enter')
+    page.wait_for_function('() => viewer.project()?.revision >= 1 && !viewer.project().dirty', timeout=60000)
+    pid = page.evaluate('viewer.project().id')
+    from browser_models import wait_build
+    from browser_breaking import read_back_path
+    package = wait_build(page, pid, True, None, timeout=1200)
+    report = page.evaluate("id => fetch(`/projects/${id}/build.json`).then(r => r.json())", pid)
+    path = read_back_path(report)
+    if path is None:
+        return skip('material-view', f'the quick Build\'s package was not found to read back ({sorted(package)})')
+    sys.path.insert(0, str(HERE.parents[1] / 'bake'))
+    import custom_materials
+    prefix = custom_materials.PREFIX + custom_materials._stem(first['id']) + '_'
+    used = used_materials(path)
+    holding = {i: (cls, names) for i, (cls, names) in used.items() if any(n.startswith(prefix) for n in names)}
+    classes = sorted(cls for cls, _ in holding.values())
+    # (the wall and the ground: fracturing components of made pieces; the model: its own component)
+    assert len(holding) >= 3 and 'FracturedStaticMeshComponent' in classes, (prefix, used)
+    return dict(components=len(holding), classes=classes)
+
+
+def check_material_view(ctx):
+    errors = []
+    if not ctx.args.projects:
+        return skip('material-view', 'saves materials, a model and a project: needs --projects', whole=True)
+    page = open_viewer(ctx.browser, ctx.page.url, errors, expected=(400, 422))
+    out = {}
+    try:
+        offer = page.evaluate("() => fetch('/materials/offer.json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, "
+                              "body: JSON.stringify({ on: 'wall' }) }).then(r => r.ok ? r.json() : null).catch(() => null)")
+        if not offer or not offer.get('rows'):
+            return skip('material-view', 'the game\'s materials are not indexed or no install is set: the run gives the server the settings\' install',
+                        whole=True)
+        stamp = time.strftime('%H%M%S')
+        out['refused'] = check_refused(page, stamp)
+        check_draft(page, stamp)
+        out['leave'] = check_leave_draft(page)
+        out['repeat'] = check_repeat(page)
+        first = save(page)
+        assert first['id'] and first['revision'] == 1 and not first['draft'], first
+        dado = check_save_as_along(page, stamp)
+        assert dado['id'] != first['id'] and dado['edit']['mapping'] == 'along', dado
+        close_view(page)
+        state = assets_cards(page, 'materials')
+        keys = {c['key'] for c in state['cards']}
+        assert {f'material:{first["id"]}', f'material:{dado["id"]}'} <= keys and all(c['kind'] == 'material' for c in state['cards'] if c['key'] != '+import'), state
+        wall, out['band'] = check_wall(page, first, dado)
+        here = assets_cards(page, 'here')
+        assert f'material:{first["id"]}' in {c['key'] for c in here['cards']}, here
+        check_update(page, wall, first)
+        out['ground'] = check_ground(page, first)
+        crate, crate_name = check_slot(page, first, stamp)
+        from browser_breaking import place
+        place(page, crate_name, (0.5, 0.55))
+        check_shots_steps(page, first)
+        out['build'] = check_build(page, first, stamp)
+        out.update(first=first['id'], dado=dado['id'], crate=crate)
+        assert not errors, errors
+    finally:
+        page.close()
+    return out
