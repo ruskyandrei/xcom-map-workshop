@@ -62,7 +62,8 @@ def preset_rows(kind):
         offered = break_presets.offered(kind, name)
         plays = break_presets.assets_of(name if kind == 'effect' else None, name if kind == 'blast' else None, False)
         disk, memory = _sizes(plays)
-        row = dict(name=name, label=name.capitalize(), words=break_presets.words(kind, name), offered=offered,
+        # (the label a preset is shown by: dust's is Rubble, break_presets.label)
+        row = dict(name=name, label=break_presets.label(kind, name), words=break_presets.words(kind, name), offered=offered,
                    plays=plays, disk=disk, bytes=memory)
         if kind == 'effect':
             spec = break_presets.EFFECTS[name]

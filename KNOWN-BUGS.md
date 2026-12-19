@@ -69,9 +69,10 @@ line, and its finding in the [findings register](research/findings-register.md) 
   unmirrored read as forecast.
 - **Since.** 18 December 2026 (the asset library's stage B0 trial), on the asset library branch only.
 - **Workaround.** Check a mirrored wreck's cover in the game before counting on it.
-- **Cause.** Not known: the forecast mirrors the wreck's collision as the Build makes it; why the game's rebuild at the
-  break gives that tile nothing is for the next game run (EXP-198).
-- **Finding.** [F-715](research/findings-register.md).
+- **Cause.** Not known: the forecast mirrors the wreck's collision as the Build makes it. EXP-198 did not reproduce it:
+  on another map and tile, the mirrored wreck's tile of that kind read exactly as forecast, and one tile beside it one
+  high side more than forecast (F-721). Not being EXP-194's map and tile, that does not settle it as no defect.
+- **Finding.** [F-715](research/findings-register.md), [F-721](research/findings-register.md).
 
 ### KB-125 · The asset view's Bake preview draws a model darker and warmer than the game
 
@@ -85,17 +86,19 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** Not traced: the preview's light (no sky on the blank stage), the asset view's grade or its exposure.
 - **Finding.** [F-641](research/findings-register.md).
 
-### KB-136 · A model that burned before it blew burns again after a load
+### KB-136 · A model that burned before it blew burns again after a load, as the game's own cars do
 
 - **What happens.** A model whose blast burns first (the car's, the large one) burns for a turn, then blows and leaves
   its wreck with no fire. After a save is loaded the wreck is on fire again, with the fire's crackle looping, for the
-  rest of the battle; its blast's damage is also run again at the load (nobody was hurt).
+  rest of the battle; its blast's damage is also run again at the load (nobody was hurt). This is the game's own
+  behaviour: its cars are built the same way and go through the same load, so a car that burned and blew relights
+  too. It is left as the game has it.
 - **Since.** 19 December 2026 (the asset library's stage B1 trial, EXP-198), on the asset library branch only.
 - **Workaround.** Give it hit points low enough that one hit destroys it (at 1 HP it never burns first).
-- **Cause.** A load replays a broken prop's damaged-state actions as well as its destroyed ones, and nothing stops the
-  fire on a prop in its last state.
-- **Finding.** [F-727](research/findings-register.md).
-
+- **Cause.** The game's load replays every action a destructible prop had started, its damaged state's fire as well
+  as its destroyed state's blast, and nothing of the game's stops the fire on a prop in its last state. Read from the
+  game's script; EXP-201 loads a map car that burned and blew to see it.
+- **Finding.** [F-727](research/findings-register.md), [F-735](research/findings-register.md).
 
 ### KB-106 · A build queue saved by an older editor stops at its first build after the upgrade
 

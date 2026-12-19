@@ -24,11 +24,17 @@ goes on (the fire), `TimeBeforeDeath` -1, so it stays in its destroyed state as 
          light: 'none' (the wreck's destroyed record with no lightmap, as the UFO maps' alien cover saves 310 of
          theirs: F-611; WRECK_LIGHT) or 'even' (one texel of the nearest lit piece of the map, and one of its shadow
          map), presets: break_presets.VERSION (the table it was compiled under), effect?, blast?: a preset's name,
+         rebuilt?: true (the effect built as its trial make-up, break_presets.make_up), footprint?: [x0, x1, y0, y1,
+         z0, z1] the whole model's collision box in the mesh's frame (a blast counted from its sides:
+         break_presets.placed_blasts; model_breaks.footprint),
          burnsFirst?: true or false (break_presets.burns), shadow?: 'none' (stage B2: its component saves
          bCastStaticShadow off, so the relight leaves it out as a caster, shadows.is_caster, and nothing of it is on
          the ground's or the other pieces' light before or after it breaks; it is lit itself) or 'kept' (absent: it
          casts its shadow as the game's props do, F-710)}
     events(breaks, box)             break_presets.expand's events of the request's presets
+    footprint(geo, scale, mode, cell)
+                                    [x0, x1, y0, y1, z0, z1]: the box of a model's collision at the placement's
+                                    signed scale (its drawn triangles' where it has none), in its mesh's frame
     wreck_mesh(models, item)        {name: the names loop's entry} for the wreck's mesh (sections after the model's
                                     slots: the component's Materials are the model's and then the wreck's, the swap
                                     keeping them, OVERRIDE_Keep); item['wreck'] says what it is
@@ -51,8 +57,9 @@ import light_factory
 VERSION = 2
 LIGHTS = ('none', 'even')
 SHADOWS = ('kept', 'none')
-# the wreck's light this Build writes (F-711: the game bakes its swap meshes' light where they stand, which needs the
-# relight to put the wreck in the model's place; until then it is unbaked, as the UFO maps' alien cover is). A trial
+# the wreck's light this Build writes, the default of every request that names none (F-711: the game bakes its swap
+# meshes' light where they stand, which needs the relight to put the wreck in the model's place; until then it is
+# unbaked, as the UFO maps' alien cover is; F-723: by day one texel of light, 'even', read as none does). A trial
 # builds the other with XMW_TRY_BREAKS light/even (break_presets.TRYING)
 WRECK_LIGHT = 'none'
 KINDS = ('effect', 'sound', 'blast', 'burn')
@@ -69,6 +76,7 @@ IMPORTS = [
     ['XComGame.Default__XComDestructibleActor', 'XComGame', 'XComDestructibleActor'],
     ['XComGame.Default__XComDestructibleActor.StaticMeshComponent0', 'Engine', 'StaticMeshComponent'],
 ]
+IMPACT_CLASS = 'XComDestructibleActorImpactDefinition'
 SUBOBJECTS = dict(meshCue='XComGame.StaticMeshCue', effectCue='XComGame.EffectCue',
                   params='Engine.EmitterInstanceParameterSet', explosion='XComGame.XComDamageType_Explosion')
 # what the actor's and component's old archetypes save that is never carried over: their own subobjects, the place,
@@ -108,7 +116,8 @@ def check(breaks):
     """The request (the module's notes), or BreakError."""
     if not isinstance(breaks, dict) or breaks.get('version') != VERSION:
         raise BreakError('a model that breaks says {version: %d, health, ...}: compile it again' % VERSION)
-    known = {'version', 'health', 'invincible', 'wreck', 'light', 'presets', 'effect', 'blast', 'burnsFirst', 'shadow'}
+    known = {'version', 'health', 'invincible', 'wreck', 'light', 'presets', 'effect', 'blast', 'burnsFirst', 'shadow',
+             'rebuilt', 'footprint'}
     if set(breaks) - known:
         raise BreakError('a model that breaks has no %s' % ', '.join(sorted(set(breaks) - known)))
     h = breaks.get('health')
@@ -126,7 +135,7 @@ def check(breaks):
         if w.get('slots') is not None:
             import model_writer
             model_writer._check_plans(w['slots'])
-    if breaks.get('light', 'none') not in LIGHTS:
+    if breaks.get('light', WRECK_LIGHT) not in LIGHTS:
         raise BreakError('a wreck\'s light is one of %s' % ', '.join(LIGHTS))
     if breaks.get('presets') != break_presets.VERSION:
         raise BreakError('the model\'s break was compiled under presets %r, and this Build\'s are %d: compile it again'
@@ -139,12 +148,40 @@ def check(breaks):
         raise BreakError('burnsFirst is true or false')
     if breaks.get('shadow', 'kept') not in SHADOWS:
         raise BreakError('its baked shadow is one of %s' % ', '.join(SHADOWS))
+    if not isinstance(breaks.get('rebuilt', False), bool) or (breaks.get('rebuilt') and not breaks.get('effect')):
+        raise BreakError('rebuilt is true or false, and only with an effect')
+    f = breaks.get('footprint')
+    if f is not None and not (isinstance(f, list) and len(f) == 6 and all(_number(v) for v in f)
+                              and f[0] <= f[1] and f[2] <= f[3] and f[4] <= f[5]):
+        raise BreakError('a footprint is [x0, x1, y0, y1, z0, z1], each low end at or under its high one')
     return breaks
 
 
 def events(breaks, box):
-    """The request's events (break_presets.expand): dict(destroyed, damaged, lasting)."""
-    return break_presets.expand(breaks.get('effect'), breaks.get('blast'), box, breaks.get('burnsFirst'))
+    """The request's events (break_presets.expand): dict(destroyed, damaged, lasting); its effect made as the request
+    says (`rebuilt`), its blasts on its `footprint` (the box where it names none)."""
+    return break_presets.expand(breaks.get('effect'), breaks.get('blast'), box, breaks.get('burnsFirst'),
+                                breaks.get('footprint'), bool(breaks.get('rebuilt')))
+
+
+def footprint(geo, scale, mode, cell=None):
+    """[x0, x1, y0, y1, z0, z1]: the box of the model's collision (made_model.solids, by the asset's collision mode) at
+    the placement's signed scale, in its mesh's frame; its drawn triangles' box where it has no collision (mode none,
+    none made, or one that can't be made), each rounded to a tenth."""
+    import made_model
+    import numpy as np
+    points = []
+    try:
+        solids, _ = made_model.solids(geo, scale, mode, cell)
+        points = made_model.solid_points(solids)
+    except made_model.ModelBuildError:
+        points = []
+    if points:
+        p = np.asarray(points, np.float64)
+    else:
+        p = (np.asarray(geo['positions'], np.float64) * np.asarray(scale, np.float64)).reshape(-1, 3)
+    lo, hi = p.min(axis=0), p.max(axis=0)
+    return [round(float(v), 1) for k in range(3) for v in (lo[k], hi[k])]
 
 
 # ---------------------------------------------------------------------------------------------------- the wreck
@@ -244,7 +281,8 @@ def _find(p, path, cls, what):
 def _params(e, box):
     """An effect's parameter set's rows (ParticleSysParam structs) for its `params`, in their order: a colour its Color
     and the Vector beside it, a scalar its Scalar (none saved where it has none), a vector its Scalar and Vector, a
-    size the model's half extent on its axis (break_presets' rows)."""
+    size the model's half extent on its axis (break_presets' rows; Size_Z its whole height where the effect's `heights`
+    is 'whole', as the game's sets give their props', F-732)."""
     rows = []
     for row in e.get('params') or []:
         name, kind = row[0], row[1]
@@ -258,7 +296,8 @@ def _params(e, box):
         else:
             if kind == 'size':
                 axis = 'XYZ'.index(name[-1])
-                value = round((box[2 * axis + 1] - box[2 * axis]) / 2, 2) if box else None
+                share = 1 if axis == 2 and e.get('heights') == 'whole' else 2
+                value = round((box[2 * axis + 1] - box[2 * axis]) / share, 2) if box else None
             else:
                 value = row[2]
             rows.append(head + [('ParamType', 'enum', ['EParticleSysParamType', 'PSPT_Scalar']),
@@ -287,10 +326,12 @@ def _actions(g, p, actor, events, box, found, wreck=None):
                 raise RuntimeError('the swap\'s mesh cue did not get its planned index')
         elif k == 'effect':
             system = _find(p, e['system'], 'ParticleSystem', 'particle system')
+            # (the reference prop's impact definition, where its action names one: F-733)
+            impact = _find(p, e['impact'], IMPACT_CLASS, 'impact definition') if e.get('impact') else None
             action = len(g.entries) + 1
             rows = _params(e, box) if e.get('params') else None
             specs = [('EffectCue', 'object', action + 1), ('InstanceParameters', 'object', action + 2 if rows else None),
-                     ('PositionAdjustment', 'Vector', e.get('position'))]
+                     ('PositionAdjustment', 'Vector', e.get('position')), ('WeaponImpactDefinitions', 'object', impact)]
             if _object(g, cls, actor, name, specs, actor) != action:
                 raise RuntimeError('the effect action did not get its planned index')
             _object(g, found[SUBOBJECTS['effectCue']], action, 'EffectCue',
@@ -484,13 +525,16 @@ def make(g, p, walker, item, comp_old, comp_new, made, dominant=None, matrix=Non
                toughness=toughness, look='wreck' if wreck else 'gone', destroyed=[a for _, a in destroyed],
                damaged=[a for _, a in damaged], kept=dict(actor=sorted(actor_raw), component=sorted(comp_raw), **kept),
                presets=dict(version=b['presets'], effect=b.get('effect'), blast=b.get('blast'),
-                            burns=break_presets.burns(b.get('blast'), b.get('burnsFirst')), lasting=plays['lasting']),
-               plays=[path for path in break_presets.assets_of(b.get('effect'), b.get('blast'), b.get('burnsFirst'))],
+                            burns=break_presets.burns(b.get('blast'), b.get('burnsFirst')), lasting=plays['lasting'],
+                            **({'rebuilt': True} if b.get('rebuilt') else {}),
+                            **({'footprint': b['footprint']} if b.get('footprint') else {})),
+               plays=[path for path in break_presets.assets_of(b.get('effect'), b.get('blast'), b.get('burnsFirst'),
+                                                               bool(b.get('rebuilt')))],
                **({'shadow': 'none'} if b.get('shadow') == 'none' else {}))
     if wreck:
         rec['wreck'] = {k: wreck[k] for k in ('name', 'asset', 'export', 'box', 'collides', 'slots', 'offset',
                                               'solids', 'triangles', 'vertices', 'placedBy') if k in wreck}
-        rec['record'] = _swap_record(g, p, walker, comp_old, comp_new, wreck, b.get('light', 'none'), dominant, matrix)
+        rec['record'] = _swap_record(g, p, walker, comp_old, comp_new, wreck, b.get('light', WRECK_LIGHT), dominant, matrix)
     return rec
 
 
@@ -515,7 +559,8 @@ def describe(q, actor):
             props = plain(q.properties(action)[0])
             ev = dict(cls=q.cls(action).replace('XComDestructibleActor_Action_', ''),
                       turns=int(value(row.get(('Turns', 0))) or 0),
-                      properties={k: (q.name(v) if k in ('Sound', 'DamageType') and isinstance(v, int) and v else v)
+                      properties={k: (q.name(v) if k in ('Sound', 'DamageType', 'WeaponImpactDefinitions')
+                                      and isinstance(v, int) and v else v)
                                   for k, v in props.items() if k not in ('EffectCue', 'MeshCue', 'InstanceParameters')})
             for sub, field, key in (('EffectCue', 'ParticleSystems', 'systems'), ('MeshCue', 'StaticMeshes', 'meshes')):
                 if props.get(sub):
@@ -554,5 +599,5 @@ def describe(q, actor):
     return out
 
 
-__all__ = ['BreakError', 'LIGHTS', 'SHADOWS', 'VERSION', 'WRECK_LIGHT', 'check', 'describe', 'events', 'join_materials', 'make',
-           'wreck_light', 'wreck_mesh']
+__all__ = ['BreakError', 'IMPACT_CLASS', 'LIGHTS', 'SHADOWS', 'VERSION', 'WRECK_LIGHT', 'check', 'describe', 'events',
+           'footprint', 'join_materials', 'make', 'wreck_light', 'wreck_mesh']
