@@ -103,7 +103,7 @@ class BatchGeometry(unittest.TestCase):
         scene.owners = scene.materials = np.array([1, 2])
         scene.albedo_per_triangle = np.zeros((2, 3))
         scene.occluder = scene._source = object()
-        with mock.patch.object(relight.shadows, 'Occluder', side_effect=lambda t: object()):
+        with mock.patch.object(relight.shadows, 'Occluder', side_effect=lambda t, owners=None: object()):
             snapshot = relight.shared_scene(scene)
             a, b = relight.worker_scene(snapshot), relight.worker_scene(snapshot)
         self.assertIsNot(a.occluder, b.occluder)

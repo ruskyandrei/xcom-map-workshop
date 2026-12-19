@@ -62,8 +62,8 @@ paths.use('bake')
 PINS = 'pins.json'
 PINS_SCHEMA = 'xcom-map-workshop/asset-pins'
 PINS_VERSION = 1
-KINDS = ('model',)
-FOLDERS = dict(model='models')
+KINDS = ('model', 'material')
+FOLDERS = dict(model='models', material='materials')
 TRIES, WAIT = 3, 2.0
 STATES = ('ok', 'missing', 'newer', 'unreadable', 'damaged')
 
@@ -78,14 +78,34 @@ class PinError(ValueError):
 
 def references(document):
     """{(kind, id): sorted revisions named} of every model a project (`added`) or a prefab (`pieces`) names, by a
-    request asset_refs.model_problem takes. A malformed request is the compiler's to leave out; it names nothing."""
+    request asset_refs.model_problem takes, and every material from pictures its made pieces' zones name
+    (made_materials: {asset, revision}). A malformed request is the compiler's to leave out; it names nothing. The
+    materials the captured models' slots name are captured with them (capture)."""
+    import made_materials
     out = {}
     for rec in list(document.get('added') or []) + list(document.get('pieces') or []):
         g = rec.get('generated') if isinstance(rec, dict) else None
-        if not isinstance(g, dict) or g.get('kind') != 'model' or asset_refs.model_problem(g):
+        if not isinstance(g, dict):
+            continue
+        if g.get('kind') in made_materials.KINDS and not made_materials.problem(g):
+            for _, entry in made_materials.named(g):
+                ref = made_materials.asset_of(entry)
+                if ref:
+                    out.setdefault(('material', ref['asset']), set()).add(ref['revision'])
+        if g.get('kind') != 'model' or asset_refs.model_problem(g):
             continue
         out.setdefault(('model', g['model']['asset']), set()).add(g['model']['revision'])
     return {k: sorted(v) for k, v in sorted(out.items())}
+
+
+def _slot_materials(record):
+    """{(material, id): revisions} the slots of a model's record name ({asset, revision})."""
+    out = {}
+    for slot in record.get('slots') or []:
+        ref = slot.get('material') if isinstance(slot, dict) else None
+        if isinstance(ref, dict) and 'asset' in ref and not asset_refs.reference_problem(ref, 'material'):
+            out.setdefault(('material', ref['asset']), set()).add(ref['revision'])
+    return out
 
 
 def _state_of(error):
@@ -139,14 +159,16 @@ def capture(store, document, dest, tries=TRIES, wait=WAIT, edit=None):
                     rows.append(dict(kind=kind, id=aid, state='ok', named=named, revision=record['revision'],
                                      digest=digest, files={n: _sha(b) for n, b in sorted(files.items())}))
                     kept[(kind, aid)] = (record, files)
+                    # (the materials a model's slots name, a wreck's too, captured with it under the same hold)
+                    for key, revisions in (_slot_materials(record) if kind == 'model' else {}).items():
+                        _enqueue(queue, at, key, revisions)
                     if isinstance(record.get('breaks'), dict):
                         # (a model that breaks: its wreck captured with it, once however many models leave it)
                         presets = _presets_version()
                         w = asset_breaks.wreck_of(record)
                         if w:
                             wrecks.setdefault(w, []).append(aid)
-                            if ('model', w) not in refs and all(q[0] != ('model', w) for q in queue):
-                                queue.append((('model', w), []))
+                            _enqueue(queue, at, ('model', w), ())
                 for r in rows:
                     if r['kind'] == 'model' and r['id'] in wrecks:
                         r['wreckOf'] = sorted(wrecks[r['id']])
@@ -166,6 +188,17 @@ def capture(store, document, dest, tries=TRIES, wait=WAIT, edit=None):
     table = dict(schema=PINS_SCHEMA, version=PINS_VERSION, rows=rows, **({'breakPresets': presets} if presets else {}))
     atomic_files.write_text(dest / PINS, json.dumps(table, indent=1, sort_keys=True) + '\n')
     return Pins(dest)
+
+
+def _enqueue(queue, at, key, revisions):
+    """Queue the asset `key` that a captured one brings with it (a slot's material, a wreck) unless it is captured
+    already (before `at`); one still to come takes these revisions among those it is named at."""
+    for k in range(len(queue)):
+        if queue[k][0] == key:
+            if k >= at and revisions:
+                queue[k] = (key, sorted(set(queue[k][1]) | set(revisions)))
+            return
+    queue.append((key, sorted(revisions)))
 
 
 def _presets_version():
@@ -256,6 +289,31 @@ class Pins:
             raise PinError('damaged', 'the captured asset %s is not the content it was captured as' % aid)
         out = dict(record=record, data=files.get('model.glb'), digest=row['digest'], row=row)
         self._kept[aid] = out
+        return out
+
+    def material(self, aid):
+        """dict(record, files {name: bytes}, digest, row) of the captured material `aid` (a material from pictures),
+        each file checked against its row; PinError as model's."""
+        key = ('material', aid)
+        if key in self._kept:
+            return self._kept[key]
+        row = self.row('material', aid)
+        if row is None:
+            raise PinError('missing', 'the material %s was not captured for this build' % aid)
+        if row['state'] != 'ok':
+            raise PinError(row['state'], row.get('reason') or 'the material %s is %s' % (aid, row['state']))
+        folder = self.folder / FOLDERS['material'] / aid
+        try:
+            record = json.loads((folder / 'asset.json').read_text(encoding='utf-8'))
+            files = {name: (folder / name).read_bytes() for name in row['files']}
+        except (OSError, ValueError) as error:
+            raise PinError('damaged', 'the captured material %s can\'t be read (%s)' % (aid, error)) from None
+        import asset_store
+        if any(_sha(b) != row['files'][n] for n, b in files.items()) or asset_store.content_digest(
+                'material', record, {n: _sha(b) for n, b in files.items()}) != row['digest']:
+            raise PinError('damaged', 'the captured material %s is not the content it was captured as' % aid)
+        out = dict(record=record, files=files, digest=row['digest'], row=row)
+        self._kept[key] = out
         return out
 
     def geometry(self, aid):
@@ -367,7 +425,7 @@ def material_changes(manifest, game=SETTINGS):
         except OSError:
             now = None
         if now != m.get('sha256'):
-            out.append(dict(kind='material', id=m.get('path'), built=m.get('sha256'), now=now,
+            out.append(dict(kind='material', game=True, id=m.get('path'), built=m.get('sha256'), now=now,
                             words='game material %s came from %s, which %s since the build' % (
                                 m.get('path'), m.get('package'), 'is gone' if now is None else 'changed')))
     return out
@@ -387,7 +445,7 @@ def stale_words(found):
     """One sentence for changes(): '' for none."""
     if not found:
         return ''
-    if all(f.get('kind') == 'material' for f in found):
+    if all(f.get('game') for f in found):
         return 'Built with game materials from maps that changed since: %s.' % '; '.join(f['words'] for f in found)
     return 'Built with other assets than the library holds now: %s.' % '; '.join(f['words'] for f in found)
 

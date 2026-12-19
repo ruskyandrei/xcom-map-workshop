@@ -42,7 +42,7 @@ def named(**zones):
 class CheckProject(unittest.TestCase):
     def test_a_material_the_build_leaves_off_is_warned_with_its_reason(self):
         result = Result('check project', 'x')
-        doc = project(named(A=BRICK), named(A=CHUNK, trim=NOWHERE), named(inside=BRICK))
+        doc = project(named(A=BRICK), named(A=CHUNK, trim=NOWHERE), named(caps=BRICK))
         counts = project_checks.check_materials(result, doc, {}, lambda: TABLE)
         codes = [f['code'] for f in result.findings]
         self.assertEqual(sorted(c for c in codes if c != 'zone-shared'),

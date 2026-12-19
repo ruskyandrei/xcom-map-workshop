@@ -80,6 +80,11 @@ def skin_donors(copies, map_name):
                 for m, path in material_bases.needs(c['generated'].get('build', {}).get('slots') or [], map_name):
                     if not any(r.get('material') == path and r['map'] == m for r in out):
                         out.append(dict(map=m, material=path, copy=c.get('actor')))
+    # (and the masters the materials made from pictures are written on: custom_materials.donors)
+    import custom_materials
+    for row in custom_materials.donors(copies, map_name):
+        if not any(r.get('material') == row['material'] and r['map'] == row['map'] for r in out):
+            out.append(row)
     return out
 
 

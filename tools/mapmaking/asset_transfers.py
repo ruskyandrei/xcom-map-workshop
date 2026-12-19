@@ -93,11 +93,12 @@ def connect_library(ws, url, result, writes=False, weight=False, words=()):
     return client, identity, listing
 
 
-def theirs_of(client, aid):
-    """One of the user's models as saved (GET /assets/models/<id>/files.json), or None when the library has none of that
-    id; a model saved by a newer editor or one that can't be read is {state, error} (nothing of it is copied)."""
+def theirs_of(client, aid, kind='model'):
+    """One of the user's models (or materials made from pictures) as saved (GET /assets/models/<id>/files.json), or
+    None when the library has none of that id; one saved by a newer editor or one that can't be read is {state, error}
+    (nothing of it is copied)."""
     try:
-        found = client.get('/assets/models/%s/files.json' % _q(aid), timeout=600)
+        found = client.get('/assets/%ss/%s/files.json' % (kind, _q(aid)), timeout=600)
     except EditorError as error:
         code = error.body.get('code') if isinstance(error.body, dict) else None
         if error.missing and code == 'missing':
@@ -116,40 +117,41 @@ def store_of(ws):
     return asset_store.AssetStore(ws.settings()['assets'])
 
 
-def ours_of(store, aid):
-    """(record, {name: bytes}, digest) of the workspace's model, or None when it has none; a Stop when it can't be read."""
+def ours_of(store, aid, kind='model'):
+    """(record, {name: bytes}, digest) of the workspace's model (or material), or None when it has none; a Stop when it
+    can't be read."""
     try:
-        return store.capture('model', aid)
+        return store.capture(kind, aid)
     except ProjectError as error:
         if error.extra.get('code') == 'missing':
             return None
-        raise Stop(FAILED, 'the workspace\'s model %s can\'t be read: %s' % (aid, error.message), code='unreadable',
-                   next='mapmaker asset check %s' % aid)
+        raise Stop(FAILED, 'the workspace\'s %s %s can\'t be read: %s' % (kind, aid, error.message), code='unreadable',
+                   next='mapmaker asset check %s%s' % (aid, ' --type material' if kind == 'material' else ''))
 
 
 # ---- what ties a workspace's model to the user's ---------------------------------------------------------------------
 
-def link_path(ws, aid):
-    return ws.state / LINKS / ('model-%s.json' % aid)
+def link_path(ws, aid, kind='model'):
+    return ws.state / LINKS / ('%s-%s.json' % (kind, aid))
 
 
-def read_link(ws, aid):
+def read_link(ws, aid, kind='model'):
     try:
-        return read_json(link_path(ws, aid)) if link_path(ws, aid).is_file() else None
+        return read_json(link_path(ws, aid, kind)) if link_path(ws, aid, kind).is_file() else None
     except (OSError, ValueError):
         return None
 
 
-def write_link(ws, aid, how, theirs, listing, client, identity, ours):
-    """The workspace's model `aid` tied to the user's `theirs` ({id, revision, digest, ...}), the link before kept in its
-    history."""
-    old = read_link(ws, aid)
+def write_link(ws, aid, how, theirs, listing, client, identity, ours, kind='model'):
+    """The workspace's model (or material) `aid` tied to the user's `theirs` ({id, revision, digest, ...}), the link
+    before kept in its history."""
+    old = read_link(ws, aid, kind)
     history = (old.get('history') or [])[-(HISTORY - 1):] + [{k: v for k, v in old.items() if k != 'history'}] if old else []
-    record = dict(kind='model', id=aid, how=how, at=now(), library=listing.get('folder'), editor=_editor_record(client, identity),
+    record = dict(kind=kind, id=aid, how=how, at=now(), library=listing.get('folder'), editor=_editor_record(client, identity),
                   theirs=dict({k: theirs.get(k) for k in ('id', 'revision', 'digest', 'savedAt')},
                               name=theirs.get('name') or (theirs.get('record') or {}).get('name')),
                   workspace=dict(revision=ours[0]['revision'], digest=ours[2]) if ours else None, history=history)
-    return write_json(link_path(ws, aid), record)
+    return write_json(link_path(ws, aid, kind), record)
 
 
 def tied(link, theirs_id, folder):
@@ -178,47 +180,53 @@ def here_words(ours, link, theirs_id, folder, digest):
 
 # ---- the transfers -----------------------------------------------------------------------------------------------------
 
-def home_of(ws, aid):
-    return ws.state / TRANSFERS / ('model-%s' % aid)
+def home_of(ws, aid, kind='model'):
+    return ws.state / TRANSFERS / ('%s-%s' % (kind, aid))
 
 
-def pending_of(ws, aid):
-    path = home_of(ws, aid) / 'pending.json'
+def pending_of(ws, aid, kind='model'):
+    path = home_of(ws, aid, kind) / 'pending.json'
     try:
-        return read_json(path) if path.is_file() else None
+        found = read_json(path) if path.is_file() else None
     except (OSError, ValueError):
-        return dict(kind='unreadable', id=aid, operation=None)
+        found = dict(kind='unreadable', id=aid, operation=None)
+    return dict(found, assetKind=kind) if found is not None and kind != 'model' else found
+
+
+def _home(ws, record):
+    return home_of(ws, record['id'], record.get('assetKind') or 'model')
 
 
 def begin(ws, aid, kind, **fields):
-    """A transfer under way, kept before its first request: its record."""
+    """A transfer under way, kept before its first request: its record (`assetKind` the asset's kind, a model's left
+    out)."""
     operation = '%s-%s' % (now().replace(':', '').replace('-', ''), uuid.uuid4().hex[:6])
     record = dict(kind=kind, id=aid, operation=operation, phase='prepared', at=now(), **fields)
-    (home_of(ws, aid) / operation).mkdir(parents=True, exist_ok=True)
-    write_json(home_of(ws, aid) / 'pending.json', record)
+    (_home(ws, record) / operation).mkdir(parents=True, exist_ok=True)
+    write_json(_home(ws, record) / 'pending.json', record)
     return record
 
 
 def mark(ws, record, phase, **fields):
     record.update(phase=phase, **fields)
-    write_json(home_of(ws, record['id']) / 'pending.json', record)
+    write_json(_home(ws, record) / 'pending.json', record)
 
 
 def close(ws, record, outcome, **fields):
     """The transfer ended (`outcome`: made, not-made, abandoned): its record kept under done/, what a fetch downloaded
     taken away."""
-    home = home_of(ws, record['id'])
+    home = _home(ws, record)
     write_json(home / 'done' / ('%s.json' % record['operation']), dict(record, outcome=outcome, ended=now(), **fields))
     # (what a fetch downloaded, and the bundle an offer sent: the workspace's own files, named in the record by hash)
     shutil.rmtree(home / record['operation'], ignore_errors=True)
     (home / 'pending.json').unlink(missing_ok=True)
 
 
-def refuse_pending(ws, aid, url):
-    found = pending_of(ws, aid)
+def refuse_pending(ws, aid, url, kind='model'):
+    found = pending_of(ws, aid, kind)
     if found is not None:
-        raise Stop(CONFLICT, 'an %s of the model %s may have been cut short (%s): it is settled first, and nothing was done'
-                   % ('offer' if found.get('kind') == 'offer' else 'fetch', aid, found.get('operation')), code='pending',
+        raise Stop(CONFLICT, 'an %s of the %s %s may have been cut short (%s): it is settled first, and nothing was done'
+                   % ('offer' if found.get('kind') == 'offer' else 'fetch', kind, aid, found.get('operation')), code='pending',
                    next='mapmaker asset recover %s %s (it says what it finds; nothing is written without --apply)'
                         % (aid, editor_arg(url)))
 
@@ -357,12 +365,12 @@ def run_fetch(args, result):
 
 # ---- asset import --editor: an offer -----------------------------------------------------------------------------------
 
-def differs(theirs, ours_record, ours_pictures):
+def differs(theirs, ours_record, ours_pictures, fields=FIELDS):
     """What the workspace's record changes of the user's ([{field, theirs, ours, words}]): its fields, its files and
-    its file's pictures."""
+    its file's pictures (a material's: its own)."""
     out = []
     record = theirs['record']
-    for key in FIELDS:
+    for key in fields:
         a, b = record.get(key), ours_record.get(key)
         if a != b:
             out.append(dict(field=key, theirs=a, ours=b, words='%s: %s -> %s' % (key, _short(a), _short(b))))
@@ -398,32 +406,49 @@ def pictures_of(data):
             for i in model['images']]
 
 
-def judge_offer(ours, theirs, link, target, folder):
-    """(action, words) of an offer of the workspace's model `ours` as the user's `target`: add, revise or same; or a Stop
-    with its choices, nothing written (the module's notes)."""
+MATERIAL_FIELDS = ('name', 'tags', 'pictures', 'normal', 'repeat', 'mapping', 'surface', 'sizes', 'values', 'licence',
+                   'credits')
+
+
+def material_pictures(record, files):
+    """A material's own pictures as an offer's review compares them (asset_offers' form)."""
+    import picture_file
+    out = []
+    for role, name in sorted((record.get('pictures') or {}).items()):
+        h = picture_file.header(files[name])
+        out.append(dict(name=name, role=role, width=h['width'], height=h['height'], bytes=len(files[name]),
+                        sha256=sha256(files[name])))
+    return out
+
+
+def judge_offer(ours, theirs, link, target, folder, kind='model'):
+    """(action, words) of an offer of the workspace's model (or material) `ours` as the user's `target`: add, revise or
+    same; or a Stop with its choices, nothing written (the module's notes)."""
     if theirs is None:
         was = tied(link, target, folder)
-        return 'add', ('a new model of the user\'s library%s' % (
-            ' (their model %s, revision %s, is no longer there: deleted?)' % (target, was.get('revision')) if was else ''))
+        return 'add', ('a new %s of the user\'s library%s' % (kind,
+            ' (their %s %s, revision %s, is no longer there: deleted?)' % (kind, target, was.get('revision')) if was else ''))
     if theirs['state'] != 'ok':
-        raise Stop(CONFLICT, 'the user\'s library has a model %s that %s: it is never written over, and nothing was written'
-                   % (target, 'was saved by a newer editor' if theirs['state'] == 'newer' else 'can\'t be read'),
+        raise Stop(CONFLICT, 'the user\'s library has a %s %s that %s: it is never written over, and nothing was written'
+                   % (kind, target, 'was saved by a newer editor' if theirs['state'] == 'newer' else 'can\'t be read'),
                    code='theirs-%s' % theirs['state'], next='offer it under another id: --as <new id>')
     if theirs['digest'] == ours[2]:
-        return 'same', 'the user\'s library holds this very model (revision %s)' % theirs['revision']
+        return 'same', 'the user\'s library holds this very %s (revision %s)' % (kind, theirs['revision'])
     was = tied(link, target, folder)
     if was is not None and was.get('digest') == theirs['digest']:
         return 'revise', 'a new revision over the user\'s revision %s, which the workspace\'s copy came from (%s)' % (
             theirs['revision'], link.get('how'))
     if was is not None:
-        raise Stop(CONFLICT, 'the user saved their model %s since the workspace took it (their revision %s now, the '
+        raise Stop(CONFLICT, 'the user saved their %s %s since the workspace took it (their revision %s now, the '
                    'workspace\'s copy came from revision %s): theirs is never written over, and nothing was written' % (
-                       target, theirs['revision'], was.get('revision')), code='theirs-changed',
+                       kind, target, theirs['revision'], was.get('revision')), code='theirs-changed',
                    next='mapmaker asset fetch %s --editor --as <id> copies theirs beside it to compare; or offer the '
-                        'workspace\'s under another id: --as <new id>' % target)
-    raise Stop(CONFLICT, 'the user\'s library has another model %s (revision %s, %r): it is never written over, and nothing '
-               'was written' % (target, theirs['revision'], theirs['record'].get('name')), code='id-taken',
-               next='offer it under another id: --as <new id> (then point the map\'s placements at that id)')
+                        'workspace\'s under another id: --as <new id>' % target if kind == 'model' else
+                   'offer the workspace\'s under another id: --as <new id>')
+    raise Stop(CONFLICT, 'the user\'s library has another %s %s (revision %s, %r): it is never written over, and nothing '
+               'was written' % (kind, target, theirs['revision'], theirs['record'].get('name')), code='id-taken',
+               next='offer it under another id: --as <new id> (then point the map\'s %s at that id)' % (
+                   'placements' if kind == 'model' else 'zones and slots naming it'))
 
 
 def review_of(ours, theirs, action, target, aid, listing, client):
@@ -465,9 +490,9 @@ def bundle_of(record, files):
     return asset_bundles.stored_zip([(name, files[name]) for name in record['files']])
 
 
-def _hint(aid, url, target, *more):
+def _hint(aid, url, target, *more, kind='model'):
     return ' '.join(['mapmaker asset import %s %s' % (aid, editor_arg(url))] + (['--as %s' % target] if target != aid else [])
-                    + [m for m in more if m])
+                    + (['--type material'] if kind == 'material' else []) + [m for m in more if m])
 
 
 @answering('asset import')
@@ -482,17 +507,21 @@ def run_offer(args, result):
         if problem:
             raise Stop(USAGE, '%r is not an asset id: %s (with --editor, asset import offers a model of the workspace by '
                        'its id: mapmaker asset list gives them)' % (word, problem[1]), code='id')
-    refuse_pending(ws, aid, args.editor)
     store = store_of(ws)
-    ours = ours_of(store, aid)
+    # (the kind: --type, else the workspace's model of that id, else its material made from pictures)
+    kind = getattr(args, 'type', None) or ('material' if ours_of(store, aid) is None and ours_of(store, aid, 'material')
+                                           is not None else 'model')
+    refuse_pending(ws, aid, args.editor, kind)
+    ours = ours_of(store, aid, kind)
     if ours is None:
-        raise Stop(UNAVAILABLE, 'the workspace has no model %s: nothing was offered' % aid, code='no-asset',
-                   next='mapmaker asset list gives the workspace\'s models; mapmaker asset import <file> brings one in')
+        raise Stop(UNAVAILABLE, 'the workspace has no %s %s: nothing was offered' % (kind, aid), code='no-asset',
+                   next='mapmaker asset list gives the workspace\'s assets; mapmaker asset import <file> brings a model in, '
+                        'mapmaker asset new material a material from pictures')
     if target != aid:
-        here = ours_of(store, target)
+        here = ours_of(store, target, kind)
         if here is not None and here[2] != ours[2]:
-            raise Stop(USAGE, 'the workspace has a model %s of its own: offered as %s, its maps could not name it. Choose an '
-                       'id neither library has' % (target, target), code='as-taken-here',
+            raise Stop(USAGE, 'the workspace has a %s %s of its own: offered as %s, its maps could not name it. Choose an '
+                       'id neither library has' % (kind, target, target), code='as-taken-here',
                        next='mapmaker asset import %s --editor --as <another id> --proposal' % aid)
     client, identity, listing = connect_library(ws, args.editor, result, writes=args.apply)
     folder = listing.get('folder')
@@ -500,44 +529,48 @@ def run_offer(args, result):
         raise Stop(UNAVAILABLE, 'the user\'s editor at %s has no assets folder set: nothing can be offered to it' % client.base,
                    code='no-library', next='ask the user to set the assets folder in the editor\'s Settings')
     result.target = '%s%s' % (aid, ' as %s' % target if target != aid else '')
-    theirs = theirs_of(client, target)
-    link = read_link(ws, aid)
-    action, words = judge_offer(ours, theirs, link, target, folder)
+    theirs = theirs_of(client, target, kind)
+    link = read_link(ws, aid, kind)
+    action, words = judge_offer(ours, theirs, link, target, folder, kind)
     record, files, digest = ours
-    result.data.update(id=target, source=aid, action=action, revision=record['revision'], digest=digest, editor=client.base,
-                       library=folder, theirs=None if theirs is None else dict(revision=theirs['revision'],
-                                                                              digest=theirs['digest']))
+    hint = lambda *more: _hint(aid, client.base, target, *more, kind=kind)     # noqa: E731
+    result.data.update(id=target, source=aid, kind=kind, action=action, revision=record['revision'], digest=digest,
+                       editor=client.base, library=folder,
+                       theirs=None if theirs is None else dict(revision=theirs['revision'], digest=theirs['digest']))
     if theirs and theirs.get('drafts'):
-        return result.stop(CONFLICT, 'a page of the user\'s editor keeps unsaved changes of their model %s: nothing was '
-                           'written' % target, next='ask the user to save or discard them in the editor, then %s'
-                           % _hint(aid, client.base, target, '--proposal'), code='draft')
+        return result.stop(CONFLICT, 'a page of the user\'s editor keeps unsaved changes of their %s %s: nothing was '
+                           'written' % (kind, target), next='ask the user to save or discard them in the editor, then %s'
+                           % hint('--proposal'), code='draft')
     if action == 'same':
-        write_link(ws, aid, (link or {}).get('how') or 'same', dict(theirs, id=target), listing, client, identity, ours)
+        write_link(ws, aid, (link or {}).get('how') or 'same', dict(theirs, id=target), listing, client, identity, ours, kind)
         result.revision = theirs['revision']
-        result.summary = ('The user\'s library holds this very model as %s (revision %s, %s): nothing to offer, and nothing '
-                          'was written.' % (target, theirs['revision'], digest[:12]))
-        result.next = 'publish or put the map that places it (mapmaker publish <key> --editor)'
+        result.summary = ('The user\'s library holds this very %s as %s (revision %s, %s): nothing to offer, and nothing '
+                          'was written.' % (kind, target, theirs['revision'], digest[:12]))
+        result.next = 'publish or put the map that %s it (mapmaker publish <key> --editor)' % (
+            'places' if kind == 'model' else 'names')
         return result
-    found = differs(theirs, record, pictures_of(files['model.glb'])) if theirs else []
+    mine = pictures_of(files['model.glb']) if kind == 'model' else material_pictures(record, files)
+    found = differs(theirs, record, mine, FIELDS if kind == 'model' else MATERIAL_FIELDS) if theirs else []
     for row in found:
         result.note('differs-' + row['field'], row['words'], where=row.get('name'))
-    weight = _weight(record, files, digest, ws, result)
-    wreck = wreck_of_offer(store, client, record, result)
+    weight = _weight(record, files, digest, ws, result) if kind == 'model' else _material_weight(record, files, result)
+    wreck = wreck_of_offer(store, client, record, result) if kind == 'model' else None
     review, reference = review_of(ours, theirs, action, target, aid, listing, client)
-    home = home_of(ws, aid)
-    proposal = dict(review, at=now(), editor=client.base, words=words, differs=found, weight=weight,
-                    record={k: record.get(k) for k in FIELDS + ('origin',)})
+    home = home_of(ws, aid, kind)
+    proposal = dict(review, at=now(), editor=client.base, words=words, differs=found, weight=weight, kind=kind,
+                    record={k: record.get(k) for k in (FIELDS if kind == 'model' else MATERIAL_FIELDS) + ('origin',)})
     write_json(home / 'proposals' / ('%s.json' % reference), proposal)
     result.data.update(proposal=reference, review=review, differs=found, weight=weight, **({'wreck': wreck} if wreck else {}))
     result.keep(home / 'proposals' / ('%s.json' % reference), 'the proposal: what would be written')
-    result.note('proposal', 'proposal %s: %s, model %s %r (the workspace\'s revision %s, %s) with %d file(s)%s%s' % (
-        reference, words, target, record['name'], record['revision'], digest[:12], len(files),
-        '; a placement adds about %s on disk and %s in the game\'s memory' % (_mb(weight['disk']), _mb(weight['memory']))
+    result.note('proposal', 'proposal %s: %s, %s %s %r (the workspace\'s revision %s, %s) with %d file(s)%s%s' % (
+        reference, words, kind, target, record['name'], record['revision'], digest[:12], len(files),
+        '; %s about %s on disk and %s in the game\'s memory' % (
+            'a placement adds' if kind == 'model' else 'a map naming it adds, once', _mb(weight['disk']), _mb(weight['memory']))
         if weight else '', '; %d change(s) to theirs' % len(found) if theirs else ''))
     if not args.apply:
-        result.summary = ('Would write model %s to the user\'s asset library at %s: %s. Nothing was written. Only with the '
-                          'user\'s yes for this model, run the next line.' % (target, client.base, words))
-        result.next = _hint(aid, client.base, target, '--proposal %s --apply' % reference)
+        result.summary = ('Would write %s %s to the user\'s asset library at %s: %s. Nothing was written. Only with the '
+                          'user\'s yes for this %s, run the next line.' % (kind, target, client.base, words, kind))
+        result.next = hint('--proposal %s --apply' % reference)
         return result
     if not args.proposal or args.proposal != reference:
         path = home / 'proposals' / ('%s.json' % args.proposal) if args.proposal else None
@@ -545,10 +578,22 @@ def run_offer(args, result):
         if not args.proposal:
             raise Stop(USAGE, 'an offer is written only as it was reviewed, on the user\'s yes: give the reference its preview '
                        'named (--proposal <reference> --apply). Nothing was written', code='no-proposal',
-                       next=_hint(aid, client.base, target, '--proposal') + ' (the preview names it)')
+                       next=hint('--proposal') + ' (the preview names it)')
         raise Stop(CONFLICT, 'the offer is no longer the one reviewed (%s): nothing was written' % changed_since(reviewed, review),
-                   code='changed-since-review', next=_hint(aid, client.base, target, '--proposal') + ' (a new review)')
-    return carry_out_offer(ws, client, identity, listing, review, reference, ours, result)
+                   code='changed-since-review', next=hint('--proposal') + ' (a new review)')
+    return carry_out_offer(ws, client, identity, listing, review, reference, ours, result, kind)
+
+
+def _material_weight(record, files, result):
+    """What a material made from pictures adds to a map that names it, once however many pieces name it
+    (material_assets.facts), or None where it can't be worked out."""
+    import material_assets
+    try:
+        w = material_assets.facts(record, files)['weight']
+        return dict(disk=w['disk'], memory=w['memory'])
+    except (ProjectError, ValueError, KeyError) as error:
+        result.note('no-forecast', 'what the material adds to a map can\'t be worked out before a build: %s' % error)
+        return None
 
 
 def wreck_of_offer(store, client, record, result):
@@ -598,15 +643,15 @@ def _weight(record, files, digest, ws, result):
         return None
 
 
-def send_offer(client, target, token, record, expected, reference, result):
-    """The offer written while the user's model is at `expected` (0: none) and no page keeps unsaved changes of it, sent
-    at most twice; an answer lost is read back first. Gives the editor's answer, or None when it was made and read back
-    as such."""
+def send_offer(client, target, token, record, expected, reference, result, kind='model'):
+    """The offer written while the user's model (or material) is at `expected` (0: none) and no page keeps unsaved
+    changes of it, sent at most twice; an answer lost is read back first. Gives the editor's answer, or None when it was
+    made and read back as such."""
     require = dict(revision=expected, drafts='none')
     body = dict(upload=token, record=record, expectedRevision=expected, require=require, proposal=reference)
     for attempt in (1, 2):
         try:
-            answer = client.post('/assets/models/%s/offer' % _q(target), body, timeout=900)
+            answer = client.post('/assets/%ss/%s/offer' % (kind, _q(target)), body, timeout=900)
         except EditorError as error:
             if not error.unanswered:
                 code = (error.body or {}).get('code') if isinstance(error.body, dict) else None
@@ -615,7 +660,7 @@ def send_offer(client, target, token, record, expected, reference, result):
                            code='moved' if failed and 'revision' in failed else 'draft' if failed else code or 'refused',
                            outcome='refused')
             result.warn('lost-answer', 'the offer had no answer: the user\'s library is read back before anything is sent again')
-            there = theirs_of(client, target)
+            there = theirs_of(client, target, kind)
             if there and there.get('state') == 'ok' and there['revision'] == expected + 1:
                 return None
             unchanged = there is None if not expected else bool(there and there.get('revision') == expected)
@@ -631,48 +676,56 @@ def send_offer(client, target, token, record, expected, reference, result):
         return answer
 
 
-def carry_out_offer(ws, client, identity, listing, review, reference, ours, result):
+def carry_out_offer(ws, client, identity, listing, review, reference, ours, result, kind='model'):
     """The offer sent as reviewed: kept before the first request, the bundle uploaded, the offer written, read back,
     the link recorded, the transfer closed."""
     record, files, digest = ours
     aid, target, expected = review['source'], review['id'], review['expected']
+    hint = lambda *more: _hint(aid, client.base, target, *more, kind=kind)     # noqa: E731
     transfer = begin(ws, aid, 'offer', target=target, expected=expected, digest=digest, proposal=reference,
                      editor=client.base, library=listing.get('folder'), upload=None,
-                     theirs=review['theirs'])
+                     theirs=review['theirs'], **({'assetKind': kind} if kind != 'model' else {}))
     data = bundle_of(record, files)
-    bundle = home_of(ws, aid) / transfer['operation'] / 'bundle.zip'
+    bundle = _home(ws, transfer) / transfer['operation'] / 'bundle.zip'
     bundle.write_bytes(data)
     result.data['transfer'] = transfer['operation']
     try:
-        progress('sending model %s to the user\'s library (%s)' % (aid, _mb(len(data))))
+        progress('sending %s %s to the user\'s library (%s)' % (kind, aid, _mb(len(data))))
         sent = client.json('POST', '/assets/uploads', raw=data, kind='application/zip',
                            query={'name': '%s.zip' % aid, 'bundle': '1'}, timeout=900)
         mark(ws, transfer, 'uploaded', upload=sent['upload'])
-        answer = send_offer(client, target, sent['upload'], record, expected, reference, result)
+        answer = send_offer(client, target, sent['upload'], record, expected, reference, result, kind)
     except EditorError as error:
         close(ws, transfer, 'not-made', why=error.message)
         raise Stop(UNAVAILABLE if error.unanswered else FAILED, 'the offer was not written: %s. Nothing was written to the '
-                   'user\'s library' % error.message, code='not-made',
-                   next=_hint(aid, client.base, target, '--proposal') + ' (a new review)')
+                   'user\'s library' % error.message, code='not-made', next=hint('--proposal') + ' (a new review)')
     except Stop as stop:
         outcome = stop.data.get('outcome')
         if outcome in ('refused', 'not-made'):
             close(ws, transfer, 'not-made', why=stop.message)
             raise Stop(stop.status, '%s. Nothing was written to the user\'s library' % stop.message, code=stop.code,
-                       next=_hint(aid, client.base, target, '--proposal') + ' (a new review)')
+                       next=hint('--proposal') + ' (a new review)')
         mark(ws, transfer, 'sent')
         raise Stop(stop.status, 'the offer of %s was cut short: %s. Nothing is sent again to finish it (the transfer %s is '
                    'kept)' % (aid, stop.message, transfer['operation']), code=stop.code,
                    next='mapmaker asset recover %s %s (it reads the user\'s library and says what is there; nothing is '
                         'written without --apply)' % (aid, editor_arg(client.base)))
     mark(ws, transfer, 'sent')
-    there = theirs_of(client, target)
+    there = theirs_of(client, target, kind)
     if not there or there.get('state') != 'ok' or there.get('digest') != digest:
-        raise Stop(FAILED, 'the user\'s library holds model %s, but not as it was sent (%s)' % (
-            target, (there or {}).get('digest', 'none')[:12]), code='not-as-sent',
+        raise Stop(FAILED, 'the user\'s library holds %s %s, but not as it was sent (%s)' % (
+            kind, target, (there or {}).get('digest', 'none')[:12]), code='not-as-sent',
             next='mapmaker asset recover %s %s' % (aid, editor_arg(client.base)))
     finish_offer(ws, client, identity, listing, transfer, there, ours, result)
     result.revision = there['revision']
+    if kind == 'material':
+        result.summary = ('Wrote material %s to the user\'s asset library (revision %s, %s)%s. A map whose zones name it, '
+                          'or a model whose slot is bound to it, can be offered or published now.' % (
+                              target, there['revision'], digest[:12], ' from the workspace\'s %s' % aid if target != aid else ''))
+        result.next = ('point the zones and slots naming %s at %s, then mapmaker publish <key> --editor' % (aid, target)
+                       if target != aid else 'mapmaker publish <key> --editor (a model bound to it: mapmaker asset import '
+                                             '<model> --editor --proposal first)')
+        return result
     result.summary = ('Wrote model %s to the user\'s asset library (revision %s, %s)%s. The user finds it on the Open '
                       'window\'s Assets side and in the Add panel\'s Models after a reload; a map that places it can be '
                       'published or put now.' % (target, there['revision'], digest[:12],
@@ -686,13 +739,16 @@ def finish_offer(ws, client, identity, listing, transfer, there, ours, result):
     """An offer read back as made: the link recorded (and, offered under another id, the workspace's own copy under
     that id, so its maps can name it), the transfer closed."""
     aid, target = transfer['id'], transfer['target']
-    write_link(ws, aid, 'offered', dict(there, id=target), listing, client, identity, ours)
+    kind = transfer.get('assetKind') or 'model'
+    write_link(ws, aid, 'offered', dict(there, id=target), listing, client, identity, ours, kind)
     if target != aid:
         store = store_of(ws)
-        if ours_of(store, target) is None:
-            store.adopt('model', target, there['record'], ours[1])
-            write_link(ws, target, 'offered', dict(there, id=target), listing, client, identity, store.capture('model', target))
-            result.note('copied-as', 'the workspace keeps the model as %s too (the same content), so its maps can name it' % target)
+        if ours_of(store, target, kind) is None:
+            store.adopt(kind, target, there['record'], ours[1])
+            write_link(ws, target, 'offered', dict(there, id=target), listing, client, identity, store.capture(kind, target),
+                       kind)
+            result.note('copied-as', 'the workspace keeps the %s as %s too (the same content), so its maps can name it'
+                        % (kind, target))
     close(ws, transfer, 'made', revision=there['revision'])
 
 
@@ -701,14 +757,14 @@ def finish_offer(ws, client, identity, listing, transfer, there, ours, result):
 def pendings(ws, aid=None):
     root = ws.state / TRANSFERS
     if aid is not None:
-        found = pending_of(ws, aid)
-        return [found] if found else []
+        return [f for f in (pending_of(ws, aid), pending_of(ws, aid, 'material')) if f]
     out = []
     for home in sorted(root.iterdir()) if root.is_dir() else []:
-        if home.name.startswith('model-'):
-            found = pending_of(ws, home.name[6:])
-            if found:
-                out.append(found)
+        for kind in ('model', 'material'):
+            if home.name.startswith(kind + '-'):
+                found = pending_of(ws, home.name[len(kind) + 1:], kind)
+                if found:
+                    out.append(found)
     return out
 
 
@@ -716,7 +772,7 @@ def recover_fetch(ws, store, transfer, apply, result):
     """A fetch cut short: kept whole (the store holds the model of the digest it read: its link written) or not at all
     (what it downloaded taken away). Gives the words."""
     held = ours_of(store, transfer['id'])
-    folder = home_of(ws, transfer['id']) / transfer['operation']
+    folder = _home(ws, transfer) / transfer['operation']
     if held is not None and held[2] == transfer.get('digest'):
         words = 'the workspace holds the user\'s model %s whole (revision %s): the fetch was made' % (
             transfer.get('source'), held[0]['revision'])
@@ -738,11 +794,13 @@ def recover_fetch(ws, store, transfer, apply, result):
 
 def recover_offer(ws, transfer, url, apply, result):
     """An offer cut short, judged by what the user's library holds now: (action, words). Nothing is ever sent again."""
+    kind = transfer.get('assetKind') or 'model'
     if url is None:
-        return 'ask', 'an offer of model %s to the user\'s library may have been cut short: --editor reads the library' % transfer['id']
+        return 'ask', 'an offer of %s %s to the user\'s library may have been cut short: --editor reads the library' % (
+            kind, transfer['id'])
     client, identity, listing = connect_library(ws, url, result)
     target, expected, digest = transfer['target'], transfer['expected'], transfer['digest']
-    there = theirs_of(client, target)
+    there = theirs_of(client, target, kind)
     token = transfer.get('upload')
     waiting = False
     if token:
@@ -760,9 +818,9 @@ def recover_offer(ws, transfer, url, apply, result):
     if there and there.get('state') == 'ok' and there.get('digest') == digest:
         if apply:
             store = store_of(ws)
-            finish_offer(ws, client, identity, listing, transfer, there, store.capture('model', transfer['id']), result)
-        return 'finish', 'the user\'s library holds model %s as it was offered (revision %s): the offer was made%s' % (
-            target, there['revision'], let_go)
+            finish_offer(ws, client, identity, listing, transfer, there, store.capture(kind, transfer['id']), result)
+        return 'finish', 'the user\'s library holds %s %s as it was offered (revision %s): the offer was made%s' % (
+            kind, target, there['revision'], let_go)
     before = transfer.get('theirs') or {}
     unchanged = there is None if not expected else bool(there and there.get('revision') == expected
                                                         and there.get('digest') == before.get('digest'))
@@ -772,7 +830,7 @@ def recover_offer(ws, transfer, url, apply, result):
         return 'not-made', 'the user\'s library is as the offer found it (%s): the offer was not made%s' % (
             'no model %s' % target if there is None else 'their revision %s' % expected, let_go)
     if apply:
-        result.keep(home_of(ws, transfer['id']) / transfer['operation'] / 'bundle.zip', 'what the offer sent')
+        result.keep(_home(ws, transfer) / transfer['operation'] / 'bundle.zip', 'what the offer sent')
     return 'moved', ('the user\'s library holds model %s otherwise than before and after the offer (%s): nothing there is '
                      'taken back or written over%s' % (target, 'none' if there is None else 'revision %s, %s' % (
                          there.get('revision'), (there.get('digest') or '')[:12]), let_go))
@@ -800,7 +858,7 @@ def run_recover(args, result):
         elif transfer.get('kind') == 'offer':
             action, words = recover_offer(ws, transfer, args.editor, args.apply, result)
         else:
-            action, words = 'unreadable', 'its record can\'t be read (%s)' % (home_of(ws, transfer['id']) / 'pending.json')
+            action, words = 'unreadable', 'its record can\'t be read (%s)' % (_home(ws, transfer) / 'pending.json')
         result.data['transfers'].append(dict(id=transfer['id'], kind=transfer.get('kind'), operation=transfer.get('operation'),
                                              action=action, words=words))
         (result.warn if action in ('moved', 'ask', 'unreadable') else result.note)(
@@ -836,7 +894,8 @@ def library_check(ws, client, document, theirs_doc=None, key=None):
     [(status, code, words, next)] of what keeps a write from naming them, empty when the user's library holds every one
     (or the user's own copy `theirs_doc` placed it); and notes [(code, words)]."""
     import project_needs
-    rows = project_needs.asset_requirements(document)
+    # (and the materials made from pictures its made pieces' zones name, judged the same way: stage L4a)
+    rows = project_needs.asset_requirements(document) + project_needs.pictured_requirements(document)
     if not rows:
         return [], []
     url = client.base
@@ -850,59 +909,72 @@ def library_check(ws, client, document, theirs_doc=None, key=None):
                      'library', stop.next)], []
         raise
     folder = listing.get('folder')
-    theirs = {r['id']: r for r in listing.get('models') or []}
-    placed = {r['id'] for r in project_needs.asset_requirements(theirs_doc)} if theirs_doc else set()
+    theirs_by = dict(model={r['id']: r for r in listing.get('models') or []},
+                     material={r['id']: r for r in listing.get('materials') or []})
+    placed = {(r['kind'], r['id']) for r in project_needs.asset_requirements(theirs_doc)
+              + project_needs.pictured_requirements(theirs_doc)} if theirs_doc else set()
     store = store_of(ws)
     problems, notes = [], []
-    offer = lambda aid: 'mapmaker asset import %s %s --proposal' % (aid, editor_arg(url))
     for row in rows:
-        aid = row['id']
-        t, o, link = theirs.get(aid), ours_of(store, aid), read_link(ws, aid)
+        aid, kind = row['id'], row['kind']
+        model = kind == 'model'
+        offer = 'mapmaker asset import %s %s%s --proposal' % (aid, editor_arg(url), '' if model else ' --type material')
+        uses = '%d placement(s)' % row['records'] if model else '%d piece(s)\' zones' % row['records']
+        t, o, link = theirs_by[kind].get(aid), ours_of(store, aid, kind), read_link(ws, aid, kind)
         if t is None:
             if o is not None:
-                problems.append((UNAVAILABLE, 'assets-not-in-library', 'the user\'s asset library has no model %s, which %d '
-                                 'placement(s) name' % (aid, row['records']), offer(aid)))
-            elif aid in placed:
-                notes.append(('asset-gone-there', 'the user\'s library no longer has model %s, which their own copy places: '
-                              'its placements are kept as they are' % aid))
+                problems.append((UNAVAILABLE, 'assets-not-in-library', 'the user\'s asset library has no %s %s, which %s '
+                                 'name' % (kind, aid, uses), offer))
+            elif (kind, aid) in placed:
+                notes.append(('asset-gone-there', 'the user\'s library no longer has %s %s, which their own copy %s: '
+                              'its %s are kept as they are' % (kind, aid, 'places' if model else 'names',
+                                                              'placements' if model else 'zones')))
+            elif not model:
+                # (a material neither library holds: its zones keep their look's own, which is said, not refused)
+                notes.append(('material-in-neither', 'neither the user\'s asset library nor the workspace has the material '
+                              '%s, which %s name: their Build draws those zones in their look\'s own material '
+                              '(custom-material-missing)' % (aid, uses)))
             else:
                 problems.append((UNAVAILABLE, 'assets-not-in-library', 'neither the user\'s asset library nor the workspace has '
-                                 'model %s, which %d placement(s) name' % (aid, row['records']),
+                                 'model %s, which %s name' % (aid, uses),
                                  'take the placements out (mapmaker inspect%s lists them), or bring the model\'s file in with '
                                  'mapmaker asset import <file> --id %s and offer it' % (' %s' % key if key else '', aid)))
             continue
         if t.get('state') != 'ok':
-            notes.append(('asset-unreadable-there', 'the user\'s model %s %s: their editor builds it as it reads it' % (
-                aid, 'was saved by a newer editor' if t.get('state') == 'newer' else 'can\'t be read')))
+            notes.append(('asset-unreadable-there', 'the user\'s %s %s %s: their editor builds it as it reads it' % (
+                kind, aid, 'was saved by a newer editor' if t.get('state') == 'newer' else 'can\'t be read')))
             continue
         if o is None or o[2] == t.get('digest'):
             continue
         was = tied(link, aid, folder)
         offered_as = (link or {}).get('theirs', {}).get('id') if link and (link.get('theirs') or {}).get('id') != aid else None
         if offered_as:
-            problems.append((CONFLICT, 'asset-offered-as', 'the workspace\'s model %s is in the user\'s library as %s, and '
-                             'their %s is another model' % (aid, offered_as, aid),
+            problems.append((CONFLICT, 'asset-offered-as', 'the workspace\'s %s %s is in the user\'s library as %s, and '
+                             'their %s is another %s' % (kind, aid, offered_as, aid, kind),
                              'point the placements at %s (the generator\'s d.model, or a model-set change), then send again'
-                             % offered_as))
+                             % offered_as if model else 'point the zones naming %s at %s (a material change), then send again'
+                             % (aid, offered_as)))
         elif was is not None and was.get('digest') == t.get('digest'):
-            problems.append((UNAVAILABLE, 'assets-older-in-library', 'the user\'s library holds model %s at revision %s, older '
-                             'than the workspace\'s (revision %s)' % (aid, t.get('revision'), o[0]['revision']), offer(aid)))
+            problems.append((UNAVAILABLE, 'assets-older-in-library', 'the user\'s library holds %s %s at revision %s, older '
+                             'than the workspace\'s (revision %s)' % (kind, aid, t.get('revision'), o[0]['revision']), offer))
         elif was is not None and was.get('digest') == o[2]:
-            notes.append(('asset-newer-there', 'the user\'s library holds a newer revision of model %s (%s) than the '
-                          'workspace\'s copy: their Build takes theirs' % (aid, t.get('revision'))))
+            notes.append(('asset-newer-there', 'the user\'s library holds a newer revision of %s %s (%s) than the '
+                          'workspace\'s copy: their Build takes theirs' % (kind, aid, t.get('revision'))))
         elif was is not None:
-            problems.append((CONFLICT, 'asset-both-changed', 'the user saved model %s since the workspace took it, and the '
-                             'workspace changed it too' % aid,
-                             'mapmaker asset fetch %s %s --as <id> copies theirs to compare; or offer the workspace\'s under '
-                             'another id: mapmaker asset import %s %s --as <new id> --proposal' % (aid, editor_arg(url), aid,
-                                                                                                     editor_arg(url))))
-        elif aid in placed:
-            notes.append(('asset-theirs', 'the user\'s model %s is another than the workspace\'s of that id: their own copy '
-                          'places theirs, and their Build takes theirs' % aid))
+            problems.append((CONFLICT, 'asset-both-changed', 'the user saved %s %s since the workspace took it, and the '
+                             'workspace changed it too' % (kind, aid),
+                             ('mapmaker asset fetch %s %s --as <id> copies theirs to compare; or ' % (aid, editor_arg(url))
+                              if model else '') + 'offer the workspace\'s under another id: mapmaker asset import %s %s '
+                             '--as <new id>%s --proposal' % (aid, editor_arg(url), '' if model else ' --type material')))
+        elif (kind, aid) in placed:
+            notes.append(('asset-theirs', 'the user\'s %s %s is another than the workspace\'s of that id: their own copy '
+                          '%s theirs, and their Build takes theirs' % (kind, aid, 'places' if model else 'names')))
         else:
-            problems.append((CONFLICT, 'asset-id-taken', 'the user\'s library has another model %s than the workspace\'s' % aid,
-                             'offer the workspace\'s under another id (mapmaker asset import %s %s --as <new id> --proposal) '
-                             'and point the placements at it' % (aid, editor_arg(url))))
+            problems.append((CONFLICT, 'asset-id-taken', 'the user\'s library has another %s %s than the workspace\'s'
+                             % (kind, aid), 'offer the workspace\'s under another id (mapmaker asset import %s %s --as '
+                             '<new id>%s --proposal) and point the %s at it' % (
+                                 aid, editor_arg(url), '' if model else ' --type material',
+                                 'placements' if model else 'zones naming it')))
     return problems, notes
 
 
@@ -911,48 +983,61 @@ def refusal(problems, what):
     status, code, words, step = problems[0]
     more = ['%s (%s)' % (w, c) for _, c, w, _ in problems[1:]]
     nexts = list(dict.fromkeys(p[3] for p in problems))
-    return Stop(status, '%s: %s%s. Sent as it is, it would name models the user\'s editor can\'t find, and its Builds would '
-                'leave them out' % (what, words, ''.join('; ' + m for m in more)), code=code,
+    return Stop(status, '%s: %s%s. Sent as it is, it would name %s the user\'s editor can\'t find, and its Builds would '
+                'leave them out' % (what, words, ''.join('; ' + m for m in more),
+                                    'models' if all(' material ' not in p[2] for p in problems) else 'assets'), code=code,
                 next='; then '.join(nexts) + '; then send it again', assets=[dict(code=c, words=w, next=n) for _, c, w, n in problems])
 
 
 def needs_rows(ws, client, rows, url):
-    """What the user's library holds of each asset requirement, for needs: {id: {state, revision, digest, offer, fetch,
-    words}} (None where no editor was asked)."""
+    """What the user's library holds of each asset requirement, for needs: {key: {state, revision, digest, offer, fetch,
+    words}} (None where no editor was asked), keyed by a model's id and by `material:<id>` for a material made from
+    pictures (needs_key)."""
     if client is None:
         return None
     try:
         listing = client.get('/assets/library.json', query={'weight': '0'}, timeout=300)
     except EditorError:
-        return {r['id']: dict(state='unknown') for r in rows}
+        return {needs_key(r): dict(state='unknown') for r in rows}
     folder = listing.get('folder')
-    theirs = {r['id']: r for r in listing.get('models') or []}
+    theirs_by = dict(model={r['id']: r for r in listing.get('models') or []},
+                     material={r['id']: r for r in listing.get('materials') or []})
     store, out = store_of(ws), {}
     for row in rows:
-        aid = row['id']
-        t, o, link = theirs.get(aid), None, read_link(ws, aid)
+        aid, kind = row['id'], row.get('kind') or 'model'
+        t, o, link = theirs_by[kind].get(aid), None, read_link(ws, aid, kind)
         try:
-            o = store.capture('model', aid)
+            o = store.capture(kind, aid)
         except ProjectError:
             o = None
+        offer = 'mapmaker asset import %s %s%s --proposal' % (aid, editor_arg(url), ' --type material' if kind == 'material'
+                                                              else '')
+        fetch = 'mapmaker asset fetch %s %s' % (aid, editor_arg(url)) if kind == 'model' else None
         seen = dict(state='none' if t is None else t.get('state', 'ok'), revision=(t or {}).get('revision'),
                     digest=(t or {}).get('digest'))
         if t is not None and o is None:
-            seen['fetch'] = 'mapmaker asset fetch %s %s' % (aid, editor_arg(url))
+            if fetch:
+                seen['fetch'] = fetch
         elif t is None and o is not None:
-            seen['offer'] = 'mapmaker asset import %s %s --proposal' % (aid, editor_arg(url))
+            seen['offer'] = offer
         elif t is not None and o is not None and t.get('digest') != o[2]:
             was = tied(link, aid, folder)
             if was is not None and was.get('digest') == o[2]:
-                seen['fetch'] = 'mapmaker asset fetch %s %s' % (aid, editor_arg(url))
+                if fetch:
+                    seen['fetch'] = fetch
                 seen['newer'] = True
             elif was is not None and was.get('digest') == t.get('digest'):
-                seen['offer'] = 'mapmaker asset import %s %s --proposal' % (aid, editor_arg(url))
+                seen['offer'] = offer
                 seen['older'] = True
             else:
                 seen['other'] = True
-        out[aid] = seen
+        out[needs_key(row)] = seen
     return out
+
+
+def needs_key(row):
+    """needs_rows' key of a requirement row: a model's id, `material:<id>` for a material made from pictures."""
+    return row['id'] if (row.get('kind') or 'model') == 'model' else 'material:%s' % row['id']
 
 
 # ---- the commands ------------------------------------------------------------------------------------------------------------

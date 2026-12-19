@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { cardWords, CHIPS, groupsOf, MINE_EMPTY, OPEN_UNDER, pointerWords, samplePictureKey, sampleUvs, settingsOf, shownRows,
          statusWords } from '../web/material_side.js';
 import { lowered, pieceZones, settable, later, warnOf, withZoneMapping, withZoneMaterial, ZONE_ROWS, zoneRows } from '../web/zone_rows.js';
-import { strippedRequest, zoneOf } from '../web/made_materials.js';
+import { assetZone, setZone, strippedRequest, zoneOf } from '../web/made_materials.js';
 
 const row = (path, kind, more = {}) => ({ path, name: path.split('.').at(-1), kind, tags: ['City'], tiling: 'tiles', repeat: [192, 192],
                                           source: 'URB_Bar', maps: 3, bytes: 2.5e6, twin: null, swatch: null, walls: 4,
@@ -89,16 +89,19 @@ assert.deepEqual(ZONE_ROWS.fracSlab.map(r => r.label), ['Top and edges', 'Unders
 assert.deepEqual(ZONE_ROWS.ground.map(r => r.label), ['Top and sides']);
 assert.equal(settable('fracWall', 'A.band'), true);
 assert.equal(settable('fracWall', 'trim'), true);
-assert.equal(settable('fracWall', 'inside'), false);
-assert.equal(later('fracWall', 'inside'), true);
+assert.equal(settable('fracWall', 'inside'), true);
+assert.equal(later('fracWall', 'inside'), false);
+assert.equal(settable('fracSlab', 'inside'), false);
+assert.equal(later('fracSlab', 'inside'), true);
 assert.equal(settable('fracSlab', 'underside'), true);
 const wallLook = { mesh: 'Kit.Meshes.Wall_FRACTURED', measure: 1 };
 const wall = () => ({ kind: 'fracWall', version: 5, wall: { free: 1, x0: 0, x1: 384, y0: -8, y1: 8, z0: -16, z1: 384, tall: 'repeat', openings: [], seed: 2, look: wallLook } });
 const zones = { 'A.surface': [0, 1], 'A.band': [0], 'B.surface': [2], 'B.band': [], trim: [3], inside: [4] };
 let shown = zoneRows('fracWall', wall(), zones);
 assert.deepEqual(shown.map(r => [r.zone, r.state]), [['A.surface', 'look'], ['A.band', 'look'], ['B.surface', 'look'], ['trim', 'look'], ['inside', 'look']]);
-assert.equal(shown.find(r => r.zone === 'inside').later, true);
-assert.ok(shown.find(r => r.zone === 'inside').laterTitle.length > 10);
+assert.equal(shown.find(r => r.zone === 'inside').later, false);
+assert.equal(shown.find(r => r.zone === 'inside').settable, true);
+assert.equal(shown.find(r => r.zone === 'inside').laterTitle, undefined);
 // the zones not known yet: a band shows only when named
 shown = zoneRows('fracWall', wall(), null);
 assert.deepEqual(shown.map(r => r.zone), ['A.surface', 'B.surface', 'trim']);
@@ -113,6 +116,12 @@ assert.equal(shown[0].warn, null);
 // a refused one: the row repeats the compiler's words
 const refusedAnswer = { rows: [{ zone: 'A.surface', status: 'refused', code: 'material-refused', words: 'it needs no static lighting', slots: [0, 1] }] };
 assert.match(zoneRows('fracWall', named, zones, refusedAnswer)[0].warn, /^Not built: not offered on this kind of piece \(it needs no static lighting\)/);
+// a material made from pictures (stage L4a): the row names it by its asset, the server's row giving its name
+const mine = setZone(wall(), 'A.band', assetZone('blue-dado', 2)).generated;
+const mineRow = zoneRows('fracWall', mine, zones, { rows: [{ zone: 'A.band', status: 'named', slots: [0], label: 'Blue dado' }] })
+  .find(r => r.zone === 'A.band');
+assert.deepEqual([mineRow.state, mineRow.path, mineRow.asset, mineRow.row.label], ['named', null, { asset: 'blue-dado', revision: 2 }, 'Blue dado']);
+assert.equal(shown.find(r => r.zone === 'A.band').asset, null);
 assert.match(warnOf({ zone: 'trim', status: 'named', shared: ['A.surface'] }), /^Also drawn on face 1's surface/);
 assert.equal(warnOf(null), null);
 // the default mapping the Build gives a named zone
@@ -128,6 +137,9 @@ assert.deepEqual(zoneOf(withZoneMaterial(fitted, 'A.surface', 'P.Stone_A').gener
 assert.equal(zoneOf(withZoneMapping(fitted, 'A.surface', null).generated, 'A.surface').mapping, undefined);
 const trimmed = withZoneMaterial(wall(), 'trim', 'P.Brick_A').generated;
 assert.equal(withZoneMapping(trimmed, 'trim', along).problem.code, 'zone-mapping');
+const insideNamed = withZoneMaterial(wall(), 'inside', 'P.Brick_A').generated;
+assert.equal(zoneOf(insideNamed, 'inside').material.game, 'P.Brick_A');
+assert.match(withZoneMapping(insideNamed, 'inside', along).problem.words, /break shows/);
 assert.equal(withZoneMaterial(named, 'A.surface', null).generated.wall.sides, undefined);
 // a material never changes a piece's shape: with every zone named and mapped, the request without its materials is the
 // one it was

@@ -87,6 +87,16 @@ class TableTests(unittest.TestCase):
         self.assertEqual((t['objects'], t['bytes'], t['leftOff'][0]['path']), (5, 900, GRASS))
         self.assertIn('brought from 1 map: 5 objects', build_materials.line(t))
         self.assertIsNone(build_materials.line(None))
+        self.assertNotIn('pictured', t)
+        # (a material from pictures named: listed by its id with its zones, never as a game path)
+        report['namedMaterials'] += [dict(actor='W', zone='A.band', material=dict(asset='dado', revision=2), status='named',
+                                          destroyed=None),
+                                     dict(actor='V', zone='A.surface', material=dict(asset='dado', revision=2), status='named',
+                                          destroyed=None)]
+        t = build_materials.table(dict(indexed=True, stale=False, twins={BRICK: TWIN}), chosen, brought, report)
+        self.assertEqual(t['pictured'], [dict(asset='dado', revision=2, zones=[dict(actor='W', zone='A.band'),
+                                                                               dict(actor='V', zone='A.surface')])])
+        self.assertEqual(len(t['materials']), 2)
 
 
 class WeightTests(unittest.TestCase):

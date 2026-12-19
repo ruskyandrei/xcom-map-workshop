@@ -138,7 +138,9 @@ class ModelEdits:
         first = len(self.c.copies)
         actors = []
         roles = piece_flags.model_roles(record)
-        plans = slot_plans(geo)
+        bound = bound_slots(record, self.assets, lambda code, words: self.c.warn(code, '%s, %s' % (short(out), words),
+                                                                                 **where))
+        plans = slot_plans(geo, bound)
         # (a model whose asset breaks: the first cut leaves its wreck and plays its presets, the others hide; one that
         # stays whole has none, its request as before: model_breaking.py)
         leaves, hides = self.breaking.request(rec, out, record, scale, n, where, pose)
@@ -263,17 +265,46 @@ class ModelEdits:
         return dict(models=sorted(self.placed, key=lambda r: r['placement']), assets=rows)
 
 
-def slot_plans(geo):
+def slot_plans(geo, bound=None):
     """What each slot is built as, for the request's `build.slots` (model_writer.slot_plans reads it): its base, route,
     alpha mode as built, cutoff and backs, from the geometry's slot rows (material_bases.plan, under the bases' table
     as it stands); None where every slot is opaque on the control's copy with no backs, as every slot was before L1d
-    (its request then as it was)."""
+    (its request then as it was). `bound` {slot: dict(asset, revision, digest)}: the slots built from a library
+    material (bound_slots), each opaque on its use's base (material_pictures.plan's 'slot') with its backs kept."""
+    import material_pictures
     plans = [dict(base=r['base'], route=r['route'], built=r['built'], cutoff=r['cutoff'], backs=bool(r['backs']))
              for r in geo.get('materials') or []]
+    for k, m in (bound or {}).items():
+        if k < len(plans):
+            base, route = material_pictures.USE_BASES['slot']
+            plans[k] = dict(base=base, route=route, built='OPAQUE', cutoff=None, backs=plans[k]['backs'],
+                            material=dict(m))
     if all(p['base'] == 'PROP_Objects' and p['route'] == 'copy' and p['built'] == 'OPAQUE' and not p['backs']
            for p in plans):
         return None
     return plans
+
+
+def bound_slots(record, assets, warn):
+    """{slot: dict(asset, revision, digest, phys)} of the model's slots bound to a library material the build captured
+    (asset_pins: a model's slot materials are captured with it); a slot whose material was not captured is built with
+    the file's own, `warn(code, words)` saying so with the remedy."""
+    import material_pictures
+    out = {}
+    for k, slot in enumerate(record.get('slots') or []):
+        ref = slot.get('material')
+        if not isinstance(ref, dict) or 'asset' not in ref:
+            continue
+        row = assets.row('material', ref['asset']) if assets else None
+        if row is None or row['state'] != 'ok':
+            warn('model-slot-material-missing', 'its slot "%s" names the material %s, which %s: it is built with the '
+                 "file's own material; restore it in the asset library and build again" % (
+                     slot.get('name'), ref['asset'], 'is %s' % row['state'] if row else 'was not captured'))
+            continue
+        m = assets.material(ref['asset'])
+        out[k] = dict(asset=ref['asset'], revision=row['revision'], digest=row['digest'],
+                      phys=material_pictures.phys(m['record']))
+    return out
 
 
 def collision_words(made):

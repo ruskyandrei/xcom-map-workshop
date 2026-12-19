@@ -79,13 +79,13 @@ FALLBACK = 'PROP_Objects'   # what a slot whose base is not offered is built on,
 # and checked offline, not yet drawn in the game.
 OFFERED = {
     ('PROP_Objects', 'opaque', 'copy'): ('played', 'EXP-146, EXP-190 to EXP-192'),
-    ('PROP_Objects', 'opaque', 'recipe'): ('built', 'EXP-196 plays it beside the copy'),
-    ('PROP_Objects', 'cutout', 'copy'): ('built', 'EXP-196'),
-    ('PROP_DifOpc_Nrm', 'cutout', 'recipe'): ('built', 'EXP-196'),
-    ('PROP_DifEms_Nrm', 'opaque', 'recipe'): ('built', 'EXP-196'),
-    ('PROP_Glass', 'glass', 'recipe'): ('built', 'EXP-196'),
-    ('BLDG_Enterable', 'opaque', 'recipe'): ('built', 'EXP-196, on made pieces'),
-    ('backs',): ('built', 'EXP-196'),
+    ('PROP_Objects', 'opaque', 'recipe'): ('played', 'EXP-196'),
+    ('PROP_Objects', 'cutout', 'copy'): ('played', 'EXP-196'),
+    ('PROP_DifOpc_Nrm', 'cutout', 'recipe'): ('played', 'EXP-196'),
+    ('PROP_DifEms_Nrm', 'opaque', 'recipe'): ('played', 'EXP-196'),
+    ('PROP_Glass', 'glass', 'recipe'): ('built', 'EXP-196: unclear from its shaded side'),
+    ('BLDG_Enterable', 'opaque', 'recipe'): ('built', 'EXP-196 drew it on made pieces by the trial; no Build path yet'),
+    ('backs',): ('played', 'EXP-196'),
 }
 # a trial's own: the keys of OFFERED a private trial builds as if offered (('*',) any; (base, '*') any of a base), empty
 # in every editor run: a trial sets it, or XMW_TRY_BASES, before it compiles (the module's notes)

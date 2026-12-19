@@ -30,6 +30,13 @@ weight, lives in the cache under the asset's content digest).
                                                      reader, expectedRevision and `require` in its lock). The upload
                                                      is let go either way. 201 {kind, id, revision, savedAt, digest,
                                                      files, required, by}
+    GET  /assets/materials/<id>/files.json, GET /assets/materials/<id>/file?name=&sha256=,
+    POST /assets/materials/<id>/offer               the same for a material made from pictures (stage L4a): its
+                                                     `pictures` its own files as read ([{name, role, width, height,
+                                                     bytes, sha256}]), each picture of an offer held to the one reader
+                                                     (asset_store.check_picture) before the save's own checks; the
+                                                     library's `materials` lists them ({id, name, tags, revision,
+                                                     savedAt, state, digest, drafts, pictures, repeat, mapping, surface})
 
 Each offer written is an `asset` line of the editor log, `do: offer`, `by: agent`, with the proposal the agent's
 preview named.
@@ -62,8 +69,46 @@ class File:
         self.data = data
 
 
-def _drafts(store, aid):
-    return len(store.drafts('model', aid))
+KINDS = dict(models='model', materials='material')     # a route's folder: the kind it reads and writes
+
+
+def _drafts(store, aid, kind='model'):
+    return len(store.drafts(kind, aid))
+
+
+def _material_row(store, summary):
+    """A material from pictures' row for an agent: its pictures' sizes as read, its repeat, mapping and surface."""
+    row = {k: summary.get(k) for k in ('id', 'name', 'tags', 'revision', 'savedAt', 'state', 'error', 'schemaVersion',
+                                       'bytes') if k in summary}
+    if summary.get('state') != 'ok':
+        return row
+    row['drafts'] = _drafts(store, summary['id'], 'material')
+    try:
+        record, files, digest = store.capture('material', summary['id'])
+    except ProjectError as error:
+        return dict(row, state='unreadable' if error.extra.get('code') != 'newer' else 'newer', error=error.message)
+    row.update(digest=digest, pictures=_pictures('material', record, files),
+               **{k: record.get(k) for k in ('repeat', 'mapping', 'surface')})
+    return row
+
+
+def _pictures(kind, record, files):
+    """The pictures an offer's review compares: a model's file's own, a material's own files ([{name, width, height,
+    bytes, sha256}], or None where they do not read)."""
+    try:
+        if kind == 'material':
+            import picture_file
+            out = []
+            for role, name in sorted((record.get('pictures') or {}).items()):
+                h = picture_file.header(files[name])
+                out.append(dict(name=name, role=role, width=h['width'], height=h['height'], bytes=len(files[name]),
+                                sha256=hashlib.sha256(files[name]).hexdigest()))
+            return out
+        model = model_file.read(files['model.glb'])
+        return [dict(name=i['name'], width=i['width'], height=i['height'], bytes=len(i['data']),
+                     sha256=hashlib.sha256(i['data']).hexdigest()) for i in model['images']]
+    except (model_file.ModelError, ValueError, KeyError):
+        return None
 
 
 def _row(store, cache, summary, weigh):
@@ -97,49 +142,46 @@ def library(store, cache, words=(), weigh=None):
     """The library for an agent (the module's notes)."""
     if store is None:
         return dict(version=OFFERS_VERSION, offers=OFFERS_VERSION, folder=None, conditions=list(asset_store.CONDITIONS),
-                    models=[], deleted=[])
+                    models=[], materials=[], deleted=[])
     rows = store.list('model', words)
     return dict(version=OFFERS_VERSION, offers=OFFERS_VERSION, folder=str(store.root),
                 conditions=list(asset_store.CONDITIONS), models=[_row(store, cache, r, weigh) for r in rows],
-                deleted=[dict(d, when=d['entry'].split(' ', 1)[0][:8]) for d in store.deleted('model')],
+                materials=[_material_row(store, r) for r in store.list('material', words)],
+                deleted=[dict(d, when=d['entry'].split(' ', 1)[0][:8]) for d in store.deleted('model')
+                         + store.deleted('material')],
                 recovered=list(store.recovered))
 
 
-def files_of(store, aid):
-    """One model as saved (the module's notes)."""
+def files_of(store, aid, kind='model'):
+    """One model or material as saved (the module's notes)."""
     try:
-        record, files, digest = store.capture('model', aid)
+        record, files, digest = store.capture(kind, aid)
     except ProjectError as error:
         if error.extra.get('code') == 'missing':
             raise ProjectError(404, error.message, code='missing', id=aid,
-                               deleted=sum(1 for d in store.deleted('model') if d['id'] == aid)) from None
+                               deleted=sum(1 for d in store.deleted(kind) if d['id'] == aid)) from None
         raise
-    try:            # (the pictures its file holds: what an offer's review compares)
-        model = model_file.read(files['model.glb'])
-        pictures = [dict(name=i['name'], width=i['width'], height=i['height'], bytes=len(i['data']),
-                         sha256=hashlib.sha256(i['data']).hexdigest()) for i in model['images']]
-    except model_file.ModelError:
-        pictures = None
-    return dict(version=OFFERS_VERSION, kind='model', id=aid, revision=record['revision'], savedAt=record.get('savedAt'),
-                schemaVersion=record.get('schemaVersion'), digest=digest, record=record, drafts=_drafts(store, aid),
-                name=record.get('name'), pictures=pictures,
+    # (the pictures its file holds, or a material's own: what an offer's review compares)
+    return dict(version=OFFERS_VERSION, kind=kind, id=aid, revision=record['revision'], savedAt=record.get('savedAt'),
+                schemaVersion=record.get('schemaVersion'), digest=digest, record=record, drafts=_drafts(store, aid, kind),
+                name=record.get('name'), pictures=_pictures(kind, record, files),
                 files=[dict(name=n, role=e['role'], bytes=e['bytes'], sha256=e['sha256'])
                        for n, e in sorted(record['files'].items())])
 
 
-def file_of(store, aid, query):
-    """One of a model's files as kept (the module's notes)."""
+def file_of(store, aid, query, kind='model'):
+    """One of a model's or a material's files as kept (the module's notes)."""
     name, digest = (query.get('name') or [''])[0], (query.get('sha256') or [''])[0]
     if not SHA.fullmatch(digest):
         raise ProjectError(400, 'Name the file\'s SHA-256 (64 hex digits) as its record gives it.')
-    record = store.load('model', aid)
+    record = store.load(kind, aid)
     entry = (record.get('files') or {}).get(name)
     if entry is None or not asset_store.FILE_NAME.fullmatch(name):
-        raise ProjectError(404, f'The model {aid} keeps no file {name!r}.', code='missing')
+        raise ProjectError(404, f'The {kind} {aid} keeps no file {name!r}.', code='missing')
     if entry['sha256'] != digest:
-        raise ProjectError(409, f'The model {aid} was saved since: its {name} is another file now.', code='changed',
+        raise ProjectError(409, f'The {kind} {aid} was saved since: its {name} is another file now.', code='changed',
                            found=entry['sha256'], revision=record['revision'])
-    return File(store.read_file('model', aid, name, record))
+    return File(store.read_file(kind, aid, name, record))
 
 
 def waiting(store, token):
@@ -198,7 +240,7 @@ def _bundle(path, record):
         raise refused('it is not a zip of stored files (%s)' % error) from None
 
 
-def offer(store, aid, body):
+def offer(store, aid, body, kind='model'):
     """An agent's offer written (the module's notes)."""
     if not isinstance(body, dict):
         raise ProjectError(400, 'Send {upload, record, expectedRevision, require}.')
@@ -212,10 +254,13 @@ def offer(store, aid, body):
     path, _ = asset_writes._staged(store, token)
     try:
         files = _bundle(path, record)
-        answer = store.save('model', aid, record, files=files, expected=expected, require=require)
+        if kind == 'material':
+            for name, data in sorted(files.items()):
+                asset_store.check_picture(name, data)
+        answer = store.save(kind, aid, record, files=files, expected=expected, require=require)
     finally:
         asset_writes.discard(store, token, why=None)
-    editor_log.write('asset', do='offer', by='agent', assetKind='model', id=aid, name=record.get('name'),
+    editor_log.write('asset', do='offer', by='agent', assetKind=kind, id=aid, name=record.get('name'),
                      revision=answer['revision'], expected=expected, proposal=body.get('proposal'),
                      bytes=sum(len(d) for d in files.values()))
     return dict(answer, by='agent')
@@ -228,15 +273,16 @@ def answer(method, parts, query, store, cache, json_body, weigh=None):
         words = [w for w in ' '.join(query.get('q', [])).split() if w]
         want = (query.get('weight') or ['1'])[0] != '0'
         return 200, library(store, cache, words, weigh if want else None)
-    if len(parts) == 3 and parts[0] == 'models' and parts[2] in ('files.json', 'file', 'offer'):
+    if len(parts) == 3 and parts[0] in KINDS and parts[2] in ('files.json', 'file', 'offer'):
+        kind = KINDS[parts[0]]
         if store is None:
             raise ProjectError(404, 'No assets folder is set: Settings name one.', code='missing', id=parts[1])
         if method == 'GET' and parts[2] == 'files.json':
-            return 200, files_of(store, parts[1])
+            return 200, files_of(store, parts[1], kind)
         if method == 'GET' and parts[2] == 'file':
-            return 200, file_of(store, parts[1], query)
+            return 200, file_of(store, parts[1], query, kind)
         if method == 'POST' and parts[2] == 'offer':
-            return 201, offer(store, parts[1], json_body())
+            return 201, offer(store, parts[1], json_body(), kind)
         raise ProjectError(405, 'Not allowed.')
     if len(parts) == 2 and parts[0] == 'offers' and parts[1].endswith('.json'):
         if method != 'GET':

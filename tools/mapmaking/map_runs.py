@@ -446,6 +446,13 @@ def named_report(result, manifest):
                                             len(named.get('maps') or []), ', '.join(
                                                 '%s (%s)' % (m.get('path'), 'the map\'s own' if m.get('how') == 'here' else
                                                              m.get('package')) for m in rows)))
+    # (materials made from pictures: each by its id and the zones it went on; what it added is mapmaker check size's)
+    pictured = [m for m in named.get('pictured') or [] if isinstance(m, dict)]
+    if pictured:
+        result.data['namedMaterials']['pictured'] = pictured
+        result.note('pictured-materials', 'built with %d material(s) made from pictures on made pieces: %s' % (
+            len(pictured), ', '.join('%s revision %s on %d zone(s)' % (m.get('asset'), m.get('revision'),
+                                                                        len(m.get('zones') or [])) for m in pictured)))
     for m in named.get('leftOff') or []:
         result.warn('material-left-off', 'the Build left %s off%s (the zone keeps its look\'s own material): %s' % (
             m.get('path'), ', the destroyed twin of %s' % m['twinOf'] if m.get('twinOf') else '', m.get('words')))

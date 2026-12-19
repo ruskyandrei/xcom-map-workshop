@@ -50,19 +50,57 @@ def record(**slots):
     return out
 
 
+class Offered:
+    """OFFERED's statuses of `keys` set to 'built' (not played) for the `with` block: a base a game run has not passed."""
+    def __init__(self, *keys):
+        self.keys = keys
+
+    def __enter__(self):
+        self.kept = {k: material_bases.OFFERED[k] for k in self.keys}
+        for k in self.keys:
+            material_bases.OFFERED[k] = ('built', 'a test')
+
+    def __exit__(self, *_):
+        material_bases.OFFERED.update(self.kept)
+
+
 class Plans(unittest.TestCase):
     def rows(self, rec=None):
         return {r['name']: r for r in asset_model.geometry(rec or record(), sf.bases_model())['materials']}
 
-    def test_an_alpha_surface_whose_base_is_not_offered_is_built_opaque_naming_it(self):
+    def test_what_a_files_slot_gets_by_default_now_that_exp_196_passed_its_bases(self):
+        """EXP-196 played the cut-outs, the glowing base and backs: a slot gets them by itself, glass alone not (its
+        base built and not passed: built opaque, saying so)."""
         with Trying(()):
+            rows = self.rows(record(Sheet=dict(backs=True), Lamp=dict(base='PROP_DifEms_Nrm')))
+        self.assertEqual({n: (r['built'], r['base'], r['route'], r['backs']) for n, r in rows.items()}, dict(
+            Solid=('OPAQUE', 'PROP_Objects', 'copy', False), Fence=('MASK', 'PROP_DifOpc_Nrm', 'recipe', False),
+            Pane=('OPAQUE', 'PROP_Objects', 'copy', False), Sheet=('OPAQUE', 'PROP_Objects', 'copy', True),
+            Lamp=('OPAQUE', 'PROP_DifEms_Nrm', 'recipe', False)))
+        self.assertEqual(rows['Fence']['cutoff'], 0.5)
+        self.assertNotIn('slot-opaque', [n['code'] for n in rows['Fence']['notes']])
+        # (backs stay off unless the record asks: a double-sided slot without `backs` is built from its front)
+        with Trying(()):
+            plain = self.rows(record())
+        self.assertFalse(plain['Sheet']['backs'])
+        self.assertTrue(plain['Sheet']['doubleSided'])
+
+    def test_a_kind_whose_base_is_not_offered_is_built_opaque_and_says_so(self):
+        """Glass, whose base EXP-196 left unclear, is the example: built opaque on PROP_Objects with a warning naming
+        PROP_Glass; an opaque base, a cut-out's or backs not passed are said the same way."""
+        with Trying(()):
+            rows = self.rows(record(Sheet=dict(backs=True), Lamp=dict(base='PROP_DifEms_Nrm')))
+        pane = next(n for n in rows['Pane']['notes'] if n['code'] == 'slot-opaque')
+        self.assertIn('PROP_Glass', pane['words'])
+        self.assertIn('see-through', pane['words'])
+        with Trying(()), Offered(('PROP_DifOpc_Nrm', 'cutout', 'recipe'), ('PROP_DifEms_Nrm', 'opaque', 'recipe'),
+                                 ('backs',)):
             rows = self.rows(record(Sheet=dict(backs=True), Lamp=dict(base='PROP_DifEms_Nrm')))
         self.assertEqual({n: (r['built'], r['base'], r['route']) for n, r in rows.items()},
                          {n: ('OPAQUE', 'PROP_Objects', 'copy') for n in rows})
         fence = next(n for n in rows['Fence']['notes'] if n['code'] == 'slot-opaque')
         self.assertIn('PROP_DifOpc_Nrm', fence['words'])
         self.assertIn('cut at 0.5', fence['words'])
-        self.assertIn('PROP_Glass', next(n for n in rows['Pane']['notes'] if n['code'] == 'slot-opaque')['words'])
         self.assertIn('slot-backs-unavailable', [n['code'] for n in rows['Sheet']['notes']])
         self.assertIn('slot-base-unavailable', [n['code'] for n in rows['Lamp']['notes']])
         for words in [n['words'] for r in rows.values() for n in r['notes']]:
@@ -89,10 +127,9 @@ class Plans(unittest.TestCase):
         self.assertEqual((rows['Fence']['built'], rows['Fence']['base']), ('MASK', 'PROP_Objects'))
 
     def test_backs_are_the_fronts_turned_round_in_parts_of_their_own(self):
-        with Trying():
-            geo = asset_model.geometry(record(Sheet=dict(backs=True)), sf.bases_model())
         with Trying(()):
-            plain = asset_model.geometry(record(Sheet=dict(backs=True)), sf.bases_model())
+            geo = asset_model.geometry(record(Sheet=dict(backs=True)), sf.bases_model())
+            plain = asset_model.geometry(record(), sf.bases_model())
         n = plain['triangles']
         sheet = np.flatnonzero(plain['material'] == 3)
         self.assertEqual(geo['triangles'], n + len(sheet))

@@ -590,7 +590,7 @@ def schema1_library(root):
     import shutil
     root = Path(root)
     shutil.copytree(SCHEMA1, root, dirs_exist_ok=True)
-    made = {'models/crate/model.glb': schema1_glb(), 'materials/blue-tile/diffuse.png': _schema1_png(0),
+    made = {'models/crate/model.glb': schema1_glb(), 'materials/blue-tile/colour.png': _schema1_png(0),
             'materials/blue-tile/normal.png': _schema1_png(1)}
     for name, data in made.items():
         (root / name).write_bytes(data)
