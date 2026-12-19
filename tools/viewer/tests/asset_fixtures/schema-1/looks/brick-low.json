@@ -11,16 +11,43 @@
  "licence": null,
  "credits": null,
  "piece": "wall",
- "look": "URB_Bar.Brick_Wall_A",
- "trims": "none",
- "body": {
-  "fragments": "small"
- },
- "materials": {
-  "surface": {
-   "material": {
-    "asset": "blue-tile",
-    "revision": 1
+ "setting": "bar interior",
+ "choices": {
+  "look": {
+   "mesh": "URB_Bar_FRAC.Meshes.URB_BarIntWallB_FRACTURED",
+   "measure": 1
+  },
+  "sides": {
+   "A": {
+    "surface": {
+     "material": {
+      "asset": "blue-tile",
+      "revision": 1
+     }
+    }
+   },
+   "B": {
+    "look": {
+     "mesh": "URB_Bar_FRAC.Meshes.URB_BarIntWallA_FRACTURED",
+     "measure": 1
+    },
+    "side": "B"
+   }
+  },
+  "materials": {
+   "trim": {
+    "material": {
+     "game": "URB_Bar.Materials.Bar_Trim"
+    }
+   }
+  },
+  "mapping": {
+   "surfaces": {
+    "faces": {
+     "mode": "size",
+     "u": 192,
+     "v": 192
+    }
    }
   }
  },

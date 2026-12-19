@@ -395,17 +395,27 @@ class MaterialsAndLooks(Library):
         self.assertTrue((self.root / '.workshop' / 'previous' / 'material' / 'rust' / 'normal.png').is_file())
 
     def test_a_saved_look_round_trip(self):
+        choices = {'look': {'mesh': 'URB_Bar_FRAC.Meshes.URB_BarIntWallB_FRACTURED', 'measure': 1},
+                   'sides': {'A': {'surface': {'material': {'asset': 'rust', 'revision': 1}}}}, 'fragments': 'small'}
         record = dict(name='Brick', tags=[], origin=dict(how='made'), licence=None, credits=None, piece='wall',
-                      look='URB_Bar.Brick_A', trims='none', body={'fragments': 'small'},
-                      materials={'surface': {'material': {'asset': 'rust', 'revision': 1}}})
-        self.store.save('look', 'brick', record, expected=0)
-        self.store.save('look', 'brick', dict(self.store.load('look', 'brick'), name='Brick 2'), expected=1)
+                      choices=choices)
+        answer = self.store.save('look', 'brick', record, expected=0)
+        renamed = self.store.save('look', 'brick', dict(self.store.load('look', 'brick'), name='Brick 2', setting='Urban'),
+                                  expected=1)
         self.assertEqual(self.store.list('look')[0]['name'], 'Brick 2')
+        self.assertEqual(renamed['digest'], answer['digest'])          # (a rename and a setting are bookkeeping)
         previous = json.loads((self.root / '.workshop' / 'previous' / 'look' / 'brick.json').read_text(encoding='utf-8'))
         self.assertEqual((previous['revision'], previous['name']), (1, 'Brick'))
-        bad = dict(record, materials={'surface': {'material': {'asset': 'Rust', 'revision': 1}}})
+        # (a field of a wall's numbers this editor does not know, a later stage's, is kept as data)
+        self.assertEqual(self.store.load('look', 'brick')['choices']['fragments'], 'small')
+        bad = dict(record, choices=dict(choices, sides={'A': {'surface': {'material': {'asset': 'Rust', 'revision': 1}}}}))
         self.refused(422, None, self.store.save, 'look', 'brick', bad, expected=2)
         self.refused(422, None, self.store.save, 'look', 'brick', dict(record, piece='door'), expected=2)
+        # (what each wall keeps of its own is never in a look)
+        for left in ({'x1': 288}, {'openings': []}, {'seed': 7}, {'mappingOrigin': {'faces': [0, 0]}}):
+            self.refused(422, None, self.store.save, 'look', 'brick', dict(record, choices=dict(choices, **left)), expected=2)
+        self.refused(422, None, self.store.save, 'look', 'brick', dict(record, choices=dict(choices, look={'mesh': 'x'})),
+                     expected=2)
 
 
 if __name__ == '__main__':

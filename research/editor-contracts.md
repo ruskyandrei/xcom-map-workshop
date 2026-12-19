@@ -1783,9 +1783,12 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   slot's, every slot's file kept), `repeat` (two numbers or absent) and `values` (`{<name>: a number, or three or
   four}`). Its pictures are PNG, JPEG or DDS (told by their bytes, which must match the name), at most 4,096 pixels a
   side by their headers.
-- **A saved look** adds `piece` (`wall`, `slab` or `ground`), `look` (the base look's name), `trims` (`none` or
-  `{look, side: A|B}`), `body` and `mappings` (records of plain data: at most 8 deep, 4,096 values) and `materials`
-  (`{<zone>: {material: <reference>}}`). It keeps no files.
+- **A saved look** (stage M6; section 27j) adds `piece` (`wall`), an optional `setting` (words for the picker's
+  setting filter, bookkeeping like its name) and `choices`: a made wall's look-bearing numbers, taken by exclusion
+  ([saved_looks.py](../tools/viewer/saved_looks.py) `LEFT`), plain data (at most 8 deep, 4,096 values), held to the
+  rules a made wall's numbers are held to. It keeps no files: its materials are references. (L1a reserved `look`,
+  `trims`, `body`, `mappings` and `materials` beside `piece`; no editor wrote them, and schema 1 grew in place before
+  its first release to `choices`, which keeps every one of them and the fields later stages add to a wall.)
 - **References** (section 3's records will carry them from the next stage): `{asset: "<id>", revision: n}` or
   `{game: "Package.Group.Name"}` (two to four dotted parts), checked by one validator on both sides
   ([asset_refs.py](../tools/viewer/asset_refs.py), [asset_refs.js](../tools/viewer/web/asset_refs.js), held to one
@@ -1822,7 +1825,8 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   is free.
 - **The content digest** (`asset_store.content_digest`) is a SHA-256 over `xcom-map-workshop asset content 1`, the
   kind and the canonical JSON (sorted keys, no spaces) of the record without its bookkeeping (`id`, `revision`,
-  `created`, `savedAt`, `name`, `tags`, `origin`, `licence`, `credits`) and with each file as `{role, sha256}`. A
+  `created`, `savedAt`, `name`, `tags`, `origin`, `licence`, `credits`, a saved look's `setting`) and with each file as
+  `{role, sha256}`. A
   rename leaves it as it was; a new file, size, pivot, slot, collision or light changes it.
 - **Derived data** lives in the cache, never in the assets folder: `<cache>/assets/<digest>/geometry`, an entry in
   the made shapes' format (`made_store.encode`: a header with its kind `geometry`, its name, its payload's length
@@ -3363,6 +3367,60 @@ material's repeat, mapping and weight. The test hooks are `viewer.materialView` 
 `info()` {id, revision, edit, dirty, draft, undo, redo, reading, page, drawError, refusals, stage {dots}, drawnNow},
 `edit(change)`, `undo(back)`, `save()`, `putPicture(role, file)`, `gameCamera({turn, zoom})`, `closeOn(sample)`,
 `forPicture(on)`, `close()`, `closeNow()`) and `viewer.assetWindow.state()` and `.setChip(key)`.
+
+## 27j. Saved looks (asset record `look` 1; 19 December 2026, asset library stage M6)
+
+A saved look is a made wall's look-bearing choices kept in the user's library (section 24: `looks/<id>.json`,
+revisioned, previous revision kept, deleted into `.workshop/deleted/look`, restored, starred), and given to other walls
+by copying them in: the wall then holds its own copy, so renaming, changing or deleting the look changes and breaks
+none of them. Mock 8A; plan sections 12.4 and 40.
+
+**The record** ([saved_looks.py](../tools/viewer/saved_looks.py), the one rule; the store's validator asks it):
+
+```json
+{"schema": "xcom-map-workshop/look", "schemaVersion": 1, "id": "red-brick-wall", "revision": 1, "name": "Red brick wall",
+ "tags": [], "origin": {"how": "made", "at": "..."}, "licence": null, "credits": null, "piece": "wall", "setting": "Urban",
+ "choices": {"look": {"mesh": "URB_Bar_FRAC.Meshes.URB_BarIntWallB_FRACTURED", "measure": 1},
+             "sides": {"A": {"surface": {"material": {"asset": "red-brick", "revision": 2}}},
+                       "B": {"look": {"mesh": "URB_Bar_FRAC.Meshes.URB_BarIntWallA_FRACTURED", "measure": 1}, "side": "B"}},
+             "materials": {"trim": {"material": {"game": "URB_Bar.Materials.Bar_Trim"}}},
+             "mapping": {"surfaces": {"faces": {"mode": "size", "u": 192, "v": 192}}}},
+ "created": "...", "savedAt": "..."}
+```
+
+What a look keeps is taken **by exclusion**: every field of the wall's numbers (its request's `wall`, the free form:
+section 4) but those `saved_looks.LEFT` names, so a field a later stage adds to a wall's numbers is kept and given
+without a change to the rule:
+
+| Out: each wall's own | Fields |
+| --- | --- |
+| its size | `x0`, `x1`, `y0`, `y1`, `z0`, `z1`, `tall` (and an older form's `storeys`, `height`) |
+| its gaps | `openings` |
+| its break pattern | `seed` |
+| its place | `mappingOrigin` (and the record's `location`, `rotation`) |
+| what the editor and the Build work out | `free` (the form), `ends`, `posts`, `whole`, `slotMapping` (its joins and lowered zones) |
+| outside the numbers | the record's `id`, `actor`, `from`, `components`, `prefab`, `partner`, `flags`, `durability`, `tinted`, `hidesWithFloor`, `state`, `sizeBy`; the request's `blasts`, `breaksFurther`, `breaksInBattle`, `posts`; the project's groups (and so its name) |
+
+| In: the look's | Fields |
+| --- | --- |
+| the base look | `look` (absent: the default; a look id; a donor look `{mesh, measure}`) and `plain` |
+| the faces | `sides`: what each face shows and the zones named on it (`surface`, `band`, and a later stage's) |
+| the trims and body | `materials`: `trim`, `inside` (and a later stage's zones) |
+| the mapping | `mapping` |
+| anything else | every other field of the numbers (a later stage's, `fragments` say) |
+
+Materials stay references (`{game}`, `{asset, revision}`): a look copies no picture. The choices are held to the rules a
+made wall's numbers are held to (the base look by `looks.check_look` or a look id, `sides`, the zones by
+made_materials.problem, `mapping` by uv_mapping.check); a field of the numbers this editor does not know is kept as
+data. A fixture of the record is kept in the tests (`tests/asset_fixtures/schema-1/looks/brick-low.json`).
+
+**Giving a look** (`saved_looks.applied(generated, choices)`): the wall's LEFT fields its own, every other field the
+look's (a field the wall had and the look has not is gone: the look sets the whole wall), the request's other fields
+its own; the wall must be in the free form (`look-form`: the editor writes it anew once edited). What does not fit is
+said and given as near as it can be, never refused: a face showing a side of another look the wall is too thin for
+(the catalogue's side facts, as the picker's face cards) shows its own side, its zones kept (`look-face-thin`); zones of
+a form this editor's rule does not read are left out (`look-zones`). The base look's donor is the caller's to set (the
+page makes the wall again on it, as a look change does; the map maker sets `from` and `components`).
 
 ## What E0 still lacks
 
