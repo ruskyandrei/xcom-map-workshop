@@ -89,6 +89,8 @@ class BreakingModels(unittest.TestCase):
         row = self.pins.row('model', 'crate-wreck')
         self.assertEqual((row['state'], row['named'], row['wreckOf']), ('ok', [], ['crate']))
         self.assertEqual(self.pins.table()['tools']['breakPresets'], break_presets.VERSION)
+        # (the wreck's tiles after the break, forecast where it stands: noted for each placement)
+        self.assertEqual(fx.noted(report).count('model-wreck-tiles'), 3)
         # (the blast is warned of with its reach; the report's row and note say how it breaks)
         self.assertIn('model-blast', fx.warned(report))
         model = next(r for r in report['models'] if r['actor'] == 'Crate_copy1')

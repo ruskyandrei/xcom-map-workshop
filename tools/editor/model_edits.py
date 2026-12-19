@@ -141,7 +141,7 @@ class ModelEdits:
         plans = slot_plans(geo)
         # (a model whose asset breaks: the first cut leaves its wreck and plays its presets, the others hide; one that
         # stays whole has none, its request as before: model_breaking.py)
-        leaves, hides = self.breaking.request(rec, out, record, scale, n, where)
+        leaves, hides = self.breaking.request(rec, out, record, scale, n, where, pose)
         for k in range(n):
             lo, hi = lay['boxes'][k] if n > 1 else lay['box']
             breaks = leaves if k == 0 else hides

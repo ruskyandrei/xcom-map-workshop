@@ -6900,7 +6900,7 @@ F-626's loop, KB-121).
 - The breaking actor saves bPathColliding false and bCanClimbOnto true (kept from its plain donor), yet EXP-194's
   soldiers stood on the wreck's low body 42 above the street and the quicksave holds those tiles floor and occupied:
   the game's rebuild at the break gives the wreck's top a floor (F-623).
-- The wreck's forecast (`model_tiles.wreck_forecast`) is made with the wreck's top a floor: over r2-custom1's and
+- The wreck's forecast (`model_tiles.of_wreck`, the compiler's `model-wreck-tiles` note) is made with the wreck's top a floor: over r2-custom1's and
   r2-default's wrecks it gives no low cover on the tiles units stand on, where the run read none on two and one low
   side more (+X) on two; beside the slab its high cover as the run read it. The mirrored wreck's (-1297,911), forecast
   +Y high and read none, is left for EXP-198 (KB-135).

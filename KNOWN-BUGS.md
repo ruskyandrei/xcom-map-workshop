@@ -9,16 +9,16 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-122 · The wreck forecast gives low cover on tiles the game makes a floor on the wreck
+### KB-135 · A mirrored wreck's forecast gives high cover on one tile the game gives none
 
-- **What happens.** After a break, tiles over a model's low wreck are a floor that soldiers stand on, 40 or so above
-  the street, with no cover or less than the Build's forecast and warnings say (low cover); one tile beside a mirrored
-  wreck's slab forecast as high cover read none.
+- **What happens.** Beside a mirrored placement's wreck, one tile that the forecast (the compiler's
+  `model-wreck-tiles` note, the asset view's wreck tiles) gives high cover read none in the game; the same wreck
+  unmirrored read as forecast.
 - **Since.** 18 December 2026 (the asset library's stage B0 trial), on the asset library branch only.
-- **Workaround.** Read a wreck's cover as its slab's high cover only.
-- **Cause.** The forecast treats the wreck's low body as cover for the tiles over it; the game's tile rebuild gives
-  them a floor on top.
-- **Finding.** [F-623](research/findings-register.md).
+- **Workaround.** Check a mirrored wreck's cover in the game before counting on it.
+- **Cause.** Not known: the forecast mirrors the wreck's collision as the Build makes it; why the game's rebuild at the
+  break gives that tile nothing is for the next game run (EXP-198).
+- **Finding.** [F-715](research/findings-register.md).
 
 ### KB-106 · A build queue saved by an older editor stops at its first build after the upgrade
 

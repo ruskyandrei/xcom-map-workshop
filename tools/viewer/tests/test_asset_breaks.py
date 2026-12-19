@@ -212,5 +212,50 @@ class Capture(unittest.TestCase):
         self.assertEqual({r['id']: r['state'] for r in pins.rows}, dict(crate='ok', wreck='missing'))
 
 
+class WreckTiles(unittest.TestCase):
+    """What is left after a break, forecast (model_tiles.of_wreck through asset_page.tiles' wreck): a low wreck's top
+    is a floor units stand on (F-715, KB-122), its sides give the tiles beside it low cover."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix='breaks-tiles-'))
+        self.store = AssetStore(self.root / 'assets')
+        # (a block of 3 by 3 metres, 4 high: 192 by 192 units, 256 up; its wreck a slab of the same, 0.9 high: 58 up)
+        self.store.import_model(sf.box_model(size=(3.0, 4.0, 3.0)), name='Block', asset_id='block', file_name='b.glb')
+        self.store.import_model(sf.box_model(size=(3.0, 0.9, 3.0)), name='Slab', asset_id='slab', file_name='s.glb')
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_a_low_wreck_is_a_floor_with_low_cover_beside_it(self):
+        import asset_page
+        cache = self.root / 'cache'
+        whole = asset_page.tiles(self.store, cache, 'block')
+        self.assertEqual(asset_page.tiles(self.store, cache, 'block', wreck=True)['words'],
+                         'it stays whole in battle: nothing is left of it to stand')
+        r = self.store.load('model', 'block')
+        r['breaks'] = dict(hitPoints=40)
+        self.store.save('model', 'block', r, expected=r['revision'])
+        self.assertIn('leaves nothing', asset_page.tiles(self.store, cache, 'block', wreck=True)['words'])
+        r = self.store.load('model', 'block')
+        r['breaks'] = dict(hitPoints=40, wreck=dict(asset='slab', revision=1))
+        self.store.save('model', 'block', r, expected=r['revision'])
+        got = asset_page.tiles(self.store, cache, 'block', wreck=True)
+        self.assertEqual(got['wreck'], 'slab')
+        self.assertTrue(got['words'].startswith('its wreck '))
+        on = [row for row in got['rows'] if row.get('onModel')]
+        self.assertTrue(on, got['rows'])
+        self.assertTrue(all(row['floor'] and 'low' not in (row.get('cover') or {}).values() for row in on))
+        beside = [row for row in got['rows'] if not row.get('onModel') and 'low' in (row.get('cover') or {}).values()]
+        self.assertTrue(beside)
+        self.assertNotIn('high', got['covers'])
+        self.assertIn('high', whole['covers'])
+        # (its offset moves it: a quarter turn of a square slab about its pivot covers the same tiles)
+        r = self.store.load('model', 'block')
+        r['breaks']['wreckOffset'] = dict(turn=90)
+        self.store.save('model', 'block', r, expected=r['revision'])
+        turned = asset_page.tiles(self.store, cache, 'block', wreck=True)
+        self.assertEqual(sorted(tuple(x['tile']) for x in turned['rows']), sorted(tuple(x['tile']) for x in got['rows']))
+
+
 if __name__ == '__main__':
     unittest.main()

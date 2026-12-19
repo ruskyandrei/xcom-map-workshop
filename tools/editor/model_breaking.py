@@ -6,7 +6,7 @@ compiler's families (tools/repo/structure.json): ModelEdits (model_edits.py) ask
 
     ModelBreaks(edits)              one compile's: `edits` the ModelEdits it serves (its compiler `c` and captured
                                     assets)
-    .request(rec, out, record, scale, cuts, where)
+    .request(rec, out, record, scale, cuts, where, pose)
                                     (first, others): the request of the placement's first cut and of its others (each
                                     a breaking actor; the first leaves the wreck and plays the presets, the others
                                     hide), or (None, None) for a model whose asset stays whole, a durability on which
@@ -38,7 +38,7 @@ class ModelBreaks:
         self.wrecks = {}            # placement actor -> dict(asset, digest, offset?) of the wreck it leaves
         self.rows = {}              # placement actor -> the report's row
 
-    def request(self, rec, out, record, scale, cuts, where):
+    def request(self, rec, out, record, scale, cuts, where, pose=None):
         b = record.get('breaks')
         durability = rec.get('durability')
         if not isinstance(b, dict):
@@ -53,7 +53,7 @@ class ModelBreaks:
                      light=model_breaks.wreck_light(), **({'invincible': True} if invincible else {}))
         others = dict(first)
         words = []
-        wreck = self.wreck(rec, out, record, scale, where)
+        wreck = self.wreck(rec, out, record, scale, where, pose)
         if wreck:
             first['wreck'] = wreck
             self.wrecks[short(out)] = wreck
@@ -96,8 +96,9 @@ class ModelBreaks:
             f'{health:,}', ' (indestructible)' if invincible else '', ', '.join(words))
         return first, others
 
-    def wreck(self, rec, out, record, scale, where):
-        """The request's `wreck` of a placement, or None with a warning naming why it leaves nothing."""
+    def wreck(self, rec, out, record, scale, where, pose=None):
+        """The request's `wreck` of a placement, or None with a warning naming why it leaves nothing; with its pose and
+        the map's grid, the tiles its wreck forecasts after the break said in a note (model_tiles: its top a floor)."""
         aid = asset_breaks.wreck_of(record)
         if not aid:
             return None
@@ -135,8 +136,32 @@ class ModelBreaks:
                                   'fewer corners, or a lower light density)' % len(lay['cuts']))
         from model_edits import slot_plans
         plans = slot_plans(geo)
+        if pose and self.c.grid_origin is not None and mode != 'none':
+            self.tiles(rec, out, record, wrecord, geo, scale, pose, where)
         return dict(asset=aid, digest=row['digest'], **({'offset': offset} if offset else {}),
                     **({'slots': plans} if plans else {}))
+
+    def tiles(self, rec, out, record, wrecord, geo, scale, pose, where):
+        """The wreck's forecast at the placement (model_tiles.forecast over flat ground at the whole's foot: the lowest
+        corner of the whole model's box at its scale and pose, where the model stood), noted."""
+        import itertools
+        import model_tiles
+        try:
+            elements = model_tiles.wreck_solids(record, wrecord, geo, scale)
+        except made_model.ModelBuildError:
+            return
+        whole = self.e.geometry.get(record['id'])
+        if not elements or whole is None:
+            return
+        loc, rot, _ = pose
+        b = whole['box']
+        corners = [[b[3 * k + j] * float(scale[j]) for j, k in enumerate(pick)] for pick in itertools.product((0, 1), repeat=3)]
+        foot = float(model_tiles._turned(corners, loc, rot)[:, 2].min())
+        own = rec.get('flags') if isinstance(rec.get('flags'), dict) else None
+        f = model_tiles.forecast(elements, loc, rot, self.c.grid_origin, foot, model_tiles.wreck_roles(record, own))
+        self.e.forecasts[short(out) + '#wreck'] = f
+        self.c.note('model-wreck-tiles', '%s, after it breaks: its wreck %s' % (short(out), model_tiles.words(f)),
+                    **where)
 
     def words(self, out):
         return self.said.get(short(out))
