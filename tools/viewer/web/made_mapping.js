@@ -240,10 +240,18 @@ export function patternSize(s, tilings) {
   return { note: `Its material repeats its texture ${times} in each repeat: the pattern shows ${shows}`, known };
 }
 /** The numbers with a surface's mode chosen: 'original' takes its entry out; 'size' first fills u and v with the
- *  look's repeat, 'count' and 'fit' with 1 and 1; the turn, flips, offsets and world kept; the same mode leaves it. */
+ *  look's repeat, 'count' and 'fit' with 1 and 1; 'along' is size along U (its repeat kept, else the look's) and fit
+ *  up V; the turn, flips, offsets and world kept; the same mode leaves it. */
 export function withMode(kind, n, role, mode) {
   const s = surfaceMapping(n, role);
   if (mode === 'original') return s ? withSurface(n, role, null) : n;
+  // (Along, stage M4: tiled by size along U, fitted once up V: a band or a face's zone repeating along the wall and
+  // fitting its height)
+  if (mode === 'along') {
+    if (s && s.mode === 'size' && s.modeV === 'fit') return n;
+    const { modeV: _v, ...keep } = s ?? {};
+    return withSurface(n, role, { ...keep, mode: 'size', modeV: 'fit', u: s?.mode === 'size' ? s.u : lookRepeat(kind, n, role)[0], v: 1 });
+  }
   if (!MAPPING_MODES.includes(mode) || (s && s.mode === mode && (s.modeV ?? s.mode) === mode)) return n;
   const [u, v] = mode === 'size' ? lookRepeat(kind, n, role) : [1, 1];
   const { modeV: _v, ...keep } = s ?? {};

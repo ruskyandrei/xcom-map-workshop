@@ -295,6 +295,12 @@ CHECKS = (
     Check('mirror-made', lambda c: __import__('browser_size').check_mirror_made(c.browser, c.page.url, open_viewer),
           'Mirror on a made wall with a gap and a floor with a hole: their cuts at their mirror images; a wall refused upside down',
           when=ON_MAP, full=False),
+    Check('material-pick', lambda c: __import__('browser_material_pick').check_material_pick(c.browser, c.page.url, open_viewer),
+          "the material picker and the zone rows: a wall face's Materials side, a card chosen and drawn, undo, redo, Reset; a band, "
+          "the trims, a floor's and a ground shape's top; the eyedropper on an offered and a refused game piece; Mirror keeps them",
+          when=ON_MAP, full=False),
+    Check('material-builder', lambda c: __import__('browser_material_pick').check_material_builder(c.browser, c.page.url, open_viewer),
+          "the zone rows in the prefab builder: a made wall's face given a game material", needs=('projects',), full=False),
     Check('mirror-building', lambda c: __import__('browser_size').check_mirror_building(c.browser, c.page.url, open_viewer),
           "Mirror on a building picked whole: its boxes and its pieces by the boxes' panel's Mirror X, across one tile plane, one undo step",
           when=ON_MAP, full=False),
@@ -553,6 +559,9 @@ ALL_RUNS = (
     # (the size tool plan's: mirror-builder saves in the builder, mirror-tiles opens the Police Station too)
     dict(name='size', map='URB_Bar', smoke=['--projects', '--only', 'sized-pieces,mirror,mirror-made,mirror-building,mirror-builder,'
                                                                      'mirror-tiles,size-tool']),
+    # (the asset library's stage M4: its server given the settings' game install, read only, so made pieces' zones are
+    # lowered and drawn; the scratch cache holds the game's material index, scratch_cache)
+    dict(name='materials', map='URB_Bar', smoke=['--projects', '--only', 'material-pick,material-builder'], install=True),
     # (they import a copy of the install's Bar into the server's library of imported maps, kept beside its scratch
     # projects: a run of their own, so no other check meets the imported map)
     dict(name='imports', map='URB_Bar', smoke=['--projects', '--only', 'import-map,imported-pieces']),
@@ -590,6 +599,13 @@ def own_game():
     return load_settings().get('game')
 
 
+def own_install():
+    """The game install the user's settings name for builds (read only), or None."""
+    sys.path.insert(0, str(REPO / 'tools' / 'viewer'))
+    from settings import load_settings
+    return load_settings().get('install')
+
+
 def scratch_cache(root, cache):
     """The cache --all serves: `cache` when given, else <root>/cache with the maps its runs open exported into it
     (viewer.py export, about half a minute a map) and the whole game's library scanned (library scan: the library
@@ -615,6 +631,10 @@ def scratch_cache(root, cache):
     no_imports.mkdir(parents=True, exist_ok=True)
     subprocess.run([*viewer, 'library', 'scan', '--cache', str(cache), '--imported', str(no_imports)], cwd=REPO, check=True,
                    capture_output=True)
+    # (the game's material index: the material picker's run lists and judges its materials, stage M4)
+    print(f'scanning the game\'s materials into {cache}', flush=True)
+    subprocess.run([*viewer, 'materials', 'scan', '--cache', str(cache), '--game', str(game), '--imported', str(no_imports)], cwd=REPO,
+                   check=True, capture_output=True)
     return cache
 
 
@@ -735,7 +755,8 @@ def run_all(args):
             # (a second server's port, for a check that starts one: the next port of the list, free while this run runs)
             if len(args.ports) > 1: command += ['--second-port', str(args.ports[(k + 1) % len(args.ports)])]
         if run.get('assets'): __import__('browser_models').fixture_assets(folder / 'assets')
-        proc, log = start_server(port, folder, cache, ['--install', str(play_install)] if run.get('play') else [])
+        install = play_install if run.get('play') else own_install() if run.get('install') else None
+        proc, log = start_server(port, folder, cache, ['--install', str(install)] if install else [])
         started = time.time()
         try:
             done = subprocess.run(command, cwd=REPO, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=3600)

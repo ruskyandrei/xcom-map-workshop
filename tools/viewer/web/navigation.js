@@ -49,7 +49,8 @@ export function createNavigation({ $, tactical, applyLighting, breakable, builde
                                    spawnDeletable, spawnDeleted, spawnEntry, spawnMovable, startBreak, startLookPick, stepSurface, stopBreak,
                                    stopLookPick, stopPickBox, stopPlacing, stopSpawnPlacing, stopWallDrawing,
                                    stopZonePlacing, sun, takePickBox, TURNED_KINDS, turnPicks, turnZone, undoStep, viewByKey, volumePanel,
-                                   wallGhost, wallHint, diagonalKey, patchKey, mirror, sizeWhy, cancelSizeDrag }) {
+                                   wallGhost, wallHint, diagonalKey, patchKey, mirror, sizeWhy, cancelSizeDrag,
+                                   zoneRows = { pickKey: () => false } }) {
   // The gizmo's buttons by the gizmo that is up: its mode lit, Rotate dimmed (its click and R saying why) where what is
   // picked doesn't turn, and the snap button's step in force
   const ROTATE_TITLE = $('editRotate').title, SIZE_TITLE = $('editSize').title;
@@ -394,6 +395,9 @@ export function createNavigation({ $, tactical, applyLighting, breakable, builde
       startLookPick(wallDrawing.ground ? 'ground' : wallDrawing.slab ? 'slab' : 'wall');
       e.preventDefault(); return;
     }
+    // I with a made piece's zone row picked (the asset library's stage M4): the eyedropper takes a material for that
+    // zone from the section clicked (zone_rows_wiring.js; Shift+I is the asset view's Tiles view, views.js)
+    if (key === 'i' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && zoneRows.pickKey()) { e.preventDefault(); return; }
     // a picked landing zone: Delete, Ctrl+D copies, [ and ] turn it, Escape lets it go (G, R and V its gizmo, below, as
     // every thing's; Ctrl+Z undoes as for anything)
     if (pickedZone && !selected && !e.altKey) {

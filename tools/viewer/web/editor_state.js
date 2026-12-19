@@ -460,10 +460,13 @@ export function setPickHits(next) { pickHits = next; }
 // modalOpen; the Add panel's browsers, the keys, app.js's pointer handlers and draw loop, and the test hooks):
 // - lookPicker: the look picker (look_picker.js), made with the Add panel's piece browser (it paints);
 // - lookPicking: the eyedropper, { kind, onChoose }, while the next click in the view takes the look of the piece under
-//   it, or null.
-export let lookPicker = null, lookPicking = null;
+//   it (with `material`: the material of the section under it, for a zone: zone_rows_wiring.js), or null;
+// - zoneActive: the zone row picked in a made piece's panel, { id, zone }, or null: the Texture mapping fold maps that
+//   zone (made_mapping_wiring.js), and I takes its material from the view (zone_rows_wiring.js).
+export let lookPicker = null, lookPicking = null, zoneActive = null;
 export function setLookPicker(next) { lookPicker = next; }
 export function setLookPicking(next) { lookPicking = next; }
+export function setZoneActive(next) { zoneActive = next; }
 
 // What other areas read or set of the made pieces' drawing (made_drawing.js; the made pieces' handles, app.js's
 // pointer handlers, the keys and the test hooks):

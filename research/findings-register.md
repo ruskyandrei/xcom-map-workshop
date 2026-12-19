@@ -6648,6 +6648,26 @@ traps, in the game-test skill).
 - `aim` frames its picture so its corner is over the target: for a target one or two tiles away the camera comes so
   close that a `DebugPaths` picture shows little of the path. Aim at a tile a few tiles past the obstacle for such a
   picture.
+## The material picker (the asset library plan, stage M4)
+
+### F-760 · A zone's texture handles stand on its whole face, not on the zone
+**Open** (19 December 2026, stage M4; [KB-142](../KNOWN-BUGS.md)).
+- With a zone row picked, the Texture mapping fold's fields set the zone's own mapping and the piece is drawn in it
+  (the server lowers it over the zone's slots: frac_wall.mapped_faces). The handles in the view are placed by the
+  piece's surface's extent (`made_mapping.surfaceExtent`: a wall's whole face), so for a band or a face's zone mapped
+  Fit or Along up its height the dot and the white dot stand where the pattern would be on the whole face, above or
+  below the band. A slide along the wall and a turn act as they should; a size drag up the wall is out by the zone's
+  height against the face's.
+- **So** the handles need the zone's slots' heights (the look's recipe) to stand on it.
+
+### F-761 · The picker's list and its pictures: how fast
+**Measured** (19 December 2026, stage M4, a scratch cache of 5,025 indexed materials, headless software drawing).
+- `POST /materials/offer.json {on: wall}`: 134 ms the first time, 75 ms after, about 1.5 MB of JSON, kept while the
+  index's file is unchanged; 2,954 offered, 738 not (572 with no static lighting, 165 with unknown shaders, 1 refused),
+  1,333 of levels' own left out.
+- The Materials side shows each group one row of cards until opened (57 cards at first at 1280 wide), each with its
+  colour texture's swatch at once; a sample is drawn for the cards in view first, one a frame: 9 drawn in 5 s with
+  software drawing, each kept by the server (`/library/pictures/<key>.png`) and shown at once the next time.
 
 ## Models that break (the asset library plan, stage B0)
 

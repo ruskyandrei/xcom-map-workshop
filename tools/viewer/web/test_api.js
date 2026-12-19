@@ -17,7 +17,7 @@ import { activeMapId, areaBindings, boxesShown, builderMode, buildings, buildToo
          pickedSpawn, pickedZone, pickHits, pickTool, pieces, placing, prefabLibrary, prefabTab, project, projectMissions,
          projectBackgroundSound, projectDiagonal, projectMapInfo, projectSkyranger, projectSpawnRules, reachNow, rockPoint, roots, selected, setPickBoxValue, setPickToolValue, setSpawnFilters,
          soloOn, spawnEntriesNow, spawnFilters, spawnPicks, spawnPlacing, spawnRulesData, spawnsOn, stage, textureDrag, pickedWaveSet,
-         texturePicked, volumeRoots, volumesOn, wallDrawing, wavePlayer, zonesOn } from './editor_state.js';
+         texturePicked, volumeRoots, volumesOn, wallDrawing, wavePlayer, zoneActive, zonesOn } from './editor_state.js';
 import { catalogued, lookFromEntry } from './looks.js';
 import { api as prefabApi } from './prefabs.js';
 import { sizeOrNull, stateKey } from './project.js';
@@ -122,6 +122,15 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, model
     // record's rule), and what a zone names, its row as the Build lowers it and what each of its slots is drawn in
     setZoneMaterial: (id, zone, path, mapping = null) => zones.setZoneMaterial(id, zone, path, { setWall, mapping }),
     zoneMaterialOf: (id, zone) => zones.zoneMaterialOf(id, zone),
+    // the zone rows a made piece's section shows (stage M4: zone_rows_wiring.js), the row picked and the picker's side
+    zoneRowsState: () => [...document.querySelectorAll('#inspector .lightbox:not([hidden]) .facerow[data-zone]')]
+      .filter(el => el.offsetParent !== null || el.closest('details:not([open])'))
+      .map(el => ({ zone: el.dataset.zone, label: el.querySelector('.zonelabel')?.textContent ?? '', name: el.querySelector('.facename')?.textContent ?? '',
+                    words: el.querySelector('.facewords')?.textContent ?? '', chip: el.querySelector('.zonechip')?.hidden === false ? el.querySelector('.zonechip').textContent : null,
+                    reset: el.querySelector('.facereset')?.hidden === false, choose: el.querySelector('.zonechoose, .facechoose')?.hidden === false,
+                    warn: el.querySelector('.zonewarn')?.hidden === false ? el.querySelector('.zonewarn').textContent : null,
+                    on: el.classList.contains('on'), later: el.classList.contains('later'), folded: Boolean(el.closest('.zonefold')) })),
+    zoneActive: () => zoneActive, pickerSide: side => lookPicker?.showSide(side),
     catalogued, lookFromEntry, storedLook,
     wallDrawing: () => wallDrawing && { look: wallDrawing.look.id, donor: wallDrawing.look.donor ?? null, room: wallDrawing.room, slab: wallDrawing.slab, roof: wallDrawing.roof, ground: wallDrawing.ground,
                                         ready: Boolean(wallDrawing.template && (!wallDrawing.roof || wallDrawing.roofTemplate)), drawing: Boolean(wallDrawing.start),

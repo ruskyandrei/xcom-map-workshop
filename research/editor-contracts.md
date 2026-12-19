@@ -2063,8 +2063,29 @@ rows, slotMapping?, surfaces?}` (zone_edits.page_answer on the server's capture)
 numbers its mesh is made from and the records on the slots, in the map view, the prefab builder, the Add panel's
 cards and the pointer ([made_zone_wiring.js](../tools/viewer/web/made_zone_wiring.js), the answers kept in
 editor_state's `zoneAnswers` by made_free.js `zoneKey`). A material it can't draw falls back to the look's own, the
-piece's line saying so. The piece panel's one read-only line (`#wallZones`, `#slabZones`, `#groundZones`) names a
-piece's materials. Test hooks: `setZoneMaterial(id, zone, path, mapping)` and `zoneMaterialOf(id, zone)`.
+piece's row saying so. Test hooks: `setZoneMaterial(id, zone, path, mapping)` and `zoneMaterialOf(id, zone)`.
+
+**The page's rows (stage M4; 19 December 2026).** The read-only line is gone: the Wall, Floor, Ground and Room sections
+show a row a zone ([zone_rows.js](../tools/viewer/web/zone_rows.js) `ZONE_ROWS`, filled by
+[zone_rows_wiring.js](../tools/viewer/web/zone_rows_wiring.js)). A wall: its face rows (a face's Choose… opens the
+look picker with a Looks side, which sets the face's look whole and takes its surface and band out, and a Materials
+side, which sets its surface alone), a Band row under a face whose look draws a band (a face naming its surface alone
+shows its band "with the surface"), one Trims row for the wall (the record keeps one `trim` zone; its strips on both
+faces), and under the Body fold what a break shows and its fragments, as the look gives them, not settable yet (a
+zone moved from made_materials.js `LATER` into `ZONES` switches its row on). A floor or roof: "Top and edges", its
+underside under a fold; a ground shape: "Top and sides". A row's Choose… opens the picker on its Materials side (a
+band's and the trims' with no Looks side), its reset icon gives the look's own back; a choice or a reset is one undo
+step on the piece and the pieces a look change takes (made_looks_wiring.js `lookTargets`; a room's rows: its walls),
+set once the server's answer for the new zones is had. A row's warning repeats the server's row (`zone_rows.js
+warnOf`: refused, unknown, missing, empty, lost, left, and a zone sharing slots). A row clicked is picked
+(`editor_state.zoneActive`): the Texture mapping fold then shows and sets that zone's own mapping (its Original the
+mapping the Build gives its material: the answer's `slotMapping` or `surfaces`), its handles in the view the same under
+Snap, a drag drawn from the answer with the new mapping put in (`zone_rows.js previewAnswer`) until the server answers;
+the fold's new mode Along is `{mode: size, modeV: fit}`. I with a row picked starts the eyedropper: a click takes the
+material of the section hit (the part of the piece under the pointer, its slot read from the drawing), judged by
+`POST /materials/offer.json {on, paths}`; one not offered leaves the zone as it was and the hint line says why;
+Shift+click on a face's row takes the wall's whole look. Test hooks: `zoneRowsState()`, `zoneActive()`,
+`pickerSide(side)`; `lookPickerState()` gives `side`, `sides`, `title` and the Materials side's `materials`.
 
 **The map maker**: `materials={zone: path}` on `d.wall`, `d.slab`, `d.ground` (`A`, `B` for a face's surface; a value
 a path, `{game, mapping}` or a zone; piece_sources.zoned); the change list's `material` operation (`target`, `zone`,
@@ -2072,6 +2093,23 @@ a path, `{game, mapping}` or a zone; piece_sources.zoned); the change list's `ma
 wall|floor|ground` by the fitness rule; `check project`'s `materials` part; `inspect`'s `materials` by zone;
 `needs`' rows of role `material`; the build's answer (`namedMaterials`, `material-left-off`) and the proof of a
 build stale when a material's map changed (`stale-materials`).
+
+### The picker's list of materials for a kind of piece (stage M4; 19 December 2026)
+
+`POST /materials/offer.json {on (wall | floor | ground), paths?}` ([material_offer.py](../tools/viewer/material_offer.py),
+the runner's `offer` in [material_index.py](../tools/viewer/material_index.py)) answers every game material of the
+index judged by the fitness rule (`material_fit.fitness`, the use `material_index.ON_USE[on]`) for the install the
+editor builds for: `{on, use, total, offered, refused, levelOwn, kinds [{key, words, count}], rows, stale, summary}`.
+A row is `{path, name (readable), kind, tags, tiling, repeat [u, v] | null, source, maps, bytes, twin, swatch,
+walls (sections of game walls and floors drawn in it), status (offered | refused | unknown), evidence, notes,
+imported, why?, code?}`; rows not offered come last, each with the fitness rule's reason; an `unknown` status is not
+offered (the compiler warns `material-unknown` of it). A level's own materials (`TheWorld.`) are counted in
+`levelOwn` and left out. `kind` is the material's kind by its name, colour texture, tags and package
+(`material_offer.KINDS`, in the picker's group order). The whole list is computed once an index (about 0.1 s for
+5,000 materials, about 1.5 MB of JSON) and kept while the index's file is unchanged. With `paths` (at most 64) it
+answers `{rows: {path: row}}` for those alone (a path the index lacks: refused, `not-indexed`), which the
+eyedropper asks of the material of the section clicked. 409 `materials-not-scanned` until the index exists; 400 for
+an unknown `on` or bad paths.
 
 ## 26. A placed model (project schema 23, prefab schema 11; 18 December 2026, asset library stage L1b)
 

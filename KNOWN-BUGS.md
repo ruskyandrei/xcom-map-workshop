@@ -9,6 +9,16 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-142 · A band's texture handles stand on the whole face
+
+- **What happens.** With a wall's Band row (or a face's surface) picked and its Texture mapping fold open, the blue dot
+  and the white dot are drawn where the pattern would be on the whole face, which for a band fitted up its height
+  (Fit or Along) is above it; a size drag up the wall changes the band's repeat by the face's height, not the band's.
+- **Since.** 19 December 2026 (the asset library's stage M4), on its branch only.
+- **Workaround.** Set the zone's repeat and offset in the fold's fields; a slide along the wall and a turn work.
+- **Cause.** The handles take the piece's surface's extent; the zone's own heights are its look's slots'.
+- **Finding.** [F-760](research/findings-register.md).
+
 ### KB-120 · A placed model that breaks leaves its baked shadow on the ground
 
 - **What happens.** When a model set to break is destroyed, its shadow stays on the ground as a dark silhouette of

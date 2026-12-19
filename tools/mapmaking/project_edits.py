@@ -159,6 +159,12 @@ def said_whole(result, e, scene):
         result.note('export', '%s\'s export of it%s: %s' % (
             scene.map if scene is not None else 'the map', '' if e.record is not None else
             ' (the project keeps no record of it: it stands as the map has it)', bounded(shown)), where=e.target)
+        # (the material each section shows, slot by slot: what the page's eyedropper takes from a section clicked;
+        # mapmaker looks material <path> --on wall|floor|ground says whether a made piece's zone takes it)
+        slots = project_view.slot_materials(scene, e.export) if scene is not None else []
+        if any(s['material'] for s in slots):
+            result.note('slots', 'its sections\' materials, slot by slot: %s' % '; '.join(
+                '%d %s' % (s['slot'], s['material'] or '(none)') for s in slots), where=e.target)
     if e.box is None and e.box_why:
         result.note('no-box', 'no box in the world: %s' % e.box_why, where=e.target)
 
@@ -248,7 +254,8 @@ def run_inspect(args):
     if args.target:
         # (each thing whole: the project's own record of it, and a base thing's record in the map's export)
         for entry, e in zip(result.data['entries'], found):
-            entry.update(record=e.record, export=e.export)
+            entry.update(record=e.record, export=e.export,
+                         slots=project_view.slot_materials(scene, e.export) if scene is not None and e.export is not None else [])
         result.data['records'] = [e.record for e in found]
     result.summary = ('%s, revision %s (sha256 %s), on %s: %d thing(s) listed (%s). Nothing was written.' % (
         document.get('name'), document.get('revision'), digest[:12], copy_now['map'], len(found),
@@ -743,7 +750,8 @@ def add_commands(commands):
     p.add_argument('--box', metavar='<x0,y0,z0,x1,y1,z1>', help='only things whose box (or place) meets this box of the world')
     p.add_argument('--target', action='append', metavar='<target>', help='these things, each whole (again for more): the '
                    'project\'s record of it and a base thing\'s record in the map\'s export, said as JSON (bounded) and '
-                   'whole in data.entries (record, export), and why it has no box where it has none')
+                   'whole in data.entries (record, export), its sections\' materials slot by slot (slots: what the '
+                   'editor\'s eyedropper takes from a section clicked), and why it has no box where it has none')
     p.add_argument('--all', action='store_true', help='the base map\'s things the project deletes too')
     p.add_argument('--limit', type=int, default=SHOWN, metavar='<n>', help='say at most this many in words (default %d)' % SHOWN)
 
