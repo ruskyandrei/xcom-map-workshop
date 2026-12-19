@@ -9,6 +9,20 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-140 · On a model's wreck after a break the cursor finds no floor, and a move onto it can end beside it
+
+- **What happens.** After a model that breaks into a wreck is broken in the game, the 3D cursor over the wreck stays
+  at the ground's height, the wreck's top and stump included; a soldier ordered onto one of its slab tiles ended on
+  the ground beside the wreck, though another of its tiles took him on its top. The same wreck placed built broken
+  takes the cursor on its top and a soldier on the same tile. Its cover is as forecast either way.
+- **Since.** 19 December 2026 (seen in the asset library's stage B3 trial, EXP-202), on its branch only; wrecks swapped
+  in since stage B0 may share it.
+- **Workaround.** Order the move onto another tile of the wreck's top, or place the model built broken where it
+  should start as its wreck.
+- **Cause.** Not known: three of the swapped wreck's tiles in the save carry low bits the built-broken wreck's do not;
+  whether the break's tile rebuild or the cursor's floor search makes the difference is open.
+- **Finding.** [F-776](research/findings-register.md).
+
 ### KB-138 · The weight box counts a model built broken as the whole model with its wreck
 
 - **What happens.** A placed model set to start broken (Break on its Damage section, or a change list's `damage`) is

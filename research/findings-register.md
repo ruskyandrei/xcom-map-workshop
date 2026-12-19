@@ -12,6 +12,13 @@ Statuses:
 
 ## Open now
 
+- F-769, F-776 (19 December, [EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md),
+  stage B3's trial by day). The small blast's ring is the game's reach (F-770); a placement built broken is its wreck
+  alone, not destructible, lit by its own bake, with its forecast floors and cover through a load, and one whose model
+  leaves nothing leaves its place open (F-771 to F-774); a pair's wreck swaps in where its file put it, with the same
+  cover (F-775). Left: on the swapped wreck the cursor finds no floor and one slab tile took no move (F-776, KB-140);
+  the weight box's count (F-769, KB-138); the small blast's burst and sound at this size; a built-broken wreck under an
+  offset; plain Enemy Within.
 - F-811, F-813, F-815 (19 December, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md), stage
   L4a's kit of five materials made from pictures, by day). Every use drew, lit, broke, saved and gave cover as its
   twin (F-810, F-814, F-816); the colours are the pictures' under the map's warm light (F-812); the dune sand's
@@ -7959,10 +7966,12 @@ trial EXP-201 is built to play what this changed.
 - **Offered** since stage B3: the page's rows of a model's blasts are the Build's own (`placed_blasts` on the model's
   collision box at a placement's signed scale: contracts 27h, `reach.json`), so the asset view and a picked
   placement draw the ring and the tiles it reaches where the Build sets it off; a browser check holds the ring's
-  radius to the Build's request for models one and three tiles across at scale 1 and 2. EXP-202's trial (built, not
-  played) sets the drawn ring against the game's reach on a model three tiles across.
+  radius to the Build's request for models one and three tiles across at scale 1 and 2. EXP-202's trial set the drawn
+  ring against the game's reach on a model three tiles across.
 - **EXP-201**: the specimen's 249.9 hurt a soldier 28 inside it and broke a can 50 inside; a soldier 43.6 and a can
   50 outside it were untouched (F-738).
+- **EXP-202**: the ring is the game's reach: a soldier 27.9 inside it hurt by 3 and a can 40 inside broken, a soldier
+  28.1 and a can 40 outside it untouched (F-770).
 
 ### F-730 · The sparks were unseen because they are born after the blast's frame and gone in about a second
 **Verified** in part (19 December 2026, stage B1b;
@@ -8168,8 +8177,8 @@ stage B3, splinters on its look.
   from them, the panel from 127, but then lay outside `aim`'s picture.
 
 ### F-767 · A placement built broken is its wreck alone, built as a plain model; one that leaves nothing builds nothing
-**Built** (19 December 2026, stage B3, the asset library plan's D30; offline; EXP-202's trial
-sets it, not played). F-715, F-710.
+**Verified** (19 December 2026, stage B3, the asset library plan's D30; in the game,
+[EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md), F-771 to F-774). F-715, F-710.
 - A placed model's record takes `state: 'destroyed'` (a prop's field, contracts 17 and 26.7). The compiler builds it as
   a plain placed model of its asset's wreck at the placement's pose and signed scale, its geometry under the whole
   model's `wreckOffset` (`build.offset`, a mesh variant of its own), its roles the whole model's with its top a floor
@@ -8180,19 +8189,27 @@ sets it, not played). F-715, F-710.
   actor to cast one). A model whose asset stays whole, or a state but 'destroyed', is left out saying why.
 - Read back from a Build of URB_Bar (`test_compiler_model_breaks`): the actor keeps the donor's class, no toughness and
   no events, its mesh the wreck's offset variant, apart from the swapped wreck of a breaking placement of the same
-  model. Not seen in the game: whether its tiles and cover are the forecast's and its light the bake's is EXP-202's.
+  model.
+- **EXP-202**: in the game the wreck alone from the start, a plain actor with no health row that a blast beside it
+  leaves alone, through a save and a load (F-771); lit by its own bake beside a swapped wreck's near black (F-772); its
+  floors and its two low cover tiles the forecast's, in the game and the save (F-773); the model that leaves nothing
+  leaves its place open (F-774). Its wreck had no offset: a built-broken wreck under an offset is not played.
 - The trial's marked shots found the page dropping the state when a project, a paste or a prefab opened a model built
   broken (scene_pieces `addedObject` kept a state on no made piece): it drew the whole model, and a save from the page
   would have lost the state. Fixed the same day; the browser run `breaking` pastes one.
 
 ### F-768 · A model and its wreck in one file: the wreck is the file's top-level objects named so
-**Built** (19 December 2026, stage B3, the asset library plan's D26; offline; contracts 27h).
+**Verified** for where the wreck stands (19 December 2026, stage B3, the asset library plan's D26; contracts 27h; in the
+game, [EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md), F-775; its tiles F-776).
 - A .glb's top-level objects (its scene's roots, as the one checked reader takes them) named `<name>_wreck` or
   `<name>_destroyed` in any case, Blender's `.001` passed over, beside others make a pair; a collision helper goes with
   the half that draws what it names; an object below the top level is part of what holds it.
 - Each half made a self-contained .glb of its own objects and what they use reads back with the file's own corners,
   materials and pictures, so both halves keep the file's origin: imported at size 1 and pivot [0, 0, 0] the wreck
   stands where the file puts it with no offset.
+- **EXP-202**: a crate and its lopsided wreck from one file, broken in the game: the wreck swapped in at once where the
+  crate stood, its stump at the corner the file put it, the same shape, corner and cover as the same wreck built broken
+  (F-775). The cursor finds no floor on it and one slab tile took no move (F-776, KB-140).
 
 ### F-769 · The weight box counts a placement built broken as its whole model with its wreck
 **Open** (19 December 2026, stage B3; KB-138). F-767.
@@ -8201,6 +8218,96 @@ sets it, not played). F-715, F-710.
   wreck's swapped mesh, where the Build writes the wreck's offset variant alone with a lightmap of its own.
 - **Fix candidate**: count a placement built broken as a placement of its wreck at its scale under the offset
   (model_wrecks.offset_digest's variant), and the whole model not at all unless another placement builds it.
+
+## Stage B3 played (EXP-202)
+
+Stage B3's trial: the small blast's ring against the game's reach, a model and its wreck from one file broken in the
+game, and two placements built broken, played in one hidden run with a quicksave and a load:
+[EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md).
+
+### F-770 · The small blast's ring the editor draws is the game's reach
+**Verified** (19 December 2026, [EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md)).
+F-729, F-738.
+- A model 288 by 96 (three tiles by one), its blast of 192 at its middle as the Build writes it (`DamageRadius` 192
+  read back in the game), broken by a console blast that reaches none of the cases.
+- A soldier 164.1 from its middle (27.9 inside the ring) took 3 (`Damage Taken (Delta): 3`, his pawn 6 to 3); one
+  220.1 from it (28.1 outside) took nothing. A trash can 152 from it (40 inside) 90 to 0; one 232 from it (40
+  outside) stayed 90.
+- Not seen: the generator's burst (the console's picture in the blast's line had not followed the camera; 3 s on a
+  scorch only) and its sound (no listen taken).
+
+### F-771 · A placement built broken plays as its wreck alone: a plain actor no blast touches, through a load
+**Verified** (19 December 2026, [EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md)).
+F-767.
+- b1 loads as an `XComLevelActor` with the wreck's own mesh (`Model_crate_wreck_<digest>`, not the `_W1` a break swaps
+  in), drawn as the slab with its stump at the +x +y corner from the start; `getall XComDestructibleActor Health` has no
+  row for it. `ExplodeIt 96 0 35` beside it changed nothing in the picture or the log.
+- After a quicksave and its load: the same mesh, still no health row, still standing.
+
+### F-772 · A placement built broken is lit by its own bake; a swapped wreck beside it draws near black
+**Seen** (19 December 2026, [EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md)).
+F-767, F-715.
+- In daylight b1's slab top reads brown at about the asphalt's brightness, its sides darker, the stump's shadow a
+  darker band on the slab at its foot, the slab's own shadow on the ground.
+- p1's wreck after its break, the same mesh in one picture with b1, reads dark grey to black, top and sides hardly told
+  apart, no shadow on it: plainly darker and flatter at a glance. Expected: a swapped wreck keeps the whole model's light
+  record (contracts 26.7), as B1's wrecks.
+
+### F-773 · A placement built broken gives its forecast floors and cover, in the game and in the save
+**Verified** (19 December 2026, [EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md)).
+F-767.
+- A soldier walked onto (143, 719) and later (143, 815) stood at z 83 (the ground's 67 plus the slab's 16); the cursor
+  read 80 on the slab's tiles and 115 on the stump's (239, 815).
+- (335, 815): in cover, value 30, `CurrentCoverPointFlags` 0x804444 (low toward -x); (239, 911): in cover, value 30,
+  0x402222 (low toward -y): the forecast's two half shields, no others met.
+- In the save (built so, so baked and saved alike): the slab's tiles floors, the stump's tile a floor and occupied,
+  the two cover tiles' direction bits, the level above the stump 0x820.
+
+### F-774 · A model that leaves nothing, built broken, leaves its place open
+**Verified** (19 December 2026, [EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md)).
+F-767.
+- Nothing drawn at b2 before or after the load; a soldier walked onto (623, 719) at ground height; the save's tiles
+  there plain ground, nothing occupied.
+
+### F-775 · A pair's wreck swaps in at once where its file put it, its stump at the file's corner
+**Verified** (19 December 2026, [EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md)).
+F-768.
+- Broken by `ExplodeIt 96 0 35` from (-529, 719): its mesh `Model_crate_wreck_<digest>_W1`, drawn within a second where
+  the crate stood, no crate left; the stump at the +x +y corner, as b1's (the picture's axes, and the cover).
+- (-241, 815): in cover, value 30, 0x804444; (-337, 911): in cover, value 30, 0x402222: b1's flags exactly. A soldier
+  walked onto (-433, 719) stood at z 83.
+- In the save the crate's four tiles, occupied in the bake, are floors, the stump's floor and occupied, the crate's
+  ring of cover cleared to ground but for the two stump-side tiles, the level above the stump as b1's: tile for tile
+  b1's, but for F-776's bits.
+
+### F-776 · On a wreck swapped in by a break the cursor finds no floor, and one slab tile took no move
+**Open** (19 December 2026, [EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md);
+KB-140). F-775, F-773.
+- `aim` over p1's wreck read the ground's 64 on every tile, the stump's included, from 22 tiles off and again from 4;
+  the same soldier read b1's 80 and 115.
+- A soldier ordered onto (-433, 815) by `goto` "moved 7 tiles" and ended on (-433, 911), on the ground beside the
+  wreck; b1's like tile (143, 815) took a soldier at z 83. p1's (-433, 719) had taken one at z 83.
+- In the save three of p1's slab tiles carry low bits b1's do not: (-433, 815) 0x4 (one of the four direction bits),
+  (-337, 719) 0x10, the stump's tile 0x14; the other flags are b1's.
+- **Not known**: whether the break's tile rebuild or the cursor's own floor search makes the difference, and whether
+  every tile of a swapped wreck is affected or only some. A move onto each slab tile, and a wreck of EXP-198's walked
+  the same way, would show it.
+
+### F-777 · Hidden runs: the cursor's height over a swapped wreck, and a shot in the blast's own line
+**Seen** (19 December 2026, [EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md)).
+- `aim`'s "cursor on x,y,z" is no floor test over a wreck swapped in by a break: it reads the ground there (F-776).
+  Read such floors by a soldier walked on or by the save.
+- `"console ExplodeIt ... | ViewLocation ... | shot"` writes the picture before the camera has moved: it shows `aim`'s
+  own view with the blast's tile at its edge. A `"wait 1" "shot <name>"` after it, inside `aim`'s steps, shows the
+  place (as EXP-201 did by standing the soldier beside the case).
+
+### F-778 · The alien AI takes a built-broken wreck's cover
+**Seen** (19 December 2026, [EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md)).
+F-773.
+- Revealed by a teleport, a Sectoid of the pod north of b1 scampered to (239, 894.9), the forecast's low cover tile
+  against b1's stump, before any check; another pod scampered against s1's sides.
+- The pods stood among the cases, not at the east edge the trial notes say they were moved to (as in EXP-194, EXP-198
+  and EXP-201).
 
 ## Fire
 

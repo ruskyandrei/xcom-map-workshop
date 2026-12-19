@@ -169,7 +169,9 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   the camera in a later `send`, where the cursor keeps its floor. A building's roofs are drawn only while the cursor
   is on its top storey (`aim ... --floor <top>` first); with it on the ground storey nearby roofs and upper storeys
   are cut, and a narrow lens hides the wall nearest the camera whole. `aim --floor 1` answering at the ground's
-  height means that floor tile is open: a probe of what a blast left (EXP-195).
+  height means that floor tile is open: a probe of what a blast left (EXP-195). Not over a model's wreck swapped in
+  by a break: the cursor reads the ground there though soldiers stand on its top; read its floors by a soldier walked
+  on or by the save (F-776).
 - `console SetCameraYaw <n>` is not a compass yaw: on URB_Bar 295 looked north (+y) and 115 south (EXP-193); on
   URB_TruckStop_EWI 340 looked north-west, the asset view's Game camera, and 160 south-east (EXP-197). Take one
   shot to learn a map's directions before relying on one. `goto` and `aim` put the play camera's own yaw back: send
@@ -248,7 +250,8 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   or a grenade's on Long War, 1000 breaks any toughness), and strikes no piece directly.
   - The cursor moves with the camera: after a `ViewLocation` (or any camera change) in a later `send`, the cursor is
     no longer on the aimed tile and the burst goes off elsewhere. To photograph a burst, put both in one console
-    line inside `aim`'s own steps: `"console ExplodeIt ... | ViewLocation <x> <y> <z>"`.
+    line inside `aim`'s own steps: `"console ExplodeIt ... | ViewLocation <x> <y> <z>"`. A `shot` in that same line
+    is written before the camera moves (it shows `aim`'s view): take it as `"wait 1" "shot <name>"` after (F-777).
   - `aim` says "too far to point at" beyond about 20 tiles from the active soldier: `TeleportToCursor` him partway
     first. It also fails with "The cursor lands on (x-96, y), not on (x, y)" for some tiles, and for far ones while
     the soldier is far: take the neighbouring tile, or bring him closer (F-629).
