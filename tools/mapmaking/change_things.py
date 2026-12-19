@@ -9,6 +9,7 @@ its buildings): the Edit's `paste_of` (project_edits.scratch_paste) has the page
 candidate and gives back the copy after the paste, and what it added is checked (every piece placed, the prefab's
 buildings and group there, nothing else changed) before it is taken into the candidate.
 """
+import contextlib
 import copy
 import math
 
@@ -18,6 +19,7 @@ from building_edits import BUILDING_SHAPE, building_well_formed  # noqa: E402
 from compiler import COVER_RECIPES  # noqa: E402
 from light_edits import CONE_KEYS, LIGHT_KEYS, LIGHT_RECIPES, RECIPE_ACTOR, RECIPE_ROTATION, light_rule, light_value_problem, light_values  # noqa: E402
 import made_edits  # noqa: E402
+import made_materials  # noqa: E402
 
 from command_results import UNAVAILABLE, Stop
 import map_doc
@@ -28,7 +30,21 @@ import project_view
 EFFECT_VALUE_KEYS = {'effect': ('scale', 'startsOn', 'parameters', 'follow'),
                      'sound': ('radiusMin', 'radiusMax', 'volume', 'pitch', 'startsOn')}
 MADE_KINDS = {'fracWall': 'wall', 'fracSlab': 'slab', 'ground': 'ground'}
-MADE_NUMBERS = ('x0', 'x1', 'y0', 'y1', 'z0', 'z1', 'tall', 'openings', 'holes', 'sides', 'mapping', 'shape', 'look', 'points', 'seed')
+MADE_NUMBERS = ('x0', 'x1', 'y0', 'y1', 'z0', 'z1', 'tall', 'openings', 'holes', 'sides', 'mapping', 'shape', 'look', 'points', 'seed',
+                'materials')
+
+
+def made_problem(g):
+    """Why a made piece's request is not one the compiler takes ('' where it is): its zones' materials by the record's
+    rule (made_materials.py), then its numbers, as the compiler reads them (its faces' bases, no zones), by the free
+    form's (made_edits.free_valid)."""
+    zones = made_materials.problem(g)
+    if zones:
+        return 'its materials: %s' % zones[1]
+    n = made_materials.stripped(g)[MADE_KINDS[g['kind']]]
+    if not made_edits.free_valid(g['kind'], n, finite):
+        return 'its numbers are not ones the compiler takes (some size each way, openings or holes inside it, a known look)'
+    return ''
 TURN = 65536
 QUARTER = TURN // 4
 COVER_LATEST = max(COVER_RECIPES)       # the recipe a new block is made from (a later version only adds kinds)
@@ -383,25 +399,45 @@ class ThingChanges:
         d = self.editing_doc()
         look = self.look_of(d, 'wall', c['look'])
         x, y, z = c['at']
-        actor = d.wall(look, x, y, z, c.get('deg', 0), c['length'], height=c.get('height', 256), openings=c.get('openings') or (),
-                       thick=c.get('thick', 8), bottom=c.get('bottom', -16), sides=c.get('sides'), durability=c.get('durability'))
+        with self.made_refusal():
+            actor = d.wall(look, x, y, z, c.get('deg', 0), c['length'], height=c.get('height', 256), openings=c.get('openings') or (),
+                           thick=c.get('thick', 8), bottom=c.get('bottom', -16), sides=c.get('sides'), durability=c.get('durability'),
+                           materials=self.zones_of(c))
         self.made_piece(c, d, actor)
 
     def op_slab(self, c):
         d = self.editing_doc()
         look = self.look_of(d, 'slab', c['look'])
         x, y, z = c['at']
-        actor = d.slab(look, x, y, z, c['size'][0], c['size'][1], holes=c.get('holes') or (), z0=c.get('z0', -2), z1=c.get('z1', 2),
-                       durability=c.get('durability'))
+        with self.made_refusal():
+            actor = d.slab(look, x, y, z, c['size'][0], c['size'][1], holes=c.get('holes') or (), z0=c.get('z0', -2), z1=c.get('z1', 2),
+                           durability=c.get('durability'), materials=self.zones_of(c))
         self.made_piece(c, d, actor)
 
     def op_ground(self, c):
         d = self.editing_doc()
         look = self.look_of(d, 'ground', c['look'])
         x, y, z = c['at']
-        actor = d.ground(look, c.get('shape', 'patch'), x, y, z, c['size'][0], c['size'][1], z0=c.get('z0', -5), z1=c.get('z1', 3),
-                         deg=c.get('deg', 0))
+        with self.made_refusal():
+            actor = d.ground(look, c.get('shape', 'patch'), x, y, z, c['size'][0], c['size'][1], z0=c.get('z0', -5), z1=c.get('z1', 3),
+                             deg=c.get('deg', 0), materials=self.zones_of(c))
         self.made_piece(c, d, actor)
+
+    @staticmethod
+    @contextlib.contextmanager
+    def made_refusal():
+        """A generator's refusal of a made piece's numbers or materials (a ValueError) as the list's."""
+        try:
+            yield
+        except ValueError as error:
+            raise PatchError(str(error), 'bad-made') from None
+
+    @staticmethod
+    def zones_of(c):
+        """A made piece's `materials` field as the generators take it (piece_sources.zoned), its refusal a PatchError."""
+        if c.get('materials') is not None and not isinstance(c['materials'], dict):
+            raise PatchError('materials is {zone: a game material\'s path}', 'bad-material')
+        return c.get('materials')
 
     def op_shell(self, c):
         d = self.editing_doc()
@@ -470,9 +506,9 @@ class ThingChanges:
     def made_piece(self, c, d, actor):
         record = [r for r in d.added if r['actor'] == actor][0]
         g = record['generated']
-        if g['kind'] in MADE_KINDS and not made_edits.free_valid(g['kind'], g[MADE_KINDS[g['kind']]], finite):
-            raise PatchError('the made %s\'s numbers are not ones the compiler takes (some size each way, openings or holes inside '
-                             'it, a known look)' % MADE_KINDS[g['kind']], 'bad-made')
+        problem = made_problem(g) if g['kind'] in MADE_KINDS else ''
+        if problem:
+            raise PatchError('the made %s: %s' % (MADE_KINDS[g['kind']], problem), 'bad-made')
         record = d.keep([actor])[0]
         self.made_one(c, 'added:%s' % record['id'], 'a made %s' % (MADE_KINDS.get(g['kind']) or 'shape'))
 
@@ -501,10 +537,29 @@ class ThingChanges:
         self.say('%s numbers %s set' % (entry.target, ', '.join(sorted(c['set']))))
 
     def set_made(self, entry, g, changed):
-        if not made_edits.free_valid(g['kind'], changed, finite):
-            raise PatchError('%s: the numbers are not ones the compiler takes (each extent with some size, openings or holes inside '
-                             'it, a known look, a wall\'s tall repeat or stretch)' % entry.target, 'bad-made')
+        problem = made_problem(dict(g, **{MADE_KINDS[g['kind']]: changed}))
+        if problem:
+            raise PatchError('%s: %s' % (entry.target, problem), 'bad-made')
         g[MADE_KINDS[g['kind']]] = changed
+
+    def op_material(self, c):
+        """A zone of a made wall, floor, roof or ground shape names a game material by its path, or none (the record's
+        rule: made_materials.set_zone)."""
+        entry = self.target(c['target'], c.get('was'))
+        g, _ = self.made_numbers(entry)
+        zone = '%s.surface' % c['zone'] if c['zone'] in ('A', 'B') else c['zone']
+        if c.get('material') is not None and not isinstance(c['material'], str):
+            raise PatchError('material is a game material\'s path, Package.Group.Name (mapmaker looks material --on %s), or '
+                             'null' % {'fracWall': 'wall', 'fracSlab': 'floor', 'ground': 'ground'}[g['kind']], 'bad-material')
+        if c.get('mapping') is not None and c.get('material') is None:
+            raise PatchError('a mapping goes with a material: clearing a zone takes its mapping out too', 'bad-material')
+        try:
+            out = made_materials.set_zone(g, zone, None if c.get('material') is None
+                                          else made_materials.game_zone(c['material'], c.get('mapping')))
+        except made_materials.ZoneError as error:
+            raise PatchError('%s: its %s: %s' % (entry.target, zone, error), 'bad-material') from None
+        self.set_made(entry, g, out[MADE_KINDS[g['kind']]])
+        self.say('%s %s %s' % (entry.target, zone, 'names %s' % c['material'] if c.get('material') else 'names no material'))
 
     def op_opening(self, c):
         """An opening of a made wall (along it, up) or a hole of a made floor (across it) moved, or its edges set."""

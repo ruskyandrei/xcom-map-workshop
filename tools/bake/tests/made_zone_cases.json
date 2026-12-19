@@ -1,0 +1,1684 @@
+{
+ "about": "Which slots a made piece's zones draw in (tools/bake/made_zones.py and its page twin web/made_zones.js): each case's look tables (from the catalogue's recipes, look_zones), the faces' bases, the zones it gives and the named zones' rows. `idLooks` the looks named by an id.",
+ "idLooks": {
+  "fracWall": {
+   "bar-inside": {
+    "faces": {
+     "A": [
+      0,
+      1
+     ],
+     "B": [
+      2,
+      3
+     ]
+    },
+    "trims": {
+     "A": [
+      4
+     ],
+     "B": [
+      4
+     ]
+    },
+    "caps": [
+     4
+    ],
+    "interior": 5,
+    "sections": 6
+   }
+  },
+  "fracSlab": {
+   "roof": {
+    "top": [
+     0
+    ],
+    "underside": [
+     1
+    ],
+    "edge": [
+     0
+    ],
+    "sections": 2
+   },
+   "floor": {
+    "top": [
+     0
+    ],
+    "underside": [
+     1
+    ],
+    "edge": [
+     0
+    ],
+    "sections": 2
+   }
+  },
+  "ground": {
+   "default": {
+    "top": [
+     0
+    ],
+    "sections": 1
+   }
+  }
+ },
+ "cases": [
+  {
+   "name": "the crown wall: face A surface",
+   "kind": "fracWall",
+   "look": "ComKit_Meshes.Walls_ExtCROWN.Wall_ExtCROWN_384A_FRACTURED",
+   "own": {
+    "faces": {
+     "A": [
+      0,
+      1
+     ],
+     "B": [
+      2,
+      3
+     ]
+    },
+    "trims": {
+     "A": [
+      4
+     ],
+     "B": [
+      4
+     ]
+    },
+    "caps": [
+     4
+    ],
+    "interior": 5,
+    "sections": 6
+   },
+   "sides": null,
+   "others": {},
+   "zones": {
+    "A.surface": [
+     0,
+     1
+    ],
+    "A.band": [
+     0
+    ],
+    "B.surface": [
+     2,
+     3
+    ],
+    "B.band": [
+     2
+    ],
+    "trim": [
+     4
+    ],
+    "inside": [
+     5
+    ]
+   },
+   "named": [
+    [
+     "A.surface",
+     "Brick.Materials.Brick_Brown"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "A.surface",
+     "path": "Brick.Materials.Brick_Brown",
+     "slots": [
+      0,
+      1
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    }
+   ]
+  },
+  {
+   "name": "the crown wall: face A surface and band apart",
+   "kind": "fracWall",
+   "look": "ComKit_Meshes.Walls_ExtCROWN.Wall_ExtCROWN_384A_FRACTURED",
+   "own": {
+    "faces": {
+     "A": [
+      0,
+      1
+     ],
+     "B": [
+      2,
+      3
+     ]
+    },
+    "trims": {
+     "A": [
+      4
+     ],
+     "B": [
+      4
+     ]
+    },
+    "caps": [
+     4
+    ],
+    "interior": 5,
+    "sections": 6
+   },
+   "sides": null,
+   "others": {},
+   "zones": {
+    "A.surface": [
+     0,
+     1
+    ],
+    "A.band": [
+     0
+    ],
+    "B.surface": [
+     2,
+     3
+    ],
+    "B.band": [
+     2
+    ],
+    "trim": [
+     4
+    ],
+    "inside": [
+     5
+    ]
+   },
+   "named": [
+    [
+     "A.surface",
+     "Brick.Materials.Brick_Brown"
+    ],
+    [
+     "A.band",
+     "TestKit.Materials.BlueDado"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "A.surface",
+     "path": "Brick.Materials.Brick_Brown",
+     "slots": [
+      1
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    },
+    {
+     "zone": "A.band",
+     "path": "TestKit.Materials.BlueDado",
+     "slots": [
+      0
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    }
+   ]
+  },
+  {
+   "name": "the crown wall: a band alone",
+   "kind": "fracWall",
+   "look": "ComKit_Meshes.Walls_ExtCROWN.Wall_ExtCROWN_384A_FRACTURED",
+   "own": {
+    "faces": {
+     "A": [
+      0,
+      1
+     ],
+     "B": [
+      2,
+      3
+     ]
+    },
+    "trims": {
+     "A": [
+      4
+     ],
+     "B": [
+      4
+     ]
+    },
+    "caps": [
+     4
+    ],
+    "interior": 5,
+    "sections": 6
+   },
+   "sides": null,
+   "others": {},
+   "zones": {
+    "A.surface": [
+     0,
+     1
+    ],
+    "A.band": [
+     0
+    ],
+    "B.surface": [
+     2,
+     3
+    ],
+    "B.band": [
+     2
+    ],
+    "trim": [
+     4
+    ],
+    "inside": [
+     5
+    ]
+   },
+   "named": [
+    [
+     "B.band",
+     "TestKit.Materials.BlueDado"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "B.band",
+     "path": "TestKit.Materials.BlueDado",
+     "slots": [
+      2
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    }
+   ]
+  },
+  {
+   "name": "the crown wall: both faces and the trim",
+   "kind": "fracWall",
+   "look": "ComKit_Meshes.Walls_ExtCROWN.Wall_ExtCROWN_384A_FRACTURED",
+   "own": {
+    "faces": {
+     "A": [
+      0,
+      1
+     ],
+     "B": [
+      2,
+      3
+     ]
+    },
+    "trims": {
+     "A": [
+      4
+     ],
+     "B": [
+      4
+     ]
+    },
+    "caps": [
+     4
+    ],
+    "interior": 5,
+    "sections": 6
+   },
+   "sides": null,
+   "others": {},
+   "zones": {
+    "A.surface": [
+     0,
+     1
+    ],
+    "A.band": [
+     0
+    ],
+    "B.surface": [
+     2,
+     3
+    ],
+    "B.band": [
+     2
+    ],
+    "trim": [
+     4
+    ],
+    "inside": [
+     5
+    ]
+   },
+   "named": [
+    [
+     "A.surface",
+     "Brick.Materials.Brick_Brown"
+    ],
+    [
+     "B.surface",
+     "GroundCemetery.Materials.Grass_GreenYellow"
+    ],
+    [
+     "trim",
+     "GroundCemetery.Materials.Grass_GreenYellow"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "A.surface",
+     "path": "Brick.Materials.Brick_Brown",
+     "slots": [
+      0,
+      1
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    },
+    {
+     "zone": "B.surface",
+     "path": "GroundCemetery.Materials.Grass_GreenYellow",
+     "slots": [
+      2,
+      3
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    },
+    {
+     "zone": "trim",
+     "path": "GroundCemetery.Materials.Grass_GreenYellow",
+     "slots": [
+      4
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    }
+   ]
+  },
+  {
+   "name": "the crown wall: both faces showing side A, face A named",
+   "kind": "fracWall",
+   "look": "ComKit_Meshes.Walls_ExtCROWN.Wall_ExtCROWN_384A_FRACTURED",
+   "own": {
+    "faces": {
+     "A": [
+      0,
+      1
+     ],
+     "B": [
+      2,
+      3
+     ]
+    },
+    "trims": {
+     "A": [
+      4
+     ],
+     "B": [
+      4
+     ]
+    },
+    "caps": [
+     4
+    ],
+    "interior": 5,
+    "sections": 6
+   },
+   "sides": {
+    "B": "A"
+   },
+   "others": {},
+   "zones": {
+    "A.surface": [
+     0,
+     1
+    ],
+    "A.band": [
+     0
+    ],
+    "B.surface": [
+     0,
+     1
+    ],
+    "B.band": [
+     0
+    ],
+    "trim": [
+     4
+    ],
+    "inside": [
+     5
+    ]
+   },
+   "named": [
+    [
+     "A.surface",
+     "Brick.Materials.Brick_Brown"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "A.surface",
+     "path": "Brick.Materials.Brick_Brown",
+     "slots": [
+      0,
+      1
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": [
+      "B.surface"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "the crown wall: both faces showing side A, named apart",
+   "kind": "fracWall",
+   "look": "ComKit_Meshes.Walls_ExtCROWN.Wall_ExtCROWN_384A_FRACTURED",
+   "own": {
+    "faces": {
+     "A": [
+      0,
+      1
+     ],
+     "B": [
+      2,
+      3
+     ]
+    },
+    "trims": {
+     "A": [
+      4
+     ],
+     "B": [
+      4
+     ]
+    },
+    "caps": [
+     4
+    ],
+    "interior": 5,
+    "sections": 6
+   },
+   "sides": {
+    "B": "A"
+   },
+   "others": {},
+   "zones": {
+    "A.surface": [
+     0,
+     1
+    ],
+    "A.band": [
+     0
+    ],
+    "B.surface": [
+     0,
+     1
+    ],
+    "B.band": [
+     0
+    ],
+    "trim": [
+     4
+    ],
+    "inside": [
+     5
+    ]
+   },
+   "named": [
+    [
+     "A.surface",
+     "Brick.Materials.Brick_Brown"
+    ],
+    [
+     "B.surface",
+     "GroundCemetery.Materials.Grass_GreenYellow"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "A.surface",
+     "path": "Brick.Materials.Brick_Brown",
+     "slots": [
+      0,
+      1
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": [
+      "B.surface"
+     ]
+    },
+    {
+     "zone": "B.surface",
+     "path": "GroundCemetery.Materials.Grass_GreenYellow",
+     "slots": [],
+     "lost": [
+      0,
+      1
+     ],
+     "empty": false,
+     "shared": []
+    }
+   ]
+  },
+  {
+   "name": "the crown wall: faces turned round",
+   "kind": "fracWall",
+   "look": "ComKit_Meshes.Walls_ExtCROWN.Wall_ExtCROWN_384A_FRACTURED",
+   "own": {
+    "faces": {
+     "A": [
+      0,
+      1
+     ],
+     "B": [
+      2,
+      3
+     ]
+    },
+    "trims": {
+     "A": [
+      4
+     ],
+     "B": [
+      4
+     ]
+    },
+    "caps": [
+     4
+    ],
+    "interior": 5,
+    "sections": 6
+   },
+   "sides": {
+    "A": "B",
+    "B": "A"
+   },
+   "others": {},
+   "zones": {
+    "A.surface": [
+     2,
+     3
+    ],
+    "A.band": [
+     2
+    ],
+    "B.surface": [
+     0,
+     1
+    ],
+    "B.band": [
+     0
+    ],
+    "trim": [
+     4
+    ],
+    "inside": [
+     5
+    ]
+   },
+   "named": [
+    [
+     "A.surface",
+     "Brick.Materials.Brick_Brown"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "A.surface",
+     "path": "Brick.Materials.Brick_Brown",
+     "slots": [
+      2,
+      3
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    }
+   ]
+  },
+  {
+   "name": "the crown wall: face B of another look, named",
+   "kind": "fracWall",
+   "look": "ComKit_Meshes.Walls_ExtCROWN.Wall_ExtCROWN_384A_FRACTURED",
+   "own": {
+    "faces": {
+     "A": [
+      0,
+      1
+     ],
+     "B": [
+      2,
+      3
+     ]
+    },
+    "trims": {
+     "A": [
+      4
+     ],
+     "B": [
+      4
+     ]
+    },
+    "caps": [
+     4
+    ],
+    "interior": 5,
+    "sections": 6
+   },
+   "sides": {
+    "B": {
+     "look": {
+      "mesh": "BLDG_RoadHouse.Meshes.RHWalInteriorA_FRACTURED",
+      "measure": 1
+     },
+     "side": "A"
+    }
+   },
+   "others": {
+    "BLDG_RoadHouse.Meshes.RHWalInteriorA_FRACTURED": {
+     "faces": {
+      "A": [
+       0
+      ],
+      "B": [
+       1
+      ]
+     },
+     "trims": {
+      "A": [
+       2
+      ],
+      "B": [
+       2
+      ]
+     },
+     "caps": [
+      0,
+      2
+     ],
+     "interior": 3,
+     "sections": 4
+    }
+   },
+   "zones": {
+    "A.surface": [
+     0,
+     1
+    ],
+    "A.band": [
+     0
+    ],
+    "B.surface": [
+     6
+    ],
+    "B.band": [],
+    "trim": [
+     4,
+     8
+    ],
+    "inside": [
+     5
+    ]
+   },
+   "named": [
+    [
+     "B.surface",
+     "GroundCemetery.Materials.Grass_GreenYellow"
+    ],
+    [
+     "trim",
+     "Brick.Materials.Brick_Brown"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "B.surface",
+     "path": "GroundCemetery.Materials.Grass_GreenYellow",
+     "slots": [
+      6
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    },
+    {
+     "zone": "trim",
+     "path": "Brick.Materials.Brick_Brown",
+     "slots": [
+      4,
+      8
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    }
+   ]
+  },
+  {
+   "name": "the crown wall: face A of another look, its band",
+   "kind": "fracWall",
+   "look": "ComKit_Meshes.Walls_ExtCROWN.Wall_ExtCROWN_384A_FRACTURED",
+   "own": {
+    "faces": {
+     "A": [
+      0,
+      1
+     ],
+     "B": [
+      2,
+      3
+     ]
+    },
+    "trims": {
+     "A": [
+      4
+     ],
+     "B": [
+      4
+     ]
+    },
+    "caps": [
+     4
+    ],
+    "interior": 5,
+    "sections": 6
+   },
+   "sides": {
+    "A": {
+     "look": {
+      "mesh": "BLDG_RoadHouse.Meshes.RHWalInteriorA_FRACTURED",
+      "measure": 1
+     },
+     "side": "A"
+    }
+   },
+   "others": {
+    "BLDG_RoadHouse.Meshes.RHWalInteriorA_FRACTURED": {
+     "faces": {
+      "A": [
+       0
+      ],
+      "B": [
+       1
+      ]
+     },
+     "trims": {
+      "A": [
+       2
+      ],
+      "B": [
+       2
+      ]
+     },
+     "caps": [
+      0,
+      2
+     ],
+     "interior": 3,
+     "sections": 4
+    }
+   },
+   "zones": {
+    "A.surface": [
+     6
+    ],
+    "A.band": [],
+    "B.surface": [
+     2,
+     3
+    ],
+    "B.band": [
+     2
+    ],
+    "trim": [
+     4,
+     8
+    ],
+    "inside": [
+     5
+    ]
+   },
+   "named": [
+    [
+     "A.band",
+     "TestKit.Materials.BlueDado"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "A.band",
+     "path": "TestKit.Materials.BlueDado",
+     "slots": [],
+     "lost": [],
+     "empty": true,
+     "shared": []
+    }
+   ]
+  },
+  {
+   "name": "a look whose faces share a slot: face A named",
+   "kind": "fracWall",
+   "look": "BLDG_RoadHouse.Meshes.RHWallInteriorC_FRACTURED",
+   "own": {
+    "faces": {
+     "A": [
+      0
+     ],
+     "B": [
+      0
+     ]
+    },
+    "trims": {
+     "A": [
+      1
+     ],
+     "B": [
+      1
+     ]
+    },
+    "caps": [
+     0,
+     1
+    ],
+    "interior": 2,
+    "sections": 3
+   },
+   "sides": null,
+   "others": {},
+   "zones": {
+    "A.surface": [
+     0
+    ],
+    "A.band": [],
+    "B.surface": [
+     0
+    ],
+    "B.band": [],
+    "trim": [
+     1
+    ],
+    "inside": [
+     2
+    ]
+   },
+   "named": [
+    [
+     "A.surface",
+     "Brick.Materials.Brick_Brown"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "A.surface",
+     "path": "Brick.Materials.Brick_Brown",
+     "slots": [
+      0
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": [
+      "B.surface"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a look whose faces share a slot: both, the same",
+   "kind": "fracWall",
+   "look": "BLDG_RoadHouse.Meshes.RHWallInteriorC_FRACTURED",
+   "own": {
+    "faces": {
+     "A": [
+      0
+     ],
+     "B": [
+      0
+     ]
+    },
+    "trims": {
+     "A": [
+      1
+     ],
+     "B": [
+      1
+     ]
+    },
+    "caps": [
+     0,
+     1
+    ],
+    "interior": 2,
+    "sections": 3
+   },
+   "sides": null,
+   "others": {},
+   "zones": {
+    "A.surface": [
+     0
+    ],
+    "A.band": [],
+    "B.surface": [
+     0
+    ],
+    "B.band": [],
+    "trim": [
+     1
+    ],
+    "inside": [
+     2
+    ]
+   },
+   "named": [
+    [
+     "A.surface",
+     "Brick.Materials.Brick_Brown"
+    ],
+    [
+     "B.surface",
+     "Brick.Materials.Brick_Brown"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "A.surface",
+     "path": "Brick.Materials.Brick_Brown",
+     "slots": [
+      0
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    },
+    {
+     "zone": "B.surface",
+     "path": "Brick.Materials.Brick_Brown",
+     "slots": [
+      0
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    }
+   ]
+  },
+  {
+   "name": "a look whose faces share a slot: both, apart",
+   "kind": "fracWall",
+   "look": "BLDG_RoadHouse.Meshes.RHWallInteriorC_FRACTURED",
+   "own": {
+    "faces": {
+     "A": [
+      0
+     ],
+     "B": [
+      0
+     ]
+    },
+    "trims": {
+     "A": [
+      1
+     ],
+     "B": [
+      1
+     ]
+    },
+    "caps": [
+     0,
+     1
+    ],
+    "interior": 2,
+    "sections": 3
+   },
+   "sides": null,
+   "others": {},
+   "zones": {
+    "A.surface": [
+     0
+    ],
+    "A.band": [],
+    "B.surface": [
+     0
+    ],
+    "B.band": [],
+    "trim": [
+     1
+    ],
+    "inside": [
+     2
+    ]
+   },
+   "named": [
+    [
+     "A.surface",
+     "Brick.Materials.Brick_Brown"
+    ],
+    [
+     "B.surface",
+     "GroundCemetery.Materials.Grass_GreenYellow"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "A.surface",
+     "path": "Brick.Materials.Brick_Brown",
+     "slots": [
+      0
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": [
+      "B.surface"
+     ]
+    },
+    {
+     "zone": "B.surface",
+     "path": "GroundCemetery.Materials.Grass_GreenYellow",
+     "slots": [],
+     "lost": [
+      0
+     ],
+     "empty": false,
+     "shared": []
+    }
+   ]
+  },
+  {
+   "name": "a one-slot face: a band asked",
+   "kind": "fracWall",
+   "look": "BLDG_RoadHouse.Meshes.RHWalInteriorA_FRACTURED",
+   "own": {
+    "faces": {
+     "A": [
+      0
+     ],
+     "B": [
+      1
+     ]
+    },
+    "trims": {
+     "A": [
+      2
+     ],
+     "B": [
+      2
+     ]
+    },
+    "caps": [
+     0,
+     2
+    ],
+    "interior": 3,
+    "sections": 4
+   },
+   "sides": null,
+   "others": {},
+   "zones": {
+    "A.surface": [
+     0
+    ],
+    "A.band": [],
+    "B.surface": [
+     1
+    ],
+    "B.band": [],
+    "trim": [
+     2
+    ],
+    "inside": [
+     3
+    ]
+   },
+   "named": [
+    [
+     "A.band",
+     "TestKit.Materials.BlueDado"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "A.band",
+     "path": "TestKit.Materials.BlueDado",
+     "slots": [],
+     "lost": [],
+     "empty": true,
+     "shared": []
+    }
+   ]
+  },
+  {
+   "name": "a three-slot face: its band and surface",
+   "kind": "fracWall",
+   "look": "URB_FastFood_FRAC.Meshes.URBFF_WallDrive_FRACTURED",
+   "own": {
+    "faces": {
+     "A": [
+      2,
+      4,
+      1
+     ],
+     "B": [
+      0
+     ]
+    },
+    "trims": {
+     "A": [
+      3
+     ],
+     "B": [
+      3
+     ]
+    },
+    "caps": [
+     0,
+     3
+    ],
+    "interior": 5,
+    "sections": 6
+   },
+   "sides": null,
+   "others": {},
+   "zones": {
+    "A.surface": [
+     2,
+     4,
+     1
+    ],
+    "A.band": [
+     2
+    ],
+    "B.surface": [
+     0
+    ],
+    "B.band": [],
+    "trim": [
+     3
+    ],
+    "inside": [
+     5
+    ]
+   },
+   "named": [
+    [
+     "A.surface",
+     "Brick.Materials.Brick_Brown"
+    ],
+    [
+     "A.band",
+     "TestKit.Materials.BlueDado"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "A.surface",
+     "path": "Brick.Materials.Brick_Brown",
+     "slots": [
+      4,
+      1
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    },
+    {
+     "zone": "A.band",
+     "path": "TestKit.Materials.BlueDado",
+     "slots": [
+      2
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    }
+   ]
+  },
+  {
+   "name": "a trim in a face slot: the trim",
+   "kind": "fracWall",
+   "look": "BLDG_RoadHouse.Meshes.RHWallDivider_FRACTURED",
+   "own": {
+    "faces": {
+     "A": [
+      2
+     ],
+     "B": [
+      0,
+      3
+     ]
+    },
+    "trims": {
+     "A": [
+      1,
+      2
+     ],
+     "B": [
+      1
+     ]
+    },
+    "caps": [
+     1
+    ],
+    "interior": 4,
+    "sections": 5
+   },
+   "sides": null,
+   "others": {},
+   "zones": {
+    "A.surface": [
+     2
+    ],
+    "A.band": [],
+    "B.surface": [
+     0,
+     3
+    ],
+    "B.band": [
+     0
+    ],
+    "trim": [
+     1
+    ],
+    "inside": [
+     4
+    ]
+   },
+   "named": [
+    [
+     "trim",
+     "GroundCemetery.Materials.Grass_GreenYellow"
+    ],
+    [
+     "A.surface",
+     "Brick.Materials.Brick_Brown"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "A.surface",
+     "path": "Brick.Materials.Brick_Brown",
+     "slots": [
+      2
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    },
+    {
+     "zone": "trim",
+     "path": "GroundCemetery.Materials.Grass_GreenYellow",
+     "slots": [
+      1
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    }
+   ]
+  },
+  {
+   "name": "a side of trims only: its surface",
+   "kind": "fracWall",
+   "look": "AbductorExtWall.Meshes.AbductorExtWallB_FRACTURED",
+   "own": {
+    "faces": {
+     "A": [],
+     "B": [
+      0
+     ]
+    },
+    "trims": {
+     "A": [
+      1
+     ],
+     "B": [
+      0
+     ]
+    },
+    "caps": [
+     1
+    ],
+    "interior": 2,
+    "sections": 3
+   },
+   "sides": null,
+   "others": {},
+   "zones": {
+    "A.surface": [],
+    "A.band": [],
+    "B.surface": [
+     0
+    ],
+    "B.band": [],
+    "trim": [
+     1
+    ],
+    "inside": [
+     2
+    ]
+   },
+   "named": [
+    [
+     "A.surface",
+     "Brick.Materials.Brick_Brown"
+    ],
+    [
+     "B.surface",
+     "GroundCemetery.Materials.Grass_GreenYellow"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "A.surface",
+     "path": "Brick.Materials.Brick_Brown",
+     "slots": [],
+     "lost": [],
+     "empty": true,
+     "shared": []
+    },
+    {
+     "zone": "B.surface",
+     "path": "GroundCemetery.Materials.Grass_GreenYellow",
+     "slots": [
+      0
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    }
+   ]
+  },
+  {
+   "name": "the Bar look: face B and the trim",
+   "kind": "fracWall",
+   "look": "bar-inside",
+   "own": {
+    "faces": {
+     "A": [
+      0,
+      1
+     ],
+     "B": [
+      2,
+      3
+     ]
+    },
+    "trims": {
+     "A": [
+      4
+     ],
+     "B": [
+      4
+     ]
+    },
+    "caps": [
+     4
+    ],
+    "interior": 5,
+    "sections": 6
+   },
+   "sides": null,
+   "others": {},
+   "zones": {
+    "A.surface": [
+     0,
+     1
+    ],
+    "A.band": [
+     0
+    ],
+    "B.surface": [
+     2,
+     3
+    ],
+    "B.band": [
+     2
+    ],
+    "trim": [
+     4
+    ],
+    "inside": [
+     5
+    ]
+   },
+   "named": [
+    [
+     "B.surface",
+     "Brick.Materials.Brick_Brown"
+    ],
+    [
+     "trim",
+     "GroundCemetery.Materials.Grass_GreenYellow"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "B.surface",
+     "path": "Brick.Materials.Brick_Brown",
+     "slots": [
+      2,
+      3
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    },
+    {
+     "zone": "trim",
+     "path": "GroundCemetery.Materials.Grass_GreenYellow",
+     "slots": [
+      4
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    }
+   ]
+  },
+  {
+   "name": "a slab: top",
+   "kind": "fracSlab",
+   "look": "floor",
+   "own": {
+    "top": [
+     0
+    ],
+    "underside": [
+     1
+    ],
+    "edge": [
+     0
+    ],
+    "sections": 2
+   },
+   "sides": null,
+   "others": {},
+   "zones": {
+    "top": [
+     0
+    ],
+    "underside": [
+     1
+    ]
+   },
+   "named": [
+    [
+     "top",
+     "GroundCemetery.Materials.Grass_GreenYellow"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "top",
+     "path": "GroundCemetery.Materials.Grass_GreenYellow",
+     "slots": [
+      0
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    }
+   ]
+  },
+  {
+   "name": "a slab: top and underside",
+   "kind": "fracSlab",
+   "look": "roof",
+   "own": {
+    "top": [
+     0
+    ],
+    "underside": [
+     1
+    ],
+    "edge": [
+     0
+    ],
+    "sections": 2
+   },
+   "sides": null,
+   "others": {},
+   "zones": {
+    "top": [
+     0
+    ],
+    "underside": [
+     1
+    ]
+   },
+   "named": [
+    [
+     "top",
+     "GroundCemetery.Materials.Grass_GreenYellow"
+    ],
+    [
+     "underside",
+     "Brick.Materials.Brick_Brown"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "top",
+     "path": "GroundCemetery.Materials.Grass_GreenYellow",
+     "slots": [
+      0
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    },
+    {
+     "zone": "underside",
+     "path": "Brick.Materials.Brick_Brown",
+     "slots": [
+      1
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    }
+   ]
+  },
+  {
+   "name": "a ground shape: top",
+   "kind": "ground",
+   "look": "default",
+   "own": {
+    "top": [
+     0
+    ],
+    "sections": 1
+   },
+   "sides": null,
+   "others": {},
+   "zones": {
+    "top": [
+     0
+    ]
+   },
+   "named": [
+    [
+     "top",
+     "Brick.Materials.Brick_Brown"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "top",
+     "path": "Brick.Materials.Brick_Brown",
+     "slots": [
+      0
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": []
+    }
+   ]
+  },
+  {
+   "name": "a slab whose top and underside share a slot",
+   "kind": "fracSlab",
+   "look": "ComKit_Meshes.Roofing.Roof_FlatCornerTrimC_FRACTURED",
+   "own": {
+    "top": [
+     0
+    ],
+    "underside": [
+     0
+    ],
+    "edge": [
+     0
+    ],
+    "sections": 2
+   },
+   "sides": null,
+   "others": {},
+   "zones": {
+    "top": [
+     0
+    ],
+    "underside": [
+     0
+    ]
+   },
+   "named": [
+    [
+     "top",
+     "GroundCemetery.Materials.Grass_GreenYellow"
+    ],
+    [
+     "underside",
+     "Brick.Materials.Brick_Brown"
+    ]
+   ],
+   "rows": [
+    {
+     "zone": "top",
+     "path": "GroundCemetery.Materials.Grass_GreenYellow",
+     "slots": [
+      0
+     ],
+     "lost": [],
+     "empty": false,
+     "shared": [
+      "underside"
+     ]
+    },
+    {
+     "zone": "underside",
+     "path": "Brick.Materials.Brick_Brown",
+     "slots": [],
+     "lost": [
+      0
+     ],
+     "empty": false,
+     "shared": []
+    }
+   ]
+  }
+ ]
+}

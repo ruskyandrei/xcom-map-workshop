@@ -180,6 +180,19 @@ def asset_weight_of(manifest, folder, variant, assets=None):
     return {'assetWeight': box} if box else {}
 
 
+def named_weight_of(manifest):
+    """{'namedMaterials': {materials, own, maps, objects, bytes, leftOff}} of a package whose made pieces name game
+    materials on their zones (the manifest's table, tools/editor/build_materials.py: each counted once in the map),
+    or {}."""
+    named = manifest.get('namedMaterials')
+    if not isinstance(named, dict) or not named.get('materials'):
+        return {}
+    rows = [m for m in named['materials'] if isinstance(m, dict)]
+    return {'namedMaterials': dict(materials=len(rows), own=sum(1 for m in rows if m.get('how') == 'here'),
+                                   maps=len(named.get('maps') or []), objects=named.get('objects', 0),
+                                   bytes=named.get('bytes', 0), leftOff=len(named.get('leftOff') or []))}
+
+
 def owned_variants(root):
     """The variants (output.shipAs, lower case) the project files in the folder `root` ship as, or None when the
     folder or a file in it can't be read now (then no variant is taken for one that no project ships as). A file that
@@ -946,7 +959,9 @@ class BuildRunner:
                     **assets_changed(m, self.assets),
                     # what those assets added to the map, measured by the Build (asset_weight.measured_box: the Build
                     # window's box)
-                    **asset_weight_of(m, folder, variant, self.assets))
+                    **asset_weight_of(m, folder, variant, self.assets),
+                    # what the game materials named on its made pieces' zones brought into it (build_materials.py)
+                    **named_weight_of(m))
 
     def light(self, project_id, caches=None):
         """The project's last Build's own light (build_light.light: exported into the cache the first time it is asked

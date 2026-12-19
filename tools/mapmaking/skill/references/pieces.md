@@ -176,6 +176,58 @@ Two traps, both reported by the Build:
   the bags. At stock height it blocks its own tile and leaves the tiles beside it clear. Compare the occupied tiles in
   `mapmaker check build <key>` before and after sizing; for boulders, check how far a toe reaches into the next tile.
 
+## Game materials by name
+
+A made wall, floor, roof or ground shape takes its look's materials. It can also name any game material by its path
+(`Package.Group.Name`) on a zone, and the Build brings that material into the map from a map that holds it:
+
+- **A wall:** each face's surface (`A`, `B`), the band at its foot apart (`A.band`, `B.band`: naming the surface alone
+  takes the band too), and the trim (`trim`: the crown's strip on top). The inside faces a break shows keep the look's.
+- **A floor or roof:** its `top` (with its edges) and its `underside`.
+- **A ground shape:** its `top` (with its sides).
+
+Use one where no look has the surface you want: a plastered wall in a brick look's shape, grass on a floor. Two
+ground shapes side by side in two materials give a hard edge between them. Find one that the Build puts on that kind
+of piece, and prefer one that tiles (its repeat shown):
+
+`mapmaker looks material plaster --on wall --tiles`
+
+<!-- api -->
+```python
+d = ctx.doc
+w = d.wall(look, x, y, z, 0, 384, materials={'A': 'Stucco.Materials.Stucco_DarkCream',
+                                             'A.band': {'game': 'Brick.Materials.Brick_Brown',
+                                                        'mapping': {'mode': 'size', 'modeV': 'fit', 'u': 192, 'v': 192, 'world': True}},
+                                             'trim': 'Brick.Materials.Brick_Brown'})
+f = d.slab(floor_look, x, y, z + 192, 384, 384, materials={'top': 'GroundCemetery.Materials.Grass_GreenYellow'})
+```
+
+In a project, the change list's `material` operation sets one zone (`null` gives the look's own back):
+
+<!-- changes -->
+```json
+{"format": "mapmaker-changes", "version": 1,
+ "project": "6f2b8c1e-4d7a-4e3b-9c5f-2a1d8e7b6c40",
+ "copy": {"sha256": "4f55762b22365320fe97efb22ec755804f365d1e23dc339dbe9a517de5c3abc5", "revision": 9},
+ "operation": "plaster-front", "snap": "off",
+ "changes": [
+   {"op": "material", "target": "added:00000000-0000-4000-8000-000000000010", "zone": "A",
+    "material": "Stucco.Materials.Stucco_DarkCream"}]}
+```
+
+- **A tiling material is laid at its repeat, aligned to the world**, so it runs on across a row of walls or floors.
+  A zone's own `mapping` overrides it: `{'mode': 'size', 'modeV': 'fit', ...}` repeats along the wall and fits the
+  zone's height once (a band's picture with its foot at the wall's foot).
+- **What a break shows:** a wall's or floor's named zone breaks into the material's own damaged twin where the game
+  has one (`<material>_Destroyed`), else it keeps the material as it breaks. Fragments' broken edges keep the look's.
+- **Check it:** `mapmaker check project <key>` warns of a material the Build leaves off (`material-refused`: not
+  for that kind of piece, such as one not made for lit meshes; `material-unknown`; `material-missing`: no map of the
+  install holds it), the zone keeping its look's own. `mapmaker inspect <key>` names each piece's materials,
+  `mapmaker needs <key>` says whether the install holds each, and after a build `mapmaker check size <key>` says
+  what they brought into the map.
+- **A face that shares its slots:** some looks draw both faces, or a face and its trim, in one slot. Naming one then
+  shows on the other too (a note says so); name both the same, or choose another look.
+
 ## Pieces that are cheap and telling
 
 - **Tall sight-blocking pieces cost play time.** See [placement](placement.md#laying-out-cover): keep them few and

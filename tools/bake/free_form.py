@@ -77,6 +77,17 @@ def mapping(numbers, what):
         if 'mapping' in numbers:
             uv_mapping.check(numbers['mapping'])
         uv_mapping.check_origin(numbers.get('mappingOrigin'))
+        # (a wall's faces mapped zone by zone, a named material's: [{face, slots, surface}], tools/editor/zone_edits.py)
+        maps = numbers.get('slotMapping')
+        if maps is not None:
+            if not (isinstance(maps, list) and all(
+                    isinstance(m, dict) and set(m) == {'face', 'slots', 'surface'} and m['face'] in ('A', 'B')
+                    and isinstance(m['slots'], list) and m['slots']
+                    and all(isinstance(s, int) and not isinstance(s, bool) and 0 <= s < 256 for s in m['slots'])
+                    for m in maps)):
+                raise uv_mapping.MappingError('its zones\' mappings are [{face: A or B, slots: [slot], surface}]')
+            for m in maps:
+                uv_mapping.check({'surfaces': {'faces': m['surface']}})
     except uv_mapping.MappingError as error:
         raise NumbersError('mapping', "%s's texture mapping: %s" % (what, error)) from None
 

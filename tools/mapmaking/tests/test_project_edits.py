@@ -768,6 +768,43 @@ class Operations(Editing):
         self.assertIn('check', self.codes(answer))         # (each had a move of its own, which a deletion keeps none of)
 
 
+class NamedMaterials(Editing):
+    """Game materials named on a made piece's zones from a fresh workspace (the asset library plan, 22.3): a change
+    list names one on a wall's face and its band and clears one, inspect names them, the record is the compiler's
+    form, a zone the piece has not is refused with nothing written, and a generator's wall takes materials=."""
+
+    def test_a_zone_set_cleared_and_refused(self):
+        brick, dado = 'Brick.Materials.Brick_Brown', 'TexLibrary_Surfaces.Materials.WallBrickD_Tan'
+        code, answer = self.apply([dict(op='material', target='added:' + WALL, zone='A', material=brick),
+                                   dict(op='material', target='added:' + WALL, zone='A.band', material=dado,
+                                        mapping=dict(mode='size', modeV='fit', u=192, v=192, world=True)),
+                                   dict(op='material', target='added:' + WALL, zone='trim', material=brick)], 'name-them')
+        self.assertEqual(code, 0, answer)
+        wall = next(r for r in self.now()[0]['added'] if r['id'] == WALL)['generated']
+        self.assertEqual(wall['wall']['sides']['A'], {'surface': {'material': {'game': brick}},
+                                                      'band': {'material': {'game': dado}, 'mapping': dict(mode='size', modeV='fit', u=192, v=192, world=True)}})
+        self.assertEqual(wall['wall']['materials'], {'trim': {'material': {'game': brick}}})
+        import made_materials
+        self.assertIsNone(made_materials.problem(wall))
+        code, answer = self.mm('inspect', 'depot', '--target', 'added:' + WALL)
+        self.assertEqual(code, 0, answer)
+        [entry] = answer['data']['entries']
+        self.assertEqual(entry['materials'], {'A.surface': brick, 'A.band': dado, 'trim': brick})
+        [line] = [f['message'] for f in answer['findings'] if f['code'] == 'thing']
+        self.assertIn('materials A.surface Brick_Brown, A.band WallBrickD_Tan, trim Brick_Brown', line)
+        # cleared: the face's band alone stays; refused: nothing written, the reason said
+        code, answer = self.apply([dict(op='material', target='added:' + WALL, zone='A', material=None)], 'clear-face')
+        self.assertEqual(code, 0, answer)
+        wall = next(r for r in self.now()[0]['added'] if r['id'] == WALL)['generated']
+        self.assertEqual(set(wall['wall']['sides']['A']), {'band'})
+        _, data, _ = self.now()
+        code, answer = self.apply([dict(op='material', target='added:' + WALL, zone='trim', material=brick,
+                                        mapping=dict(mode='size', u=64, v=64))], 'trim-mapped')
+        self.assertEqual((code, answer['data'].get('code')), (1, 'bad-material'), answer)
+        self.assertIn("a trim's strips keep their own", answer['summary'])
+        self.assertEqual(self.now()[1], data)
+
+
 class EachOperation(Editing):
     """Each operation: a valid change saved with the unrelated parts as they were, and an invalid one refused with
     nothing saved."""
@@ -820,6 +857,9 @@ class EachOperation(Editing):
          dict(op='model-set', target='added:' + WALL, scale=[1, 1, 1]), 'not-model'),
         ('made', dict(op='made', target='added:' + WALL, set=dict(z1=300, tall='stretch')),
          dict(op='made', target='added:' + WALL, set=dict(x1=-10)), 'bad-made'),
+        # (a game material named on a made piece's zone: a wall has no top)
+        ('material', dict(op='material', target='added:' + WALL, zone='A', material='Brick.Materials.Brick_Brown'),
+         dict(op='material', target='added:' + WALL, zone='top', material='Brick.Materials.Brick_Brown'), 'bad-material'),
         ('opening', dict(op='opening', target='added:' + WALL, index=0, by=[96, 0]),
          dict(op='opening', target='added:' + WALL, index=3, by=[96, 0]), 'no-opening'),
         ('building', dict(op='building', name='Kiosk', floors=[[[0, 3000, -32, 192, 3192, 160]]]),

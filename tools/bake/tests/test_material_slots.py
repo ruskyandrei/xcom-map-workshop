@@ -2,7 +2,8 @@
 `materialSlots`; material_source.named_sources and stage_named, transplant.stage_edit, frac_walls.named_slots): staged
 and built into URB_Bar (a quick build) on two made walls in the outside wall's look, one with no rows (its component's
 lists its donor's) and one whose faces take a brick of URB_CommercialAlley with its twin as their destroyed material
-and whose inside faces take a material of the map's own with no destroyed material; a material named with no source,
+and whose inside faces take a material of the map's own with no destroyed material (its row names none: never the
+donor's entry, F-592); a material named with no source,
 and a destroyed material on a plain piece, refused."""
 from pathlib import Path
 import sys
@@ -59,7 +60,7 @@ class Build(unittest.TestCase):
         holder = Path(BAR).parent / (HOLDER + '.upk')
         source = dict(how='holder', package=HOLDER, sha256=digest_of(holder))
         cls.rows = [dict(slot=k, material=dict(path=BRICK, source=source), destroyed=dict(path=TWIN, source=source))
-                    for k in (0, 1, 2, 3)] + [dict(slot=5, material=dict(path=OWN, source=dict(how='here')), destroyed=None)]
+                    for k in (0, 1, 2, 3)] + [dict(slot=5, material=dict(path=OWN, source=dict(how='here')))]
         actor = looks.entry('wall', CROWN)['actor']
         copies = [dict(actor=actor, label='Plain', location=[-1500.0, -2300.0, 16.0], rotation=[0, 0, 0], generated=wall(6)),
                   dict(actor=actor, label='Named', location=[-1500.0, -2700.0, 16.0], rotation=[0, 0, 0], generated=wall(7),

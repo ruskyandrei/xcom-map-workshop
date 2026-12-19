@@ -73,6 +73,36 @@ def durability_field(value, part=None):
     return {'durability': value}
 
 
+def zoned(generated, materials, tag='piece'):
+    """Shared by map and prefab generators: a made piece's request with the game materials `materials` names on its
+    zones ({zone: material}), by the record's one rule (tools/viewer/made_materials.py set_zone, which the compiler
+    reads). A zone is 'A.surface', 'A.band', 'B.surface' or 'B.band' (a wall's faces: 'A' and 'B' say their surface),
+    'trim' (a wall), 'top' or 'underside' (a floor or roof), 'top' (a ground shape: its sides too); a material is its
+    path ('Package.Group.Name', mapmaker looks material --on wall|floor|ground finds one), a dict {game: path,
+    mapping?} or a zone {material: {game}, mapping?}, or None to name none. ValueError naming the zone where the rule
+    refuses it; a material the install lacks or the Build does not offer there is the compile's warning, not this."""
+    import made_materials
+    if not materials:
+        return generated
+    if not isinstance(materials, dict):
+        raise ValueError('%s: materials is {zone: material path} (its zones: %s)' % (
+            tag, ', '.join(made_materials.zone_keys(generated.get('kind')))))
+    out = generated
+    for zone, value in materials.items():
+        key = '%s.surface' % zone if zone in ('A', 'B') else zone
+        if value is None or isinstance(value, str):
+            entry = None if value is None else made_materials.game_zone(value)
+        elif isinstance(value, dict) and 'game' in value and set(value) <= {'game', 'mapping'}:
+            entry = made_materials.game_zone(value['game'], value.get('mapping'))
+        else:
+            entry = value
+        try:
+            out = made_materials.set_zone(out, key, entry)
+        except made_materials.ZoneError as error:
+            raise ValueError('%s: its %s: %s' % (tag, key, error)) from None
+    return out
+
+
 def copy_records(parts, x, y, z, deg, name, pitch=0, roll=0, durability=None):
     """The added-piece records of one copy of a source: each part where it stands about the first part's pivot,
     turned `deg` about the vertical. `name(base)` gives each record's actor name. The one rule a project's pieces and
@@ -543,9 +573,12 @@ def ensure_materials(client, scan=False, wait=MATERIAL_SCAN_SECONDS):
 def material_line(e):
     repeat = e.get('repeat') or {}
     tiling = e['tiling']['kind'] + (' %.0fx%.0f' % (repeat['u'], repeat['v']) if repeat.get('u') and repeat.get('v') else '')
-    return '%-58s %-17s plain %-9s frac %-9s %s%s' % (
-        e['path'][:58], tiling[:17], e['support']['plain'], e['support']['fracturing'], ', '.join(e['tags'][:2])[:40],
-        '  (imported maps only)' if e.get('imported') else '')
+    fit = e.get('fitness')
+    # (with --on wall|floor|ground: offered there, and on what it rests: played, measured or inferred; its break)
+    use = ('offered (%s)%s' % (fit['evidence'], ', breaks to its twin' if fit.get('destroyed') else '')) if fit else None
+    return '%-58s %-17s %s %s%s' % (
+        e['path'][:58], tiling[:17], use or 'plain %-9s frac %-9s' % (e['support']['plain'], e['support']['fracturing']),
+        ', '.join(e['tags'][:2])[:40], '  (imported maps only)' if e.get('imported') else '')
 
 
 def run_materials(args):
@@ -568,9 +601,12 @@ def run_materials(args):
         lines.append('... and %d more (add a word, or --limit)' % (found['total'] - len(found['entries'])))
     result.data.update(materials=found['entries'], total=found['total'], index=found.get('summary'))
     result.summary = ('\n'.join(lines) if lines else 'No material matches.') + (
+        ('\nEach is offered on a made %s by the rule the Build keeps: name one on a zone of the piece (a generator\'s '
+         'materials=, or a change list\'s material operation); a tiling one runs on across joins at its repeat.' % args.on)
+        if args.on in ('wall', 'floor', 'ground') else
         '\nA material is named by its path; support says whether the game draws it on a plain or a fracturing piece '
-        '(played, measured, untested, incompatible or unknown). A made wall, floor or ground takes a look '
-        '(mapmaker looks wall|slab|ground): a material by its path can\'t be put on a piece yet.')
+        '(played, measured, untested, incompatible or unknown). --on wall, floor or ground lists those a made piece of that '
+        'kind takes on its zones (a generator\'s materials=, a change list\'s material operation).')
     return result
 
 
@@ -590,8 +626,9 @@ def add_commands(commands):
                       description='List the catalogue of looks for pieces made from numbers: each one\'s name (what a generator '
                       'asks for), its setting and its size. With material, search every material of the game\'s maps by '
                       'its path, root, tags or tiling, from an index the server makes once (--scan): its tiling and '
-                      'repeat, and whether the game draws it on a plain or a fracturing piece. A material by its path '
-                      'can\'t be put on a piece yet; a made piece takes a look.')
+                      'repeat, and whether the game draws it on a plain or a fracturing piece; --on wall, floor or ground '
+                      'lists those the Build puts on a zone of a made piece of that kind (its look\'s own stays where '
+                      'none is named).')
     p.add_argument('kind', choices=sorted(LOOK_KINDS) + ['material'],
                    help='wall, slab (floors and roofs), ground, or material (the game\'s materials by name)')
     p.add_argument('words', nargs='*', help='words the name or setting (for material: the path, root or tags) must hold (any case)')
@@ -599,7 +636,8 @@ def add_commands(commands):
     p.add_argument('--setting', metavar='<words>', help='material: only those with a tag holding these words (brick, '
                    'industrial, floor: tiles)')
     p.add_argument('--tiles', action='store_true', help='material: only those that tile (a repeat its uses agree on)')
-    p.add_argument('--on', choices=('plain', 'fracturing'), help='material: only those the game draws on that kind of '
-                   'piece (played or measured)')
+    p.add_argument('--on', choices=('plain', 'fracturing', 'wall', 'floor', 'ground'),
+                   help='material: plain or fracturing, those the game draws on that kind of piece (played or measured); '
+                   'wall, floor (and roof) or ground, those a made piece of that kind takes on its zones')
     p.add_argument('--scan', action='store_true', help='material: make the index first, or bring it up to date (reads '
                    'every map of the install once, about a minute; then only what changed)')

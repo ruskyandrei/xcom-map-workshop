@@ -266,6 +266,10 @@ export const foreignTemplates = new Map();
 // reads them; made_free.js freeShape binds those faces to their materials): a look's donor mesh -> its donor's
 // template (this map's own piece, or one read from its home map).
 export const faceTemplates = new Map();
+// The made pieces' zones that name game materials, as the server lowers them (made_zone_wiring.js reads them: POST
+// /materials/zones.json, then the materials' records; made_free.js zoneKey keys them): a key -> { slotMapping?,
+// surfaces?, slots [{ slot, path }], ids { slot: material id }, rows, unread [paths the page could not draw] }.
+export const zoneAnswers = new Map();
 // The url the open map's export is served under (app.js's open sets it): an asset's url in the export is under it
 // (library_templates.js's assetUrl); a piece of another map gives its own.
 export let cachePrefix = '/cache/';

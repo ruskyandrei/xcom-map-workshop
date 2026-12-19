@@ -150,9 +150,14 @@ together in the editor and saved in the project (`groups`, section 4).
 
 ## 4. The project document
 
-**Current contract, schema 23.** Read versions 1 through 23 without rewriting the file. Write 23 on an
+**Current contract, schema 24.** Read versions 1 through 24 without rewriting the file. Write 24 on an
 explicit save. A page that still writes an earlier version gets a conflict and must reload. The older
 version notes below describe when each field first appeared.
+
+* Schema 24 (prefab schema 12; the asset library plan's stage M2, second half) lets a made wall, floor, roof or
+  ground shape (free form) name one of the game's materials by its path on a zone: a wall face's entry in
+  `sides.X` (`{base?, surface?, band?}`), `materials.trim` on a wall, `materials.top` and `materials.underside` on a
+  slab, `materials.top` on a ground shape, section 25a. A project of schema 23 builds as it did.
 
 * Schema 23 (prefab schema 11; the asset library plan's stage L1b) adds a placed model of the user's assets: an
   added piece (a prefab's piece) whose `generated` is `{kind: "model", version: 1, model: {asset, revision},
@@ -1975,15 +1980,98 @@ Notes: `not-drawn-so`, `masked`, `see-through`, `two-sided`, `unlit`, `paint`, `
 `bands`, `repeat-ambiguous`, `repeat-unknown`, and on a fracturing piece `break`; `destroyed` is the entry's `twin`, the
 `DestroyedMaterials` entry F-592's rule writes. Index version 2 gives an entry its root's `usage` for it.
 
-**The Build's hook for materials by name** (the first half's, for EXP-193's trial; no compiler writes it yet): a native
+**The Build's hook for materials by name** (the first half's, for EXP-193's trial; the compiler writes it since the
+second half, section 25a): a native
 edit copy of a made piece may carry `materialSlots` `[{slot, material {path, source}, destroyed? {path, source} |
 null}]`, `source` being `choose`'s `{how, package, sha256, cls}`. `transplant.stage_edit` brings every named source
 (`material_source.stage_named`; its report's `namedMaterials`: `bring`'s, refused as `donor-changed` for a file that
 changed and `no-donor` otherwise); the copier carries the key to `frac_walls.add_walls`, where `named_slots` writes
 `Materials[slot]` and, where the row names `destroyed`, `DestroyedMaterials[slot]` (null: an empty entry), growing a
-list with empty entries; a row without `destroyed` leaves the donor's entry, and a plain piece refuses one. A copy
-without the key builds as before. The Build's own `transplant` step runs the staging tool only for foreign pieces,
-effects, sounds, faces or skins: the second half adds `materialSlots` to that condition.
+list with empty entries; a row without `destroyed` writes an empty entry too (since the second half: the donor's
+entry is never left on a named slot, F-592), and a plain piece refuses one. A copy without the key builds as before.
+The Build's own `transplant` step runs the staging tool for foreign pieces, effects, sounds, faces or skins, and since
+the second half for named materials that are not the map's own.
+
+## 25a. Materials by name on a made piece's zones (project schema 24, prefab schema 12; 19 December 2026, stage M2, second half)
+
+**The record** ([made_materials.py](../tools/viewer/made_materials.py) and [made_materials.js](../tools/viewer/web/made_materials.js),
+one rule on the shared [made_material_cases.json](../tools/viewer/tests/made_material_cases.json)). Only a free-form
+made piece (`free: 1`: fracWall 5, fracSlab 4, ground 5) names materials; a zone is `{material: {game: path},
+mapping?}` (`mapping` a uv_mapping value). The zones:
+
+| Kind | Zone | Where it lives | Offered |
+| --- | --- | --- | --- |
+| wall | a face's surface, `A.surface`, `B.surface` | `wall.sides.X.surface` | yes |
+| wall | a face's band (the base band at its foot), `A.band`, `B.band` | `wall.sides.X.band` | yes |
+| wall | the trim (the crown and the other strips no face draws) | `wall.materials.trim` | yes |
+| wall | `inside` (the faces a break shows), `caps`, `ends` | `wall.materials.<zone>` | no: left to the look, warned |
+| floor or roof | `top` (with its edges: one slot), `underside` | `slab.materials.<zone>` | yes |
+| floor or roof | `edges`, `inside` | `slab.materials.<zone>` | no |
+| ground shape | `top` (with its sides: one slot) | `ground.materials.top` | yes |
+| ground shape | `sides` | `ground.materials.sides` | no |
+
+A face's entry in `sides` is a letter or `{look, side}` as before (what the face shows), or `{base?: <letter or
+{look, side}>, surface?: zone, band?: zone}` with a surface or a band: `base` is what it shows (absent: its own side).
+So every value saved before reads unchanged, and the split wall's `{base, trims, surface}` (plan 12.2) grows by a key.
+Naming the surface alone takes the band's slot too; naming the band apart puts its own material there. The reserved
+form `{asset, revision}` (a material made from pictures, a later stage) has its shape checked and is left to the look
+with `custom-material`. A malformed zone makes the record malformed (the compiler leaves the piece out, the record
+kept: `zones-free`, `zone-unknown`, a path the rule of section 24's asset_refs refuses). `set_zone(generated, zone,
+entry | None)` and `zone_of` set and read one zone (clearing a face's last zone gives back its plain value).
+
+**The slots** ([made_zones.py](../tools/bake/made_zones.py) and [made_zones.js](../tools/viewer/web/made_zones.js) on
+[made_zone_cases.json](../tools/bake/tests/made_zone_cases.json)). A zone takes the slots the look already draws it
+in; no slot or section is made. A wall's face takes its side's face slots (of the look the face shows: another look's
+after the wall's own, at its offset), its band the first of them where the face has two or more (a look splits a
+face at its storeys: CROWN's band is 12 to 192 high on a 384 face, Bar's default the same; looks differ by their
+catalogue `splits`), the trim every trim and cap slot no face draws, `inside` the interior slot; a slab's top and
+underside one slot each; a ground shape's top its one slot. A slot two named zones take goes to the first in
+`ZONE_ORDER` (`A.surface`, `A.band`, `B.surface`, `B.band`, `trim`, `top`, `underside`), the other warned
+(`zone-shares-slot`) unless the material is the same; a slot an unnamed zone draws in too is noted (`zone-shared`).
+
+**The compiler** ([zone_edits.py](../tools/editor/zone_edits.py), a compiler family). Every zone is judged before
+anything is written, from the capture of the index's entries (`material_source.capture`, once per compile): the
+fitness rule (section 25) for `fracturing` (walls, floors, roofs) or `ground` (ground shapes) decides. Left off, the
+zone keeping its look's own, each a warning naming the piece, the zone, the material and the reason:
+`material-refused`, `material-unknown`, `material-missing` (`not-indexed`: no map holds it), `zone-not-offered`,
+`custom-material`, `zone-empty`, `zone-shares-slot`, `materials-look` (the look's slots unknown); with no index,
+`materials-not-scanned` (what makes it: Cache everything, `mapmaker looks material --scan`). The rest are noted
+(`named-material`). A named zone lowers into the copy's `materialSlots` rows, in slot order: `{slot, material {path},
+destroyed {path} | null}` on a fracturing piece (its twin `<material>_Destroyed` where the index's entry names one
+the index holds, else null: no entry), `{slot, material {path}}` on a ground shape. Its mapping: the zone's own, else
+the piece's explicit mapping of that role, else the material's default for a tiling material (`{mode: size, u, v,
+world: true}` at its repeat: it runs on across joins), else the look's; the trim keeps its strips' own. A wall's face
+zones lower into the numbers' `slotMapping` `[{face, slots, surface}]` (frac_wall.mapped_faces applies each over its
+slots' own heights: `{mode: size, modeV: fit, ...}` repeats along the wall and fits the zone's height once, its
+picture's foot at the zone's foot), a slab's and a ground shape's into `mapping.surfaces[role]` (a ground top into
+`top` and `sides`). The report's `namedMaterials` lists the rows and `namedTable` the capture's state.
+
+**The Build** ([build_materials.py](../tools/editor/build_materials.py), [build.py](../tools/editor/build.py)): the
+capture is taken once as an attempt starts and the compile reads it; after the native edit exists `choose` gives
+each row's material and twin its source in the map being built (`material_source.choose_named`: the map's own, an
+always-loaded package's, the lightest holder, a twin from its intact's map), takes a material no source is had for
+off its slots and a twin none is had for out of its row; the staging step runs when any source is not the map's own,
+and brings each material once (and its twin). The manifest's `namedMaterials`: `{version, indexed, stale, notes,
+materials [{path, how, package, sha256, file, cls, bytes, objects, zones [{actor, zone}], twinOf?}], maps, objects,
+bytes, leftOff [{path, code, words, twinOf?}]}`; a holder's file that changed since makes the build stale
+(asset_pins.build_changes: `material-source`). The package's info (builds.py `named_weight_of`) and the build window
+say what they add beside the assets; `mapmaker check size` too, each material once per map.
+
+**The page** reads the same lowering: `POST /materials/zones.json {generated}` gives `{kind, slots [{slot, path}],
+rows, slotMapping?, surfaces?}` (zone_edits.page_answer on the server's capture), and `POST /materials/records.json
+{paths}` the materials' records and textures in /library/materials.json's shapes; the page puts the mappings into the
+numbers its mesh is made from and the records on the slots, in the map view, the prefab builder, the Add panel's
+cards and the pointer ([made_zone_wiring.js](../tools/viewer/web/made_zone_wiring.js), the answers kept in
+editor_state's `zoneAnswers` by made_free.js `zoneKey`). A material it can't draw falls back to the look's own, the
+piece's line saying so. The piece panel's one read-only line (`#wallZones`, `#slabZones`, `#groundZones`) names a
+piece's materials. Test hooks: `setZoneMaterial(id, zone, path, mapping)` and `zoneMaterialOf(id, zone)`.
+
+**The map maker**: `materials={zone: path}` on `d.wall`, `d.slab`, `d.ground` (`A`, `B` for a face's surface; a value
+a path, `{game, mapping}` or a zone; piece_sources.zoned); the change list's `material` operation (`target`, `zone`,
+`material` or null, `mapping`), and `materials` on `wall`, `slab` and `ground`; `mapmaker looks material --on
+wall|floor|ground` by the fitness rule; `check project`'s `materials` part; `inspect`'s `materials` by zone;
+`needs`' rows of role `material`; the build's answer (`namedMaterials`, `material-left-off`) and the proof of a
+build stale when a material's map changed (`stale-materials`).
 
 ## 26. A placed model (project schema 23, prefab schema 11; 18 December 2026, asset library stage L1b)
 

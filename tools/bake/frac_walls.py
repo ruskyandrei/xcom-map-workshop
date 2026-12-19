@@ -1262,9 +1262,11 @@ MATERIAL_CLASSES = material_source.MATERIAL_CLASSES
 def named_slots(g, walker, p, comp_old, comp_new, rows, plain):
     """The made piece's component `comp_new` (in the map `g` grows over `p`, its donor's `comp_old`) with game materials
     named by their paths over its slots: `rows` [{slot, material: {path}, destroyed?: {path} | None}] (a copy's
-    `materialSlots`, stage M2's trial hook: material_source.py staged them). `Materials[slot]` becomes the material;
-    a fracturing piece's `DestroyedMaterials[slot]` becomes `destroyed` where the row gives one (None: no entry, the
-    material kept when broken, F-590), its donor's where it gives none. Lists shorter than a slot are grown with empty
+    `materialSlots`, which the compiler writes for the zones a made piece names: tools/editor/zone_edits.py;
+    material_source.py staged them). `Materials[slot]` becomes the material; a fracturing piece's
+    `DestroyedMaterials[slot]` becomes `destroyed` (None, or a row without one: no entry, the material kept when
+    broken, F-590). The donor's entry is never left on a named slot: at the first break it drew the donor's look over
+    the whole piece (F-592; EXP-193's case C8C, the trial's hook alone made it). Lists shorter than a slot are grown with empty
     entries (the mesh's own material, none when broken). ValueError for a material the map does not hold, or a
     destroyed material on a plain piece. Returns the component's bytes."""
     import native_copy
@@ -1289,10 +1291,10 @@ def named_slots(g, walker, p, comp_old, comp_new, rows, plain):
         mats = lists['Materials']
         mats += [0] * (k + 1 - len(mats))
         mats[k] = found(row['material']['path'])
-        if 'destroyed' in row:
+        if not plain:
             listed = lists['DestroyedMaterials']
             listed += [0] * (k + 1 - len(listed))
-            listed[k] = found(row['destroyed']['path']) if row['destroyed'] else 0
+            listed[k] = found(row['destroyed']['path']) if row.get('destroyed') else 0
             destroyed = True
     for key in ('Materials',) + (('DestroyedMaterials',) if destroyed else ()):
         data = native_copy.set_object_array(walker, g, data, start, key, lists[key])

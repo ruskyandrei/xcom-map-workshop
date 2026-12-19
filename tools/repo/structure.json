@@ -20,7 +20,8 @@
     "tools/editor/spawn_edits.py",
     "tools/editor/state_edits.py",
     "tools/editor/stream_edits.py",
-    "tools/editor/wall_posts.py"
+    "tools/editor/wall_posts.py",
+    "tools/editor/zone_edits.py"
   ],
   "guideline sizes": {
     "file lines": 1500,

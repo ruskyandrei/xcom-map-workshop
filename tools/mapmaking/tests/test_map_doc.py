@@ -228,6 +228,33 @@ class Placing(unittest.TestCase):
         for record in d.added:
             prefabs.check_piece({k: v for k, v in record.items() if k != 'id'}, record['actor'])
 
+    def test_made_pieces_name_game_materials(self):
+        """materials= on a wall, a slab and a ground shape: the record's form (made_materials.py), which a prefab takes
+        too and the compiler reads; a zone the piece has not is refused naming it, and nothing is added."""
+        import made_materials
+        d, sources = self.doc, self.doc.sources
+        brick, grass = 'Brick.Materials.Brick_Brown', 'GroundCemetery.Materials.Grass_GreenYellow'
+        band = {'game': brick, 'mapping': dict(mode='size', modeV='fit', u=192, v=192, world=True)}
+        wall = d.wall(sources.get('look:wall:Warehouse Brick'), d.x(4), d.y(4), d.z(0), 0, 384, sides={'B': 'A'},
+                      materials={'A': grass, 'A.band': band, 'B': brick, 'trim': brick})
+        g = next(a for a in d.added if a['actor'] == wall)['generated']
+        self.assertEqual(g['wall']['sides'], {'A': {'surface': made_materials.game_zone(grass),
+                                                    'band': made_materials.game_zone(brick, band['mapping'])},
+                                              'B': {'base': 'A', 'surface': made_materials.game_zone(brick)}})
+        self.assertEqual(g['wall']['materials'], {'trim': made_materials.game_zone(brick)})
+        floor = d.slab(sources.get('look:slab:Concrete Floor'), d.x(2), d.y(2), d.z(3), 192, 192, materials={'top': grass})
+        ground = d.ground(sources.get('look:ground:Dirt Ground'), 'patch', d.x(0), d.y(0), d.z(0), 192, 96, materials={'top': brick})
+        for actor in (wall, floor, ground):
+            record = next(a for a in d.added if a['actor'] == actor)
+            self.assertIsNone(made_materials.problem(record['generated']))
+            prefabs.check_piece({k: v for k, v in record.items() if k != 'id'}, record['actor'])
+        count = len(d.added)
+        with self.assertRaisesRegex(ValueError, 'its underside: a ground has no zone underside'):
+            d.ground(sources.get('look:ground:Dirt Ground'), 'patch', d.x(0), d.y(0), d.z(0), 192, 96, materials={'underside': brick})
+        with self.assertRaisesRegex(ValueError, 'custom|pictures|game'):
+            d.wall(sources.get('look:wall:Warehouse Brick'), 0, 0, 0, 0, 384, materials={'A': {'material': {'game': 7}}})
+        self.assertEqual(len(d.added), count)
+
     def test_cover_blocks_take_the_editors_own_heights(self):
         recipe = compiler.COVER_RECIPES[2]
         self.assertEqual(map_doc.COVER_HEIGHTS, {k: v for k, v in recipe['heights'].items() if k not in recipe['flat']})

@@ -17,6 +17,7 @@
 // units; a piece's frame has x and y across, z up.
 import { GROUND_LOOKS, groundBox, POINTS_VERSION } from './ground.js';
 import { mappingOrigin, reframed } from './made_mapping.js';
+import { bases, namedZones } from './made_materials.js';
 import { faceLooks, faceSections, ownMesh, tidySides } from './wall_faces.js';
 import { blastQuery, madeRecord, SLAB_LOOKS, slabLookOf, spelledLook, WALL_LOOKS, wallSpec, wallTop } from './walls.js';
 
@@ -172,15 +173,19 @@ const DEFAULT_LOOK = { fracWall: WALL_LOOKS[0].id, fracSlab: SLAB_LOOKS[0].id, g
  *  (`sides`, walls.js tidySides). With the piece's pose ({ location, rotation }), its
  *  surfaces aligned to the world carry where it stands on their axes (`mappingOrigin`, as the compiler's lowering
  *  gives the Build: made_edits.free_generated). */
-export function freeNumbers(kind, n, ends = null, pose = null, posts = null) {
+//  A piece naming game materials on its zones (made_materials.js) is drawn from its zones' answer (`zones`: the
+//  server's lowering, POST /materials/zones.json, as the Build lowers them): a wall's zones mapped by their slots
+//  (`slotMapping`), a slab's or ground shape's into its mapping's surfaces; its numbers carry no zone themselves.
+export function freeNumbers(kind, n, ends = null, pose = null, posts = null, zones = null) {
   const out = { free: 1, x0: n.x0, x1: n.x1, y0: n.y0, y1: n.y1, z0: n.z0, z1: n.z1, seed: n.seed ?? 1 };
   if (kind === 'fracWall') {
     out.tall = n.tall ?? 'repeat';
     out.openings = (n.openings ?? []).map(o => ({ x0: o.x0, x1: o.x1, z0: o.z0, z1: o.z1 }));
     if (ends && (ends[0] !== 'free' || ends[1] !== 'free')) out.ends = ends.map(e => (typeof e === 'string' ? e : { inset: e.inset, lean: e.lean }));
     if (posts?.length) out.posts = posts.map(([a, b]) => [a, b]);
-    const sides = tidySides(n.sides, ownMesh(n));
+    const sides = tidySides(bases(n.sides) ?? undefined, ownMesh(n));
     if (sides) out.sides = sides;
+    if (zones?.slotMapping) out.slotMapping = structuredClone(zones.slotMapping);
   } else if (kind === 'fracSlab') out.holes = (n.holes ?? []).map(h => ({ x0: h.x0, x1: h.x1, y0: h.y0, y1: h.y1 }));
   else {
     out.shape = n.shape;
@@ -188,10 +193,30 @@ export function freeNumbers(kind, n, ends = null, pose = null, posts = null) {
   }
   if (n.look !== undefined && n.look !== DEFAULT_LOOK[kind] && !n.plain) out.look = spelledLook(n.look);
   if (n.mapping) out.mapping = structuredClone(n.mapping);
-  const origin = pose && n.mapping ? mappingOrigin(kind, n.mapping, pose.location, pose.rotation) : null;
+  if (zones?.surfaces) out.mapping = { ...(out.mapping ?? {}), surfaces: structuredClone(zones.surfaces) };
+  const world = worldMapping(out);
+  const origin = pose && world ? mappingOrigin(kind, world, pose.location, pose.rotation) : null;
   if (origin) out.mappingOrigin = origin;
   return out;
 }
+// The mapping mappingOrigin reads (made_edits.py world_mapping): the numbers' own, with a wall's faces where a zone of
+// them is mapped to the world.
+function worldMapping(out) {
+  const world = (out.slotMapping ?? []).find(m => m.surface?.world === true);
+  if (!world) return out.mapping ?? null;
+  const surfaces = { ...(out.mapping?.surfaces ?? {}) };
+  surfaces.faces = surfaces.faces ? (surfaces.faces.world === true ? surfaces.faces : { ...surfaces.faces, world: true }) : world.surface;
+  return { ...(out.mapping ?? {}), surfaces };
+}
+/** The key a made piece's named zones are answered by (the server's lowering reads its look, faces, mapping and
+ *  zones), or null for one that names none. */
+export function zoneKey(generated) {
+  if (!generated || !KEY[generated.kind] || !namedZones(generated).length) return null;
+  const n = generated[KEY[generated.kind]];
+  return `${generated.kind}:${JSON.stringify([n.look ?? null, n.sides ?? null, n.materials ?? null, n.mapping ?? null, Boolean(n.plain)])}`;
+}
+/** Materials by slot with the named zones' (`zones.ids`: {slot: material id}, those the page has) in their slots. */
+export const zoneMaterials = (materials, zones) => (zones?.ids ? materials.map((m, slot) => zones.ids[slot] ?? m) : materials);
 /** A free-form piece's mesh bounds (the mesh form's [centre, half sizes, radius]): its box, a wall's x in from its ends
  *  as they reach (a free end its look's inset, 'line' 0, 'through' its half thickness past it, a leaning end its inset
  *  less its lean across the faces) and its faces widened by its look's trims. */
@@ -208,8 +233,8 @@ export function freeBounds(kind, n, ends = null) {
 }
 /** A free-form piece's mesh: { key, url, bounds, sections } (its blasts, a wall's or slab's, in its key and request; its
  *  pose, for a surface aligned to the world, and a wall's posts: freeNumbers). */
-export function freeMesh(kind, n, ends = null, blasts = null, pose = null, posts = null) {
-  const [path, param] = ENDPOINT[kind], numbers = freeNumbers(kind, n, ends, pose, posts), broken = kind === 'ground' ? { key: '', query: {} } : blastQuery(blasts);
+export function freeMesh(kind, n, ends = null, blasts = null, pose = null, posts = null, zones = null) {
+  const [path, param] = ENDPOINT[kind], numbers = freeNumbers(kind, n, ends, pose, posts, zones), broken = kind === 'ground' ? { key: '', query: {} } : blastQuery(blasts);
   // (a wall's faces of other looks: their sections after its own, wall_faces.js)
   const sections = kind === 'fracWall' ? faceSections(n) : kind === 'fracSlab' ? slabLookOf(n)?.sections ?? 2 : 1;
   return { key: `made:${path}:${JSON.stringify(numbers)}${broken.key}`, sections, bounds: freeBounds(kind, n, ends),
@@ -219,12 +244,14 @@ export function freeMesh(kind, n, ends = null, blasts = null, pose = null, posts
  *  editor would not draw its numbers; `pose` where it stands (a surface aligned to the world: freeNumbers). A wall's
  *  faces of other looks are bound to their donors' materials (`faceTemplates`: a look's donor mesh -> its donor's
  *  template, editor_state.js's; one not read yet takes the wall's own first material until it is). */
-export function freeShape(template, generated, meshes, pose = null, faceTemplates = null) {
+export function freeShape(template, generated, meshes, pose = null, faceTemplates = null, zones = null) {
   const n = generated[KEY[generated.kind]];
   if (!toolFree(generated.kind, n)) return {};
-  const m = freeMesh(generated.kind, n, null, generated.blasts, pose);
+  const m = freeMesh(generated.kind, n, null, generated.blasts, pose, null, zones);
   const faces = generated.kind === 'fracWall'
     ? faceLooks(n).map(f => ({ offset: f.offset, sections: f.sections, template: faceTemplates?.get(f.look.mesh) ?? null })) : [];
-  return madeRecord(template, meshes, m.key, { noun: { fracWall: 'a wall', fracSlab: 'a slab', ground: 'ground' }[generated.kind],
-                                               url: m.url, sections: m.sections, bounds: m.bounds, faces });
+  const shape = madeRecord(template, meshes, m.key, { noun: { fracWall: 'a wall', fracSlab: 'a slab', ground: 'ground' }[generated.kind],
+                                                      url: m.url, sections: m.sections, bounds: m.bounds, faces });
+  // (its look's own materials kept beside, for a zone that names none any more: made_handles.js applyWall)
+  return { ...shape, materials: zoneMaterials(shape.materials, zones), lookMaterials: shape.materials };
 }

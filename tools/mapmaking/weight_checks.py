@@ -16,7 +16,8 @@ size of what their pieces read), the meshes, textures and sounds held inside it,
 whose bytes are another's; against what the Build itself reported (its manifest: the lightmaps it put inside, the
 compression). Your assets: what each placed model adds, as the Build measured it (its manifest's assetWeight, never
 worked out again): its placements, meshes and textures, its bytes on disk and in the game's memory, and their share
-of the package.
+of the package. Game materials named on made pieces' zones: what the Build brought for them (its manifest's
+namedMaterials: each material once a map, where it came from, the objects and bytes brought, the pieces that use it).
 
 `sources lightest` weighs each piece the map copies by the lighting a copy of its source carries (the Build's crop
 rule: the part of each lightmap and shadow map its records read), against every other placing of the same mesh, class,
@@ -358,6 +359,37 @@ def asset_lines(part):
     return out
 
 
+def named_part(manifest, total):
+    """What the game materials named on made pieces' zones add to the built map, as the Build brought them (its
+    manifest's `namedMaterials`, tools/editor/build_materials.py: each counted once in the map): dict(materials
+    [dict(path, how, package, objects, bytes, uses)], objects, bytes, share, leftOff), or None when it names none."""
+    named = manifest.get('namedMaterials')
+    if not isinstance(named, dict) or not named.get('materials'):
+        return None
+    rows = [dict(path=m.get('path'), how=m.get('how'), package=m.get('package'), objects=m.get('objects', 0),
+                 bytes=m.get('bytes', 0), uses=len(m.get('zones') or []), **({'twinOf': m['twinOf']} if m.get('twinOf') else {}))
+            for m in named['materials']]
+    return dict(materials=rows, objects=named.get('objects', 0), bytes=named.get('bytes', 0),
+                share=round(named.get('bytes', 0) / total, 4) if total else None, leftOff=named.get('leftOff') or [])
+
+
+def named_lines(part):
+    """The named materials part in words: its totals, then a line a material."""
+    if part is None:
+        return []
+    out = ['Game materials named on made pieces: %d, bringing %d object(s), %s (%.1f%% of the package)' % (
+        len(part['materials']), part['objects'], mb(part['bytes']), 100 * (part['share'] or 0))]
+    for m in part['materials']:
+        out.append('  %s: %s%s, %d zone(s)%s' % (
+            m['path'], 'the map\'s own' if m['how'] == 'here' else 'always loaded' if m['how'] == 'startup'
+            else 'from %s, %d object(s), %s' % (m['package'], m['objects'], mb(m['bytes'])),
+            ' (the destroyed twin of %s)' % m['twinOf'] if m.get('twinOf') else '', m['uses'],
+            '' if m['uses'] or m.get('twinOf') else ' (none: left off)'))
+    for m in part['leftOff']:
+        out.append('  left off: %s (%s)' % (m.get('path'), m.get('words')))
+    return out
+
+
 def run_check_size(args):
     ws = workspace.current(args)
     with project_checks.BuiltRun(ws, args.key, getattr(args, 'build_run', None)) as run:
@@ -401,6 +433,7 @@ def check_size(run, args):
                                                               for d in m.get('donors') or []]))
     total = sum(size for size, _ in files)
     report['assets'] = asset_part(m, total)
+    report['namedMaterials'] = named_part(m, total)
     if report['assets'] and report['assets'].get('unweighed'):
         result.note('assets-unweighed', 'the build places %s, and its manifest has no measure of what they add (assetWeight): '
                     'build it again with this editor' % ', '.join(report['assets']['unweighed']))
@@ -415,6 +448,7 @@ def check_size(run, args):
         lines.append('%s held inside: %d, %s; the largest: %s' % (cls, h['count'], mb(h['bytes']),
                                                                   ', '.join('%s %s' % (n, mb(b)) for b, n in h['largest'][:4])))
     lines += asset_lines(report['assets'])
+    lines += named_lines(report['namedMaterials'])
     if m.get('quick'):
         lines.append('(a quick build: its lighting is its sources\'; a full build bakes and crops its own)')
     result.summary = '\n'.join(lines)
