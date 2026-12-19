@@ -385,6 +385,7 @@ def _prop(p, t, i, cls, map_name, prop_looks):
         look = (states.get(state) or {}).get('look') or ('same' if found else 'no events')
         c['%s look' % state][look] += 1
     _swap(p, t, i, comp, states, arch_name, map_name)
+    _light(p, t, i, comp, states, recipes, arch_name, map_name)
     if any(r['cls'] == 'RadialDamage' and r['enabled'] for r in recipes['destroyed']):
         key = arch_name
         prof = t.blasting.setdefault(key, dict(count=0, maps=[], health=Counter(), flags=Counter(),
@@ -475,6 +476,53 @@ def _swap(p, t, i, comp, states, arch_name, map_name):
         c['wreck mesh BodySetup']['saved' if body else 'none saved' if s['mesh'] > 0 else 'an import'] += 1
     else:
         c['wreck height band (whole -> wreck)']['not read'] += 1
+
+
+def _light(p, t, i, comp, states, recipes, arch_name, map_name):
+    """Stage B1's reading (KB-120, KB-121): whether a prop's component is one of the bake's shadow casters by the
+    relight's own rule (shadows.is_caster: shadows on, its LOD 0 lit by Lightmass), by its destroyed look, so whether
+    its baked shadow stays on the ground when it is gone; its light environment's settings; and the props that never
+    end their destroyed state (TimeBeforeDeath under 0) with what they play."""
+    paths.use('bake')
+    import shadows
+    c = t.c
+    look = (states.get('destroyed') or {}).get('look') or 'same'
+    if comp:
+        cast = p.effective(comp, 'CastShadow', None)
+        static = p.effective(comp, 'bCastStaticShadow', None)
+        caster = shadows.is_caster(p, comp)
+        why = ('a static shadow caster' if caster else 'CastShadow off' if cast is False else
+               'bCastStaticShadow off' if static is False else 'not lit by the bake (no lightmap or shadow map on LOD 0)')
+        c['bake shadow caster by destroyed look'][look + ': ' + why] += 1
+        t.v['component|bCastStaticShadow'][value_text(dict(value=static)) if static is not None else '(class default)'] += 1
+        hidden = p.effective(comp, 'bCastHiddenShadow', None)
+        t.v['component|bCastHiddenShadow'][value_text(dict(value=hidden)) if hidden is not None else '(class default)'] += 1
+        env = p.effective(comp, 'LightEnvironment', 0) or 0
+        if env > 0:
+            c['light environment (an export)']['bEnabled %s, bCastShadows %s, bDynamic %s' % (
+                p.effective(env, 'bEnabled', None), p.effective(env, 'bCastShadows', None),
+                p.effective(env, 'bDynamic', None))] += 1
+        if caster and look == 'gone' and len(t.examples['gone, a shadow caster']) < EXAMPLES:
+            t.example('gone, a shadow caster', dict(map=map_name, actor=p.name(i).rsplit('.', 1)[-1], archetype=arch_name))
+    tbd = p.effective(i, 'TimeBeforeDeath', None)
+    if isinstance(tbd, (int, float)) and tbd < 0:
+        t.example('TimeBeforeDeath under 0', dict(
+            map=map_name, actor=p.name(i).rsplit('.', 1)[-1], archetype=arch_name, look=look, timeBeforeDeath=tbd,
+            destroyed=[r['cls'] for r in recipes['destroyed']], damaged=[r['cls'] for r in recipes['damaged']],
+            plays=sorted({x for r in recipes['destroyed'] + recipes['damaged']
+                          for x in (r.get('particleSystems') or []) + ([r['sound']] if r.get('sound') else [])})))
+    # what plays on each state that loops (a sound cue holding a looping node): the load replays a destroyed
+    # action (ApplyCheckpointRecord: Load), and only a damaged state's end stops its loop (CleanupEvents)
+    for state in ('damaged', 'destroyed'):
+        for r in recipes[state]:
+            if r['cls'] == 'PlaySoundCue' and r.get('sound'):
+                cue = p.by_name.get(str(r['sound']))
+                loops = bool(cue) and cue > 0 and any(p.cls(k) == 'SoundNodeLooping' for k in p.children.get(cue, []))
+                c['sound cues by state'][state + (': looping' if loops else ': plays once')] += 1
+                if loops and state == 'destroyed':
+                    t.example('a looping sound on a destroyed event', dict(
+                        map=map_name, actor=p.name(i).rsplit('.', 1)[-1], archetype=arch_name, sound=r['sound'],
+                        timeBeforeDeath=tbd, destroyed=[x['cls'] for x in recipes['destroyed']]))
 
 
 # -- the merge ------------------------------------------------------------------------------------------------------

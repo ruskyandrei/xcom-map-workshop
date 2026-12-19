@@ -1,102 +1,305 @@
-"""The presets a model that breaks plays (the asset library plan, 32.8; findings F-613 and F-614): each effect preset the
-game's own effect, its sound and its parameter set, each blast preset the radius and damage of the game's own with its
-explosion and sound, and the car's fire for one that burns first. Names and values only: model_breaks.py writes what
-they expand to.
+"""The presets a model that breaks plays (the asset library plan, 32.8; findings F-613, F-614 and F-710 to F-716): each
+effect preset the game's own effect, its sound and its parameter set, each blast preset the radius and damage of the
+game's own with its explosion and sound, and the car's fire for one that burns first. A model's record names a preset
+(`breaks.effect`, `breaks.blast`); what the name is made of lives here only, so a later editor can change a preset
+without touching an asset. model_breaks.py writes what they expand to.
 
-    expand(effect, blast, box)      dict(destroyed, damaged): the events of an effect preset (EFFECTS) and a blast preset
-                                    (BLASTS) for a model of the mesh-frame box `box`
-    assets_of(breaks)               the paths of the effects and sounds a request plays
+    EFFECTS, BLASTS                 the presets by name, each with its words (what it is, for the editor and the map
+                                    maker) and what it is made of
+    VERSION                         what the table is made of: the Build's request names it (model_breaks.check), so a
+                                    build compiled under another table is compiled again, and the build's captured
+                                    assets keep it (asset_pins.Pins.table), so a build made under another is stale
+    OFFERED                         the one table the game runs fill in: (kind, name) -> (status, evidence); only
+                                    'played' is offered (offered()); the others are built and checked offline and wait
+                                    for their run. A trial builds them by naming them in TRYING or in the environment
+                                    variable XMW_TRY_BREAKS (`effect/<name>`, `blast/<name>`, `*` for all, split by
+                                    commas), read by the compiler's process
+    expand(effect, blast, box, burns_first)
+                                    dict(destroyed, damaged, lasting): the events of the presets for a model of the
+                                    mesh-frame box `box` ([x0, x1, y0, y1, z0, z1]), and whether the model stays in its
+                                    destroyed state for good (the fire's: the game's lasting effects save
+                                    TimeBeforeDeath -1)
+    assets_of(effect, blast, burns_first)
+                                    the paths of the effects and sounds the presets play (what the map must hold)
+    words(kind, name)               the preset in words, with the blast's reach in tiles and its damage
+    burns(blast, burns_first)       whether a blast burns a turn first (its preset's own, unless the record says)
+    bring_bytes(path)               about what bringing an effect or a sound into a map costs (the audit's closures)
+
+An effect's parameter set is the game's own set of its reference prop, parameter for parameter, in the game's order
+(F-714: the proof wrote a third of them, and the run saw none of its debris), its Size_X, Size_Y and Size_Z the
+model's half extents as the game's sets give their prop's.
 """
+import os
 
+VERSION = 2
 
-# The presets (the asset library plan, 32.8; F-613, F-614): each the game's own effect, its sound and its parameter set
-# (the colours and amounts the game's props of that kind save, read from URB_Bar on 18 December 2026; Size_X/Y/Z the
-# model's half extents, as the game's sets give their prop's)
-_STD = dict(DIF_Exponent=2.2, Machine_Innards=1.0)
+# (a parameter: (name, 'color', (r, g, b, a), vector) its Color and the Vector the game's sets save beside it;
+# (name, 'scalar', value or None for none saved); (name, 'vector', scalar, vector); (name, 'size') the model's half
+# extent on that axis)
+_INNARDS = ('Machine_Innards_Color', 'color', (0x7f, 0x7f, 0x7f, 0x00), (0.5, 0.5, 0.5))
+_MASONRY = [  # URB_Bar's ARC_ParkingBlock, DPS_ParkingBlock
+    ('Chunk_Color', 'color', (0xa3, 0xa1, 0x9b, 0xff), (1.0, 1.0, 1.0)), ('Chunk_Brightness', 'scalar', 1.0),
+    ('Chunk_B_Color', 'color', (0x7d, 0x7b, 0x7a, 0xff), (1.0, 1.0, 1.0)), ('Chunk_B_Brightness', 'scalar', 1.0),
+    ('Dust_Color', 'color', (0xa0, 0x9e, 0x98, 0xff), (0.3, 0.3, 0.3)), ('Dust_Brightness', 'scalar', 1.0),
+    _INNARDS, ('Machine_Innards_Brightness', 'scalar', 1.0), ('Spawn', 'scalar', 0.5), ('Extra_Dust', 'scalar', None),
+    ('Extra_Masked_Chunks', 'scalar', None), ('Chunks', 'scalar', 1.0), ('panels', 'scalar', 1.0),
+    ('Machine_Innards', 'scalar', 1.0), ('Size_X', 'size'), ('Size_Y', 'size'), ('Size_Z', 'size'),
+    ('Panel_Size', 'scalar', 1.0), ('Machine_Innards_Size', 'scalar', 1.0), ('DIF_Exponent', 'scalar', 2.2),
+]
+_METAL = [  # URB_Bar's ARC_CommercialKitchenCounter, DPS_CommercialKitchenCounter
+    ('Chunk_Color', 'color', (0x97, 0xaf, 0xab, 0xff), (1.0, 1.0, 1.0)), ('Chunk_Brightness', 'scalar', 1.0),
+    ('Chunk_Size', 'vector', 1.0, (1.0, 1.0, 1.0)),
+    ('Chunk_B_Color', 'color', (0xff, 0xff, 0xff, 0x00), (1.0, 1.0, 1.0)), ('Chunk_B_Brightness', 'scalar', 1.0),
+    ('Chunk_B_Size', 'vector', 1.0, (1.0, 1.0, 1.0)),
+    ('Dust_Color', 'color', (0x55, 0x55, 0x55, 0x00), (0.3, 0.3, 0.3)), ('Dust_Brightness', 'scalar', 1.0),
+    ('Dust_Size', 'scalar', 1.0), ('Masked_Chunk_Size', 'vector', 1.0, (1.0, 1.0, 1.0)),
+    _INNARDS, ('Machine_Innards_Brightness', 'scalar', 1.0), ('Spawn', 'scalar', 1.0), ('Extra_Dust', 'scalar', None),
+    ('Extra_Masked_Chunks', 'scalar', None), ('Chunks', 'scalar', 1.0), ('panels', 'scalar', 0.8),
+    ('Machine_Innards', 'scalar', 1.0), ('Size_X', 'size'), ('Size_Y', 'size'), ('Size_Z', 'size'),
+    ('Vertical_Velocity_Added', 'scalar', None), ('Panel_Size', 'vector', 1.0, (1.0, 1.0, 1.0)),
+    ('Machine_Innards_Size', 'scalar', 1.0), ('DIF_Exponent', 'scalar', 2.2),
+]
+_WOOD = [  # URB_Bar's ARC_DinerTableWood_Dest, DPS_DinerTableWood
+    ('Chunk_Color', 'color', (0x75, 0x46, 0x2b, 0xff), (1.0, 1.0, 1.0)), ('Chunk_Brightness', 'scalar', 1.0),
+    ('Chunk_B_Color', 'color', (0x4e, 0x30, 0x1e, 0xff), (1.0, 1.0, 1.0)), ('Chunk_B_Brightness', 'scalar', 1.0),
+    ('Dust_Color', 'color', (0x6c, 0x69, 0x68, 0xff), (0.3, 0.3, 0.3)), ('Dust_Brightness', 'scalar', 1.0),
+    _INNARDS, ('Machine_Innards_Brightness', 'scalar', 1.0), ('Spawn', 'scalar', 0.25), ('Extra_Dust', 'scalar', 0.5),
+    ('Extra_Masked_Chunks', 'scalar', None), ('Chunks', 'scalar', 1.0), ('panels', 'scalar', 1.0),
+    ('Machine_Innards', 'scalar', 1.0), ('Size_X', 'size'), ('Size_Y', 'size'), ('Size_Z', 'size'),
+    ('Panel_Size', 'scalar', 1.0), ('Machine_Innards_Size', 'scalar', 0.25), ('DIF_Exponent', 'scalar', 2.2),
+]
+_GLASS = [  # URB_Bar's ARC_ComKitWindow_LongDoubleA, DPS_CKW_LongDouble_Glass
+    ('Chunk_Color', 'color', (0xff, 0xff, 0xff, 0xff), (1.0, 1.0, 1.0)), ('Chunk_Brightness', 'scalar', 1.4),
+    ('Chunk_B_Color', 'color', (0xff, 0xff, 0xff, 0x00), (1.0, 1.0, 1.0)), ('Chunk_B_Brightness', 'scalar', 1.0),
+    ('Dust_Color', 'color', (0xa4, 0xa4, 0xa4, 0x00), (0.3, 0.3, 0.3)), ('Dust_Brightness', 'scalar', 1.0),
+    _INNARDS, ('Machine_Innards_Brightness', 'scalar', 1.0), ('Spawn', 'scalar', 2.0), ('Extra_Dust', 'scalar', None),
+    ('Extra_Masked_Chunks', 'scalar', None), ('Chunks', 'scalar', 1.0), ('panels', 'scalar', 1.0),
+    ('Machine_Innards', 'scalar', 1.0), ('Size_X', 'size'), ('Size_Y', 'size'), ('Size_Z', 'size'),
+    ('Panel_Size', 'scalar', 1.0), ('Machine_Innards_Size', 'scalar', 1.0), ('DIF_Exponent', 'scalar', 2.2),
+]
+_MACHINE = [  # URB_Bar's ARC_StoreTV_B, DPS_StoreTV_b
+    ('Chunk_Color', 'color', (0x12, 0x14, 0x17, 0xff), (1.0, 1.0, 1.0)), ('Chunk_Brightness', 'scalar', 1.0),
+    ('Chunk_B_Color', 'color', (0xff, 0xff, 0xff, 0x00), (1.0, 1.0, 1.0)), ('Chunk_B_Brightness', 'scalar', 1.0),
+    ('Dust_Color', 'color', (0x55, 0x55, 0x55, 0x00), (0.3, 0.3, 0.3)), ('Dust_Brightness', 'scalar', 1.0),
+    _INNARDS, ('Machine_Innards_Brightness', 'scalar', 1.0), ('Spawn', 'scalar', 1.0), ('Extra_Dust', 'scalar', None),
+    ('Extra_Masked_Chunks', 'scalar', None), ('Chunks', 'scalar', 1.0), ('panels', 'scalar', 0.75),
+    ('Machine_Innards', 'scalar', 1.0), ('Size_X', 'size'), ('Size_Y', 'size'), ('Size_Z', 'size'),
+    ('Panel_Size', 'vector', 1.0, (0.5, 0.5, 0.5)), ('Machine_Innards_Size', 'scalar', 0.5),
+    ('DIF_Exponent', 'scalar', 2.2),
+]
+_SPARKS = [  # URB_Bar's ARC_StoreTV_B, DPS_StoreTV_B_Sparks
+    ('Chunk_Color', 'color', (0xff, 0xfe, 0xa4, 0xff), (1.0, 1.0, 1.0)), ('Chunk_Brightness', 'scalar', 1.0),
+    ('Chunk_Size', 'vector', 1.0, (1.0, 1.0, 1.0)),
+    ('Chunk_B_Color', 'color', (0xff, 0xff, 0xff, 0x00), (1.0, 1.0, 1.0)), ('Chunk_B_Brightness', 'scalar', 1.0),
+    ('Chunk_B_Size', 'vector', 1.0, (1.0, 1.0, 1.0)),
+    ('Dust_Color', 'color', (0x55, 0x55, 0x55, 0x00), (0.3, 0.3, 0.3)), ('Dust_Brightness', 'scalar', 1.0),
+    ('Dust_Size', 'scalar', 1.0), ('Masked_Chunk_Size', 'vector', 1.0, (1.0, 1.0, 1.0)),
+    _INNARDS, ('Machine_Innards_Brightness', 'scalar', 1.0), ('Spawn', 'scalar', 1.0), ('Extra_Dust', 'scalar', None),
+    ('Extra_Masked_Chunks', 'scalar', None), ('Chunks', 'scalar', 1.0), ('panels', 'scalar', 1.0),
+    ('Machine_Innards', 'scalar', 1.0), ('Size_X', 'size'), ('Size_Y', 'size'), ('Size_Z', 'size'),
+    ('Vertical_Velocity_Added', 'scalar', None), ('Panel_Size', 'vector', 1.0, (1.0, 1.0, 1.0)),
+    ('Machine_Innards_Size', 'scalar', 1.0), ('DIF_Exponent', 'scalar', 2.2), ('Frequency', 'scalar', 4.0),
+    ('Spark_Size', 'scalar', 1.0),
+]
+
+# The effect presets: each its effects ([system, its parameter set or None, its position over the foot of the model's
+# bounds or None]), its sounds, its reference prop of the game's (what its parameters were read from, on URB_Bar, and
+# what a test holds the built actions to, field for field), and its words. `lasting`: the model stays in its destroyed
+# state for good, so what it plays goes on (the game's six props with lasting sparks save TimeBeforeDeath -1, F-713).
+FIRE = dict(system='FX_Fire_Dynamic.P_Fire_DamagedVehicle', sound='SoundAmbience.FireCarTruckCue')
 EFFECTS = {
-    'dust': dict(system='FX_Destructible_Templates.Masonry', sounds=['SoundAmbience.StoneRubbleMediumCue'],
-                 colors=dict(Chunk_Color=(0xa3, 0xa1, 0x9b, 255), Chunk_B_Color=(0x7d, 0x7b, 0x7a, 255),
-                             Dust_Color=(0xa0, 0x9e, 0x98, 255)),
-                 scalars=dict(_STD, Spawn=0.5, Chunks=1.0, panels=1.0)),
-    'metal': dict(system='FX_Destructible_Templates.Metal', sounds=['SoundAmbience.DebrisMetalCue'],
-                  colors=dict(Chunk_Color=(0x17, 0x21, 0x32, 255), Chunk_B_Color=(0x20, 0x29, 0x41, 255),
-                              Dust_Color=(0x55, 0x55, 0x55, 0)),
-                  scalars=dict(_STD, Spawn=0.75, Chunks=0.5, panels=0.5)),
-    'splinters': dict(system='FX_Destructible_Templates.Wood', sounds=['SoundAmbience.DebrisWoodMediumCue'],
-                      colors=dict(Chunk_Color=(0x75, 0x46, 0x2b, 255), Chunk_B_Color=(0x4e, 0x30, 0x1e, 255),
-                                  Dust_Color=(0x6c, 0x69, 0x68, 255)),
-                      scalars=dict(_STD, Spawn=0.25, Extra_Dust=0.5, Chunks=1.0, panels=1.0)),
-    'glass': dict(system='FX_Destructible_Templates.Glass', sounds=['SoundAmbience.GlassBreakBuildingWindowCue'],
-                  colors=dict(Chunk_Color=(0xcc, 0xcb, 0xc6, 255), Chunk_B_Color=(255, 255, 255, 0),
-                              Dust_Color=(0x55, 0x55, 0x55, 0)),
-                  scalars=dict(_STD, Spawn=2.0, Chunks=1.0, panels=1.0)),
-    # (the game's sparks are a system of their own, played with a machine's debris: P_Sparks_Burst with
-    # Machine_Human on the install's sparking props)
-    'sparks': dict(system='FX_Environmental_XPack.P_Sparks_Burst', sounds=['SoundFX.ElectricalSparkCue',
-                                                                           'SoundAmbience.DebrisMetalCue'],
-                   also=dict(system='FX_Destructible_Templates.Machine_Human',
-                             colors=dict(Chunk_Color=(0x12, 0x14, 0x17, 255), Chunk_B_Color=(255, 255, 255, 0),
-                                         Dust_Color=(0x55, 0x55, 0x55, 0)),
-                             scalars=dict(_STD, Spawn=1.0, Chunks=1.0, panels=0.75))),
-    # (a fire that burns where it stood: the gas pump's and forklift's fill fire, with the looping car fire's sound)
-    'fire': dict(system='FX_Fire_Dynamic.P_Fire_Fill', sounds=['SoundAmbience.FireCarTruckCue']),
+    'dust': dict(effects=[('FX_Destructible_Templates.Masonry', _MASONRY, None)],
+                 sounds=['SoundAmbience.StoneRubbleMediumCue'], reference='ParkingBlock.Archetypes.ARC_ParkingBlock',
+                 words='dust and stone chunks, as the game\'s concrete blocks break, and the sound of rubble'),
+    'metal': dict(effects=[('FX_Destructible_Templates.Metal', _METAL, None)],
+                  sounds=['SoundAmbience.DebrisMetalCue'],
+                  reference='CommercialKitchenCounter.Archetypes.ARC_CommercialKitchenCounter',
+                  words='metal debris and its clatter, as the game\'s kitchen counters break'),
+    'splinters': dict(effects=[('FX_Destructible_Templates.Wood', _WOOD, None)],
+                      sounds=['SoundAmbience.DebrisWoodMediumCue'],
+                      reference='DinerTable.Archetypes.ARC_DinerTableWood_Dest',
+                      words='wood splinters and dust, as the game\'s wooden tables break, and the sound of wood'),
+    'glass': dict(effects=[('FX_Destructible_Templates.Glass', _GLASS, None)],
+                  sounds=['SoundAmbience.GlassBreakBuildingWindowCue'],
+                  reference='ComKitWindows.Archetypes.ARC_ComKitWindow_LongDoubleA',
+                  words='shards of glass and the sound of a window breaking, as the game\'s windows break'),
+    'sparks': dict(effects=[('FX_Destructible_Templates.Machine_Human', _MACHINE, None),
+                            ('FX_Environmental_XPack.P_Sparks_Burst', _SPARKS, None)],
+                   sounds=['SoundFX.ElectricalSparkCue', 'SoundAmbience.DebrisMetalCue'],
+                   reference='StoreTV.Archetypes.ARC_StoreTV_B',
+                   words='a burst of electrical sparks with a machine\'s debris, as the game\'s televisions break, and '
+                         'the crackle of sparks'),
+    # (the car's own fire, which showed in the game (EXP-194), and its crackle, on the destroyed event; the model
+    # stays destroyed for good so the fire burns on, before and after a load alike: a looping sound in a destroyed
+    # event of a model that goes on to its last state is played again at a load and never stopped there, F-712)
+    'fire': dict(effects=[(FIRE['system'], None, (0.0, 0.0, 15.0))], sounds=[FIRE['sound']], lasting=True,
+                 reference='VEH_SedanB.Prefab.PRE_SedanBWreckA.PRE_SedanBWreckA_Arc1',
+                 words='the car\'s own fire and its crackle, burning on where it stood for the rest of the mission'),
 }
 # Blasts by size (F-614): the radius and damage of the game's own, their explosion and sound, and whether it burns a
 # turn first as the vehicles do (the damaged state's fire, its sound and a damage over time of 1000 a turn later)
-FIRE = dict(system='FX_Fire_Dynamic.P_Fire_DamagedVehicle', sound='SoundAmbience.FireCarTruckCue')
 BLASTS = {
     'small': dict(blasts=[(96.0, 3.0, (0.0, 0.0, 0.0))], burns=False, sound='SoundAmbience.PropaneExplosionCue',
-                  system='FX_Destruction_Archetypes.Cover_Destruction_Specific.Generator_96x96'),
+                  system='FX_Destruction_Archetypes.Cover_Destruction_Specific.Generator_96x96',
+                  words='a generator\'s blast and its bang'),
     'car': dict(blasts=[(165.0, 6.0, (-120.0, 0.0, 0.0)), (165.0, 6.0, (120.0, 0.0, 0.0))], burns=True,
-                system='FX_Vehicle_Destruction.P_Car_Explosion', sound='SoundAmbience.CarExplosionCue'),
+                system='FX_Vehicle_Destruction.P_Car_Explosion', sound='SoundAmbience.CarExplosionCue',
+                words='a car\'s explosion, two blasts 120 units either side of its middle'),
     'large': dict(blasts=[(195.0, 15.0, (-150.0, 0.0, 0.0)), (195.0, 15.0, (0.0, 0.0, 0.0)), (195.0, 15.0, (150.0, 0.0, 0.0))],
-                  burns=True, system='FX_Vehicle_Destruction.P_Car_Explosion', sound='SoundAmbience.CarExplosionCue'),
+                  burns=True, system='FX_Vehicle_Destruction.P_Car_Explosion', sound='SoundAmbience.CarExplosionCue',
+                  words='a tank\'s explosion, three blasts along its length'),
 }
+TILE = 96.0
+
+# The one table the game runs fill in: (kind, name) -> (status, evidence). Only 'played' is offered; 'built' is built
+# and checked offline (its effects and sounds in the map, wired field for field as its reference prop's), not yet seen
+# in the game.
+OFFERED = {
+    ('blast', 'car'): ('played', 'EXP-194: a car\'s look, sound and damage, two in a group, burns first'),
+    ('blast', 'small'): ('built', 'EXP-198'),
+    ('blast', 'large'): ('built', 'EXP-198'),
+    ('effect', 'dust'): ('built', 'EXP-198 (EXP-194 heard it, its set a third of the game\'s)'),
+    ('effect', 'metal'): ('built', 'EXP-198 (EXP-194 heard it, its set a third of the game\'s)'),
+    ('effect', 'splinters'): ('built', 'EXP-198'),
+    ('effect', 'glass'): ('built', 'EXP-198'),
+    ('effect', 'sparks'): ('built', 'EXP-198 (EXP-194 heard one sound of two, its sparks with no set)'),
+    ('effect', 'fire'): ('built', 'EXP-198 (reworked from the car\'s fire after EXP-194, KB-121)'),
+}
+# a trial's own: the keys of OFFERED a private trial builds as if offered (('*',) any; (kind, '*') any of a kind),
+# empty in every editor run: a trial sets it, or XMW_TRY_BREAKS, before it compiles
+TRYING = set()
+# (about what bringing each into a map that lacks it costs: the audit's closures into URB_Bar, bytes;
+# research/evidence/asset-library-b1-breaking-props-2026-12-19.json)
+BRING_BYTES = {
+    'FX_Destructible_Templates.Masonry': 89680, 'SoundAmbience.StoneRubbleMediumCue': 410607,
+    'FX_Destructible_Templates.Metal': 63628, 'SoundAmbience.DebrisMetalCue': 178229,
+    'FX_Destructible_Templates.Wood': 63886, 'SoundAmbience.DebrisWoodMediumCue': 227731,
+    'FX_Destructible_Templates.Glass': 188603, 'SoundAmbience.GlassBreakBuildingWindowCue': 302818,
+    'FX_Destructible_Templates.Machine_Human': 127974, 'FX_Environmental_XPack.P_Sparks_Burst': 30049,
+    'SoundFX.ElectricalSparkCue': 120108, 'FX_Fire_Dynamic.P_Fire_DamagedVehicle': 203620,
+    'SoundAmbience.FireCarTruckCue': 101079, 'FX_Vehicle_Destruction.P_Car_Explosion': 4643300,
+    'SoundAmbience.CarExplosionCue': 495666,
+    'FX_Destruction_Archetypes.Cover_Destruction_Specific.Generator_96x96': 179234,
+    'SoundAmbience.PropaneExplosionCue': 133567,
+}
+STATUS_WORDS = dict(built='built and checked offline; this editor offers it once a game run has shown it',
+                    failed='failed in the game')
+
+
+def _from_environment():
+    out = set()
+    for word in (os.environ.get('XMW_TRY_BREAKS') or '').split(','):
+        word = word.strip()
+        if word:
+            out.add(tuple(word.split('/')))
+    return out
+
+
+TRYING |= _from_environment()
+
+
+def known(kind, name):
+    return name in (EFFECTS if kind == 'effect' else BLASTS)
+
+
+def offered(kind, name):
+    """Whether a preset is offered (the module's notes): played in a game run, or tried by a trial."""
+    if (kind, name) in TRYING or ('*',) in TRYING or (kind, '*') in TRYING:
+        return known(kind, name)
+    return OFFERED.get((kind, name), ('untested', ''))[0] == 'played'
+
+
+def status(kind, name):
+    return OFFERED.get((kind, name), ('untested', ''))
+
+
+def names(kind, only_offered=False):
+    table = EFFECTS if kind == 'effect' else BLASTS
+    return [n for n in table if not only_offered or offered(kind, n)]
+
+
+def burns(blast, burns_first=None):
+    """Whether the blast `blast` burns a turn first: the record's `burnsFirst` where it says, else its preset's own."""
+    if not blast or blast not in BLASTS:
+        return False
+    return BLASTS[blast]['burns'] if burns_first is None else bool(burns_first)
+
+
+def reach(blast):
+    """(the farthest a blast reaches from the model's middle, in units; its damage)."""
+    spec = BLASTS[blast]
+    return max(r + max(abs(o[0]), abs(o[1])) for r, _, o in spec['blasts']), max(a for _, a, _ in spec['blasts'])
+
+
+def words(kind, name):
+    """A preset in words: what it is, and a blast's reach in tiles and its damage."""
+    if kind == 'effect':
+        return EFFECTS[name]['words']
+    spec = BLASTS[name]
+    far, damage = reach(name)
+    radius = spec['blasts'][0][0]
+    return ('%s: %s of radius %g (%.1f tiles), %g damage each, reaching %.1f tiles from its middle%s' % (
+        name.capitalize(), spec['words'], radius, radius / TILE, damage, far / TILE,
+        '; it burns a turn first, as a car does, unless set not to' if spec['burns'] else ''))
 
 
 # ---------------------------------------------------------------------------------------------------- the presets
-def _effect(spec, box, position=None):
-    out = dict(kind='effect', system=spec['system'])
-    if spec.get('colors') or spec.get('scalars'):
-        out['params'] = dict(colors={k: list(v) for k, v in (spec.get('colors') or {}).items()},
-                             scalars=dict(spec.get('scalars') or {}), size=True)
+def _effect(system, params, box, position=None):
+    out = dict(kind='effect', system=system)
+    if params:
+        out['params'] = [list(p) for p in params]
     if position is not None:
         out['position'] = [float(v) for v in position]
     return out
 
 
-def expand(effect=None, blast=None, box=None):
-    """dict(destroyed, damaged): the events of an effect preset (EFFECTS) and a blast preset (BLASTS) for a model of the
-    mesh-frame box `box` ([x0, x1, y0, y1, z0, z1]). The blast's offsets are in the actor's frame, from its pivot; a
-    burning one's fire stands in the model's middle, a third of its height up."""
-    destroyed, damaged = [], []
+def expand(effect=None, blast=None, box=None, burns_first=None):
+    """dict(destroyed, damaged, lasting): the events of an effect preset (EFFECTS) and a blast preset (BLASTS) for a
+    model of the mesh-frame box `box` ([x0, x1, y0, y1, z0, z1]), and whether it stays destroyed for good. The blast's
+    offsets are in the actor's frame, from its pivot; a burning one's fire stands in the model's middle, a third of its
+    height up. An effect's parameters keep their 'size' rows: model_breaks writes the half extents there."""
+    destroyed, damaged, lasting = [], [], False
     if effect:
         spec = EFFECTS[effect]
-        destroyed.append(_effect(spec, box))
-        if spec.get('also'):
-            destroyed.append(_effect(spec['also'], box))
+        destroyed += [_effect(system, params, box, position) for system, params, position in spec['effects']]
         destroyed += [dict(kind='sound', cue=c) for c in spec['sounds']]
+        lasting = bool(spec.get('lasting'))
     if blast:
         spec = BLASTS[blast]
         destroyed.append(dict(kind='effect', system=spec['system']))
         destroyed.append(dict(kind='sound', cue=spec['sound']))
         destroyed += [dict(kind='blast', radius=r, amount=a, offset=list(o)) for r, a, o in spec['blasts']]
-        if spec['burns']:
+        if burns(blast, burns_first):
             up = (box[5] - box[4]) / 3 if box else 0.0
             damaged += [dict(kind='effect', system=FIRE['system'], position=[0.0, 0.0, round(up, 1)]),
                         dict(kind='sound', cue=FIRE['sound']), dict(kind='burn', amount=1000, turns=1)]
-    return dict(destroyed=destroyed, damaged=damaged)
+    return dict(destroyed=destroyed, damaged=damaged, lasting=lasting)
 
 
-def assets_of(breaks):
-    """The paths of the effects and sounds a request plays (what the map must hold: transplant's breakAssets)."""
+def assets_of(effect=None, blast=None, burns_first=None):
+    """The paths of the effects and sounds the presets play (what the map must hold: transplant's breakAssets)."""
+    e = expand(effect, blast, None, burns_first)
     out = []
     for state in ('destroyed', 'damaged'):
-        for e in breaks.get(state) or []:
-            path = e.get('system') or e.get('cue')
+        for ev in e[state]:
+            path = ev.get('system') or ev.get('cue')
             if path and path not in out:
                 out.append(path)
     return out
 
 
-__all__ = ['BLASTS', 'EFFECTS', 'FIRE', 'assets_of', 'expand']
+def bring_bytes(path):
+    """About the bytes bringing `path` into a map that lacks it adds (BRING_BYTES), or None where it is not known."""
+    return BRING_BYTES.get(path)
+
+
+def state():
+    """The table as it stands, in a few letters: its version and what is offered (what a cache key or a test names)."""
+    import hashlib
+    import json
+    played = sorted(list(k) for k, (s, _) in OFFERED.items() if s == 'played')
+    return hashlib.sha256(json.dumps([VERSION, played, sorted(list(k) for k in TRYING)]).encode()).hexdigest()[:16]
+
+
+__all__ = ['BLASTS', 'BRING_BYTES', 'EFFECTS', 'FIRE', 'OFFERED', 'STATUS_WORDS', 'TRYING', 'VERSION', 'assets_of',
+           'bring_bytes', 'burns', 'expand', 'known', 'names', 'offered', 'reach', 'state', 'status', 'words']

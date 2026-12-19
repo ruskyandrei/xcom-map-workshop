@@ -2332,10 +2332,11 @@ The Build can write a model that breaks in battle; nothing asks it to yet (the c
 in stage B1, after the game run EXP-194). The findings are F-610 to F-615.
 
 - **The request.** The model's `build` may carry `breaks` ([model_breaks.py](../tools/bake/model_breaks.py) `check`):
-  `{version: 1, health, invincible?, wreck?: {asset, digest}, light?: 'none' | 'even', destroyed?: [event],
-  damaged?: [event]}`, an event `{kind: 'effect', system, params?: {colors, scalars, size}, position?}`, `{kind:
-  'sound', cue}`, `{kind: 'blast', radius, amount, offset?}` or `{kind: 'burn', amount, turns}` (damaged only). Without
-  `breaks` nothing of the module runs and the map is the same bytes.
+  `{version: 2, health, invincible?, wreck?: {asset, digest, offset?: {move, turn, size}, slots?}, light?: 'none' |
+  'even', presets, effect?, blast?, burnsFirst?}`: the presets by name, expanded by the Build from the one table,
+  [break_presets.py](../tools/bake/break_presets.py), whose `VERSION` the request's `presets` must be (a request
+  compiled under another table is refused: compile it again). Without `breaks` nothing of the module runs and the
+  map is the same bytes.
 - **What the Build writes.** The copy retyped to `XComDestructibleActor` with no archetype, its component's archetype
   `Default__XComDestructibleActor.StaticMeshComponent0`; what its old archetypes saved (but their subobjects, its place
   and tag) written on the actor and the component, and `bPathColliding` and `bCanClimbOnto` written where the class

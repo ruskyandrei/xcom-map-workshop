@@ -9,26 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-120 · A placed model that breaks leaves its baked shadow on the ground
-
-- **What happens.** When a model set to break is destroyed, its shadow stays on the ground as a dark silhouette of
-  the whole model, where nothing stands any more (and round its wreck, if it leaves one).
-- **Since.** 18 December 2026 (the asset library's stage B0 trial), on the asset library branch only.
-- **Workaround.** None in the editor; a wreck covers part of it.
-- **Cause.** The bake writes the whole model's shadow into the ground's lightmap; the break changes the model, not the
-  ground's light.
-- **Finding.** [F-621](research/findings-register.md).
-
-### KB-121 · The fire preset's sound restarts at a load and never stops
-
-- **What happens.** A model broken with the fire effect plays its fire sound for a few seconds; after a save is
-  loaded the sound starts again from its wreck and loops for the rest of the battle, with no flame to see.
-- **Since.** 18 December 2026 (the asset library's stage B0 trial), on the asset library branch only.
-- **Workaround.** Pick another effect, or the car's blast with "burns first".
-- **Cause.** The preset plays the looping `FireCarTruckCue` on the destroyed event; the game replays a broken prop's
-  actions at a load (F-18), and nothing stops the loop.
-- **Finding.** [F-626](research/findings-register.md).
-
 ### KB-122 · The wreck forecast gives low cover on tiles the game makes a floor on the wreck
 
 - **What happens.** After a break, tiles over a model's low wreck are a floor that soldiers stand on, 40 or so above

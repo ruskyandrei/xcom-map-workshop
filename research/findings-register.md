@@ -12,11 +12,12 @@ Statuses:
 
 ## Open now
 
-- F-621, F-623, F-625, F-626 (19 December, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md), stage B0's trial of models that break). A model
-  retyped to break loads, takes damage as a game prop, leaves nothing or its wreck (mirrored, placed right, lit dark
-  and flat), keeps all across a save, breaks with its group, and a car's blast on it is a car's. Left: the baked
-  shadow a gone model leaves (KB-120), the fire preset's sound after a load (KB-121), the wreck forecast's low
-  cover on tiles that become a floor (KB-122), the debris effects' looks, a second mesh's collision.
+- F-625, F-714, F-715 (19 December, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md), stage B0's trial
+  of models that break; stage B1 built it from the record). A model retyped to break loads, takes damage as a game
+  prop, leaves nothing or its wreck (mirrored, placed right, lit dark and flat), keeps all across a save, breaks with
+  its group, and a car's blast on it is a car's. A gone model's shadow is the game's own (F-710); the fire is the car's
+  and lasts (F-713). Left for EXP-198: the debris effects with the game's whole parameter sets (F-714), the wreck's top
+  as a floor (F-715), a second mesh's collision.
 - F-654 (19 December, stage M2's second half). Game materials named on made pieces' zones are the project format's
   (F-653), built offline; the trial for EXP-195 waits on a day map: a wall's inside faces given a material, a raised
   floor broken from below and above, a roof, a building's wall cut down, a prefab's named pieces.
@@ -6730,7 +6731,8 @@ two baked maps, two hidden runs on the LWR v3 lab copy with saving).
   the game's, with its damaged state at three quarters.
 
 ### F-621 · A model that leaves nothing frees its tiles, but its baked shadow stays on the ground
-**Open** (19 December 2026, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md); KB-120).
+**Accepted** (19 December 2026, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md); KB-120, closed: the game's
+own props do the same, F-710).
 - At the break the model is gone, nothing floats, no hole; a soldier walked through the middle of every footprint
   (9 tiles and 4 tiles moves), the tiles beside its old sides read no cover, and the quicksave's tile store has every
   one of its 17 tiles plain floor again (`save_tiles.py`).
@@ -6754,7 +6756,8 @@ two baked maps, two hidden runs on the LWR v3 lab copy with saving).
   shading; the flat look is acceptable for a burnt wreck.
 
 ### F-623 · The tiles after a break follow the wreck's slab; its low body becomes a floor where the forecast gives low cover
-**Open** (19 December 2026, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md); KB-122).
+**Fixed** (19 December 2026, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md); KB-122: the wreck's
+forecast gives its top a floor, F-715).
 - The game rebuilds the tiles at the break: in the quicksave r2-custom1's slab tiles (-2065,239) and (-1969,239) are
   occupied without a floor (as forecast), its other old tiles floor and occupied, its north row freed.
 - High cover beside the slab as forecast: (-2161,239) +X high (0x8808, 50), (-1009,239) +X high, (-817,239) -X high,
@@ -6785,7 +6788,8 @@ on map A).
   The barrel covers only 17 and 23 units of those tiles, so neither tells whether its boxes are in the game (F-580).
 
 ### F-626 · Effects on break: debris and sparks too brief to picture, their sounds play; the fire is a flare, its loop restarts at a load
-**Open** (19 December 2026, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md); KB-121).
+**Fixed** (19 December 2026, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md); KB-121: the fire is the
+car's and lasts, F-712 and F-713; the debris presets write the game's whole sets, F-714).
 - Sounds, read with `ListWaves` 3 to 5 s after the break, owner the broken model: `StoneRubbleMedium04` 0.52 (dust),
   `MetalDebris01` 0.41 (sparks' metal debris), `MetalDebris04` 0.18 (metal), `FireCarTruck` 0.30 (fire); each gone by
   about 10 s. `ElectricalSparkCue`'s wave was never listed (shorter than the first reading, or not played). No line in
@@ -6838,6 +6842,84 @@ F-18 and F-259 for the game's cars).
 - A printed log line with an odd character stopped `send` on this computer's console code page (`charmap`): set
   `PYTHONIOENCODING=utf-8`.
 - The trial maps' pods stood among the cases, not at the edges; aliens scamper onto models.
+
+### F-710 · The game's own breaking props leave their baked shadow when they go
+**Accepted** (19 December 2026, offline: [the audit](evidence/asset-library-b1-breaking-props-2026-12-19.md); KB-120
+closed as the game's own behaviour).
+- Of the 22,175 props hidden when destroyed, 21,935 are static shadow casters of the bake (CastShadow on,
+  bCastStaticShadow at its default, LOD 0 lit by the bake); 167 have CastShadow off, 7 bCastStaticShadow off, 66 no
+  bake on LOD 0. Of the 18,822 that swap to a wreck, 18,794 cast. No prop saves bCastHiddenShadow; the 1,001 light
+  environments saved as objects are all disabled.
+- So the game writes a prop's shadow into the ground's lightmap and leaves it when the prop goes, as F-621's model did.
+  A breaking model is a static shadow caster in the relight and in its flags, as the game's props are: nothing to
+  change.
+
+### F-711 · The game bakes its wrecks' light where they stand; the editor's wreck stays unbaked
+**Accepted** for now (19 December 2026, offline: [the audit](evidence/asset-library-b1-breaking-props-2026-12-19.md)).
+- 18,491 of 18,821 swap records carry a texture lightmap (16,689 in the whole LOD's own texture, with the whole's light
+  GUIDs), 11,506 shadow maps; 330 none (the UFO maps' alien cover). bRemoveLightmap is never saved.
+- A bake of the wreck needs the relight to put the wreck in the model's place for a pass of its own, which stage B1
+  leaves: the Build writes the wreck's record with no lightmap (`model_breaks.WRECK_LIGHT` 'none', F-622's look) or, for
+  a trial, one texel (`XMW_TRY_BREAKS=light/even`). No record names the light, so a later Build bakes it without a
+  change to any asset or project: the request's `light` gains 'baked', the relight fills the swap record.
+
+### F-712 · A load plays a broken prop's actions again, and a destroyed prop in its last state stops none of them
+**Verified** in its cause (19 December 2026, offline: the decompiled `XComDestructibleActor`, [the audit](evidence/asset-library-b1-breaking-props-2026-12-19.md);
+F-626's loop, KB-121).
+- `ApplyCheckpointRecord` sets every action the save holds as activated and calls its `Load`; a destroyed prop goes
+  on to `Dead` `TimeBeforeDeath` seconds (10) after the break, and `Dead` ignores its tick and has no end that cleans
+  up. So a looping sound on a destroyed event plays again at a load and never stops, as the proof's fire did.
+- The game keeps its looping sounds off destroyed events: 665 of 666 loops are a vehicle's `FireCarTruckCue` on a
+  damaged event (beside `P_Fire_DamagedVehicle` 593 times, `P_Fire_Fill` 72); the one other is a fire hydrant's
+  fountain. No game fire is on a destroyed event.
+
+### F-713 · The game's lasting destroyed effects keep their prop destroyed for good: TimeBeforeDeath -1
+**Fixed** (19 December 2026, offline; EXP-198 plays it).
+- Six props save TimeBeforeDeath -1 (two gas station signs, a pizza sign, three air-conditioning units), each with a
+  lasting sparks effect on its destroyed event: the prop never goes on to `Dead`, so its effect goes on, before and
+  after a load alike.
+- The fire preset is reworked so (`tools/bake/break_presets.py`): the car's own fire (`P_Fire_DamagedVehicle`, which
+  showed in EXP-194) and its crackle on the destroyed event, the model's actor saving TimeBeforeDeath -1, so it burns on
+  for the rest of the mission and a load plays it as it was. It is not offered until EXP-198 shows it.
+
+### F-714 · The proof's debris presets wrote a third of the game's parameter sets
+**Fixed** (19 December 2026, offline; EXP-198 pictures them).
+- The game's sets save 20 to 27 parameters in one order: each colour's Color with a Vector beside it, a Brightness for
+  each colour, the sizes (Size_X/Y/Z, Chunk_Size, Dust_Size, Panel_Size and others) and, for sparks, Frequency 4 and
+  Spark_Size 1. The proof wrote 8 to 11, with no Brightness or size, and none for `P_Sparks_Burst`. A parameter left out
+  takes the template's own default, which may draw nothing: a likely reason EXP-194 heard Dust, Metal and Sparks and
+  saw none of their debris.
+- Each preset now writes its reference prop's set row for row (dust: the parking block's, metal: the kitchen
+  counter's, splinters: the wooden diner table's, glass: the long double window's, sparks: the shop television's two
+  sets), its sizes the model's half extents; a test holds them to URB_Bar's.
+- The spark sound brought from AlienBase01 reads back the same as its donor's (five waves, radius 5,000, 2.75 s): why
+  EXP-194 never listed it is not known offline.
+
+### F-715 · After a break the game makes a floor of the wreck's top; the wreck's forecast now does too
+**Fixed** (19 December 2026, offline against EXP-194's readings; KB-122).
+- The breaking actor saves bPathColliding false and bCanClimbOnto true (kept from its plain donor), yet EXP-194's
+  soldiers stood on the wreck's low body 42 above the street and the quicksave holds those tiles floor and occupied:
+  the game's rebuild at the break gives the wreck's top a floor (F-623).
+- The wreck's forecast (`model_tiles.wreck_forecast`) is made with the wreck's top a floor: over r2-custom1's and
+  r2-default's wrecks it gives no low cover on the tiles units stand on, where the run read none on two and one low
+  side more (+X) on two; beside the slab its high cover as the run read it. The mirrored wreck's (-1297,911), forecast
+  +Y high and read none, is left for EXP-198 (KB-135).
+- Seen in EXP-194 before any break: an alien stood on a whole model's top ledge (z 111). Whether the game makes a
+  floor of a whole breaking model's top too is for EXP-198.
+
+### F-716 · A load replays a broken model's blast as it does a blown car's: nothing more is needed
+**Accepted** (19 December 2026, offline: F-628 beside F-18 and F-259).
+- The model's blasts are `RadialDamage` actions on its destroyed event, as a car's are; a load plays them again
+  through the same `ApplyCheckpointRecord` (F-712) before the battle is set up, for the model and for the map's own
+  blown cars alike. EXP-194's soldier in reach took nothing; a prop or a wall in reach at the save takes the damage
+  again, as beside a blown car. No class of ours holds it back: the comparison shows no harm a car does not do.
+
+### F-717 · The game's debris actions add an impact definition; the presets play the template alone
+**Open** (19 December 2026, offline; EXP-198 shows whether the template alone reads).
+- The masonry, metal, wood and machine debris actions of the reference props save `WeaponImpactDefinitions`
+  (`FX_Destruction_Data_Types.Impacts_Destructibles.Med` or `.Large`): the script spawns a second effect picked by
+  the damage's type beside the template. The glass and sparks actions save none. The presets play the template with its
+  set; the definitions would have to be brought from the props' packages.
 
 ## Fire
 

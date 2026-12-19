@@ -1,6 +1,6 @@
-"""A placed model that breaks in battle (the asset library plan, 32 and 32.8: stage B0), written by the Build on the
-model's copy (frac_walls.add_walls, a model whose request's `build` carries `breaks`; without it nothing here runs and
-the model is built as the plain piece it was).
+"""A placed model that breaks in battle (the asset library plan, 32 and 32.8: stages B0 and B1), written by the Build on
+the model's copy (frac_walls.add_walls, a model whose request's `build` carries `breaks`, which the compiler makes from
+its asset's record: model_edits.py; without it nothing here runs and the model is built as the plain piece it was).
 
 The game's own props break by their events (findings F-610 to F-615): an `XComDestructibleActor` whose toughness gives
 its hit points, and on being destroyed its `DestroyedEvents` run (a mesh change first: `Hide`, or `SwapStaticMesh` to a
@@ -12,21 +12,20 @@ default, as 3,482 of the game's props and every cover block), its component's ar
 is written on them (the piece keeps its flags, its collision and its look); a toughness of its own under the actor;
 `bDestroysSurroundingArea` saved off (no game prop saves it: they all damage the place they stood when they break; a
 model damages nothing but by the blast its request names); its events and their actions under the actor, each saving
-what the game's own save (an event its `Turns` where it waits a turn, else its `Action` alone).
+what the game's own save (an event its `Turns` where it waits a turn, else its `Action` alone); and, for a preset that
+goes on (the fire), `TimeBeforeDeath` -1, so it stays in its destroyed state as the game's props with lasting sparks do
+(F-713).
 
-    check(breaks)                   the request, or ValueError naming what is wrong:
-        {version: 1, health: hit points (1 to 10,000), invincible: true for one that never breaks (its health kept),
-         wreck: {asset, digest} (a model of the asset library, made as any model's at the placement's signed scale,
-         one mesh, with its own collision and materials) or absent (the model is hidden: Hide),
+    check(breaks)                   the request, or BreakError naming what is wrong:
+        {version: 2, health: hit points (1 to 2^31 - 1), invincible: true for one that never breaks (its health kept),
+         wreck: {asset, digest, offset?: model_wrecks.offset_of's, slots?: its slots' plans (model_writer's)} (a model
+         of the asset library, made as any model's at the placement's signed scale after its offset, one mesh, with its
+         own collision and materials) or absent (the model is hidden: Hide),
          light: 'none' (the wreck's destroyed record with no lightmap, as the UFO maps' alien cover saves 310 of
-         theirs: F-611) or 'even' (one texel of the nearest lit piece of the map, and one of its shadow map),
-         destroyed: [event], damaged: [event]}; an event is one of
-         {kind 'effect', system: a ParticleSystem's path in the map, params: {colors: {name: [r, g, b, a]},
-          scalars: {name: value}, size: true (Size_X/Y/Z the model's half extents)} (an EmitterInstanceParameterSet
-          under the action, the game's templates' way), position: [x, y, z] (PositionAdjustment)},
-         {kind 'sound', cue: a SoundCue's path in the map},
-         {kind 'blast', radius, amount, offset: [x, y, z] (RadialDamage in the actor's frame)},
-         {kind 'burn', amount, turns} (DamageOverTime of explosion damage, its event waiting `turns` turns)
+         theirs: F-611; WRECK_LIGHT) or 'even' (one texel of the nearest lit piece of the map, and one of its shadow
+         map), presets: break_presets.VERSION (the table it was compiled under), effect?, blast?: a preset's name,
+         burnsFirst?: true or false (break_presets.burns)}
+    events(breaks, box)             break_presets.expand's events of the request's presets
     wreck_mesh(models, item)        {name: the names loop's entry} for the wreck's mesh (sections after the model's
                                     slots: the component's Materials are the model's and then the wreck's, the swap
                                     keeping them, OVERRIDE_Keep); item['wreck'] says what it is
@@ -37,18 +36,23 @@ what the game's own save (an event its `Turns` where it waits a turn, else its `
 
 Several cuts (a model over the corner limit is several meshes on several actors): each cut is made so, and the
 Build's break groups link them (native_copy.link_children: AffectedChildren both ways, F-612); the first cut carries
-the wreck, its effects and blasts, the others hide (the trial's script asks so: B0 builds no compiler path).
+the wreck, its effects and blasts, the others hide (the compiler gives them one break group: group_edits).
 """
 import math
 import struct
 
+import break_presets
 import cover_blocks
 import light_factory
 
-VERSION = 1
+VERSION = 2
 LIGHTS = ('none', 'even')
+# the wreck's light this Build writes (F-711: the game bakes its swap meshes' light where they stand, which needs the
+# relight to put the wreck in the model's place; until then it is unbaked, as the UFO maps' alien cover is). A trial
+# builds the other with XMW_TRY_BREAKS light/even (break_presets.TRYING)
+WRECK_LIGHT = 'none'
 KINDS = ('effect', 'sound', 'blast', 'burn')
-MAX_HEALTH = 10000
+MAX_HEALTH = 2 ** 31 - 1       # piece_durability.MAX_DURABILITY
 OBJECT_FLAGS = 0x0007000100000000      # an object under a placed actor, as the game's own actions, cues and toughness
 CLASS = 'XComGame.XComDestructibleActor'
 ACTION_PATH = 'XComGame.XComDestructibleActor_Action_%s'
@@ -85,43 +89,22 @@ def _vector(v):
     return isinstance(v, (list, tuple)) and len(v) == 3 and all(_number(x) for x in v)
 
 
-def _event(e, where):
-    if not isinstance(e, dict) or e.get('kind') not in KINDS:
-        raise BreakError('%s: an event is one of %s' % (where, ', '.join(KINDS)))
-    k = e['kind']
-    if k == 'effect':
-        if not isinstance(e.get('system'), str) or not e['system']:
-            raise BreakError('%s: an effect names its particle system' % where)
-        params = e.get('params')
-        if params is not None:
-            if not isinstance(params, dict) or set(params) - {'colors', 'scalars', 'size'}:
-                raise BreakError('%s: an effect\'s params are {colors, scalars, size}' % where)
-            for name, c in (params.get('colors') or {}).items():
-                if not (isinstance(c, (list, tuple)) and len(c) == 4 and all(isinstance(x, int) and 0 <= x <= 255 for x in c)):
-                    raise BreakError('%s: the colour %s is [r, g, b, a] of 0 to 255' % (where, name))
-            if not all(_number(v) for v in (params.get('scalars') or {}).values()):
-                raise BreakError('%s: an effect\'s scalars are numbers' % where)
-        if e.get('position') is not None and not _vector(e['position']):
-            raise BreakError('%s: an effect\'s position is [x, y, z]' % where)
-    elif k == 'sound':
-        if not isinstance(e.get('cue'), str) or not e['cue']:
-            raise BreakError('%s: a sound names its cue' % where)
-    elif k == 'blast':
-        if not (_number(e.get('radius')) and e['radius'] > 0 and _number(e.get('amount')) and e['amount'] >= 0):
-            raise BreakError('%s: a blast has a radius over 0 and a damage of 0 or more' % where)
-        if e.get('offset') is not None and not _vector(e['offset']):
-            raise BreakError('%s: a blast\'s offset is [x, y, z]' % where)
-    else:
-        if not (isinstance(e.get('amount'), int) and not isinstance(e['amount'], bool) and e['amount'] > 0
-                and isinstance(e.get('turns', 1), int) and 0 <= e.get('turns', 1) <= 10):
-            raise BreakError('%s: a burn has a whole damage over 0 and waits 0 to 10 turns' % where)
+def wreck_light():
+    """The wreck's light the compiler asks for (WRECK_LIGHT, or 'even' for a trial that names light/even)."""
+    return 'even' if ('light', 'even') in break_presets.TRYING else WRECK_LIGHT
+
+
+def _offset(o):
+    if not isinstance(o, dict) or set(o) - {'move', 'turn', 'size'} or not _vector(o.get('move', [0, 0, 0])) \
+            or not _number(o.get('turn', 0)) or not (_number(o.get('size', 1)) and o.get('size', 1) > 0):
+        raise BreakError('a wreck\'s offset is {move: [x, y, z], turn: degrees, size: a factor over 0}')
 
 
 def check(breaks):
     """The request (the module's notes), or BreakError."""
     if not isinstance(breaks, dict) or breaks.get('version') != VERSION:
-        raise BreakError('a model that breaks says {version: %d, health, ...}' % VERSION)
-    known = {'version', 'health', 'invincible', 'wreck', 'light', 'destroyed', 'damaged'}
+        raise BreakError('a model that breaks says {version: %d, health, ...}: compile it again' % VERSION)
+    known = {'version', 'health', 'invincible', 'wreck', 'light', 'presets', 'effect', 'blast', 'burnsFirst'}
     if set(breaks) - known:
         raise BreakError('a model that breaks has no %s' % ', '.join(sorted(set(breaks) - known)))
     h = breaks.get('health')
@@ -130,20 +113,32 @@ def check(breaks):
     if not isinstance(breaks.get('invincible', False), bool):
         raise BreakError('invincible is true or false')
     w = breaks.get('wreck')
-    if w is not None and not (isinstance(w, dict) and isinstance(w.get('asset'), str) and isinstance(w.get('digest'), str)
-                              and len(w['digest']) == 64):
-        raise BreakError('a wreck names its asset and its content digest')
+    if w is not None:
+        if not (isinstance(w, dict) and isinstance(w.get('asset'), str) and isinstance(w.get('digest'), str)
+                and len(w['digest']) == 64 and not set(w) - {'asset', 'digest', 'offset', 'slots'}):
+            raise BreakError('a wreck names its asset and its content digest')
+        if w.get('offset') is not None:
+            _offset(w['offset'])
+        if w.get('slots') is not None:
+            import model_writer
+            model_writer._check_plans(w['slots'])
     if breaks.get('light', 'none') not in LIGHTS:
         raise BreakError('a wreck\'s light is one of %s' % ', '.join(LIGHTS))
-    for state in ('destroyed', 'damaged'):
-        events = breaks.get(state) or []
-        if not isinstance(events, list):
-            raise BreakError('%s is a list of events' % state)
-        for k, e in enumerate(events):
-            _event(e, '%s event %d' % (state, k + 1))
-            if e['kind'] == 'burn' and state != 'damaged':
-                raise BreakError('a burn is a damaged event: the model burns, then the damage destroys it')
+    if breaks.get('presets') != break_presets.VERSION:
+        raise BreakError('the model\'s break was compiled under presets %r, and this Build\'s are %d: compile it again'
+                         % (breaks.get('presets'), break_presets.VERSION))
+    for kind in ('effect', 'blast'):
+        name = breaks.get(kind)
+        if name is not None and not break_presets.known(kind, name):
+            raise BreakError('no %s preset %r: they are %s' % (kind, name, ', '.join(break_presets.names(kind))))
+    if not isinstance(breaks.get('burnsFirst', False), bool):
+        raise BreakError('burnsFirst is true or false')
     return breaks
+
+
+def events(breaks, box):
+    """The request's events (break_presets.expand): dict(destroyed, damaged, lasting)."""
+    return break_presets.expand(breaks.get('effect'), breaks.get('blast'), box, breaks.get('burnsFirst'))
 
 
 # ---------------------------------------------------------------------------------------------------- the wreck
@@ -151,6 +146,7 @@ def wreck_mesh(models, item):
     """The wreck's mesh of a breaking model's item (the module's notes): {} where it has none."""
     import asset_refs
     import made_model
+    import model_wrecks
     gen = item['generated']
     b = gen['build']['breaks']
     w = b.get('wreck')
@@ -165,8 +161,10 @@ def wreck_mesh(models, item):
     scale = asset_refs.scale_of(gen)
     mode, density = record['collision']['mode'], float(record['light']['density'])
     charts = record['light'].get('charts', 'auto')
-    key = made_model.variant_key(w['digest'], scale, mode, density)
-    geo = models.assets.geometry(w['asset'])
+    offset = w.get('offset')
+    # (a wreck with an offset is a variant of its own, its geometry moved, turned and sized first: model_wrecks)
+    key = made_model.variant_key(model_wrecks.offset_digest(w['digest'], offset), scale, mode, density)
+    geo = model_wrecks.placed(models.assets.geometry(w['asset']), offset, record)
     lay = made_model.layout(geo, scale, density, key, charts)
     if len(lay['cuts']) != 1:
         raise BreakError('the wreck %s is made as %d meshes: a wreck is one mesh (fewer corners, or a lower light '
@@ -175,16 +173,18 @@ def wreck_mesh(models, item):
     request = dict(kind='model', version=gen['version'], model=dict(asset=w['asset'], revision=0),
                    **({'scale': gen['scale']} if 'scale' in gen else {}),
                    build=dict(digest=w['digest'], cut=[0, 1], placement='%s/wreck' % gen['build']['placement'],
-                              roles={}, collides=mode != 'none', box=box))
-    out, name = models.mesh(request)
+                              roles={}, collides=mode != 'none', box=box,
+                              **({'slots': w['slots']} if w.get('slots') else {})))
+    out, name = models.mesh(request, geo=geo, key=key)
     whole = models._model(gen)['record']
-    offset = len(whole['slots'])
-    lod = dict(out['mesh']['lods'][0], sections=[dict(s, slot=s['slot'] + offset) for s in out['mesh']['lods'][0]['sections']])
+    first = len(whole['slots'])
+    lod = dict(out['mesh']['lods'][0], sections=[dict(s, slot=s['slot'] + first) for s in out['mesh']['lods'][0]['sections']])
     shifted = dict(out, mesh=dict(out['mesh'], lods=[lod] + list(out['mesh']['lods'][1:])))
-    name = '%s_W%d' % (name, offset)
+    name = '%s_W%d' % (name, first)
     item['wreck'] = dict(name=name, asset=w['asset'], digest=w['digest'], box=box, collides=mode != 'none',
-                         slots=len(record['slots']), offset=offset, solids=len(out['solids']),
-                         triangles=out['counts']['triangles'], vertices=out['counts']['vertices'], request=request)
+                         slots=len(record['slots']), offset=first, solids=len(out['solids']),
+                         triangles=out['counts']['triangles'], vertices=out['counts']['vertices'], request=request,
+                         **({'placedBy': offset} if offset else {}))
     return {name: (dict(generated=request), None, models.donor_mesh, models.template, shifted, name)}
 
 
@@ -236,19 +236,27 @@ def _find(p, path, cls, what):
 
 
 def _params(e, box):
-    """An effect's parameter set's rows (ParticleSysParam structs) for its `params`."""
-    params = e.get('params') or {}
+    """An effect's parameter set's rows (ParticleSysParam structs) for its `params`, in their order: a colour its Color
+    and the Vector beside it, a scalar its Scalar (none saved where it has none), a vector its Scalar and Vector, a
+    size the model's half extent on its axis (break_presets' rows)."""
     rows = []
-    for name, c in (params.get('colors') or {}).items():
-        rows.append([('Name', 'name', name), ('ParamType', 'enum', ['EParticleSysParamType', 'PSPT_Color']),
-                     ('Color', 'Color', tuple(c))])
-    scalars = dict(params.get('scalars') or {})
-    if params.get('size') and box:
-        for k, axis in enumerate('XYZ'):
-            scalars.setdefault('Size_' + axis, round((box[2 * k + 1] - box[2 * k]) / 2, 2))
-    for name, v in scalars.items():
-        rows.append([('Name', 'name', name), ('ParamType', 'enum', ['EParticleSysParamType', 'PSPT_Scalar']),
-                     ('Scalar', 'float', float(v))])
+    for row in e.get('params') or []:
+        name, kind = row[0], row[1]
+        head = [('Name', 'name', name)]
+        if kind == 'color':
+            rows.append(head + [('ParamType', 'enum', ['EParticleSysParamType', 'PSPT_Color']),
+                                ('Vector', 'Vector', list(row[3])), ('Color', 'Color', tuple(row[2]))])
+        elif kind == 'vector':
+            rows.append(head + [('ParamType', 'enum', ['EParticleSysParamType', 'PSPT_Vector']),
+                                ('Scalar', 'float', float(row[2])), ('Vector', 'Vector', list(row[3]))])
+        else:
+            if kind == 'size':
+                axis = 'XYZ'.index(name[-1])
+                value = round((box[2 * axis + 1] - box[2 * axis]) / 2, 2) if box else None
+            else:
+                value = row[2]
+            rows.append(head + [('ParamType', 'enum', ['EParticleSysParamType', 'PSPT_Scalar']),
+                                ('Scalar', 'float', None if value is None else float(value))])
     return rows
 
 
@@ -439,13 +447,14 @@ def make(g, p, walker, item, comp_old, comp_new, made, dominant=None, matrix=Non
     g.relocate(comp_new, _add_raw(walker, g, bytearray(g.export_data(comp_new)), cstart, comp_raw.values()))
     # the toughness, the events
     health, invincible = int(b['health']), bool(b.get('invincible'))
+    plays = events(b, item['generated']['build']['box'])
     toughness = cover_blocks.add_toughness(g, actor, health, ['bInvincible'] if invincible else [])
     wreck = item.get('wreck')
     if wreck:
         wreck = dict(wreck, export=made[wreck['name']])
     box = item['generated']['build']['box']
-    destroyed = _actions(g, p, actor, ['swap' if wreck else 'hide'] + list(b.get('destroyed') or []), box, found, wreck)
-    damaged = _actions(g, p, actor, list(b.get('damaged') or []), box, found)
+    destroyed = _actions(g, p, actor, ['swap' if wreck else 'hide'] + plays['destroyed'], box, found, wreck)
+    damaged = _actions(g, p, actor, plays['damaged'], box, found)
     data = native_lights.set_property(walker, g, data, start, 'DestroyedEvents', 'ArrayProperty', None,
                                       _events_value(g, destroyed))
     if damaged:
@@ -453,13 +462,21 @@ def make(g, p, walker, item, comp_old, comp_new, made, dominant=None, matrix=Non
                                           _events_value(g, damaged))
     data = native_lights.set_property(walker, g, data, start, 'Toughness', 'ObjectProperty', None, struct.pack('<i', toughness))
     data = native_lights.set_property(walker, g, data, start, 'bDestroysSurroundingArea', 'BoolProperty', None, b'\x00')
+    if plays['lasting']:
+        # (a preset that goes on: the actor stays destroyed for good, never going on to its last state, where nothing
+        # stops what a load plays again: F-712, F-713)
+        data = native_lights.set_property(walker, g, data, start, 'TimeBeforeDeath', 'FloatProperty', None,
+                                          struct.pack('<f', -1.0))
     g.relocate(actor, bytes(data))
     rec = dict(version=VERSION, actorClass='XComDestructibleActor', health=health, invincible=invincible,
                toughness=toughness, look='wreck' if wreck else 'gone', destroyed=[a for _, a in destroyed],
-               damaged=[a for _, a in damaged], kept=dict(actor=sorted(actor_raw), component=sorted(comp_raw), **kept))
+               damaged=[a for _, a in damaged], kept=dict(actor=sorted(actor_raw), component=sorted(comp_raw), **kept),
+               presets=dict(version=b['presets'], effect=b.get('effect'), blast=b.get('blast'),
+                            burns=break_presets.burns(b.get('blast'), b.get('burnsFirst')), lasting=plays['lasting']),
+               plays=[path for path in break_presets.assets_of(b.get('effect'), b.get('blast'), b.get('burnsFirst'))])
     if wreck:
         rec['wreck'] = {k: wreck[k] for k in ('name', 'asset', 'export', 'box', 'collides', 'slots', 'offset',
-                                              'solids', 'triangles', 'vertices')}
+                                              'solids', 'triangles', 'vertices', 'placedBy') if k in wreck}
         rec['record'] = _swap_record(g, p, walker, comp_old, comp_new, wreck, b.get('light', 'none'), dominant, matrix)
     return rec
 
@@ -495,6 +512,8 @@ def describe(q, actor):
                 ev['params'] = {value(r.get(('Name', 0))): value(r.get(('Scalar', 0))) if ('Scalar', 0) in r
                                 else value(r.get(('Color', 0)))
                                 for r in q.structs(q.own(props['InstanceParameters'], 'InstanceParameters'))}
+                ev['paramRows'] = [{k[0]: value(v) for k, v in r.items()}
+                                   for r in q.structs(q.own(props['InstanceParameters'], 'InstanceParameters'))]
             out.append(ev)
         return out
     import native_fields
@@ -504,6 +523,7 @@ def describe(q, actor):
            'toughness': dict(health=q.own(t, 'Health'), invincible=bool(q.own(t, 'bInvincible')),
                              outer=q.name(q.exports[t - 1]['outer'])) if t else None,
            'surrounding': q.effective(actor, 'bDestroysSurroundingArea', True),
+           'timeBeforeDeath': q.own(actor, 'TimeBeforeDeath'),
            'destroyed': events('DestroyedEvents'), 'damaged': events('DamagedEvents'),
            'children': [q.name(r) for r in q.refs(q.own(actor, 'AffectedChildren'))],
            'mesh': q.name(q.own(comp, 'StaticMesh')) if comp else None,
@@ -514,9 +534,11 @@ def describe(q, actor):
         out['swapMeshes'] = [q.name(m['ref']) if m['ref'] else None for m in lods['swapMeshes']]
         out['record'] = rec and dict(lightmap=rec['lightmap']['type'], shadowMaps=len(rec['shadowMaps']['refs']),
                                      lights=len(rec['lightmap'].get('lightGuids') or []))
-        out['lod0'] = dict(lightmap=lods['lods'][0]['lightmap']['type'],
-                           shadowMaps=len(lods['lods'][0]['shadowMaps']['refs']))
+        if lods['lods']:
+            out['lod0'] = dict(lightmap=lods['lods'][0]['lightmap']['type'],
+                               shadowMaps=len(lods['lods'][0]['shadowMaps']['refs']))
     return out
 
 
-__all__ = ['BreakError', 'VERSION', 'check', 'describe', 'join_materials', 'make', 'wreck_mesh']
+__all__ = ['BreakError', 'LIGHTS', 'VERSION', 'WRECK_LIGHT', 'check', 'describe', 'events', 'join_materials', 'make',
+           'wreck_light', 'wreck_mesh']
