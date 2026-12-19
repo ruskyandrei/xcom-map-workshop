@@ -461,7 +461,10 @@ export const validAdded = e => typeof e?.id === 'string' && typeof e.actor === '
   && (e.ladder === undefined || e.template?.kind === 'ladder')
   && (e.blasts === undefined || (e.template === undefined && e.generated === undefined && validBlasts(e.blasts)))
   && (e.breaksFurther === undefined || (e.breaksFurther === true && e.blasts !== undefined))
-  && validState(e, ['template', 'cover', 'ladder', 'generated', 'blasts', 'light'])
+  // (a placed model built broken, stage B3: 'destroyed' alone, its asset's wreck or nothing; whether its asset breaks is
+  // the compiler's to say)
+  && (e.generated?.kind === 'model' ? (e.state === undefined || e.state === 'destroyed')
+    : validState(e, ['template', 'cover', 'ladder', 'generated', 'blasts', 'light']))
   && validSizeOf(e, ['template', 'cover', 'ladder', 'generated', 'light'])
   // (a placed model of the user's assets, schema 23: the one check every side asks, asset_refs.js modelProblem; a
   // record it refuses is carried as any malformed one)

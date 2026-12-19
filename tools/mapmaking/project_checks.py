@@ -218,9 +218,48 @@ def cover_box(record):
     return map_doc.turned_box([0, sx, 0, sy, h0, h1], x, y, z, yaw_deg(record.get('rotation')))
 
 
+def broken_box(assets, generated, record):
+    """(the box in the world of a placement built broken, as its wreck stands: the wreck's geometry under its whole
+    model's offset at the placement's scale, turned about its pivot; dict(wreck, offset, whole)), or (None, that dict)
+    where it leaves nothing; ValueError where it can't be built broken."""
+    import asset_refs
+    import model_wrecks
+    got = assets.built_broken(generated)
+    said = dict(got, whole=generated['model']['asset'])
+    if not got['wreck']:
+        return None, said
+    wreck = assets.model(got['wreck'])['record']
+    geo = model_wrecks.placed(assets.geometry(got['wreck']), got['offset'], wreck)
+    b, s = geo['box'], asset_refs.scale_of(generated)
+    local = []
+    for k in range(3):
+        a, c = b[k] * s[k], b[k + 3] * s[k]
+        local += [min(a, c), max(a, c)]
+    return map_doc.turned_box(local, *record['location'], yaw_deg(record.get('rotation'))), said
+
+
 class Pieces:
     """What the checks know of a project's pieces: one dict a record (actor, label, kind, cls, box, link, groups,
     record) and the base map's own pieces left standing (base True), and what could not be boxed (`unknown`)."""
+
+    def _built_broken(self, item, record):
+        """A placement built broken as the checks see it: its wreck's box, roles (its whole model's with its top a
+        floor) and collision, `asset` its wreck and `wreckOf` the model; one that leaves nothing has no box."""
+        import model_tiles
+        import piece_flags
+        try:
+            box, said = broken_box(self.assets, record['generated'], record)
+        except ValueError as error:
+            item['builtBroken'] = dict(problem=str(error))     # (model_break_checks' model-state: the compile leaves it out)
+            return
+        item['builtBroken'] = said
+        if box is None:
+            item['how'] = 'built broken: nothing'
+            return
+        whole = self.assets.model(said['whole'])['record']
+        wreck = self.assets.model(said['wreck'])['record']
+        item.update(box=box, how='wreck', asset=said['wreck'], wreckOf=said['whole'], offset=said['offset'],
+                    collides=piece_flags.model_collides(wreck), roles=model_tiles.wreck_roles(whole, record.get('flags')))
 
     def __init__(self, document, scene=None, sources=None, tags=None, boxes=None, donor=None, assets=None):
         self.document, self.scene, self.tags = document, scene, tags or {}
@@ -264,7 +303,10 @@ class Pieces:
             item['cls'] = 'model'
             item['asset'] = ((record.get('generated') or {}).get('model') or {}).get('asset')
             box, why = model_box(record, self.assets)
-            if box is not None:
+            if box is not None and record.get('state') == 'destroyed':
+                # (built broken, stage B3: its wreck alone where the model leaves it, or nothing, as the compiler builds it)
+                self._built_broken(item, record)
+            elif box is not None:
                 item['box'], item['how'] = box, 'asset'
                 import piece_flags
                 asset = self.assets.model(item['asset'])['record']
@@ -1012,7 +1054,12 @@ def check_models(result, pieces, origin):
         g = p['record']['generated']
         try:
             asset = pieces.assets.model(p['asset'])['record']
-            elements, _ = made_model.solids(pieces.assets.geometry(p['asset']), asset_refs.scale_of(g),
+            geo = pieces.assets.geometry(p['asset'])
+            if p.get('wreckOf'):
+                # (built broken: its wreck where its whole model leaves it, model_wrecks.placed)
+                import model_wrecks
+                geo = model_wrecks.placed(geo, p.get('offset'), asset)
+            elements, _ = made_model.solids(geo, asset_refs.scale_of(g),
                                             asset['collision']['mode'], asset['collision'].get('cell'))
         except (ValueError, KeyError) as error:
             result.skip('model-forecast', '%s: its tiles can\'t be forecast (%s)' % (p['label'], error), actor=p['actor'])

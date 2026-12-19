@@ -184,6 +184,13 @@ nothing or another model of the workspace as its wreck where it stood, with an e
   made from, the model's `breaks`; a `pair` note) and `--preview` says it first. `mapmaker asset import <file> --as-one`
   imports the whole file as one model instead; `--pair` asks for the pair and stops (`no-pair`) on a file holding none.
   Name the wreck's objects so in Blender before exporting: an object below the top level is part of whatever holds it.
+- A placement can start the battle already broken: `d.model('<id>', x, y, z, state='destroyed')` in a generator, the
+  `model` change's `"state": "destroyed"`, or `{"op": "damage", "target": "added:<id>", "state": "destroyed"}` (and
+  `"restore"`) on one placed. It is then built as its asset leaves it: its wreck alone where the model leaves it (no
+  blast, effect or sound, nothing left to break; its tiles and cover the wreck's, its top a floor; lit by the bake as
+  any model), or nothing where its asset leaves nothing. A model whose asset stays whole is refused with the reason
+  (`mapmaker asset set <id> --breaks nothing` or `--breaks wreck=<id>` first). `mapmaker check project <key>` counts it as its wreck, and the
+  compile says `model-built-broken`.
 - A wreck is built with no baked light of its own: the scene lights it, flat and dark, as the game's alien cover is.
 - `--baked-shadow none` makes a breaking model cast no baked shadow, before it breaks or after: as the game's own
   props do, a model that is gone leaves its baked shadow on the ground (`--baked-shadow kept`, the default), which is

@@ -8115,6 +8115,38 @@ stage B3, splinters on its look.
   was not broken from its tile (90 after the heavy blast). The planter and the sign were broken from tiles 99 and 111
   from them, the panel from 127, but then lay outside `aim`'s picture.
 
+### F-767 · A placement built broken is its wreck alone, built as a plain model; one that leaves nothing builds nothing
+**Built** (19 December 2026, stage B3, the asset library plan's D30; offline; EXP-202's trial
+sets it, not played). F-715, F-710.
+- A placed model's record takes `state: 'destroyed'` (a prop's field, contracts 17 and 26.7). The compiler builds it as
+  a plain placed model of its asset's wreck at the placement's pose and signed scale, its geometry under the whole
+  model's `wreckOffset` (`build.offset`, a mesh variant of its own), its roles the whole model's with its top a floor
+  (F-715's rule for a wreck after a break), its collision the wreck's: no `XComDestructibleActor`, no event, effect,
+  blast or sound. It is baked at the wreck's own light density, as any model: unlike a wreck swapped in by a break,
+  which keeps the whole model's light record (contracts 26.7, `light`), it has a lightmap of its own shape.
+- Where the asset leaves nothing it builds nothing (a gone model's baked shadow, F-710, does not arise: there is no
+  actor to cast one). A model whose asset stays whole, or a state but 'destroyed', is left out saying why.
+- Read back from a Build of URB_Bar (`test_compiler_model_breaks`): the actor keeps the donor's class, no toughness and
+  no events, its mesh the wreck's offset variant, apart from the swapped wreck of a breaking placement of the same
+  model. Not seen in the game: whether its tiles and cover are the forecast's and its light the bake's is EXP-202's.
+
+### F-768 · A model and its wreck in one file: the wreck is the file's top-level objects named so
+**Built** (19 December 2026, stage B3, the asset library plan's D26; offline). F-714.
+- A .glb's top-level objects (its scene's roots, as the one checked reader takes them) named `<name>_wreck` or
+  `<name>_destroyed` in any case, Blender's `.001` passed over, beside others make a pair; a collision helper goes with
+  the half that draws what it names; an object below the top level is part of what holds it.
+- Each half made a self-contained .glb of its own objects and what they use reads back with the file's own corners,
+  materials and pictures, so both halves keep the file's origin: imported at size 1 and pivot [0, 0, 0] the wreck
+  stands where the file puts it with no offset.
+
+### F-769 · The weight box counts a placement built broken as its whole model with its wreck
+**Open** (19 December 2026, stage B3; KB-138). F-767.
+- The weight box's forecast (asset_weight.forecast_box) reads every placement by the asset it names and its wreck by
+  the breaking model's reference: a placement built broken is counted as the whole model's mesh, its light and its
+  wreck's swapped mesh, where the Build writes the wreck's offset variant alone with a lightmap of its own.
+- **Fix candidate**: count a placement built broken as a placement of its wreck at its scale under the offset
+  (model_wrecks.offset_digest's variant), and the whole model not at all unless another placement builds it.
+
 ## Fire
 
 ### F-13: How map cars catch fire and explode

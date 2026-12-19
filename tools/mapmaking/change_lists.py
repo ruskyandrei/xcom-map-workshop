@@ -247,7 +247,9 @@ OPERATIONS = {
                         ('deg', 'degrees', 'its turn'), ('scale', 'size', 'its placement\'s own scale on the asset\'s size, each '
                                                          '0.01 to 100 across, a negative one mirroring that axis'),
                         ('flags', 'object', 'its flags {walking, cover, sight, floor, mouse: true or false}, over the asset\'s'),
-                        ('durability', 'durability', 'over its asset\'s hit points, where its asset breaks')],
+                        ('durability', 'durability', 'over its asset\'s hit points, where its asset breaks'),
+                        ('state', 'text', 'destroyed: built broken, as its asset\'s wreck alone or nothing (damage sets it '
+                                          'on one placed)')],
                        required=('asset', 'at')),
     'model-set': Operation('7b', 'Set a placed model\'s asset (another of the workspace\'s, at its current revision) or '
                            'its scale (null: the asset\'s size alone). Keeps its place, turn, flags, id and groups.',
@@ -361,7 +363,9 @@ OPERATIONS = {
                             [TARGET_FIELD, ('value', 'durability', 'changes only the selected piece'), WAS], required=('target', 'value')),
     'damage': Operation('8', 'Set initial damage for a base piece or a copy. Break needs a mesh or material change. '
                         'If the piece disappears (look "gone"), use delete for a standalone piece. '
-                        'Deleting an assembly member removes the whole assembly.',
+                        'Deleting an assembly member removes the whole assembly. A placed model takes destroyed or '
+                        'restore: built broken, it is its asset\'s wreck alone (or nothing where it leaves none), and one '
+                        'whose asset stays whole is refused.',
                         [TARGET_FIELD, ('state', 'text', 'damaged, destroyed or restore'), WAS], required=('target', 'state')),
     'missions': Operation('7c', 'The missions the map serves, as the Missions window lists them: `set` the whole list (null: '
                           'every one of the base map\'s), or `add` entries and `drop` positions of the list as it is. An '

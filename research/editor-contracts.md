@@ -1164,6 +1164,9 @@ level that adds destruction events at load says which archetypes its script pick
 
 ## 17. A prop built already broken (project schema 12, prefab schema 6)
 
+(A placed model takes `state: "destroyed"` too since stage B3, project schema 24 and prefab schema 12 grown in place:
+built as its asset's wreck alone, or as nothing; section 26.7 and 27h.)
+
 `state: "damaged" | "destroyed"` on an override (with no pose, alone, with flags or with a pose) or on an added copy
 of a piece asks the Build to build the prop in that state: the state's look (export 52, section 16) written on the
 piece, its events emptied (built damaged its damaged events, built destroyed both lists), its tiles worked out again
@@ -2459,6 +2462,18 @@ The findings are F-610 to F-617, F-710 to F-717 and F-729 to F-735.
   noted (`model-wreck-tiles`: model_tiles.of_wreck, its top a floor, F-715). The report's model row carries `breaks`
   {health, invincible, wreck, effect, blast, burnsFirst, cuts, bakedShadow}. With the asset's `bakedShadow` none every
   cut's request says `shadow: 'none'` and the note says it casts no baked shadow.
+- **A placement built broken** (stage B3, the plan's D30; project schema 24 and prefab schema 12, grown in place): the
+  record's `state: 'destroyed'` on a placed model (section 17's field, a prop's; a model has no damaged look). The
+  compiler (`ModelBreaks.built_broken`, [model_edits.py](../tools/editor/model_edits.py)) builds it as its asset leaves
+  it once broken: where the asset leaves a wreck, a plain placed model of the wreck asset at the placement's pose and
+  signed scale, its geometry under the whole model's `wreckOffset` (the request's `build.offset: {move, turn, size}`,
+  its variant key model_wrecks.offset_digest's, [model_writer.py](../tools/bake/model_writer.py) drawing the wreck
+  under it), its roles the whole model's with its top a floor (model_tiles.wreck_roles, F-715) and its collision the
+  wreck's: no destructible actor, no event, effect, blast or sound, lit by the bake at the wreck's own light density as
+  any model (`model-built-broken` note; its tiles noted as `model-wreck-tiles`; the report's model row `builtBroken:
+  {model, wreck, offset?}`). Where the asset leaves nothing, or its wreck is missing or breaks itself, nothing is built
+  (`model-built-broken`, a warning for the latter). A state but 'destroyed', or a model whose asset stays whole, is left
+  out with `model-state` saying why and what to do. A durability on it is ignored (`durability-built-broken`).
 - **Groups.** A breaking model is breakable in a group that breaks together (an indestructible placement stays, as a
   prop's); a model of several cuts in no such group gets a break group of its own, numbered after the user's
   (`model-cuts-break`), so its actors break as one.
@@ -3282,6 +3297,19 @@ own about which model may be a wreck or what a save refuses: it asks the server.
     offers Open the asset to make it break.
   - Tactical Preview's cover before and after a break is not offered: it reads the built grid, and a grid of the map
     after the break is one no Build makes yet.
+- **A placement built broken** (stage B3, D30): the Damage section ([made_breaking.js](../tools/viewer/web/made_breaking.js)
+  with `modelBroken`, [model_wreck.js](../tools/viewer/web/model_wreck.js)'s) shows for a placed model in the map view and
+  the prefab builder: Break (B) puts a model whose asset breaks in `destroyed` (its root's propState, the record's
+  `state`: [piece_records.js](../tools/viewer/web/piece_records.js), [project.js](../tools/viewer/web/project.js)
+  `validAdded`, [prefabs.py](../tools/viewer/prefabs.py)), Repair takes it out, each one undo step; a model whose
+  asset stays whole is told why (`brokenControls`, `brokenWhy`: [asset_breaks_rules.js](../tools/viewer/web/asset_breaks_rules.js)),
+  nothing changed. Built broken it is drawn as its wreck at the asset's offset, as Show the wreck draws it, its own
+  mesh put away and still picked where it stood, or as its box's outline where it leaves nothing; it has no ring, and
+  Show the wreck is not offered on it. The map maker sets it by `mapmaker patch apply`'s `damage` (destroyed or
+  restore on a placed model) and the `model` change's `state`, and `Doc.model(..., state='destroyed')`, each refusing a
+  model whose asset stays whole with the reason; `mapmaker check project` stands it as its wreck (its box, roles and
+  collision the wreck's under the offset, `project_checks.broken_box`), as nothing, or warns `model-state` where the
+  compile leaves it out.
 - **A wreck in the same file** (stage B3, the plan's D26; [asset_pairs.py](../tools/viewer/asset_pairs.py), the rule in
   [model_pair.py](../tools/bake/model_pair.py)): a file whose top-level objects (the scene's roots, as the one checked
   reader takes them: `model_file.scene_roots`) include some named `<name>_wreck` or `<name>_destroyed` (any case,

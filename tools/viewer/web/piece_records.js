@@ -21,7 +21,8 @@
 // - hidesWithFloor: listed with its building's floor though it collides with nothing (F-148); a key of the state only
 //   when set, so the state of a piece without it reads as it always has.
 // - state: a prop built already broken, 'damaged' or 'destroyed' (the broken props plan, S21; a root's propState); a key
-//   of the state only when set, as hidesWithFloor, and never on a piece made from numbers.
+//   of the state only when set, as hidesWithFloor, and never on a piece made from numbers but a placed model built
+//   broken ('destroyed' alone: its asset's wreck, or nothing, stage B3).
 // - sizeBy: a piece sized or mirrored (the size tool plan; schema 14): [x, y, z] over its actor's own scale in its own
 //   axes, a negative axis mirroring (a root's userData.sizeBy, gizmo.js); a key of the state only where it is not 1 on
 //   each axis (project.js sizeOrNull), and never on a piece made from numbers.
@@ -69,7 +70,8 @@ export function pieceState({ tinted = false, flags = null, generated = null, bla
            blasts: broken ? cloneBlasts(blasts) : null, breaksFurther: broken && breaksFurther === true,
            ...(hidesWithFloor === true ? { hidesWithFloor: true } : {}),
            ...(durability != null ? { durability } : {}),
-           ...(!made && PROP_STATES.includes(state) ? { state } : {}),
+           // (a placed model built broken, stage B3: destroyed alone; a made piece of numbers has no state)
+           ...((!made && PROP_STATES.includes(state)) || (made?.kind === 'model' && state === 'destroyed') ? { state } : {}),
            ...(size ? { sizeBy: size } : {}) };
 }
 

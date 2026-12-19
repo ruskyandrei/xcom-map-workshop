@@ -385,7 +385,16 @@ class FeatureChanges:
         entry = self.target(c['target'], c.get('was'))
         state = c['state']
         require(state in ('damaged', 'destroyed', 'restore'), 'Use damaged, destroyed or restore.')
-        require(entry.kind == 'piece' and entry.part in ('base', 'added'), 'Choose a base or added piece.')
+        if entry.part == 'added' and entry.kind == 'made model':
+            # (a placed model built broken, stage B3: its wreck alone, or nothing, as its asset leaves it)
+            require(state in ('destroyed', 'restore'), '%s is a placed model, built whole or broken: use destroyed or '
+                    'restore (a model has no damaged look).' % entry.target)
+            if state == 'destroyed':
+                import model_assets
+                problem = model_assets.broken_problem(self.assets, entry.record['generated'])
+                require(problem is None, '%s: %s' % (entry.target, problem))
+        else:
+            require(entry.kind == 'piece' and entry.part in ('base', 'added'), 'Choose a base or added piece, or a placed model.')
         if entry.part == 'base':
             self.set_override_field(entry.key, 'state', None if state == 'restore' else state)
         elif state == 'restore':

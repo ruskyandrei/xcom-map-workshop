@@ -1043,7 +1043,7 @@ const { addWallOpening, deleteWallOpening, groundPanel, roomOfSelection, slabPan
 // Break and Repair (made_breaking.js): blasts set off on a made wall, floor or roof, or on one of the map's own
 // fracturing pieces, the Break rows and tool, and a broken piece drawn.
 const { breakAt, breakRow, drawBroken, mapBreakable, propBreakable, redrawStates, startBreak, stopBreak } = createMadeBreaking({
-  $, assemblyOf, changeWall, drawLook, flashHint, gizmo, isMadeSlab, isMadeWall, madeRoot, pick, renderer, select,
+  $, assemblyOf, changeWall, drawLook, flashHint, gizmo, isMadeSlab, isMadeWall, madeRoot, modelBroken: modelWreck, pick, renderer, select,
   stopLookPick, stopPlacing, stopWallDrawing, world });
 // Delete, Reset piece and Reset all (delete_reset.js): a large step under the busy mark, Delete, Reset piece and
 // Reset all, each one undo step; made after the factories whose functions they call (nothing of them runs as

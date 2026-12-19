@@ -155,7 +155,7 @@ class Models(unittest.TestCase):
         self.assertEqual(report['models'][0]['revision'], 1)
 
     def test_refused_fields_and_records(self):
-        for extra, code in ((dict(state='broken'), 'model-field'),
+        for extra, code in ((dict(state='broken'), 'model-state'),
                             (dict(blasts=[]), 'model-field'), (dict(sizeBy=[2, 2, 2]), 'size-kind')):
             spec, report = self.compile([placed('Crate_copy1', **extra)])
             self.assertIn(code, fx.left_out(report), extra)

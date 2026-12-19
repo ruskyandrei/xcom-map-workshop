@@ -81,6 +81,15 @@ class StoreTests(unittest.TestCase):
             with self.assertRaises(ProjectError) as refused:
                 self.store.save(ID, doc, 1)
             self.assertIn(words, refused.exception.message)
+        # (built broken, stage B3: destroyed, as a project's; no damaged look; a piece of numbers has no state)
+        doc = prefab()
+        doc['pieces'].append(dict(model, state='destroyed'))
+        validate(doc, ID)
+        for bad in (dict(model, state='damaged'), dict(large_shell_piece(), state='destroyed')):
+            doc = prefab()
+            doc['pieces'].append(bad)
+            with self.assertRaises(ProjectError):
+                validate(doc, ID)
         cases = json.loads((Path(__file__).parent / 'model_durability_cases.json').read_text(encoding='utf-8'))
         for case in cases:
             doc = prefab()

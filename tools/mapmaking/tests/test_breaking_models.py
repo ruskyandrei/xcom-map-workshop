@@ -160,7 +160,7 @@ class Placements(unittest.TestCase):
         pieces = project_checks.Pieces(document, None, None, d.tags, assets=self.assets)
         result = command_results.Result('check project', 'yard')
         counts = model_break_checks.check(result, pieces, document, None, [0, 0, 0])
-        self.assertEqual(counts, dict(breaking=1, wrecksMissing=0, wholeWithDurability=1, blastsNear=1))
+        self.assertEqual(counts, dict(breaking=1, wrecksMissing=0, wholeWithDurability=1, blastsNear=1, builtBroken=0))
         codes = [f['code'] for f in result.findings]
         self.assertEqual(sorted(codes), ['durability-model-whole', 'model-blast-near'])
         near = next(f for f in result.findings if f['code'] == 'model-blast-near')
@@ -209,11 +209,65 @@ class Placements(unittest.TestCase):
         self.assertEqual(check(middle[0] + radius + 10), [])
 
 
+class BuiltBroken(Placements):
+    """A placement built broken (stage B3, D30) through the map maker: Doc.model's state, the damage change, and the
+    check standing it as its wreck (its box, roles and collision the wreck's), or as nothing, or warning that the compile
+    leaves it out."""
+
+    def test_a_placement_is_built_broken_by_doc_and_checked_as_its_wreck(self):
+        import command_results
+        import model_break_checks
+        import project_checks
+        d = self.doc
+        a = d.model('crate', 0, 0, 0, tag='crate', state='destroyed')
+        with self.assertRaises(ValueError) as caught:
+            d.model('stall', 960, 0, 0, state='destroyed')
+        self.assertIn('stays whole in battle', str(caught.exception))
+        with self.assertRaises(ValueError):
+            d.model('crate', 0, 0, 0, state='damaged')
+        records = {r['actor']: r for r in d.added}
+        self.assertEqual(records[a]['state'], 'destroyed')
+        document = d.document()
+        pieces = project_checks.Pieces(document, None, None, d.tags, assets=self.assets)
+        item = next(p for p in pieces.items if p['kind'] == 'model')
+        wreck = self.assets.model('crate-wreck')['facts']['box']
+        self.assertEqual((item['asset'], item['wreckOf'], item['how']), ('crate-wreck', 'crate', 'wreck'))
+        self.assertAlmostEqual(item['box'][5] - item['box'][4], wreck[5] - wreck[2], places=3)
+        self.assertTrue(item['roles']['floor'])
+        result = command_results.Result('check project', 'yard')
+        counts = model_break_checks.check(result, pieces, document, None, [0, 0, 0])
+        self.assertEqual((counts['builtBroken'], counts['breaking'], counts['blastsNear']), (1, 0, 0))
+        self.assertEqual([f['code'] for f in result.findings], [])
+        # (its asset made to stay whole since: warned, as the compile leaves it out)
+        r = self.assets.store.load('model', 'crate')
+        r.pop('breaks')
+        self.assets.store.save('model', 'crate', r, expected=r['revision'])
+        assets = type(self.assets)(self.assets.root, self.assets.cache)
+        result = command_results.Result('check project', 'yard')
+        model_break_checks.check(result, project_checks.Pieces(document, None, None, d.tags, assets=assets), document, None,
+                                 [0, 0, 0])
+        warning = next(f for f in result.findings if f['code'] == 'model-state')
+        self.assertIn('stays whole in battle', warning['message'])
+
+    def test_a_model_that_leaves_nothing_built_broken_has_no_box(self):
+        import project_checks
+        r = self.assets.store.load('model', 'crate')
+        r['breaks'] = dict(hitPoints=60)
+        self.assets.store.save('model', 'crate', r, expected=r['revision'])
+        assets = type(self.assets)(self.assets.root, self.assets.cache)
+        d = Doc(base(), self.scene, sf.kept_sources(), assets=assets)
+        d.model('crate', 0, 0, 0, tag='crate', state='destroyed')
+        item = next(p for p in project_checks.Pieces(d.document(), None, None, d.tags, assets=assets).items if p['kind'] == 'model')
+        self.assertEqual((item.get('box'), item['how'], item['builtBroken']['wreck']), (None, 'built broken: nothing', None))
+
+
 class ChangeLists(unittest.TestCase):
     def test_the_model_operation_takes_a_durability(self):
         import change_lists
         op = change_lists.OPERATIONS['model']
         self.assertIn('durability', [f[0] for f in op.fields])
+        self.assertIn('state', [f[0] for f in op.fields])
+        self.assertIn('placed model', change_lists.OPERATIONS['damage'].does)
 
 
 class Pairs(fx.Computer):

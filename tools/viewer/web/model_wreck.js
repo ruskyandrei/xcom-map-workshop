@@ -7,7 +7,12 @@
 //   offset to it (tools/bake/model_wrecks.py's rule), its own mesh put away meanwhile. A look on request: nothing of
 //   the map changes, and it is forgotten with the page (until a placement can start broken, as a prop's Damage does);
 // - its blast's ring round it, on the ground, while it is picked, and the map's tiles whose middles it reaches tinted
-//   (blast_ring.js, in ember).
+//   (blast_ring.js, in ember);
+// - a placement built broken (stage B3, D30: its record's `state` 'destroyed', a root's propState, set by the Damage
+//   section's Break and Repair, made_breaking.js): drawn as its wreck alone, as Show the wreck draws it, for as long as
+//   it is so; one whose asset leaves nothing (or stays whole: the Build leaves it out) drawn as its box's outline, its
+//   own mesh put away, still picked where it stood. It has no ring: built broken, it never blasts. The Damage section's
+//   controls and words for it are brokenControls's (asset_breaks_rules.js).
 // The presets are the server's (GET /assets/presets.json: asset_break_page.py), read once a page; a blast's place,
 // radius and reach on a placement are the Build's there, the server's for the model at the placement's signed scale
 // (GET /assets/models/<id>/reach.json?scale=: the compiler's rule, so the small blast, counted from the model's sides,
@@ -15,7 +20,7 @@
 // createModelWreck takes what it needs of app.js as one argument object; tick() runs each frame.
 import * as THREE from 'three';
 import { call } from './api.js';
-import { offsetOf, placedRings, placedWords, ringsOf, tilesReached, wreckPose } from './asset_breaks_rules.js';
+import { brokenControls, brokenNext, brokenWhy, offsetOf, placedRings, placedWords, ringsOf, tilesReached, wreckPose } from './asset_breaks_rules.js';
 import { makeBlastRing } from './blast_ring.js';
 import { isModel, scaleOf, scaleText } from './made_models.js';
 import { gridOrigin } from './map_grid.js';
@@ -25,6 +30,7 @@ export function createModelWreck({ $, content, flashHint, models, open, previewG
   const shown = new Map();         // root id -> { wid, group } of a placement whose wreck is shown
   const rings = new Map();         // root id -> { ring, tiles } of its blast while it is picked
   const reaches = new Map();       // an asset's content and a scale -> the server's blasts there, or a promise of them
+  const broken = new Map();        // root id -> { key, group, outline, waiting } of a placement built broken
   let presets = null, asking = null;
 
   const breaksOf = o => (isModel(o) ? models.recordOf(o.added.generated.model.asset)?.breaks ?? null : null);
@@ -60,7 +66,8 @@ export function createModelWreck({ $, content, flashHint, models, open, previewG
     // (a model that stays whole is opened from its Durability row, which says why: one way each)
     $('modelActs').hidden = Boolean(entry?.missing) || !open || !b;
     $('modelOpen').onclick = () => open?.(aid);
-    $('modelWreck').hidden = !b?.wreck;
+    // (built broken, it is drawn as its wreck already: nothing to show)
+    $('modelWreck').hidden = !b?.wreck || Boolean(roots.get(obj.id)?.userData.propState);
     const on = shown.has(obj.id);
     $('modelWreck').textContent = on ? 'Hide the wreck' : 'Show the wreck';
     $('modelWreck').setAttribute('aria-pressed', String(on));
@@ -121,6 +128,7 @@ export function createModelWreck({ $, content, flashHint, models, open, previewG
 
   // ---- the rings of the picked placements that blast, and the map's tiles they reach
   function ringFor(root) {
+    if (root.userData.propState) return null;            // (built broken: it never blasts)
     const o = root.userData.source, b = breaksOf(o), row = b?.blast ? blastOf(o, b.blast) : null;
     return row?.offered && row.blasts ? row : null;       // (one this editor does not offer the Build leaves out)
   }
@@ -132,8 +140,67 @@ export function createModelWreck({ $, content, flashHint, models, open, previewG
     return { tiles: tilesReached(around, 96, origin), origin, lift: root.position.y + 1.5 };
   }
 
+  // ---- a placement built broken: its wreck drawn as Show the wreck draws one, or its box's outline
+  function unbreak(id) {
+    const e = broken.get(id);
+    if (!e) return;
+    for (const g of [e.group, e.outline]) { g?.removeFromParent(); g?.geometry?.dispose?.(); }
+    broken.delete(id);
+    const root = roots.get(id);
+    for (const part of root?.userData.parts ?? []) if (part.userData.brokenHidden) { part.visible = true; delete part.userData.brokenHidden; }
+  }
+  function outlineOf(o) {
+    const box = models.recordOf(o.added.generated.model.asset)?.facts?.box, s = scaleOf(o.added.generated);
+    if (!box) return null;
+    const lo = [0, 1, 2].map(k => Math.min(box[k] * s[k], box[k + 3] * s[k])), hi = [0, 1, 2].map(k => Math.max(box[k] * s[k], box[k + 3] * s[k]));
+    const line = new THREE.Box3Helper(new THREE.Box3(new THREE.Vector3(lo[0], lo[2], lo[1]), new THREE.Vector3(hi[0], hi[2], hi[1])), 0x8a8f98);
+    line.name = 'built broken: nothing'; line.raycast = () => {};
+    return line;
+  }
+  function brokenTick() {
+    const want = [];
+    for (const root of roots.values()) if (root.userData.propState && !root.userData.deleted && isModel(root.userData.source)) want.push(root);
+    const ids = new Set(want.map(r => r.userData.source.id));
+    for (const id of [...broken.keys()]) if (!ids.has(id)) unbreak(id);
+    for (const root of want) {
+      const o = root.userData.source, id = o.id, b = breaksOf(o), wid = b?.wreck?.asset ?? null;
+      const key = `${wid}|${JSON.stringify(b?.wreckOffset ?? null)}|${JSON.stringify(scaleOf(o.added.generated))}`;
+      let e = broken.get(id);
+      if (e && e.key !== key) { unbreak(id); e = null; }
+      if (!e) {
+        if (shown.has(id)) hide(id);
+        e = { key, group: null, outline: null, waiting: Boolean(wid) };
+        broken.set(id, e);
+        if (wid) {
+          models.picture(wid).then(ready => {
+            if (broken.get(id) !== e) return;
+            e.waiting = false;
+            if (!ready) { e.outline = outlineOf(o); return; }
+            const group = new THREE.Group(); group.name = 'built broken';
+            const drawing = previewGroup(ready.parts, null, new THREE.Matrix4());
+            drawing.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.raycast = () => {}; } });
+            group.add(drawing);
+            group.matrixAutoUpdate = false;
+            group.matrix.copy(matrixOf(o, b));
+            e.group = group;
+          }, () => { if (broken.get(id) === e) { e.waiting = false; e.outline = outlineOf(o); } });
+        } else e.outline = outlineOf(o);
+      }
+      for (const g of [e.group, e.outline]) if (g && g.parent !== root) { root.add(g); root.updateMatrixWorld(true); }
+      for (const part of root.userData.parts ?? []) if (part.visible) { part.visible = false; part.userData.brokenHidden = true; }
+    }
+  }
+  /** The Damage section's controls of a placed model (made_breaking.js), or null for anything else. */
+  function controls(o, state) {
+    if (!isModel(o)) return null;
+    const b = breaksOf(o), aid = o.added.generated.model.asset;
+    return brokenControls(b, state, { wreckName: b?.wreck ? models.recordOf(b.wreck.asset)?.name ?? b.wreck.asset : null,
+                                      name: `Its model, ${models.recordOf(aid)?.name ?? aid},` });
+  }
+
   /** Each frame: the shown wrecks kept on their roots (a root drawn anew loses them), and the rings on what is picked. */
   function tick() {
+    brokenTick();
     for (const [id, w] of [...shown]) {
       const root = roots.get(id), o = root?.userData.source, b = breaksOf(o);
       if (!root || root.userData.deleted || b?.wreck?.asset !== w.wid) { hide(id); continue; }
@@ -170,11 +237,18 @@ export function createModelWreck({ $, content, flashHint, models, open, previewG
   }
 
   return {
-    panel, tick, toggle,
+    panel, tick, toggle, controls,
+    /** Whether `o` is a placed model (its Damage section is controls'). */
+    isModel: o => isModel(o),
+    /** The state Break puts a placed model in, or null; and why not. */
+    next: (o, state) => brokenNext(breaksOf(o), state),
+    why: (o, state) => brokenWhy(breaksOf(o), state, `Its model, ${models.recordOf(o.added.generated.model.asset)?.name ?? o.added.generated.model.asset},`),
     /** The test hooks' look: the placements whose wreck is shown, and the rings drawn. */
     info: () => ({ shown: [...shown.entries()].map(([id, w]) => ({ id, wreck: w.wid, matrix: w.group.matrix.toArray().map(v => Math.round(v * 1e4) / 1e4) })),
                    rings: [...rings.entries()].map(([id, r]) => ({ id, blast: r.ring.userData.blast, radius: r.ring.userData.radius, rings: r.ring.userData.rings,
                                                                    tiles: r.tiles.userData.tileList ?? [] })),
-                   presets: Boolean(presets) }),
+                   presets: Boolean(presets),
+                   broken: [...broken.entries()].map(([id, e]) => ({ id, drawn: e.group ? 'wreck' : e.outline ? 'outline' : 'waiting',
+                                                                     matrix: e.group ? e.group.matrix.toArray().map(v => Math.round(v * 1e4) / 1e4) : null })) }),
   };
 }

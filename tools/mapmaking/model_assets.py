@@ -102,6 +102,20 @@ class Assets:
         self.model(asset_id)
         return g
 
+    def built_broken(self, generated):
+        """What a placement of the model `generated` names is built as when built broken (its `state` 'destroyed',
+        stage B3): dict(wreck: its wreck's id or None (it leaves nothing), offset: model_wrecks.offset_of's or None), or
+        ValueError where it can't be (its asset stays whole, or can't be read)."""
+        import model_wrecks
+        record = self.model(generated['model']['asset'])['record']
+        b = record.get('breaks')
+        if not isinstance(b, dict):
+            raise ValueError('its model %s stays whole in battle, so it has no broken state to start in: set how it '
+                             'breaks first (mapmaker asset set %s --breaks nothing or --breaks wreck=<id>)'
+                             % (record.get('id') or generated['model']['asset'], generated['model']['asset']))
+        w = (b.get('wreck') or {}).get('asset')
+        return dict(wreck=w, offset=model_wrecks.offset_of(b))
+
     def box(self, generated):
         """The model's box about its pivot at its request's scale, [x0, x1, y0, y1, z0, z1] (the map maker's order), or
         None where the folder can't give it."""
@@ -152,3 +166,15 @@ def compile_with(ws, document, folder, compile):
 
 
 __all__ = ['Assets', 'compile_with']
+
+
+def broken_problem(assets, generated):
+    """Why a placement of `generated` can't be built broken (a model whose asset stays whole, or that can't be read),
+    or None."""
+    if assets is None:
+        return 'a model built broken is checked against the workspace\'s assets, and none are at hand'
+    try:
+        assets.built_broken(generated)
+    except ValueError as error:
+        return str(error)
+    return None

@@ -20,6 +20,10 @@ the small blast; its ring and tiles in the asset view, and round a placement of 
 to the Build's request (the project saved and compiled by the compiler itself over the run's scratch library and cache:
 its footprint, the blast's place and radius break_presets.placed_blasts gives).
 
+A placement built broken (stage B3, check_built_broken): the placed model picked and Break (B) pressed, its record
+starting destroyed, drawn as its wreck at the asset's offset with no ring, the Damage section saying it; undone, and
+Repair; a model that stays whole told why it can't start broken, nothing changed; and in the prefab builder the same.
+
 A wreck in the same file (stage B3, check_pair): a .glb holding a crate and a top-level Crate_wreck chosen through the
 Assets side's Import: the window's Wreck row offers A model and its wreck (the rows above it the whole half's) or One
 model (the whole file's), and Import as the pair makes both, the whole one leaving the other; its Reimport from a new
@@ -577,6 +581,55 @@ def check_small(ctx, fixture, stamp):
         page.close()
 
 
+def check_built_broken(page, m, b, builder=False):
+    """A placement of the model under test built broken and whole again; one that stays whole refused (the module's
+    notes)."""
+    placed = dict((asset, pid) for pid, asset in page.evaluate(MODELS))
+    piece = placed[m['subject']]
+    # (its record in the document as the page would save it, found by its actor)
+    state = ("id => { const s = viewer.roots.get(id).userData.source, actor = s.added?.actor ?? s.actor; "
+             "return viewer.editState().added.find(r => r.actor === actor)?.state ?? null; }")
+    page.evaluate('id => viewer.select(id)', piece)
+    page.wait_for_function("() => !document.querySelector('#pieceBreakBox').hidden", timeout=20000)
+    assert page.locator('#pieceBreak').is_enabled() and page.locator('#pieceRepair').is_disabled()
+    assert 'start the battle broken' in page.locator('#pieceBreak').get_attribute('title')
+    key(page, 'b')
+    page.wait_for_function("id => viewer.roots.get(id).userData.propState === 'destroyed'", arg=piece, timeout=10000)
+    if not builder:
+        assert page.evaluate(state, piece) == 'destroyed'
+    page.wait_for_function("id => viewer.modelWreck.info().broken.some(e => e.id === id && e.drawn === 'wreck')", arg=piece, timeout=30000)
+    got = next(e for e in page.evaluate('() => viewer.modelWreck.info()')['broken'] if e['id'] == piece)
+    mx = got['matrix']
+    assert abs(mx[12] - b['wreckOffset']['move'][0]) < 1e-3 and abs(mx[14] - b['wreckOffset']['move'][1]) < 1e-3, mx
+    assert page.evaluate("id => viewer.roots.get(id).userData.parts.every(p => !p.visible)", piece)
+    assert f"Starts broken: built as its wreck, {m['wreckName']}, alone" in page.locator('#pieceBroken').inner_text()
+    assert page.locator('#pieceRepair').is_enabled() and page.locator('#modelWreck').is_hidden()
+    page.wait_for_function("id => !viewer.modelWreck.info().rings.some(r => r.id === id)", arg=piece, timeout=10000)
+    key(page, 'Control+z')
+    page.wait_for_function("id => !viewer.roots.get(id).userData.propState", arg=piece, timeout=10000)
+    page.wait_for_function("id => !viewer.modelWreck.info().broken.some(e => e.id === id)", arg=piece, timeout=10000)
+    assert page.evaluate("id => viewer.roots.get(id).userData.parts.every(p => p.visible)", piece)
+    if not builder:
+        assert page.evaluate(state, piece) is None
+    key(page, 'b')
+    page.wait_for_function("id => viewer.roots.get(id).userData.propState === 'destroyed'", arg=piece, timeout=10000)
+    page.locator('#pieceRepair').click()
+    page.wait_for_function("id => !viewer.roots.get(id).userData.propState", arg=piece, timeout=10000)
+    page.evaluate('() => viewer.select(null)')
+    if builder or m['wreck'] not in placed:
+        return
+    # a model that stays whole: Break says why, and nothing changes
+    whole = placed[m['wreck']]
+    page.evaluate('id => viewer.select(id)', whole)
+    page.wait_for_function("() => !document.querySelector('#pieceBreakBox').hidden", timeout=20000)
+    assert page.locator('#pieceBreak').is_disabled()
+    assert 'stays whole in battle' in page.locator('#pieceBreak').get_attribute('title')
+    key(page, 'b')
+    page.wait_for_function("() => document.querySelector('#dragHint').textContent.includes('stays whole in battle')", timeout=10000)
+    assert page.evaluate("id => viewer.roots.get(id).userData.propState ?? null", whole) is None
+    page.evaluate('() => viewer.select(null)')
+
+
 def check_pair(ctx, stamp):
     """A model and its wreck imported from one file, and reimported (the module's notes)."""
     import tempfile
@@ -653,10 +706,12 @@ def check_breaking(ctx):
         place(page, m['subjectName'], (0.48, 0.55))
         place(page, m['wreckName'], (0.6, 0.6))
         check_placed(page, m, b, blast)
+        check_built_broken(page, m, b)
         builder = open_viewer(ctx.browser, page.url.split('?')[0] + '?prefab=new', errors)
         try:
             place(builder, m['subjectName'], (0.5, 0.55))
             check_placed(builder, m, b, blast, builder=True)
+            check_built_broken(builder, m, b, builder=True)
         finally:
             builder.close()
         check_build(page, m, blast, b, stamp)

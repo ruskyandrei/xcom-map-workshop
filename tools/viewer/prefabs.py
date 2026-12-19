@@ -366,7 +366,13 @@ def check_piece(piece, what):
         if piece.get('hidesWithFloor', True) is not True: raise bad(f'{what}\'s hidesWithFloor is not true.')
         # (built already broken: damaged or destroyed, as a project's; whether the piece has that look is the compiler's)
         if 'state' in piece and piece['state'] not in STATES: raise bad(f'{what}\'s state is not damaged or destroyed.')
-        if 'state' in piece and 'generated' in piece: raise bad(f'{what} is made from numbers: it has no state.')
+        # (a placed model built broken, stage B3: destroyed, its wreck alone or nothing, as a project's; whether its asset
+        # breaks is the compiler's to say, which a prefab's file can't know)
+        if 'state' in piece and 'generated' in piece and not (isinstance(piece['generated'], dict)
+                                                              and piece['generated'].get('kind') == 'model'):
+            raise bad(f'{what} is made from numbers: it has no state.')
+        if 'state' in piece and isinstance(piece.get('generated'), dict) and piece['state'] != 'destroyed':
+            raise bad(f'{what} is a placed model, built whole or broken (destroyed): it has no damaged look.')
         # (sized or mirrored, the size tool plan: three numbers over the actor's own scale, none zero, as a project's;
         # never on a piece made from numbers, which keeps sizes of its own)
         if 'sizeBy' in piece:

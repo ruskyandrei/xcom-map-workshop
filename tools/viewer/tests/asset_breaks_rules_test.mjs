@@ -7,6 +7,9 @@
 // Run: node tools/viewer/tests/asset_breaks_rules_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { brokenControls, brokenNext, brokenWhy } from '../web/asset_breaks_rules.js';
+import { validAdded } from '../web/project.js';
+import { pieceState, recordFields, stateOf } from '../web/piece_records.js';
 import { blastWarning, burnsOf, coverWords, foldValue, hitPointsTyped, leftOf, leftOutWords, movedOffset, offsetOf, offsetRecord, offsetWords,
          placedRings, placedWords, presetLists, presetRowShown, presetsWeight, ringsOf, shadowOf, sizedOffset, tilesReached, tilesWords, turnedOffset, withBlast, withBurns,
          withEffect, withHitPoints, withLeft, withOffset, withShadow, withWreck, wreckPoint, wreckPose } from '../web/asset_breaks_rules.js';
@@ -185,3 +188,38 @@ assert.deepEqual(staleReasons(none, plain), ['its baked shadow']);
 assert.deepEqual(staleReasons(plain, bakeRequest({ record: r0, base, edit: base, stage })), []);
 assert.equal('breaks' in bakeRequest({ record: r0, base, edit: { ...base, breaks: null }, stage }).changes, false);      // (whole and kept: the same bake)
 console.log('asset_breaks_rules_test: ok');
+
+// ---- a placement built broken (stage B3, D30): Break puts a breaking model in 'destroyed', Repair takes it out; one
+// whose asset stays whole has no state to start in, said; the record keeps 'destroyed' on a model and nothing else
+{
+  const leaves = { hitPoints: 60, wreck: { asset: 'crate-wreck', revision: 1 } }, nothing = { hitPoints: 60 };
+  assert.equal(brokenNext(leaves, null), 'destroyed');
+  assert.equal(brokenNext(leaves, 'destroyed'), null);
+  assert.equal(brokenNext(null, null), null);
+  assert.match(brokenWhy(null, null, 'Its model, Crate,'), /^Its model, Crate, stays whole in battle, so it has no broken state to start in/);
+  assert.match(brokenWhy(leaves, 'destroyed'), /Repair builds it whole again/);
+  assert.equal(brokenWhy(leaves, null), null);
+  let c = brokenControls(leaves, null, { wreckName: 'Crate wreck' });
+  assert.deepEqual([c.canBreak, c.canRepair, c.note], [true, false, '']);
+  assert.match(c.break, /start the battle broken \(B\): built as its wreck, Crate wreck, alone, where it is left once it breaks/);
+  c = brokenControls(leaves, 'destroyed', { wreckName: 'Crate wreck' });
+  assert.deepEqual([c.canBreak, c.canRepair, c.note], [false, true, 'Starts broken: built as its wreck, Crate wreck, alone']);
+  c = brokenControls(nothing, 'destroyed');
+  assert.equal(c.note, 'Starts broken: its model leaves nothing, so nothing is built here');
+  c = brokenControls(null, null, { name: 'Its model, Crate,' });
+  assert.deepEqual([c.canBreak, c.canRepair], [false, false]);
+  assert.match(c.break, /stays whole in battle/);
+  assert.match(brokenControls(null, 'destroyed').note, /the Build leaves it out/);
+  const model = { id: 'a', actor: 'TheWorld.PersistentLevel.XComLevelActor_2_copy1', location: [0, 0, 0], rotation: [0, 0, 0],
+                  from: { package: 'URB_Bar', level: 'base', actor: 'TheWorld.PersistentLevel.XComLevelActor_2' },
+                  components: ['TheWorld.PersistentLevel.XComLevelActor_2.StaticMeshComponent_0'],
+                  generated: { kind: 'model', version: 1, model: { asset: 'crate', revision: 1 } } };
+  assert.ok(validAdded(model));
+  assert.ok(validAdded({ ...model, state: 'destroyed' }));
+  assert.ok(!validAdded({ ...model, state: 'damaged' }));
+  assert.ok(!validAdded({ ...model, generated: { kind: 'ground', ground: {} }, state: 'destroyed' }));
+  assert.equal(stateOf({ ...model, state: 'destroyed' }).state, 'destroyed');
+  assert.equal(recordFields(pieceState({ generated: model.generated, state: 'destroyed' })).state, 'destroyed');
+  assert.equal(pieceState({ generated: model.generated, state: 'damaged' }).state, undefined);
+  assert.equal(pieceState({ generated: { kind: 'fracWall', wall: {} }, state: 'destroyed' }).state, undefined);
+}

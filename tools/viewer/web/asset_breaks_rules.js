@@ -236,3 +236,35 @@ export function placedWords(breaks, { wreckName = null, blast = null, effect = n
   }
   return out.join(' ');
 }
+
+// ---- a placement built broken (stage B3, D30): its record's `state` 'destroyed', built as its asset's wreck alone, or
+// as nothing where its asset leaves nothing (tools/editor/model_breaking.py built_broken); a model whose asset stays
+// whole has no broken state to start in.
+const BROKEN_HOW = 'Break builds a placed model as its asset leaves it once broken: its wreck alone, giving the wreck\'s tiles and '
+  + 'cover and lit as any model, with no blast, effect or sound and nothing to break further; or nothing, where its asset leaves '
+  + 'nothing. Repair builds it whole again.';
+
+/** The state Break puts a placed model in ('destroyed'), or null: it is broken already, or its asset stays whole. */
+export const brokenNext = (breaks, state) => (breaks && !state ? 'destroyed' : null);
+
+/** Why Break does nothing on a placed model, or null where it breaks it. */
+export function brokenWhy(breaks, state, name = 'its model') {
+  if (!breaks) return `${name} stays whole in battle, so it has no broken state to start in: Open the asset to make it break first`;
+  return state ? 'It starts broken already: Repair builds it whole again' : null;
+}
+
+/** The Damage section's controls of a placed model (as prop_breaking.js propControls gives a prop's): Break, Repair,
+ *  the note and the words; `wreckName` its asset's wreck's name. */
+export function brokenControls(breaks, state, { wreckName = null, name = 'its model' } = {}) {
+  const leaves = breaks?.wreck ? `its wreck, ${wreckName ?? breaks.wreck.asset}, alone` : 'nothing';
+  const note = !state ? '' : !breaks ? `Starts broken, but ${name} stays whole: the Build leaves it out. Repair it, or make its model break`
+    : breaks.wreck ? `Starts broken: built as ${leaves}` : 'Starts broken: its model leaves nothing, so nothing is built here';
+  return {
+    canBreak: Boolean(brokenNext(breaks, state)), canRepair: Boolean(state), note,
+    break: !breaks ? `${brokenWhy(breaks, state, name)}.`
+      : state ? 'It starts the battle broken already. Repair builds it whole again.'
+      : `This model will start the battle broken (B): built as ${leaves}${breaks.wreck ? ', where it is left once it breaks' : ''}. Ctrl+Z undoes the change.`,
+    repair: state ? 'Build it whole again, as it breaks in battle. Ctrl+Z undoes the change.' : 'It is whole already.',
+    how: BROKEN_HOW,
+  };
+}

@@ -8,8 +8,13 @@ and the viewer's modules, never the compiler.
     .model_add(rec, where)  the record placed, or left out with its reason (Compiler.error with its record, so it goes to
                             the report's leftOut and the project keeps it): a model whose asset the capture lacks
                             (missing, of a newer editor, unreadable or damaged), one the map has no donor for
-                            (model_donor.none_words), a refused field (state, blasts, partner, a tint), a
+                            (model_donor.none_words), a refused field (blasts, partner, a tint), a
                             model the Build can't make (made_model.ModelBuildError: a chart past the lightmap's limit).
+                            A placement built broken (`state` 'destroyed', stage B3, D30) is built as its wreck alone
+                            (model_breaking.built_broken: the wreck asset at the placement's pose and scale under its
+                            whole model's offset, `build.offset`, lit by the bake as any model, its tiles and cover the
+                            wreck's with its top a floor), or as nothing where its asset leaves nothing; one whose asset
+                            stays whole, or 'damaged', is left out saying why
                             A model whose asset breaks (`breaks`) carries the Build's request of it in each cut's
                             `build.breaks` (model_breaking.py), its `durability` over the asset's hit points; on one
                             that stays whole a durability is ignored with a warning
@@ -34,11 +39,11 @@ import model_breaking
 import made_model
 import model_collision
 import model_donor
+import model_wrecks
 import piece_flags
 from compiler_tables import short, tidy
 
-REFUSED = (('state', 'a model is built as it is drawn: it has no broken state'),
-           ('blasts', 'a model breaks by its asset (its hit points, its wreck), never by blasts painted on it'),
+REFUSED = (('blasts', 'a model breaks by its asset (its hit points, its wreck), never by blasts painted on it'),
            ('breaksFurther', 'a model breaks by its asset, not by blasts painted on it'),
            ('partner', 'a model is a piece of its own, of no assembly'),
            ('tinted', 'a model is built in its own textures'))
@@ -98,6 +103,13 @@ class ModelEdits:
             if rec.get(field) not in (None, False):
                 self.refuse(rec, where, 'model-field', '%s is not set on a model: %s' % (field, why))
                 return
+        broken = None
+        if rec.get('state') not in (None, False):
+            # (built broken: its wreck alone, or nothing; model_breaking.built_broken says why where it is neither)
+            broken = self.breaking.built_broken(rec, out, where)
+            if broken is None:
+                return
+            g = dict(g, model=dict(asset=broken['wreck'], revision=broken['revision']))
         aid = g['model']['asset']
         got = self.asset(aid, rec, where)
         if got is None:
@@ -110,8 +122,9 @@ class ModelEdits:
         scale = asset_refs.scale_of(g)
         density = float(record['light']['density'])
         mode = record['collision']['mode']
-        key = made_model.variant_key(row['digest'], scale, mode, density)
-        geo = self.geometry[aid]
+        offset = (broken or {}).get('offset')
+        key = made_model.variant_key(model_wrecks.offset_digest(row['digest'], offset), scale, mode, density)
+        geo = model_wrecks.placed(self.geometry[aid], offset, record) if offset else self.geometry[aid]
         coll = made_model.made_collision(geo, mode, (record['collision'] or {}).get('cell'))
         if coll.get('error'):
             self.refuse(rec, where, coll['error']['code'], coll['error']['message'])
@@ -137,20 +150,22 @@ class ModelEdits:
         n = len(lay['cuts'])
         first = len(self.c.copies)
         actors = []
-        roles = piece_flags.model_roles(record)
+        # (built broken: the roles its wreck stands with after a break, its whole model's with its top a floor, F-715)
+        roles = piece_flags.model_roles(record) if broken is None else model_tiles_wreck_roles(broken['record'])
         bound = bound_slots(record, self.assets, lambda code, words: self.c.warn(code, '%s, %s' % (short(out), words),
                                                                                  **where))
         plans = slot_plans(geo, bound)
         # (a model whose asset breaks: the first cut leaves its wreck and plays its presets, the others hide; one that
         # stays whole has none, its request as before: model_breaking.py)
-        leaves, hides = self.breaking.request(rec, out, record, scale, n, where, pose)
+        leaves, hides = self.breaking.request(rec, out, record, scale, n, where, pose) if broken is None else (None, None)
         for k in range(n):
             lo, hi = lay['boxes'][k] if n > 1 else lay['box']
             breaks = leaves if k == 0 else hides
             gen = dict(g, build=dict(digest=row['digest'], cut=[k, n], placement=placement, roles=roles,
                                      collides=piece_flags.model_collides(record),
                                      box=[float(v) for j in range(3) for v in (lo[j], hi[j])],
-                                     **({'slots': plans} if plans else {}), **({'breaks': breaks} if breaks else {})))
+                                     **({'slots': plans} if plans else {}), **({'breaks': breaks} if breaks else {}),
+                                     **({'offset': offset} if offset else {})))
             name = out if n == 1 else '%s_part%d' % (out, k + 1)
             actors.append(short(name))
             extra = dict(piece=k + 1, member='added|' + out, whole=short(out)) if n > 1 else None
@@ -171,7 +186,9 @@ class ModelEdits:
         self.c.note('generated-model', "%s is the model %s (revision %d, %d triangles, %d material%s), made on a copy of "
                     "%s; %s, and its collision is %s" % (
                         short(out), aid, row['revision'], lay['counts']['triangles'], slots, '' if slots == 1 else 's',
-                        short(donor['actor']), 'it breaks in battle at %s' % breaking if breaking else "it doesn't break",
+                        short(donor['actor']), 'it breaks in battle at %s' % breaking if breaking else
+                        'built broken, the wreck of the model %s, as a model of its own: it breaks no further, plays '
+                        'nothing and is lit by the bake' % broken['whole'] if broken else "it doesn't break",
                         collision_words(coll)), **where)
         for n in coll.get('notes') or []:
             if n['code'] in ('collision-leak', 'collision-closed', 'collision-none', 'collision-given-none'):
@@ -182,19 +199,23 @@ class ModelEdits:
                 # warning: the game shows it otherwise; the rest are notes)
                 say = self.c.warn if n['code'] in SLOT_WARNINGS else self.c.note
                 say('model-' + n['code'], '%s, its slot "%s": %s' % (short(out), slot_row['name'], n['words']), **where)
-        self.cover_gaps(rec, out, geo, scale, mode, record, pose, roles, where)
+        self.cover_gaps(rec, out, geo, scale, mode, record, pose, roles, where, broken)
         if not any(w['code'] == 'model-quick-light' for w in self.c.notes):
             self.c.note('model-quick-light', 'a quick build lights each made piece evenly (a model too: KB-41); a baked '
                         'build gives it its own light and shadows')
         self.uses.setdefault(aid, []).append(placement)
+        if broken:
+            self.uses.setdefault(broken['whole'], []).append(placement)
         self.placed.append(dict(placement=placement, actor=short(out), asset=aid, named=g['model']['revision'],
                                 revision=row['revision'], digest=row['digest'], scale=[tidy(v, 6) for v in scale],
                                 key=made_model.key_digest(key)[:16], cuts=actors, donor=short(donor['actor']),
                                 hint=donor['hint'], slots=slots, sections=slots,
                                 mirrored=made_model.mirrors(scale), collision=mode,
-                                **({'breaks': self.breaking.report(out)} if breaking else {})))
+                                **({'breaks': self.breaking.report(out)} if breaking else {}),
+                                **({'builtBroken': dict(model=broken['whole'], wreck=aid,
+                                                        **({'offset': offset} if offset else {}))} if broken else {})))
 
-    def cover_gaps(self, rec, out, geo, scale, mode, record, pose, roles, where):
+    def cover_gaps(self, rec, out, geo, scale, mode, record, pose, roles, where, broken=None):
         """A placed model whose collision fills a tile and gives the next none (F-318: a side 32 to 56 units into its
         tile), forecast from its solids at its place and turn on the map's tile grid over flat ground at its foot
         (model_tiles.forecast, the Build's tile emulation): a warning naming the tiles, as `cover-gap` is for a sized
@@ -216,6 +237,9 @@ class ModelEdits:
         foot = min(float(c[:, 2].min()) for c in corners)
         f = model_tiles.forecast(elements, loc, rot, self.c.grid_origin, foot, flags)
         self.forecasts[short(out)] = f
+        if broken:
+            # (its tiles as built: its wreck's, said as a breaking placement's wreck tiles are)
+            self.c.note('model-wreck-tiles', '%s, built broken: its wreck %s' % (short(out), model_tiles.words(f)), **where)
         if f['gaps']:
             sides = sorted({w for g in f['gaps'] for w in g['ways']})
             self.c.warn('cover-gap', '%s ends in %d tile%s past its side: the game fills each, so no one stands there, '
@@ -230,8 +254,8 @@ class ModelEdits:
         """The box a model's copy (the compiler's request, with its `build`) stands in, in its mesh's frame."""
         record = self.assets.model(generated['model']['asset'])['record']
         scale = asset_refs.scale_of(generated)
-        key = made_model.variant_key(generated['build']['digest'], scale, record['collision']['mode'],
-                                     float(record['light']['density']))
+        digest = model_wrecks.offset_digest(generated['build']['digest'], generated['build'].get('offset'))
+        key = made_model.variant_key(digest, scale, record['collision']['mode'], float(record['light']['density']))
         geo, lay = self.layouts[key]
         cut = tuple(generated['build']['cut'])
         lo, hi = lay['boxes'][cut[0]] if cut[1] > 1 else lay['box']
@@ -263,6 +287,11 @@ class ModelEdits:
                              digest=r.get('digest'), placements=sorted(self.uses.get(r['id'], [])),
                              **({'reason': r['reason']} if r.get('reason') else {})))
         return dict(models=sorted(self.placed, key=lambda r: r['placement']), assets=rows)
+
+
+def model_tiles_wreck_roles(record):
+    import model_tiles
+    return model_tiles.wreck_roles(record)
 
 
 def slot_plans(geo, bound=None):
