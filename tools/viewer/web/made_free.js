@@ -188,6 +188,8 @@ export function freeNumbers(kind, n, ends = null, pose = null, posts = null, zon
     // (each face's trims apart from what it shows: made_materials.js trimsOf, in the Build's spelling)
     const trims = tidyTrims(trimsOf(n.sides), ownMesh(n));
     if (trims) out.trims = trims;
+    // (the pieces a break makes against its look's: tools/bake/wall_fragments.py's preset, left out for its look's)
+    if (n.fragments) out.fragments = n.fragments;
     if (zones?.slotMapping) out.slotMapping = structuredClone(zones.slotMapping);
   } else if (kind === 'fracSlab') out.holes = (n.holes ?? []).map(h => ({ x0: h.x0, x1: h.x1, y0: h.y0, y1: h.y1 }));
   else {

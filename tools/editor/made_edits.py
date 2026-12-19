@@ -50,6 +50,7 @@ import made_materials
 import frac_wall     # (loaded already: ground's import loads it)
 import uv_mapping
 import wall_faces
+import wall_fragments
 import wall_posts
 import wall_profile
 
@@ -889,6 +890,33 @@ class MadeEdits:
                         "%g in from where its look's trims stood; its collision and cover are its look's"
                         % (name, X, round(proud, 3)), face=X, **where)
 
+    def fragments_field(self, numbers, name, where):
+        """A wall's `fragments` (wall_fragments.PRESETS: the pieces a break makes against its look's) checked and said:
+        one the Build makes is noted with its cells and about how many fragments it makes where its look makes how
+        many (its lattice's seeds, before its gaps cut them); null is taken out (its look's); another is refused (False:
+        the wall is left out, as any malformed numbers)."""
+        value = numbers.get('fragments')
+        if value is None:
+            numbers.pop('fragments', None)
+            return True
+        try:
+            wall_fragments.check(value)
+        except ValueError as error:
+            self.c.error('malformed', '%s: %s, so it is left out of the build' % (name, error), field='fragments', **where)
+            return False
+        try:
+            n = looks.resolved({'kind': 'fracWall', 'version': 0, 'wall': numbers})['wall']
+            R = frac_wall.shaped(n)
+            own = frac_wall.shaped(dict(n, fragments=None))
+            count, was = len(frac_wall.free_seeds(n, R)), len(frac_wall.free_seeds(n, own))
+        except (looks.LookError, ValueError, KeyError, TypeError):
+            return True         # (the Build's own check of the numbers says what is wrong)
+        self.c.note('fragments-preset', "%s breaks into %s pieces than its look's: cells %g along by %g up where its "
+                    "look's are %g by %g, about %d fragments where its look makes %d (its mesh, and the Build, about as "
+                    'much heavier or lighter)' % (name, value, *R['cell'], *own['cell'], count, was),
+                    fragments=value, count=count, look=was, **where)
+        return True
+
     def free_generated(self, rec, g, num, where):
         """A free-form request (FREE_VERSION) checked and put into the Build's free version (BUILD_FREE_VERSION): its
         numbers as they are, less `plain` (warned of: the Build makes the kind's default look), with `mappingOrigin`
@@ -962,6 +990,8 @@ class MadeEdits:
                 return False
             if 'trims' in numbers:
                 self.trims_notes(numbers, name, where)
+        if kind == 'wall' and 'fragments' in numbers and not self.fragments_field(numbers, name, where):
+            return False
         # (its zones' materials, and their mappings: zone_edits.py; the copies take its rows)
         numbers = self.c.zone_edits.lower(rec, named, g['kind'], numbers, name, where)
         origin = mapping_origin(g['kind'], world_mapping(numbers), *pose) if well else None

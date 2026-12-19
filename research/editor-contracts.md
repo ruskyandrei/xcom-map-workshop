@@ -2119,6 +2119,16 @@ The caps, ends, inside faces, collision, cells, seed, colours and lightmap stay 
 none is noted with how far in from its look's trims it stands (`trims-none`). The page's mesh (`GET
 /generated/fracwall.glb`) takes the same `trims`.
 
+**A wall's fragments** ([wall_fragments.py](../tools/bake/wall_fragments.py), stage M3b). A free wall's numbers may
+carry `fragments`, `'smaller'` or `'larger'`: the cells a break cuts it into are its look's scaled by 1/sqrt(2) or
+sqrt(2) each way (about twice or about half the fragments, its mesh about as much heavier or lighter), kept inside the
+range of the game's own walls (42.6 to 153.6 along, 42.8 to 189.9 up: no preset makes a piece no game wall has); its
+jitter (every look's 0.3) and its seed stay, so it breaks the same way each Build. Left out (or null, which the
+compiler takes out), its look's cells: the outline, collision and fragments as before. It sits in the wall's numbers,
+not in its materials: it is the body's (the plan's 12.3), and a saved look that keeps a wall's look-bearing fields
+keeps it. Another value is refused (`malformed` with `field: fragments`, the piece left out); one the Build makes is
+noted (`fragments-preset`: its cells, about how many fragments against its look's). The page's mesh takes it as is.
+
 **The compiler** ([zone_edits.py](../tools/editor/zone_edits.py), a compiler family). Every zone is judged before
 anything is written, from the capture of the index's entries (`material_source.capture`, once per compile): the
 fitness rule (section 25) for `fracturing` (walls, floors, roofs) or `ground` (ground shapes) decides. Left off, the

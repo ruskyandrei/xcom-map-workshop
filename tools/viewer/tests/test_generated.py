@@ -193,6 +193,16 @@ class FracWall(unittest.TestCase):
             with self.assertRaises(generated.GeneratedError, msg=bad):
                 generated.Meshes().fracwall(json.dumps(dict(free, trims=bad)))
 
+    def test_a_walls_fragments_are_drawn_as_the_build_makes_them(self):
+        # (stage M3b, wall_fragments.py) smaller pieces than its look's: more fragments in the mesh; another value refused
+        free = dict(free=1, x0=0.0, x1=384.0, y0=-8.0, y1=8.0, z0=-16.0, z1=384.0, seed=2, tall='repeat', openings=[])
+        count = lambda numbers: len(generated.frac_wall.build(generated.free_numbers('wall', json.dumps(numbers)))['mesh']['fractured']['fragments'])
+        self.assertGreater(count(dict(free, fragments='smaller')), 1.5 * count(free))
+        meshes = generated.Meshes()
+        self.assertIsNot(meshes.fracwall(json.dumps(dict(free, fragments='larger'))), meshes.fracwall(json.dumps(free)))
+        with self.assertRaises(generated.GeneratedError):
+            meshes.fracwall(json.dumps(dict(free, fragments='tiny')))
+
     def test_a_one_storey_wall_is_drawn_a_storey_high(self):
         built = generated.frac_wall.build(generated.wall_numbers(json.dumps(dict(x0=0, x1=192, storeys=1))))
         self.assertEqual(max(p[2] for p in built['mesh']['lods'][0]['positions']), 192.0)

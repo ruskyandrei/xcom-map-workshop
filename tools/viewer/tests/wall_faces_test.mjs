@@ -128,6 +128,9 @@ const free = { free: 1, x0: 0, x1: 384, y0: -8, y1: 8, z0: -16, z1: 384, seed: 3
   const n = freeNumbers('fracWall', { ...free, sides: { A: { trims: 'none' }, B: { base: 'A', trims: { look: look(ICE), side: 'A' } } } });
   assert.deepEqual([n.sides, n.trims], [{ B: 'A' }, { A: 'none', B: { look: look(ICE), side: 'A' } }]);
   assert.equal(freeNumbers('fracWall', free).trims, undefined);
+  // (a wall's fragments go to its mesh as the Build takes them: stage M3b, wall_fragments.py)
+  assert.equal(freeNumbers('fracWall', { ...free, fragments: 'smaller' }).fragments, 'smaller');
+  assert.equal('fragments' in freeNumbers('fracWall', { ...free, fragments: null }), false);
 }
 globalThis.fetch = was;
 forgetLooks();

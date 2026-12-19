@@ -87,6 +87,7 @@ import free_form
 from free_form import NumbersError
 from made_mesh import Faces, _dot, _norm, assemble, poly_area3
 import uv_mapping
+import wall_fragments
 import wall_profile
 from wall_profile import STOREY_HEIGHT, lowered, storey_cut
 
@@ -234,7 +235,8 @@ def _shaped(wall):
 # wall_profile.sided, the wall sides plan), or {look: {mesh, measure, recipe}, side}, a side of another look, its
 # slots after the wall's own (wall_profile.faced, the wall faces from any look plan); `trims` {A, B}, what each face's
 # trims are apart from what it shows: 'none', a side of its look or {look, side} of another (wall_profile.faced, stage
-# M3b); `look` and `plain` as the request says. `storeys` means
+# M3b); `fragments`, the size of the pieces a break makes against its look's: one of wall_fragments.PRESETS ('smaller',
+# 'larger'; left out, its look's cells); `look` and `plain` as the request says. `storeys` means
 # nothing there. The cells' seeds are a lattice of the look's cell size counted from the frame's origin (the whole
 # wall's, for a piece), each lattice cell's seed placed in it by a hash of the seed and the cell's place, so a change of
 # size moves only the cells it cuts (free_seeds). A leaning end's cells are a column of bands, so nothing but the end
@@ -273,12 +275,14 @@ def whole_origin(wall):
 
 def free_shaped(wall):
     """The recipe of a free wall (the block's comment): its look's outline at its faces, bottom and top, and its band
-    (wall_profile.free_shape), with `uvShift` its origin along the whole wall for a piece of one."""
+    (wall_profile.free_shape), its cells those of its `fragments` (wall_fragments.applied: its look's when left out),
+    with `uvShift` its origin along the whole wall for a piece of one."""
     base = look_of(wall)
     half = float(base['half'])
     R = wall_profile.free_shape(base, float(wall.get('y0', -half)), float(wall.get('y1', half)),
                                 float(wall.get('z0', base['bottom'])), float(wall.get('z1', base['top'])),
                                 wall.get('band'), wall.get('sides'), wall.get('trims'))
+    R = wall_fragments.applied(R, wall.get('fragments'))
     return dict(R, uvShift=whole_origin(wall)[0]) if wall.get('whole') else R
 
 
@@ -339,6 +343,7 @@ def check_free(wall):
         if other is not None and not (isinstance(other.get('recipe'), dict) and general(other['recipe'])):
             raise NumbersError('trims', "a free wall's face %s takes its trims from a side of the look of %s, with no "
                                'measured recipe given (the Build resolves it: looks.py)' % (X, other['mesh']))
+    wall_fragments.check(wall.get('fragments'))
     band = wall.get('band')
     if band is not None and not (isinstance(band, (list, tuple)) and len(band) == 2 and all(map(_finite, band))
                                  and z0 - 1e-6 <= band[0] and band[0] + free_form.MIN_SIZE <= band[1] <= z1 + 1e-6):
