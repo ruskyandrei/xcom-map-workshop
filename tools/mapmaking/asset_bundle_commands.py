@@ -144,8 +144,9 @@ def _choices(judged, args):
 
 
 def _judged(judged):
-    """Every asset of a bundle's plan: its models, its materials made from pictures and its prefab."""
-    return judged['models'] + list(judged.get('materials') or []) + ([judged['prefab']] if judged['prefab'] else [])
+    """Every asset of a bundle's plan: its models, its materials made from pictures, its saved look and its prefab."""
+    return judged['models'] + list(judged.get('materials') or []) + list(judged.get('looks') or []) + (
+        [judged['prefab']] if judged['prefab'] else [])
 
 
 def run_bundle_import(args):
@@ -180,8 +181,8 @@ def run_bundle_import(args):
     choices = _choices(judged, args)
     seen = {r['key']: dict(state=r['state'], revision=(r.get('here') or {}).get('revision')) for r in rows}
     try:
-        items, prefab, outcome = asset_exchange.resolve(checked, judged, store, prefabs, choices, seen)
-        answer = store.commit_many(items, prefab) if items or prefab else dict(assets=[], prefab=None)
+        items, prefab, outcome, look = asset_exchange.resolve(checked, judged, store, prefabs, choices, seen)
+        answer = store.commit_many(items, prefab, look=look) if items or prefab or look else dict(assets=[], prefab=None)
     except ProjectError as error:
         raise asset_commands.stopped(error)
     for note in answer.get('notes') or []:
@@ -189,12 +190,14 @@ def run_bundle_import(args):
     result.data.update(imported=outcome)
     written = [o for o in outcome if o['action'] in ('add', 'kept both', 'replaced')]
     for o in written:
-        if o['kind'] in ('model', 'material'):
+        if o['kind'] in ('model', 'material', 'look'):
             result.keep(store.place(o['kind'], o['id']), '%s %s' % (o['kind'], o['id']))
     result.summary = ('Imported %s.' % ', '.join('%s %s (%s)' % (o['kind'], o.get('name') or o['id'], o['action']) for o in written)
                       if written else 'The workspace holds all of it already: nothing was written.')
     model = next((o['id'] for o in written if o['kind'] == 'model'), None)
-    result.next = 'mapmaker asset show %s' % model if model else 'mapmaker prefab list'
+    look = next((o['id'] for o in written if o['kind'] == 'look'), None)
+    result.next = ('mapmaker asset show %s' % model if model else 'mapmaker asset show %s --type look' % look if look
+                   else 'mapmaker prefab list')
     return result
 
 

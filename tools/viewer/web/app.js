@@ -578,7 +578,7 @@ const { assetImport, assetWindow, makeMapBrowser, mapLabel, refreshMapList, rend
   $, dirty, flashHint, goTo, recoverPrefabSources, saveProject, showPop, showPrefabDialog,
   // the Assets side's cards and opening (made further down: called through, since they are not made yet while this runs)
   assets: { pictureOf: m => modelsTab.pictureOf(m), placements: id => models.placements(id), projectId: () => project?.doc.id ?? null,
-            open: id => assetView.open(id), imported: () => modelsTab?.refresh(), reimported: id => assetView.reimported(id),
+            open: id => assetView.open(id), imported: () => { modelsTab?.refresh(); savedLooks.changed(); }, reimported: id => assetView.reimported(id),
             // (the materials made from pictures: a card's sample, opening one, pictures made into one, the open project's
             // made pieces naming one: material_view.js and material_cards.js, made further down)
             materialPicture: row => materialCards.pictureOf(row), openMaterial: id => materialView.open(id),

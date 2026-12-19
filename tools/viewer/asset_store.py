@@ -771,7 +771,7 @@ class AssetStore:
             raise
         return staging, text
 
-    def commit_many(self, items, prefab=None, boundary=None):
+    def commit_many(self, items, prefab=None, boundary=None, look=None):
         """Several assets written as their next revisions together, all of them or none (a bundle's import: the asset
         library plan, section 5). `items`: [dict(kind, id, record, files, expected, read?)], each as save's (a model's
         file read through the one checked reader unless `read` gives it, the record checked whole, `expected` its
@@ -779,7 +779,14 @@ class AssetStore:
         document, expected) saved by its own store once every asset is in, as the last write. A failure at any step
         (another save meanwhile, a staging or a swap refused, the prefab refused) leaves every asset as it was; a stop
         part way (the program ended) is settled whole by the next recovery (publication.swap_many). Answers
-        dict(assets=[the save answers], prefab=the prefab's save answer or None)."""
+        dict(assets=[the save answers], prefab=the prefab's save answer or None). `look` (a bundle's saved look, stage
+        M6: dict(id, record, expected)) is the last write instead of a prefab, after the materials it names."""
+        if look is not None and prefab is not None:
+            raise ProjectError(400, 'A change writes a prefab or a look last, not both.')
+        if look is not None:
+            self.place('look', look['id'])
+            validate('look', dict(look['record'], schema=SCHEMAS['look'], schemaVersion=SCHEMA_VERSION['look'],
+                                  id=look['id'], revision=max(1, look.get('expected', 0) + 1)), look['id'])
         prepared = []
         for item in items:
             kind, asset_id = item['kind'], item['id']
@@ -810,6 +817,12 @@ class AssetStore:
         with lock, self.locked():
             stagings, steps, out = [], [], []
             try:
+                if look is not None:
+                    have = self._current('look', look['id'])
+                    revision = have.get('revision', 0) if have else 0
+                    if revision != look.get('expected', 0):
+                        raise ProjectError(409, f'The look {look["id"]} was saved since (revision {revision}).',
+                                           code='conflict', kind='look', id=look['id'], revision=revision)
                 if prefab is not None:
                     path = prefab['store']._find(prefab['id'])
                     here = prefab['store']._read(path) if path else None
@@ -845,6 +858,18 @@ class AssetStore:
                                     files=document['files']))
                 saved = {}
                 after, then, roots = None, None, [self.root]
+                if look is not None:
+                    have, stamp = self._current('look', look['id']), now()
+                    fields = {k: v for k, v in look['record'].items() if k not in ('schema', 'schemaVersion', 'id', 'revision',
+                                                                                   'savedAt', 'created', 'files')}
+                    lookdoc = dict(schema=SCHEMAS['look'], schemaVersion=SCHEMA_VERSION['look'], id=look['id'],
+                                   revision=look.get('expected', 0) + 1, **fields,
+                                   created=(have or {}).get('created') or stamp, savedAt=stamp)
+                    after = dict(kind='look', root=str(self.root), id=look['id'], revision=lookdoc['revision'],
+                                 digest=content_digest('look', lookdoc, {}))
+
+                    def then():
+                        saved['look'] = self._save_look(look['id'], lookdoc, have)
                 if prefab is not None:
                     doc = prefab['document']
                     after = dict(kind='prefab', root=str(prefab['store'].root), id=prefab['id'],
@@ -869,6 +894,8 @@ class AssetStore:
                 raise
             # (a BaseException, the program ending, leaves the journal for the next recovery to settle)
         answer = dict(assets=out, prefab=saved.get('prefab'))
+        if look is not None:
+            answer['look'] = saved.get('look')
         if warnings:
             answer['notes'] = warnings
         return answer
@@ -1191,8 +1218,17 @@ def prefab_digest(document):
 
 
 def _landed(after):
-    """Whether the last write of a change cut short (commit_many's prefab) was written: its store holds the prefab at
-    the revision the change gave it, with the content it wrote."""
+    """Whether the last write of a change cut short (commit_many's prefab, or its saved look) was written: its store
+    holds it at the revision the change gave it, with the content it wrote."""
+    if isinstance(after, dict) and after.get('kind') == 'look':
+        # (its file read as it is: the recovery holds the store's lock)
+        try:
+            path = AssetStore(after['root']).place('look', after['id'])
+            record = json.loads(path.read_text(encoding='utf-8'))
+        except (ProjectError, OSError, ValueError, KeyError):
+            return False
+        return isinstance(record, dict) and record.get('revision') == after.get('revision') \
+            and content_digest('look', record, {}) == after.get('digest')
     if not isinstance(after, dict) or after.get('kind') != 'prefab':
         return False
     from prefabs import PrefabStore

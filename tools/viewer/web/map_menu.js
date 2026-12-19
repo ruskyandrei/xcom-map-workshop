@@ -56,7 +56,9 @@ export function createMapMenu({ $, assets, dirty, flashHint, goTo, haveMap, reco
       flashHint(bundleWords(answer));
       assets.imported(null);
       prefabLibrary?.refresh();
-      const first = answer.imported.find(r => r.kind === 'model')?.id ?? null;
+      // (a model chosen first, else a saved look: its card's key, stage M6)
+      const look = answer.imported.find(r => r.kind === 'look')?.id;
+      const first = answer.imported.find(r => r.kind === 'model')?.id ?? (look ? `look:${look}` : null);
       if (!assetWindow.open && !prefabWindow?.open) assetWindow.show(first); else assetWindow.changed(first);
     },
     // (a model reimported: its card, the Models scope and the asset view where it is open read it again)

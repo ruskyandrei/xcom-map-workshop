@@ -2874,7 +2874,8 @@ digest); a write is behind the server's same-origin check and answered with `Cac
     contents [{kind, id, revision, name, digest?, licence?, credits?, uses?, files [{path, role, bytes, sha256}]}],
     missing [{kind, id, by, words}]}`.
   - **`kind` is open:** this editor takes `model` and `prefab`, and refuses any other kind by name (`bundle-kind`). A
-    later editor adds materials (`materials/<id>/...`) and saved looks.
+    later editor adds materials (`materials/<id>/...`, section 27g) and saved looks (`looks/<id>/look.json`, section
+    27j).
   - **It holds** nothing of the game's, nothing derived (cache geometry, textures, pictures), none of a library's
     bookkeeping (previous revisions, deleted assets, uploads, favourites) and no folder of the computer. A record
     carries its file's name alone, as the library keeps it.
@@ -3421,6 +3422,19 @@ said and given as near as it can be, never refused: a face showing a side of ano
 (the catalogue's side facts, as the picker's face cards) shows its own side, its zones kept (`look-face-thin`); zones of
 a form this editor's rule does not read are left out (`look-zones`). The base look's donor is the caller's to set (the
 page makes the wall again on it, as a look change does; the map maker sets `from` and `components`).
+
+**Bundles** ([asset_bundles.py](../tools/viewer/asset_bundles.py), bundle version 1, its kinds `model`, `material`,
+`look`, `prefab`): a look travels as `looks/<id>/look.json` (its record as the store keeps it, its one file, declared
+with its size, SHA-256 and content digest), after the materials from pictures it names (each once; one the library
+can't give named in `missing`); the game's materials go by name. One look a bundle, never beside a prefab
+(`bundle-looks`: a look is written last, as a prefab is). `GET /assets/bundles/look/<id>.json|.zip` exports one, as the
+Assets side's Export and `mapmaker asset export <id> --type look` do. An import
+([asset_exchange.py](../tools/viewer/asset_exchange.py)) judges it by its content with the materials it names pointed
+where they end up here (the plan's `looks`: add, same, reuse, conflict with `keepAs` and `choices`), writes its
+materials first and the look last (AssetStore.commit_many's `look`: all or none; a change cut short is settled by the
+next recovery, the look's file read back as `_landed`), its zones pointed at where each material ended up. A prefab or
+a project whose walls were given a look carries nothing of it: each wall holds its own copy, and its bundle carries the
+materials those copies name.
 
 **The routes** ([look_writes.py](../tools/viewer/look_writes.py); every write from the viewer's own page only, each
 logged as an `asset` line with `assetKind: "look"`; the page keeps no rule of what a look keeps, it asks):
