@@ -30,6 +30,18 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** The page gives a ground shape one section, bound to its donor's first material, while its mesh's top is
   slot 2, so neither the look's material nor a named one reaches it.
 - **Finding.** [F-804](research/findings-register.md).
+
+### KB-153 · A material named on a made wall's inside draws stretched: grass reads as an olive smear
+
+- **What happens.** In the game, a material named on a made wall's `inside` zone (the faces a break shows) is drawn on
+  the jambs and sills squeezed across each face and spread along it: a patterned material is not recognised. Grass
+  named there reads as a brown-olive smear of streaks, hardly told from the look's own brown inside material.
+- **Since.** 19 December 2026 (stage M3a, the zone offered), on the asset library branch only.
+- **Workaround.** Name a plain, even-coloured material there, or leave the look's own; judge it by its colour only.
+- **Cause.** The inside faces keep the look's own mapping (the whole texture over each inside face), not a world-scaled
+  one as the faces have.
+- **Finding.** [F-839](research/findings-register.md).
+
 ### KB-152 · In the Game look, a made face named with the cemetery grass draws black until it is built
 
 - **What happens.** A made wall's face (or its inside faces) named `Grass_GreenYellow` draws black in the Game look
