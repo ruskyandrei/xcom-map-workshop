@@ -75,6 +75,8 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
                                    projector, relight, renderer, restingHint, restoreSelection, select, setLibraryScope, showPieces, showPop, sun, viewport,
                                    world, onSaved = () => {}, slotMaterials: slotDeps = null }) {
   let state = null, kept = null, sizing = false, hover = null, sizeDrag = null, saving = false;
+  // (what is in the world before the view's own parts add theirs: those the parts add are the view's, KEEP's)
+  const before = new Set(world.children);
   const stage = new THREE.Group(); stage.name = 'asset stage';
   // (the model and its solids turned together about the pivot while the Tiles view looks at a turn)
   const turnGroup = new THREE.Group(); stage.add(turnGroup);
@@ -245,6 +247,10 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   const boxes = createAssetBoxes({ alongLine, camera, controls, edit: (change, label) => edit(change, label), flashHint, hint: words => hint(words),
     now: () => state, live: () => liveEdit(), parent: turnGroup, picked: () => stageLight.picked, projector, render: () => render(), renderer, restingHint,
     showView: () => setCollision(true), viewport, world });
+  // (the world's things the view and its parts made: the handles, the gizmos, the stage light's markers and the wreck's
+  // size handle; each shows or hides them itself, and the map's are put aside round them, F-819)
+  const viewsOwn = world.children.filter(o => !before.has(o));
+  before.clear();
   const EDITOR_FOV = camera.fov;
   let cameraTurn = -1;
 
@@ -649,7 +655,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
 
   // ---- opening and closing: the map's things put aside and back
   function KEEP() {
-    const keep = new Set([content, handlesLayer, pivotGizmo.helper, pivotGizmo.proxy, boxes.gizmo.helper, boxes.gizmo.proxy]);
+    const keep = new Set([content, ...viewsOwn]);
     for (const o of world.children) if (o.isLight) { keep.add(o); if (o.target) keep.add(o.target); }
     return keep;
   }

@@ -495,6 +495,9 @@ def check_stage_gizmos(page):
     assert at, 'the sun\'s marker is in sight'
     page.mouse.click(*at)
     page.wait_for_function("() => viewer.assetView.info().stage.picked === 'sun'", timeout=10000)
+    # (its marker and rings drawn, frame after frame: not put aside with the map's things, F-819)
+    page.wait_for_timeout(300)
+    assert page.evaluate('() => viewer.assetView.stageLight.shown()') == dict(markers=True, rings=True, arrows=False)
     for axis, field, dx, dy in (('Y', 'heading', 37, 0), ('X', 'height', 0, -29)):
         before = asset_info(page)['stage']['sun']
         x, y = page.evaluate(f"() => viewer.assetView.stageLight.ringPoint('{axis}')")
@@ -727,9 +730,16 @@ def check_asset_light(ctx):
         check_stage_gizmos(page)
         check_bake(page, other)
         check_live_light(page)
+        # (the stage's sun picked as the model is closed: its marker and rings go with it, F-819)
+        page.evaluate("() => viewer.assetView.stageLight.setMode('stage')")
+        key(page, 't')
+        page.wait_for_function("() => viewer.assetView.info().stage.picked === 'sun'", timeout=10000)
+        page.wait_for_timeout(300)
         page.locator('#assetButton').click()
         page.locator('#assetClose').click()
         page.wait_for_function('() => !viewer.assetView.isOpen', timeout=60000)
+        page.wait_for_timeout(300)
+        assert page.evaluate('() => viewer.assetView.stageLight.shown()') == dict(markers=False, rings=False, arrows=False)
         assert page.evaluate("() => document.querySelector('#lighting').value") in ('game', 'neutral')
         assert not errors, errors
     finally:

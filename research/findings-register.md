@@ -7301,7 +7301,7 @@ truck stop's convenience store window, a pane facing away from the sun).
 ## A model's own collision boxes and its own light unwrap (the asset library plan, stage C1)
 
 ### F-819 · The asset view hides each frame what its parts add to the world: the Wreck view's handle, the sun's rings
-**Open**, offline (19 December 2026; stage C1, found building the own boxes' handles; KB-160).
+**Fixed**, offline (19 December 2026, stage D1: KB-160 out; found in stage C1, building the own boxes' handles).
 - **What was seen.** Probed on a test server: in the Wreck view with Size (H) on, its hint says to drag the white
   handle and the view's state says it is sizing, but no handle is drawn (its sphere's `visible` read false each
   frame); the drag still works where the handle would be. With the stage's sun picked (T) and the asset view closed,
@@ -7311,6 +7311,11 @@ truck stop's convenience store window, a pane facing away from the sun).
   wreck's size handle (`asset_wreck_view.js`, added to the world) and the stage light's gizmos (`asset_stage_light.js`)
   are not in it, so the handle is hidden each frame after its tick showed it, and a gizmo picked at close is shown
   again in the map. The own boxes' gizmo and handles are kept (in `KEEP`, and on the stage).
+- **Fix** (stage D1): `KEEP` holds everything the view and its parts add to the world as they are made (what the world
+  holds after them that it did not before), the wreck's size handle and the stage light's markers and gizmos among
+  them, so each part shows and hides its own and only the map's things are put aside. The browser runs `breaking` (the
+  handle drawn while sizing) and `asset-light` (the sun's marker and rings drawn when picked, gone when the model is
+  closed with the sun picked) failed before it.
 
 ### F-821 · KB-139 traced: a model's sun shadow field searched across its charts, and a building's shadow at a box's foot
 **Fixed** offline (19 December 2026; stage C1; the fix not yet seen in the game; F-745, KB-139).

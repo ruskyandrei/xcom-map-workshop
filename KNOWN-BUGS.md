@@ -20,17 +20,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   writes none for a made wall, and the game makes none at run time for a wall that has none.
 - **Finding.** [F-859](research/findings-register.md), [F-851](research/findings-register.md).
 
-### KB-160 · The asset view's Wreck view draws no size handle, and the stage's sun rings can stay over the map
-
-- **What happens.** In the asset view's Wreck view, Size (H) says to drag the white handle, but none is drawn. And
-  with the stage's sun picked (T) when the asset view is closed, the sun gizmo's two rings stay drawn over the map.
-- **Since.** 19 December 2026 (stages B2 and L3b), on the asset library branch only.
-- **Workaround.** In the Wreck view, drag from just off the middle of the wreck's longest side's end, where the handle
-  would be. Let the sun go (Esc) before closing a model; a reload takes stray rings away.
-- **Cause.** Each frame the asset view hides what is in the world but the few things it keeps; the wreck's handle
-  and the stage light's gizmos are not among them.
-- **Finding.** [F-819](research/findings-register.md).
-
 ### KB-125 · The asset view's Bake preview draws a model darker and warmer than the game
 
 - **What happens.** Under As in map, a model's Bake preview shows the right faces lit, but darker and browner than
