@@ -122,6 +122,17 @@ class Inputs(Store):
         keys = {base} | {k[1] for k in others}
         self.assertEqual(len(keys), len(others) + 1)
 
+    def test_a_slots_base_and_backs_are_inputs(self):
+        """A slot's base and its backs (stage L1d) are the saved record's: a record that differs in them bakes anew."""
+        base = self.key()[1]
+        keys = set()
+        for change in (dict(base='PROP_Glass'), dict(backs=True)):
+            record = dict(self.record, slots=[dict(self.record['slots'][0], **change)] + self.record['slots'][1:])
+            draft = bake_preview.draft_of(record, {})
+            keys.add(bake_preview.inputs_of('box', record, draft, record['files'], bake_preview.stage_of(STAGE), 0)[1])
+        self.assertEqual(len(keys), 2)
+        self.assertNotIn(base, keys)
+
     def test_an_unsaved_edit_is_in_the_draft(self):
         draft = bake_preview.draft_of(self.record, dict(size=1.5))
         self.assertEqual(draft['size'], 1.5)

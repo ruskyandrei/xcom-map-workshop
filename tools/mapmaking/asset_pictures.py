@@ -13,12 +13,12 @@ Each picture is the asset view's canvas with its panels, gizmos and the stage li
     lightmap.png    the Lightmap view at the model's density, near
     baked.png, baked-close.png (--baked)
                     the Game look lit by a Bake preview: the Build's relight of the model alone on the blank stage,
-                    under the stage's light; a kept preview of the same inputs is taken as it is, else one is baked
+                    under the light chosen; a kept preview of the same inputs is taken as it is, else one is baked
                     (it takes a Build's time: the answer says how long)
 
 The light is the stage's own (its sun at its start, no fill but the floor's), or with --light map the map's the page
-opens (--map), as its view draws it. A Bake preview always bakes on the blank stage: with --light map the baked
-pictures are of the stage's light, and the answer says so. The pictures go into study/asset-<id>/<moment>/ with
+opens (--map), as its view draws it. A Bake preview always bakes on the blank stage: with --light map it bakes the
+map's sun there, not its sky light, its scenery's shade or its lamps, and the answer says so. The pictures go into study/asset-<id>/<moment>/ with
 shots.json listing each one's look, view, camera and light, and a contact sheet.
 """
 import time
@@ -102,7 +102,6 @@ return {look: document.getElementById('lighting').value, camera, lightmap: i.lig
 BAKE = """
 const [seconds] = arg;
 const av = viewer.assetView;
-av.stageLight.setMode('stage');
 const end = performance.now() + seconds * 1000;
 const wait = async test => { while (!test()) {
   if (performance.now() > end) return false;
@@ -175,8 +174,7 @@ def run_asset(args):
         map_id = chosen_map(client, args.map)
         folder = map_pictures.study_folder(ws, 'asset-' + args.id)
         result = Result('shots asset', args.id)
-        # (a Bake preview bakes on the blank stage under the stage's light: a --baked run's pictures are all of it)
-        light = 'stage' if args.baked else args.light or 'stage'
+        light = args.light or 'stage'
         turn = args.turn or 0
         taken, listing = [], []
         with PageSession(client, WIDTH, HEIGHT) as page:
@@ -224,8 +222,8 @@ def run_asset(args):
         if entry.get('note'):
             result.note('picture', entry['note'], entry['out'])
     if args.baked and args.light == 'map':
-        result.note('baked-stage', 'a Bake preview bakes on the blank stage under the stage\'s light: the pictures are all of '
-                    'that light, not the map\'s')
+        result.note('baked-stage', 'a Bake preview bakes on the blank stage: under --light map it bakes the map\'s sun there, '
+                    'not its sky light, its scenery\'s shade or its lamps')
     result.keep(folder / 'shots.json', 'the shot list')
     sheet = map_pictures.contact_sheet([(p, '%s [%s look]' % (e['what'], e['look'])) for e, p in taken], folder / 'sheet.png',
                                        'Model %s in the asset view: the editor\'s preview, not the game' % args.id)
@@ -259,6 +257,6 @@ def add_commands(commands):
                    'draws it')
     p.add_argument('--turn', type=int, help='the battle camera\'s turn, 0 to 7 (45 degrees each; default 0)')
     p.add_argument('--baked', action='store_true', help='light the model by a Bake preview too (on the blank stage, under '
-                   'the stage\'s light)')
+                   'the stage\'s sun or with --light map the map\'s)')
     p.add_argument('--timeout', type=int, default=BAKE_SECONDS, help='how long a Bake preview is waited for, in seconds '
                    '(default %d)' % BAKE_SECONDS)

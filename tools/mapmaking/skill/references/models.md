@@ -169,7 +169,8 @@ def generate(ctx):
   and Lightmap views (the charts the Build lays its light on, at the model's density). `--baked` also lights it by a
   Bake preview: the Build's own relight of the model alone on the blank stage, which takes a Build's time once and is
   kept for the same inputs; its pictures show the light the game will give it, and the Tiles picture is then its
-  build's own tiles, not the forecast. `--light map` with `--map <map>` takes the live pictures under that map's light.
+  build's own tiles, not the forecast. `--light map` with `--map <map>` takes them under that map's light (a Bake
+  preview then bakes the map's sun on the blank stage, without its sky light, shade or lamps).
   The shot list (`shots.json`) gives each picture's look, view, camera and light.
 - `mapmaker asset show <id>` says what one placement would add to the map on disk and in the game's memory, before
   any build; `mapmaker check size <key>` says what the build's models did add ("Your assets"). Custom textures stay

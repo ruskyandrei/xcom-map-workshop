@@ -6,8 +6,9 @@ preview is made when the page asks, and kept by its inputs, reused only where th
 A job goes the way a prefab test goes (prefab_tests.py), on the same shared build slot and the same stage:
 
 1. its inputs captured whole: the asset as saved (its revision and content digest, which must be the ones the page
-   read) with the page's unsaved edits over it (`changes`, the edit's fields asset_writes.EDITABLE names: size, pivot,
-   each slot's glow, collision, light density, flags), the stage's sun and its test light, the model's turn on
+   read; a slot's base and backs among it) with the page's unsaved edits over it (`changes`, the edit's fields
+   asset_writes.EDITABLE names: size, pivot, each slot's glow, collision, light density, flags), the stage's sun and
+   its test light, the model's turn on
    the stage, and the code that makes it (`tools`: build.py's and its tools' files and their SHA-256, as a Build's
    manifest names them, and the page mesh's and light layout's code). `key` is the SHA-256 of them as canonical JSON;
 2. the draft captured as a Build captures an asset (asset_pins.capture with its `edit`) into the job's private folder,
