@@ -1340,7 +1340,9 @@ class Handler(SimpleHTTPRequestHandler):
     # POST /materials/search.json {words, setting, tiles, on, imported, limit} finds entries; POST
     # /materials/entries.json {paths} gives a few paths' entries now (on a cold cache too); POST
     # /materials/records.json {paths} the page's records of them, in /library/materials.json's shapes; POST
-    # /materials/zones.json {generated} a made piece's named zones as the Build lowers them (the slots, mappings); GET
+    # /materials/zones.json {generated} a made piece's named zones as the Build lowers them (the slots, mappings); POST
+    # /materials/offer.json {on, paths?} the material picker's list for a kind of made piece (every material judged by
+    # the fitness rule, with its kind), or a few paths judged (the eyedropper's); GET
     # /materials/textures/<digest>.dds (or .png) a texture of the index and /materials/swatches/<digest>.png its
     # swatch, made on request (not <digest>.swatch.png: route_GET serves every such path as a DDS file's swatch).
     def handle_materials(self, method):
@@ -1361,10 +1363,12 @@ class Handler(SimpleHTTPRequestHandler):
             elif parts == ['materials', 'scan.json'] and method == 'GET': self.send_json(200, runner.status()['scan'])
             elif parts == ['materials', 'cancel'] and method == 'POST': self.send_json(200, runner.cancel())
             elif parts in (['materials', 'search.json'], ['materials', 'entries.json'], ['materials', 'records.json'],
-                           ['materials', 'zones.json']) and method == 'POST':
+                           ['materials', 'zones.json'], ['materials', 'offer.json']) and method == 'POST':
                 request = self.body_json()
                 if not isinstance(request, dict): raise ProjectError(400, 'Send a JSON object.')
                 if parts[1] == 'search.json': self.send_json(200, runner.search(request))
+                # (the material picker's list for a kind of made piece, or a few paths judged: material_offer.py)
+                elif parts[1] == 'offer.json': self.send_json(200, runner.offer(request))
                 elif parts[1] == 'entries.json': self.send_json(200, runner.entries(request.get('paths')))
                 # (a made piece's named zones lowered as the Build lowers them: material_index.py zones)
                 elif parts[1] == 'zones.json': self.send_json(200, runner.zones(request.get('generated')))

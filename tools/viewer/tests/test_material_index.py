@@ -474,6 +474,21 @@ class Server(Install):
         self.assertEqual(self.call('GET', '/materials/swatches/%s.dds' % swatch)[0], 404)
         self.assertEqual(self.call('DELETE', '/materials.json')[0], 405)
 
+    def test_the_pickers_list_for_a_kind_of_piece_and_a_few_paths_judged(self):
+        # (material_offer.py: every material judged by the fitness rule for the piece's kind, kept for the index read)
+        self.assertEqual(self.call('POST', '/materials/offer.json', dict(on='wall'))[0], 409)
+        self.scan()
+        status, body = self.call('POST', '/materials/offer.json', dict(on='wall'))
+        self.assertEqual((status, body['on'], body['use'], body['total'], body['stale']), (200, 'wall', 'fracturing', 2, None))
+        self.assertEqual(sorted(r['path'] for r in body['rows']), ['Kit.Master', 'Kit.Wall'])
+        self.assertEqual([k['key'] for k in body['kinds']][:2], ['brick', 'stone'])
+        self.assertIs(self.runner.offer(dict(on='wall'))['rows'], self.runner.offer(dict(on='wall'))['rows'])
+        self.assertEqual(self.call('POST', '/materials/offer.json', dict(on='walls'))[0], 400)
+        status, body = self.call('POST', '/materials/offer.json', dict(on='ground', paths=['Kit.Wall', 'Kit.Nowhere']))
+        self.assertEqual((status, body['use'], sorted(body['rows'])), (200, 'ground', ['Kit.Nowhere', 'Kit.Wall']))
+        self.assertEqual((body['rows']['Kit.Nowhere']['status'], body['rows']['Kit.Nowhere']['code']), ('refused', 'not-indexed'))
+        self.assertEqual(self.call('POST', '/materials/offer.json', dict(on='wall', paths=['../x']))[0], 400)
+
     def test_the_pages_records_of_indexed_materials_come_in_the_library_materials_shapes(self):
         self.scan()
         answer = dict(version=1, source=dict(package='URB_A', sha256='a' * 64), base='/cache-library/URB_A/g/',

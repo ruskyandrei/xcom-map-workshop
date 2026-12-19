@@ -2073,6 +2073,23 @@ wall|floor|ground` by the fitness rule; `check project`'s `materials` part; `ins
 `needs`' rows of role `material`; the build's answer (`namedMaterials`, `material-left-off`) and the proof of a
 build stale when a material's map changed (`stale-materials`).
 
+### The picker's list of materials for a kind of piece (stage M4; 19 December 2026)
+
+`POST /materials/offer.json {on (wall | floor | ground), paths?}` ([material_offer.py](../tools/viewer/material_offer.py),
+the runner's `offer` in [material_index.py](../tools/viewer/material_index.py)) answers every game material of the
+index judged by the fitness rule (`material_fit.fitness`, the use `material_index.ON_USE[on]`) for the install the
+editor builds for: `{on, use, total, offered, refused, levelOwn, kinds [{key, words, count}], rows, stale, summary}`.
+A row is `{path, name (readable), kind, tags, tiling, repeat [u, v] | null, source, maps, bytes, twin, swatch,
+walls (sections of game walls and floors drawn in it), status (offered | refused | unknown), evidence, notes,
+imported, why?, code?}`; rows not offered come last, each with the fitness rule's reason; an `unknown` status is not
+offered (the compiler warns `material-unknown` of it). A level's own materials (`TheWorld.`) are counted in
+`levelOwn` and left out. `kind` is the material's kind by its name, colour texture, tags and package
+(`material_offer.KINDS`, in the picker's group order). The whole list is computed once an index (about 0.1 s for
+5,000 materials, about 1.5 MB of JSON) and kept while the index's file is unchanged. With `paths` (at most 64) it
+answers `{rows: {path: row}}` for those alone (a path the index lacks: refused, `not-indexed`), which the
+eyedropper asks of the material of the section clicked. 409 `materials-not-scanned` until the index exists; 400 for
+an unknown `on` or bad paths.
+
 ## 26. A placed model (project schema 23, prefab schema 11; 18 December 2026, asset library stage L1b)
 
 A model of the user's assets (section 24) stands in a map or a prefab as a made piece of kind `model`: an added record
