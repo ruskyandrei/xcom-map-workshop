@@ -1273,12 +1273,20 @@ read for reference.
   T1's grass on them, the rooms' floors from above against the store's.
 
 ### F-835 · The editor's Game look draws a made face named with the cemetery grass black in live light
-**Seen** (19 December 2026, stage M3a, a scratch project on a test server, headless). A made wall's face or inside
-faces named `GroundCemetery.Materials.Grass_GreenYellow` (an ENV_Terrain material) draw black in the Game look while
+**Fixed by F-632** (checked in stage L4b; seen 19 December 2026, stage M3a, a scratch project on a test server,
+headless). A made wall's face or inside faces named `GroundCemetery.Materials.Grass_GreenYellow` (an ENV_Terrain material) draw black in the Game look while
 the piece is lit live (never built, or changed since the Build); dark olive in the Neutral look; dark green with a
 baked Build's light. The game draws the same grass on a made wall's face as its twin's light gives (F-780). The look's
 own inside material on the same faces draws lit. Cause not read; KB-123's live light on a model is the likely kin.
 KB-152.
+- **Gone since F-632** (checked 19 December 2026, stage L4b, a test server headless, the Game look, live light, never
+  built): two made walls of the same look one above the other, the upper plain, the lower's two faces named
+  Grass_GreenYellow. On URB_PoliceStation, seen square from the sunlit side (the sun behind the camera, striking the
+  face at a slant, where F-632's wrong normal drew black), the grass drew 9, 15, 20 (mean RGB) against the plain
+  face's 44, 41, 72, each about the same share of its Neutral colour (the grass 44, 41, 4, the plain face 153, 142,
+  122): a dark olive lit by the sun, not black. From the shaded side both drew black alike (that map's live light
+  there), and on URB_Bar by night the grass drew as dark as the look's own panel beside it. F-632's program normal
+  was the cause; KB-152 is out.
 
 ### F-463 · A material's world repeat belongs to its uses, not to it alone
 **Measured** (18 December 2026, offline: the material index over the whole install, audit A2;

@@ -9,16 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-152 · In the Game look, a made face named with the cemetery grass draws black until it is built
-
-- **What happens.** A made wall's face (or its inside faces) named `Grass_GreenYellow` draws black in the Game look
-  while the piece is lit live: before its first baked Build, or after a change since. It draws dark olive in the
-  Neutral look and dark green once a baked Build lights it. The built map draws it as the game draws its twin.
-- **Since.** 19 December 2026 (stage M3a's trial), on the asset library branch only.
-- **Workaround.** Judge a named terrain material in the Neutral look, or after a baked Build.
-- **Cause.** Not read: the material's live light in the editor's own drawing; KB-123 is the likely kin.
-- **Finding.** [F-835](research/findings-register.md).
-
 ### KB-135 · A mirrored wreck's forecast gives high cover on one tile the game gives none
 
 - **What happens.** Beside a mirrored placement's wreck, one tile that the forecast (the compiler's
