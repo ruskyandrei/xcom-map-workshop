@@ -256,6 +256,18 @@ class FaceTrims(unittest.TestCase):
         spec, report = compile_with([made(wall(sides=dict(A=dict(trims='flat'))))])
         self.assertEqual([(e['code'], e.get('zones')) for e in refused(report)], [('malformed', 'face-trims')])
 
+    def test_trims_of_another_look_on_a_wall_of_a_named_look_are_shaped(self):
+        # (a wall whose look is named by its mesh is shaped for its storeys and openings by donor_shape, which reads
+        # the looks its faces' trims come from as it reads the looks they show)
+        crown = dict(mesh='ComKit_Meshes.Walls_ExtCROWN.Wall_ExtCROWN_384A_FRACTURED', measure=1)
+        dine = dict(look=dict(mesh='URB_FastFood_FRAC.Meshes.URBFF_WallDine_FRACTURED', measure=1), side='A')
+        g = wall(look=crown, z1=390.0, openings=[dict(x0=48.0, x1=144.0, z0=80.0, z1=170.0)], sides=dict(B=dict(trims=dine)))
+        spec, report = compile_with([made(g)])
+        self.assertTrue(report['ok'], refused(report))
+        (c,) = native_made(spec)
+        self.assertEqual(c['generated']['wall']['trims'], dict(B=dine))
+        self.assertNotIn('look-measured', [n['code'] for n in report['notes']])
+
 
 
 class Mapping(unittest.TestCase):
