@@ -103,6 +103,20 @@ def mission_object(scene, level, actor):
     return next((o for o in info.get('missionObjects') or [] if short(o.get('actor')) == short(actor)), None)
 
 
+def zone_paths(g):
+    """{zone: game material path} a made piece names on its zones (a material from pictures said as asset:<id>), or None."""
+    import paths
+    paths.use('viewer')
+    import made_materials
+    if not isinstance(g, dict) or made_materials.problem(g):
+        return None
+    out = {}
+    for zone, entry in made_materials.named(g):
+        m = entry.get('material') or {}
+        out[zone] = made_materials.path_of(entry) or 'asset:%s' % m.get('asset')
+    return out or None
+
+
 class Entry:
     """One thing of the project (see the module's notes). `record` is the document's own record of it (an added
     record, an override, a group, a building, a zone, a mission entry), None for a base thing the project leaves as the
@@ -115,6 +129,7 @@ class Entry:
         self.flags = self.state = self.size = self.cover = None
         self.durability = self.default_durability = None
         self.model = None           # a placed model's {asset, name, revision, scale, hitPoints}
+        self.materials = None       # a made piece's game materials by zone, {zone: path} (made_materials.py)
         self.mesh = self.mesh_path = self.archetype = self.tag = self.box_why = self.unprepared = None
         self.record, self.key, self.members, self.export = None, None, None, None
         for k, v in more.items():
@@ -143,7 +158,7 @@ class Entry:
     def as_dict(self, origin=None):
         out = dict(target=self.target, part=self.part, kind=self.kind)
         for key in ('id', 'actor', 'name', 'mesh', 'archetype', 'tag', 'location', 'rotation', 'box', 'group', 'outer',
-                    'assembly', 'status', 'flags', 'state', 'size', 'cover', 'members', 'model'):
+                    'assembly', 'status', 'flags', 'state', 'size', 'cover', 'members', 'model', 'materials'):
             value = getattr(self, key)
             if value is not None:
                 out[key] = value
@@ -173,6 +188,8 @@ class Entry:
             words.append(self.mesh)
         if self.name and self.name != self.actor:
             words.append(self.name)
+        if self.materials:
+            words.append('materials %s' % ', '.join('%s %s' % (zone, str(path).split('.')[-1]) for zone, path in self.materials.items()))
         if self.tag:
             words.append('(%s)' % self.tag)
         if isinstance(self.location, list):
@@ -348,6 +365,7 @@ class View:
         if e.kind == 'cover block':
             e.cover = r.get('cover')
         e.tag = self.tags.get(r['actor'])
+        e.materials = zone_paths(r.get('generated'))
         if e.kind == 'made model':
             self.model_words(e, r['generated'])
             return e

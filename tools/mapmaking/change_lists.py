@@ -73,6 +73,7 @@ KINDS = {
     'pair': '[a, b]: two numbers',
     'array': 'a list (it may be empty)',
     'entries': 'a list (it may be empty), or null',
+    'material': 'a game material\'s path, Package.Group.Name, or null',
 }
 
 TARGET_FIELD = ('target', 'target', 'what the change acts on')
@@ -210,18 +211,24 @@ OPERATIONS = {
                        ('at', 'xyz', 'its start'), ('deg', 'degrees', 'the way it runs'), ('length', 'number', 'how long'),
                        ('height', 'number', 'its top (default 256)'), ('thick', 'number', 'to each side of its line (default 8)'),
                        ('bottom', 'number', 'its bottom about `at` (default -16)'),
-                       ('openings', 'array', '[{x0, x1, z0, z1}] along it'), ('sides', 'object', 'what each face shows'), DURABILITY],
+                       ('openings', 'array', '[{x0, x1, z0, z1}] along it'), ('sides', 'object', 'what each face shows'), DURABILITY,
+                       ('materials', 'object', '{zone: a game material\'s path}: A, B (a face\'s surface), A.band, B.band, trim '
+                                               '(mapmaker looks material --on wall)')],
                       required=('look', 'at', 'length')),
     'slab': Operation('7b', 'Add a floor or roof made from numbers in a slab look, `size` from its corner `at`.',
                       [('ref', 'ref', 'a name for the slab'), ('look', 'text', 'the look\'s name or words'),
                        ('at', 'xyz', 'its corner'), ('size', 'pair', '[sx, sy]'), ('holes', 'array', '[{x0, x1, y0, y1}]'),
-                       ('z0', 'number', 'its plate\'s bottom about `at` (default -2)'), ('z1', 'number', 'its top (default 2)'), DURABILITY],
+                       ('z0', 'number', 'its plate\'s bottom about `at` (default -2)'), ('z1', 'number', 'its top (default 2)'), DURABILITY,
+                       ('materials', 'object', '{zone: a game material\'s path}: top (with its edges), underside (mapmaker '
+                                               'looks material --on floor)')],
                       required=('look', 'at', 'size')),
     'ground': Operation('7b', 'Add ground made from numbers in a ground look, `size` from its corner `at`.',
                         [('ref', 'ref', 'a name for it'), ('look', 'text', 'the look\'s name or words'),
                          ('shape', 'text', 'patch (the default), block, ramp or rock'), ('at', 'xyz', 'its corner'),
                          ('size', 'pair', '[sx, sy]'), ('deg', 'degrees', 'its turn'), ('z0', 'number', 'default -5'),
-                         ('z1', 'number', 'default 3')],
+                         ('z1', 'number', 'default 3'),
+                         ('materials', 'object', '{"top": a game material\'s path}: its top and sides (mapmaker looks material '
+                                                 '--on ground)')],
                         required=('look', 'at', 'size')),
     'shell': Operation('7b', 'Add a made shape (the shape tools\' numbers) cloned from a plain piece, checked by the '
                        'compiler\'s own rule.',
@@ -246,8 +253,20 @@ OPERATIONS = {
                             ('scale', 'size', '[sx, sy, sz] (a negative one mirrors), or null'), WAS],
                            required=('target',)),
     'made': Operation('7b', 'Set numbers of a made wall, floor or ground in the free form (x0..z1, tall, openings, holes, '
-                      'sides, mapping, shape, look, points); null takes one out. Held to the compiler\'s free form.',
+                      'sides, mapping, shape, look, points, materials); null takes one out. Held to the compiler\'s free form.',
                       [TARGET_FIELD, ('set', 'object', '{number: value or null}'), WAS], required=('target', 'set')),
+    'material': Operation('7b', 'Name a game material on a zone of a made wall, floor, roof or ground shape, by its path, or '
+                          'none (null: the look\'s own again). A wall\'s zones: A and B (a face\'s surface, its band too '
+                          'unless the band is named), A.band, B.band, trim; a floor\'s or roof\'s: top (with its edges), '
+                          'underside; a ground shape\'s: top (with its sides). The Build puts it on the look\'s slots of '
+                          'that zone; one it does not offer there, or the install lacks, is a warning of mapmaker check '
+                          'project and the zone keeps its look\'s own.',
+                          [TARGET_FIELD, ('zone', 'text', 'the zone'), ('material', 'material', 'its path, Package.Group.Name '
+                                                                            '(mapmaker looks material --on wall|floor|ground), or null'),
+                           ('mapping', 'object', 'its own texture mapping (as a made piece\'s surface: mode size, fit or count, '
+                                                 'modeV, u, v, world...): by default a tiling one is laid at its repeat, '
+                                                 'aligned to the world'), WAS],
+                          required=('target', 'zone', 'material')),
     'opening': Operation('7b', 'Move an opening of a made wall along it and up (or a hole of a made floor across), or set '
                          'its edges; the list\'s snap steps a move.',
                          [TARGET_FIELD, ('index', 'number', 'which opening, from 0'), ('by', 'pair', '[along, up] (a hole: [x, y])'),
@@ -449,6 +468,9 @@ def check_field(where, kind, value):
     elif kind == 'entries':
         if value is not None and not isinstance(value, list):
             _refuse(where, 'a list, or null')
+    elif kind == 'material':
+        if value is not None and not (isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_\-]*(\.[A-Za-z0-9_][A-Za-z0-9_\-]*){1,3}', value)):
+            _refuse(where, KINDS['material'])
     elif kind == 'tile':
         if not (isinstance(value, list) and len(value) in (2, 3) and all(_number(v) for v in value)):
             _refuse(where, KINDS['tile'])

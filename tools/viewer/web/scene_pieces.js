@@ -32,10 +32,10 @@ import { TILE } from './constants.js';
 import { COVER_KIND } from './cover.js';
 import { LADDER_KIND, LADDER_VERSION } from './ladder_path.js';
 import { builderMode, data, faceTemplates, foreignTemplates, geometryCache, loadErrorCount, roots, selected, setLiveCache,
-         setLoadErrorCount } from './editor_state.js';
+         setLoadErrorCount, zoneAnswers } from './editor_state.js';
 import { actorMatrix, movedMatrix, placedPose, sizeMatrix, unsizedActor } from './gizmo.js';
 import { madeGroundShape } from './ground.js';
-import { freeShape, isFree } from './made_free.js';
+import { freeShape, isFree, zoneKey } from './made_free.js';
 import { madeShellShape } from './made_shells.js';
 import { faceLooks } from './wall_faces.js';
 import { withBasicFog, withLocalLights } from './lighting.js';
@@ -63,7 +63,7 @@ export { movedMatrix };
 
 export function createScenePieces({ assetUrl, builtModel, camera, content, coverVersion, drawBroken, flashHint, gltfLoader,
                                     gridOrigin, isMade, loadingState, modelShape, pickables, renderer, select, textureLoader,
-                                    texturePromises, lookChanged, wantFaceTemplate }) {
+                                    texturePromises, lookChanged, wantFaceTemplate, wantZones = null }) {
   // Picking: the first visible, unclipped piece under a screen point, or null.
   function rayAt(clientX, clientY) {
     const rect = renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster();
@@ -686,7 +686,11 @@ gl_Position.z = gl_Position.w * 0.999999;`);
       // (a wall's face of another look whose donor isn't read yet: asked for, the walls drawn in it again once it is)
       if (generated.kind === 'fracWall')
         for (const f of faceLooks(generated.wall)) if (!faceTemplates.has(f.look.mesh)) wantFaceTemplate(f.look);
-      return freeShape(template, generated, data.meshes, pose, faceTemplates);
+      // (game materials named on its zones: drawn from the server's lowering once it answers, made_zone_wiring.js; its
+      // look's own until then)
+      const key = zoneKey(generated);
+      if (key && !zoneAnswers.has(key)) wantZones?.(generated);
+      return freeShape(template, generated, data.meshes, pose, faceTemplates, key ? zoneAnswers.get(key) ?? null : null);
     }
     if (generated?.kind === 'fracSlab') return madeSlabShape(template, generated.slab, generated.blasts, data.meshes);
     if (generated?.kind === 'ground') return madeGroundShape(template, generated.ground, data.meshes);

@@ -162,6 +162,8 @@ import folder_scrub  # noqa: E402
 import installs  # noqa: E402
 import kismet_talk  # noqa: E402
 import made_store  # noqa: E402  (tools/bake, on the path from compiler's import)
+import build_materials  # noqa: E402
+import made_materials  # noqa: E402  (tools/viewer)
 import map_identity  # noqa: E402
 import map_sources  # noqa: E402
 import maplist  # noqa: E402
@@ -989,6 +991,9 @@ class Build:
         self.imported = Path(inputs.imported) if inputs.imported else None
         self.assets_given = Path(inputs.assets) if inputs.assets else None
         self.pins = None            # the build's captured assets (capture_assets: asset_pins.Pins)
+        # the game materials its made pieces name on their zones (build_materials.py): the capture, their sources as
+        # chosen and what the staging step brought
+        self.named = self.named_chosen = self.named_brought = None
         self.asset_weight = None    # what they add to the map (weigh_assets: model_weight's table), or None
         self.udk = Path(inputs.udk) if inputs.udk else None
         self.radius = inputs.radius
@@ -1205,6 +1210,13 @@ class Build:
         owned_folder(self.output, self.variant, self.doc.get('id'))
         # (the user's assets it names, captured once, after the checks that write nothing)
         self.capture_assets()
+        # (and the game materials its made pieces name on their zones: build_materials.py)
+        self.named = build_materials.capture(self.doc, self.cache, self.lwr, self.imported)
+        if self.named is not None:
+            self.echo('named materials: %d asked%s' % (
+                len(made_materials.document_paths(self.doc)), '' if self.named['indexed'] else
+                "; the game's materials are not indexed in this cache, so each zone keeps its look's own (Cache "
+                'everything, or mapmaker looks material --scan, makes the index)'))
         if 'blankBase' not in self.doc:
             # A pinned generation can predate the mission level even when a newer export is available (F-415).
             minimum = 60 if any(mapsini.needs_stream_refresh(r) for r in records) else EXPORT_MINIMUM
@@ -1266,7 +1278,7 @@ class Build:
             return None
         import model_weight
         try:
-            table = model_weight.measure(package, fixture)
+            table = model_weight.measure(package, fixture, self.install_base)
         except (OSError, ValueError, KeyError) as error:
             self.echo('note: what the assets add to the map could not be read (%s)' % error)
             return None
@@ -1498,7 +1510,8 @@ class Build:
             build_shapes.prepare(self.doc.get('added'))
         # (the captured assets, where the project names any: its placed models are made from them alone)
         spec, report = compiler.compile_project(self.doc, self.scene, self.enable, library, self.foreign,
-                                                **({'assets': self.pins} if self.pins and self.pins.rows else {}))
+                                                **({'assets': self.pins} if self.pins and self.pins.rows else {}),
+                                                **({'materials': self.named} if self.named is not None else {}))
         report['export'] = str(self.export)
         if self.quick:
             # a quick Build that turns the sun or moon keeps the map's shadows of it (light_edits.stale_sun)
@@ -1956,8 +1969,11 @@ class Build:
             foreign_faces = bool(wall_faces.skin_donors(self.natives, self.map))
         # (and the effects and sounds a breaking model plays, from the map that holds them: model_breaks.py)
         foreign_breaks = any(a.get('donor') for a in self.native.get('breakAssets') or [])
+        # (and the game materials named on made pieces' zones: their sources chosen now, in the native edit's rows, and
+        # brought where the map lacks them: build_materials.py)
+        named = self.choose_named()
         if not (any(c.get('donor') for c in self.natives) or foreign_effects or foreign_sound or foreign_faces
-                or foreign_breaks):
+                or foreign_breaks or named):
             return
         out = self.work / 'transplant'
         self.tool(None, [sys.executable, '-B', '-u', TRANSPLANT, self.base, out, '--edit', self.copies, '--cooked',
@@ -1977,6 +1993,7 @@ class Build:
         sound = report.get('backgroundSound')
         self.sound_brought = sound and dict(cue=sound['cue'], map=sound['map'], objectsBrought=sound['objectsBrought'],
                                             **({'bytes': sound['bytes']} if 'bytes' in sound else {}))
+        self.named_brought = report.get('namedMaterials') or self.named_brought
         # (the materials of the looks of other maps that made walls' faces show: tools/bake/wall_faces.py)
         faces = [dict(map=d['map'], materials=d['materials'], objectsBrought=d['objectsBrought'], bytes=d['bytes'])
                  for d in report.get('faceMaterials') or []]
@@ -1986,6 +2003,23 @@ class Build:
                                 bytes=d['bytes'], cut=len(d['cut']), otherSizes=len(d['sizes'])) for d in self.donors],
                    **({'backgroundSound': self.sound_brought} if self.sound_brought else {}),
                    **({'faceMaterials': faces} if faces else {}))
+
+    def choose_named(self):
+        """The sources of the game materials the native edit's copies name on their slots (build_materials.choose, on
+        the attempt's capture), written into the edit; True where one is to be brought into the map (the staging step
+        must run). A material no source is had for is taken off its slots, said in the log and the manifest."""
+        if not any(c.get('materialSlots') for c in self.natives or []):
+            return False
+        if self.named_chosen is not None:
+            # (a try after a copy was dropped: the sources stay as chosen, in the rows)
+            return build_materials.brings(self.natives)
+        self.named_chosen = build_materials.choose(self.natives, self.named, self.base, self.install_cooked, self.lwr,
+                                                   self.imported)
+        for row in self.named_chosen['left']:
+            self.echo('warning: %s%s is left off (the pieces keep their look\'s own material there): %s'
+                      % (row['path'], ', the destroyed twin of %s,' % row['twinOf'] if row.get('twinOf') else '', row['words']))
+        compiler.write_json(self.copies, self.native)
+        return self.named_chosen['bring']
 
     def light(self):
         self.lit = self.work / 'lit'
@@ -2926,6 +2960,11 @@ class Build:
         seconds = round(time.monotonic() - self.started)
         times = dict(last_times(final / 'manifest.json', self.doc.get('id')), **{'quick' if self.quick else 'full': seconds})
         weight_before = last_weight(final / 'manifest.json', self.doc.get('id')) if self.asset_weight else None
+        # (the game materials named on its made pieces' zones, and what they brought into the map: build_materials.py)
+        named = (build_materials.table(self.named, self.named_chosen, self.named_brought, self.compile_report)
+                 if self.named_chosen else None)
+        if build_materials.line(named):
+            self.echo(build_materials.line(named))
         m = dict(schema=SCHEMA, schemaVersion=SCHEMA_VERSION, editorVersion=VERSION, buildId='%s-%s' % (self.variant, self.stamp),
                  builtAt=self.now.isoformat(timespec='seconds'), quick=self.quick,
                  **({'attempt': self.attempt} if self.attempt else {}),
@@ -2947,6 +2986,9 @@ class Build:
                  **({'models': self.compile_report['models']} if (self.compile_report or {}).get('models') else {}),
                  # what they add to the map on disk and in the game's memory (model_weight.py)
                  **({'assetWeight': self.asset_weight} if self.asset_weight else {}),
+                 # the game materials named on its made pieces' zones: where each came from, what it brought
+                 # (build_materials.py; asset_pins.build_changes reads its maps' digests)
+                 **({'namedMaterials': named} if named else {}),
                  # (and what they added to the package this one replaces: the Build window's change since the last build)
                  **({'assetWeightBefore': weight_before} if weight_before is not None else {}),
                  **({'shell': self.shelled} if self.shelled else {}),

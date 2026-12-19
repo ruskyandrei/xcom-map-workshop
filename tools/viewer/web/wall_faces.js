@@ -11,7 +11,10 @@
 // (withFace), face A's look set with face B kept (withBody), the matching face (matchedFace: the other side of the
 // look the other face shows, as the game's own wall is), the other looks a wall's faces show and where their slots
 // start (faceLooks, faceSections), the thickness a face asks for (faceNeeds) and a face's words (faceWords).
+// A face may also name game materials on its zones (schema 24: its entry { base?, surface?, band? }, made_materials.js):
+// what it shows is then its `base`, and its zones stay with the face through every change here (tidySides keeps them).
 import { catalogued } from './looks.js';
+import { FACE_ZONES, isEntry } from './made_materials.js';
 import { materialWords, WALL_LOOKS, wallSpec } from './walls.js';
 
 export const FACES = ['A', 'B'];
@@ -26,7 +29,7 @@ export const ownMesh = wall => donor(wall?.look)?.mesh ?? WALL_LOOKS[0].mesh;
 /** What face X ('A' or 'B') of a wall shows: { look: the other look ({ mesh, measure }), or null for the wall's own,
  *  side }. A face naming the wall's own look is its own. */
 export function faceOf(wall, X) {
-  const v = wall?.sides?.[X];
+  const v = baseOf(wall?.sides?.[X], X);
   if (letter(v)) return { look: null, side: v };
   const look = donor(v?.look);
   if (look && letter(v.side)) return look.mesh === ownMesh(wall) ? { look: null, side: v.side } : { look, side: v.side };
@@ -41,16 +44,35 @@ export const shownSide = (wall, X) => { const f = faceOf(wall, X); return f.look
 export function tidySides(sides, own = null) {
   const out = {};
   for (const X of FACES) {
-    const v = sides?.[X];
-    if (letter(v)) { if (v !== X) out[X] = v; continue; }
-    const look = donor(v?.look);
-    if (!look || !letter(v.side)) continue;
-    if (look.mesh === own) { if (v.side !== X) out[X] = v.side; } else out[X] = { look, side: v.side };
+    const v = baseOf(sides?.[X], X), zones = zonesOf(sides?.[X]);
+    let shown = null;
+    if (letter(v)) { if (v !== X) shown = v; } else {
+      const look = donor(v?.look);
+      if (look && letter(v.side)) shown = look.mesh === own ? (v.side !== X ? v.side : null) : { look, side: v.side };
+    }
+    // (a face naming its zones' materials: its entry, its base where it shows anything but its own side)
+    if (zones) out[X] = { ...(shown !== null ? { base: shown } : {}), ...zones };
+    else if (shown !== null) out[X] = shown;
   }
   return Object.keys(out).length ? out : null;
 }
-const withSides = (wall, sides) => {
-  const { sides: _was, ...rest } = wall, tidy = tidySides(sides, ownMesh(wall));
+// what a face's value shows (an entry's base, its own side where it gives none) and the zones an entry names, or null
+const baseOf = (v, X) => (isEntry(v) ? v.base ?? X : v);
+const zonesOf = v => {
+  if (!isEntry(v)) return null;
+  const zones = Object.fromEntries(FACE_ZONES.filter(k => Object.hasOwn(v, k)).map(k => [k, structuredClone(v[k])]));
+  return Object.keys(zones).length ? zones : null;
+};
+/** The zones face X names ({ surface?, band? }), or null: what a change of what the face shows keeps. */
+export const faceZonesOf = (wall, X) => zonesOf(wall?.sides?.[X]);
+const withSides = (wall, sides, from = wall) => {
+  const { sides: _was, ...rest } = wall;
+  // (each face keeps the zones it named: `from`'s face of the same letter, or the one `sides` gives)
+  const kept = Object.fromEntries(FACES.map(X => {
+    const zones = zonesOf(sides?.[X]) ?? faceZonesOf(from, X);
+    return [X, zones ? { base: baseOf(sides?.[X], X), ...zones } : sides?.[X]];
+  }));
+  const tidy = tidySides(kept, ownMesh(wall));
   return tidy ? { ...rest, sides: tidy } : rest;
 };
 /** The wall with face X showing `side` of `look` (a donor look, or null for the wall's own). */

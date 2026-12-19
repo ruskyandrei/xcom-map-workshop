@@ -45,6 +45,7 @@ import subprocess
 import sys
 import threading
 
+import made_zones
 import wall_profile
 
 HERE = Path(__file__).resolve().parent
@@ -200,6 +201,12 @@ def listing(kind, folder=None):
         row = {k: v for k, v in e.items() if k != 'recipe'}
         row['recipe'] = {k: e['recipe'][k] for k in PAGE_RECIPE[kind] if k in e.get('recipe', {})}
         row['surfaces'] = surfaces(kind, e)
+        # (which slots each zone a game material can be named on draws in: made_zones.look_zones, the page's
+        # made_zones.js reads it)
+        try:
+            row['zones'] = made_zones.look_zones({'wall': 'fracWall', 'slab': 'fracSlab'}.get(kind, kind), e['recipe'])
+        except (KeyError, TypeError, ValueError):
+            pass
         facts = side_facts(e['recipe']) if kind == 'wall' and e.get('recipe') else None
         if facts:
             row['sides'] = facts

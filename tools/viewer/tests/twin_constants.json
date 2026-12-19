@@ -17,7 +17,7 @@
  "ladders": {"topReach": 76, "footBack": 16, "endLift": 8, "turn": 65536, "floorThick": 40, "headroom": 150, "pathOver": 32},
  "invisibleLadder": {"versions": [1], "types": ["ladder", "pipe", "lift"], "max": 2048},
  "lwrMapInfo": {"alienDensity": ["AlienDensity", ["Light", "Moderate", "Heavy", "Swarming"]], "holdTheLine": ["HoldTheLine", ["No", "Yes"]]},
- "schemaVersions": {"project": 23, "prefab": 11},
+ "schemaVersions": {"project": 24, "prefab": 12},
  "clearParts": ["pieces", "lights", "effects", "triggers", "patches"],
  "skinMaterialsMost": 64,
  "gameCamera": {"direction": [-0.59, 0.52, -0.62], "fov": 70, "distance": 1256, "zoom": [0.25, 4], "turn": 45, "turns": 8},

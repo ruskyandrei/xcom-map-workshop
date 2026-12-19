@@ -147,7 +147,8 @@ def needs(ws, client, document, url, prefabs=(), key=None):
     then the assets it places."""
     rows = project_needs.requirements(document, prefabs)
     assets = [r for r in rows if r['role'] == 'asset']
-    rows = [r for r in rows if r['role'] != 'asset']
+    materials = [r for r in rows if r['role'] == 'material']
+    rows = [r for r in rows if r['role'] not in ('asset', 'material')]
     judged = []
     if rows and 'blankBase' in rows[0]:
         import new_map
@@ -169,6 +170,11 @@ def needs(ws, client, document, url, prefabs=(), key=None):
         theirs = asset_transfers.needs_rows(ws, client, assets, url) if client is not None else None
         judged += [project_needs.judge_asset(row, held.get(row['id']), (theirs or {}).get(row['id']) if theirs is not None
                                              else None) for row in assets]
+    if materials:
+        # (the game materials its made pieces name: held by the install's maps, as the workspace's index says)
+        import project_checks
+        table = project_checks.workspace_materials(ws, document)
+        judged += [project_needs.judge_material(row, table) for row in materials]
     return judged
 
 
@@ -291,10 +297,12 @@ def report_needs(result, judged, what):
     nexts = list(dict.fromkeys([r['next'] for r in judged if r['next']] + [r['offer'] for r in judged if r.get('offer')]))
     if not judged:
         return '%s needs no map of the game.' % what, nexts
-    maps = [r for r in judged if r['role'] != 'asset']
+    maps = [r for r in judged if r['role'] not in ('asset', 'material')]
     models = [r for r in judged if r['role'] == 'asset']
+    materials = [r for r in judged if r['role'] == 'material']
     words = ', '.join('%d %s' % (n, state) for state, n in counts.items() if n)
-    return '%s needs %d map(s)%s: %s.' % (what, len(maps), ' and %d asset(s)' % len(models) if models else '', words), nexts
+    return '%s needs %d map(s)%s%s: %s.' % (what, len(maps), ' and %d asset(s)' % len(models) if models else '',
+                                             ' and %d game material(s)' % len(materials) if materials else '', words), nexts
 
 
 # ---- the user's prefab library -------------------------------------------------------------------------------------------
@@ -760,7 +768,8 @@ def add_commands(commands):
                           'Read only: what the map\'s working copy needs of the maps it is made of (its base map, and every '
                           'map its pieces come from), each matched by its SHA-256 against this workspace as mapmaker fetch '
                           'matches them: present, missing (with the step that makes it), changed (another file) or '
-                          'unavailable. Ask it after running the steps a fetch named, to see that they are settled '
+                          'unavailable; then the models it places and the game materials its made pieces name on their '
+                          'zones (present where a map of the install holds one). Ask it after running the steps a fetch named, to see that they are settled '
                           '(data.settled), without fetching the project again. The donors of the prefabs the project pasted '
                           'are read from the workspace\'s own library; --editor reads them from the user\'s library instead, '
                           'and asks it of a map the user imported there. Nothing is written, here or in the editor.'))

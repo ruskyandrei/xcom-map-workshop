@@ -17,13 +17,14 @@
 import * as THREE from 'three';
 import { TILE } from './constants.js';
 import { onHub } from './edit_hub.js';
-import { cachePrefix, data, roots, selected, setWallFocus, volumeRoots, wallFocus } from './editor_state.js';
+import { cachePrefix, data, roots, selected, setWallFocus, volumeRoots, wallFocus, zoneAnswers } from './editor_state.js';
 import { anotherRock, GROUND, groundLookOf, groundWords as groundShapeWords, resetRock, slopeOf, slopeWords, toolGround,
          turnedGround } from './ground.js';
 import { slabTileWords } from './floors.js';
 import { catalogued, entryForPiece, madeLookName } from './looks.js';
 import { gridOrigin } from './map_grid.js';
-import { freeRequest, freeSizeWords, pivotedToCorner, toolFree } from './made_free.js';
+import { freeRequest, freeSizeWords, pivotedToCorner, toolFree, zoneKey } from './made_free.js';
+import { zoneLine } from './made_materials.js';
 import { shellWords } from './made_shells.js';
 import { actorMatrix } from './gizmo.js';
 import { flippedWall, gridCrossings, holeWords, joinedEnds, joinWords, openingPlay, openingWords, playWords, reshuffled,
@@ -44,6 +45,13 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
   // A made wall's look name, for its Wall section and its room: its look's, its catalogue entry's or its donor's mesh
   const wallLookName = o => madeLookName(wallLookOf(o), catalogued('wall', o.added.generated.wall?.look),
                                          data.meshes[originalOf(o)?.mesh]?.name);
+  // The game materials a made piece names on its zones, one read-only line (made_zone_wiring.js zoneLine), hidden where
+  // it names none.
+  function zonesNote(kind, g) {
+    const line = zoneLine(g, zoneAnswers.get(zoneKey(g)) ?? null);
+    $(`${kind}Zones`).hidden = !line;
+    $(`${kind}Zones`).textContent = line;
+  }
   function wallPanel(root) {
     const o = root.userData.source, g = o.added.generated, w = g.wall, look = wallLookOf(o), free = w.free === 1;
     const tool = free ? toolFree('fracWall', w) : toolWall(w);
@@ -51,6 +59,7 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     $('wallHead').textContent = `Wall · ${isPlain(g) ? 'plain' : lookName}`;
     lookRow('wall', g, lookName, tool);
     faceRows('wall', isPlain(g) ? null : freeRequest(g).wall, o.materials ?? [], { tool, lookName });
+    zonesNote('wall', g);
     texturePanel(root, tool);
     $('wallState').textContent = free ? freeSizeWords(w) : tool ? wallWords(w) : `${Math.round(w.x1 - w.x0)} long, made elsewhere: no handles here`;
     $('wallSize').textContent = free ? `${freeSizeWords(w)} (long, thick, tall). Its white handles size it as the snap setting says; the other end or the bottom stays.`
@@ -198,6 +207,7 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     const tool = free ? toolFree('fracSlab', s) : toolSlab(s);
     $('slabHead').textContent = `${look?.role === 'roof' ? 'Roof' : 'Floor'} · ${isPlain(o.added.generated) ? 'plain' : madeLookName(look)}`;
     lookRow('slab', o.added.generated, madeLookName(look), tool);
+    zonesNote('slab', o.added.generated);
     texturePanel(root, tool);
     const breaks = slabBreaks(o.added.generated, root.userData.durability);
     const cut = slabTiles(s).some(n => n > SLAB.pieceTiles)
@@ -253,6 +263,7 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     const plain = isPlain(o.added.generated);
     $('groundHead').textContent = `Ground · ${plain ? 'plain' : madeLookName(look)}`;
     lookRow('ground', o.added.generated, madeLookName(look), tool);
+    zonesNote('ground', o.added.generated);
     texturePanel(root, tool);
     $('groundState').textContent = free ? freeSizeWords(g) : tool ? groundShapeWords(g) : 'Made elsewhere: no handles here';
     $('groundSize').textContent = tool ? `${free ? freeSizeWords(g) : groundShapeWords(g)}. Its white handles size it as the snap setting says${g.shape === 'patch' ? '' : '; the one on top raises or lowers it'}.`

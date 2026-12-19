@@ -11,10 +11,11 @@ the editor's own store (tools/viewer/asset_store.py) and the one checked reader 
                                                 checked reader first; --preview writes nothing; a bundle (.zip) is
                                                 asset_bundle_commands.py's, with --keep-both or --replace
     mapmaker asset set <id> [--collision ...] [--cell ...] [--density ...] [--charts ...] [--detail ...]
-                    [--glow <slot>=<n>] [--reset-slot <slot>] [--preview]
+                    [--glow <slot>=<n>] [--backs <slot>=on|off] [--base <slot>=<base>] [--reset-slot <slot>] [--preview]
                                                 change what a model is built as: its collision and cell, its light
                                                 density and chart method, its detail level, a slot's glow strength, a
-                                                slot back to the file's own; a new revision, or with --preview nothing
+                                                double-sided slot's backs, a slot's base where more than one serves it,
+                                                a slot back to the file's own; a new revision, or with --preview nothing
     mapmaker asset check <id> [--type ...]      its files against their hashes, its model read again with the import's
                                                 limits, and what the cache keeps of it made again where it is missing
 
@@ -272,12 +273,30 @@ def run_check(args):
     return _check_model(args, result, record, files, digest, cache)
 
 
-def report_slots(result, rows):
-    """Each slot's notes (model_slots.rows: what its conversion changes or leaves out, a cut-out, glass or
-    double-sided slot drawn opaque and one-sided among them), said with the slot's name; the rows back."""
+SLOT_WARNINGS = ('slot-opaque', 'slot-base-unavailable', 'slot-backs-unavailable')    # the compiler's (model_edits)
+KINDS_WORDS = dict(OPAQUE='opaque', MASK='a cut-out', BLEND='see-through')
+
+
+def report_slots(result, rows, warn=False):
+    """Each slot's kind as its file reads it and as it is built, its base and how it is written, its backs and the
+    bases that serve it (model_slots.rows: material_bases.plan), then its notes (what its conversion changes or leaves
+    out; with `warn`, a kind built otherwise than its file draws it for want of a played base as a warning, as the
+    compiler gives it), each said with the slot's name; the rows back."""
     for row in rows:
+        if row.get('base'):
+            read, built = row.get('alpha', 'OPAQUE'), row.get('built', 'OPAQUE')
+            words = 'read %s%s, built %s on %s (%s)' % (
+                KINDS_WORDS.get(read, read), ' (cut at %g)' % row['cutoff'] if read == 'MASK' and row.get('cutoff') is not None
+                else '', KINDS_WORDS.get(built, built), row['base'], 'the control copied' if row.get('route') == 'copy'
+                else 'written from names and values')
+            if row.get('doubleSided'):
+                words += ', double-sided: backs %s' % ('built' if row.get('backs') else 'off')
+            if len(row.get('bases') or []) > 1:
+                words += '; bases that serve it: %s' % ', '.join(row['bases'])
+            result.note('slot', 'its slot "%s": %s' % (row['name'], words), slot=row['name'])
         for n in row.get('notes') or []:
-            result.note(n['code'], 'its slot "%s": %s' % (row['name'], n['words']), slot=row['name'])
+            say = result.warn if warn and n['code'] in SLOT_WARNINGS else result.note
+            say(n['code'], 'its slot "%s": %s' % (row['name'], n['words']), slot=row['name'])
     return rows
 
 
@@ -364,6 +383,7 @@ def _check_model(args, result, record, files, digest, cache):
     result.note('cache', 'its geometry was %s' % ('made again and kept in the cache' if made else
                                                   'read from the cache, as the files make it'))
     report_collision(result, record, geo, warn=True)
+    result.data['materials'] = report_slots(result, geo.get('materials') or [], warn=True)
     facts = asset_model.facts(geo)
     result.data.update(limits=limits, facts=facts)
     result.summary = 'model %s, revision %d: %s.' % (
@@ -447,6 +467,34 @@ def changed_record(record, args):
         if slot != new['slots'][k]:
             said.append('slot "%s" glow %g -> %g' % (slot['name'], new['slots'][k].get('glow', 1.0), strength))
             new['slots'][k] = slot
+    for item in args.backs or ():
+        word, _, value = item.rpartition('=')
+        if not word or value not in ('on', 'off'):
+            raise Stop(USAGE, '--backs is <slot>=on or <slot>=off (a slot\'s name or number from 1), not %r' % item,
+                       code='backs')
+        k = _slot_index(new, word)
+        slot = dict(new['slots'][k])
+        if value == 'on':
+            slot['backs'] = True
+        else:
+            slot.pop('backs', None)
+        if slot != new['slots'][k]:
+            said.append('slot "%s" backs %s -> %s' % (slot['name'], 'on' if new['slots'][k].get('backs') else 'off', value))
+            new['slots'][k] = slot
+    for item in args.base or ():
+        word, _, value = item.rpartition('=')
+        if not word or (value not in asset_store.SLOT_BASES and value != 'default'):
+            raise Stop(USAGE, '--base is <slot>=<base>, a base one of %s (or default), not %r' % (
+                ', '.join(asset_store.SLOT_BASES), item), code='base')
+        k = _slot_index(new, word)
+        slot = dict(new['slots'][k])
+        if value == 'default':
+            slot.pop('base', None)
+        else:
+            slot['base'] = value
+        if slot != new['slots'][k]:
+            said.append('slot "%s" base %s -> %s' % (slot['name'], new['slots'][k].get('base', 'default'), value))
+            new['slots'][k] = slot
     return new, said
 
 
@@ -485,6 +533,7 @@ def run_set(args):
     result.data.update(revision=answer['revision'], digest=answer['digest'])
     result.keep(store.place('model', args.id), 'the asset\'s folder')
     report_collision(result, record, geo, warn=True)
+    result.data['materials'] = report_slots(result, geo.get('materials') or [], warn=True)
     result.data['detail'] = report_detail(result, geo.get('detail'))
     result.summary = 'Set model %s (revision %d): %s. A build takes it from now; one built before is stale.' % (
         args.id, answer['revision'], '; '.join(said))
@@ -513,7 +562,8 @@ def add_commands(commands):
                    '%s): list its asset library instead, only reading there' % MAIN)
     p = commands.leaf('show', run_show, 'Say what one of the workspace\'s assets is', group='asset', description=(
         'One asset of the workspace: a model\'s size in tiles (96 units across), levels (64 up) and storeys (three '
-        'levels) at its size and pivot, its slots, collision and light, each import limit beside what it comes to, its '
+        'levels) at its size and pivot, its slots (each one\'s kind as its file reads it and as it is built, its base, '
+        'its backs and the bases that serve it: data.materials), collision and light, each import limit beside what it comes to, its '
         'revision, its content digest and each file\'s SHA-256, and what the reader noted of its file. Its collision '
         '(data.collision: its mode, pieces, leaks and closed spaces) and a forecast of the tiles one placement fills and '
         'gives cover to (data.tiles), and what one placement adds to a map (data.forecast). Its geometry is read from the '
@@ -578,9 +628,14 @@ def add_commands(commands):
         'units; hulls: a convex hull a part; none), its light density (lightmap texels a unit, 0.001 to 4) and the way '
         'its light charts are laid (auto, or second, first or split to ask for one), its detail level where its file '
         'names levels (a number, or all), a slot\'s glow strength (--glow <slot>=<strength>, the game\'s EmsValue, 0 to '
-        '16) and a slot back to the file\'s own material and glow (--reset-slot). It says what changed, then the '
-        'collision and its tile forecast as asset show does; a build made before is stale. --preview writes nothing. '
-        'Nothing is changed by itself: a mode, a cell or a level is the one given.'))
+        '16), a double-sided slot\'s backs (--backs <slot>=on: its faces drawn again from behind, in light charts of '
+        'their own; off by default, when its backs are not drawn), a slot\'s base where more than one serves it '
+        '(--base <slot>=<base>: PROP_Objects, PROP_DifOpc_Nrm, PROP_DifEms_Nrm or PROP_Glass; default its kind\'s; '
+        'asset show lists the ones that serve each slot) and a slot back to the file\'s own material, glow, backs and '
+        'base (--reset-slot). A base or backs not yet drawn in the game is built as the slot\'s notes say (opaque on '
+        'PROP_Objects, or from its front only), warned of. It says what changed, then the collision and its tile '
+        'forecast and each slot as asset show does; a build made before is stale. --preview writes nothing. Nothing is '
+        'changed by itself: a mode, a cell, a level or a base is the one given.'))
     p.add_argument('id', help='the model\'s id (mapmaker asset list gives them)')
     p.add_argument('--collision', choices=asset_store.COLLISION_MODES, help='its collision\'s mode')
     p.add_argument('--cell', type=int, choices=asset_store.COLLISION_CELLS, help='the filled boxes\' cell, in units')
@@ -588,6 +643,9 @@ def add_commands(commands):
     p.add_argument('--charts', choices=asset_store.LIGHT_CHARTS, help='how its light charts are laid (auto: in order)')
     p.add_argument('--detail', metavar='<level>|all', help='the detail level built, or all')
     p.add_argument('--glow', action='append', metavar='<slot>=<strength>', help='a slot\'s glow strength (again for each)')
+    p.add_argument('--backs', action='append', metavar='<slot>=on|off', help='a double-sided slot\'s backs drawn or not '
+                   '(again for each)')
+    p.add_argument('--base', action='append', metavar='<slot>=<base>', help='a slot\'s base, or default (again for each)')
     p.add_argument('--reset-slot', action='append', metavar='<slot>', help='a slot back to the file\'s own (again for '
                    'each)')
     p.add_argument('--preview', action='store_true', help='say what would change, and write nothing')
@@ -595,7 +653,8 @@ def add_commands(commands):
         'Check one asset of the workspace: every file against the SHA-256 its record names, a model read again through '
         'the checked reader with the import\'s limits (each limit beside what it comes to), its slots against its file, '
         'and its geometry in the cache, made again where it is missing or damaged and compared with what the files make '
-        'now. Its collision is made by its mode (filled boxes, the file\'s helpers, a hull per part or none): a passage '
+        'now; each slot\'s kind as read and as built, its base and its notes, a cut-out, glass or backs built otherwise '
+        'than its file draws them warned of. Its collision is made by its mode (filled boxes, the file\'s helpers, a hull per part or none): a passage '
         'the boxes close, a file that gives no usable helper and a cover gap are warned of, a leak noted; and the tiles one '
         'placement at its pivot on a tile corner fills, gives cover to or leaves without cover are forecast by the Build\'s '
         'tile rule (data.tiles).'))

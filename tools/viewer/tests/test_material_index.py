@@ -318,6 +318,14 @@ class Reads(Install):
         self.assertEqual([e['path'] for e in mi.search(index, 'wall', tiles=True)['entries']], ['Kit.Wall'])
         self.assertEqual(self.entries()['Once.Wall']['tiling']['kind'], 'once')
         self.assertEqual(mi.search(index, 'wall', on='fracturing')['total'], 0)
+        # (on a kind of made piece: the fitness rule decides, each answer with its fitness)
+        import material_fit
+        for on in ('wall', 'floor', 'ground'):
+            found = mi.search(index, 'wall', on=on, install='lwr')
+            want = [e['path'] for e in mi.search(index, 'wall')['entries']
+                    if material_fit.fitness(self.entries()[e['path']], mi.ON_USE[on], 'lwr')['status'] == 'offered']
+            self.assertEqual([e['path'] for e in found['entries']], want, on)
+            self.assertTrue(all(e['fitness']['use'] == mi.ON_USE[on] for e in found['entries']))
         self.assertIn('Kit.Master', [e['path'] for e in mi.search(index, 'master')['entries']])
         self.assertEqual(mi.search(index, 'wall', setting='brick')['total'], 0)
         self.assertEqual(len(mi.search(index, '', limit=1)['entries']), 1)
@@ -533,10 +541,14 @@ class SupportTable(unittest.TestCase):
     """material_rows.RUNS against the support table's game runs (research/evidence/asset-library-support.md)."""
 
     def rows(self):
-        out = []
+        # (the table of base, permutation and mesh only: the document's other tables, as the Build's bases', have their
+        # own columns)
+        out, header = [], None
         for line in SUPPORT.read_text(encoding='utf-8').splitlines():
             cells = [c.strip() for c in line.strip().strip('|').split('|')]
-            if len(cells) == 6 and cells[0].startswith('`'):
+            if cells and cells[0] == 'Base':
+                header = cells
+            if len(cells) == 6 and cells[0].startswith('`') and header and header[1] == 'Permutation':
                 out.append(cells)
         return out
 

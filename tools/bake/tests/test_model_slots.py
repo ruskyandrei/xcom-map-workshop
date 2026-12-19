@@ -86,7 +86,7 @@ class Glow(unittest.TestCase):
         self.assertTrue(np.allclose(d[s - 2, s - 2], srgb((144, 212, 225)), atol=0.02))
         self.assertAlmostEqual(float(mask[1, 1, 1]), 1.0)
         self.assertAlmostEqual(float(mask[s - 2, s - 2, 1]), 0.0)
-        self.assertEqual(material_make.WRITER_VERSION, 2)
+        self.assertEqual(material_make.WRITER_VERSION, 3)
 
     def test_its_notes_say_what_the_glow_does_to_the_colour_and_a_strength_past_one(self):
         g = Glb()
@@ -186,6 +186,10 @@ class ShineAndLeftOut(unittest.TestCase):
         self.assertIn('see-through', next(n['words'] for n in ms.notes(glass, 0) if n['code'] == 'slot-opaque'))
         rows = ms.rows(model)
         self.assertEqual((rows[0]['alpha'], rows[0]['doubleSided'], rows[0]['glow']), ('MASK', True, 1.0))
+        # (as built, while their bases are not played: opaque on PROP_Objects, one-sided, the base named)
+        self.assertEqual((rows[0]['built'], rows[0]['base'], rows[0]['backs']), ('OPAQUE', 'PROP_Objects', False))
+        self.assertIn('PROP_DifOpc_Nrm', next(n['words'] for n in ms.notes(model, 0) if n['code'] == 'slot-opaque'))
+        self.assertIn('PROP_Glass', next(n['words'] for n in ms.notes(glass, 0) if n['code'] == 'slot-opaque'))
 
     def test_a_slot_naming_a_library_material_says_it_is_built_with_the_files_own(self):
         model = model_file.read(quad_model(None, pbr={}))

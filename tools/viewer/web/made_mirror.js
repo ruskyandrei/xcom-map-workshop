@@ -54,7 +54,7 @@ import { freeRequest, isFree, toolFree } from './made_free.js';
 import { mirroredModel } from './made_models.js';
 import { groundBox, versionedGround } from './ground.js';
 import { tidySurface } from './made_mapping.js';
-import { faceOf, FACES, other, ownMesh, tidySides } from './wall_faces.js';
+import { faceOf, FACES, faceZonesOf, other, ownMesh, tidySides } from './wall_faces.js';
 import { sortedOpenings } from './walls.js';
 
 const KEY = { fracWall: 'wall', fracSlab: 'slab', ground: 'ground' };
@@ -147,13 +147,19 @@ function mirroredWall(generated, axis, free, halfTurn) {
   const out = { ...n, x0: f(n.x1), x1: f(n.x0) };
   if (n.openings) out.openings = sortedOpenings(n.openings.map(o => ({ ...o, x0: f(o.x1), x1: f(o.x0) })));
   if (n.mapping) out.mapping = mirroredMapping(n.mapping, { faces: 0 });
+  // (a face's named zones mapped as the faces are: along the wall)
+  if (n.sides) out.sides = Object.fromEntries(Object.entries(n.sides).map(([X, v]) => [X, mirroredZones(v, { surface: 0, band: 0 })]));
   return done(generated, 'wall', out, placer(0, c), shiftOf(0, c));
 }
 // Across its thickness: its faces negated about its line, what each shows the other's (an older wall in the free
 // form first, the only one that says what a face shows); its gaps, ends and mapping as they were.
 function wallAcross(generated) {
   const g = freeRequest(generated), n = g.wall;
-  const sides = Object.fromEntries(FACES.map(X => { const f = faceOf(n, other(X)); return [X, f.look ? { look: f.look, side: f.side } : f.side]; }));
+  // (a face's named zones go with what it shows: wall_faces.js faceZonesOf)
+  const sides = Object.fromEntries(FACES.map(X => {
+    const f = faceOf(n, other(X)), shown = f.look ? { look: f.look, side: f.side } : f.side, zones = faceZonesOf(n, other(X));
+    return [X, zones ? { base: shown, ...zones } : shown];
+  }));
   const tidied = tidySides(sides, ownMesh(n));
   const out = { ...n, y0: tidy(-n.y1), y1: tidy(-n.y0) };
   if (tidied) out.sides = tidied; else delete out.sides;
@@ -175,6 +181,17 @@ function footprint(n, axis, free, roles, points = null) {
   if (n.holes) out.holes = n.holes.map(h => ({ ...h, [`${k}0`]: f(h[`${k}1`]), [`${k}1`]: f(h[`${k}0`]) }));
   if (points) out.points = reversedRings(points.map(placer(axis, centre(n, axis, free))));
   if (n.mapping) out.mapping = mirroredMapping(n.mapping, roles);
+  // (a top's or underside's named zone mapped as that surface is)
+  if (n.materials) out.materials = mirroredZones(n.materials, roles);
+  return out;
+}
+// Zones naming game materials (made_materials.js: a face's entry, a piece's `materials`) with each one's own mapping
+// mirrored along the axis `roles` names for it (as mirroredMapping a surface); anything else as it is.
+function mirroredZones(zones, roles) {
+  if (!zones || typeof zones !== 'object' || Array.isArray(zones) || Object.hasOwn(zones, 'look')) return zones;
+  const out = { ...zones };
+  for (const [zone, e] of Object.entries(zones))
+    if (e?.mapping && (roles[zone] === 0 || roles[zone] === 1)) out[zone] = { ...e, mapping: mirroredSurface(e.mapping, roles[zone]) };
   return out;
 }
 // A rock's points with each ring's order reversed (a mirror turns a ring round), the rings where rock_points has them.

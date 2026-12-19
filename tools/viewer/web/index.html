@@ -618,6 +618,7 @@
           <label class="check" title="Line its pattern up with the pieces beside it: counted from the world's origin, not the piece's own, so it stays put in the world when the piece is moved"><input id="texWorld" type="checkbox"> Aligned to the world</label>
           <div class="row"><button id="texReset" type="button" title="Back to its look's own texture (Original): its size, turn, offset and flips forgotten; one undo step">Reset surface</button></div>
         </details>
+        <div id="wallZones" class="lightnote" hidden title="The game materials this wall names on its zones (made by an agent or a script: no tool here sets them yet). The Build puts each on its look's slots; one in brackets is drawn and built in its look's own"></div>
         <div id="wallSize" class="lightnote how" title="Drag the white handles at its ends, top, bottom and the face toward you to size it, in Snap's steps (smoothly with snap off): only the face dragged moves, its gaps stay where they are, and one the wall no longer holds goes"></div>
         <div id="wallTallRow" class="row walltall" hidden><span class="alignlabel">Taller than its look</span><div id="wallTall" class="seg" role="group" aria-label="How the wall is made taller than its look"><button type="button" data-value="repeat" title="Its look's storeys stacked, the top one shortened or lengthened by what is left: the bands repeat each storey">Repeat storeys</button><button type="button" data-value="stretch" title="One profile over the whole height: the bands at the bottom and top keep their sizes, the face takes the rest">Stretch</button></div></div>
         <div id="wallOpenings" class="wallopenings"></div>
@@ -646,6 +647,7 @@
         <div class="row lookrow"><span id="slabLookName" class="lookname"></span>
           <button id="slabLookChange" type="button" title="A look: any of the game's floors and roofs, from the list of every map's or picked in the view (I). It is made again in it where it stands; Ctrl+Z puts the old one back">Choose…</button>
           <button id="slabLookPlain" type="button" title="Back to no look: drawn plain, and the Build makes it in its kind's default look (and says so) until a look is chosen">Plain</button></div>
+        <div id="slabZones" class="lightnote" hidden title="The game materials this floor or roof names on its top and underside (made by an agent or a script: no tool here sets them yet). One in brackets is drawn and built in its look's own"></div>
         <div id="slabSize" class="lightnote how" title="Drag the white handles on its edges, top and underside to size it, in Snap's steps (smoothly with snap off): only the edge dragged moves, its holes stay where they are, and one past the edge goes"></div>
         <div id="slabHoles" class="wallopenings"></div>
         <div class="row">
@@ -671,6 +673,7 @@
         <div class="row lookrow"><span id="groundLookName" class="lookname"></span>
           <button id="groundLookChange" type="button" title="A look: any of the game's ground and rock materials, from the list of every map's (each card shows this shape made in it) or picked in the view (I). It is made again in it where it stands; Ctrl+Z puts the old one back">Choose…</button>
           <button id="groundLookPlain" type="button" title="Back to no look: drawn plain, and the Build makes it in its kind's default look (and says so) until a look is chosen">Plain</button></div>
+        <div id="groundZones" class="lightnote" hidden title="The game material this ground shape names on its top and sides (made by an agent or a script: no tool here sets it yet). One in brackets is drawn and built in its look's own"></div>
         <div id="groundSize" class="lightnote how" title="Drag the white handles on its edges to size it, the one on top to raise or lower it and the one under it to set its bottom, in Snap's steps (smoothly with snap off)"></div>
         <div id="groundSlope" class="lightnote" hidden></div>
         <div class="row">

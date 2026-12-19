@@ -254,6 +254,7 @@
   "setVolumeTool",
   "setVolumesShown",
   "setWallFace",
+  "setZoneMaterial",
   "setZones",
   "setZonesShown",
   "showClearMap",
@@ -321,6 +322,7 @@
   "zoneGizmo",
   "zoneHit",
   "zoneMarks",
+  "zoneMaterialOf",
   "zones",
   "zonesOn"
  ],
@@ -579,6 +581,7 @@
   "setVolumeTool",
   "setVolumesShown",
   "setWallFace",
+  "setZoneMaterial",
   "setZones",
   "setZonesShown",
   "showClearMap",
@@ -646,6 +649,7 @@
   "zoneGizmo",
   "zoneHit",
   "zoneMarks",
+  "zoneMaterialOf",
   "zones",
   "zonesOn"
  ],
@@ -904,6 +908,7 @@
   "setVolumeTool",
   "setVolumesShown",
   "setWallFace",
+  "setZoneMaterial",
   "setZones",
   "setZonesShown",
   "showClearMap",
@@ -971,6 +976,7 @@
   "zoneGizmo",
   "zoneHit",
   "zoneMarks",
+  "zoneMaterialOf",
   "zones",
   "zonesOn"
  ]

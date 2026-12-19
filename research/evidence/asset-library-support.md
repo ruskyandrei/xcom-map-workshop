@@ -59,6 +59,27 @@ holds has a shader map with FLocalVertexFactory shaders, so no cell is incompati
 material its support from this table's **played** and **failed** rows (`tools/viewer/material_rows.py` `RUNS`, held to
 this table by `test_material_index.py`), else `measured` or `untested` by its uses, else `unknown`.
 
+## A model's slots on the Build's bases (stage L1d)
+
+What the Build writes for a placed model's slot, by base, the kind of slot it draws and how the instance is written
+(`copy`: the played control copied; `recipe`: written from names and values, F-697), and a double-sided slot's backs.
+`material_bases.OFFERED` is this table (held to it by `tools/bake/tests/test_model_bases.py`): only **played** is
+offered; **built** is built and checked offline (read back, drawn on the page), not yet played, and a slot of that
+kind is built opaque on the control's base with a warning naming its base until EXP-196 plays it. Every base is
+Firaxis's own master; nothing of it is Long War's (a plain Enemy Within install would need its URB_Bar, the five masters
+and `PhysicalMaterials.PM_Metal` checked present, which no plain install here could show).
+
+| Base | Kind | Route | LWR | EW | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| `PROP_Objects` | opaque | copy | **played** | untested | EXP-146, EXP-190 to EXP-192 |
+| `PROP_Objects` | opaque | recipe | built offline, not yet played | untested | EXP-196; the control's 760 bytes made again exactly (F-697) |
+| `PROP_Objects` | cutout | copy | built offline, not yet played | untested | EXP-196; the packed mask DXT5 with the cut-out's alpha (F-698) |
+| `PROP_DifOpc_Nrm` | cutout | recipe | built offline, not yet played | untested | EXP-196; DXT5 colour, cut at the folded 1/3 (F-698) |
+| `PROP_DifEms_Nrm` | opaque | recipe | built offline, not yet played | untested | EXP-196; no packed mask, glow by the colour's alpha (F-699) |
+| `PROP_Glass` | glass | recipe | built offline, not yet played | untested | EXP-196; one tint, opacity fixed at 0.1, the picture lost (F-692) |
+| `BLDG_Enterable` | opaque | recipe | built offline, not yet played | untested | EXP-196, on made pieces only (F-701) |
+| backs | any | any | built offline, not yet played | untested | EXP-196; faces turned round in charts of their own (F-700) |
+
 ## What the editor's page draws of each (the Game look)
 
 From the same audits (A7): the page's slice of each base's compiled program, at the master's defaults. A case here
@@ -104,3 +125,24 @@ Cut-away: no free-standing made wall cut down or faded for a unit behind it, its
 building cut-down with a named material was not played. Everything above survived a save and a reload (F-605).
 The base table at the top is unchanged by EXP-193: its played rows stand for `material_rows.RUNS`, which this run did
 not change.
+
+### What the editor offers since stage M2's second half (19 December 2026)
+
+The rows above became the project format's: a made piece names a material on a zone (project schema 24, prefab
+schema 12; [the contracts, section 25a](../editor-contracts.md)), and the fitness rule decides what the Build puts there
+(F-653). What each zone offers, and the run that settles each row still open (EXP-195, built offline on a day map:
+F-654):
+
+| Zone | Offered | After a break | Built | Played | Open, for EXP-195 |
+| --- | --- | --- | --- | --- | --- |
+| a wall face's surface (both slots, or the main one where the band is named apart) | any material `fitness(fracturing)` offers | its twin where the index has one, else none | quick and baked | EXP-193 (C1, C6, C8A, C8B) | in daylight, beside its twin |
+| a wall face's band | as the surface | as the surface | quick and baked | not apart (EXP-193 named both) | the band apart, `modeV: fit` |
+| a wall's trim (the crown) | as the surface | as the surface | quick and baked | no | a cream crown on a stone brick (the prefab) |
+| a wall's inside faces | **not offered** (left to the look, warned) | | a trial-only switch | flat and dark on every wall (F-601) | what slot 5 draws given grass, in daylight |
+| a floor's or roof's top (with its edges) | `fitness(fracturing)` | twin, else none | quick and baked | lying on the ground, unbroken (F-603, F-604) | a raised floor broken from below and above; a roof |
+| a floor's or roof's underside | `fitness(fracturing)` | twin, else none | quick and baked | no | |
+| a ground shape's top (with its sides) | `fitness(ground)` | (a plain piece: no list) | quick and baked | EXP-193 C4 | a prefab's step |
+| a wall of a building (a ground and a prop material) | as the surface | as the surface | quick and baked | the cut-down not played (F-602 was free-standing walls) | the cut-down beside a twin room |
+
+Plain Enemy Within: none of this is Long War's own. The fitness rule reads the install's own index; EW's maps hold the
+same materials EXP-193 and the trial name, but its holders and its index are its own and were not built here.

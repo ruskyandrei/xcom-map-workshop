@@ -16,15 +16,17 @@ a model reaches it only by an offer written on the user's yes (below).
 - `mapmaker asset import <file>` copies it in as a new model (`--name`, `--id`, `--tag`, `--licence` and `--credits`
   give what the file can't say). The workspace keeps its own copy: the original can be moved or deleted afterwards.
 - `mapmaker asset show <id>` gives the model's size in tiles (96 game units across), levels (64 up) and storeys
-  (three levels) at its size and pivot, its slots, collision and light, each import limit beside what the model comes
-  to, its revision, its content digest and each file's SHA-256.
+  (three levels) at its size and pivot, its slots (each one's kind as its file reads it and as it is built, its base
+  and backs), collision and light, each import limit beside what the model comes to, its revision, its content digest
+  and each file's SHA-256.
 - `mapmaker asset set <id> --collision boxes --cell 12` (and `--density <texels a unit>`, `--charts auto|second|first|split`,
-  `--detail <level>|all`, `--glow <slot>=<strength>`, `--reset-slot <slot>`) changes what the model is built as, in a
-  new revision; `--preview` says what would change. Nothing changes by itself: set a mode, a cell or a level when a
-  check says one would serve better.
+  `--detail <level>|all`, `--glow <slot>=<strength>`, `--backs <slot>=on|off`, `--base <slot>=<base>`,
+  `--reset-slot <slot>`) changes what the model is built as, in a new revision; `--preview` says what would change.
+  Nothing changes by itself: set a mode, a cell, a level or a base when a check says one would serve better.
 - `mapmaker asset check <id>` checks its files against their hashes, reads the model again with the import's limits
-  and makes again what the cache keeps of it where that is missing. Run it after copying a workspace, or when a
-  command says an asset is damaged.
+  and makes again what the cache keeps of it where that is missing, and says each slot's kind as read and as built,
+  warning of a cut-out, glass or backs built otherwise than its file draws them. Run it after copying a workspace, or
+  when a command says an asset is damaged.
 - `mapmaker asset list [<words>] [--type model|material|look]` lists the assets, any newer or unreadable ones said.
 
 ## From Blender
@@ -75,7 +77,8 @@ refused. Nothing is left out without a note saying so.
 
 Each of the file's materials is a slot, drawn with its own pictures on a game material of the older kind (colour,
 normal, one shine and one glow mask). `mapmaker asset import` and `mapmaker asset show <id>` say for each slot
-(`data.materials`, each row's `notes`) what the conversion changes or leaves out:
+(`data.materials`: each row's `alpha` as the file reads it, `built` as it is built, `base`, `route`, `cutoff`, `backs`,
+`bases` that serve it, and its `notes`) what the conversion changes or leaves out:
 
 - **Glow** (`slot-glow`): the game's glow is the colour texture times the glow mask, so where a slot glows its colour
   becomes the glow's hue, lit by the map's light too; the note gives the share that glows and the colours. An
@@ -84,9 +87,16 @@ normal, one shine and one glow mask). `mapmaker asset import` and `mapmaker asse
 - **Vertex colours** are multiplied into the colour once (`slot-vertex-colour`); faces that share texels and have other
   colours are averaged there (`slot-vertex-colour-shared`).
 - **Metal** keeps its colour, with a white highlight and no reflections (`slot-metal`).
-- **Left out or drawn otherwise**, each said: the occlusion picture (`slot-occlusion`), a cut-out or see-through slot
-  drawn opaque (`slot-opaque`), a double-sided slot drawn from its front only (`slot-one-sided`). When the look
-  matters, fix it in the file (bake the cut-out's leaves as geometry, give a fence real bars) and import again.
+- **Its base**: an opaque slot is built on `PROP_Objects` (or on `PROP_DifEms_Nrm`, lighter, with `--base
+  <slot>=PROP_DifEms_Nrm`); a cut-out (alpha mode MASK) on `PROP_DifOpc_Nrm`, its cutoff kept (`slot-cutout`); a
+  see-through slot (BLEND) on `PROP_Glass`, one tint colour, its picture lost (`slot-glass`). A double-sided slot is
+  drawn from its front only (`slot-one-sided`) unless `--backs <slot>=on` gives it backs (`slot-backs`).
+- **Not yet drawn in the game**: a base or backs is offered once a game run has drawn it. Until then the slot is built
+  opaque on `PROP_Objects`, or from its front only, and the compile and `mapmaker asset check <id>` warn with the base
+  it would be built on (`slot-opaque`, `slot-base-unavailable`, `slot-backs-unavailable`).
+- **Left out or drawn otherwise**, each said: the occlusion picture (`slot-occlusion`). When the look matters and the
+  slot's base is not offered, fix it in the file (bake the cut-out's leaves as geometry, give a fence real bars) and
+  import again.
 
 ## Its collision
 

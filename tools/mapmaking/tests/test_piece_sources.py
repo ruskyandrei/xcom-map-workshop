@@ -486,7 +486,7 @@ class MaterialsCommand(fx.Computer):
         self.assertIn('tiles 192x192', lines[0])
         self.assertIn('plain measured', lines[0])
         self.assertEqual(lines[1], '... and 2 more (add a word, or --limit)')
-        self.assertIn("can't be put on a piece yet", answer['summary'])
+        self.assertIn('--on wall, floor or ground lists those a made piece of that kind takes on its zones', answer['summary'])
         # made: no second scan, and an index out of date is said
         self.stale = dict(changed=['URB_Bar'], missing=[], gone=[], inputs=['Textures.tfc'])
         code, answer, _ = self.run_looks('brick')
@@ -494,6 +494,19 @@ class MaterialsCommand(fx.Computer):
         self.assertEqual(len(self.stand.asked('POST', '/materials/scan')), 1)
         [warning] = [f for f in answer['findings'] if f['code'] == 'materials-stale']
         self.assertIn('1 map, Textures.tfc', warning['message'])
+
+    def test_on_a_kind_of_made_piece_the_answer_says_it_is_offered(self):
+        offered = dict(self.ENTRY, fitness=dict(use='fracturing', status='offered', evidence='measured', tiling='tiles',
+                                                repeat=dict(u=192.0, v=192.1), destroyed='Brick.Materials.Brick_Brown_Destroyed'))
+        self.stand.editor.routes[('POST', '/materials/search.json')] = lambda body: dict(total=1, entries=[offered], stale=None,
+                                                                                        summary=dict(game=5025))
+        self.ready = True
+        code, answer, _ = self.run_looks('brick', '--on', 'wall')
+        self.assertEqual(code, 0, answer)
+        [(_, _, body)] = self.stand.asked('POST', '/materials/search.json')
+        self.assertEqual(body['on'], 'wall')
+        self.assertIn('offered (measured), breaks to its twin', answer['summary'].splitlines()[0])
+        self.assertIn('offered on a made wall by the rule the Build keeps', answer['summary'])
 
     def test_the_material_flags_belong_to_material(self):
         with self.stand.serving():

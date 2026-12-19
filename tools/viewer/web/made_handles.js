@@ -25,13 +25,13 @@ import { PL, TILE } from './constants.js';
 import { onHub } from './edit_hub.js';
 import { coverDrag, data, effectsOn, faceTemplates, geometryCache, lightsOn, placing, rockPoint, roots, selected, setRockPoint,
          setWallDrag, setWallFocus, snapMode, spawnsOn, texturePicked, volumeDrag, volumesOn, wallDrag, wallDrawing,
-         wallFocus, zonesOn } from './editor_state.js';
+         wallFocus, zoneAnswers, zonesOn } from './editor_state.js';
 import { groundBounds, groundBox as groundShapeBox, groundWords as groundShapeWords, madeGroundNumbers, movedPoint,
          ROCK, toolGround, versionedGround } from './ground.js';
 import { slabFloorTiles, slabOutline, slabSteps, slabTurned } from './floors.js';
 import { scaleMarker } from './lights_view.js';
 import { tileCorner } from './map_grid.js';
-import { freeBox, freeMesh, freeRequest, freeSizeWords, isFree, movedFreeHole, resizedFace, toolFree } from './made_free.js';
+import { freeBox, freeMesh, freeRequest, freeSizeWords, isFree, movedFreeHole, resizedFace, toolFree, zoneKey, zoneMaterials } from './made_free.js';
 import { moveWords, stepped, stepsOf, stepWords } from './snap_steps.js';
 import { targetKey } from './project.js';
 import { blastQuery, facedMaterials, madeBounds, madeSlabNumbers, madeWallNumbers, movedOpening, OPENING as GAP, openingParts,
@@ -105,7 +105,7 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
     if (isFree(generated)) {
       // (a free-form piece: made_free.js's spelling and bounds, the same endpoints)
       const m = freeMesh(generated.kind, generated[{ fracWall: 'wall', fracSlab: 'slab', ground: 'ground' }[generated.kind]], ends, generated.blasts, pose,
-                         generated.kind === 'fracWall' ? posts : null);
+                         generated.kind === 'fracWall' ? posts : null, zoneAnswers.get(zoneKey(generated)) ?? null);
       if (!data.meshes[m.key]) data.meshes[m.key] = { ...data.meshes[o.mesh], url: m.url, bounds: m.bounds };
       return m.key;
     }
@@ -163,11 +163,19 @@ export function createMadeHandles({ actorPose, alongLine, assetUrl, camera, cont
   // A free-form wall's materials by slot for its numbers (`generated`): its own look's as its piece has them, then each
   // other look its faces show in its donor's (faceTemplates, read by made_looks_wiring.js faceTemplate before such a
   // face is set); null where they are what it has (the old ones are kept, part by part).
+  // A piece naming game materials on its zones takes them in their slots (zoneAnswers, made_zone_wiring.js), its look's
+  // own kept beside (o.lookMaterials) for a zone that names none any more.
   function facedKeys(o, generated) {
-    if (!isFree(generated) || generated.kind !== 'fracWall' || generated.wall.plain) return null;
-    const n = generated.wall, own = wallSpec(n).sections, sections = faceSections(n);
-    const base = Array.from({ length: sections }, (_, slot) => (slot < own ? o.materials[slot] : null) ?? o.materials[0]);
-    const keys = facedMaterials(base, faceLooks(n).map(f => ({ ...f, template: faceTemplates.get(f.look.mesh) ?? null })), data.meshes);
+    if (!isFree(generated) || generated.wall?.plain) return null;
+    const look = o.lookMaterials ?? o.materials, zones = zoneAnswers.get(zoneKey(generated)) ?? null;
+    let keys = look;
+    if (generated.kind === 'fracWall') {
+      const n = generated.wall, own = wallSpec(n).sections, sections = faceSections(n);
+      const base = Array.from({ length: sections }, (_, slot) => (slot < own ? look[slot] : null) ?? look[0]);
+      keys = facedMaterials(base, faceLooks(n).map(f => ({ ...f, template: faceTemplates.get(f.look.mesh) ?? null })), data.meshes);
+    }
+    if (o.lookMaterials || zones) o.lookMaterials = keys;
+    keys = zoneMaterials(keys, zones);
     return JSON.stringify(keys) === JSON.stringify(o.materials) ? null : keys;
   }
   // A state put on the wall's piece: its numbers, its pose, its mesh drawn anew once loaded (no undo step).

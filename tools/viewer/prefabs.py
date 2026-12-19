@@ -67,8 +67,9 @@ SCHEMA = 'xcom-map-workshop/prefab'
 # joints (`generated.posts` false; the plan's Part D, D9: left out, it has them). 9: an invisible ladder (a piece of
 # `template` {kind: 'ladder', version} with `ladder` {type, height}). 10 adds per-piece durability. 11: a placed model
 # of the user's assets (a piece's `generated` of kind `model`, held to asset_refs.model_problem; the asset library plan,
-# 7.1): its `from` is only a hint, so its map is no donor the prefab needs.
-SCHEMA_VERSION = 11
+# 7.1): its `from` is only a hint, so its map is no donor the prefab needs. 12: game materials named on a made
+# piece's zones (made_materials.py, the compiler's rule; the asset library plan, 11.1); a prefab of 11 reads as it did.
+SCHEMA_VERSION = 12
 READ_VERSIONS = tuple(range(1, SCHEMA_VERSION + 1))
 STATES = ('damaged', 'destroyed')
 EFFECT_KINDS = ('effect', 'sound', 'flare')
@@ -239,6 +240,11 @@ def check_made(piece, what):
         if g.get('breaksFurther', True) is not True: raise bad(f'{what}\'s breaksFurther is not true.')
         if g.get('breaksInBattle', True) is not True: raise bad(f'{what}\'s breaksInBattle is not true.')
         if g.get('posts', False) is not False: raise bad(f'{what}\'s posts is not false.')
+        # (game materials named on its zones, schema 12: made_materials.problem, the compiler's rule; a zone the Build
+        # leaves to its look's own material, refused by fitness or missing, is kept)
+        import made_materials
+        zones = made_materials.problem(g)
+        if zones: raise bad(f'{what}\'s materials: {zones[1]}.')
     if 'blasts' in piece:
         if 'generated' in piece: raise bad(f'{what} is made from numbers: its blasts go in them.')
         check_blasts(piece['blasts'], f'{what}\'s blasts')

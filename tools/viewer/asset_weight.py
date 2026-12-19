@@ -55,7 +55,8 @@ HERE = Path(__file__).resolve().parent
 BAKE = HERE.parent / 'bake'
 # the writers a forecast is made with: a change to one makes the kept forecasts anew
 WRITERS = ('asset_model.py', 'made_model.py', 'made_mesh.py', 'made_shell.py', 'gen_mesh.py', 'frac_walls.py',
-           'cover_blocks.py', 'material_make.py', 'model_writer.py', 'model_weight.py', 'model_file.py', 'hulls.py')
+           'cover_blocks.py', 'material_make.py', 'model_writer.py', 'model_weight.py', 'model_file.py', 'hulls.py',
+           'material_bases.py', 'material_recipe.py', 'dxt5.py')
 KINDS = ('mesh', 'material', 'texture', 'light')
 
 
@@ -74,6 +75,8 @@ def _code():
     h = hashlib.sha256(b'asset weight %d\0' % BOX_VERSION)
     h.update(made_store.code_digest(BAKE, WRITERS))
     h.update(made_store.code_digest(HERE, ('asset_weight.py',)))
+    import material_bases
+    h.update(material_bases.state().encode('ascii'))     # (the slots' bases and backs follow the table)
     return h.hexdigest()[:12]
 
 
@@ -162,12 +165,12 @@ def _texture_exports(record, data, digest, cache):
     import asset_model
     g, blobs, rows, seen = _Names(), {}, [], set()
     model = asset_model.detail_of(model_file.read(bytes(data)), record.get('detail'))
-    for slot in record['slots']:
-        for role, t in material_make.slot_textures(model, slot.get('source')).items():
+    for slot, plan in zip(record['slots'], _plans(record, data, digest, cache)):
+        for role, t in material_make.slot_textures(model, slot.get('source'), plan).items():
             if t['key'] in seen:
                 continue
             seen.add(t['key'])
-            mips = material_make.encoded(cache, role, t['key'], t['make'])
+            mips = material_make.encoded(cache, role, t['key'], t['make'], None, t['alpha'])
             name = 'XComMapEdGeo.Materials.' + model_writer.texture_name(record['id'], t['key'], role)
             blobs[name] = material_make.texture_data(g, mips, role, 0, 0)
             rows.append(dict(asset=record['id'], kind='texture', name=name, role=role))
@@ -177,20 +180,88 @@ def _texture_exports(record, data, digest, cache):
     return exports
 
 
-def _instance_exports(record, digest, instance):
-    """weigh's export rows of each slot's material instance (model_writer.instance_name's, one a slot), each the
-    control's data `instance` long (material_make.instance_data keeps its length); [] without one."""
-    if not instance:
-        return []
+def _plans(record, data, digest, cache):
+    """Each slot's plan as the Build makes it (the geometry's slot rows: material_bases.plan), material_make's form."""
+    import asset_model
+    import asset_page
+    geo, _ = asset_model.cached(cache, digest, record, data)
+    rows = geo.get('materials') or []
+    return [asset_page.plan_of(rows[k] if k < len(rows) else None) for k in range(len(record['slots']))]
+
+
+def _instance_exports(record, digest, instance, data=None, cache=None):
+    """weigh's export rows of each slot's material instance (model_writer.instance_name's, one a slot): a copy of the
+    control as long as its data `instance` (material_make.instance_data keeps its length; left out without one), an
+    instance written by the recipe made as material_recipe makes it on its base's master (its parameters', GUIDs' and
+    tags' sizes are its own, material_bases.recipe_length)."""
     import model_weight
     import model_writer
+    plans = _plans(record, data, digest, cache) if data is not None else [None] * len(record.get('slots') or [])
     rows, blobs = [], {}
-    for k, _ in enumerate(record.get('slots') or []):
+    for k, slot in enumerate(record.get('slots') or []):
         name = 'XComMapEdGeo.Materials.' + model_writer.instance_name(record['id'], digest, k)
-        blobs[name] = bytes(instance)
+        plan = plans[k]
+        if plan is not None and plan['route'] == 'recipe':
+            blobs[name] = _recipe_bytes(record, data, slot, plan, name)
+        elif instance:
+            blobs[name] = bytes(instance)
+        else:
+            continue
         rows.append(dict(asset=record['id'], kind='material', name=name))
     table = model_weight.weigh(rows, blobs.get)
     return table['assets'][0]['exports'] if table['assets'] else []
+
+
+def _recipe_bytes(record, data, slot, plan, stem):
+    """A recipe instance's data for the slot as the Build writes it, on a made-up master of its base's parameters
+    (their GUIDs from their names: only their sizes count here)."""
+    import asset_model
+    import material_bases
+    import material_make
+    import material_recipe
+    import model_file
+    model = asset_model.detail_of(model_file.read(bytes(data)), record.get('detail'))
+    values = material_make.slot_values(model, slot.get('source'), plan, float(slot.get('glow', material_make.GLOW)))
+    base = material_bases.BASES[plan['base']]
+    named = [(p, 'texture') for p, _ in base['textures']] + [(p, 'scalar') for p in base['scalars']] + \
+        [(p, 'vector') for p in base['vectors']]
+    facts = dict(path=material_bases.master(plan['base']), lighting=hashlib.md5(plan['base'].encode()).digest(),
+                 textures=base['guids'], phys=0,
+                 parameters={p: dict(kind=k, guid=hashlib.md5(p.encode()).digest()) for p, k in named})
+    values = dict(scalars=values['scalars'], textures={p: 1 for p, _ in base['textures']}, vectors=values['vectors'])
+    return material_recipe.instance_data(_Names(), 0, 1, facts, values, stem, -1 if base['phys'] else None)
+
+
+class ControlData(bytes):
+    """The control's data (instance_bytes'), and the install map it was read from: what a forecast weighs a base's
+    master by where a map lacks it (model_weight.master_rows on that map, URB_Bar)."""
+    package = None
+
+    def master_exports(self, base, aid):
+        """weigh's export rows of what bringing `base`'s master adds to a map that holds nothing of it."""
+        key = (str(self.package), base)
+        if key not in _MASTERS:
+            rows = []
+            try:
+                import material_bases
+                import model_weight
+                from package import Package
+                q = Package(str(self.package))
+                names = model_weight.master_rows(q, material_bases.master(base))
+
+                def data_of(name):
+                    i = q.by_name.get(name)
+                    e = q.exports[i - 1] if i else None
+                    return q.data[e['off']:e['off'] + e['size']] if e else None
+                table = model_weight.weigh([dict(asset='_', kind='material', name=n, brought=True) for n in names], data_of)
+                rows = table['assets'][0]['exports'] if table['assets'] else []
+            except (OSError, ValueError, KeyError, IndexError, TypeError):
+                rows = []
+            _MASTERS[key] = rows
+        return [dict(e) for e in _MASTERS[key]]
+
+
+_MASTERS = {}
 
 
 _INSTANCES = {}
@@ -214,7 +285,8 @@ def instance_bytes(game, shared=None):
                 found = material_control.resolve(folder, shared)
                 q = Package(found['package'])
                 e = q.exports[found['index'] - 1]
-                data = bytes(q.data[e['off']:e['off'] + e['size']])
+                data = ControlData(q.data[e['off']:e['off'] + e['size']])
+                data.package = found['package']
         except (OSError, ValueError, KeyError, IndexError, TypeError):
             data = None
         _INSTANCES[key] = data
@@ -245,7 +317,7 @@ def forecast(record, files, digest, cache=None, scale=(1.0, 1.0, 1.0), instance=
     mesh = {}
     meshes, n = _mesh_exports(record, data, digest, cache, _scale(scale), mesh)
     textures = _texture_exports(record, data, digest, cache)
-    instances = _instance_exports(record, digest, instance)
+    instances = _instance_exports(record, digest, instance, data, cache)
     table = _table({record['id']: meshes + textures + instances})
     left = ([] if instances else ['each slot\'s material instance (a copy of a game material the Build finds in the map: '
                                   'no game install to read it from)'])
@@ -327,6 +399,8 @@ def forecast_box(store, cache, document, last=None, instance=None):
     for pid, aid, scale in placements(document):
         by_asset.setdefault(aid, []).append((pid, scale))
     rows, missing, known, left = [], [], 0, 0
+    map_name = ((document or {}).get('source') or {}).get('map')
+    brought = set()
     # (a quick build's placements carry light too, the flat light each takes: counted as the last build made it)
     quick = bool(isinstance(last, dict) and last.get('quick'))
     for aid, placed in sorted(by_asset.items()):
@@ -344,7 +418,14 @@ def forecast_box(store, cache, document, last=None, instance=None):
             meshes += n
             exports += made
         exports += _texture_exports(record, files['model.glb'], digest, cache)
-        exports += _instance_exports(record, digest, instance)
+        exports += _instance_exports(record, digest, instance, files['model.glb'], cache)
+        # (a base's master a slot's recipe instance needs, brought into a map that is not URB_Bar: counted once a
+        # document, with the first asset that needs it, as if the map held nothing of it)
+        if map_name and map_name.lower() != 'urb_bar' and isinstance(instance, ControlData):
+            for plan in _plans(record, files['model.glb'], digest, cache):
+                if plan['route'] == 'recipe' and plan['base'] not in brought:
+                    brought.add(plan['base'])
+                    exports += [dict(e, name=e['name']) for e in instance.master_exports(plan['base'], aid)]
         for pid, scale in placed:
             light = _last_light(last, pid, aid, digest, scale)
             if light is None:

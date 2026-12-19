@@ -9,28 +9,36 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-114 · A baked build's weight for a placed model leaves out its shadow map
+### KB-120 · A placed model that breaks leaves its baked shadow on the ground
 
-- **What happens.** The memory a baked build says each placed model adds (the manifest's `assetWeight` and the build
-  log's line) counts the placement's two lightmap textures but not its shadow map, which the game also holds: about
-  341 KB a placement for a lightmap of 256 by 1,024. A map with two placements was 13 % over the figure in the game.
-- **Since.** 18 December 2026 (the asset library's measured weight), on the asset library branch only.
-- **Workaround.** Add about two thirds of a placement's two lightmaps' figure for its shadow map.
-- **Cause.** The count reads the shadow maps from the component's `ShadowMaps` property and finds none there; the
-  game's list shows one a placement (probably listed in the component's per-detail-level light data instead).
-- **Finding.** [F-577](research/findings-register.md).
+- **What happens.** When a model set to break is destroyed, its shadow stays on the ground as a dark silhouette of
+  the whole model, where nothing stands any more (and round its wreck, if it leaves one).
+- **Since.** 18 December 2026 (the asset library's stage B0 trial), on the asset library branch only.
+- **Workaround.** None in the editor; a wreck covers part of it.
+- **Cause.** The bake writes the whole model's shadow into the ground's lightmap; the break changes the model, not the
+  ground's light.
+- **Finding.** [F-621](research/findings-register.md).
 
-### KB-115 · Tiles under a placed model's low overhang are built open, and the game closes them
+### KB-121 · The fire preset's sound restarts at a load and never stops
 
-- **What happens.** Where a placed model's part hangs over a tile lower than a soldier stands (a gun barrel 46 to
-  106 above the street, covering 40 of a tile's 96 units), the Build stores the tile free; in the game no soldier can
-  be moved or put there.
-- **Since.** 18 December 2026 (the asset library's stage L1c, filled-box collision), on the asset library branch
-  only.
-- **Workaround.** Treat a tile under a model's part that hangs below head height as closed: put no spawn point,
-  hold area or route through it.
-- **Cause.** The Build's tile emulation keeps standing room under the box where the game's own rebuild finds none.
-- **Finding.** [F-579](research/findings-register.md).
+- **What happens.** A model broken with the fire effect plays its fire sound for a few seconds; after a save is
+  loaded the sound starts again from its wreck and loops for the rest of the battle, with no flame to see.
+- **Since.** 18 December 2026 (the asset library's stage B0 trial), on the asset library branch only.
+- **Workaround.** Pick another effect, or the car's blast with "burns first".
+- **Cause.** The preset plays the looping `FireCarTruckCue` on the destroyed event; the game replays a broken prop's
+  actions at a load (F-18), and nothing stops the loop.
+- **Finding.** [F-626](research/findings-register.md).
+
+### KB-122 · The wreck forecast gives low cover on tiles the game makes a floor on the wreck
+
+- **What happens.** After a break, tiles over a model's low wreck are a floor that soldiers stand on, 40 or so above
+  the street, with no cover or less than the Build's forecast and warnings say (low cover); one tile beside a mirrored
+  wreck's slab forecast as high cover read none.
+- **Since.** 18 December 2026 (the asset library's stage B0 trial), on the asset library branch only.
+- **Workaround.** Read a wreck's cover as its slab's high cover only.
+- **Cause.** The forecast treats the wreck's low body as cover for the tiles over it; the game's tile rebuild gives
+  them a floor on top.
+- **Finding.** [F-623](research/findings-register.md).
 
 ### KB-106 · A build queue saved by an older editor stops at its first build after the upgrade
 
@@ -50,15 +58,19 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** The store checks the reference, but the Build has no maker of a library material's textures yet.
 - **Finding.** [F-531](research/findings-register.md).
 
-### KB-108 · A model's cut-out, glass or double-sided surfaces are built solid and one-sided
+### KB-108 · A model's cut-out, glass or double-sided surfaces are built solid and one-sided until their bases are played
 
 - **What happens.** A model whose file has a cut-out (alpha mask), a see-through (blended) or a double-sided material
-  is built with that slot solid and drawn from its front only; the compile notes and `mapmaker asset show` say so for
-  each slot (`slot-opaque`, `slot-one-sided`).
-- **Since.** 18 December 2026 (the asset library's stage L1c), on the asset library branch only.
+  is built with that slot solid on the control's base and drawn from its front only. The compile warns for each slot
+  and names the base it would be built on (`model-slot-opaque`: `PROP_DifOpc_Nrm` for a cut-out, `PROP_Glass` for
+  glass; `model-slot-backs-unavailable` for backs asked of a double-sided slot); `mapmaker asset show` gives each
+  slot's kind as read and as built.
+- **Since.** 18 December 2026 (the asset library's stage L1c), on the asset library branch only. Stage L1d built those
+  bases and backs and checked them offline; each is switched on when the game run EXP-196 passes it
+  (`material_bases.OFFERED`, the support table).
 - **Workaround.** Model the holes as geometry, and give a face seen from both sides a second, turned face.
-- **Cause.** The game's materials for those (a masked, a translucent and a two-sided parent) are a later stage's.
-- **Finding.** [F-531](research/findings-register.md).
+- **Cause.** A base is offered only once a game run has drawn it; these are built and checked offline, not yet drawn.
+- **Finding.** [F-531](research/findings-register.md); the bases: F-697 to F-700.
 
 ### KB-76 · A battle on a tall grid can stop before the first turn
 
@@ -414,3 +426,16 @@ line, and its finding in the [findings register](research/findings-register.md) 
   (`library.LibraryRunner.merge`); the scan running took the maps it reads when it began.
 - **Finding.** None: the import map lending plan's L1, where an import that meets a running scan leaves the index to
   say it is out of date, the plan's fallback.
+
+### KB-126 · From Git Bash, a workspace's mapmaker.cmd fails on a quoted argument with a space when the workspace's path has one
+
+- **What happens.** `./mapmaker.cmd new URB_Bar "Named walls" --key named`, run from Git Bash in a workspace whose
+  folder has a space in its path, prints `'<the path up to its first space>' is not recognized as an internal or
+  external command` and does nothing. The same line from PowerShell or cmd works, and so does one with no quoted
+  argument from Git Bash.
+- **Since.** Found 19 December 2026 (stage M2's acceptance run); the launcher is older.
+- **Workaround.** Run it from PowerShell, or call the editor's Python on `tools\mapmaking\mapmaker.py --workspace
+  <workspace>` directly, or keep the workspace in a folder without spaces.
+- **Cause.** Not settled: cmd's rule for a command line that starts with a quote and holds more quotes (the launcher's
+  first word is the quoted Python path, and Git Bash passes the quoted argument on) strips the outer pair.
+- **Finding.** [F-655](research/findings-register.md).

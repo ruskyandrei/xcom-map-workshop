@@ -12,6 +12,14 @@ Statuses:
 
 ## Open now
 
+- F-621, F-623, F-625, F-626 (19 December, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md), stage B0's trial of models that break). A model
+  retyped to break loads, takes damage as a game prop, leaves nothing or its wreck (mirrored, placed right, lit dark
+  and flat), keeps all across a save, breaks with its group, and a car's blast on it is a car's. Left: the baked
+  shadow a gone model leaves (KB-120), the fire preset's sound after a load (KB-121), the wreck forecast's low
+  cover on tiles that become a floor (KB-122), the debris effects' looks, a second mesh's collision.
+- F-654 (19 December, stage M2's second half). Game materials named on made pieces' zones are the project format's
+  (F-653), built offline; the trial for EXP-195 waits on a day map: a wall's inside faces given a material, a raised
+  floor broken from below and above, a roof, a building's wall cut down, a prefab's named pieces.
 - F-601, F-603 (19 December, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md), stage M2's
   trial of game materials by name on made pieces). Every named material drew and lit as its twin, the default material
   where F-594 refuses, and the hazard of a donor's destroyed material left (F-599). Left: what a break's inside faces
@@ -958,6 +966,64 @@ after the breaks, Load Game from the pause menu).
   look, C1 still grass round its hole, the soldier still at cover 30 by C4. The log after the load names only C7's
   material again (F-597).
 
+
+### F-650 · 194 of the game's materials have a hyphen in their names, which the reference rule refused
+**Fixed** (19 December 2026, offline: building stage M2's second trial, the material index over the install).
+- The rule for `{"game": path}` (asset_refs.py) took names of letters, digits and `_`, the package's first character
+  a letter or `_`. The index lists 194 paths with a hyphen (`TexLibrary_Surfaces.Materials.Brick_LightGrey-Dirty_BLEND`,
+  `TexLibrary_Roof.Materials.Roof_AsphaltA-B_BLEND`) and two packages starting with a digit (`6douch`): naming one on
+  a zone made the piece malformed. 1,369 paths have five names: maps' own per-actor instances
+  (`TheWorld.PersistentLevel.<actor>.<component>.<name>`), which stay out (two to four names).
+- **Fix:** each name of letters, digits, `_` and `-`, not starting with `-` (asset_refs.py and .js, the shared cases).
+
+### F-651 · A wall face's base band is its look's first storey: 192 high on 92 looks, other heights on 46, none on 206
+**Measured** (19 December 2026, offline: the walls catalogue's 344 looks through made_zones.look_zones).
+- A look splits a face's surface at its storeys (wall_profile `splits`); the first slot, from the face's foot to the
+  first split, is the band. 138 looks have one on side A: split at 192 on 92 (CROWN, Melt Tut Int B), 58 on 15, 64 on
+  13, 190 on 5, and 102, 122, 126, 134, 166 or two splits on the rest; 206 have a face of one slot and no band (a
+  band named there is `zone-empty`). The height differs between looks and is the look's: no slot is made.
+- **What follows:** naming a face's surface alone takes its band too (both slots, as EXP-193's C1 did); naming the band
+  apart puts its own material on its slot. A band's mapping `{mode: size, modeV: fit, ...}` repeats along the wall and
+  fits the band's own height once, its picture's foot at the band's foot (frac_wall `zone_heights`), the mode the
+  desert outpost's BlueDado band asks for (plan section 41).
+
+### F-652 · A zone takes the slots its look draws it in, so some zones share a slot
+**Measured** (19 December 2026, offline: made_zones over the catalogues).
+- A floor's or roof's top is one slot with its edges, a ground shape's top one with its sides; some walls draw a trim
+  in a face's slot, or both faces in one. Naming such a zone shows the material on the other too: the compiler notes
+  it (`zone-shared`), and where two named zones take one slot with different materials the first in its order keeps
+  it (`zone-shares-slot`, a warning). The research outpost's north wall (ROAlphaWallNorth) draws its side B in three
+  slots, its interior's among them.
+
+### F-653 · Game materials named on zones build as the editor's own records, and older projects build as before
+**Built offline** (19 December 2026; stage M2, second half).
+- A project of schema 24 naming materials on a wall's faces, band and trim, a floor's and a roof's top and a ground
+  shape's top compiles, builds quick and baked, and reads back with `Materials` and `DestroyedMaterials` slot by slot
+  as named (a twin where the index has one, an empty entry else); the manifest's `namedMaterials` lists each material
+  once with its source, the objects and bytes it brought (7 materials from 6 maps, 88 objects, 158.5 KB on URB_Bar's
+  test project). A refused material, an unknown one and one no map holds are left off with a warning, the zone
+  keeping its look's own and the record unchanged.
+- The record tool's 16 inputs built by the stage's base and by this branch, quick and baked, decode the same (the
+  manifests' tool list apart), at their own schemas and at 24; old shells, free walls, faces of other looks and a
+  schema 11 prefab compile the same.
+
+### F-654 · EXP-195's trial: a wall's inside faces, a raised floor and a roof, a building's wall and a prefab, on a day map
+**Built offline** (19 December 2026; the private trial for EXP-195, through the project format and the Build).
+- URB_TruckStop_EWI (day only): free walls with the inside faces named by a trial-only switch beside a wall with its
+  faces only and their twin; a two-storey room whose raised floor and roof name a dirt and a brick (both breaking in
+  battle) and whose south wall's ground storey is grass outside and a prop's sheet inside, beside a twin room; a
+  prefab's wall and step naming a stone brick, a stucco trim and a tan brick, beside the same pieces unnamed.
+- 27 made pieces; the quick map 18.6 MB, the baked 23.3 MB; 11 materials (4 twins) from 7 maps, 89 objects, 162 KB
+  brought, none left off. Both builds read back `Materials` and `DestroyedMaterials` slot by slot as the record names
+  them (a twin where one exists, an empty entry else), the twins' as their donors'.
+- Building it found two faults, fixed: a path with a hyphen refused (F-650), and the switched-on inside zone lowered
+  as a face's mapping, which the copier refused (a wall's zones other than its faces now keep the look's mapping).
+
+### F-655 · A workspace's launcher, called from Git Bash with a quoted argument holding a space, runs nothing
+**Seen** (19 December 2026, offline: a scratch workspace in a folder whose path has spaces).
+- `./mapmaker.cmd looks material "stucco plain" --on wall` from Git Bash: cmd reports the path up to its first space
+  as no command; without the quoted argument, and the same line from PowerShell, it runs. Calling the editor's Python
+  on mapmaker.py with `--workspace` from Git Bash runs too. Left open: KB-126.
 ### F-463 · A material's world repeat belongs to its uses, not to it alone
 **Measured** (18 December 2026, offline: the material index over the whole install, audit A2;
 [evidence](evidence/asset-library-m1-index-2026-12-18.md)).
@@ -1132,7 +1198,8 @@ soldiers' `m_bInCover`, `m_iCurrentCoverValue` and `CurrentCoverPointFlags`, rea
   (-1873, -1105) stand 37 to 46 above the street.
 - **Followed in [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md)** (F-579): (-1489, -241) is a
   pavement tile (the 16 is the kerb) and reads its stored high cover on -X; (-1489, -337) and (-1393, -337), under
-  the gun barrel's box, take no move and no teleport, while the Build stores them free (KB-115).
+  the gun barrel's box, take no move and no teleport; the Build stored them with no floor too (F-696: the earlier
+  "free" was a trial summary's misreading).
 
 ### F-489 · A walk goes round a model of filled boxes
 **Verified** (18 December 2026, [EXP-191](experiments/EXP-191-model-collision-and-glow-in-the-game.md),
@@ -1159,8 +1226,12 @@ soldiers' `m_bInCover`, `m_iCurrentCoverValue` and `CurrentCoverPointFlags`, rea
   13 % over the manifest, whose `assetWeight` has no row for the shadow maps (F-577, KB-114).
 
 ### F-491 · A mirrored placement of a left-right symmetric model can't be told from a turned one
-**Open** (18 December 2026, [EXP-191](experiments/EXP-191-model-collision-and-glow-in-the-game.md), two pictures
-from above whose camera yaws undo the quarter turn, and the model's file read offline).
+**Verified** mirrored (19 December 2026, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md)); first read **Open** (18 December 2026,
+[EXP-191](experiments/EXP-191-model-collision-and-glow-in-the-game.md), two pictures from above whose camera yaws
+undo the quarter turn, and the model's file read offline).
+- **Settled by a one-sided shape**: a wreck with a slab at its +X, -Y corner, placed at scale (-1.5, 1.5, 1.5)
+  unturned, shows its slab at -X, -Y from above, where the unmirrored placement's is at +X, -Y (F-622). A mirrored
+  placement is drawn mirrored in the game, right side out.
 - From above, the second placement in the yaw that undoes its quarter turn shows the first's layout (tubes and gun
   the same way); whether it is a mirror image can't be seen. The model is mirror-symmetric across its own x in shape
   (each vertex mirrored lies on another, mean 0.7 mm) and in its colour texture (a vertex and its mirror partner read
@@ -1349,8 +1420,9 @@ medium shots read with PIL: pixels with a channel over 180 and blue at least red
   difference is the lamp; the hue stays cyan, paler at the brightest.
 
 ### F-577 · The game holds a placed model's own lightmaps and a shadow map; the Build's memory estimate leaves the shadow map out
-**Read** (19 December 2026, [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md), `ListTextures`
-in a build with two placements and in the same map built without them).
+**Fixed** by F-695 (KB-114 closed). **Read** (19 December 2026,
+[EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md), `ListTextures` in a build with two placements
+and in the same map built without them).
 - Each placement has its own two lightmap textures, 256 by 1,024 at 170 KB each, not streamed, used once (the
   manifest's `light` rows, 175,269 bytes each: the game's count is 0.7 % under). The rectangles the Build packs (132
   by 848, 252 by 768) are held at the next powers of two.
@@ -1374,6 +1446,7 @@ readings in the map built with the two placements and built without them, after 
   1,053.26, its object total's true resource size 297.75M against 293.18M; `stat memory` prints nothing in this game.
 
 ### F-579 · Under a placed model's low gun barrel the game closes tiles that the Build stores free
+**Explained** by F-696: the Build stored both tiles with no floor, as the game read them; "free" was a misreading.
 **Seen** (19 December 2026, [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md); the placement turned a
 quarter and mirrored at 1.5 times, whose gun barrel runs over the street; the stored tiles are those of EXP-191's
 build of the same placement).
@@ -1393,8 +1466,13 @@ build of the same placement).
   these two tiles.
 
 ### F-580 · A cut model's second mesh past its first: no cover from it, a soldier crossed its line
-**Open** (19 December 2026, [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md), the model cut into
-two meshes, F-575).
+**Explained** by F-693 (the second mesh carries its solids; the barrel is 73 to 113 up, not 9 to 49, and the game read
+the tiles as stored). (19 December 2026, [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md), the model
+cut into two meshes, F-575).
+- **EXP-194** ([EXP-194](experiments/EXP-194-models-that-break-in-the-game.md), the same model cut into two meshes at its own size, unturned): a soldier teleported onto
+  the two tile middles beside the barrel stands on the street with no cover, a move across its line ended on its
+  target, and the quicksave's tile store holds those tiles occupied with a floor as the Build stored them. The barrel
+  covers only 17 and 23 units of those tiles, so this does not tell either (F-625).
 - The middle tile is refused (the game will not put its cursor on it, as in F-488), and a soldier on the tile at the
   base's -Y edge reads high cover on +Y (flags 0x1001, value 50) from the base: the asked checks pass.
 - The only collision box past the base is the gun barrel's (its frame x -20 to 20, y -257 to -120, z 73 to 113: 9 to
@@ -1415,6 +1493,62 @@ two meshes, F-575).
   split and an object total to the log.
 - On URB_Bar `SetCameraYaw 25` over the car park frames the page's east view of the two placements, `SetCameraYaw 190`
   its west view; after a `key T` zoom and a later `key G`, `aim`'s own camera came in very close to the soldier.
+
+### F-693 · A cut model's second mesh carries its solids and collides as the first; its gun barrel stands 73 to 113 up
+**Read** (19 December 2026, the asset library's stage L1d: EXP-192's played package C read back offline with the
+tile tools' readers; F-580's question).
+- The dense model's two meshes hold 91 and 7 of its 98 collision solids, the single mesh beside it all 98: every
+  solid is in exactly one cut (`made_shell._shared`, by the cut whose box holds its middle). The second mesh's 7 are
+  its rack's and turret's top boxes and the gun barrel's, the one solid past the base.
+- Its actor, component and mesh are set as the first's and the single mesh's in everything that decides collision:
+  `bCollideActors` on, `CollisionComponent` its own component, `CollideActors` and `BlockRigidBody` on, the same
+  donor archetype, the mesh's three `UseSimple...Collision` on and its body setup named; nothing switches it off.
+- **The barrel's height.** Its box is 73 to 113 units above the street (the street's floor is at z 0 there), not 9 to
+  49: F-580 took 64 off the game's z, whose cursor reads 64 above a floor and whose soldier stands 67 above his (83 on the 16-high kerb). At
+  that height the Build's tile emulation finds no occupancy (its check reaches 59 above the floor) and no cover, and
+  stored the two tiles under it as standing tiles with no cover; the game did the same (a move across ended on its
+  target, no cover either side). F-580 is explained: the game read the tiles as stored.
+- `ZELC` names only the first mesh because only its solids touch the street lamp and the actors there.
+
+### F-694 · A cut model's solid could reach past its mesh's bounds, which is how the game finds a piece's collision
+**Fixed** (19 December 2026, stage L1d; [`made_model.py`](../tools/bake/made_model.py) `holding`, `MESH_VERSION` 3).
+- A solid goes to the cut whose box holds its middle, so it can reach past that cut's triangles: in EXP-192's dense
+  model the first mesh's solids reached 13 units past its bounds along y and 11 above them. The game's occupancy step
+  and its traces find a piece by its mesh's bounds (made_shell's ground shapes grow theirs for that reason, S6), so
+  that sliver could be missed.
+- Each model mesh's bounds now hold its own solids as well as its triangles; a mesh whose solids lie inside its
+  triangles keeps its bounds. `test_made_model.py` and, on URB_Bar, `test_model_build.py` (every solid in exactly one
+  cut, inside its mesh's bounds; every cut's actor, component and mesh set to collide as the first's).
+
+### F-695 · A placement's shadow map is in its component's detail-level light data; the weight counts it
+**Fixed** (19 December 2026, stage L1d; [`model_weight.py`](../tools/bake/model_weight.py) `own_light`,
+`WEIGHT_VERSION` 2; EXP-192's played package read back).
+- A static mesh component of a cooked map saves no `ShadowMaps` property: its shadow maps are listed in each detail
+  level's light data, beside its lightmap (`lightmap_fields.component_fields`' `shadowMaps`). Each of EXP-192's two
+  relit placements lists one `ShadowMap2D` (193 bytes) whose `ShadowMapTexture2D` is its own: 256 by 1,024, G8, kept
+  whole in the map, 350,053 bytes (the game's 341 KB).
+- Counted as the placement's light, that build's memory is 5,782,127 bytes (5,081,635 before); the game adds
+  5,744,640 for the two placements, 0.65 % under. The forecast takes a placement's light from the last Build's table,
+  so it follows.
+- A quick build's placement keeps its donor's shadow map, whose texture (1,024 by 1,024, in the map's lighting cache)
+  86 of the map's pieces share: only its 193-byte `ShadowMap2D` is counted, the shared texture being the map's.
+
+### F-696 · The tiles under EXP-192's low gun barrel were built closed; KB-115 was a misreading
+**Read** (19 December 2026, stage L1d; EXP-192's played package B and EXP-191's baked and quick builds read back with
+`tactical_grid`, against the install's map).
+- (-1489, -337) and (-1393, -337), tiles (13, 16, 0) and (14, 16, 0), are standing tiles in the install's URB_Bar
+  (the second with low cover on -Y); every build of the turned placement stores them with **no floor** (flags
+  0x4208a3 and 0x420829, no floor row) and the level over each fully occupied by the barrel. The game's no path and
+  no teleport there are those stored tiles read as they are.
+- The "free" of F-579 and KB-115 came from the trial's own summary script, which called a tile free when it was
+  neither filled nor partly filled and had no cover, never reading its floor bit.
+- The emulation's rule (research/native/cover-build.md section 2, item 7; `tile_build.standing_room`): a floor goes
+  when its tile is fully occupied or the tile over it is. The forecast (`model_tiles`, on the map's grid corner)
+  agrees with the build on 87 of the placement's 89 tiles, these two among them; the two apart are filled by the
+  map's own pieces, which a forecast leaves out. A box held off a tile at 20 to 150 units that covers all of it or the
+  40 units nearest one side fills it and takes its floor; 20 units leave it standing (EXP-192's other build, where
+  the game walked across): `test_model_collision.py`'s overhang test holds these.
+- Nothing changes in the Build; KB-115 is taken out.
 
 ### F-481 · Placed models play: their materials group loads, they draw, light, block, give cover and survive a load
 **Verified** (18 December 2026, [EXP-190](experiments/EXP-190-placed-models-in-the-game.md): F-480's baked URB_Bar
@@ -6330,6 +6464,91 @@ behind the editor's Destructible and Health lines (export 17, `scene_metadata.de
   URB_ResearchOutpost). The native code gives each of their fragments a health of 1 (read 4 December 2026, not
   played on an unassigned donor). The editor now shows 1 HP per fragment. F-423 tested an explicit 1 HP.
 
+## A model's slots on their bases (the asset library plan, stage L1d)
+
+### F-690 · The install's DXT5 colour textures save no CompressionNoAlpha
+**Read** (19 December 2026, stage L1d; the install's maps read offline).
+- A colour texture with an alpha (`CountryRoadRubble_DIFF`, `TrimsetCK_GB_DIFF`, `WallBrickC_DarkRed_DIFF` among
+  them) saves `Format PF_DXT5` and neither `CompressionNoAlpha` nor `SRGB` nor `LODGroup` (the class's defaults); a
+  DXT1 colour texture (`butcherFloor_B_DIF`, `WoodFloorB_DIF`) saves `CompressionNoAlpha` true. The Build's DXT5
+  textures are saved so (`material_make.texture_data`). Their mips under 4 by 4 record 4 by 4 sides and one block, as
+  the game's own do.
+
+### F-691 · Mips under 4 by 4 were spread across their block; now at its top left
+**Fixed** (19 December 2026, stage L1d; `material_make.WRITER_VERSION` 3, [`dxt5.py`](../tools/bake/dxt5.py) `pad`).
+- Version 2 encoded a 2 by 2 or 1 by 1 mip by resizing it to fill its 4 by 4 block; a decoder reads the texels at the
+  block's top left, so those levels held the wrong colours. Every mip is now padded to whole blocks by repeating its
+  last row and column, its texels at the top left, DXT1 and DXT5 alike; an independent decode of every level,
+  including 1 by N and the last sub-block ones, holds it (`test_dxt5.py`). Every model's textures are made again once.
+
+### F-692 · PROP_Glass's program reads one reflection texture and a fixed opacity of 0.1
+**Read** (19 December 2026, stage L1d; the master's compiled default program and its two permuted ones, offline).
+- The master's default shader map (found in the install's shader cache by its root, no switches) has two uniforms:
+  `SelectionColor` and one texture, `ReflectionMap`. Its other parameters (`Opacity`, `GlassColor`, `Inner_Opacity`,
+  `Outer_Opacity`, `RefBrightness`, `Reflection_Value`, `CubeMap`, `CubeMapReflection`) are not read by that program:
+  its opacity is a folded 0.1. Of the install's 44 instances, 37 carry a permutation of their own (they would need
+  their compiled resource brought, matched by switches, which the Build does not do); 7 do not, and none of those sets
+  `ReflectionMap`.
+- So a BLEND slot is built on the master with no permutation, by the recipe, its `ReflectionMap` one colour (the base
+  colour's factor times its picture's mean): the slot's picture, its opacity and its highlight are lost, the slot's
+  notes say so (`slot-glass`). The master names `PhysicalMaterials.PM_Glass`, which the instance inherits.
+
+### F-697 · An instance written from names and values is the control, byte for byte
+**Read** (19 December 2026, stage L1d; [`material_recipe.py`](../tools/bake/material_recipe.py), on the install's
+URB_Bar).
+- Given the control's own textures, EmsValue and physical material, the recipe's data is the copy route's 760 bytes
+  exactly, its expression GUIDs its master's (read from its Expressions by parameter name), its ParentLightingGuid
+  the master's LightingGuid, its ReferencedTextureGuids the master's count of zero GUIDs (3, 2, 2, 1 and 2 for the five
+  bases). Its export entry has the control's class, flags (`0x000F000500000000`), export flags (1), no archetype and
+  the same tail. The game run EXP-196 is to show the two drawn alike.
+- On another map the two differ in one value besides the name's own LightingGuid: a master's LightingGuid is each
+  map's own (PROP_Objects' is `7da226eb...` in URB_Bar, `2e95f923...` in URB_CommercialStreet, and each of a map's
+  instances of it carries its map's as ParentLightingGuid: 64 in the one, 83 in the other). The copy carries URB_Bar's
+  into every map; the recipe writes the destination's, as the map's own instances do. Read back from EXP-196's trial
+  package (the copy's and the recipe's bastions, 760 bytes each, 33 apart: the net index and the two GUIDs). Every
+  run of a model so far (EXP-146, EXP-190 to EXP-192) was on URB_Bar, where the copy's value is the map's own: EXP-196,
+  on URB_CommercialStreet, is the first to draw the copy with another map's ParentLightingGuid beside the recipe.
+
+### F-698 · A cut-out on PROP_DifOpc_Nrm or PROP_Objects: the master's folded threshold of 1/3, the file's cutoff mapped onto it
+**Built offline, not yet played** (19 December 2026, stage L1d; EXP-196 to judge).
+- Both masters' compiled programs cut where the alpha (the colour's for `PROP_DifOpc_Nrm`, the packed mask's for
+  `PROP_Objects`) is below a folded 1/3 (their `OpacityMaskClipValue` is not saved). The file's cutoff is honoured by
+  the alpha written: below it `a / c / 3`, above it `1/3 + (a - c) / (1 - c) * 2/3` (`material_make.cut`).
+- Each mip's coverage is held to the first's (`keep_coverage`: the highest texels kept, the threshold midway between
+  the lowest kept and the highest cut; values equal but for float noise kept or cut whole, whichever share is nearer)
+  and the DXT5 alpha encoder keeps every texel on its side of 1/3. Measured, decoded from the trial's built package
+  (EXP-196's grilles: six bars across 128 texels), from 128 down to 1 texel: the hard grille 0.647, 0.613, 0.625,
+  0.625, 0.75, then whole (plain filtering 0.647, 0.684, 0.75, 0.812, then whole); the soft grille cut at 0.5 0.438
+  four levels, 0.25 at 8 by 8, then cut whole (plain 0.483, 0.457, 0.484, 0.5, 0.75, then whole: the bars thicken to a
+  solid sheet); a noisy grille (the tests') within 0.06 of its first share down to 4 by 4. Below 16 by 16 even bars
+  are narrower than a texel and no scale keeps them: the level is the nearer of whole and none. Before the float-noise
+  rule the soft grille's 4 by 4 and 2 by 2 levels came out whole (found by this trial, fixed before it was built).
+
+### F-699 · PROP_DifEms_Nrm: an opaque base with no packed mask, glowing by its colour's alpha
+**Built offline, not yet played** (19 December 2026, stage L1d; EXP-196 to judge).
+- Its default program reads `Diffuse`, `Normal`, `Tile`, `SpcColor_SpcGloss`, `SpcContrast` and `EmsValue` (default
+  0); the glow is the colour times its alpha times `EmsValue`. It saves no BlendMode (opaque: no masked pass) and needs
+  one texture fewer than `PROP_Objects` (the packed mask: the specimen's, 512 a side, is a 175,306-byte export); it loses the per-texel
+  shine (one grey highlight, `slot-shine-one`) and, where the slot glows, takes a DXT5 colour (twice DXT1's bytes). A
+  slot that does not glow keeps `EmsValue` 0. Built where a slot's record asks it.
+
+### F-700 · A double-sided slot's backs: its faces again, turned round, in charts of their own
+**Built offline, not yet played** (19 December 2026, stage L1d; EXP-196 to judge).
+- `asset_model.with_backs` draws each triangle of such a slot again with its corners turned round, its normals
+  reversed and its tangents' sign turned (the same direction across the picture), in a part of its own so its light
+  charts are its own and a second unwrap's coordinates, which the front's backs share, overlap no front's. The
+  collision is the front's. Off by default (`slot-one-sided` says the backs are not drawn); a slot's record turns them
+  on (`backs`), its triangles, charts and weight counted.
+
+### F-701 · BLDG_Enterable written by the recipe: a made piece's material from two pictures (groundwork)
+**Built offline, not yet played** (19 December 2026, stage L1d; EXP-196's made pieces to judge).
+- The master's default program (its switches off) reads `Diffuse_Base`, `Normal_Base`, `SpcColor_SpcGloss` and
+  `TileXY` (default 1); it saves no BlendMode (opaque) and is the one of the five masters marked
+  `bUsedWithFracturedMeshes`. `material_make.picture_textures` makes its two textures from a
+  colour and a normal picture (green turned round); `material_recipe` writes the instance (no physical material of its
+  own: the master's). The trial writes it, and the control copied with the same pictures, into the staged map as
+  objects of the map, the made pieces' slots pointed at them. What a later stage needs is in the plan's report.
+
 ## Models that break (the asset library plan, stage B0)
 
 Read offline on 18 December 2026 over the 152 maps a project can be made on (41,262 props), with
@@ -6338,7 +6557,7 @@ Read offline on 18 December 2026 over the 152 maps a project can be made on (41,
 that judges the Build's breaking models is EXP-194.
 
 ### F-610 · How the game's props break: a hide or a mesh swap, on events with no time, and a shared toughness
-**Verified** offline (the reading; the props themselves are the game's).
+**Verified** offline (the reading; the props themselves are the game's); the recipe played in [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md) (F-619).
 - **What a destroyed prop does.** Of 41,262 props, 22,175 are gone when destroyed (`Hide` on 21,576, a swap to no
   mesh on 599), 18,822 swap to a wreck mesh, 252 keep their look. An event is a struct saving `Action` alone (663
   damaged events save `Turns` too); every event's `Time` is 0. The array holds the mesh change first, then the effects
@@ -6355,7 +6574,8 @@ that judges the Build's breaking models is EXP-194.
   picks).
 
 ### F-611 · A wreck's light: the destroyed record names the wreck's mesh, with its own lightmap or with none
-**Verified** offline; what the game draws for the Build's records is EXP-194's.
+**Verified** offline; in the game ([EXP-194](experiments/EXP-194-models-that-break-in-the-game.md), F-622) both records draw the wreck the same, lit dark and flat: 'none'
+stays the default.
 - **The record.** The component's destroyed mesh-swap record names the swap mesh on 18,786 of 18,822 swaps. It holds a
   texture lightmap on 18,491, listing exactly the whole LOD's lights on every one, in the whole LOD's own atlas
   texture on 16,689; one shadow map on 11,456, none on 7,315; never shadow vertex buffers or painted colours.
@@ -6370,7 +6590,7 @@ that judges the Build's breaking models is EXP-194.
   EXP-194.
 
 ### F-612 · Props never break as one by their components; several actors do, through AffectedChildren
-**Verified** offline.
+**Verified** offline; groups and a two-mesh model broke as one in [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md) (F-625).
 - No prop has more than one mesh component, and `Hide` and the swap act on the actor's one `StaticMeshComponent`.
 - 3,312 props list children in `AffectedChildren` (one to 17; 4,890 of them props, 952 links both ways): things that
   stand on others (a pallet's barrels, what stands on a filing cabinet), and cars' doors (F-256). A child follows its
@@ -6382,7 +6602,8 @@ that judges the Build's breaking models is EXP-194.
   the Build.
 
 ### F-613 · The effects and sounds props play are cooked into each map; none is always loaded
-**Verified** offline (the placing; how each looks and sounds is EXP-194's).
+**Verified** offline (the placing); in the game ([EXP-194](experiments/EXP-194-models-that-break-in-the-game.md), F-626) their sounds play, the debris looks were too brief
+to picture, the fire preset is a flare whose loop restarts at a load.
 - 46 particle systems and 44 sound cues are played by props' events (`PlayEffectCue` 41,675 destroyed actions,
   `PlaySoundCue` 36,309). Every one is an export of each map that uses it: none is imported and none is in
   Startup.upk. A map that lacks one must have it brought from a map that has it (transplant.closure: a debris
@@ -6399,7 +6620,8 @@ that judges the Build's breaking models is EXP-194.
   by the transplant stage (`breakAssets`, F-616).
 
 ### F-614 · A car burns, then explodes, by its events alone: a damage over time a turn later
-**Verified** offline (the reading); in the game for the map's own cars since EXP-24; on a model, EXP-194's.
+**Verified** offline (the reading); in the game for the map's own cars since EXP-24; on a model in [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md)
+(F-627: the same fire, turn's delay and blast).
 - **The car** (`PRE_SedanBFull_Arc1`, all 66 alike): `Toughness_SMALLCAR` 500. Damaged (at three quarters of its health
   or less; entering the state caps its health at half): the fire `P_Fire_DamagedVehicle`, the sound
   `FireCarTruckCue`, and `DamageOverTime` of 1000 explosion damage in an event of `Turns` 1, so at the next turn's
@@ -6418,7 +6640,8 @@ that judges the Build's breaking models is EXP-194.
   installed: EXP-194 reads whether a broken model's blast replays.
 
 ### F-615 · What a broken prop leaves for cover: a wreck lower than its whole, with the whole's cover rules
-**Verified** offline (the meshes' boxes; the tiles are the game's to work out at the break).
+**Verified** offline (the meshes' boxes); in the game ([EXP-194](experiments/EXP-194-models-that-break-in-the-game.md), F-623) the slab's high cover is as forecast and a
+low wreck body becomes a floor where the forecast gives low cover (KB-122).
 - Of the 18,822 wrecks, by the height of each mesh's box above the whole's foot: 8,127 go from low cover to none,
   4,441 from high to none, 3,891 stay high, 1,103 stay low, 1,061 go from high to low. 9,784 are under a third of
   their whole's height. Collision goes with the swap on 13,674 and stays, the wreck's own, on 5,148 (18,226 wreck
@@ -6431,7 +6654,7 @@ that judges the Build's breaking models is EXP-194.
 
 ### F-616 · The Build writes a model that breaks as the game's props are written
 **Built offline** (18 December 2026, stage B0; [model_breaks.py](../tools/bake/model_breaks.py), contract section 26.7;
-not played: EXP-194 judges it).
+played in [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md): F-619 to F-628).
 - **What is written.** The model's copy retyped to `XComDestructibleActor` with no archetype and its component's
   archetype the class default's; a toughness of its own under the actor (`Health`, `bInvincible` for one that never
   breaks); `bDestroysSurroundingArea` false; `DestroyedEvents` a `Hide`, or a `SwapStaticMesh` (its own
@@ -6457,7 +6680,8 @@ not played: EXP-194 judges it).
   type's config.
 
 ### F-617 · A model of several cuts breaks as one through the Build's break groups
-**Built offline** (18 December 2026, stage B0's trial; not played: EXP-194).
+**Verified** for the breaking (18 December 2026, stage B0's trial; played in [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md), F-625); whether the second
+mesh blocks is open.
 - The trial's several-cuts model (the specimen at five times its light density, made as two meshes on two actors):
   each cut a breaking prop of the same health, both in one break group, so each lists the other in `AffectedChildren`
   (`native_copy.link_children`). The first cut swaps to the wreck (made whole, standing where the model stands); the
@@ -6468,13 +6692,152 @@ not played: EXP-194 judges it).
   does (F-612), or a model's cuts kept under one corner limit by a lower light density.
 
 ### F-618 · An effect or sound a map lacks is brought for a breaking model by the transplant
-**Built offline** (18 December 2026, stage B0; not played: EXP-194).
+**Verified** (18 December 2026, stage B0; played in [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md): the brought cues played, F-626, and the blast
+replays at a load, F-628).
 - The native edit's `breakAssets` (`[{path, donor: {package}}]`) brings each particle system or sound cue as an asset
   from its donor (`transplant.stage_edit`, as the background sound's cue), unless the map holds it by path. On the
   trial's URB_Bar: `SoundFX.ElectricalSparkCue` from AlienBase01, 9 objects of 120 KB; `StoneRubbleMediumCue` from
   Act2_Pier, 11 objects of 411 KB. A break that plays one the map lacks is refused by name.
 - The game's props replay their events' actions on a save's load (F-18, F-259), the blasts among them; a model is of
-  the same class, so its blast is expected to replay on load as a car's does: EXP-194 reads it.
+  the same class, so its blast is expected to replay on load as a car's does: it does, before the battle is set up,
+  and hurt nobody (F-628).
+
+### F-619 · A model built to break loads, draws and collides as the plain one; the retype works
+**Verified** (19 December 2026, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md), the stage B0 trial's
+two baked maps, two hidden runs on the LWR v3 lab copy with saving).
+- All of the trial's breaking copies (F-616) load, draw in the model's textures and glow, and stand as the plain
+  control beside them; `getall XComDestructibleActor Health` lists each under its copy's name with its hit points, and
+  `getall XComDestructibleActor_Toughness Health` its own toughness under the actor (`XComLevelActor_475.
+  XComDestructibleActor_Toughness_5`) beside the game's shared ones. The plain control is no destructible actor.
+- The log names the models only in the convex cooking note every mesh logs (one a mesh and scale) and F-484's `ZELC`
+  lines; no `Accessed None` from them, no archetype, material, mesh or shader line, at the load or a save's load.
+- A soldier beside a whole breaking model took its high cover (50); Sectoids scampered against and onto them (one
+  stood on a model's top edge at z 111) as on the plain one; a soldier's shot view offers no target ("No targets
+  available"), as for the game's props.
+- **So** the Build's retype (`XComDestructibleActor`, no archetype, the copy's old archetype values written on the
+  actor) is a working way to make a model break.
+
+### F-620 · Hit points, indestructible and grenades behave as a game prop's, the damaged state included
+**Verified** (19 December 2026, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md)).
+- `ExplodeIt 192 1 35` one tile from a model's side took 13 to 31 a blast (EXP-178's can 17). Under three quarters of
+  its hit points a model enters the game's damaged state and its health is capped at half: 300 -> 284 -> 266 -> 250 ->
+  235 -> 150; 300 -> 283 -> 263 -> 242 -> 150 -> 134; 90 -> 68 -> 45 -> 23 -> 3 -> 0; 90 -> 76 -> 45 -> 27 -> 13 -> 0.
+  1 hit point breaks at the first blast; `ExplodeIt 336 1 1000` breaks any (150 -> -314).
+- Indestructible (`bInvincible`): 90 after five blasts and the heavy one, on both rows.
+- A soldier's HE grenade landing on a model dealt world damage 35 ("Ucross Damage Amount: 35"), taking it 40 -> 20
+  (into its damaged state); Long War's AP grenade, landing in a model's footprint, took nothing.
+- **So** the plan's hit points (custom, the asset's default, indestructible) need nothing more: a user's figure is
+  the game's, with its damaged state at three quarters.
+
+### F-621 · A model that leaves nothing frees its tiles, but its baked shadow stays on the ground
+**Open** (19 December 2026, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md); KB-120).
+- At the break the model is gone, nothing floats, no hole; a soldier walked through the middle of every footprint
+  (9 tiles and 4 tiles moves), the tiles beside its old sides read no cover, and the quicksave's tile store has every
+  one of its 17 tiles plain floor again (`save_tiles.py`).
+- From above, the ground keeps a dark silhouette of the model (base, turret and gun) where it stood: the bake wrote
+  its shadow into the ground's lightmap, and nothing removes it. Under a wreck the same shadow lies round the wreck.
+- **What follows**: a model set to break casts no baked shadow (the game's own breaking props are mostly unlit by
+  the bake round them), or its shadow is accepted; the editor should say so either way.
+
+### F-622 · The wreck stands right, mirrored when its placement is, and is lit dark and flat whatever its record
+**Verified** for place, size and mirror; its light **Accepted** (19 December 2026,
+[EXP-194](experiments/EXP-194-models-that-break-in-the-game.md)).
+- From above (yaw 295, +Y up, +X left: Unreal's left-handed view), the unmirrored wreck's slab lies at the model's
+  +X, -Y corner (a soldier on (-2161,239) beside it read its high cover on +X); the placement at scale (-1.5, 1.5, 1.5)
+  gives a wreck half again as large with its slab at -X, -Y. No missing faces.
+- Light: the wreck reads a mean of 16.5 to 16.9 from above, 19 from the play camera's pitch, against the ground's 30
+  to 31 and the whole model's 28 to 30 in the same camera; the ground's baked shadow beside it 23 to 25. No black, no
+  full bright, no flicker; flat, no shading across its faces; a soldier on it changed nothing. The two records (no
+  lightmap; F-611's one-texel "even" light) give the same figures within 0.3. Its colour texture is a third as bright as
+  the model's (25.5 against 75.1), so it is lit by the scene's light, without the bake's detail.
+- **So** `light` 'none' (the default) stays; 'even' brings nothing. A wreck baked where it stands would add its
+  shading; the flat look is acceptable for a burnt wreck.
+
+### F-623 · The tiles after a break follow the wreck's slab; its low body becomes a floor where the forecast gives low cover
+**Open** (19 December 2026, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md); KB-122).
+- The game rebuilds the tiles at the break: in the quicksave r2-custom1's slab tiles (-2065,239) and (-1969,239) are
+  occupied without a floor (as forecast), its other old tiles floor and occupied, its north row freed.
+- High cover beside the slab as forecast: (-2161,239) +X high (0x8808, 50), (-1009,239) +X high, (-817,239) -X high,
+  (47,239) +X high, (239,239) -X high, map B's (-2161,-817) and (-1969,335) +Y high.
+- On the wreck's low body soldiers stand raised (z 110 to 114, 42 above the street) and read less than the forecast:
+  (-2161,335) none (forecast +Y low), (-2065,335) +X low, -Y high (forecast also +Y low), (-1105,335) none (forecast
+  +Y low), (-1009,335) +X low (forecast also +Y low). The mirrored wreck's (-1297,911) read no cover (forecast +Y high);
+  (-913,1103) +Y low, standing at z 93.
+- **What follows**: the wreck forecast treats a low wreck as cover for the tiles over it; the game makes them a floor on
+  top. The forecast (and the warning a user sees) should give those tiles a floor, not low cover.
+
+### F-624 · A save keeps broken models broken, whole ones whole, health and wrecks
+**Verified** (19 December 2026, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md), a quicksave and load
+on map A).
+- After the load: every broken case 0 (wrecks where they were, with soldiers still standing on one), r2-custom300 at
+  the 150 it had, the gone ones gone, the whole ones at full health. The log of the load names none of them.
+
+### F-625 · A group and a two-mesh model break as one; whether the second mesh blocks is not told
+**Verified** for the breaking; the collision **Open** (19 December 2026,
+[EXP-194](experiments/EXP-194-models-that-break-in-the-game.md)).
+- The group: one heavy blast at a's west tile broke a (its wreck), b (gone) and the game's trash can (its own wreck),
+  b and the can 535 and 549 from a blast of radius 336.
+- The two-mesh model (F-617): each part took its own loss (71/73, then 45/28, 30/10); the damaged state of one carried
+  the other to half its health (45); when the first reached 0 the other (30) went with it, and the wreck showed whole.
+- Its second mesh's part past the first (the gun barrel, 40 wide, 9 to 49 above the street): a soldier teleported onto
+  the two tile middles beside it stands on the street with no cover, and a move straight across its line ended on its
+  target (path not seen); the quicksave's tile store holds those tiles occupied with a floor, as the Build stored them.
+  The barrel covers only 17 and 23 units of those tiles, so neither tells whether its boxes are in the game (F-580).
+
+### F-626 · Effects on break: debris and sparks too brief to picture, their sounds play; the fire is a flare, its loop restarts at a load
+**Open** (19 December 2026, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md); KB-121).
+- Sounds, read with `ListWaves` 3 to 5 s after the break, owner the broken model: `StoneRubbleMedium04` 0.52 (dust),
+  `MetalDebris01` 0.41 (sparks' metal debris), `MetalDebris04` 0.18 (metal), `FireCarTruck` 0.30 (fire); each gone by
+  about 10 s. `ElectricalSparkCue`'s wave was never listed (shorter than the first reading, or not played). No line in
+  the log about a cue or effect, the transplanted ones included.
+- Pictures from about 3 s after the break show no dust, chunks or sparks round the dust, sparks and metal wrecks;
+  the fire preset showed a few embers at 3 s and nothing at 15 s. `P_Fire_Fill` on a break is a short flare, not a
+  standing fire.
+- After a save's load the fire preset's `FireCarTruck` plays again from the wreck and loops on (0.16 to 0.45, still
+  playing a turn later), with no flame to see.
+- **What follows**: a picture within a second of the break (the console's `shot` in the blast's line, with the camera
+  already on the case) to judge the debris looks; a fire preset with a sound that stops, or the car's damaged fire
+  (`P_Fire_DamagedVehicle`) as F-627 shows it.
+
+### F-627 · A car's blast on a model is a car's: look, sound, damage to props, walls and soldiers, a turn's delay
+**Verified** (19 December 2026, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md)).
+- The break shows the car's fireball and burning debris over the wreck for a few seconds and plays `CarExplosion0n`
+  (0.18 to 0.46). The trash can beside it 90 -> 0 and the made wall beside it broken through, both outside the console
+  blast's reach.
+- A soldier 136 from one blast's middle took "Damage Taken: 6", the preset's full damage (5 off his second bar, 1 HP),
+  and panicked: the model's `RadialDamage` is not halved as `ExplodeIt`'s own unit damage is on Long War.
+- Burns first: at 30 or less (a grenade) it took the damaged state (capped at 20), showed a car's fire glow over its
+  turret and played `FireCarTruck` 0.30; at the next turn's change "Damage Amount: 1000", the explosion and the wreck,
+  at the same moment and with the same lines as the map's own sedan (500 -> 390 -> 250 burning, burnt at the change).
+- Two blasting models in one group: two explosions and two sounds at the same moment, two wrecks.
+
+### F-628 · A load replays a broken model's blast before the battle is set up; nobody was hurt
+**Verified** for this case (19 December 2026, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md); as
+F-18 and F-259 for the game's cars).
+- At a quicksave's load, before "Save File Loaded", all four `RadialDamage` actions of the two blown models ran again
+  ("Ucross Damage Type: XComDamageType_Explosion, Damage Amount: 241", a FracLevelActor line of 241), each with
+  `Accessed None 'm_kBattle'`. The soldier standing 136 from one of them kept his 5/6 and 0/5, no "Damage Taken"; the
+  wrecks, the broken can and the broken wall stayed.
+- Whether the explosion's flame plays again was not seen. The fire preset's sound does replay (F-626).
+- **So** no hold-back is needed for a unit's sake on this evidence; props or walls standing in reach at the save would
+  take the 241 again.
+
+### F-629 · Hidden runs: a slow step for short effects, the cursor refusing tiles, and other traps of EXP-194
+**Seen** (19 December 2026, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md)).
+- Each step of `aim` or `send` takes 2 to 3 s, so a `shot` after the blast's console line comes 3 s or more after it;
+  `slomo` in the same line stretched nothing visible. A `shot` inside the console line (`console ExplodeIt ... | shot`)
+  is taken in that frame but saved only as the game's own `ScreenShotNNNNN.bmp` in `XComGame\Screenshots\PCConsole`
+  (the tool does not collect it).
+- `aim` sometimes refuses a tile ("The cursor lands on (x-96, y), not on (x, y)") or every far one when the active
+  soldier is far away: teleport him closer, or take the neighbouring tile.
+- `aim -- <x> <y> ...` (a `--` before negative numbers) loses the steps without a word; negative numbers need none.
+- With a soldier out of moves `key TAB 6` lands on another soldier and a `goto` then walks him: read
+  `m_kActiveUnit` and press TAB one at a time. A soldier who threw a grenade leaves the round.
+- After a load the console is off until `key 0x91`: `shot` steps sent before it are typed as hotkeys and the shots are
+  lost.
+- A printed log line with an odd character stopped `send` on this computer's console code page (`charmap`): set
+  `PYTHONIOENCODING=utf-8`.
+- The trial maps' pods stood among the cases, not at the edges; aliens scamper onto models.
 
 ## Fire
 

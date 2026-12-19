@@ -278,6 +278,25 @@ class StageTests(unittest.TestCase):
         self.assertNotIn('blasts', made)
         self.assertTrue({'generated', 'blasts', 'breaksFurther'} <= set(stage.PIECE_FIELDS))
 
+    def test_named_game_materials_reach_the_tests_project(self):
+        # (the asset library plan, M2) a prefab's made wall naming game materials on its faces' zones and its trim: the
+        # stage's project carries them as they are, and its Build brings them as a map's does
+        wall = source('Wall', actor='XComDecoFracLevelActor_17')
+        wall['generated'] = dict(kind='fracWall', version=5, wall=dict(
+            free=1, x0=0.0, x1=288.0, y0=-8.0, y1=8.0, z0=-16.0, z1=384.0, tall='repeat', openings=[], seed=3,
+            sides={'A': {'surface': {'material': {'game': 'Brick.Materials.Brick_Brown'}}}, 'B': 'A'},
+            materials={'trim': {'material': {'game': 'Stucco.Materials.Stucco_DarkCream'}}}))
+        doc = snapshot(pieces=[wall])
+        stage.validate_snapshot(doc)
+        scene = dict(name=stage.MAP, source=dict(sha256='a' * 64), exporterVersion=20, tileGrid=GRID)
+        with patch.object(stage, 'stock_overrides', return_value=[]):
+            project, _ = stage.make_project(doc, scene, dict(grid=[36, 36], translation=[0, 0, 0]),
+                                            {wall['actor']: wall['from']}, TEST)
+        [made] = project['added']
+        self.assertEqual(made['generated'], wall['generated'])
+        import made_materials
+        self.assertEqual(made_materials.document_paths(project), ['Brick.Materials.Brick_Brown', 'Stucco.Materials.Stucco_DarkCream'])
+
     def test_a_prefabs_car_without_a_part_is_tested_as_one_car(self):
         # (the broken props and car parts plan, S22) a prefab whose car lost its door in the builder: the stage's
         # compile makes the body and its glass one car of the pieces it has, with no warning; the door copied alone

@@ -1340,7 +1340,8 @@ class Handler(SimpleHTTPRequestHandler):
     # POST /materials/scan starts the scan, GET /materials/scan.json follows it, POST /materials/cancel stops it;
     # POST /materials/search.json {words, setting, tiles, on, imported, limit} finds entries; POST
     # /materials/entries.json {paths} gives a few paths' entries now (on a cold cache too); POST
-    # /materials/records.json {paths} the page's records of them, in /library/materials.json's shapes; GET
+    # /materials/records.json {paths} the page's records of them, in /library/materials.json's shapes; POST
+    # /materials/zones.json {generated} a made piece's named zones as the Build lowers them (the slots, mappings); GET
     # /materials/textures/<digest>.dds (or .png) a texture of the index and /materials/swatches/<digest>.png its
     # swatch, made on request (not <digest>.swatch.png: route_GET serves every such path as a DDS file's swatch).
     def handle_materials(self, method):
@@ -1360,11 +1361,14 @@ class Handler(SimpleHTTPRequestHandler):
             elif parts == ['materials', 'scan'] and method == 'POST': self.send_json(202, runner.start())
             elif parts == ['materials', 'scan.json'] and method == 'GET': self.send_json(200, runner.status()['scan'])
             elif parts == ['materials', 'cancel'] and method == 'POST': self.send_json(200, runner.cancel())
-            elif parts in (['materials', 'search.json'], ['materials', 'entries.json'], ['materials', 'records.json']) and method == 'POST':
+            elif parts in (['materials', 'search.json'], ['materials', 'entries.json'], ['materials', 'records.json'],
+                           ['materials', 'zones.json']) and method == 'POST':
                 request = self.body_json()
                 if not isinstance(request, dict): raise ProjectError(400, 'Send a JSON object.')
                 if parts[1] == 'search.json': self.send_json(200, runner.search(request))
                 elif parts[1] == 'entries.json': self.send_json(200, runner.entries(request.get('paths')))
+                # (a made piece's named zones lowered as the Build lowers them: material_index.py zones)
+                elif parts[1] == 'zones.json': self.send_json(200, runner.zones(request.get('generated')))
                 else: self.send_json(200, runner.records(request.get('paths')))
             elif len(parts) == 3 and parts[1] in ('textures', 'swatches') and method == 'GET':
                 digest, _, suffix = parts[2].partition('.')
@@ -1431,7 +1435,7 @@ class Handler(SimpleHTTPRequestHandler):
                 status, answer = weighed
             elif method == 'GET' and not asset_writes.reads(parts[1:]):
                 status, answer = asset_page.answer(parts[1:], query, store, self.builds.cache,
-                                                   lambda: asset_page.control_material(self.library))
+                                                   lambda *base: asset_page.control_material(self.library, *base))
             else:
                 # the writes (asset_writes.py): the viewer's own page only, a file's upload streamed from the body
                 if method != 'GET' and not self.same_origin(): raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
