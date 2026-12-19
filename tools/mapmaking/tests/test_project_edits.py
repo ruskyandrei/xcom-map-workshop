@@ -877,6 +877,9 @@ class EachOperation(Editing):
                              dict(op='merge-buildings', keep='building:shed', fold='ref:kiosk')],
          dict(op='merge-buildings', keep='building:shed', fold='added:' + WALL), 'not-building'),
         ('paste', dict(op='paste', prefab='Loading Dock', tile=[20, 20]), dict(op='paste', prefab='Loading Dock', tile=[20, 20]), 'paste-left-out'),
+        # (a saved look of the workspace's, stage M6: given to the made wall; a building is no made wall)
+        ('apply-look', dict(op='apply-look', targets=['added:' + WALL], look='brick-trim'),
+         dict(op='apply-look', targets=['building:shed'], look='brick-trim'), 'not-made'),
     ]
     KEYS = ('added', 'overrides', 'groups', 'nextSerial', 'buildings')
     LEFT = {'paste': 1}         # (the page of the invalid paste leaves this many of the prefab's pieces out)
@@ -895,6 +898,12 @@ class EachOperation(Editing):
                     import asset_store
                     asset_store.AssetStore(self.ws.settings()['assets']).import_model(
                         fx.box_model(), name='Market Stall', asset_id='market-stall', file_name='Market Stall.glb')
+                if name == 'apply-look':
+                    import asset_store
+                    asset_store.AssetStore(self.ws.settings()['assets']).save('look', 'brick-trim', dict(
+                        name='Brick trim', tags=[], origin=dict(how='made'), licence=None, credits=None, piece='wall',
+                        choices=dict(look=dict(mesh='Looks.Meshes.BrickWall256', measure=1),
+                                     materials={'trim': {'material': {'game': 'Brick.Materials.Brick_Brown'}}})), expected=0)
                 ef.serve_pastes(self.stand, self.ws, self.id, ['bad-' + name, 'good-' + name])
                 before, data, _ = self.now()
                 with mock.patch.object(project_edits, 'page_session', ef.PastingPage(self.ws, left=self.LEFT.get(name, 0))):

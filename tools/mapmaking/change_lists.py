@@ -271,6 +271,14 @@ OPERATIONS = {
                                                  'modeV, u, v, world...): by default a tiling one is laid at its repeat, '
                                                  'aligned to the world'), WAS],
                           required=('target', 'zone', 'material')),
+    'apply-look': Operation('7b', 'Give made walls a saved look of the workspace\'s assets (mapmaker asset list --type look; '
+                            'mapmaker asset new look keeps one): each wall takes every field of the look (its faces, trims, '
+                            'body, mapping and the zones\' materials) and keeps its own size, place, gaps and break '
+                            'pattern; a wall becomes a copy of the look\'s base look\'s donor where its base look changes. '
+                            'What does not fit (a face of another look the wall is too thin for) is said and given as near '
+                            'as it can be. Each wall holds its own copy: the look changed or deleted later changes none.',
+                            [('targets', 'targets', 'the made walls'), ('look', 'text', 'the saved look\'s id')],
+                            required=('targets', 'look')),
     'opening': Operation('7b', 'Move an opening of a made wall along it and up (or a hole of a made floor across), or set '
                          'its edges; the list\'s snap steps a move.',
                          [TARGET_FIELD, ('index', 'number', 'which opening, from 0'), ('by', 'pair', '[along, up] (a hole: [x, y])'),

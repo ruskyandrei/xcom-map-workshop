@@ -75,6 +75,7 @@ class Context:
         import model_assets
         self.assets = model_assets.Assets.of(ws) if ws is not None else None
         self.doc = map_doc.Doc(base, scene, sources, assets=self.assets)
+        self.prefabs = []       # the prefabs the generator made (prefab)
         self.pastes, self.intents = [], {}
 
     def scene_of(self, map_id):
@@ -110,7 +111,9 @@ class Context:
         it out from its own corner, `save()` it, then `paste` it by its name. It is saved into the workspace's
         library at once, whatever becomes of the map."""
         import prefab_doc
-        return prefab_doc.make(self, name, tiles, prefab_id)
+        made = prefab_doc.make(self, name, tiles, prefab_id)
+        self.prefabs.append(made)       # (what its walls' saved looks could not give is said with the map's)
+        return made
 
 
 def load(script):
@@ -303,8 +306,11 @@ def run_script(ws, folder, script, seed, out, server):
     if (document.get('view') or {}) == (base.get('view') or {}):
         ctx.doc.look_at(ctx.doc.dimensions[0] / 2, ctx.doc.dimensions[1] / 2)     # (the base's view is the headless page's)
     sources.save()
+    # (what a saved look given to a wall of the map's, or of a prefab the generator made, could not give: said as warnings)
+    notes = list(ctx.doc.notes) + [n for p in ctx.prefabs for n in getattr(p, 'notes', [])]
     return dict(document=document, pastes=ctx.pastes, intent=ctx.intents, tags=ctx.doc.tags, boxes=ctx.doc.boxes,
-                sources=sorted(sources.used), fallbacks=sorted(sources.fallbacks.values()), dropped=sorted(sources.dropped.values()))
+                sources=sorted(sources.used), fallbacks=sorted(sources.fallbacks.values()), dropped=sorted(sources.dropped.values()),
+                notes=[list(n) for n in notes])
 
 
 def child_main(argv=None):
@@ -556,6 +562,8 @@ def run_generation(ws, client, folder, owner, script, seed, python, result):
         result.note('other-map', 'a piece from another map than the one the generator preferred: %s' % words)
     for words in made.get('dropped') or []:
         result.warn('lighter-dropped', words)
+    for code, words in made.get('notes') or []:
+        result.warn(code, words)
     for code, words in layout.findings:
         result.warn(code, 'the saved project: %s' % words)
     if comparison['result'] == 'unknown':

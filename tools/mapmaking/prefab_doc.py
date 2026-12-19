@@ -97,6 +97,7 @@ class Prefab:
         self.pairs = []         # a cover block with the breakable pieces it stands for: groups of their own
         self.tags = {}          # actor -> what it is, for the checks
         self.boxes = {}         # actor -> its box in prefab space, where the document knows it
+        self.notes = []         # (code, words): what a saved look given to a wall could not give (look_commands.given)
         self.saved = None       # what the last save() answered
 
     # ---- who it is ------------------------------------------------------------------------------------------------
@@ -229,12 +230,16 @@ class Prefab:
         z. `openings`: [{x0, x1, z0, z1}] (or (x0, x1, z0, z1)) along it. `sides`: what each face shows; face A is the
         one toward +y of a wall drawn toward +x.
         `durability` is 'default', 'indestructible' or 1 to 2147483647 HP per fragment. `materials`: game materials
-        on its zones by path, {'A': path, 'B.band': path, 'trim': path, 'inside': path} (piece_sources.zoned)."""
+        on its zones by path, {'A': path, 'B.band': path, 'trim': path, 'inside': path} (piece_sources.zoned). A saved
+        look (ctx.assets.look(<id>)) makes it in its base look and gives it the look, as d.wall does."""
+        import look_commands
+        look, saved = look_commands.wall_look(self.sources, look)
         y0, y1 = across if across is not None else (-thick, thick)
         holes = [dict(o) if isinstance(o, dict) else dict(zip(('x0', 'x1', 'z0', 'z1'), o)) for o in openings]
         g = {'kind': 'fracWall', 'version': 5,
              'wall': {'x0': x0, 'x1': length, 'openings': holes, 'seed': 100000 + self.serial + 1, 'free': 1,
                       'y0': y0, 'y1': y1, 'z0': bottom, 'z1': height, 'tall': tall, 'look': {'mesh': look['mesh'], 'measure': 1}}}
+        if saved: g = look_commands.given(g, saved, tag, self.notes)
         if sides: g['wall']['sides'] = dict(sides)
         g = zoned(g, materials, tag)
         return self._made(look, g, x, y, z, deg, tag, flags=flags, blasts=blasts, box=[x0, length, y0, y1, bottom, height],

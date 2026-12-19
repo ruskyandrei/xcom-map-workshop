@@ -24,6 +24,8 @@ the editor's own store (tools/viewer/asset_store.py) and the one checked reader 
                                                 limits, and what the cache keeps of it made again where it is missing
     mapmaker asset new material <id> ...        a material made from pictures (material_commands.py, as are a
                                                 material's show, set, check and delete)
+    mapmaker asset new look <id> --from <key> --piece <target>
+                                                a made wall's look kept (look_commands.py, as is a look's show)
     mapmaker asset delete <id> [--type ...]     into the deleted assets, what names a material said first
 
 Everything here is the workspace's. The user's own asset library is read and written by asset_transfers.py alone:
@@ -109,6 +111,9 @@ def run_show(args):
     if args.type == 'material':
         import material_commands
         return material_commands.run_show(args, ws, store, cache)
+    if args.type == 'look':
+        import look_commands
+        return look_commands.run_show(args, ws, store)
     result = Result('asset show', args.id)
     try:
         if args.type != 'model':
@@ -278,7 +283,16 @@ def run_check(args):
     except ProjectError as error:
         raise stopped(error)
     result.revision = record['revision']
-    result.data.update(kind=args.type, digest=digest, files=record['files'])
+    result.data.update(kind=args.type, digest=digest, files=record.get('files') or {})
+    if args.type == 'look':
+        # (a saved look keeps no file: its record read whole by the store's rule, the materials it names said)
+        import look_commands
+        for r in look_commands.materials_of(store, record['choices']):
+            if r.get('state') not in (None, 'held'):
+                result.warn('look-material-%s' % r['state'], 'its %s names the material %s, which the workspace %s' % (
+                    r['zone'], r['asset'], 'lacks' if r['state'] == 'missing' else 'holds at an older revision'), where=r['zone'])
+        result.summary = 'look %s, revision %d: its record reads by the editor\'s rule.' % (args.id, record['revision'])
+        return result
     result.note('files', 'its %d file(s) are the ones its record names' % len(files))
     if args.type == 'material':
         import material_commands
@@ -625,7 +639,9 @@ def add_commands(commands):
         'gives cover to (data.tiles), and what one placement adds to a map (data.forecast). Its geometry is read from the '
         'cache, or made and kept there. A material made from pictures (--type material): each picture as read and as '
         'built, its normal map\'s green and what chose it, the uses it is built for and on what base, what it adds to a '
-        'map at its sizes and at each smaller one (data.material.weight), and what names it (data.usedBy).'))
+        'map at its sizes and at each smaller one (data.material.weight), and what names it (data.usedBy). A saved look '
+        '(--type look): its base look, faces, trims, body and mapping in words (data.keeps), what each wall keeps of its '
+        'own (data.left), and each material it names, one from pictures held here or not (data.materials).'))
     p.add_argument('id', help='the asset\'s id (mapmaker asset list gives them)')
     p.add_argument('--type', choices=kinds, default='model', help='its kind (default: model)')
     import material_commands
@@ -683,8 +699,9 @@ def add_commands(commands):
                    'and write its proposal; with the reference the preview named and --apply, write it')
     p.add_argument('--apply', action='store_true', help='with --editor and --proposal <reference>: write the offer (only on '
                    'the user\'s yes)')
-    p.add_argument('--type', choices=('model', 'material'), help='with --editor: the kind of the asset offered (default: '
-                   'the workspace\'s model of that id, else its material made from pictures)')
+    p.add_argument('--type', choices=('model', 'material', 'look'), help='with --editor: the kind of the asset offered '
+                   '(default: the workspace\'s model of that id, else its material made from pictures; a saved look: '
+                   'look, its record alone, the materials from pictures it names said and offered on their own)')
     p = commands.leaf('set', run_set, 'Change what one of the workspace\'s models is built as', group='asset',
                       description=(
         'Change what a model of the workspace is built as, in a new revision of its asset (the store\'s checks, as an '

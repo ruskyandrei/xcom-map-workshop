@@ -240,7 +240,7 @@ class ChildProcess(fx.Computer):
         self.assertEqual(done.stdout, '')                   # what the script prints is progress, on the error stream
         self.assertIn('rows [(2, 3), (5.5, 3), (9, 3.25)]', done.stderr)
         made = map_runs.read_json(out / map_generator.OUTPUT)
-        self.assertEqual(sorted(made), ['boxes', 'document', 'dropped', 'fallbacks', 'intent', 'pastes', 'sources', 'tags'])
+        self.assertEqual(sorted(made), ['boxes', 'document', 'dropped', 'fallbacks', 'intent', 'notes', 'pastes', 'sources', 'tags'])
         self.assertEqual(len(made['document']['added']), 3)
         self.assertEqual(sorted(made['tags'].values()), ['crate'] * 3)
         self.assertEqual(made['pastes'], [dict(prefab='Yard Shed', target=[sf.ORIGIN[0] + 960, sf.ORIGIN[1] + 960, sf.ORIGIN[2]],

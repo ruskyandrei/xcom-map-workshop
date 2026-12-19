@@ -88,6 +88,9 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    A material made from the user's own pictures goes on the same zones and on a model's slot:
    `mapmaker asset new material <id> --colour <file> --normal <file> --preview`, then without `--preview`, and
    `mapmaker looks material --mine` lists them ([materials from pictures](references/materials-from-pictures.md)).
+   A dressed wall's whole look can be kept and given to other walls: `mapmaker asset new look <id> --from <key>
+   --piece added:<id> --preview`, then `d.wall(ctx.assets.look(<id>), ...)` or the change list's `apply-look`
+   ([saved looks](references/saved-looks.md)).
    Save whole buildings as prefabs:
    `mapmaker prefab from-building <map> <building> "<name>"` ([prefabs.md](references/prefabs.md)). A model made
    outside the game (a `.glb`) comes into the workspace with `mapmaker asset import <file> --preview`, then without

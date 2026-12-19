@@ -2754,6 +2754,7 @@ through [model_forecast.py](../tools/mapmaking/model_forecast.py)):
 ## 27c. What an agent reads of the user's assets and offers to them (18 December 2026, asset library stage L2a part 3)
 
 [asset_offers.py](../tools/viewer/asset_offers.py), asked first by `handle_assets`, beside the page's reads and writes.
+(Saved looks, stage M6, are read and offered the same way under `/assets/looks/`: section 27j.)
 A read writes nothing in the assets folder (a model's geometry and weight are derived into the cache under its content
 digest); a write is behind the server's same-origin check and answered with `Cache-Control: no-store`.
 
@@ -3465,6 +3466,28 @@ did not fit. Each wall holds its own copy: renaming, changing or deleting the lo
 window's Assets side has a **Looks** chip: a card a look (its sample, its base look, its materials and setting), with
 Open (the window, read only, the look's sample from each face), Rename, Duplicate, Export, Delete and Restore, a star,
 the count, and In this map (the made walls whose numbers, less `left`, are the look's choices).
+
+**For agents** ([look_commands.py](../tools/mapmaking/look_commands.py); the skill's
+[saved looks](../tools/mapmaking/skill/references/saved-looks.md)):
+
+- `mapmaker asset list --type look` and `mapmaker asset show <id> --type look`: the look in words (`data.keeps`,
+  `data.leaves`), `data.left`, `data.base` and each material it names (`data.materials`: one from pictures `held`,
+  `older` or `missing` in the workspace).
+- `mapmaker asset new look <id> --from <key> --piece added:<id>` (or `--prefab <prefab>`) keeps a made wall's look of
+  a map's saved project; `--preview` writes nothing.
+- A generator's `ctx.assets.look(<id>)` (model_assets.Assets.look: `{kind: "saved-look", id, revision, name, choices,
+  mesh}`) stands for a wall look in `d.wall` and `p.wall`: the wall made in the look's base look, then given the look
+  (`look_commands.given`); `sides=` and `materials=` beside it go over the look's; what does not fit is a warning of
+  `mapmaker generate`.
+- A change list's `{"op": "apply-look", "targets": [...], "look": "<id>"}` gives it to made walls, a wall whose base
+  look changes taking the new base look's donor as its `from` and `components`.
+- `mapmaker asset export <id> --type look` and `mapmaker asset import <bundle.zip>` pass it on.
+- `mapmaker asset import <id> --editor --type look --proposal`, then on the user's yes `--proposal <reference> --apply`,
+  offers it to the user's library: `GET /assets/looks/<id>/files.json` (its record, no files), `POST
+  /assets/looks/<id>/offer {record, expectedRevision, require, proposal}` (no upload: the store's own checks, the
+  revision and the drafts condition in its lock), `GET /assets/library.json`'s `looks` ({id, name, tags, revision,
+  savedAt, state, digest, setting, materials: {id: [revisions]}}). The materials from pictures it names are not
+  carried: one the user's library lacks is a warning naming the offer that brings it.
 
 ## What E0 still lacks
 

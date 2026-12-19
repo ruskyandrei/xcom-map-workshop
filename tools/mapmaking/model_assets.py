@@ -75,6 +75,14 @@ class Assets:
             return ValueError('the workspace\'s model %s can\'t be read: %s' % (asset_id, error))
         return dict(record=record, digest=digest, facts=asset_model.facts(geo))
 
+    def look(self, asset_id):
+        """A saved look of the folder (mapmaker asset list --type look; mapmaker asset new look keeps one) for a
+        generator's d.wall and p.wall: the wall is made in its base look, then given the look (its size, place, gaps
+        and break pattern its own; what does not fit said by mapmaker generate). ValueError naming the folder's looks
+        where it has no such look."""
+        import look_commands
+        return look_commands.saved(self.store, asset_id)
+
     def geometry(self, asset_id):
         """The folder's model's geometry (asset_model.cached, its collision with it), or ValueError as model's."""
         import asset_model

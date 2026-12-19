@@ -157,6 +157,9 @@ def summary_of(record, facts):
 
 def run_new(args):
     import asset_commands
+    if args.kind == 'look':
+        import look_commands
+        return look_commands.run_new(args)
     if args.kind != 'material':
         raise Stop(USAGE, 'mapmaker asset new makes a material from pictures (a model is imported: mapmaker asset '
                    'import <file.glb>)', code='usage')
@@ -351,14 +354,24 @@ def add_new(commands):
         'and footsteps). --size caps each texture\'s longer side (64 to 1,024; the mask 512; default the picture\'s '
         'own, fitted to a power of two). It is built on PROP_Objects for every use: a made wall\'s face or trim, a '
         'floor\'s or roof\'s top and underside, a ground shape\'s top, a model\'s slot. It says each picture as read and '
-        'as built, its uses and what it adds to a map at its sizes and at each smaller one. --preview writes nothing.'))
-    p.add_argument('kind', choices=('material',), help='material (a model is imported: mapmaker asset import)')
+        'as built, its uses and what it adds to a map at its sizes and at each smaller one. --preview writes nothing. '
+        'A saved look (asset new look <id> --from <key> --piece added:<id>): a made wall\'s look kept in the workspace\'s '
+        'assets, taken from a map\'s saved project (or --prefab <prefab>): every field of the wall\'s numbers but its '
+        'size, place, gaps, break pattern and joins (its faces, trims, body, mapping and the zones\' materials, those '
+        'from pictures by reference), said in words; a generator gives it with d.wall(ctx.assets.look(<id>), ...), a '
+        'change list with the apply-look operation.'))
+    p.add_argument('kind', choices=('material', 'look'), help='material, or look (a model is imported: mapmaker asset import)')
     p.add_argument('id', help='its id: letters, digits, - and _')
     _picture_options(p)
     p.add_argument('--name', help='its name (default: its id)')
     p.add_argument('--tag', action='append', metavar='<tag>', help='a tag (again for each)')
     p.add_argument('--licence', help='the licence its pictures came with')
     p.add_argument('--credits', help='who made them, as they want to be credited')
+    p.add_argument('--from', dest='source_key', metavar='<key>', help='a look: the map whose saved project holds the wall')
+    p.add_argument('--prefab', metavar='<prefab>', help='a look: the prefab of the workspace\'s library that holds the wall '
+                   '(its id or exact name)')
+    p.add_argument('--piece', metavar='<target>', help='a look: the made wall, added:<id> (mapmaker inspect <key> lists them)')
+    p.add_argument('--setting', help='a look: the setting the editor\'s look picker shows it under (Urban, say)')
     p.add_argument('--preview', action='store_true', help='say what it would be, and write nothing')
 
 

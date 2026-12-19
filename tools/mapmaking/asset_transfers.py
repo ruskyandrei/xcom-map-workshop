@@ -6,7 +6,10 @@ there only on the user's yes, through the editor's own route and checks (tools/v
     mapmaker asset fetch <id> --editor [<url>] [--as <id>]
                                                           one of them copied whole into the workspace's assets
     mapmaker asset import <id> --editor [<url>] [--as <id>] [--proposal [<reference>]] [--apply]
-                                                          a model of the workspace offered to the user's library
+                                                          a model of the workspace offered to the user's library (a
+                                                          material made from pictures with --type material, a saved
+                                                          look with --type look: its record alone, the materials from
+                                                          pictures it names offered first)
     mapmaker asset recover [<id>] [--editor [<url>]] [--apply]
                                                           an offer or a fetch cut short, settled
 
@@ -375,7 +378,7 @@ def differs(theirs, ours_record, ours_pictures, fields=FIELDS):
         if a != b:
             out.append(dict(field=key, theirs=a, ours=b, words='%s: %s -> %s' % (key, _short(a), _short(b))))
     files = {r['name']: r['sha256'] for r in theirs['files']}
-    mine = {n: e['sha256'] for n, e in ours_record['files'].items()}
+    mine = {n: e['sha256'] for n, e in (ours_record.get('files') or {}).items()}
     for name in sorted(set(files) | set(mine)):
         if files.get(name) != mine.get(name):
             out.append(dict(field='file', name=name, theirs=files.get(name), ours=mine.get(name), words='its %s: %s -> %s' % (
@@ -406,6 +409,7 @@ def pictures_of(data):
             for i in model['images']]
 
 
+LOOK_FIELDS = ('name', 'tags', 'setting', 'piece', 'choices', 'licence', 'credits')    # (a saved look's, stage M6)
 MATERIAL_FIELDS = ('name', 'tags', 'pictures', 'normal', 'repeat', 'mapping', 'surface', 'sizes', 'values', 'licence',
                    'credits')
 
@@ -455,7 +459,7 @@ def review_of(ours, theirs, action, target, aid, listing, client):
     """The review an --apply is bound to, and its reference."""
     review = dict(action=action, id=target, source=aid, library=listing.get('folder'),
                   workspace=dict(revision=ours[0]['revision'], digest=ours[2],
-                                 files={n: e['sha256'] for n, e in sorted(ours[0]['files'].items())}),
+                                 files={n: e['sha256'] for n, e in sorted((ours[0].get('files') or {}).items())}),
                   theirs=None if theirs is None else dict(revision=theirs['revision'], digest=theirs['digest'],
                                                           drafts=theirs.get('drafts', 0)),
                   expected=theirs['revision'] if theirs else 0)
@@ -492,7 +496,7 @@ def bundle_of(record, files):
 
 def _hint(aid, url, target, *more, kind='model'):
     return ' '.join(['mapmaker asset import %s %s' % (aid, editor_arg(url))] + (['--as %s' % target] if target != aid else [])
-                    + (['--type material'] if kind == 'material' else []) + [m for m in more if m])
+                    + (['--type %s' % kind] if kind in ('material', 'look') else []) + [m for m in more if m])
 
 
 @answering('asset import')
@@ -549,16 +553,20 @@ def run_offer(args, result):
         result.next = 'publish or put the map that %s it (mapmaker publish <key> --editor)' % (
             'places' if kind == 'model' else 'names')
         return result
-    mine = pictures_of(files['model.glb']) if kind == 'model' else material_pictures(record, files)
-    found = differs(theirs, record, mine, FIELDS if kind == 'model' else MATERIAL_FIELDS) if theirs else []
+    mine = pictures_of(files['model.glb']) if kind == 'model' else [] if kind == 'look' else material_pictures(record, files)
+    fields = FIELDS if kind == 'model' else LOOK_FIELDS if kind == 'look' else MATERIAL_FIELDS
+    found = differs(theirs, record, mine, fields) if theirs else []
+    if kind == 'look':
+        look_materials(store, client, record, result)
     for row in found:
         result.note('differs-' + row['field'], row['words'], where=row.get('name'))
-    weight = _weight(record, files, digest, ws, result) if kind == 'model' else _material_weight(record, files, result)
+    weight = (_weight(record, files, digest, ws, result) if kind == 'model' else None if kind == 'look'
+              else _material_weight(record, files, result))
     wreck = wreck_of_offer(store, client, record, result) if kind == 'model' else None
     review, reference = review_of(ours, theirs, action, target, aid, listing, client)
     home = home_of(ws, aid, kind)
     proposal = dict(review, at=now(), editor=client.base, words=words, differs=found, weight=weight, kind=kind,
-                    record={k: record.get(k) for k in (FIELDS if kind == 'model' else MATERIAL_FIELDS) + ('origin',)})
+                    record={k: record.get(k) for k in fields + ('origin',)})
     write_json(home / 'proposals' / ('%s.json' % reference), proposal)
     result.data.update(proposal=reference, review=review, differs=found, weight=weight, **({'wreck': wreck} if wreck else {}))
     result.keep(home / 'proposals' / ('%s.json' % reference), 'the proposal: what would be written')
@@ -567,6 +575,8 @@ def run_offer(args, result):
         '; %s about %s on disk and %s in the game\'s memory' % (
             'a placement adds' if kind == 'model' else 'a map naming it adds, once', _mb(weight['disk']), _mb(weight['memory']))
         if weight else '', '; %d change(s) to theirs' % len(found) if theirs else ''))
+    if kind == 'look' and args.apply and args.proposal == reference:
+        return carry_out_look(ws, client, identity, listing, review, reference, ours, result)
     if not args.apply:
         result.summary = ('Would write %s %s to the user\'s asset library at %s: %s. Nothing was written. Only with the '
                           'user\'s yes for this %s, run the next line.' % (kind, target, client.base, words, kind))
@@ -582,6 +592,62 @@ def run_offer(args, result):
         raise Stop(CONFLICT, 'the offer is no longer the one reviewed (%s): nothing was written' % changed_since(reviewed, review),
                    code='changed-since-review', next=hint('--proposal') + ' (a new review)')
     return carry_out_offer(ws, client, identity, listing, review, reference, ours, result, kind)
+
+
+def look_materials(store, client, record, result):
+    """What an offer of a saved look says of the materials from pictures it names, which it does not carry (an offer
+    is one asset): each the user's library holds as the workspace does, noted; one it lacks or holds as another, warned
+    of with the offer that brings it (a wall given the look there draws its look's own material in that zone until it is
+    there). Nothing is refused."""
+    import saved_looks
+    for mid, revisions in sorted(saved_looks.assets_of(record['choices']).items()):
+        mine = ours_of(store, mid, 'material')
+        theirs = theirs_of(client, mid, 'material')
+        offer = 'mapmaker asset import %s %s --type material --proposal' % (mid, editor_arg(client.base))
+        if mine and theirs and theirs.get('state') == 'ok' and theirs.get('digest') == mine[2]:
+            result.note('look-material', 'it names the material %s, which the user\'s library holds as the workspace does '
+                        '(revision %s)' % (mid, theirs.get('revision')), material=mid)
+        else:
+            result.warn('look-material-not-offered', 'it names the material %s, which the user\'s library %s: a wall given '
+                        'the look there draws its look\'s own material in that zone until it is offered (%s)' % (
+                            mid, 'lacks' if theirs is None else 'holds as another' if theirs.get('state') == 'ok'
+                            else 'can\'t read', offer), material=mid, next=offer)
+
+
+def carry_out_look(ws, client, identity, listing, review, reference, ours, result):
+    """A saved look's offer sent as reviewed: its record alone (a look keeps no file), written while the user's look
+    is at the revision reviewed and no page keeps unsaved changes of it; read back; the link recorded. A lost answer is
+    read back before it is sent again."""
+    record, _, digest = ours
+    aid, target, expected = review['source'], review['id'], review['expected']
+    require = dict(revision=expected, drafts='none')
+    body = dict(upload=None, record=record, expectedRevision=expected, require=require, proposal=reference)
+    for attempt in (1, 2):
+        try:
+            answer = client.post('/assets/looks/%s/offer' % _q(target), body, timeout=300)
+            _checked(answer, require, 'offer')
+            break
+        except EditorError as error:
+            if not error.unanswered:
+                raise Stop(CONFLICT if error.conflict else FAILED, 'the editor refused the offer: %s. Nothing was written to '
+                           'the user\'s library' % error.message, code='refused',
+                           next=_hint(aid, client.base, target, '--proposal', kind='look') + ' (a new review)')
+            there = theirs_of(client, target, 'look')
+            if there and there.get('state') == 'ok' and there.get('digest') == digest:
+                break
+            if attempt == 2:
+                raise Stop(UNAVAILABLE, 'whether the offer was written is not known (%s)' % error.message, code='unknown-outcome',
+                           next=_hint(aid, client.base, target, '--proposal', kind='look'))
+    there = theirs_of(client, target, 'look')
+    if not there or there.get('state') != 'ok' or there.get('digest') != digest:
+        raise Stop(FAILED, 'the user\'s library holds look %s, but not as it was sent' % target, code='not-as-sent')
+    write_link(ws, aid, 'offered', dict(there, id=target), listing, client, identity, ours, 'look')
+    result.revision = there['revision']
+    result.summary = ('Wrote look %s to the user\'s asset library (revision %s, %s)%s. The user finds it on the Open '
+                      'window\'s Assets side (Looks) and under Yours in a made wall\'s look picker.' % (
+                          target, there['revision'], digest[:12], ' from the workspace\'s %s' % aid if target != aid else ''))
+    result.next = 'ask the user to give it to walls in their editor, or give it here: d.wall(ctx.assets.look(%r), ...)' % aid
+    return result
 
 
 def _material_weight(record, files, result):
