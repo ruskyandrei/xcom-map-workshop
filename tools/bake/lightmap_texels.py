@@ -93,6 +93,25 @@ def triangle_materials(p, component, mesh):
     return out
 
 
+def inside_triangles(p, component, mesh):
+    """Which triangles of the component's mesh (component_mesh's arrays) are a fracturing mesh's inside faces, the
+    faces a break shows: (n,) bool over its triangles, the section its interior index names (gen_mesh's
+    fractured['interior'], UE3's InteriorElementIndex: a section index, whose slot is the same number in every mesh of
+    the game's that has one). None for a plain mesh, and for a fracturing mesh whose index is past its sections or
+    names an empty one (the game's slabs and glass save it so: they have no inside faces)."""
+    mi = p.effective(component, 'StaticMesh', 0)
+    if mi <= 0 or p.cls(mi) != 'FracturedStaticMesh':
+        return None
+    import gen_mesh
+    k = gen_mesh.read(p, mi)['fractured']['interior']
+    sections = mesh['sections']
+    if not 0 <= k < len(sections) or not sections[k]['count']:
+        return None
+    out = np.zeros(len(mesh['triangles']), bool)
+    out[sections[k]['first'] // 3:(sections[k]['first'] + sections[k]['count']) // 3] = True
+    return out
+
+
 def rect_bounds(lightmap, width, height):
     """The texel bounds (x0, y0, x1, y1), half-open, of a lightmap record's rectangle in a width x height atlas."""
     (sx, sy), (bx, by) = lightmap['coordinateScale'], lightmap['coordinateBias']

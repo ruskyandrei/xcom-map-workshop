@@ -233,7 +233,10 @@ so far.
 **The relight.** [`tools/bake/relight.py`](tools/bake/relight.py) relights each component an edit reaches as a change
 on the original bake: the map's own lights through EW's lightmap codec
 ([`lightmap_encode.py`](tools/bake/lightmap_encode.py)), with shadows ([`shadows.py`](tools/bake/shadows.py), Embree),
-the emissive surfaces' area lights and one bounce. It writes the variant's texture cache, `<Variant>_Lighting.tfc`,
+the emissive surfaces' area lights and one bounce. A piece lit from nothing (a made piece, a piece of another map) that
+is a fracturing mesh has its inside faces, buried in it till a break shows them, lit as the game's bake lights them:
+direct light that passes through the piece itself ([`shadows.Passing`](tools/bake/shadows.py)), no bounce, in its
+lightmap and in its shadow map of the sun (F-830). It writes the variant's texture cache, `<Variant>_Lighting.tfc`,
 in the Build's work folder. The Build then puts those lightmaps inside the map
 ([`inline_lighting.py`](tools/bake/inline_lighting.py)), or fails: no build ships a texture cache. Its last stage
 compresses every package it wrote (`Build.compress`, `package_edit.compress_package`), the bytes and lighting texels

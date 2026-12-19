@@ -61,26 +61,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** Not found. The slot is drawn by its control's own program, which reads the camera in the model's tangent
   frame; the mesh's normals were checked and are right.
 - **Finding.** [F-630](research/findings-register.md).
-### KB-145 · A raised made floor under a roof draws black from above in a baked map
-
-- **What happens.** In a room built of made walls with a made floor on its upper storey and a roof, the floor's top
-  draws flat black when the roof is cut away, whatever its material (its look's own or one named on it), and stays
-  black after the roof is broken. The room's inside wall faces draw as dark.
-- **Since.** Seen 19 December 2026 (EXP-195, a baked build by day); made rooms built before this are likely the same.
-- **Workaround.** None tried; a light inside the room might help.
-- **Cause.** Not read; likely the bake lights the floor under the roof with no light inside the room, and a baked
-  light does not change when the roof breaks.
-- **Finding.** [F-783](research/findings-register.md).
-
-### KB-146 · A made wall's break draws its inside faces flat black
-
-- **What happens.** Round a hole blasted in a made wall, the cut faces (jambs and sills) are flat near-black bands
-  with no texture, by day and by night, on a wall in its look's own materials as on one with named materials.
-- **Since.** Seen in EXP-193 (18 to 19 December 2026, at night) and EXP-195 (19 December 2026, by day).
-- **Workaround.** None.
-- **Cause.** Not read; likely the inside faces are hidden when the map is baked and get no light of their own. A
-  material named on them shows nothing, which is why the editor does not offer that zone.
-- **Finding.** [F-781](research/findings-register.md) (and F-601).
 
 ### KB-106 · A build queue saved by an older editor stops at its first build after the upgrade
 

@@ -69,6 +69,10 @@ library. Use a baked build to refresh the starter's static sunlight on the groun
   list or `falloff` in a generator (0.1 to 64). Compare at the same distance with brightness and radius fixed.
 - **Indoors every room gets a light; outdoors every lamp post gets one.** Write brightness, radius and colour per kind
   of lamp once and reuse them.
+- **A room under a roof with no light inside bakes dark, as the game's own do.** The bake lights its floor and walls
+  only by the lights inside it (the roof keeps out the sun and the sky), and a roof cut away or broken in battle leaves
+  them as baked: a closed upper storey with none drew its floor black from above. After a baked build, look at each
+  storey from above in the game look (`mapmaker shots floors <key>`) before calling a room done.
 - **A building's lights don't come with a paste** (see [prefabs](prefabs.md#pasting-a-game-building)).
 - **Things come with their light:** a lamp post, a fire, a fog pod (a green light over it), lit headlights (only on a
   car that could be running). Group a lamp post with its light so a later move takes both.

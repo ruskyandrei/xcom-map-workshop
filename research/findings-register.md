@@ -30,10 +30,12 @@ Statuses:
 - F-601, F-603 (19 December, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md), stage M2's
 - F-783, F-786 (19 December, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md), stage M2's second
   half played by day through the project format). Every named zone drew, lit and broke as its twin, the building
-  cut-down and a prefab's pieces included; a break's inside faces draw black whatever is named on them (F-781, KB-146).
-  Left: a raised floor's named top round its hole (every floor top in a made room drew black from above, KB-145),
-  whether the named room wall broke less than its twin's under blasts that were not the same, the quick build, plain
-  Enemy Within.
+  cut-down and a prefab's pieces included; a break's inside faces draw black whatever is named on them (F-781: the
+  relight's, fixed offline in stage M3a, F-831). Left: a raised floor's named top round its hole (every floor top in a
+  closed made room drew black from above: the game's own rule for a room with no light inside, F-832), whether the
+  named room wall broke less than its twin's under blasts that were not the same, the quick build, plain Enemy Within.
+- F-831, F-834 (19 December, stage M3a, offline). A made piece's inside faces take the light the game's bake gives a
+  breaking piece's (F-830); the trial for EXP-200 is built on the same day map (F-834). Left: that game run.
 - F-603 (19 December, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md), stage M2's
   trial of game materials by name on made pieces). Every named material drew and lit as its twin, the default material
   where F-594 refuses, and the hazard of a donor's destroyed material left (F-599). Left: whether a made floor lying on
@@ -945,6 +947,8 @@ own interior faces and C8A to C8C's slot 5 named `ConcreteB-RubbleB_BLEND`).
   until a run on a day map, or a read of the made mesh's inside-face mapping, says what it draws.
 - **Answered by EXP-195** (19 December, by day): flat black on every wall, grass named on slot 5 included; the slot
   shows nothing (F-781). The zone stays off the offer.
+- **The cause read** (19 December, stage M3a): the light, not the mapping; the relight now lights them as the game's
+  bake does (F-830, F-831).
 
 ### F-602 · Free-standing made walls neither cut down nor fade for a unit behind them, whatever their material
 **Verified** (19 December 2026, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md): a soldier on
@@ -1081,6 +1085,8 @@ URB_TruckStop_M2bTrial built by the editor's Build, day-lit, each case beside a 
   draw black whatever their material; F-601's alternative, one texel stretched over each face, would still show the
   grass's colour.
 - **What follows:** the inside faces stay off the offer (the editor's present rule); KB-146 for the look.
+- **The cause read** (19 December, stage M3a, offline): the relight left them out as buried and traced the sun to them
+  through the wall, where the game's bake lights them through it (F-830); fixed (F-831), KB-146 out.
 
 ### F-782 · A named face and a named crown keep their look round a hole, at a second blast and on a prefab
 **Verified** (19 December 2026, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md): T1, T1F (the
@@ -1098,6 +1104,9 @@ URB_TruckStop_M2bTrial built by the editor's Build, day-lit, each case beside a 
   light does not change when the roof breaks.
 - **What follows:** a named top on a floor under a roof cannot be judged in such a room; KB-145. A floor in the open
   (EXP-193's C3) draws its named top.
+- **The cause read** (19 December, stage M3a, offline): the rooms' upper storeys were closed with no light inside, and
+  the game's bake leaves such a room dark too: its buildings are lit by lights placed in them (F-832). KB-145 out; a
+  made room takes a light inside, as the game's do.
 
 ### F-784 · A raised made floor breaks from below and above as its twin, and a roof breaks keeping its named top
 **Verified** (19 December 2026, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md): R1 against R0,
@@ -1151,6 +1160,84 @@ the breaks, Load Game from the pause menu).
 - `aim <x> <y> --floor 1` answering a cursor at the ground's height tells that the upper floor's tile is open: a quick
   probe of what a blast left walkable.
 - A teleport that revealed one pod made the game report "8 active aliens": every pod of the map woke.
+
+### F-830 · The game's bake lights a breaking piece's inside faces with direct light as though the piece were not there
+**Measured** (19 December 2026, offline, stage M3a: the game's own walls' lightmaps and shadow maps of the sun read
+back slot by slot from URB_TruckStop_EWI (day) and URB_Bar (night), against the relight's model with the wall in
+place and with its own actor left out).
+- **Which faces.** A fracturing mesh's inside faces are the section its interior index names (gen_mesh's
+  `fractured['interior']`, UE3's InteriorElementIndex: a section index, its slot the same number in every mesh of the
+  four maps read that has one; the game's slabs, roofs and glass save an index past their sections and have none).
+  89 to 97% of their texels lie buried in the whole wall.
+- **The sun's shadow map.** On four of the truck stop's walls, at the clear texels turned to the sun where our ray to it
+  with the wall and without its own actor disagree (134, 24, 7 and 7), the game's field agrees with "without its own
+  actor" in 96, 96, 57 and 100% (with the wall in 4, 4, 43 and 0%); on the faces (the other slots) it agrees with the
+  wall where the two differ. TS_WallGarageNorth's inside faces are lit in 47% of their texels, 46% being turned to the
+  sun; our ray with the wall sees it from 1%. Inside faces turned from the sun hold the same field as those turned to
+  it (median 0.39 and 0.41): no test of the facing.
+- **The lightmap.** On TS_WallGarageNorth, TS_WallStoreEast and URB_Bar's crown wall, where our direct light of the
+  lightmap's lights with the wall's own actor left out is over 0.2 (208, 125 and 610 texels), the game's texel is lit
+  (over 0.05) in 99, 98 and 94% (median 0.65, 1.49, 0.74); with the wall in place 3, 27 and 37 texels get as much.
+  Where no light reaches even then (1,003, 719 and 1,051) the game's are dark (median 0.02, 0.03, 0.01, about half
+  exactly 0), sills facing up by day among them, which the open sky would give 1.5 through the wall: no sky and next to
+  no bounce. A fit gives the game's 0.5 to 0.8 of our direct light without the wall plus at most 0.16 of the bounce
+  without it (correlation 0.65 to 0.78; with the wall in place 0.22 to 0.40).
+- **So** Lightmass leaves the piece itself out of its inside faces' shadow rays, for the lightmap's lights and the sun's
+  shadow map alike, and gathers their bounce with the piece there (so they get none). Every other piece shadows them.
+- **What follows:** the relight does the same for the pieces it lights from nothing (F-831); a break in a made wall then
+  shows its inside faces as the game's walls show theirs: lit where a light or the sun falls on them, dark elsewhere.
+
+### F-831 · A made wall's inside faces were baked black: left out as buried, and traced to the sun through the wall
+**Fixed** (19 December 2026, stage M3a; KB-146 taken out). Not played: EXP-200's trial (F-834) is built for it.
+- **Cause, read back from EXP-195's baked map.** The twin wall's and T1's inside faces (slot 5, 750 texels, 94 to 95%
+  buried): lightmap texels 0 in 61 to 72%, the rest the dilation's spill of neighbouring charts; their shadow map of
+  the sun lit in 0%, half of them turned to it. A piece the relight lights from nothing (`--fresh-copy`, every made
+  piece; `--foreign-copy`) left its buried texels out (black beyond the dilation's four texels), and
+  `fresh_shadow_map` traced every sub-sample with the piece's own fragments in the way.
+- **Fix.** `relight.prepare_component` keeps a fresh piece's inside-face texels that lie buried apart; they take the
+  direct light of its lightmap's lights through `shadows.Passing` (the piece's own triangles let the shadow rays
+  through, every other piece's stop them) and no bounce. `shadowmaps.fresh_shadow_map` traces its buried inside-face
+  sub-samples to the light the same way. The relight's record counts them (`texels.insideFaces`).
+- **Read back after.** EXP-195's grown map relit in this process: T1's inside faces lit in the sun's shadow map in 96%
+  of those turned to the sun (0% before); their lightmap by day is dark (median 0, mean 0.013) as the game's (no light
+  of its list reaches them, and the sun is the shadow map's), where before a mean of 0.226 was the spill. The game's
+  own truck stop walls lit from nothing by the relight: their inside faces' lightmap correlates with the game's bake
+  0.42, 0.30 and 0.75 (0.06, 0.33, 0.08 before), the crown wall on the Bar 0.78 (0.05); their shadow maps agree with
+  the game's at its clear texels in 95 to 99%. A baked build on the Bar (test_inside_light): a made wall's inside
+  faces turned to a light within 300 are lit in over 90% (41% without the rule), those turned up to the moon in its
+  light in over 90% (0%).
+- **What changes for a project built before** (a baked build; a quick build gives the whole wall one texel of a near
+  piece's light and its shadow map, so the inside faces draw as the faces do, and nothing changes there): the
+  inside-face texels buried in every made wall and every foreign fracturing copy, the texels within four of them that
+  the dilation spreads to, and its slot scale where an inside face's light goes past the rest's (the other texels then
+  stored under the new scale, their light the same); its shadow map within 13 texels of them. Every other texel of it,
+  and every other piece (ground shapes, slabs, made shapes, models, the map's own pieces, native copies), is the same
+  to the bit (test_inside_light).
+
+### F-832 · The game's buildings are lit inside by lights placed in them; a roofed room without one bakes dark
+**Measured** (19 December 2026, offline, stage M3a: URB_TruckStop_EWI's store and garage, URB_ResearchOutpost's shed,
+their roofs, floors and lights; KB-145 taken out).
+- **Roofs cast into the bake.** Every roof read (the truck stop's three, four of the outpost's) is a shadow caster
+  (CastShadow and bCastStaticShadow left on, no hidden or cutaway setting); the store's floor (TS_FloorStore) under its
+  roof is lit by the sun in 2% of its shadow map, the garage's floor in 15% (its open doors).
+- **The floors under them are lit by lights inside.** The store's floor lists 5 static point lights (its top's median
+  2.12); our model of those lights alone correlates 0.94 with its bake: no ambient term is left over.
+- **A roofed space with no strong light is dark.** The outpost's shed (an open freight door, one point light of
+  brightness 0.2 by it): the asphalt inside median 0, 84% of its texels under 0.02; two crates in it 77 and 93%.
+- **EXP-195's rooms** were closed boxes above their floors (walls round, the roof over, no opening, no light): the
+  relight gave the floor's top 0 (a slot scale of 1e-4) and its shadow map 0, by the game's rule. A light placed
+  inside lights it (test_inside_light: a point light in a closed made room's upper storey gives its floor's top a
+  median over 0.1; the same room without one stays under 0.02 at its 90th percentile, its sun shadow map shadowed).
+- **What follows:** nothing to change in the bake: a made room needs a light inside, as the game's buildings have
+  (the map-making skill says so). Keeping the roof's shadow out of the bake would leave a real ceiling under another
+  storey lit by the sun through it.
+
+### F-833 · A build whose sun turned traced the game's own walls' inside faces through their walls
+**Fixed** (19 December 2026, stage M3a, with F-831). Not built or played.
+- The whole-map trace of a turned sun (sun_bake, relight.py `--sun-turned`) gives every shadow map of the sun on a piece
+  the level lists to `fresh_shadow_map`, the map's own walls among them: their inside faces were traced with their walls
+  in the way, so a break would show them out of the new sun where the game's bake had them in its light (F-830). The
+  same rule now traces them through their own piece.
 
 ### F-463 · A material's world repeat belongs to its uses, not to it alone
 **Measured** (18 December 2026, offline: the material index over the whole install, audit A2;

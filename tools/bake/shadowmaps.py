@@ -404,9 +404,28 @@ def relight_shadow_map(p, ci, sm, light, before, after, level_scale=1.0, transit
     return dict(texture=sm['texture'], x0=x0, y0=y0, values=values, mask=mask, original=original, report=report)
 
 
+def inside_samples(p, ci, mesh, geo, occluder, level_scale=1.0):
+    """Which sub-samples of `geo` (sub_samples', normals only) lie on the component's inside faces
+    (lightmap_texels.inside_triangles) and are buried there (bounce.buried_texels, round their normals): a bool mask,
+    or None where there are none."""
+    import bounce
+    faces = lightmap_texels.inside_triangles(p, ci, mesh)
+    if faces is None:
+        return None
+    on = faces[geo['triangle']]
+    if not on.any():
+        return None
+    idx = np.flatnonzero(on)
+    normals = geo['normals'][idx]
+    on[idx] = bounce.buried_texels(occluder, geo['world'][idx], bounce.tangent_frames(normals), level_scale)
+    return on if on.any() else None
+
+
 def fresh_shadow_map(p, ci, sm, light, after, level_scale=1.0, transition=TRANSITION, tops=None):
     """The whole field of one shadow map, from nothing: for a piece brought from another map, whose texture holds
-    its home map's field (relight.py --foreign-copy). `after` is the occluder of the scene after the edit. Returns
+    its home map's field (relight.py --foreign-copy), a made one, and every piece when the sun turned (sun_bake).
+    `after` is the occluder of the scene after the edit, with its triangles' owners. A fracturing piece's inside faces
+    buried in it see the light through the piece (inside_samples, shadows.Passing; F-830), those turned to it. Returns
     relight_shadow_map's dict; every covered texel is written, and the uncovered ones within 2 texels take their
     nearest covered texel's value."""
     from scipy import ndimage
@@ -415,8 +434,17 @@ def fresh_shadow_map(p, ci, sm, light, after, level_scale=1.0, transition=TRANSI
         tops[sm['texture']] = texture_top(p, sm['texture'])
     top, t = tops[sm['texture']]
     size = [t['mips'][0]['width'], t['mips'][0]['height']]
-    geo = sub_samples(p, ci, sm, size, normals_only=True)
+    mesh = lightmap_texels.component_mesh(p, ci)
+    geo = sub_samples(p, ci, sm, size, normals_only=True, mesh=mesh)
     seen = lit(after, light['toLight'], geo, level_scale)
+    inner = inside_samples(p, ci, mesh, geo, after, level_scale)
+    if inner is not None:
+        # the inside faces' sub-samples buried in the piece see the light through it, as the game's bake has them
+        # (F-830): a sill a break opens in the sun is lit. Those turned from the light too, as the game's are (their
+        # surface takes none of it, and each lies against its neighbour's face turned the other way, whose field it
+        # would otherwise pull to the edge's)
+        part = dict(world=geo['world'][inner], normals=geo['normals'][inner])
+        seen[inner] = lit(shadows.Passing(after, [ci]), light['toLight'], part, level_scale)
     values, covered, _ = field(geo, seen, size, transition=transition)
     x0, y0 = geo['rect'][0] // UPSAMPLE, geo['rect'][1] // UPSAMPLE
     h, w = values.shape
