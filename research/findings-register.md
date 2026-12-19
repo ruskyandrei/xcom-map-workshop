@@ -5054,6 +5054,14 @@ flags read offline. No game run.)
 
 ## Damage and glass
 
+### F-424 · An HE grenade with Sapper can breach an 80 HP wall in one throw
+**Verified** on 19 December 2026 in [EXP-179](experiments/EXP-179-fast-food-wall-hp.md), LWR 3.00.01.
+All 483 fragments on 14 edited Fast Food pieces started at the requested 80 HP. At the same
+impact point in fresh battles, ordinary HE broke no fragments on Rear A or Dine. Sapper
+doubled environmental damage from 35 to 70 and broke 15 and 6 respectively. A fragment
+hit twice went to 10 HP without Sapper and −60 with it. The report lacks the original
+thrower's perks. This reproduces a possible cause of the breach.
+
 ### F-423 · Custom durability and Indestructible work on made walls and destructible props
 **Verified** on 18 December 2026 in [EXP-178](experiments/EXP-178-piece-durability.md), LWR 3.00.01.
 Four identical walls started at 1, 80 (default), 300 and protected 80 HP per fragment. One 35-point
