@@ -41,8 +41,12 @@ def check(generated):
     if problem:
         raise ValueError(problem[1])
     b = generated.get('build')
-    if not isinstance(b, dict) or sorted(b) != sorted(BUILD_FIELDS):
+    if not isinstance(b, dict) or sorted(k for k in b if k != 'breaks') != sorted(BUILD_FIELDS):
         raise ValueError("a model's request carries the compiler's build: {%s}" % ', '.join(BUILD_FIELDS))
+    if 'breaks' in b:
+        # (a model that breaks in battle: its hit points and what it leaves, model_breaks.py)
+        import model_breaks
+        model_breaks.check(b['breaks'])
     if not isinstance(b['digest'], str) or len(b['digest']) != 64 or set(b['digest']) - HEX:
         raise ValueError("a model's build names its asset's content digest")
     cut = b['cut']

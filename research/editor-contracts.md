@@ -2238,6 +2238,39 @@ binds a part's light to the page's drawing of it is the identity of its **light 
   `viewer.modelLight(id)` gives `{baked, reason, words, parts, layout}`; `postHooks().baked().build.models` how many
   placements are drawn baked.
 
+### 26.7 A placed model that breaks (18 December 2026, asset library stage B0)
+
+The Build can write a model that breaks in battle; nothing asks it to yet (the compiler, the record and the page come
+in stage B1, after the game run EXP-194). The findings are F-610 to F-615.
+
+- **The request.** The model's `build` may carry `breaks` ([model_breaks.py](../tools/bake/model_breaks.py) `check`):
+  `{version: 1, health, invincible?, wreck?: {asset, digest}, light?: 'none' | 'even', destroyed?: [event],
+  damaged?: [event]}`, an event `{kind: 'effect', system, params?: {colors, scalars, size}, position?}`, `{kind:
+  'sound', cue}`, `{kind: 'blast', radius, amount, offset?}` or `{kind: 'burn', amount, turns}` (damaged only). Without
+  `breaks` nothing of the module runs and the map is the same bytes.
+- **What the Build writes.** The copy retyped to `XComDestructibleActor` with no archetype, its component's archetype
+  `Default__XComDestructibleActor.StaticMeshComponent0`; what its old archetypes saved (but their subobjects, its place
+  and tag) written on the actor and the component, and `bPathColliding` and `bCanClimbOnto` written where the class
+  defaults would change them. The actor saves `DestroyedEvents` (a `Hide`, or a `SwapStaticMesh` to the wreck first,
+  then each event's action in order), `DamagedEvents`, a `Toughness` of its own under it (`Health`, `bInvincible`) and
+  `bDestroysSurroundingArea` false. An event saves `Turns` where it waits, then `Action`. An effect's action owns its
+  `EffectCue` and, with params, an `EmitterInstanceParameterSet` (`Size_X/Y/Z` the model's half extents with `size`);
+  a swap's action owns its `StaticMeshCue` and saves `MaterialOverrideMode` `OVERRIDE_Keep` (and `bDisableCollision`
+  for a wreck of collision `none`). The wreck is a mesh `XComMapEdGeo.Model_<id>_<12 hex>_W<n>`, made as the wreck's
+  asset's at the placement's signed scale, its sections' slots after the model's `n`, so the component's `Materials`
+  are the model's and then the wreck's; it must be one mesh. The component's destroyed mesh-swap record names the
+  wreck's mesh, with no lightmap and no shadow maps (`light` 'none') or one texel of the nearest lit piece and its
+  shadow map ('even').
+- **The record.** The model's row of `generatedWalls` gains `breaks`: `{version, actorClass, health, invincible,
+  toughness, look ('gone' or 'wreck'), destroyed and damaged (the actions' exports), kept, wreck?: {name, asset, export,
+  box, collides, slots, offset, solids, triangles, vertices}, record?: {light, lightmap, shadowMaps, piece?}}`.
+- **What it plays must be in the map.** An effect's system and a sound's cue are found by path in the map the Build
+  reads; a missing one is refused naming it. The native edit's `breakAssets` (`[{path, donor: {package, sha256?}}]`)
+  brings each from its donor as an asset ([transplant.py](../tools/bake/transplant.py) `stage_edit`; the report's
+  `breakAssets`), unless the map holds it.
+- **Several cuts** break as one through the Build's break groups (`breakGroup` on each cut's copy: `AffectedChildren`
+  both ways, F-612).
+
 ## 27. What the page reads of the user's assets (18 December 2026, asset library stage L2a)
 
 The page reads the user's models through the server ([asset_page.py](../tools/viewer/asset_page.py), the store

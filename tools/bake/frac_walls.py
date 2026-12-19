@@ -1331,7 +1331,8 @@ def model_record(item, out):
                 scale=list(gen.get('scale') or [1.0, 1.0, 1.0]), sections=out['slots'], slots=len(item['skinMaterials']),
                 materials=list(item['skinMaterials']), collides=b['collides'], simpleCollision=b['collides'],
                 notes=[n['code'] for n in out.get('notes') or []],
-                **({'layout': dict(out['light'])} if out.get('light') else {}))
+                **({'layout': dict(out['light'])} if out.get('light') else {}),
+                **({'breaks': item['breaks']} if item.get('breaks') else {}))
 
 
 def simple_flags(item):
@@ -1616,6 +1617,7 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
     opened = {}         # (the maps of faces' looks, read once: wall_faces.face_inputs)
     templates = {}
     models = None       # (the placed models: model_writer.Models, made with the first)
+    wrecks = {}         # (a breaking model's wreck meshes: model_breaks.wreck_mesh's entries, by name)
     for i, item in enumerate(items):
         bt.progress('Building shapes', i, len(items))
         original = item['original']
@@ -1644,6 +1646,10 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
                 models.donor_mesh = donor_mesh
             out, name = models.mesh(gen)
             built.append((item, comp_old, models.donor_mesh, models.template, out, name))
+            if gen['build'].get('breaks'):
+                # (a model that breaks, leaving a wreck: the wreck's mesh, made as any model's: model_breaks.py)
+                import model_breaks
+                wrecks.update(model_breaks.wreck_mesh(models, item))
             continue
         if gen['kind'] == 'shell':
             if donor_mesh not in templates:
@@ -1679,12 +1685,12 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
     if not built:
         return records
     dominant = dominant_shadow(p)
-    names = sorted({b[5] for b in built})
+    names = sorted({b[5] for b in built} | set(wrecks))
     package = _package(g, p, names)
     spec = cover_blocks.RECIPES[1]['bodySetup']
     made = {}
     for net, name in enumerate(names, 1):
-        item, comp_old, donor_mesh, template, out, _ = next(b for b in built if b[5] == name)
+        item, comp_old, donor_mesh, template, out, _ = wrecks.get(name) or next(b for b in built if b[5] == name)
         # (the body setup's entry is its donor mesh's; a donor mesh with none, as a plain piece's may be, lends none, so
         # another body setup of the map's lends its entry, as cover_blocks takes one: a template of 0 would copy the
         # entry just added, the mesh, and the body setup would be saved as a static mesh)
@@ -1713,8 +1719,12 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
             raise ValueError("the map holds no %s, which a model's material is copied from (the Build's staging brings "
                              'it from %s)' % (model_control_path(), model_control_map()))
         added = models.materials(g, p, walker, package, 2 * len(names) + 1,
-                                 [b[0] for b in built if b[0]['generated'].get('kind') == 'model'], control,
+                                 [b[0] for b in built if b[0]['generated'].get('kind') == 'model']
+                                 + [w[0] for _, w in sorted(wrecks.items())], control,
                                  cache=cache, pool=_pool())
+        if wrecks:
+            import model_breaks
+            model_breaks.join_materials([b[0] for b in built], wrecks)
         e = g.entries[package - 1]
         e.put('<I', 48, 2 * len(names) + 1 + added)
         e.data[52:68] = hashlib.md5(('%s|%s|%s' % (PACKAGE, ','.join(names), ','.join(
@@ -1777,6 +1787,10 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
             g.relocate(comp_new, bytes(native_copy.set_object_array(
                 walker, g, bytearray(g.export_data(comp_new)), legacy_props.props_start(p.data, ec, p.names) - ec['off'],
                 'Materials', item['skinMaterials'])))
+        if is_model and item['generated']['build'].get('breaks'):
+            # (a model that breaks: its copy made a prop with its events, model_breaks.py)
+            import model_breaks
+            item['breaks'] = model_breaks.make(g, p, walker, item, comp_old, comp_new, made, dominant, matrix)
         if faces:
             # (its Materials: its donor's, then each face look's donor's, slot by slot: wall_faces.materials_list)
             import native_copy

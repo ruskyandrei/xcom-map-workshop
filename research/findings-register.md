@@ -6075,6 +6075,152 @@ behind the editor's Destructible and Health lines (export 17, `scene_metadata.de
   URB_ResearchOutpost). The native code gives each of their fragments a health of 1 (read 4 December 2026, not
   played on an unassigned donor). The editor now shows 1 HP per fragment. F-423 tested an explicit 1 HP.
 
+## Models that break (the asset library plan, stage B0)
+
+Read offline on 18 December 2026 over the 152 maps a project can be made on (41,262 props), with
+[audit_breaking.py](../tools/upk/audit_breaking.py); the counts are
+[asset-library-b0-breaking-props-2026-12-18.md](evidence/asset-library-b0-breaking-props-2026-12-18.md). The game run
+that judges the Build's breaking models is EXP-194.
+
+### F-610 · How the game's props break: a hide or a mesh swap, on events with no time, and a shared toughness
+**Verified** offline (the reading; the props themselves are the game's).
+- **What a destroyed prop does.** Of 41,262 props, 22,175 are gone when destroyed (`Hide` on 21,576, a swap to no
+  mesh on 599), 18,822 swap to a wreck mesh, 252 keep their look. An event is a struct saving `Action` alone (663
+  damaged events save `Turns` too); every event's `Time` is 0. The array holds the mesh change first, then the effects
+  and sounds, then the blasts.
+- **The toughness** is one of the game's shared objects (`GameData_Toughness.Toughness_*`) on all but nine props; none
+  lies under its actor. The editor's durability puts one under the actor (`native_durability`), which F-423 played.
+- **No prop saves `bDestroysSurroundingArea`**: all have the class default, on (a destroyed prop damages what stands
+  where it stood, `DamageSurroundingArea`). `TimeBeforeDeath` keeps its default, 10 s, on all but six.
+- **3,482 props save no archetype** (the class default), the UFO maps' alien cover among them: an actor of this class
+  with no archetype is the game's own, as the breaking cover block is (F-101).
+- **So** a model that breaks is built as those props are: an `XComDestructibleActor` with no archetype, one destroyed
+  event list (Hide, or a mesh swap first), a toughness under the actor, `bDestroysSurroundingArea` saved off (the
+  plan's choice, the one thing no game prop does: B0 keeps it so the break damages nothing but by a blast the user
+  picks).
+
+### F-611 · A wreck's light: the destroyed record names the wreck's mesh, with its own lightmap or with none
+**Verified** offline; what the game draws for the Build's records is EXP-194's.
+- **The record.** The component's destroyed mesh-swap record names the swap mesh on 18,786 of 18,822 swaps. It holds a
+  texture lightmap on 18,491, listing exactly the whole LOD's lights on every one, in the whole LOD's own atlas
+  texture on 16,689; one shadow map on 11,456, none on 7,315; never shadow vertex buffers or painted colours.
+- **No lightmap on 330**, 310 of them on a prop whose whole LOD has a texture lightmap: the UFO maps' alien cover
+  (`AlienCoverDestro` wreck meshes), props with no archetype, no light environment and collision kept on the swap.
+  The game ships a lit whole and a wreck with no lightmap of its own, unlit by any bake.
+- **So** a model's wreck needs no lightmap to be a state the game has: B0 writes the record so (`light` 'none', the
+  default), and a second state for the game run to compare, the quick build's flat light of a made piece (the
+  record's lightmap one texel of the nearest lit piece of the map, and one texel of its shadow map: `light` 'even',
+  KB-41). A wreck baked where it stands is not built: the relight would need a scene with the wreck standing for the
+  model (the whole would otherwise shadow it from inside) and a write into the swap record, which is left for after
+  EXP-194.
+
+### F-612 · Props never break as one by their components; several actors do, through AffectedChildren
+**Verified** offline.
+- No prop has more than one mesh component, and `Hide` and the swap act on the actor's one `StaticMeshComponent`.
+- 3,312 props list children in `AffectedChildren` (one to 17; 4,890 of them props, 952 links both ways): things that
+  stand on others (a pallet's barrels, what stands on a filing cabinet), and cars' doors (F-256). A child follows its
+  parent's state by `GotoState` (`SyncChildStates`, F-101), so a child at full health is destroyed with its parent.
+- **So** a model of several cuts is one actor a cut, each linked to the others both ways, as the editor's groups that
+  break together are (`native_copy.link_children`): the first cut carries the wreck, the effects and the blast, the
+  others hide. Each cut takes damage alone (its own toughness), and the first to break takes the others with it; a
+  cut entering the damaged state takes the others there too, where each is capped at half its health. See F-616 for
+  the Build.
+
+### F-613 · The effects and sounds props play are cooked into each map; none is always loaded
+**Verified** offline (the placing; how each looks and sounds is EXP-194's).
+- 46 particle systems and 44 sound cues are played by props' events (`PlayEffectCue` 41,675 destroyed actions,
+  `PlaySoundCue` 36,309). Every one is an export of each map that uses it: none is imported and none is in
+  Startup.upk. A map that lacks one must have it brought from a map that has it (transplant.closure: a debris
+  template 56 to 189 KB, a car's explosion 4.6 MB, the grenade's and gas pump's 4.4 MB, a sound cue 101 to 496 KB).
+- The commonest by what a user would call them: debris templates (`FX_Destructible_Templates.Masonry`, `Metal`,
+  `Wood`, `Glass`, `Foliage`, `Machine_Human`, `Machine_Alien`) with their debris sounds; `P_Sparks_Burst` with
+  `SoundFX.ElectricalSparkCue`; the fires `P_Fire_DamagedVehicle` and `P_Fire_Fill` with the looping
+  `FireCarTruckCue`; the explosions `P_Car_Explosion`, `Generator_96x96`, `P_GrenadeExplosion`, `Gas_Pump_96x192`.
+- The templates are sized and coloured per prop by an `EmitterInstanceParameterSet` (`Size_X`, `Size_Y`, `Size_Z`,
+  `Chunk_Color`, `Dust_Color`, `Spawn`, ...) that the action names, and 31,086 actions add a weapon impact
+  definition. The effect stands at the bottom middle of the component's bounds plus the action's
+  `PositionAdjustment`.
+- **So** a preset is a template, its sound and a parameter set made for the model's box; a map that lacks one gets it
+  by the transplant stage (`breakAssets`, F-616).
+
+### F-614 · A car burns, then explodes, by its events alone: a damage over time a turn later
+**Verified** offline (the reading); in the game for the map's own cars since EXP-24; on a model, EXP-194's.
+- **The car** (`PRE_SedanBFull_Arc1`, all 66 alike): `Toughness_SMALLCAR` 500. Damaged (at three quarters of its health
+  or less; entering the state caps its health at half): the fire `P_Fire_DamagedVehicle`, the sound
+  `FireCarTruckCue`, and `DamageOverTime` of 1000 explosion damage in an event of `Turns` 1, so at the next turn's
+  change it is destroyed. Destroyed: the swap to its burnt mesh (collision kept), `P_Car_Explosion`,
+  `CarExplosionCue`, and two `RadialDamage` of radius 165 and damage 6, 120 units each side of its middle.
+- **17 cars on 7 maps save no archetype** and carry the same events of their own, with no damaged mesh: the recipe
+  needs neither.
+- **By size**: a small generator (10 health, one blast of 96 and 3, no fire first), a scooter (96, 3, fire first), a
+  gas pump and a forklift (140 to 145, 6, fire first), cars (two of 150 to 175, 6), an excavator (180, 10), a tank
+  (three of 195, 15) and an APC (four of 150 to 260, 10). Every blast is `XComDamageType_Explosion` with the default
+  momentum; every damage over time 1000.
+- What a blast deals to props and walls is native: a car's blast took about 241 from another car (F-18), and a hit on
+  a fracturing piece by anything but a projectile counts 1000 (F-68). A save's load replays a blown car's blast (F-18,
+  F-259) for the map's own cars too; the editor's run-time copies hold it back with a class of their own
+  (`XComMapEdDestructible.HoldBackBlasts`), which an actor built into the map cannot use without the editor's mod
+  installed: EXP-194 reads whether a broken model's blast replays.
+
+### F-615 · What a broken prop leaves for cover: a wreck lower than its whole, with the whole's cover rules
+**Verified** offline (the meshes' boxes; the tiles are the game's to work out at the break).
+- Of the 18,822 wrecks, by the height of each mesh's box above the whole's foot: 8,127 go from low cover to none,
+  4,441 from high to none, 3,891 stay high, 1,103 stay low, 1,061 go from high to low. 9,784 are under a third of
+  their whole's height. Collision goes with the swap on 13,674 and stays, the wreck's own, on 5,148 (18,226 wreck
+  meshes save a body setup).
+- What decides cover stays on the actor and holds for the wreck: `CoverForceFlag` (low 1,085, high 201),
+  `bIgnoreForCover` (16,923), `bPathColliding` (5,294), `bIgnoreForPathing` (9,240).
+- **So** a model's wreck gives the cover its own collision gives, under the model's flags, and the wreck's forecast
+  (`model_tiles.forecast` on the wreck's solids) is what the tiles should come to after the break; the Build stores the
+  whole's tiles and the game works them out again when the mesh changes (`SetStaticMesh`, F-101).
+
+### F-616 · The Build writes a model that breaks as the game's props are written
+**Built offline** (18 December 2026, stage B0; [model_breaks.py](../tools/bake/model_breaks.py), contract section 26.7;
+not played: EXP-194 judges it).
+- **What is written.** The model's copy retyped to `XComDestructibleActor` with no archetype and its component's
+  archetype the class default's; a toughness of its own under the actor (`Health`, `bInvincible` for one that never
+  breaks); `bDestroysSurroundingArea` false; `DestroyedEvents` a `Hide`, or a `SwapStaticMesh` (its own
+  `StaticMeshCue`, `OVERRIDE_Keep`) to a wreck, then effects (`PlayEffectCue` with its own `EffectCue` and, for the
+  game's debris templates, an `EmitterInstanceParameterSet` sized to the model), sounds and blasts (`RadialDamage`);
+  `DamagedEvents` a car's fire, its sound and a `DamageOverTime` of 1000 in an event of `Turns` 1. Each object saves
+  what the game's own no-archetype props save (the flags, a net index, the same properties in the same order), and the
+  destroyed record of a wreck with no lightmap is the 17 bytes the UFO cover's is.
+- **What the retype keeps.** What the copy's old archetypes saved (the donor's archetype: on URB_Bar's hint piece its
+  component's `bCastDynamicShadow` off and its `LightingChannels`) is written on the actor and the component, and
+  `bPathColliding` and `bCanClimbOnto` where the class defaults would change them: the breaking model's whole draws,
+  collides, takes cover and stores its tiles as the plain one does. Read back on the trial's 22 cases, the tiles the
+  Build stored round each equal its forecast.
+- **The wreck** is made as any model's at the placement's signed scale (a mirrored one mirrored), one mesh, its
+  sections' slots after the model's, so the component's materials are the model's and the wreck's; its collision its
+  own (a body setup and simple collision). On the trial's wreck it adds 0.41 MB to a map on disk and 0.84 MB in memory
+  (a mesh of 226 KB and its body setup a scale, its colour texture and mask; its normal texture shared by content).
+- **Without `breaks`** nothing of the module runs: a build with a stand-in module that refuses every use makes the
+  same map, and a plain build made the same bytes before and after the change.
+- **Plain Enemy Within**: every class written is the base game's (`XComGame`, `Engine`); the presets' effects and
+  sounds are maps' own objects of Firaxis's cook, found by path or brought by the transplant. What a plain install
+  needs checked: that the donor maps the presets name exist there (AlienBase01, Act2_Pier), and the explosion damage
+  type's config.
+
+### F-617 · A model of several cuts breaks as one through the Build's break groups
+**Built offline** (18 December 2026, stage B0's trial; not played: EXP-194).
+- The trial's several-cuts model (the specimen at five times its light density, made as two meshes on two actors):
+  each cut a breaking prop of the same health, both in one break group, so each lists the other in `AffectedChildren`
+  (`native_copy.link_children`). The first cut swaps to the wreck (made whole, standing where the model stands); the
+  second hides. When either reaches 0 the game's `SyncChildStates` takes the other with it (F-101, F-612).
+- **The limit**: each cut takes damage alone. A blast that reaches both is charged to each, and the cut it reaches
+  hardest breaks first; the model's hit points are each cut's, not their sum. If the game refuses (one cut left
+  standing), the alternative is one actor for the whole with its cuts as further mesh components, which no game prop
+  does (F-612), or a model's cuts kept under one corner limit by a lower light density.
+
+### F-618 · An effect or sound a map lacks is brought for a breaking model by the transplant
+**Built offline** (18 December 2026, stage B0; not played: EXP-194).
+- The native edit's `breakAssets` (`[{path, donor: {package}}]`) brings each particle system or sound cue as an asset
+  from its donor (`transplant.stage_edit`, as the background sound's cue), unless the map holds it by path. On the
+  trial's URB_Bar: `SoundFX.ElectricalSparkCue` from AlienBase01, 9 objects of 120 KB; `StoneRubbleMediumCue` from
+  Act2_Pier, 11 objects of 411 KB. A break that plays one the map lacks is refused by name.
+- The game's props replay their events' actions on a save's load (F-18, F-259), the blasts among them; a model is of
+  the same class, so its blast is expected to replay on load as a car's does: EXP-194 reads it.
+
 ## Fire
 
 ### F-13: How map cars catch fire and explode
