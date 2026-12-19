@@ -164,6 +164,12 @@ Add --overlay to a tile or pair for a browser picture kept with the run. Check c
 source.buildId. A stale conflict needs a fresh matching build. Confirm with the user before a game test.
 See the [cover audit](references/cover-audit.md) for a corner and optional pairs assertions.
 
+After adding or editing ramps or stairs, run `mapmaker tactical ramps <key> --json` on a fresh build
+or `mapmaker tactical ramps --prefab <name> --json` on a ready stage. Check sight both ways, even
+when soldiers can walk the slope. Review one-way shots first. Also check diagonal and side views
+with the pair command and verify the space beneath the landing. Follow the
+[ramp checks](references/cover-audit.md#sloping-roofs-and-ramps).
+
 Use `mapmaker tactical range <key> --from 3 8 0 --mobility-tiles 8.6 --basis predicted --json` for reachable stops.
 Give range or route the Mobility shown in LWR. The equivalent internal stat here is --mobility 13.
 LWR truncates the internal stat times 2.4 before converting the dash distance to link costs.

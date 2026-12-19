@@ -3387,6 +3387,25 @@ What was read afterwards:
 
 ## Tiles, cover and placement
 
+### F-429 · A grown strip could claim floors without heights in a saved build
+
+**Fixed** (19 December 2026, [EXP-181](experiments/EXP-181-ramp-sight.md#grown-grids)).
+The initial link pass masked these flags for its own sweeps (F-391). Two projects still
+saved 126 such flags apiece outside the old grid. Tactical checks could refuse the package
+or try to add 24 to an absent height. The [grid writer](../tools/upk/world_grid.py) now
+clears the inherited floor bit only on new tiles that receive no floor data and seeds them
+for the battle. Both fresh builds had zero dangling floor flags.
+
+### F-428 · A walkable flight can block its own downhill shot
+
+**Verified in battle** for the tested industrial stair (19 December 2026,
+[EXP-181](experiments/EXP-181-ramp-sight.md)). An adjacent step allowed a shot uphill
+only. A longer line failed both ways. Preserving the floor and walking settings, switching
+off sight on the stair and fitting four inset blocks restored both directions in each
+case. The space under the landing stayed hidden. A general [ramp scan](../tools/mapmaking/tactical_ramps.py)
+also needs transit-only steps. On one map every marked stair tile was occupied, yet
+reciprocal walk links through them joined the stops on the landings.
+
 ### F-427 · Two members of a generated pod share a position on Wildfire
 
 **Open** (19 December 2026, KB-106, [EXP-180](experiments/EXP-180-wildfire-roof-sight.md#pod-placement-on-the-mirrored-build)).

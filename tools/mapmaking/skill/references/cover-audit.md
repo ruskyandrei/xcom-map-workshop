@@ -27,6 +27,37 @@ This uses the package. The existing sight assertions still trace collision. Unkn
 
 ## Sloping roofs and ramps
 
+Whenever you add or change stairs or a ramp, check sight as well as movement. On a fresh quick
+build run `mapmaker tactical ramps <key> --json`. For a ready prefab stage use
+`mapmaker tactical ramps --prefab <name> --prefab-space --json` for builder coordinates.
+The check follows up to six straight or diagonal steps over a ramp flag, including approaches
+and landings. It needs plain walking links both ways. A step can be transit-only, but the two
+units must be able to stop. Some stairs mark all their steps occupied but still link both
+landings. The scan skips pairs with less than 12 world units of rise or a step dropping more
+than 10 units on the way up. If links changed or `unsampled.count` is nonzero,
+also try `mapmaker tactical ramps <key> --basis predicted --json` to rebuild movement links.
+
+Read `data.result.checkedPairs`, `counts` and `candidates`. Each candidate runs from the lower
+stop to the higher one. Compare `uphill` and `downhill`. A one-way shot can fail even between
+adjacent steps. Unknowns need inspection. When ramp tiles or qualifying walks are missing,
+the scan cannot establish sight there. A rail or other intentional obstruction can explain
+a blocked pair. Inspect the reported blocker and the pieces in the editor before changing them.
+
+Use the actual tiles in a check like
+`mapmaker tactical pair <key> --from 57 68 2 --to 58 68 3 --both-directions --json`.
+Check the first and last steps, an expected clear line along the flight, and a target that
+should stay hidden under the landing. Also pick diagonal and side shots manually, including
+from flat ground beside the slope. Those shots can cross the stairs without a straight walking
+path. Repeat after editing. Confirm a surprising result in play with the user's permission.
+
+When the sloped piece itself closes an otherwise open view, first make a trial on a copy.
+Leave its walking, floor and cover settings alone. Turn off only Blocks sight and fit high
+cover blocks inside the solid part of the steps. Keep each dimension at least eight units.
+Check the result on the built grid. A shallow block used only for sight may give a short-cover
+warning. Compare the stored shields, step-outs, stops and direct movement links before accepting
+it. If the same tile edge shields a unit underneath, opening it can also allow shots through the
+stairs. Keep that protection unless you can block the unwanted path separately.
+
 When a stepped row of cover blocks takes over sight from a slope, check through the middle
 and both ends, straight through the roof, and along the slope. Use the pair command above in
 both directions. Compare shots through the roof with the original map. Keep a clear uphill
