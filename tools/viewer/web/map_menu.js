@@ -77,7 +77,11 @@ export function createMapMenu({ $, assets, dirty, flashHint, goTo, haveMap, reco
     // (the materials made from pictures: their cards' samples, opening one, pictures made into a draft, a made piece
     // naming one: app.js, called through)
     materials: { pictureOf: row => assets.materialPicture(row), open: id => assets.openMaterial(id), pictures: files => assets.pictures(files),
-                 here: id => assets.materialsHere(id) } });
+                 here: id => assets.materialsHere(id) },
+    // (the saved looks, stage M6: their cards' samples, one opened read-only, the walls showing one, the page's own
+    // listing read again after a change: app.js, called through)
+    looks: { pictureOf: row => assets.lookPicture(row), open: id => assets.openLook(id), here: (row, left) => assets.looksHere(row, left),
+             changed: id => assets.looksChanged(id) } });
   assetSwitch = openSwitch($('openAssetForm').querySelector('.dialoghead'), 'assets', switchTo);
   const mapLabel = id => mapCatalogue?.maps.find(m => m.id === id)?.label ?? id ?? '';
   // Maps were prepared outside the map browser: the list it shows is brought up to the server's, entry by entry (the

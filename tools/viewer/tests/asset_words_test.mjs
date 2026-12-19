@@ -31,7 +31,7 @@ assert.deepEqual(shownAssets(models, deleted, { chip: 'favourites' }).map(a => a
 assert.deepEqual(shownAssets(models, deleted, { chip: 'here', here }).map(a => a.id), ['stall']);
 assert.deepEqual(shownAssets(models, deleted, { chip: 'deleted' }).map(a => [a.id, a.deleted]), [['old', true]]);
 assert.deepEqual(shownAssets(models, deleted, { chip: 'materials' }), []);
-assert.deepEqual(chipCounts(models, deleted, here), { all: 2, models: 2, materials: 0, favourites: 1, here: 1, deleted: 1 });
+assert.deepEqual(chipCounts(models, deleted, here), { all: 2, models: 2, materials: 0, looks: 0, favourites: 1, here: 1, deleted: 1 });
 assert.match(emptyWords('materials'), /drop the pictures/);
 assert.doesNotMatch(emptyWords('materials'), /untried/i);
 // (materials made from pictures: their own chip, in All, Favourites and In this map, marked as materials)
@@ -41,8 +41,17 @@ assert.deepEqual(shownAssets(models, deleted, { chip: 'materials', materials }).
 assert.deepEqual(shownAssets(models, deleted, { materials }).map(a => a.id), ['lime', 'crane', 'stall']);
 assert.deepEqual(shownAssets(models, deleted, { chip: 'models', materials }).map(a => a.id), ['crane', 'stall']);
 assert.deepEqual(shownAssets(models, deleted, { chip: 'here', here, materials }).map(a => a.id), ['lime', 'stall']);
-assert.deepEqual(chipCounts(models, deleted, here, materials), { all: 3, models: 2, materials: 1, favourites: 2, here: 2, deleted: 1 });
+assert.deepEqual(chipCounts(models, deleted, here, materials), { all: 3, models: 2, materials: 1, looks: 0, favourites: 2, here: 2, deleted: 1 });
 assert.deepEqual(cardLines({ ...materials[0], kind: 'material' }), ['Material · repeat 2 tiles', '2 pictures · 512 colour · plaster']);
+// (saved looks, stage M6: their chip, their cards' lines and the chips of one kind keeping to it)
+const looks = [{ id: 'brick', name: 'Brick wall', state: 'ok', savedAt: '2026-12-19T12:00:00Z', favourite: true, base: { name: 'Bar Int Wall B' },
+                 materials: [{ zone: 'A.surface', asset: 'lime', state: 'held' }] }];
+assert.deepEqual(shownAssets(models, deleted, { chip: 'looks', materials, looks }).map(a => [a.id, a.kind]), [['brick', 'look']]);
+assert.deepEqual(shownAssets(models, deleted, { chip: 'materials', materials, looks }).map(a => a.id), ['lime']);
+assert.deepEqual(shownAssets(models, deleted, { chip: 'favourites', materials, looks }).map(a => a.id), ['brick', 'lime', 'stall']);
+assert.deepEqual(chipCounts(models, deleted, here, materials, looks), { all: 4, models: 2, materials: 1, looks: 1, favourites: 3, here: 2, deleted: 1 });
+assert.deepEqual(cardLines({ ...looks[0], kind: 'look' }), ['Look · on Bar Int Wall B', '1 material']);
+assert.match(emptyWords('looks'), /Save as look/);
 assert.deepEqual(cardLines({ ...materials[0], kind: 'material', facts: { ...materials[0].facts, repeat: [96, 288], mapping: 'along' } })[0],
                  'Material · repeat 1 × 3 tiles, along');
 assert.match(emptyWords('all', false), /Import…/);

@@ -28,8 +28,8 @@ reads, behind the server's same-origin check); each write names the asset in the
     duplicate(store, aid, body)                POST /assets/models/<id>/duplicate {name?}
     star(store, aid, body, kind)               POST /assets/models/<id>/favourite {on} (a material's: material_writes.py)
     delete(store, aid, query, kind)            DELETE /assets/models/<id>.json?expectedRevision=<n> (a material's too)
-    restore(store, body)                       POST /assets/restore {kind: model | material, entry}
-    deleted(store)                             GET /assets/deleted.json: the deleted models and materials, each row with
+    restore(store, body)                       POST /assets/restore {kind: model | material | look, entry}
+    deleted(store)                             GET /assets/deleted.json: the deleted models, materials and looks, each row with
                                                its kind, newest first
 
 A material's pictures sent from the page wait in a pile of their own (`pile` PICTURES: receive, discard and _staged
@@ -454,8 +454,9 @@ def delete(store, aid, query, kind='model'):
     return dict(answer, name=record.get('name'), revision=record.get('revision'))
 
 
-# (the deleted models and materials, each row with its kind: the Assets side's Deleted chip lists both, stage L4b)
-DELETED_KINDS = ('model', 'material')
+# (the deleted models, materials and saved looks, each row with its kind: the Assets side's Deleted chip lists them,
+# stages L4b and M6)
+DELETED_KINDS = ('model', 'material', 'look')
 
 
 def deleted(store):
@@ -466,7 +467,7 @@ def deleted(store):
 
 def restore(store, body):
     if not isinstance(body, dict) or body.get('kind', 'model') not in DELETED_KINDS:
-        raise ProjectError(400, 'Send {kind: "model" or "material", entry}.')
+        raise ProjectError(400, 'Send {kind: "model", "material" or "look", entry}.')
     kind = body.get('kind', 'model')
     answer = store.restore(kind, body.get('entry'))
     record = store.load(kind, answer['id'])

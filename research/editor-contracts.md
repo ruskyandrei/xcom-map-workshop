@@ -3422,6 +3422,36 @@ said and given as near as it can be, never refused: a face showing a side of ano
 a form this editor's rule does not read are left out (`look-zones`). The base look's donor is the caller's to set (the
 page makes the wall again on it, as a look change does; the map maker sets `from` and `components`).
 
+**The routes** ([look_writes.py](../tools/viewer/look_writes.py); every write from the viewer's own page only, each
+logged as an `asset` line with `assetKind: "look"`; the page keeps no rule of what a look keeps, it asks):
+
+| Route | Answer |
+| --- | --- |
+| `GET /assets/looks.json?q=<words>` | `{version: 1, looks: [row], left: [field], folder, deleted}`: a row is the store's summary with `choices`, `base` (`{mesh, id, name, setting, catalogued, plain}`), `materials` (each zone's `{zone, game}` or `{zone, asset, revision, name, state: held\|missing}`), `keeps` (the words), `licence`, `credits`, `digest` and `favourite`; `left` the fields each wall keeps of its own |
+| `GET /assets/looks/<id>.json` | the row with its `record` and `leaves` |
+| `POST /assets/looks/draft.json {generated}` | what a look saved from this wall would keep: `{choices, base, materials, keeps, leaves, notes}`; nothing written. 400 `look-piece` for a piece that is no made wall, 422 `look-choices` for numbers the rule refuses |
+| `POST /assets/looks.json {name, tags?, setting?, licence?, credits?, generated}` | 201 `{kind: "look", id, name, revision, digest, notes}`: a material from pictures the library lacks is a note `look-material-missing` (the look keeps the reference), never a refusal |
+| `POST /assets/looks/applied.json {look, targets: [generated]}` | `{look: {id, revision, name, base, choices}, applied: [{generated, notes} \| {problem: {code, words}}]}`, one entry a target (at most 256) |
+| `PUT /assets/looks/<id>.json {expectedRevision, changes}` | its next revision: `changes` of `name`, `tags`, `setting`, `licence`, `credits` only (its choices are saved from a wall); 409 `conflict` |
+| `POST /assets/looks/<id>/duplicate {name?}` | 201: a copy, "<name> copy" |
+| `POST /assets/looks/<id>/favourite {on}` | the favourites (`look/<id>`) |
+| `DELETE /assets/looks/<id>.json?expectedRevision=<n>` | moved to the deleted assets; `GET /assets/deleted.json` lists it with `kind: "look"`, `POST /assets/restore {kind: "look", entry}` puts it back |
+
+**The page.** A made wall's Wall section has **Save as look…** beside Plain: a small window (look_window.js, mock 8A)
+with the name (offered from its first face's material and its base look), the setting (the picker's setting filter)
+and what it keeps, a tick a line, and what it leaves, a dash a line, in the server's words; the line on its materials
+(a material from pictures by reference, exported with it; the game's by name) and the server's warnings. The look
+picker of a made wall (its Look row's Choose…, and a face's Choose… in face mode) shows the saved looks first under
+**Yours** on its Looks side, with the chips All, Game and Mine as the Materials side has; a card's picture is the
+look's sample (a wall three tiles long in its base look, given the look by the server, drawn in the Game look) kept by
+the server under its content digest. A card sets the whole wall and the walls a look change takes with it
+(made_looks_wiring.js lookTargets: a room's or a run's walls, or every wall picked), one undo step: the server gives each
+wall's numbers, then each is made again on the base look's donor (setMadeLook, as any look change); the hint says what
+did not fit. Each wall holds its own copy: renaming, changing or deleting the look changes none of them. The Open
+window's Assets side has a **Looks** chip: a card a look (its sample, its base look, its materials and setting), with
+Open (the window, read only, the look's sample from each face), Rename, Duplicate, Export, Delete and Restore, a star,
+the count, and In this map (the made walls whose numbers, less `left`, are the look's choices).
+
 ## What E0 still lacks
 
 - **Resolver discrepancy fixtures.** Test cases capturing the known differences between the preview resolver and the

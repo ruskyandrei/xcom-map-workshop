@@ -631,7 +631,8 @@
         </div>
         <div class="row lookrow"><span id="wallLookName" class="lookname"></span>
           <button id="wallLookChange" type="button" title="A look: any of the game's walls, from the list of every map's or picked in the view (I). The wall is made again in it where it stands, and so are the walls joined to it (a room's four), or every wall picked; Ctrl+Z puts the old ones back">Choose…</button>
-          <button id="wallLookPlain" type="button" title="Back to no look: drawn plain, and the Build makes it in its kind's default look (and says so) until a look is chosen">Plain</button></div>
+          <button id="wallLookPlain" type="button" title="Back to no look: drawn plain, and the Build makes it in its kind's default look (and says so) until a look is chosen">Plain</button>
+          <button id="wallLookSave" type="button" title="Save this wall's look as a look of your own: its faces, trims, body and mapping, not its size, place, gaps or break pattern. It is one card under Yours in a wall's look picker, and on the Open window's Assets side">Save as look…</button></div>
         <details class="fold zonefold" data-fold="wallbody" hidden>
           <summary class="posehead"><span class="headname">Body</span><span class="foldval"></span></summary>
           <div class="zoneslot"></div>
@@ -1276,6 +1277,19 @@
       <div id="prefabOff" class="prefablist" hidden></div>
       <div id="prefabProgress" class="prefabprogress" hidden><span class="busyring"></span><span id="prefabProgressBar" class="loadbar" hidden><span></span></span><span id="prefabProgressCount"></span></div>
       <div class="buildoptionsfoot"><span id="prefabStatus" class="buildestimate" role="status"></span><button id="prefabCancel" type="button">Cancel</button><button id="prefabOk" class="primary" type="submit">Save</button></div>
+    </form>
+  </div>
+  <div id="lookDialog" class="modal" hidden>
+    <form id="lookForm" class="panel filedialog buildoptions lookdialog" role="dialog" aria-modal="true" aria-labelledby="lookDialogTitle" novalidate>
+      <div class="dialoghead"><h2 id="lookDialogTitle">Save as look</h2><button id="lookDialogClose" class="icon" type="button" title="Cancel (Esc)" aria-label="Cancel"><svg class="i"><use href="#i-close"/></svg></button></div>
+      <div id="lookPictures" class="lookpictures" hidden></div>
+      <label id="lookNameRow" class="prefabname" for="lookName">Name<input id="lookName" type="text" maxlength="120" autocomplete="off" spellcheck="false"></label>
+      <label id="lookSettingRow" class="prefabname" for="lookSetting">Setting<select id="lookSetting" title="The setting the look picker's filter shows it under"></select></label>
+      <div class="lookkeeps"><strong>What it keeps</strong><div id="lookKeeps" class="ticklist"></div></div>
+      <p id="lookRefs" class="optionsnote"></p>
+      <p id="lookOnly" class="optionsnote" hidden>Shown read only. To change a look, give it to a wall, change the wall and Save as look… again; Rename and Delete are on the Assets side.</p>
+      <p id="lookWarn" class="optionsnote warn" hidden></p>
+      <div class="buildoptionsfoot"><span id="lookStatus" class="buildestimate" role="status"></span><button id="lookCancel" type="button">Cancel</button><button id="lookOk" class="primary" type="submit">Save look</button></div>
     </form>
   </div>
   <div id="buildOptions" class="modal" hidden>

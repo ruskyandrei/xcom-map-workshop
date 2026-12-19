@@ -186,7 +186,8 @@ class Writes(unittest.TestCase):
         self.assertEqual((row['kind'], row['id']), ('material', 'dado'))
         status, back = self.ask('POST', '/assets/restore', dict(kind='material', entry=row['entry']))
         self.assertEqual((status, back['kind'], back['id']), (200, 'material', 'dado'), back)
-        self.assertEqual(self.ask('POST', '/assets/restore', dict(kind='look', entry='x'))[0], 400)
+        # (a kind the deleted list does not hold is refused; a saved look's is restored since stage M6: test_look_writes.py)
+        self.assertEqual(self.ask('POST', '/assets/restore', dict(kind='prefab', entry='x'))[0], 400)
 
     def test_a_models_slot_bound_and_back_to_the_files_own(self):
         sf.save_material(self.store, 'dado', 'Blue dado')

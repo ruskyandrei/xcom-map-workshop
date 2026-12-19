@@ -39,7 +39,7 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
                                   isMadeSlab, isMadeWall, isPlain, liveKeys, liveMembers, lookRow, madeRoot,
                                   madeWallRoot, matchFace, openLookPicker, originalOf, plainLook, selectionGroup,
                                   setMadeLook, setWall, setWallFace, showFace, slabTilesOf, texturePanel, wallLookOf,
-                                  wallPiecesWords, wallState, zones }) {
+                                  wallPiecesWords, wallState, zones, savedSide = () => null }) {
   // ---- the piece panel's Wall section
   // A made wall's look name, for its Wall section and its room: its look's, its catalogue entry's or its donor's mesh
   const wallLookName = o => madeLookName(wallLookOf(o), catalogued('wall', o.added.generated.wall?.look),
@@ -162,10 +162,12 @@ export function createMadePanel({ $, boxOf, breakRow, changeWall, flashHint, giz
     const w = freeRequest(root.userData.source.added.generated).wall, f = faceOf(w, X);
     const where = kind === 'room' ? `its walls' ${X === 'A' ? 'inside' : 'outside'}` : `face ${X === 'A' ? 1 : 2}`;
     // (its Materials side too, the asset library's stage M4: a game material for the face's surface alone; a look
-    // chosen on the Looks side gives the face that look whole, its surface and band its look's own)
+    // chosen on the Looks side gives the face that look whole, its surface and band its look's own; the user's saved
+    // looks under Yours set the whole wall, stage M6: saved_look_wiring.js)
     openLookPicker('wall', { face: { wall: w, X, ownEntry: ownEntryOf(w) }, current: cardKey('wall', { mesh: f.look?.mesh ?? ownMesh(w), side: f.side }),
                              title: `A look for ${where}: every side of every look`, onChoose: (look, side) => setWallFace(root, X, look, side, { dropZones: true }),
-                             ...(w.plain ? {} : { materials: zones.faceMaterials(root, X, kind === 'room' ? roomShown?.walls ?? null : null) }) });
+                             ...(w.plain ? {} : { materials: zones.faceMaterials(root, X, kind === 'room' ? roomShown?.walls ?? null : null) }),
+                             saved: savedSide(root) });
   }
   for (const kind of ['wall', 'room'])
     for (const X of FACES) {

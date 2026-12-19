@@ -16,10 +16,15 @@
 // Materials, the game's materials for a zone of a made piece (material_picker.js; `materials` in open's spec). A switch
 // in the head shows the side; the picker opens on the side last used where it has both, the find box's words carrying
 // over. A spec with no `entries` has the Materials side alone (a band's or the trims' row).
+//
+// A made wall's Looks side has the user's saved looks too (`saved` in open's spec, saved_look_wiring.js pickerSide;
+// stage M6), each one card that sets the whole wall: under Yours, first, as the Materials side's own are, with the
+// chips All, Game and Mine; their pictures drawn as the game's are and kept by their content's digest.
 
 import { lookKey } from './looks.js';
 import { ask, hex16, sendPng } from './api.js';
 import { createMaterialSide } from './material_picker.js';
+import { LOOK_CHIPS, lookLines, MINE_LOOKS_EMPTY, savedTitle, shownLooks } from './look_words.js';
 
 /** The pictures' size in pixels, and the version of their drawing (a better drawing replaces the old pictures). */
 export const PICTURE = { width: 512, height: 384, version: 2 };     // 2: looks drawn by their programs (export 43)
@@ -83,6 +88,8 @@ const el = (tag, props = {}, ...children) => { const e = Object.assign(document.
  */
 export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () => {}, held = () => false }) {
   let spec = null, cards = [], kept = null, keptLoad = null, focusIndex = -1;
+  // (the saved looks of a made wall's Looks side, once read, and the chip: stage M6)
+  let savedRows = null, lookChip = 'all';
   const queue = [], toPaint = [], failed = new Set(), seen = new Set();
   let working = false, drawnNow = 0;
   let favourites;
@@ -122,11 +129,21 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
   const looksStatus = el('span');
   const status = el('div', { className: 'lookstatus' }, looksStatus);
   const grid = el('div', { className: 'lookgrid', role: 'listbox' });
+  const lookChips = el('div', { className: 'seg matchips', title: "The game's looks, yours, or both", hidden: true });
+  lookChips.setAttribute('role', 'group'); lookChips.setAttribute('aria-label', 'Whose looks');
+  for (const [key, words] of LOOK_CHIPS) {
+    const b = el('button', { type: 'button', textContent: words });
+    b.dataset.chip = key;
+    b.onclick = () => { lookChip = key; paintLookChips(); render(); };
+    lookChips.append(b);
+  }
+  const paintLookChips = () => { for (const b of lookChips.children) { b.classList.toggle('on', b.dataset.chip === lookChip); b.setAttribute('aria-pressed', b.dataset.chip === lookChip); } };
+  paintLookChips();
   const materials = createMaterialSide({ grid, find, setting, favOnly, picture: PICTURE, recall, remember, hint, held,
                                          loadKept: () => loadKept(), markKept: key => { kept?.add(key); } });
   status.append(...materials.statusParts);
   const panel = el('div', { className: 'panel lookpanel', role: 'dialog' },
-    el('div', { className: 'lookhead' }, title, sides, find, setting, materials.controls[0], favLabel, fullLabel, materials.controls[1],
+    el('div', { className: 'lookhead' }, title, sides, find, setting, materials.controls[0], lookChips, favLabel, fullLabel, materials.controls[1],
        sizePick, pickButton, closeButton),
     status, grid);
   panel.setAttribute('aria-modal', 'true');
@@ -155,6 +172,7 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     setting.title = looks ? 'Only the looks of one setting' : 'Only the materials of one setting';
     fullLabel.hidden = !looks;
     for (const c of materials.controls) c.hidden = looks;
+    lookChips.hidden = !(looks && spec.saved);
     looksStatus.hidden = !looks;
     for (const p of materials.statusParts) p.hidden = looks;
     pickButton.hidden = !(looks ? spec.onPick : spec.materials.onPick);
@@ -175,7 +193,7 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
   applySize();
 
   function settings() {
-    const all = [...new Set(spec.entries.map(e => e.setting).filter(Boolean))].sort();
+    const all = [...new Set([...spec.entries.map(e => e.setting), ...(savedRows ?? []).map(r => r.setting)].filter(Boolean))].sort();
     setting.replaceChildren(el('option', { value: '', textContent: 'Every setting' }), ...all.map(s => el('option', { value: s, textContent: s })));
   }
 
@@ -213,6 +231,26 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     return c;
   }
 
+  // A saved look's card (stage M6): its sample in its base look given the look, a click setting the whole wall.
+  function savedCard(row) {
+    const pk = hex16(`look-saved|${PICTURE.version}|${row.digest}|${PICTURE.width}x${PICTURE.height}`);
+    const picture = el('span', { className: 'lookpic' }, el('span', { className: 'lookwait', textContent: 'Drawing…' }));
+    const [line] = lookLines(row).slice(0, 1);
+    const b = el('button', { type: 'button', className: 'lookcard savedlook', role: 'option', title: savedTitle(row) }, picture,
+      el('span', { className: 'lookline' }, el('strong', { textContent: row.name })),
+      el('small', { textContent: line }), el('span', { className: 'looktags' }, el('span', { className: 'tag', textContent: 'Yours', title: 'A look of your own, saved from a wall: it sets the whole wall' })));
+    const key = `saved:${row.id}`;
+    b.classList.toggle('current', row.id === spec.saved.current?.());
+    b.dataset.key = key;
+    b.addEventListener('click', () => choose({ saved: row, name: row.name }));
+    b.addEventListener('focus', () => { focusIndex = cards.findIndex(c => c.button === b); });
+    const c = { entry: { saved: row, name: row.name }, key, pk, button: b, picture, state: 'none' };
+    b.card = c;
+    return c;
+  }
+  const groupHead = (words, count) => el('div', { className: 'matgroup' }, el('span', { className: 'matgroupname', textContent: words }),
+                                         el('span', { className: 'matgroupcount', textContent: count.toLocaleString() }));
+
   function showPicture(c, source) {
     const img = source instanceof HTMLCanvasElement ? source : el('img', { src: source, alt: '', draggable: false });
     c.picture.replaceChildren(img);
@@ -229,12 +267,20 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
     const filters = { setting: setting.value, favourites: favOnly.checked, full: fullOnly.checked };
     for (const c of cards) observer.unobserve(c.button);
-    const list = ordered(spec.items, { kind: spec.kind, current: spec.current, used: spec.used, isFavourite, keyOf: e => cardKey(spec.kind, e) })
+    const list = (spec.saved && lookChip === 'mine') ? [] : ordered(spec.items, { kind: spec.kind, current: spec.current, used: spec.used, isFavourite, keyOf: e => cardKey(spec.kind, e) })
       .filter(e => shown(e, words, filters, isFavourite, tagsOf, spec.faceWords));
     const byKey = new Map(cards.map(c => [c.key, c]));
-    cards = list.map(e => byKey.get(cardKey(spec.kind, e)) ?? card(e));
-    grid.replaceChildren(...cards.map(c => c.button));
-    if (!cards.length) grid.append(el('div', { className: 'lookempty', textContent: spec.faces ? 'No face of a look matches.' : 'No look of this kind matches.' }));
+    // (a made wall's saved looks first, under Yours: stage M6)
+    const mine = spec.saved && lookChip !== 'game'
+      ? shownLooks(savedRows, words, filters.setting).filter(r => !filters.favourites || r.favourite) : [];
+    const savedCards = mine.map(r => byKey.get(`saved:${r.id}`) ?? savedCard(r));
+    cards = [...savedCards, ...list.map(e => byKey.get(cardKey(spec.kind, e)) ?? card(e))];
+    grid.replaceChildren();
+    if (savedCards.length) grid.append(groupHead('Yours', savedCards.length), ...savedCards.map(c => c.button), groupHead("The game's", list.length));
+    grid.append(...cards.slice(savedCards.length).map(c => c.button));
+    if (spec.saved && lookChip === 'mine' && !savedCards.length)
+      grid.append(el('div', { className: 'lookempty', textContent: savedRows?.length ? 'None of your looks matches: clear the find box or a filter.' : savedRows ? MINE_LOOKS_EMPTY : 'Reading your looks…' }));
+    else if (!cards.length) grid.append(el('div', { className: 'lookempty', textContent: spec.faces ? 'No face of a look matches.' : 'No look of this kind matches.' }));
     for (const c of cards) {
       if (c.state === 'none' && kept?.has(c.pk)) showPicture(c, `/library/pictures/${c.pk}.png`);
       observer.observe(c.button);
@@ -249,7 +295,8 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
       const pk = pictureKey(spec.kind, e, spec.sample);
       return kept?.has(pk) || failed.has(pk);
     }).length;
-    looksStatus.textContent = `${cards.length.toLocaleString()} of ${all.toLocaleString()} ${spec.faces ? 'faces of looks' : 'looks'}`
+    const game = cards.filter(c => !c.entry.saved).length, mine = cards.length - game;
+    looksStatus.textContent = `${mine ? `${mine.toLocaleString()} of yours · ` : ''}${game.toLocaleString()} of ${all.toLocaleString()} ${spec.faces ? 'faces of looks' : 'looks'}`
       + (missing ? ` · Drawing pictures: ${(all - missing).toLocaleString()} of ${all.toLocaleString()}` : '')
       + ` · Click one to choose it${spec.materials ? `: ${spec.verbShort ?? 'a whole look'}` : ''}; ★ keeps a favourite`;
   }
@@ -283,7 +330,7 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     c.picture.firstChild?.classList?.add('busy');
     const kind = spec.kind, sample = spec.sample;
     try {
-      const job = await prepare(kind, c.entry, sampleOf(c.entry, sample));
+      const job = await (c.entry.saved ? spec.saved.prepare(c.entry.saved) : prepare(kind, c.entry, sampleOf(c.entry, sample)));
       if (!job) throw Error('no sample');
       toPaint.push({ c, job });
     } catch {
@@ -320,7 +367,7 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
   function choose(entry) {
     const s = spec;
     close();
-    s?.onChoose(entry, entry.side);
+    if (entry.saved) s?.saved.onChoose(entry.saved); else s?.onChoose(entry, entry.side);
   }
   function columns() {
     if (cards.length < 2) return 1;
@@ -367,6 +414,16 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     cards = []; queue.length = 0; toPaint.length = 0; seen.clear(); working = false; focusIndex = -1;
     sideCounts.looks.textContent = items ? items.length.toLocaleString() : '';
     sideCounts.materials.textContent = '';
+    savedRows = null;
+    if (spec.saved) {
+      const asked = spec;
+      spec.saved.list().then(rows => {
+        if (spec !== asked) return;
+        savedRows = rows.filter(r => r.state === 'ok');
+        sideCounts.looks.textContent = (items.length + savedRows.length).toLocaleString();
+        if (side === 'looks') { settings(); render(); work(); }
+      }, () => { if (spec === asked) { savedRows = []; if (side === 'looks') render(); } });
+    }
     if (spec.materials) {
       materials.open({ ...spec.materials, close: () => close(),
                        list: () => spec.materials.list().then(a => { sideCounts.materials.textContent = a.offered.toLocaleString(); return a; }) });
@@ -399,9 +456,13 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
     resume: () => { work(); materials.resume(); },
     /** Show a side ('looks' or 'materials'), as its switch does. */
     showSide: next => showSide(next, true),
+    /** The Looks side's chip ('all', 'game', 'mine'), as its button does. */
+    setLookChip: key => { lookChip = key; paintLookChips(); render(); },
     /** For the tests: what the panel shows (the Materials side's in `materials`). */
     state: () => spec && { kind: spec.kind, sample: spec.sample, side, sides: Boolean(spec.items && spec.materials), title: title.textContent,
-                           cards: cards.map(c => ({ name: c.entry.name, key: c.key, side: c.entry.side ?? null, picture: c.state, disabled: c.button.disabled })),
+                           cards: cards.map(c => ({ name: c.entry.name, key: c.key, side: c.entry.side ?? null, picture: c.state, disabled: c.button.disabled,
+                                                    ...(c.entry.saved ? { saved: c.entry.saved.id } : {}) })),
+                           chip: spec.saved ? lookChip : null,
                            status: looksStatus.textContent, materials: side === 'materials' ? materials.state() : null },
   };
 }

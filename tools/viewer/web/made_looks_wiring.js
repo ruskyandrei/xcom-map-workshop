@@ -33,7 +33,7 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
                                         madeShape, material, materialCache, materialKey, memberOf, memberRecord,
                                         movedMatrix, pasteSnapshot, pick, plainLook, previewGroup, renderer, setWall,
                                         showPieces, startWallDrawing, stopPlacing, stopWallDrawing, track, wallState,
-                                        wallTemplate }) {
+                                        wallTemplate, savedSide = () => null }) {
   // ---- looks from any piece (custom geometry plan, M4c)
   // The look each tool draws in: a look id, or a donor look chosen in the picker (lookFromEntry's), remembered in this
   // browser. A donor look no catalogue read holds is forgotten.
@@ -119,7 +119,8 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
   //  side, a choice onChoose(look, side); a side the wall is too thin for (wall_faces.js faceNeeds) can't be chosen.
   //  `materials` (zone_rows_wiring.js materialsFor: a zone of a made piece) gives it its Materials side too.
   //  (`side`: the side it opens on, 'looks' or 'materials'; else the one last used)
-  async function openLookPicker(kind, { onChoose, title = null, sample = null, current = null, face = null, materials = null, side = null }) {
+  //  `saved` (saved_look_wiring.js pickerSide: a made wall's whole look) gives its Looks side the user's saved looks.
+  async function openLookPicker(kind, { onChoose, title = null, sample = null, current = null, face = null, materials = null, side = null, saved = null }) {
     const list = await loadLooks(kind);
     if (list.error) { flashHint(`${list.error}: the editor asks again when the looks are opened again`); return; }
     stopWallDrawing(); stopPlacing();
@@ -139,6 +140,7 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
       onChoose: (entry, side) => onChoose(lookFromEntry(kind, entry), side),
       onPick: () => startLookPick(kind, onChoose, Boolean(face)),
       ...(materials ? { materials, side, verbShort: face ? `it sets the face's look, its surface and band its look's own` : 'it sets the piece\'s look' } : {}),
+      ...(saved ? { saved } : {}),
     });
   }
   function closeLookPicker() { lookPicker?.close(); }
@@ -247,7 +249,8 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
     return [...seen].map(id => id === root.userData.source.id ? root : walls.get(id));
   }
   // `reshape` (a wall's faces, the wall faces from any look plan: wall_faces.js withBody or matchedFace): each wall's
-  // free-form numbers as the change makes them, which a wall already in the look takes too (made again on its donor).
+  // free-form numbers as the change makes them, which a wall already in the look takes too (made again on its donor);
+  // given the wall too, for numbers worked out for each (a saved look's: saved_look_wiring.js).
   async function setMadeLook(root, kind, look, { reshape = null, words = null } = {}) {
     if (!look.plain) rememberLook(kind, look);
     const defaults = { wall: WALL_LOOKS[0].id, slab: SLAB_LOOKS[0].id, ground: GROUND_LOOKS[0].id };
@@ -258,7 +261,7 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
       return look.donor ? typeof now === 'object' && now?.mesh === look.donor.mesh && now?.material === look.donor.material
         && short(o.added.from?.actor ?? '') === look.actor : (now ?? defaults[kind]) === look.id;
     };
-    const reshaped = r => { const g = freeRequest(r.userData.source.added.generated); return reshape(g[kind], isPlain(g)); };
+    const reshaped = r => { const g = freeRequest(r.userData.source.added.generated); return reshape(g[kind], isPlain(g), r); };
     const changes = r => !hasLook(r) || (reshape && JSON.stringify(reshaped(r)) !== JSON.stringify(freeRequest(r.userData.source.added.generated)[kind]));
     const targets = lookTargets(root, kind).filter(changes);
     if (!targets.length) return;
@@ -435,7 +438,7 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
   }
   for (const kind of ['wall', 'slab', 'ground'])
     $(`${kind}LookPlain`).onclick = () => { const root = madeRoot(selected); if (root) setMadeLook(root, kind, plainLook(kind, root.userData.source.added.generated[kind])); };
-  $('wallLookChange').onclick = () => { const root = madeRoot(selected); if (root) openLookPicker('wall', { onChoose: look => setMadeLook(root, 'wall', look), current: madeLookKey(root, 'wall') }); };
+  $('wallLookChange').onclick = () => { const root = madeRoot(selected); if (root) openLookPicker('wall', { onChoose: look => setMadeLook(root, 'wall', look), current: madeLookKey(root, 'wall'), saved: savedSide(root) }); };
   $('slabLookChange').onclick = () => { const root = madeRoot(selected); if (root) openLookPicker('slab', { onChoose: look => setMadeLook(root, 'slab', look), current: madeLookKey(root, 'slab') }); };
   $('groundLookChange').onclick = () => {
     const root = madeRoot(selected);

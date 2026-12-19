@@ -29,7 +29,7 @@ import { gameToView } from './handles.js';
 import { CORNERS, marksNow, middleOf } from './diagonal_marks.js';
 import { tileCorner } from './map_grid.js';
 
-export function createTestApi({ $, showOpen, precachePictures, pageTables, models, modelsTab, assetView, assetWindow, materialView, modelLight, modelWreck, zones, setWall, addVolumes, addWallOpening, alignToGamePose, alignToGrid, alignToLevel,
+export function createTestApi({ $, showOpen, precachePictures, pageTables, models, modelsTab, assetView, assetWindow, materialView, modelLight, modelWreck, zones, setWall, savedLooks, lookWindow, addVolumes, addWallOpening, alignToGamePose, alignToGrid, alignToLevel,
                                 allBuildings, applyPrefabDocument, applyState,
                                 bombHelperFix, boxOf, BUILD_TOOLS, builderDocument, builderRecords,
                                 buildingsFromVolumes, camera, changes, choosePrefab, chosenStorey, clearMap, clearParts, clearPlan,
@@ -180,6 +180,10 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, model
     // gizmoPoint(), save(), undo(back)) and the Open window's Assets side; the material view (material_view.js:
     // openPictures(files), open(id), info(), edit(change), undo(back), save(), putPicture(role, file), close())
     assetView, assetWindow, materialView,
+    // saved looks (saved_look_wiring.js, look_window.js; stage M6): the listing (list(), changed()), a look given to a
+    // wall and those a look change takes (apply(root, row)), how many walls of what is open show one (here(row)), and the
+    // Save as look window (save(root), open(id), state(), close())
+    savedLooks, lookWindow,
     // a placed model's light (model_light.js, stage L3a): { baked, reason, words, parts, layout } as the last plan
     // decided it (in the Game look: lit by the last Build's light part by part, or live and why)
     modelLight: id => modelLight.hook(id),
