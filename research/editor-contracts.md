@@ -1870,7 +1870,8 @@ placement's durability does nothing (warned of, never refused).
   `turn` degrees within 360, `size` 0.01 to 100, pivot on pivot, each optional; identity is written as none.
 - **`effect`** and **`blast`** a preset by name only (lower-case words, at most 40 characters): the table is the
   Build's ([break_presets.py](../tools/bake/break_presets.py)), its `VERSION` in every build's identity. A name it does
-  not know, or one no game run has shown (its `OFFERED`), is kept and built without it, said. A preset is shown by its
+  not know, or one no game run has shown (its `OFFERED`: every preset since stage B3), is kept and built without it,
+  said. A preset is shown by its
   label (`label`: `dust` is shown as Rubble, the record keeping `dust`); the map maker takes a label for its name
   (`--effect rubble`) and `asset show` lists the presets (`data.breakPresets`). **`burnsFirst`** a
   boolean, only with a blast: whether it burns a turn before it explodes (the car's does by default).
@@ -1896,6 +1897,11 @@ placement's durability does nothing (warned of, never refused).
 - **Bundles** carry a model's wreck before it; an import judges the wreck as a row of its own and the model by its
   content with its wreck reference read as the wreck's content (`judged_digest`), writing the reference to where the
   wreck ends up (section 27e).
+- **A pair from one file** (stage B3, D26, F-768): a model and its wreck imported together from one file (section 27h)
+  are written in one commit, the wreck first, the whole model's `breaks` `{hitPoints: 90, wreck: {asset: <the wreck's
+  id>, revision: 1}}`, with a `wreckOffset` only where the halves' pivots or sizes differ.
+- **What a placement built broken builds** (stage B3, D30, F-767): its record read as above, the wreck under its
+  `wreckOffset` alone, or nothing where it names none (section 26.7).
 
 ## 25. The game's materials by name (material index version 2)
 
@@ -3311,7 +3317,7 @@ own about which model may be a wreck or what a save refuses: it asks the server.
   model whose asset stays whole with the reason; `mapmaker check project` stands it as its wreck (its box, roles and
   collision the wreck's under the offset, `project_checks.broken_box`), as nothing, or warns `model-state` where the
   compile leaves it out.
-- **A wreck in the same file** (stage B3, the plan's D26; [asset_pairs.py](../tools/viewer/asset_pairs.py), the rule in
+- **A wreck in the same file** (stage B3, the plan's D26, F-768; [asset_pairs.py](../tools/viewer/asset_pairs.py), the rule in
   [model_pair.py](../tools/bake/model_pair.py)): a file whose top-level objects (the scene's roots, as the one checked
   reader takes them: `model_file.scene_roots`) include some named `<name>_wreck` or `<name>_destroyed` (any case,
   Blender's `.001` passed over) beside others holds a model and its wreck. A collision helper goes with the half that

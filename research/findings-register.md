@@ -8134,7 +8134,7 @@ sets it, not played). F-715, F-710.
   would have lost the state. Fixed the same day; the browser run `breaking` pastes one.
 
 ### F-768 · A model and its wreck in one file: the wreck is the file's top-level objects named so
-**Built** (19 December 2026, stage B3, the asset library plan's D26; offline). F-714.
+**Built** (19 December 2026, stage B3, the asset library plan's D26; offline; contracts 27h).
 - A .glb's top-level objects (its scene's roots, as the one checked reader takes them) named `<name>_wreck` or
   `<name>_destroyed` in any case, Blender's `.001` passed over, beside others make a pair; a collision helper goes with
   the half that draws what it names; an object below the top level is part of what holds it.
