@@ -29,7 +29,7 @@ import { HANDLE_PICK } from './handles.js';
 import { scaleMarker } from './lights_view.js';
 import { freeRequest, toolFree, zoneKey } from './made_free.js';
 import { MAPPING_ROLE, zoneOf, zoneWords } from './made_materials.js';
-import { lowered, previewAnswer, withZoneMapping } from './zone_rows.js';
+import { lowered, previewAnswer, withZoneMapping, zoneHeights } from './zone_rows.js';
 import { framePoint, MAPPING_ROLES, mappingOrigin, mappingWords, materialTiling, nextSurface, patternCorner, patternPoint,
          patternSize, sizable, sizedMapping, slidMapping, surfaceAt, surfaceExtent, surfaceMapping, surfaceOfNormal,
          surfacePlane, surfaceSlots, surfaceSteps, surfaceWords, textureNotes, turnedMapping, withMode, withSurface,
@@ -90,6 +90,13 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
     return { zone, s: entry.mapping ?? lowered(g.kind, zone, zoneAnswers.get(zoneKey(g)) ?? null) };
   }
   const shownMapping = (root, n, role) => { const z = zoneTarget(root, role); return z ? z.s : surfaceMapping(n, role); };
+  // The extent the handles stand on: the surface's, or a face zone's own heights where the zone picked has them (the
+  // server's answer: the heights the Build maps it over, KB-142)
+  function extentOf(root, kind, n, role) {
+    const e = surfaceExtent(kind, n, role), z = zoneTarget(root, role);
+    const h = z ? zoneHeights(kind, z.zone, zoneAnswers.get(zoneKey(freeRequest(root.userData.source.added.generated))) ?? null) : null;
+    return h ? [e[0], e[1], h[0], h[1]] : e;
+  }
   // a click or Tab picking another surface lets the zone go (its row no longer lit)
   function dropZone() {
     if (!zoneActive) return;
@@ -312,10 +319,10 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
     root.updateMatrixWorld(true);
     const m = root.matrixWorld, toView = p => new THREE.Vector3(p[0], p[2], p[1]).applyMatrix4(m);
     const plane = surfacePlane(kind, n, picked);
-    const out = { root, kind, n, picked, plane, edges: (plane ? rectangle(plane, surfaceExtent(kind, n, picked.role)) : boxEdges(n)).map(([p, q]) => [toView(p), toView(q)]) };
+    const out = { root, kind, n, picked, plane, edges: (plane ? rectangle(plane, extentOf(root, kind, n, picked.role)) : boxEdges(n)).map(([p, q]) => [toView(p), toView(q)]) };
     const s = shownMapping(root, n, picked.role);
     if (!plane || !s) return out;
-    const extent = surfaceExtent(kind, n, picked.role), origin = textureDrag?.origin ?? originOf(root, kind, n, picked.role);
+    const extent = textureDrag?.extent ?? extentOf(root, kind, n, picked.role), origin = textureDrag?.origin ?? originOf(root, kind, n, picked.role);
     const corner = textureDrag?.corner ?? patternCorner(s, extent, origin, [(extent[0] + extent[1]) / 2, (extent[2] + extent[3]) / 2]);
     const at = patternPoint(s, extent, origin, corner);
     if (!at) return out;

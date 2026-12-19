@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { cardWords, CHIPS, groupsOf, MINE_EMPTY, mineRows, OPEN_UNDER, pointerWords, samplePictureKey, sampleUvs, settingsOf, shownRows,
          statusWords } from '../web/material_side.js';
-import { lowered, pieceZones, settable, later, warnOf, withZoneMapping, withZoneMaterial, ZONE_ROWS, zoneRows } from '../web/zone_rows.js';
+import { lowered, pieceZones, settable, later, warnOf, withZoneMapping, withZoneMaterial, ZONE_ROWS, zoneHeights, zoneRows } from '../web/zone_rows.js';
 import { assetZone, setZone, strippedRequest, zoneOf } from '../web/made_materials.js';
 
 const row = (path, kind, more = {}) => ({ path, name: path.split('.').at(-1), kind, tags: ['City'], tiling: 'tiles', repeat: [192, 192],
@@ -163,6 +163,12 @@ assert.equal(warnOf(null), null);
 // the default mapping the Build gives a named zone
 assert.deepEqual(lowered('fracWall', 'A.surface', answer), { mode: 'size', u: 192, v: 192, world: true });
 assert.equal(lowered('fracWall', 'B.surface', answer), null);
+// a face zone's heights, the Build's (the answer's zoneHeights): where its texture handles stand (KB-142)
+const heighted = { ...answer, zoneHeights: [{ face: 'A', slots: [0, 1], heights: [12, 192] }] };
+assert.deepEqual(zoneHeights('fracWall', 'A.surface', heighted), [12, 192]);
+assert.equal(zoneHeights('fracWall', 'B.surface', heighted), null);
+assert.equal(zoneHeights('fracWall', 'trim', heighted), null);
+assert.equal(zoneHeights('fracSlab', 'top', heighted), null);
 assert.deepEqual(lowered('fracSlab', 'top', { rows: [{ zone: 'top', status: 'named', mapping: 'material' }], surfaces: { top: { mode: 'size', u: 1, v: 1 } } }), { mode: 'size', u: 1, v: 1 });
 // a mapping goes with a named zone only, a trim's none; Reset (null) gives the look's own back
 assert.equal(withZoneMapping(wall(), 'A.surface', { mode: 'fit' }).problem.code, 'zone-unnamed');

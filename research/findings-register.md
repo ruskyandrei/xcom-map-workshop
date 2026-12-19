@@ -6898,7 +6898,7 @@ traps, in the game-test skill).
 ## The material picker (the asset library plan, stage M4)
 
 ### F-760 · A zone's texture handles stand on its whole face, not on the zone
-**Open** (19 December 2026, stage M4; [KB-142](../KNOWN-BUGS.md)).
+**Fixed** (19 December 2026, stage L4b; found in stage M4, was KB-142).
 - With a zone row picked, the Texture mapping fold's fields set the zone's own mapping and the piece is drawn in it
   (the server lowers it over the zone's slots: frac_wall.mapped_faces). The handles in the view are placed by the
   piece's surface's extent (`made_mapping.surfaceExtent`: a wall's whole face), so for a band or a face's zone mapped
@@ -6906,6 +6906,11 @@ traps, in the game-test skill).
   below the band. A slide along the wall and a turn act as they should; a size drag up the wall is out by the zone's
   height against the face's.
 - **So** the handles need the zone's slots' heights (the look's recipe) to stand on it.
+- **Fixed** with the Build's own heights: the zones answer (`POST /materials/zones.json`, zone_edits.page_answer) gives
+  each mapped face zone's heights (`zoneHeights`, from frac_wall.zone_heights, the ones mapped_faces maps it over), and
+  the handles stand on the zone's own extent (made_mapping_wiring.js `extentOf`, zone_rows.js `zoneHeights`). A band
+  of the Bar's look named Brick_Brown, along and fitted once: its dot at 192 up, the band's top (it ran 12 to 192),
+  where it stood at 384 before (stage L4b's browser check).
 
 ### F-761 · The picker's list and its pictures: how fast
 **Measured** (19 December 2026, stage M4, a scratch cache of 5,025 indexed materials, headless software drawing).

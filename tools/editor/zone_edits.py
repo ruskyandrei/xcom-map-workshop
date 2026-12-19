@@ -279,7 +279,8 @@ def zones_of(kind, numbers):
 
 def page_answer(g, table, custom=None):
     """What the page draws a made piece's named zones from (POST /materials/zones.json): dict(kind, slotMapping?,
-    surfaces?, slots [{slot, path} or {slot, asset, revision, digest}], rows) for its request `g` (the record's, zones
+    surfaces?, slots [{slot, path} or {slot, asset, revision, digest}], rows, zoneHeights? (a wall's: each mapped face
+    zone's heights, _zone_heights)) for its request `g` (the record's, zones
     and all), lowered as the Build lowers it (`custom`: the materials from pictures as the store holds them,
     custom_zones.Captured's form). The page puts the mappings into the numbers it asks its mesh with, and the slots'
     materials on its parts (the records of /materials/records.json, a material from pictures' of
@@ -299,7 +300,23 @@ def page_answer(g, table, custom=None):
         return dict(slot=s['slot'], path=m['path'])
     return dict(kind=kind, slots=[slot_of(s) for s in out['slots']],
                 rows=out['rows'], **({'slotMapping': out['numbers']['slotMapping']} if out['numbers'].get('slotMapping') else {}),
-                **({'surfaces': surfaces} if surfaces != (numbers.get('mapping') or {}).get('surfaces') else {}))
+                **({'surfaces': surfaces} if surfaces != (numbers.get('mapping') or {}).get('surfaces') else {}),
+                **({'zoneHeights': _zone_heights(out['numbers'])} if kind == 'fracWall' and out['numbers'].get('slotMapping') else {}))
+
+
+def _zone_heights(numbers):
+    """[{face, slots, heights [bottom, top] or None}] of a wall's mapped face zones, in the piece's own frame: the heights
+    the Build maps each over (frac_wall.zone_heights), where the page stands a zone's texture handles (KB-142)."""
+    n = looks.resolved({'kind': 'fracWall', 'version': 0, 'wall': numbers})['wall']
+    oz = frac_wall.whole_origin(n)[1]
+    out = []
+    for m in numbers['slotMapping']:
+        try:
+            h = frac_wall.zone_heights(n, m['face'], m['slots'])
+        except (ValueError, KeyError):
+            h = None
+        out.append(dict(face=m['face'], slots=list(m['slots']), heights=[h[0] - oz, h[1] - oz] if h else None))
+    return out
 
 
 def _named(entry):

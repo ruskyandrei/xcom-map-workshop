@@ -181,6 +181,12 @@ class ZoneTests(unittest.TestCase):
         self.assertEqual([(r['zone'], r['status']) for r in answer['rows']],
                          [('A.surface', 'named'), ('B.band', 'lost'), ('trim', 'refused')])
         self.assertEqual(answer['slotMapping'], [dict(face='A', slots=[0, 1], surface=dict(mode='size', u=192.0, v=192.0, world=True))])
+        # (each mapped face zone's heights, the Build's own: where the page stands its texture handles, KB-142)
+        import frac_wall
+        resolved = zone_edits.looks.resolved(dict(kind='fracWall', version=0, wall=zone_edits.made_materials.stripped(g)['wall']))['wall']
+        self.assertEqual(answer['zoneHeights'], [dict(face='A', slots=[0, 1], heights=list(frac_wall.zone_heights(resolved, 'A', [0, 1])))])
+        bottom, top = answer['zoneHeights'][0]['heights']
+        self.assertTrue(-16.0 <= bottom < top <= 384.0, (bottom, top))
         # (the compile of the same piece puts the same slots on its copy)
         spec, _ = compile_with([made(g)])
         self.assertEqual([r['slot'] for r in native_made(spec)[0]['materialSlots']], [0, 1])

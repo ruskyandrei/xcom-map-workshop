@@ -2118,8 +2118,10 @@ bytes, leftOff [{path, code, words, twinOf?}]}`; a holder's file that changed si
 say what they add beside the assets; `mapmaker check size` too, each material once per map.
 
 **The page** reads the same lowering: `POST /materials/zones.json {generated}` gives `{kind, slots [{slot, path} or
-{slot, asset, revision, digest}], rows, slotMapping?, surfaces?}` (zone_edits.page_answer on the server's capture, a
-material from pictures read from the store as it is now: material_page.Live; its row's `label` is its name and id),
+{slot, asset, revision, digest}], rows, slotMapping?, surfaces?, zoneHeights?}` (zone_edits.page_answer on the
+server's capture, a material from pictures read from the store as it is now: material_page.Live; its row's `label` is
+its name and id; `zoneHeights` [{face, slots, heights [bottom, top] or null}] a wall's mapped face zones' heights in
+the piece's frame, those frac_wall.zone_heights maps each over, where the page stands a zone's texture handles),
 and `POST /materials/records.json
 {paths}` the materials' records and textures in /library/materials.json's shapes; the page puts the mappings into the
 numbers its mesh is made from and the records on the slots, in the map view, the prefab builder, the Add panel's

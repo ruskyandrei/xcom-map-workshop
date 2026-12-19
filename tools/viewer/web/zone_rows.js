@@ -163,6 +163,16 @@ export function previewAnswer(kind, zone, answer, surface) {
   const roles = kind === 'ground' ? ['top', 'sides'] : [zone];
   return { ...answer, surfaces: { ...(answer.surfaces ?? {}), ...Object.fromEntries(roles.map(r => [r, structuredClone(surface)])) } };
 }
+/** A wall face zone's heights [bottom, top] in the piece's frame, those the Build maps it over (the server's answer's
+ *  zoneHeights: frac_wall.zone_heights), where the texture handles stand for it (KB-142); null for another kind, a
+ *  zone not named or one the answer has none for. */
+export function zoneHeights(kind, zone, answer) {
+  if (kind !== 'fracWall' || !zone.includes('.')) return null;
+  const row = (answer?.rows ?? []).find(r => r.zone === zone);
+  if (!row || row.status !== 'named') return null;
+  const slots = JSON.stringify(row.slots ?? []);
+  return (answer.zoneHeights ?? []).find(m => m.face === zone[0] && JSON.stringify(m.slots) === slots)?.heights ?? null;
+}
 /** The mapping the Build gives a zone that names a material but no mapping of its own (the server's lowering: a wall
  *  face's zone's slotMapping entry, a slab's or ground shape's surfaces), or null (the look's own, or the piece's). */
 export function lowered(kind, zone, answer) {
