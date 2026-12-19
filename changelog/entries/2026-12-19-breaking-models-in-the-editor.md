@@ -37,7 +37,7 @@ the page's side, and the routes it asks.
   takes the Wreck view (`wreck.png`, with the offset and the tiles' counts in shots.json); the skill's
   [models page](../../tools/mapmaking/skill/references/models.md) says when to use it. The test hooks are
   `viewer.assetView.info().breaking`, `viewer.assetView.setWreck(on)` and `viewer.modelWreck.info()`.
-- Contracts section 27g (new) and a line of 24a ([editor-contracts.md](../../research/editor-contracts.md)); the
+- Contracts section 27h (new) and a line of 24a ([editor-contracts.md](../../research/editor-contracts.md)); the
   [architecture](../../ARCHITECTURE.md) table's row and the asset view's lifetimes.
 
 Checked: the node suite's [asset_breaks_rules_test.mjs](../../tools/viewer/tests/asset_breaks_rules_test.mjs) (hit

@@ -1,5 +1,5 @@
 // The asset view's Breaking fold and Wreck view, pure (the asset library plan, 32.1 and 32.8; mock design 7A; stage B2;
-// contracts 27g): what the edit's `breaks` becomes for each choice (what is left, a wreck, hit points, a preset, burns
+// contracts 27h): what the edit's `breaks` becomes for each choice (what is left, a wreck, hit points, a preset, burns
 // first, the baked shadow, the wreck's offset), the fold's line, the presets as the fold lists them (only those the
 // server says are offered can be picked: tools/bake/break_presets.py OFFERED), a blast's warning and its rings, the
 // tiles a ring reaches, where the wreck stands against the model (tools/bake/model_wrecks.py, one rule for both: the

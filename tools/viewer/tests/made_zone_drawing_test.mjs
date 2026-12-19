@@ -72,5 +72,7 @@ const line = zoneLine(wall, { rows: [{ zone: 'A.surface', status: 'named' }, { z
 assert.match(line, /^Game materials: face 1's surface Brick_Brown; face 1's band BlueDado \(not offered on this kind of piece\)/);
 assert.match(zoneLine(wall, null), /\(read as it is drawn\)$/);
 const inside = { ...wall, wall: { ...wall.wall, sides: undefined, materials: { inside: gameZone(BRICK) } } };
-assert.match(zoneLine(inside, { rows: [], unread: [] }), /the inside Brick_Brown \(kept to its look\)/);
+assert.match(zoneLine(inside, { rows: [{ zone: 'inside', status: 'named' }], unread: [] }), /the inside Brick_Brown\.$/);
+const floorInside = { kind: 'fracSlab', version: 4, slab: { free: 1, x0: 0, x1: 192, y0: 0, y1: 192, z0: 0, z1: 2, holes: [], seed: 1, look: 'floor', materials: { inside: gameZone(BRICK) } } };
+assert.match(zoneLine(floorInside, { rows: [], unread: [] }), /the inside Brick_Brown \(kept to its look\)/);
 console.log('made_zone_drawing_test: ok');

@@ -77,10 +77,12 @@ def zoned(generated, materials, tag='piece'):
     """Shared by map and prefab generators: a made piece's request with the game materials `materials` names on its
     zones ({zone: material}), by the record's one rule (tools/viewer/made_materials.py set_zone, which the compiler
     reads). A zone is 'A.surface', 'A.band', 'B.surface' or 'B.band' (a wall's faces: 'A' and 'B' say their surface),
-    'trim' (a wall), 'top' or 'underside' (a floor or roof), 'top' (a ground shape: its sides too); a material is its
-    path ('Package.Group.Name', mapmaker looks material --on wall|floor|ground finds one), a dict {game: path,
-    mapping?} or a zone {material: {game}, mapping?}, or None to name none. ValueError naming the zone where the rule
-    refuses it; a material the install lacks or the Build does not offer there is the compile's warning, not this."""
+    'trim' or 'inside' (a wall: its crown, the faces a break shows), 'top' or 'underside' (a floor or roof), 'top' (a
+    ground shape: its sides too); a material is its path ('Package.Group.Name', mapmaker looks material --on
+    wall|floor|ground finds one), a dict {game: path, mapping?}, a material made from pictures {asset: id, revision: n,
+    mapping?} (mapmaker looks material --mine lists them), or a zone {material: {game} | {asset, revision}, mapping?},
+    or None to name none. ValueError naming the zone where the rule refuses it; a material the install or the library
+    lacks, or the Build does not offer there, is the compile's warning, not this."""
     import made_materials
     if not materials:
         return generated
@@ -94,6 +96,12 @@ def zoned(generated, materials, tag='piece'):
             entry = None if value is None else made_materials.game_zone(value)
         elif isinstance(value, dict) and 'game' in value and set(value) <= {'game', 'mapping'}:
             entry = made_materials.game_zone(value['game'], value.get('mapping'))
+        elif isinstance(value, dict) and 'asset' in value and set(value) <= {'asset', 'revision', 'mapping'}:
+            if not isinstance(value.get('revision'), int) or isinstance(value.get('revision'), bool):
+                raise ValueError('%s: its %s names the material %s without its revision: {asset, revision} '
+                                 '(mapmaker asset show %s --type material gives it)' % (tag, key, value['asset'],
+                                                                                        value['asset']))
+            entry = made_materials.asset_zone(value['asset'], value['revision'], value.get('mapping'))
         else:
             entry = value
         try:
@@ -500,7 +508,7 @@ def run_resolve(args):
 
 
 MATERIAL_SCAN_SECONDS = 1800       # the longest a material index scan is followed (a cold one takes about a minute)
-MATERIAL_ONLY = ('setting', 'tiles', 'on', 'scan')
+MATERIAL_ONLY = ('setting', 'tiles', 'on', 'scan', 'mine')
 
 
 def run_looks(args):
@@ -582,7 +590,11 @@ def material_line(e):
 
 
 def run_materials(args):
-    """mapmaker looks material: the game's materials by name, from the server's index of them."""
+    """mapmaker looks material: the game's materials by name, from the server's index of them (with --mine, the
+    workspace's own materials made from pictures: material_commands.run_mine)."""
+    if getattr(args, 'mine', False):
+        import material_commands
+        return material_commands.run_mine(args)
     ws = workspace.current(args)
     result = Result('looks', 'material')
     with workspace_server.session(ws) as client:
@@ -641,3 +653,6 @@ def add_commands(commands):
                    'wall, floor (and roof) or ground, those a made piece of that kind takes on its zones')
     p.add_argument('--scan', action='store_true', help='material: make the index first, or bring it up to date (reads '
                    'every map of the install once, about a minute; then only what changed)')
+    p.add_argument('--mine', action='store_true', help='material: the workspace\'s own materials made from pictures '
+                   '(mapmaker asset new material), each with its revision, repeat and the uses it is built for, named '
+                   'on a zone as {asset, revision}')

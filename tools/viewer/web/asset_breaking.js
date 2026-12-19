@@ -1,5 +1,5 @@
 // The asset view's Breaking fold (the asset library plan, 32.1 and 32.8; mock design 7A, with section 40's answers;
-// stage B2; contracts 27g): a model's own break, set on its asset and saved with its Save as the other folds' edits are,
+// stage B2; contracts 27h): a model's own break, set on its asset and saved with its Save as the other folds' edits are,
 // each change one undo step of the asset's edit.
 // - What is left: Stays whole, Breaks and leaves nothing, Breaks and leaves a wreck. The wreck is picked from a
 //   pop-over of the user's models beside the panel (a search, cards as the Assets side draws them); a model that can't

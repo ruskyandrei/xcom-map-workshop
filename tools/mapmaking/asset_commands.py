@@ -19,8 +19,12 @@ the editor's own store (tools/viewer/asset_store.py) and the one checked reader 
                                                 double-sided slot's backs, a slot's base where more than one serves it,
                                                 a slot back to the file's own, how it breaks in battle
                                                 (asset_break_commands.py); a new revision, or with --preview nothing
+                    [--material <slot>=<material>|file]   a slot built from a material made from pictures
     mapmaker asset check <id> [--type ...]      its files against their hashes, its model read again with the import's
                                                 limits, and what the cache keeps of it made again where it is missing
+    mapmaker asset new material <id> ...        a material made from pictures (material_commands.py, as are a
+                                                material's show, set, check and delete)
+    mapmaker asset delete <id> [--type ...]     into the deleted assets, what names a material said first
 
 Everything here is the workspace's. The user's own asset library is read and written by asset_transfers.py alone:
 `asset list --editor`, `asset fetch`, `asset import <id> --editor` (an offer, written only on the user's yes with
@@ -102,6 +106,9 @@ def _model_facts(store, cache, asset_id, result):
 
 def run_show(args):
     ws, store, cache = _asset(args)
+    if args.type == 'material':
+        import material_commands
+        return material_commands.run_show(args, ws, store, cache)
     result = Result('asset show', args.id)
     try:
         if args.type != 'model':
@@ -273,6 +280,9 @@ def run_check(args):
     result.revision = record['revision']
     result.data.update(kind=args.type, digest=digest, files=record['files'])
     result.note('files', 'its %d file(s) are the ones its record names' % len(files))
+    if args.type == 'material':
+        import material_commands
+        return material_commands.run_check(args, result, record, files, cache)
     if args.type != 'model':
         result.summary = '%s %s, revision %d: its record and files read.' % (args.type, args.id, record['revision'])
         return result
@@ -513,12 +523,46 @@ def _words(value):
 
 def run_set(args):
     ws, store, cache = _asset(args)
+    # (a material from pictures: its own options, material_commands.py; an id that is a material and no model is one)
+    kind = args.type or ('material' if store.place('material', args.id).exists()
+                         and not store.place('model', args.id).exists() else 'model')
+    import material_commands
+    if kind == 'material':
+        return material_commands.run_set(args, ws, store, cache)
+    given = [r for r in material_commands.ROLE_OPTIONS + ('repeat', 'surface', 'size', 'normal_green', 'shine_value',
+                                                           'glow_value', 'tint', 'drop', 'name')
+             if r != 'glow' and getattr(args, r, None)] + [f for f in ('fit_across', 'tile') if getattr(args, f, False)]
+    if given:
+        raise Stop(USAGE, '--%s is a material\'s: give --type material, or name a material' % given[0].replace('_', '-'),
+                   code='usage')
     result = Result('asset set', args.id)
     try:
         record = store.load('model', args.id)
     except ProjectError as error:
         raise stopped(error)
     new, said = changed_record(record, args, store)
+    # (a slot bound to a material from pictures, or back to its file's own: --material <slot>=<material>|file)
+    for item in args.material or ():
+        word, _, value = item.rpartition('=')
+        if not word or not value:
+            raise Stop(USAGE, '--material is <slot>=<material id> or <slot>=file (a slot\'s name or number from 1), not %r'
+                       % item, code='material')
+        k = _slot_index(new, word)
+        slot = dict(new['slots'][k])
+        if value == 'file':
+            slot.pop('material', None)
+        else:
+            try:
+                bound = store.load('material', value)
+            except ProjectError as error:
+                raise Stop(UNAVAILABLE, 'the workspace holds no material %s to bind (%s)' % (value, error.message),
+                           code='material-missing', next='mapmaker looks material --mine')
+            slot['material'] = dict(asset=value, revision=bound['revision'])
+        if slot != new['slots'][k]:
+            said.append('slot "%s" material %s -> %s' % (
+                slot['name'], (new['slots'][k].get('material') or {}).get('asset', 'the file\'s own'),
+                'the file\'s own' if value == 'file' else value))
+            new['slots'][k] = slot
     result.data.update(id=args.id, changes=said, before={k: record.get(k) for k in FIELDS},
                        after={k: new.get(k) for k in FIELDS})
     if not said:
@@ -579,9 +623,13 @@ def add_commands(commands):
         'revision, its content digest and each file\'s SHA-256, and what the reader noted of its file. Its collision '
         '(data.collision: its mode, pieces, leaks and closed spaces) and a forecast of the tiles one placement fills and '
         'gives cover to (data.tiles), and what one placement adds to a map (data.forecast). Its geometry is read from the '
-        'cache, or made and kept there.'))
+        'cache, or made and kept there. A material made from pictures (--type material): each picture as read and as '
+        'built, its normal map\'s green and what chose it, the uses it is built for and on what base, what it adds to a '
+        'map at its sizes and at each smaller one (data.material.weight), and what names it (data.usedBy).'))
     p.add_argument('id', help='the asset\'s id (mapmaker asset list gives them)')
     p.add_argument('--type', choices=kinds, default='model', help='its kind (default: model)')
+    import material_commands
+    material_commands.add_new(commands)
     p = commands.leaf('import', run_import, 'Copy a .glb or a .gltf into the workspace as a new model, or with --editor '
                       'offer a workspace model to the user\'s library', group='asset', description=(
         'Read a self-contained glTF binary file (.glb, as Blender exports one) through the editor\'s one checked reader '
@@ -609,8 +657,10 @@ def add_commands(commands):
         'that model, only while their library still holds what was reviewed (the revision, no unsaved changes kept by a '
         'page), the editor checking the same as it writes. A model of that id in their library that is another model, or '
         'one they saved since, is never written over: --as <id> offers it under another id (the workspace keeps a copy '
-        'under that id for its maps to name). The model travels whole, with its kept source/ files. An offer cut short is '
-        'settled by mapmaker asset recover, never by offering again.'))
+        'under that id for its maps to name). The model travels whole, with its kept source/ files. A material made from '
+        'pictures (mapmaker asset new material) is offered the same way, its record and its pictures (--type material where '
+        'a model has its id too); a model bound to one is offered after it. An offer cut short is settled by mapmaker asset '
+        'recover, never by offering again.'))
     p.add_argument('file', type=Path, help='the .glb or .gltf file, or a folder holding one .gltf; with --editor, the id '
                    'of a model of the workspace')
     p.add_argument('more', type=Path, nargs='*', metavar='<file>',
@@ -633,6 +683,8 @@ def add_commands(commands):
                    'and write its proposal; with the reference the preview named and --apply, write it')
     p.add_argument('--apply', action='store_true', help='with --editor and --proposal <reference>: write the offer (only on '
                    'the user\'s yes)')
+    p.add_argument('--type', choices=('model', 'material'), help='with --editor: the kind of the asset offered (default: '
+                   'the workspace\'s model of that id, else its material made from pictures)')
     p = commands.leaf('set', run_set, 'Change what one of the workspace\'s models is built as', group='asset',
                       description=(
         'Change what a model of the workspace is built as, in a new revision of its asset (the store\'s checks, as an '
@@ -652,14 +704,22 @@ def add_commands(commands):
         'placed by --wreck-offset move=<x>,<y>,<z>, turn=<degrees>, size=<s>), --breaks off (it stays whole); its '
         '--hit-points (a placement\'s durability goes over them), an --effect and a --blast preset by name (or none) and '
         'whether a blast burns a turn first (--burns-first on|off). A preset no game run has shown yet is kept and built '
-        'without it, said; a blast is warned of with its reach.'))
-    p.add_argument('id', help='the model\'s id (mapmaker asset list gives them)')
+        'without it, said; a blast is warned of with its reach. --material <slot>=<material> builds a slot from one of '
+        'the workspace\'s materials made from pictures (on PROP_Objects, opaque), <slot>=file from the file\'s own '
+        'again. A material (--type material, or an id that is a material) takes the options of asset new material: a '
+        'picture given again replaces its role\'s, --drop takes one out, --tile repeats it both ways again.'))
+    p.add_argument('id', help='the model\'s or material\'s id (mapmaker asset list gives them)')
+    p.add_argument('--type', choices=('model', 'material'), help='its kind (default: a model, or a material of that id)')
+    p.add_argument('--material', action='append', metavar='<slot>=<material>|file', help='a model\'s slot built from a '
+                   'material made from pictures, or from its file\'s own again (again for each)')
+    material_commands.add_set_options(p)
     p.add_argument('--collision', choices=asset_store.COLLISION_MODES, help='its collision\'s mode')
     p.add_argument('--cell', type=int, choices=asset_store.COLLISION_CELLS, help='the filled boxes\' cell, in units')
     p.add_argument('--density', type=float, metavar='<texels a unit>', help='its light density (0.001 to 4)')
     p.add_argument('--charts', choices=asset_store.LIGHT_CHARTS, help='how its light charts are laid (auto: in order)')
     p.add_argument('--detail', metavar='<level>|all', help='the detail level built, or all')
-    p.add_argument('--glow', action='append', metavar='<slot>=<strength>', help='a slot\'s glow strength (again for each)')
+    p.add_argument('--glow', action='append', metavar='<slot>=<strength>', help='a slot\'s glow strength (again for each); '
+                   'a material\'s: its grey glow picture, <file>')
     p.add_argument('--backs', action='append', metavar='<slot>=on|off', help='a double-sided slot\'s backs drawn or not '
                    '(again for each)')
     p.add_argument('--base', action='append', metavar='<slot>=<base>', help='a slot\'s base, or default (again for each)')
@@ -675,6 +735,8 @@ def add_commands(commands):
         'than its file draws them warned of. Its collision is made by its mode (filled boxes, the file\'s helpers, a hull per part or none): a passage '
         'the boxes close, a file that gives no usable helper and a cover gap are warned of, a leak noted; and the tiles one '
         'placement at its pivot on a tile corner fills, gives cover to or leaves without cover are forecast by the Build\'s '
-        'tile rule (data.tiles).'))
+        'tile rule (data.tiles). A material (--type material): its files, each picture read whole by the one reader and '
+        'each texture made with its mips.'))
     p.add_argument('id', help='the asset\'s id')
     p.add_argument('--type', choices=kinds, default='model', help='its kind (default: model)')
+    material_commands.add_delete(commands, kinds)

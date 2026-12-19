@@ -1290,7 +1290,11 @@ def named_slots(g, walker, p, comp_old, comp_new, rows, plain):
         k = int(row['slot'])
         mats = lists['Materials']
         mats += [0] * (k + 1 - len(mats))
-        mats[k] = found(row['material']['path'])
+        # (a material from pictures: the instance this Build wrote of it, custom_materials.rows' `export`)
+        m = row['material']
+        if 'asset' in m and not m.get('export'):
+            raise ValueError('the material %s, which a slot names, was not written' % m['asset'])
+        mats[k] = m['export'] if 'asset' in m else found(m['path'])
         if not plain:
             listed = lists['DestroyedMaterials']
             listed += [0] * (k + 1 - len(listed))
@@ -1713,6 +1717,10 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
             raise RuntimeError("the generated mesh's body setup did not get the planned index")
         g.entries[index].put('<i', 8, index)
         made[name] = index
+    # (the materials made from the user's pictures that made pieces' zones and models' slots name: custom_materials.py)
+    import custom_materials
+    pictured = custom_materials.wanted([b[0] for b in built])
+    custom = custom_materials.CustomMaterials(assets, cache, _pool()) if models is not None or pictured else None
     if models is not None:
         # the placed models' materials and textures, in the package's group (model_writer.py): their net indices after
         # the meshes' and body setups', the package's count raised to take them
@@ -1720,6 +1728,7 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
         if not control:
             raise ValueError("the map holds no %s, which a model's material is copied from (the Build's staging brings "
                              'it from %s)' % (model_control_path(), model_control_map()))
+        models.custom = custom
         added = models.materials(g, p, walker, package, 2 * len(names) + 1,
                                  [b[0] for b in built if b[0]['generated'].get('kind') == 'model']
                                  + [w[0] for _, w in sorted(wrecks.items())], control,
@@ -1727,12 +1736,24 @@ def add_walls(g, p, items, grid, bake=True, assets=None, cache=None, report=None
         if wrecks:
             import model_breaks
             model_breaks.join_materials([b[0] for b in built], wrecks)
+        if pictured:
+            added += custom.rows(g, p, models.group, 2 * len(names) + 1 + added, [b[0] for b in built])
         e = g.entries[package - 1]
         e.put('<I', 48, 2 * len(names) + 1 + added)
         e.data[52:68] = hashlib.md5(('%s|%s|%s' % (PACKAGE, ','.join(names), ','.join(
             sorted(models.report()['meshes'])) + '|%d' % added)).encode()).digest()
         if report is not None:
             report['models'] = models.report()
+    elif pictured:
+        # (made pieces in materials from pictures alone: the group made for them, as a model's would be)
+        import model_writer
+        group = model_writer.material_group(g, package, 2 * len(names) + 1)
+        added = 1 + custom.rows(g, p, group, 2 * len(names) + 2, [b[0] for b in built])
+        e = g.entries[package - 1]
+        e.put('<I', 48, 2 * len(names) + 1 + added)
+        e.data[52:68] = hashlib.md5(('%s|%s|custom|%d' % (PACKAGE, ','.join(names), added)).encode()).digest()
+    if report is not None and custom is not None and (custom.written['instances'] or custom.written['textures']):
+        report['customMaterials'] = custom.report()
     bt.phase('shapeComponents')
     for i, (item, comp_old, donor_mesh, template, out, name) in enumerate(built):
         bt.progress('Fitting shape components', i, len(built))

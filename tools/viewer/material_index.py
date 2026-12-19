@@ -803,16 +803,19 @@ class MaterialIndexRunner:
         found['summary'] = summary(index)
         return found
 
-    def offer(self, query):
+    def offer(self, query, store=None):
         """What the material picker lists for a kind of made piece (POST /materials/offer.json {on, paths?}:
         material_offer.py): every material judged by the fitness rule (made once for each index and kind, then kept),
-        or with `paths` those few alone (the eyedropper's section); with the index's staleness and summary."""
+        or with `paths` those few alone (the eyedropper's section); with the index's staleness and summary. With the
+        assets folder's store, `mine`: the user's materials made from pictures judged for that kind (read each time:
+        the store is the user's to change)."""
         import material_offer
         query = query if isinstance(query, dict) else {}
         on = query.get('on')
         if on not in ON_USE:
             raise ProjectError(400, 'on is the made piece\'s kind: %s.' % ', '.join(ON_USE))
         index = self._ready()
+        mine = material_offer.mine(store, on, self.cache) if store is not None and query.get('paths') is None else None
         import settings
         try:
             install = settings.game_kind(self.install())
@@ -833,7 +836,7 @@ class MaterialIndexRunner:
             stale_now = stale(index, self.install(), self.imported)
         except (ProjectError, OSError, ValueError):
             stale_now = None
-        return dict(found, stale=stale_now, summary=summary(index))
+        return dict(found, stale=stale_now, summary=summary(index), **({'mine': mine} if mine is not None else {}))
 
     def entries(self, paths_):
         """{entries {path: entry or None}} of a few paths, resolved now (resolve)."""
@@ -864,10 +867,11 @@ class MaterialIndexRunner:
                     missing=[p for p in paths_ if p not in found],
                     entries={p: compact(e) if e else None for p, e in resolved.items()})
 
-    def zones(self, generated):
+    def zones(self, generated, custom=None):
         """What the page draws a made piece's named zones from (POST /materials/zones.json {generated}): the request
         lowered as the Build lowers it (tools/editor/zone_edits.py page_answer, on a capture of its materials from the
-        index: material_source.capture), dict(kind, slotMapping?, surfaces?, slots [{slot, path}], rows)."""
+        index: material_source.capture; `custom` a material from pictures' capture by id, material_page.Live),
+        dict(kind, slotMapping?, surfaces?, slots [{slot, path} or {slot, asset, revision, digest}], rows)."""
         import made_materials
         import material_source
         paths.use('editor')
@@ -880,7 +884,7 @@ class MaterialIndexRunner:
         wanted = [made_materials.path_of(e) for _, e in made_materials.named(generated) if made_materials.path_of(e)]
         table = lambda: material_source.capture(self.cache, self.install(), wanted, self.imported, index=self.index())  # noqa: E731
         try:
-            return zone_edits.page_answer(generated, table)
+            return zone_edits.page_answer(generated, table, custom)
         except ValueError as error:
             raise ProjectError(400, str(error))
 

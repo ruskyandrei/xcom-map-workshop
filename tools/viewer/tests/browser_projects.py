@@ -92,9 +92,11 @@ def check_project_menu(page):
     page.keyboard.press('Escape')
     assert page.locator('#projectMenu').is_hidden()
     # the menu of the map that is open, next (the prefab menus plan): the map's name, on a whole map its settings,
-    # missions, picture, grid and Clear map; then Open's two buttons, A map… and A prefab… with their counts, and New
+    # missions, picture, grid and Clear map; then Open's three buttons, A map…, A prefab… and An asset… with their counts, and New
     # prefab; no prefab's items. A map… opens the map browser and gives the focus back to the button
-    assert page.evaluate("document.querySelector('#projectButton').nextElementSibling.id") == 'mapButton'
+    # (the asset view's own button stands between them, hidden unless a model is open)
+    assert page.evaluate("(() => { let e = document.querySelector('#projectButton').nextElementSibling; "
+                         "while (e && e.hidden) e = e.nextElementSibling; return e.id; })()") == 'mapButton'
     assert page.locator('#mapButton small').inner_text().strip().lower() == 'map'
     page.locator('#mapButton').click()
     assert page.locator('#mapMenu').is_visible() and page.locator('#mapDialog').is_hidden()
@@ -104,7 +106,7 @@ def check_project_menu(page):
         labels = [t.strip() for t in page.locator('#mapItems button:visible span').all_inner_texts()]
         assert labels == ['Map settings…', 'Missions…', 'Map picture…', 'Map grid', 'Clear map…'], labels
     assert page.locator('#prefabItems').is_hidden()
-    assert [t.strip() for t in page.locator('.openpair button span').all_inner_texts()] == ['A map…', 'A prefab…']
+    assert [t.strip() for t in page.locator('.openpair button span').all_inner_texts()] == ['A map…', 'A prefab…', 'An asset…']
     page.wait_for_function("/^[0-9]+ prefabs?$/.test(document.getElementById('openPrefabsCount').textContent)")
     assert page.locator('#openMapsCount').inner_text().endswith('maps')
     assert page.locator('#docNewPrefab').is_visible()

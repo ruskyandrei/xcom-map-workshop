@@ -25,7 +25,10 @@ the Lightmap view at two densities; the stage's sun turned by each ring of its g
 own, Snap off (nothing rounded) and Snap on (the angular step). Where an install is set: a Bake preview run to its end
 (the model lit by it, the Tiles view reading its build's tiles), made stale by a size change and current again on
 undo; one cancelled while it builds; and one left behind by opening another model before its answer (cancelled, and
-lighting nothing)."""
+lighting nothing). Then the Game look's live light (F-630, KB-123): a plain box imported with no material, under the
+stage's sun behind the battle camera, its faces read back from the frame from turns 0 and 2: each face the sun strikes
+the same from both, well above a shaded face, near the Neutral look's, and where an install is set near a Bake
+preview's."""
 import base64
 import math
 import struct
@@ -600,6 +603,102 @@ def check_bake(page, other):
     assert not b['shown'] and not b['job'] and asset_info(page)['id'] == other, b
 
 
+# A plain box imported with no material (glTF's default: white): the model whose sun-facing faces F-630 read black in
+# the Game look's live light. The stage's sun 40 degrees up behind the battle camera's turn 0 (which looks north-west
+# and down), so that camera sees three faces the sun strikes at a slant; turn 2 sees two of them and a shaded one.
+PLAIN = 'Smoke plain box'
+PLAIN_SUN = dict(heading=139, height=40)
+FACES = """async ([look, turn]) => {
+  const av = viewer.assetView;
+  const button = document.querySelector(`#lighting button[data-value="${look}"]`);
+  if (!button.classList.contains('on')) button.click();
+  av.forPicture(true);
+  av.gameCamera({ turn, zoom: 0.6 });
+  const end = performance.now() + 120000;
+  while (look === 'game' && !viewer.post.ready() && performance.now() < end) await new Promise(r => requestAnimationFrame(r));
+  for (let k = 0; k < 6; k++) await new Promise(r => requestAnimationFrame(r));
+  // the frame drawn as the view draws it (its Bake preview's light lent) and read back at once
+  const canvas = viewer.renderer.domElement, cam = viewer.camera, V = cam.position.constructor;
+  av.draw(() => viewer.post.draw(false));
+  const copy = document.createElement('canvas');
+  copy.width = canvas.width; copy.height = canvas.height;
+  const g = copy.getContext('2d', { willReadFrequently: true });
+  g.drawImage(canvas, 0, 0);
+  const b = av.info().box, toSun = viewer.sun.position.clone().sub(viewer.sun.target.position).normalize();
+  const eye = [cam.position.x, cam.position.z, cam.position.y], out = {};
+  for (const [name, axis, side] of [['+x', 0, 1], ['-x', 0, -1], ['+y', 1, 1], ['-y', 1, -1], ['+z', 2, 1]]) {
+    const c = [0, 1, 2].map(k => (b[k] + b[k + 3]) / 2);
+    c[axis] = side > 0 ? b[axis + 3] : b[axis];
+    if ((eye[axis] - c[axis]) * side <= 0) continue;                 // (a face turned from the camera)
+    const p = new V(c[0], c[2], c[1]).project(cam);
+    const x = Math.round((p.x + 1) / 2 * copy.width), y = Math.round((1 - p.y) / 2 * copy.height);
+    const px = g.getImageData(x - 4, y - 4, 9, 9).data;
+    let sum = 0;
+    for (let i = 0; i < px.length; i += 4) sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+    const n = [0, 0, 0]; n[axis] = side;
+    out[name] = { luma: sum / (px.length / 4), sun: n[0] * toSun.x + n[1] * toSun.z + n[2] * toSun.y };
+  }
+  return out;
+}"""
+
+
+def plain_box(page):
+    """The plain box imported through the server's upload routes (the Import a model window's), once: its id."""
+    have = [m['id'] for m in listing(page)['models'] if m['name'] == PLAIN]
+    if have:
+        return have[0]
+    sys.path.insert(0, str(HERE.parents[1] / 'tests'))
+    import shared_fixtures as sf
+    data = base64.b64encode(sf.box_model(size=(1.3, 1.0, 0.6), pictures=False)).decode('ascii')
+    return page.evaluate("""async ([b64, name]) => {
+      const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+      const up = await fetch('/assets/uploads?name=smoke-plain.glb', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' },
+                                                                      body: bytes }).then(r => r.json());
+      const checked = await fetch(`/assets/uploads/${up.upload}.json`, { cache: 'no-store' }).then(r => r.json());
+      if (!checked.ok) throw new Error(`the plain box was refused: ${JSON.stringify(checked.refused)}`);
+      const saved = await fetch(`/assets/uploads/${up.upload}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                                     body: JSON.stringify({ name, tags: ['Smoke'] }) }).then(r => r.json());
+      return saved.id;
+    }""", [data, PLAIN])
+
+
+def check_live_light(page):
+    """The Game look's live light on a model (F-630, KB-123; F-632): a plain box under the stage's sun, from the battle
+    camera's turns 0 and 2. Each face the sun strikes reads the same from both, well above a shaded face, near the
+    Neutral look's, and (where an install is set) near a Bake preview's of the same face. Its program's normal had been
+    the camera's reflection, which drew such faces black from one turn and lit from another."""
+    aid = plain_box(page)
+    open_model(page, aid)
+    page.wait_for_function("() => viewer.assetView.info().source.status !== 'loading'", timeout=60000)
+    page.evaluate("s => { viewer.assetView.stageLight.setMode('stage'); viewer.assetView.stageLight.set({ sun: s, test: { on: false } }); }", PLAIN_SUN)
+    read = {(look, turn): page.evaluate(FACES, [look, turn]) for look in ('game', 'neutral') for turn in (0, 2)}
+    lit = lambda faces: {f: v['luma'] for f, v in faces.items() if v['sun'] > 0.3}     # noqa: E731
+    shaded = [v['luma'] for (look, _), faces in read.items() if look == 'game' for v in faces.values() if v['sun'] < -0.3]
+    assert shaded, read
+    game = {turn: lit(read[('game', turn)]) for turn in (0, 2)}
+    assert len(game[0]) == 3 and len(game[2]) == 2, read            # (+x, -y and the top; then +x and the top)
+    for turn in (0, 2):
+        neutral = lit(read[('neutral', turn)])
+        for face, luma in game[turn].items():
+            assert luma > max(shaded) + 60, (turn, face, luma, shaded, read)
+            assert luma > 0.6 * neutral[face], (turn, face, luma, neutral[face], read)
+    for face in set(game[0]) & set(game[2]):
+        a, b = game[0][face], game[2][face]
+        assert abs(a - b) <= 0.1 * max(a, b) + 3, (f'{face} turns with the camera', a, b, read)
+    sys.path.insert(0, str(HERE.parent))
+    from settings import load_settings
+    if not load_settings().get('game'):
+        return skip('asset-light', 'the live light against a Bake preview: needs a game install in the settings')
+    page.evaluate("() => viewer.assetView.gameCamera({ turn: 0, zoom: 0.6 })")
+    page.locator('#assetBake').click()
+    page.wait_for_function('() => { const b = viewer.assetView.info().bakePreview; return !b.job && (b.shown || b.error); }', timeout=600000)
+    assert asset_info(page)['bakePreview']['shown'], asset_info(page)['bakePreview']
+    for turn in (0, 2):
+        baked = lit(page.evaluate(FACES, ['game', turn]))
+        for face, luma in game[turn].items():
+            assert 0.6 * baked[face] < luma < 1.6 * baked[face], (turn, face, luma, baked)
+
+
 def check_asset_light(ctx):
     """Stage L3b in the asset view (the module's notes)."""
     errors = []
@@ -617,6 +716,7 @@ def check_asset_light(ctx):
         check_lightmap(page)
         check_stage_gizmos(page)
         check_bake(page, other)
+        check_live_light(page)
         page.locator('#assetButton').click()
         page.locator('#assetClose').click()
         page.wait_for_function('() => !viewer.assetView.isOpen', timeout=60000)

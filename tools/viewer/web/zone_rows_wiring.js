@@ -50,6 +50,8 @@ export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, mat
   }
   /** A material's name in words: the list's, else its path's last part. */
   const nameOf = path => names.get(path) ?? short(path ?? '');
+  /** A row's material in words: a material made from pictures by its name (the server's row's label), else nameOf. */
+  const rowName = r => (r.asset ? r.row?.label ?? r.asset.asset : nameOf(r.path));
 
   // ---- a card's sample: a wall panel or a patch in the material, drawn as the page draws it in the Game look
   async function prepareSample(on, row) {
@@ -169,13 +171,13 @@ export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, mat
     const chip = el.querySelector('.zonechip');
     chip.hidden = !(r.tag || r.state === 'via');
     chip.textContent = r.state === 'via' ? 'with the surface' : r.tag ?? '';
-    chip.title = r.state === 'via' ? `Its face's surface names ${nameOf(r.path)}, which takes the band too: Choose… here gives the band its own` : r.title;
+    chip.title = r.state === 'via' ? `Its face's surface names ${rowName(r)}, which takes the band too: Choose… here gives the band its own` : r.title;
     const id = r.state === 'look' ? drawnId(o, r.slots, true) : drawnId(o, r.row?.slots ?? r.slots);
     paintChip(el.querySelector('.facechip'), id);
     const lookName = id ? nameOf(data.materials[id]?.name) : '';
-    el.querySelector('.facename').textContent = r.state === 'look' ? lookName || "its look's own" : nameOf(r.path);
-    el.querySelector('.facewords').textContent = r.later ? 'as the look · not set here yet' : r.state === 'named' ? 'a game material'
-      : r.state === 'via' ? "as its face's surface" : 'as the look';
+    el.querySelector('.facename').textContent = r.state === 'look' ? lookName || "its look's own" : rowName(r);
+    el.querySelector('.facewords').textContent = r.later ? 'as the look · not set here yet' : r.state === 'named'
+      ? (r.asset ? 'your material, from pictures' : 'a game material') : r.state === 'via' ? "as its face's surface" : 'as the look';
     el.title = r.later ? r.laterTitle : `${r.title}${r.path ? `\n${r.path}` : ''}`;
     const choose = el.querySelector('.zonechoose');
     choose.hidden = !r.settable;
@@ -201,10 +203,10 @@ export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, mat
     reset.hidden = !named;
     reset.title = "Back to its look's own surface and band (one undo step)";
     if (named) {
-      el.querySelector('.facename').textContent = nameOf(r.path);
+      el.querySelector('.facename').textContent = rowName(r);
       el.querySelector('.facewords').textContent = `on ${el.dataset.lookName || 'its look'}'s trims`;
       paintChip(el.querySelector('.facechip'), drawnId(o, r.row?.slots ?? r.slots));
-      el.title = `${nameOf(r.path)} (${r.path}) on its look's trims\n${el.title}`;
+      el.title = `${rowName(r)} (${r.asset ? `${r.asset.asset}, from pictures` : r.path}) on its look's trims\n${el.title}`;
     }
     warnOn(el, r);
   }

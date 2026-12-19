@@ -184,8 +184,9 @@ class Saving(Library):
                              dict(record, slots=[dict(slot, material=dict(asset='brick', revision=1))]), expected=2)
         self.assertEqual((error.extra['slot'], error.extra['material']), (1, 'brick'))
         self.store.save('material', 'brick', dict(name='Brick', tags=[], origin=dict(how='made'), licence=None,
-                                                  credits=None, base=None, pictures={'Diffuse': 'diffuse.png'}),
-                        {'diffuse.png': png_bytes()}, expected=0)
+                                                  credits=None, pictures={'colour': 'colour.png'}, repeat=[192, 192],
+                                                  mapping='tile', surface='brick'),
+                        {'colour.png': png_bytes()}, expected=0)
         self.refused(422, 'slot-material', self.store.save, 'model', 'market-stall',
                      dict(record, slots=[dict(slot, material=dict(asset='brick', revision=2))]), expected=2)
         self.store.save('model', 'market-stall', dict(record, slots=[dict(slot, material=dict(asset='brick', revision=1))]),
@@ -370,24 +371,26 @@ class OtherEditors(Library):
 class MaterialsAndLooks(Library):
     def test_a_material_round_trip(self):
         record = dict(name='Rust', tags=['metal'], origin=dict(how='made'), licence=None, credits=None,
-                      base={'game': 'Pkg.Materials.Metal_A'}, pictures={'Diffuse': 'diffuse.png', 'Normal': 'normal.png'},
-                      repeat=[192, 192], values={'EmsValue': 1.0})
-        pictures = {'diffuse.png': png_bytes((150, 60, 20)), 'normal.png': png_bytes((128, 128, 255))}
+                      pictures={'colour': 'colour.png', 'normal': 'normal.png'}, normal=dict(green='directx', by='given'),
+                      repeat=[192, 192], mapping='tile', surface='metal', values={'shine': 0.5})
+        pictures = {'colour.png': png_bytes((150, 60, 20)), 'normal.png': png_bytes((128, 128, 255))}
         answer = self.store.save('material', 'rust', record, pictures, expected=0)
         self.assertEqual(answer['revision'], 1)
         self.assertEqual([r['id'] for r in self.store.list('material')], ['rust'])
         self.assertEqual(self.store.read_file('material', 'rust', 'normal.png'), pictures['normal.png'])
         loaded = self.store.load('material', 'rust')
-        again = self.store.save('material', 'rust', dict(loaded, values={'EmsValue': 2.0}), expected=1)
+        again = self.store.save('material', 'rust', dict(loaded, values={'shine': 0.6}), expected=1)
         self.assertNotEqual(again['digest'], answer['digest'])
-        self.assertEqual(self.store.read_file('material', 'rust', 'diffuse.png'), pictures['diffuse.png'])
-        # a picture is what its name says, and every picture has its slot
-        self.refused(422, None, self.store.save, 'material', 'rust', loaded, {'diffuse.png': b'GIF89a' + bytes(20)}, expected=2)
+        self.assertEqual(self.store.read_file('material', 'rust', 'colour.png'), pictures['colour.png'])
+        # a picture is what its name says, and every picture has its role
+        self.refused(422, 'picture-kind', self.store.save, 'material', 'rust', loaded, {'colour.png': b'GIF89a' + bytes(20)},
+                     expected=2)
         self.refused(422, None, self.store.save, 'material', 'rust',
-                     dict(loaded, pictures={'Diffuse': 'diffuse.png', 'Gloss': 'gloss.png'}), expected=2)
-        # a slot taken out takes its picture with it; the revision before keeps it
-        fewer = self.store.save('material', 'rust', dict(loaded, pictures={'Diffuse': 'diffuse.png'}), expected=2)
-        self.assertEqual(list(fewer['files']), ['diffuse.png'])
+                     dict(loaded, pictures={'colour': 'colour.png', 'gloss': 'gloss.png'}), expected=2)
+        # a role taken out takes its picture with it; the revision before keeps it
+        fewer = {k: v for k, v in loaded.items() if k != 'normal'}
+        fewer = self.store.save('material', 'rust', dict(fewer, pictures={'colour': 'colour.png'}), expected=2)
+        self.assertEqual(list(fewer['files']), ['colour.png'])
         self.assertFalse((self.root / 'materials' / 'rust' / 'normal.png').exists())
         self.assertTrue((self.root / '.workshop' / 'previous' / 'material' / 'rust' / 'normal.png').is_file())
 

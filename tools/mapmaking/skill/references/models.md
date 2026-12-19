@@ -88,13 +88,19 @@ normal, one shine and one glow mask). `mapmaker asset import` and `mapmaker asse
 - **Vertex colours** are multiplied into the colour once (`slot-vertex-colour`); faces that share texels and have other
   colours are averaged there (`slot-vertex-colour-shared`).
 - **Metal** keeps its colour, with a white highlight and no reflections (`slot-metal`).
-- **Its base**: an opaque slot is built on `PROP_Objects` (or on `PROP_DifEms_Nrm`, lighter, with `--base
-  <slot>=PROP_DifEms_Nrm`); a cut-out (alpha mode MASK) on `PROP_DifOpc_Nrm`, its cutoff kept (`slot-cutout`); a
-  see-through slot (BLEND) on `PROP_Glass`, one tint colour, its picture lost (`slot-glass`). A double-sided slot is
-  drawn from its front only (`slot-one-sided`) unless `--backs <slot>=on` gives it backs (`slot-backs`).
-- **Not yet drawn in the game**: a base or backs is offered once a game run has drawn it. Until then the slot is built
-  opaque on `PROP_Objects`, or from its front only, and the compile and `mapmaker asset check <id>` warn with the base
-  it would be built on (`slot-opaque`, `slot-base-unavailable`, `slot-backs-unavailable`).
+- **Its base**, by default: an opaque slot on `PROP_Objects` (or on `PROP_DifEms_Nrm`, lighter, with `--base
+  <slot>=PROP_DifEms_Nrm`); a cut-out (alpha mode MASK) on `PROP_DifOpc_Nrm`, cut by its colour picture's alpha at the
+  colour's size, its cutoff kept (`slot-cutout`); `--base <slot>=PROP_Objects` cuts it by the packed mask instead (at
+  most 512 a side) and keeps its glow and its shine texel by texel. A double-sided slot is drawn from its front only
+  (`slot-one-sided`) unless `--backs <slot>=on` gives it backs (`slot-backs`: twice its triangles and light).
+- **Not yet drawn in the game**: a base is offered once a game run has drawn it. A see-through slot (BLEND) is built
+  opaque on `PROP_Objects` until `PROP_Glass` is judged, and the compile and `mapmaker asset check <id>` warn with the
+  base it would be built on (`slot-opaque`; `slot-base-unavailable` and `slot-backs-unavailable` for any other base or
+  backs not offered).
+- **A material from the user's pictures** in place of the file's own: `mapmaker asset set <id> --material
+  <slot>=<material>` builds the slot from one of the workspace's materials made from pictures, opaque on
+  `PROP_Objects` (`slot-library` says so), and `--material <slot>=file` gives the file's own back
+  ([materials from pictures](materials-from-pictures.md)).
 - **Left out or drawn otherwise**, each said: the occlusion picture (`slot-occlusion`). When the look matters and the
   slot's base is not offered, fix it in the file (bake the cut-out's leaves as geometry, give a fence real bars) and
   import again.

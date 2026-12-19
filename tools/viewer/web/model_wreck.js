@@ -1,5 +1,5 @@
 // A placed model that breaks, in the map view and the prefab builder (the asset library plan, 32.1 and section 40's
-// answer 7; mock design 7A's placement; stage B2; contracts 27g). Its asset says how it breaks (asset_breaks.py), a
+// answer 7; mock design 7A's placement; stage B2; contracts 27h). Its asset says how it breaks (asset_breaks.py), a
 // placement only its durability (durability.js), so here:
 // - its Model section's line, naming its wreck and its effect and blast presets by name, with the blast's reach and
 //   damage (asset_breaks_rules.js placedWords), and Open the asset (the asset view, where it is set);

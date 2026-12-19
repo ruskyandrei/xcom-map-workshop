@@ -58,10 +58,32 @@ export function reimportNote(p) {
   return `Reimport saves it as revision ${p.revision + 1}, keeping revision ${p.revision}. Its placements follow it: a Build made before is stale.`;
 }
 
+/** A bundle plan's judged assets (asset_exchange.plan): its models, its materials from pictures and its prefab, each a
+ *  row that a conflict's choice and the import's `seen` name by key. */
+export function judgedRows(plan) {
+  return [...(plan?.models ?? []), ...(plan?.materials ?? []), ...(plan?.prefab ? [plan.prefab] : [])];
+}
+
 /** A bundle check's rows (asset_exchange.plan): [{ key, mark, what, words, choices?, keepAs?, uses? }], one an asset. */
 export function bundleRows(check) {
   if (!check?.ok) return [];
   const plan = check.plan, rows = [];
+  for (const m of plan.materials ?? []) {
+    const row = { key: m.key, kind: 'material', what: m.name, mark: 'ok' };
+    const size = `${plural(m.pictures?.length ?? 0, 'picture')}, ${mb(m.bytes)}`;
+    if (m.state === 'add') row.words = `A new material from pictures (${m.id}): ${size}`;
+    else if (m.state === 'same') row.words = `Your library has this very material (${m.id}, revision ${m.here.revision}): nothing is written`;
+    else if (m.state === 'reuse') row.words = `Your library has this very material as ${m.reuse}: it is used, nothing is written`;
+    else {
+      row.mark = 'warn';
+      row.words = m.here?.state === 'ok'
+        ? `Your library has another material ${m.id} (“${m.here.name}”, revision ${m.here.revision}). Keep both (this one as ${m.keepAs}), or replace yours`
+        : `Your library has a material ${m.id} it can't write over (${m.here?.state === 'newer' ? 'saved by a newer editor' : 'it can\'t be read'}): this one comes in as ${m.keepAs}`;
+      row.choices = m.choices; row.keepAs = m.keepAs; row.uses = m.uses;
+    }
+    if (m.licence || m.credits) row.credits = [m.licence && `Licence: ${m.licence}`, m.credits && `Credits: ${m.credits}`].filter(Boolean).join(' · ');
+    rows.push(row);
+  }
   for (const m of plan.models) {
     const size = m.facts ? `${sizeWords(m.facts.box)}, ${grouped(m.triangles)} triangles` : `${grouped(m.triangles)} triangles`;
     const row = { key: m.key, kind: 'model', what: m.name, mark: 'ok' };
@@ -109,7 +131,7 @@ export function replaceWords(row, here = 0) {
 /** The note under a bundle's rows: what Import writes, in one sentence. */
 export function bundleNote(check, choices = {}) {
   if (!check?.ok) return '';
-  const rows = [...check.plan.models, ...(check.plan.prefab ? [check.plan.prefab] : [])];
+  const rows = judgedRows(check.plan);
   const writes = rows.filter(r => r.state === 'add' || r.state === 'conflict').length;
   if (!writes) return 'Your library holds all of it already: Import writes nothing.';
   const replaced = rows.filter(r => r.state === 'conflict' && choices[r.key] === 'replace').length;
@@ -127,8 +149,10 @@ export function bundleRefusal(refused) {
 export function exportWords(summary) {
   if (!summary) return '';
   const models = summary.contents.filter(c => c.kind === 'model');
+  const materials = summary.contents.filter(c => c.kind === 'material');
   const left = summary.missing ?? [];
-  return `${summary.file}: ${models.length ? `${plural(models.length, 'model')} (${models.map(m => m.name).join(', ')})` : 'no model'}`
+  return `${summary.file}: ${models.length ? `${plural(models.length, 'model')} (${models.map(m => m.name).join(', ')})` : materials.length ? '' : 'no model'}`
+    + `${materials.length ? `${models.length ? ', ' : ''}${plural(materials.length, 'material')} from pictures (${materials.map(m => m.name).join(', ')})` : ''}`
     + `${summary.contents.some(c => c.kind === 'prefab') ? ' and the prefab' : ''}, ${mb(summary.zipBytes ?? summary.bytes)}`
     + (left.length ? `; left out: ${left.map(m => m.id).join(', ')}` : '');
 }

@@ -138,6 +138,20 @@ def png_bytes(rgb=(200, 100, 50), size=(8, 8), mode='RGB'):
     return out.getvalue()
 
 
+def save_material(store, aid, name=None, colour=(150, 110, 70), size=(128, 64), normal=True, **fields):
+    """A material made from pictures (made in code, no real picture) saved in `store` (asset_store.AssetStore) through
+    material_assets.made, as the map maker's `asset new material` saves one: its colour picture of one colour, a flat
+    normal map named as a DirectX one. `fields`: made's (repeat, mapping, surface, green, size, values). Gives the
+    store's answer."""
+    import material_assets
+    pictures = {'colour': (png_bytes(colour, size), 'colour.png')}
+    if normal:
+        pictures['normal'] = (png_bytes((128, 128, 255), size), 'flat_NormalDX.png')
+    got, files, _ = material_assets.made(pictures, **fields)
+    record = dict(name=name or aid, tags=[], origin=dict(how='made'), licence=None, credits=None, **got)
+    return store.save('material', aid, record, files, expected=0)
+
+
 class Glb:
     """A .glb written in code for the model readers' tests: views, accessors, meshes, nodes, materials, pictures and
     scenes added one by one (each method gives the new entry's index), the file's bytes from `data()`. Anything of the

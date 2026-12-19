@@ -141,8 +141,11 @@ class ModelBreaks:
         if len(lay['cuts']) != 1:
             return leaves_nothing('is made as %d meshes at this placement\'s scale, and a wreck is one mesh (give it '
                                   'fewer corners, or a lower light density)' % len(lay['cuts']))
-        from model_edits import slot_plans
-        plans = slot_plans(geo)
+        from model_edits import bound_slots, slot_plans
+        # (its slots bound to a material made from pictures built from it, as the whole model's are)
+        bound = bound_slots(wrecord, assets, lambda code, words: self.c.warn(
+            code, '%s, its wreck %s, %s' % (short(out), aid, words), wreck=aid, **where))
+        plans = slot_plans(geo, bound)
         if pose and self.c.grid_origin is not None and mode != 'none':
             self.tiles(rec, out, record, wrecord, geo, scale, pose, where)
         return dict(asset=aid, digest=row['digest'], **({'offset': offset} if offset else {}),

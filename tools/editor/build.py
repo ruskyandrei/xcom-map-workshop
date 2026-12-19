@@ -1271,7 +1271,10 @@ class Build:
     def weigh_assets(self, package):
         """The weight table of the placed models in the built map `package` (model_weight.measure, with the copy
         tool's record of what it wrote), echoed in one line; None where the build placed none."""
-        if not (self.compile_report or {}).get('models'):
+        report = self.compile_report or {}
+        # (a placed model, or a made piece's zone in a material made from pictures: custom_zones.py)
+        if not report.get('models') and not any(r.get('status') == 'named' and isinstance(r.get('material'), dict)
+                                                for r in report.get('namedMaterials') or []):
             return None
         try:
             fixture = json.loads((self.lit / ('%s.fixture.json' % self.variant)).read_text(encoding='utf-8'))
@@ -1977,7 +1980,11 @@ class Build:
             foreign_faces = any(made_shell.skin_looks(c.get('generated'), self.map) for c in self.natives)
         # (and a placed model on a map other than its material's control's: the control brought the same way,
         # wall_faces.skin_donors)
-        if not foreign_faces and any((c.get('generated') or {}).get('kind') == 'model' for c in self.natives):
+        # (and a made piece's zone in a material made from pictures: its base's master and physical material,
+        # custom_materials.donors and phys_donors)
+        import custom_materials
+        if not foreign_faces and any((c.get('generated') or {}).get('kind') == 'model' or custom_materials.custom_rows([c])
+                                     for c in self.natives):
             import wall_faces
             foreign_faces = bool(wall_faces.skin_donors(self.natives, self.map))
         # (and the effects and sounds a breaking model plays, from the map that holds them: model_breaks.py)

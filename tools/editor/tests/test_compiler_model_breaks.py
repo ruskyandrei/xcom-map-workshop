@@ -138,6 +138,25 @@ class BreakingModels(unittest.TestCase):
         self.assertEqual(model['breaks']['bakedShadow'], 'none')
         self.assertIn('casts no baked shadow', ' '.join(w['message'] for w in report['notes'] if w['code'] == 'generated-model'))
 
+    def test_a_breaking_model_and_its_wreck_bound_to_a_material_from_pictures(self):
+        # (stages B1 and L4a together: the capture takes the model, its wreck and the material their slots name, and
+        # both requests build those slots from it)
+        sf.save_material(self.store, 'soot', name='Soot')
+        for aid in ('crate', 'crate-wreck'):
+            record = self.store.load('model', aid)
+            record['slots'][0]['material'] = dict(asset='soot', revision=1)
+            self.store.save('model', aid, record, expected=record['revision'])
+        self.breaks(hitPoints=10, wreck=dict(asset='crate-wreck', revision=2))
+        spec, report = self.compile([placed('Crate_copy1')])
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertEqual(sorted((r['kind'], r['id'], r['state']) for r in self.pins.table()['rows']),
+                         [('material', 'soot', 'ok'), ('model', 'crate', 'ok'), ('model', 'crate-wreck', 'ok')])
+        copy = next(o for o in spec['objects'] if o['type'] == 'copy')
+        gen = next(g for g in copy['generated'] if g and g.get('kind') == 'model')
+        self.assertEqual(gen['build']['slots'][0]['material']['asset'], 'soot')
+        self.assertEqual(gen['build']['breaks']['wreck']['slots'][0]['material']['asset'], 'soot')
+        self.assertNotIn('model-slot-material-missing', fx.warned(report))
+
     def test_a_missing_wreck_breaks_leaving_nothing_with_a_warning(self):
         self.breaks(hitPoints=10, wreck=dict(asset='crate-wreck', revision=1))
         self.store.delete('model', 'crate-wreck')
@@ -265,6 +284,47 @@ class CompiledThenBuilt(unittest.TestCase):
             crate = next(r for r in box['assets'] if r['id'] == 'crate')
             self.assertEqual(crate['bytes']['effect'], sum(break_presets.BRING_BYTES[x] for x in
                                                            break_presets.assets_of(None, 'car', False)))
+        finally:
+            case.tearDown()
+
+    def test_a_wreck_bound_to_a_material_from_pictures_is_built_and_weighed_with_it(self):
+        # (stages B1 and L4a together: the wreck's slot is the material's instance on PROP_Objects, after the model's
+        # own slot in the breaking model's Materials, and the material is weighed once, measured and forecast alike)
+        import asset_weight
+        import model_weight
+        import native_copy
+        from package import Package
+        case = BreakingModels('test_a_model_that_stays_whole_compiles_as_before')
+        case.setUp()
+        try:
+            sf.save_material(case.store, 'soot', name='Soot')
+            w = case.store.load('model', 'crate-wreck')
+            w['slots'][0]['material'] = dict(asset='soot', revision=1)
+            case.store.save('model', 'crate-wreck', w, expected=w['revision'])
+            case.breaks(hitPoints=50, wreck=dict(asset='crate-wreck', revision=2))
+            spec, report = case.compile([placed('Crate_copy1')])
+            self.assertTrue(report['ok'], report['errors'])
+            copy = next(o for o in spec['objects'] if o['type'] == 'copy')
+            copies = [dict(actor='XComLevelActor_131', label=label, location=[-1728.0, -1100.0, 0.0], rotation=[0, 0, 0],
+                           generated=gen) for label, gen in zip(copy['labels'], copy['generated'])
+                      if gen and gen.get('kind') == 'model']
+            out = case.root / 'out'
+            m = native_copy.build(native_copy.BuildState(str(BAR), out, 'Compiled', copies, assets=case.root / 'pins',
+                                                         asset_cache=case.root / 'cache'))
+            q = Package(out / 'Compiled.upk')
+            sec = {c['label']: c['export'] for c in m['nativeCopies']['copies']}
+            comp = q.own(sec['Crate_copy1'], 'StaticMeshComponent')
+            names = [q.name(x) if x else None for x in q.refs(q.effective(comp, 'Materials'))]
+            soot = [n for n in names if 'XMW_M_soot_' in str(n)]
+            self.assertEqual(len(soot), 1, names)
+            self.assertEqual(names.index(soot[0]), len(names) - 1)           # (the wreck's slot after the model's own)
+            self.assertEqual(q.name(q.own(q.by_name[soot[0]], 'Parent')), 'GEN_MaterialParents.Master_Materials.PROP_Objects')
+            measured = [a for a in model_weight.measure(out / 'Compiled.upk', m)['assets'] if a['id'] == 'soot']
+            self.assertEqual([a['kind'] for a in measured], ['material'])
+            box = asset_weight.forecast_box(case.store, case.root / 'cache', fx.document(added=[placed('Crate_copy1')]))
+            row = next(r for r in box['assets'] if r['id'] == 'soot')
+            self.assertEqual(row['kind'], 'material')
+            self.assertEqual(row['bytes']['texture'], measured[0]['bytes']['texture'])
         finally:
             case.tearDown()
 

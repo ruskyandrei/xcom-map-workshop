@@ -22,7 +22,7 @@
 // upload (and its abort), its token, the check and, for a bundle, the choices.
 import { checkBundle, checkUpload, dropUpload, importBundle, importUpload, reimportCheck, reimportModel, uploadModel } from './asset_api.js';
 import { foundNote, foundRows, mb, refusalWords } from './asset_words.js';
-import { bundleNote, bundleRefusal, bundleRows, reimportNote, reimportRows, replaceWords } from './asset_exchange_words.js';
+import { bundleNote, bundleRefusal, bundleRows, judgedRows, reimportNote, reimportRows, replaceWords } from './asset_exchange_words.js';
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 const MOST = 256 << 20;       // (asset_writes.UPLOAD_BYTES: the server refuses more before a byte is kept)
@@ -232,11 +232,10 @@ export function createAssetImport({ els, onImported, onBundle = () => {}, onReim
     if (!check || job !== mine) return;
     if (!check.ok) { bundleRefused(check); return; }
     // (a conflict starts as Keep both: nothing of the library is replaced unless asked)
-    for (const r of [...check.plan.models, ...(check.plan.prefab ? [check.plan.prefab] : [])]) if (r.state === 'conflict') mine.choices[r.key] = 'keep';
+    for (const r of judgedRows(check.plan)) if (r.state === 'conflict') mine.choices[r.key] = 'keep';
     bundleFound(mine);
   }
-  const seenOf = plan => Object.fromEntries([...plan.models, ...(plan.prefab ? [plan.prefab] : [])]
-    .map(r => [r.key, { state: r.state, revision: r.here?.revision ?? null }]));
+  const seenOf = plan => Object.fromEntries(judgedRows(plan).map(r => [r.key, { state: r.state, revision: r.here?.revision ?? null }]));
 
   // ---- a reimport: what the new file changes, and Reimport
   async function startReimport({ id, name, revision }, file) {
@@ -311,8 +310,8 @@ export function createAssetImport({ els, onImported, onBundle = () => {}, onReim
       if (e.status === 409 && e.body?.code === 'changed' && e.body.plan) {
         // (the library moved since the check: the rows again as it is now, the choices kept where they still apply)
         mine.check = { ...mine.check, plan: e.body.plan };
-        for (const key of Object.keys(mine.choices)) if (!e.body.plan.models.concat(e.body.plan.prefab ?? []).some(r => r.key === key && r.state === 'conflict')) delete mine.choices[key];
-        for (const r of [...e.body.plan.models, ...(e.body.plan.prefab ? [e.body.plan.prefab] : [])]) if (r.state === 'conflict') mine.choices[r.key] ??= 'keep';
+        for (const key of Object.keys(mine.choices)) if (!judgedRows(e.body.plan).some(r => r.key === key && r.state === 'conflict')) delete mine.choices[key];
+        for (const r of judgedRows(e.body.plan)) if (r.state === 'conflict') mine.choices[r.key] ??= 'keep';
         bundleFound(mine);
         message(`Nothing was imported: ${e.message} The rows say how it stands now.`, true);
         return;

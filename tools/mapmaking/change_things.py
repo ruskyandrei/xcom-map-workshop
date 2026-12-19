@@ -436,7 +436,7 @@ class ThingChanges:
     def zones_of(c):
         """A made piece's `materials` field as the generators take it (piece_sources.zoned), its refusal a PatchError."""
         if c.get('materials') is not None and not isinstance(c['materials'], dict):
-            raise PatchError('materials is {zone: a game material\'s path}', 'bad-material')
+            raise PatchError('materials is {zone: a game material\'s path, or {asset, revision}}', 'bad-material')
         return c.get('materials')
 
     def op_shell(self, c):
@@ -549,18 +549,23 @@ class ThingChanges:
         entry = self.target(c['target'], c.get('was'))
         g, _ = self.made_numbers(entry)
         zone = '%s.surface' % c['zone'] if c['zone'] in ('A', 'B') else c['zone']
-        if c.get('material') is not None and not isinstance(c['material'], str):
-            raise PatchError('material is a game material\'s path, Package.Group.Name (mapmaker looks material --on %s), or '
-                             'null' % {'fracWall': 'wall', 'fracSlab': 'floor', 'ground': 'ground'}[g['kind']], 'bad-material')
-        if c.get('mapping') is not None and c.get('material') is None:
+        m = c.get('material')
+        mine = isinstance(m, dict) and set(m) == {'asset', 'revision'}
+        if m is not None and not isinstance(m, str) and not mine:
+            raise PatchError('material is a game material\'s path, Package.Group.Name (mapmaker looks material --on %s), a '
+                             'material from pictures {asset, revision} (mapmaker looks material --mine), or null'
+                             % {'fracWall': 'wall', 'fracSlab': 'floor', 'ground': 'ground'}[g['kind']], 'bad-material')
+        if c.get('mapping') is not None and m is None:
             raise PatchError('a mapping goes with a material: clearing a zone takes its mapping out too', 'bad-material')
         try:
-            out = made_materials.set_zone(g, zone, None if c.get('material') is None
-                                          else made_materials.game_zone(c['material'], c.get('mapping')))
+            out = made_materials.set_zone(g, zone, None if m is None else (
+                made_materials.asset_zone(m['asset'], m['revision'], c.get('mapping')) if mine
+                else made_materials.game_zone(m, c.get('mapping'))))
         except made_materials.ZoneError as error:
             raise PatchError('%s: its %s: %s' % (entry.target, zone, error), 'bad-material') from None
         self.set_made(entry, g, out[MADE_KINDS[g['kind']]])
-        self.say('%s %s %s' % (entry.target, zone, 'names %s' % c['material'] if c.get('material') else 'names no material'))
+        what = ('the material %s (revision %d)' % (m['asset'], m['revision']) if mine else m)
+        self.say('%s %s %s' % (entry.target, zone, 'names %s' % what if m else 'names no material'))
 
     def op_opening(self, c):
         """An opening of a made wall (along it, up) or a hole of a made floor (across it) moved, or its edges set."""

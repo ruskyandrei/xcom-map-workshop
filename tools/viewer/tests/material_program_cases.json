@@ -4,7 +4,7 @@
   "base": "172d031942d928ea4848ee82989329c6",
   "values": {},
   "program": {
-   "version": 1,
+   "version": 2,
    "shaders": {
     "base": "TBasePassPixelShaderFNoLightMapPolicyNoSkyLightWithoutTranslucentFOW",
     "baseId": "e32140d746f000b8fcca01a45fec9778",
@@ -825,7 +825,7 @@
   "base": "acad640d49963317188f94ad316e49b8",
   "values": {},
   "program": {
-   "version": 1,
+   "version": 2,
    "shaders": {
     "base": "TBasePassPixelShaderFNoLightMapPolicyNoSkyLightWithoutTranslucentFOW",
     "baseId": "f57d29ba4ddd6120af821e9910fd3d82",
@@ -854,21 +854,6 @@
       "bias": 0.0
      },
      null,
-     null
-    ],
-    "i1": [
-     {
-      "kind": "cameraVector",
-      "component": 0
-     },
-     {
-      "kind": "cameraVector",
-      "component": 1
-     },
-     {
-      "kind": "cameraVector",
-      "component": 2
-     },
      null
     ]
    },
@@ -1237,17 +1222,6 @@
      ]
     },
     {
-     "op": "nrm",
-     "d": "nr1",
-     "m": "xyz",
-     "s": [
-      {
-       "r": "i1",
-       "w": "xyzw"
-      }
-     ]
-    },
-    {
      "op": "texld",
      "d": "nr2",
      "m": "xyz",
@@ -1291,56 +1265,6 @@
        "w": "xyzw"
       }
      ]
-    },
-    {
-     "op": "dp3",
-     "d": "nr1",
-     "m": "w",
-     "s": [
-      {
-       "r": "nr3",
-       "w": "xyzw"
-      },
-      {
-       "r": "nr1",
-       "w": "xyzw"
-      }
-     ]
-    },
-    {
-     "op": "mul",
-     "d": "nr2",
-     "m": "xyz",
-     "s": [
-      {
-       "r": "nr1",
-       "w": "wwww"
-      },
-      {
-       "r": "nr3",
-       "w": "xyzw"
-      }
-     ]
-    },
-    {
-     "op": "mad",
-     "d": "nr1",
-     "m": "xyz",
-     "s": [
-      {
-       "r": "nr2",
-       "w": "xyzw"
-      },
-      {
-       "r": "k9",
-       "w": "xxxx"
-      },
-      {
-       "r": "nr1",
-       "w": "xyzw",
-       "n": 1
-      }
-     ]
     }
    ],
    "outputs": {
@@ -1365,7 +1289,7 @@
      "m": "xyz"
     },
     "normal": {
-     "r": "nr1",
+     "r": "nr3",
      "m": "xyz"
     }
    },
@@ -1463,9 +1387,9 @@
     0.32325
    ],
    "normal": [
-    -0.415319,
-    -0.735747,
-    0.534964
+    0.11547,
+    0.57735,
+    -0.80829
    ]
   }
  },
@@ -1483,7 +1407,7 @@
    }
   },
   "program": {
-   "version": 1,
+   "version": 2,
    "shaders": {
     "base": "TBasePassPixelShaderFNoLightMapPolicyNoSkyLightWithoutTranslucentFOW",
     "baseId": "09268cad47d52594e1b238a276851b07",
@@ -1531,21 +1455,6 @@
       "kind": "worldPosition",
       "component": 3
      }
-    ],
-    "i2": [
-     {
-      "kind": "cameraVector",
-      "component": 0
-     },
-     {
-      "kind": "cameraVector",
-      "component": 1
-     },
-     {
-      "kind": "cameraVector",
-      "component": 2
-     },
-     null
     ]
    },
    "constants": {
@@ -1961,17 +1870,6 @@
      ]
     },
     {
-     "op": "nrm",
-     "d": "nr1",
-     "m": "xyz",
-     "s": [
-      {
-       "r": "i2",
-       "w": "xyzw"
-      }
-     ]
-    },
-    {
      "op": "add",
      "d": "nr0",
      "m": "y",
@@ -2060,56 +1958,6 @@
        "w": "xyzw"
       }
      ]
-    },
-    {
-     "op": "dp3",
-     "d": "nr1",
-     "m": "w",
-     "s": [
-      {
-       "r": "nr4",
-       "w": "xyzw"
-      },
-      {
-       "r": "nr1",
-       "w": "xyzw"
-      }
-     ]
-    },
-    {
-     "op": "mul",
-     "d": "nr3",
-     "m": "xyz",
-     "s": [
-      {
-       "r": "nr1",
-       "w": "wwww"
-      },
-      {
-       "r": "nr4",
-       "w": "xyzw"
-      }
-     ]
-    },
-    {
-     "op": "mad",
-     "d": "nr1",
-     "m": "xyz",
-     "s": [
-      {
-       "r": "nr3",
-       "w": "xyzw"
-      },
-      {
-       "r": "k8",
-       "w": "xxxx"
-      },
-      {
-       "r": "nr1",
-       "w": "xyzw",
-       "n": 1
-      }
-     ]
     }
    ],
    "outputs": {
@@ -2134,7 +1982,7 @@
      "m": "xyz"
     },
     "normal": {
-     "r": "nr1",
+     "r": "nr4",
      "m": "xyz"
     }
    },
@@ -2232,9 +2080,9 @@
     0.35
    ],
    "normal": [
-    -0.415319,
-    -0.735747,
-    0.534964
+    0.11547,
+    0.57735,
+    -0.80829
    ]
   }
  },
@@ -2243,7 +2091,7 @@
   "base": "210096484b8aa84db07faa8a4e2ba95b",
   "values": {},
   "program": {
-   "version": 1,
+   "version": 2,
    "shaders": {
     "base": "TBasePassPixelShaderFNoLightMapPolicyNoSkyLightWithoutTranslucentFOW",
     "baseId": "7a2f7eb942ae16c1e353e0903fcac7f3",
@@ -2303,21 +2151,6 @@
      },
      null,
      null
-    ],
-    "i2": [
-     {
-      "kind": "cameraVector",
-      "component": 0
-     },
-     {
-      "kind": "cameraVector",
-      "component": 1
-     },
-     {
-      "kind": "cameraVector",
-      "component": 2
-     },
-     null
     ]
    },
    "constants": {
@@ -2364,14 +2197,6 @@
       16.0
      ],
      "uniform": "SpcColor_SpcGloss"
-    },
-    "k7": {
-     "value": [
-      0.0,
-      2.0,
-      1.0,
-      0.3333333432674408
-     ]
     }
    },
    "textures": {
@@ -2605,37 +2430,6 @@
        "w": "xyzw"
       }
      ]
-    },
-    {
-     "op": "nrm",
-     "d": "nr1",
-     "m": "xyz",
-     "s": [
-      {
-       "r": "i2",
-       "w": "xyzw"
-      }
-     ]
-    },
-    {
-     "op": "mad",
-     "d": "nr1",
-     "m": "xyz",
-     "s": [
-      {
-       "r": "nr1",
-       "w": "zzzz"
-      },
-      {
-       "r": "k7",
-       "w": "xxyw"
-      },
-      {
-       "r": "nr1",
-       "w": "xyzw",
-       "n": 1
-      }
-     ]
     }
    ],
    "outputs": {
@@ -2654,13 +2448,11 @@
     "specular": {
      "r": "ssr4",
      "m": "xyz"
-    },
-    "normal": {
-     "r": "nr1",
-     "m": "xyz"
     }
    },
-   "refused": {}
+   "refused": {
+    "normal": "end: only the camera's reflection is dotted with the lightmap basis (a folded normal)"
+   }
   },
   "inputs": {
    "uv0": [
@@ -2740,11 +2532,6 @@
     0.0225,
     0.1225,
     0.3025
-   ],
-   "normal": [
-    -0.206284,
-    0.309426,
-    0.928279
    ]
   }
  }

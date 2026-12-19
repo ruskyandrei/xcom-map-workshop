@@ -13,7 +13,7 @@
 // Here too: a piece's zones' slots from its look's zone table (pieceZones), a zone's mapping read and written
 // (zoneMapping, withZoneMapping) and the mapping the Build gives a zone that names none (lowered: the server's
 // answer's slotMapping or surfaces). Pure: it imports made_materials.js and made_zones.js.
-import { bases, faceBase, gameZone, isEntry, LATER, MAPPING_ROLE, pathOf, setZone, STATUS_WORDS, ZONES, zoneOf } from './made_materials.js';
+import { assetOf, bases, faceBase, gameZone, isEntry, LATER, MAPPING_ROLE, pathOf, setZone, STATUS_WORDS, ZONES, zoneOf } from './made_materials.js';
 import { ID_LOOK_ZONES, pieceSlots } from './made_zones.js';
 
 /** Each kind's zone rows, in the panel's order: { zone, label, face?, fold?, tag?, title }. */
@@ -37,7 +37,7 @@ export const ZONE_ROWS = Object.freeze({
 });
 /** The words a row not settable yet says, by zone (made_materials.py LATER_WORDS says why at length). */
 const LATER_TITLES = {
-  inside: "Left to the look for now: what a break shows inside keeps the look's own material until a game run shows what those faces draw",
+  inside: "Left to the look for now: the game's floors and roofs have no faces of their own for what a break shows inside them",
   caps: "A wall's top and bottom draw in its trims' slot: set the trims", ends: "A wall's ends draw as its faces do",
   edges: "A floor's edges draw in its top's slot: set the top", sides: "A ground shape's sides draw in its top's slot: set the top",
 };
@@ -64,7 +64,8 @@ export function pieceZones(kind, n, own, others = {}, ownMesh = null) {
 
 /** The rows a made piece shows: [{ zone, label, title, face, fold, tag, settable, later, state ('named': the zone names
  *  its material; 'via': the zone of the face's surface names it for this band; 'look': the look's own), path (the
- *  material shown, null for the look's own), via (the zone naming it), slots, row (the server's answer row), warn
+ *  material shown, null for the look's own), asset (a material made from pictures named instead: {asset, revision}, or
+ *  null), via (the zone naming it), slots, row (the server's answer row), warn
  *  (what the Build does instead, in words, or null) }]. A face's band and the trims show only where the look draws a
  *  slot for them (`zones`: pieceZones', null when not known: then a band shows only when named); what a break shows
  *  shows where the look has its slot. `answer`: the server's lowering of the piece (made_zone_wiring.js), or null
@@ -85,6 +86,8 @@ export function zoneRows(kind, g, zones, answer = null) {
     out.push({ ...spec, face: spec.face ?? null, fold: spec.fold ?? null, tag: spec.tag ?? null,
                settable: settable(kind, zone), later: later(kind, zone), state, via,
                path: pathOf(entry) ?? (via ? pathOf(surface) : null), slots,
+               // (a material made from pictures, {asset, revision}: named by the server's row's label)
+               asset: assetOf(entry) ?? (via ? assetOf(surface) : null),
                row: state === 'look' ? null : row, warn: state === 'look' ? null : warnOf(row),
                ...(later(kind, zone) ? { laterTitle: LATER_TITLES[zone] ?? "Left to the look for now" } : {}) });
   }
@@ -120,7 +123,7 @@ export const zoneMapping = (g, zone) => zoneOf(g, zone)?.mapping ?? null;
 export function withZoneMapping(g, zone, surface) {
   const entry = zoneOf(g, zone);
   if (!entry) return { problem: { code: 'zone-unnamed', words: 'name a material on it first: a mapping goes with its material' } };
-  if (!MAPPING_ROLE[zone.split('.').pop()]) return { problem: { code: 'zone-mapping', words: "a trim's strips keep their own mapping" } };
+  if (!MAPPING_ROLE[zone.split('.').pop()]) return { problem: { code: 'zone-mapping', words: zone === 'inside' ? "the faces a break shows keep their look's mapping" : "a trim's strips keep their own mapping" } };
   const { mapping: _was, ...rest } = entry;
   return setZone(g, zone, surface ? { ...rest, mapping: structuredClone(surface) } : rest);
 }

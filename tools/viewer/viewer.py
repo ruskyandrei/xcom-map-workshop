@@ -1369,10 +1369,19 @@ class Handler(SimpleHTTPRequestHandler):
                 if not isinstance(request, dict): raise ProjectError(400, 'Send a JSON object.')
                 if parts[1] == 'search.json': self.send_json(200, runner.search(request))
                 # (the material picker's list for a kind of made piece, or a few paths judged: material_offer.py)
-                elif parts[1] == 'offer.json': self.send_json(200, runner.offer(request))
+                elif parts[1] == 'offer.json':
+                    # (the user's materials made from pictures beside them, `mine`: material_offer.mine)
+                    import asset_store
+                    store = asset_store.AssetStore(self.builds.assets) if self.builds is not None and self.builds.assets else None
+                    self.send_json(200, runner.offer(request, store))
                 elif parts[1] == 'entries.json': self.send_json(200, runner.entries(request.get('paths')))
-                # (a made piece's named zones lowered as the Build lowers them: material_index.py zones)
-                elif parts[1] == 'zones.json': self.send_json(200, runner.zones(request.get('generated')))
+                # (a made piece's named zones lowered as the Build lowers them: material_index.py zones; a material from
+                # pictures read from the asset store as it is now, material_page.Live)
+                elif parts[1] == 'zones.json':
+                    import asset_store
+                    import material_page
+                    store = asset_store.AssetStore(self.builds.assets) if self.builds is not None and self.builds.assets else None
+                    self.send_json(200, runner.zones(request.get('generated'), material_page.Live(store)))
                 else: self.send_json(200, runner.records(request.get('paths')))
             elif len(parts) == 3 and parts[1] in ('textures', 'swatches') and method == 'GET':
                 digest, _, suffix = parts[2].partition('.')
@@ -1416,7 +1425,7 @@ class Handler(SimpleHTTPRequestHandler):
             lit = lit or bake_preview.answer(self.bake_previews, method, parts[1:], query, store, self.body_json)
             # (an agent's reads and offers next: asset_offers.py; a write from the server's own origin only)
             import asset_offers
-            if method != 'GET' and parts[1:2] == ['models'] and parts[3:4] == ['offer'] and not self.same_origin():
+            if method != 'GET' and parts[1:2] in (['models'], ['materials']) and parts[3:4] == ['offer'] and not self.same_origin():
                 raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
             offered = None if lit is not None else asset_offers.answer(
                 method, parts[1:], query, store, self.builds.cache, self.body_json,
@@ -1438,6 +1447,14 @@ class Handler(SimpleHTTPRequestHandler):
             import asset_break_page
             broke = None if lit or offered or exchanged else asset_break_page.answer(method, parts[1:], store, self.builds.cache, self.body_json)
             weighed = lit or offered or exchanged or broke or asset_weight_answer(self, method, parts[1:], query, store)
+            # (a material made from pictures: its listing, page record and sample, material_page.py)
+            import material_page
+            pictured = None if weighed is not None or method != 'GET' else material_page.answer(
+                parts[1:], query, store, self.builds.cache, lambda: asset_page.control_material(self.library))
+            if pictured is not None and isinstance(pictured[1], material_page.File):
+                self.send_bytes(bytes(pictured[1]), 'image/png')
+                return True
+            weighed = weighed or pictured
             if weighed is not None:
                 status, answer = weighed
             elif method == 'GET' and not asset_writes.reads(parts[1:]):
