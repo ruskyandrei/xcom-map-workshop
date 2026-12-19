@@ -277,7 +277,8 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   another game's tab (on lab3, an old Ironman game's): the tabs at its top are the profile's games, `key Q` and
   `key E` move between them, and the run's save is the `QUICKSAVE` dated now; change tabs until the shot shows it
   (F-485). After the load, `key 0x91` on lab3 (above), then read the units again; a `shot` sent before it is typed
-  as keys and lost, so a load's first seconds can't be pictured. The run's saves and the profile are put back when
+  as keys and lost, so a load's first seconds can't be pictured. If console lines after it still go in as keys (an
+  ability's view opens, the camera stays), the console is off: `key ESCAPE`, `key 0x91` again (F-818). The run's saves and the profile are put back when
   the session ends, so no save outlives it.
 - If `send` stops with a `charmap` error, a log line held a character the console's code page lacks: run the tool
   with `PYTHONIOENCODING=utf-8`.

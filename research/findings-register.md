@@ -12,6 +12,11 @@ Statuses:
 
 ## Open now
 
+- F-811, F-813, F-815 (19 December, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md), stage
+  L4a's kit of five materials made from pictures, by day). Every use drew, lit, broke, saved and gave cover as its
+  twin (F-810, F-814, F-816); the colours are the pictures' under the map's warm light (F-812); the dune sand's
+  DirectX normal map lit from the sun's side (F-813). Left: the dado's end returns a few units off (KB-149), its
+  diamonds on a shaded face, the walls' relief measured, a floor's top in a lit room, footsteps on PM_Dirt.
 - F-724, F-726, F-727 (19 December, [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md), stage B1's
   trial of models that break from their records, by day). Gone, wrecks moved, turned, sized and mirrored, groups and
   cuts break as recorded, the wreck's tiles are its forecast with its top a floor (a whole model's too), the fire lasts
@@ -6842,6 +6847,9 @@ second take).
   tint; the opaque pane beside them shows plainly. Not settled: whether that is the master's own look in shade (its
   program reads a reflection colour and a fixed opacity) or a fault of the slot. A picture of the game's own glass from
   its shaded side, or a pane turned away from the sun, would settle it.
+- **EXP-199** (19 December): the game's own window glass (the truck stop's store) from its shaded side shows the floor
+  behind it under a grey veil and no face of its own beyond that and its frame (F-817): little, as ours, though not
+  nothing. Our panes' thin edge lines against its veil were not compared side by side.
 
 ### F-743 · A double-sided slot's backs draw in the game
 **Verified** in [EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md) (19 December 2026).
@@ -6926,9 +6934,13 @@ traps, in the game-test skill).
 - So a wall's face and band, its trim, a floor's or roof's top and underside, a ground shape's top and a model's slot
   are each built on `PROP_Objects` by the recipe (`material_pictures.USE_BASES`), one instance a material and base
   shared by every use; `BLDG_Enterable` stays built and not offered. Its physical material is its surface's.
+- **Played** (19 December, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md)): every use drew and
+  lit beside its twin by day (F-810); the colours are the pictures' under the map's light (F-812).
 
 ### F-801 · A broken made piece keeps a material made from pictures round its hole
-**Built** (19 December 2026, stage L4a; read back from the trial's package, EXP-199 not played).
+**Verified** (19 December 2026, stage L4a; read back from the trial's package, played in
+[EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md): W1, W2 and W3 kept theirs round their holes and
+after a reload, F-814).
 - The instance is given no destroyed twin: a fracturing piece's `DestroyedMaterials` entry for its slot is left empty
   (the game then keeps the slot's material when its fragments break: F-590), and the donor's own destroyed entry is
   never left in its place (F-599). The trial's W1, W2, W3, the room's floor and roof and both placements of the prefab
@@ -6947,6 +6959,9 @@ traps, in the game-test skill).
   row at the band's foot. A 192-unit picture is squeezed 6 % up such a band; along the wall it keeps its repeat.
 - The wall's end returns (16 units across) are in the band's slot too and keep the look's own mapping, so at a corner
   the picture's foot stands up to 11 units off the face's. Section 41's map may want them mapped with the faces.
+- **Played** (19 December, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md)): one band at the
+  foot of the sunlit face, no repeat up the wall; each end return's diamond a little lower than the face's row at the
+  corner (F-811, KB-149).
 
 ### F-804 · The page draws a made ground shape's top in no material
 **Open** (19 December 2026, EXP-199's page check, a headless page; [KB-148](../KNOWN-BUGS.md)).
@@ -6957,6 +6972,8 @@ traps, in the game-test skill).
   material.
 - The page binds a ground shape's donor's one material (`made_free.freeMesh` gives a ground one section) and has no
   material for the mesh's slot 2, so `zoneMaterials` maps a named top nowhere.
+- **EXP-199** (19 December): the game draws the named tops (G1's dune sand, G2's dry wash, the prefab's step) and G0's
+  asphalt: the Build is right, the page alone is wrong (F-810).
 
 ### F-805 · A Build failed on a zone naming a material from pictures: the named table keyed materials by path
 **Fixed** (19 December 2026, stage L4a, found by EXP-199's build).
@@ -6970,6 +6987,88 @@ traps, in the game-test skill).
   on disk and 1.34 MB in the game's memory, once a map however many pieces and slots name it (five materials: 6.55 MB
   on disk, 6.72 MB in memory, the forecast's figures equal to the build's measure within its rounding).
   `mapmaker asset show <id> --type material` gives each smaller size's figures.
+- **EXP-199** (19 December): the map loaded clean with the five; the game's memory was not read.
+
+### F-810 · Five materials made from pictures load clean and draw on every built use by day
+**Verified** (19 December 2026, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md): the baked
+`URB_TruckStop_L4aTrial`, one hidden run on lab3).
+- The log names no `XMW_M_` material and has no `bUsedWithStaticLighting`, `DefaultMaterial` or shader-map line, at
+  the start or after a reload.
+- Beside their twins, lit by the afternoon sun: limewash on a wall's faces (W1) and its crown trim (W3), the blue dado
+  on W1's and the prefab's bands, sandstone on a low wall's faces (W2), a roof's top (R1) and a model's slot (M1), dune
+  sand and dry wash on ground tops (G1, G2, the prefab's step). None black, white, checkered, glowing or stretched;
+  the prefab's two placements alike.
+- So a wall face, a band fitted once, a trim, a roof's top, a ground top, a model's slot and a prefab's pieces can be
+  offered as built. A floor's top in a closed room was not judged (F-815).
+
+### F-811 · A dado fitted once draws as one band at the wall's foot; its end returns sit a few units off
+**Verified on the sunlit face** (19 December 2026, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md),
+W1's face 2 close and its two ends).
+- From the foot: the look's own strip, a solid teal band about a fifth of the band, a thin line and a row of diamonds,
+  plaster to the band's top (192), limewash above. No repeat up the wall, continuous along three tiles. At the join
+  the mean colour is the same within 2 %; with the contrast tripled a faint straight line shows.
+- Each 16-unit end return shows teal at its foot and a diamond a little lower than the face's row at the corner, the
+  offset F-803 forecast (up to 11 units). KB-149.
+- **Not seen:** the diamonds on face 1 in shade (the camera stayed steep at yaw 115, F-818).
+
+### F-812 · The kit's colours in the game differ from its previews by the map's light
+**Measured** (19 December 2026, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md): mean colour of
+a sunlit patch in the game's pictures, the kit's preview renders and its colour pictures).
+- Game against preview (RGB): limewash 181, 136, 110 against 197, 167, 139 (16 % darker, pinker: hue 22 against 29);
+  dado teal 73, 83, 77 against 70, 98, 95 (as dark, greyer and greener: hue 147 against 175, saturation 0.06 against
+  0.16); sandstone 169, 116, 68 against 166, 119, 74 (within 2 %); dune sand 207, 128, 74 against 225, 175, 111 (22 %
+  darker, redder: 25 against 33); dry wash 188, 121, 80 against 208, 155, 104 (19 % darker, 23 against 29).
+- The map's light: a trailer's sunlit white side reads red 1.22 and blue 0.91 of its green. Divided by that, every
+  hue returns to its colour picture's within 2 degrees (the sandstone 8 yellower); the game's brightness is 0.73 to
+  0.89 of the picture's.
+- **So** the material is drawn true; the afternoon's warm, dimmer light shifts it, a cool colour (the teal) the most.
+
+### F-813 · A DirectX normal map kept as it is lights a ground top from the sun's side
+**Verified for the dune sand** (19 December 2026, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md),
+G1 pictured straight down).
+- The picture registered to the dune sand's colour picture (correlation 0.42 in one of eight orientations, under 0.06
+  in the rest: its u along +x). The game's light (the picture over the colour) against N.L of the normal map with the
+  sun (from +x, -y, 40 degrees up): read as DirectX r = +0.29, as OpenGL r = -0.23.
+- The dry wash has too little relief to tell (r 0.0). The walls' plaster flakes and sandstone courses showed no light
+  from the wrong side by eye; not measured.
+
+### F-814 · Made walls keep materials made from pictures round their holes
+**Verified** (19 December 2026, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md); F-801's build).
+- One `ExplodeIt 192 1 35` south of W1, W2 and W3 and of each twin: a hole through each, limewash and the dado kept round
+  W1's, sandstone round W2's, the limewash crown on W3; the twins their own. Kept after a save and a reload.
+- The holes' inside faces drew flat black on all six walls: the package was built before F-831's light for them.
+- A burst on the room's ground storey broke its walls there and opened its floor and roof over that tile; the roof's
+  sandstone top kept over the rest.
+
+### F-815 · A made room's sandstone roof top draws in the sun; its floor top was seen only cut away, dark
+**Seen** (19 December 2026, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md), R1).
+- From outside, the room whole: the roof's top in sandstone blocks, lit; the walls the look's brick.
+- The floor's top only with the room cut away (the cursor on storey 1, or a look-at in the room): dark, as every
+  closed made room's floor with no light inside (F-832). A floor's top in the material was not judged.
+
+### F-816 · Cover, walking and a save and reload by materials made from pictures are their twins'
+**Verified** (19 December 2026, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md)).
+- `goto` to the tile south of W1, W1-twin, W2 and W2-twin: each "stands on", `m_bInCover` True, cover 50.
+- A quicksave after the blasts and Load Game: every hole and material as before; cover 50 at the twins after the load.
+- A soldier walked five tiles over the dune sand; no log line names a surface or a sound: what the material's PM_Dirt
+  does to footsteps was not told. Bullet marks were not tried.
+
+### F-817 · The game's own window glass from its shaded side: see-through under a grey veil
+**Seen** (19 December 2026, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md), one picture of the
+truck stop's convenience store window, a pane facing away from the sun).
+- The floor behind it shows under a grey veil about a quarter darker than the floor beside it; the pane has no face of
+  its own beyond the veil and its frame; no colour tint.
+- So the game's own glass also shows little from its shaded side (F-742).
+
+### F-818 · Hidden runs: the console off after a load, a steep camera at yaw 115, a tile that takes no teleport
+**Seen** (19 December 2026, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md); game-test skill).
+- After Load Game on lab3, `key 0x91` sent once the map was in still left the console off: the next console lines
+  went in as hotkeys and opened the shot view. `key ESCAPE` and `key 0x91` again turned it on.
+- At `SetCameraYaw 115` on URB_TruckStop_EWI the camera stayed steep whatever pitch `SetOverheadCameraParameters` asked
+  (-15 to -35, nearer or farther); at 295 the same pitch drew a low view.
+- `TeleportToCursor` onto (624, 720) did nothing, from 18 and from 9 tiles away; the soldier's own place held. A
+  neighbouring tile worked: read the soldier's place after a teleport.
+- A room was drawn cut away in some pictures with the look-at in or near it, and whole in others; not settled.
 
 ## The asset view's light (the asset library plan, stage L3b)
 
