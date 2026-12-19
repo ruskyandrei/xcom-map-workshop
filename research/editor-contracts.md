@@ -2790,8 +2790,8 @@ digest); a write is behind the server's same-origin check and answered with `Cac
 
 - **Bake preview** ([bake_preview.py](../tools/viewer/bake_preview.py), the routes under `/assets/bakes`):
   - **`GET /assets/bakes.json?asset=<id>`** gives `{version, running, estimate, triangles}`. `running` is a job running
-    now (its view), or null. `estimate` is `{seconds, from: last | size, last?}`: the last preview's time, or 40 s
-    plus 1.5 s for each thousand triangles.
+    now (its view), or null. `estimate` is `{seconds, from: last | size, last?}`: the last preview's time, or 12 s
+    plus 0.5 s for each thousand triangles.
   - **`POST /assets/bakes {asset, revision, digest, changes, stage, turn, look?}`** answers in one of three ways:
     - 200 `{state: ready, key, asset, kept: true, preview}` when a preview of exactly these inputs is kept;
     - 202 when it starts a job, giving the job's view `{id, asset, key, phase, progress, stage, error, errorCode,

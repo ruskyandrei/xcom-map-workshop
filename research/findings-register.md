@@ -17,6 +17,9 @@ Statuses:
   and flat), keeps all across a save, breaks with its group, and a car's blast on it is a car's. Left: the baked
   shadow a gone model leaves (KB-120), the fire preset's sound after a load (KB-121), the wreck forecast's low
   cover on tiles that become a floor (KB-122), the debris effects' looks, a second mesh's collision.
+- F-630, F-631 (19 December, stage L3b). The asset view's Bake preview, its stage light and As in map built and
+  checked offline; the trial for EXP-197 is built on a day map (F-631). Left: a model's live light in the Game look
+  draws sun-facing faces dark as the camera turns (F-630, KB-123).
 - F-654 (19 December, stage M2's second half). Game materials named on made pieces' zones are the project format's
   (F-653), built offline; the trial for EXP-195 waits on a day map: a wall's inside faces given a material, a raised
   floor broken from below and above, a roof, a building's wall cut down, a prefab's named pieces.
@@ -6548,6 +6551,41 @@ URB_Bar).
   colour and a normal picture (green turned round); `material_recipe` writes the instance (no physical material of its
   own: the master's). The trial writes it, and the control copied with the same pictures, into the staged map as
   objects of the map, the made pieces' slots pointed at them. What a later stage needs is in the plan's report.
+
+## The asset view's light (the asset library plan, stage L3b)
+
+### F-630 · A model's live light in the Game look draws faces turned to the sun dark, changing as the camera turns
+**Open** (19 December 2026, stage L3b's offline trial; KB-123).
+- **What was seen.** A plain box imported with no material (glTF's default: white, rough, metal) was opened in the
+  asset view in the Game look, lit live, under both Stage and As in map (URB_TruckStop_EWI's sun, 39.8 degrees up).
+  It drew black from the battle camera's first turn, with the sun behind the camera, top face included. At other
+  turns one face or the top lit, in the way of a highlight.
+- **What rules out the light and the mesh.**
+  - The floor's shadows fell the right way at every turn.
+  - Switching the sun's shadow off left it black.
+  - The Neutral look lit it grey, and a Bake preview of the specimen under As in map lit the same faces.
+  - In the page, the mesh's normals agree with its faces (2,999 sampled triangles, none against) and its matrix is
+    not mirrored. Its Diffuse is white and its packed mask black.
+- **Elsewhere.** The specimen (rail-bastion) showed the same: dark sides from the first turn. In the map view, a
+  placement lit by its Build (the sun live with its baked shadow, mark 6) had dark sun-facing sides beside lit game
+  props.
+- **Where the cause may be.** Not found. The slot is drawn by its control's own program (material_program.js): its
+  base program reads the camera vector in the model's tangent frame, whose bitangent sign is the game export's
+  convention. Whether this came with L1d's slots on their bases (merged into this branch the same day) was not
+  checked.
+
+### F-631 · EXP-197's trial: the specimen twice on a day map beside a game prop, with the asset view's pictures
+**Built offline, not yet played** (19 December 2026, stage L3b; EXP-197 to judge).
+- **The map.** URB_TruckStop_EWI, whose sun is a dominant directional light 39.8 degrees up from the south-east,
+  colour (1, 0.78, 0.64).
+- **What it holds** (built baked, in 93 s):
+  - the specimen at the import's size, in one mesh;
+  - a copy at 1.5 times its size and a light density of 0.6, which the Build cuts into two meshes;
+  - a copy of the map's own pallet of painted metal drums between them.
+- **Pictures.** The asset view's pictures of both models were taken under As in map, live and with a Bake preview
+  (14 s and 21 s), from the battle camera at zoom 1 and near, at 1600 by 1000. The map view's pictures of the
+  placements were taken in their Build's light.
+- **Where it is.** The notes and the checks for the game test are kept privately with the trial.
 
 ## Models that break (the asset library plan, stage B0)
 

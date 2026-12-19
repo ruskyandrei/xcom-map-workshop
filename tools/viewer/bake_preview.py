@@ -77,9 +77,9 @@ QUARTER = 16384
 STAGE_TIME = 13.0                   # the stage's sun record's time (sun_curve's: a noon light of the game's maps)
 LIGHT_RADIUS = (16.0, 4096.0)       # a test light's reach, game units
 LIGHT_BRIGHTNESS = (0.0, 16.0)
-# what a first bake costs when no preview has been made here yet (EXP-146: about 15 s for the light of one model
-# alone; the blank stage's own build adds its shell and its package): seconds, and seconds a thousand triangles
-FIRST_SECONDS, PER_THOUSAND = 40.0, 1.5
+# what a first bake costs when no preview has been made here yet: seconds, and seconds a thousand triangles (stage
+# L3b's trial: a 12-triangle box 9 to 12 s, the 20,988-triangle specimen 14 s in one mesh and 21 s cut in two)
+FIRST_SECONDS, PER_THOUSAND = 12.0, 0.5
 _TOOLS = None
 
 
