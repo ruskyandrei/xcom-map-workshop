@@ -467,7 +467,9 @@ def model(store, cache, aid, control=None):
                           bounds=bounds_of(page['facts']['box'])),
                 slots=[dict(name=s['name'], material='asset:%s:m%d' % (digest[:16], k),
                             glow=float(glows.get(s['name'], material_make.GLOW)),
-                            **({'bound': bound[s['name']]} if s['name'] in bound else {}),
+                            **({'bound': bound[s['name']], 'binding': next(
+                                dict(x['material']) for x in record['slots'] if x.get('name') == s['name'])}
+                               if s['name'] in bound else {}),
                             **({'base': s['plan']['base'], 'draws': s['plan']['draws'], 'backs': s['plan']['backs']}
                                if s.get('plan') else {}))
                        for k, s in enumerate(page['slots'])],

@@ -230,6 +230,14 @@ class Jobs(Store):
             time.sleep(.02)
         self.fail(str(self.previews.status(job_id)))
 
+    def cleared(self, job_id):
+        """Whether the job's temporary output is gone: the job says its end first and deletes after, so wait for
+        the deletion a moment."""
+        end = time.monotonic() + 10
+        while self.previews.folder(job_id).exists() and time.monotonic() < end:
+            time.sleep(.02)
+        return not self.previews.folder(job_id).exists()
+
     def test_a_job_runs_to_ready_and_is_kept(self):
         status, view = self.previews.start('box', self.request(changes=dict(size=1.5)), self.store)
         self.assertEqual((status, view['state']), (202, 'running'))
@@ -250,7 +258,7 @@ class Jobs(Store):
         self.gate.write_text('go')
         ready = self.wait(view['id'], 'ready')
         self.assertEqual(ready['preview']['key'], view['key'])
-        self.assertFalse(self.previews.folder(view['id']).exists(), 'the temporary output is deleted')
+        self.assertTrue(self.cleared(view['id']), 'the temporary output is deleted')
         again, kept = self.previews.start('box', self.request(changes=dict(size=1.5)), self.store)
         self.assertEqual((again, kept['state'], kept['kept']), (200, 'ready', True))
         self.assertEqual(len(self.exported), 1)
@@ -271,7 +279,7 @@ class Jobs(Store):
         done = self.wait(view['id'], 'cancelled')
         self.assertNotIn('preview', done)
         self.assertFalse(self.exported)
-        self.assertFalse(self.previews.folder(view['id']).exists())
+        self.assertTrue(self.cleared(view['id']))
         self.assertIsNone(bake_preview.kept(self.cache, self.digest, view['key']))
 
     def test_one_at_a_time_and_the_shared_slot(self):

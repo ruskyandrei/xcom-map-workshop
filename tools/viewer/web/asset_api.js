@@ -37,12 +37,14 @@ export const cancelBake = job => call('POST', `/assets/bakes/${encodeURIComponen
 export const forecastWeight = (document, project = null) => call('POST', '/assets/weight', { document, project });
 
 /** A file sent to be imported, its progress told (`progress(sent, total)`): a promise of {upload, bytes, fileName}
- *  and `abort()`, which stops it (the promise then throws an Error with `aborted`); `bundle`: a bundle of assets. */
-export function uploadModel(file, progress = () => {}, { bundle = false } = {}) {
+ *  and `abort()`, which stops it (the promise then throws an Error with `aborted`); `bundle`: a bundle of assets;
+ *  `picture`: a material's picture (material_writes.py: its own pile, the reader's limit). */
+export function uploadModel(file, progress = () => {}, { bundle = false, picture = false } = {}) {
   const xhr = new XMLHttpRequest();
   const done = new Promise((resolve, reject) => {
     // (a bundle of assets, ?bundle=import: a larger limit, asset_writes.IMPORT_BYTES)
-    xhr.open('POST', `/assets/uploads?name=${encodeURIComponent(file.name ?? 'model.glb')}${bundle ? '&bundle=import' : ''}`);
+    xhr.open('POST', picture ? `/assets/pictures?name=${encodeURIComponent(file.name ?? 'picture')}`
+      : `/assets/uploads?name=${encodeURIComponent(file.name ?? 'model.glb')}${bundle ? '&bundle=import' : ''}`);
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.upload.onprogress = e => progress(e.loaded, e.lengthComputable ? e.total : file.size);
     xhr.onload = () => {
@@ -72,7 +74,35 @@ export const renameModel = (aid, expectedRevision, name) => saveModel(aid, expec
 export const duplicateModel = (aid, name = null) => call('POST', `/assets/models/${id(aid)}/duplicate`, name ? { name } : {});
 export const starModel = (aid, on) => call('POST', `/assets/models/${id(aid)}/favourite`, { on });
 export const deleteModel = (aid, expectedRevision) => call('DELETE', `/assets/models/${id(aid)}.json?expectedRevision=${expectedRevision}`);
-export const restoreModel = entry => call('POST', '/assets/restore', { kind: 'model', entry });
+/** A deleted asset put back (`kind` model or material; the deleted list's rows say theirs). */
+export const restoreModel = (entry, kind = 'model') => call('POST', '/assets/restore', { kind, entry });
+
+// ---- materials made from pictures (research/editor-contracts.md sections 27g and 27i; material_page.py,
+// material_writes.py, material_reading.py)
+/** The materials: {materials: [row], folder, deleted}, each row with its record's and sample's addresses and facts. */
+export const listMaterials = (words = '') => call('GET', `/assets/materials.json${words ? `?q=${encodeURIComponent(words)}` : ''}`, undefined,
+  { init: { cache: 'no-store' } });
+/** A material's page record (material_page.record). */
+export const readMaterial = aid => call('GET', `/assets/materials/${id(aid)}.json`, undefined, { init: { cache: 'no-store' } });
+/** A picture sent (uploadModel's, its pile): {done, abort}. */
+export const uploadPicture = (file, progress = () => {}) => uploadModel(file, progress, { picture: true });
+/** A picture let go. */
+export const dropPicture = token => call('DELETE', `/assets/pictures/${token}`).catch(() => null);
+/** The reading of pictures sent together: each one's role and why, the refusals, what is left out, the green, a name. */
+export const readPictures = uploads => call('POST', '/assets/materials/reading.json', { uploads });
+/** A draft's page record ({source?, pictures, fields, name}): what the material view draws before it is saved. */
+export const draftMaterial = body => call('POST', '/assets/materials/draft.json', body);
+/** A draft saved as a new material: {kind, id, name, revision}. */
+export const saveNewMaterial = body => call('POST', '/assets/materials.json', body);
+/** A material's edit at the revision it was made on ({expectedRevision, changes, pictures?, fields?, asNew?}). */
+export const saveMaterial = (aid, body) => call('PUT', `/assets/materials/${id(aid)}.json`, body);
+export const renameMaterial = (aid, expectedRevision, name) => saveMaterial(aid, { expectedRevision, changes: { name } });
+export const duplicateMaterial = (aid, name = null) => call('POST', `/assets/materials/${id(aid)}/duplicate`, name ? { name } : {});
+export const starMaterial = (aid, on) => call('POST', `/assets/materials/${id(aid)}/favourite`, { on });
+export const deleteMaterial = (aid, expectedRevision) => call('DELETE', `/assets/materials/${id(aid)}.json?expectedRevision=${expectedRevision}`);
+/** A saved material's own pictures as kept (asset_offers.files_of): {files: [{name, sha256, bytes}]}; a file's address. */
+export const materialFiles = aid => call('GET', `/assets/materials/${id(aid)}/files.json`, undefined, { init: { cache: 'no-store' } });
+export const materialFileAddress = (aid, name, sha256) => `/assets/materials/${id(aid)}/file?name=${encodeURIComponent(name)}&sha256=${sha256}`;
 
 // ---- passing assets on (research/editor-contracts.md section 27e; asset_exchange.py)
 /** What the upload would change of the model `aid` if it were reimported from it (asset_reimport.preview_of), or

@@ -87,7 +87,7 @@ def check_material_pick(browser, url, open_viewer_=open_viewer):
     assert st['title'] == "A material for face 1's surface" and m['groups'][0]['words'] == 'Brick', (st['title'], m['groups'][:3])
     assert "materials can go on a wall's face" in m['status'] and 'untried' not in m['status'].lower(), m['status']
     page.locator('.lookpicker .matchips button[data-chip="mine"]').click()
-    assert 'not in the library yet' in page.locator('.lookpicker .lookempty').inner_text()
+    assert 'None of your materials yet' in page.locator('.lookpicker .lookempty').inner_text()
     page.locator('.lookpicker .matchips button[data-chip="all"]').click()
     page.mouse.move(2, 2)
     page.wait_for_function(f"{STATE}.materials.cards.some(c => c.picture === 'shown')", timeout=90000)

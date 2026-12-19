@@ -5,9 +5,9 @@
 // Python side, so no case file is shared.
 // Run: node tools/viewer/tests/material_side_test.mjs
 import assert from 'node:assert/strict';
-import { cardWords, CHIPS, groupsOf, MINE_EMPTY, OPEN_UNDER, pointerWords, samplePictureKey, sampleUvs, settingsOf, shownRows,
+import { cardWords, CHIPS, groupsOf, MINE_EMPTY, mineRows, OPEN_UNDER, pointerWords, samplePictureKey, sampleUvs, settingsOf, shownRows,
          statusWords } from '../web/material_side.js';
-import { lowered, pieceZones, settable, later, warnOf, withZoneMapping, withZoneMaterial, ZONE_ROWS, zoneRows } from '../web/zone_rows.js';
+import { lowered, pieceZones, settable, later, warnOf, withZoneMapping, withZoneMaterial, ZONE_ROWS, zoneHeights, zoneRows } from '../web/zone_rows.js';
 import { assetZone, setZone, strippedRequest, zoneOf } from '../web/made_materials.js';
 
 const row = (path, kind, more = {}) => ({ path, name: path.split('.').at(-1), kind, tags: ['City'], tiling: 'tiles', repeat: [192, 192],
@@ -19,7 +19,7 @@ const kinds = [{ key: 'brick', words: 'Brick' }, { key: 'stone', words: 'Stone a
 
 // -- the filters
 assert.deepEqual(CHIPS.map(([k]) => k), ['all', 'game', 'mine']);
-assert.ok(MINE_EMPTY.includes('not in the library yet') && !/untried/i.test(MINE_EMPTY));
+assert.ok(MINE_EMPTY.includes('None of your materials yet') && !/untried/i.test(MINE_EMPTY));
 const all = { chip: 'all', setting: '', tiles: false, favourites: false, refused: false };
 assert.deepEqual(shownRows(rows, [], all).map(r => r.path), ['P.Brick_A', 'P.Brick_B', 'P.Stone_A']);
 assert.equal(shownRows(rows, [], { ...all, refused: true }).length, 4);
@@ -44,6 +44,32 @@ groups = groupsOf(many, { kinds, perRow: 5, open: new Set(['brick']) });
 assert.deepEqual([groups[0].rows.length, groups[0].more], [OPEN_UNDER + 2, 0]);
 // a kind the server names that the list doesn't know goes under Other
 assert.equal(groupsOf([row('P.X', 'newkind')], { kinds }).at(-1).key, 'other-kinds');
+
+// -- the user's materials from pictures (stage L4b): the offer's `mine` rows, given their paths; Mine lists them
+// alone, Game the game's alone; the groups put the project's first, then the user's, then the game's kinds, then the
+// game's parent materials, then those that can't go there
+const mineList = mineRows({ mine: [
+  { asset: 'limewash', revision: 3, name: 'Limewash', mine: true, kind: 'plaster', tags: ['Desert'], tiling: 'tiles', repeat: [192, 192], status: 'offered',
+    weight: { disk: 9e5, memory: 1.4e6 }, uses: ['wall', 'floor', 'ground', 'slot'] },
+  { asset: 'blue-dado', revision: 1, name: 'Blue dado', mine: true, kind: 'paint', tags: [], tiling: 'bands', repeat: [192, 96], status: 'offered', uses: ['wall'] },
+  { asset: 'broken', name: 'broken', mine: true, kind: 'other', status: 'refused', why: 'its files are damaged on disk', code: 'material-damaged' }] });
+assert.deepEqual(mineList.map(r => r.path), ['asset:limewash', 'asset:blue-dado', 'asset:broken']);
+const both = [...rows, row('P.BLDG_Enterable', 'brick', { parent: true }), ...mineList];
+assert.deepEqual(shownRows(both, [], { ...all, chip: 'mine' }).map(r => r.path), ['asset:limewash', 'asset:blue-dado']);
+assert.ok(shownRows(both, [], { ...all, chip: 'game' }).every(r => !r.mine));
+assert.deepEqual(shownRows(both, [], { ...all, tiles: true, chip: 'mine' }).map(r => r.path), ['asset:limewash']);
+groups = groupsOf(shownRows(both, [], { ...all, refused: true }), { kinds, project: new Set(['asset:blue-dado']), noun: "a wall's face" });
+assert.deepEqual(groups.map(g => [g.key, g.count]), [['project', 1], ['mine', 1], ['brick', 2], ['stone', 1], ['parents', 1], ['refused', 2]]);
+assert.equal(groups.find(g => g.key === 'parents').words, "The game's parent materials");
+let mw = cardWords(mineList[0], { zoneWords: "face 1's surface" });
+assert.equal(mw.line, 'Yours, from pictures · repeat 192');
+assert.equal(mw.title, ['Limewash (limewash, revision 3)', 'From: your pictures (limewash, revision 3)', 'Repeat: 192 × 192',
+                        'In a map: about 1.4 MB, once however many pieces name it', "Goes on: walls, floors and roofs, ground, models' slots",
+                        "Click to put it on face 1's surface"].join('\n'));
+assert.match(cardWords(mineList[1]).title, /Repeat: 192 × 96, along and fitted once up/);
+assert.match(pointerWords(mineList[0]), /^Limewash · from your pictures/);
+assert.equal(cardWords(mineList[2]).disabled, true);
+assert.deepEqual(cardWords(row('P.BLDG_Enterable', 'brick', { parent: true })).tags[0][0], 'Parent');
 
 // -- a card's words: its source and repeat, its tags, the tooltip's facts, why one can't be chosen
 let w = cardWords(rows[0], { here: 'URB_Bar', zoneWords: "face 1's surface" });
@@ -122,11 +148,27 @@ const mineRow = zoneRows('fracWall', mine, zones, { rows: [{ zone: 'A.band', sta
   .find(r => r.zone === 'A.band');
 assert.deepEqual([mineRow.state, mineRow.path, mineRow.asset, mineRow.row.label], ['named', null, { asset: 'blue-dado', revision: 2 }, 'Blue dado']);
 assert.equal(shown.find(r => r.zone === 'A.band').asset, null);
+assert.equal(mineRow.newer, null);
+// a newer revision the library holds (the lowering's slots say it): the row offers it, the record unchanged
+const newerRow = zoneRows('fracWall', mine, zones, { rows: [{ zone: 'A.band', status: 'named', slots: [0] }],
+                                                    slots: [{ slot: 0, asset: 'blue-dado', revision: 4, digest: 'x' }] }).find(r => r.zone === 'A.band');
+assert.deepEqual([newerRow.newer, newerRow.asset.revision], [4, 2]);
+// choosing one of the user's materials names {asset, revision}, without the mapping a game material had
+const mapped = withZoneMapping(withZoneMaterial(wall(), 'A.surface', 'P.Brick_A').generated, 'A.surface', { mode: 'size', modeV: 'fit', u: 192, v: 1 }).generated;
+assert.ok(zoneOf(mapped, 'A.surface').mapping);
+assert.deepEqual(zoneOf(withZoneMaterial(mapped, 'A.surface', { asset: 'limewash', revision: 3 }).generated, 'A.surface'),
+                 { material: { asset: 'limewash', revision: 3 } });
 assert.match(warnOf({ zone: 'trim', status: 'named', shared: ['A.surface'] }), /^Also drawn on face 1's surface/);
 assert.equal(warnOf(null), null);
 // the default mapping the Build gives a named zone
 assert.deepEqual(lowered('fracWall', 'A.surface', answer), { mode: 'size', u: 192, v: 192, world: true });
 assert.equal(lowered('fracWall', 'B.surface', answer), null);
+// a face zone's heights, the Build's (the answer's zoneHeights): where its texture handles stand (KB-142)
+const heighted = { ...answer, zoneHeights: [{ face: 'A', slots: [0, 1], heights: [12, 192] }] };
+assert.deepEqual(zoneHeights('fracWall', 'A.surface', heighted), [12, 192]);
+assert.equal(zoneHeights('fracWall', 'B.surface', heighted), null);
+assert.equal(zoneHeights('fracWall', 'trim', heighted), null);
+assert.equal(zoneHeights('fracSlab', 'top', heighted), null);
 assert.deepEqual(lowered('fracSlab', 'top', { rows: [{ zone: 'top', status: 'named', mapping: 'material' }], surfaces: { top: { mode: 'size', u: 1, v: 1 } } }), { mode: 'size', u: 1, v: 1 });
 // a mapping goes with a named zone only, a trim's none; Reset (null) gives the look's own back
 assert.equal(withZoneMapping(wall(), 'A.surface', { mode: 'fit' }).problem.code, 'zone-unnamed');

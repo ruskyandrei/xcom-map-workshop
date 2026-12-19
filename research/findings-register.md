@@ -1297,12 +1297,20 @@ store's floor and the garage's deck read for reference.
   lies in its doorway (F-838). The quick build was not played.
 
 ### F-835 · The editor's Game look draws a made face named with the cemetery grass black in live light
-**Seen** (19 December 2026, stage M3a, a scratch project on a test server, headless). A made wall's face or inside
-faces named `GroundCemetery.Materials.Grass_GreenYellow` (an ENV_Terrain material) draw black in the Game look while
+**Fixed by F-632** (checked in stage L4b; seen 19 December 2026, stage M3a, a scratch project on a test server,
+headless). A made wall's face or inside faces named `GroundCemetery.Materials.Grass_GreenYellow` (an ENV_Terrain material) draw black in the Game look while
 the piece is lit live (never built, or changed since the Build); dark olive in the Neutral look; dark green with a
 baked Build's light. The game draws the same grass on a made wall's face as its twin's light gives (F-780). The look's
 own inside material on the same faces draws lit. Cause not read; KB-123's live light on a model is the likely kin.
 KB-152.
+- **Gone since F-632** (checked 19 December 2026, stage L4b, a test server headless, the Game look, live light, never
+  built): two made walls of the same look one above the other, the upper plain, the lower's two faces named
+  Grass_GreenYellow. On URB_PoliceStation, seen square from the sunlit side (the sun behind the camera, striking the
+  face at a slant, where F-632's wrong normal drew black), the grass drew 9, 15, 20 (mean RGB) against the plain
+  face's 44, 41, 72, each about the same share of its Neutral colour (the grass 44, 41, 4, the plain face 153, 142,
+  122): a dark olive lit by the sun, not black. From the shaded side both drew black alike (that map's live light
+  there), and on URB_Bar by night the grass drew as dark as the look's own panel beside it. F-632's program normal
+  was the cause; KB-152 is out.
 - **The game, EXP-200:** the same grass on T1's inside faces draws as an olive-brown smear of streaks, not green, in
   the look's own mapping (F-839); the editor's black in live light stays an editor matter.
 
@@ -7013,7 +7021,7 @@ traps, in the game-test skill).
 ## The material picker (the asset library plan, stage M4)
 
 ### F-760 · A zone's texture handles stand on its whole face, not on the zone
-**Open** (19 December 2026, stage M4; [KB-142](../KNOWN-BUGS.md)).
+**Fixed** (19 December 2026, stage L4b; found in stage M4, was KB-142).
 - With a zone row picked, the Texture mapping fold's fields set the zone's own mapping and the piece is drawn in it
   (the server lowers it over the zone's slots: frac_wall.mapped_faces). The handles in the view are placed by the
   piece's surface's extent (`made_mapping.surfaceExtent`: a wall's whole face), so for a band or a face's zone mapped
@@ -7021,6 +7029,11 @@ traps, in the game-test skill).
   below the band. A slide along the wall and a turn act as they should; a size drag up the wall is out by the zone's
   height against the face's.
 - **So** the handles need the zone's slots' heights (the look's recipe) to stand on it.
+- **Fixed** with the Build's own heights: the zones answer (`POST /materials/zones.json`, zone_edits.page_answer) gives
+  each mapped face zone's heights (`zoneHeights`, from frac_wall.zone_heights, the ones mapped_faces maps it over), and
+  the handles stand on the zone's own extent (made_mapping_wiring.js `extentOf`, zone_rows.js `zoneHeights`). A band
+  of the Bar's look named Brick_Brown, along and fitted once: its dot at 192 up, the band's top (it ran 12 to 192),
+  where it stood at 384 before (stage L4b's browser check).
 
 ### F-761 · The picker's list and its pictures: how fast
 **Measured** (19 December 2026, stage M4, a scratch cache of 5,025 indexed materials, headless software drawing).
@@ -7069,9 +7082,13 @@ after a reload, F-814).
 - **Played** (19 December, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md)): one band at the
   foot of the sunlit face, no repeat up the wall; each end return's diamond a little lower than the face's row at the
   corner (F-811, KB-149).
+- **The end returns now go with the band** (stage L4b): the Build maps an end return in a mapped face zone's slots
+  with that zone (frac_wall.mapped_end: along by how far in from the face a point is, past the end, so the picture
+  goes on round the corner; up over the zone's heights), its foot at the band's foot; the ends' other slots, and every
+  end of a wall with no zone mapped, keep their look's. The page draws the server's mesh, so it shows the same.
 
 ### F-804 · The page draws a made ground shape's top in no material
-**Open** (19 December 2026, EXP-199's page check, a headless page; [KB-148](../KNOWN-BUGS.md)).
+**Fixed** (19 December 2026, stage L4b; found by EXP-199's page check, a headless page; was KB-148).
 - On URB_TruckStop_EWI, ground patches and blocks made on URB_Bar's floor piece (`XComLevelActor_302`) with the
   asphalt look drew a red striped placeholder in the page, the twin with no named top too; a game material set on a
   top in the page (WallBrickD_Tan) was not drawn either, though the zone's row said it was named on slot 2. The Build
@@ -7081,6 +7098,11 @@ after a reload, F-814).
   material for the mesh's slot 2, so `zoneMaterials` maps a named top nowhere.
 - **EXP-199** (19 December): the game draws the named tops (G1's dune sand, G2's dry wash, the prefab's step) and G0's
   asphalt: the Build is right, the page alone is wrong (F-810).
+- Fixed at the cause: the page gives a ground shape its look's recipe's sections, as the server's mesh has them
+  (`ground.js groundLookOf` and `made_free.freeMesh`, and the tool's own form, `madeGroundShape`, binding each slot to
+  its donor's material of that slot), held on both sides by `tests/ground_slot_cases.json`. On URB_Bar, a patch on
+  `XComLevelActor_302`'s look now draws three parts in the donor's three materials, its top (slot 2, ten triangles) in
+  the third, and a material named on its top there (stage L4b's browser check, `material-view`).
 
 ### F-805 · A Build failed on a zone naming a material from pictures: the named table keyed materials by path
 **Fixed** (19 December 2026, stage L4a, found by EXP-199's build).
@@ -7116,6 +7138,8 @@ W1's face 2 close and its two ends).
   the mean colour is the same within 2 %; with the contrast tripled a faint straight line shows.
 - Each 16-unit end return shows teal at its foot and a diamond a little lower than the face's row at the corner, the
   offset F-803 forecast (up to 11 units). KB-149.
+- **Fixed in the Build** (stage L4b, F-803's last point): the end returns take the band's mapping, the face's v rule
+  at every vertex and its u at the corner (tools/bake/tests/test_made_zones.py); not yet seen in the game.
 - **Not seen:** the diamonds on face 1 in shade (the camera stayed steep at yaw 115, F-818).
 
 ### F-812 · The kit's colours in the game differ from its previews by the map's light
@@ -7176,6 +7200,34 @@ truck stop's convenience store window, a pane facing away from the sun).
 - `TeleportToCursor` onto (624, 720) did nothing, from 18 and from 9 tiles away; the soldier's own place held. A
   neighbouring tile worked: read the soldier's place after a teleport.
 - A room was drawn cut away in some pictures with the look-at in or near it, and whole in others; not settled.
+
+## Materials made from pictures in the editor (the asset library plan, stage L4b)
+
+### F-890 · The kit's five pairs in the material view: each read right, and drawn at the picture's hue under the stage's sun
+**Measured** (19 December 2026, stage L4b, a scratch library on a test server, headless; the kit's pictures read from
+`private/assets`, nothing of them committed).
+- Each pair dropped on the view together opened a draft with both read by name: `<Stem>_BaseColor` the colour,
+  `<Stem>_NormalDX` the normal with its green DirectX, chosen by its name; the names proposed were Dune sand, Dry
+  wash, Limewash, Sandstone and Blue dado, each 1,024 square, its sizes offered at 256, 512 and 1,024 (0.04, 0.17 and
+  0.67 MB in the game each texture). Saved with the kit's repeats (288, 288, 192, 168, and 192 Along for the dado).
+- The samples' mean colour against the colour picture's, the floor slab near and the wall above its band, in the Game
+  look under the stage's own light: once the stage sun's colour (the game's noon, sRGB 255, 245, 215) is divided out,
+  the hue is within 1.5 degrees of the picture's for the four even surfaces (dune sand 31.0 against 31.9, dry wash
+  28.5 against 29.7, limewash 33.0 against 32.1, sandstone 29.7 against 30.0), the floor at 0.81 to 0.84 of the
+  picture in linear light and the wall, which takes the sun at a slant, about 0.5. As drawn, the pale limewash reads
+  3.8 degrees warmer than its picture (36.7 against 32.9): the noon sun's colour, as in the game. The dado's patterned
+  picture is not an even colour, so a part of it measures nothing.
+- So the page draws the Build's textures at their own colours; a sample looking warmer than the picture is the stage
+  sun's colour, and a map's light (As in map) warms it further, as EXP-199 found in the game (F-812).
+
+### F-891 · A material saved again left the pieces naming it drawn in their old answer
+**Fixed** (19 December 2026, stage L4b, found by its browser check).
+- The page asks the server once for each made piece's zones (`POST /materials/zones.json`, kept by the piece's key).
+  A material from pictures saved as its next revision changed nothing of a piece naming it, so the piece kept the
+  old answer: it drew the old revision and its row never offered "Update to revision n".
+- A save now asks every made piece naming the material anew (made_zone_wiring.js `materialSaved`): each draws the
+  library's revision, as a Build would, and its row offers the update; the zone keeps the revision it names until the
+  update is taken (one undo step).
 
 ## The asset view's light (the asset library plan, stage L3b)
 

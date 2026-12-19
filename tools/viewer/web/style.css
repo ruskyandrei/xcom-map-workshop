@@ -1614,6 +1614,39 @@ body.assetmode #dragHint { left: calc((100% - 312px) / 2); max-width: calc(100% 
 .saveasrow { display: flex; gap: 6px; padding: 4px 8px; }
 .saveasrow input { flex: 1; min-width: 0; background: var(--field); border: 1px solid var(--border); border-radius: 4px; color: #e3eaef; font: inherit; padding: 4px 7px; }
 #projectButton:disabled { opacity: .55; cursor: default; }
+/* The material view (material_view.js; mock 5B): a material from pictures in the asset view's frame, what only a model
+   has put away, its Views switch, its slots (each a drop target) and its fields */
+body.materialmode #lookCompare, body.materialmode #lighting [data-value="source"], body.materialmode #assetBake,
+body.materialmode #assetBakeLine, body.materialmode #assetBakeCancel, body.materialmode #assetLightChip { display: none !important; }
+body.materialmode #materialFlyout { display: block !important; }
+body:not(.materialmode) #materialFlyout { display: none !important; }
+.assetfold .matslot { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; padding: 7px; margin: 5px 0; border: 1px solid var(--border);
+  border-radius: 6px; background: #151e25; }
+.assetfold .matslot.empty { border-style: dashed; background: none; }
+.assetfold .matslot.dropping { border-color: var(--accent); background: var(--accent-bg); }
+.assetfold .matthumb { width: 52px; height: 52px; border-radius: 3px; object-fit: cover; background: #0d1318; }
+.assetfold .matthumb.none { display: grid; place-items: center; color: var(--muted); font-size: 11px; border: 1px dashed var(--border); }
+.assetfold .matslotbody { display: grid; gap: 3px; min-width: 0; }
+.assetfold .matslothead { display: flex; align-items: center; gap: 6px; font-size: 12px; min-width: 0; }
+.assetfold .matslothead small { color: var(--muted); font-size: 11px; }
+.assetfold .matslotacts { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.assetfold .matslotacts .seg button { min-height: 22px; padding: 2px 6px; font-size: 11px; }
+.assetfold .matslotacts .icon { min-width: 0; min-height: 0; width: 24px; height: 24px; padding: 3px; }
+.seg.costseg > button { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 3px 4px; font-size: 12px; min-height: 0;
+  border: 1px solid var(--border); margin-left: -1px; border-radius: 0; background: #1b252e; color: #a9bcc6; }
+.seg.costseg > button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+.seg.costseg > button:last-child { border-radius: 0 4px 4px 0; }
+.seg.costseg > button.on { background: var(--accent-bg); border-color: #3f7c7c; color: var(--accent-text); z-index: 1; }
+.seg.costseg > button small { font-size: 10px; color: var(--muted); }
+.assetfold .matselect { flex: 1; min-width: 0; background: var(--field); border: 1px solid var(--border); border-radius: 4px; color: #e3eaef; font: inherit; font-size: 12px; padding: 3px 5px; }
+.assetfold .matlabel { display: grid; gap: 3px; font-size: 12px; color: #c8d7df; margin: 3px 0; }
+.assetfold .matfield { width: 100%; box-sizing: border-box; background: var(--field); border: 1px solid var(--border); border-radius: 4px; color: #e3eaef;
+  font: inherit; font-size: 12px; padding: 4px 6px; resize: vertical; }
+.assetfold .readrows { display: grid; gap: 3px; }
+.assetfold .readrows .importrow { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 2px 6px; font-size: 12px; }
+.assetfold .readrows .importrow .words { grid-column: 2; color: #a9bcc6; font-size: 11px; }
+.assetfold .readrows .importrow.ok .mark { color: var(--accent); }
+.assetfold .readrows .importrow .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* What the user's assets add to a map (weight_box.js; design 4B): the Build options window's forecast and the Build
    window's measured box */
 .wbox { border: 1px solid var(--border); border-radius: 6px; background: #151e25; padding: 10px 12px; margin: 10px 0 4px; display: grid; gap: 7px; }

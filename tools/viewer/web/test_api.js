@@ -29,7 +29,7 @@ import { gameToView } from './handles.js';
 import { CORNERS, marksNow, middleOf } from './diagonal_marks.js';
 import { tileCorner } from './map_grid.js';
 
-export function createTestApi({ $, showOpen, precachePictures, pageTables, models, modelsTab, assetView, assetWindow, modelLight, modelWreck, zones, setWall, addVolumes, addWallOpening, alignToGamePose, alignToGrid, alignToLevel,
+export function createTestApi({ $, showOpen, precachePictures, pageTables, models, modelsTab, assetView, assetWindow, materialView, modelLight, modelWreck, zones, setWall, addVolumes, addWallOpening, alignToGamePose, alignToGrid, alignToLevel,
                                 allBuildings, applyPrefabDocument, applyState,
                                 bombHelperFix, boxOf, BUILD_TOOLS, builderDocument, builderRecords,
                                 buildingsFromVolumes, camera, changes, choosePrefab, chosenStorey, clearMap, clearParts, clearPlan,
@@ -129,7 +129,8 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, model
                     words: el.querySelector('.facewords')?.textContent ?? '', chip: el.querySelector('.zonechip')?.hidden === false ? el.querySelector('.zonechip').textContent : null,
                     reset: el.querySelector('.facereset')?.hidden === false, choose: el.querySelector('.zonechoose, .facechoose')?.hidden === false,
                     warn: el.querySelector('.zonewarn')?.hidden === false ? el.querySelector('.zonewarn').textContent : null,
-                    on: el.classList.contains('on'), later: el.classList.contains('later'), folded: Boolean(el.closest('.zonefold')) })),
+                    on: el.classList.contains('on'), later: el.classList.contains('later'), folded: Boolean(el.closest('.zonefold')),
+                    update: el.querySelector('.zoneupdate')?.hidden === false ? el.querySelector('.zoneupdate').textContent : null })),
     zoneActive: () => zoneActive, pickerSide: side => lookPicker?.showSide(side),
     catalogued, lookFromEntry, storedLook,
     wallDrawing: () => wallDrawing && { look: wallDrawing.look.id, donor: wallDrawing.look.donor ?? null, room: wallDrawing.room, slab: wallDrawing.slab, roof: wallDrawing.roof, ground: wallDrawing.ground,
@@ -176,8 +177,9 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, model
       ? { generated: structuredClone(o.added.generated), from: o.added.from, mesh: o.mesh, box: Boolean(roots.get(id).userData.modelBox) } : null; },
     modelsTab,
     // the asset library (asset_view.js, asset_library.js): the asset view (open(id), close(), info(), handlePoint(key),
-    // gizmoPoint(), save(), undo(back)) and the Open window's Assets side
-    assetView, assetWindow,
+    // gizmoPoint(), save(), undo(back)) and the Open window's Assets side; the material view (material_view.js:
+    // openPictures(files), open(id), info(), edit(change), undo(back), save(), putPicture(role, file), close())
+    assetView, assetWindow, materialView,
     // a placed model's light (model_light.js, stage L3a): { baked, reason, words, parts, layout } as the last plan
     // decided it (in the Game look: lit by the last Build's light part by part, or live and why)
     modelLight: id => modelLight.hook(id),

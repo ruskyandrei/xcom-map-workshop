@@ -74,7 +74,16 @@ Name the limewash on the face (`'A'`) and the dado on its band (`'A.band'`). The
 slots where the wall's look splits its face at a storey: on the CROWN outside wall it runs from 12 to 192 up a 384
 wall, so a dado there is 180 high; a look whose face is one slot has no band (the compile says `zone-empty`), and
 then the dado is a second low wall in front of the first, its whole face named. The dado's picture is fitted to the
-band's height once, its foot at the wall's foot, and repeats along every 128 units.
+band's height once, its foot at the wall's foot, and repeats along every 128 units. The wall's end returns in the
+band's slot take the band's mapping too, so the dado turns the corner at the band's height.
+
+## In the editor
+
+The user can make one without you: pictures dropped on the editor's view open a draft in its material view at once
+(each picture's reading, the normal's green, its repeat, Save). The Open window's Assets side lists them under
+Materials, and a made piece's zone row or a model's slot (Choose..., then Mine) takes one. A zone keeps the revision it
+named when the material is saved again; its row offers "Update to revision n", and a Build takes the workspace's
+revision either way.
 
 ## What to check
 
@@ -84,5 +93,10 @@ band's height once, its foot at the wall's foot, and repeats along every 128 uni
 - `mapmaker needs <key>` lists each material from pictures a project names, and whether the workspace holds it.
 - `mapmaker build <key>` writes it; `mapmaker check size <key>` gives what it added, once a map however many pieces
   name it.
+- `mapmaker shots asset <id>` takes it in the editor's material view, on the samples the Build writes it for (a wall
+  panel with a band at its foot, a floor slab, a ground patch): the Game look from the battle camera (`game.png`,
+  `game-close.png`), near each sample (`wall.png`, `floor.png`, `ground.png`) and the Neutral look (`neutral.png`),
+  listed in `shots.json` with its repeat, mapping and weight. `--light map --map <map>` lights it as that map does.
+  They are the editor's preview, not the game: look at them before naming it on a map.
 - A broken wall keeps the material: it has no damaged twin.
 - `mapmaker asset delete <id> --type material` says what names it first, and moves it into the deleted assets.

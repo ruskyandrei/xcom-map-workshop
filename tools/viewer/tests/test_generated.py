@@ -395,6 +395,22 @@ class DonorLooks(unittest.TestCase):
 
 
 
+class GroundSlots(unittest.TestCase):
+    """A made ground shape's slots, the page's and the server's alike (KB-148: ground_slot_cases.json, which
+    made_ground_test.mjs reads too): a donor look's recipe's sections, else one."""
+
+    def test_the_slots_are_the_recipes(self):
+        from unittest import mock
+        cases = json.loads((HERE / 'ground_slot_cases.json').read_text(encoding='utf-8'))['cases']
+        for case in cases:
+            with self.subTest(case['name']):
+                numbers = dict(shape='patch', x0=0, x1=192, y0=0, y1=192, look=case['look'])
+                resolved = dict(case['look'], recipe=case['recipe']) if case['recipe'] else None
+                with mock.patch.object(generated.looks, 'resolve', return_value=resolved):
+                    _, sections = generated.with_recipe('ground', numbers)
+                self.assertEqual(sections or generated.GROUND_SLOTS, case['sections'])
+
+
 SKIN = dict(look=dict(mesh='Pkg.Donor', material='Pkg.Materials.Hull'), map=dict(repeat=256))
 SHELL = dict(skins=[SKIN, SKIN], parts=[
     dict(kind='sweep', path=dict(closed=False, points=[[0, 0, 0], [480, 0, 0]]),

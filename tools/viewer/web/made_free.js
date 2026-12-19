@@ -15,7 +15,7 @@
 // freeShape: the same endpoints as the older numbers', which the server reads by their `free`; a surface aligned to the
 // world carries where the piece stands, made_mapping.js mappingOrigin, so its pose is passed in). Locations are game
 // units; a piece's frame has x and y across, z up.
-import { GROUND_LOOKS, groundBox, POINTS_VERSION } from './ground.js';
+import { GROUND_LOOKS, groundBox, groundLookOf, POINTS_VERSION } from './ground.js';
 import { mappingOrigin, reframed } from './made_mapping.js';
 import { bases, namedZones } from './made_materials.js';
 import { faceLooks, faceSections, ownMesh, tidySides } from './wall_faces.js';
@@ -236,7 +236,8 @@ export function freeBounds(kind, n, ends = null) {
 export function freeMesh(kind, n, ends = null, blasts = null, pose = null, posts = null, zones = null) {
   const [path, param] = ENDPOINT[kind], numbers = freeNumbers(kind, n, ends, pose, posts, zones), broken = kind === 'ground' ? { key: '', query: {} } : blastQuery(blasts);
   // (a wall's faces of other looks: their sections after its own, wall_faces.js)
-  const sections = kind === 'fracWall' ? faceSections(n) : kind === 'fracSlab' ? slabLookOf(n)?.sections ?? 2 : 1;
+  // (a ground shape's its look's slots, KB-148: a donor's top may be its third, generated.py with_recipe)
+  const sections = kind === 'fracWall' ? faceSections(n) : kind === 'fracSlab' ? slabLookOf(n)?.sections ?? 2 : groundLookOf(n)?.sections ?? 1;
   return { key: `made:${path}:${JSON.stringify(numbers)}${broken.key}`, sections, bounds: freeBounds(kind, n, ends),
            url: `/generated/${path}.glb?${new URLSearchParams({ [param]: JSON.stringify(numbers), ...broken.query })}` };
 }

@@ -68,6 +68,7 @@
     <div class="brand" title="XCOM Map Workshop"><img class="logo" src="logo.svg" width="30" height="30" alt="XCOM Map Workshop"></div>
     <button id="projectButton" class="pick projectpick" type="button" data-pop="projectMenu" aria-expanded="false" aria-haspopup="menu" title="Project: save, save as, open (Ctrl+S saves, Ctrl+O opens)"><small>Project</small><span id="projectTitle">None</span></button>
     <button id="assetButton" class="pick projectpick mappick" type="button" data-pop="assetMenu" aria-expanded="false" aria-haspopup="menu" title="The model open in the asset view: Save, Save as new and Close" hidden><small>Model</small><span id="assetTitle"></span></button>
+    <button id="materialButton" class="pick projectpick mappick" type="button" data-pop="materialMenu" aria-expanded="false" aria-haspopup="menu" title="The material open in the material view: Save, Save as new, Export and Close" hidden><small>Material</small><span id="materialTitle"></span></button>
     <button id="mapButton" class="pick projectpick mappick" type="button" data-pop="mapMenu" aria-expanded="false" aria-haspopup="menu" title="The map that is open: its settings, missions and picture, and Open: another map or a prefab"><small>Map</small><span id="mapTitle">…</span></button>
     <label class="pick" id="missionPick" hidden><small>Mission</small><select id="mission" aria-label="Mission"></select></label>
     <span id="previewChip" class="chip warn" hidden title="A patch laid over its map as the viewer reads it. Projects are made on a map opened from the map browser.">Patch preview</span>
@@ -125,6 +126,9 @@
               <label class="check" title="The map's effects, sounds and lens flares as markers, selected, moved, copied, deleted and grouped with pieces where the editor changes them. The Effects view (Shift+X) shows them alone"><input id="normalEffects" type="checkbox"> Effects and sounds</label>
               <label class="check" title="The map's spawn points (pods, Meld points, drop-in points, starts and other points) and the objectives of the mission the header shows (the bomb and its power nodes, things to use), as markers picked ahead of the piece behind them. The Spawns view (Shift+U) shows them alone; a data recovery's or covert extraction's parts are the EXALT view's (Shift+T)"><input id="normalSpawns" type="checkbox"> Spawn points and objectives</label>
               <label class="check" id="normalZonesRow" title="The landing zones: where the squad lands, drawn as the evac zone, the six soldier points and an arrow for the way it faces, each with its number. A click on a zone's number, or on a soldier point ahead of the piece behind it, picks it, to move and turn with its gizmo; the tile grid shows the tiles its soldiers stand on. The Landing zones view (Shift+Z) shows them alone, over everything"><input id="normalZones" type="checkbox" checked> Landing zones</label>
+            </div>
+            <div id="materialFlyout" class="viewsub" role="group" aria-label="A material's samples">
+              <label class="check" title="One repeat's box on each sample, from the corner its pattern starts at: drag its white dot to size the repeat"><input id="materialBoxes" type="checkbox" checked> One repeat's box on each sample</label>
             </div>
             <button id="editCollision" type="button" title="Collision view (Shift+O): what the game collides with of the model open in the asset view, drawn over it" aria-pressed="false" hidden><svg class="i"><use href="#i-collision"/></svg><span>Collision</span><kbd>Shift+O</kbd></button>
             <button id="editTiles" type="button" title="Tiles view (Shift+I): a forecast of what one placement of the model open in the asset view does to the tiles round it, drawn on the floor: tiles filled, filled in part, floors on it, each side's cover high or low, and tiles beside it with no cover from it; R turns it a quarter. After a Bake preview it reads that build's own tiles" aria-pressed="false" hidden><svg class="i"><use href="#i-tiles"/></svg><span>Tiles</span><kbd>Shift+I</kbd></button>
@@ -225,6 +229,18 @@
       <div id="projectRecent" class="projectlist"></div>
       <div class="menuitems menufoot" role="menu" aria-label="All projects">
         <button id="projectManage" type="button" role="menuitem" title="Every project with its last build: select several and install them in the game for campaigns (as additional maps, or replacing the originals), or zip them into one map pack"><span>Manage projects…</span></button>
+      </div>
+    </section>
+    <section id="materialMenu" class="panel pop left mapmenu" aria-label="This material" hidden>
+      <h3>This material</h3>
+      <div id="materialInfo" class="projectinfo"></div>
+      <div class="menuitems" role="menu" aria-label="This material">
+        <button id="materialSave" type="button" role="menuitem" title="Keep it in your asset library: a draft becomes a material, a saved one's changes its next revision (the one before is kept)"><span>Save</span><kbd>Ctrl+S</kbd></button>
+        <button id="materialSaveAs" type="button" role="menuitem" title="Save these changes as a new material, the open one left as saved"><span>Save as new…</span></button>
+        <div id="materialSaveAsRow" class="saveasrow" hidden><input id="materialSaveAsName" maxlength="120" autocomplete="off" spellcheck="false" aria-label="The new material's name"><button id="materialSaveAsOk" type="button">Save</button></div>
+        <button id="materialExport" type="button" role="menuitem" title="Save the material as a bundle to pass on: one .zip with its record and its pictures, as saved"><span>Export</span></button>
+        <hr>
+        <button id="materialClose" type="button" role="menuitem" title="Close the material: the map or prefab comes back as it was (asked first where it is not saved: a draft not saved is not kept)"><span>Close the material</span><kbd id="materialCloseTo"></kbd></button>
       </div>
     </section>
     <section id="assetMenu" class="panel pop left mapmenu" aria-label="This model" hidden>
@@ -1061,10 +1077,10 @@
       <div id="openAssetNote" class="libscan" hidden></div>
       <div class="cardsbox">
         <div id="openAssetCards" class="cards opencards" role="listbox" aria-label="Assets"></div>
-        <div id="openAssetDrop" class="dropzone" hidden><div>Drop to import<small>A .glb model or a .zip bundle: it is checked before anything is kept</small></div></div>
+        <div id="openAssetDrop" class="dropzone" hidden><div>Drop to import<small>A .glb model or a .zip bundle: it is checked before anything is kept. The pictures of a material open as a draft</small></div></div>
       </div>
       <div id="openAssetActs" class="openacts" hidden></div>
-      <div class="mapfoot"><button id="openAssetImport" type="button" title="Import a model (a .glb file, glTF binary, exported from Blender) or a bundle (a .zip of models, or a prefab with its models, exported by the editor)">Import…</button><input id="openAssetFile" type="file" accept=".glb,model/gltf-binary,.zip,application/zip" hidden><input id="assetReimportFile" type="file" accept=".glb,model/gltf-binary" hidden><span id="openAssetCount"></span><button id="openAssetOk" class="primary" type="submit">Open</button><button id="openAssetCancel" type="button">Cancel</button></div>
+      <div class="mapfoot"><button id="openAssetImport" type="button" title="Import a model (a .glb file, glTF binary, exported from Blender) or a bundle (a .zip of models, or a prefab with its models, exported by the editor)">Import…</button><input id="openAssetFile" type="file" accept=".glb,model/gltf-binary,.zip,application/zip,image/png,image/jpeg,.png,.jpg,.jpeg,.tga,.dds" multiple hidden><input id="assetReimportFile" type="file" accept=".glb,model/gltf-binary" hidden><span id="openAssetCount"></span><button id="openAssetOk" class="primary" type="submit">Open</button><button id="openAssetCancel" type="button">Cancel</button></div>
     </form>
   </div>
   <div id="assetImportDialog" class="modal" hidden>

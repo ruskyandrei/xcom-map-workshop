@@ -1,0 +1,38 @@
+{
+ "about": "A made ground shape's slots, the page's (web/ground.js groundLookOf, web/made_free.js freeMesh) and the server's (generated.py with_recipe, the GLB's sections) alike (KB-148, F-804): a donor look's recipe's sections, else one. Read by tests/made_ground_test.mjs and tests/test_generated.py (GroundSlots).",
+ "cases": [
+  {
+   "name": "a look id: one slot",
+   "look": "asphalt",
+   "recipe": null,
+   "sections": 1
+  },
+  {
+   "name": "a donor whose top is its third slot",
+   "look": {
+    "mesh": "Pkg.Meshes.FloorPlane",
+    "material": "Pkg.Materials.Concrete",
+    "measure": 1
+   },
+   "recipe": {
+    "sections": 3,
+    "repeat": 256,
+    "thickness": 8
+   },
+   "sections": 3
+  },
+  {
+   "name": "a donor whose recipe names no sections",
+   "look": {
+    "mesh": "Pkg.Meshes.Grass",
+    "material": "Pkg.Materials.Grass",
+    "measure": 1
+   },
+   "recipe": {
+    "repeat": 192,
+    "thickness": 8
+   },
+   "sections": 1
+  }
+ ]
+}

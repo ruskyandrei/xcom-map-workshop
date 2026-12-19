@@ -33,8 +33,9 @@
 // createAssetView takes what it needs of app.js as one argument object, when app.js makes it; app.js's draw loop calls
 // tick() each frame before it draws. Its own state is the model open (state) and the map's things it put aside (kept).
 import * as THREE from 'three';
-import { collisionOf, modelWeight, saveModel, tilesOf } from './asset_api.js';
-import { DENSITIES, GLOW_HIGH, GLOW_LOW, MODE_TIPS, MODE_WORDS, ROLES, ROLE_WORDS, changesOf, collisionLine, collisionShort, dirtyOf, editOf, factorLine,
+import { collisionOf, lightLayout, modelWeight, saveModel, tilesOf } from './asset_api.js';
+import { createSlotMaterials } from './asset_slot_materials.js';
+import { DENSITIES, GLOW_HIGH, GLOW_LOW, MODE_TIPS, MODE_WORDS, ROLES, ROLE_WORDS, boundWith, changesOf, collisionLine, collisionShort, dirtyOf, editOf, factorLine,
          flagsWith, glowTyped, glowWith, liveBox, liveTransform, pivotCommand, pivotLine, pivotMoved, rolesLine, rolesOf, rolesShort, sizeDragged,
          sizeLine, tileLines } from './asset_view_rules.js';
 import { ROLE_WORDS as TEXTURE_WORDS, mb, pictureSizes, textureLine, weightWords } from './asset_words.js';
@@ -47,7 +48,6 @@ import { SOURCE_WORDS, createSourceLook } from './source_look.js';
 import { createLightmapView } from './asset_lightmap_view.js';
 import { buildNotes } from './asset_lightmap_rules.js';
 import { fitZoom, gameCameraPose } from './game_camera.js';
-import { lightLayout } from './asset_api.js';
 import { withoutLocalLights } from './lighting.js';
 import { TURNS, TURN_WORDS, createTilesView } from './asset_tiles_view.js';
 import { createViewGizmo } from './view_gizmo.js';
@@ -71,12 +71,18 @@ const when = iso => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'num
 export function createAssetView({ $, alongLine, banner, camera, content, controls, flashHint, ghostLikeness = null, gizmo, hasExtension, hemisphere, importer,
                                    lightButton, mapName, models, pictureOf = () => document.createElement('canvas'), previewGroup, programFrame, projectId,
                                    projector, relight, renderer, restingHint, restoreSelection, select, setLibraryScope, showPieces, showPop, sun, viewport,
-                                   world, onSaved = () => {} }) {
+                                   world, onSaved = () => {}, slotMaterials: slotDeps = null }) {
   let state = null, kept = null, sizing = false, hover = null, sizeDrag = null, saving = false;
   const stage = new THREE.Group(); stage.name = 'asset stage';
   // (the model and its solids turned together about the pivot while the Tiles view looks at a turn)
   const turnGroup = new THREE.Group(); stage.add(turnGroup);
   const holder = new THREE.Group(); turnGroup.add(holder);
+  // (a slot bound to one of the user's materials from pictures, its Choose… and Reset: asset_slot_materials.js, L4b)
+  const slotMaterials = slotDeps && createSlotMaterials({ holder, flashHint, ...slotDeps, onBind: (name, ref) => {
+    edit(x => boundWith(x, name, ref), null);
+    flashHint(ref ? `${name}: ${slotMaterials.nameOf(ref.asset) ?? ref.asset} (revision ${ref.revision}) · Ctrl+Z puts it back`
+      : `${name}: the file's own material again, drawn once it is saved · Ctrl+Z puts it back`);
+  } });
   const solidsLayer = new THREE.Group(); turnGroup.add(solidsLayer);
   const tilesView = createTilesView({ camera, parent: stage });
   const handlesLayer = new THREE.Group(); handlesLayer.name = 'asset handles';
@@ -302,6 +308,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     if (solidsKey(state.edit.collision) !== state.solidsMode) void solidsFor(state.edit.collision);
     if (state.tilesAsked !== tilesKey(state.edit.collision)) void tilesFor(state.edit.collision);
     glowNow(state.edit);
+    if (slotMaterials) void slotMaterials.draw(state);
     bake.changed();
     breaking.changed();
     if (assetLightmap) showLightmap();
@@ -449,7 +456,8 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const flat = (record.slots ?? []).filter(s => !followsGlow(s.material)).map(s => s.name);
     const matFold = fold('Materials', `${record.slots.length} ${record.slots.length === 1 ? 'slot' : 'slots'} · ${pictureCount} ${pictureCount === 1 ? 'picture' : 'pictures'}`,
       state.open.Materials ?? false,
-      ...(record.pictures ?? []).flatMap(s => [el('div', { className: 'slotname', textContent: s.name }), ...glowRow(s.name), ...s.textures.map(textureRow)]),
+      ...(record.pictures ?? []).flatMap(s => [el('div', { className: 'slotname', textContent: s.name }), ...glowRow(s.name),
+        ...(slotMaterials ? slotMaterials.rows(state, record.slots.find(x => x.name === s.name) ?? { name: s.name }, readOnly) : []), ...s.textures.map(textureRow)]),
       ...(flat.length ? [el('p', { className: 'lightnote', textContent: `The view draws ${flat.length === record.slots.length ? 'it' : flat.join(', ')} at a glow of 1: `
                                                                          + 'its shader here has no glow strength to follow. A Build makes it at the strength set.' })] : []),
       el('p', { className: 'lightnote', textContent: 'The pictures are stored as the import chose, each at the largest size the game takes for it.' }));
@@ -642,22 +650,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     }
     const ready = await models.picture(aid);
     if (!ready) { banner(`${entry.record.name} can't be drawn: its mesh could not be read`); return; }
-    if (!state) {
-      lookBefore = $('lighting').value === 'source' ? 'game' : $('lighting').value;
-      $('lookCompare').disabled = false;
-      kept = { camera: camera.position.clone(), target: controls.target.clone(), picks: gizmo.picks(), roots: [], hidden: [],
-               undo: ['editUndo', 'editRedo'].map(id => [$(id).hidden, $(id).disabled]) };
-      select(null);
-      setAssetOpen(true);
-      document.body.classList.add('assetmode');
-      content.add(stage);
-      hideMap();
-      $('assetPanel').hidden = false;
-      $('assetButton').hidden = false;
-      $('mapButton').hidden = true;
-      $('projectButton').disabled = true;
-      $('projectButton').title = 'Close the model first (its menu, Close): the project is kept as it was';
-    }
+    if (!state) enterFrame('model');
     load(aid, entry.record, ready, { keepCamera: false });
     pivotGizmo.setMode('translate');
     lightButton();
@@ -727,16 +720,41 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     if ($('lighting').value === 'source') $('lighting').querySelector(`[data-value="${lookBefore ?? 'game'}"]`)?.click();
     camera.fov = EDITOR_FOV; camera.updateProjectionMatrix(); cameraTurn = -1;
     builtTiles = null; counts = null;
-    relight();
     leaveTiles(); setAssetTurn(0);
     turnOff('off'); pivotGizmo.place();
+    setAssetCollision(false);
+    leaveFrame();
+  }
+  // ---- the document's frame, a model's or a material's (material_view.js, stage L4b, opens a material in it): the
+  // map's things put aside (its roots, what the world draws but the lights, its selection, camera and Undo buttons'
+  // state) and the stage shown in their place, the header's button of the kind open, the panel; and all of it back
+  function enterFrame(kind) {
+    lookBefore = $('lighting').value === 'source' ? 'game' : $('lighting').value;
+    $('lookCompare').disabled = kind !== 'model';
+    kept = { camera: camera.position.clone(), target: controls.target.clone(), picks: gizmo.picks(), roots: [], hidden: [],
+             undo: ['editUndo', 'editRedo'].map(id => [$(id).hidden, $(id).disabled]) };
+    select(null);
+    setAssetOpen(true);
+    document.body.classList.add('assetmode');
+    document.body.classList.toggle('materialmode', kind === 'material');
+    content.add(stage);
+    hideMap();
+    $('assetPanel').hidden = false;
+    $(kind === 'material' ? 'materialButton' : 'assetButton').hidden = false;
+    $('mapButton').hidden = true;
+    $('projectButton').disabled = true;
+    $('projectButton').title = `Close the ${kind} first (its menu, Close): the project is kept as it was`;
+  }
+  function leaveFrame() {
+    camera.fov = EDITOR_FOV; camera.updateProjectionMatrix();
+    relight();
     content.remove(stage);
     for (const root of kept.roots) content.add(root);
     for (const o of kept.hidden) o.visible = true;
     camera.position.copy(kept.camera); controls.target.copy(kept.target); controls.update();
-    setAssetOpen(false); setAssetCollision(false);
-    document.body.classList.remove('assetmode');
-    $('assetPanel').hidden = true; $('assetButton').hidden = true; $('mapButton').hidden = false;
+    setAssetOpen(false);
+    document.body.classList.remove('assetmode', 'materialmode');
+    $('assetPanel').hidden = true; $('assetButton').hidden = true; $('materialButton').hidden = true; $('mapButton').hidden = false;
     $('projectButton').disabled = false; $('projectButton').title = 'Project: save, save as, open (Ctrl+S saves, Ctrl+O opens)';
     hint('');
     ['editUndo', 'editRedo'].forEach((id, i) => { [$(id).hidden, $(id).disabled] = kept.undo[i]; });
@@ -891,11 +909,12 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   /** Each frame, before the view is drawn: the map stays aside, the handles follow the camera. */
   let modelShadowKey = null;
   function tick() {
-    if (!state) return;
+    if (!kept) return;          // (a model's document, or a material's in the same frame)
     hideMap();
+    stageLight.tick();
+    if (!state) return;
     updateHandles();
     tilesView.tick();
-    stageLight.tick();
     breaking.tick();
     if (!pivotGizmo.dragging && !sizeDrag) pivotGizmo.place();
     // (what casts the sun's shadow on the stage, as drawn: the model or its wreck (the Wreck view), their poses (a size,
@@ -947,9 +966,12 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
       breaking.wreck.forPicture(on);
     },
     /** The atmosphere the view draws while a model is open: the stage's own (none) in Stage, the map's (undefined). */
-    atmosphere: () => (state && stageLight.mode === 'stage' ? null : undefined),
+    atmosphere: () => (kept && stageLight.mode === 'stage' ? null : undefined),
     stageLight, bake, sourceLook, lightmapView,
-    get isOpen() { return Boolean(state); },
+    /** The frame a material's document opens in (material_view.js): its stage, floor and light, entered and left. */
+    frame: { enter: enterFrame, leave: leaveFrame, stage, stageLight, buildFloor, hint, fov: EDITOR_FOV, get open() { return Boolean(kept); } },
+    /** Whether a document is open in the asset view's frame, a model's or a material's. */
+    get isOpen() { return Boolean(kept); },
     get drawing() { return Boolean(sizeDrag) || pivotGizmo.dragging || breaking.wreck.gizmo.dragging || stageLight.busy || bake.info().job?.state === 'running'; },
     /** The test hooks' look at it: the model open, its edit and whether it changed. */
     info: () => (state ? { id: state.aid, revision: state.record.revision, edit: structuredClone(state.edit), dirty: dirtyOf(state.base, state.edit),

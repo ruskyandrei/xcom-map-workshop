@@ -223,6 +223,14 @@ CHECKS = (
           'tiles, the wreck moved by the gizmo Snap off and on, undone, sized), saved and reopened; a placement\'s words, '
           'Durability row, ring and Show the wreck in the map and the builder; where an install is set a quick Build read back',
           needs=('projects',), when=ON_BAR, full=False),
+    Check('material-view', lambda c: __import__('browser_material_view').check_material_view(c),
+          'materials made from pictures (stage L4b): a refused picture with its remedy, two pictures dropped opening a '
+          'draft (its reading, the normal\'s green, a size and its cost), the repeat\'s dot dragged Snap off and on, a '
+          'draft\'s close asked, saved and saved as new Along; the Assets side\'s Materials and In this map; a wall\'s '
+          'face and band given them under Mine (the band\'s handles on the band), Update to revision 2; a ground on the '
+          'Bar\'s floor look drawn, its top given one; a model\'s slot bound, Reset and saved; `shots asset`\'s steps; '
+          'where an install is set a quick Build read back',
+          needs=('projects',), when=ON_BAR, full=False),
     Check('library', lambda c: check_library(c.page, c.is_bar), 'the Add panel: this map\'s pieces'),
     Check('cover', on_page(check_cover), 'cover blocks and invisible floors'),
     Check('floor-placing', lambda c: check_floor_placing(c.page, c.is_bar), 'floor pieces placed and stacked'),
@@ -561,6 +569,9 @@ ALL_RUNS = (
     dict(name='asset-light', map='URB_Bar', smoke=['--projects', '--only', 'asset-light'], assets=True),
     # (its server's scratch assets folder holds the fixture model, which the check copies into the models it breaks)
     dict(name='breaking', map='URB_Bar', smoke=['--projects', '--only', 'breaking'], assets=True),
+    # (the asset library's stage L4b: the fixture model for a slot's binding, the settings' game install read only for
+    # the zones and the quick Build, the scratch cache's material index for the picker)
+    dict(name='material-view', map='URB_Bar', smoke=['--projects', '--only', 'material-view'], assets=True, install=True),
     dict(name='editing', map='URB_Bar', smoke=['--projects', '--only', 'made-prefab,modals,reset-all,draw-errors,look-undo,failed-reads,'
                                                                         'let-go,paste-buildings,squad-read,ladder-floor,small-defects,'
                                                                         'grid-panel,made-break,made-openings,rock-corner,select-kind,diagonal,'

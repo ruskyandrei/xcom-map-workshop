@@ -22,6 +22,8 @@ The record, `xcom-map-workshop/material` schema 1, beside asset_store's common f
              most 1,024 (512 for the mask) and the picture's own; left out, picture_file.fit_size's
   values     {shine?: 0 to 1, glow?: 0 to 16, tint?: [r, g, b] 0 to 1}: the shine where no picture gives it (0.2), the
              glow strength where it glows (1), a tint multiplied into the colour in linear light
+  roughness  true, with a shine picture alone (left out otherwise): the shine picture is a roughness picture, read
+             turned over (the game's shine is one less the roughness; stage L4b, the page's reading of a `_roughness`)
 
 A material is made for no one use: it carries no base. The Build writes an instance on the base each use needs
 (material_pictures.uses), and `mapmaker asset show` says which uses work.
@@ -52,7 +54,7 @@ GREEN_BY = ('given', 'name', 'default')
 SIZE_LIMITS = dict(colour=1024, normal=1024, mask=512)
 REPEAT_RANGE = (1.0, 1e5)
 VALUES = dict(shine=(0.0, 1.0), glow=(0.0, 16.0))
-FIELDS = ('files', 'pictures', 'normal', 'repeat', 'mapping', 'surface', 'sizes', 'values')
+FIELDS = ('files', 'pictures', 'normal', 'repeat', 'mapping', 'surface', 'sizes', 'values', 'roughness')
 
 
 def _store():
@@ -91,6 +93,8 @@ def validate(document):
             raise bad('its normal\'s green is not directx or opengl, chosen as given, by name or by default.')
     elif normal is not None:
         raise bad('it says how its normal map\'s green runs, but keeps no normal map.')
+    if 'roughness' in document and (document['roughness'] is not True or 'shine' not in pictures):
+        raise bad('it says its shine picture is a roughness picture (roughness: true) but keeps no shine picture.')
     repeat = document['repeat']
     if not isinstance(repeat, list) or len(repeat) != 2:
         raise bad('its repeat is not two numbers, along and up.')
@@ -172,10 +176,11 @@ def _sizes(facts, size):
     return out
 
 
-def made(pictures, repeat=None, mapping=None, surface=None, green=None, size=None, values=None):
+def made(pictures, repeat=None, mapping=None, surface=None, green=None, size=None, values=None, roughness=False):
     """(fields, files, notes) of a new material (the module's notes): `pictures` {role: (bytes, the name it was given
     as)}; the rest the record's fields, each its default where not given (repeat 192 by 192, tile, stone, the green as
-    its name says or DirectX, sizes from the pictures at most `size`)."""
+    its name says or DirectX, sizes from the pictures at most `size`; `roughness`: its shine picture is a roughness
+    picture)."""
     s = _store()
     if 'colour' not in pictures:
         raise s.ProjectError(400, 'A material needs its colour picture.', code='material-colour')
@@ -205,13 +210,18 @@ def made(pictures, repeat=None, mapping=None, surface=None, green=None, size=Non
         raise s.ProjectError(400, 'A green is said of a normal map: give one (--normal).', code='normal-green')
     if values:
         fields['values'] = dict(values)
+    if roughness:
+        if 'shine' not in pictures:
+            raise s.ProjectError(400, 'A roughness picture is a shine picture read turned over: give one as shine.',
+                                 code='material-roughness')
+        fields['roughness'] = True
     return fields, files, notes
 
 
 def changed(record, files, pictures=None, **fields):
     """(fields, files given anew, notes) of `record` changed (the module's notes): `pictures` {role: (bytes, given name)
     or None to take it away}; `fields` repeat, mapping, surface, green, size, values (a record merged into the record's,
-    a value None taken away), each where given."""
+    a value None taken away), roughness (true or false), each where given."""
     s = _store()
     out = {k: v for k, v in record.items() if k not in ('schema', 'schemaVersion', 'id', 'revision', 'savedAt', 'created',
                                                          'files')}
@@ -247,6 +257,13 @@ def changed(record, files, pictures=None, **fields):
     out['pictures'] = current
     if 'normal' not in current:
         out.pop('normal', None)
+    if fields.get('roughness') is not None:
+        if fields['roughness']:
+            out['roughness'] = True
+        else:
+            out.pop('roughness', None)
+    if 'shine' not in current:
+        out.pop('roughness', None)
     if fields.get('green'):
         if 'normal' not in current:
             raise s.ProjectError(400, 'It keeps no normal map whose green to set.', code='normal-green')

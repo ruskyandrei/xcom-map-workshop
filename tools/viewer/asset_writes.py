@@ -26,10 +26,14 @@ reads, behind the server's same-origin check); each write names the asset in the
                                                this editor does not edit are sent back as they were read, so a newer
                                                tool's fields are never dropped. 409 code conflict with `revision`.
     duplicate(store, aid, body)                POST /assets/models/<id>/duplicate {name?}
-    star(store, aid, body)                     POST /assets/models/<id>/favourite {on}
-    delete(store, aid, query)                  DELETE /assets/models/<id>.json?expectedRevision=<n>
-    restore(store, body)                       POST /assets/restore {kind, entry}
-    deleted(store)                             GET /assets/deleted.json
+    star(store, aid, body, kind)               POST /assets/models/<id>/favourite {on} (a material's: material_writes.py)
+    delete(store, aid, query, kind)            DELETE /assets/models/<id>.json?expectedRevision=<n> (a material's too)
+    restore(store, body)                       POST /assets/restore {kind: model | material, entry}
+    deleted(store)                             GET /assets/deleted.json: the deleted models and materials, each row with
+                                               its kind, newest first
+
+A material's pictures sent from the page wait in a pile of their own (`pile` PICTURES: receive, discard and _staged
+take it; material_writes.py), so a draft's few never count against the models waiting to be imported.
 """
 import hashlib
 import json
@@ -61,6 +65,11 @@ BUNDLE_BYTES = 2 * UPLOAD_BYTES + CHUNK              # an agent's offer: a model
 IMPORT_BYTES = 1 << 30                               # a bundle of assets sent to be imported (asset_exchange.py)
 TOKEN = re.compile(r'[0-9a-f]{32}')
 UPLOADS = 'uploads'
+# a material's pictures sent from the page (material_writes.py, stage L4b): a pile of their own, kept as `.pic`, more of
+# them waiting at once (a draft holds up to five, and a picture replaced waits until the draft is saved or let go)
+PICTURES = 'pictures'
+PICTURES_MOST = 24
+PILES = {UPLOADS: '.glb', PICTURES: '.pic'}
 # what an edit may change of a model's record; anything else is sent back as it was read
 EDITABLE = ('name', 'tags', 'size', 'pivot', 'collision', 'light', 'flags', 'slots', 'breaks')
 CONTAINERS = 'glTF 2.0, binary'
@@ -70,8 +79,8 @@ def _log(do, aid, **fields):
     editor_log.write('asset', do=do, assetKind='model', id=aid, **{k: v for k, v in fields.items() if v is not None})
 
 
-def _folder(store):
-    folder = store.state(UPLOADS)
+def _folder(store, pile=UPLOADS):
+    folder = store.state(pile)
     try:
         folder.mkdir(parents=True, exist_ok=True)
     except OSError as error:
@@ -79,16 +88,16 @@ def _folder(store):
     return folder
 
 
-def _paths(store, token):
+def _paths(store, token, pile=UPLOADS):
     if not isinstance(token, str) or not TOKEN.fullmatch(token):
         raise ProjectError(404, 'No such upload.', code='missing')
-    folder = store.state(UPLOADS)
-    return folder / f'{token}.glb', folder / f'{token}.json'
+    folder = store.state(pile)
+    return folder / f'{token}{PILES[pile]}', folder / f'{token}.json'
 
 
-def _staged(store, token):
+def _staged(store, token, pile=UPLOADS):
     """(path, its record {fileName, bytes, at}) of a file waiting; 404 when there is none."""
-    path, meta = _paths(store, token)
+    path, meta = _paths(store, token, pile)
     try:
         kept = json.loads(meta.read_text(encoding='utf-8'))
     except (OSError, ValueError):
@@ -110,12 +119,12 @@ def _forget(path):
     return False
 
 
-def discard(store, token, why='cancel'):
+def discard(store, token, why='cancel', pile=UPLOADS):
     """The upload `token` let go: its file and record removed (none is not an error)."""
-    path, meta = _paths(store, token)
+    path, meta = _paths(store, token, pile)
     gone = _forget(path) and _forget(meta)
     if why:
-        editor_log.write('asset', do='upload ' + why, assetKind='model', upload=token)
+        editor_log.write('asset', do='upload ' + why, assetKind='material' if pile == PICTURES else 'model', upload=token)
     return dict(ok=gone, upload=token)
 
 
@@ -135,22 +144,26 @@ def _clean_name(file_name):
     return name or 'model.glb'
 
 
-def receive(store, rfile, length, file_name, started=None, most=UPLOAD_BYTES):
+def receive(store, rfile, length, file_name, started=None, most=UPLOAD_BYTES, pile=UPLOADS):
     """A file sent to be imported, kept until it is imported or let go (the module's notes). `started()` is called
     as the body begins to be read (until then a refusal leaves it for the server to drain). `most`: the bytes it may
-    be (an agent's offer of a model with its kept sources sends them together: asset_offers.BUNDLE_BYTES)."""
+    be (an agent's offer of a model with its kept sources sends them together: asset_offers.BUNDLE_BYTES). `pile`:
+    where it waits (PILES: a model's file, or a material's picture, material_writes.py)."""
     if store is None:
         raise ProjectError(404, 'No assets folder is set: Settings name one.', code='missing')
     if length <= 0:
         raise ProjectError(400, 'Send the file\'s bytes.')
+    picture = pile == PICTURES
     if length > most:
-        raise ProjectError(413, f'This file is {length / 1048576:.0f} MB, more than the {most >> 20} MB a model '
-                                f'may be.', code='limit-bytes', limit=most, found=length,
-                           remedy='Make it lighter (Decimate in Blender, smaller pictures) or split it into several models.')
-    folder = _folder(store)
+        raise ProjectError(413, f'This file is {length / 1048576:.0f} MB, more than the {most >> 20} MB a '
+                                f'{"picture" if picture else "model"} may be.', code='limit-bytes', limit=most, found=length,
+                           remedy='Save it smaller: the game draws at most 1,024 pixels a side of a picture.' if picture else
+                           'Make it lighter (Decimate in Blender, smaller pictures) or split it into several models.')
+    folder = _folder(store, pile)
     _prune(folder)
-    waiting = [p for p in folder.glob('*.glb')]
-    if len(waiting) >= UPLOADS_MOST:
+    most_waiting = PICTURES_MOST if picture else UPLOADS_MOST
+    waiting = [p for p in folder.glob('*' + PILES[pile])]
+    if len(waiting) >= most_waiting:
         raise ProjectError(409, f'{len(waiting)} files are waiting to be imported already: import or cancel one first.',
                            code='busy')
     try:
@@ -161,7 +174,7 @@ def receive(store, rfile, length, file_name, started=None, most=UPLOAD_BYTES):
         raise ProjectError(507, f'The disk the assets are on has {free / 1048576:.0f} MB free: not enough for this file.',
                            code='disk')
     token = secrets.token_hex(16)
-    part, (path, meta) = folder / f'{token}.part', _paths(store, token)
+    part, (path, meta) = folder / f'{token}.part', _paths(store, token, pile)
     got, digest = 0, hashlib.sha256()
     if started is not None:
         started()
@@ -187,7 +200,7 @@ def receive(store, rfile, length, file_name, started=None, most=UPLOAD_BYTES):
     except BaseException:
         _forget(part), _forget(path), _forget(meta)
         raise
-    editor_log.write('asset', do='upload', assetKind='model', upload=token, bytes=got)
+    editor_log.write('asset', do='upload', assetKind='material' if picture else 'model', upload=token, bytes=got)
     return dict(upload=token, bytes=got, fileName=name)
 
 
@@ -334,26 +347,41 @@ def merged_record(current, changes):
 
 
 def _slot_glows(slots, changes):
-    """The record's slots with the glow strength of each one `changes` names (a list of {name, glow}: the only thing of
-    a slot the asset view edits; 1, the EmsValue the game's control material has, taken out), every other field of a
-    slot, and every slot not named, kept as read. The store's validator holds the range (asset_store.SLOT_GLOW)."""
+    """The record's slots with the glow strength and the library material of each one `changes` names (a list of {name,
+    glow?, material?}: what of a slot the asset view edits; a glow of 1, the EmsValue the game's control material has,
+    taken out; a material {asset, revision} of the user's made from pictures, or null for the file's own back, stage
+    L4b), every other field of a slot, and every slot not named, kept as read. The store's validator holds the range
+    (asset_store.SLOT_GLOW) and that the material is one it holds (asset_store's slot-material)."""
     if not isinstance(changes, list):
-        raise ProjectError(400, 'slots is a list of {name, glow}: a slot\'s glow strength.')
+        raise ProjectError(400, 'slots is a list of {name, glow?, material?}: a slot\'s glow strength and its material.')
     out = [dict(s) for s in slots]
     by_name = {s.get('name'): s for s in out}
     for change in changes:
-        if not isinstance(change, dict) or set(change) - {'name', 'glow'} or 'glow' not in change:
-            raise ProjectError(400, 'This editor changes only a slot\'s glow strength: send {name, glow} for each.')
+        if not isinstance(change, dict) or set(change) - {'name', 'glow', 'material'} or not {'glow', 'material'} & set(change):
+            raise ProjectError(400, 'This editor changes a slot\'s glow strength and its material: send {name, glow} '
+                                    'or {name, material} for each.')
         slot = by_name.get(change.get('name'))
         if slot is None:
             raise ProjectError(400, f'The model has no slot {change.get("name")!r}.')
-        glow = change['glow']
-        if isinstance(glow, bool) or not isinstance(glow, (int, float)):
-            raise ProjectError(400, 'A slot\'s glow strength is a number.')
-        if glow == 1:
-            slot.pop('glow', None)
-        else:
-            slot['glow'] = glow
+        if 'glow' in change:
+            glow = change['glow']
+            if isinstance(glow, bool) or not isinstance(glow, (int, float)):
+                raise ProjectError(400, 'A slot\'s glow strength is a number.')
+            if glow == 1:
+                slot.pop('glow', None)
+            else:
+                slot['glow'] = glow
+        if 'material' in change:
+            ref = change['material']
+            if ref is None:
+                slot.pop('material', None)
+            elif not isinstance(ref, dict) or set(ref) != {'asset', 'revision'}:
+                # (a game material's path the record takes, but the Build makes a slot from the file's own or from
+                # pictures alone: model_slots.slot_notes; so the page offers none)
+                raise ProjectError(400, 'A slot takes one of your materials made from pictures: {asset, revision}, or '
+                                        'null for the file\'s own.')
+            else:
+                slot['material'] = dict(asset=ref['asset'], revision=ref['revision'])
     return out
 
 
@@ -402,15 +430,15 @@ def duplicate(store, aid, body):
     return dict(answer, name=name, source=aid)
 
 
-def star(store, aid, body):
+def star(store, aid, body, kind='model'):
     on = bool((body or {}).get('on')) if isinstance(body, dict) else False
-    store.load('model', aid)
-    starred = store.star('model', aid, on)
-    _log('favourite' if on else 'unfavourite', aid)
+    store.load(kind, aid)
+    starred = store.star(kind, aid, on)
+    editor_log.write('asset', do='favourite' if on else 'unfavourite', assetKind=kind, id=aid)
     return dict(id=aid, on=on, favourites=starred)
 
 
-def delete(store, aid, query):
+def delete(store, aid, query, kind='model'):
     given = (query.get('expectedRevision') or [None])[0]
     expected = None
     if given is not None:
@@ -418,24 +446,32 @@ def delete(store, aid, query):
             expected = _expected(int(given))
         except ValueError:
             raise ProjectError(400, 'expectedRevision is a whole number.') from None
-    record = store.load('model', aid)
+    record = store.load(kind, aid)
     # (its star is kept: a restore brings it back starred, and the listing names only the assets there)
-    answer = store.delete('model', aid, expected)
-    _log('delete', aid, name=record.get('name'), revision=record.get('revision'), entry=answer['entry'])
+    answer = store.delete(kind, aid, expected)
+    editor_log.write('asset', do='delete', assetKind=kind, id=aid, name=record.get('name'), revision=record.get('revision'),
+                     entry=answer['entry'])
     return dict(answer, name=record.get('name'), revision=record.get('revision'))
 
 
+# (the deleted models and materials, each row with its kind: the Assets side's Deleted chip lists both, stage L4b)
+DELETED_KINDS = ('model', 'material')
+
+
 def deleted(store):
-    rows = store.deleted('model') if store is not None else []
+    rows = [r for kind in DELETED_KINDS for r in store.deleted(kind)] if store is not None else []
+    rows.sort(key=lambda r: r['entry'], reverse=True)
     return dict(deleted=[dict(r, when=r['entry'].split(' ', 1)[0][:8]) for r in rows])
 
 
 def restore(store, body):
-    if not isinstance(body, dict) or body.get('kind', 'model') != 'model':
-        raise ProjectError(400, 'Send {kind: "model", entry}.')
-    answer = store.restore('model', body.get('entry'))
-    record = store.load('model', answer['id'])
-    _log('restore', answer['id'], name=record.get('name'), revision=answer['revision'], entry=body.get('entry'))
+    if not isinstance(body, dict) or body.get('kind', 'model') not in DELETED_KINDS:
+        raise ProjectError(400, 'Send {kind: "model" or "material", entry}.')
+    kind = body.get('kind', 'model')
+    answer = store.restore(kind, body.get('entry'))
+    record = store.load(kind, answer['id'])
+    editor_log.write('asset', do='restore', assetKind=kind, id=answer['id'], name=record.get('name'),
+                     revision=answer['revision'], entry=body.get('entry'))
     return dict(answer, name=record.get('name'))
 
 

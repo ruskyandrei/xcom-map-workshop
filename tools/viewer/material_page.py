@@ -72,9 +72,15 @@ def _captured(store, aid):
 
 def record(store, cache, aid, control=None):
     """One material's page record (the module's notes)."""
+    rec, files, digest = _captured(store, aid)
+    return page_record(rec, files, digest, aid, cache, control)
+
+
+def page_record(rec, files, digest, aid, cache, control=None):
+    """The page record of a material's record and its files at its content digest (the module's notes): a saved one's
+    (record), or a draft's the material view draws before it is saved (material_writes.draft)."""
     import asset_page
     import material_assets
-    rec, files, digest = _captured(store, aid)
     made = material_pictures.textures(rec, files, PLAN['base'])
     textures = {}
     for role, t in made.items():
@@ -97,14 +103,18 @@ def record(store, cache, aid, control=None):
         approximation = ('Drawn in a plain material (its colour texture, lit by the view\'s lights): the game\'s shader '
                          'could not be read here (%s). The Build draws it in the game\'s.' % why)
     facts = material_assets.facts(rec, files) if cache is None else _facts(rec, files, cache, digest)
+    for p in facts['pictures'].values():       # (its SHA-256: a saved one's picture is read by it, asset_offers.file_of)
+        p['sha256'] = ((rec.get('files') or {}).get(p['file']) or {}).get('sha256')
     return dict(version=PAGE_VERSION, kind='material', id=aid, name=rec['name'], tags=rec.get('tags', []),
                 revision=rec['revision'], savedAt=rec.get('savedAt'), digest=digest,
-                fields={k: rec[k] for k in ('pictures', 'normal', 'repeat', 'mapping', 'surface', 'sizes', 'values')
-                        if k in rec},
+                fields={k: rec[k] for k in ('pictures', 'normal', 'repeat', 'mapping', 'surface', 'sizes', 'values',
+                                            'roughness') if k in rec},
                 pictures=facts['pictures'], built=facts['built'], uses=facts['uses'], weight=facts['weight'],
                 mapping=material_pictures.mapping(rec), material=mid, materials={mid: page}, textures=textures,
                 approximation=approximation, origin=rec.get('origin'), licence=rec.get('licence'),
-                credits=rec.get('credits'))
+                credits=rec.get('credits'),
+                # (the surfaces it may be and each one's physical material: the material view's choice, stage L4b)
+                surfaces=dict(material_pictures.SURFACES))
 
 
 def _facts(rec, files, cache, digest):
@@ -132,6 +142,15 @@ def listing(store, cache, words=()):
         row['sample'] = '/assets/materials/%s/sample.png' % r['id']
         if 'material/' + r['id'] in starred:
             row['favourite'] = True
+        if r.get('state') == 'ok':
+            # (what its card says before its record is read: its pictures' roles, repeat, how it repeats, its surface
+            # and the sizes chosen; read from its record alone, its pictures unread: stage L4b)
+            try:
+                rec = store.load('material', r['id'])
+                row['facts'] = dict(pictures=sorted(rec.get('pictures') or {}), repeat=rec.get('repeat'),
+                                    mapping=rec.get('mapping'), surface=rec.get('surface'), sizes=rec.get('sizes') or {})
+            except ProjectError:
+                pass
         out.append(row)
     return dict(version=PAGE_VERSION, materials=out, folder=store.root.is_dir(), deleted=len(store.deleted('material')))
 
@@ -183,4 +202,4 @@ def answer(parts, query, store, cache, control=None):
     return None
 
 
-__all__ = ['File', 'Live', 'PAGE_VERSION', 'answer', 'listing', 'material_id', 'record', 'sample']
+__all__ = ['File', 'Live', 'PAGE_VERSION', 'answer', 'listing', 'material_id', 'page_record', 'record', 'sample']

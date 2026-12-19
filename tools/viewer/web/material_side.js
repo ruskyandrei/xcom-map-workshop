@@ -2,11 +2,13 @@
 // about it. The list is the server's (POST /materials/offer.json, tools/viewer/material_offer.py): every game material
 // judged by the fitness rule for the kind of piece being edited (the compiler's rule: an offered row is one the Build
 // keeps; nothing here judges a material again), each with its kind of material. Here:
-// - the chips (All, Game, Mine: Mine holds materials made from the user's pictures, none yet, and says so), Tiles
-//   only, Favourites only, the setting and the find box's words (shownRows);
-// - the groups the cards stand in (groupsOf): the materials the project names already first, then one group a kind in
-//   the server's order, each one row of cards until it is opened ("All 212 ›"), and with Show them those that can't
-//   go there last, each with its reason;
+// - the chips (All, Game, Mine: Mine holds the materials made from the user's pictures, the offer's `mine` rows, each
+//   given the path 'asset:<id>' here: mineRows), Tiles only, Favourites only, the setting and the find box's words
+//   (shownRows);
+// - the groups the cards stand in (groupsOf): the materials the project names already first, then the user's own
+//   ("Yours"), then one group a kind of the game's in the server's order, then the game's parent materials themselves
+//   (BLDG_Enterable and the like: real choices, but not the textured instances a user looks for first), each one row
+//   of cards until it is opened ("All 212 ›"), and with Show them those that can't go there last, each with its reason;
 // - a card's words (cardWords: its line, its tags, its tooltip with 6B's preview facts: where it comes from, what it
 //   shows broken, what it adds to a map), the status line (statusWords) and the line for the card under the pointer
 //   (pointerWords);
@@ -18,8 +20,12 @@ import { plural } from './dom_words.js';
 
 /** The side's chips, in the mock's order. */
 export const CHIPS = [['all', 'All'], ['game', 'Game'], ['mine', 'Mine']];
-/** What Mine shows while no material is made from pictures (asset_words.js emptyWords' for the Assets side). */
-export const MINE_EMPTY = 'Materials made from your pictures are not in the library yet: the game\'s are under Game.';
+/** What Mine shows while the library holds no material made from pictures (asset_words.js emptyWords' for the Assets
+ *  side). */
+export const MINE_EMPTY = 'None of your materials yet: drop the pictures of a surface on the editor, or Import… them on the Open window\'s Assets side. The game\'s are under Game.';
+/** The offer's rows of the user's materials (material_offer.mine_row) as the side lists them: each one's path
+ *  'asset:<id>', the key its card and favourite go by. */
+export const mineRows = answer => (answer?.mine ?? []).map(r => ({ ...r, path: `asset:${r.asset}` }));
 /** The groups' rows of cards when shut, and the most cards a filtered list shows with every group open. */
 export const OPEN_UNDER = 48;
 /** The made piece's kind (the server's `on`) a use of the picker asks for, by the piece's kind. */
@@ -28,7 +34,7 @@ export const ON = Object.freeze({ fracWall: 'wall', fracSlab: 'floor', ground: '
 export const SAMPLES = Object.freeze({ wall: 'panel', floor: 'patch', ground: 'patch' });
 /** The version of the samples' drawing (a better drawing replaces the old pictures). */
 export const SAMPLE_VERSION = 1;
-const NOUNS = { wall: "a wall's face", floor: "a floor's or roof's top", ground: 'ground' };
+const NOUNS = { wall: "a wall's face", floor: "a floor's or roof's top", ground: 'ground', slot: "a model's slot" };
 const TILING_WORDS = { tiles: 'Tiles', bands: 'Bands', once: 'One picture' };
 const TILING_TITLES = {
   tiles: 'A picture the game repeats across its surfaces, not a part of a larger one',
@@ -58,11 +64,12 @@ export function rowText(row, kindWords = {}) {
 export const settingsOf = rows => [...new Set(rows.flatMap(r => r.tags ?? []))].sort((a, b) => a.localeCompare(b));
 
 /** The rows that show for the find box's `words` (split, lowercase) and the filters { chip, setting, tiles,
- *  favourites, refused }: the chip's (All and Game: the game's; Mine: none yet), a tag equal to `setting`, a material
- *  that tiles, a favourite (`isFavourite(path)`), and the offered alone unless `refused` (Show them). */
+ *  favourites, refused }: the chip's (All: both; Game: the game's; Mine: the user's, `mine`), a tag equal to
+ *  `setting`, a material that tiles, a favourite (`isFavourite(path)`), and the offered alone unless `refused` (Show
+ *  them). */
 export function shownRows(rows, words, filters, isFavourite = () => false, kindWords = {}) {
-  if (filters.chip === 'mine') return [];
-  return rows.filter(r => (filters.refused || r.status === 'offered')
+  return rows.filter(r => (filters.chip !== 'mine' || r.mine) && (filters.chip !== 'game' || !r.mine)
+    && (filters.refused || r.status === 'offered')
     && (!filters.setting || (r.tags ?? []).includes(filters.setting))
     && (!filters.tiles || r.tiling === 'tiles')
     && (!filters.favourites || isFavourite(r.path))
@@ -70,8 +77,9 @@ export function shownRows(rows, words, filters, isFavourite = () => false, kindW
 }
 
 /** The groups the shown rows stand in, in order: { key, words, rows, count, more, open, title? }. First the materials
- *  the project names already (`project`, a Set of paths: offered or not, so a refused one is seen), then the server's
- *  kinds (`kinds` [{ key, words }]) with the offered rows of each, then (`refused` on) the ones that can't go there.
+ *  the project names already (`project`, a Set of paths: offered or not, so a refused one is seen), then the user's
+ *  own offered ones ("Yours"), then the server's kinds (`kinds` [{ key, words }]) with the game's offered rows of each,
+ *  then the game's parent materials themselves, then (`refused` on) the ones that can't go there.
  *  A group shows `perRow` cards until it is in `open` (a Set of keys), or every group shows whole when no more than
  *  OPEN_UNDER rows are shown; `more` is how many it keeps back. */
 export function groupsOf(rows, { kinds = [], project = new Set(), open = new Set(), perRow = 6, noun = '' } = {}) {
@@ -86,9 +94,13 @@ export function groupsOf(rows, { kinds = [], project = new Set(), open = new Set
   const mine = rows.filter(r => project.has(r.path));
   add('project', 'In this project', mine, 'The materials this project names already on its made pieces');
   const rest = rows.filter(r => !project.has(r.path));
-  for (const k of kinds) add(k.key, k.words, rest.filter(r => r.status === 'offered' && r.kind === k.key));
+  add('mine', 'Yours', rest.filter(r => r.mine && r.status === 'offered'), 'Materials you made from your own pictures');
+  const game = rest.filter(r => !r.mine && !r.parent);
+  for (const k of kinds) add(k.key, k.words, game.filter(r => r.status === 'offered' && r.kind === k.key));
   const known = new Set(kinds.map(k => k.key));
-  add('other-kinds', 'Other', rest.filter(r => r.status === 'offered' && !known.has(r.kind)));
+  add('other-kinds', 'Other', game.filter(r => r.status === 'offered' && !known.has(r.kind)));
+  add('parents', "The game's parent materials", rest.filter(r => !r.mine && r.parent && r.status === 'offered'),
+      "The parents the game's own materials are instances of: they draw with their own defaults, untextured or nearly so");
   add('refused', `Can't go on ${noun || 'this kind of piece'}`, rest.filter(r => r.status !== 'offered'),
       "Materials the Build would leave off on this kind of piece, each with why: they can't be chosen");
   return out;
@@ -97,15 +109,16 @@ export function groupsOf(rows, { kinds = [], project = new Set(), open = new Set
 /** A card's words: { line (where it comes from and its repeat), tags [[text, title]], title (the tooltip: 6B's preview
  *  facts), reason (a refused one's), disabled }. `here`: the open map's name (a material it holds adds nothing). */
 export function cardWords(row, { here = '', zoneWords = '' } = {}) {
-  const from = row.source ? `${row.source}${row.maps > 1 ? ` and ${row.maps - 1}` : ''}` : 'no map';
+  const from = row.mine ? 'Yours, from pictures' : row.source ? `${row.source}${row.maps > 1 ? ` and ${row.maps - 1}` : ''}` : 'no map';
   const repeat = row.repeat ? ` · repeat ${num(row.repeat[0])}` : '';
   const tags = [];
+  if (row.parent) tags.push(['Parent', "One of the game's parent materials itself, not an instance made of it"]);
   if (row.walls > 0) tags.push(['On game walls', `The game draws it on its own breaking walls and floors (${plural(row.walls, 'section')} in its maps)`]);
   if (TILING_WORDS[row.tiling]) tags.push([TILING_WORDS[row.tiling], TILING_TITLES[row.tiling]]);
   if (row.imported) tags.push(['Imported', 'Only maps of your library of imported maps hold it']);
   const facts = factLines(row, here);
   const refused = row.status !== 'offered';
-  const title = [`${row.name} (${row.path})`, ...facts.map(([k, v]) => `${k}: ${v}`),
+  const title = [`${row.name} (${row.mine ? `${row.asset}, revision ${row.revision}` : row.path})`, ...facts.map(([k, v]) => `${k}: ${v}`),
                  refused ? `Can't be chosen: ${row.why}` : zoneWords ? `Click to put it on ${zoneWords}` : 'Click to choose it']
     .join('\n');
   return { line: `${from}${repeat}`, tags, title, reason: refused ? row.why : null, disabled: refused };
@@ -115,6 +128,14 @@ export function cardWords(row, { here = '', zoneWords = '' } = {}) {
  *  adds to a map, and what a piece in it shows that its look's own would not. */
 export function factLines(row, here = '') {
   const out = [];
+  if (row.mine) {
+    const USE = { wall: 'walls', floor: 'floors and roofs', ground: 'ground', slot: "models' slots" };
+    out.push(['From', `your pictures (${row.asset}, revision ${row.revision})`]);
+    out.push(['Repeat', row.repeat ? `${num(row.repeat[0])} × ${num(row.repeat[1])}${row.tiling === 'bands' ? ', along and fitted once up' : ''}` : 'two tiles']);
+    if (row.weight) out.push(['In a map', `about ${mb(row.weight.memory)}, once however many pieces name it`]);
+    if (row.uses) out.push(['Goes on', row.uses.map(u => USE[u] ?? u).join(', ') || 'nothing yet']);
+    return out;
+  }
   out.push(['From', row.source ? `${row.source}${row.maps > 1 ? `, and ${plural(row.maps - 1, 'map')} more` : ''}` : 'no map of the install']);
   out.push(['Repeat', row.repeat ? `${num(row.repeat[0])} × ${num(row.repeat[1])}${row.tiling === 'tiles' ? '' : ` (${TILING_WORDS[row.tiling]?.toLowerCase() ?? row.tiling})`}`
     : 'not known: it takes the look\'s mapping']);

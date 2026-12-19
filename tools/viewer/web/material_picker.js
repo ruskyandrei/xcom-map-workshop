@@ -5,6 +5,8 @@
 // for a floor or ground), its colour texture's swatch shown until it is drawn; the samples are drawn lazily, the cards
 // in view first, one at a time while a frame is drawn, and kept by the server as the looks' pictures are
 // (/library/pictures/<key>.png), so a kept one shows at once. Favourites are kept in this browser, as the Looks side's.
+// The user's own materials made from pictures (the answer's `mine` rows, stage L4b) are cards too: under Mine, and
+// under All after the project's, their samples drawn the same way (their colour picture shown until then).
 //
 // createMaterialSide is given the panel's parts it shares with the Looks side (its grid, status line, find box,
 // setting and Favourites only) and the browser's storage; open(spec) shows a zone's list: spec { on ('wall' | 'floor'
@@ -13,7 +15,7 @@
 // (the open map's name), zoneWords, does (what a choice does, for the status line), onChoose(row), onPick() (the
 // eyedropper) }.
 import { sendPng } from './api.js';
-import { CHIPS, cardWords, groupsOf, MINE_EMPTY, pointerWords, samplePictureKey, settingsOf, shownRows,
+import { CHIPS, cardWords, groupsOf, MINE_EMPTY, mineRows, pointerWords, samplePictureKey, settingsOf, shownRows,
          statusWords } from './material_side.js';
 
 const FAVOURITES = 'workshop.materialFavourites';
@@ -23,7 +25,7 @@ const el = (tag, props = {}, ...children) => { const e = Object.assign(document.
 // pictures the server keeps, the look picker's; `markKept(key)`: one more kept)
 export function createMaterialSide({ grid, find, setting, favOnly, picture: PICTURE, recall, remember, hint = () => {},
                                      held = () => false, loadKept, markKept = () => {} }) {
-  let spec = null, answer = null, error = null, kept = null, chip = 'all', refusedShown = false;
+  let spec = null, answer = null, error = null, kept = null, chip = 'all', chipBefore = null, refusedShown = false;
   let visible = false;      // (the side shown in the picker now: it draws into the grid only then)
   const open = new Set(), cards = new Map(), queue = [], toPaint = [], failed = new Set(), seen = new Set();
   let working = false, drawnNow = 0, shownCards = [], hovered = null;
@@ -60,7 +62,7 @@ export function createMaterialSide({ grid, find, setting, favOnly, picture: PICT
     setting.replaceChildren(el('option', { value: '', textContent: 'Every setting' }), ...all.map(s => el('option', { value: s, textContent: s })));
     setting.value = all.includes(was) ? was : '';
   }
-  function rows() { return answer?.rows ?? []; }
+  function rows() { return answer ? [...mineRows(answer), ...answer.rows] : []; }
   function perRow() {
     const width = parseFloat(getComputedStyle(grid).getPropertyValue('--lookw')) || 280;
     return Math.max(1, Math.floor((grid.clientWidth - 6 + 12) / (width + 12)));
@@ -68,7 +70,7 @@ export function createMaterialSide({ grid, find, setting, favOnly, picture: PICT
   function card(row) {
     const words = cardWords(row, { here: spec.here, zoneWords: spec.zoneWords });
     const picture = el('span', { className: 'lookpic' });
-    if (row.swatch) picture.append(el('img', { src: `/materials/swatches/${row.swatch}.png`, alt: '', draggable: false, className: 'swatch' }));
+    if (row.swatch || row.sample) picture.append(el('img', { src: row.sample ?? `/materials/swatches/${row.swatch}.png`, alt: '', draggable: false, className: 'swatch' }));
     else picture.append(el('span', { className: 'lookwait', textContent: 'Drawing…' }));
     const star = el('span', { className: 'lookstar', textContent: '★', title: 'A favourite: starred materials show with Favourites only' });
     star.classList.toggle('on', isFavourite(row.path));
@@ -89,7 +91,8 @@ export function createMaterialSide({ grid, find, setting, favOnly, picture: PICT
     b.addEventListener('click', () => choose(row));
     b.addEventListener('mouseenter', () => { hovered = row; progress(); });
     b.addEventListener('mouseleave', () => { if (hovered === row) { hovered = null; progress(); } });
-    const c = { row, button: b, picture, state: 'none', pk: samplePictureKey(spec.on, row.path, [PICTURE.width, PICTURE.height]) };
+    // (one of the user's: its picture kept by its revision, a saved change drawing it anew)
+    const c = { row, button: b, picture, state: 'none', pk: samplePictureKey(spec.on, row.mine ? `${row.path}@${row.revision}` : row.path, [PICTURE.width, PICTURE.height]) };
     b.card = c;
     return c;
   }
@@ -100,7 +103,7 @@ export function createMaterialSide({ grid, find, setting, favOnly, picture: PICT
     grid.replaceChildren();
     if (error) { grid.append(el('div', { className: 'lookempty', textContent: error })); progress(); return; }
     if (!answer) { grid.append(el('div', { className: 'lookempty', textContent: 'Reading the game\'s materials…' })); progress(); return; }
-    if (chip === 'mine') { grid.append(el('div', { className: 'lookempty', textContent: MINE_EMPTY })); progress(); return; }
+    if (chip === 'mine' && !mineRows(answer).length) { grid.append(el('div', { className: 'lookempty', textContent: MINE_EMPTY })); progress(); return; }
     const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
     const list = shownRows(rows(), words, { chip, setting: setting.value, tiles: tilesOnly.checked, favourites: favOnly.checked, refused: refusedShown },
                            isFavourite, kindWords());
@@ -140,7 +143,7 @@ export function createMaterialSide({ grid, find, setting, favOnly, picture: PICT
     const offered = answer.offered, refused = answer.refused;
     const drawable = shownCards.filter(c => c.row.status === 'offered');
     const done = drawable.filter(c => c.state === 'shown' || kept?.has(c.pk) || failed.has(c.pk)).length;
-    statusText.textContent = statusWords({ offered, refused, on: spec.on, shown: chip === 'mine' ? 0 : countShown(), refusedShown,
+    statusText.textContent = statusWords({ offered, refused, on: spec.on, shown: countShown(), refusedShown,
                                            drawn: { done, of: drawable.length }, does: spec.does, words: Boolean(find.value.trim()) });
     showThem.hidden = !refused;
     showThem.textContent = refusedShown ? 'Hide them' : 'Show them';
@@ -218,6 +221,8 @@ export function createMaterialSide({ grid, find, setting, favOnly, picture: PICT
       spec = next; visible = false;
       answer = null; error = null; hovered = null;
       cards.clear(); queue.length = 0; toPaint.length = 0; seen.clear(); working = false; open.clear(); refusedShown = false;
+      // (a model's slot opens on Mine, which it takes alone; a zone's next opening keeps the chip it had before)
+      if (next.chip) { chipBefore ??= chip; chip = next.chip; } else if (chipBefore) { chip = chipBefore; chipBefore = null; }
       paintChips(); tilesOnly.checked = false;
       loadKept().then(k => { kept = k; render(); });
       next.list().then(a => {

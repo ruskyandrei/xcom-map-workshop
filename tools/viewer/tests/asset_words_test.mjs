@@ -23,7 +23,7 @@ assert.equal(deletedWhen('20261216'), 'Deleted on 16 Dec');
 const models = [{ id: 'stall', name: 'Market stall', tags: ['Market'], savedAt: '2026-12-17', favourite: true },
                 { id: 'crane', name: 'Harbour crane', tags: [], savedAt: '2026-12-18' }];
 const deleted = [{ id: 'old', name: 'Old crate', entry: '20261216-101010 old', when: '20261216' }];
-const here = id => (id === 'stall' ? 3 : 0);
+const here = a => (a.id === 'stall' || a.id === 'lime' ? 3 : 0);
 assert.deepEqual(shownAssets(models, deleted).map(a => a.id), ['crane', 'stall']);
 assert.deepEqual(shownAssets(models, deleted, { order: 'name' }).map(a => a.id), ['crane', 'stall']);
 assert.deepEqual(shownAssets(models, deleted, { words: 'market' }).map(a => a.id), ['stall']);
@@ -32,8 +32,19 @@ assert.deepEqual(shownAssets(models, deleted, { chip: 'here', here }).map(a => a
 assert.deepEqual(shownAssets(models, deleted, { chip: 'deleted' }).map(a => [a.id, a.deleted]), [['old', true]]);
 assert.deepEqual(shownAssets(models, deleted, { chip: 'materials' }), []);
 assert.deepEqual(chipCounts(models, deleted, here), { all: 2, models: 2, materials: 0, favourites: 1, here: 1, deleted: 1 });
-assert.match(emptyWords('materials'), /not in the library yet/);
+assert.match(emptyWords('materials'), /drop the pictures/);
 assert.doesNotMatch(emptyWords('materials'), /untried/i);
+// (materials made from pictures: their own chip, in All, Favourites and In this map, marked as materials)
+const materials = [{ id: 'lime', name: 'Limewash', tags: ['Desert'], savedAt: '2026-12-19', favourite: true, state: 'ok',
+                     facts: { pictures: ['colour', 'normal'], repeat: [192, 192], mapping: 'tile', surface: 'plaster', sizes: { colour: [512, 512] } } }];
+assert.deepEqual(shownAssets(models, deleted, { chip: 'materials', materials }).map(a => [a.id, a.kind]), [['lime', 'material']]);
+assert.deepEqual(shownAssets(models, deleted, { materials }).map(a => a.id), ['lime', 'crane', 'stall']);
+assert.deepEqual(shownAssets(models, deleted, { chip: 'models', materials }).map(a => a.id), ['crane', 'stall']);
+assert.deepEqual(shownAssets(models, deleted, { chip: 'here', here, materials }).map(a => a.id), ['lime', 'stall']);
+assert.deepEqual(chipCounts(models, deleted, here, materials), { all: 3, models: 2, materials: 1, favourites: 2, here: 2, deleted: 1 });
+assert.deepEqual(cardLines({ ...materials[0], kind: 'material' }), ['Material · repeat 2 tiles', '2 pictures · 512 colour · plaster']);
+assert.deepEqual(cardLines({ ...materials[0], kind: 'material', facts: { ...materials[0].facts, repeat: [96, 288], mapping: 'along' } })[0],
+                 'Material · repeat 1 × 3 tiles, along');
 assert.match(emptyWords('all', false), /Import…/);
 
 // ---- pictures

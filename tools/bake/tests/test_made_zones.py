@@ -110,6 +110,48 @@ class ZoneMapping(unittest.TestCase):
         self.assertEqual([p['uv0'] for p in mapped if p['slot'] != 0 or p['normal'][1] < 0],
                          [p['uv0'] for p in plain if p['slot'] != 0 or p['normal'][1] < 0])
 
+    def polys(self, wall):
+        seen = []
+        real = frac_wall.mapped_faces
+
+        def spy(faces, numbers):
+            real(faces, numbers)
+            seen.extend(faces.polys)
+        frac_wall.mapped_faces = spy
+        try:
+            frac_wall.build(wall)
+        finally:
+            frac_wall.mapped_faces = real
+        return seen
+
+    def test_a_bands_end_returns_go_with_it(self):
+        # (F-803: the strips across the wall's ends in the band's slot take its mapping, its foot at the band's foot,
+        # the picture going on round the corner from the face; the ends' other slots keep their look's)
+        band = dict(mode='size', modeV='fit', u=192.0, v=192.0, world=True)
+        mapped = self.polys(dict(self.WALL, slotMapping=[dict(face='A', slots=[0], surface=band)]))
+        plain = self.polys(dict(self.WALL))
+        ends = [p for p in mapped if p['role'] == 'ends' and p['slot'] == 0]
+        self.assertTrue(ends, 'the wall has end returns in its band\'s slot')
+        for p in ends:
+            for (_, _, z), uv in zip(p['points'], p['uv0']):
+                d = uv[1] + (z - 12.0) / 180.0
+                self.assertAlmostEqual(d, round(d), places=6)
+        # (at the face's edge a return's u is the face's there, as the corner meets: x1's end, side A at its thickest)
+        face = [p for p in mapped if p['role'] == 'faces' and p['slot'] == 0 and p['normal'][1] > 0]
+        end = next(p for p in ends if p['normal'][0] > 0)
+        k = max(range(len(end['points'])), key=lambda i: end['points'][i][1])
+        x, y, z = end['points'][k]
+        near = [uv[0] for p in face for (px, py, pz), uv in zip(p['points'], p['uv0'])
+                if abs(px - x) < 1e-6 and abs(pz - z) < 1e-6]
+        if near:
+            self.assertAlmostEqual((end['uv0'][k][0] - near[0]) % 1.0 if abs((end['uv0'][k][0] - near[0]) % 1.0) < 0.5 else
+                                   (end['uv0'][k][0] - near[0]) % 1.0 - 1.0, 0.0, places=6)
+        others = lambda polys: [p['uv0'] for p in polys if p['role'] == 'ends' and p['slot'] != 0]
+        self.assertEqual(others(mapped), others(plain))
+        # (with no zone mapped the ends keep their look's mapping)
+        self.assertEqual([p['uv0'] for p in self.polys(dict(self.WALL)) if p['role'] == 'ends'],
+                         [p['uv0'] for p in plain if p['role'] == 'ends'])
+
     def test_a_zone_mapping_is_checked(self):
         bad = dict(self.WALL, slotMapping=[dict(face='C', slots=[0], surface=dict(mode='size', u=1, v=1))])
         with self.assertRaises(ValueError):

@@ -21,7 +21,8 @@ or null, source (the map a copy comes from), maps (how many maps hold it), bytes
 has none of it), twin (what a breaking piece shows once broken, or null), swatch (its colour texture's digest, GET
 /materials/swatches/<digest>.png), walls (the sections of the game's own breaking walls and floors drawn in it: "On game
 walls"), status (offered | refused | unknown), evidence (played | measured | inferred, offered), notes [codes], why
-(refused or unknown: the first reason's words), code (its code)}. `on` is the made piece's kind (wall | floor |
+(refused or unknown: the first reason's words), code (its code), parent (true for one of the game's parent materials
+itself, not an instance of one: the picker groups them last, stage L4b)}. `on` is the made piece's kind (wall | floor |
 ground, material_index.ON_USE), the fitness rule's use following it.
 """
 from pathlib import Path
@@ -114,6 +115,8 @@ def row(entry, use, install=None):
                    code=fit['reasons'][0]['code'] if fit['reasons'] else fit['status'])
     if entry.get('imported'):
         out['imported'] = True
+    if entry.get('cls') == 'Material':      # (a parent material itself, not an instance of one: the picker groups them last)
+        out['parent'] = True
     return out
 
 
@@ -172,10 +175,10 @@ SURFACE_KINDS = dict(stone='stone', brick='brick', plaster='concrete', concrete=
 
 def mine_row(summary, record, files, digest, on, cache=None):
     """One of the library's materials made from pictures as a row for the made piece's kind `on` (wall | floor |
-    ground): {asset, revision, name, mine: true, kind, tags, tiling (tiles | bands), repeat [u, v], mapping (the
+    ground | slot): {asset, revision, name, mine: true, kind, tags, tiling (tiles | bands), repeat [u, v], mapping (the
     surface a zone takes by default), zone (the entry a zone names: {material: {asset, revision}}), sample, surface,
     base, phys, status (offered | refused), evidence (played, offered), why/code (refused), weight {disk, memory}, once
-    a map}. Judged by the Build's own table of a use's base (material_pictures.uses: material_bases.offered)."""
+    a map, uses (the uses that work: wall, floor, ground, slot)}. Judged by the Build's own table of a use's base (material_pictures.uses: material_bases.offered)."""
     paths.use('bake')
     import material_pictures
     import material_weight
@@ -189,7 +192,8 @@ def mine_row(summary, record, files, digest, on, cache=None):
                zone=dict(material=dict(asset=aid, revision=record['revision'])),
                sample='/assets/materials/%s/sample.png' % aid, surface=record.get('surface') or material_pictures.SURFACE,
                base=use['base'], phys=use['phys'], status='offered' if use['works'] else 'refused',
-               evidence='played' if use['works'] else None, notes=[])
+               evidence='played' if use['works'] else None, notes=[],
+               uses=[u['use'] for u in material_pictures.uses(record) if u['works']])
     if not use['works']:
         out.update(why=use['words'], code='custom-material-use')
     try:
@@ -202,8 +206,10 @@ def mine_row(summary, record, files, digest, on, cache=None):
 
 def mine(store, on, cache=None):
     """The library's materials made from pictures judged for the made piece's kind `on` ([mine_row's], the offered
-    ones first, then by name); one that can't be read is a row refused with its reason. None with no store."""
-    _use(on)
+    ones first, then by name), or for a model's slot (`on` 'slot': the asset view's Choose…, stage L4b); one that can't
+    be read is a row refused with its reason. None with no store."""
+    if on != 'slot':
+        _use(on)
     if store is None:
         return None
     from projects import ProjectError

@@ -32,7 +32,7 @@ const NOT_SCANNED = "The game's materials are not indexed in this cache yet: Cac
   + 'or `mapmaker looks material --scan`';
 const capital = s => `${s[0].toUpperCase()}${s.slice(1)}`;
 
-export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, material, materialCache, materialKey, openLookPicker,
+export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, material, materialCache, materialKey, mineSample, openLookPicker,
                                  select, setMadeLook, setWall, setWallFace, startLookPick, track, wallState, zones }) {
   // ---- the lists (one a kind of piece, read once a page; a failed read asked again)
   const lists = new Map(), names = new Map();
@@ -40,6 +40,7 @@ export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, mat
     if (!lists.has(on)) {
       lists.set(on, call('POST', '/materials/offer.json', { on }).then(a => {
         for (const r of a.rows) names.set(r.path, r.name);
+        for (const r of a.mine ?? []) names.set(`asset:${r.asset}`, r.name);
         return a;
       }, error => {
         lists.delete(on);
@@ -55,6 +56,8 @@ export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, mat
 
   // ---- a card's sample: a wall panel or a patch in the material, drawn as the page draws it in the Game look
   async function prepareSample(on, row) {
+    // (one of the user's materials from pictures: its page record's material, material_cards.js)
+    if (row.mine) return mineSample(on, row);
     const { ids } = await zones.materialRecords([row.path]);
     const id = ids[row.path];
     if (!id) return null;
@@ -113,10 +116,12 @@ export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, mat
       row.innerHTML = '<span class="facewho"><span class="zonelabel"></span><span class="chip zonechip" hidden></span></span>'
         + '<div class="faceline"><span class="facechip"></span><span class="facetext"><strong class="facename"></strong><small class="facewords"></small></span>'
         + '<button type="button" class="zonechoose">Choose…</button>'
+        + '<button type="button" class="textbutton zoneupdate" hidden></button>'
         + '<button type="button" class="icon facereset" aria-label="Reset" hidden><svg class="i"><use href="#i-reset"/></svg></button></div>'
         + '<div class="zonewarn" hidden></div>';
       row.querySelector('.zonechoose').onclick = e => { e.stopPropagation(); e.currentTarget.blur(); chooseZone(zone); };
       row.querySelector('.facereset').onclick = e => { e.stopPropagation(); e.currentTarget.blur(); resetZone(zone); };
+      row.querySelector('.zoneupdate').onclick = e => { e.stopPropagation(); e.currentTarget.blur(); void updateZone(zone); };
       row.onclick = () => activate(zone);
       made.set(k, row);
     }
@@ -186,7 +191,29 @@ export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, mat
     reset.hidden = r.state !== 'named';
     reset.title = `Back to its look's own on ${zoneNoun(r.zone)} (one undo step)`;
     el.classList.toggle('later', r.later);
+    updateButton(el, r);
     warnOn(el, r);
+  }
+  // "Update to revision n": a newer revision of the user's material the zone names, which the asset library holds
+  // (the record moved to it only by this, one undo step: the Build takes the library's either way, and says so)
+  function updateButton(el, r) {
+    let b = el.querySelector('.zoneupdate');
+    if (!b && r.newer) {
+      b = Object.assign(document.createElement('button'), { type: 'button', className: 'textbutton zoneupdate' });
+      b.onclick = e => { e.stopPropagation(); e.currentTarget.blur(); void updateZone(el.dataset.zone); };
+      el.querySelector('.faceline')?.append(b);
+    }
+    if (!b) return;
+    b.hidden = !(r.newer && r.state === 'named');
+    b.textContent = r.newer ? `Update to revision ${r.newer}` : '';
+    b.title = r.newer ? `The asset library holds revision ${r.newer} of ${rowName(r)}; this names revision ${r.asset.revision}. A Build takes the library's either way: Update writes it here (one undo step)` : '';
+  }
+  async function updateZone(zone) {
+    const root = shown?.root;
+    if (!root) return;
+    const r = rowsOf(root).find(x => x.zone === zone);
+    if (!r?.asset || !r.newer) return;
+    await setZoneOn(targetsOf(root, shown.room), zone, { asset: r.asset.asset, revision: r.newer });
   }
   function warnOn(el, r) {
     const warn = el.querySelector('.zonewarn');
@@ -208,6 +235,7 @@ export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, mat
       paintChip(el.querySelector('.facechip'), drawnId(o, r.row?.slots ?? r.slots));
       el.title = `${rowName(r)} (${r.asset ? `${r.asset.asset}, from pictures` : r.path}) on its look's trims\n${el.title}`;
     }
+    updateButton(el, r);
     warnOn(el, r);
   }
   function clearFace(el) {
@@ -235,9 +263,9 @@ export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, mat
   // The pieces a choice on a piece takes: the made pieces of its kind picked, a lone wall and those joined to it (the
   // look change's, made_looks_wiring.js lookTargets), or a room's walls
   const targetsOf = (root, room = null) => room ?? lookTargets(root, KEY[root.userData.source.added.generated.kind]);
-  /** The zone `zone` of the pieces `targets` set to the game material `path` (null: the look's own back), one undo step
-   *  (an older piece put into the free form first), each drawn in it at once (its answer read first). False where one
-   *  can't take it (said). */
+  /** The zone `zone` of the pieces `targets` set to the game material `path` (null: the look's own back; {asset,
+   *  revision}: one of the user's materials from pictures), one undo step (an older piece put into the free form
+   *  first), each drawn in it at once (its answer read first). False where one can't take it (said). */
   async function setZoneOn(targets, zone, path) {
     const changes = targets.map(r => {
       const before = wallState(r), g = freeRequest(before.generated);
@@ -250,7 +278,8 @@ export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, mat
     await Promise.all(real.map(c => zones.zoneAnswer(c.next.generated)));
     for (const c of real) setWall(c.r, { ...c.before, generated: c.next.generated }, c.before);
     gizmo.joinLast(real.length);
-    flashHint(`${path ? `${nameOf(path)} on ${zoneWords(zone)}` : `${capital(zoneWords(zone))} in its look's own`}`
+    const named = path && typeof path === 'object' ? `${names.get(`asset:${path.asset}`) ?? path.asset} (revision ${path.revision})` : path ? nameOf(path) : null;
+    flashHint(`${named ? `${named} on ${zoneWords(zone)}` : `${capital(zoneWords(zone))} in its look's own`}`
       + `${real.length > 1 ? ` (${real.length} pieces)` : ''} · Ctrl+Z puts it back`);
     return true;
   }
@@ -281,15 +310,19 @@ export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, mat
     const project = new Set();
     for (const r of roots.values()) {
       if (r.userData.deleted) continue;
-      for (const [, e] of namedZones(r.userData.source.added?.generated)) if (e?.material?.game) project.add(e.material.game);
+      for (const [, e] of namedZones(r.userData.source.added?.generated)) {
+        if (e?.material?.game) project.add(e.material.game);
+        if (e?.material?.asset) project.add(`asset:${e.material.asset}`);
+      }
     }
     const does = zone.endsWith('.surface') ? "A material sets the face's surface alone; its look's trims stay"
       : zone.endsWith('.band') ? "A material sets the band at the face's foot alone" : `A material sets ${zoneNoun(zone)}`;
     return {
       title: `A material for ${where}`, on, list: () => offerList(on), prepare: row => prepareSample(on, row), project,
-      current: zoneOf(freeRequest(g), zone)?.material?.game ?? null, here: data?.name ?? '', zoneWords: where, does,
+      current: zoneOf(freeRequest(g), zone)?.material?.game ?? ((a => (a ? `asset:${a}` : null))(zoneOf(freeRequest(g), zone)?.material?.asset)),
+      here: data?.name ?? '', zoneWords: where, does,
       noun: { wall: "a wall's face", floor: "a floor's or roof's top", ground: 'ground' }[on],
-      onChoose: row => setZoneOn(targetsOf(root, room), zone, row.path),
+      onChoose: row => setZoneOn(targetsOf(root, room), zone, row.mine ? { asset: row.asset, revision: row.revision } : row.path),
       onPick: () => pickInto(root, zone, room),
     };
   }
@@ -372,6 +405,8 @@ export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, mat
     return true;
   }
 
-  return { faceMaterials, materialsFor, offerList, pickInto, pickKey, prepareSample, resetZone, sectionAt, setZoneOn, zoneRoom,
+  /** The lists read again at their next use: a material from pictures saved, renamed or deleted meanwhile. */
+  const forgetOffers = () => lists.clear();
+  return { faceMaterials, forgetOffers, materialsFor, offerList, pickInto, pickKey, prepareSample, resetZone, sectionAt, setZoneOn, zoneRoom,
            zoneSection };
 }

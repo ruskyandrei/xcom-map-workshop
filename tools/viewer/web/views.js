@@ -18,7 +18,7 @@
 // createViews takes what it needs of app.js as one argument object, when app.js makes it, after the selection: the
 // gizmo, the views' switches and refreshes, the Spawns view's layer and its panel (made before it: follow-up 3.24), and
 // whether a landing zone can be picked in the view that is on. It keeps no state: which view is on and the switches are editor_state.js's.
-import { areaShown, assetCollision, assetLightmap, assetOpen, assetTiles, assetWreck, boxesShown, data, diagonalOn, effectsOn, lightRoots, lightsOn, lightsShown, normalEffects, normalLights,
+import { areaShown, assetCollision, assetLightmap, assetOpen, assetTiles, assetWreck, materialOpen, boxesShown, data, diagonalOn, effectsOn, lightRoots, lightsOn, lightsShown, normalEffects, normalLights,
          normalSpawns, normalZones, ownSet, patchesOn, pickBox, pickedZone, reachShown, setBoxesShownValue, setLightsShownValue,
          setNormalEffectsValue, setNormalLightsValue, setOwnPickedValue, spawnsMode, tacticalOn, spawnsOn, volumeRoots,
          volumesOn, zonesOn } from './editor_state.js';
@@ -76,7 +76,8 @@ export function createViews({ $, setTacticalShown, exaltServed, gizmo, patchesSe
   const switches = { setTacticalShown, setCollisionShown, setDiagonalShown, setEffectsShown, setExaltShown, setLightmapShown, setLightsShown,
                      setPatchesShown, setSpawnsShown, setTilesShown, setVolumesShown, setWreckShown, setZonesShown };
   const tests = { exaltServed, patchesServed, wreckServed };
-  const viewShown = v => (assetOpen ? Boolean(v.asset) || !v.switch : !v.asset) && (!v.shown || Boolean(tests[v.shown]()));
+  // (a material open in the asset view's frame: Normal alone, its switch the repeat boxes: material_view.js)
+  const viewShown = v => (assetOpen ? (Boolean(v.asset) && !materialOpen) || !v.switch : !v.asset) && (!v.shown || Boolean(tests[v.shown]()));
   // Capture all three when opting in, then only the switch the user changed. Pasting can show lights temporarily.
   function rememberNormalSwitches(ids = Object.keys(NORMAL_SWITCHES)) {
     if (normalSwitchesAvailable()) for (const id of ids) rememberView(id, $(id).checked ? '1' : '0');

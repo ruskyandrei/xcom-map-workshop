@@ -15,7 +15,7 @@
 import { call } from './api.js';
 import { data, roots, zoneAnswers } from './editor_state.js';
 import { isFree, zoneKey } from './made_free.js';
-import { gameZone, namedZones, setZone, zoneLine } from './made_materials.js';
+import { assetOf, gameZone, namedZones, setZone, zoneLine } from './made_materials.js';
 import { inChunks } from './made_shells.js';
 
 // the most paths one records request takes (material_index.py PATHS_MOST)
@@ -146,5 +146,13 @@ export function createZoneWiring({ applyWall, wallState, madeShape, material, ma
   }
   // (the zone rows' too, zone_rows_wiring.js: a piece's answer read before a choice is set, so it is drawn in it at
   // once; a card's material's record for its sample)
-  return { loadZoneMaterials, materialRecords: records, prepareZones, setZoneMaterial, wantZones, zoneAnswer: answerOf, zoneMaterialOf };
+  /** One of the user's materials saved again: every made piece naming it asked of the server anew and drawn again, so
+   *  it draws the library's revision and its rows can offer "Update to revision n" (zone_rows.js newerOf). */
+  function materialSaved(aid) {
+    for (const r of roots.values()) {
+      const g = r.userData.source.added?.generated;
+      if (!r.userData.deleted && isFree(g) && namedZones(g).some(([, e]) => assetOf(e)?.asset === aid)) wantZones(g, true);
+    }
+  }
+  return { loadZoneMaterials, materialRecords: records, materialSaved, prepareZones, setZoneMaterial, wantZones, zoneAnswer: answerOf, zoneMaterialOf };
 }
