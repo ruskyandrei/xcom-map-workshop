@@ -3168,16 +3168,19 @@ own about which model may be a wreck or what a save refuses: it asks the server.
       said before any save.
     - `wrecks` is `{id: {ok}}` or `{id: {ok: false, code, short, words}}` for every model of the library: `wreck-self`
       (this model), `wreck-breaks` (one that breaks itself), `wreck-revision`, `unreadable`. The words are the store's
-      own refusal, its remedy in it (asset_breaks.wreck_refusal).
-    - `effects` and `blasts` are the presets as rows: `{name, label, words, offered, status, statusWords, plays, disk,
-      bytes}`; an effect's `systems` and `lasting`; a blast's `blasts [{radius, damage, offset}]`, `reach`, `damage`,
+      own refusal, its remedy in it (asset_breaks.wreck_refusal). Models only: a material made from pictures (section
+      27g) or any other kind is never a wreck and is not listed; a record naming one meets what the store says of a
+      wreck the library lacks (`wreck-missing`).
+    - `effects` and `blasts` are the presets as rows: `{name, label, words, offered, plays, disk, bytes}`; an effect's `systems` and `lasting`; a blast's `blasts [{radius, damage, offset}]`, `reach`, `damage`,
       `radius`, `burns`, `burnPlays`, `burnDisk`, `burnBytes`, `system` and `burnSystem`. `offered` is
       break_presets.offered: a preset switched to played in its `OFFERED` table is offered here with nothing else
-      changed.
+      changed (the shared cases `tests/break_cases.json` `presets` hold the page's lists to it).
     - `bring` is `{path: {disk, bytes}}` of every effect and sound a preset plays (BRING_DISK, BRING_BYTES), so the
       page counts each once.
   - **`POST /assets/models/<id>/breaks.json {breaks, tiles?, turn?}`** checks a draft's `breaks` (null: it stays
-    whole) as a save would (asset_breaks.check and references): `{id, ok, problem, notes, words, wreck?, tiles?}`.
+    whole) as a save would (asset_breaks.check and references): `{id, ok, problem, notes, words, wreck?, tiles?}`,
+    `words` being asset_breaks.describe's lines as the editor says them (`page=True`: what the Build makes, a preset it
+    does not offer left out; the page records' `breaksWords` are the same).
     `problem` is null or `{code, words, wreck?, users?}`; `wreck` is `{id, name, users}` (the models that would leave
     it, this one counted); `tiles` (with `tiles: true`) is asset_page's wreck forecast of the draft's wreck at the
     draft's offset, the saved model's geometry kept (`_wreck_tiles(..., draft=)`).
@@ -3198,10 +3201,13 @@ own about which model may be a wreck or what a save refuses: it asks the server.
     pivot; the same one keeps its offset.
   - Hit points a placement starts with: a whole number from 1 to 2,147,483,647 (`hitPointsTyped`, held to the store's
     rule by `tests/break_cases.json`); a wrong one is said and the old one kept.
-  - Effect: a list of the offered presets, each with what it adds to a map; those not offered named apart ("Not
-    available yet, each until a game run has shown it"), never in the list. A record that names one not offered (an
-    agent's, a trial's) shows it marked, said to be left out by the Build.
-  - Blast: None and the offered presets with their radius in tiles and damage, the others named apart; burns first
+  - Effect: a list of the offered presets, each with what it adds to a map; no row at all while none is offered and
+    the record names none (`presetRowShown`). A preset this editor does not offer is not listed or named, with one
+    exception: a record that already names one (a newer editor's, a trial's) shows that name in its own row, said with
+    what the Build does with it (`leftOutWords`: it leaves it out, and the model breaks without it), and it can be
+    changed to an offered one or None there. The head, a placement's words and the page's `breaksWords` leave it out.
+  - Blast: None and the offered presets with their radius in tiles and damage (no row while none is offered and the
+    record names none; one the record names that is not offered shown as above, greyed); burns first
     (stored only where it differs from the preset's own); the warning (`blastWarning`), which never refuses; and while
     the section is open the blast's rings on the stage in `--ember`, the tiles whose middles a ring reaches tinted
     (`ringsOf`, `tilesReached`: the pivot on a tile corner, offsets in the actor's frame from its pivot).
@@ -3223,7 +3229,7 @@ own about which model may be a wreck or what a save refuses: it asks the server.
   - The tiles and cover of the whole model (its saved collision) or of the wreck where it stands (the draft's forecast)
     are drawn as the Tiles view draws them, and said in the section (`coverWords`).
 - **A placement** ([model_wreck.js](../tools/viewer/web/model_wreck.js)), in the map view and the prefab builder:
-  - Its Model section names how it breaks, its wreck and its presets by name (`placedWords`), with Open the asset and
+  - Its Model section names how it breaks, its wreck and its offered presets by name (`placedWords`), with Open the asset and
     Show the wreck. Show the wreck draws the wreck as a child of the placement's root at the placement's signed scale
     over the asset's offset (`S · O`, the root's pose above), its own parts hidden; nothing of the map changes, and it
     is forgotten with the page.

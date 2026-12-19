@@ -1660,7 +1660,6 @@ body.assetmode #dragHint { left: calc((100% - 312px) / 2); max-width: calc(100% 
 .seg.blastseg button { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 3px 4px; }
 .seg.blastseg button small { font-size: 10px; color: var(--muted); }
 .seg.blastseg button.on small { color: var(--accent-text); }
-.assetfold .breakapart { color: var(--muted); }
 .flagsask.blast { border-color: var(--ember-line); background: var(--ember-bg); color: var(--ember-text); }
 .blastkey { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ember-text); }
 .blastkey i { width: 14px; height: 9px; border: 2px solid var(--ember); border-radius: 50%; display: inline-block; background: #ff8a5c1f; flex: none; }

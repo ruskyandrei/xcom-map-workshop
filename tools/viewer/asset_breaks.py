@@ -257,10 +257,12 @@ def tiles_words(n):
     return '%.1f tiles' % (n / break_presets.TILE)
 
 
-def describe(record, names=None):
+def describe(record, names=None, page=False):
     """The record's break in words ([line]): how it breaks and what it leaves, its hit points, its presets with what
     each does and whether it is offered; `names` {id: name} the wreck's name where known. A model that stays whole
-    is one line that says so."""
+    is one line that says so. `page`: the editor's own words, which say what the Build makes: a preset it does not
+    offer (or know) is left out of them, as the Build leaves it out (the asset view's Breaking section names it in its
+    own row, stage B2); `mapmaker asset show` says which presets exist and which are offered."""
     b = record.get('breaks') if isinstance(record, dict) else None
     if not isinstance(b, dict):
         return ['It stays whole in battle: it has no hit points.']
@@ -276,6 +278,8 @@ def describe(record, names=None):
         name = b.get(kind)
         if not name:
             continue
+        if page and not break_presets.offered(kind, name):
+            continue
         if not break_presets.known(kind, name):
             lines.append(f'Its {kind} {name} is no preset this editor knows: it is built without it.')
             continue
@@ -285,7 +289,7 @@ def describe(record, names=None):
             said += ' (%s: it is built without it until then)' % break_presets.STATUS_WORDS.get(
                 break_presets.status(kind, name)[0], 'not offered yet')
         lines.append(said + '.')
-    if b.get('blast') and break_presets.known('blast', b['blast']):
+    if b.get('blast') and break_presets.known('blast', b['blast']) and (not page or break_presets.offered('blast', b['blast'])):
         burns = break_presets.burns(b['blast'], b.get('burnsFirst'))
         lines.append('It burns a turn first, then explodes.' if burns else 'It explodes as it breaks, with no burning first.')
         lines.append('Its blast hurts soldiers and aliens and breaks what stands in reach: keep it away from where the '

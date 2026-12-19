@@ -6,9 +6,10 @@
 //   be its wreck (this model, one that breaks itself) is dimmed with the store's reason and is not picked. Every rule
 //   is the server's (asset_breaks.py, asked through asset_break_page.py): what it would refuse at a save is said before
 //   it, with the remedy, and a model that is another's wreck says so before it is set to break.
-// - Hit points a placement starts with; the Effect (a list of the presets the Build offers, each with what it adds to a
-//   map; one a game run has not shown yet listed apart, not picked: break_presets.py OFFERED, so a preset switched on
-//   there is picked here with no change to the page); the Blast (its presets with reach in tiles and damage, the
+// - Hit points a placement starts with; the Effect (a list of the presets this editor offers, each with what it adds to
+//   a map, and no row while it offers none: break_presets.py OFFERED, so a preset switched on there is listed here with
+//   no change to the page; no other preset is named, but one the record already names, kept in its own row with what the
+//   Build does with it, to be changed); the Blast (its offered presets with reach in tiles and damage, the
 //   burns-first tick, a warning that never refuses, and its ring on the stage's tiles while the fold is open: blast_ring.js
 //   in the stylesheet's ember); the baked shadow (Kept, as the game's props, or None).
 // - Play (Space): the break as the game plays it, on the stage: the model gone, its wreck in its place, the effect's and
@@ -20,8 +21,8 @@
 import * as THREE from 'three';
 import { call } from './api.js';
 import { listModels, modelWeight } from './asset_api.js';
-import { HIT_POINTS_TIP, LEFT, LEFT_TIPS, LEFT_WORDS, SHADOW_CHOICES, SHADOW_TIPS, apartWords, blastWarning, burnsOf, foldValue, hitPointsTyped,
-         leftOf, presetLists, presetsWeight, ringsOf, shadowOf, tilesReached, tilesWords, withBlast, withBurns, withEffect, withHitPoints, withLeft,
+import { HIT_POINTS_TIP, LEFT, LEFT_TIPS, LEFT_WORDS, SHADOW_CHOICES, SHADOW_TIPS, blastWarning, burnsOf, foldValue, hitPointsTyped,
+         leftOf, leftOutWords, presetLists, presetRowShown, presetsWeight, ringsOf, shadowOf, tilesReached, tilesWords, withBlast, withBurns, withEffect, withHitPoints, withLeft,
          withShadow, withWreck } from './asset_breaks_rules.js';
 import { makeBlastRing } from './blast_ring.js';
 import { createWreckView } from './asset_wreck_view.js';
@@ -44,6 +45,8 @@ export function createAssetBreaking({ $, alongLine, camera, controls, edit, fade
                                   changed: () => { if (play) stopPlay(); drawRing(); } });
   const breaksNow = () => now()?.edit.breaks ?? null;
   const rowOf = (kind, name) => (choices?.[kind === 'effect' ? 'effects' : 'blasts'] ?? []).find(r => r.name === name) ?? null;
+  // (a preset this editor offers, or null: one it does not offer the Build leaves out, so no ring or Play shows it)
+  const offeredRow = (kind, name) => { const r = name ? rowOf(kind, name) : null; return r?.offered ? r : null; };
   const said = (label, words) => flashHint(words ? `${label}: ${words}` : label);
 
   // ---- what the server says: the choices for this model, and the draft's check
@@ -82,7 +85,7 @@ export function createAssetBreaking({ $, alongLine, camera, controls, edit, fade
 
   // ---- the ring on the stage's tiles, while the fold is open (and while Play plays)
   function drawRing() {
-    const b = breaksNow(), row = b?.blast ? rowOf('blast', b.blast) : null;
+    const b = breaksNow(), row = offeredRow('blast', b?.blast);
     const shown = Boolean(row?.blasts) && (open || Boolean(play)) && !assetWreck;
     const key = shown ? `${b.blast}|${open}` : '';
     if (key !== ringKey) {
@@ -109,7 +112,7 @@ export function createAssetBreaking({ $, alongLine, camera, controls, edit, fade
   function startPlay() {
     if (!canPlay()) { flashHint(now() ? 'Play: the model stays whole, so nothing happens when it is hit. Pick what is left of it first' : 'Open a model first'); return; }
     stopPlay();
-    const b = breaksNow(), effect = b.effect ? rowOf('effect', b.effect) : null, blast = b.blast ? rowOf('blast', b.blast) : null;
+    const b = breaksNow(), effect = offeredRow('effect', b.effect), blast = offeredRow('blast', b.blast);
     const burns = burnsOf(b, blast), box = now().record.facts.box;
     const foot = P((box[0] + box[3]) / 2, (box[1] + box[4]) / 2, box[2]), middle = P((box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2);
     play = { started: performance.now(), burns, broke: false, holders: [], effect, blast, foot, middle, drawn: [], words: [] };
@@ -285,53 +288,58 @@ export function createAssetBreaking({ $, alongLine, camera, controls, edit, fade
       input.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); input.blur(); } };
       body.push(el('div', { className: 'row hprow', title: HIT_POINTS_TIP },
                    el('span', { className: 'hplabel' }, el('span', { textContent: 'Hit points' }), el('small', { textContent: 'a placement starts with' })), input));
-      // the effect: a list of the presets offered, those not available yet apart
+      // the effect: a list of the presets this editor offers (no row while it offers none and the record names none);
+      // one the record names that it does not offer is kept in the list, said with what the Build does with it
       const effects = presetLists(choices?.effects, b.effect ?? null);
-      const select = el('select', { className: 'breakselect', disabled: readOnly });
-      select.setAttribute('aria-label', 'Effect');
-      select.append(new Option('None', ''));
-      for (const r of effects.offered) {
-        const o = new Option(`${r.label} · +${mb(r.disk)} a map`, r.name); o.title = r.words; select.append(o);
-      }
-      if (effects.chosen && !effects.chosen.offered) {
-        const o = new Option(`${effects.chosen.label} (not available yet)`, effects.chosen.name); o.disabled = true; select.append(o);
-      }
-      select.value = b.effect ?? '';
-      select.onchange = () => {
-        const name = select.value || null;
-        edit(x => ({ ...x, breaks: withEffect(x.breaks, name) }), null);
-        said('Effect', name ? rowOf('effect', name)?.words : 'none');
-        select.blur();
-      };
-      body.push(el('div', { className: 'row glowrow' }, el('span', { className: 'lightnote', textContent: 'Effect' }), select));
-      if (effects.chosen) {
-        body.push(el('p', { className: `lightnote${effects.chosen.offered ? '' : ' warn'}`, textContent: effects.chosen.offered
-          ? `${effects.chosen.words[0].toUpperCase()}${effects.chosen.words.slice(1)}: about ${mb(effects.chosen.disk)} more on a map's disk where the map lacks it.`
-          : `${effects.chosen.label} is not available yet: the Build leaves it out until it is. Pick another, or None.` }));
-      }
-      const effectApart = apartWords(effects.apart, 'effect');
-      if (effectApart) body.push(el('p', { className: 'lightnote breakapart', textContent: effectApart, title: effects.apart.map(r => `${r.label}: ${r.words}`).join('\n') }));
-      // the blast: its presets with reach and damage, burns first, its warning and its ring
-      const blasts = presetLists(choices?.blasts, b.blast ?? null);
-      const blastSeg = el('div', { className: 'seg blastseg' }, ...[{ name: null, label: 'None' }, ...blasts.offered].map(r => {
-        const on = (b.blast ?? null) === r.name;
-        const button = el('button', { type: 'button', className: on ? 'on' : '', disabled: readOnly, title: r.words ?? 'No blast when it breaks' },
-          el('span', { textContent: r.label }), el('small', { textContent: r.name ? `${tilesWords(r.radius)} ${r.damage} HP` : '\u00a0' }));
-        button.dataset.blast = r.name ?? '';
-        button.setAttribute('aria-pressed', String(on));
-        button.onclick = () => {
-          if (on) return;
-          edit(x => ({ ...x, breaks: withBlast(x.breaks, r.name) }), null);
-          said('Blast', r.name ? `${r.label}: ${tilesWords(r.radius)}, ${r.damage} damage` : 'none');
+      if (presetRowShown(effects)) {
+        const select = el('select', { className: 'breakselect breakeffect', disabled: readOnly });
+        select.setAttribute('aria-label', 'Effect');
+        select.append(new Option('None', ''));
+        for (const r of effects.offered) {
+          const o = new Option(`${r.label} · +${mb(r.disk)} a map`, r.name); o.title = r.words; select.append(o);
+        }
+        if (effects.chosen && !effects.chosen.offered) {
+          const o = new Option(`${effects.chosen.label} (left out by the Build)`, effects.chosen.name); o.disabled = true; select.append(o);
+        }
+        select.value = b.effect ?? '';
+        select.onchange = () => {
+          const name = select.value || null;
+          edit(x => ({ ...x, breaks: withEffect(x.breaks, name) }), null);
+          said('Effect', name ? rowOf('effect', name)?.words : 'none');
+          select.blur();
         };
-        return button;
-      }));
-      body.push(el('div', { className: 'blasthead' }, el('span', { textContent: 'Blast' }), el('small', { textContent: 'reach and damage' })), blastSeg);
-      if (blasts.chosen && !blasts.chosen.offered) {
-        body.push(el('p', { className: 'lightnote warn', textContent: `${blasts.chosen.label} is not available yet: the Build leaves it out until it is. Pick another, or None.` }));
+        body.push(el('div', { className: 'row glowrow' }, el('span', { className: 'lightnote', textContent: 'Effect' }), select));
+        if (effects.chosen) {
+          body.push(el('p', { className: `lightnote${effects.chosen.offered ? '' : ' warn'}`, textContent: effects.chosen.offered
+            ? `${effects.chosen.words[0].toUpperCase()}${effects.chosen.words.slice(1)}: about ${mb(effects.chosen.disk)} more on a map's disk where the map lacks it.`
+            : leftOutWords('effect', effects.chosen, effects.offered.length > 0) }));
+        }
       }
-      const blastApart = apartWords(blasts.apart, 'blast');
-      if (blastApart) body.push(el('p', { className: 'lightnote breakapart', textContent: blastApart, title: blasts.apart.map(r => r.words).join('\n') }));
+      // the blast: the presets offered with reach and damage, burns first, its warning and its ring (no row while none
+      // is offered and the record names none)
+      const blasts = presetLists(choices?.blasts, b.blast ?? null);
+      if (presetRowShown(blasts)) {
+        const shown = [{ name: null, label: 'None' }, ...blasts.offered, ...(blasts.chosen && !blasts.chosen.offered ? [blasts.chosen] : [])];
+        const blastSeg = el('div', { className: 'seg blastseg' }, ...shown.map(r => {
+          const on = (b.blast ?? null) === r.name, leftOut = Boolean(r.name) && !r.offered;
+          const button = el('button', { type: 'button', className: on ? 'on' : '', disabled: readOnly || leftOut,
+                                        title: leftOut ? 'Left out by the Build: this editor does not offer it' : r.words ?? 'No blast when it breaks' },
+            el('span', { textContent: r.label }),
+            el('small', { textContent: leftOut ? 'left out' : r.name ? `${tilesWords(r.radius)} ${r.damage} HP` : '\u00a0' }));
+          button.dataset.blast = r.name ?? '';
+          button.setAttribute('aria-pressed', String(on));
+          button.onclick = () => {
+            if (on) return;
+            edit(x => ({ ...x, breaks: withBlast(x.breaks, r.name) }), null);
+            said('Blast', r.name ? `${r.label}: ${tilesWords(r.radius)}, ${r.damage} damage` : 'none');
+          };
+          return button;
+        }));
+        body.push(el('div', { className: 'blasthead' }, el('span', { textContent: 'Blast' }), el('small', { textContent: 'reach and damage' })), blastSeg);
+        if (blasts.chosen && !blasts.chosen.offered) {
+          body.push(el('p', { className: 'lightnote warn', textContent: leftOutWords('blast', blasts.chosen, blasts.offered.length > 0) }));
+        }
+      }
       const row = blasts.chosen?.offered ? blasts.chosen : null;
       if (row) {
         const burns = burnsOf(b, row);
@@ -353,7 +361,7 @@ export function createAssetBreaking({ $, alongLine, camera, controls, edit, fade
         }, readOnly),
         el('p', { className: 'lightnote', textContent: `Kept: ${choices?.shadows?.kept ?? 'its shadow stays on the ground after it breaks.'} None: ${choices?.shadows?.none ?? 'no shadow on the ground before it breaks or after.'}` }));
     }
-    const d = fold('Breaking', foldValue(b), open, ...body);
+    const d = fold('Breaking', foldValue(b, (kind, name) => Boolean(offeredRow(kind, name))), open, ...body);
     d.classList.add('breakfold');
     d.title = (check?.ok && check.words?.length ? check.words : now()?.record.breaksWords ?? []).join(' ');
     d.addEventListener('toggle', () => { if (open !== d.open) { open = d.open; drawRing(); } });

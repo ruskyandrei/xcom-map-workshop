@@ -1,7 +1,8 @@
 // The asset view's Breaking fold and Wreck view, pure (the asset library plan, 32.1 and 32.8; mock design 7A; stage B2;
 // contracts 27h): what the edit's `breaks` becomes for each choice (what is left, a wreck, hit points, a preset, burns
 // first, the baked shadow, the wreck's offset), the fold's line, the presets as the fold lists them (only those the
-// server says are offered can be picked: tools/bake/break_presets.py OFFERED), a blast's warning and its rings, the
+// server says are offered: tools/bake/break_presets.py OFFERED; no other is listed or named, but one the record already
+// names, in its own row), a blast's warning and its rings, the
 // tiles a ring reaches, where the wreck stands against the model (tools/bake/model_wrecks.py, one rule for both: the
 // shared cases tests/break_cases.json) and what the break adds to a map's weight. The record's own rules (which model
 // may be a wreck, what a save refuses) are the server's (asset_breaks.py, asked through asset_break_page.py): none is
@@ -143,23 +144,21 @@ export function tilesWords(units) {
   const t = Math.round((units / TILE) * 10) / 10;
   return `${t} ${t === 1 ? 'tile' : 'tiles'}`;
 }
-/** The presets of a kind (the server's rows) as the fold lists them: those it offers (picked), those apart (not
- *  available yet: not picked), and the row of the one chosen (one the record names that is not offered, set by an agent
- *  or a trial, kept in sight: `apart` true). */
+/** The presets of a kind (the server's rows) as the fold lists them: those it offers, the only ones listed, and the
+ *  row of the one the record names (`chosen`, or null). A name the record holds that this editor does not offer (set by
+ *  a newer editor or a trial) is kept in its row, said with what the Build does (`leftOutWords`): `offered` false, and
+ *  `unknown` where no row has it. */
 export function presetLists(rows, chosen) {
-  const offered = (rows ?? []).filter(r => r.offered), apart = (rows ?? []).filter(r => !r.offered);
+  const offered = (rows ?? []).filter(r => r.offered);
   const row = (rows ?? []).find(r => r.name === chosen) ?? (chosen ? { name: chosen, label: cap(chosen), offered: false, unknown: true } : null);
-  return { offered, apart, chosen: row };
+  return { offered, chosen: row };
 }
-/** The line naming the presets not available yet, or '' (`blast`: with their reach and damage); one that failed in
- *  the game said apart. Each preset's own words (break_presets.STATUS_WORDS) are its tip. */
-export function apartWords(apart, kind) {
-  const name = r => (kind === 'blast' && r.radius ? `${r.label} (${tilesWords(r.radius)}, ${r.damage} damage)` : r.label);
-  const failed = apart.filter(r => r.status === 'failed'), waiting = apart.filter(r => r.status !== 'failed');
-  const out = [];
-  if (waiting.length) out.push(`Not available yet, each until a game run has shown it: ${waiting.map(name).join(', ')}.`);
-  if (failed.length) out.push(`Not available: ${failed.map(name).join(', ')} (failed in the game).`);
-  return out.join(' ');
+/** Whether the fold shows a kind's row at all: when this editor offers one of its presets, or the record names one. */
+export const presetRowShown = lists => lists.offered.length > 0 || Boolean(lists.chosen);
+/** What the Build does with a preset the record names and this editor does not offer, in words, and the way out. */
+export function leftOutWords(kind, chosen, others) {
+  return `${chosen.label} is not ${kind === 'blast' ? 'a blast' : 'an effect'} this editor offers: the Build leaves it out, and the `
+    + `model breaks without it. Change it to ${others ? 'one of the list or None' : 'None'}.`;
 }
 /** A blast's warning, in words (it never refuses: a blast is the user's to keep). */
 export function blastWarning(row, burns) {
@@ -185,12 +184,13 @@ export function tilesReached(rings, tile = TILE) {
 }
 
 // ---- the fold's line and what the break adds to a map
-/** The fold's value on its head: "stays whole", "leaves nothing · 90 HP", "a wreck · 40 HP · sparks · car blast". */
-export function foldValue(breaks) {
+/** The fold's value on its head: "stays whole", "leaves nothing · 90 HP", "a wreck · 40 HP · sparks · car blast";
+ *  `offered(kind, name)` says whether this editor offers a preset (one it does not is named only in its own row). */
+export function foldValue(breaks, offered = () => true) {
   if (!breaks) return 'stays whole';
   const parts = [breaks.wreck ? 'a wreck' : 'leaves nothing', `${n(breaks.hitPoints)} HP`];
-  if (breaks.effect) parts.push(breaks.effect);
-  if (breaks.blast) parts.push(`${breaks.blast} blast`);
+  if (breaks.effect && offered('effect', breaks.effect)) parts.push(breaks.effect);
+  if (breaks.blast && offered('blast', breaks.blast)) parts.push(`${breaks.blast} blast`);
   return parts.join(' · ');
 }
 /** What the presets chosen bring into a map that lacks them: { disk, bytes, paths } (each effect or sound counted once:
@@ -215,15 +215,15 @@ export function coverWords(whole, wreck) {
   return [{ head: 'Whole', text: cap(one(whole)) }, { head: 'Wreck', text: cap(one(wreck)) }];
 }
 /** A placed model's break in its Model section's words, its presets by name (model_wreck.js): `blast`, `effect` the
- *  presets' rows where they are read (their reach and damage, whether they are offered). */
+ *  presets' rows where they are read (their reach and damage, whether they are offered). It says what the Build makes:
+ *  a preset this editor does not offer, which the Build leaves out, is not named here (its asset's row says it). */
 export function placedWords(breaks, { wreckName = null, blast = null, effect = null } = {}) {
   if (!breaks) return '';
   const out = [`Breaks at ${n(breaks.hitPoints)} HP and leaves ${breaks.wreck ? `its wreck, ${wreckName ?? breaks.wreck.asset}` : 'nothing'}.`];
-  const apart = row => (row && !row.offered ? ' (not available yet: the Build leaves it out)' : '');
-  if (breaks.effect) out.push(`Effect: ${breaks.effect}${apart(effect)}.`);
-  if (breaks.blast) {
+  if (breaks.effect && effect?.offered) out.push(`Effect: ${breaks.effect}.`);
+  if (breaks.blast && blast?.offered) {
     const burns = burnsOf(breaks, blast);
-    out.push(blast?.blasts ? `Blast: ${breaks.blast}${apart(blast)}, ${tilesWords(blast.radius)} and ${blast.damage} damage${blast.blasts.length > 1 ? ` from each of ${blast.blasts.length}` : ''}${burns ? ', burning a turn first' : ''}: it hurts soldiers and breaks what stands in reach.`
+    out.push(blast.blasts ? `Blast: ${breaks.blast}, ${tilesWords(blast.radius)} and ${blast.damage} damage${blast.blasts.length > 1 ? ` from each of ${blast.blasts.length}` : ''}${burns ? ', burning a turn first' : ''}: it hurts soldiers and breaks what stands in reach.`
       : `Blast: ${breaks.blast}${burns ? ', burning a turn first' : ''}.`);
   }
   return out.join(' ');

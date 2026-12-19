@@ -2,8 +2,10 @@
 7A; stage B2). On the Bar, three models are made from the run's fixture model (browser_models.FIXTURE) through the
 page's own routes: the model under test, a model to be its wreck and one that breaks itself. In the asset view's
 Breaking section: the pop-over of models, its refusals said and not picked (this model, one that breaks itself), the
-wreck picked from it; hit points typed (a wrong number refused, the old one kept); the effect and blast lists holding
-only the presets the server offers, the others said apart; a blast's ring on the stage and its warning, burns first
+wreck picked from it, its cards the library's models only (never a material); hit points typed (a wrong number
+refused, the old one kept); the effect and blast lists holding only the presets the server offers, no other named, no
+row at all for a kind none of whose presets is offered; a record naming a preset this editor does not offer, that name
+in its own row alone with what the Build does with it, changed to None there; a blast's ring on the stage and its warning, burns first
 ticked off and on; the baked shadow set to None and back; Play; the Wreck view (Shift+K): the wreck drawn, the whole
 model as an outline or faint, the tiles and cover of the wreck and of the whole model, the wreck moved by the view's
 gizmo with Snap off (nothing rounded) and Snap on (its steps), undone, sized by its handle; saved and opened again; the
@@ -74,6 +76,48 @@ def fold_value(page):
     return page.locator('#assetPanel .breakfold summary .foldval').inner_text()
 
 
+def not_named(page, rows):
+    """Nothing in the Breaking section names a preset this editor does not offer, or says one waits on anything."""
+    text = page.locator('#assetPanel .breakfold').inner_text()
+    for r in rows:
+        label = r.get('label') or r['name'].capitalize()
+        assert label not in text, (label, text)
+    for words in ('untried', 'not available', 'game run', 'yet'):
+        assert words not in text.lower(), (words, text)
+
+
+def check_left_out(page, m):
+    """A record naming a preset this editor does not offer (a newer editor's, a trial's): that name in its row alone,
+    with what the Build does with it, changed to None from there."""
+    choices = page.evaluate(f"() => fetch('/assets/models/{m['breaker']}/breaks.json', {{ cache: 'no-store' }}).then(r => r.json())")
+    left = next((('effect', r) for r in choices['effects'] if not r['offered']), None) or next((('blast', r) for r in choices['blasts'] if not r['offered']), None)
+    if left is None:
+        return skip('breaking', 'a preset the record names and this editor does not offer: every preset is offered')
+    kind, row = left
+    status = page.evaluate("""async ([id, kind, name]) => { const r = await (await fetch(`/assets/models/${id}.json`, { cache: 'no-store' })).json();
+        return (await fetch(`/assets/models/${id}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ expectedRevision: r.revision, changes: { breaks: { ...r.breaks, [kind]: name } } }) })).status; }""", [m['breaker'], kind, row['name']])
+    assert status == 200, status
+    open_model(page, m['breaker'])
+    open_fold(page)
+    text = page.locator('#assetPanel .breakfold').inner_text()
+    assert f"{row['label']} is not {'a blast' if kind == 'blast' else 'an effect'} this editor offers: the Build leaves it out" in text, text
+    assert row['name'] not in fold_value(page), fold_value(page)          # (named in its row alone)
+    if kind == 'effect':
+        assert page.locator('#assetPanel select.breakeffect').input_value() == row['name']
+        page.locator('#assetPanel select.breakeffect').select_option('')
+    else:
+        assert page.locator(f'#assetPanel .blastseg button[data-blast="{row["name"]}"]').is_disabled()
+        page.locator('#assetPanel .blastseg button[data-blast=""]').click()
+    page.wait_for_function(f"() => !({kind!r} in viewer.assetView.info().breaking.breaks)", timeout=10000)
+    assert row['label'] not in page.locator('#assetPanel .breakfold').inner_text()
+    key(page, 'Control+z')
+    page.wait_for_function("() => !viewer.assetView.info().dirty", timeout=10000)
+    page.locator('#assetButton').click()
+    page.locator('#assetClose').click()
+    page.wait_for_function('() => !viewer.assetView.isOpen', timeout=60000)
+
+
 def check_fold(page, m):
     """The Breaking section of the model under test: its wreck picked, its hit points, effect, blast and baked shadow."""
     open_model(page, m['subject'])
@@ -83,6 +127,11 @@ def check_fold(page, m):
     page.locator('#assetPanel select.breakleft').select_option('wreck')
     page.wait_for_function(f"() => document.querySelectorAll('.wreckpop .minicard').length >= 3", timeout=30000)
     cards = {c['id']: c for c in breaking(page)['popover']['cards']}
+    # (models only: the cards are the library's models, and a material made from pictures is never one of them)
+    listed = page.evaluate("() => Promise.all([fetch('/assets/models.json', { cache: 'no-store' }).then(r => r.json()), "
+                           "fetch('/assets/materials.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : { materials: [] })])")
+    assert set(cards) == {r['id'] for r in listed[0]['models']}, (sorted(cards), sorted(r['id'] for r in listed[0]['models']))
+    assert not {r['id'] for r in listed[1].get('materials', [])} - {r['id'] for r in listed[0]['models']} & set(cards)
     assert cards[m['subject']]['off'] and cards[m['subject']]['small'] == 'this model', cards
     assert cards[m['breaker']]['off'] and cards[m['breaker']]['small'] == 'breaks itself', cards
     assert not cards[m['wreck']]['off'], cards
@@ -107,26 +156,24 @@ def check_fold(page, m):
     page.wait_for_timeout(200)
     assert breaking(page)['breaks']['hitPoints'] == 40
     assert 'whole number' in page.locator('#dragHint').inner_text()
-    # the effect: the presets offered listed and picked; the others said apart, not in the list
+    # the effect: only the presets offered listed (no row at all while none is), none other named anywhere
     effects = breaking(page)['choices']['effects']
     offered = [r['name'] for r in effects if r['offered']]
-    options = page.evaluate("() => [...document.querySelectorAll('#assetPanel select.breakselect:not(.breakleft) option')].map(o => [o.value, o.disabled])")
-    assert [v for v, _ in options] == [''] + offered, (options, offered)
-    apart = page.locator('#assetPanel .breakapart').first.inner_text() if len(offered) < len(effects) else ''
-    for r in effects:
-        if not r['offered']:
-            assert r['name'].capitalize() in apart, (r['name'], apart)
-    assert 'untried' not in page.locator('#assetPanel .breakfold').inner_text().lower()
+    options = page.evaluate("() => [...document.querySelectorAll('#assetPanel select.breakeffect option')].map(o => [o.value, o.disabled])")
+    assert [v for v, _ in options] == ([''] + offered if offered else []), (options, offered)
+    not_named(page, [r for r in effects if not r['offered']])
     if offered:
-        page.locator('#assetPanel select.breakselect:not(.breakleft)').select_option(offered[0])
+        page.locator('#assetPanel select.breakeffect').select_option(offered[0])
         page.wait_for_function(f"() => viewer.assetView.info().breaking.breaks.effect === {offered[0]!r}", timeout=10000)
-    # the blast: the offered presets as buttons, the others said apart; its ring and its warning; burns first
+    # the blast: only the offered presets as buttons; its ring and its warning; burns first
     blasts = breaking(page)['choices']['blasts']
     shown = page.evaluate("() => [...document.querySelectorAll('#assetPanel .blastseg button')].map(b => b.dataset.blast)")
-    assert shown == [''] + [r['name'] for r in blasts if r['offered']], shown
-    blast = next((r['name'] for r in blasts if r['offered']), None)
+    offered_blasts = [r['name'] for r in blasts if r['offered']]
+    assert shown == ([''] + offered_blasts if offered_blasts else []), shown
+    not_named(page, [r for r in blasts if not r['offered']])
+    blast = next(iter(offered_blasts), None)
     if blast is None:
-        return skip('breaking', 'no blast preset is offered yet: its ring and warning')
+        return skip('breaking', 'no blast preset is offered: its ring and warning')
     page.locator(f'#assetPanel .blastseg button[data-blast="{blast}"]').click()
     page.wait_for_function(f"() => viewer.assetView.info().breaking.ring && viewer.assetView.info().breaking.breaks.blast === {blast!r}", timeout=10000)
     ring = breaking(page)['ring']
@@ -390,6 +437,7 @@ def check_breaking(ctx):
             return skip('breaking', f'the fixture model {FIXTURE}: the run puts it in the server\'s scratch assets folder', whole=True)
         stamp = time.strftime('%H%M%S')
         m = make_models(page, FIXTURE, stamp)
+        check_left_out(page, m)
         blast = check_fold(page, m)
         if blast is None:
             return

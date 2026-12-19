@@ -1,14 +1,14 @@
 // The asset view's Breaking fold and Wreck view, pure (web/asset_breaks_rules.js; stage B2): what the edit's breaks
 // becomes for each choice, the hit points typed and a wreck's place against the model on the shared cases with the
 // server (break_cases.json: test_asset_break_page.py holds asset_breaks.py and model_wrecks.py to the same), the presets
-// as the fold lists them (only those offered picked), a blast's warning, its rings and the tiles they reach, the fold's
+// as the fold lists them (only those offered, on shared cases too), a blast's warning, its rings and the tiles they reach, the fold's
 // line, the weight the presets add, the cover words and a placed model's words; the edit's change and the Bake
 // preview's request carrying the break.
 // Run: node tools/viewer/tests/asset_breaks_rules_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { apartWords, blastWarning, burnsOf, coverWords, foldValue, hitPointsTyped, leftOf, movedOffset, offsetOf, offsetRecord, offsetWords,
-         placedWords, presetLists, presetsWeight, ringsOf, shadowOf, sizedOffset, tilesReached, tilesWords, turnedOffset, withBlast, withBurns,
+import { blastWarning, burnsOf, coverWords, foldValue, hitPointsTyped, leftOf, leftOutWords, movedOffset, offsetOf, offsetRecord, offsetWords,
+         placedWords, presetLists, presetRowShown, presetsWeight, ringsOf, shadowOf, sizedOffset, tilesReached, tilesWords, turnedOffset, withBlast, withBurns,
          withEffect, withHitPoints, withLeft, withOffset, withShadow, withWreck, wreckPoint, wreckPose } from '../web/asset_breaks_rules.js';
 import { changesOf, dirtyOf, editOf } from '../web/asset_view_rules.js';
 import { bakeRequest, staleReasons } from '../web/asset_bake_rules.js';
@@ -75,23 +75,34 @@ assert.deepEqual(withOffset({ hitPoints: 1, wreck: { asset: 'w', revision: 1 } }
 assert.equal('wreckOffset' in withOffset(full, o0), false);
 assert.equal(offsetWords({ move: [1.25, 0, 0], turn: -30, size: 0.8 }), 'moved 1.3, 0, 0, turned -30°, sized × 0.8');
 
-// ---- the presets as the fold lists them: only those offered picked, the others apart, a chosen one not offered kept
-const rows = [{ name: 'small', label: 'Small', offered: false, radius: 96, damage: 3, statusWords: 'built and checked offline; this editor offers it once a game run has shown it' },
+// ---- the presets as the fold lists them: only those offered, none other named but the one the record holds
+const rows = [{ name: 'small', label: 'Small', offered: false, radius: 96, damage: 3 },
               { name: 'car', label: 'Car', offered: true, radius: 165, damage: 6, reach: 285, blasts: [{ radius: 165, damage: 6, offset: [-120, 0, 0] }, { radius: 165, damage: 6, offset: [120, 0, 0] }], burns: true },
               { name: 'large', label: 'Large', offered: false, radius: 195, damage: 15 }];
 const lists = presetLists(rows, 'small');
 assert.deepEqual(lists.offered.map(r => r.name), ['car']);
-assert.deepEqual(lists.apart.map(r => r.name), ['small', 'large']);
-assert.equal(lists.chosen.name, 'small');
+assert.equal('apart' in lists, false);
+assert.deepEqual([lists.chosen.name, lists.chosen.offered], ['small', false]);
 assert.equal(presetLists(rows, 'mystery').chosen.unknown, true);
 assert.equal(presetLists(rows, null).chosen, null);
 // (a preset switched on in break_presets.OFFERED comes as offered: listed with the others, picked)
 assert.deepEqual(presetLists(rows.map(r => ({ ...r, offered: true })), null).offered.map(r => r.name), ['small', 'car', 'large']);
-assert.equal(apartWords(lists.apart, 'blast'), 'Not available yet, each until a game run has shown it: Small (1 tile, 3 damage), Large (2 tiles, 15 damage).');
-assert.equal(apartWords([{ label: 'Dust', status: 'built' }, { label: 'Glass', status: 'failed' }], 'effect'),
-             'Not available yet, each until a game run has shown it: Dust. Not available: Glass (failed in the game).');
-assert.equal(apartWords([], 'effect'), '');
-assert.doesNotMatch(apartWords(lists.apart, 'blast'), /untried/i);
+// (the shared cases, break_cases.json presets: the rows as the server gives them with only `played` switched on)
+for (const c of cases.presets) {
+  const caseRows = c.names.map(name => ({ name, label: name[0].toUpperCase() + name.slice(1), offered: c.played.includes(name) }));
+  const got = presetLists(caseRows, c.chosen);
+  assert.deepEqual(got.offered.map(r => r.name), c.listed, JSON.stringify(c));
+  assert.equal(presetRowShown(got), c.rowShown, JSON.stringify(c));
+  assert.equal(got.chosen && !got.chosen.offered ? got.chosen.name : null, c.leftOut, JSON.stringify(c));
+}
+// (a name the record holds that this editor does not offer: what the Build does with it, and the way out)
+assert.equal(leftOutWords('effect', { label: 'Sparks' }, false),
+             'Sparks is not an effect this editor offers: the Build leaves it out, and the model breaks without it. Change it to None.');
+assert.equal(leftOutWords('blast', { label: 'Large' }, true),
+             'Large is not a blast this editor offers: the Build leaves it out, and the model breaks without it. Change it to one of the list or None.');
+for (const w of [leftOutWords('effect', { label: 'Dust' }, true), leftOutWords('blast', { label: 'Small' }, false)]) {
+  assert.doesNotMatch(w, /untried|not available|game run|yet/i);
+}
 assert.equal(tilesWords(96), '1 tile');
 assert.equal(tilesWords(165), '1.7 tiles');
 assert.equal(tilesWords(195), '2 tiles');
@@ -112,6 +123,8 @@ assert.equal(new Set(two.map(String)).size, two.length);
 assert.equal(foldValue(null), 'stays whole');
 assert.equal(foldValue({ hitPoints: 90 }), 'leaves nothing · 90 HP');
 assert.equal(foldValue({ hitPoints: 1200, wreck: { asset: 'w', revision: 1 }, effect: 'sparks', blast: 'car' }), 'a wreck · 1,200 HP · sparks · car blast');
+// (a preset this editor does not offer is not named on the head: only in its own row)
+assert.equal(foldValue({ hitPoints: 40, effect: 'sparks', blast: 'car' }, (kind, name) => kind === 'blast' && name === 'car'), 'leaves nothing · 40 HP · car blast');
 const bring = { fx: { disk: 100, bytes: 200 }, cue: { disk: 10, bytes: 20 }, fire: { disk: 1, bytes: 2 } };
 const effects = [{ name: 'fire', offered: true, plays: ['fire', 'cue'] }];
 const blastRows = [{ name: 'car', offered: true, burns: true, plays: ['fx', 'cue'], burnPlays: ['fire'] }];
@@ -125,8 +138,12 @@ assert.deepEqual(cover, [{ head: 'Whole', text: 'Fills 2 tiles; cover to 4 tiles
 assert.equal(coverWords(null, null)[1].text, 'Working it out…');
 
 // ---- a placed model's words: its presets by name
-assert.equal(placedWords({ hitPoints: 40, wreck: { asset: 'w', revision: 1 }, effect: 'sparks', blast: 'car' }, { wreckName: 'Burnt out', blast: rows[1], effect: { name: 'sparks', offered: false } }),
-             'Breaks at 40 HP and leaves its wreck, Burnt out. Effect: sparks (not available yet: the Build leaves it out). Blast: car, 1.7 tiles and 6 damage from each of 2, burning a turn first: it hurts soldiers and breaks what stands in reach.');
+assert.equal(placedWords({ hitPoints: 40, wreck: { asset: 'w', revision: 1 }, effect: 'sparks', blast: 'car' }, { wreckName: 'Burnt out', blast: rows[1], effect: { name: 'sparks', offered: true } }),
+             'Breaks at 40 HP and leaves its wreck, Burnt out. Effect: sparks. Blast: car, 1.7 tiles and 6 damage from each of 2, burning a turn first: it hurts soldiers and breaks what stands in reach.');
+// (what the Build makes: a preset it does not offer, left out by it, is not named; nor one whose row is not read yet)
+assert.equal(placedWords({ hitPoints: 40, effect: 'sparks', blast: 'large' }, { blast: rows[2], effect: { name: 'sparks', offered: false } }),
+             'Breaks at 40 HP and leaves nothing.');
+assert.equal(placedWords({ hitPoints: 40, blast: 'car' }), 'Breaks at 40 HP and leaves nothing.');
 assert.equal(placedWords({ hitPoints: 90 }), 'Breaks at 90 HP and leaves nothing.');
 assert.equal(placedWords(null), '');
 

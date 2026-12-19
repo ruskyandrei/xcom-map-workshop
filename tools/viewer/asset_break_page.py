@@ -14,12 +14,12 @@ choices' answer:
     {version, id, refusal: null or {code: 'wreck-breaks', words, users: [id]} (it is another model's wreck: it may not
      break, said before the save), wrecks: {id: {ok, code?, short?, words?}} for every model of the library (ok: it may
      be this one's wreck; else the store's refusal: 'wreck-self' this model itself, 'wreck-breaks' one that breaks,
-     'unreadable'), effects: [preset row], blasts: [preset row], hitPoints: {default, most}, shadows: {kept, none},
+     'unreadable'; models only: a material or any other kind of asset is never a wreck, and is not listed), effects: [preset row], blasts: [preset row], hitPoints: {default, most}, shadows: {kept, none},
      bring: {path: {disk, bytes}} (each effect and sound a preset plays, what it adds to a map that lacks it: the page
      counts each once)}
 
-A preset row: {name, label, words, offered (break_presets.offered: only an offered one can be picked; one a game run has
-not shown is listed apart, statusWords saying why), status, statusWords, plays [paths], disk, bytes (what bringing them
+A preset row: {name, label, words, offered (break_presets.offered: the page lists only the offered ones, and names one
+that is not only where the record already names it, as left out by the Build), plays [paths], disk, bytes (what bringing them
 into a map that lacks them adds, once a map: break_presets.BRING_DISK, BRING_BYTES)}; an effect's `systems` (its
 particle systems, which the page draws where the open map's export has them) and `lasting`; a blast's `blasts`
 [{radius, damage, offset}] (offsets in the actor's frame from its pivot, units), `reach` (the farthest a blast reaches
@@ -27,7 +27,8 @@ from its middle), `damage`, `radius`, `burns` (its own default), the burning tur
 `burnBytes`, and the particle systems the page plays for it (`system`, and the fire's `burnSystem`).
 
 draft's answer: {id, ok, problem: null or {code, words, wreck?, users?} (check's or references' ProjectError, as a save
-would meet it), notes [{code, words}] (a wreck the library lacks), words (describe's lines), wreck?: {id, name, users:
+would meet it), notes [{code, words}] (a wreck the library lacks), words (describe's lines as the editor says them:
+what the Build makes, a preset it does not offer left out), wreck?: {id, name, users:
 [{id, name}]} (the models that would leave it, this one counted), tiles?: asset_page's wreck tiles of the draft}.
 """
 import sys
@@ -59,12 +60,9 @@ def preset_rows(kind):
     out = []
     for name in break_presets.names(kind):
         offered = break_presets.offered(kind, name)
-        status = break_presets.status(kind, name)[0]
         plays = break_presets.assets_of(name if kind == 'effect' else None, name if kind == 'blast' else None, False)
         disk, memory = _sizes(plays)
         row = dict(name=name, label=name.capitalize(), words=break_presets.words(kind, name), offered=offered,
-                   status='played' if offered else status,
-                   statusWords=None if offered else break_presets.STATUS_WORDS.get(status, 'not offered yet'),
                    plays=plays, disk=disk, bytes=memory)
         if kind == 'effect':
             spec = break_presets.EFFECTS[name]
@@ -153,7 +151,7 @@ def draft(store, cache, aid, body):
             pass
         users = [u for u in asset_breaks.wreck_users(store, wid) if u['id'] != aid]
         out['wreck'] = dict(id=wid, name=names.get(wid), users=users + [dict(id=aid, name=saved.get('name'))])
-    out['words'] = asset_breaks.describe(record, names) if problem is None else []
+    out['words'] = asset_breaks.describe(record, names, page=True) if problem is None else []
     if body.get('tiles') and problem is None and wid:
         import asset_page
         turn = body.get('turn', 0)

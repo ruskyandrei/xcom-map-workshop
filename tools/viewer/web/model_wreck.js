@@ -35,7 +35,7 @@ export function createModelWreck({ $, content, flashHint, models, open, previewG
     const wreckName = b?.wreck ? models.recordOf(b.wreck.asset)?.name ?? b.wreck.asset : null;
     $('modelBreak').hidden = !b;
     $('modelBreak').textContent = b ? placedWords(b, { wreckName, blast: rowOf('blast', b.blast), effect: rowOf('effect', b.effect) }) : '';
-    $('modelBreak').classList.toggle('warn', Boolean(b?.blast));
+    $('modelBreak').classList.toggle('warn', Boolean(b?.blast && rowOf('blast', b.blast)?.offered));
     // (a model that stays whole is opened from its Durability row, which says why: one way each)
     $('modelActs').hidden = Boolean(entry?.missing) || !open || !b;
     $('modelOpen').onclick = () => open?.(aid);
@@ -102,7 +102,7 @@ export function createModelWreck({ $, content, flashHint, models, open, previewG
   function ringFor(root) {
     const b = breaksOf(root.userData.source), row = b?.blast ? rowOf('blast', b.blast) : null;
     if (b?.blast) readPresets();
-    return row?.blasts ? row : null;
+    return row?.offered && row.blasts ? row : null;       // (one this editor does not offer the Build leaves out)
   }
 
   /** Each frame: the shown wrecks kept on their roots (a root drawn anew loses them), and the rings on what is picked. */

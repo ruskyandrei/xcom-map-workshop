@@ -56,6 +56,20 @@ class SharedRules(unittest.TestCase):
                     self.assertTrue(math.isclose(a, b, abs_tol=1e-9), (list(got), c['expected']))
 
 
+    def test_the_presets_listed_follow_the_table_alone(self):
+        # (the shared cases: with only `played` switched on in break_presets.OFFERED, the rows' offered ones are what the
+        # page lists; asset_breaks_rules_test.mjs reads the same cases through presetLists)
+        for c in CASES['presets']:
+            with self.subTest(case=c):
+                table = {(c['kind'], name): ('played' if name in c['played'] else 'built', '') for name in c['names']}
+                with mock.patch.dict(break_presets.OFFERED, table), mock.patch.object(break_presets, 'TRYING', set()):
+                    rows = asset_break_page.preset_rows(c['kind'])
+                self.assertEqual([r['name'] for r in rows], c['names'])
+                self.assertEqual([r['name'] for r in rows if r['offered']], c['listed'])
+                chosen = next((r for r in rows if r['name'] == c['chosen']), None)
+                self.assertEqual(c['leftOut'], c['chosen'] if chosen is not None and not chosen['offered'] else None)
+
+
 class Choices(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix='break-page-'))
@@ -97,9 +111,8 @@ class Choices(unittest.TestCase):
             self.assertEqual([r['name'] for r in rows], break_presets.names(kind))
             for r in rows:
                 self.assertEqual(r['offered'], break_presets.offered(kind, r['name']), r['name'])
-                if not r['offered']:
-                    self.assertTrue(r['statusWords'])
-                    self.assertNotIn('untried', r['statusWords'].lower())
+                # (nothing in a row tells why one is not offered: the page lists only the offered ones)
+                self.assertFalse({'status', 'statusWords'} & set(r), r['name'])
         car = next(r for r in got['blasts'] if r['name'] == 'car')
         self.assertEqual((car['radius'], car['damage'], car['reach'], car['burns']), (165.0, 6.0, 285.0, True))
         self.assertEqual([b['offset'] for b in car['blasts']], [[-120.0, 0.0, 0.0], [120.0, 0.0, 0.0]])
@@ -112,6 +125,26 @@ class Choices(unittest.TestCase):
             switched = asset_break_page.choices(self.store, 'crate')
         self.assertTrue(next(r for r in switched['effects'] if r['name'] == 'metal')['offered'])
         self.assertEqual(asset_break_page.presets()['blasts'], got['blasts'])
+
+    def test_a_material_is_never_a_wreck(self):
+        # (a library that also holds materials made from pictures, stage L4a: the choices list its models only, and a
+        # draft naming a material's id as its wreck meets what the store says of it, a wreck the library lacks)
+        sf.save_material(self.store, 'soot', name='Soot')
+        got = asset_break_page.choices(self.store, 'crate')
+        self.assertNotIn('soot', got['wrecks'])
+        self.assertEqual(set(got['wrecks']), {'crate', 'slab', 'barrel'})
+        d = asset_break_page.draft(self.store, self.root / 'cache', 'crate', dict(breaks=dict(hitPoints=5, wreck=dict(asset='soot', revision=1))))
+        _, notes = asset_breaks.wreck_refusal(self.store, 'crate', dict(id='crate', breaks=dict(hitPoints=5, wreck=dict(asset='soot', revision=1))))
+        self.assertEqual([n['code'] for n in d['notes']], [n['code'] for n in notes])
+        self.assertEqual([n['code'] for n in notes], ['wreck-missing'])
+
+    def test_the_words_name_only_what_the_build_makes(self):
+        # (a preset this editor does not offer is named only in its own row of the Breaking section)
+        with mock.patch.dict(break_presets.OFFERED, {('effect', 'dust'): ('built', ''), ('blast', 'car'): ('played', '')}):
+            d = asset_break_page.draft(self.store, self.root / 'cache', 'crate', dict(breaks=dict(hitPoints=5, effect='dust', blast='car')))
+        self.assertTrue(d['ok'])
+        self.assertNotIn('dust', ' '.join(d['words']).lower())
+        self.assertIn('radius 165', ' '.join(d['words']))
 
     def test_a_draft_is_checked_as_a_save_would_check_it(self):
         cache = self.root / 'cache'

@@ -341,7 +341,7 @@ def _breaks_row(record):
     import asset_breaks
     if not isinstance(record.get('breaks'), dict):
         return {}
-    return dict(breaks=record['breaks'], breaksWords=asset_breaks.describe(record))
+    return dict(breaks=record['breaks'], breaksWords=asset_breaks.describe(record, page=True))
 
 
 def listing(store, cache, words=()):
