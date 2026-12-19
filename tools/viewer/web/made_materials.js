@@ -36,6 +36,9 @@ export function bases(sides) {
 }
 /** A zone's game material path, or null. */
 export const pathOf = entry => (record(entry?.material) && typeof entry.material.game === 'string' ? entry.material.game : null);
+/** A zone's material from pictures, { asset, revision }, or null (made_materials.py asset_of). */
+export const assetOf = entry => (record(entry?.material) && Object.hasOwn(entry.material, 'asset') && !referenceProblem(entry.material, 'material')
+  ? { asset: entry.material.asset, revision: entry.material.revision } : null);
 
 const numbersOf = g => (record(g) && KINDS[g.kind] && record(g[KINDS[g.kind]]) ? g[KINDS[g.kind]] : null);
 
@@ -117,10 +120,9 @@ export function namedZones(g) {
 /** [[zone, code]] of the zones of a well-formed request the rule leaves to the look (made_materials.py left). */
 export function leftZones(g) {
   const out = [];
-  for (const [zone, entry] of namedZones(g)) {
+  for (const [zone] of namedZones(g)) {
     const base = zone.split('.').pop();
     if (LATER[g.kind]?.includes(base)) out.push([zone, 'zone-not-offered']);
-    else if (record(entry?.material) && Object.hasOwn(entry.material, 'asset')) out.push([zone, 'custom-material']);
   }
   return out;
 }
@@ -136,6 +138,9 @@ export function strippedRequest(g) {
 
 /** A zone naming the game material `path`, mapped by `mapping` where given (made_materials.py game_zone). */
 export const gameZone = (path, mapping = null) => ({ material: { game: path }, ...(mapping ? { mapping: structuredClone(mapping) } : {}) });
+/** A zone naming the material from pictures `asset` at `revision` (made_materials.py asset_zone). */
+export const assetZone = (asset, revision, mapping = null) => ({ material: { asset, revision: Math.trunc(revision) },
+                                                                 ...(mapping ? { mapping: structuredClone(mapping) } : {}) });
 
 /** Every zone key a request of `kind` may name, the ones offered first (made_materials.py zone_keys). */
 export const zoneKeys = kind => [...(kind === 'fracWall' ? ['A', 'B'].flatMap(X => FACE_ZONES.map(z => `${X}.${z}`)) : []),
@@ -180,6 +185,8 @@ export const zoneWords = zone => {
 
 const STATUS_WORDS = { refused: 'not offered on this kind of piece', unknown: 'not judged by the index', missing: 'no map of the install holds it',
                        left: 'kept to its look', empty: 'its look draws no slot for it', lost: 'an earlier zone takes its slots' };
+// (a material from pictures the Build leaves off: custom_zones.py's rows)
+const MINE_WORDS = { missing: "not in the asset library: its look's own kept", refused: "its use not offered yet: its look's own kept" };
 
 /** The record's materials in words for a piece's panel (one line), or '' for a piece that names none: each zone and
  *  its material, with what the page or the Build does instead where it is not drawn (`answer`: the server's lowering
@@ -190,10 +197,15 @@ export function zoneLine(generated, answer) {
   const rows = new Map((answer?.rows ?? []).map(r => [r.zone, r]));
   const left = new Map(leftZones(generated));
   const parts = named.map(([zone, entry]) => {
-    const path = entry?.material?.game, what = path ? path.split('.').at(-1) : 'a material from pictures';
-    const r = rows.get(zone), why = left.has(zone) ? 'kept to its look' : r && r.status !== 'named' ? STATUS_WORDS[r.status] ?? r.status
-      : path && answer?.unread?.includes(path) ? 'not drawn here, its look\'s own shown' : null;
+    // (a material from pictures by its name, as the server's lowering gives it, else its id)
+    const path = entry?.material?.game, mine = assetOf(entry), r = rows.get(zone);
+    const what = path ? path.split('.').at(-1) : r?.label ?? (mine ? `${mine.asset} (from pictures)` : 'a material');
+    const words = mine ? MINE_WORDS : STATUS_WORDS;
+    const why = left.has(zone) ? 'kept to its look' : r && r.status !== 'named' ? words[r.status] ?? STATUS_WORDS[r.status] ?? r.status
+      : path && answer?.unread?.includes(path) ? 'not drawn here, its look\'s own shown'
+        : mine && answer?.unread?.includes(`asset:${mine.asset}`) ? 'not drawn here, its look\'s own shown' : null;
     return `${zoneWords(zone)} ${what}${why ? ` (${why})` : ''}`;
   });
-  return `Game materials: ${parts.join('; ')}.${answer ? '' : ' (read as it is drawn)'}`;
+  const games = named.some(([, e]) => pathOf(e)), mineToo = named.some(([, e]) => assetOf(e));
+  return `${games && !mineToo ? 'Game materials' : 'Materials'}: ${parts.join('; ')}.${answer ? '' : ' (read as it is drawn)'}`;
 }

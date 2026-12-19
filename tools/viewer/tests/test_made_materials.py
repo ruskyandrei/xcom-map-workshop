@@ -51,11 +51,11 @@ class Cases(unittest.TestCase):
         self.assertIsNone(made_materials.problem({'kind': 'model', 'version': 1}))
 
     def test_the_words_say_why(self):
-        custom = next(c['generated'] for c in CASES if c['name'] == 'a material from pictures (reserved)')
-        (_, code, words), = made_materials.left(custom)
-        self.assertEqual(code, 'custom-material')
-        self.assertIn('not in this editor yet', words)
-        self.assertNotIn('untried', words)
+        # (a material from pictures is named, as a game one is: stage L4a; the compiler judges its use)
+        custom = next(c['generated'] for c in CASES if c['name'] == 'a material from pictures')
+        self.assertEqual(made_materials.left(custom), [])
+        self.assertEqual(made_materials.asset_of(made_materials.named(custom)[0][1]), dict(asset='blue-tile', revision=2))
+        self.assertEqual(made_materials.document_assets(dict(added=[dict(generated=custom)])), {'blue-tile': [2]})
         inside = next(c['generated'] for c in CASES if c['name'] == 'the inside, not offered yet')
         self.assertIn('F-601', made_materials.left(inside)[0][2])
         older = next(c['generated'] for c in CASES if c['name'] == 'an older wall naming a material')

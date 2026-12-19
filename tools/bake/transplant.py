@@ -541,6 +541,30 @@ def _bring_break_assets(dest, wanted, cooked, schema, imported):
     return out
 
 
+def _bring_phys(dest, wanted, cooked, schema, imported):
+    """The physical materials the materials made from pictures name (custom_materials.phys_donors: [dict(path, map)]),
+    each brought as an asset from its map where the destination holds none of that path: [dict(path, map,
+    objectsBrought, bytes) or dict(path, map, already) or dict(path, map, missing)]."""
+    out, donors = [], {}
+    for a in wanted:
+        here = dest.p.by_name.get(a['path'])
+        if here and dest.p.cls(here) == 'PhysicalMaterial':
+            out.append(dict(path=a['path'], map=a['map'], objectsBrought=0, already=True))
+            continue
+        path = donor_file(cooked, a['map'], imported)
+        donor = donors.get(path) or donors.setdefault(path, Donor(path, donor_schema(path, cooked, schema)))
+        index = donor.p.by_name.get(a['path'])
+        if index is None or index < 0 or donor.p.cls(index) != 'PhysicalMaterial':
+            out.append(dict(path=a['path'], map=path.stem, missing=True))
+            continue
+        if dest.assets.get(donor.key(index)) is not None:
+            out.append(dict(path=a['path'], map=path.stem, objectsBrought=0, already=True))
+            continue
+        r = bring(dest.g, dest, donor, [index], assets=True)
+        out.append(dict(path=a['path'], map=path.stem, objectsBrought=len(r['brought']), bytes=r['bytes']))
+    return out
+
+
 def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
     """The foreign copies of the native edit `edit` ({copies: [...]}, or the list itself) staged in a copy of the map.
     Returns (map to give native_copy.py, the edit for it, report). With no foreign copy nothing is written: the map
@@ -591,7 +615,10 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
     except ValueError as error:
         raise DonorError('no-donor', str(error)) from None
     breaking = [a for a in (edit.get('breakAssets') or [] if isinstance(edit, dict) else []) if a.get('donor')]
-    if not wanted and not effects_wanted and not sound and not face_donors and not named and not breaking:
+    # (the physical materials of the materials made from pictures, brought where the map lacks one: custom_materials)
+    import custom_materials
+    phys = custom_materials.phys_donors(copies, map_path.stem)
+    if not wanted and not effects_wanted and not sound and not face_donors and not named and not breaking and not phys:
         return map_path, edit, report
     if schema is None:
         schema = schema_module.Schema(schema_module.build(cooked))
@@ -702,6 +729,8 @@ def stage_edit(map_path, out, edit, cooked=None, schema=None, imported=None):
                                              already=True)
     if breaking:
         report['breakAssets'] = _bring_break_assets(dest, breaking, cooked, schema, imported)
+    if phys:
+        report['physicalMaterials'] = _bring_phys(dest, phys, cooked, schema, imported)
     face_files = {}
     if face_donors:
         report['faceMaterials'], face_files = wall_faces.stage(

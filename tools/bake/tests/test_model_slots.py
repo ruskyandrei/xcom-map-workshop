@@ -192,11 +192,14 @@ class ShineAndLeftOut(unittest.TestCase):
         self.assertIn('PROP_Glass', next(n['words'] for n in ms.notes(glass, 0) if n['code'] == 'slot-opaque'))
         self.assertEqual(ms.rows(glass)[0]['built'], 'OPAQUE')
 
-    def test_a_slot_naming_a_library_material_says_it_is_built_with_the_files_own(self):
+    def test_a_slot_naming_a_library_material_says_it_is_built_from_its_pictures(self):
         model = model_file.read(quad_model(None, pbr={}))
         notes = ms.notes(model, 0, dict(name='M', source=0, material=dict(asset='brick', revision=2)))
         words = next(n['words'] for n in notes if n['code'] == 'slot-library')
         self.assertIn('brick, revision 2', words)
+        self.assertIn('built from its pictures on PROP_Objects', words)
+        game = ms.notes(model, 0, dict(name='M', source=0, material=dict(game='URB_Bar.A.Materials.B')))
+        self.assertIn("file's own", next(n['words'] for n in game if n['code'] == 'slot-library'))
         self.assertEqual(ms.rows(model, [dict(name='M', source=0, material=dict(asset='brick', revision=2))])[0]['material'],
                          dict(asset='brick', revision=2))
 

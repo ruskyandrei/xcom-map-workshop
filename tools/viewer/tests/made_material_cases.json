@@ -519,7 +519,7 @@
    "stripped": null
   },
   {
-   "name": "a material from pictures (reserved)",
+   "name": "a material from pictures",
    "generated": {
     "kind": "fracWall",
     "version": 5,
@@ -554,12 +554,7 @@
    "named": [
     "A.surface"
    ],
-   "left": [
-    [
-     "A.surface",
-     "custom-material"
-    ]
-   ],
+   "left": [],
    "stripped": null
   },
   {

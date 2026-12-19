@@ -58,14 +58,16 @@ def weigh(rows, data_of):
         if data is None:
             missing.append(r['name'])
             continue
-        a = assets.setdefault(r['asset'], dict(kind='model', id=r['asset'], exports=[],
-                                               bytes={k: 0 for k in KINDS}, disk=0, memory=0))
+        # (an asset's row by its kind: a model, or a material made from pictures, `assetKind`)
+        a = assets.setdefault((r.get('assetKind', 'model'), r['asset']), dict(
+            kind=r.get('assetKind', 'model'), id=r['asset'], exports=[], bytes={k: 0 for k in KINDS}, disk=0, memory=0))
         disk = compressed_alone(data)
-        a['exports'].append(dict({k: v for k, v in r.items() if k != 'asset'}, bytes=len(data), disk=disk))
+        a['exports'].append(dict({k: v for k, v in r.items() if k not in ('asset', 'assetKind')}, bytes=len(data),
+                                 disk=disk))
         a['bytes'][r['kind']] += len(data)
         a['disk'] += disk
         a['memory'] += len(data)
-    out = sorted(assets.values(), key=lambda a: a['id'])
+    out = sorted(assets.values(), key=lambda a: (a['id'], a['kind']))
     return dict(version=WEIGHT_VERSION, assets=out, disk=sum(a['disk'] for a in out),
                 memory=sum(a['memory'] for a in out), **({'missing': missing} if missing else {}))
 
@@ -88,6 +90,12 @@ def rows_of(fixture):
         add(t['asset'], 'texture', 'XComMapEdGeo.Materials.' + t['name'], role=t['role'])
     for i in written.get('instances') or []:
         add(i['asset'], 'material', 'XComMapEdGeo.Materials.' + i['name'])
+    # (the materials made from pictures: their textures and instances, each counted once, with the material)
+    custom = nc.get('customMaterials') or {}
+    for t in custom.get('textures') or []:
+        add(t['asset'], 'texture', 'XComMapEdGeo.Materials.' + t['name'], role=t['role'], assetKind='material')
+    for i in custom.get('instances') or []:
+        add(i['asset'], 'material', 'XComMapEdGeo.Materials.' + i['name'], assetKind='material')
     for r in walls:
         c = copies.get(r.get('label')) or {}
         for name in sorted((c.get('textures') or {}).values()):
@@ -136,13 +144,16 @@ def measure(package, fixture, source=None):
         # (each base master a recipe's instance names that the map it was built from lacked: brought by the staging)
         import material_bases
         holder = set(Package(str(source)).by_name)
-        written = ((fixture or {}).get('nativeCopies') or {}).get('models') or {}
-        for i in written.get('instances') or []:
+        nc = (fixture or {}).get('nativeCopies') or {}
+        written = nc.get('models') or {}
+        custom = [dict(i, assetKind='material') for i in (nc.get('customMaterials') or {}).get('instances') or []]
+        for i in (written.get('instances') or []) + custom:
             if i.get('route') != 'recipe':
                 continue
             for name in master_rows(q, material_bases.master(i['base']), holder):
                 if name not in {x['name'] for x in rows}:
-                    rows.append(dict(asset=i['asset'], kind='material', name=name, brought=True))
+                    rows.append(dict(asset=i['asset'], kind='material', name=name, brought=True,
+                                     **({'assetKind': 'material'} if i.get('assetKind') else {})))
     # (each mesh's body setup, its collision, with its mesh)
     for r in list(rows):
         if r['kind'] == 'mesh':

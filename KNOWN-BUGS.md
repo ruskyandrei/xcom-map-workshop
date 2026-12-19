@@ -49,15 +49,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** The queue's saved context now holds the assets folder, which an older queue's lacks, so the two differ.
 - **Finding.** [F-480](research/findings-register.md).
 
-### KB-107 · A model's slot bound to a library material is built with the file's own material
-
-- **What happens.** A model's slot whose record names one of the user's library materials (`material: {asset,
-  revision}`) builds and draws with the material its file gives; the compile notes say so (`model-slot-library`).
-- **Since.** 18 December 2026 (the asset library's stage L1c), on the asset library branch only.
-- **Workaround.** None in the editor: put the material's pictures in the model's file and import it again.
-- **Cause.** The store checks the reference, but the Build has no maker of a library material's textures yet.
-- **Finding.** [F-531](research/findings-register.md).
-
 ### KB-108 · A model's see-through (glass) surfaces are built solid until their base is judged in the game
 
 - **What happens.** A model whose file has a see-through (blended) material is built with that slot solid on the

@@ -32,6 +32,8 @@ A material is made for no one use: it carries no base. The Build writes an insta
     changed(record, files, pictures=None, **fields)   (record fields, files given anew, notes) of a change
     facts(record, files)          what asset show and the page say of it: each picture's size as read and as built,
                                   its uses, its weight at its sizes and each smaller size's
+    users(store, aid, documents)  what names it: the store's models whose slots are bound to it, the documents whose
+                                  zones name it (a delete names them, and goes ahead)
 """
 import sys
 from pathlib import Path
@@ -281,6 +283,35 @@ def changed(record, files, pictures=None, **fields):
     return out, new_files, notes
 
 
+def users(store, aid, documents=()):
+    """[dict(kind, id, name, where)] of what names the material `aid`: the store's models whose slots are bound to it,
+    and of `documents` ([(kind 'project' | 'prefab', id, name, document)]) each whose made pieces' zones name it. A
+    delete goes ahead and names them (a Build then leaves their zones and slots to the look, saying so)."""
+    import made_materials
+    out = []
+    for row in store.list('model') if store is not None else []:
+        if row.get('state') != 'ok':
+            continue
+        try:
+            record = store.load('model', row['id'])
+        except _store().ProjectError:
+            continue
+        slots = [s.get('name') for s in record.get('slots') or []
+                 if isinstance(s, dict) and isinstance(s.get('material'), dict) and s['material'].get('asset') == aid]
+        if slots:
+            out.append(dict(kind='model', id=row['id'], name=record.get('name'),
+                            where='its slot%s %s' % ('' if len(slots) == 1 else 's', ', '.join(map(str, slots)))))
+    for kind, did, name, document in documents:
+        if aid in made_materials.document_assets(document):
+            out.append(dict(kind=kind, id=did, name=name, where="its made pieces' zones"))
+    return out
+
+
+def users_words(found):
+    """The users in words, or ''."""
+    return '; '.join('the %s %s (%s)' % (u['kind'], u['id'], u['where']) for u in found)
+
+
 def facts(record, files):
     """What is said of a material (the module's notes): dict(pictures {role: dict(file, kind, width, height, alpha)},
     built {role of the game's: [w, h]}, uses, weight)."""
@@ -294,4 +325,5 @@ def facts(record, files):
                 weight=material_weight.card(record, files))
 
 
-__all__ = ['FIELDS', 'GREENS', 'ROLES', 'SIZE_LIMITS', 'changed', 'check_picture', 'facts', 'made', 'validate']
+__all__ = ['FIELDS', 'GREENS', 'ROLES', 'SIZE_LIMITS', 'changed', 'check_picture', 'facts', 'made', 'users', 'users_words',
+           'validate']

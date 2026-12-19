@@ -38,7 +38,8 @@ def capture(doc, cache, game, imported=None):
 
 
 def _rows(natives):
-    return [(c, r) for c in natives or [] for r in c.get('materialSlots') or []]
+    # (a game material's rows: a material from pictures' names its asset, written by the Build: custom_materials.py)
+    return [(c, r) for c in natives or [] for r in c.get('materialSlots') or [] if 'path' in r['material']]
 
 
 def choose(natives, table, base, cooked, game, imported=None):
