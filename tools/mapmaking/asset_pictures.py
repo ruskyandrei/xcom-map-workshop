@@ -1,7 +1,9 @@
 """Pictures of one of the workspace's models in the editor's asset view (the asset library plan, 22.2, stage L3b),
 taken in the editor's own page on the workspace's test server, as `shots prefab` takes a prefab:
 
-    mapmaker shots asset <id> [--map <map>] [--light stage|map] [--turn <0-7>] [--baked] [--wreck]
+    mapmaker shots asset <id> [--type model|material] [--map <map>] [--light stage|map] [--turn <0-7>] [--baked] [--wreck]
+
+A material made from pictures is taken in the material view instead (material_shots.py: its samples).
 
 Each picture is the asset view's canvas with its panels, gizmos and the stage light's markers put away:
 
@@ -176,10 +178,16 @@ def run_asset(args):
         raise Stop(USAGE, '--turn is one of the battle camera\'s eight turns, 0 to 7')
     ws = workspace.current(args)
     with workspace_server.session(ws, timeout=600) as client:
-        models = client.get('/assets/models.json').get('models') or []
+        models = (client.get('/assets/models.json').get('models') or []) if args.type != 'material' else []
         found = next((m for m in models if m.get('id') == args.id), None)
+        if found is None and args.type != 'model':
+            materials = client.get('/assets/materials.json').get('materials') or []
+            if any(m.get('id') == args.id for m in materials):
+                import material_shots
+                return material_shots.run_material(args, client, ws, chosen_map(client, args.map))
         if found is None:
-            raise Stop(UNAVAILABLE, 'the workspace has no model %s' % args.id, code='no-asset', next='mapmaker asset list')
+            raise Stop(UNAVAILABLE, 'the workspace has no %s %s' % (args.type or 'model or material', args.id), code='no-asset',
+                       next='mapmaker asset list')
         if getattr(args, 'wreck', False) and not ((found.get('breaks') or {}).get('wreck')):
             raise Stop(USAGE, 'the model %s leaves no wreck when it breaks: --wreck takes the Wreck view of one that does' % args.id,
                        code='no-wreck', next='mapmaker asset set %s --wreck <another model\'s id>' % args.id)
@@ -259,16 +267,20 @@ PREVIEW = ('Pictures of the editor\'s asset view, not of the game: the Game look
 
 
 def add_commands(commands):
-    p = commands.leaf('asset', run_asset, 'A model of the workspace in the asset view: its looks, views and a Bake preview',
+    p = commands.leaf('asset', run_asset, 'A model of the workspace in the asset view (its looks, views and a Bake preview), '
+                      'or a material made from pictures in the material view (its samples)',
                       group='shots', description='Open one of the workspace\'s models in the editor\'s asset view and take it '
                       'in the Game look from the battle camera (at the game\'s own zoom and near), in the Source look (the '
                       'file as a glTF viewer draws it), and in the Collision, Tiles and Lightmap views, with a contact sheet. '
                       '--baked also lights it by a Bake preview (the Build\'s relight of the model alone on the blank stage; '
                       'a kept one of the same inputs is taken as it is, else one is baked, which takes a Build\'s time) and '
                       'takes it so. --wreck also takes the Wreck view of a model that leaves a wreck: the wreck where it stands '
-                      'against the model, and its tiles and cover. The pictures go into study/asset-<id>/<moment>/, listed in its '
-                      'shots.json.')
-    p.add_argument('id', help='the model\'s id (mapmaker asset list)')
+                      'against the model, and its tiles and cover. A material made from pictures is taken in the material view: '
+                      'its wall panel (a band at its foot), floor slab and ground patch as the Build writes them, in the Game '
+                      'look from the battle camera and near each sample, and in the Neutral look. The pictures go into '
+                      'study/asset-<id>/<moment>/, listed in its shots.json.')
+    p.add_argument('id', help='the model\'s or material\'s id (mapmaker asset list)')
+    p.add_argument('--type', choices=('model', 'material'), help='its kind (default: a model, or a material of that id)')
     p.add_argument('--map', help='the prepared map the page opens beneath the model (default: the blank stage, CB2_MP_Blank, '
                    'if prepared, else the first prepared map); its light is the one --light map takes')
     p.add_argument('--light', choices=('stage', 'map'), help='the stage\'s own light (the default) or the map\'s, as its view '

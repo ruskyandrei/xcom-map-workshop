@@ -23,7 +23,7 @@ import * as THREE from 'three';
 import { draftMaterial, dropPicture, materialFileAddress, readMaterial, readPictures, saveMaterial, saveNewMaterial,
          uploadPicture } from './asset_api.js';
 import { exportAsset } from './asset_library.js';
-import { BAND, SAMPLES_BOX, createMaterialStage } from './material_stage.js';
+import { BAND, SAMPLES, SAMPLES_BOX, createMaterialStage } from './material_stage.js';
 import { BUILT, MAPPINGS, ROLES, ROLE_TIPS, ROLE_WORDS, SIZE_KEY, changesOf, dirtyOf, drawnKey, editFromReading, editFromRecord,
          greenWords, hexTint, isPicture, pictureLine, readingRows, repeatDragged, repeatTyped, repeatWords, requestOf, sizeChoices, tintHex,
          usesLine, usesShort, valueTyped, weightWords, withPicture, withoutPicture } from './material_view_rules.js';
@@ -161,6 +161,22 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
     camera.position.copy(centre).add(new THREE.Vector3(0.55, 0.62, 1).normalize().multiplyScalar(dist));
     camera.near = 2; camera.updateProjectionMatrix();
     controls.update();
+  }
+  /** The camera near one sample (`mapmaker shots asset`'s near pictures): 'wall' (square to its face), 'floor' or
+   *  'ground' (from above, leaning), the editor's own field of view; null for another name or no material open. */
+  function closeOn(name) {
+    const s = SAMPLES[name];
+    if (!doc || !s) return null;
+    const wall = name === 'wall';
+    const c = [(s.x0 + s.x1) / 2, wall ? s.y1 : (s.y0 + s.y1) / 2, wall ? (s.z0 + s.z1) / 2 : s.z1];
+    const span = wall ? Math.max(s.x1 - s.x0, s.z1 - s.z0) : Math.max(s.x1 - s.x0, s.y1 - s.y0);
+    const dist = span / 2 / Math.tan(frame.fov * Math.PI / 360) * 1.2;
+    const way = new THREE.Vector3(...(wall ? [0, 0.12, 1] : [0.2, 1, 0.5])).normalize();     // (the view's axes: x, up, y)
+    camera.fov = frame.fov; camera.near = 2; camera.updateProjectionMatrix(); cameraTurn = -1;
+    controls.target.copy(P(...c));
+    camera.position.copy(P(...c)).addScaledVector(way, dist);
+    controls.update();
+    return { sample: name, fov: camera.fov, eye: camera.position.toArray(), target: controls.target.toArray() };
   }
   function gameCamera(at = null) {
     if (!doc) return null;
@@ -616,7 +632,7 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
   $('materialBoxes').addEventListener('change', () => { stage.setBoxes($('materialBoxes').checked); });
 
   return {
-    open, openPictures, close, gameCamera,
+    open, openPictures, close, gameCamera, closeOn,
     /** Each frame, before the view is drawn: the dots kept a size on the screen. */
     tick() { if (doc) stage.tick(); },
     get isOpen() { return Boolean(doc); },

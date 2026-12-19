@@ -27,6 +27,8 @@ const WALL = { x0: -288, x1: 288, y0: -208, y1: -192, z0: 0, z1: 480 };
 const FLOOR = { x0: -288, x1: -24, y0: -120, y1: 216, z0: 0, z1: 16 };
 const GROUND = { x0: 24, x1: 288, y0: -120, y1: 216, z0: -5, z1: 3 };
 export const SAMPLES_BOX = [-288, -208, -5, 288, 216, 480];
+/** The three samples' boxes (game units), by name: where `mapmaker shots asset` takes each near. */
+export const SAMPLES = { wall: WALL, floor: FLOOR, ground: GROUND };
 
 export function createMaterialStage({ stage, camera, projector, material, materialCache, materialKey, track }) {
   const group = new THREE.Group(); group.name = 'material samples'; group.visible = false;

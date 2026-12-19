@@ -3094,7 +3094,8 @@ kind `material` a material, counted once.
   the control can't be read, a plain record, said in `approximation`. A missing one is a 404 with `code: missing`.
 - `GET /assets/materials/<id>/sample.png` its Diffuse's first mip decoded, a PNG.
 - `POST /materials/zones.json` names a material from pictures by the store's live capture (section 25a).
-- `GET /assets/models/<id>.json` draws a slot bound to one in it (`slots[k].bound` its id).
+- `GET /assets/models/<id>.json` draws a slot bound to one in it (`slots[k].bound` its id, `slots[k].binding`
+  {asset, revision}: section 27i).
 
 The page draws a zone naming one in the Game look ([made_zone_wiring.js](../tools/viewer/web/made_zone_wiring.js):
 the zones' answer, then the material's record, into the scene's tables), and the piece panel's read-only line names it
@@ -3109,7 +3110,7 @@ bands), repeat [u, v], mapping (the surface a zone takes by default), zone ({mat
 zone names), sample (its sample.png), surface, base, phys, status (offered | refused by the Build's own table of the
 use's base, code custom-material-use), evidence (played), weight {disk, memory} once a map}`; one that can't be read
 is a row refused with its reason. With `paths` (the eyedropper) no `mine` is given. The Mine chip that shows them is
-the next stage's.
+section 27i's; with `on: 'slot'` only `mine` is given.
 
 **Its weight** ([material_weight.py](../tools/viewer/material_weight.py)): its textures and its instance weighed by
 model_weight's rule (disk each export compressed alone, memory its bytes), once a map however many pieces and slots
@@ -3246,6 +3247,98 @@ own about which model may be a wreck or what a save refuses: it asks the server.
   `open`, `choices`, `check`, `ring`, `popover`, `play`, `weight`, `wreckView`), `viewer.assetView.setWreck(on)`,
   `viewer.assetView.breaking.wreck.gizmoPoint()` and `.handlePoint()`, and `viewer.modelWreck.info()` and
   `.toggle(id, on)`.
+
+## 27i. Materials made from pictures in the editor: the material view, the Assets side's materials, Mine and a slot's binding (19 December 2026, asset library stage L4b)
+
+The record is section 27g's (material record 1, grown in place by one field, `roughness`: a shine picture read turned
+over); the Build's part is 27g's too. The page keeps no rule of what a picture is, what it costs or what the Build
+does with a use: it asks the server.
+
+**The writes** ([material_writes.py](../tools/viewer/material_writes.py), behind `handle_assets` and the same-origin
+check; each an `asset` line of the editor log):
+
+- `POST /assets/pictures?name=` a picture sent (its bytes the body; 64 MiB at most, picture_file.BYTES), answered
+  `{upload, bytes, fileName}`, kept as `.workshop/pictures/<token>.pic` (asset_writes' pile `pictures`, 24 waiting at
+  most) until the draft naming it is saved or let go; `DELETE /assets/pictures/<token>` lets one go.
+- `POST /assets/materials/reading.json {uploads}` the reading of pictures given together
+  ([material_reading.py](../tools/viewer/material_reading.py) `read`): `{rows [{key, fileName, bytes, kind, width,
+  height, alpha, role, by (name | content), why, roughness?, left?, refused? {code, words, remedy}}], roles {role:
+  key}, roughness, normal {green, by, why} | null, name, notes}`. A role by the file name's last words first (`_BaseColor`,
+  `_NormalDX`, `_NormalGL`, `_ORM`, `_Roughness`...), else by its content (a normal map, a grey, a colour); a refusal
+  is material_assets.check_picture's, with its remedy; an occlusion or height picture is left out with why.
+- `POST /assets/materials/draft.json {source?, pictures, fields, name?}` the draft's page record
+  (material_page.page_record: section 27g's page record, its material id `asset:draft:material:<digest16>`), so the
+  view draws what the Build would write before anything is saved. `pictures` {role: {upload} | {kept: true}} (kept: a
+  saved material's own, with `source` {id, revision}); `fields` {normal, repeat, mapping, surface, sizes, values,
+  roughness}.
+- `POST /assets/materials.json {name, tags, licence?, credits?, pictures, fields}` saved as a new material (201,
+  `{id, revision 1, ...}`); `PUT /assets/materials/<id>.json {expectedRevision, changes, pictures?, fields?, asNew?}`
+  an edit saved as its next revision, or as a new material (Save as new); a revision not the one edited is a 409
+  `{code: conflict, revision}`.
+- `POST /assets/materials/<id>/duplicate {name?}`, `POST /assets/materials/<id>/favourite {on}`, `DELETE
+  /assets/materials/<id>.json?expectedRevision=` (moved to the deleted assets, naming what names it), and asset_writes'
+  restore and deleted list, each row with its `kind`.
+
+**The material view** ([material_view.js](../tools/viewer/web/material_view.js), its pure rules
+[material_view_rules.js](../tools/viewer/web/material_view_rules.js), its stage
+[material_stage.js](../tools/viewer/web/material_stage.js); mock 5B):
+
+- It opens in the asset view's frame (asset_view.js `frame`: the map put aside, the stage's floor and light, the
+  editor's field of view), never beside a model: a model open is closed first, asked where it is not saved. It shows
+  the Game look while it is open and gives the Look back as it was when it closes.
+- Pictures dropped on the view (or chosen with the Assets side's Import…) are sent, read together, and open a draft
+  at once when one is a colour picture; with none, nothing opens and the banner says what was read, each refusal with
+  its remedy. Pictures dropped on a material open are put on it by their roles (one undo step), or dropped on one
+  picture's slot, that picture for that role.
+- The stage draws the material on three samples as the Build writes them: a wall panel (its foot a band 192 high, 2
+  units proud, which a material mapped Along fits once up), a floor slab and a ground patch, each in the material's
+  page record drawn by the Build's instance's program. One repeat's box stands on each sample with a white dot at its
+  corner; a drag of the dot sizes the repeat (Snap off continuous; on, the linear step: across, up on the wall), Keep
+  its shape moving both together. The Views list's switch hides the boxes.
+- Its panel: the name, its state and tags, Save; Read from your pictures (each picture's row: its role and why, or why
+  not); Uses (each use and its base, said); Pictures (a slot each: its thumbnail, Replace… or Add…, Clear for one not
+  needed, the normal's green DirectX or OpenGL, the texture's size among the three largest the picture gives, each with
+  its memory cost); Values (surface, shine, glow, tint); Repeat (along and up, Keep its shape, Both ways or Along,
+  fitted once up); Light (the stage light's part); Weight (its textures and instance, on disk and in the game); Notes
+  (licence, credits, what the server noted).
+- Every edit is one undo step (Ctrl+Z, Ctrl+Y, the header's buttons); the header's Material button shows its name with
+  a dot while it is changed, and its menu Save, Save as new, Export (a saved one's bundle) and Close. Closing,
+  opening another document or leaving the page while it is changed asks first (the builder's dialog: Save, Don't save,
+  Cancel); a draft's question says it is not kept and its pictures are let go. Keys while it is open: Ctrl+S, F frames
+  the samples, C the battle camera's next turn, T the stage's sun; the map's own keys stand aside.
+
+**The Assets side** ([asset_library.js](../tools/viewer/web/asset_library.js), [asset_words.js](../tools/viewer/web/asset_words.js)):
+the Materials chip lists the materials, each card its sample in the Game look
+([material_cards.js](../tools/viewer/web/material_cards.js): the page material on a box), its name, repeat, size and
+star; Open, Rename, Duplicate, Delete, Restore and Export as a model's; Import… and a drop take pictures (a model or a
+bundle as before). In this map counts the material where a made piece of the map names it.
+
+**The picker's Mine** ([material_side.js](../tools/viewer/web/material_side.js), [material_picker.js](../tools/viewer/web/material_picker.js)):
+the offer's `mine` rows are cards of their own ('asset:<id>' their key), listed project's first, then the user's
+('Yours'), then the game's; a card's lines say its repeat, how it repeats, what it weighs and where the map uses it,
+one the Build refuses for that use listed apart with why. The game's parent materials (an index entry of class
+`Material`, `parent: true` on the offer's row: BLDG_Enterable, BLDG_Floors and their kin) are a group of their own at
+the end, before the refused: they are the bases of the game's own instances and draw with no picture of their own. A
+card chosen names `{asset, revision}` on the zone in one undo step, with no mapping of the zone's: the material's own
+mapping is lowered by the Build. A zone naming an older revision than the library holds keeps it; its row offers
+"Update to revision n" (the zones answer's `slots` give the library's revision: zone_rows.js `newer`), one undo step.
+A material saved again asks every made piece naming it anew (made_zone_wiring.js `materialSaved`), so each draws the
+library's revision and its row can offer the update.
+
+**A model's slot** ([asset_slot_materials.js](../tools/viewer/web/asset_slot_materials.js), asset_view.js's Materials
+fold): each slot's row says what it is drawn in, Choose… (the picker on Mine alone: `POST /materials/offer.json {on:
+'slot'}` gives no game rows, since the Build builds a bound slot from a material from pictures only) and Reset. The
+edit is `slots[k].material {asset, revision}` (asset_view_rules.js `boundWith`), saved by the model's PUT
+(asset_writes: null takes the binding away, a game material is a 400); the stage draws the bound slot from the
+material's page record, and the model's page record gives a bound slot `binding {asset, revision}` beside `bound`.
+
+**For agents:** `mapmaker shots asset <material id> [--type material] [--map] [--light stage|map] [--turn]`
+([material_shots.py](../tools/mapmaking/material_shots.py)) takes the material view: `game.png`, `game-close.png`,
+`wall.png`, `floor.png`, `ground.png` and `neutral.png`, its shots.json giving each one's look and camera and the
+material's repeat, mapping and weight. The test hooks are `viewer.materialView` (`open(id)`, `openPictures(files)`,
+`info()` {id, revision, edit, dirty, draft, undo, redo, reading, page, drawError, refusals, stage {dots}, drawnNow},
+`edit(change)`, `undo(back)`, `save()`, `putPicture(role, file)`, `gameCamera({turn, zoom})`, `closeOn(sample)`,
+`forPicture(on)`, `close()`, `closeNow()`) and `viewer.assetWindow.state()` and `.setChip(key)`.
 
 ## What E0 still lacks
 
