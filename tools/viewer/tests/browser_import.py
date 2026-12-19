@@ -59,7 +59,8 @@ def check_import_map(browser, url, open_viewer, run, skip):
         page.locator('#openMaps').click()
         shown(page, '#mapDialog')
         foot = page.evaluate("[...document.querySelectorAll('#mapForm .mapfoot > *')].map(e => e.id)")
-        assert foot[:3] == ['mapImport', 'mapRemove', 'mapCount'], foot
+        # (New map… sits before Import…: the new map's stage, 17 December 2026; browser_new_map.py checks it)
+        assert foot[:4] == ['mapNew', 'mapImport', 'mapRemove', 'mapCount'], foot
         page.locator('#mapSearch').fill('URB_Bar')
         page.wait_for_function("document.querySelector('#mapList .maprow.on')?.dataset.id === 'URB_Bar'")
         assert page.locator('#mapRemove').is_disabled()
