@@ -8657,6 +8657,19 @@ Stage D1 of the asset library plan: the defects the stages and game runs left, t
   `game_scene.Scene.tiles` for `mapmaker check project`). The asset view's and `mapmaker asset show`'s forecast, one
   placement at its pivot on a tile corner, keep their own corner.
 
+### F-894 · A breaking model's retype put its donor's archetype's flags after the ones its copy was given
+**Fixed** (19 December 2026, offline, stage D1; found by the breaking browser run after F-776's fix). F-776.
+- **What was seen**: the Build of a breaking model placed on URB_Bar failed its check of the flags it wrote:
+  "bCanStepUpOn reads back as False (actor), not True on the actor". The compiler had given the copy a donor whose
+  archetype (the fog pod's, `FogPod.Archetypes.ARC_FogPod`) saves `bCanStepUpOn` off.
+- **The cause**: the copy's flags are written on its clone first (`native_copy.set_roles`: the Floor writes
+  `bCanStepUpOn` on); the retype (`model_breaks.make`) then adds what the old archetypes saved and the original actor
+  did not, without asking what the clone saves by then, so the archetype's `bCanStepUpOn` false followed the written
+  true, and the reader took the later one. Before F-776 a breaking model's Floor was off and nothing of it was written;
+  a placement's own flags on a breaking model could meet it the same way.
+- **Fix**: the retype adds an old archetype's property only where the copy does not save it already. The flags the
+  copy was given stand; its others come from its old archetypes as before.
+
 ## Fire
 
 ### F-13: How map cars catch fire and explode

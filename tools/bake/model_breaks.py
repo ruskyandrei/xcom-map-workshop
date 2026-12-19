@@ -478,6 +478,9 @@ def make(g, p, walker, item, comp_old, comp_new, made, dominant=None, matrix=Non
     g.entries[comp_new - 1].put('<i', 20, found['XComGame.Default__XComDestructibleActor.StaticMeshComponent0'])
     data = bytearray(g.export_data(actor))
     struct.pack_into('<ii', data, 0, found[CLASS], found[CLASS])
+    # (what the copy saves already is its own, its flags among them, written before on its clone (native_copy.set_roles):
+    # an old archetype's value of one is not added after it, which the game would read instead, F-894)
+    actor_raw = {k: v for k, v in actor_raw.items() if not native_lights.saves(walker, data, start, k)}
     data = bytearray(_add_raw(walker, g, data, start, actor_raw.values()))
     kept = {}
     for prop, (was, now) in CHANGED_DEFAULTS.items():

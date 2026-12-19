@@ -506,6 +506,39 @@ class CompiledThenBuilt(unittest.TestCase):
         finally:
             case.tearDown()
 
+    def test_its_flags_are_kept_through_the_retype_over_what_its_donors_archetype_saves(self):
+        # (F-894: a donor whose archetype saves bCanStepUpOn off, the fog pod's of URB_Bar: the floor the breaking copy's
+        # flags write on its clone is not followed by the old archetype's value when the copy is retyped)
+        import model_breaks
+        import native_copy
+        import piece_flags
+        from package import Package
+        case = BreakingModels('test_a_model_that_stays_whole_compiles_as_before')
+        case.setUp()
+        try:
+            case.breaks(hitPoints=60, wreck=dict(asset='crate-wreck', revision=1))
+            spec, report = case.compile([placed('Crate_copy1')])
+            self.assertTrue(report['ok'], report['errors'])
+            copy = next(o for o in spec['objects'] if o['type'] == 'copy')
+            gen = next(g for g in copy['generated'] if g and g.get('kind') == 'model')
+            self.assertTrue(gen['build']['roles']['floor'])
+            donor = Package(str(BAR))
+            fog = piece_flags.resolve(donor, donor.by_name[PL + 'XComLevelActor_10'])
+            self.assertEqual((fog['raw']['bCanStepUpOn'], fog['source']['bCanStepUpOn']), (False, 'archetype'))
+            out = case.root / 'out'
+            m = native_copy.build(native_copy.BuildState(str(BAR), out, 'Compiled', [
+                dict(actor='XComLevelActor_10', label='Crate_copy1', location=[-1728.0, -1100.0, 0.0], rotation=[0, 0, 0],
+                     generated=gen)], assets=case.root / 'pins', asset_cache=case.root / 'cache'))
+            q = Package(out / 'Compiled.upk')
+            sec = {c['label']: c['export'] for c in m['nativeCopies']['copies']}
+            self.assertEqual(model_breaks.describe(q, sec['Crate_copy1'])['class'], 'XComDestructibleActor')
+            r = piece_flags.resolve(q, sec['Crate_copy1'])
+            self.assertEqual({k: (r['raw'][k], r['source'][k]) for k in ('bPathColliding', 'bCanStepUpOn')},
+                             dict(bPathColliding=(True, 'actor'), bCanStepUpOn=(True, 'actor')))
+            self.assertTrue(piece_flags.states('XComDestructibleActor', r['raw'])['floor'])
+        finally:
+            case.tearDown()
+
     def test_a_wreck_bound_to_a_material_from_pictures_is_built_and_weighed_with_it(self):
         # (stages B1 and L4a together: the wreck's slot is the material's instance on PROP_Objects, after the model's
         # own slot in the breaking model's Materials, and the material is weighed once, measured and forecast alike)
