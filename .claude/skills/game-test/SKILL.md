@@ -178,6 +178,9 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   distance and narrow the fov instead.
 - A `ViewLocation` on a game building's wall line, or inside it, cuts that building's walls away (and its roof), at
   any fov: to picture its wall whole, look at a point a few tiles outside the building and narrow the fov (EXP-200).
+  A look-at on a line of made walls, between two of them, can leave the wall beside it undrawn: look from a tile or
+  two off the line, and check a missing wall in a wider picture before calling it gone (F-861). At yaw 115 on
+  URB_TruckStop_EWI the camera stays steep whatever pitch is asked (F-818).
 
 ### Playing
 
@@ -264,6 +267,12 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
     about 0.14 s of game time apart. Sounds still run in real time, and `ListWaves` in the blast's own line is too
     early; `getall AudioComponent SoundCue` names no one-shot debris cue (F-764). aim's camera has the cursor at the picture's top-left corner: to frame a case, put the soldier on its
     far side or on its top (`aim ... --floor 1 "console TeleportToCursor"`) and blast from about three tiles off.
+    In slowed time a `ViewLocation` in the blast's line glides at the slowed speed (the pictures show the camera on
+    its way), and one set before the blast moves the cursor: only `aim`'s own frame is still, and it shows the side of
+    the tile toward the soldier (F-862).
+  - A fracturing wall's fragments: `console obj dump XComDecoFracLevelActor_<n>` prints `ChunkHealth(i)` for each
+    (the count, and at or below 0 what broke); `getall XComFracDecoComponent m_DecoFracParent` names the walls that
+    have chunks (F-859).
   - Whether a break played its effects and sounds: `getall XComDestructibleActor_Action_PlayEffectCue bActivated` (and
     `..._PlaySoundCue`) and the emitter pool's `getall ParticleSystemComponent Template` afterwards; a `getall` in the
     blast's own line sees none of them yet (F-728).
