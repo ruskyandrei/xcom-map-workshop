@@ -2498,6 +2498,119 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   `mapmaker asset show` take the server's or the workspace's install. Counted, a quick build of the fixture model came
   within 3.2% on disk and 1.8% in memory of the Build's measure (before: 10%); the rest is the mesh.
 
+## 27e. Passing the user's assets on: reimport, bundles and their import (19 December 2026, asset library stage L2b)
+
+- **Reimport** ([asset_exchange.py](../tools/viewer/asset_exchange.py) and
+  [asset_reimport.py](../tools/viewer/asset_reimport.py), `AssetStore.reimport`). A new file is sent as an import's is
+  (`POST /assets/uploads?name=`, section 27a), then:
+  - **`GET /assets/models/<id>/reimport.json?upload=<token>`** answers what it would change, writing nothing:
+    - `{id, name, revision, file, fileName, bytes, ok: true, before, after, slots, helpers, notes, pivot, pivotPlace,
+      size, collision, digest, same, record, weight {before, after}}`. `before` and `after` are the model's facts at its
+      saved size and pivot: box, size, tiles, storeys, triangles, parts, slots and collision.
+    - `slots` gives each of the new file's slots, then each that is gone: `{state: kept | renamed | added | removed,
+      name, was?, kept? | lost?}`, where `kept` and `lost` name the overrides the slot carries or loses.
+    - `notes` holds warnings, which never refuse: `larger` (a side 1.5 times or more), `moved` (the box's middle moves
+      more than 24 units against the pivot, and the pivot's place in its box changes by a quarter), `slot-gone` (a
+      slot that held an override), `helpers-gone` (the mode is the file's own helpers and the new file gives none: a
+      placement has no collision until another mode is chosen), `helpers-new`, and `detail-level` (a saved level the
+      new file lacks goes to its finest).
+    - A file the reader refuses answers `{ok: false, refused}` and the upload is let go.
+  - **`POST /assets/models/<id>/reimport {upload, expectedRevision}`** saves the next revision. A revision other than
+    `expectedRevision` is a 409 `conflict`. The upload is let go either way.
+  - **What the save keeps:** every field of the record is kept, including fields this editor does not know. It changes
+    only `files` (the new file alone; no source file of the old one is carried), `origin` (`how: import`, the file's
+    name, the time) and `slots`. The slots are in the new file's order; each is matched to an old one by name, then by
+    order among the rest, and carries every field of that old slot but `name` and `source` (glow, a bound material, and
+    fields added later).
+  - Placements follow as for any save: the Build goes stale, and the page reads the model again
+    (`assetView.reimported`).
+- **A bundle** ([asset_bundles.py](../tools/viewer/asset_bundles.py)):
+  - **Its file** is one zip, every entry stored, in name order, dated 1 January 2026. `stored_zip` is the one writer;
+    an agent's offer of one model (`asset_transfers.bundle_of`) uses it too. The same content makes the same bytes.
+  - **Its entries:** `bundle.json`, `README.txt`, `models/<id>/asset.json`, `models/<id>/model.glb`,
+    `models/<id>/source/<file>` and `prefabs/<uuid>.json`.
+  - **The manifest:** `{schema: "xcom-map-workshop/bundle", bundleVersion: 1, editor, readme {path, bytes, sha256},
+    contents [{kind, id, revision, name, digest?, licence?, credits?, uses?, files [{path, role, bytes, sha256}]}],
+    missing [{kind, id, by, words}]}`.
+  - **`kind` is open:** this editor takes `model` and `prefab`, and refuses any other kind by name (`bundle-kind`). A
+    later editor adds materials (`materials/<id>/...`) and saved looks.
+  - **It holds** nothing of the game's, nothing derived (cache geometry, textures, pictures), none of a library's
+    bookkeeping (previous revisions, deleted assets, uploads, favourites) and no folder of the computer. A record
+    carries its file's name alone, as the library keeps it.
+- **Exports:**
+  - **`GET /assets/bundles/model/<id>.json`** and **`GET /assets/bundles/prefab/<id>.json?models=1|0`** say what the
+    bundle would hold: `{contents [{kind, id, name, revision, bytes}], missing, bytes, zipBytes, file, kind, id, name,
+    withModels}`.
+  - **The same address with `.zip`** sends the bundle as `application/zip`, saved as `<name>.zip`.
+  - A prefab's export with its models carries each model it places once. A model its library lacks, and every model
+    when `models=0`, is named in `missing`; the export still goes on.
+- **Importing a bundle:**
+  - It is sent as **`POST /assets/uploads?name=<x>.zip&bundle=import`**, up to `asset_writes.IMPORT_BYTES` (1 GiB),
+    capped while it streams.
+  - **`GET /assets/bundles/<upload>.json`** checks it whole, then judges it against the library
+    (`asset_exchange.plan`):
+    - The answer is `{upload, fileName, bytes, ok: true, editor, plan {models [{key, kind, id, name, revision, digest,
+      licence, credits, bytes, triangles, slots, collision, facts, here, state, reuse?, keepAs?, choices?, uses?}],
+      prefab, missing, writes}}`.
+    - A refused bundle answers `{ok: false, refused {code, message, where, remedy}}` and the upload is let go.
+    - **The check:** the zip's structure (a file cut short is `bundle-zip`); at most 4,096 entries; every entry one the
+      manifest declares, by a name of the forms above, and the bundle never chooses a path (`bundle-name`,
+      `bundle-undeclared`); none twice in any case; each file at most its kind's limit (a record or the manifest
+      1 MiB, a prefab 16 MiB, a model file `model_file.FILE_BYTES`) and the whole at most 1 GiB; each read in pieces,
+      stopped past its declared size, and held to its SHA-256 (`bundle-digest`).
+    - **Then each asset:** a model's record by the store's validator; its files to its record's; its .glb through the
+      one checked reader; its slots and detail level to the file; its content digest to the manifest's. A prefab goes
+      through `prefabs.validate`.
+    - A newer bundle version, model schema or prefab schema is `bundle-newer`, with "Update XCOM Map Workshop".
+  - **A model's state:**
+    - `add`: its id is free here.
+    - `same`: this library holds it at that id with the same content digest. Nothing is written.
+    - `reuse`: this library holds the same content under another id. The prefab is pointed there and nothing is
+      written.
+    - `conflict`: its id holds another model. `keepAs` is a free id; `choices` are `keep` and `replace`, or `keep`
+      alone where the model here is newer or can't be read; `uses` lists the saved prefabs and projects that place it,
+      for what a replace changes.
+    - A larger revision number never decides anything.
+  - **A prefab's state:** `add`; `same` (the same content, its models' revisions aside, and each model it places
+    `same` or reused at its own id); or `conflict` (`keep` takes a new id and "(imported)" after its name, `replace`
+    takes its next revision).
+  - `missing` names a model the prefab places that the bundle lacks, and a library material a slot binds (not carried
+    yet).
+  - **`POST /assets/bundles/<upload>/import {choices {key: keep | replace}, seen {key: {state, revision}}}`**:
+    - A plan that differs now from `seen` is a 409 `changed` with the plan as it is. A conflict left unanswered is a
+      400 `choice` naming each.
+    - Otherwise every model to write and the prefab are written as one change (`AssetStore.commit_many`):
+      - Every model is staged whole first. Each folder is put in under one journal
+        (`.workshop/journal/many-<id>.json`, `publication.swap_many`).
+      - The prefab, its references remapped to the ids and revisions written here and its schema this editor's, is
+        validated, then saved last by its own store.
+      - A failure at any step leaves every asset and the prefab as they were.
+      - A stop part way is settled whole by the next `recover()`. It keeps the change if the journal is committed, or
+        if it is placed and the prefab landed at its revision with its digest; otherwise it rolls the change back.
+    - The answer is `{imported [{kind, id, source, revision?, name?, action: add | same | reuse | kept both |
+      replaced}], written, missing, prefab?}`. Each write is logged as `asset` `do: bundle import`.
+- **A prefab's file alone** (`POST /prefabs/import`) now answers `missingModels`: the models it places that the
+  library lacks.
+- **A bug report** ([asset_report.py](../tools/viewer/asset_report.py), bug_report.py):
+  - With `project`, the zip adds `project/assets.json` for a project that places models, or whose last build took
+    some: `{schema: "xcom-map-workshop/report-assets", models [{id, placements, named, library {state, revision,
+    digest, bytes, files, triangles, slots {count, names}, collision {mode, cell}}}], build [{id, state, revision,
+    digest, files, sameAsLibrary}]}`. It names no file: a record's origin and its kept source files carry the names
+    of the user's computer.
+  - The build's `package/manifest.json` in the zip names its assets' files by place (`model.glb`, `source/1`, ...).
+  - **`GET /bug-report.json`** offers, after the five parts, `{key: "originals", available, checked: false, bytes,
+    files [{name: "<id>: <file>", bytes}]}` when the open project places models the library holds.
+  - **`POST /bug-report`** takes `originals` among its parts. It adds `assets/<id>/model.glb` and
+    `assets/<id>/source/<n>`, smallest first, each whole while the zip stays under `REPORT_MAX` (9,500,000 bytes).
+    A file that does not fit is named in `leftOut` and never cut.
+- **The Tiles view** (`GET /assets/models/<id>/tiles.json?mode=&cell=&turn=<0-3>`, section 27d's route): `turn` quarter
+  turns of yaw (16,384 each) about the pivot (`asset_tiles.forecast`); the answer gains `turn`, `corner`, `dims` and
+  `rows` [{tile, at, filled, partly, floor, onModel, cover {way: low | high}, gaps}], a way being the world axis from
+  the tile toward the side it takes cover from. A turn that is not 0 to 3 is a 400. Turned about a tile corner, the
+  forecast is the unturned one turned with the model (F-670). The page draws the rows with Tactical Preview's overlay
+  (`tactical_overlay.js` `forecast`) and turns the model with them (`assetView.info()` gives `tilesView`, `turn`,
+  `tilesDrawn`).
+
 ## What E0 still lacks
 
 - **Resolver discrepancy fixtures.** Test cases capturing the known differences between the preview resolver and the

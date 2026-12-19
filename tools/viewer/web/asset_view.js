@@ -11,11 +11,14 @@
 //   ground; its box's corner, the middle of its foot, the middle of its front edge; the file's origin) in the panel;
 // - the Collision view (Shift+O, a row of the Views list: views.js) drawing its collision solids over it, the model
 //   faint behind them (design 2A's picture), the mode chosen from those the server says the Build makes;
+// - the Tiles view (Shift+I: asset_tiles_view.js) drawing on the floor what the Collision section's forecast says, the
+//   model faint, turned a quarter by R (its gizmo and handles put away while it is turned);
 // - the panel: name and tags, size and pivot, materials (each slot's textures, the pictures they are made from and what
 //   each size of them costs, and its glow strength, drawn on the stage at that strength where its shader follows it),
 //   collision (with what one placement does to the tiles round it and their cover, for the mode and cell looked at:
 //   asset_page.tiles), flags (the roles a placement takes), light, weight (asset_weight.py's one placement) and notes;
-// - the header's Model menu: Save (Ctrl+S), Save as new…, Close; Place, which goes back to what was open and puts the
+// - the header's Model menu: Save (Ctrl+S), Save as new…, Reimport… (a new file, what it changes shown first in the
+//   Import window: asset_import.js), Export (a bundle: asset_exchange.py), Close; Place, which goes back to what was open and puts the
 //   model on the pointer as the Add panel's Models do. An asset saved elsewhere since answers Save with the conflict and
 //   the builder's two choices; one of a newer editor opens read only, saying why; one that can't be read says why.
 // Its edits are its own undo steps (Ctrl+Z, Ctrl+Y), never the map's. While it is open the map's keys, picks and views
@@ -30,13 +33,15 @@ import { DENSITIES, GLOW_HIGH, GLOW_LOW, MODE_TIPS, MODE_WORDS, ROLES, ROLE_WORD
          sizeLine, tileLines } from './asset_view_rules.js';
 import { ROLE_WORDS as TEXTURE_WORDS, mb, pictureSizes, textureLine, weightWords } from './asset_words.js';
 import { drawAssetWeight } from './weight_box.js';
-import { assetCollision, data, setAssetCollision, setAssetOpen, snapMode } from './editor_state.js';
+import { assetCollision, assetTiles, assetTurn, data, setAssetCollision, setAssetOpen, setAssetTiles, setAssetTurn, snapMode } from './editor_state.js';
+import { TURNS, TURN_WORDS, createTilesView } from './asset_tiles_view.js';
 import { createViewGizmo } from './view_gizmo.js';
 import { HANDLE_PICK } from './handles.js';
 import { scaleMarker } from './lights_view.js';
 import { draggedLength } from './size_rules.js';
 import { stepsOf, stepWords } from './snap_steps.js';
 import { modalOpen } from './modal.js';
+import { exportAsset } from './asset_library.js';
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 // the game's axes on the page's (x, y up, z): game x, y, z are the page's x, z, y
@@ -47,13 +52,16 @@ const PASS = new Set(['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arr
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const when = iso => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
-export function createAssetView({ $, alongLine, banner, camera, content, controls, flashHint, gizmo, lightButton, mapName, models,
+export function createAssetView({ $, alongLine, banner, camera, content, controls, flashHint, gizmo, importer, lightButton, mapName, models,
                                    previewGroup, programFrame, projectId, projector, renderer, restingHint, restoreSelection, select, setLibraryScope,
                                    showPieces, showPop, viewport, world, onSaved = () => {} }) {
   let state = null, kept = null, sizing = false, hover = null, sizeDrag = null, saving = false;
   const stage = new THREE.Group(); stage.name = 'asset stage';
-  const holder = new THREE.Group(); stage.add(holder);
-  const solidsLayer = new THREE.Group(); stage.add(solidsLayer);
+  // (the model and its solids turned together about the pivot while the Tiles view looks at a turn)
+  const turnGroup = new THREE.Group(); stage.add(turnGroup);
+  const holder = new THREE.Group(); turnGroup.add(holder);
+  const solidsLayer = new THREE.Group(); turnGroup.add(solidsLayer);
+  const tilesView = createTilesView({ camera, parent: stage });
   const handlesLayer = new THREE.Group(); handlesLayer.name = 'asset handles';
   const handleMeshes = [];
   const stems = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(18), 3)),
@@ -255,7 +263,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     pivotGizmo.place();
     if (label) flashHint(`${label}: ${sizeLine(state.record, state.edit)}`);
     if (solidsKey(state.edit.collision) !== state.solidsMode) void solidsFor(state.edit.collision);
-    if (state.tilesAsked !== solidsKey(state.edit.collision)) void tilesFor(state.edit.collision);
+    if (state.tilesAsked !== tilesKey(state.edit.collision)) void tilesFor(state.edit.collision);
     glowNow(state.edit);
     render();
   }
@@ -272,12 +280,18 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   const followsGlow = id => /"EmsValue"/.test(JSON.stringify(state.record.materials?.[id]?.program?.constants ?? {}));
   // (what one placement does to the tiles and their cover with a mode and cell: asked of the server once a choice)
   async function tilesFor(collision) {
-    const token = state.tilesToken = {}, key = state.tilesAsked = solidsKey(collision);
+    const token = state.tilesToken = {}, key = state.tilesAsked = tilesKey(collision);
     let forecast = null, error = null;
-    try { forecast = await tilesOf(state.aid, collision.mode, cellOf(collision)); } catch (e) { error = e.message; }
+    try { forecast = await tilesOf(state.aid, collision.mode, cellOf(collision), assetTurn); } catch (e) { error = e.message; }
     if (!state || state.tilesToken !== token) return;
     state.tiles = { key, forecast, error };
+    drawTiles();
     render();
+  }
+  // (the Tiles view's drawing of the forecast looked at, once it is here)
+  function drawTiles() {
+    const t = state?.tiles?.key === tilesKey(state.edit.collision) ? state.tiles : null;
+    if (assetTiles && t?.forecast) tilesView.draw(t.forecast); else tilesView.clear();
   }
   function undo(back) {
     if (!state) return;
@@ -290,6 +304,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   // (the solids of a mode and cell: the record's own, or asked of the server for one chosen and not saved yet)
   const cellOf = c => (c.mode === 'boxes' ? c.cell ?? state.record.collision.cell ?? 24 : null);
   const solidsKey = c => `${c.mode}|${cellOf(c) ?? ''}`;
+  const tilesKey = c => `${solidsKey(c)}|${assetTurn}`;
   async function solidsFor(collision) {
     const token = state.solidsToken = {}, key = solidsKey(collision);
     state.solidsMode = key;
@@ -451,12 +466,17 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   // the Collision section's forecast: what one placement does to the tiles round it, for the mode and cell looked at, at
   // the saved size, pivot and flags (said where the edit has changed them)
   function tilesPart(e) {
-    const t = state.tiles?.key === solidsKey(e.collision) ? state.tiles : null;
+    const t = state.tiles?.key === tilesKey(e.collision) ? state.tiles : null;
     const lines = !t ? [{ text: 'Tiles and cover: working it out…' }]
       : t.error ? [{ warn: true, text: `Tiles and cover could not be worked out: ${t.error}` }] : tileLines(t.forecast);
     const changed = ['size', 'pivot', 'flags'].filter(k => k in changesOf(state.base, e));
     if (t && !t.error && changed.length) lines.push({ text: `As saved for its ${changed.join(' and ')}: Save to see it with the new ones.` });
-    return [el('div', { className: 'tilelines' }, ...lines.map(l => el('p', { className: `lightnote${l.warn ? ' warn' : ''}`, textContent: l.text })))];
+    // (the Tiles view: drawn on the floor, at the turn chosen; R steps it)
+    const show = el('button', { type: 'button', textContent: assetTiles ? 'Hide (Shift+N)' : 'Show on the floor (Shift+I)',
+                                title: 'The Tiles view: the forecast drawn on the floor round the model', onclick: () => setTiles(!assetTiles) });
+    const turns = assetTiles ? [segOf(TURNS.map(k => [k, TURN_WORDS[k], `The forecast of a placement turned ${TURN_WORDS[k]} (R steps it)`]), assetTurn, k => turnTo(k))] : [];
+    return [el('div', { className: 'tilelines' }, ...lines.map(l => el('p', { className: `lightnote${l.warn ? ' warn' : ''}`, textContent: l.text }))),
+            el('div', { className: 'row tilesrow' }, ...turns, show)];
   }
 
   // ---- the header's Model menu
@@ -465,7 +485,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const { record, readOnly } = state, dirty = dirtyOf(state.base, state.edit);
     $('assetInfo').replaceChildren(el('strong', { textContent: state.edit.name }),
       el('div', { textContent: `Revision ${record.revision}${record.savedAt ? `, saved ${when(record.savedAt)}` : ''}${dirty ? ' · changed since' : ''}` }));
-    $('assetSave').hidden = $('assetSaveAs').hidden = Boolean(readOnly);
+    $('assetSave').hidden = $('assetSaveAs').hidden = $('assetReimport').hidden = Boolean(readOnly);
     $('assetSave').disabled = !dirty;
     $('assetCloseTo').textContent = `back to ${mapName()}`;
   }
@@ -479,6 +499,22 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   $('assetSaveAsOk').onclick = () => { const name = $('assetSaveAsName').value.trim(); if (name) { showPop(null); $('assetSaveAsRow').hidden = true; void save({ asNew: name }); } };
   $('assetSaveAsName').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); $('assetSaveAsOk').click(); } };
   $('assetClose').onclick = () => { showPop(null); void close(); };
+  // Reimport…: a new file for the model (the Import window shows what it changes first); Export: the model as a bundle
+  $('assetReimport').onclick = () => {
+    showPop(null);
+    if (!state || state.readOnly) return;
+    if (dirtyOf(state.base, state.edit)) { flashHint('Save or undo this model\'s changes first: a reimport starts from its saved revision'); return; }
+    const input = $('assetReimportFile'), target = { id: state.aid, name: state.edit.name, revision: state.record.revision };
+    input.value = '';
+    input.onchange = () => { const file = input.files[0]; if (file) importer().reimport(target, file); };
+    input.click();
+  };
+  $('assetExport').onclick = async () => {
+    showPop(null);
+    if (!state) return;
+    if (dirtyOf(state.base, state.edit)) flashHint('The bundle holds the model as saved, without the changes not saved yet');
+    try { flashHint(`Exported ${await exportAsset('model', state.aid)}`); } catch (e) { flashHint(`Not exported: ${e.message}`); }
+  };
 
   // ---- saving: the edit's changes at the revision they were made on; a conflict answered as the builder's is
   async function save({ asNew = null, over = null } = {}) {
@@ -587,7 +623,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     extra = null;
     buildFloor(record.facts.box);
     drawSolids(record.collision.solids);
-    fadeModel(assetCollision);
+    fadeModel(assetCollision || assetTiles);
     glowNow(state.edit);
     void tilesFor(state.edit.collision);
     apply();
@@ -620,6 +656,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     glowNow(state.base);
     fadeModel(false); dropFaint();
     state = null; sizing = false; handlesLayer.visible = false; extra = null;
+    leaveTiles(); setAssetTurn(0);
     turnOff('off'); pivotGizmo.place();
     content.remove(stage);
     for (const root of kept.roots) content.add(root);
@@ -647,13 +684,41 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   /** The Collision view (Shift+O): the solids drawn over the model, the model faint behind them. */
   function setCollision(on) {
     setAssetCollision(Boolean(on) && Boolean(state));
+    if (assetCollision) leaveTiles();
     solidsLayer.visible = assetCollision;
-    fadeModel(assetCollision);
+    fadeModel(assetCollision || assetTiles);
     lightButton();
     if (state) {
       restingHint();          // (the Collision view's line while it is on: hints.js)
       render();
     }
+  }
+
+  /** The Tiles view (Shift+I): the forecast drawn on the floor, the model faint and turned as it is looked at. */
+  function setTiles(on) {
+    setAssetTiles(Boolean(on) && Boolean(state));
+    if (assetTiles) { setAssetCollision(false); solidsLayer.visible = false; } else leaveTiles();
+    turnGroup.rotation.y = assetTiles ? -assetTurn * Math.PI / 2 : 0;
+    if (assetTiles && assetTurn) pivotGizmo.setMode('off');
+    fadeModel(assetCollision || assetTiles);
+    lightButton();
+    if (state) {
+      if (state.tilesAsked !== tilesKey(state.edit.collision)) void tilesFor(state.edit.collision); else drawTiles();
+      restingHint();
+      render();
+    }
+  }
+  // (out of the Tiles view: its drawing gone, the model unturned)
+  function leaveTiles() {
+    setAssetTiles(false); tilesView.clear(); turnGroup.rotation.y = 0;
+  }
+  /** The forecast at another quarter turn (R steps it; the section's Turn). */
+  function turnTo(k) {
+    setAssetTurn(((k % 4) + 4) % 4);
+    turnGroup.rotation.y = assetTiles ? -assetTurn * Math.PI / 2 : 0;
+    if (assetTurn) pivotGizmo.setMode('off'); else pivotGizmo.setMode('translate');
+    flashHint(`Tiles: the forecast of a placement turned ${TURN_WORDS[assetTurn]}${assetTurn ? ' (the model is shown turned: back to 0° to move or size it)' : ''}`);
+    if (state) { void tilesFor(state.edit.collision); render(); }
   }
 
   // ---- the keys while a model is open: its own, the camera's and the Look's; the map's stand aside
@@ -665,13 +730,15 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     if (ctrl && (key === 'z' || key === 'y')) { if (typing) return; own(); undo(key === 'z' && !e.shiftKey); return; }
     if (ctrl && ['o', 'b', 'c', 'v', 'x', 'd', 'a', 'g'].includes(key)) { own(); flashHint('The model is open: Close it (its menu) to work on the map again'); return; }
     if (typing) return;
-    if (key === 'escape') { own(); if (sizeDrag) endSize(false); else if (!pivotGizmo.cancel() && assetCollision) setCollision(false); return; }
-    if (e.shiftKey && (key === 'n' || key === 'o')) { own(); setCollision(key === 'o'); return; }
+    if (key === 'escape') { own(); if (sizeDrag) endSize(false); else if (!pivotGizmo.cancel()) { if (assetCollision) setCollision(false); else if (assetTiles) setTiles(false); } return; }
+    if (e.shiftKey && (key === 'n' || key === 'o')) { own(); if (key === 'n') setTiles(false); setCollision(key === 'o'); return; }
+    if (e.shiftKey && key === 'i') { own(); setTiles(!assetTiles); return; }
     if (!e.shiftKey && !ctrl && !e.altKey) {
+      if ((key === 'g' || key === 'h') && assetTiles && assetTurn) { own(); flashHint('The model is shown turned for the Tiles view: R back to 0° to move or size it'); return; }
       if (key === 'g') { own(); pivotGizmo.setMode('translate'); return; }
       if (key === 'v') { own(); pivotGizmo.setMode('off'); return; }
       if (key === 'h') { own(); pivotGizmo.setMode('size'); return; }
-      if (key === 'r') { own(); flashHint(pivotGizmo.noTurn); return; }
+      if (key === 'r') { own(); if (assetTiles) turnTo(assetTurn + 1); else flashHint(pivotGizmo.noTurn); return; }
       if (key === 'f') { own(); frameModel(); return; }
     }
     if (PASS.has(key) || e.key === 'Shift') return;
@@ -703,16 +770,21 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     if (!state) return;
     hideMap();
     updateHandles();
+    tilesView.tick();
     if (!pivotGizmo.dragging && !sizeDrag) pivotGizmo.place();
   }
+  /** A model reimported (the Import window): read again where it is the one open, the view keeping its place. */
+  function reimported(aid) { if (state?.aid === aid) void reopen(aid); }
   return {
-    open, close, tick, setCollision,
+    open, close, tick, setCollision, setTiles, reimported,
     get isOpen() { return Boolean(state); },
     get drawing() { return Boolean(sizeDrag) || pivotGizmo.dragging; },
     /** The test hooks' look at it: the model open, its edit and whether it changed. */
     info: () => (state ? { id: state.aid, revision: state.record.revision, edit: structuredClone(state.edit), dirty: dirtyOf(state.base, state.edit),
                            box: boxNow(), readOnly: Boolean(state.readOnly), collision: assetCollision, solids: state.solids?.length ?? 0, mode: pivotGizmo.mode,
-                           tiles: state.tiles?.key === solidsKey(state.edit.collision) ? state.tiles.forecast?.counts ?? null : undefined,
+                           tiles: state.tiles?.key === tilesKey(state.edit.collision) ? state.tiles.forecast?.counts ?? null : undefined,
+                           tilesView: assetTiles, turn: assetTurn, tilesDrawn: tilesView.drawn ? `${tilesView.drawn.mode}|${tilesView.drawn.cell ?? ''}|${tilesView.drawn.turn}` : null,
+                           turned: turnGroup.rotation.y,
                            faint: (() => { let n = 0; holder.traverse(o => { if (o.isMesh && o.material.opacity === FAINT && o.material.transparent) n++; }); return n; })(),
                            glow: (state.record.slots ?? []).map(s => data?.materials[s.material]?.scalars?.EmsValue ?? null) } : null),
     handlePoint: key => { const h = state && handlesNow().find(x => x.key === key); return h ? projector()(handlePoint(h)) : null; },

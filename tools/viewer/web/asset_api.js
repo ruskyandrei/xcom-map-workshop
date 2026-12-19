@@ -17,8 +17,8 @@ export const collisionOf = (aid, mode, cell = null) =>
   call('GET', `/assets/models/${id(aid)}/collision.json?mode=${encodeURIComponent(mode)}${cell != null ? `&cell=${cell}` : ''}`);
 /** What one placement of the model does to the tiles round it with that collision, at its saved size and pivot
  *  (asset_page.tiles: model_tiles.of_asset): {id, mode, cell, counts, words, filled, partly, gaps, covers} or {none}. */
-export const tilesOf = (aid, mode, cell = null) =>
-  call('GET', `/assets/models/${id(aid)}/tiles.json?mode=${encodeURIComponent(mode)}${cell != null ? `&cell=${cell}` : ''}`);
+export const tilesOf = (aid, mode, cell = null, turn = 0) =>
+  call('GET', `/assets/models/${id(aid)}/tiles.json?mode=${encodeURIComponent(mode)}${cell != null ? `&cell=${cell}` : ''}${turn ? `&turn=${turn}` : ''}`);
 /** The deleted models kept: {deleted: [{kind, id, entry, name, revision, when}]}. */
 export const deletedModels = () => call('GET', '/assets/deleted.json', undefined, { init: { cache: 'no-store' } });
 /** What one placement of the model adds to a map (asset_weight.asset_box); `project` the open project's id, whose last
@@ -28,11 +28,12 @@ export const modelWeight = (aid, project = null) => call('GET', `/assets/models/
 export const forecastWeight = (document, project = null) => call('POST', '/assets/weight', { document, project });
 
 /** A file sent to be imported, its progress told (`progress(sent, total)`): a promise of {upload, bytes, fileName}
- *  and `abort()`, which stops it (the promise then throws an Error with `aborted`). */
-export function uploadModel(file, progress = () => {}) {
+ *  and `abort()`, which stops it (the promise then throws an Error with `aborted`); `bundle`: a bundle of assets. */
+export function uploadModel(file, progress = () => {}, { bundle = false } = {}) {
   const xhr = new XMLHttpRequest();
   const done = new Promise((resolve, reject) => {
-    xhr.open('POST', `/assets/uploads?name=${encodeURIComponent(file.name ?? 'model.glb')}`);
+    // (a bundle of assets, ?bundle=import: a larger limit, asset_writes.IMPORT_BYTES)
+    xhr.open('POST', `/assets/uploads?name=${encodeURIComponent(file.name ?? 'model.glb')}${bundle ? '&bundle=import' : ''}`);
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.upload.onprogress = e => progress(e.loaded, e.lengthComputable ? e.total : file.size);
     xhr.onload = () => {
@@ -63,3 +64,21 @@ export const duplicateModel = (aid, name = null) => call('POST', `/assets/models
 export const starModel = (aid, on) => call('POST', `/assets/models/${id(aid)}/favourite`, { on });
 export const deleteModel = (aid, expectedRevision) => call('DELETE', `/assets/models/${id(aid)}.json?expectedRevision=${expectedRevision}`);
 export const restoreModel = entry => call('POST', '/assets/restore', { kind: 'model', entry });
+
+// ---- passing assets on (research/editor-contracts.md section 27e; asset_exchange.py)
+/** What the upload would change of the model `aid` if it were reimported from it (asset_reimport.preview_of), or
+ *  {ok: false, refused}. Nothing is written. */
+export const reimportCheck = (aid, token) => call('GET', `/assets/models/${id(aid)}/reimport.json?upload=${token}`, undefined, { init: { cache: 'no-store' } });
+/** The model's next revision from the upload, at the revision the preview was made over. */
+export const reimportModel = (aid, token, expectedRevision) => call('POST', `/assets/models/${id(aid)}/reimport`, { upload: token, expectedRevision });
+/** What an export of a model (kind 'model') or a prefab (kind 'prefab', `models` with its models) would hold. */
+export const exportSummary = (kind, aid, models = true) =>
+  call('GET', `/assets/bundles/${kind}/${id(aid)}.json${kind === 'prefab' ? `?models=${models ? 1 : 0}` : ''}`, undefined, { init: { cache: 'no-store' } });
+/** The address of a bundle's file, to save (a link's `download`). */
+export const bundleAddress = (kind, aid, models = true) => `/assets/bundles/${kind}/${id(aid)}.zip${kind === 'prefab' ? `?models=${models ? 1 : 0}` : ''}`;
+/** A bundle sent (uploadModel's, `bundle`) checked whole and judged against the library (asset_exchange.plan), or
+ *  {ok: false, refused}. Nothing is written. */
+export const checkBundle = token => call('GET', `/assets/bundles/${token}.json`, undefined, { init: { cache: 'no-store' } });
+/** The bundle written as judged: `choices` {key: 'keep' | 'replace'} for each conflict, `seen` {key: {state, revision}}
+ *  as the check said them. */
+export const importBundle = (token, choices, seen) => call('POST', `/assets/bundles/${token}/import`, { choices, seen });

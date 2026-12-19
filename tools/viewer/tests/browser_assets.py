@@ -9,6 +9,13 @@ from its card and restored. A large generated file sent with the network held ba
 Cancel closing the window and leaving nothing in the server's uploads or its library; a file dropped on the Assets side
 opening the Import a model window with what was found, cancelled, nothing kept.
 
+Then the life of a model after its import and passing it on (stage L2b): a model of two slots reimported from its card
+with one slot, the preview saying the slot kept and the slot gone before Reimport saves its next revision; the Tiles
+view (Shift+I) drawn, drawn again for another collision mode and for a quarter turn (R); the model exported from its
+card as a bundle and imported into a second scratch library on a second test server (--second-port, which --all gives:
+the other port of its pair), then imported again there after that library changed the model, the conflict kept as
+both.
+
 Its run's server starts with an empty scratch assets folder (never the owner's): a server whose library is not empty
 skips the empty side's part."""
 import base64
@@ -25,6 +32,19 @@ HERE = Path(__file__).resolve().parent
 NAME = 'Smoke barrel'
 # (a model saved elsewhere is answered 409; a refused upload 422: the check's own doing)
 EXPECTED = (409, 422)
+
+
+def slotted(names, size=(1.0, 1.0, 1.0)):
+    """A .glb of one box a material, each material named (generated)."""
+    sys.path.insert(0, str(HERE.parents[1] / 'tests'))
+    import shared_fixtures as sf
+    g = sf.Glb()
+    roots = []
+    for k, name in enumerate(names):
+        pos, nrm, uv, idx = sf.box_arrays(size)
+        roots.append(g.node(g.mesh(pos, idx, nrm, uv, g.material(name)), name='Part%d' % k, translation=[k * 1.5, 0, 0]))
+    g.scene(roots)
+    return g.data()
 
 
 def fixtures(folder):
@@ -271,6 +291,123 @@ def check_dropped(page, good):
     key(page, 'Escape')
 
 
+def check_reimport(page, folder):
+    """A model of two slots reimported from its card with one: the preview says Wood kept and Metal gone, and nothing is
+    saved until Reimport, which saves its next revision of one slot."""
+    first, second = folder / 'smoke-crate.glb', folder / 'smoke-crate v2.glb'
+    first.write_bytes(slotted(['Wood', 'Metal']))
+    second.write_bytes(slotted(['Wood'], size=(2.0, 1.0, 1.0)))
+    assets_side(page)
+    import_file(page, first)
+    page.locator('#assetImportName').fill('Smoke crate')
+    page.locator('#assetImportOk').click()
+    page.wait_for_selector('#assetImportDialog', state='hidden', timeout=60000)
+    aid = next(m['id'] for m in listing(page)['models'] if m['name'] == 'Smoke crate')
+    page.wait_for_selector(f'#openAssetCards .card[data-id="{aid}"]', timeout=60000)
+    page.locator(f'#openAssetCards .card[data-id="{aid}"]').click()
+    with page.expect_file_chooser() as chooser:
+        page.locator('#openAssetActs button', has_text='Reimport').click()
+    chooser.value.set_files(str(second))
+    page.wait_for_selector('#assetImportDialog:not([hidden])', timeout=20000)
+    page.wait_for_function("() => !document.querySelector('#assetImportFound').hidden", timeout=120000)
+    assert page.locator('#assetImportTitle').inner_text() == 'Reimport Smoke crate'
+    said = page.locator('#assetImportFound').inner_text()
+    assert '“Wood” kept' in said and '“Metal” gone' in said, said
+    record = page.evaluate(f"() => fetch('/assets/models/{aid}.json', {{ cache: 'no-store' }}).then(r => r.json())")
+    assert record['revision'] == 1, record['revision']
+    page.locator('#assetImportOk').click()
+    page.wait_for_selector('#assetImportDialog', state='hidden', timeout=60000)
+    record = page.evaluate(f"() => fetch('/assets/models/{aid}.json', {{ cache: 'no-store' }}).then(r => r.json())")
+    assert record['revision'] == 2 and [s['name'] for s in record['slots']] == ['Wood'], (record['revision'], record['slots'])
+    return aid
+
+
+def check_tiles(page, aid):
+    """The Tiles view: drawn, drawn again for the hulls and for a quarter turn, and gone with Shift+N."""
+    assets_side(page)
+    page.locator(f'#openAssetCards .card[data-id="{aid}"]').dblclick()
+    page.wait_for_function('() => viewer.assetView.isOpen', timeout=60000)
+    key(page, 'Shift+I')
+    page.wait_for_function("() => viewer.assetView.info().tilesDrawn === 'boxes|24|0'", timeout=60000)
+    assert page.evaluate("() => !document.querySelector('#editTiles').hidden && document.querySelector('#editTiles').classList.contains('on')")
+    assert 'Tiles view' in page.locator('#dragHint').inner_text()
+    page.locator('#assetPanel summary', has_text='Collision').click()
+    page.locator('#assetPanel .seg button', has_text='Hulls').click()
+    page.wait_for_function("() => viewer.assetView.info().tilesDrawn === 'hulls||0'", timeout=60000)
+    key(page, 'r')
+    page.wait_for_function("() => viewer.assetView.info().tilesDrawn === 'hulls||1'", timeout=60000)
+    assert abs(page.evaluate('() => viewer.assetView.info().turned') + 3.14159 / 2) < 0.01
+    key(page, 'Shift+N')
+    page.wait_for_function('() => !viewer.assetView.info().tilesView && viewer.assetView.info().turned === 0', timeout=20000)
+    key(page, 'Control+z')
+    page.locator('#assetButton').click()
+    page.locator('#assetClose').click()
+    page.wait_for_function('() => !viewer.assetView.isOpen', timeout=60000)
+
+
+def second_server(ctx):
+    """A second test server on --second-port with a scratch library of its own and the first one's cache, or None
+    (skipped, with why)."""
+    port = getattr(ctx.args, 'second_port', None)
+    folder = Path(ctx.args.screenshot).parent if ctx.args.screenshot else None
+    settings = folder / 'settings.json' if folder else None
+    if not port or not settings or not settings.is_file():
+        skip('assets', 'a bundle imported into a second library: needs --second-port and the run\'s settings (--all gives both)')
+        return None
+    import json
+    smoke = __import__('browser_smoke')
+    cache = json.loads(settings.read_text(encoding='utf-8'))['cache']
+    second = folder / 'second-library'
+    second.mkdir(exist_ok=True)
+    proc, log = smoke.start_server(port, second, Path(cache))
+    return port, proc, log, smoke
+
+
+def check_exchange(ctx, page, aid, folder):
+    """The model exported from its card, imported into a second library on a second server; imported there again after
+    that library changed the model, the conflict kept as both."""
+    assets_side(page)
+    page.locator(f'#openAssetCards .card[data-id="{aid}"]').click()
+    with page.expect_download() as download:
+        page.locator('#openAssetActs button', has_text='Export').click()
+    bundle = folder / download.value.suggested_filename
+    download.value.save_as(str(bundle))
+    assert bundle.suffix == '.zip' and bundle.stat().st_size > 0, bundle
+    key(page, 'Escape')
+    started = second_server(ctx)
+    if not started:
+        return
+    port, proc, log, smoke = started
+    errors = []
+    other = None
+    try:
+        other = open_viewer(ctx.browser, f'http://127.0.0.1:{port}/?map=URB_Bar', errors, expected=EXPECTED)
+        assets_side(other)
+        assert not listing(other)['models'], 'the second library starts empty'
+        import_file(other, bundle)
+        assert other.locator('#assetImportTitle').inner_text() == 'Import a bundle'
+        rows = other.locator('#assetImportFound').inner_text()
+        assert 'A new model' in rows, rows
+        other.locator('#assetImportOk').click()
+        other.wait_for_selector('#assetImportDialog', state='hidden', timeout=60000)
+        assert [m['id'] for m in listing(other)['models']] == [aid], listing(other)
+        # the second library changes it, then takes the bundle again: a conflict, kept as both (the window's start)
+        other.evaluate(f"() => fetch('/assets/models/{aid}.json', {{ method: 'PUT', headers: {{ 'Content-Type': 'application/json' }}, "
+                       f"body: JSON.stringify({{ expectedRevision: 1, changes: {{ size: 2 }} }}) }}).then(r => r.json())")
+        import_file(other, bundle)
+        row = other.locator(f'#assetImportFound .importrow[data-key="model/{aid}"]')
+        assert row.locator('.bundlechoice button.on').inner_text() == 'Keep both', row.inner_text()
+        assert 'Replace yours' in row.inner_text()
+        other.locator('#assetImportOk').click()
+        other.wait_for_selector('#assetImportDialog', state='hidden', timeout=60000)
+        assert sorted(m['id'] for m in listing(other)['models']) == [aid, f'{aid}-2'], listing(other)
+        assert not errors, errors
+    finally:
+        if other is not None:
+            other.close()
+        smoke.stop_server(proc, log, port)
+
+
 def check_assets(ctx):
     errors = []
     if not ctx.args.projects:
@@ -286,6 +423,9 @@ def check_assets(ctx):
             check_refused_and_restore(page, bad, aid)
             check_progress_and_cancel(page, large_file(Path(folder)))
             check_dropped(page, good)
+            crate = check_reimport(page, Path(folder))
+            check_tiles(page, crate)
+            check_exchange(ctx, page, crate, Path(folder))
         assert not errors, errors
     finally:
         page.close()

@@ -1,0 +1,473 @@
+"""Passing the user's assets on (the asset library plan, section 5 and 4.2): a model reimported from a new file, a model
+or a prefab with its models exported as a bundle (asset_bundles.py), and a bundle imported, every one of its assets
+judged against the library first and the whole written together or not at all (AssetStore.commit_many). viewer.py
+handle_assets asks this module first for its addresses; a write is behind the server's same-origin check.
+
+    GET  /assets/models/<id>/reimport.json?upload=<token>
+                                    what a new file (an upload, asset_writes.receive's) would change of the model
+                                    (asset_reimport.preview_of); a file the reader refuses: {ok: false, refused}, the
+                                    upload let go. Nothing is written
+    POST /assets/models/<id>/reimport {upload, expectedRevision}
+                                    the model's next revision from the new file (AssetStore.reimport); the upload let go
+    GET  /assets/bundles/model/<id>.json, /assets/bundles/prefab/<id>.json?models=0|1
+                                    what an export would hold (asset_bundles.summary), and what it leaves out
+    GET  /assets/bundles/model/<id>.zip, /assets/bundles/prefab/<id>.zip?models=0|1
+                                    the bundle (application/zip)
+    GET  /assets/bundles/<upload>.json
+                                    a bundle sent (POST /assets/uploads?bundle=import) checked whole and judged against the
+                                    library (`plan`); a refused one: {ok: false, refused}, the upload let go
+    POST /assets/bundles/<upload>/import {choices, seen}
+                                    the bundle written as it was judged: each model and the prefab as the check said, a
+                                    conflict as `choices` answers it (keep: both, the incoming one under a new id and every
+                                    reference to it in the bundle's prefab remapped; replace: its next revision), all
+                                    together or none; the upload let go once it is written
+
+A bundle's model is added (its id is free here), the same (this library holds it, by content digest: nothing written),
+reused (this library holds the same content under another id: the prefab's references are pointed there, nothing
+written) or in conflict (its id holds another model here). Nothing is ever replaced because a revision number is larger.
+"""
+import copy
+import sys
+import time
+import uuid
+from pathlib import Path
+
+if str(Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.append(str(Path(__file__).resolve().parents[1]))     # tools/paths.py
+import paths  # noqa: E402
+import asset_bundles  # noqa: E402
+import asset_pins  # noqa: E402
+import asset_store  # noqa: E402
+import asset_writes  # noqa: E402
+import editor_log  # noqa: E402
+from projects import ProjectError  # noqa: E402
+
+paths.use('bake')
+import model_file  # noqa: E402
+
+IMPORT_BYTES = asset_writes.IMPORT_BYTES     # a bundle sent to be imported (POST /assets/uploads?bundle=import)
+CHOICES = ('keep', 'replace')
+
+
+class Zip:
+    """A route's answer that is a bundle's bytes, with the name it is saved as."""
+
+    def __init__(self, data, name):
+        self.data, self.name = data, name
+
+
+def _log(do, kind, aid, **fields):
+    editor_log.write('asset', do=do, assetKind=kind, id=aid, **{k: v for k, v in fields.items() if v is not None})
+
+
+def _upload_data(store, token):
+    path, meta = asset_writes._staged(store, token)
+    return path, meta
+
+
+# ---------------------------------------------------------------- reimport
+
+def reimport_preview(store, cache, aid, token, weigh=None):
+    """What the upload `token` would change of the model `aid` (the module's notes)."""
+    path, meta = _upload_data(store, token)
+    began = time.perf_counter()
+    try:
+        data = path.read_bytes()
+        model = model_file.read(data)
+        model_file.verify_pictures(model)
+    except model_file.ModelError as error:
+        asset_writes.discard(store, token, why=None)
+        editor_log.write('job', job='asset reimport', state='failed', upload=token, code=error.code,
+                         seconds=round(time.perf_counter() - began, 2))
+        return dict(upload=token, id=aid, fileName=meta.get('fileName'), ok=False, refused=asset_writes._refusal(error))
+    import asset_reimport
+    out = asset_reimport.preview_of(store, cache, aid, data, weigh, file_name=meta.get('fileName'), model=model)
+    editor_log.write('job', job='asset reimport', state='checked', upload=token, id=aid,
+                     seconds=round(time.perf_counter() - began, 2))
+    return dict(out, upload=token, fileName=meta.get('fileName'), ok=True)
+
+
+def reimport(store, aid, body):
+    """The model `aid` taken again from the upload the body names, at the revision the preview showed."""
+    if not isinstance(body, dict):
+        raise ProjectError(400, 'Send {upload, expectedRevision}.')
+    expected = body.get('expectedRevision')
+    if isinstance(expected, bool) or not isinstance(expected, int) or expected < 1:
+        raise ProjectError(400, 'Send expectedRevision: the revision the preview was made over.')
+    path, meta = _upload_data(store, body.get('upload'))
+    try:
+        answer = store.reimport(aid, path.read_bytes(), expected, file_name=meta.get('fileName'))
+    except OSError as error:
+        raise ProjectError(500, 'The file waiting to be imported can\'t be read: %s.' % error) from None
+    finally:
+        asset_writes.discard(store, body.get('upload'), why=None)
+    _log('reimport', 'model', aid, revision=answer['revision'], file=meta.get('fileName'), bytes=meta.get('bytes'))
+    return dict(answer, kind='model', id=aid)
+
+
+# ---------------------------------------------------------------- export
+
+def _export(store, prefab_store, parts, query):
+    kind, name = parts[1], parts[2]
+    with_models = (query.get('models') or ['1'])[0] != '0'
+    if kind == 'model' and name.endswith(('.json', '.zip')):
+        aid = name[:-4] if name.endswith('.zip') else name[:-5]
+        data, manifest = asset_bundles.of_model(store, aid)
+        label = manifest['contents'][0]['name']
+    elif kind == 'prefab' and name.endswith(('.json', '.zip')) and prefab_store is not None:
+        pid = name[:-4] if name.endswith('.zip') else name[:-5]
+        prefab_store.check_id(pid)
+        data, manifest = asset_bundles.of_prefab(prefab_store, store, pid, with_models)
+        label = manifest['contents'][-1]['name']
+    else:
+        raise ProjectError(404, 'No such bundle address.')
+    if name.endswith('.zip'):
+        _log('export', kind, name[:-4], bytes=len(data), models=sum(1 for c in manifest['contents'] if c['kind'] == 'model'),
+             missing=len(manifest['missing']) or None)
+        return Zip(data, '%s.zip' % file_word(label))
+    return dict(asset_bundles.summary(manifest), kind=kind, id=name[:-5], name=label, file='%s.zip' % file_word(label),
+                zipBytes=len(data), withModels=with_models)
+
+
+def file_word(name):
+    """A bundle's file name made from what it carries: letters, digits, spaces, hyphens and underscores."""
+    text = ''.join(c if c.isalnum() or c in ' -_' else ' ' for c in str(name)).strip()
+    return ' '.join(text.split())[:80] or 'bundle'
+
+
+# ---------------------------------------------------------------- what a library holds
+
+def _library(store):
+    """{id: dict(state, revision, name, digest)} of the library's models, and {digest: id} of those that read."""
+    here, by_digest = {}, {}
+    for row in store.list('model'):
+        aid = row['id']
+        if row.get('state') != 'ok':
+            here[aid] = dict(state=row.get('state'), revision=row.get('revision'), name=row.get('name'))
+            continue
+        try:
+            record = store.load('model', aid)
+        except ProjectError as error:
+            here[aid] = dict(state='unreadable', name=row.get('name'), error=error.message)
+            continue
+        digest = asset_store.content_digest('model', record, {n: e['sha256'] for n, e in record['files'].items()})
+        here[aid] = dict(state='ok', revision=record['revision'], name=record['name'], digest=digest)
+        by_digest.setdefault(digest, aid)
+    return here, by_digest
+
+
+def uses_of(ids, prefab_store=None, project_store=None):
+    """{id: dict(prefabs: [{id, name, placements}], projects: [{id, name, placements}])} of the saved prefabs and
+    projects that place each of the models `ids`: what a replace of one changes beyond what is open."""
+    out = {i: dict(prefabs=[], projects=[]) for i in ids}
+    if not ids:
+        return out
+    for store, key in ((prefab_store, 'prefabs'), (project_store, 'projects')):
+        if store is None:
+            continue
+        try:
+            rows = store.list()
+        except (ProjectError, OSError):
+            continue
+        for row in rows:
+            if row.get('error') or not row.get('id'):
+                continue
+            try:
+                document = store.load(row['id'])
+            except (ProjectError, OSError, ValueError):
+                continue
+            records = list(document.get('pieces') or []) + list(document.get('added') or [])
+            for aid in ids:
+                n = sum(1 for r in records if _model_of(r) == aid)
+                if n:
+                    out[aid][key].append(dict(id=row['id'], name=document.get('name'), placements=n))
+    return out
+
+
+def _model_of(record):
+    g = record.get('generated') if isinstance(record, dict) else None
+    if isinstance(g, dict) and g.get('kind') == 'model' and isinstance(g.get('model'), dict):
+        return g['model'].get('asset')
+    return None
+
+
+# ---------------------------------------------------------------- the plan of an import
+
+def _free_id(base, taken):
+    for n in range(2, 10000):
+        candidate = '%s-%d' % (base[:60], n)
+        if candidate not in taken:
+            return candidate
+    raise ProjectError(409, 'No free id for %r.' % base)
+
+
+def plan(checked, store, prefab_store=None, project_store=None):
+    """How each asset of a checked bundle (asset_bundles.read's) meets the library (the module's notes):
+    dict(models: [row], prefab: row or None, missing: [row], writes (how many assets a commit would write at most))."""
+    here, by_digest = _library(store)
+    incoming = {m['id'] for m in checked['models']}
+    taken = set(here) | incoming
+    rows = []
+    for m in checked['models']:
+        aid, record = m['id'], m['record']
+        mine = here.get(aid)
+        row = dict(kind='model', id=aid, key='model/%s' % aid, name=record['name'], revision=record['revision'],
+                   digest=m['digest'], licence=record.get('licence'), credits=record.get('credits'),
+                   bytes=sum(len(b) for b in m['files'].values()), triangles=len(m['model']['positions']),
+                   slots=len(record['slots']), collision=record['collision'].get('mode'), here=None)
+        if mine:
+            row['here'] = {k: mine.get(k) for k in ('state', 'revision', 'name', 'digest')}
+        if mine and mine.get('digest') == m['digest']:
+            row['state'] = 'same'
+        elif m['digest'] in by_digest:
+            row.update(state='reuse', reuse=by_digest[m['digest']], reuseRevision=here[by_digest[m['digest']]]['revision'])
+        elif mine is None:
+            row['state'] = 'add'
+        else:
+            keep = _free_id(aid, taken)
+            taken.add(keep)
+            row.update(state='conflict', keepAs=keep, choices=['keep', 'replace'] if mine.get('state') == 'ok' else ['keep'])
+        rows.append(row)
+    conflicts = [r['id'] for r in rows if r['state'] == 'conflict']
+    if conflicts:
+        uses = uses_of(conflicts, prefab_store, project_store)
+        for r in rows:
+            if r['state'] == 'conflict':
+                r['uses'] = uses[r['id']]
+    prefab = None
+    if checked['prefab'] is not None:
+        doc, pid = checked['prefab']['document'], checked['prefab']['id']
+        prefab = dict(kind='prefab', id=pid, key='prefab/%s' % pid, name=doc.get('name'), revision=doc.get('revision'),
+                      uses=asset_bundles.model_ids(doc), pieces=len(doc.get('pieces') or []), here=None)
+        mine = None
+        if prefab_store is not None:
+            path = prefab_store._find(pid)
+            mine = prefab_store._read(path) if path else None
+        if not isinstance(mine, dict):
+            prefab['state'] = 'add'
+        else:
+            prefab['here'] = dict(revision=mine.get('revision'), name=mine.get('name'))
+            # (the same only if its models are too: one that places another model of an id here is another prefab)
+            states = {r['id']: r for r in rows}
+            alike = all(states[i]['state'] == 'same' or states[i].get('reuse') == i for i in prefab['uses'] if i in states)
+            same = alike and _plain(mine) == _plain(doc)
+            prefab['state'] = 'same' if same else 'conflict'
+            if not same:
+                prefab['choices'] = ['keep', 'replace']
+    missing = []
+    carried = {m['id'] for m in checked['models']}
+    for aid in (asset_bundles.model_ids(checked['prefab']['document']) if checked['prefab'] else []):
+        if aid in carried:
+            continue
+        mine = here.get(aid)
+        missing.append(dict(kind='model', id=aid, here=None if mine is None else {k: mine.get(k) for k in ('state', 'revision', 'name')},
+                            words='the bundle names it without carrying it: %s' % (
+                                'your library has a model %s (revision %s), which its placements take' % (aid, mine.get('revision'))
+                                if mine and mine.get('state') == 'ok' else 'its placements are drawn as missing boxes and left '
+                                'out of a Build until a model %s is imported' % aid)))
+    for m in checked['models']:
+        for k, slot in enumerate(m['record']['slots']):
+            ref = slot.get('material')
+            if isinstance(ref, dict) and 'asset' in ref:
+                missing.append(dict(kind='material', id=ref['asset'], by=m['id'], words='its model %s\'s slot %d names your '
+                                    'library\'s material %s, which a bundle does not carry yet' % (m['id'], k + 1, ref['asset'])))
+    writes = sum(1 for r in rows if r['state'] in ('add', 'conflict')) + (1 if prefab and prefab['state'] != 'same' else 0)
+    return dict(models=rows, prefab=prefab, missing=missing, writes=writes)
+
+
+def _plain(document):
+    """A prefab as its content: without what its store stamps, its schema's number, nor its models' revisions (each
+    library numbers its own)."""
+    doc = {k: v for k, v in document.items() if k not in ('revision', 'savedAt', 'created', 'schemaVersion')}
+    doc = copy.deepcopy(doc)
+    for piece in doc.get('pieces') or []:
+        if _model_of(piece):
+            piece['generated']['model'].pop('revision', None)
+    return asset_store.prefab_digest(doc)
+
+
+def _seen_matches(row, seen):
+    was = seen.get(row['key']) if isinstance(seen, dict) else None
+    if not isinstance(was, dict):
+        return False
+    return was.get('state') == row['state'] and was.get('revision') == (row.get('here') or {}).get('revision')
+
+
+def resolve(checked, judged, store, prefab_store, choices, seen):
+    """The writes of an import (commit_many's items and prefab) as `choices` answers each conflict, after the plan
+    `judged` (made again now) is the one the page saw (`seen` {key: {state, revision}}): a 409 `changed` with the plan
+    now where it is not, a 400 `choice` naming each conflict left unanswered."""
+    choices = choices if isinstance(choices, dict) else {}
+    rows = judged['models'] + ([judged['prefab']] if judged['prefab'] else [])
+    moved = [r['key'] for r in rows if not _seen_matches(r, seen)]
+    if moved:
+        raise ProjectError(409, 'Your library changed since the bundle was checked (%s): look at it again.' % ', '.join(moved),
+                           code='changed', plan=judged)
+    unanswered = [r['key'] for r in rows if r['state'] == 'conflict' and choices.get(r['key']) not in r.get('choices', ())]
+    if unanswered:
+        raise ProjectError(400, 'Say for each asset whose id your library holds already whether to keep both or replace it: '
+                                '%s.' % ', '.join(unanswered), code='choice', conflicts=unanswered)
+    by_id = {m['id']: m for m in checked['models']}
+    final, items, outcome = {}, [], []
+    for r in judged['models']:
+        m, choice = by_id[r['id']], choices.get(r['key'])
+        if r['state'] == 'same':
+            final[r['id']] = (r['id'], r['here']['revision'])
+        elif r['state'] == 'reuse':
+            final[r['id']] = (r['reuse'], r['reuseRevision'])
+        elif r['state'] == 'add' or choice == 'keep':
+            target = r['id'] if r['state'] == 'add' else r['keepAs']
+            final[r['id']] = (target, 1)
+            items.append(dict(kind='model', id=target, record=m['record'], files=m['files'], expected=0, read=m['model']))
+        else:
+            final[r['id']] = (r['id'], r['here']['revision'] + 1)
+            items.append(dict(kind='model', id=r['id'], record=m['record'], files=m['files'], expected=r['here']['revision'],
+                              read=m['model']))
+        outcome.append(dict(kind='model', id=final[r['id']][0], source=r['id'], revision=final[r['id']][1],
+                            action='kept both' if choice == 'keep' and r['state'] == 'conflict' else
+                            'replaced' if choice == 'replace' and r['state'] == 'conflict' else r['state']))
+    prefab = None
+    p = judged['prefab']
+    if p is not None and p['state'] != 'same':
+        import prefabs
+        doc = copy.deepcopy(checked['prefab']['document'])
+        for piece in doc.get('pieces') or []:
+            aid = _model_of(piece)
+            if aid in final:
+                piece['generated']['model'] = dict(piece['generated']['model'], asset=final[aid][0], revision=final[aid][1])
+        doc['schemaVersion'] = prefabs.SCHEMA_VERSION
+        for k in ('revision', 'savedAt'):
+            doc.pop(k, None)
+        pid, expected = p['id'], 0
+        if p['state'] == 'conflict' and choices.get(p['key']) == 'keep':
+            pid = str(uuid.uuid4())
+            names = {str(x.get('name')).lower() for x in prefab_store.list()}
+            name = base = (str(doc.get('name'))[:110] + ' (imported)')
+            for n in range(2, 1000):
+                if name.lower() not in names:
+                    break
+                name = '%s %d' % (base, n)
+            doc.update(id=pid, name=name)
+            doc.pop('created', None)
+        elif p['state'] == 'conflict':
+            expected = p['here']['revision']
+        try:
+            prefabs.validate(doc, pid)
+        except ProjectError as error:
+            raise ProjectError(422, 'The bundle\'s prefab, its models remapped, is not one this editor takes: %s'
+                               % error.message, code='remapped') from None
+        written = {i['id'] for i in items}
+        here_ids = {r['id'] for r in store.list('model') if r.get('state') == 'ok'}
+        for aid in asset_bundles.model_ids(doc):
+            if aid not in written and aid not in here_ids and aid in by_id:
+                raise ProjectError(500, 'The remapped prefab names %s, which the import would not hold.' % aid)
+        prefab = dict(store=prefab_store, id=pid, document=doc, expected=expected)
+        outcome.append(dict(kind='prefab', id=pid, source=p['id'], name=doc.get('name'),
+                            action='kept both' if pid != p['id'] else 'replaced' if expected else 'add'))
+    elif p is not None:
+        outcome.append(dict(kind='prefab', id=p['id'], source=p['id'], name=p['name'], action='same'))
+    return items, prefab, outcome
+
+
+def check_bundle(store, cache, prefab_store, project_store, token):
+    """The bundle sent as `token` checked whole and judged (the module's notes). A refused one is let go."""
+    path, meta = _upload_data(store, token)
+    began = time.perf_counter()
+    head = dict(upload=token, fileName=meta.get('fileName'), bytes=meta.get('bytes'))
+    try:
+        checked = asset_bundles.read(path, IMPORT_BYTES)
+    except asset_bundles.BundleRefused as error:
+        asset_writes.discard(store, token, why=None)
+        editor_log.write('job', job='bundle import', state='failed', upload=token, code=error.extra.get('code'),
+                         seconds=round(time.perf_counter() - began, 2))
+        return dict(head, ok=False, refused=dict(code=error.extra.get('code'), message=error.message,
+                                                 where=error.extra.get('where'), remedy=error.extra.get('remedy')))
+    judged = plan(checked, store, prefab_store, project_store)
+    _facts(judged, checked, cache)
+    editor_log.write('job', job='bundle import', state='checked', upload=token, models=len(checked['models']),
+                     prefab=checked['prefab'] is not None, seconds=round(time.perf_counter() - began, 2))
+    m = checked['manifest']
+    return dict(head, ok=True, editor=m.get('editor'), plan=judged)
+
+
+def _facts(judged, checked, cache):
+    """Each incoming model's size in tiles and storeys (asset_model.facts), for the window's rows."""
+    import asset_model
+    by_id = {m['id']: m for m in checked['models']}
+    for row in judged['models']:
+        m = by_id[row['id']]
+        try:
+            geo, _ = asset_model.cached(cache, m['digest'], dict(m['record'], id=m['id']), m['files']['model.glb'])
+            f = asset_model.facts(geo)
+            row['facts'] = {k: f[k] for k in ('box', 'tiles', 'levels', 'storeys', 'triangles', 'parts')}
+        except (model_file.ModelError, ValueError, KeyError, OSError):
+            pass
+
+
+def import_bundle(store, prefab_store, project_store, token, body, boundary=None):
+    """The bundle sent as `token` written as judged (the module's notes): dict(imported: [rows], notes?)."""
+    if not isinstance(body, dict):
+        raise ProjectError(400, 'Send {choices, seen}.')
+    path, meta = _upload_data(store, token)
+    began = time.perf_counter()
+    checked = asset_bundles.read(path, IMPORT_BYTES)
+    judged = plan(checked, store, prefab_store, project_store)
+    items, prefab, outcome = resolve(checked, judged, store, prefab_store, body.get('choices'), body.get('seen'))
+    answer = store.commit_many(items, prefab, boundary) if items or prefab else dict(assets=[], prefab=None)
+    asset_writes.discard(store, token, why=None)
+    for row in outcome:
+        if row['action'] in ('add', 'kept both', 'replaced'):
+            _log('bundle import', row['kind'], row['id'], source=row['source'], action=row['action'],
+                 revision=row.get('revision'))
+    editor_log.write('job', job='bundle import', state='done', upload=token, written=len(items) + (1 if prefab else 0),
+                     seconds=round(time.perf_counter() - began, 2))
+    out = dict(imported=outcome, written=len(items) + (1 if prefab else 0), missing=judged['missing'])
+    if answer.get('prefab'):
+        out['prefab'] = dict(answer['prefab'], id=prefab['id'])
+    if answer.get('notes'):
+        out['notes'] = answer['notes']
+    return out
+
+
+def missing_models(document, assets):
+    """The models a prefab or a project places that the assets folder `assets` lacks, by id ([] with none set: what an
+    import of a prefab's file alone reports)."""
+    if not isinstance(document, dict):
+        return []
+    ids = asset_bundles.model_ids(document)
+    if not ids or not assets:
+        return ids if ids and not assets else []
+    store = asset_store.AssetStore(assets)
+    have = {r['id'] for r in store.list('model') if r.get('state') in ('ok', 'newer')}
+    return [i for i in ids if i not in have]
+
+
+# ---------------------------------------------------------------- the routes
+
+def answer(method, parts, query, store, cache, prefab_store, project_store, json_body, weigh=None):
+    """(status, body) of a request under /assets/ this module answers (`parts` after `assets`), a Zip to send as a
+    file, or None for one it does not."""
+    if len(parts) == 3 and parts[0] == 'models' and parts[2] in ('reimport.json', 'reimport'):
+        if store is None:
+            raise ProjectError(404, 'No assets folder is set: Settings name one.', code='missing')
+        if method == 'GET' and parts[2] == 'reimport.json':
+            return 200, reimport_preview(store, cache, parts[1], (query.get('upload') or [''])[0], weigh)
+        if method == 'POST' and parts[2] == 'reimport':
+            return 200, reimport(store, parts[1], json_body())
+        raise ProjectError(405, 'Not allowed.')
+    if not parts or parts[0] != 'bundles':
+        return None
+    if store is None:
+        raise ProjectError(404, 'No assets folder is set: Settings name one.', code='missing')
+    if method == 'GET' and len(parts) == 3 and parts[1] in ('model', 'prefab'):
+        out = _export(store, prefab_store, parts, query)
+        return out if isinstance(out, Zip) else (200, out)
+    if method == 'GET' and len(parts) == 2 and parts[1].endswith('.json'):
+        return 200, check_bundle(store, cache, prefab_store, project_store, parts[1][:-5])
+    if method == 'POST' and len(parts) == 3 and parts[2] == 'import':
+        return 201, import_bundle(store, prefab_store, project_store, parts[1], json_body())
+    raise ProjectError(405 if method != 'GET' else 404, 'Not allowed.')
+
+
+__all__ = ['CHOICES', 'IMPORT_BYTES', 'Zip', 'answer', 'check_bundle', 'file_word', 'import_bundle', 'missing_models', 'plan', 'reimport',
+           'reimport_preview', 'resolve', 'uses_of']

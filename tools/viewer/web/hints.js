@@ -13,7 +13,7 @@
 // it too.
 import { plural, text } from './dom_words.js';
 import { logEvent } from './editor_log.js';
-import { assetCollision, assetOpen, tacticalOn, hintTimer, ownSet, pickTool, placeBanner, placing, setHintTimer, spawnPlacing, zonePlacing } from './editor_state.js';
+import { assetCollision, assetOpen, assetTiles, assetTurn, tacticalOn, hintTimer, ownSet, pickTool, placeBanner, placing, setHintTimer, spawnPlacing, zonePlacing } from './editor_state.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -74,6 +74,13 @@ export function createHints({ $, gizmo }) {
       : 'Pick a start and destination · Blue for move, yellow for dash · Esc backs out'); return; }
     if (assetOpen && assetCollision) {
       hint.hidden = false; hint.replaceChildren('Collision view · what the game collides with · ');
+      text(hint, 'kbd', 'Shift+N'); hint.append(' back to Normal');
+      return;
+    }
+    // (the Tiles view: a forecast, at the turn R steps: asset_tiles_view.js)
+    if (assetOpen && assetTiles) {
+      hint.hidden = false; hint.replaceChildren(`Tiles view · a forecast of one placement, turned ${['0°', '90°', '180°', '270°'][assetTurn]} · `);
+      text(hint, 'kbd', 'R'); hint.append(' turns it · ');
       text(hint, 'kbd', 'Shift+N'); hint.append(' back to Normal');
       return;
     }

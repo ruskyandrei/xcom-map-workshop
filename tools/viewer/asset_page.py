@@ -426,10 +426,12 @@ def _lenient(store, aid, error):
     return kept
 
 
-def tiles(store, cache, aid, mode=None, cell=None):
+def tiles(store, cache, aid, mode=None, cell=None, turn=0):
     """What one placement of the model does to the tiles round it in `mode` with `cell` (None: the record's), at its
     saved size and pivot, on a tile corner, unturned, on flat ground at its foot (model_tiles.of_asset, as `mapmaker
-    asset show` says it): {id, mode, cell, counts, words, filled, partly, gaps, covers} or with no solid {..., none}."""
+    asset show` says it): {id, mode, cell, counts, words, filled, partly, gaps, covers} or with no solid {..., none}.
+    (The Tiles view's: `turn` quarter turns about its pivot, and the answer's `turn`, `corner`, `dims` and `rows`,
+    each tile drawn: asset_tiles.py.)"""
     import asset_store
     import model_tiles
     import made_model
@@ -442,11 +444,14 @@ def tiles(store, cache, aid, mode=None, cell=None):
     if mode == 'boxes' and cell is None:
         cell = record['collision'].get('cell') or asset_store.COLLISION_CELL
     geo, _ = asset_model.cached(cache, _digest_of(record), record, store.read_file('model', aid, 'model.glb', record))
+    import asset_tiles
+    if turn not in asset_tiles.TURNS:
+        raise ProjectError(400, f'No turn {turn!r}: a turn is 0, 1, 2 or 3 quarter turns.')
     try:
-        f = model_tiles.of_asset(record, geo, mode, cell)
+        f = asset_tiles.forecast(record, geo, mode, cell, turn) if turn else model_tiles.of_asset(record, geo, mode, cell)
     except made_model.ModelBuildError as error:
         raise ProjectError(422, str(error), code=getattr(error, 'code', 'collision'))
-    out = dict(id=aid, mode=mode, cell=cell if mode == 'boxes' else None)
+    out = dict(id=aid, mode=mode, cell=cell if mode == 'boxes' else None, turn=turn)
     if f is None:
         return dict(out, none=True, counts=None, words='it has no collision: soldiers walk and see through it')
     covers = {}
@@ -454,7 +459,8 @@ def tiles(store, cache, aid, mode=None, cell=None):
         for way, kind in (row.get('cover') or {}).items():
             covers.setdefault(kind, []).append(way)
     return dict(out, counts=f['counts'], words=model_tiles.words(f), filled=f['filled'], partly=f['partly'],
-                gaps=f['gaps'], covers={k: sorted(set(v)) for k, v in covers.items()})
+                gaps=f['gaps'], covers={k: sorted(set(v)) for k, v in covers.items()}, corner=f['corner'], dims=f['dims'],
+                rows=asset_tiles.rows(f))
 
 
 def collision(store, cache, aid, mode, cell=None):
@@ -641,7 +647,10 @@ def answer(parts, query, store, cache, control=None):
         cell = (query.get('cell') or [''])[0]
         if cell and not cell.isdigit():
             raise ProjectError(400, f'No collision cell {cell!r}.')
-        return 200, tiles(store, cache, parts[1], (query.get('mode') or [''])[0] or None, int(cell) if cell else None)
+        turn = (query.get('turn') or ['0'])[0]
+        if not turn.isdigit():
+            raise ProjectError(400, f'No turn {turn!r}.')
+        return 200, tiles(store, cache, parts[1], (query.get('mode') or [''])[0] or None, int(cell) if cell else None, int(turn))
     raise ProjectError(404, 'No such asset address.')
 
 

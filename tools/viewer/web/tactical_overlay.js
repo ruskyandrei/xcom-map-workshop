@@ -183,6 +183,19 @@ export function createTacticalOverlay({ camera, world, rayAt, chosenStorey }) {
     for (const side of row.faces) shield(row, side, applied === side.face);
     if (!shooter) for (const link of row.links ?? []) line(pins, [middle(row.tile), middle(link.to)], 0xc5d9eb, true);
   }
+  // The asset view's Tiles view (asset_tiles_view.js): a model's forecast with the Inspect marks, every tile at once:
+  // filled solid red, filled in part dotted red, a floor on the model teal, each side's cover a shield, a gap amber.
+  function forecast(cells) {
+    dispose(pins);
+    for (const c of cells) {
+      if (c.filled) mark(c.tile, 0xff7b79);
+      else if (c.partly) mark(c.tile, 0xff7b79, true);
+      if (c.floor) mark(c.tile, 0x73e5e0);
+      if (c.gap) mark(c.tile, 0xffc069, true);
+      const row = rows.get(String(c.tile));
+      for (const side of c.faces ?? []) shield(row, side, false);
+    }
+  }
   function paint(tiles) {
     dispose(tint);
     const batches = reachBatches(tiles, t => {
@@ -212,5 +225,5 @@ export function createTacticalOverlay({ camera, world, rayAt, chosenStorey }) {
   function orient(camera) {
     for (const child of pins.children) if (child.userData.faceCamera) child.quaternion.copy(camera.quaternion);
   }
-  return { show, pick, step, markerAt, orient, draw, clear, highlight, route, paint };
+  return { show, pick, step, markerAt, orient, draw, clear, highlight, route, paint, forecast };
 }

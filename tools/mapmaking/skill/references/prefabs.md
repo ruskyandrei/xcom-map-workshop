@@ -193,3 +193,8 @@ one of the workspace's to the user's library, on their word; one that places a m
 naming `mapmaker asset import <id> --editor --proposal` for it ([models.md](models.md#giving-a-model-to-the-users-library)),
 and a model lists no map among a prefab's donors. A prefab made in the workspace stays there until the user
 asks for it to be published. How both work safely is in [published-projects.md](published-projects.md).
+
+A prefab also travels as a file the user imports themselves: `mapmaker prefab export <prefab> --with-assets` writes
+it with every model it places as one bundle (a `.zip`), and without `--with-assets` its `.json` alone, its models
+named by id only. A bundle someone gives the workspace comes in with `mapmaker asset import <bundle.zip> --preview`,
+then without `--preview`, the prefab and its models together ([models.md](models.md#bundles-a-model-or-a-prefab-to-pass-on-as-one-file)).

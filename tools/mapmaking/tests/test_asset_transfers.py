@@ -10,6 +10,7 @@ the test."""
 import json
 import os
 from pathlib import Path
+import socket
 import tempfile
 import unittest
 import uuid
@@ -273,7 +274,10 @@ class AssetTransfers(pf.Steps, pf.TwoEditors):
         code, answer = self.mm('publish', key, '--editor', proxy.url)
         self.assertEqual((code, answer['data']['code']), (4, 'old-editor'), answer)
         self.assertEqual(self.library_files(), before)
-        code, answer = self.mm('asset', 'list', '--editor', 'http://127.0.0.1:8791')      # (no editor answers there)
+        with socket.socket() as s:                              # (a port nothing answers on: closed as soon as found)
+            s.bind(('127.0.0.1', 0))
+            closed = s.getsockname()[1]
+        code, answer = self.mm('asset', 'list', '--editor', 'http://127.0.0.1:%d' % closed)
         self.assertEqual(answer['data']['code'], 'no-editor', answer)
 
     def test_needs_names_the_fetch_and_the_offer(self):

@@ -1,0 +1,78 @@
+// The words of passing the user's assets on (web/asset_exchange_words.js): a reimport's preview rows (a slot kept with
+// its glow, one renamed by its place, one added, one gone with what it held), a bundle check's rows (new, the same,
+// reused, in conflict with its two choices, a prefab's), what a replace changes, the note under them, and an export.
+// Run: node tools/viewer/tests/asset_exchange_words_test.mjs
+import assert from 'node:assert/strict';
+import { bundleNote, bundleRefusal, bundleRows, exportWords, importedWords, referencesWords, reimportNote, reimportRows,
+         replaceWords } from '../web/asset_exchange_words.js';
+
+// ---- a reimport's preview
+const box = [0, 0, 0, 96, 96, 64];
+const preview = {
+  id: 'crate', name: 'Crate', revision: 3, before: { box, triangles: 12 }, after: { box: [0, 0, 0, 288, 96, 64], triangles: 40 },
+  slots: [{ state: 'kept', name: 'Wood', kept: ['glow'] }, { state: 'renamed', name: 'Metal2', was: 'Metal', kept: [] },
+          { state: 'added', name: 'Glass', kept: [] }, { state: 'removed', name: 'Rope', lost: ['glow'] }],
+  collision: { mode: 'boxes', cell: 24 }, helpers: { before: 0, after: 0 },
+  notes: [{ code: 'larger', warn: true, words: 'it is much larger than it was (x 1.0 to 3.0 tiles): its placements grow with it' },
+          { code: 'slot-gone', warn: true, words: 'the slot "Rope" is gone' }],
+  weight: { before: { disk: 1 << 20, memory: 2 << 20 }, after: { disk: 3 << 20, memory: 4 << 20 } }, same: false };
+const rows = reimportRows(preview);
+const row = what => rows.find(r => r.what === what);
+assert.equal(row('Size').mark, 'warn');
+assert.match(row('Size').words, /→/);
+assert.match(row('Size').words, /larger than it was/);
+assert.equal(row('Pivot').mark, 'ok');
+assert.equal(row('Triangles').words, '12 → 40');
+assert.match(row('Materials').words, /^3 slots: “Wood” kept with glow strength; “Metal” is “Metal2” now \(matched by its place in the file\); “Glass” added; “Rope” gone, and its glow strength with it$/);
+assert.equal(row('Materials').mark, 'warn');
+assert.equal(row('Collision').words, 'Boxes of 24, kept');
+assert.match(row('Weight').words, /1\.0 MB → 3\.0 MB on disk/);
+assert.equal(row('Notes').words, 'Nothing else changes');
+assert.match(reimportNote(preview), /revision 4, keeping revision 3/);
+const moved = reimportRows({ ...preview, slots: [], notes: [{ code: 'moved', warn: true, words: 'it stands elsewhere about its pivot' }] });
+assert.equal(moved.find(r => r.what === 'Pivot').mark, 'warn');
+assert.equal(moved.find(r => r.what === 'Pivot').words, 'It stands elsewhere about its pivot');
+assert.match(reimportRows({ ...preview, after: preview.before, slots: [], notes: [], same: true }).at(-1).words, /same model/);
+
+// ---- a bundle's check
+const check = { ok: true, editor: '0.12.0', plan: {
+  models: [{ key: 'model/crate', id: 'crate', name: 'Crate', state: 'add', triangles: 12, bytes: 5000, facts: { box } },
+           { key: 'model/lamp', id: 'lamp', name: 'Lamp', state: 'same', triangles: 8, bytes: 900, here: { revision: 2 } },
+           { key: 'model/post', id: 'post', name: 'Post', state: 'reuse', reuse: 'old-post', triangles: 8, bytes: 900 },
+           { key: 'model/stall', id: 'stall', name: 'Stall', state: 'conflict', keepAs: 'stall-2', choices: ['keep', 'replace'],
+             triangles: 30, bytes: 9000, licence: 'CC-BY 4.0', credits: 'A maker',
+             here: { state: 'ok', revision: 5, name: 'Market stall' },
+             uses: { prefabs: [{ id: 'p1', name: 'Market', placements: 2 }], projects: [{ id: 'x', name: 'Town', placements: 1 }] } }],
+  prefab: { key: 'prefab/p9', id: 'p9', name: 'Yard', state: 'add', uses: ['crate', 'stall'], pieces: 4 },
+  missing: [{ kind: 'model', id: 'gone', words: 'the bundle names it without carrying it' }] } };
+const brows = bundleRows(check);
+assert.deepEqual(brows.map(r => r.key), ['model/crate', 'model/lamp', 'model/post', 'model/stall', 'prefab/p9', 'missing/model/gone']);
+assert.match(brows[0].words, /^A new model \(crate\): 1 × 1 tiles/);
+assert.match(brows[1].words, /nothing is written/);
+assert.match(brows[2].words, /as old-post/);
+assert.equal(brows[3].mark, 'warn');
+assert.deepEqual(brows[3].choices, ['keep', 'replace']);
+assert.match(brows[3].words, /Keep both \(this one as stall-2\), or replace yours/);
+assert.equal(brows[3].credits, 'Licence: CC-BY 4.0 · Credits: A maker');
+assert.match(brows[4].words, /4 pieces, placing 2 models/);
+assert.equal(brows[5].mark, 'warn');
+assert.equal(replaceWords(brows[3], 3), 'Replacing it changes 3 placements in what is open, the prefab “Market” (2 placements), the project “Town” (1 placement): they take the new model, and Builds made before are stale.');
+assert.match(replaceWords({ uses: { prefabs: [], projects: [] } }), /changes no map or prefab/);
+assert.equal(bundleNote(check, { 'model/stall': 'keep' }), 'Import writes 3 assets, all together or none.');
+assert.equal(bundleNote(check, { 'model/stall': 'replace' }), 'Import writes 3 assets (1 replacing yours, the one before kept), all together or none.');
+assert.match(bundleNote({ ok: true, plan: { models: [check.plan.models[1]], prefab: null } }), /writes nothing/);
+assert.deepEqual(bundleRefusal({ message: 'This bundle can\'t be imported: it is cut short.', remedy: 'Copy it again.' }),
+                 { reason: 'This bundle can\'t be imported: it is cut short.', remedy: 'Copy it again.' });
+assert.deepEqual(bundleRows({ ok: false }), []);
+
+// ---- an import's answer and an export
+assert.equal(importedWords({ imported: [{ kind: 'model', id: 'crate', action: 'add' }, { kind: 'model', id: 'stall-2', action: 'kept both' },
+                                        { kind: 'model', id: 'lamp', action: 'same' }, { kind: 'prefab', name: 'Yard', action: 'add' }], missing: [] }),
+             'Imported crate, stall-2 (beside yours), the prefab “Yard”; 1 asset your library had already');
+assert.match(importedWords({ imported: [{ kind: 'model', id: 'lamp', action: 'same' }] }), /^Nothing to import/);
+assert.equal(exportWords({ file: 'Yard.zip', zipBytes: 2 << 20, contents: [{ kind: 'model', name: 'Crate' }, { kind: 'prefab', name: 'Yard' }], missing: [] }),
+             'Yard.zip: 1 model (Crate) and the prefab, 2.0 MB');
+assert.match(exportWords({ file: 'Yard.zip', bytes: 100, contents: [{ kind: 'prefab', name: 'Yard' }], missing: [{ id: 'crate' }] }), /left out: crate$/);
+assert.match(referencesWords(2), /names its 2 models by id only: whoever imports it needs those models/);
+assert.match(referencesWords(1), /^Without it the file names its model by id only: whoever imports it needs that model/);
+console.log('asset exchange words: ok');

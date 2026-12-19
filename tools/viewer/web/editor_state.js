@@ -127,6 +127,10 @@ export function setPatchesOnValue(next) { patchesOn = next; }
 export let assetOpen = false, assetCollision = false;
 export function setAssetOpen(next) { assetOpen = next; }
 export function setAssetCollision(next) { assetCollision = next; }
+// (and its Tiles view, Shift+I: the forecast of one placement drawn, at `assetTurn` quarter turns: asset_tiles_view.js)
+export let assetTiles = false, assetTurn = 0;
+export function setAssetTiles(next) { assetTiles = next; }
+export function setAssetTurn(next) { assetTurn = next; }
 export let patchPicked = null;
 export function setPatchPicked(next) { patchPicked = next; }
 export let changePicked = null;

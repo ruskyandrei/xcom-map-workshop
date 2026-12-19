@@ -1,0 +1,151 @@
+// The words of passing the user's assets on (the asset library plan, 4.2 and 5), worked out without the page so the
+// node tests read them (tests/asset_exchange_words_test.mjs): a reimport's preview as the Import window's rows (what the
+// new file changes: its size, where it stands about its pivot, its triangles, its slots kept, renamed, added and gone,
+// its collision and what a placement adds), a bundle's check as rows (each model and its prefab: new, the same as one of
+// the library's, the same as one under another id, or in conflict with one of the library's, with the choices and what a
+// replace changes), a refused bundle, and what an export holds.
+import { plural } from './dom_words.js';
+import { sizeWords } from './made_models.js';
+import { mb } from './asset_words.js';
+
+const grouped = n => Number(n).toLocaleString('en-GB');
+const quoted = names => names.map(n => `“${n}”`).join(', ');
+const OVERRIDE_WORDS = { glow: 'glow strength', material: 'bound material' };
+const overrides = keys => keys.map(k => OVERRIDE_WORDS[k] ?? k).join(' and ');
+
+/** The rows of a reimport's preview (asset_reimport.preview_of): [{ mark, what, words }]. */
+export function reimportRows(p) {
+  if (!p) return [];
+  const rows = [], notes = p.notes ?? [], has = code => notes.find(n => n.code === code);
+  const b = p.before, a = p.after;
+  const sizeSame = JSON.stringify(b.box) === JSON.stringify(a.box);
+  rows.push({ mark: has('larger') ? 'warn' : 'ok', what: 'Size',
+              words: sizeSame ? `${sizeWords(a.box)}, as before` : `${sizeWords(b.box)} → ${sizeWords(a.box)}${has('larger') ? `: ${has('larger').words}` : ''}` });
+  rows.push({ mark: has('moved') ? 'warn' : 'ok', what: 'Pivot',
+              words: has('moved') ? cap(has('moved').words) : 'It stands on its pivot as it did: its size, pivot and placements are kept' });
+  rows.push({ mark: 'ok', what: 'Triangles', words: b.triangles === a.triangles ? `${grouped(a.triangles)}, as before`
+    : `${grouped(b.triangles)} → ${grouped(a.triangles)}` });
+  const slots = p.slots ?? [];
+  const kept = slots.filter(s => s.state === 'kept'), renamed = slots.filter(s => s.state === 'renamed');
+  const added = slots.filter(s => s.state === 'added'), gone = slots.filter(s => s.state === 'removed');
+  const parts = [];
+  if (kept.length) parts.push(`${quoted(kept.map(s => s.name))} kept${kept.some(s => s.kept?.length) ? ` with ${overrides([...new Set(kept.flatMap(s => s.kept))])}` : ''}`);
+  for (const s of renamed) parts.push(`“${s.was}” is “${s.name}” now (matched by its place in the file)${s.kept?.length ? `, with its ${overrides(s.kept)}` : ''}`);
+  if (added.length) parts.push(`${quoted(added.map(s => s.name))} added`);
+  for (const s of gone) parts.push(`“${s.name}” gone${s.lost?.length ? `, and its ${overrides(s.lost)} with it` : ''}`);
+  rows.push({ mark: gone.some(s => s.lost?.length) ? 'warn' : renamed.length || gone.length ? 'warn' : 'ok', what: 'Materials',
+              words: `${plural(slots.length - gone.length, 'slot')}: ${parts.join('; ') || 'none'}` });
+  const c = p.collision ?? {}, h = p.helpers ?? {};
+  const helpers = has('helpers-gone') ?? has('helpers-new');
+  rows.push({ mark: has('helpers-gone') ? 'warn' : 'ok', what: 'Collision',
+              words: `${COLLISION[c.mode] ?? c.mode}${c.mode === 'boxes' ? ` of ${c.cell ?? 24}` : ''}, kept${helpers ? `; ${helpers.words}`
+                : h.after != null && h.after !== h.before ? `; the file's helpers ${h.before ?? 0} → ${h.after}` : ''}` });
+  if (p.weight) {
+    rows.push({ mark: 'ok', what: 'Weight', words: `A placement: ${mb(p.weight.before.disk)} → ${mb(p.weight.after.disk)} on disk, `
+      + `about ${mb(p.weight.before.memory)} → ${mb(p.weight.after.memory)} in game` });
+  }
+  const others = notes.filter(n => !['larger', 'moved', 'helpers-gone', 'helpers-new', 'slot-gone'].includes(n.code));
+  rows.push({ mark: others.some(n => n.warn) ? 'warn' : 'none', what: 'Notes', words: others.length ? others.map(n => n.words).join('; ')
+    : p.same ? 'The new file makes the same model: only where it came from changes' : 'Nothing else changes' });
+  return rows;
+}
+const COLLISION = { hulls: 'Hulls', boxes: 'Boxes', given: 'The file\'s own', none: 'None' };
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The note under a reimport's rows. */
+export function reimportNote(p) {
+  if (!p) return '';
+  return `Reimport saves it as revision ${p.revision + 1}, keeping revision ${p.revision}. Its placements follow it: a Build made before is stale.`;
+}
+
+/** A bundle check's rows (asset_exchange.plan): [{ key, mark, what, words, choices?, keepAs?, uses? }], one an asset. */
+export function bundleRows(check) {
+  if (!check?.ok) return [];
+  const plan = check.plan, rows = [];
+  for (const m of plan.models) {
+    const size = m.facts ? `${sizeWords(m.facts.box)}, ${grouped(m.triangles)} triangles` : `${grouped(m.triangles)} triangles`;
+    const row = { key: m.key, kind: 'model', what: m.name, mark: 'ok' };
+    if (m.state === 'add') row.words = `A new model (${m.id}): ${size}, ${mb(m.bytes)}`;
+    else if (m.state === 'same') row.words = `Your library has this very model (${m.id}, revision ${m.here.revision}): nothing is written`;
+    else if (m.state === 'reuse') row.words = `Your library has this very model as ${m.reuse}: it is used, nothing is written`;
+    else {
+      row.mark = 'warn';
+      row.words = m.here?.state === 'ok'
+        ? `Your library has another model ${m.id} (“${m.here.name}”, revision ${m.here.revision}). Keep both (this one as ${m.keepAs}), or replace yours`
+        : `Your library has a model ${m.id} it can't write over (${m.here?.state === 'newer' ? 'saved by a newer editor' : 'it can\'t be read'}): this one comes in as ${m.keepAs}`;
+      row.choices = m.choices; row.keepAs = m.keepAs; row.uses = m.uses;
+    }
+    if (m.licence || m.credits) row.credits = [m.licence && `Licence: ${m.licence}`, m.credits && `Credits: ${m.credits}`].filter(Boolean).join(' · ');
+    rows.push(row);
+  }
+  const p = plan.prefab;
+  if (p) {
+    const row = { key: p.key, kind: 'prefab', what: `Prefab “${p.name}”`, mark: 'ok' };
+    if (p.state === 'add') row.words = `A new prefab of ${plural(p.pieces, 'piece')}, placing ${plural(p.uses.length, 'model')}`;
+    else if (p.state === 'same') row.words = `Your library has this very prefab (revision ${p.here.revision}): nothing is written`;
+    else {
+      row.mark = 'warn';
+      row.words = `Your library has this prefab as “${p.here.name}” (revision ${p.here.revision}), changed. Keep both (this one with “(imported)” after its name), or replace yours`;
+      row.choices = p.choices;
+    }
+    rows.push(row);
+  }
+  for (const m of plan.missing ?? []) rows.push({ key: `missing/${m.kind}/${m.id}`, kind: 'missing', what: `Not in it: ${m.id}`, mark: 'warn', words: cap(m.words) });
+  return rows;
+}
+
+/** What a replace of `row` changes beyond the bundle: what is open places it `here` times, and the library's prefabs and
+ *  projects that place it (the server's `uses`). */
+export function replaceWords(row, here = 0) {
+  const u = row.uses ?? { prefabs: [], projects: [] };
+  const parts = [];
+  if (here) parts.push(`${plural(here, 'placement')} in what is open`);
+  for (const p of u.prefabs) parts.push(`the prefab “${p.name}” (${plural(p.placements, 'placement')})`);
+  for (const p of u.projects) parts.push(`the project “${p.name}” (${plural(p.placements, 'placement')})`);
+  return parts.length ? `Replacing it changes ${parts.join(', ')}: they take the new model, and Builds made before are stale.`
+    : 'Nothing open or saved places it: replacing it changes no map or prefab.';
+}
+
+/** The note under a bundle's rows: what Import writes, in one sentence. */
+export function bundleNote(check, choices = {}) {
+  if (!check?.ok) return '';
+  const rows = [...check.plan.models, ...(check.plan.prefab ? [check.plan.prefab] : [])];
+  const writes = rows.filter(r => r.state === 'add' || r.state === 'conflict').length;
+  if (!writes) return 'Your library holds all of it already: Import writes nothing.';
+  const replaced = rows.filter(r => r.state === 'conflict' && choices[r.key] === 'replace').length;
+  return `Import writes ${plural(writes, 'asset')}${replaced ? ` (${replaced} replacing yours, the one before kept)` : ''}, all together or none.`;
+}
+
+/** The words of a bundle's refusal: { reason, remedy }. */
+export function bundleRefusal(refused) {
+  const r = refused ?? {};
+  return { reason: String(r.message ?? 'This bundle can\'t be imported.'), remedy: r.remedy ?? 'Export it again from the editor it came from.' };
+}
+
+/** What an export holds (asset_exchange's export summary), in one line, and what a prefab's export without its
+ *  models leaves out. */
+export function exportWords(summary) {
+  if (!summary) return '';
+  const models = summary.contents.filter(c => c.kind === 'model');
+  const left = summary.missing ?? [];
+  return `${summary.file}: ${models.length ? `${plural(models.length, 'model')} (${models.map(m => m.name).join(', ')})` : 'no model'}`
+    + `${summary.contents.some(c => c.kind === 'prefab') ? ' and the prefab' : ''}, ${mb(summary.zipBytes ?? summary.bytes)}`
+    + (left.length ? `; left out: ${left.map(m => m.id).join(', ')}` : '');
+}
+/** What a prefab's export without its models leaves out, said before it is chosen. */
+export function referencesWords(n) {
+  return n === 1 ? 'Without it the file names its model by id only: whoever imports it needs that model in their own library, or sees a missing box.'
+    : `Without them the file names its ${n} models by id only: whoever imports it needs those models in their own library, or sees missing boxes.`;
+}
+
+/** A bundle's import in one hint line, from the server's answer (asset_exchange.import_bundle). */
+export function importedWords(answer) {
+  const rows = answer?.imported ?? [];
+  const made = rows.filter(r => ['add', 'kept both', 'replaced'].includes(r.action));
+  const words = made.map(r => (r.kind === 'prefab' ? `the prefab “${r.name}”` : r.action === 'kept both' ? `${r.id} (beside yours)` : r.id));
+  const same = rows.filter(r => ['same', 'reuse'].includes(r.action)).length;
+  const missing = answer?.missing?.length ?? 0;
+  return (made.length ? `Imported ${words.join(', ')}` : 'Nothing to import: your library has all of it')
+    + (same && made.length ? `; ${plural(same, 'asset')} your library had already` : '')
+    + (missing ? `; ${plural(missing, 'asset')} it names is not in it` : '');
+}

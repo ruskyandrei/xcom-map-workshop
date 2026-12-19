@@ -78,6 +78,7 @@ FOLDERS = dict(model='models', material='materials', look='looks')
 RECORD = dict(model='asset.json', material='material.json')     # a look is one file, looks/<id>.json
 STATE = '.workshop'
 FAVOURITES = 'favourites.json'      # .workshop/favourites.json: the assets starred on this computer
+MANY = 'many-'              # .workshop/journal/many-<token>.json: several assets put in together (commit_many)
 LOCK_WAIT = 30.0
 # what a tool's write may require of an asset (projects.CONDITIONS without the picture: an asset keeps none of its own;
 # its thumbnails are drawn in the cache)
@@ -491,14 +492,20 @@ class AssetStore:
                 return found
             journals = sorted(self.state('journal').glob('*.json')) if self.state('journal').is_dir() else []
             for journal in journals:
-                result = publication.recover_folder(journal, self.root)
+                # (several assets put in together, a bundle's import: commit_many's journal, settled whole)
+                if journal.name.startswith(MANY):
+                    result = publication.recover_many(journal, landed=_landed)
+                else:
+                    result = publication.recover_folder(journal, self.root)
                 if result:
                     found.append(dict(result, journal=journal.name))
             live = set()
             for journal in journals:
                 try:
-                    live.add(Path(json.loads(journal.read_text(encoding='utf-8'))['staging']).name)
-                except (OSError, ValueError, KeyError, TypeError):
+                    kept = json.loads(journal.read_text(encoding='utf-8'))
+                    for step in kept.get('steps') or [kept]:
+                        live.add(Path(step['staging']).name)
+                except (OSError, ValueError, KeyError, TypeError, AttributeError):
                     pass
             staging = self.state('staging')
             if staging.is_dir():
@@ -642,12 +649,13 @@ class AssetStore:
                 return candidate
         raise ProjectError(409, f'No free id for {name!r}.')
 
-    def save(self, kind, asset_id, record, files=None, expected=0, require=None, boundary=None, read=None):
+    def save(self, kind, asset_id, record, files=None, expected=0, require=None, boundary=None, read=None, keep=None):
         """Write the asset's next revision whole (the module's notes) if `expected` is its revision now (0: there is
         none). `record`: its fields (the store sets schema, schemaVersion, id, revision, savedAt, created and files);
         `files`: {name: bytes}, those the new revision takes anew (the others it keeps are the current revision's,
-        read and checked here). `read`: the model a caller has read from `files`' model.glb already (import_model), not
-        read again. Answers {kind, id, revision, savedAt, digest, files}."""
+        read and checked here; `keep`, when given, names the only current files it may keep: a reimport keeps none).
+        `read`: the model a caller has read from `files`' model.glb already (import_model), not read again. Answers
+        {kind, id, revision, savedAt, digest, files}."""
         if kind not in KINDS:
             raise ProjectError(400, f'No asset kind {kind!r}: they are {", ".join(KINDS)}.')
         self.place(kind, asset_id)
@@ -696,18 +704,21 @@ class AssetStore:
             if kind == 'look':
                 answer = self._save_look(asset_id, document, current)
             else:
-                answer = self._save_folder(kind, asset_id, document, files, current, boundary)
+                answer = self._save_folder(kind, asset_id, document, files, current, boundary, keep)
             if required is not None:
                 answer['required'] = required
             return answer
 
-    def _slot_materials(self, record):
+    def _slot_materials(self, record, also=()):
         """Each slot's library material (`material` {asset, revision}) one this store holds, at that revision or an
-        earlier one (a later revision is the next Build's to take): refused with the slot and the ids it has, else."""
+        earlier one (a later revision is the next Build's to take): refused with the slot and the ids it has, else.
+        `also`: the materials written in the same change (commit_many), which count as held."""
         for k, slot in enumerate(record.get('slots') or []):
             ref = slot.get('material') if isinstance(slot, dict) else None
             if not isinstance(ref, dict) or 'asset' not in ref or asset_refs.reference_problem(ref, 'material'):
                 continue            # (none, a game material's, or one the record's check refuses as it is)
+            if ref['asset'] in also:
+                continue
             try:
                 have = self._read_record(self.record_path('material', ref['asset']))
             except ProjectError:
@@ -732,13 +743,43 @@ class AssetStore:
         validate(kind, record, asset_id)
         return record
 
-    def _save_folder(self, kind, asset_id, document, files, current, boundary):
+    def _save_folder(self, kind, asset_id, document, files, current, boundary, keep=None):
+        staging, text = self._stage(kind, asset_id, document, files, current, keep)
+        try:
+            self._state_folder('previous', kind)
+            self._state_folder('journal')
+            self.kind_folder(kind).mkdir(parents=True, exist_ok=True)
+            warnings = publication.swap_folder(
+                self.journal(kind, asset_id), self.place(kind, asset_id), staging, self.previous(kind, asset_id),
+                (RECORD[kind], hashlib.sha256(text.encode('utf-8')).hexdigest()), self.root, boundary)
+        except publication.PublishError as error:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise ProjectError(409 if isinstance(error, publication.Blocked) else 500, str(error), code='swap') from None
+        except OSError as error:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise ProjectError(500, f'Nothing was saved in {self.root}: {os_reason(error)}.') from None
+        except BaseException:
+            if not self.journal(kind, asset_id).is_file():
+                shutil.rmtree(staging, ignore_errors=True)
+            raise
+        digest = content_digest(kind, document, {n: e['sha256'] for n, e in document['files'].items()})
+        out = dict(kind=kind, id=asset_id, revision=document['revision'], savedAt=document['savedAt'], digest=digest,
+                   files=document['files'])
+        if warnings:
+            out['notes'] = warnings
+        return out
+
+    def _stage(self, kind, asset_id, document, files, current, keep=None):
+        """The revision `document` written whole into a staging folder of its own, every file flushed and read back
+        against its hash, its record checked whole (it sets document['files']): (the staging folder, the record's
+        text). The current revision's files the new one does not give anew are carried (read and checked); `keep`,
+        when given, names the only ones that may be (a reimport carries none of the old file's)."""
         kept = {}
         # a material's pictures that no slot names any more go with the revision before; the rest are kept
         named = set((document.get('pictures') or {}).values()) if kind == 'material' else None
         if current is not None:
             for name in current.get('files') or {}:
-                if name not in files and (named is None or name in named):
+                if name not in files and (named is None or name in named) and (keep is None or name in keep):
                     kept[name] = self.read_file(kind, asset_id, name, current)
         if kind == 'model' and 'model.glb' in kept:
             # (the file kept as it was: the slots are still its, as the current record names them; a detail level
@@ -770,28 +811,113 @@ class AssetStore:
             for name, entry in document['files'].items():
                 if hashlib.sha256((staging / name).read_bytes()).hexdigest() != entry['sha256']:
                     raise ProjectError(500, f'{name} did not read back as it was written; nothing was saved.')
-            self._state_folder('previous', kind)
-            self._state_folder('journal')
-            self.kind_folder(kind).mkdir(parents=True, exist_ok=True)
-            warnings = publication.swap_folder(
-                self.journal(kind, asset_id), self.place(kind, asset_id), staging, self.previous(kind, asset_id),
-                (RECORD[kind], hashlib.sha256(text.encode('utf-8')).hexdigest()), self.root, boundary)
-        except publication.PublishError as error:
-            shutil.rmtree(staging, ignore_errors=True)
-            raise ProjectError(409 if isinstance(error, publication.Blocked) else 500, str(error), code='swap') from None
         except OSError as error:
             shutil.rmtree(staging, ignore_errors=True)
             raise ProjectError(500, f'Nothing was saved in {self.root}: {os_reason(error)}.') from None
         except BaseException:
-            if not self.journal(kind, asset_id).is_file():
-                shutil.rmtree(staging, ignore_errors=True)
+            shutil.rmtree(staging, ignore_errors=True)
             raise
-        digest = content_digest(kind, document, {n: e['sha256'] for n, e in document['files'].items()})
-        out = dict(kind=kind, id=asset_id, revision=document['revision'], savedAt=document['savedAt'], digest=digest,
-                   files=document['files'])
+        return staging, text
+
+    def commit_many(self, items, prefab=None, boundary=None):
+        """Several assets written as their next revisions together, all of them or none (a bundle's import: the asset
+        library plan, section 5). `items`: [dict(kind, id, record, files, expected, read?)], each as save's (a model's
+        file read through the one checked reader unless `read` gives it, the record checked whole, `expected` its
+        revision now, 0 for none), every one staged whole first; `prefab`: dict(store (a prefabs.PrefabStore), id,
+        document, expected) saved by its own store once every asset is in, as the last write. A failure at any step
+        (another save meanwhile, a staging or a swap refused, the prefab refused) leaves every asset as it was; a stop
+        part way (the program ended) is settled whole by the next recovery (publication.swap_many). Answers
+        dict(assets=[the save answers], prefab=the prefab's save answer or None)."""
+        prepared = []
+        for item in items:
+            kind, asset_id = item['kind'], item['id']
+            if kind not in ('model', 'material'):
+                raise ProjectError(400, f'Only models and materials are written together, not a {kind}.')
+            self.place(kind, asset_id)
+            record, files = item['record'], {n: bytes(d) for n, d in (item.get('files') or {}).items()}
+            for name in files:
+                if not isinstance(name, str) or not FILE_NAME.fullmatch(name):
+                    raise bad('it names a file this editor doesn\'t keep (%r).' % str(name)[:60])
+            if kind == 'model' and 'model.glb' in files:
+                model = item.get('read')
+                if model is None:
+                    try:
+                        model = model_file.read(files['model.glb'])
+                        model_file.verify_pictures(model)
+                    except model_file.ModelError as error:
+                        raise ProjectError(422, f'The model {asset_id} can\'t be imported: {error}', code=error.code,
+                                           where=error.where, **error.numbers) from None
+                _same_slots(record, [s if s >= 0 else None for s in model['slots']])
+                _same_detail(record, model)
+            prepared.append((kind, asset_id, record, files, item.get('expected', 0)))
+        ids = [(k, a) for k, a, *_ in prepared]
+        if len(set(ids)) != len(ids):
+            raise ProjectError(400, 'An asset is named twice in one change.')
+        self.recover()
+        lock = prefab['store'].lock if prefab else contextlib.nullcontext()
+        with lock, self.locked():
+            stagings, steps, out = [], [], []
+            try:
+                if prefab is not None:
+                    path = prefab['store']._find(prefab['id'])
+                    here = prefab['store']._read(path) if path else None
+                    revision = here.get('revision', 0) if isinstance(here, dict) else 0
+                    if revision != prefab['expected']:
+                        raise ProjectError(409, f'The prefab was saved since (revision {revision}).', code='conflict',
+                                           kind='prefab', id=prefab['id'], revision=revision)
+                for kind, asset_id, record, files, expected in prepared:
+                    current = self._current(kind, asset_id)
+                    revision = current.get('revision', 0) if current else 0
+                    if expected != revision:
+                        raise ProjectError(409, f'The {kind} {asset_id} was saved since (revision {revision}).',
+                                           code='conflict', kind=kind, id=asset_id, revision=revision)
+                    if kind == 'model':
+                        self._slot_materials(record, also={a for k, a, *_ in prepared if k == 'material'})
+                    stamp = now()
+                    document = {k: v for k, v in record.items() if k not in ('schema', 'schemaVersion', 'id', 'revision',
+                                                                              'savedAt', 'created', 'files')}
+                    document = dict(schema=SCHEMAS[kind], schemaVersion=SCHEMA_VERSION[kind], id=asset_id,
+                                    revision=revision + 1, **document, created=(current or {}).get('created') or stamp,
+                                    savedAt=stamp)
+                    staging, text = self._stage(kind, asset_id, document, files, current, keep=())
+                    stagings.append(staging)
+                    steps.append(dict(final=self.place(kind, asset_id), staging=staging,
+                                      previous=self.previous(kind, asset_id),
+                                      check=(RECORD[kind], hashlib.sha256(text.encode('utf-8')).hexdigest())))
+                    self._state_folder('previous', kind)
+                    self.kind_folder(kind).mkdir(parents=True, exist_ok=True)
+                    out.append(dict(kind=kind, id=asset_id, revision=document['revision'], savedAt=document['savedAt'],
+                                    digest=content_digest(kind, document, {n: e['sha256'] for n, e in document['files'].items()}),
+                                    files=document['files']))
+                saved = {}
+                after, then, roots = None, None, [self.root]
+                if prefab is not None:
+                    doc = prefab['document']
+                    after = dict(kind='prefab', root=str(prefab['store'].root), id=prefab['id'],
+                                 revision=prefab['expected'] + 1, digest=prefab_digest(doc))
+
+                    def then():
+                        saved['prefab'] = prefab['store'].save(prefab['id'], doc, prefab['expected'])
+                self._state_folder('journal')
+                journal = self.state('journal', f'{MANY}{uuid.uuid4().hex}.json')
+                warnings = publication.swap_many(journal, steps, roots, boundary, after, then)
+            except publication.PublishError as error:
+                for s in stagings:
+                    shutil.rmtree(s, ignore_errors=True)
+                raise ProjectError(409 if isinstance(error, publication.Blocked) else 500, str(error), code='swap') from None
+            except OSError as error:
+                for s in stagings:
+                    shutil.rmtree(s, ignore_errors=True)
+                raise ProjectError(500, f'Nothing was saved in {self.root}: {os_reason(error)}.') from None
+            except Exception:
+                for s in stagings:
+                    shutil.rmtree(s, ignore_errors=True)
+                raise
+            # (a BaseException, the program ending, leaves the journal for the next recovery to settle)
+        answer = dict(assets=out, prefab=saved.get('prefab'))
         if warnings:
-            out['notes'] = warnings
-        return out
+            answer['notes'] = warnings
+        return answer
 
     def _save_look(self, asset_id, document, current):
         validate('look', document, asset_id, writing=True)
@@ -885,6 +1011,39 @@ class AssetStore:
             answer = self.save('model', chosen, record, {'model.glb': data, **((extra or {}).get('files') or {})},
                                expected=0, read=model)
         return dict(answer, record=self.load('model', chosen), facts=facts)
+
+    def reimport(self, asset_id, source, expected, file_name=None, extra=None, boundary=None, model=None):
+        """The model `asset_id` taken again from a new file (a path, or its bytes with `file_name`), saved as its next
+        revision if `expected` is its revision now (asset_reimport.plan: its size, pivot, collision, flags, light and each
+        slot's settings kept where the slot is still there; the file and the files it was made from the new ones). The
+        new file is read through the one checked reader first: one it refuses leaves the asset as it was. `extra`
+        (import_gltf's): a .gltf's kept files and their given names. `model`: the reader's model of these bytes, read
+        already. Answers the save's answer with the plan's words (`changes`)."""
+        import asset_reimport
+        try:
+            data = model_file.file_bytes(source)
+            if model is None:
+                model = model_file.read(data)
+                model_file.verify_pictures(model)
+        except model_file.ModelError as error:
+            raise ProjectError(422, 'This model can\'t be imported: ' + str(error), code=error.code, where=error.where,
+                               **error.numbers) from None
+        except OSError as error:
+            raise ProjectError(404, f'The file can\'t be read: {os_reason(error)}.', code='missing') from None
+        original = file_name or (Path(source).name if not isinstance(source, (bytes, bytearray)) else 'model.glb')
+        original = ''.join(c for c in str(original) if ord(c) >= 32)[:255] or 'model.glb'
+        record, files, _ = self.capture('model', asset_id)
+        if record['revision'] != expected:
+            raise ProjectError(409, f'This model was saved elsewhere since (revision {record["revision"]}).',
+                               revision=record['revision'], code='conflict')
+        try:
+            old = model_file.read(files['model.glb'])
+        except model_file.ModelError:
+            old = None          # (an old file this reader no longer takes is replaced all the same)
+        saved, said = asset_reimport.plan(record, old, model, original, (extra or {}).get('sources'))
+        answer = self.save('model', asset_id, saved, {'model.glb': data, **((extra or {}).get('files') or {})},
+                           expected=expected, read=model, keep=(), boundary=boundary)
+        return dict(answer, changes=said)
 
     def adopt(self, kind, asset_id, record, files, expected=0):
         """A revision as another library holds it, put here whole under `asset_id` (a map maker's copy of one of the
@@ -1054,6 +1213,29 @@ def _same_detail(record, model):
         named = ', '.join(map(str, have)) or 'it names no levels'
         raise ProjectError(422, f'Its detail level {level} is none its file names ({named}).', code='detail-level',
                            level=level, levels=have)
+
+
+PREFAB_STAMPS = ('revision', 'savedAt', 'created')
+
+
+def prefab_digest(document):
+    """A prefab's content as a change that saves it is judged by (commit_many's last write): a SHA-256 of its canonical
+    JSON without what its store stamps as it saves it (its revision and dates)."""
+    kept = {k: v for k, v in document.items() if k not in PREFAB_STAMPS}
+    return hashlib.sha256(json.dumps(kept, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode('utf-8')).hexdigest()
+
+
+def _landed(after):
+    """Whether the last write of a change cut short (commit_many's prefab) was written: its store holds the prefab at
+    the revision the change gave it, with the content it wrote."""
+    if not isinstance(after, dict) or after.get('kind') != 'prefab':
+        return False
+    from prefabs import PrefabStore
+    try:
+        document = PrefabStore(after['root']).load(after['id'])
+    except (ProjectError, OSError, ValueError, KeyError):
+        return False
+    return document.get('revision') == after.get('revision') and prefab_digest(document) == after.get('digest')
 
 
 def _same_slots(record, have):

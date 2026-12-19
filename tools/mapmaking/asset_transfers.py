@@ -31,11 +31,9 @@ library held) by a reference, and `--apply` sends it only with that reference wh
 reviewed, the editor checking the revision and that no page keeps unsaved changes of it (`require`) in its store's
 lock as it writes. Without `--apply` nothing reaches the user's library.
 """
-import io
 import json
 import shutil
 import uuid
-import zipfile
 
 import paths
 paths.use('viewer', 'bake')
@@ -461,12 +459,10 @@ def changed_since(reviewed, review):
 
 
 def bundle_of(record, files):
-    """The stored zip an offer sends: every file the record names, nothing else."""
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, 'w', compression=zipfile.ZIP_STORED) as z:
-        for name in sorted(record['files']):
-            z.writestr(zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0)), files[name])
-    return out.getvalue()
+    """The stored zip an offer sends: every file the record names, nothing else (written by the one writer of the
+    editor's bundles, asset_bundles.stored_zip: the same files make the same bytes)."""
+    import asset_bundles
+    return asset_bundles.stored_zip([(name, files[name]) for name in record['files']])
 
 
 def _hint(aid, url, target, *more):
