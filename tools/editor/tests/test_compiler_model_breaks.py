@@ -96,7 +96,8 @@ class BreakingModels(unittest.TestCase):
         self.assertIn('model-blast', fx.warned(report))
         model = next(r for r in report['models'] if r['actor'] == 'Crate_copy1')
         self.assertEqual(model['breaks'], dict(health=120, invincible=False, wreck='crate-wreck', effect=None, blast='car',
-                                               burnsFirst=False, cuts=1))
+                                               burnsFirst=False, cuts=1, bakedShadow='kept'))
+        self.assertNotIn('shadow', first)          # (kept: the request as before stage B2)
         note = next(w for w in report['notes'] if w['code'] == 'generated-model' and w.get('entity', '').endswith('Crate_copy1'))
         self.assertIn('it breaks in battle at 120 hit points', note['message'])
         # (what it plays, with a map that holds each: the native edit's lane)
@@ -120,6 +121,22 @@ class BreakingModels(unittest.TestCase):
             self.assertEqual((first['effect'], first['blast']), ('dust', 'large'))
         finally:
             break_presets.TRYING.discard(('*',))
+
+    def test_a_model_of_no_baked_shadow_asks_it_of_every_cut(self):
+        # (stage B2: bakedShadow none, every cut's component casting none into the bake; said in its note)
+        record = self.store.load('model', 'crate')
+        record['light'] = dict(density=1.0)
+        record['breaks'] = dict(hitPoints=10, bakedShadow='none')
+        self.store.save('model', 'crate', record, expected=record['revision'])
+        spec, report = self.compile([placed('Crate_copy1', scale=[4, 4, 4])])
+        got = self.requests(spec)
+        self.assertEqual(len(got), 4, fx.left_out(report))
+        self.assertEqual({r.get('shadow') for r in got.values()}, {'none'})
+        for r in got.values():
+            self.assertIs(model_breaks.check(r), r)
+        model = next(r for r in report['models'] if r['breaks'])
+        self.assertEqual(model['breaks']['bakedShadow'], 'none')
+        self.assertIn('casts no baked shadow', ' '.join(w['message'] for w in report['notes'] if w['code'] == 'generated-model'))
 
     def test_a_breaking_model_and_its_wreck_bound_to_a_material_from_pictures(self):
         # (stages B1 and L4a together: the capture takes the model, its wreck and the material their slots name, and

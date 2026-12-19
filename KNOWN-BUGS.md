@@ -63,6 +63,17 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** Not traced: the preview's light (no sky on the blank stage), the asset view's grade or its exposure.
 - **Finding.** [F-641](research/findings-register.md).
 
+### KB-136 · A model that burned before it blew burns again after a load
+
+- **What happens.** A model whose blast burns first (the car's, the large one) burns for a turn, then blows and leaves
+  its wreck with no fire. After a save is loaded the wreck is on fire again, with the fire's crackle looping, for the
+  rest of the battle; its blast's damage is also run again at the load (nobody was hurt).
+- **Since.** 19 December 2026 (the asset library's stage B1 trial, EXP-198), on the asset library branch only.
+- **Workaround.** Give it hit points low enough that one hit destroys it (at 1 HP it never burns first).
+- **Cause.** A load replays a broken prop's damaged-state actions as well as its destroyed ones, and nothing stops the
+  fire on a prop in its last state.
+- **Finding.** [F-727](research/findings-register.md).
+
 
 ### KB-106 · A build queue saved by an older editor stops at its first build after the upgrade
 

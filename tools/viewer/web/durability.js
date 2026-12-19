@@ -36,17 +36,23 @@ function editable({ source: o }) {
   return !o.hidden && !o.environment && !o.cover && !o.ladder && (o.added || o.layer === 'base') && durabilityKind(o);
 }
 
-/** Why a placed model has no durability, for its row: its asset stays whole (one that breaks has its words). */
-export const MODEL_DURABILITY = 'None: this model\'s asset stays whole in battle, with no hit points. Its asset can be set to break (the asset view, or mapmaker asset set --breaks).';
-/** What a placed model does in battle, in words: its asset's break (asset_breaks.describe's lines), or MODEL_DURABILITY. */
-export const modelBreakWords = piece => modelBreaks(piece) ? (piece.model.breaksWords ?? []).join(' ') || 'It breaks in battle.' : MODEL_DURABILITY;
+/** Why a placed model has no durability, for its row: its asset stays whole (one that breaks has its words; design 7A's
+ *  words: wholeModelWords names the asset). */
+export const MODEL_DURABILITY = 'Stays whole: its asset does not break, so it has no hit points.';
+/** A placed model whose asset stays whole, in its Durability row's words (design 7A): "Stays whole: its asset, <name>,
+ *  does not break, so it has no hit points." */
+export const wholeModelWords = piece => (piece?.model?.name ? `Stays whole: its asset, ${piece.model.name}, does not break, so it has no hit points.` : MODEL_DURABILITY);
+/** A breaking model's Durability row: what its three choices mean (design 7A). */
+export const MODEL_CHOICES = 'Default is the asset\'s hit points; Custom sets this one\'s; Indestructible: no battle damage breaks it.';
+/** What a placed model does in battle, in words: its asset's break (asset_breaks.describe's lines), or wholeModelWords. */
+export const modelBreakWords = piece => modelBreaks(piece) ? (piece.model.breaksWords ?? []).join(' ') || 'It breaks in battle.' : wholeModelWords(piece);
 const common = values => values.every(v => v === values[0]) ? values[0] : 'mixed';
 const defaultWords = value => value === 'mixed' ? 'varies' : value == null ? 'HP unknown'
   : value === 'indestructible' ? 'indestructible' : `${value} HP`;
 
 // The Flags panel supplies the explicitly picked actors with all their components, excluding implicit partners.
 // Stage Custom until the number is confirmed, so changing a mode and typing HP is one undo step.
-export function createDurability({ $, flashHint, gizmo, refresh }) {
+export function createDurability({ $, flashHint, gizmo, refresh, openAsset = null }) {
   const box = $('durabilityBox'), mode = $('durabilityMode'), input = $('durabilityHP');
   // A readout for a mixed selection, never an available setting.
   const mixed = new Option('Mixed values', 'mixed');
@@ -60,11 +66,15 @@ export function createDurability({ $, flashHint, gizmo, refresh }) {
     const models = all.filter(t => t.source.added?.generated?.kind === 'model' && !modelBreaks(t.source));
     box.hidden = !targets.length && !models.length;
     mode.parentElement.hidden = !targets.length;
+    // (a model that stays whole: the row says so and opens its asset, where it is set to break)
+    const one = !targets.length && models.length === 1 ? models[0].source : null;
+    $('durabilityOpenRow').hidden = !one || !openAsset;
+    $('durabilityOpen').onclick = () => { if (one) openAsset?.(one.added.generated.model.asset); };
     if (box.hidden) return;
     if (!targets.length) {
       input.hidden = true;
       $('durabilityUnits').textContent = '';
-      $('durabilityNote').textContent = MODEL_DURABILITY;
+      $('durabilityNote').textContent = one ? wholeModelWords(one) : `Stays whole: their assets do not break, so they have no hit points.`;
       return;
     }
     const n = targets.length, kind = common(targets.map(t => durabilityKind(t.source)));
@@ -83,9 +93,10 @@ export function createDurability({ $, flashHint, gizmo, refresh }) {
     if (current == null && targets.some(t => t.source.destruction?.flags?.includes('bSuccumbsToDamage'))) {
       note.push('Only one damage type can break it');
     }
-    // (a breaking model: what it leaves and its blast, from its asset; the hit points set here go over its asset's)
+    // (breaking models: what the three choices mean for them, design 7A; what each leaves and its blast are its Model
+    // section's; the hit points set here go over its asset's)
     const breaking = targets.filter(t => modelBreaks(t.source));
-    if (breaking.length === 1 && targets.length === 1) note.push(modelBreakWords(breaking[0].source));
+    if (breaking.length === targets.length) note.push(MODEL_CHOICES);
     else if (breaking.length) note.push(`${breaking.length} placed ${breaking.length === 1 ? 'model breaks' : 'models break'} as ${breaking.length === 1 ? 'its asset says' : 'their assets say'}`);
     $('durabilityNote').textContent = note.join(' · ');
   }

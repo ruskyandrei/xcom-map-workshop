@@ -341,7 +341,7 @@ def _breaks_row(record):
     import asset_breaks
     if not isinstance(record.get('breaks'), dict):
         return {}
-    return dict(breaks=record['breaks'], breaksWords=asset_breaks.describe(record))
+    return dict(breaks=record['breaks'], breaksWords=asset_breaks.describe(record, page=True))
 
 
 def listing(store, cache, words=()):
@@ -566,14 +566,16 @@ def tiles(store, cache, aid, mode=None, cell=None, turn=0, wreck=False):
                 rows=asset_tiles.rows(f))
 
 
-def _wreck_tiles(store, cache, aid, record, turn):
-    """tiles(..., wreck=True)'s answer (its notes)."""
+def _wreck_tiles(store, cache, aid, record, turn, draft=None):
+    """tiles(..., wreck=True)'s answer (its notes). `draft`: the record whose `breaks` name and place the wreck, an
+    unsaved one (the asset view's Wreck view, asset_break_page.py), the saved `record`'s geometry kept."""
     import asset_breaks
     import asset_tiles
     import model_tiles
     import made_model
     if turn not in asset_tiles.TURNS:
         raise ProjectError(400, f'No turn {turn!r}: a turn is 0, 1, 2 or 3 quarter turns.')
+    geometry_of, record = record, draft if draft is not None else record
     wid = asset_breaks.wreck_of(record)
     out = dict(id=aid, turn=turn, wreck=wid)
     if not isinstance(record.get('breaks'), dict):
@@ -586,7 +588,8 @@ def _wreck_tiles(store, cache, aid, record, turn):
     except ProjectError as error:
         return dict(out, none=True, counts=None, missing=True,
                     words='its wreck %s can\'t be read (%s): it breaks and leaves nothing' % (wid, error.message.rstrip('.')))
-    geo, _ = asset_model.cached(cache, _digest_of(record), record, store.read_file('model', aid, 'model.glb', record))
+    geo, _ = asset_model.cached(cache, _digest_of(geometry_of), geometry_of,
+                                store.read_file('model', aid, 'model.glb', geometry_of))
     try:
         f = model_tiles.of_wreck(record, geo, wrec, wgeo, turn)
     except made_model.ModelBuildError as error:
