@@ -60,7 +60,6 @@ class ZoneEdits:
         self.given = materials
         self.table = None
         self.rows = []
-        self.record = None          # (the record being lowered: its rows name it)
 
     # ---------------------------------------------------------------- the table
     def captured(self):
@@ -88,150 +87,191 @@ class ZoneEdits:
                                                              notes=t.get('notes') or []))
 
     # ---------------------------------------------------------------- one piece
-    def row(self, name, zone, entry, status, words='', **more):
-        rec = self.record or {}
-        self.rows.append(dict(piece=name, actor=str(rec.get('actor') or '').split('.')[-1] or None, id=rec.get('id'),
-                              zone=zone, material=made_materials.path_of(entry) or entry.get('material'),
-                              status=status, words=words, **more))
-
     def lower(self, rec, g, kind, numbers, name, where):
         """The Build's numbers of a made piece whose request `g` (as the record has it) names zones: `numbers` (its
-        free numbers put into the Build's form, the zones stripped) with its zones' mappings, and its rows on the
-        record (`_materialSlots`, which each of its copies takes: compiler.add); `numbers` itself where it names
-        none or none is left."""
-        named = made_materials.named(g)
-        if not named:
+        free numbers put into the Build's form, the zones stripped) with its zones' mappings (lowered), and its rows
+        on the record (`_materialSlots`, which each of its copies takes: compiler.add); `numbers` itself where it
+        names none or none is left. What lowered says is warned or noted, naming the piece."""
+        if not made_materials.named(g):
             return numbers
-        self.record = rec
         # (the piece by its own name: its label, else its actor)
         name = rec.get('label') or str(rec.get('actor') or name).split('.')[-1]
-        left = {zone: (code, words) for zone, code, words in made_materials.left(g)}
-        for zone, entry in named:
-            if zone in left:
-                code, words = left[zone]
-                self.row(name, zone, entry, 'left', words)
-                self.c.warn(code, "%s's %s names %s: %s" % (name, WORDS[zone], _named(entry), words), zone=zone, **where)
-        named = [(z, e) for z, e in named if z not in left]
-        if not named:
-            return numbers
-        table = self.captured()
-        if not table.get('indexed'):
-            note = (table.get('notes') or [{}])[0]
-            for zone, entry in named:
-                self.row(name, zone, entry, 'unknown', note.get('words', ''))
-            self.c.warn(note.get('code', 'materials-not-scanned'), "%s names game materials on %s: %s" % (
-                name, ', '.join(WORDS[z] for z, _ in named), note.get('words', '')), **where)
-            return numbers
-        try:
-            zones, own_mesh = self.zones_of(kind, numbers)
-        except (looks.LookError, KeyError, ValueError, TypeError) as error:
-            words = ("which slots its zones draw in is not known before the Build measures its look (%s), so it keeps "
-                     "its look's own materials" % error)
-            for zone, entry in named:
-                self.row(name, zone, entry, 'unknown', words)
-            self.c.warn('materials-look', '%s names game materials on its zones: %s' % (name, words), **where)
-            return numbers
-        kept = []
-        for zone, entry in named:
-            path = made_materials.path_of(entry)
-            fit = material_fit.fitness(table['entries'].get(path), USE[kind], table.get('install'))
-            if fit['status'] == 'offered':
-                kept.append((zone, entry, fit))
-                continue
-            why = '; '.join(r['words'] for r in fit['reasons']) or fit['status']
-            code = fit['reasons'][0]['code'] if fit['reasons'] else fit['status']
-            status = 'missing' if code == 'not-indexed' else fit['status']
-            self.row(name, zone, entry, status, why, use=USE[kind], reasons=[r['code'] for r in fit['reasons']])
-            self.c.warn('material-%s' % status, "%s's %s names %s, which the Build leaves off (the piece keeps its look's "
-                        "own material there): %s" % (name, WORDS[zone], path, why), zone=zone, material=path, **where)
-        if not kept:
-            return numbers
-        rows = made_zones.named_slots(zones, [(z, made_materials.path_of(e)) for z, e, _ in kept])
-        slots, slot_maps = {}, []
-        mapping = dict((numbers.get('mapping') or {}).get('surfaces') or {})
-        out_mapping = dict(mapping)
-        for (zone, entry, fit), r in zip(kept, rows):
-            path = r['path']
-            if r['empty'] or not r['slots']:
-                why = (self.empty_words(kind, zone) if r['empty'] else "an earlier zone that names another material "
-                       "takes its slots in this look (%s)" % ', '.join(map(str, r['lost'])))
-                self.row(name, zone, entry, 'empty' if r['empty'] else 'lost', why)
-                self.c.warn('zone-empty' if r['empty'] else 'zone-shares-slot', "%s's %s names %s, which goes on no slot: "
-                            '%s' % (name, WORDS[zone], path, why), zone=zone, material=path, **where)
-                continue
-            if r['lost']:
-                self.c.warn('zone-shares-slot', "%s's %s names %s, but its look draws slot%s %s in an earlier zone that "
-                            'names another material: %s %s there' % (
-                                name, WORDS[zone], path, '' if len(r['lost']) == 1 else 's',
-                                ', '.join(map(str, r['lost'])), 'that one is' if len(r['lost']) == 1 else 'those are',
-                                'drawn'), zone=zone, material=path, **where)
-            if r['shared']:
-                self.c.note('zone-shared', "%s's %s names %s: its look draws %s in the same slot%s, so %s %s too (a zone "
-                            'of its own waits for the split wall, stage M3)' % (
-                                name, WORDS[zone], path, ' and '.join(WORDS[z] for z in r['shared']),
-                                '' if len(r['slots']) == 1 else 's', 'it shows' if len(r['shared']) == 1 else 'they show',
-                                path.split('.')[-1]), zone=zone, material=path, **where)
-            twin = (self.table.get('twins') or {}).get(path) if kind in FRACTURING else None
-            twin = twin if twin and (self.table['entries'].get(twin) is not None) else None
-            for s in r['slots']:
-                slots[s] = dict(slot=s, material=dict(path=path), **({'destroyed': dict(path=twin) if twin else None}
-                                                                    if kind in FRACTURING else {}))
-            how, surface = self.mapped(kind, zone, entry, fit, mapping)
-            if kind == 'fracWall' and how in ('own', 'material'):
-                slot_maps.append(dict(face=zone[0], slots=list(r['slots']), surface=surface))
-            elif how in ('own', 'material'):
-                for role in (('top', 'sides') if kind == 'ground' else (zone,)):
-                    out_mapping[role] = surface
-            self.row(name, zone, entry, 'named', '', slots=list(r['slots']), destroyed=twin if kind in FRACTURING else None,
-                     mapping=how, use=USE[kind], notes=[n['code'] for n in fit['notes']],
-                     **({'shared': r['shared']} if r['shared'] else {}))
-        if not slots:
-            return numbers
-        rec['_materialSlots'] = [slots[s] for s in sorted(slots)]
-        out = dict(numbers)
-        if slot_maps:
-            out['slotMapping'] = slot_maps
-        if out_mapping != mapping:
-            out['mapping'] = dict(numbers.get('mapping') or {}, surfaces=out_mapping)
-        self.c.note('named-material', '%s names %s' % (name, '; '.join(
-            '%s on its %s' % (r['path'], WORDS[r['zone']]) for r in rows if r['slots'])), **where)
+        out = lowered(kind, g, numbers, self.captured)
+        actor = str(rec.get('actor') or '').split('.')[-1] or None
+        self.rows += [dict(piece=name, actor=actor, id=rec.get('id'), **r) for r in out['rows']]
+        for level, code, words, extra in out['messages']:
+            getattr(self.c, level)(code, '%s%s' % (name, words), **extra, **where)
+        if out['slots']:
+            rec['_materialSlots'] = out['slots']
+        return out['numbers']
+
+
+def lowered(kind, g, numbers, table):
+    """A made piece's zones lowered for the Build and the page alike (the module's rules): dict(numbers (`numbers`,
+    the request's free numbers put into the Build's form with its zones stripped, with its zones' mappings: a wall's
+    `slotMapping`, a slab's or ground shape's `mapping.surfaces`), slots (the copy's rows by slot, [] where none is
+    named), rows [{zone, material, status, words, ...}] a zone in the zones' order, messages [(warn | note, code, words
+    after the piece's name, extra)]). `table`: the capture of the game materials, or a function giving it (asked only
+    where a zone is left to judge)."""
+    out = _lowered(kind, g, numbers, table)
+    out['rows'].sort(key=lambda r: made_materials.ZONE_ORDER.index(r['zone']))
+    return out
+
+
+def _lowered(kind, g, numbers, table):
+    out = dict(numbers=numbers, slots=[], rows=[], messages=[])
+    named = made_materials.named(g)
+
+    def row(zone, entry, status, words='', **more):
+        out['rows'].append(dict(zone=zone, material=made_materials.path_of(entry) or entry.get('material'), status=status,
+                                words=words, **more))
+
+    def say(level, code, words, **extra):
+        out['messages'].append((level, code, words, extra))
+    left = {zone: (code, words) for zone, code, words in made_materials.left(g)}
+    for zone, entry in named:
+        if zone in left:
+            code, words = left[zone]
+            row(zone, entry, 'left', words)
+            say('warn', code, "'s %s names %s: %s" % (WORDS[zone], _named(entry), words), zone=zone)
+    named = [(z, e) for z, e in named if z not in left]
+    if not named:
         return out
+    table = table() if callable(table) else table
+    if not table.get('indexed'):
+        note = (table.get('notes') or [{}])[0]
+        for zone, entry in named:
+            row(zone, entry, 'unknown', note.get('words', ''))
+        say('warn', note.get('code', 'materials-not-scanned'), ' names game materials on %s: %s' % (
+            ', '.join(WORDS[z] for z, _ in named), note.get('words', '')))
+        return out
+    try:
+        zones = zones_of(kind, numbers)
+    except (looks.LookError, KeyError, ValueError, TypeError) as error:
+        words = ("which slots its zones draw in is not known before the Build measures its look (%s), so it keeps its "
+                 "look's own materials" % error)
+        for zone, entry in named:
+            row(zone, entry, 'unknown', words)
+        say('warn', 'materials-look', ' names game materials on its zones: %s' % words)
+        return out
+    kept = []
+    for zone, entry in named:
+        path = made_materials.path_of(entry)
+        fit = material_fit.fitness(table['entries'].get(path), USE[kind], table.get('install'))
+        if fit['status'] == 'offered':
+            kept.append((zone, entry, fit))
+            continue
+        why = '; '.join(r['words'] for r in fit['reasons']) or fit['status']
+        code = fit['reasons'][0]['code'] if fit['reasons'] else fit['status']
+        status = 'missing' if code == 'not-indexed' else fit['status']
+        row(zone, entry, status, why, use=USE[kind], reasons=[r['code'] for r in fit['reasons']])
+        say('warn', 'material-%s' % status, "'s %s names %s, which the Build leaves off (the piece keeps its look's own "
+            "material there): %s" % (WORDS[zone], path, why), zone=zone, material=path)
+    if not kept:
+        return out
+    rows = made_zones.named_slots(zones, [(z, made_materials.path_of(e)) for z, e, _ in kept])
+    slots, slot_maps = {}, []
+    mapping = dict((numbers.get('mapping') or {}).get('surfaces') or {})
+    out_mapping = dict(mapping)
+    for (zone, entry, fit), r in zip(kept, rows):
+        path = r['path']
+        if r['empty'] or not r['slots']:
+            why = (empty_words(kind, zone) if r['empty'] else "an earlier zone that names another material takes its "
+                   "slots in this look (%s)" % ', '.join(map(str, r['lost'])))
+            row(zone, entry, 'empty' if r['empty'] else 'lost', why)
+            say('warn', 'zone-empty' if r['empty'] else 'zone-shares-slot', "'s %s names %s, which goes on no slot: %s"
+                % (WORDS[zone], path, why), zone=zone, material=path)
+            continue
+        if r['lost']:
+            say('warn', 'zone-shares-slot', "'s %s names %s, but its look draws slot%s %s in an earlier zone that names "
+                'another material: %s drawn there' % (
+                    WORDS[zone], path, '' if len(r['lost']) == 1 else 's', ', '.join(map(str, r['lost'])),
+                    'that one is' if len(r['lost']) == 1 else 'those are'), zone=zone, material=path)
+        if r['shared']:
+            say('note', 'zone-shared', "'s %s names %s: its look draws %s in the same slot%s, so %s %s too (a zone of its "
+                'own waits for the split wall, stage M3)' % (
+                    WORDS[zone], path, ' and '.join(WORDS[z] for z in r['shared']), '' if len(r['slots']) == 1 else 's',
+                    'it shows' if len(r['shared']) == 1 else 'they show', path.split('.')[-1]), zone=zone, material=path)
+        twin = (table.get('twins') or {}).get(path) if kind in FRACTURING else None
+        twin = twin if twin and table['entries'].get(twin) is not None else None
+        for s in r['slots']:
+            slots[s] = dict(slot=s, material=dict(path=path), **({'destroyed': dict(path=twin) if twin else None}
+                                                                if kind in FRACTURING else {}))
+        how, surface = mapped(kind, zone, entry, fit, mapping)
+        if kind == 'fracWall' and how in ('own', 'material'):
+            slot_maps.append(dict(face=zone[0], slots=list(r['slots']), surface=surface))
+        elif how in ('own', 'material'):
+            for role in (('top', 'sides') if kind == 'ground' else (zone,)):
+                out_mapping[role] = surface
+        row(zone, entry, 'named', '', slots=list(r['slots']), destroyed=twin if kind in FRACTURING else None,
+            mapping=how, use=USE[kind], notes=[n['code'] for n in fit['notes']],
+            **({'shared': r['shared']} if r['shared'] else {}))
+    if not slots:
+        return out
+    out['slots'] = [slots[s] for s in sorted(slots)]
+    n = dict(numbers)
+    if slot_maps:
+        n['slotMapping'] = slot_maps
+    if out_mapping != mapping:
+        n['mapping'] = dict(numbers.get('mapping') or {}, surfaces=out_mapping)
+    out['numbers'] = n
+    say('note', 'named-material', ' names %s' % '; '.join(
+        '%s on its %s' % (r['path'], WORDS[r['zone']]) for r in rows if r['slots']))
+    return out
 
-    @staticmethod
-    def mapped(kind, zone, entry, fit, mapping):
-        """(how, surface) a zone is mapped (the module's words)."""
-        if kind == 'fracWall' and zone == 'trim':
-            return 'look', None          # (a trim's strips keep their own mapping)
-        if 'mapping' in entry:
-            return 'own', dict(entry['mapping'])
-        role = 'faces' if kind == 'fracWall' else ('top' if kind == 'ground' else zone)
-        if mapping.get(role) or (kind == 'ground' and mapping.get('sides')):
-            return 'piece', None
-        surface = default_mapping(fit)
-        return ('material', surface) if surface else ('look', None)
 
-    @staticmethod
-    def empty_words(kind, zone):
-        if zone.endswith('.band'):
-            return "this face's look draws its face in one slot, with no band at its foot: name its surface"
-        if zone.endswith('.surface'):
-            return 'this face shows no face of its own in its look (its outline there is trims only)'
-        return 'its look draws no slot for it'
+def mapped(kind, zone, entry, fit, mapping):
+    """(how, surface) a zone is mapped (the module's words)."""
+    if kind == 'fracWall' and zone == 'trim':
+        return 'look', None          # (a trim's strips keep their own mapping)
+    if 'mapping' in entry:
+        return 'own', dict(entry['mapping'])
+    role = 'faces' if kind == 'fracWall' else ('top' if kind == 'ground' else zone)
+    if mapping.get(role) or (kind == 'ground' and mapping.get('sides')):
+        return 'piece', None
+    surface = default_mapping(fit)
+    return ('material', surface) if surface else ('look', None)
 
-    def zones_of(self, kind, numbers):
-        """({zone: [slots]}, the wall's own look's donor mesh) of the piece's Build numbers, from its look's recipe
-        (the catalogue's, or a look id's: a look in no catalogue is a LookError) and its faces' looks."""
-        g = looks.resolved({'kind': kind, 'version': 0, KEY[kind]: numbers})
-        n = g[KEY[kind]]
-        if kind == 'fracWall':
-            own = made_zones.look_zones(kind, frac_wall.look_of(n))
-            own_mesh = n['look'].get('mesh') if isinstance(n.get('look'), dict) else None
-            others = {}
-            for look, _ in wall_profile.other_faces(n.get('sides')).values():
-                others[look['mesh']] = made_zones.look_zones(kind, look['recipe'])
-            return made_zones.piece_slots(kind, own, n.get('sides'), others, own_mesh), own_mesh
-        R = frac_slab.look_of(n) if kind == 'fracSlab' else ground_shapes.look_of(n)
-        return made_zones.piece_slots(kind, made_zones.look_zones(kind, R)), None
+
+def empty_words(kind, zone):
+    if zone.endswith('.band'):
+        return "this face's look draws its face in one slot, with no band at its foot: name its surface"
+    if zone.endswith('.surface'):
+        return 'this face shows no face of its own in its look (its outline there is trims only)'
+    return 'its look draws no slot for it'
+
+
+def zones_of(kind, numbers):
+    """{zone: [slots]} of a piece's Build numbers, from its look's recipe (the catalogue's, or a look id's: a look in
+    no catalogue is a LookError) and its faces' looks."""
+    g = looks.resolved({'kind': kind, 'version': 0, KEY[kind]: numbers})
+    n = g[KEY[kind]]
+    if kind == 'fracWall':
+        own = made_zones.look_zones(kind, frac_wall.look_of(n))
+        own_mesh = n['look'].get('mesh') if isinstance(n.get('look'), dict) else None
+        others = {}
+        for look, _ in wall_profile.other_faces(n.get('sides')).values():
+            others[look['mesh']] = made_zones.look_zones(kind, look['recipe'])
+        return made_zones.piece_slots(kind, own, n.get('sides'), others, own_mesh)
+    R = frac_slab.look_of(n) if kind == 'fracSlab' else ground_shapes.look_of(n)
+    return made_zones.piece_slots(kind, made_zones.look_zones(kind, R))
+
+
+def page_answer(g, table):
+    """What the page draws a made piece's named zones from (POST /materials/zones.json): dict(kind, slotMapping?,
+    surfaces?, slots [{slot, path}], rows) for its request `g` (the record's, zones and all), lowered as the Build
+    lowers it. The page puts the mappings into the numbers it asks its mesh with, and the slots' materials on its
+    parts (the records of /materials/records.json)."""
+    kind = g.get('kind') if isinstance(g, dict) else None
+    if kind not in KEY or made_materials.problem(g) or not isinstance(g.get(KEY[kind]), dict):
+        raise ValueError("a made wall, floor, roof or ground shape of the free form whose materials the editor reads")
+    n = made_materials.stripped(g)[KEY[kind]]
+    numbers = {k: v for k, v in n.items() if k not in ('plain', 'mappingOrigin', 'slotMapping')}
+    out = lowered(kind, g, numbers, table)
+    surfaces = (out['numbers'].get('mapping') or {}).get('surfaces')
+    return dict(kind=kind, slots=[dict(slot=s['slot'], path=s['material']['path']) for s in out['slots']],
+                rows=out['rows'], **({'slotMapping': out['numbers']['slotMapping']} if out['numbers'].get('slotMapping') else {}),
+                **({'surfaces': surfaces} if surfaces != (numbers.get('mapping') or {}).get('surfaces') else {}))
 
 
 def _named(entry):
@@ -241,4 +281,4 @@ def _named(entry):
     return made_materials.path_of(entry) or 'a material'
 
 
-__all__ = ['ZoneEdits', 'default_mapping', 'USE']
+__all__ = ['ZoneEdits', 'USE', 'default_mapping', 'lowered', 'page_answer', 'zones_of']

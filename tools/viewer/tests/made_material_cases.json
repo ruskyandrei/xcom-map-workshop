@@ -1496,5 +1496,744 @@
    },
    "problem": "face-entry"
   }
+ ],
+ "setZone": [
+  {
+   "name": "a face surface on a wall naming nothing",
+   "generated": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1
+    }
+   },
+   "zone": "A.surface",
+   "entry": {
+    "material": {
+     "game": "Brick.Materials.Brick_Brown"
+    }
+   },
+   "result": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1,
+     "sides": {
+      "A": {
+       "surface": {
+        "material": {
+         "game": "Brick.Materials.Brick_Brown"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "a band beside a surface",
+   "generated": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1,
+     "sides": {
+      "A": {
+       "surface": {
+        "material": {
+         "game": "Brick.Materials.Brick_Brown"
+        }
+       }
+      }
+     }
+    }
+   },
+   "zone": "A.band",
+   "entry": {
+    "material": {
+     "game": "Kit.Materials.BlueDado"
+    },
+    "mapping": {
+     "mode": "size",
+     "modeV": "fit",
+     "u": 192.0,
+     "v": 192.0,
+     "world": true
+    }
+   },
+   "result": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1,
+     "sides": {
+      "A": {
+       "surface": {
+        "material": {
+         "game": "Brick.Materials.Brick_Brown"
+        }
+       },
+       "band": {
+        "material": {
+         "game": "Kit.Materials.BlueDado"
+        },
+        "mapping": {
+         "mode": "size",
+         "modeV": "fit",
+         "u": 192.0,
+         "v": 192.0,
+         "world": true
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "a surface on a face showing the other side",
+   "generated": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1,
+     "sides": {
+      "B": "A"
+     }
+    }
+   },
+   "zone": "B.surface",
+   "entry": {
+    "material": {
+     "game": "GroundCemetery.Materials.Grass_GreenYellow"
+    }
+   },
+   "result": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1,
+     "sides": {
+      "B": {
+       "base": "A",
+       "surface": {
+        "material": {
+         "game": "GroundCemetery.Materials.Grass_GreenYellow"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "a surface on a face showing another look",
+   "generated": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1,
+     "sides": {
+      "A": {
+       "look": {
+        "mesh": "Pkg.Meshes.Wall_FRACTURED",
+        "measure": 1
+       },
+       "side": "B"
+      }
+     }
+    }
+   },
+   "zone": "A.surface",
+   "entry": {
+    "material": {
+     "game": "Brick.Materials.Brick_Brown"
+    }
+   },
+   "result": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1,
+     "sides": {
+      "A": {
+       "base": {
+        "look": {
+         "mesh": "Pkg.Meshes.Wall_FRACTURED",
+         "measure": 1
+        },
+        "side": "B"
+       },
+       "surface": {
+        "material": {
+         "game": "Brick.Materials.Brick_Brown"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "clearing a surface goes back to its base",
+   "generated": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1,
+     "sides": {
+      "B": {
+       "base": "A",
+       "surface": {
+        "material": {
+         "game": "GroundCemetery.Materials.Grass_GreenYellow"
+        }
+       }
+      }
+     }
+    }
+   },
+   "zone": "B.surface",
+   "entry": null,
+   "result": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1,
+     "sides": {
+      "B": "A"
+     }
+    }
+   }
+  },
+  {
+   "name": "clearing the last zone of a face of its own side",
+   "generated": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1,
+     "sides": {
+      "A": {
+       "surface": {
+        "material": {
+         "game": "Brick.Materials.Brick_Brown"
+        }
+       }
+      }
+     }
+    }
+   },
+   "zone": "A.surface",
+   "entry": null,
+   "result": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1
+    }
+   }
+  },
+  {
+   "name": "clearing one zone of two",
+   "generated": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1,
+     "sides": {
+      "A": {
+       "surface": {
+        "material": {
+         "game": "Brick.Materials.Brick_Brown"
+        }
+       },
+       "band": {
+        "material": {
+         "game": "Kit.Materials.BlueDado"
+        },
+        "mapping": {
+         "mode": "size",
+         "modeV": "fit",
+         "u": 192.0,
+         "v": 192.0,
+         "world": true
+        }
+       }
+      }
+     }
+    }
+   },
+   "zone": "A.surface",
+   "entry": null,
+   "result": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1,
+     "sides": {
+      "A": {
+       "band": {
+        "material": {
+         "game": "Kit.Materials.BlueDado"
+        },
+        "mapping": {
+         "mode": "size",
+         "modeV": "fit",
+         "u": 192.0,
+         "v": 192.0,
+         "world": true
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "a trim",
+   "generated": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1,
+     "sides": {
+      "B": "A"
+     }
+    }
+   },
+   "zone": "trim",
+   "entry": {
+    "material": {
+     "game": "Brick.Materials.Brick_Brown"
+    }
+   },
+   "result": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1,
+     "sides": {
+      "B": "A"
+     },
+     "materials": {
+      "trim": {
+       "material": {
+        "game": "Brick.Materials.Brick_Brown"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "clearing the trim",
+   "generated": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1,
+     "materials": {
+      "trim": {
+       "material": {
+        "game": "Brick.Materials.Brick_Brown"
+       }
+      }
+     }
+    }
+   },
+   "zone": "trim",
+   "entry": null,
+   "result": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1
+    }
+   }
+  },
+  {
+   "name": "a slab top",
+   "generated": {
+    "kind": "fracSlab",
+    "version": 4,
+    "slab": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 192.0,
+     "y0": 0.0,
+     "y1": 192.0,
+     "holes": [],
+     "seed": 1,
+     "look": "floor"
+    }
+   },
+   "zone": "top",
+   "entry": {
+    "material": {
+     "game": "GroundCemetery.Materials.Grass_GreenYellow"
+    }
+   },
+   "result": {
+    "kind": "fracSlab",
+    "version": 4,
+    "slab": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 192.0,
+     "y0": 0.0,
+     "y1": 192.0,
+     "holes": [],
+     "seed": 1,
+     "look": "floor",
+     "materials": {
+      "top": {
+       "material": {
+        "game": "GroundCemetery.Materials.Grass_GreenYellow"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "a slab underside beside its top",
+   "generated": {
+    "kind": "fracSlab",
+    "version": 4,
+    "slab": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 192.0,
+     "y0": 0.0,
+     "y1": 192.0,
+     "holes": [],
+     "seed": 1,
+     "look": "floor",
+     "materials": {
+      "top": {
+       "material": {
+        "game": "GroundCemetery.Materials.Grass_GreenYellow"
+       }
+      }
+     }
+    }
+   },
+   "zone": "underside",
+   "entry": {
+    "material": {
+     "game": "Brick.Materials.Brick_Brown"
+    }
+   },
+   "result": {
+    "kind": "fracSlab",
+    "version": 4,
+    "slab": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 192.0,
+     "y0": 0.0,
+     "y1": 192.0,
+     "holes": [],
+     "seed": 1,
+     "look": "floor",
+     "materials": {
+      "top": {
+       "material": {
+        "game": "GroundCemetery.Materials.Grass_GreenYellow"
+       }
+      },
+      "underside": {
+       "material": {
+        "game": "Brick.Materials.Brick_Brown"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "a ground top",
+   "generated": {
+    "kind": "ground",
+    "version": 5,
+    "ground": {
+     "free": 1,
+     "shape": "patch",
+     "x0": 0.0,
+     "x1": 192.0,
+     "y0": 0.0,
+     "y1": 96.0
+    }
+   },
+   "zone": "top",
+   "entry": {
+    "material": {
+     "game": "Brick.Materials.Brick_Brown"
+    }
+   },
+   "result": {
+    "kind": "ground",
+    "version": 5,
+    "ground": {
+     "free": 1,
+     "shape": "patch",
+     "x0": 0.0,
+     "x1": 192.0,
+     "y0": 0.0,
+     "y1": 96.0,
+     "materials": {
+      "top": {
+       "material": {
+        "game": "Brick.Materials.Brick_Brown"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "the inside is set and left at compile",
+   "generated": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1
+    }
+   },
+   "zone": "inside",
+   "entry": {
+    "material": {
+     "game": "Brick.Materials.Brick_Brown"
+    }
+   },
+   "result": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1,
+     "materials": {
+      "inside": {
+       "material": {
+        "game": "Brick.Materials.Brick_Brown"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "a zone the kind has not",
+   "generated": {
+    "kind": "ground",
+    "version": 5,
+    "ground": {
+     "free": 1,
+     "shape": "patch",
+     "x0": 0.0,
+     "x1": 192.0,
+     "y0": 0.0,
+     "y1": 96.0
+    }
+   },
+   "zone": "underside",
+   "entry": {
+    "material": {
+     "game": "Brick.Materials.Brick_Brown"
+    }
+   },
+   "problem": "zone-unknown"
+  },
+  {
+   "name": "a face zone on a slab",
+   "generated": {
+    "kind": "fracSlab",
+    "version": 4,
+    "slab": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 192.0,
+     "y0": 0.0,
+     "y1": 192.0,
+     "holes": [],
+     "seed": 1,
+     "look": "floor"
+    }
+   },
+   "zone": "A.surface",
+   "entry": {
+    "material": {
+     "game": "Brick.Materials.Brick_Brown"
+    }
+   },
+   "problem": "zone-unknown"
+  },
+  {
+   "name": "an older wall",
+   "generated": {
+    "kind": "fracWall",
+    "version": 3,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1
+    }
+   },
+   "zone": "trim",
+   "entry": {
+    "material": {
+     "game": "Brick.Materials.Brick_Brown"
+    }
+   },
+   "problem": "zones-free"
+  },
+  {
+   "name": "a malformed mapping",
+   "generated": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1
+    }
+   },
+   "zone": "trim",
+   "entry": {
+    "material": {
+     "game": "Brick.Materials.Brick_Brown"
+    },
+    "mapping": {
+     "mode": "size",
+     "u": 64,
+     "v": 64
+    }
+   },
+   "problem": "zone-mapping"
+  },
+  {
+   "name": "a malformed band mapping",
+   "generated": {
+    "kind": "fracWall",
+    "version": 5,
+    "wall": {
+     "free": 1,
+     "x0": 0.0,
+     "x1": 384.0,
+     "openings": [],
+     "seed": 1
+    }
+   },
+   "zone": "A.band",
+   "entry": {
+    "material": {
+     "game": "X.Y.Z"
+    },
+    "mapping": {
+     "mode": "tile",
+     "u": 1,
+     "v": 1
+    }
+   },
+   "problem": "zone-mapping"
+  },
+  {
+   "name": "a model is not a made piece",
+   "generated": {
+    "kind": "model",
+    "version": 1
+   },
+   "zone": "top",
+   "entry": {
+    "material": {
+     "game": "Brick.Materials.Brick_Brown"
+    }
+   },
+   "problem": "kind"
+  }
  ]
 }

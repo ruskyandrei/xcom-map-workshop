@@ -134,8 +134,66 @@ export function strippedRequest(g) {
   return { ...g, [KINDS[g.kind]]: rest };
 }
 
+/** A zone naming the game material `path`, mapped by `mapping` where given (made_materials.py game_zone). */
+export const gameZone = (path, mapping = null) => ({ material: { game: path }, ...(mapping ? { mapping: structuredClone(mapping) } : {}) });
+
+/** Every zone key a request of `kind` may name, the ones offered first (made_materials.py zone_keys). */
+export const zoneKeys = kind => [...(kind === 'fracWall' ? ['A', 'B'].flatMap(X => FACE_ZONES.map(z => `${X}.${z}`)) : []),
+                                 ...(ZONES[kind] ?? []), ...(LATER[kind] ?? [])];
+
+/** {generated} of the request with `zone` naming `entry` (null: naming nothing), or {problem: {code, words}}
+ * (made_materials.py set_zone: a face's zones in its sides entry, its base kept; every other in `materials`). */
+export function setZone(g, zone, entry) {
+  const n = numbersOf(g);
+  if (!n) return { problem: problemOf('kind', 'materials are named on a made wall, floor, roof or ground shape') };
+  if (g.version !== FREE_VERSION[g.kind] || n.free !== 1) return { problem: zonesProblem({ ...g, [KINDS[g.kind]]: { ...n, materials: { x: {} } } }) };
+  if (!zoneKeys(g.kind).includes(zone)) return { problem: problemOf('zone-unknown', `a ${KINDS[g.kind]} has no zone ${zone} (its zones: ${zoneKeys(g.kind).join(', ')})`) };
+  const out = structuredClone(n);
+  if (zone.includes('.')) {
+    const [X, part] = zone.split('.');
+    const sides = record(out.sides) ? { ...out.sides } : {};
+    const v = sides[X];
+    const e = isEntry(v) ? { ...v } : (v === undefined ? {} : { base: v });
+    if (entry === null) delete e[part]; else e[part] = structuredClone(entry);
+    if (FACE_ZONES.some(k => Object.hasOwn(e, k))) sides[X] = e;
+    else if (Object.hasOwn(e, 'base')) sides[X] = e.base;
+    else delete sides[X];
+    if (Object.keys(sides).length) out.sides = sides; else delete out.sides;
+  } else {
+    const m = record(out.materials) ? { ...out.materials } : {};
+    if (entry === null) delete m[zone]; else m[zone] = structuredClone(entry);
+    if (Object.keys(m).length) out.materials = m; else delete out.materials;
+  }
+  const next = { ...g, [KINDS[g.kind]]: out };
+  const p = zonesProblem(next);
+  return p ? { problem: p } : { generated: next };
+}
+
+/** The entry a request names on `zone`, or null. */
+export const zoneOf = (g, zone) => namedZones(g).find(([z]) => z === zone)?.[1] ?? null;
+
 /** A zone's key in words: "face A's surface", "the trim". */
 export const zoneWords = zone => {
   const [X, z] = zone.includes('.') ? zone.split('.') : [null, zone];
   return X ? `face ${X === 'A' ? 1 : 2}'s ${z}` : `the ${z}`;
 };
+
+const STATUS_WORDS = { refused: 'not offered on this kind of piece', unknown: 'not judged by the index', missing: 'no map of the install holds it',
+                       left: 'kept to its look', empty: 'its look draws no slot for it', lost: 'an earlier zone takes its slots' };
+
+/** The record's materials in words for a piece's panel (one line), or '' for a piece that names none: each zone and
+ *  its material, with what the page or the Build does instead where it is not drawn (`answer`: the server's lowering
+ *  as the page keeps it, made_zone_wiring.js; null while it is read). */
+export function zoneLine(generated, answer) {
+  const named = namedZones(generated);
+  if (!named.length) return '';
+  const rows = new Map((answer?.rows ?? []).map(r => [r.zone, r]));
+  const left = new Map(leftZones(generated));
+  const parts = named.map(([zone, entry]) => {
+    const path = entry?.material?.game, what = path ? path.split('.').at(-1) : 'a material from pictures';
+    const r = rows.get(zone), why = left.has(zone) ? 'kept to its look' : r && r.status !== 'named' ? STATUS_WORDS[r.status] ?? r.status
+      : path && answer?.unread?.includes(path) ? 'not drawn here, its look\'s own shown' : null;
+    return `${zoneWords(zone)} ${what}${why ? ` (${why})` : ''}`;
+  });
+  return `Game materials: ${parts.join('; ')}.${answer ? '' : ' (read as it is drawn)'}`;
+}

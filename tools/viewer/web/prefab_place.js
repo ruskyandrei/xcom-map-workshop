@@ -35,7 +35,7 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
                                     madeShape, mapChain, matrixBox, memberOf, meshFor, modelSource, modelsOf, movedMatrix, nextFrame,
                                     physicalBox, previewGroup, readEffectRecords, readLibraryRecords, readModels, recipeLight, recordId, rootName,
                                     saveBuilder, selectionGroup, shellsOf, snapshot, startPlacing, stopPlacing, templateFor,
-                                    track, withStorableCone }) {
+                                    track, withStorableCone, prepareZones = null }) {
   // ---- Prefabs (prefab plan 5.6 and 5.7; prefabs.js, tools/viewer/prefabs.py). A prefab is what a paste makes, saved:
   // added records in a space of its own (the tile grid: the origin a tile corner at ground level), with the groups and
   // buildings among them. Saving a selection writes those records; placing reads them into a clip and pastes it, as one
@@ -270,6 +270,9 @@ export function createPrefabPlace({ $, BUSY_PIECES, actorPose, assetUrl, banner,
     // (placed all the same, as their boxes: a hint, not a piece left out)
     if (missing.length) banner(`${plural(missing.length, 'model')} of ${doc.name} ${missing.length === 1 ? 'is' : 'are'} not in your library (${missing[0].said?.id ?? missing[0].words}): drawn as ${missing.length === 1 ? 'its box' : 'boxes'}, kept, and left out of the Build until ${missing.length === 1 ? 'it is' : 'they are'} back`);
     if (unskinned.length) flashHint(unskinned.length > 1 ? `${unskinned[0]} (and ${unskinned.length - 1} more)` : unskinned[0]);
+    // (the game materials its made pieces name on their zones, read with their mappings so the card and the placing
+    // draw them: made_zone_wiring.js; one not drawn keeps its look's own, said on the piece's panel once placed)
+    await prepareZones?.(entries);
     // its made pieces' meshes asked for now, so the placing preview draws them as they will stand (previewGroup); one
     // the server can't draw shows its donor there, and the paste says why (buildRoot)
     await Promise.all(entries.filter(e => e.state?.generated).map(e => {

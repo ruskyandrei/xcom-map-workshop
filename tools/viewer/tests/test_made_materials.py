@@ -28,6 +28,22 @@ class Cases(unittest.TestCase):
                 if c['generated']['kind'] == 'fracWall':
                     self.assertEqual(made_materials.stripped(c['generated'])['wall'].get('sides'), c['stripped'])
 
+    def test_setting_a_zone(self):
+        cases = json.loads((HERE / 'made_material_cases.json').read_text(encoding='utf-8'))['setZone']
+        self.assertGreaterEqual(len(cases), 15)
+        for c in cases:
+            with self.subTest(c['name']):
+                before = copy.deepcopy(c['generated'])
+                try:
+                    got = dict(result=made_materials.set_zone(c['generated'], c['zone'], c['entry']))
+                except made_materials.ZoneError as error:
+                    got = dict(problem=error.code)
+                    self.assertGreater(len(str(error)), 10)
+                self.assertEqual(got, {k: c[k] for k in ('result', 'problem') if k in c})
+                self.assertEqual(c['generated'], before)
+                if 'result' in c:
+                    self.assertEqual(made_materials.zone_of(c['result'], c['zone']), c['entry'])
+
     def test_a_record_naming_nothing_is_itself(self):
         g = next(c['generated'] for c in CASES if c['name'] == 'a wall naming nothing')
         self.assertIs(made_materials.stripped(g), g)

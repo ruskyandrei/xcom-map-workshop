@@ -29,7 +29,7 @@ import { gameToView } from './handles.js';
 import { CORNERS, marksNow, middleOf } from './diagonal_marks.js';
 import { tileCorner } from './map_grid.js';
 
-export function createTestApi({ $, showOpen, precachePictures, pageTables, models, modelsTab, assetView, assetWindow, modelLight, addVolumes, addWallOpening, alignToGamePose, alignToGrid, alignToLevel,
+export function createTestApi({ $, showOpen, precachePictures, pageTables, models, modelsTab, assetView, assetWindow, modelLight, zones, setWall, addVolumes, addWallOpening, alignToGamePose, alignToGrid, alignToLevel,
                                 allBuildings, applyPrefabDocument, applyState,
                                 bombHelperFix, boxOf, BUILD_TOOLS, builderDocument, builderRecords,
                                 buildingsFromVolumes, camera, changes, choosePrefab, chosenStorey, clearMap, clearParts, clearPlan,
@@ -118,6 +118,10 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, model
     setMadeLook: (id, kind, look) => setMadeLook(roots.get(id), kind, look),
     // a made wall's faces (the wall faces from any look plan): face X a side of a look (lookFromEntry's), or matched
     setWallFace: (id, X, look, side) => setWallFace(roots.get(id), X, look, side), matchFace: (id, X) => matchFace(roots.get(id), X),
+    // a made piece's zone naming a game material by its path, or none (made_zone_wiring.js: one undo step, through the
+    // record's rule), and what a zone names, its row as the Build lowers it and what each of its slots is drawn in
+    setZoneMaterial: (id, zone, path, mapping = null) => zones.setZoneMaterial(id, zone, path, { setWall, mapping }),
+    zoneMaterialOf: (id, zone) => zones.zoneMaterialOf(id, zone),
     catalogued, lookFromEntry, storedLook,
     wallDrawing: () => wallDrawing && { look: wallDrawing.look.id, donor: wallDrawing.look.donor ?? null, room: wallDrawing.room, slab: wallDrawing.slab, roof: wallDrawing.roof, ground: wallDrawing.ground,
                                         ready: Boolean(wallDrawing.template && (!wallDrawing.roof || wallDrawing.roofTemplate)), drawing: Boolean(wallDrawing.start),

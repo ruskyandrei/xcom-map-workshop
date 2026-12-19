@@ -159,6 +159,22 @@ class ZoneTests(unittest.TestCase):
         spec, report = compile_with([made(bar_one)])
         self.assertTrue(report['ok'])
 
+    def test_the_pages_answer_is_the_builds_lowering(self):
+        import zone_edits
+        g = wall(sides=dict(A=dict(surface=zone(BRICK)), B=dict(base='A', band=zone(DADO))), materials=dict(trim=zone(CHUNK)))
+        answer = zone_edits.page_answer(g, table())
+        self.assertEqual(answer['slots'], [dict(slot=0, path=BRICK), dict(slot=1, path=BRICK)])
+        self.assertEqual([(r['zone'], r['status']) for r in answer['rows']],
+                         [('A.surface', 'named'), ('B.band', 'lost'), ('trim', 'refused')])
+        self.assertEqual(answer['slotMapping'], [dict(face='A', slots=[0, 1], surface=dict(mode='size', u=192.0, v=192.0, world=True))])
+        # (the compile of the same piece puts the same slots on its copy)
+        spec, _ = compile_with([made(g)])
+        self.assertEqual([r['slot'] for r in native_made(spec)[0]['materialSlots']], [0, 1])
+        slab = dict(SLAB, slab=dict(SLAB['slab'], materials=dict(top=zone(GRASS))))
+        self.assertEqual(zone_edits.page_answer(slab, table())['surfaces'], dict(top=dict(mode='size', u=384.0, v=384.0, world=True)))
+        with self.assertRaises(ValueError):
+            zone_edits.page_answer(dict(WALL, version=3, wall=dict(WALL['wall'], materials=dict(trim=zone(BRICK)))), table())
+
     def test_a_piece_naming_nothing_compiles_as_before(self):
         a, _ = compiler.compile_project(document((), [made(WALL)], schemaVersion=24), scene())
         b, _ = compile_with([made(WALL)])

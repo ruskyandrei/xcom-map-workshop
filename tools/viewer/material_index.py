@@ -808,6 +808,26 @@ class MaterialIndexRunner:
                     missing=[p for p in paths_ if p not in found],
                     entries={p: compact(e) if e else None for p, e in resolved.items()})
 
+    def zones(self, generated):
+        """What the page draws a made piece's named zones from (POST /materials/zones.json {generated}): the request
+        lowered as the Build lowers it (tools/editor/zone_edits.py page_answer, on a capture of its materials from the
+        index: material_source.capture), dict(kind, slotMapping?, surfaces?, slots [{slot, path}], rows)."""
+        import made_materials
+        import material_source
+        paths.use('editor')
+        import zone_edits
+        if not isinstance(generated, dict) or made_materials.problem(generated):
+            raise ProjectError(400, "Send {generated}: a made wall, floor, roof or ground shape of the free form whose "
+                                    "materials the editor reads%s" % (
+                                        ': %s' % made_materials.problem(generated)[1] if isinstance(generated, dict)
+                                        and made_materials.problem(generated) else ''))
+        wanted = [made_materials.path_of(e) for _, e in made_materials.named(generated) if made_materials.path_of(e)]
+        table = lambda: material_source.capture(self.cache, self.install(), wanted, self.imported, index=self.index())  # noqa: E731
+        try:
+            return zone_edits.page_answer(generated, table)
+        except ValueError as error:
+            raise ProjectError(400, str(error))
+
     def texture(self, digest, swatch=False):
         return texture_file(self.cache, self.install(), digest, swatch, self.index(), self.imported)
 

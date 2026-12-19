@@ -57,6 +57,7 @@ import { createAlign } from './align.js';
 import { createLibraryTemplates } from './library_templates.js';
 import { createClipboard } from './clipboard.js';
 import { createMadeLooksWiring } from './made_looks_wiring.js';
+import { createZoneWiring } from './made_zone_wiring.js';
 import { createMadeDrawing } from './made_drawing.js';
 import { createMadeHandles } from './made_handles.js';
 import { createMadeMapping } from './made_mapping_wiring.js';
@@ -242,6 +243,8 @@ const { addedObject, addRoots, baseMatrix, boundsOf, boxOf, buildPieces, buildRo
   assetUrl: url => assetUrl(url), coverVersion: (version, type) => coverVersion(version, type),
   drawBroken: root => drawBroken(root), flashHint: message => flashHint(message), isMade: o => isMade(o),
   select: (id, add, keep) => select(id, add, keep), wantFaceTemplate: look => wantFaceTemplate(look),
+  // (the game materials made pieces name on their zones: made_zone_wiring.js, made further down)
+  wantZones: generated => zones.wantZones(generated),
   // (the placed models, made just below: called through)
   builtModel: root => models.builtModel(root), modelShape: (template, generated) => models.modelShape(template, generated) });
 const gizmo = createGizmo({ world, camera, dom: renderer.domElement, orbit: controls, roots: allRoots, baseMatrix, onEdit: editChanged,
@@ -469,7 +472,8 @@ const { applyState, changes, currentStateKey, editState, projectNote } = createD
   // the materials made shapes' skins name: library_templates.js loadSkinMaterials)
   loadForeignTemplates: async (added, progress, templates) => [
     ...(await templates?.(progress) ?? await loadForeignTemplates(added, progress)), ...await loadFaceTemplates(added),
-    ...await loadSkinMaterials(shellsOf(added)), ...modelNotes(await models.readModels(models.modelsOf(added)))],
+    ...await loadSkinMaterials(shellsOf(added)), ...modelNotes(await models.readModels(models.modelsOf(added))),
+    ...await zones.loadZoneMaterials(added)],
   memberOf, modelSource: record => models.modelSource(record), movedMatrix, prepareShapes, removeRoots, sceneChanged, templateFor,
   // (made with the map grid, further down: called through, since they are not made yet while this runs)
   ownSize: () => ownSize(), setStage: next => setStage(next),
@@ -543,6 +547,8 @@ const { choosePrefab, drawPrefabPictures, prefabClip, prefabPlacementProblem, pr
   madeShape, memberOf, movedMatrix, nextFrame, physicalBox, readEffectRecords, readLibraryRecords, recipeLight, recordId,
   rootName, saveBuilder, selectionGroup, shellsOf, templateFor, track, withStorableCone,
   meshFor: generated => models.meshFor(generated), modelSource: record => models.modelSource(record),
+  // (the game materials its made pieces name on their zones: made_zone_wiring.js, made further down)
+  prepareZones: entries => zones.prepareZones(entries),
   modelsOf: records => models.modelsOf(records), readModels: ids => models.readModels(ids),
   // (made with the selection, further down: called through, since they are not made yet while this runs)
   copyable: () => copyable(), gridNow: root => gridNow(root),
@@ -957,6 +963,9 @@ const { applyWall, applyWallSoon, cancelPointDrag, changeWall, dropQueuedWall, e
   // (made further down: called through, since they are not made yet while this runs)
   groundPanel: root => groundPanel(root), slabPanel: root => slabPanel(root), startWallDraw: e => startWallDraw(e),
   wallPanel: root => wallPanel(root) });
+// The game materials made pieces name on their zones (made_zone_wiring.js): asked of the server as they are drawn.
+const zones = createZoneWiring({ applyWall: (root, state) => applyWall(root, state), wallState: root => wallState(root),
+                                 madeShape, material, materialCache, materialKey, track });
 // The made pieces' looks (made_looks_wiring.js): the look each tool draws in, the look picker's samples and choice,
 // the eyedropper, a made piece's look changed and its Look row.
 const { closeLookPicker, loadFaceTemplates, lookPickAt, lookRow, matchFace, openLookPicker, prepareSample,
@@ -1193,7 +1202,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening, read = 
     setDiagonalShown, pickedMarks, pickMarks, diagonalGizmo, diagonalWarnings, showOpen, precachePictures,
     setPatchesShown, patchesState, patchPartsAt, pickLevel, pickChange, pickArea,
     pageTables: () => ({ meshes: geometryCache.size, materials: materialCache.size, textures: texturePromises.size, records: libraryRecords.size }),
-    models, modelsTab, assetView, assetWindow, modelLight,
+    models, modelsTab, assetView, assetWindow, modelLight, zones, setWall,
     $, addVolumes, addWallOpening, allBuildings, applyPrefabDocument, bombHelperFix, boxOf, BUILD_TOOLS, pickAll, sizeHandleScreens, typedSize, resetSize, sizeWhy,
     applyState: async (...args) => {
       if (!await restoreOriginals()) throw Error('Could not restore the original pieces.');

@@ -4,7 +4,7 @@
 // Run: node tools/viewer/tests/made_materials_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { bases, faceBase, leftZones, namedZones, strippedRequest, zonesProblem, zoneWords } from '../web/made_materials.js';
+import { bases, faceBase, gameZone, leftZones, namedZones, setZone, strippedRequest, zoneKeys, zoneOf, zonesProblem, zoneWords } from '../web/made_materials.js';
 
 const cases = JSON.parse(readFileSync(new URL('./made_material_cases.json', import.meta.url), 'utf8')).cases;
 assert.ok(cases.length >= 40);
@@ -16,6 +16,20 @@ for (const c of cases) {
   assert.deepEqual(leftZones(c.generated), c.left, c.name);
   if (c.generated.kind === 'fracWall') assert.deepEqual(strippedRequest(c.generated).wall.sides ?? null, c.stripped, c.name);
 }
+// setting a zone (made_materials.py set_zone): the same request or the same refusal
+const setCases = JSON.parse(readFileSync(new URL('./made_material_cases.json', import.meta.url), 'utf8')).setZone;
+for (const c of setCases) {
+  const before = structuredClone(c.generated);
+  const got = setZone(c.generated, c.zone, c.entry);
+  if (c.problem) assert.equal(got.problem?.code, c.problem, c.name);
+  else {
+    assert.deepEqual(got.generated, c.result, c.name);
+    assert.deepEqual(zoneOf(got.generated, c.zone), c.entry, c.name);
+  }
+  assert.deepEqual(c.generated, before, c.name);
+}
+assert.deepEqual(gameZone('A.B.C'), { material: { game: 'A.B.C' } });
+assert.deepEqual(zoneKeys('ground'), ['top', 'sides']);
 // a face's base, and the sides with none named left as they were
 assert.equal(faceBase({ surface: {} }, 'B'), 'B');
 assert.equal(faceBase({ base: 'A', band: {} }, 'B'), 'A');

@@ -36,6 +36,7 @@ field. A face left as a letter or {look, side} names nothing, as before.
                             face's zones
   path_of(entry)            a zone's game path, or None
 """
+import copy
 from pathlib import Path
 import sys
 
@@ -267,6 +268,81 @@ def stripped(generated):
     return dict(generated, **{key: out})
 
 
-__all__ = ['KINDS', 'FREE_VERSION', 'ZONES', 'FACE_ZONES', 'LATER', 'ZONE_ORDER', 'MAPPING_ROLE', 'is_entry',
+class ZoneError(ValueError):
+    """A zone that can't be set: its `code` and words (set_zone)."""
+
+    def __init__(self, code, words):
+        super().__init__(words)
+        self.code = code
+
+
+def game_zone(path, mapping=None):
+    """A zone naming the game material `path` ('Package.Group.Name'), mapped by `mapping` (a surface of uv_mapping's
+    form) where given."""
+    return dict(material=dict(game=path), **({'mapping': copy.deepcopy(mapping)} if mapping else {}))
+
+
+def zone_keys(kind):
+    """Every zone key a request of `kind` may name, the ones offered first."""
+    faces = ['%s.%s' % (X, z) for X in 'AB' for z in FACE_ZONES] if kind == 'fracWall' else []
+    return faces + list(ZONES.get(kind, ())) + list(LATER.get(kind, ()))
+
+
+def set_zone(generated, zone, entry):
+    """A copy of the request with `zone` naming `entry` (a zone, game_zone's form) or, for None, naming nothing: a
+    wall's face zone ('A.surface', 'B.band') in that face's sides entry (the face's base kept as it was; a face left
+    naming nothing goes back to its base, or out), every other in `materials` (out when it names nothing). ZoneError
+    where the request is not a made piece of the free form, has no such zone, or would not be one the rule reads."""
+    n = _numbers(generated)
+    kind = (generated or {}).get('kind') if _record(generated) else None
+    if n is None:
+        raise ZoneError('kind', 'materials are named on a made wall, floor, roof or ground shape')
+    if generated.get('version') != FREE_VERSION[kind] or n.get('free') != 1:
+        raise ZoneError('zones-free', problem(dict(generated, **{KINDS[kind]: dict(n, materials={'x': {}})}))[1])
+    if zone not in zone_keys(kind):
+        raise ZoneError('zone-unknown', 'a %s has no zone %s (its zones: %s)' % (KINDS[kind], zone, ', '.join(zone_keys(kind))))
+    out = copy.deepcopy(n)
+    if '.' in zone:
+        X, part = zone.split('.')
+        sides = dict(out.get('sides') or {}) if _record(out.get('sides')) else {}
+        value = sides.get(X)
+        e = dict(value) if is_entry(value) else ({} if value is None else {'base': value})
+        if entry is None:
+            e.pop(part, None)
+        else:
+            e[part] = copy.deepcopy(entry)
+        if any(k in e for k in FACE_ZONES):
+            sides[X] = e
+        elif 'base' in e:
+            sides[X] = e['base']
+        else:
+            sides.pop(X, None)
+        if sides:
+            out['sides'] = sides
+        else:
+            out.pop('sides', None)
+    else:
+        m = dict(out.get('materials') or {}) if _record(out.get('materials')) else {}
+        if entry is None:
+            m.pop(zone, None)
+        else:
+            m[zone] = copy.deepcopy(entry)
+        if m:
+            out['materials'] = m
+        else:
+            out.pop('materials', None)
+    g = dict(generated, **{KINDS[kind]: out})
+    p = problem(g)
+    if p:
+        raise ZoneError(*p)
+    return g
+
+
+def zone_of(generated, zone):
+    """The entry the request names on `zone`, or None."""
+    return dict(named(generated)).get(zone)
+
+
+__all__ = ['KINDS', 'FREE_VERSION', 'ZONES', 'FACE_ZONES', 'LATER', 'ZONE_ORDER', 'MAPPING_ROLE', 'ZoneError', 'is_entry',
            'face_base', 'face_zones', 'bases', 'path_of', 'zone_problem', 'problem', 'named', 'left', 'document_paths',
-           'stripped']
+           'stripped', 'game_zone', 'zone_keys', 'set_zone', 'zone_of']
