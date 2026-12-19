@@ -6376,6 +6376,84 @@ behind the editor's Destructible and Health lines (export 17, `scene_metadata.de
   URB_ResearchOutpost). The native code gives each of their fragments a health of 1 (read 4 December 2026, not
   played on an unassigned donor). The editor now shows 1 HP per fragment. F-423 tested an explicit 1 HP.
 
+## A model's slots on their bases (the asset library plan, stage L1d)
+
+### F-690 · The install's DXT5 colour textures save no CompressionNoAlpha
+**Read** (19 December 2026, stage L1d; the install's maps read offline).
+- A colour texture with an alpha (`CountryRoadRubble_DIFF`, `TrimsetCK_GB_DIFF`, `WallBrickC_DarkRed_DIFF` among
+  them) saves `Format PF_DXT5` and neither `CompressionNoAlpha` nor `SRGB` nor `LODGroup` (the class's defaults); a
+  DXT1 colour texture (`butcherFloor_B_DIF`, `WoodFloorB_DIF`) saves `CompressionNoAlpha` true. The Build's DXT5
+  textures are saved so (`material_make.texture_data`). Their mips under 4 by 4 record 4 by 4 sides and one block, as
+  the game's own do.
+
+### F-691 · Mips under 4 by 4 were spread across their block; now at its top left
+**Fixed** (19 December 2026, stage L1d; `material_make.WRITER_VERSION` 3, [`dxt5.py`](../tools/bake/dxt5.py) `pad`).
+- Version 2 encoded a 2 by 2 or 1 by 1 mip by resizing it to fill its 4 by 4 block; a decoder reads the texels at the
+  block's top left, so those levels held the wrong colours. Every mip is now padded to whole blocks by repeating its
+  last row and column, its texels at the top left, DXT1 and DXT5 alike; an independent decode of every level,
+  including 1 by N and the last sub-block ones, holds it (`test_dxt5.py`). Every model's textures are made again once.
+
+### F-692 · PROP_Glass's program reads one reflection texture and a fixed opacity of 0.1
+**Read** (19 December 2026, stage L1d; the master's compiled default program and its two permuted ones, offline).
+- The master's default shader map (found in the install's shader cache by its root, no switches) has two uniforms:
+  `SelectionColor` and one texture, `ReflectionMap`. Its other parameters (`Opacity`, `GlassColor`, `Inner_Opacity`,
+  `Outer_Opacity`, `RefBrightness`, `Reflection_Value`, `CubeMap`, `CubeMapReflection`) are not read by that program:
+  its opacity is a folded 0.1. Of the install's 44 instances, 37 carry a permutation of their own (they would need
+  their compiled resource brought, matched by switches, which the Build does not do); 7 do not, and none of those sets
+  `ReflectionMap`.
+- So a BLEND slot is built on the master with no permutation, by the recipe, its `ReflectionMap` one colour (the base
+  colour's factor times its picture's mean): the slot's picture, its opacity and its highlight are lost, the slot's
+  notes say so (`slot-glass`). The master names `PhysicalMaterials.PM_Glass`, which the instance inherits.
+
+### F-697 · An instance written from names and values is the control, byte for byte
+**Read** (19 December 2026, stage L1d; [`material_recipe.py`](../tools/bake/material_recipe.py), on the install's
+URB_Bar).
+- Given the control's own textures, EmsValue and physical material, the recipe's data is the copy route's 760 bytes
+  exactly, its expression GUIDs its master's (read from its Expressions by parameter name), its ParentLightingGuid
+  the master's LightingGuid, its ReferencedTextureGuids the master's count of zero GUIDs (3, 2, 2, 1 and 2 for the five
+  bases). Its export entry has the control's class, flags (`0x000F000500000000`), export flags (1), no archetype and
+  the same tail. The game run EXP-196 is to show the two drawn alike.
+
+### F-698 · A cut-out on PROP_DifOpc_Nrm or PROP_Objects: the master's folded threshold of 1/3, the file's cutoff mapped onto it
+**Built offline, not yet played** (19 December 2026, stage L1d; EXP-196 to judge).
+- Both masters' compiled programs cut where the alpha (the colour's for `PROP_DifOpc_Nrm`, the packed mask's for
+  `PROP_Objects`) is below a folded 1/3 (their `OpacityMaskClipValue` is not saved). The file's cutoff is honoured by
+  the alpha written: below it `a / c / 3`, above it `1/3 + (a - c) / (1 - c) * 2/3` (`material_make.cut`).
+- Each mip's coverage is held to the first's (`keep_coverage`: the highest texels kept, the threshold midway between
+  the lowest kept and the highest cut; values equal but for float noise kept or cut whole, whichever share is nearer)
+  and the DXT5 alpha encoder keeps every texel on its side of 1/3. Measured, decoded from the trial's built package
+  (EXP-196's grilles: six bars across 128 texels), from 128 down to 1 texel: the hard grille 0.647, 0.613, 0.625,
+  0.625, 0.75, then whole (plain filtering 0.647, 0.684, 0.75, 0.812, then whole); the soft grille cut at 0.5 0.438
+  four levels, 0.25 at 8 by 8, then cut whole (plain 0.483, 0.457, 0.484, 0.5, 0.75, then whole: the bars thicken to a
+  solid sheet); a noisy grille (the tests') within 0.06 of its first share down to 4 by 4. Below 16 by 16 even bars
+  are narrower than a texel and no scale keeps them: the level is the nearer of whole and none. Before the float-noise
+  rule the soft grille's 4 by 4 and 2 by 2 levels came out whole (found by this trial, fixed before it was built).
+
+### F-699 · PROP_DifEms_Nrm: an opaque base with no packed mask, glowing by its colour's alpha
+**Built offline, not yet played** (19 December 2026, stage L1d; EXP-196 to judge).
+- Its default program reads `Diffuse`, `Normal`, `Tile`, `SpcColor_SpcGloss`, `SpcContrast` and `EmsValue` (default
+  0); the glow is the colour times its alpha times `EmsValue`. It saves no BlendMode (opaque: no masked pass) and needs
+  one texture fewer than `PROP_Objects` (the packed mask: the specimen's, 512 a side, is a 175,306-byte export); it loses the per-texel
+  shine (one grey highlight, `slot-shine-one`) and, where the slot glows, takes a DXT5 colour (twice DXT1's bytes). A
+  slot that does not glow keeps `EmsValue` 0. Built where a slot's record asks it.
+
+### F-700 · A double-sided slot's backs: its faces again, turned round, in charts of their own
+**Built offline, not yet played** (19 December 2026, stage L1d; EXP-196 to judge).
+- `asset_model.with_backs` draws each triangle of such a slot again with its corners turned round, its normals
+  reversed and its tangents' sign turned (the same direction across the picture), in a part of its own so its light
+  charts are its own and a second unwrap's coordinates, which the front's backs share, overlap no front's. The
+  collision is the front's. Off by default (`slot-one-sided` says the backs are not drawn); a slot's record turns them
+  on (`backs`), its triangles, charts and weight counted.
+
+### F-701 · BLDG_Enterable written by the recipe: a made piece's material from two pictures (groundwork)
+**Built offline, not yet played** (19 December 2026, stage L1d; EXP-196's made pieces to judge).
+- The master's default program (its switches off) reads `Diffuse_Base`, `Normal_Base`, `SpcColor_SpcGloss` and
+  `TileXY` (default 1); it saves no BlendMode (opaque) and is the one of the five masters marked
+  `bUsedWithFracturedMeshes`. `material_make.picture_textures` makes its two textures from a
+  colour and a normal picture (green turned round); `material_recipe` writes the instance (no physical material of its
+  own: the master's). The trial writes it, and the control copied with the same pictures, into the staged map as
+  objects of the map, the made pieces' slots pointed at them. What a later stage needs is in the plan's report.
+
 ## Models that break (the asset library plan, stage B0)
 
 Read offline on 18 December 2026 over the 152 maps a project can be made on (41,262 props), with

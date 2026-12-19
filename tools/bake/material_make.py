@@ -127,11 +127,15 @@ def coverage(alpha, threshold=material_bases.THRESHOLD):
     return float((np.asarray(alpha) >= threshold).mean())
 
 
+EQUAL = 1e-9             # (alphas this close are one value to keep_coverage: float noise, not a picture's own)
+
+
 def keep_coverage(alpha, target, threshold=material_bases.THRESHOLD):
     """`alpha` scaled (and clipped to 1) so that its coverage is as near `target` as a scale makes it (the module's
     notes): the texels kept are the highest ones, as many as the target asks (a run of equal values kept or cut whole,
-    whichever comes nearer), and the threshold falls midway between the lowest kept and the highest cut, so the
-    encoding's rounding moves none across it."""
+    whichever share comes nearer the target), and the threshold falls midway between the lowest kept and the highest
+    cut, so the encoding's rounding moves none across it. Values within EQUAL of each other are one value: a box
+    filter of even bars leaves a small mip's texels equal but for float noise, which no scale can split."""
     a = np.asarray(alpha, np.float64)
     if a.size == 0 or a.max() <= 0:
         return a
@@ -140,11 +144,11 @@ def keep_coverage(alpha, target, threshold=material_bases.THRESHOLD):
     k = int(round(float(target) * n))
     positive = int((order > 0).sum())
     k = min(max(k, 0), positive)            # (a texel of no alpha is never kept)
-    if 0 < k < n and order[k - 1] == order[k]:
-        # (a run of equal values: kept whole or cut whole, whichever comes nearer the target; kept on a tie)
-        v = order[k - 1]
-        first, last = int(np.argmax(order == v)), int(n - 1 - np.argmax(order[::-1] == v))
-        k = first if (k - first) < (last + 1 - k) else min(last + 1, positive)
+    if 0 < k < n and order[k - 1] - order[k] <= EQUAL:
+        # (a run of equal values: kept whole or cut whole, whichever share comes nearer the target; kept on a tie)
+        near = np.abs(order - order[k - 1]) <= EQUAL
+        first, last = int(np.argmax(near)), int(n - 1 - np.argmax(near[::-1]))
+        k = first if abs(float(target) - first / n) < abs((last + 1) / n - float(target)) else min(last + 1, positive)
     if k == 0:
         return np.clip(a * (threshold * 0.5 / order[0]), 0.0, 1.0)
     low = order[k - 1]

@@ -144,6 +144,18 @@ class Plans(unittest.TestCase):
                 asset_model.geometry(rec, sf.bases_model())
             self.assertEqual(path.read_bytes(), before)
 
+    def test_the_offered_table_is_the_support_tables_rows(self):
+        """material_bases.OFFERED is the support table's section on the Build's bases (its statuses and evidence's EXP)."""
+        text = (HERE.parents[2] / 'research' / 'evidence' / 'asset-library-support.md').read_text(encoding='utf-8')
+        section = text.split("## A model's slots on the Build's bases", 1)[1].split('\n## ', 1)[0]
+        rows = {}
+        for line in section.splitlines():
+            cells = [c.strip() for c in line.strip().strip('|').split('|')]
+            if len(cells) == 6 and cells[0] not in ('Base', '---'):
+                key = ('backs',) if cells[0] == 'backs' else (cells[0].strip('`'), cells[1], cells[2])
+                rows[key] = 'played' if 'played**' in cells[3] else 'built' if cells[3].startswith('built') else cells[3]
+        self.assertEqual(rows, {k: v[0] for k, v in material_bases.OFFERED.items()})
+
     def test_a_request_names_each_slots_plan_or_none(self):
         import model_writer
         rec = record()

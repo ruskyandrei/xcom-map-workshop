@@ -2271,6 +2271,78 @@ in stage B1, after the game run EXP-194). The findings are F-610 to F-615.
 - **Several cuts** break as one through the Build's break groups (`breakGroup` on each cut's copy: `AffectedChildren`
   both ways, F-612).
 
+### 26.8 A model's slots on their bases (19 December 2026, asset library stage L1d)
+
+Each slot is built on a **base**, a master of the game's (`GEN_MaterialParents.Master_Materials.<base>`, Firaxis's own,
+the same in every map that holds it; URB_Bar holds all five), by one of two **routes**:
+[material_bases.py](../tools/bake/material_bases.py) is the table, [model_writer.py](../tools/bake/model_writer.py)
+writes it. The findings are F-690 to F-701.
+
+| base | what it draws | texture parameters (role) | values | route | a slot of kind |
+| --- | --- | --- | --- | --- | --- |
+| `PROP_Objects` | masked by its packed mask's alpha past 1/3 | Diffuse, Spc_Ems_Mpc_Opc, Normal | EmsValue | copy (default), recipe | opaque; a cut-out by the mask's alpha when asked |
+| `PROP_DifOpc_Nrm` | masked by the colour's alpha past 1/3 | Diffuse (DXT5), Normal | SpcColor_SpcGloss | recipe | a cut-out (the default) |
+| `PROP_DifEms_Nrm` | opaque; glow = colour × its alpha × EmsValue | Diffuse (DXT5 where it glows), Normal | EmsValue (only where it glows: the master's is 0), SpcColor_SpcGloss | recipe | opaque, when asked |
+| `PROP_Glass` | translucent; its compiled program reads ReflectionMap and a folded opacity of 0.1 | ReflectionMap (Tint: one colour, 4 by 4) | none | recipe | see-through (the default) |
+| `BLDG_Enterable` | opaque (its switches off) | Diffuse_Base, Normal_Base | SpcColor_SpcGloss | recipe | none: a made piece's (groundwork) |
+
+- **The copy** (`material_make.instance_data`): the played control (URB_Bar's `ArcadeMachine.Materials.ArcadeMachine`)
+  copied, its textures and EmsValue set. **The recipe** ([material_recipe.py](../tools/bake/material_recipe.py)): every
+  byte made from the master's facts (`master_facts`: its LightingGuid, its count of ReferencedTextureGuids, each
+  parameter's ExpressionGUID from its Expressions) and the slot's values: a net index; ScalarParameterValues,
+  TextureParameterValues, VectorParameterValues (each element ParameterName, ParameterValue, ExpressionGUID, None;
+  an array with no value left out); PhysMaterial (`PhysicalMaterials.PM_Metal`, XComGame's, imported; none on
+  `PROP_Glass`, whose master names `PM_Glass`); Parent; ReferencedTextureGuids (the master's count, zero);
+  ParentLightingGuid (the master's LightingGuid); LightingGuid (`lighting_guid(name)`); None; no native data. Its export:
+  class `MaterialInstanceConstant`, object flags `0x000F000500000000`, export flags 1, no archetype, under the
+  `XComMapEdGeo.Materials` group; a recipe's textures the same with `0x000F000400000000`. Given the control's values it
+  is the control's 760 bytes exactly (F-697).
+- **The table** (`OFFERED`): (base, kind, route) and `('backs',)` with a status: `played` (offered) or `built` (built
+  and checked offline, not yet drawn in the game: EXP-196). Only the played `PROP_Objects` copy of an opaque slot is
+  offered today. A trial builds the others by `TRYING` or the environment variable `XMW_TRY_BASES` (`base/kind/route`,
+  `backs`, `*`), which the Build's own tools read too. `state()` names the table as it stands; the geometry cache's
+  entries, the page's files and the forecast's kept tables are made under it.
+- **A slot's plan** (`material_bases.plan(material, slot)`): its kind from the file (`OPAQUE`, `MASK`, `BLEND`), its
+  base (the record's `base` where it serves that kind, else the kind's default), its route (the base's first), its
+  cutoff (the file's, MASK only), its backs (the record's, double-sided or not). A kind whose base is not offered is
+  built opaque on `PROP_Objects` by the copy, never silently: `slot-opaque` names the base it would be built on;
+  `slot-base-unavailable` for an opaque base asked, `slot-backs-unavailable` for backs; a base that draws another kind,
+  `slot-base-kind`. The compiler gives those three as warnings (`model-slot-...`), the rest as notes.
+- **The geometry's slot rows** (`model_slots.rows`, `asset_model.geometry`'s `materials`): `alpha` (as read), `built`
+  (`OPAQUE`, `MASK` or `BLEND`), `base`, `route`, `cutoff`, `backs`, `bases` (those that serve it, the default first),
+  `asked` (the record's base), `doubleSided`, `glow`, `notes` (adding `slot-cutout`, `slot-glass`, `slot-glow-lost`,
+  `slot-shine-one`, `slot-backs`).
+- **The record** (asset schema 1, [asset_store.py](../tools/viewer/asset_store.py)): a slot may carry `base` (one of
+  `SLOT_BASES`: PROP_Objects, PROP_DifOpc_Nrm, PROP_DifEms_Nrm, PROP_Glass) and `backs` (true or false). Both are
+  optional and none is written by itself, so a record without them reads, builds and stays byte for byte as it was;
+  `reset_slot` takes them away with the glow and the material.
+- **The request** (the compiler's `build.slots`, [model_edits.py](../tools/editor/model_edits.py) `slot_plans`): each
+  slot's `{base, route, built, cutoff, backs}`, left out where every slot is opaque on the control's copy with no backs
+  (such a request is as before L1d). `model_writer.slot_plans` reads it; a request without it builds every slot as
+  before. A base's master that a map lacks is brought from URB_Bar by the staging (`material_bases.needs`, through
+  [wall_faces.py](../tools/bake/wall_faces.py) `skin_donors`).
+- **Textures** ([material_make.py](../tools/bake/material_make.py), `WRITER_VERSION` 3; [dxt5.py](../tools/bake/dxt5.py)):
+  a role whose base reads an alpha is DXT5 (`PROP_DifOpc_Nrm`'s Diffuse with the cut-out's alpha, `PROP_DifEms_Nrm`'s
+  with the glow mask, `PROP_Objects`'s packed mask with the cut-out's alpha), saving `Format PF_DXT5` and no
+  `CompressionNoAlpha` (the install's DXT5 colour textures save none, F-690); every other DXT1 as before. A cut-out's
+  alpha is the file's mapped so its cutoff falls on the masters' folded 1/3 (`cut`), each mip's coverage held to the
+  first's (`keep_coverage`) and its texels kept on their side of 1/3 by the encoder (`dxt5.encode_alpha`'s threshold).
+  Mips under 4 by 4 are one block with their texels at its top left (F-691). The glass's ReflectionMap is one colour
+  (Tint, 4 by 4, sRGB): the base colour's factor times its picture's mean.
+- **Backs** ([asset_model.py](../tools/bake/asset_model.py) `with_backs`, `ASSET_MODEL_VERSION` 5): each triangle of a
+  slot whose plan has backs drawn again, corners turned round, normals reversed, tangent signs turned, in a part of its
+  own (`<part> (back)`: light charts of its own; a second unwrap's coordinates, shared with the front, overlap no
+  front's), the collision the front's; the geometry's `back` marks them. The writer refuses a request whose backs and
+  geometry differ ("compile it again").
+- **What the page draws** ([asset_page.py](../tools/viewer/asset_page.py), `PAGE_VERSION` 3): each slot on its base,
+  section 27's record adding each slot's `base`, `draws` and `backs`, each texture's `format`, and an `approximation`
+  naming a slot drawn plainly and why. See 27's note.
+- **Weight** ([model_weight.py](../tools/bake/model_weight.py) `WEIGHT_VERSION` 3,
+  [asset_weight.py](../tools/viewer/asset_weight.py)): DXT5 textures, a recipe instance at its own length
+  (`material_bases.recipe_length`), backs among the mesh's triangles, and a brought master (`master_rows`: the master,
+  its expressions, the textures they name, its physical material; measured where the map the project was made on lacked
+  it, forecast for a map other than URB_Bar).
+
 ## 27. What the page reads of the user's assets (18 December 2026, asset library stage L2a)
 
 The page reads the user's models through the server ([asset_page.py](../tools/viewer/asset_page.py), the store
@@ -2336,6 +2408,15 @@ The page reads the user's models through the server ([asset_page.py](../tools/vi
   **`GET /assets/models/<id>/collision.json?mode=<mode>&cell=<cell>`**: `{id, mode, cell, solids, notes}`, the solids
   a mode (and for boxes a cell; none: the record's) would make at the saved size and pivot, with their notes (leaks,
   closed spaces, a file without helpers).
+
+**Slots on their bases** (stage L1d, 26.8): a slot's material is its base's record (`asset_page.control_material(
+library, base, values)`: the control for PROP_Objects; the master for another, its program sliced from its own
+compiled shaders with the slot's values over the master's, EmsValue worked out on the page), its textures named by the
+base's parameters. A cut-out keeps the base's cut (`render.opacitySource`), drawn by the program's mask; glass keeps
+`BLEND_Translucent`, see-through by its program's opacity; backs are triangles of the page's mesh. Where a base can't
+be read or its program sliced, `plain_material` by kind (a cut-out cut by its colour's alpha where its base cuts by
+that, glass a fixed see-through) and `approximation` names the slot, its base and why. Each texture record gives its
+`format` (PF_DXT1 or PF_DXT5) and the DDS file says it.
 
 ## 27a. What the page writes of the user's assets (18 December 2026, asset library stage L2a)
 

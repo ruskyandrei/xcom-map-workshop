@@ -208,6 +208,27 @@ class CutOutTextures(unittest.TestCase):
         kept, plain = self.chain_coverage(even, 0.5), self.chain_coverage(even, 0.5, keep=False)
         self.assertLessEqual(sum(abs(v - kept[0]) for v in kept), sum(abs(v - plain[0]) for v in plain))
 
+    def test_a_small_mips_equal_values_are_kept_or_cut_whole_by_the_nearer_share(self):
+        """A small mip whose alphas differ only by float noise (as a box filter of even bars leaves them) is kept or
+        cut whole, whichever share comes nearer the target: under half asked, all cut; over half, all kept."""
+        import material_make
+        level = 0.4 + np.random.default_rng(5).normal(0, 1e-15, 16)
+        for target, share in ((0.438, 0.0), (0.6, 1.0)):
+            got = material_make.keep_coverage(level, target)
+            self.assertEqual(float((got >= 1 / 3).mean()), share, (target, got))
+        # (2 by 2 of one value at 0.438: 0 is nearer than 1, though 0.438 of 4 texels rounds to 2)
+        self.assertEqual(float((material_make.keep_coverage(np.full(4, 0.4), 0.438) >= 1 / 3).mean()), 0.0)
+        # (and values apart are split where the target asks, the threshold between them)
+        got = material_make.keep_coverage(np.array([0.6] * 7 + [0.2] * 9), 0.438)
+        self.assertEqual(int((got >= 1 / 3).sum()), 7)
+        # (six even soft bars across 128 texels at 0.5, keeping 0.438: no level down to 1 by 1 kept whole, as the
+        # file's own coverage under half asks; the chain read back through the bitwise decoder)
+        y, x = np.mgrid[0:128, 0:128]
+        bars = np.clip(1.0 - np.abs(((x + 0.5) * 6 / 128) % 1 - 0.5) * 2.2, 0, 1)
+        kept = self.chain_coverage(bars, 0.5)
+        self.assertLess(kept[0], 0.5)
+        self.assertNotIn(1.0, kept, kept)
+
     def test_a_dxt5_colour_texture_saves_what_the_installs_do(self):
         import material_make
         g = Names()
