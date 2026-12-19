@@ -7,6 +7,10 @@ collision mode, and baked under a placement's signed scale exactly as its mesh i
     placed(made, scale)              the solids under a placement's signed scale, as frac_walls.body_setup_boxes takes
                                      them: a box (lo, hi) stays a box (a mirror swaps its ends), a hull's corners scale
                                      and its faces turn round under a mirror (hulls.hull_element, faces given)
+    own_boxes(boxes, size, pivot)    the record's own boxes (the model's own frame) in the asset's frame
+    moved_boxes(boxes, offset)       boxes of the asset's frame under a wreck's offset (model_wrecks.placed)
+    as_own(made, size, pivot)        a collision's solids as boxes of the user's own, the record's form: what the asset
+                                     view's Start from begins with
 
 The modes:
   given   the file's helpers (model_file: UCX_<part>_<n> a convex hull, UBX_<part>_<n> a box) for the drawing nodes
@@ -27,6 +31,13 @@ The modes:
           else the hull of the HULL_POINTS corners it is built up from by adding the corner farthest outside, its
           largest miss of the true hull reported (`miss`). A part whose corners make no solid (a flat sign, a line) has
           none, and says why.
+  own     the user's own boxes (`collision['boxes']`, the record's: each a centre, a size and a turn about the up axis
+          in the model's own frame, game units at size 1 from the file's origin; own_boxes takes them into the asset's
+          frame, as asset_model.collision does): a box on the model's axes, or turned by a whole number of quarter turns,
+          is a box (its sides swapped on an odd one); one turned by any other angle is the hull of its eight corners
+          (`collision-own-turned`, a note), as a turned UBX helper is: nothing is rounded to an axis. What the boxes
+          close of the space the drawing leaves open is found at half the start's cell and said (`collision-own-closed`:
+          a doorway or a passage they fill), never mended.
   none    nothing: scenery that is walked and seen through.
 
 A placement turns its actor, never its solids: a fractional turn turns every box with the mesh, so a box is still a
@@ -48,7 +59,9 @@ THIN = 2.0                  # the thinnest a drawn-in box gets (a sheet's box st
 HULL_POINTS = 32            # a hull's most corners
 HULL_MISS = 1.0             # a built-up hull is made exact when every corner lies within this of it
 LIMITS = dict(cells=GRID_CELLS, boxes=BOXES, helpers=64)
-MODES = ('given', 'boxes', 'hulls', 'none')
+MODES = ('given', 'boxes', 'hulls', 'own', 'none')
+OWN_BOXES = 256             # the most boxes of the user's own a model keeps (asset_store.OWN_BOXES)
+QUARTER = 90.0              # a turn of a whole number of these keeps a box a box
 
 
 class CollisionError(ValueError):
@@ -77,6 +90,9 @@ def make(geo, collision, limits=None):
         out.update(filled(geo['positions'], cell, limits))
     elif mode == 'hulls':
         out.update(part_hulls(geo))
+    elif mode == 'own':
+        # (what the boxes close is looked for at half the start's cell, whatever cell the record keeps for filled boxes)
+        out.update(own(geo['positions'], (collision or {}).get('boxes') or [], CELL, limits))
     else:
         raise ValueError('no collision mode %r: they are %s' % (mode, ', '.join(MODES)))
     out['counts'] = dict(pieces=len(out['pieces']), boxes=sum(1 for p in out['pieces'] if p['kind'] == 'box'),
@@ -276,21 +292,168 @@ def _box_helper(h, pts):
 def _is_turned_box(corners):
     """Whether eight corners are a box (three edge directions square to each other from one corner, every corner one of
     the box's)."""
+    import itertools
     if len(corners) != 8:
         return False
     a = corners[0]
-    d = np.linalg.norm(corners - a, axis=1)
-    near = np.argsort(d)[1:4]
-    edges = corners[near] - a
-    lengths = np.linalg.norm(edges, axis=1)
-    if (lengths < 1e-6).any():
-        return False
-    unit = edges / lengths[:, None]
-    if max(abs(float(unit[0] @ unit[1])), abs(float(unit[0] @ unit[2])), abs(float(unit[1] @ unit[2]))) > 1e-3:
-        return False
-    want = np.array([a + sum(edges[k] for k in range(3) if i >> k & 1) for i in range(8)])
-    gap = np.min(np.linalg.norm(want[:, None, :] - corners[None, :, :], axis=2), axis=1)
-    return bool((gap <= 1e-3 * lengths.max()).all())
+    others = corners[1:] - a
+    # (any three of the seven others: a tall thin box's face diagonal is nearer its corner than its long edge)
+    for trio in itertools.combinations(range(7), 3):
+        edges = others[list(trio)]
+        lengths = np.linalg.norm(edges, axis=1)
+        if (lengths < 1e-6).any():
+            continue
+        unit = edges / lengths[:, None]
+        if max(abs(float(unit[0] @ unit[1])), abs(float(unit[0] @ unit[2])), abs(float(unit[1] @ unit[2]))) > 1e-3:
+            continue
+        want = np.array([a + sum(edges[k] for k in range(3) if i >> k & 1) for i in range(8)])
+        gap = np.min(np.linalg.norm(want[:, None, :] - corners[None, :, :], axis=2), axis=1)
+        if (gap <= 1e-3 * lengths.max()).all():
+            return True
+    return False
+
+
+# ---------------------------------------------------------------- the user's own boxes
+def own_boxes(boxes, size=1.0, pivot=(0.0, 0.0, 0.0)):
+    """The record's boxes (each {centre, size, turn?} in the model's own frame: game units at size 1 from the file's
+    origin, a turn in degrees about the up axis, +X toward +Y as a placement's yaw) in the asset's frame at `size`
+    less its `pivot` (a point of the model at size 1, as asset_model.geometry takes it off): [{centre, size, turn}]."""
+    s = float(size)
+    p = np.asarray(pivot, np.float64)
+    return [dict(centre=[float(v) for v in (np.asarray(b['centre'], np.float64) - p) * s],
+                 size=[float(v) * s for v in b['size']], turn=float(b.get('turn', 0.0))) for b in boxes]
+
+
+def moved_boxes(boxes, offset):
+    """Boxes of the asset's frame (own_boxes') under a wreck's offset (model_wrecks: sized, then turned about the up
+    axis, then moved, pivot on pivot): their centres taken along, their sizes sized, their turns added."""
+    if not offset:
+        return [dict(b) for b in boxes]
+    a = math.radians(float(offset['turn']))
+    c, s, k = math.cos(a), math.sin(a), float(offset['size'])
+    move = [float(v) for v in offset['move']]
+    out = []
+    for b in boxes:
+        x, y, z = (float(v) * k for v in b['centre'])
+        out.append(dict(centre=[c * x - s * y + move[0], s * x + c * y + move[1], z + move[2]],
+                        size=[float(v) * k for v in b['size']], turn=float(b.get('turn', 0.0)) + float(offset['turn'])))
+    return out
+
+
+def box_corners(centre, size, turn=0.0):
+    """The eight corners of a box of `centre` and `size` turned `turn` degrees about the up axis through its centre,
+    numbered as corners_of numbers a box's (bit k: its high side on its own axis k)."""
+    a = math.radians(float(turn))
+    c, s = math.cos(a), math.sin(a)
+    out = []
+    for i in range(8):
+        d = [(size[k] / 2.0) * (1 if i >> k & 1 else -1) for k in range(3)]
+        out.append([centre[0] + c * d[0] - s * d[1], centre[1] + s * d[0] + c * d[1], centre[2] + d[2]])
+    return out
+
+
+def _quarters(turn):
+    """The whole number of quarter turns `turn` (degrees) is, or None where it is any other angle (no tolerance: a
+    box a hair off its axes is a hull, nothing rounded)."""
+    q = float(turn) / QUARTER
+    return int(q) % 4 if q == int(q) else None
+
+
+def own_piece(box, k):
+    """One of the user's boxes (the asset's frame: own_boxes') as a solid: a box where its turn is a whole number of
+    quarter turns, else the hull of its corners; (piece, note or None)."""
+    centre, size, turn = [float(v) for v in box['centre']], [float(v) for v in box['size']], float(box.get('turn', 0.0))
+    q = _quarters(turn)
+    name = 'box %d' % (k + 1)
+    if q is not None:
+        sx, sy = (size[1], size[0]) if q % 2 else (size[0], size[1])
+        half = (sx / 2.0, sy / 2.0, size[2] / 2.0)
+        return dict(kind='box', part=name, box=k, lo=[centre[j] - half[j] for j in range(3)],
+                    hi=[centre[j] + half[j] for j in range(3)]), None
+    got, why = hull_of(box_corners(centre, size, turn))
+    if got is None:
+        return None, dict(code='collision-own-flat', box=k, words='its %s holds no space (%s): left out' % (name, why))
+    return (dict(kind='hull', part=name, box=k, points=got['points'], loops=got['loops'], miss=got['miss']),
+            dict(code='collision-own-turned', box=k, words='its %s is turned %g degrees off the model\'s axes: it is '
+                 'built as the hull of its eight corners' % (name, turn)))
+
+
+def own(positions, boxes, cell=CELL, limits=None):
+    """dict(pieces, notes, closed, boxes, counts) of the user's boxes (the module's notes), `boxes` in the asset's
+    frame (own_boxes')."""
+    limits = dict(LIMITS, **(limits or {}))
+    pieces, notes = [], []
+    for k, b in enumerate(boxes):
+        piece, note = own_piece(b, k)
+        if note:
+            notes.append(note)
+        if piece is not None:
+            pieces.append(piece)
+    closed = []
+    if pieces and len(positions):
+        found = _closed(positions, pieces, cell, limits)
+        if found is None:
+            notes.append(dict(code='collision-closed-unchecked', words='whether its boxes close a doorway or a passage '
+                              'was not worked out: the grid of %g units would be larger than the bound' % (cell / 2.0)))
+        else:
+            closed = found
+    for r in closed:
+        notes.append(dict(code='collision-own-closed', words='its boxes fill a space of %s units that its drawing '
+                          'leaves open: a passage or doorway there is solid (trim or move the box there)'
+                          % _size_words(r), box=r['box']))
+    return dict(pieces=pieces, notes=notes, closed=closed, boxes=[dict(b) for b in boxes], counts=dict(given=len(boxes)))
+
+
+def as_own(made, size=1.0, pivot=(0.0, 0.0, 0.0)):
+    """A collision's solids (make's, in the asset's frame at `size` less `pivot`) as the user's own boxes in the
+    model's own frame (the record's form, own_boxes' inverse), to start from: a box as it is; a hull that is a box
+    turned about the up axis (a turned UBX helper, a turned box of the user's) as that box and turn; any other hull as
+    the box round its corners on the model's axes. ([box], [words of what was taken round])."""
+    s = float(size)
+    p = [float(v) for v in pivot]
+    out, said = [], []
+
+    def put(centre, extent, turn=0.0):
+        row = dict(centre=[round(centre[j] / s + p[j], 4) for j in range(3)], size=[round(v / s, 4) for v in extent])
+        if turn:
+            row['turn'] = round(turn, 4)
+        out.append(row)
+    for piece in made.get('pieces') or []:
+        if piece['kind'] == 'box':
+            lo, hi = piece['lo'], piece['hi']
+            put([(lo[j] + hi[j]) / 2.0 for j in range(3)], [hi[j] - lo[j] for j in range(3)])
+            continue
+        pts = np.asarray(piece['points'], np.float64)
+        turned = _upright_box(pts)
+        if turned is not None:
+            put(*turned)
+            continue
+        lo, hi = pts.min(0), pts.max(0)
+        put([(lo[j] + hi[j]) / 2.0 for j in range(3)], [hi[j] - lo[j] for j in range(3)])
+        said.append('the hull of %s is taken as the box round it' % (piece.get('helper') or piece.get('part') or 'a part'))
+    return out, said
+
+
+def _upright_box(pts):
+    """(centre, size, turn) of eight corners that are a box turned about the up axis alone, or None."""
+    if len(pts) != 8 or not _is_turned_box(pts):
+        return None
+    z = np.unique(np.round(pts[:, 2], 6))
+    if len(z) != 2:
+        return None
+    floor = pts[np.isclose(pts[:, 2], pts[:, 2].min(), atol=1e-6)]
+    if len(floor) != 4:
+        return None
+    centre = pts.mean(0)
+    d = floor[:, :2] - centre[:2]
+    # (the side from the corner of least angle to its nearer neighbour: its direction is the box's x)
+    a = floor[np.argmin(np.arctan2(d[:, 1], d[:, 0]) % (2 * math.pi))]
+    rest = sorted((float(np.linalg.norm(q[:2] - a[:2])), tuple(q)) for q in floor if not np.allclose(q, a))
+    b, c = np.asarray(rest[0][1]), np.asarray(rest[1][1])
+    ex, ey = b[:2] - a[:2], c[:2] - a[:2]
+    turn = math.degrees(math.atan2(ex[1], ex[0]))
+    return ([float(v) for v in centre], [float(np.linalg.norm(ex)), float(np.linalg.norm(ey)),
+                                         float(pts[:, 2].max() - pts[:, 2].min())], turn)
 
 
 # ---------------------------------------------------------------- filled boxes
@@ -636,13 +799,29 @@ def _closed(positions, pieces, cell, limits):
     outside = ~ndimage.binary_fill_holes(touched(positions, f_origin, f_dims, fine))
     covered = np.zeros_like(outside)
     for p in pieces:
-        a = np.ceil((np.asarray(p['lo']) + 1.0 - f_origin) / fine - 0.5).astype(np.int64)
-        b = np.floor((np.asarray(p['hi']) - 1.0 - f_origin) / fine - 0.5).astype(np.int64) + 1
-        a, b = np.clip(a, 0, f_dims), np.clip(b, 0, f_dims)
-        if (b > a).all():
-            covered[a[0]:b[0], a[1]:b[1], a[2]:b[2]] = True
+        if p['kind'] == 'box':
+            a = np.ceil((np.asarray(p['lo']) + 1.0 - f_origin) / fine - 0.5).astype(np.int64)
+            b = np.floor((np.asarray(p['hi']) - 1.0 - f_origin) / fine - 0.5).astype(np.int64) + 1
+            a, b = np.clip(a, 0, f_dims), np.clip(b, 0, f_dims)
+            if (b > a).all():
+                covered[a[0]:b[0], a[1]:b[1], a[2]:b[2]] = True
+            continue
+        # (a hull: the cells of its box whose middles lie a unit or more inside every face)
+        from scipy.spatial import ConvexHull
+        pts = np.asarray(p['points'], np.float64)
+        planes = ConvexHull(pts).equations
+        a = np.clip(np.floor((pts.min(0) - f_origin) / fine).astype(np.int64), 0, f_dims)
+        b = np.clip(np.ceil((pts.max(0) - f_origin) / fine).astype(np.int64), 0, f_dims)
+        if not (b > a).all():
+            continue
+        ix = np.stack(np.meshgrid(*[np.arange(a[k], b[k]) for k in range(3)], indexing='ij'), -1).reshape(-1, 3)
+        mids = f_origin + (ix + 0.5) * fine
+        inside = ((mids @ planes[:, :3].T + planes[:, 3]) <= -1.0).all(1)
+        hit = ix[inside]
+        covered[hit[:, 0], hit[:, 1], hit[:, 2]] = True
     return _regions(outside & covered, f_origin, fine, max(CLOSED_LEAST, int(math.ceil(CLOSED_VOLUME / fine ** 3))))
 
 
-__all__ = ['BOXES', 'CELL', 'CELLS', 'CollisionError', 'GRID_CELLS', 'HULL_POINTS', 'LIMITS', 'MODES', 'corners_of',
-           'filled', 'given', 'grid_problem', 'hull_of', 'make', 'part_hulls', 'placed', 'runs_to_boxes', 'touched']
+__all__ = ['BOXES', 'CELL', 'CELLS', 'CollisionError', 'GRID_CELLS', 'HULL_POINTS', 'LIMITS', 'MODES', 'OWN_BOXES',
+           'as_own', 'box_corners', 'corners_of', 'filled', 'given', 'grid_problem', 'hull_of', 'make', 'moved_boxes',
+           'own', 'own_boxes', 'own_piece', 'part_hulls', 'placed', 'runs_to_boxes', 'touched']

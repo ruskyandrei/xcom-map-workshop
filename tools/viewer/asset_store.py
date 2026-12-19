@@ -92,9 +92,14 @@ MAX_SLOTS = model_file.SLOTS
 MAX_FILES = 64
 FILE_NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,62}\.(?:glb|png|jpg|tga|dds)|source/[a-z0-9][a-z0-9_-]{0,62}\.(?:gltf|bin|png|jpg)')
 SOURCE = 'source/'          # a model imported from a .gltf keeps the files it was made from here (role source)
-COLLISION_MODES = ('hulls', 'boxes', 'given', 'none')   # model_collision.MODES
+COLLISION_MODES = ('hulls', 'boxes', 'given', 'own', 'none')   # model_collision.MODES
 COLLISION_CELLS = (12, 24, 48)  # a filled box's cell (model_collision.CELLS); left out: 24
 COLLISION_CELL = 24
+# the user's own boxes (mode own, stage C1): each {centre, size, turn?} in the model's own frame, game units at size 1
+# from the file's origin, a turn in degrees about the up axis; kept whatever the mode, as a cell is, read in mode own
+OWN_BOXES = 256             # model_collision.OWN_BOXES
+OWN_SIDE = (0.1, 100000.0)  # a box's side, units at size 1
+OWN_TURN = 360.0
 LIGHT_DENSITY = (0.001, 4.0)
 DETAIL_LEVELS = 100         # a model's detail level, 0 to 99 (model_detail.LEVELS); left out: every part built
 SLOT_GLOW = (0.0, 16.0)     # a slot's glow strength, the game's EmsValue (model_slots.GLOW_RANGE); left out: 1
@@ -253,11 +258,13 @@ def _validate_model(document):
         if source in sources:
             raise bad('two of its slots take one material of the file.')
         sources.add(source)
-    collision = _record(document['collision'], ('mode', 'cell'), 'its collision', ('mode',))
+    collision = _record(document['collision'], ('mode', 'cell', 'boxes'), 'its collision', ('mode',))
     if collision['mode'] not in COLLISION_MODES:
         raise bad(f'its collision is none of {", ".join(COLLISION_MODES)}.')
     if 'cell' in collision and (isinstance(collision['cell'], bool) or collision['cell'] not in COLLISION_CELLS):
         raise bad(f'its collision\'s cell is not {", ".join(map(str, COLLISION_CELLS))} units.')
+    if 'boxes' in collision:
+        own_boxes(collision['boxes'])
     light = _record(document['light'], ('density', 'charts'), 'its light', ('density',))
     _number(light['density'], *LIGHT_DENSITY, 'its light density')
     if 'charts' in light and light['charts'] not in LIGHT_CHARTS:
@@ -275,6 +282,24 @@ def _validate_model(document):
     if 'breaks' in document:
         # (a model that breaks in battle, and what it leaves: asset_breaks.py; absent, it stays whole)
         asset_breaks.check(document)
+
+
+def own_boxes(boxes):
+    """A collision's own boxes (OWN_BOXES at most): each {centre: three numbers, size: three from OWN_SIDE, turn?: a
+    number within OWN_TURN}, nothing else; the list back."""
+    if not isinstance(boxes, list) or len(boxes) > OWN_BOXES:
+        raise bad(f'its collision\'s boxes are not a list of up to {OWN_BOXES}.')
+    for k, box in enumerate(boxes):
+        what = f'its collision\'s box {k + 1}'
+        _record(box, ('centre', 'size', 'turn'), what, ('centre', 'size'))
+        for key, (low, high) in (('centre', (-PIVOT_MAX, PIVOT_MAX)), ('size', OWN_SIDE)):
+            if not isinstance(box[key], list) or len(box[key]) != 3:
+                raise bad(f'{what}\'s {key} is not three numbers.')
+            for v in box[key]:
+                _number(v, low, high, f'{what}\'s {key}')
+        if 'turn' in box:
+            _number(box['turn'], -OWN_TURN, OWN_TURN, f'{what}\'s turn')
+    return boxes
 
 
 def _validate_material(document):

@@ -1765,9 +1765,14 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   game's `EmsValue`, 0 to 16, 1 left out; `material` a material drawn instead of the file's own, `{asset, revision}`
   of this store, at that revision or an earlier one, or `{game}` (a save naming one the store lacks is refused,
   422 `slot-material`; the Build draws the file's own until a later stage binds it, and says so); a slot of `name`
-  and `source` alone is the file's own, `asset_store.reset_slot`), `collision` (`{mode: hulls|boxes|given|none, cell?: 12|24|48}`;
-  an import takes `given` when the file has usable `UCX_`/`UBX_` helpers, else `boxes` with `cell` 24; a record
-  without `cell` reads as 24, and one of `hulls` written before stays `hulls`: section 26.3), `light` (`{density}`,
+  and `source` alone is the file's own, `asset_store.reset_slot`), `collision` (`{mode: hulls|boxes|given|own|none, cell?:
+  12|24|48, boxes?: [{centre, size, turn?}]}`; an import takes `given` when the file has usable `UCX_`/`UBX_` helpers,
+  else `boxes` with `cell` 24; a record without `cell` reads as 24, and one of `hulls` written before stays `hulls`:
+  section 26.3; `boxes` the user's own, read in mode `own`: up to 256, each `centre` three numbers and `size` three of
+  0.1 to 100,000, in game units at size 1 in the model's own frame (from the file's origin, game axes: the file's
+  metres `(x, z, y) * 64`), so a change of size or pivot keeps them on the mesh, and `turn` degrees about the up axis
+  through its centre, +X toward +Y as a placement's yaw, within 360, left out for none; kept whatever the mode, as
+  `cell` is, so a mode tried and left loses none), `light` (`{density}`,
   lightmap texels a unit, 0.001 to 4; imports take 0.2), optional `flags` (`walking`, `cover`, `sight`, `floor`,
   `mouse`, each true or false) and optional `detail` (`{level}`, 0 to 99: the level of detail built where the file's
   drawing nodes are named as levels, `_LOD0`, `.lod1` and the like, [model_detail.py](../tools/bake/model_detail.py);
@@ -1779,6 +1784,8 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   built, charts `auto`, no sources), is listed `ok` and is never rewritten by a read; the asset geometry's cache entry
   (`ASSET_MODEL_VERSION` 4) is made again for every asset. It grew again, still before its first release (stage B1):
   a model's optional `breaks` (section 24a); a record without it reads, digests and stays byte for byte as it was.
+  And again (stage C1): the collision mode `own` and `collision.boxes`; a record without them reads, digests and
+  builds as before.
 - **A material** adds `base` (`{game: "Package.Group.Name"}` or null), `pictures` (`{<slot>: <file>}`: every file a
   slot's, every slot's file kept), `repeat` (two numbers or absent) and `values` (`{<name>: a number, or three or
   four}`). Its pictures are PNG, JPEG or DDS (told by their bytes, which must match the name), at most 4,096 pixels a
@@ -2296,6 +2303,7 @@ placement out with that code.
 | `given` | the file's helpers: a `UBX_` box on the axes is a box; one turned in whole quarter-or-other turns becomes the hull of its eight corners (`collision-helper-turned`), one a parent's uneven scale skews too (`collision-helper-skewed`); a `UCX_` is the hull of its corners (`collision-helper-concave` when they are not convex). None usable: no collision, `collision-given-none` warned |
 | `boxes` | filled boxes: the cells of a grid of `cell` units (12, 24 or 48) that a triangle touches, an empty cell more each way, the outside flooded and the rest solid, joined into boxes along x, then y, then z in a stable order, each box's sides drawn in to the triangles they hold (a thin sheet: 2 units about it). The grid is bounded before it is made (2^24 cells, `limit-collision-grid`) and the boxes after (8,000, `limit-collision-boxes`), both numbers given with the remedy. `leaks`: hollows the flood reached through a narrow opening (`collision-leak`, a note); `closed`: open space under or between parts the boxes fill, found at half the cell (`collision-closed`, warned: a doorway or a passage a coarse cell seals) |
 | `hulls` | a true convex hull round each drawn part (qhull), at most 32 corners: a part whose hull needs more is built up from its farthest corners, its `miss` the farthest any corner lies outside (`collision-hull-built`); a flat or empty part has none (`collision-part-flat`) |
+| `own` (stage C1) | the record's `boxes` (section 24), taken into the asset's frame (`own_boxes`: their centres less the pivot, centres and sizes times the size): a box on the model's axes, or turned by a whole number of quarter turns, is a box (its sides swapped on an odd one); one turned by any other angle is the hull of its eight corners (`collision-own-turned`, a note): nothing is rounded to an axis. `closed`: the spaces the drawing leaves open (the half-cell flood of `boxes`' check, at half of 24) whose middles lie a unit or more inside a box or hull (`collision-own-closed`: a passage or doorway the boxes fill). No boxes: no solid (`collision-none`). `made['boxes']` keeps them in the asset's frame, which a wreck's offset takes along (`moved_boxes`) |
 | `none` | nothing: scenery walked and seen through |
 
 - **Placed** (`model_collision.placed(made, scale)`, the Build's and the forecast's): the placement's signed scale is

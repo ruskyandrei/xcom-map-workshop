@@ -241,6 +241,102 @@ class GivenHelpers(unittest.TestCase):
 
 
 
+class OwnBoxes(unittest.TestCase):
+    """The user's own boxes (mode own, stage C1): kept in the model's own frame, a box on the axes or a quarter turn a
+    box, any other turn the hull of its corners, under a placement's mirror and uneven scale, and what they close."""
+
+    def geo(self, boxes, size=1.0, pivot=(0, 0, 0), parts=(('Body', (2, 1, 2), (0, 0, 0)),)):
+        return asset_model.geometry(dict(size=size, pivot=list(pivot), collision=dict(mode='own', boxes=boxes)),
+                                    parts_model(list(parts)))
+
+    def test_a_box_on_the_axes_is_a_box_and_the_model_s_size_and_pivot_keep_it_on_the_mesh(self):
+        boxes = [dict(centre=[0, 0, 32], size=[40, 30, 64])]
+        g = self.geo(boxes)
+        p, = g['collision']['pieces']
+        self.assertEqual((p['kind'], p['lo'], p['hi']), ('box', [-20, -15, 0], [20, 15, 64]))
+        self.assertEqual(g['collision']['counts']['given'], 1)
+        # (twice the size, the pivot moved 10 up at size one: the box is where the mesh is, twice as large)
+        g2 = self.geo(boxes, size=2.0, pivot=(0, 0, 10))
+        p2, = g2['collision']['pieces']
+        self.assertEqual((p2['lo'], p2['hi']), ([-40, -30, -20], [40, 30, 108]))
+        self.assertAlmostEqual(g2['box'][2], -20.0)
+
+    def test_a_quarter_turn_is_a_box_with_its_sides_swapped_and_any_other_turn_a_hull_said(self):
+        g = self.geo([dict(centre=[10, 0, 32], size=[40, 20, 64], turn=90), dict(centre=[0, 0, 32], size=[40, 20, 64], turn=-270),
+                      dict(centre=[0, 0, 32], size=[40, 20, 64], turn=30)])
+        a, b, c = g['collision']['pieces']
+        self.assertEqual((a['kind'], a['lo'], a['hi']), ('box', [0, -20, 0], [20, 20, 64]))
+        self.assertEqual((b['kind'], b['lo'], b['hi']), ('box', [-10, -20, 0], [10, 20, 64]))
+        self.assertEqual((c['kind'], len(c['points'])), ('hull', 8))
+        want = np.array(mc.box_corners([0, 0, 32], [40, 20, 64], 30))
+        got = np.array(c['points'])
+        self.assertTrue(np.allclose(np.sort(got, 0), np.sort(want, 0), atol=1e-3))
+        self.assertEqual([n['code'] for n in g['collision']['notes'] if n['code'] == 'collision-own-turned'],
+                         ['collision-own-turned'])
+        # (a turn of 30 degrees turns +X toward +Y, as a placement's yaw: its +X end's middle is at (17.3, 10))
+        end = (want[1] + want[3] + want[5] + want[7]) / 4
+        self.assertTrue(np.allclose(end[:2], [20 * math.cos(math.pi / 6), 20 * math.sin(math.pi / 6)], atol=1e-6))
+
+    def test_a_placements_mirror_and_uneven_scale_keep_each_solid_whole_and_facing_out(self):
+        g = self.geo([dict(centre=[30, 0, 32], size=[20, 20, 64]), dict(centre=[-30, 0, 32], size=[20, 20, 64], turn=15)])
+        for scale in ([1, 1, 1], [-1, 1, 1], [2, -0.5, 3]):
+            box, hull = mc.placed(g['collision'], scale)
+            lo, hi = box
+            self.assertTrue(all(a < b for a, b in zip(lo, hi)), scale)
+            verts = np.array(hull['VertexData'])
+            centre = verts.mean(0)
+            for w, *n in hull['FacePlaneData']:
+                self.assertTrue((verts @ np.array(n) - w <= 0.01).all(), scale)
+                self.assertLess(float(np.array(n) @ centre) - w, 0, scale)
+        (lo, hi), _ = mc.placed(g['collision'], [-1, 1, 1])
+        self.assertEqual([round(v, 6) for v in lo + hi], [-40, -10, 0, -20, 10, 64])
+
+    def test_no_boxes_is_no_solid_said_and_a_box_that_fills_a_doorway_is_said(self):
+        empty = self.geo([])
+        self.assertEqual(empty['collision']['pieces'], [])
+        self.assertIn('collision-none', [n['code'] for n in empty['collision']['notes']])
+        made = mc.make(geo_of(doorway()), dict(mode='own', boxes=[dict(centre=[96, 8, 96], size=[192, 16, 192])]))
+        self.assertTrue(made['closed'])
+        self.assertIn('collision-own-closed', [n['code'] for n in made['notes']])
+        lo, hi = made['closed'][0]['box']
+        self.assertTrue(lo[0] >= 64 and hi[0] <= 128 and lo[2] < 64, made['closed'])
+        # (boxes that keep to the wall's two sides and its lintel close nothing)
+        kept = mc.make(geo_of(doorway()), dict(mode='own', boxes=[
+            dict(centre=[32, 8, 96], size=[64, 16, 192]), dict(centre=[160, 8, 96], size=[64, 16, 192]),
+            dict(centre=[96, 8, 160], size=[64, 16, 64])]))
+        self.assertEqual((kept['closed'], [n['code'] for n in kept['notes']]), ([], []))
+
+    def test_a_trunk_box_a_little_larger_than_its_trunk_closes_nothing_worth_saying(self):
+        trunk = box_tris((-14, -14, 0), (14, 14, 288))
+        made = mc.make(geo_of(trunk), dict(mode='own', boxes=[dict(centre=[0, 0, 144], size=[36, 36, 288])]))
+        self.assertEqual(made['closed'], [])
+
+    def test_start_from_gives_the_solids_back_as_boxes_of_the_models_own_frame(self):
+        g = self.geo([dict(centre=[10, 0, 32], size=[40, 20, 64]), dict(centre=[-30, 5, 32], size=[20, 10, 64], turn=30)],
+                     size=2.0, pivot=(0, 0, 4))
+        boxes, said = mc.as_own(g['collision'], 2.0, (0, 0, 4))
+        self.assertEqual(said, [])
+        self.assertEqual(boxes[0], dict(centre=[10, 0, 32], size=[40, 20, 64]))
+        b = boxes[1]
+        self.assertTrue(np.allclose(b['centre'], [-30, 5, 32], atol=1e-3))
+        corners = np.array(mc.box_corners(b['centre'], b['size'], b.get('turn', 0)))
+        want = np.array(mc.box_corners([-30, 5, 32], [20, 10, 64], 30))
+        self.assertTrue(np.allclose(np.sort(corners, 0), np.sort(want, 0), atol=1e-2), (b, corners, want))
+        # (a hull that is no box, a wedge: the box round it, said)
+        a, b, c, d, e, f = (0, 0, 0), (96, 0, 0), (0, 0, 64), (0, 48, 0), (96, 48, 0), (0, 48, 64)
+        wedge = np.array([[a, b, c], [d, f, e], [a, d, e], [a, e, b], [a, c, f], [a, f, d], [b, e, f], [b, f, c]], float)
+        hull = mc.make(geo_of(wedge), dict(mode='hulls'))
+        boxes, said = mc.as_own(hull, 1.0, (0, 0, 0))
+        self.assertEqual(boxes, [dict(centre=[48, 24, 32], size=[96, 48, 64])])
+        self.assertTrue(said)
+
+    def test_a_wreck_offset_takes_its_boxes_along(self):
+        moved = mc.moved_boxes([dict(centre=[10, 0, 0], size=[4, 2, 6], turn=0)], dict(move=[0, 0, 5], turn=90, size=2))
+        b, = moved
+        self.assertTrue(np.allclose(b['centre'], [0, 20, 5]))
+        self.assertEqual((b['size'], b['turn']), ([8, 4, 12], 90))
+
+
 def _skewed_helper():
     """A .glb whose box helper sits under a parent turned 30 degrees about y and scaled 1 by 3 by 1: the box skews."""
     from fixtures import Glb, box_arrays
