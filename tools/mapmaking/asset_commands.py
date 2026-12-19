@@ -4,18 +4,21 @@ the editor's own store (tools/viewer/asset_store.py) and the one checked reader 
 
     mapmaker asset list [<words>] [--type model|material|look]   the workspace's assets, newer or unreadable ones said
     mapmaker asset show <id> [--type ...]       one asset: its size in tiles and storeys, slots, limits, revision and
-                                                digests
+                                                digests, and how it breaks in battle (its wreck's tiles)
     mapmaker asset import <file> [<file> ...] [--preview]
                                                 a self-contained .glb, or a .gltf with its files (those given, or its
                                                 folder's), copied into the workspace as a new model, read through the
                                                 checked reader first; --preview writes nothing; a bundle (.zip) is
                                                 asset_bundle_commands.py's, with --keep-both or --replace
     mapmaker asset set <id> [--collision ...] [--cell ...] [--density ...] [--charts ...] [--detail ...]
-                    [--glow <slot>=<n>] [--backs <slot>=on|off] [--base <slot>=<base>] [--reset-slot <slot>] [--preview]
+                    [--glow <slot>=<n>] [--backs <slot>=on|off] [--base <slot>=<base>] [--reset-slot <slot>]
+                    [--breaks nothing|wreck=<id>|off] [--hit-points <n>] [--effect <preset>|none]
+                    [--blast <preset>|none] [--burns-first on|off] [--wreck-offset ...] [--preview]
                                                 change what a model is built as: its collision and cell, its light
                                                 density and chart method, its detail level, a slot's glow strength, a
                                                 double-sided slot's backs, a slot's base where more than one serves it,
-                                                a slot back to the file's own; a new revision, or with --preview nothing
+                                                a slot back to the file's own, how it breaks in battle
+                                                (asset_break_commands.py); a new revision, or with --preview nothing
                     [--material <slot>=<material>|file]   a slot built from a material made from pictures
     mapmaker asset check <id> [--type ...]      its files against their hashes, its model read again with the import's
                                                 limits, and what the cache keeps of it made again where it is missing
@@ -33,6 +36,7 @@ import paths
 paths.use('viewer', 'bake')
 import asset_model  # noqa: E402
 import asset_store  # noqa: E402
+import asset_break_commands  # noqa: E402
 import model_file  # noqa: E402
 from projects import ProjectError  # noqa: E402
 
@@ -138,6 +142,8 @@ def run_show(args):
     tiles = report_collision(result, record, geo)
     if tiles is not None:
         result.summary += '; on a tile corner %s' % model_tiles.words(tiles)
+    breaking = asset_break_commands.show(result, store, cache, record, geo)
+    result.summary += '. %s' % breaking if breaking else '; it stays whole in battle'
     weight = _forecast(record, files, digest, cache, result, ws.settings().get('game'))
     if weight:
         result.summary += '. ' + weight
@@ -280,7 +286,7 @@ def run_check(args):
     if args.type != 'model':
         result.summary = '%s %s, revision %d: its record and files read.' % (args.type, args.id, record['revision'])
         return result
-    return _check_model(args, result, record, files, digest, cache)
+    return _check_model(args, result, record, files, digest, cache, store)
 
 
 SLOT_WARNINGS = ('slot-opaque', 'slot-base-unavailable', 'slot-backs-unavailable')    # the compiler's (model_edits)
@@ -368,7 +374,7 @@ def report_collision(result, record, geo, warn=False):
     return tiles
 
 
-def _check_model(args, result, record, files, digest, cache):
+def _check_model(args, result, record, files, digest, cache, store=None):
     data = files['model.glb']
     try:
         model = model_file.read(data)
@@ -394,6 +400,8 @@ def _check_model(args, result, record, files, digest, cache):
                                                   'read from the cache, as the files make it'))
     report_collision(result, record, geo, warn=True)
     result.data['materials'] = report_slots(result, geo.get('materials') or [], warn=True)
+    if store is not None:
+        asset_break_commands.check(result, store, record)
     facts = asset_model.facts(geo)
     result.data.update(limits=limits, facts=facts)
     result.summary = 'model %s, revision %d: %s.' % (
@@ -415,11 +423,12 @@ def _slot_index(record, word):
         word, ', '.join('%d "%s"' % (k + 1, n) for k, n in enumerate(names))), code='slot')
 
 
-def changed_record(record, args):
+def changed_record(record, args, store=None):
     """(the record with the options' changes, [what changed in words]), nothing changed in `record` itself."""
     import copy
     new = copy.deepcopy(record)
     said = []
+    asset_break_commands.changed(new, args, said, store)
     if args.collision is not None or args.cell is not None:
         mode = args.collision or new['collision']['mode']
         coll = dict(mode=mode)
@@ -531,7 +540,7 @@ def run_set(args):
         record = store.load('model', args.id)
     except ProjectError as error:
         raise stopped(error)
-    new, said = changed_record(record, args)
+    new, said = changed_record(record, args, store)
     # (a slot bound to a material from pictures, or back to its file's own: --material <slot>=<material>|file)
     for item in args.material or ():
         word, _, value = item.rpartition('=')
@@ -579,13 +588,16 @@ def run_set(args):
     report_collision(result, record, geo, warn=True)
     result.data['materials'] = report_slots(result, geo.get('materials') or [], warn=True)
     result.data['detail'] = report_detail(result, geo.get('detail'))
+    for n in answer.get('notes') or []:
+        result.warn(n['code'], n['words'])
+    asset_break_commands.check(result, store, record)
     result.summary = 'Set model %s (revision %d): %s. A build takes it from now; one built before is stale.' % (
         args.id, answer['revision'], '; '.join(said))
     result.next = 'mapmaker asset show %s' % args.id
     return result
 
 
-FIELDS = ('collision', 'light', 'detail', 'slots')
+FIELDS = ('collision', 'light', 'detail', 'slots', 'breaks')
 
 
 def add_commands(commands):
@@ -687,10 +699,15 @@ def add_commands(commands):
         'base (--reset-slot). A base or backs not yet drawn in the game is built as the slot\'s notes say (opaque on '
         'PROP_Objects, or from its front only), warned of. It says what changed, then the collision and its tile '
         'forecast and each slot as asset show does; a build made before is stale. --preview writes nothing. Nothing is '
-        'changed by itself: a mode, a cell, a level or a base is the one given. --material <slot>=<material> builds a '
-        'slot from one of the workspace\'s materials made from pictures (on PROP_Objects, opaque), <slot>=file from the '
-        'file\'s own again. A material (--type material, or an id that is a material) takes the options of asset new '
-        'material: a picture given again replaces its role\'s, --drop takes one out, --tile repeats it both ways again.'))
+        'changed by itself: a mode, a cell, a level or a base is the one given. How it breaks in battle: --breaks '
+        'nothing (it breaks leaving nothing), --breaks wreck=<id> (leaving the workspace\'s model <id> where it stood, '
+        'placed by --wreck-offset move=<x>,<y>,<z>, turn=<degrees>, size=<s>), --breaks off (it stays whole); its '
+        '--hit-points (a placement\'s durability goes over them), an --effect and a --blast preset by name (or none) and '
+        'whether a blast burns a turn first (--burns-first on|off). A preset no game run has shown yet is kept and built '
+        'without it, said; a blast is warned of with its reach. --material <slot>=<material> builds a slot from one of '
+        'the workspace\'s materials made from pictures (on PROP_Objects, opaque), <slot>=file from the file\'s own '
+        'again. A material (--type material, or an id that is a material) takes the options of asset new material: a '
+        'picture given again replaces its role\'s, --drop takes one out, --tile repeats it both ways again.'))
     p.add_argument('id', help='the model\'s or material\'s id (mapmaker asset list gives them)')
     p.add_argument('--type', choices=('model', 'material'), help='its kind (default: a model, or a material of that id)')
     p.add_argument('--material', action='append', metavar='<slot>=<material>|file', help='a model\'s slot built from a '
@@ -708,6 +725,7 @@ def add_commands(commands):
     p.add_argument('--base', action='append', metavar='<slot>=<base>', help='a slot\'s base, or default (again for each)')
     p.add_argument('--reset-slot', action='append', metavar='<slot>', help='a slot back to the file\'s own (again for '
                    'each)')
+    asset_break_commands.add_arguments(p)
     p.add_argument('--preview', action='store_true', help='say what would change, and write nothing')
     p = commands.leaf('check', run_check, 'Check one of the workspace\'s assets', group='asset', description=(
         'Check one asset of the workspace: every file against the SHA-256 its record names, a model read again through '

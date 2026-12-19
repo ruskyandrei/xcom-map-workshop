@@ -437,6 +437,51 @@ class Materials(Exchange):
         self.assertEqual(c.load('material', 'sand')['revision'], 2)
         self.assertEqual(c.load('model', 'crate')['slots'][0]['material'], dict(asset='sand', revision=2))
 
+    def test_a_prefabs_breaking_model_comes_with_its_wreck_and_the_materials_both_name(self):
+        # (stages B1 and L4a together: the wreck before its model, the materials their slots name with them, and
+        # every reference right in a clean library, then on keep both)
+        sf.save_material(self.a, 'sand', colour=(200, 180, 120))
+        sf.save_material(self.a, 'soot', colour=(30, 30, 30))
+        self.a.import_model(sf.box_model(size=(1.0, 1.0, 0.5)), name='Crate wreck', asset_id='crate-wreck',
+                            file_name='wreck.glb')
+        w = self.a.load('model', 'crate-wreck')
+        self.a.save('model', 'crate-wreck', dict(bare(w), slots=[dict(s, material=dict(asset='soot', revision=1))
+                                                                  for s in w['slots']]), expected=1)
+        self.bound(self.a)
+        crate = self.a.load('model', 'crate')
+        self.a.save('model', 'crate', dict(bare(crate), breaks=dict(hitPoints=20, wreck=dict(asset='crate-wreck',
+                                                                                             revision=2))), expected=2)
+        self.pa.save(PREFAB, prefab_doc(revision=3), 0)
+        data, manifest = asset_bundles.of_prefab(self.pa, self.a, PREFAB)
+        self.assertEqual([(c['kind'], c['id']) for c in manifest['contents']],
+                         [('model', 'crate-wreck'), ('model', 'crate'), ('material', 'sand'), ('material', 'soot'),
+                          ('prefab', PREFAB)])
+        self.assertEqual(manifest['missing'], [])
+        path = self.bundle(data)
+        judged, outcome = self.taken(path, self.b, self.pb)
+        self.assertEqual(judged['missing'], [])
+        self.assertEqual({r['id']: r['state'] for r in judged['models'] + judged['materials']},
+                         {'crate-wreck': 'add', 'crate': 'add', 'sand': 'add', 'soot': 'add'})
+        self.assertEqual([o['id'] for o in outcome], ['sand', 'soot', 'crate-wreck', 'crate', PREFAB])
+        got = self.b.load('model', 'crate')
+        self.assertEqual((got['breaks']['wreck'], got['slots'][0]['material']),
+                         (dict(asset='crate-wreck', revision=1), dict(asset='sand', revision=1)))
+        self.assertEqual(self.b.load('model', 'crate-wreck')['slots'][0]['material'], dict(asset='soot', revision=1))
+        self.assertEqual(self.pb.load(PREFAB)['pieces'][0]['generated']['model'], dict(asset='crate', revision=1))
+        judged, _ = self.taken(path, self.b, self.pb)
+        self.assertEqual({r['state'] for r in judged['models'] + judged['materials'] + [judged['prefab']]}, {'same'})
+        # (keep both, a library holding another wreck and another soot of those ids: the model's wreck and the wreck's
+        # slot point at the new ids)
+        c, pc = AssetStore(self.temp / 'c' / 'assets'), PrefabStore(self.temp / 'c' / 'prefabs')
+        sf.save_material(c, 'soot', colour=(240, 10, 10))
+        c.import_model(sf.box_model(size=(3.0, 3.0, 3.0)), name='Other', asset_id='crate-wreck', file_name='o.glb')
+        self.taken(path, c, pc, {'material/soot': 'keep', 'model/crate-wreck': 'keep'})
+        got = c.load('model', 'crate')
+        self.assertEqual((got['breaks']['wreck'], got['slots'][0]['material']),
+                         (dict(asset='crate-wreck-2', revision=1), dict(asset='sand', revision=1)))
+        self.assertEqual(c.load('model', 'crate-wreck-2')['slots'][0]['material'], dict(asset='soot-2', revision=1))
+        self.assertEqual(c.load('model', 'crate-wreck')['name'], 'Other')
+
     def test_a_picture_the_reader_refuses_refuses_the_bundle(self):
         sf.save_material(self.a, 'sand')
         good, manifest = asset_bundles.of_material(self.a, 'sand')

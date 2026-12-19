@@ -2038,7 +2038,8 @@ class Compiler:
         self.copies.append(dict(order=(1, out), source=name, label=short(out), location=loc, rotation=rot, box=new,
                                 member=member or 'added|' + out, actorClass=src['actorClass'], ladder=None,
                                 tag=src.get('tag'), **({'sizeBy': size} if size else {}), **extra))
-        if 'durability' in rec:
+        if 'durability' in rec and not model:
+            # (a placed model's durability goes into its breaking request, over its asset's hit points: model_breaking)
             self.copies[-1]['durability'] = rec['durability']
         if short(out) in self.pending_listed:
             # (listed with the floor it stands in, F-148: marked once every copy is made, mark_listed_copies)
@@ -2498,6 +2499,10 @@ class Compiler:
         # hand and its flight
         if self.skyranger_edits.lane:
             extra['skyranger'] = self.skyranger_edits.lane
+        # the effects and sounds the breaking models play, each with a map that holds it: the Build brings those the map
+        # lacks (model_breaking.py, transplant.stage_edit)
+        if self.model_edits.breaking.plays:
+            extra['breakAssets'] = self.model_edits.breaking.assets()
         return dict(
             **extra,
             name=self.out['patch'], base='',
@@ -2572,6 +2577,7 @@ class Compiler:
             self.made_edits.made_wall_openings()
             self.light_edits.derive_area_lights()
             self.group_edits.groups()
+            self.group_edits.cut_groups()
             self.mission_edits.stage()
             self.floor_edits.ladder_climbs()
             self.floor_edits.floor_headroom()

@@ -1,0 +1,316 @@
+"""A placed model whose asset breaks, in the compiler (model_breaking.py; the asset library plan, 32.3 and 32.4; stage
+B1): the Build's request made from the asset's record and the placement's durability, its wreck from the capture
+(which follows the asset's reference to it), the presets a game run has not shown left out with a note, a blast
+warned of, a missing wreck building as leaving nothing with a warning, the effects and sounds gathered into the native
+edit's breakAssets, a breaking model in a group that breaks together and a model of several cuts given a group of its
+own; and a model that stays whole compiled as before."""
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parents[1] / 'tests'))
+import editor_fixtures as fx  # noqa: E402
+import shared_fixtures as sf  # noqa: E402
+import compiler  # noqa: E402
+import asset_pins  # noqa: E402
+import break_presets  # noqa: E402
+import paths  # noqa: E402
+paths.use('lab')
+import labpaths  # noqa: E402
+import model_breaks  # noqa: E402
+from asset_store import AssetStore  # noqa: E402
+from test_compiler_model import placed  # noqa: E402
+
+PL = fx.PL
+BAR, NO_BAR = labpaths.test_file('XCOM_BAR_UPK', labpaths.lwr_cooked('URB_Bar.upk'), 'URB_Bar.upk')
+
+
+def wreck_glb():
+    g = sf.Glb()
+    # (its pictures its own: none the crate's, which a map would hold once, with the crate)
+    textures = [g.picture(sf.png_bytes(c), n) for c, n in (((90, 60, 40), 'base'), ((120, 130, 250), 'normal'))]
+    mat = g.material('Burnt', base=textures[0], normal=textures[1])
+    pos, nrm, uv, idx = sf.box_arrays((2.0, 1.0, 1.0))
+    g.scene([g.node(g.mesh(pos, idx, nrm, uv, mat), name='Wreck')])
+    return g.data()
+
+
+class BreakingModels(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix='model-breaks-'))
+        self.store = AssetStore(self.root / 'assets')
+        self.store.import_model(sf.box_model(size=(2.0, 1.0, 4.0)), name='Crate', asset_id='crate', file_name='crate.glb')
+        self.store.import_model(wreck_glb(), name='Crate wreck', asset_id='crate-wreck', file_name='wreck.glb')
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def breaks(self, aid='crate', **breaks):
+        record = self.store.load('model', aid)
+        record['breaks'] = breaks
+        return self.store.save('model', aid, record, expected=record['revision'])
+
+    def compile(self, added, groups=None):
+        doc = fx.document(added=added)
+        if groups:
+            doc['groups'] = groups
+        self.pins = asset_pins.capture(self.store, doc, self.root / 'pins')
+        return compiler.compile_project(doc, fx.scene(), assets=self.pins)
+
+    def requests(self, spec):
+        copy = next(o for o in spec['objects'] if o['type'] == 'copy')
+        return {label: gen['build'].get('breaks') for label, gen in zip(copy['labels'], copy.get('generated') or [])
+                if gen and gen.get('kind') == 'model'}
+
+    def test_a_breaking_model_carries_its_request_and_its_wreck_is_captured(self):
+        self.breaks(hitPoints=120, wreck=dict(asset='crate-wreck', revision=1),
+                    wreckOffset=dict(move=[10, 0, 0], turn=90), blast='car', burnsFirst=False)
+        spec, report = self.compile([placed('Crate_copy1'), placed('Crate_copy2', durability=40),
+                                     placed('Crate_copy3', durability='indestructible')])
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertEqual(fx.left_out(report), [])
+        got = self.requests(spec)
+        digest = self.pins.row('model', 'crate-wreck')['digest']
+        first = got['Crate_copy1']
+        self.assertIs(model_breaks.check(first), first)
+        self.assertEqual({k: first[k] for k in ('version', 'health', 'presets', 'light', 'blast', 'burnsFirst')},
+                         dict(version=model_breaks.VERSION, health=120, presets=break_presets.VERSION, light='none',
+                              blast='car', burnsFirst=False))
+        self.assertEqual(first['wreck']['asset'], 'crate-wreck')
+        self.assertEqual(first['wreck']['digest'], digest)
+        self.assertEqual(first['wreck']['offset'], dict(move=[10.0, 0.0, 0.0], turn=90.0, size=1.0))
+        # (a placement's durability over the asset's hit points; indestructible keeps them, invincible)
+        self.assertEqual((got['Crate_copy2']['health'], got['Crate_copy2'].get('invincible')), (40, None))
+        self.assertEqual((got['Crate_copy3']['health'], got['Crate_copy3'].get('invincible')), (120, True))
+        # (the capture took the wreck, which no placement names, beside the model: its row says whose it is)
+        row = self.pins.row('model', 'crate-wreck')
+        self.assertEqual((row['state'], row['named'], row['wreckOf']), ('ok', [], ['crate']))
+        self.assertEqual(self.pins.table()['tools']['breakPresets'], break_presets.VERSION)
+        # (the wreck's tiles after the break, forecast where it stands: noted for each placement)
+        self.assertEqual(fx.noted(report).count('model-wreck-tiles'), 3)
+        # (the blast is warned of with its reach; the report's row and note say how it breaks)
+        self.assertIn('model-blast', fx.warned(report))
+        model = next(r for r in report['models'] if r['actor'] == 'Crate_copy1')
+        self.assertEqual(model['breaks'], dict(health=120, invincible=False, wreck='crate-wreck', effect=None, blast='car',
+                                               burnsFirst=False, cuts=1))
+        note = next(w for w in report['notes'] if w['code'] == 'generated-model' and w.get('entity', '').endswith('Crate_copy1'))
+        self.assertIn('it breaks in battle at 120 hit points', note['message'])
+        # (what it plays, with a map that holds each: the native edit's lane)
+        _, native = compiler.native_split(spec)
+        self.assertEqual([a['path'] for a in native['breakAssets']], break_presets.assets_of(None, 'car', False))
+        self.assertTrue(all(a['donor']['package'] for a in native['breakAssets']))
+
+    def test_presets_not_yet_shown_in_the_game_are_left_out_with_a_note(self):
+        self.breaks(hitPoints=10, effect='dust', blast='large')
+        spec, report = self.compile([placed('Crate_copy1')])
+        first = self.requests(spec)['Crate_copy1']
+        self.assertNotIn('effect', first)
+        self.assertNotIn('blast', first)
+        self.assertEqual(sorted(w['message'].split(' preset ')[1].split(' ')[0] for w in report['notes']
+                                if w['code'] == 'break-preset-waits'), ['dust', 'large'])
+        self.assertNotIn('breakAssets', compiler.native_split(spec)[1])
+        try:
+            break_presets.TRYING.add(('*',))
+            spec, report = self.compile([placed('Crate_copy1')])
+            first = self.requests(spec)['Crate_copy1']
+            self.assertEqual((first['effect'], first['blast']), ('dust', 'large'))
+        finally:
+            break_presets.TRYING.discard(('*',))
+
+    def test_a_breaking_model_and_its_wreck_bound_to_a_material_from_pictures(self):
+        # (stages B1 and L4a together: the capture takes the model, its wreck and the material their slots name, and
+        # both requests build those slots from it)
+        sf.save_material(self.store, 'soot', name='Soot')
+        for aid in ('crate', 'crate-wreck'):
+            record = self.store.load('model', aid)
+            record['slots'][0]['material'] = dict(asset='soot', revision=1)
+            self.store.save('model', aid, record, expected=record['revision'])
+        self.breaks(hitPoints=10, wreck=dict(asset='crate-wreck', revision=2))
+        spec, report = self.compile([placed('Crate_copy1')])
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertEqual(sorted((r['kind'], r['id'], r['state']) for r in self.pins.table()['rows']),
+                         [('material', 'soot', 'ok'), ('model', 'crate', 'ok'), ('model', 'crate-wreck', 'ok')])
+        copy = next(o for o in spec['objects'] if o['type'] == 'copy')
+        gen = next(g for g in copy['generated'] if g and g.get('kind') == 'model')
+        self.assertEqual(gen['build']['slots'][0]['material']['asset'], 'soot')
+        self.assertEqual(gen['build']['breaks']['wreck']['slots'][0]['material']['asset'], 'soot')
+        self.assertNotIn('model-slot-material-missing', fx.warned(report))
+
+    def test_a_missing_wreck_breaks_leaving_nothing_with_a_warning(self):
+        self.breaks(hitPoints=10, wreck=dict(asset='crate-wreck', revision=1))
+        self.store.delete('model', 'crate-wreck')
+        spec, report = self.compile([placed('Crate_copy1')])
+        self.assertEqual(fx.left_out(report), [])
+        self.assertNotIn('wreck', self.requests(spec)['Crate_copy1'])
+        warning = next(w for w in report['warnings'] if w['code'] == 'model-wreck-missing')
+        self.assertIn('crate-wreck', warning['message'])
+        self.assertIn('leaves nothing', warning['message'])
+
+    def test_a_breaking_model_breaks_with_its_group_and_the_cuts_of_one_as_one(self):
+        self.breaks(hitPoints=10)
+        # (a group of the model and the map's own destructible prop's copy)
+        prop = dict(id='p1', actor=PL + 'XComDestructibleActor_4_copy1', **{'from': fx.target('XComDestructibleActor_4')},
+                    components=[PL + 'XComDestructibleActor_4.StaticMeshComponent_0'], location=[672.0, 480.0, 0.0],
+                    rotation=[0, 0, 0])
+        groups = [dict(id='g1', locked=True, breakTogether=True,
+                       members=[dict(added=PL + 'Crate_copy1'), dict(added=prop['actor'])])]
+        spec, report = self.compile([placed('Crate_copy1'), prop], groups=groups)
+        copy = next(o for o in spec['objects'] if o['type'] == 'copy')
+        numbers = dict(zip(copy['labels'], copy['breakGroups']))
+        self.assertEqual(numbers['Crate_copy1'], numbers['XComDestructibleActor_4_copy1'])
+        self.assertGreater(numbers['Crate_copy1'], 0)
+        group = next(g for g in report['groups'] if g['id'] == 'g1')
+        self.assertIn('Crate_copy1', group['copies'])
+        # (an indestructible placement stays in its group without breaking with it)
+        spec, report = self.compile([placed('Crate_copy1', durability='indestructible'), prop], groups=groups)
+        self.assertIn('group-indestructible', fx.noted(report))
+
+    def test_a_model_of_several_cuts_breaks_as_one(self):
+        record = self.store.load('model', 'crate')
+        record['light'] = dict(density=1.0)
+        record['breaks'] = dict(hitPoints=10, wreck=dict(asset='crate-wreck', revision=1))
+        self.store.save('model', 'crate', record, expected=record['revision'])
+        # (a box of 2 by 1 by 4 metres at scale 4 and a texel a unit: its lightmap past one mesh's, so four meshes)
+        spec, report = self.compile([placed('Crate_copy1', scale=[4, 4, 4])])
+        got = self.requests(spec)
+        self.assertEqual(len(got), 4, fx.left_out(report))
+        copy = next(o for o in spec['objects'] if o['type'] == 'copy')
+        numbers = {n for label, n in zip(copy['labels'], copy['breakGroups']) if label in got}
+        self.assertEqual(len(numbers), 1)
+        self.assertGreater(numbers.pop(), 0)
+        first, *others = [got[k] for k in sorted(got)]
+        self.assertIn('wreck', first)
+        self.assertTrue(all('wreck' not in o and 'blast' not in o for o in others))
+        self.assertIn('model-cuts-break', fx.noted(report))
+
+    def test_a_model_that_stays_whole_compiles_as_before(self):
+        before, _ = self.compile([placed('Crate_copy1')])
+        self.assertEqual(self.requests(before), {'Crate_copy1': None})
+        self.assertNotIn('breakPresets', self.pins.table()['tools'])
+        self.assertNotIn('breakAssets', compiler.native_split(before)[1])
+
+
+@unittest.skipUnless(BAR and BAR.exists(), NO_BAR)
+class CompiledThenBuilt(unittest.TestCase):
+    """The compiler's requests built for real on the install's URB_Bar (native_copy.build, as the Build runs it), read
+    back with a fresh reader: the class, the toughness, the events, the wreck's mesh and its collision, the group."""
+
+    def test_the_compilers_requests_build_the_breaking_props_they_say(self):
+        import model_breaks
+        import native_copy
+        from package import Package
+        case = BreakingModels('test_a_model_that_stays_whole_compiles_as_before')
+        case.setUp()
+        try:
+            case.breaks(hitPoints=120, wreck=dict(asset='crate-wreck', revision=1), blast='car', burnsFirst=False)
+            prop = dict(id='p1', actor=PL + 'XComDestructibleActor_4_copy1', **{'from': fx.target('XComDestructibleActor_4')},
+                        components=[PL + 'XComDestructibleActor_4.StaticMeshComponent_0'], location=[672.0, 480.0, 0.0],
+                        rotation=[0, 0, 0])
+            groups = [dict(id='g1', locked=True, breakTogether=True,
+                           members=[dict(added=PL + 'Crate_copy2'), dict(added=PL + 'Crate_copy3')])]
+            spec, report = case.compile([placed('Crate_copy1'), placed('Crate_copy2', durability=30),
+                                         placed('Crate_copy3', scale=[-1, 1, 1]), prop], groups=groups)
+            copy = next(o for o in spec['objects'] if o['type'] == 'copy')
+            copies = []
+            for k, (label, gen) in enumerate(zip(copy['labels'], copy['generated'])):
+                if not gen or gen.get('kind') != 'model':
+                    continue
+                group = copy['breakGroups'][k]
+                copies.append(dict(actor='XComLevelActor_131', label=label, location=[-1728.0, -1100.0 + 300 * k, 0.0],
+                                   rotation=[0, 0, 0], generated=gen, **({'breakGroup': group} if group else {})))
+            out = case.root / 'out'
+            m = native_copy.build(native_copy.BuildState(str(BAR), out, 'Compiled', copies, assets=case.root / 'pins',
+                                                         asset_cache=case.root / 'cache'))
+            q = Package(out / 'Compiled.upk')
+            sec = {c['label']: c['export'] for c in m['nativeCopies']['copies']}
+            rec = {r['label']: r for r in m['nativeCopies']['generatedWalls']}
+            d = {label: model_breaks.describe(q, sec[label]) for label in sec}
+            for label in ('Crate_copy1', 'Crate_copy2', 'Crate_copy3'):
+                self.assertEqual((d[label]['class'], d[label]['archetype']), ('XComDestructibleActor', 0), label)
+            self.assertEqual([d[x]['toughness']['health'] for x in ('Crate_copy1', 'Crate_copy2')], [120, 30])
+            self.assertEqual([e['cls'] for e in d['Crate_copy1']['destroyed']],
+                             ['SwapStaticMesh', 'PlayEffectCue', 'PlaySoundCue', 'RadialDamage', 'RadialDamage'])
+            self.assertEqual(d['Crate_copy1']['damaged'], [])         # (burnsFirst false: no fire, no burn)
+            wreck = rec['Crate_copy1']['breaks']['wreck']
+            self.assertEqual(d['Crate_copy1']['swapMeshes'], [None, 'XComMapEdGeo.' + wreck['name']])
+            self.assertTrue(wreck['collides'])
+            self.assertGreater(q.own(q.by_name['XComMapEdGeo.' + wreck['name']], 'BodySetup'), 0)
+            # (the mirrored placement's wreck is its own mirrored mesh; the two of the group link each other)
+            self.assertNotEqual(rec['Crate_copy3']['breaks']['wreck']['name'], wreck['name'])
+            self.assertEqual(d['Crate_copy2']['children'], [q.name(sec['Crate_copy3'])])
+            self.assertEqual(d['Crate_copy3']['children'], [q.name(sec['Crate_copy2'])])
+            # (the weight: the wrecks' meshes and body setups, pictures and instances a row of the wreck's asset, once a
+            # variant; the forecast of the same document has the same row, its meshes within a tenth)
+            import asset_weight
+            import model_weight
+            measured = {a['id']: a for a in model_weight.measure(out / 'Compiled.upk', m)['assets']}
+            meshes = [e for e in measured['crate-wreck']['exports'] if e['kind'] == 'mesh' and not e.get('collision')]
+            self.assertEqual(sorted(e['name'] for e in meshes),
+                             sorted('XComMapEdGeo.' + rec[x]['breaks']['wreck']['name'] for x in ('Crate_copy1', 'Crate_copy3')))
+            self.assertTrue(all(e.get('wreckOf') == 'crate' for e in meshes))
+            self.assertEqual(sum(1 for e in measured['crate-wreck']['exports'] if e.get('collision')), 2)
+            self.assertGreater(measured['crate-wreck']['bytes']['texture'], 0)
+            doc = fx.document(added=[placed('Crate_copy1'), placed('Crate_copy2', durability=30),
+                                     placed('Crate_copy3', scale=[-1, 1, 1])])
+            box = asset_weight.forecast_box(case.store, case.root / 'cache', doc)
+            row = next(r for r in box['assets'] if r['id'] == 'crate-wreck')
+            self.assertEqual((row['placements'], row['wreckOf'], row['meshes']), (0, ['crate'], 2))
+            self.assertLess(abs(row['bytes']['mesh'] - measured['crate-wreck']['bytes']['mesh']),
+                            measured['crate-wreck']['bytes']['mesh'] / 10)
+            self.assertEqual(row['bytes']['texture'], measured['crate-wreck']['bytes']['texture'])
+            # (the car's blast's effects and sounds, brought into a map that can't be read: counted once, with the
+            # breaking model's row, at the presets' figures)
+            crate = next(r for r in box['assets'] if r['id'] == 'crate')
+            self.assertEqual(crate['bytes']['effect'], sum(break_presets.BRING_BYTES[x] for x in
+                                                           break_presets.assets_of(None, 'car', False)))
+        finally:
+            case.tearDown()
+
+    def test_a_wreck_bound_to_a_material_from_pictures_is_built_and_weighed_with_it(self):
+        # (stages B1 and L4a together: the wreck's slot is the material's instance on PROP_Objects, after the model's
+        # own slot in the breaking model's Materials, and the material is weighed once, measured and forecast alike)
+        import asset_weight
+        import model_weight
+        import native_copy
+        from package import Package
+        case = BreakingModels('test_a_model_that_stays_whole_compiles_as_before')
+        case.setUp()
+        try:
+            sf.save_material(case.store, 'soot', name='Soot')
+            w = case.store.load('model', 'crate-wreck')
+            w['slots'][0]['material'] = dict(asset='soot', revision=1)
+            case.store.save('model', 'crate-wreck', w, expected=w['revision'])
+            case.breaks(hitPoints=50, wreck=dict(asset='crate-wreck', revision=2))
+            spec, report = case.compile([placed('Crate_copy1')])
+            self.assertTrue(report['ok'], report['errors'])
+            copy = next(o for o in spec['objects'] if o['type'] == 'copy')
+            copies = [dict(actor='XComLevelActor_131', label=label, location=[-1728.0, -1100.0, 0.0], rotation=[0, 0, 0],
+                           generated=gen) for label, gen in zip(copy['labels'], copy['generated'])
+                      if gen and gen.get('kind') == 'model']
+            out = case.root / 'out'
+            m = native_copy.build(native_copy.BuildState(str(BAR), out, 'Compiled', copies, assets=case.root / 'pins',
+                                                         asset_cache=case.root / 'cache'))
+            q = Package(out / 'Compiled.upk')
+            sec = {c['label']: c['export'] for c in m['nativeCopies']['copies']}
+            comp = q.own(sec['Crate_copy1'], 'StaticMeshComponent')
+            names = [q.name(x) if x else None for x in q.refs(q.effective(comp, 'Materials'))]
+            soot = [n for n in names if 'XMW_M_soot_' in str(n)]
+            self.assertEqual(len(soot), 1, names)
+            self.assertEqual(names.index(soot[0]), len(names) - 1)           # (the wreck's slot after the model's own)
+            self.assertEqual(q.name(q.own(q.by_name[soot[0]], 'Parent')), 'GEN_MaterialParents.Master_Materials.PROP_Objects')
+            measured = [a for a in model_weight.measure(out / 'Compiled.upk', m)['assets'] if a['id'] == 'soot']
+            self.assertEqual([a['kind'] for a in measured], ['material'])
+            box = asset_weight.forecast_box(case.store, case.root / 'cache', fx.document(added=[placed('Crate_copy1')]))
+            row = next(r for r in box['assets'] if r['id'] == 'soot')
+            self.assertEqual(row['kind'], 'material')
+            self.assertEqual(row['bytes']['texture'], measured[0]['bytes']['texture'])
+        finally:
+            case.tearDown()
+
+
+if __name__ == '__main__':
+    unittest.main()

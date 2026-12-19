@@ -97,10 +97,11 @@ def model_of(record):
 
 
 def model_words(g):
-    """A placed model said by its asset: its id, the revision it names, its scale, and that it has no hit points."""
+    """A placed model said by its asset: its id, the revision it names and its scale (whether it breaks is its asset's:
+    mapmaker asset show says it)."""
     ref = g.get('model') if isinstance(g.get('model'), dict) else {}
     scale = g.get('scale') if isinstance(g.get('scale'), list) else [1, 1, 1]
-    return 'the model %s, revision %s, scale %s, no hit points' % (
+    return 'the model %s, revision %s, scale %s' % (
         ref.get('asset'), ref.get('revision'), '/'.join('%g' % v if isinstance(v, (int, float)) else str(v) for v in scale))
 
 

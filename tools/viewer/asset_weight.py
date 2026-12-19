@@ -23,7 +23,12 @@ streams, the meshes' vertex and index buffers and collision, each slot's instanc
                                      it is: each asset's variants and textures forecast, a placement's light taken
                                      from the last Build's table (`last`, its manifest) where that placement is the
                                      same there (its asset's content and its scale), a quick build's as a baked one's
-                                     (said: `light.quick`, a baked Build's being larger), the rest left out and counted
+                                     (said: `light.quick`, a baked Build's being larger), the rest left out and counted;
+                                     a breaking model's wreck a row of the wreck's asset (its meshes at the scales of
+                                     the placements that leave it, its pictures and instances once, `wreckOf`), and the
+                                     effects and sounds its presets play (those offered: break_presets) `effect` exports
+                                     of the first asset by id that plays each, once a document, unless the map is read
+                                     on the install and holds it (break_presets.BRING_BYTES and BRING_DISK)
     measured_box(manifest, map_bytes)   the box of a built map: the manifest's `assetWeight`, never weighed again
     asset_box(store, cache, aid, last, instance)   one asset's: what one placement at its size adds, and a placement's light
                                      where a last Build gives it
@@ -57,7 +62,7 @@ BAKE = HERE.parent / 'bake'
 WRITERS = ('asset_model.py', 'made_model.py', 'made_mesh.py', 'made_shell.py', 'gen_mesh.py', 'frac_walls.py',
            'cover_blocks.py', 'material_make.py', 'model_writer.py', 'model_weight.py', 'model_file.py', 'hulls.py',
            'material_bases.py', 'material_recipe.py', 'dxt5.py')
-KINDS = ('mesh', 'material', 'texture', 'light')
+KINDS = ('mesh', 'material', 'texture', 'light', 'effect')
 
 
 class _Names:
@@ -400,6 +405,9 @@ def forecast_box(store, cache, document, last=None, instance=None):
     by_asset = {}
     for pid, aid, scale in placements(document):
         by_asset.setdefault(aid, []).append((pid, scale))
+    wrecks, plays = _breaking(store, by_asset)
+    for wid, scales in wrecks.items():
+        by_asset.setdefault(wid, [])
     rows, missing, known, left = [], [], 0, 0
     map_name = ((document or {}).get('source') or {}).get('map')
     brought = set()
@@ -414,7 +422,7 @@ def forecast_box(store, cache, document, last=None, instance=None):
             missing.append(aid)
             continue
         exports, names, meshes = [], set(), 0
-        sizes = sorted({scale for _, scale in placed})
+        sizes = sorted({scale for _, scale in placed} | set(wrecks.get(aid, {}).get('scales', ())))
         for scale in sizes:
             made, n = _mesh_exports(record, files['model.glb'], digest, cache, scale)
             meshes += n
@@ -435,18 +443,82 @@ def forecast_box(store, cache, document, last=None, instance=None):
                 continue
             known += 1
             exports += light
+        exports += _effect_exports(plays.get(aid), map_name, instance)
         unique = []
         for e in exports:
             if e['name'] not in names:
                 names.add(e['name'])
                 unique.append(e)
         rows.append(_row(aid, unique, name=record.get('name'), placements=len(placed), sizes=len(sizes), meshes=meshes,
-                         density=float(record['light']['density'])))
-    # (the materials made from pictures its zones and its models' slots name, each once: material_weight.py)
+                         density=float(record['light']['density']),
+                         **({'wreckOf': wrecks[aid]['of']} if aid in wrecks else {})))
+    # (the materials made from pictures its zones and its models' and their wrecks' slots name, each once:
+    # material_weight.py)
     import material_weight
-    pictured, gone = material_weight.rows(store, cache, document)
+    pictured, gone = material_weight.rows(store, cache, document, extra=sorted(wrecks))
     return _box('forecast', rows + pictured, light=dict(known=known, left=left, **({'quick': True} if quick else {})),
                 missing=missing + gone)
+
+
+def _breaking(store, by_asset):
+    """({wreck id: {scales, of [model ids]}}, {asset id: [paths it is first by id to play]}) of the document's breaking
+    models (their records' `breaks`: asset_breaks.py), the presets those the compiler offers."""
+    import asset_breaks
+    import break_presets
+    wrecks, first = {}, {}
+    if store is None:
+        return wrecks, {}
+    for aid, placed in sorted(by_asset.items()):
+        try:
+            record = store.load('model', aid)
+        except Exception:       # noqa: BLE001  (a model that can't be read is the box's `missing`)
+            continue
+        b = record.get('breaks')
+        if not isinstance(b, dict):
+            continue
+        wid = asset_breaks.wreck_of(record)
+        if wid:
+            w = wrecks.setdefault(wid, dict(scales=set(), of=[]))
+            w['scales'] |= {scale for _, scale in placed}
+            w['of'].append(aid)
+        effect = b.get('effect') if break_presets.known('effect', b.get('effect')) and break_presets.offered(
+            'effect', b.get('effect')) else None
+        blast = b.get('blast') if break_presets.known('blast', b.get('blast')) and break_presets.offered(
+            'blast', b.get('blast')) else None
+        for path in break_presets.assets_of(effect, blast, b.get('burnsFirst') if blast else None):
+            first.setdefault(path, aid)
+    plays = {}
+    for path, aid in first.items():
+        plays.setdefault(aid, []).append(path)
+    return wrecks, plays
+
+
+_HOLDS = {}
+
+
+def _map_holds(instance, map_name):
+    """The paths of the map `map_name` of the install the control was read from, or None where it can't be read."""
+    if not isinstance(instance, ControlData) or not instance.package or not map_name:
+        return None
+    key = (str(instance.package), map_name.lower())
+    if key not in _HOLDS:
+        try:
+            import transplant
+            from package import Package
+            _HOLDS[key] = set(Package(str(transplant.donor_file(Path(instance.package).parent, map_name))).by_name)
+        except (OSError, ValueError, KeyError, IndexError):
+            _HOLDS[key] = None
+    return _HOLDS[key]
+
+
+def _effect_exports(paths_of, map_name, instance):
+    """The `effect` export rows of `paths_of` (an asset's break presets' effects and sounds) a Build brings into the
+    map: each one the map, read on the install, lacks (all where it can't be read), at the presets' figures."""
+    import break_presets
+    holds = _map_holds(instance, map_name) if paths_of else None
+    return [dict(kind='effect', name=path, bytes=break_presets.bring_bytes(path) or 0,
+                 disk=break_presets.bring_disk(path) or 0, brought=True)
+            for path in paths_of or [] if holds is None or path not in holds]
 
 
 def measured_box(manifest, map_bytes=None, names=None):

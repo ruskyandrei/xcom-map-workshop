@@ -332,7 +332,16 @@ def _row(store, cache, summary):
         page = _page_file(cache, record, lambda: store.read_file('model', summary['id'], 'model.glb', record))
     except ProjectError as error:
         return dict(row, state='unreadable', error=error.message)
-    return dict(row, digest=page['digest'], facts=page['facts'])
+    return dict(row, digest=page['digest'], facts=page['facts'], **_breaks_row(record))
+
+
+def _breaks_row(record):
+    """A breaking model's record `breaks` and its words (asset_breaks.describe: how it breaks, what it leaves, its
+    hit points, its presets with a blast's reach), for the page's rows that say so; none for a model that stays whole."""
+    import asset_breaks
+    if not isinstance(record.get('breaks'), dict):
+        return {}
+    return dict(breaks=record['breaks'], breaksWords=asset_breaks.describe(record))
 
 
 def listing(store, cache, words=()):
@@ -483,7 +492,10 @@ def model(store, cache, aid, control=None):
                 pictures=[dict(name=s['name'], textures=[dict(role=role, side=t['side'], limit=t.get('limit'),
                                                               pictures=t.get('pictures', []))
                                                          for role, t in s['textures'].items()]) for s in page['slots']],
-                **({'readOnly': read_only} if read_only else {}))
+                **({'readOnly': read_only} if read_only else {}),
+                # (a model that breaks in battle: its record's `breaks` and their words, asset_breaks.py; absent, it
+                # stays whole)
+                **_breaks_row(record))
 
 
 def _role_defaults():
@@ -511,16 +523,20 @@ def _lenient(store, aid, error):
     return kept
 
 
-def tiles(store, cache, aid, mode=None, cell=None, turn=0):
+def tiles(store, cache, aid, mode=None, cell=None, turn=0, wreck=False):
     """What one placement of the model does to the tiles round it in `mode` with `cell` (None: the record's), at its
     saved size and pivot, on a tile corner, unturned, on flat ground at its foot (model_tiles.of_asset, as `mapmaker
     asset show` says it): {id, mode, cell, counts, words, filled, partly, gaps, covers} or with no solid {..., none}.
     (The Tiles view's: `turn` quarter turns about its pivot, and the answer's `turn`, `corner`, `dims` and `rows`,
-    each tile drawn: asset_tiles.py.)"""
+    each tile drawn: asset_tiles.py.) `wreck`: the same of what is left after it breaks, its wreck where it stands
+    (model_tiles.of_wreck: its collision the wreck's own, its top a floor), with `wreck` the wreck's id; a model that
+    leaves none answers {..., wreck: null, none, words}."""
     import asset_store
     import model_tiles
     import made_model
     record = store.load('model', aid)
+    if wreck:
+        return _wreck_tiles(store, cache, aid, record, turn)
     mode = mode or record['collision']['mode']
     if mode not in asset_store.COLLISION_MODES:
         raise ProjectError(400, f'No collision mode {mode!r}: they are {", ".join(asset_store.COLLISION_MODES)}.')
@@ -546,6 +562,43 @@ def tiles(store, cache, aid, mode=None, cell=None, turn=0):
     return dict(out, counts=f['counts'], words=model_tiles.words(f), filled=f['filled'], partly=f['partly'],
                 gaps=f['gaps'], covers={k: sorted(set(v)) for k, v in covers.items()}, corner=f['corner'], dims=f['dims'],
                 rows=asset_tiles.rows(f))
+
+
+def _wreck_tiles(store, cache, aid, record, turn):
+    """tiles(..., wreck=True)'s answer (its notes)."""
+    import asset_breaks
+    import asset_tiles
+    import model_tiles
+    import made_model
+    if turn not in asset_tiles.TURNS:
+        raise ProjectError(400, f'No turn {turn!r}: a turn is 0, 1, 2 or 3 quarter turns.')
+    wid = asset_breaks.wreck_of(record)
+    out = dict(id=aid, turn=turn, wreck=wid)
+    if not isinstance(record.get('breaks'), dict):
+        return dict(out, none=True, counts=None, words='it stays whole in battle: nothing is left of it to stand')
+    if not wid:
+        return dict(out, none=True, counts=None, words='it breaks and leaves nothing: its tiles are freed')
+    try:
+        wrec = store.load('model', wid)
+        wgeo, _ = asset_model.cached(cache, _digest_of(wrec), wrec, store.read_file('model', wid, 'model.glb', wrec))
+    except ProjectError as error:
+        return dict(out, none=True, counts=None, missing=True,
+                    words='its wreck %s can\'t be read (%s): it breaks and leaves nothing' % (wid, error.message.rstrip('.')))
+    geo, _ = asset_model.cached(cache, _digest_of(record), record, store.read_file('model', aid, 'model.glb', record))
+    try:
+        f = model_tiles.of_wreck(record, geo, wrec, wgeo, turn)
+    except made_model.ModelBuildError as error:
+        raise ProjectError(422, str(error), code=getattr(error, 'code', 'collision'))
+    out.update(mode=wrec['collision']['mode'], cell=wrec['collision'].get('cell'))
+    if f is None:
+        return dict(out, none=True, counts=None, words='its wreck has no collision: soldiers walk and see through it')
+    covers = {}
+    for row in f['tiles']:
+        for way, kind in (row.get('cover') or {}).items():
+            covers.setdefault(kind, []).append(way)
+    return dict(out, counts=f['counts'], words='its wreck ' + model_tiles.words(f), filled=f['filled'],
+                partly=f['partly'], gaps=f['gaps'], covers={k: sorted(set(v)) for k, v in covers.items()},
+                corner=f['corner'], dims=f['dims'], rows=asset_tiles.rows(f))
 
 
 def collision(store, cache, aid, mode, cell=None):
@@ -812,7 +865,9 @@ def answer(parts, query, store, cache, control=None):
         turn = (query.get('turn') or ['0'])[0]
         if not turn.isdigit():
             raise ProjectError(400, f'No turn {turn!r}.')
-        return 200, tiles(store, cache, parts[1], (query.get('mode') or [''])[0] or None, int(cell) if cell else None, int(turn))
+        wreck = (query.get('wreck') or ['0'])[0] in ('1', 'true')
+        return 200, tiles(store, cache, parts[1], (query.get('mode') or [''])[0] or None, int(cell) if cell else None, int(turn),
+                          wreck)
     raise ProjectError(404, 'No such asset address.')
 
 

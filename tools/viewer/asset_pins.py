@@ -17,6 +17,12 @@ whether the build still matches the store.
                                         `edit(kind, id, record)`: the record as captured, changed before it is written
                                         and digested (Bake preview's draft with its unsaved edits: bake_preview.py); the
                                         files stay as read
+                                        The capture follows a model's reference to its wreck (asset_breaks.py): the
+                                        wreck is captured with it, under the same hold, its row's `wreckOf` naming
+                                        the models that leave it (and `named` the revisions the document names of it
+                                        itself, none for a wreck only), so a build goes stale when the wreck changes;
+                                        and a capture with a model that breaks keeps the break presets' version
+                                        (`breakPresets`), so a build of another table of presets is stale too.
     Pins(folder)                        a captured folder read back: `rows`, `row(kind, id)`, `model(id)` (the record,
                                         the .glb's bytes and the content digest, each file's SHA-256 checked again),
                                         `geometry(id, cache)` (asset_model.cached), `table()` (what the manifest keeps),
@@ -30,7 +36,8 @@ whether the build still matches the store.
     stale_words(found)                  one sentence naming the changed assets
 
 A row: {kind, id, state: ok | missing | newer | unreadable | damaged, named: [the revisions the document names],
-revision, digest, files: {name: SHA-256}} (revision, digest and files only when ok), and `reason` when not ok.
+revision, digest, files: {name: SHA-256}} (revision, digest and files only when ok), `reason` when not ok, and
+`wreckOf` [model ids] for a model captured as another's wreck.
 
 The folder is the build's own: written once, read by the compiler, the copy tool and the manifest, removed with the
 build's snapshot or work folder.
@@ -45,6 +52,7 @@ from pathlib import Path
 if str(Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.append(str(Path(__file__).resolve().parents[1]))     # tools/paths.py (review finding 54)
 import paths  # noqa: E402
+import asset_breaks  # noqa: E402
 import asset_refs  # noqa: E402
 import atomic_files  # noqa: E402
 from projects import ProjectError  # noqa: E402
@@ -120,9 +128,9 @@ def capture(store, document, dest, tries=TRIES, wait=WAIT, edit=None):
     if dest.exists():
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
-    rows, kept = [], {}
+    rows, kept, presets = [], {}, None
     for attempt in range(max(1, tries)):
-        rows, kept = [], {}
+        rows, kept, presets = [], {}, None
         try:
             if store is None:
                 for (kind, aid), named in refs.items():
@@ -132,11 +140,11 @@ def capture(store, document, dest, tries=TRIES, wait=WAIT, edit=None):
             # (one hold of the lock over every asset: the store's lock is reentrant within a thread, so each
             # capture inside it reads under the same hold, and no save of another program comes between two)
             with store.locked(reading=True):
-                todo, done = dict(refs), set()
-                while todo:
-                    (kind, aid), named = sorted(todo.items())[0]
-                    del todo[(kind, aid)]
-                    done.add((kind, aid))
+                queue, wrecks = list(refs.items()), {}
+                at = 0
+                while at < len(queue):
+                    (kind, aid), named = queue[at]
+                    at += 1
                     try:
                         record, files, digest = store.capture(kind, aid)
                         if edit is not None:
@@ -151,11 +159,19 @@ def capture(store, document, dest, tries=TRIES, wait=WAIT, edit=None):
                     rows.append(dict(kind=kind, id=aid, state='ok', named=named, revision=record['revision'],
                                      digest=digest, files={n: _sha(b) for n, b in sorted(files.items())}))
                     kept[(kind, aid)] = (record, files)
-                    # (the materials a model's slots name, captured with it under the same hold)
+                    # (the materials a model's slots name, a wreck's too, captured with it under the same hold)
                     for key, revisions in (_slot_materials(record) if kind == 'model' else {}).items():
-                        if key in done:
-                            continue
-                        todo[key] = sorted(set(todo.get(key, [])) | revisions)
+                        _enqueue(queue, at, key, revisions)
+                    if isinstance(record.get('breaks'), dict):
+                        # (a model that breaks: its wreck captured with it, once however many models leave it)
+                        presets = _presets_version()
+                        w = asset_breaks.wreck_of(record)
+                        if w:
+                            wrecks.setdefault(w, []).append(aid)
+                            _enqueue(queue, at, ('model', w), ())
+                for r in rows:
+                    if r['kind'] == 'model' and r['id'] in wrecks:
+                        r['wreckOf'] = sorted(wrecks[r['id']])
                 rows.sort(key=lambda r: (r['kind'], r['id']))
             break
         except ProjectError as error:
@@ -169,9 +185,25 @@ def capture(store, document, dest, tries=TRIES, wait=WAIT, edit=None):
         for name, data in files.items():
             (folder / name).parent.mkdir(parents=True, exist_ok=True)       # (a model's source/ files)
             atomic_files.write_bytes(folder / name, data)
-    table = dict(schema=PINS_SCHEMA, version=PINS_VERSION, rows=rows)
+    table = dict(schema=PINS_SCHEMA, version=PINS_VERSION, rows=rows, **({'breakPresets': presets} if presets else {}))
     atomic_files.write_text(dest / PINS, json.dumps(table, indent=1, sort_keys=True) + '\n')
     return Pins(dest)
+
+
+def _enqueue(queue, at, key, revisions):
+    """Queue the asset `key` that a captured one brings with it (a slot's material, a wreck) unless it is captured
+    already (before `at`); one still to come takes these revisions among those it is named at."""
+    for k in range(len(queue)):
+        if queue[k][0] == key:
+            if k >= at and revisions:
+                queue[k] = (key, sorted(set(queue[k][1]) | set(revisions)))
+            return
+    queue.append((key, sorted(revisions)))
+
+
+def _presets_version():
+    import break_presets
+    return break_presets.VERSION
 
 
 def pinned_folder(path):
@@ -185,8 +217,8 @@ def empty_table():
 
 def canonical(rows):
     """The rows as the digest reads them: sorted, without `named` (the revisions a document names say nothing of the
-    content built) and without `reason` (words)."""
-    keep = [{k: v for k, v in r.items() if k not in ('named', 'reason')} for r in rows]
+    content built), `wreckOf` (which models leave a wreck is their content's) and `reason` (words)."""
+    keep = [{k: v for k, v in r.items() if k not in ('named', 'reason', 'wreckOf')} for r in rows]
     return json.dumps(sorted(keep, key=lambda r: (r['kind'], r['id'])), sort_keys=True, separators=(',', ':'))
 
 
@@ -201,6 +233,7 @@ class Pins:
         self.folder = Path(folder) if folder is not None else None
         self.cache = cache          # the viewer cache, where asset_model keeps geometry (None: made each time)
         self._kept = {}
+        self.break_presets = None   # the break presets' version a capture with a model that breaks keeps
         if self.folder is None:
             self.rows = []
             return
@@ -216,6 +249,7 @@ class Pins:
                     or r.get('state') not in STATES:
                 raise PinError('pins', 'the build\'s captured assets hold a row this editor can\'t read')
         self.rows = table['rows']
+        self.break_presets = table.get('breakPresets')
 
 
     def row(self, kind, aid):
@@ -225,7 +259,8 @@ class Pins:
         """What the manifest keeps: the rows, the digest over them and the tools whose versions shape what is built."""
         import asset_model
         return dict(version=PINS_VERSION, digest=table_digest(self.rows), rows=[dict(r) for r in self.rows],
-                    tools=dict(assetModel=asset_model.ASSET_MODEL_VERSION))
+                    tools=dict(assetModel=asset_model.ASSET_MODEL_VERSION,
+                               **({'breakPresets': self.break_presets} if self.break_presets else {})))
 
     def digest(self):
         return table_digest(self.rows)
@@ -296,6 +331,13 @@ def changes(table, store):
     import asset_store
     rows = table.get('rows') if isinstance(table, dict) else table
     out = []
+    built_presets = ((table.get('tools') or {}).get('breakPresets') if isinstance(table, dict) else None)
+    if built_presets is not None and built_presets != _presets_version():
+        # (a build with a model that breaks, made under another table of break presets: break_presets.VERSION)
+        out.append(dict(kind='tool', id='break-presets', built=dict(version=built_presets),
+                        now=dict(version=_presets_version()),
+                        words='the presets of models that break changed since the build (version %s then, %s now)'
+                              % (built_presets, _presets_version())))
     for r in rows or []:
         if not isinstance(r, dict) or r.get('kind') not in KINDS:
             continue

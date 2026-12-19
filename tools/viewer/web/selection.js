@@ -27,6 +27,7 @@
 import { LEVEL, TILE } from './constants.js';
 import { coverWords, isBlocker, isFloor, lengthWords, patchBlocksNote, sizeWords } from './cover.js';
 import { copyText, field, plural, short, text } from './dom_words.js';
+import { modelBreaks, modelBreakWords } from './durability.js';
 import { onHub, PICK, runHub, STOP } from './edit_hub.js';
 import { recordName } from './effects_rules.js';
 import { allRoots, buildingMeta, data, effectRoots, effectsOn, families, lightRoots, lightsOn, lightsShown,
@@ -270,7 +271,7 @@ export function createSelection({ $, actorPose, allBuildings, AREA_SHOWN, areaOw
     field(dl, 'Built on', from ? `A copy of ${short(from.actor)} of ${from.package}` : 'A plain piece of the map').title =
       'The Build makes the model on a copy of a plain piece of the map (its own level\'s, which collides), chosen again at each Build';
     field(dl, 'Class', obj.actorClass);
-    field(dl, 'Destructible', 'No: a model is a plain piece, with no hit points');
+    field(dl, 'Destructible', modelBreaks(obj) ? `Yes: ${modelBreakWords(obj)}` : 'No: its asset stays whole in battle, with no hit points');
     field(dl, 'Map location', obj.location.map(v => v.toFixed(2)).join(', '));
     field(dl, 'Mesh', mesh.box ? `${mesh.name} (${mesh.model?.missing ? 'its last known box' : 'its box, until its files come'})` : mesh.name);
     field(dl, 'Floors', listingsNow(root).map(f => `${short(allBuildings().find(b => b.id === f.building)?.name || f.building)} · floor ${f.floor+1}${f.cutdownFloor ? ' (cuts down)' : ''}`).join('\n') || 'None').title =

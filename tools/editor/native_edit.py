@@ -58,6 +58,8 @@ def native_split(spec):
     changes, adds and the area lights the piece edits take along), and `effects`, `sounds` and `flares` the effects',
     sounds' and lens flares' lanes (each `moves`, `deletes`, `copies` and `values`; the effects and sounds plan, Part D),
     and `backgroundSound` the map's background sound ({op, cue, volume?, donor?}: tools/bake/native_sounds.py), and
+    `breakAssets` the effects and sounds breaking models play ([{path, donor: {package}}]: tools/editor/model_breaking.py;
+    the Build brings those the map lacks, tools/bake/transplant.py stage_edit), and
     `diagonalCover` the diagonal cover the project marks ({marks [{at, toward}], removed [at]}: tools/bake/native_copy.py
     diagonal_edit), and `kismetCuts` the deleted pieces the map's Kismet names, which it lets go of
     (tools/bake/kismet_cut.py), and `atmosphere` the map's fog and post-process members the project changes ({fog?,
@@ -104,6 +106,7 @@ def native_split(spec):
     spawn_rules = out.pop('spawnRules', None)
     carried = out.pop('carriedEffects', None)
     sound = out.pop('backgroundSound', None)
+    break_assets = out.pop('breakAssets', None)
     diagonal = out.pop('diagonalCover', None)
     kismet_cuts = out.pop('kismetCuts', None)
     atmosphere = out.pop('atmosphere', None)
@@ -293,6 +296,8 @@ def native_split(spec):
         native['carriedEffects'] = carried
     if sound:
         native['backgroundSound'] = sound
+    if break_assets:
+        native['breakAssets'] = break_assets
     if diagonal:
         native['diagonalCover'] = diagonal
     if kismet_cuts:

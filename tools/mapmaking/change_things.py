@@ -473,7 +473,8 @@ class ThingChanges:
         d = self.editing_doc(sources=False)
         x, y, z = c['at']
         try:
-            actor = d.model(c['asset'], x, y, z, deg=c.get('deg', 0), scale=c.get('scale'), flags=c.get('flags'))
+            actor = d.model(c['asset'], x, y, z, deg=c.get('deg', 0), scale=c.get('scale'), flags=c.get('flags'),
+                            durability=c.get('durability'))
         except ValueError as error:
             raise PatchError(str(error), 'model-refused')
         record = d.keep([actor])[0]

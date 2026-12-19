@@ -65,7 +65,9 @@ def _uses_of(copies):
                 out.append((m['asset'], m.get('base', material_pictures.MADE_BASE), m.get('route', 'recipe'), m.get('phys')))
         g = c.get('generated') or {}
         if g.get('kind') == 'model':
-            for plan in (g.get('build') or {}).get('slots') or []:
+            build = g.get('build') or {}
+            wreck = (build.get('breaks') or {}).get('wreck') or {}      # (its wreck's slots too: model_breaking.py)
+            for plan in list(build.get('slots') or []) + list(wreck.get('slots') or []):
                 m = plan.get('material')
                 if m:
                     out.append((m['asset'], plan['base'], plan['route'], m.get('phys')))

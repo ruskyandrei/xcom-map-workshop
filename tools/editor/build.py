@@ -995,6 +995,7 @@ class Build:
         # chosen and what the staging step brought
         self.named = self.named_chosen = self.named_brought = None
         self.asset_weight = None    # what they add to the map (weigh_assets: model_weight's table), or None
+        self.breaks_brought = None  # the transplant's `breakAssets` rows: what it brought for breaking models
         self.udk = Path(inputs.udk) if inputs.udk else None
         self.radius = inputs.radius
         # patchtool's work folder: the builds folder's own, so a build needs nothing from our lab's layout
@@ -1281,7 +1282,7 @@ class Build:
             return None
         import model_weight
         try:
-            table = model_weight.measure(package, fixture, self.install_base)
+            table = model_weight.measure(package, fixture, self.install_base, self.breaks_brought)
         except (OSError, ValueError, KeyError) as error:
             self.echo('note: what the assets add to the map could not be read (%s)' % error)
             return None
@@ -1544,6 +1545,10 @@ class Build:
         # MapInfo lines, a change of their own that changes nothing in the map
         self.map_info = report.get('lwrMapInfo') or None
         patch_spec, self.native = compiler.native_split(compiler.stream_only(spec))
+        if self.native.get('breakAssets'):
+            # (the effects and sounds breaking models play: those the base map holds are played from it, the others
+            # brought by the staging step: model_breaks.py, transplant.stage_edit)
+            self.native['breakAssets'] = self.break_assets_lacking(self.native['breakAssets'])
         self.natives = self.native['copies']
         self.covers = self.native.get('covers') or []
         # invisible ladders (tools/bake/hidden_ladders.py): made in the map by native_copy.py, as cover blocks are
@@ -1949,6 +1954,14 @@ class Build:
                 self.native['breakOriginals'] = [o for o in self.native['breakOriginals'] if o.get('group') != g]
         return undone
 
+    def break_assets_lacking(self, wanted):
+        """The native edit's `breakAssets` ([{path, donor}]) the base map does not hold by path, each as a particle
+        system or a sound cue: what the staging step must bring (none: no staging for them)."""
+        from package import Package
+        p = Package(str(self.base))
+        return [a for a in wanted if not ((p.by_name.get(a['path']) or 0) > 0
+                                          and p.cls(p.by_name[a['path']]) in ('ParticleSystem', 'SoundCue'))]
+
     def transplant(self):
         """Pieces of other maps (the native edit's copies with a donor), and effects and sounds of other maps (its
         `effects`, `sounds` and `flares` lanes' copies with a donor: the effects and sounds plan, stage FX4): each staged in a
@@ -2001,6 +2014,8 @@ class Build:
         self.sound_brought = sound and dict(cue=sound['cue'], map=sound['map'], objectsBrought=sound['objectsBrought'],
                                             **({'bytes': sound['bytes']} if 'bytes' in sound else {}))
         self.named_brought = report.get('namedMaterials') or self.named_brought
+        # (the effects and sounds brought for breaking models, with what each brought: the weight's `effect` rows)
+        self.breaks_brought = report.get('breakAssets') or None
         # (the materials of the looks of other maps that made walls' faces show: tools/bake/wall_faces.py)
         faces = [dict(map=d['map'], materials=d['materials'], objectsBrought=d['objectsBrought'], bytes=d['bytes'])
                  for d in report.get('faceMaterials') or []]

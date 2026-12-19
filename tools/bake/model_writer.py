@@ -146,14 +146,16 @@ class Models:
         return made_model.variant_key(generated['build']['digest'], asset_refs.scale_of(generated),
                                       record['collision']['mode'], float(record['light']['density']))
 
-    def mesh(self, generated):
-        """(out, name) of the mesh of a model's copy (made_model.build's out), made once a variant and cut."""
+    def mesh(self, generated, geo=None, key=None):
+        """(out, name) of the mesh of a model's copy (made_model.build's out), made once a variant and cut. `geo` and
+        `key`: a geometry and its variant key other than the captured asset's own (a wreck moved by its offset:
+        model_breaks.wreck_mesh)."""
         m = self._model(generated)
         record = m['record']
-        key = self.key(generated)
+        key = key or self.key(generated)
         cut = tuple(generated['build']['cut'])
         if (key, cut) not in self.meshes:
-            geo = self.assets.geometry(generated['model']['asset'])
+            geo = geo if geo is not None else self.assets.geometry(generated['model']['asset'])
             plans = slot_plans(generated, record)
             if any(p['backs'] for p in plans) != bool(geo.get('back') is not None and geo['back'].any()):
                 # (its backs as the compiler planned them and as its geometry is made: one table of bases, two answers)

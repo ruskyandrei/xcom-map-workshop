@@ -118,19 +118,20 @@ def card(record, files, cache=None, digest=None):
                           sum(e['disk'] for e in rows) / 1048576.0, sum(e['bytes'] for e in rows) / 1048576.0))
 
 
-def named(document, store=None):
+def named(document, store=None, extra=()):
     """{material id: [where]} of the materials from pictures a document names: its made pieces' zones and the slots of
-    the models it places (read from the store where given)."""
+    the models it places and of `extra` models (their wrecks: asset_weight._breaking), read from the store where
+    given."""
     import made_materials
     out = {aid: ['zones'] for aid in made_materials.document_assets(document)}
     if store is not None:
         import asset_refs
-        seen = set()
+        seen, ids = set(), []
         for rec in list((document or {}).get('added') or []) + list((document or {}).get('pieces') or []):
             g = rec.get('generated') if isinstance(rec, dict) else None
-            if not isinstance(g, dict) or g.get('kind') != 'model' or asset_refs.model_problem(g):
-                continue
-            aid = g['model']['asset']
+            if isinstance(g, dict) and g.get('kind') == 'model' and not asset_refs.model_problem(g):
+                ids.append(g['model']['asset'])
+        for aid in ids + list(extra):
             if aid in seen:
                 continue
             seen.add(aid)
@@ -145,11 +146,11 @@ def named(document, store=None):
     return out
 
 
-def rows(store, cache, document):
-    """(box rows, missing ids) of the materials a document names (the module's notes)."""
+def rows(store, cache, document, extra=()):
+    """(box rows, missing ids) of the materials a document names (the module's notes); `extra`, named's."""
     from projects import ProjectError
     out, missing = [], []
-    for aid, where in sorted(named(document, store).items()):
+    for aid, where in sorted(named(document, store, extra).items()):
         try:
             if store is None:
                 raise ProjectError(404, 'no assets folder', code='missing')

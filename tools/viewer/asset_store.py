@@ -61,6 +61,7 @@ if str(Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.append(str(Path(__file__).resolve().parents[1]))     # tools/paths.py (review finding 54)
 import paths  # noqa: E402
 import atomic_files  # noqa: E402
+import asset_breaks  # noqa: E402
 import asset_refs  # noqa: E402
 import publication  # noqa: E402
 from projects import SHA256, ProjectError, conditions, hide, now, os_reason, unmet  # noqa: E402
@@ -216,8 +217,8 @@ def _files(document, roles):
 
 
 def _validate_model(document):
-    _record(document, COMMON + ('files', 'size', 'pivot', 'slots', 'collision', 'light', 'flags', 'detail'), 'it',
-            ('files', 'size', 'pivot', 'slots', 'collision', 'light'))
+    _record(document, COMMON + ('files', 'size', 'pivot', 'slots', 'collision', 'light', 'flags', 'detail', 'breaks'),
+            'it', ('files', 'size', 'pivot', 'slots', 'collision', 'light'))
     files = _files(document, ('model', 'source'))
     if [n for n, e in files.items() if e['role'] == 'model'] != ['model.glb']:
         raise bad('it keeps its model as anything but one model.glb.')
@@ -271,6 +272,9 @@ def _validate_model(document):
         if not isinstance(flags, dict) or not flags or any(k not in FLAG_ROLES for k in flags) or \
                 any(not isinstance(v, bool) for v in flags.values()):
             raise bad('its flags are not walking, cover, sight, floor and mouse, each true or false.')
+    if 'breaks' in document:
+        # (a model that breaks in battle, and what it leaves: asset_breaks.py; absent, it stays whole)
+        asset_breaks.check(document)
 
 
 def _validate_material(document):
@@ -490,6 +494,8 @@ class AssetStore:
                    state='ok', bytes=sum(e.get('bytes', 0) for e in files.values() if isinstance(e, dict)))
         if kind == 'model':
             out.update(size=record.get('size'), slots=len(record.get('slots') or []))
+            if isinstance(record.get('breaks'), dict):
+                out['breaks'] = dict(hitPoints=record['breaks'].get('hitPoints'), wreck=asset_breaks.wreck_of(record))
         if kind == 'look':
             out.update(piece=record.get('piece'))
         return out
@@ -645,8 +651,11 @@ class AssetStore:
                                        where=error.where, **error.numbers) from None
             _same_slots(record, [s if s >= 0 else None for s in model['slots']])
             _same_detail(record, model)
+        notes = []
         if kind == 'model':
             self._slot_materials(record)
+            # (its wreck and whether it is one: asset_breaks.references, refused with the remedy, or said)
+            notes = asset_breaks.references(self, asset_id, record)
         self.recover()
         with self.locked():
             current = self._current(kind, asset_id)
@@ -666,6 +675,8 @@ class AssetStore:
                 answer = self._save_folder(kind, asset_id, document, files, current, boundary, keep)
             if required is not None:
                 answer['required'] = required
+            if notes:
+                answer['notes'] = notes
             return answer
 
     def _slot_materials(self, record, also=()):
@@ -832,6 +843,8 @@ class AssetStore:
                                            code='conflict', kind=kind, id=asset_id, revision=revision)
                     if kind == 'model':
                         self._slot_materials(record, also={a for k, a, *_ in prepared if k == 'material'})
+                        asset_breaks.references(self, asset_id, record,
+                                                also={a: r for k, a, r, *_ in prepared if k == 'model'})
                     stamp = now()
                     document = {k: v for k, v in record.items() if k not in ('schema', 'schemaVersion', 'id', 'revision',
                                                                               'savedAt', 'created', 'files')}
@@ -1034,6 +1047,7 @@ class AssetStore:
         document = {k: v for k, v in record.items() if k != 'files'}
         document['id'] = asset_id
         validate(kind, dict(document, files=record['files']), asset_id, writing=True)
+        notes = asset_breaks.references(self, asset_id, document) if kind == 'model' else []
         self.recover()
         with self.locked():
             current = self._current(kind, asset_id)
@@ -1041,7 +1055,8 @@ class AssetStore:
             if expected != revision:
                 raise ProjectError(409, f'This {kind} was saved here since (revision {revision}).', revision=revision,
                                    code='conflict')
-            return self._save_folder(kind, asset_id, document, files, current, None)
+            answer = self._save_folder(kind, asset_id, document, files, current, None)
+            return dict(answer, notes=notes) if notes else answer
 
     # ---- deleting and restoring
     def delete(self, kind, asset_id, expected=None):
@@ -1055,6 +1070,8 @@ class AssetStore:
             if expected is not None and current.get('revision') != expected:
                 raise ProjectError(409, f'This {kind} was saved elsewhere since (revision {current.get("revision")}).',
                                    revision=current.get('revision'), code='conflict')
+            # (a model that is another's wreck is deleted all the same, restorable: the models it serves are named)
+            users = asset_breaks.wreck_users(self, asset_id) if kind == 'model' else []
             entry = f'{time.strftime("%Y%m%d-%H%M%S")} {asset_id}'
             folder = self._state_folder('deleted', kind)
             for n in range(2, 1000):
@@ -1071,7 +1088,12 @@ class AssetStore:
                     publication.move_folder(previous, target / ('previous' + previous.suffix))
             except OSError as error:
                 raise ProjectError(500, f'The {kind} could not be moved to the deleted assets: {os_reason(error)}.') from None
-            return dict(ok=True, kind=kind, id=asset_id, entry=entry, kept=target.relative_to(self.root).as_posix())
+            out = dict(ok=True, kind=kind, id=asset_id, entry=entry, kept=target.relative_to(self.root).as_posix())
+            if users:
+                out['wreckOf'] = users
+                out['notes'] = [dict(code='wreck-deleted', words='it was the wreck of %s: until it is restored, or they '
+                                     'name another, they break and leave nothing' % ', '.join(u['id'] for u in users))]
+            return out
 
     def deleted(self, kind=None):
         """The deleted assets kept: [{kind, id, entry, name, revision}], newest first."""

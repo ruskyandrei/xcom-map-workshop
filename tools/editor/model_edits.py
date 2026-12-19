@@ -8,8 +8,11 @@ and the viewer's modules, never the compiler.
     .model_add(rec, where)  the record placed, or left out with its reason (Compiler.error with its record, so it goes to
                             the report's leftOut and the project keeps it): a model whose asset the capture lacks
                             (missing, of a newer editor, unreadable or damaged), one the map has no donor for
-                            (model_donor.none_words), a refused field (durability, state, blasts, partner, a tint), a
-                            model the Build can't make (made_model.ModelBuildError: a chart past the lightmap's limit)
+                            (model_donor.none_words), a refused field (state, blasts, partner, a tint), a
+                            model the Build can't make (made_model.ModelBuildError: a chart past the lightmap's limit).
+                            A model whose asset breaks (`breaks`) carries the Build's request of it in each cut's
+                            `build.breaks` (model_breaking.py), its `durability` over the asset's hit points; on one
+                            that stays whole a durability is ignored with a warning
     .box(generated)         [x0, x1, y0, y1, z0, z1] a model's copy stands in, in its mesh's frame (made_model.local_box)
     .report()               the report's `models`: a row a placement (its id, actor, asset, revision named and taken,
                             content digest, scale, cuts and their actors, donor, slots, sections) and `assets`, a row an
@@ -27,16 +30,16 @@ into n meshes is n copies `<actor>_part<k>`, as a made shape is (made_edits.spli
 """
 import asset_refs
 import made_cursors
+import model_breaking
 import made_model
 import model_collision
 import model_donor
 import piece_flags
 from compiler_tables import short, tidy
 
-REFUSED = (('durability', 'a model has no hit points: it is a plain piece and does not break (the asset library plan, 6.6)'),
-           ('state', 'a model is built as it is drawn: it has no broken state'),
-           ('blasts', 'a model does not break, so it is built with no blasts'),
-           ('breaksFurther', 'a model does not break'),
+REFUSED = (('state', 'a model is built as it is drawn: it has no broken state'),
+           ('blasts', 'a model breaks by its asset (its hit points, its wreck), never by blasts painted on it'),
+           ('breaksFurther', 'a model breaks by its asset, not by blasts painted on it'),
            ('partner', 'a model is a piece of its own, of no assembly'),
            ('tinted', 'a model is built in its own textures'))
 
@@ -53,6 +56,7 @@ class ModelEdits:
         self.layouts = {}           # variant key -> (geometry, layout)
         self.geometry = {}          # asset id -> geometry (asset_model's, of the captured revision)
         self.forecasts = {}         # actor -> model_tiles.forecast of its placement (cover_gaps)
+        self.breaking = model_breaking.ModelBreaks(self)    # (its asset's `breaks`: the Build's request of it)
 
     # ---------------------------------------------------------------- the records
     def refuse(self, rec, where, code, words):
@@ -92,8 +96,7 @@ class ModelEdits:
         for field, why in REFUSED:
             # (a field set to nothing asks nothing: a prefab's pieces carry partner and prefab as null)
             if rec.get(field) not in (None, False):
-                self.refuse(rec, where, 'durability-kind' if field == 'durability' else 'model-field',
-                            '%s is not set on a model: %s' % (field, why))
+                self.refuse(rec, where, 'model-field', '%s is not set on a model: %s' % (field, why))
                 return
         aid = g['model']['asset']
         got = self.asset(aid, rec, where)
@@ -138,12 +141,16 @@ class ModelEdits:
         bound = bound_slots(record, self.assets, lambda code, words: self.c.warn(code, '%s, %s' % (short(out), words),
                                                                                  **where))
         plans = slot_plans(geo, bound)
+        # (a model whose asset breaks: the first cut leaves its wreck and plays its presets, the others hide; one that
+        # stays whole has none, its request as before: model_breaking.py)
+        leaves, hides = self.breaking.request(rec, out, record, scale, n, where, pose)
         for k in range(n):
             lo, hi = lay['boxes'][k] if n > 1 else lay['box']
+            breaks = leaves if k == 0 else hides
             gen = dict(g, build=dict(digest=row['digest'], cut=[k, n], placement=placement, roles=roles,
                                      collides=piece_flags.model_collides(record),
                                      box=[float(v) for j in range(3) for v in (lo[j], hi[j])],
-                                     **({'slots': plans} if plans else {})))
+                                     **({'slots': plans} if plans else {}), **({'breaks': breaks} if breaks else {})))
             name = out if n == 1 else '%s_part%d' % (out, k + 1)
             actors.append(short(name))
             extra = dict(piece=k + 1, member='added|' + out, whole=short(out)) if n > 1 else None
@@ -160,10 +167,12 @@ class ModelEdits:
                                         actorClass=parts[0]['actorClass'], location=loc, rotation=rot,
                                         rotationRounding=tidy(rounding, 6), pieces=len(made)))
         slots = len(record['slots'])
+        breaking = self.breaking.words(out)
         self.c.note('generated-model', "%s is the model %s (revision %d, %d triangles, %d material%s), made on a copy of "
-                    "%s; it doesn't break, and its collision is %s" % (
+                    "%s; %s, and its collision is %s" % (
                         short(out), aid, row['revision'], lay['counts']['triangles'], slots, '' if slots == 1 else 's',
-                        short(donor['actor']), collision_words(coll)), **where)
+                        short(donor['actor']), 'it breaks in battle at %s' % breaking if breaking else "it doesn't break",
+                        collision_words(coll)), **where)
         for n in coll.get('notes') or []:
             if n['code'] in ('collision-leak', 'collision-closed', 'collision-none', 'collision-given-none'):
                 self.c.note('model-' + n['code'], '%s: %s' % (short(out), n['words']), **where)
@@ -182,7 +191,8 @@ class ModelEdits:
                                 revision=row['revision'], digest=row['digest'], scale=[tidy(v, 6) for v in scale],
                                 key=made_model.key_digest(key)[:16], cuts=actors, donor=short(donor['actor']),
                                 hint=donor['hint'], slots=slots, sections=slots,
-                                mirrored=made_model.mirrors(scale), collision=mode))
+                                mirrored=made_model.mirrors(scale), collision=mode,
+                                **({'breaks': self.breaking.report(out)} if breaking else {})))
 
     def cover_gaps(self, rec, out, geo, scale, mode, record, pose, roles, where):
         """A placed model whose collision fills a tile and gives the next none (F-318: a side 32 to 56 units into its

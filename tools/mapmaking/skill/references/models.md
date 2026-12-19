@@ -21,7 +21,8 @@ a model reaches it only by an offer written on the user's yes (below).
   and each file's SHA-256.
 - `mapmaker asset set <id> --collision boxes --cell 12` (and `--density <texels a unit>`, `--charts auto|second|first|split`,
   `--detail <level>|all`, `--glow <slot>=<strength>`, `--backs <slot>=on|off`, `--base <slot>=<base>`,
-  `--reset-slot <slot>`) changes what the model is built as, in a new revision; `--preview` says what would change.
+  `--reset-slot <slot>`, and how it breaks: `--breaks`, below) changes what the model is built as, in a new revision;
+  `--preview` says what would change.
   Nothing changes by itself: set a mode, a cell, a level or a base when a check says one would serve better.
 - `mapmaker asset check <id>` checks its files against their hashes, reads the model again with the import's limits
   and makes again what the cache keeps of it where that is missing, and says each slot's kind as read and as built,
@@ -152,18 +153,44 @@ def generate(ctx):
   negative factor mirrors that axis (a mirrored stall faces the other way). Each scale is a mesh of its own in the
   build: two placements at one scale share one. A model made at the wrong size is fixed in its source file and
   imported again, not by scaling every placement.
-- **Its flags** (`flags={'cover': False}`, `{'floor': True}`) go over the asset's own roles. A model has no hit
-  points and does not break: what must break is a made shape or the game's own pieces.
+- **Its flags** (`flags={'cover': False}`, `{'floor': True}`) go over the asset's own roles.
+- **It breaks in battle as its asset says** (below), or stays whole where its asset does. `durability=` (`'default'`,
+  `'indestructible'` or 1 to 2147483647 HP) goes over the asset's hit points for that placement; on a model whose
+  asset stays whole it does nothing, and the compile and `mapmaker check` warn of it.
 - **A refusal names its reason** when the generator runs: an id the workspace has not (with the ids it has), a scale
   out of range, a map with no plain piece to copy it on.
 - **A change list** adds one with `model` and changes its asset or scale with `model-set`; `move`, `rotate`, `flags`
   and `delete` work on it as on any made piece (`mapmaker patch apply --help`).
 
+## A model that breaks
+
+A model's asset can break in battle as a game prop does: it takes damage, and at its hit points it goes, leaving
+nothing or another model of the workspace as its wreck where it stood, with an effect and a blast if it is given them.
+
+- `mapmaker asset set <id> --breaks nothing --hit-points 60` makes it break leaving nothing (its tiles freed);
+  `--breaks wreck=<wreck id>` leaves that model where it stood (`--wreck-offset move=<x>,<y>,<z>`, `turn=<degrees>`,
+  `size=<s>`, again for each, place it against the model, pivot on pivot); `--breaks off` makes it stay whole again.
+- `--effect <preset>` (dust, metal, sparks, splinters, glass, fire) and `--blast <preset>` (small, car, large) name
+  what it shows and sounds as it breaks and its explosion, as the game's own props play them; `none` takes one out.
+  `--burns-first on|off` says whether a blast burns a turn before it explodes. A preset no game run has shown yet is
+  kept in the record and built without it: the compile says so (`break-preset-waits`), and `mapmaker asset show <id>`
+  says each preset's state.
+- A wreck is a plain model: it breaks no further (a wreck that breaks is refused, and so is a break on a model that is
+  another's wreck), and the build makes it one mesh at each placement's scale.
+- `mapmaker asset show <id>` says how it breaks, its hit points, its presets, a blast's reach in tiles, and the tiles
+  its wreck leaves (`data.wreckTiles`): a low wreck is a floor units stand on, its edges cover for the tiles beside it.
+- A blast hurts soldiers and aliens and breaks what stands in reach: keep a model with one away from where the squad
+  starts and from objectives (`mapmaker check project <key>` warns, `model-blast-near`).
+- Its wreck goes with it in a bundle (`mapmaker asset export <id>`); an offer to the user's library carries one model,
+  so offer the wreck too (`mapmaker asset import <wreck id> --editor --proposal`): the offer's preview names it.
+
 ## What to check
 
 - `mapmaker check project <key>`: its box is its asset's at its scale; it is in the overlap, support and doorway
   lists, and a model whose asset the workspace lacks is named (`model-missing`) with the ids it has. Its `models`
-  part forecasts each placement's tiles from its collision and warns of a cover gap (`cover-gap`) before any build.
+  part forecasts each placement's tiles from its collision and warns of a cover gap (`cover-gap`) before any build,
+  and of a breaking model's wreck the workspace lacks (`model-wreck-missing`), a durability on a model that stays
+  whole (`durability-model-whole`) and a blast in reach of the squad's start or an objective (`model-blast-near`).
 - `mapmaker compile <key>`: the models are captured from the workspace's assets as a Build captures them; the
   compile's notes say which revision each took and how it was cut.
 - `mapmaker check cover <key>` on a quick build: a model is judged as one thing over its built collision. A side

@@ -280,12 +280,13 @@ class Prefab:
             box = report.get('box')
         return self._made(donor, g, x, y, z, deg, tag, flags=flags, box=box, hides=hides)
 
-    def model(self, asset, x, y, z, deg=0, scale=None, tag=None, flags=None, hides=False):
+    def model(self, asset, x, y, z, deg=0, scale=None, tag=None, flags=None, hides=False, durability=None):
         """A model of the workspace's assets (`mapmaker asset list`), its pivot at (x, y, z) in prefab space, turned
         `deg`, `scale` [sx, sy, sz] its placement's own (a negative one mirrors), as map_doc's Doc.model places one:
         checked by the compiler's rule and against the workspace's assets (ValueError with the reason). The copy it is
         built on is the compiler's choice in the map it is pasted on; nothing of the hint's map is listed among the
-        prefab's donors, so a prefab never asks for a map because of a model. Gives the actor made."""
+        prefab's donors, so a prefab never asks for a map because of a model. It breaks as its asset says;
+        `durability` goes over the asset's hit points, as Doc.model's. Gives the actor made."""
         if self.assets is None or self.scene is None:
             raise ValueError('%s: a model is placed from the workspace\'s assets on a map\'s piece, and this prefab was '
                              'given %s' % (tag or asset, 'no assets' if self.assets is None else 'no map'))
@@ -299,6 +300,7 @@ class Prefab:
                   'rotation': [0, yaw(deg), 0], 'prefab': None, 'partner': None, 'generated': g}
         if flags: record['flags'] = dict(flags)
         if hides: record['hidesWithFloor'] = True
+        record.update(durability_field(durability))
         self.pieces.append(record)
         self.tags[actor] = tag or asset
         box = self.assets.box(g)
