@@ -627,7 +627,6 @@
           <div class="zoneslot" data-after="A"></div>
           <div id="wallFaceB" class="facerow"><span class="facewho"><span class="zonelabel">Face 2</span><span class="chip zonechip" hidden title="A game material on its surface: the look's trims stay">surface changed</span></span><div class="faceline"><span class="facechip"></span><span class="facetext"><strong class="facename"></strong><small class="facewords"></small></span><button type="button" class="facematch" title="Match face 1: the other side of face 1's look, as the game's own wall is">Match</button><button type="button" class="facechoose" title="Face 2: a look (any side of any of the game's walls), or on the Materials side a game material for its surface alone, for this wall and the walls joined to it; Ctrl+Z puts it back">Choose…</button><button type="button" class="icon facereset" hidden><svg class="i"><use href="#i-reset"/></svg></button></div><div class="zonewarn" hidden></div></div>
           <div class="zoneslot" data-after="B"></div>
-          <div class="zoneslot" data-after="trims"></div>
         </div>
         <div class="row lookrow"><span id="wallLookName" class="lookname"></span>
           <button id="wallLookChange" type="button" title="A look: any of the game's walls, from the list of every map's or picked in the view (I). The wall is made again in it where it stands, and so are the walls joined to it (a room's four), or every wall picked; Ctrl+Z puts the old ones back">Choose…</button>
@@ -635,7 +634,7 @@
         <details class="fold zonefold" data-fold="wallbody" hidden>
           <summary class="posehead"><span class="headname">Body</span><span class="foldval"></span></summary>
           <div class="zoneslot"></div>
-          <div class="facerow zonerow later zonefragments" title="How a break cuts it: as its look's fragments, which the record keeps (no tool here sizes them yet)"><span class="facewho"><span class="zonelabel">Fragments</span></span><div class="faceline"><span class="facetext"><strong>As the look</strong><small>its look's own cut · not set here yet</small></span></div></div>
+          <div class="facerow fragrow" title="The pieces a break makes"><span class="facewho"><span class="zonelabel">Fragments</span><span class="seg fragseg" role="group" aria-label="The pieces a break makes"><button type="button" data-value="" title="The pieces its look's own walls break into">As the look</button><button type="button" data-value="smaller" title="Smaller pieces: about twice its look's, its mesh about twice as heavy">Smaller</button><button type="button" data-value="larger" title="Larger pieces: about half its look's, its mesh about half as heavy">Larger</button></span></span><small class="fragwords"></small></div>
         </details>
         <details id="texFold" class="fold texfold">
           <summary class="posehead"><span class="headname">Texture mapping</span><span id="texFoldVal" class="foldval"></span></summary>

@@ -500,6 +500,11 @@ body.tactical .buildrail .buildfly { display: none; }
 .zonerow.later { cursor: default; }
 .zonerow.later:hover { border-color: transparent; }
 .zonerow.later .facetext strong { color: #a9bcc6; font-weight: 500; }
+/* a face's Trims line and the Body fold's Fragments choice (stage M3b): the label and a .seg on one line, what it is under it */
+.trimsrow .facewho, .fragrow .facewho { display: flex; align-items: center; gap: 8px; margin-bottom: 0; }
+.trimsrow .seg button, .fragrow .seg button { padding: 2px 8px; font-size: 11px; }
+.trimsrow .trimsline { margin-top: 4px; }
+.fragrow .fragwords { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
 /* with face rows, the Look row keeps Plain alone, at its end */
 .lookrow.faced { justify-content: flex-end; }
 .lookrow.faced .lookname, .lookrow.faced button:not([id$="Plain"]) { display: none; }

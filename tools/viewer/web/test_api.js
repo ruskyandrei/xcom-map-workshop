@@ -130,7 +130,12 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, model
                     reset: el.querySelector('.facereset')?.hidden === false, choose: el.querySelector('.zonechoose, .facechoose')?.hidden === false,
                     warn: el.querySelector('.zonewarn')?.hidden === false ? el.querySelector('.zonewarn').textContent : null,
                     on: el.classList.contains('on'), later: el.classList.contains('later'), folded: Boolean(el.closest('.zonefold')),
-                    update: el.querySelector('.zoneupdate')?.hidden === false ? el.querySelector('.zoneupdate').textContent : null })),
+                    update: el.querySelector('.zoneupdate')?.hidden === false ? el.querySelector('.zoneupdate').textContent : null,
+                    // (a face's Trims line, stage M3b: the button lit, and whether its line under it shows)
+                    trims: el.querySelector('.trimseg button.on')?.dataset.trims ?? null, line: el.querySelector('.trimsline')?.hidden === false })),
+    // the Body fold's Fragments choice: the button lit (null: as the look) and its words
+    fragmentsState: () => { const el = document.querySelector('#inspector .lightbox:not([hidden]) .fragrow');
+      return el && { value: el.querySelector('.fragseg button.on')?.dataset.value || null, words: el.querySelector('.fragwords')?.textContent ?? '' }; },
     zoneActive: () => zoneActive, pickerSide: side => lookPicker?.showSide(side),
     catalogued, lookFromEntry, storedLook,
     wallDrawing: () => wallDrawing && { look: wallDrawing.look.id, donor: wallDrawing.look.donor ?? null, room: wallDrawing.room, slab: wallDrawing.slab, roof: wallDrawing.roof, ground: wallDrawing.ground,

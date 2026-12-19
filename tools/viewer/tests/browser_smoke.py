@@ -322,6 +322,10 @@ CHECKS = (
           when=ON_MAP, full=False),
     Check('material-builder', lambda c: __import__('browser_material_pick').check_material_builder(c.browser, c.page.url, open_viewer),
           "the zone rows in the prefab builder: a made wall's face given a game material", needs=('projects',), full=False),
+    Check('wall-body', lambda c: __import__('browser_wall_body').check_wall_body(c.browser, c.page.url, open_viewer),
+          "a made wall's Trims lines (None drawn, another look's trims, a material on them and Reset, As the look) and its "
+          "Body fold's Fragments, one undo step each; copy, paste and Mirror keep them; Select all of a kind; a room's Inside row",
+          when=ON_MAP, full=False),
     Check('mirror-building', lambda c: __import__('browser_size').check_mirror_building(c.browser, c.page.url, open_viewer),
           "Mirror on a building picked whole: its boxes and its pieces by the boxes' panel's Mirror X, across one tile plane, one undo step",
           when=ON_MAP, full=False),
@@ -588,7 +592,7 @@ ALL_RUNS = (
                                                                      'mirror-tiles,size-tool']),
     # (the asset library's stage M4: its server given the settings' game install, read only, so made pieces' zones are
     # lowered and drawn; the scratch cache holds the game's material index, scratch_cache)
-    dict(name='materials', map='URB_Bar', smoke=['--projects', '--only', 'material-pick,material-builder'], install=True),
+    dict(name='materials', map='URB_Bar', smoke=['--projects', '--only', 'material-pick,material-builder,wall-body'], install=True),
     # (they import a copy of the install's Bar into the server's library of imported maps, kept beside its scratch
     # projects: a run of their own, so no other check meets the imported map)
     dict(name='imports', map='URB_Bar', smoke=['--projects', '--only', 'import-map,imported-pieces']),

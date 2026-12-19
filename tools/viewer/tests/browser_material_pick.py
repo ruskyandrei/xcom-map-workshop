@@ -114,6 +114,8 @@ def check_material_pick(browser, url, open_viewer_=open_viewer):
     open_materials(page, lambda: page.locator('.lightbox:not([hidden]) .zonerow[data-zone="A.band"] .zonechoose').click(), both=False)
     out['band'] = choose_card(page, wall, 'A.band', lambda c: c['kind'] in ('tiles', 'wood', 'paint'))
     page.evaluate('id => viewer.select(id)', wall)
+    # (the wall's one trim zone, its top and the trims no face names, sits in the Body fold since stage M3b)
+    page.evaluate("document.querySelector('#wallBox .zonefold').open = true")
     open_materials(page, lambda: page.locator('.lightbox:not([hidden]) .zonerow[data-zone="trim"] .zonechoose').click(), both=False)
     out['trim'] = choose_card(page, wall, 'trim', lambda c: c['kind'] == 'trim')
     assert page.evaluate(SHAPE, wall) == shape

@@ -27,6 +27,8 @@ class TwinConstants(unittest.TestCase):
         import ground
         self.assertEqual(dict(minLength=generated.MIN_LENGTH, maxLength=generated.MAX_LENGTH), TWIN['madeWall'])
         self.assertEqual(dict(frac_wall.END_INSETS), TWIN['endInsets'])
+        import wall_fragments
+        self.assertEqual(list(wall_fragments.PRESETS), TWIN['wallFragments'])
         import made_edits
         self.assertEqual(dict(half=made_edits.WALL_ROOM['half'], z=list(made_edits.WALL_ROOM['z'])), TWIN['wallRoom'])
         want = dict(TWIN['ground'])

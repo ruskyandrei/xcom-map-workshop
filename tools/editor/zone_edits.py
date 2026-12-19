@@ -230,8 +230,8 @@ def _lowered(kind, g, numbers, table, custom=None):
                     WORDS[zone], path, '' if len(r['lost']) == 1 else 's', ', '.join(map(str, r['lost'])),
                     'that one is' if len(r['lost']) == 1 else 'those are'), zone=zone, material=path)
         if r['shared']:
-            say('note', 'zone-shared', "'s %s names %s: its look draws %s in the same slot%s, so %s %s too (a zone of its "
-                'own waits for the split wall, stage M3)' % (
+            say('note', 'zone-shared', "'s %s names %s: its look draws %s in the same slot%s, so %s %s too (the look "
+                'has no slot of its own for each)' % (
                     WORDS[zone], path, ' and '.join(WORDS[z] for z in r['shared']), '' if len(r['slots']) == 1 else 's',
                     'it shows' if len(r['shared']) == 1 else 'they show', path.split('.')[-1]), zone=zone, material=path)
         twin = (table.get('twins') or {}).get(path) if kind in FRACTURING and 'slot' not in fit else None

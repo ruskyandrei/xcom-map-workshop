@@ -4,7 +4,7 @@ binds the material on (web/made_zones.js, on tests/made_zone_cases.json).
 
 A zone is what a look draws in one or more of its slots (tools/viewer/made_materials.py names them). Nothing here
 makes a slot or a section: a named material takes the slots the look already draws that zone in (section 35: the
-mesh's sections change only with the split wall, stage M3). So a zone whose slot another zone draws in too gives its
+mesh's sections are the look's, stage M3b keeping them so). So a zone whose slot another zone draws in too gives its
 material to both, and the table says so.
 
 A look's zone table, from its recipe (look_zones):

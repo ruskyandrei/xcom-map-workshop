@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { cardWords, CHIPS, groupsOf, MINE_EMPTY, mineRows, OPEN_UNDER, pointerWords, samplePictureKey, sampleUvs, settingsOf, shownRows,
          statusWords } from '../web/material_side.js';
 import { lowered, pieceZones, settable, later, warnOf, withZoneMapping, withZoneMaterial, ZONE_ROWS, zoneHeights, zoneRows } from '../web/zone_rows.js';
-import { assetZone, setZone, strippedRequest, zoneOf } from '../web/made_materials.js';
+import { assetZone, setTrims, setZone, strippedRequest, zoneOf } from '../web/made_materials.js';
 
 const row = (path, kind, more = {}) => ({ path, name: path.split('.').at(-1), kind, tags: ['City'], tiling: 'tiles', repeat: [192, 192],
                                           source: 'URB_Bar', maps: 3, bytes: 2.5e6, twin: null, swatch: null, walls: 4,
@@ -109,8 +109,10 @@ assert.deepEqual([...once], [0, 0, 1, 1]);
 const top = sampleUvs(new Float32Array([-192, 128, -8, 192, 128, 8]), new Float32Array([0, 1, 0, 0, 1, 0]), null, box);
 assert.deepEqual([...top], [0, 0, 1, 1]);
 
-// -- the zone rows: a wall's in 6A's order, a band and the trims only where its look draws them
-assert.deepEqual(ZONE_ROWS.fracWall.map(r => r.zone), ['A.surface', 'A.band', 'B.surface', 'B.band', 'trim', 'inside']);
+// -- the zone rows: a wall's in 6A's order, a band and the top and trims only where its look draws them, each face's
+// Trims line always (stage M3b), the wall's one trim zone under Body
+assert.deepEqual(ZONE_ROWS.fracWall.map(r => r.zone), ['A.surface', 'A.band', 'A.trim', 'B.surface', 'B.band', 'B.trim', 'trim', 'inside']);
+assert.deepEqual(ZONE_ROWS.fracWall.filter(r => r.fold).map(r => r.zone), ['trim', 'inside']);
 assert.deepEqual(ZONE_ROWS.fracSlab.map(r => r.label), ['Top and edges', 'Underside', 'Inside: what a break shows']);
 assert.deepEqual(ZONE_ROWS.ground.map(r => r.label), ['Top and sides']);
 assert.equal(settable('fracWall', 'A.band'), true);
@@ -122,15 +124,21 @@ assert.equal(later('fracSlab', 'inside'), true);
 assert.equal(settable('fracSlab', 'underside'), true);
 const wallLook = { mesh: 'Kit.Meshes.Wall_FRACTURED', measure: 1 };
 const wall = () => ({ kind: 'fracWall', version: 5, wall: { free: 1, x0: 0, x1: 384, y0: -8, y1: 8, z0: -16, z1: 384, tall: 'repeat', openings: [], seed: 2, look: wallLook } });
-const zones = { 'A.surface': [0, 1], 'A.band': [0], 'B.surface': [2], 'B.band': [], trim: [3], inside: [4] };
+const zones = { 'A.surface': [0, 1], 'A.band': [0], 'A.trim': [3], 'B.surface': [2], 'B.band': [], 'B.trim': [3], trim: [3], inside: [4] };
 let shown = zoneRows('fracWall', wall(), zones);
-assert.deepEqual(shown.map(r => [r.zone, r.state]), [['A.surface', 'look'], ['A.band', 'look'], ['B.surface', 'look'], ['trim', 'look'], ['inside', 'look']]);
+assert.deepEqual(shown.map(r => [r.zone, r.state]), [['A.surface', 'look'], ['A.band', 'look'], ['A.trim', 'look'], ['B.surface', 'look'],
+                                                     ['B.trim', 'look'], ['trim', 'look'], ['inside', 'look']]);
+// (a Trims line says what the face's trims are: its look's, none, another look's side)
+assert.deepEqual(shown.filter(r => r.zone.endsWith('.trim')).map(r => [r.trims, r.shape]), [['look', null], ['look', null]]);
+const noneTrims = setTrims(wall(), 'A', 'none').generated, otherTrims = setTrims(wall(), 'B', { look: { mesh: 'Other.Meshes.Wall_FRACTURED', measure: 1 }, side: 'A' }).generated;
+assert.deepEqual(zoneRows('fracWall', noneTrims, { ...zones, 'A.trim': [] }).filter(r => r.zone === 'A.trim').map(r => [r.trims, r.shape]), [['none', null]]);
+assert.deepEqual(zoneRows('fracWall', otherTrims, zones).filter(r => r.zone === 'B.trim').map(r => [r.trims, r.shape.side]), [['other', 'A']]);
 assert.equal(shown.find(r => r.zone === 'inside').later, false);
 assert.equal(shown.find(r => r.zone === 'inside').settable, true);
 assert.equal(shown.find(r => r.zone === 'inside').laterTitle, undefined);
 // the zones not known yet: a band shows only when named
 shown = zoneRows('fracWall', wall(), null);
-assert.deepEqual(shown.map(r => r.zone), ['A.surface', 'B.surface', 'trim']);
+assert.deepEqual(shown.map(r => r.zone), ['A.surface', 'A.trim', 'B.surface', 'B.trim', 'trim']);
 // a face naming its surface: its band takes it too, and says so
 const named = withZoneMaterial(wall(), 'A.surface', 'P.Brick_A').generated;
 assert.deepEqual(zoneOf(named, 'A.surface'), { material: { game: 'P.Brick_A' } });

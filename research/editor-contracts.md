@@ -2197,6 +2197,25 @@ material of the section hit (the part of the piece under the pointer, its slot r
 Shift+click on a face's row takes the wall's whole look. Test hooks: `zoneRowsState()`, `zoneActive()`,
 `pickerSide(side)`; `lookPickerState()` gives `side`, `sides`, `title` and the Materials side's `materials`.
 
+**A face's Trims line and the Body fold (stage M3b; 19 December 2026).** A made wall's face shows a Trims line under
+its rows (`A.trim`, `B.trim` in `ZONE_ROWS.fracWall`), always, since every look has trims to take off: As the look,
+None and Choose… ([zone_rows_wiring.js](../tools/viewer/web/zone_rows_wiring.js) `trimsRowOf`; the pure rules in
+[wall_body.js](../tools/viewer/web/wall_body.js)). None writes the face entry's `trims: 'none'` and drops a material
+named on that face's trims (it has none left to show); Choose… opens the look picker in face mode titled "Trims for
+face N", its Looks side giving the face the trims of another look's side (a side of the wall's own look written as its
+letter, `trimsValue`) and its Materials side a material on that face's trims alone (`X.trim`), which the line then
+names with its reset; As the look takes the face's trims back. Each is one undo step on the piece and the pieces a look
+change takes, kept through `changeWallFaces` (made_looks_wiring.js), so Save, Duplicate, copy and paste, Match,
+Select all of a kind and a prefab keep it with the record; Mirror across a wall's thickness is a mirror along it and a
+half turn (mirror.js), so the record's faces keep their trims and the face of no trims looks the other way. The Body
+fold holds the wall's one Top and trims row (`trim`, "both faces": every trim and cap slot no face's trims name), its
+Inside row and the Fragments choice (As the look, Smaller, Larger: `FRAGMENT_CHOICES`, one undo step, the words saying
+what a break then makes). The mesh drawn is the server's for the new numbers (made_free.js `freeNumbers` sends `trims`
+and `fragments`): no second rule in the page. Floors, roofs and ground keep their one row each; a room's rows set its
+walls. Test hooks: `zoneRowsState()` rows give `trims` (`look`, `none`, `other`) and `line`; `fragmentsState()` gives
+`{value, words}`. The browser check `wall-body` (the `materials` run) holds it, Select all of a kind and the room's
+rows with it.
+
 **The map maker**: `materials={zone: path}` on `d.wall`, `d.slab`, `d.ground` (`A`, `B` for a face's surface; a value
 a path, `{game, mapping}`, a material from pictures `{asset, revision, mapping?}` or a zone; piece_sources.zoned); the
 change list's `material` operation (`target`, `zone`, `material` a path, `{asset, revision}` or null, `mapping`), and

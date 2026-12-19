@@ -1002,7 +1002,7 @@ const zones = createZoneWiring({ applyWall: (root, state) => applyWall(root, sta
                                  madeShape, material, materialCache, materialKey, track });
 // The made pieces' looks (made_looks_wiring.js): the look each tool draws in, the look picker's samples and choice,
 // the eyedropper, a made piece's look changed and its Look row.
-const { closeLookPicker, loadFaceTemplates, lookPickAt, lookRow, lookTargets, matchFace, openLookPicker, prepareSample,
+const { changeWallFaces, closeLookPicker, loadFaceTemplates, lookPickAt, lookRow, lookTargets, matchFace, openLookPicker, prepareSample,
         setMadeLook, setWallFace, startLookPick, stopLookPick, storedLook, wantFaceTemplate } = createMadeLooksWiring({
   $, applyWall, assetUrl, boundsOf, camera, changeGroups, flashHint, gizmo, gltfLoader, isMadeGround, isMadeSlab, isMadeWall, isPlain,
   madeRequest, madeRoot, madeShape, material, materialCache, materialKey, memberOf, memberRecord, movedMatrix,
@@ -1012,8 +1012,9 @@ const { closeLookPicker, loadFaceTemplates, lookPickAt, lookRow, lookTargets, ma
   startWallDrawing: (look, options) => startWallDrawing(look, options), stopWallDrawing: () => stopWallDrawing() });
 // A made piece's game materials by zone, picked (zone_rows_wiring.js): the panel's zone rows, the look picker's
 // Materials side for a zone, Reset, the row picked and the eyedropper's material (I).
-const zoneRows = createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, material, materialCache, materialKey, mineSample: materialCards.prepare, openLookPicker,
-                                  select, setMadeLook, setWall, setWallFace, startLookPick, track, wallState, zones });
+const zoneRows = createZoneRows({ $, changeWallFaces, flashHint, gizmo, lookTargets, madeRoot, material, materialCache, materialKey,
+                                  mineSample: materialCards.prepare, openLookPicker, select, setMadeLook, setWall, setWallFace, startLookPick, track,
+                                  wallState, zones });
 // The made pieces' drawing (made_drawing.js): the Build menu, and a wall, room, floor, roof or ground shape drawn.
 const { BUILD_TOOLS, endWallDraw, moveWallDraw, startBuild, startWallDraw, startWallDrawing, stopWallDrawing, wallGhost,
         wallHint } = createMadeDrawing({

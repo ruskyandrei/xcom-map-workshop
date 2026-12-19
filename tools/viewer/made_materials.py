@@ -34,7 +34,7 @@ stage L4a: tools/viewer/material_assets.py), and the texture mapping of that zon
 {mode, modeV?, u, v, turn?, flipU?, flipV?, offsetU?, offsetV?, world?}), which a trim does not take (its strips keep
 their own). A zone the editor does not offer yet is left to its look's material with the reason (a slab's `inside`:
 the game's floors and roofs have no inside faces of their own, F-830; `caps`, `ends`, a slab's `edges`, a ground
-shape's `sides`: their own slots wait for the split wall, stage M3).
+shape's `sides`: they draw in another zone's slots, which the reason names).
 
 A face entry grew into the plan's 12.2 form ({base, trims, surface}) without a second migration (stage M3b). A face left
 as a letter or {look, side} names nothing, as before.
@@ -75,12 +75,11 @@ LATER = {'fracWall': ('caps', 'ends'), 'fracSlab': ('edges', 'inside'), 'ground'
 LATER_WORDS = {
     'inside': "what a break shows inside a floor or roof is not offered yet: the game's floors and roofs read have no "
               "faces of their own for it (F-830), so it keeps the look's own material",
-    'caps': "a wall's top and bottom have no slot of their own yet (they draw in its trim's: name the trim); a zone of "
-            "their own waits for the split wall (stage M3)",
-    'ends': "a wall's ends draw as its faces do: they take its faces' materials; a zone of their own waits for the split "
-            "wall (stage M3)",
-    'edges': "a floor's or roof's edges draw in its top's slot: name the top; a zone of their own waits for stage M3",
-    'sides': "a ground shape's sides draw in its top's slot: name the top; a zone of their own waits for stage M3",
+    'caps': "a wall's top and bottom have no slot of their own: they draw in its trims' slot, so name its top and "
+            "trims (`trim`) or a face's trims",
+    'ends': "a wall's ends draw as its faces do: they take its faces' materials",
+    'edges': "a floor's or roof's edges draw in its top's slot: name the top",
+    'sides': "a ground shape's sides draw in its top's slot: name the top",
 }
 ZONE_ORDER = ('A.surface', 'A.band', 'A.trim', 'B.surface', 'B.band', 'B.trim', 'trim', 'top', 'underside', 'inside',
               'caps', 'ends', 'edges', 'sides')

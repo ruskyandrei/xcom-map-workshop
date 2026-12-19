@@ -119,7 +119,7 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
   //  side, a choice onChoose(look, side); a side the wall is too thin for (wall_faces.js faceNeeds) can't be chosen.
   //  `materials` (zone_rows_wiring.js materialsFor: a zone of a made piece) gives it its Materials side too.
   //  (`side`: the side it opens on, 'looks' or 'materials'; else the one last used)
-  async function openLookPicker(kind, { onChoose, title = null, sample = null, current = null, face = null, materials = null, side = null }) {
+  async function openLookPicker(kind, { onChoose, title = null, sample = null, current = null, face = null, materials = null, side = null, verb = null }) {
     const list = await loadLooks(kind);
     if (list.error) { flashHint(`${list.error}: the editor asks again when the looks are opened again`); return; }
     stopWallDrawing(); stopPlacing();
@@ -134,7 +134,7 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
     lookPicker.open({
       kind, title: title ?? LOOK_TITLES[kind], entries: list.looks, used, current,
       sample: kind === 'ground' ? (sample ?? 'patch') : kind,
-      verb: face ? `click to show it on face ${face.X === 'A' ? 1 : 2}` : 'click to give the piece this look',
+      verb: verb ?? (face ? `click to show it on face ${face.X === 'A' ? 1 : 2}` : 'click to give the piece this look'),
       ...(face ? { faces: true, faceWords, disabled: thin } : {}),
       onChoose: (entry, side) => onChoose(lookFromEntry(kind, entry), side),
       onPick: () => startLookPick(kind, onChoose, Boolean(face)),
@@ -410,7 +410,8 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
     await changeFaces(root, n => matchedFace(n, X)?.wall ?? n, `Face ${X === 'A' ? 1 : 2} matches face ${X === 'A' ? 2 : 1}`);
   }
   // A change of the walls' faces that keeps their looks: each wall's free-form numbers `reshape`d (the wall and those a
-  // look change takes, lookTargets), the looks they now show read first, one undo step.
+  // look change takes, lookTargets), the looks they now show read first (their faces' and their trims': faceLooks),
+  // one undo step; a face's Trims line's changes too (zone_rows_wiring.js).
   async function changeFaces(root, reshape, words) {
     const targets = lookTargets(root, 'wall').map(r => {
       const before = wallState(r), g = freeRequest(before.generated);
@@ -443,6 +444,6 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
                                          sample: root.userData.source.added.generated.ground?.shape ?? 'patch' });
   };
 
-  return { closeLookPicker, faceTemplate, loadFaceTemplates, lookPickAt, lookRow, lookTargets, matchFace, openLookPicker, prepareSample,
-           setMadeLook, setWallFace, startLookPick, stopLookPick, storedLook, wantFaceTemplate };
+  return { changeWallFaces: changeFaces, closeLookPicker, faceTemplate, loadFaceTemplates, lookPickAt, lookRow, lookTargets, matchFace,
+           openLookPicker, prepareSample, setMadeLook, setWallFace, startLookPick, stopLookPick, storedLook, wantFaceTemplate };
 }
