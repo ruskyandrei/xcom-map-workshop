@@ -39,7 +39,8 @@ A saved look can now be passed on (asset library stage M6, item 5).
   - an import stopped before and after the look's write settled whole;
   - a prefab whose wall was given a look carrying nothing of it.
 - [`test_asset_exchange.py`](../../tools/viewer/tests/test_asset_exchange.py) follows `resolve`'s new answer. Its
-  unknown kind is now `sound`.
+  unknown kind is now `sound`. [`test_asset_breaks.py`](../../tools/viewer/tests/test_asset_breaks.py)'s bundle tests
+  follow it too.
 - [`asset_exchange_words_test.mjs`](../../tools/viewer/tests/asset_exchange_words_test.mjs) checks a look's row,
   export and import words.
 
