@@ -28,7 +28,6 @@ import saved_looks  # noqa: E402
 from projects import ProjectError  # noqa: E402
 
 from command_results import FAILED, UNAVAILABLE, USAGE, Result, Stop
-import workspace
 
 FIELDS = ('name', 'tags', 'setting', 'licence', 'credits')
 
@@ -133,10 +132,10 @@ def run_new(args):
         where = 'maps/%s' % args.source_key
     else:
         import prefab_commands
-        import prefab_store
-        prefabs = prefab_store.PrefabStore(ws.prefabs)
-        entry = prefab_commands.find_prefab(prefabs.list(), args.prefab)
-        document = prefabs.load(entry['id'])
+        import prefabs
+        library = prefabs.PrefabStore(ws.prefabs)
+        entry = prefab_commands.find_prefab(library.list(), args.prefab)
+        document = library.load(entry['id'])
         where = 'the prefab %s' % entry.get('name')
     piece = _piece(document, args.piece, where)
     try:

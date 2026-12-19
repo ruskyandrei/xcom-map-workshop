@@ -48,8 +48,10 @@ An agent can now do with saved looks what the editor's user does (asset library 
     look's donor;
   - exported, and imported by a second workspace;
   - deleted, the walls keeping theirs;
+  - a look kept from a prefab's made wall (`--prefab`);
   - a crate, a missing `--from` and a look not there refused;
-  - a generator's `d.wall` taking a saved look, with a thin face said in `doc.notes`.
+  - a generator's `d.wall` taking a saved look, with a thin face said in `doc.notes`, and the same in the generator's
+    own process as `mapmaker generate` runs it, the note in its output.
 - [`test_look_transfers.py`](../../tools/mapmaking/tests/test_look_transfers.py) uses two real editor servers. It
   checks:
   - the preview's proposal and its material warning, nothing written;

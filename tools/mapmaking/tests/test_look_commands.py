@@ -106,6 +106,16 @@ class Agent(fx.Computer):
     def saved_ids(self):
         return {r['id'] for r in self.saved['added']}
 
+    def test_a_look_kept_from_a_prefabs_wall(self):
+        saved = ef.prefab(self.ws)
+        wall = next(p for p in saved['pieces'] if (p.get('generated') or {}).get('kind') == 'fracWall')
+        code, answer = self.mm('asset', 'new', 'look', 'dock-look', '--prefab', 'Loading Dock', '--piece',
+                               wall['actor'].split('.')[-1], '--setting', 'Industrial')
+        self.assertEqual((code, answer['revision']), (0, 1), answer)
+        record = asset_store.AssetStore(self.ws.settings()['assets']).load('look', 'dock-look')
+        self.assertEqual((record['choices'], record['setting']), (saved_looks.choices_of(wall['generated']), 'Industrial'))
+        self.assertIn('the prefab Loading Dock', answer['summary'])
+
     def test_a_piece_that_is_no_made_wall_and_a_look_not_there_are_refused(self):
         code, answer = self.mm('asset', 'new', 'look', 'crate-look', '--from', 'depot', '--piece', 'added:00000000-0000-4000-8000-000000000001')
         self.assertEqual((code, answer['data']['code']), (2, 'look-piece'), answer)
@@ -158,6 +168,42 @@ class Generator(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             look_commands.saved(self.store, 'other')
         self.assertIn('its looks: tiled', str(caught.exception))
+
+
+class ChildProcess(fx.Computer):
+    """The generator as mapmaker generate runs it, in a process of its own: ctx.assets.look reads the workspace's
+    store, and what did not fit comes back in its output's notes."""
+
+    def test_a_generator_gives_a_saved_look_in_its_own_process(self):
+        import subprocess
+        import sys
+        import map_generator
+        import map_runs
+        ws = self.workspace()
+        folder, _ = sf.make_map(ws)
+        kept = sf.kept_sources().kept
+        base = kept['sources']['look:wall:Warehouse Brick']
+        bar = 'URB_Bar_FRAC.Meshes.URB_BarIntWallB_FRACTURED'
+        kept['sources']['look:wall:%s' % bar] = dict(base, name='look:wall:%s' % bar, mesh=bar)
+        map_runs.write_json(folder.sources_file, kept)
+        thin = 'URB_TireMerchant_FRAC.Meshes.TireMerchantWallC_FRACTURED'
+        choices = dict(look=dict(mesh=bar, measure=1), sides={'A': {'surface': {'material': {'game': 'URB_Bar.Materials.Bar_Tile'}}},
+                                                               'B': {'look': {'mesh': thin, 'measure': 1}, 'side': 'A'}})
+        asset_store.AssetStore(ws.settings()['assets']).save('look', 'tiled', dict(
+            name='Tiled', tags=[], origin=dict(how='made'), licence=None, credits=None, piece='wall', choices=choices), expected=0)
+        script = folder.generator
+        script.write_text('def generate(ctx):\n    d = ctx.doc\n'
+                          '    d.wall(ctx.assets.look("tiled"), d.x(2), d.y(2), d.z(0), 0, 288, tag="hall wall")\n',
+                          encoding='utf-8', newline='\n')
+        out = ws.root / 'out'
+        done = subprocess.run([sys.executable, '-B', map_generator.__file__, '--workspace', str(ws.root), '--key', 'yard',
+                               '--script', str(script), '--seed', '3', '--out', str(out)], env=ws.environment(),
+                              capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        made = map_runs.read_json(out / map_generator.OUTPUT)
+        wall, = [r for r in made['document']['added'] if (r.get('generated') or {}).get('kind') == 'fracWall']
+        self.assertEqual((wall['generated']['wall']['x1'], wall['generated']['wall']['sides']['A']), (288, choices['sides']['A']))
+        self.assertEqual([c for c, _ in made['notes']], ['look-face-thin'])
 
 
 if __name__ == '__main__':
