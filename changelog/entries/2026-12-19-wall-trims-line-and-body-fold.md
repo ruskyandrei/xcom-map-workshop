@@ -39,5 +39,6 @@ Smaller, Larger, its words saying what a break then makes ([index.html](../../to
   trims letter names a side of the wall's own look, so a face whose wall then takes another look reads that look's
   side.
 - **Agent use:** the page's test hooks `zoneRowsState()` (rows' `trims` and `line`) and `fragmentsState()`
-  ([test_api.js](../../tools/viewer/web/test_api.js)); an agent sets the same records through the map maker (its own
-  entry).
+  ([test_api.js](../../tools/viewer/web/test_api.js); the `api-names` check's lists name `fragmentsState`:
+  [viewer_api_names.json](../../tools/viewer/tests/viewer_api_names.json)); an agent sets the same records through the
+  map maker (its own entry).
