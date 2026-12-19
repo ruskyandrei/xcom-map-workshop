@@ -7136,9 +7136,10 @@ KB-123).
   the sun turned from heading 319 to 139 (40 degrees up) and the frame read after six frames, the box's `+x` and `-y`
   faces read 0 in five runs of five; with the shadow map asked for, 201.1 and 192.0 every time.
 - **The fix.** The stage light asks for the sun's shadow when its sun or the sun's frame changes (each frame's pose
-  compared with the last), when it is set or a model opens, and the asset view when the model it draws, or its pose or
-  turn, changes. The sun's own shadow mark is the signal: three clears it once it has drawn that light's shadow, and
-  `viewer.assetView.info().stage.shadows` says `asked` until then, `drawn` after, `none` where the sun casts none.
+  compared with the last), when it is set or a model opens, and the asset view when what casts the shadow changes:
+  the model or its wreck (the Wreck view, stage B2), their poses and the turn. The sun's own shadow mark is the
+  signal: three clears it once it has drawn that light's shadow, and `viewer.assetView.info().stage.shadows` says
+  `asked` until then, `drawn` after, `none` where the sun casts none.
   The `asset-light` check and `mapmaker shots asset` wait for it before a frame is read.
 
 ## Models that break (the asset library plan, stage B0)

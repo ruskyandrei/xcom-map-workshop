@@ -894,13 +894,15 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     hideMap();
     updateHandles();
     tilesView.tick();
-    // (the model the sun's shadow falls from, as drawn: another one, a size, a move of its pivot or a turn asks the stage
-    // light for that shadow again, F-870)
-    const shadowKey = `${holder.children[0]?.uuid}|${turnGroup.rotation.y}|${holder.matrix.elements.map(v => v.toFixed(3)).join()}`;
-    if (shadowKey !== modelShadowKey) { modelShadowKey = shadowKey; stageLight.askShadows(); }
     stageLight.tick();
     breaking.tick();
     if (!pivotGizmo.dragging && !sizeDrag) pivotGizmo.place();
+    // (what casts the sun's shadow on the stage, as drawn: the model or its wreck (the Wreck view), their poses (a size,
+    // a move of the pivot, the wreck's offset) and the turn; a change asks the stage light for that shadow again, F-870)
+    const casters = [turnGroup.rotation.y, ...turnGroup.children.map(c => c.visible && c.matrix.elements.map(v => v.toFixed(3)).join())];
+    turnGroup.traverseVisible(o => { if (o.isMesh && o.castShadow) casters.push(o.uuid); });
+    const shadowKey = casters.join('|');
+    if (shadowKey !== modelShadowKey) { modelShadowKey = shadowKey; stageLight.askShadows(); }
   }
   /** A model reimported (the Import window): read again where it is the one open, the view keeping its place. */
   function reimported(aid) { if (state?.aid === aid) void reopen(aid); }

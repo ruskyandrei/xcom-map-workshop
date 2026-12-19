@@ -92,7 +92,7 @@ export function createStageLight({ $, camera, controls, renderer, world, stage, 
   // the model under it changes, else the frame drew the shadow from where the sun had been for up to a second (F-870).
   // The sun's own mark is the signal: three clears it once it has drawn that light's shadow (info's `shadows`).
   let shadowKey = null;
-  function askShadows() { sun.shadow.needsUpdate = true; }
+  function askShadows() { sun.shadow.needsUpdate = true; renderer.shadowMap.needsUpdate = true; }
   function shadowsNow() {
     const key = [sun.position, sun.target.position].flatMap(v => v.toArray().map(n => n.toFixed(1))).join()
       + `|${sun.shadow.camera.right}|${sun.shadow.camera.far}|${sun.castShadow}`;
