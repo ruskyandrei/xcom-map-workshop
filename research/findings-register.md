@@ -7201,6 +7201,31 @@ truck stop's convenience store window, a pane facing away from the sun).
   neighbouring tile worked: read the soldier's place after a teleport.
 - A room was drawn cut away in some pictures with the look-at in or near it, and whole in others; not settled.
 
+## A model's own collision boxes and its own light unwrap (the asset library plan, stage C1)
+
+### F-819 · The asset view hides each frame what its parts add to the world: the Wreck view's handle, the sun's rings
+**Open**, offline (19 December 2026; stage C1, found building the own boxes' handles; KB-160).
+- **What was seen.** Probed on a test server: in the Wreck view with Size (H) on, its hint says to drag the white
+  handle and the view's state says it is sizing, but no handle is drawn (its sphere's `visible` read false each
+  frame); the drag still works where the handle would be. With the stage's sun picked (T) and the asset view closed,
+  the sun gizmo's two rings stayed drawn over the map, at the stage's place, until the page was reloaded.
+- **The cause.** `asset_view.js` `hideMap`, run before each frame, hides every child of the world not in its `KEEP`
+  set and keeps it to show again on close. `KEEP` holds the content, the pivot gizmo and the view's own handles; the
+  wreck's size handle (`asset_wreck_view.js`, added to the world) and the stage light's gizmos (`asset_stage_light.js`)
+  are not in it, so the handle is hidden each frame after its tick showed it, and a gizmo picked at close is shown
+  again in the map. The own boxes' gizmo and handles are kept (in `KEEP`, and on the stage).
+
+### F-820 · A model's own boxes: what the Build and the editor make of them
+**Verified** offline (19 December 2026; stage C1; [test_model_own_boxes.py](../tools/bake/tests/test_model_own_boxes.py),
+[browser_asset_boxes.py](../tools/viewer/tests/browser_asset_boxes.py)).
+- Boxes of the user's own (collision mode `own`) are built as the body setup of the variant's mesh: a box square to
+  the axes (or a whole number of quarter turns) a box element, any other turn the convex hull of its eight corners,
+  read back from a quick build of the Bar where each was asked for, under a mirror and an uneven scale too. Two
+  equal placements share one mesh and its body setup; a wreck's own boxes go with its offset.
+- A tall box turned about the up axis was taken for a skewed one by `model_collision._is_turned_box` (it tried only
+  the three corners nearest the first, and a face's diagonal can be nearer than the height); it now tries every three
+  of the seven others.
+
 ## Materials made from pictures in the editor (the asset library plan, stage L4b)
 
 ### F-890 · The kit's five pairs in the material view: each read right, and drawn at the picture's hue under the stage's sun

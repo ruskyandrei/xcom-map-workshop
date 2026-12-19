@@ -271,8 +271,9 @@ def _page_file(cache, record, data_of):
             values = material_make.slot_values(model, slot.get('source'), plan)
             slots.append(dict(name=slot['name'], textures=textures, plan=plan, values=values))
         solids, _ = solids_of(geo, record['collision']['mode'], record['collision'].get('cell'))
+        helpers = sum(1 for h in geo.get('helpers') or [] if h.get('matched') and not h.get('degenerate'))
         page = dict(version=PAGE_VERSION, digest=digest, facts=asset_model.facts(geo), sections=sections, slots=slots,
-                    solids=solids, notes=conversions(model, geo, record))
+                    solids=solids, helpers=helpers, notes=conversions(model, geo, record))
         _write(kept, (json.dumps(page) + '\n').encode())
         return page
 
@@ -318,6 +319,11 @@ def _cells():
     """The cells a filled box's collision may take (asset_store.COLLISION_CELLS, model_collision.CELLS)."""
     import asset_store
     return asset_store.COLLISION_CELLS
+
+
+def _most_boxes():
+    import asset_store
+    return asset_store.OWN_BOXES
 
 
 def _row(store, cache, summary):
@@ -476,7 +482,11 @@ def model(store, cache, aid, control=None):
                 materials=materials, textures=textures,
                 collision=dict(mode=record['collision']['mode'], cell=record['collision'].get('cell'), solids=page['solids'],
                                modes=modes + ([record['collision']['mode']] if record['collision']['mode'] not in modes else []),
-                               cells=list(_cells())),
+                               cells=list(_cells()),
+                               # (the user's own boxes, kept whatever the mode, and how many usable helpers the file
+                               # gives: what the Collision section's My boxes edits and starts from, stage C1)
+                               boxes=list(record['collision'].get('boxes') or []), helpers=page.get('helpers', 0),
+                               most=_most_boxes()),
                 light=dict(density=record['light']['density']), flags=record.get('flags'),
                 approximation=approximation, notes=page['notes'],
                 # (the file as a glTF viewer draws it: the asset view's Source look, source_look.js; the file's frame,
@@ -516,7 +526,8 @@ def _lenient(store, aid, error):
                                                                             'light', 'flags')}
         kept['schemaVersion'] = asset_store.SCHEMA_VERSION['model']
         got = raw.get('collision') or {}
-        kept['collision'] = dict(mode=got.get('mode'), **({'cell': got['cell']} if 'cell' in got else {}))
+        kept['collision'] = dict(mode=got.get('mode'), **({'cell': got['cell']} if 'cell' in got else {}),
+                                 **({'boxes': got['boxes']} if 'boxes' in got else {}))
         kept['light'] = dict(density=(raw.get('light') or {}).get('density'))
         kept['slots'] = [dict(name=s.get('name'), source=s.get('source')) for s in raw.get('slots') or [] if isinstance(s, dict)]
         asset_store.validate('model', kept, aid)
@@ -534,8 +545,6 @@ def tiles(store, cache, aid, mode=None, cell=None, turn=0, wreck=False):
     (model_tiles.of_wreck: its collision the wreck's own, its top a floor), with `wreck` the wreck's id; a model that
     leaves none answers {..., wreck: null, none, words}."""
     import asset_store
-    import model_tiles
-    import made_model
     record = store.load('model', aid)
     if wreck:
         return _wreck_tiles(store, cache, aid, record, turn)
@@ -547,7 +556,15 @@ def tiles(store, cache, aid, mode=None, cell=None, turn=0, wreck=False):
     if mode == 'boxes' and cell is None:
         cell = record['collision'].get('cell') or asset_store.COLLISION_CELL
     geo, _ = asset_model.cached(cache, _digest_of(record), record, store.read_file('model', aid, 'model.glb', record))
+    return tiles_of(aid, record, own_mode(geo, record, mode), mode, cell, turn)
+
+
+def tiles_of(aid, record, geo, mode, cell=None, turn=0):
+    """tiles()'s answer for the geometry `geo` of the model `record` (its collision made in `mode`: own_mode's, or a
+    draft's, asset_collision_page.py)."""
     import asset_tiles
+    import model_tiles
+    import made_model
     if turn not in asset_tiles.TURNS:
         raise ProjectError(400, f'No turn {turn!r}: a turn is 0, 1, 2 or 3 quarter turns.')
     try:
@@ -618,8 +635,17 @@ def collision(store, cache, aid, mode, cell=None):
     record = store.load('model', aid)
     cell = cell if cell is not None else record['collision'].get('cell')
     geo, _ = asset_model.cached(cache, _digest_of(record), record, store.read_file('model', aid, 'model.glb', record))
-    solids, notes = solids_of(geo, mode, cell)
+    solids, notes = solids_of(own_mode(geo, record, mode), mode, cell)
     return dict(id=aid, mode=mode, cell=cell, solids=solids, notes=[n['words'] for n in notes])
+
+
+def own_mode(geo, record, mode, collision=None):
+    """The geometry with its collision made in mode own from `collision` (a draft's {mode, boxes}: the asset view's)
+    or the boxes its record keeps, where `mode` is own and its cached collision is not those; else `geo` itself."""
+    if mode != 'own' or (collision is None and (geo.get('collision') or {}).get('mode') == 'own'):
+        return geo
+    draft = dict(record, collision=dict(collision or record['collision'], mode='own'))
+    return dict(geo, collision=asset_model.collision(geo, draft))
 
 
 # ---------------------------------------------------------------- the materials

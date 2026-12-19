@@ -149,6 +149,11 @@ for controls, a new style) writes the pattern here in the same commit.
     panel's Mirror and Save as prefab) are dimmed with that sentence as their tip, still saying it when clicked
     (`.dim`), so no button that does nothing looks like one that does; a rework area takes a view gizmo that moves it,
     R and the brackets saying the game reads it unturned, and its white reach handle in place of Size.
+  - A model's own collision box (the asset view's Collision view in My boxes, since 19 December 2026) takes them all
+    but Ctrl+D: one picked at a time, its ring turning it about the up axis to any angle with Snap off and by the Snap
+    setting's angle with it on, H its six faces' white handles, Ctrl+V a copy beside the box copied, picked (the
+    view has no cursor placing); Alt+X and Alt+Y turn a turned box the other way (a box is its own mirror about its
+    middle, which the hint says for Alt+Z and an unturned one).
   - A thing with no place (a change of a patch level's script, the script as a whole) is switched, never moved: a tick
     in the list and On and Off in its panel, Delete on it picked meaning Off and Ctrl+Z On; G, R and the brackets say
     in the hint that it has no place of its own, and the copy keys that it isn't copied. Nothing is drawn for it but

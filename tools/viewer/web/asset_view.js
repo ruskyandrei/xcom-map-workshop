@@ -10,7 +10,8 @@
 //   setting on every axis (Snap off: continuous; nothing is rounded); the explicit commands (its lowest point on the
 //   ground; its box's corner, the middle of its foot, the middle of its front edge; the file's origin) in the panel;
 // - the Collision view (Shift+O, a row of the Views list: views.js) drawing its collision solids over it, the model
-//   faint behind them (design 2A's picture), the mode chosen from those the server says the Build makes;
+//   faint behind them (design 2A's picture), the mode chosen from those the server says the Build makes; in My boxes
+//   (mode own) the user's own boxes, added, picked, moved, turned and sized there (asset_boxes.js, stage C1);
 // - the Tiles view (Shift+I: asset_tiles_view.js) drawing on the floor what the Collision section's forecast says, the
 //   model faint, turned a quarter by R (its gizmo and handles put away while it is turned);
 // - the Lightmap view (Shift+M: asset_lightmap_view.js) drawing the Build's own chart layout on it at the density chosen;
@@ -58,6 +59,7 @@ import { stepsOf, stepWords } from './snap_steps.js';
 import { modalOpen } from './modal.js';
 import { exportAsset } from './asset_library.js';
 import { createAssetBreaking } from './asset_breaking.js';
+import { createAssetBoxes } from './asset_boxes.js';
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 // the game's axes on the page's (x, y up, z): game x, y, z are the page's x, z, y
@@ -164,7 +166,10 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     holder.position.copy(P(move[0] + m[0], move[1] + m[1], move[2] + m[2]));
     solidsLayer.scale.copy(holder.scale); solidsLayer.position.copy(holder.position);
     holder.updateMatrixWorld(true); solidsLayer.updateMatrixWorld(true);
+    boxes.draw();           // (its own boxes follow the model on its pivot and its size while they are dragged)
   }
+  // (the edit as drawn: with a drag's size, and a move of the model on its pivot as the pivot moved the other way)
+  const liveEdit = () => (state && extra?.move ? { ...editNow(), pivot: pivotMoved(state.edit, extra.move) } : state ? editNow() : null);
   // the box the edit stands the model in, with a drag's move
   function boxNow() {
     const b = liveBox(state.record, editNow()), m = extra?.move ?? [0, 0, 0];
@@ -172,6 +177,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   }
   function drawSolids(solids) {
     for (const child of [...solidsLayer.children]) { solidsLayer.remove(child); child.geometry?.dispose(); }
+    if (state?.edit.collision.mode === 'own') solids = [];      // (the edit's own boxes are asset_boxes.js's to draw)
     // (the solids are the record's, at its saved size and pivot, game axes: drawn in the page's under the same move)
     for (const solid of solids ?? []) {
       const positions = [];
@@ -187,7 +193,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
 
   // ---- the pivot's gizmo: the model moved on its pivot (G); size by handles (H); Select (V) neither
   const gizmoPoint = () => {
-    if (!state || state.readOnly || stageLight.picked !== 'model' || assetWreck) return null;
+    if (!state || state.readOnly || stageLight.picked !== 'model' || assetWreck || (assetCollision && boxes.picked != null)) return null;
     const b = boxNow();
     return P((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, b[2]);
   };
@@ -235,6 +241,10 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     leaveOthers: () => { if (assetCollision) setCollision(false); if (assetTiles) setTiles(false); if (assetLightmap) setLightmap(false); if (sizing) setSizing(false); },
     lightButton, models, now: () => state, parent: turnGroup, picked: () => stageLight.picked, pictureOf, previewGroup, projector,
     render: () => render(), renderer, restingHint, segOf: (...a) => segOf(...a), stage, viewport, world });
+  // its own collision boxes in the Collision view (asset_boxes.js, stage C1)
+  const boxes = createAssetBoxes({ alongLine, camera, controls, edit: (change, label) => edit(change, label), flashHint, hint: words => hint(words),
+    now: () => state, live: () => liveEdit(), parent: turnGroup, picked: () => stageLight.picked, projector, render: () => render(), renderer, restingHint,
+    showView: () => setCollision(true), viewport, world });
   const EDITOR_FOV = camera.fov;
   let cameraTurn = -1;
 
@@ -307,6 +317,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     if (label) flashHint(`${label}: ${sizeLine(state.record, state.edit)}`);
     if (solidsKey(state.edit.collision) !== state.solidsMode) void solidsFor(state.edit.collision);
     if (state.tilesAsked !== tilesKey(state.edit.collision)) void tilesFor(state.edit.collision);
+    boxes.draw();
     glowNow(state.edit);
     if (slotMaterials) void slotMaterials.draw(state);
     bake.changed();
@@ -330,7 +341,11 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   async function tilesFor(collision) {
     const token = state.tilesToken = {}, key = state.tilesAsked = tilesKey(collision);
     let forecast = null, error = null;
-    try { forecast = await tilesOf(state.aid, collision.mode, cellOf(collision), assetTurn); } catch (e) { error = e.message; }
+    try {
+      // (the user's own boxes: the server's forecast of the edit's boxes, saved or not: asset_boxes.js draft)
+      if (collision.mode === 'own') { const d = await boxes.draft(collision, assetTurn); forecast = d.tiles ?? null; error = d.problem?.words ?? null; }
+      else forecast = await tilesOf(state.aid, collision.mode, cellOf(collision), assetTurn);
+    } catch (e) { error = e.message; }
     if (!state || state.tilesToken !== token) return;
     state.tiles = { key, forecast, error };
     drawTiles();
@@ -351,14 +366,17 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   }
   // (the solids of a mode and cell: the record's own, or asked of the server for one chosen and not saved yet)
   const cellOf = c => (c.mode === 'boxes' ? c.cell ?? state.record.collision.cell ?? 24 : null);
-  const solidsKey = c => `${c.mode}|${cellOf(c) ?? ''}`;
+  const solidsKey = c => `${c.mode}|${cellOf(c) ?? ''}${c.mode === 'own' ? `|${JSON.stringify(c.boxes ?? [])}` : ''}`;
   const tilesKey = c => `${solidsKey(c)}|${assetTurn}`;
   async function solidsFor(collision) {
     const token = state.solidsToken = {}, key = solidsKey(collision);
     state.solidsMode = key;
     let solids = key === solidsKey(state.record.collision) ? state.record.collision.solids : null, notes = null;
     if (solids == null) {
-      try { ({ solids, notes } = await collisionOf(state.aid, collision.mode, cellOf(collision))); } catch { solids = []; }
+      try {
+        if (collision.mode === 'own') ({ solids, notes } = await boxes.draft(collision, assetTurn));
+        else ({ solids, notes } = await collisionOf(state.aid, collision.mode, cellOf(collision)));
+      } catch { solids = []; }
     }
     if (!state || state.solidsToken !== token) return;
     state.solids = solids; state.solidsNotes = notes;
@@ -468,9 +486,11 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const cell = cellOf(e.collision), saved = solidsKey(e.collision) === solidsKey(record.collision);
     const said = saved ? (record.facts?.collision?.notes ?? []).map(n => n.words ?? n.message ?? n.code) : state.solidsNotes ?? [];
     const colFold = fold('Collision', collisionShort(e.collision.mode, state.solids, cell), state.open.Collision ?? false,
-      el('p', { className: 'lightnote', textContent: `${collisionLine(e.collision.mode, state.solids, cell)}.` }),
+      // (My boxes says its boxes in its own rows: asset_boxes.js)
+      ...(e.collision.mode === 'own' ? [] : [el('p', { className: 'lightnote', textContent: `${collisionLine(e.collision.mode, state.solids, cell)}.` })]),
       segOf(modes.map(m => [m, MODE_WORDS[m] ?? m, MODE_TIPS[m] ?? '']), e.collision.mode,
             m => edit(x => ({ ...x, collision: { ...x.collision, mode: m } }), `Collision ${MODE_WORDS[m] ?? m}`), readOnly),
+      ...(e.collision.mode === 'own' ? boxes.rows(el, readOnly) : []),
       ...(e.collision.mode === 'boxes' && cells.length ? [el('div', { className: 'row cellrow' }, el('span', { className: 'lightnote', textContent: 'Cells' }),
         segOf(cells.map(c => [c, String(c), `Boxes of ${c} units: ${c < 24 ? 'closer to its drawing, more boxes' : c > 24 ? 'fewer, coarser boxes' : 'the start'}`]),
               cell, c => edit(x => ({ ...x, collision: { ...x.collision, cell: c } }), `Collision cells of ${c}`), readOnly))] : []),
@@ -628,7 +648,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
 
   // ---- opening and closing: the map's things put aside and back
   function KEEP() {
-    const keep = new Set([content, handlesLayer, pivotGizmo.helper, pivotGizmo.proxy]);
+    const keep = new Set([content, handlesLayer, pivotGizmo.helper, pivotGizmo.proxy, boxes.gizmo.helper, boxes.gizmo.proxy]);
     for (const o of world.children) if (o.isLight) { keep.add(o); if (o.target) keep.add(o.target); }
     return keep;
   }
@@ -664,12 +684,14 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     holder.add(group);
     const edit = editOf(record);
     if (state) glowNow(state.base);
+    if (!keepCamera || state?.aid !== aid) boxes.reset();
     state = { aid, record, base: edit, edit: structuredClone(edit), undo: [], redo: [], open: state?.aid === aid ? state.open : {},
               readOnly: record.readOnly ?? null, solids: record.collision.solids, solidsMode: null, solidsNotes: null, weight: null, tiles: null };
     state.solidsMode = solidsKey(record.collision);
     extra = null;
     buildFloor(record.facts.box);
     drawSolids(record.collision.solids);
+    boxes.draw();
     fadeModel(assetCollision || assetTiles);
     glowNow(state.edit);
     void tilesFor(state.edit.collision);
@@ -713,6 +735,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     pivotGizmo.cancel();
     glowNow(state.base);
     breaking.closed();
+    boxes.reset();
     fadeModel(false); dropFaint();
     state = null; sizing = false; handlesLayer.visible = false; extra = null;
     lightmapView.hide(); bake.closed(); bake.suspend(false); stageLight.closed(); setAssetLightmap(false);
@@ -777,6 +800,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     if (on && assetLightmap) setLightmap(false);
     setAssetCollision(Boolean(on) && Boolean(state));
     if (assetCollision) leaveTiles();
+    if (!assetCollision) boxes.reset(); else boxes.draw();
     solidsLayer.visible = assetCollision;
     fadeModel(assetCollision || assetTiles);
     lightButton();
@@ -791,7 +815,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     if (on && assetWreck) breaking.wreck.setOn(false);
     if (on && assetLightmap) setLightmap(false);
     setAssetTiles(Boolean(on) && Boolean(state));
-    if (assetTiles) { setAssetCollision(false); solidsLayer.visible = false; } else leaveTiles();
+    if (assetTiles) { setAssetCollision(false); solidsLayer.visible = false; boxes.reset(); } else leaveTiles();
     turnGroup.rotation.y = assetTiles ? -assetTurn * Math.PI / 2 : 0;
     if (assetTiles && assetTurn) pivotGizmo.setMode('off');
     fadeModel(assetCollision || assetTiles);
@@ -853,12 +877,14 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const own = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (ctrl && key === 's') { own(); void save(); return; }
     if (ctrl && (key === 'z' || key === 'y')) { if (typing) return; own(); undo(key === 'z' && !e.shiftKey); return; }
+    // (a picked box of its own takes the controls every thing takes: asset_boxes.js)
+    if (!typing && boxes.key(e, key, ctrl)) { own(); return; }
     if (ctrl && ['o', 'b', 'c', 'v', 'x', 'd', 'a', 'g'].includes(key)) { own(); flashHint('The model is open: Close it (its menu) to work on the map again'); return; }
     if (typing) return;
     if (key === 'escape') {
       own();
       if (sizeDrag) endSize(false);
-      else if (!breaking.cancel() && !pivotGizmo.cancel() && !stageLight.letGo()) {
+      else if (!breaking.cancel() && !boxes.cancel() && !pivotGizmo.cancel() && !stageLight.letGo()) {
         if (assetCollision) setCollision(false); else if (assetTiles) setTiles(false); else if (assetLightmap) setLightmap(false); else if (assetWreck) breaking.wreck.setOn(false);
       }
       return;
@@ -900,7 +926,11 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   window.addEventListener('pointerup', e => { if (sizeDrag && e.pointerId === sizeDrag.pointerId) endSize(true); });
   renderer.domElement.addEventListener('dblclick', () => { if (state) frameModel(); });
   // the rail's Size and Frame, and the dock's Frame, are this view's own while it is open
-  $('editSize').addEventListener('click', e => { if (!state) return; e.stopImmediatePropagation(); (assetWreck ? breaking.wreck : pivotGizmo).setMode('size'); }, { capture: true });
+  $('editSize').addEventListener('click', e => {
+    if (!state) return;
+    e.stopImmediatePropagation();
+    (assetWreck ? breaking.wreck : assetCollision && boxes.picked != null ? boxes.gizmo : pivotGizmo).setMode('size');
+  }, { capture: true });
   $('frame').addEventListener('click', e => { if (!state) return; e.stopImmediatePropagation(); frameModel(); }, { capture: true });
   for (const [id, back] of [['editUndo', true], ['editRedo', false]]) {
     $(id).addEventListener('click', e => { if (!state) return; e.stopImmediatePropagation(); undo(back); }, { capture: true });
@@ -916,6 +946,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     updateHandles();
     tilesView.tick();
     breaking.tick();
+    boxes.tick();
     if (!pivotGizmo.dragging && !sizeDrag) pivotGizmo.place();
     // (what casts the sun's shadow on the stage, as drawn: the model or its wreck (the Wreck view), their poses (a size,
     // a move of the pivot, the wreck's offset) and the turn; a change asks the stage light for that shadow again, F-870)
@@ -964,15 +995,16 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
       pivotGizmo.setMode(on ? 'off' : 'translate');
       stageLight.forPicture(on);
       breaking.wreck.forPicture(on);
+      boxes.forPicture(on);
     },
     /** The atmosphere the view draws while a model is open: the stage's own (none) in Stage, the map's (undefined). */
     atmosphere: () => (kept && stageLight.mode === 'stage' ? null : undefined),
-    stageLight, bake, sourceLook, lightmapView,
+    stageLight, bake, sourceLook, lightmapView, boxes,
     /** The frame a material's document opens in (material_view.js): its stage, floor and light, entered and left. */
     frame: { enter: enterFrame, leave: leaveFrame, stage, stageLight, buildFloor, hint, fov: EDITOR_FOV, get open() { return Boolean(kept); } },
     /** Whether a document is open in the asset view's frame, a model's or a material's. */
     get isOpen() { return Boolean(kept); },
-    get drawing() { return Boolean(sizeDrag) || pivotGizmo.dragging || breaking.wreck.gizmo.dragging || stageLight.busy || bake.info().job?.state === 'running'; },
+    get drawing() { return Boolean(sizeDrag) || pivotGizmo.dragging || breaking.wreck.gizmo.dragging || boxes.drawing || stageLight.busy || bake.info().job?.state === 'running'; },
     /** The test hooks' look at it: the model open, its edit and whether it changed. */
     info: () => (state ? { id: state.aid, revision: state.record.revision, edit: structuredClone(state.edit), dirty: dirtyOf(state.base, state.edit),
                            box: boxNow(), readOnly: Boolean(state.readOnly), collision: assetCollision, solids: state.solids?.length ?? 0, mode: pivotGizmo.mode,
@@ -983,7 +1015,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
                            glow: (state.record.slots ?? []).map(s => data?.materials[s.material]?.scalars?.EmsValue ?? null),
                            builtTiles: builtTiles?.counts ?? null, counts, notes: [...(state.record.notes ?? []), ...buildNotes(counts)],
                            stage: stageLight.info(), bakePreview: bake.info(), source: sourceLook.info(), lightmap: assetLightmap ? lightmapView.info() : null,
-                           look: $('lighting').value, breaking: breaking.info(),
+                           look: $('lighting').value, breaking: breaking.info(), boxes: boxes.info(),
                            camera: { fov: camera.fov, at: camera.position.toArray(), target: controls.target.toArray(), turn: cameraTurn } } : null),
     handlePoint: key => { const h = state && handlesNow().find(x => x.key === key); return h ? projector()(handlePoint(h)) : null; },
     gizmoPoint: () => { const p = gizmoPoint(); return p ? projector()(p) : null; },

@@ -2680,6 +2680,20 @@ The page reads the user's models through the server ([asset_page.py](../tools/vi
   **`GET /assets/models/<id>/collision.json?mode=<mode>&cell=<cell>`**: `{id, mode, cell, solids, notes}`, the solids
   a mode (and for boxes a cell; none: the record's) would make at the saved size and pivot, with their notes (leaks,
   closed spaces, a file without helpers).
+- **Added by stage C1** (a model's own boxes): `collision.modes` holds `own` (between given and none),
+  `collision.boxes` (the record's own boxes as section 24 keeps them, whatever the mode, `[]` for none),
+  `collision.helpers` (how many `UCX_`/`UBX_` helpers its file gives that the editor takes, for Start from…) and
+  `collision.most` (`asset_store.OWN_BOXES`, 256). `collision.json?mode=own` and `tiles.json?mode=own` on a model of
+  another mode read the boxes it keeps (`asset_page.own_mode`).
+- **`POST /assets/models/<id>/collision.json`** ([asset_collision_page.py](../tools/viewer/asset_collision_page.py),
+  stage C1; reads only, writes nothing): with `{collision: {mode: "own", boxes}, tiles?: true, turn?: 0-3}` the
+  draft of the asset view's boxes, saved or not: `{id, mode, ok, problem, solids, notes, closed, tiles?}`, the solids
+  at the saved size and pivot as `collision.json` gives them, what they fill that the drawing leaves open (`closed`,
+  its note `collision-own-closed`), the forecast as `tiles.json` gives it; boxes the store would refuse give `ok`
+  false and `problem` (`{code: "boxes", words}`, the store's words) and no solids. With `{start: "boxes"|"hulls"|
+  "given", cell?}` Start from…: `{id, from, boxes, said, count, most, over, cell?}`, that mode's solids as boxes of the
+  user's own in the model's own frame (`model_collision.as_own`: a box as it is, a hull as the box round it, said in
+  `said`), none and `over` true where there would be more than `most`. Anything else is a 400.
 
 **Slots on their bases** (stage L1d, 26.8): a slot's material is its base's record (`asset_page.control_material(
 library, base, values)`: the control for PROP_Objects; the master for another, its program sliced from its own

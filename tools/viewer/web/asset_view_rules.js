@@ -12,13 +12,15 @@
 export const SIZE_LOW = 0.01, SIZE_HIGH = 100;
 export const ROLES = ['walking', 'cover', 'sight', 'floor', 'mouse'];
 export const ROLE_WORDS = { walking: 'blocks walking', cover: 'gives cover', sight: 'blocks sight', floor: 'a floor to stand on', mouse: 'takes the mouse' };
-export const MODE_WORDS = { hulls: 'Hulls', boxes: 'Boxes', given: 'In the file', none: 'None' };
+export const MODE_WORDS = { hulls: 'Hulls', boxes: 'Boxes', given: 'In the file', own: 'My boxes', none: 'None' };
 export const DENSITIES = [0.05, 0.1, 0.2, 0.4, 0.8];
 
 /** The edit's numbers as the record has them (what the view starts from and compares with). */
 export function editOf(record) {
   return { name: record.name, tags: [...(record.tags ?? [])], size: record.size ?? 1, pivot: [...(record.pivot ?? [0, 0, 0])],
-           collision: { mode: record.collision?.mode ?? 'hulls', ...(record.collision?.cell != null ? { cell: record.collision.cell } : {}) },
+           // (the user's own boxes where it keeps any, whatever the mode: asset_boxes.js edits them in mode own)
+           collision: { mode: record.collision?.mode ?? 'hulls', ...(record.collision?.cell != null ? { cell: record.collision.cell } : {}),
+                        ...(record.collision?.boxes?.length ? { boxes: structuredClone(record.collision.boxes) } : {}) },
            light: { density: record.light?.density ?? 0.2 },
            flags: record.flags ? { ...record.flags } : null,
            // (each slot's glow strength, the game's EmsValue for it: 1 where the record leaves it out; and the user's
@@ -135,12 +137,15 @@ export function rolesShort(roles) {
 /** The collision in a fold's one line ("Boxes of 24 · 13 solids"). */
 export function collisionShort(mode, solids, cell = null) {
   const n = solids?.length ?? 0;
+  if (mode === 'own') return `My boxes · ${n} ${n === 1 ? 'box' : 'boxes'}`;
   return mode === 'none' ? 'None' : `${MODE_WORDS[mode] ?? mode}${mode === 'boxes' && cell ? ` of ${cell}` : ''} · ${n} ${n === 1 ? 'solid' : 'solids'}`;
 }
 /** What each mode makes, for its button's tip. */
 export const MODE_TIPS = { given: 'The shapes the file gives for it (UCX_ convex and UBX_ box helpers, exported from Blender)',
                            boxes: 'Boxes filled in a grid of cells round its drawing: the game\'s tiles and cover read them closely',
-                           hulls: 'A convex hull round each of its parts', none: 'No collision: units walk through it, and it gives no cover' };
+                           hulls: 'A convex hull round each of its parts',
+                           own: 'Boxes of your own: add them, move, turn and size them in the Collision view (Shift+O)',
+                           none: 'No collision: units walk through it, and it gives no cover' };
 /** The tile and cover forecast in a few lines ({ text, warn }), from the server's tiles.json (model_tiles.of_asset):
  *  the tiles it fills whole and in part, the sides of the tiles round it that get high and low cover from it, the
  *  floor it makes, and the tiles beside a filled one that get none because its side ends too far into its tile. */
@@ -163,6 +168,6 @@ export function collisionLine(mode, solids, cell = null) {
   if (mode === 'none') return 'None: units walk through it, and it gives no cover';
   const n = solids?.length ?? 0;
   const what = { hulls: 'a hull round each of its parts', boxes: `boxes filled in cells of ${cell ?? 24} units`,
-                 given: 'the shapes its file gives (UCX_, UBX_)' }[mode] ?? MODE_WORDS[mode] ?? mode;
+                 given: 'the shapes its file gives (UCX_, UBX_)', own: 'boxes of your own' }[mode] ?? MODE_WORDS[mode] ?? mode;
   return `${n} ${n === 1 ? 'solid' : 'solids'}: ${what}`;
 }

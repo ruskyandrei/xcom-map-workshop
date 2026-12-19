@@ -217,6 +217,11 @@ CHECKS = (
           'sun-facing faces in the Game look\'s live light read the same from two turns, near the Neutral look\'s and a '
           'Bake preview\'s (KB-123)',
           needs=('projects',), when=ON_BAR, full=False),
+    Check('asset-boxes', lambda c: __import__('browser_asset_boxes').check_asset_boxes(c),
+          'a model\'s own collision boxes (stage C1): My boxes in the asset view\'s Collision fold, a box added, moved by the '
+          'gizmo and turned by its ring Snap off and on, sized by a face\'s handle, typed, copied, deleted, undone; the '
+          'forecast following; saved and reopened, Start from the filled boxes; where an install is set a quick Build read back',
+          needs=('projects',), when=ON_BAR, full=False),
     Check('breaking', lambda c: __import__('browser_breaking').check_breaking(c),
           'a model that breaks (stage B2): the asset view\'s Breaking section (its wreck from the pop-over, refusals said, '
           'hit points, only the offered presets picked, the blast\'s ring, the baked shadow, Play), the Wreck view (its '
@@ -563,7 +568,7 @@ ALL_RUNS = (
                                                                       'library-assembly,output-names']),
     dict(name='builder', map='URB_Bar', smoke=['--projects', '--only', 'builder,prefab-test,drop-surface']),
     # (its server's scratch assets folder holds a generated model: browser_models.fixture_assets)
-    dict(name='models', map='URB_Bar', smoke=['--projects', '--only', 'models'], assets=True),
+    dict(name='models', map='URB_Bar', smoke=['--projects', '--only', 'models,asset-boxes'], assets=True),
     # (its server's scratch assets folder starts empty: the library's first import)
     dict(name='assets', map='URB_Bar', smoke=['--projects', '--only', 'assets']),
     dict(name='asset-light', map='URB_Bar', smoke=['--projects', '--only', 'asset-light'], assets=True),

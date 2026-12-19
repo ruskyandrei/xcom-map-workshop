@@ -1446,6 +1446,10 @@ class Handler(SimpleHTTPRequestHandler):
             # (the Breaking fold's choices and a draft's check, /assets/models/<id>/breaks.json: asset_break_page.py, B2)
             import asset_break_page
             broke = None if lit or offered or exchanged else asset_break_page.answer(method, parts[1:], store, self.builds.cache, self.body_json)
+            # (a draft of the Collision section's own boxes, and Start from…: asset_collision_page.py, C1; reads only)
+            import asset_collision_page
+            broke = broke or (None if lit or offered or exchanged else
+                              asset_collision_page.answer(method, parts[1:], store, self.builds.cache, self.body_json))
             weighed = lit or offered or exchanged or broke or asset_weight_answer(self, method, parts[1:], query, store)
             # (a material made from pictures: its listing, page record and sample, material_page.py)
             import material_page

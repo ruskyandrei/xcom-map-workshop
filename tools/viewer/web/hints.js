@@ -13,7 +13,7 @@
 // it too.
 import { plural, text } from './dom_words.js';
 import { logEvent } from './editor_log.js';
-import { assetBreaking, assetCollision, assetLightmap, assetOpen, assetTiles, assetTurn, assetWreck, tacticalOn, hintTimer, ownSet, pickTool, placeBanner, placing, setHintTimer, spawnPlacing, zonePlacing } from './editor_state.js';
+import { assetBoxes, assetBreaking, assetCollision, assetLightmap, assetOpen, assetTiles, assetTurn, assetWreck, tacticalOn, hintTimer, ownSet, pickTool, placeBanner, placing, setHintTimer, spawnPlacing, zonePlacing } from './editor_state.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -74,6 +74,12 @@ export function createHints({ $, gizmo }) {
       : 'Pick a start and destination · Blue for move, yellow for dash · Esc backs out'); return; }
     if (assetOpen && assetCollision) {
       hint.hidden = false; hint.replaceChildren('Collision view · what the game collides with · ');
+      // (its own boxes: picked by a click, the picked one's controls: asset_boxes.js)
+      if (assetBoxes?.picked != null) {
+        hint.append(`box ${assetBoxes.picked + 1}: `); text(hint, 'kbd', 'G'); hint.append(' moves, '); text(hint, 'kbd', 'R');
+        hint.append(' turns, '); text(hint, 'kbd', 'H'); hint.append(' sizes it, '); text(hint, 'kbd', 'Delete'); hint.append(' · ');
+        text(hint, 'kbd', 'Esc'); hint.append(' lets it go · ');
+      } else if (assetBoxes?.count) hint.append('click a box to pick it · ');
       text(hint, 'kbd', 'Shift+N'); hint.append(' back to Normal');
       return;
     }

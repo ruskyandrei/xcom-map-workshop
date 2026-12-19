@@ -1580,6 +1580,11 @@ body.assetmode #dragHint { left: calc((100% - 312px) / 2); max-width: calc(100% 
 .assetfold .glowrow { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; }
 .assetfold .glowrow .lightnote { margin: 0; }
 .assetfold .glowinput { width: 72px; }
+/* the picked one of a model's own collision boxes: its middle, sides and turn as short number fields in a row (asset_boxes.js) */
+.assetfold .boxfields { display: flex; align-items: center; gap: 4px; margin: 2px 0; }
+.assetfold .boxfields > .lightnote { flex: none; width: 42px; }
+.assetfold .boxfield { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; color: var(--muted); }
+.assetfold .boxinput { width: 56px; }
 .assetfold .tilelines p { margin: 3px 0; }
 #assetPanel .assetname { width: 100%; background: transparent; border: 1px solid transparent; border-radius: 4px; color: #eef3f6; font: inherit;
   font-size: 15px; font-weight: 600; padding: 2px 4px; margin-left: -5px; }
