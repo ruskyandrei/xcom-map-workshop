@@ -6413,6 +6413,13 @@ URB_Bar).
   the master's LightingGuid, its ReferencedTextureGuids the master's count of zero GUIDs (3, 2, 2, 1 and 2 for the five
   bases). Its export entry has the control's class, flags (`0x000F000500000000`), export flags (1), no archetype and
   the same tail. The game run EXP-196 is to show the two drawn alike.
+- On another map the two differ in one value besides the name's own LightingGuid: a master's LightingGuid is each
+  map's own (PROP_Objects' is `7da226eb...` in URB_Bar, `2e95f923...` in URB_CommercialStreet, and each of a map's
+  instances of it carries its map's as ParentLightingGuid: 64 in the one, 83 in the other). The copy carries URB_Bar's
+  into every map; the recipe writes the destination's, as the map's own instances do. Read back from EXP-196's trial
+  package (the copy's and the recipe's bastions, 760 bytes each, 33 apart: the net index and the two GUIDs). Every
+  run of a model so far (EXP-146, EXP-190 to EXP-192) was on URB_Bar, where the copy's value is the map's own: EXP-196,
+  on URB_CommercialStreet, is the first to draw the copy with another map's ParentLightingGuid beside the recipe.
 
 ### F-698 · A cut-out on PROP_DifOpc_Nrm or PROP_Objects: the master's folded threshold of 1/3, the file's cutoff mapped onto it
 **Built offline, not yet played** (19 December 2026, stage L1d; EXP-196 to judge).
