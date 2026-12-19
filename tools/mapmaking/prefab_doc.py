@@ -40,7 +40,7 @@ paths.use('viewer', 'editor')
 from command_results import CONFLICT, FAILED, UNAVAILABLE, Stop
 from editor_client import EditorError
 import game_scene
-from piece_sources import P, copy_records, durability_field, yaw
+from piece_sources import P, copy_records, durability_field, yaw, zoned
 
 TILE, LEVEL = game_scene.TILE, game_scene.LEVEL
 NAMESPACE = uuid.UUID('6f1d2c1e-0000-4000-8000-00000000fab0')
@@ -223,41 +223,46 @@ class Prefab:
         return actor
 
     def wall(self, look, x, y, z, deg, length, height=256, openings=(), blasts=None, tag='wall', thick=8, x0=0, bottom=-16,
-             tall='repeat', sides=None, across=None, flags=None, durability=None):
+             tall='repeat', sides=None, across=None, flags=None, durability=None, materials=None):
         """A wall made from numbers in a wall look (sources.look('wall', ...)), drawn from (x, y, z) toward `deg` for
         `length`, `thick` to each side of that line (or `across`: [y0, y1] about it), from `bottom` to `height` about
         z. `openings`: [{x0, x1, z0, z1}] (or (x0, x1, z0, z1)) along it. `sides`: what each face shows; face A is the
         one toward +y of a wall drawn toward +x.
-        `durability` is 'default', 'indestructible' or 1 to 2147483647 HP per fragment."""
+        `durability` is 'default', 'indestructible' or 1 to 2147483647 HP per fragment. `materials`: game materials
+        on its zones by path, {'A': path, 'B.band': path, 'trim': path} (piece_sources.zoned)."""
         y0, y1 = across if across is not None else (-thick, thick)
         holes = [dict(o) if isinstance(o, dict) else dict(zip(('x0', 'x1', 'z0', 'z1'), o)) for o in openings]
         g = {'kind': 'fracWall', 'version': 5,
              'wall': {'x0': x0, 'x1': length, 'openings': holes, 'seed': 100000 + self.serial + 1, 'free': 1,
                       'y0': y0, 'y1': y1, 'z0': bottom, 'z1': height, 'tall': tall, 'look': {'mesh': look['mesh'], 'measure': 1}}}
         if sides: g['wall']['sides'] = dict(sides)
+        g = zoned(g, materials, tag)
         return self._made(look, g, x, y, z, deg, tag, flags=flags, blasts=blasts, box=[x0, length, y0, y1, bottom, height],
                           durability=durability)
 
     def slab(self, look, x, y, z, sx, sy, holes=(), blasts=None, tag='slab', z0=-2, z1=2, further=None, mapping=None, deg=0,
-             durability=None):
+             durability=None, materials=None):
         """A floor or roof made from numbers in a slab look (sources.look('slab', ...)): sx by sy from its corner
         (x, y), from z + z0 to z + z1. `holes`: [{x0, x1, y0, y1}] in it.
         `durability` is 'default', 'indestructible' or 1 to 2147483647 HP per fragment.
-        Custom HP lets a held slab break in battle."""
+        Custom HP lets a held slab break in battle. `materials`: game materials on its 'top' and 'underside' by path
+        (piece_sources.zoned)."""
         s = {'x0': 0, 'x1': sx, 'y0': 0, 'y1': sy, 'holes': [dict(h) for h in holes], 'seed': 200000 + self.serial + 1, 'free': 1,
              'z0': z0, 'z1': z1, 'look': {'mesh': look['mesh'], 'measure': 1}}
         if mapping: s['mapping'] = mapping
-        return self._made(look, {'kind': 'fracSlab', 'version': 4, 'slab': s}, x, y, z, deg, tag, blasts=blasts, further=further,
-                          box=[0, sx, 0, sy, z0, z1], durability=durability)
+        return self._made(look, zoned({'kind': 'fracSlab', 'version': 4, 'slab': s}, materials, tag), x, y, z, deg, tag, blasts=blasts,
+                          further=further, box=[0, sx, 0, sy, z0, z1], durability=durability)
 
-    def ground(self, look, x, y, z, sx, sy, shape='patch', z0=-5, z1=3, tag='ground', mapping=None, deg=0, extra=None, flags=None):
+    def ground(self, look, x, y, z, sx, sy, shape='patch', z0=-5, z1=3, tag='ground', mapping=None, deg=0, extra=None, flags=None,
+               materials=None):
         """Ground made from numbers in a ground look (sources.look('ground', ...)): a `shape` ('patch' is a flat one)
-        sx by sy from its corner (x, y), from z + z0 to z + z1."""
+        sx by sy from its corner (x, y), from z + z0 to z + z1. `materials`: a game material on its 'top' (its sides
+        too) by path (piece_sources.zoned)."""
         g = {'shape': shape, 'x0': 0, 'x1': sx, 'y0': 0, 'y1': sy, 'free': 1, 'z0': z0, 'z1': z1,
              'look': {'mesh': look['mesh'], 'material': look.get('material'), 'measure': 1}}
         if mapping: g['mapping'] = mapping
         if extra: g.update(extra)
-        return self._made(look, {'kind': 'ground', 'version': 5, 'ground': g}, x, y, z, deg, tag, flags=flags,
+        return self._made(look, zoned({'kind': 'ground', 'version': 5, 'ground': g}, materials, tag), x, y, z, deg, tag, flags=flags,
                           box=[0, sx, 0, sy, z0, z1])
 
     def shell(self, donor, shell, x, y, z, deg=0, tag='shell', flags=None, hides=False, check=True):

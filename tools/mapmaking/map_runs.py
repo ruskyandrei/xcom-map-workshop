@@ -417,10 +417,38 @@ def prove(run, manifest, files):
                    'stale' % (build['variant'], run.name, problem_words(problems) or 'its files differ'), code='stale-build',
                    next='%s, then the checks again' % again)
     changed = assets_changed(run.map.ws, manifest)
-    if changed:
+    models = [c for c in changed if c.get('kind') != 'material']
+    if models:
         raise Stop(CONFLICT, 'run %s built %s with other models than the workspace holds now (%s): what that run found '
-                   'about it is stale' % (run.name, build['variant'], '; '.join(c['words'] for c in changed)),
+                   'about it is stale' % (run.name, build['variant'], '; '.join(c['words'] for c in models)),
                    code='stale-assets', next='%s, then the checks again' % again)
+    if changed:
+        raise Stop(CONFLICT, 'run %s built %s with game materials from maps that changed since (%s): what that run found '
+                   'about it is stale' % (run.name, build['variant'], '; '.join(c['words'] for c in changed)),
+                   code='stale-materials', next='%s, then the checks again' % again)
+
+
+def named_report(result, manifest):
+    """What a build's manifest says of the game materials its made pieces name (tools/editor/build_materials.py: each
+    with where it came from, the objects and bytes it brought), into the result: `namedMaterials`, a note, and a
+    warning for each the Build left off (the zone keeping its look's own)."""
+    named = manifest.get('namedMaterials')
+    if not isinstance(named, dict):
+        return
+    rows = [m for m in named.get('materials') or [] if isinstance(m, dict)]
+    result.data['namedMaterials'] = dict(
+        materials=[dict(path=m.get('path'), how=m.get('how'), package=m.get('package'), sha256=m.get('sha256'),
+                        zones=len(m.get('zones') or []), **({'twinOf': m['twinOf']} if m.get('twinOf') else {})) for m in rows],
+        objects=named.get('objects', 0), bytes=named.get('bytes', 0), leftOff=named.get('leftOff') or [])
+    if rows:
+        result.note('named-materials', 'built with %d game material(s) named on made pieces, %d object(s) and %.1f KB brought '
+                    'from %d map(s): %s' % (len(rows), named.get('objects', 0), named.get('bytes', 0) / 1024.0,
+                                            len(named.get('maps') or []), ', '.join(
+                                                '%s (%s)' % (m.get('path'), 'the map\'s own' if m.get('how') == 'here' else
+                                                             m.get('package')) for m in rows)))
+    for m in named.get('leftOff') or []:
+        result.warn('material-left-off', 'the Build left %s off%s (the zone keeps its look\'s own material): %s' % (
+            m.get('path'), ', the destroyed twin of %s' % m['twinOf'] if m.get('twinOf') else '', m.get('words')))
 
 
 def assets_changed(ws, manifest):
@@ -803,9 +831,10 @@ def build_saved(ws, key, client, quick=True, wait=None):
         result.note('assets', 'built with the workspace\'s %s' % ', '.join(
             '%s %s %s' % (r.get('kind'), r.get('id'), 'revision %s (%s)' % (r.get('revision'), str(r.get('digest'))[:12])
                           if r.get('state') == 'ok' else '(%s)' % r.get('state')) for r in rows))
-        changed = assets_changed(ws, manifest)
+        changed = [c for c in assets_changed(ws, manifest) if c.get('kind') != 'material']
         if changed:
             result.warn('stale-assets', 'a model changed while it built: %s. Build again' % '; '.join(c['words'] for c in changed))
+    named_report(result, manifest)
     result.keep(kept, 'the package\'s manifest')
     result.summary = 'A %s build of revision %s (attempt %s, run %s): %s, %.1f MB%s.' % (
         'quick' if quick else 'full (lit)', document.get('revision'), attempt, run.name, expected['variant'], result.data['megabytes'],

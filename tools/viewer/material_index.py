@@ -516,12 +516,21 @@ def compact(e):
 ON = ('played', 'measured')     # what --on keeps: a game run played it, or the game's own maps draw it so
 
 
-def search(index, words='', setting=None, tiles=False, on=None, imported=None, limit=40):
+# what a made piece's zones take (`on`: the fitness rule's use for that kind of piece, material_fit.py)
+ON_USE = {'wall': 'fracturing', 'floor': 'fracturing', 'ground': 'ground'}
+
+
+def search(index, words='', setting=None, tiles=False, on=None, imported=None, limit=40, install=None):
     """dict(total, entries [compact]) of the index's entries holding every word of `words` (its path, root, tags,
     tiling: material_rows.entry_words), of a tag holding `setting`, tiling only (`tiles`), usable on `on` (plain |
-    fracturing: played or measured there), held by imported maps only (`imported` True) or by the game (False);
-    the most used first. A map's own instance under its level (restriction `level`) is never an answer."""
+    fracturing: played or measured there; wall | floor | ground: offered on a made piece of that kind by the fitness
+    rule, material_fit.py, on an install of the kind `install`, each answer with its `fitness`), held by imported maps
+    only (`imported` True) or by the game (False); the most used first. A map's own instance under its level
+    (restriction `level`) is never an answer."""
+    import material_fit
     import material_rows
+    use = ON_USE.get(on)
+    fits = {}
     want = str(words or '').lower().split()
     found = []
     for e in index['materials']:
@@ -534,14 +543,21 @@ def search(index, words='', setting=None, tiles=False, on=None, imported=None, l
             continue
         if tiles and e['tiling']['kind'] != 'tiles':
             continue
-        if on and e['support'][on]['status'] not in ON:
+        if use:
+            fit = material_fit.fitness(e, use, install)
+            if fit['status'] != 'offered':
+                continue
+            fits[e['path']] = dict(use=use, status=fit['status'], evidence=fit['evidence'], tiling=fit['tiling'],
+                                   repeat=fit['repeat'], destroyed=fit['destroyed'])
+        elif on and e['support'][on]['status'] not in ON:
             continue
         if imported is not None and bool(e.get('imported')) != bool(imported):
             continue
         found.append(e)
     found.sort(key=lambda e: (-(e['uses']['plain'] + e['uses']['debris'] + e['uses']['fracturing']), e['path'].lower()))
     limit = max(1, min(int(limit or 40), SEARCH_MOST))
-    return dict(total=len(found), entries=[compact(e) for e in found[:limit]])
+    return dict(total=len(found), entries=[dict(compact(e), **({'fitness': fits[e['path']]} if e['path'] in fits else {}))
+                                           for e in found[:limit]])
 
 
 # ---------------------------------------------------------------------------------------------------- a few paths now
@@ -767,11 +783,18 @@ class MaterialIndexRunner:
     def search(self, query):
         query = query if isinstance(query, dict) else {}
         on = query.get('on')
-        if on not in (None, 'plain', 'fracturing'):
-            raise ProjectError(400, 'on is plain or fracturing.')
+        if on not in (None, 'plain', 'fracturing', *ON_USE):
+            raise ProjectError(400, 'on is plain, fracturing, wall, floor or ground.')
         index = self._ready()
+        install = None
+        if on in ON_USE:
+            import settings
+            try:
+                install = settings.game_kind(self.install())
+            except (ProjectError, OSError, ValueError):
+                install = (index.get('install') or {}).get('kind')
         found = search(index, query.get('words') or '', query.get('setting'), bool(query.get('tiles')), on,
-                       query.get('imported'), query.get('limit') or 40)
+                       query.get('imported'), query.get('limit') or 40, install)
         try:
             found['stale'] = stale(index, self.install(), self.imported)
         except (ProjectError, OSError, ValueError):

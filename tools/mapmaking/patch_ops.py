@@ -580,7 +580,13 @@ def faces(doc, walls=(), look=None, a=None, b=None):
         sides = dict(wall.get('sides') or {})
         for face, side in (('A', a), ('B', b)):
             if side is None: continue
-            if side == face: sides.pop(face, None)
+            # (a face naming game materials on its zones keeps them: its entry's base is what it shows)
+            if _is_entry(sides.get(face)):
+                entry = dict(sides[face])
+                if side == face: entry.pop('base', None)
+                else: entry['base'] = side
+                sides[face] = entry
+            elif side == face: sides.pop(face, None)
             else: sides[face] = side
         if sides == (wall.get('sides') or {}): continue
         if sides: wall['sides'] = sides
@@ -592,8 +598,13 @@ def faces(doc, walls=(), look=None, a=None, b=None):
     return out
 
 
+def _is_entry(v):
+    return isinstance(v, dict) and 'look' not in v and 'side' not in v
+
+
 def _side_word(sides, face):
     v = sides.get(face, face)
+    v = v.get('base', face) if _is_entry(v) else v
     return 'side %s' % v if isinstance(v, str) else 'side %s of another look' % v.get('side')
 
 

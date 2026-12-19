@@ -154,7 +154,60 @@ def requirements(document, prefabs=()):
             _named(row, donor.get('sha256'), 'prefab %s' % name)
             if name not in row['prefabs']: row['prefabs'].append(name)
     rows += sorted((r for r in by.values() if r['role'] == 'donor'), key=lambda r: r['package'].casefold())
-    return _settle(rows) + asset_requirements(document, prefabs)
+    return _settle(rows) + asset_requirements(document, prefabs) + material_requirements(document)
+
+
+def material_requirements(document):
+    """The game materials a project (its `added`) or a prefab (its `pieces`) names on its made pieces' zones
+    (tools/viewer/made_materials.py), a row each by path: {package (its path), role 'material', kind 'game material',
+    id, records (the pieces naming it), zones [zone names], want None}. A piece whose materials the rule refuses names
+    nothing (the compiler leaves it out with its reason)."""
+    import paths
+    paths.use('viewer')
+    import made_materials
+    by = {}
+    for rec in list(document.get('added') or []) + list(document.get('pieces') or []):
+        g = rec.get('generated') if isinstance(rec, dict) else None
+        if not isinstance(g, dict) or g.get('kind') not in made_materials.KINDS or made_materials.problem(g):
+            continue
+        seen = set()
+        for zone, entry in made_materials.named(g):
+            path = made_materials.path_of(entry)
+            if not path:
+                continue
+            row = by.setdefault(path, dict(package=path, role='material', kind='game material', id=path, records=0, zones=[],
+                                           prefabs=[], want=None, wants={}))
+            if path not in seen:
+                row['records'] += 1
+                seen.add(path)
+            if zone not in row['zones']:
+                row['zones'].append(zone)
+    return [by[k] for k in sorted(by)]
+
+
+def judge_material(row, table):
+    """A game material's requirement judged against the workspace's capture of it (`table`: material_source.capture
+    from the workspace's cache and install): present where a map of the install (or the workspace's imported maps)
+    holds it; missing where the cache has no index of the game's materials (`next` makes it); unavailable where no map
+    holds it. Nothing is blocked: the Build leaves a material it can't have off, the zone keeping its look's own."""
+    out = dict(row, origin='game', have=None, state=None, why=None, next=None, blocked=None)
+    if not (table or {}).get('indexed'):
+        note = ((table or {}).get('notes') or [{}])[0]
+        out.update(state=MISSING, why='the workspace\'s cache has no index of the game\'s materials, so whether the install '
+                   'holds %s is not known (%s)' % (row['id'], note.get('words', '')), next='mapmaker looks material --scan',
+                   blocked='the zones naming it keep their look\'s own material in a build until it is known')
+        return out
+    entry = (table.get('entries') or {}).get(row['id'])
+    if entry and entry.get('holders'):
+        holder = entry['holders'][0]
+        out.update(state=PRESENT, have=holder.get('package'), origin='imported' if entry.get('imported') else 'game',
+                   why='%s holds %s (%d map%s in all)' % (holder.get('package'), row['id'], len(entry['holders']),
+                                                          '' if len(entry['holders']) == 1 else 's'))
+        return out
+    out.update(state=UNAVAILABLE, why='no map of the install or the workspace\'s imported maps holds %s' % row['id'],
+               provide='name another material (mapmaker looks material --on wall|floor|ground), or bring in the map that '
+                       'holds it (mapmaker import)', blocked='the zones naming it keep their look\'s own material in a build')
+    return out
 
 
 def asset_requirements(document, prefabs=()):

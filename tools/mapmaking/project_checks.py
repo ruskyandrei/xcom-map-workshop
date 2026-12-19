@@ -942,7 +942,48 @@ def check_leftovers(result, document, scene, pieces, dims):
 
 # ---- one run of every part ------------------------------------------------------------------------------------------
 
-PARTS = ('overlaps', 'support', 'doors', 'grid', 'blocks', 'breakables', 'groups', 'faces', 'leftovers', 'models')
+PARTS = ('overlaps', 'support', 'doors', 'grid', 'blocks', 'breakables', 'groups', 'faces', 'leftovers', 'models', 'materials')
+
+
+def check_materials(result, document, labels, table):
+    """The game materials made pieces name on their zones, judged as the Build judges them (tools/editor/zone_edits.py
+    lowered, on `table`: a function giving the capture of them from the workspace's cache and install): a material the
+    Build does not offer on that kind of piece (`material-refused`), one the index can't judge (`material-unknown`), one
+    no map of the install holds (`material-missing`), a zone not offered yet or a material from pictures (left to the
+    look), one that goes on no slot or loses its slots to another zone: each warned, the zone keeping its look's own
+    material in the build; a zone drawn in the same slots as another, noted. A cache with no index of the game's materials
+    is warned once (what makes it said)."""
+    import made_materials
+    import zone_edits
+    pieces = named = left = 0
+    captured = []
+
+    def once():
+        if not captured:
+            captured.append(table())
+        return captured[0]
+    for rec in document.get('added') or []:
+        g = rec.get('generated') if isinstance(rec, dict) else None
+        if not isinstance(g, dict) or g.get('kind') not in made_materials.KINDS or not made_materials.named(g):
+            continue
+        actor = rec.get('actor')
+        label = labels.get(actor) or short(actor or '?')
+        if made_materials.problem(g):
+            result.warn('materials-malformed', '%s: its materials are not ones the editor reads (%s): the Build leaves it out'
+                         % (label, made_materials.problem(g)[1]), actor=actor)
+            continue
+        pieces += 1
+        n = made_materials.stripped(g)[made_materials.KINDS[g['kind']]]
+        out = zone_edits.lowered(g['kind'], g, {k: v for k, v in n.items() if k not in ('plain', 'mappingOrigin')}, once)
+        for level, code, words, extra in out['messages']:
+            if code == 'named-material':
+                continue
+            (result.warn if level == 'warn' else result.note)(code, label + words, actor=actor, **(
+                {'next': 'mapmaker looks material --on %s <words>' % {'fracWall': 'wall', 'fracSlab': 'floor', 'ground': 'ground'}[g['kind']]}
+                if code.startswith('material-') else {'next': 'mapmaker looks material --scan'} if code == 'materials-not-scanned' else {}))
+        named += sum(1 for r in out['rows'] if r['status'] == 'named')
+        left += sum(1 for r in out['rows'] if r['status'] != 'named')
+    return dict(pieces=pieces, named=named, leftOff=left)
 
 
 def check_models(result, pieces, origin):
@@ -983,8 +1024,13 @@ def check_models(result, pieces, origin):
     return dict(models=len(models), forecast=forecast, gaps=gaps)
 
 
+def no_materials():
+    return dict(indexed=False, entries={}, twins={}, notes=[dict(code='materials-not-scanned', words='no index of the game\'s '
+                                                                 'materials was read for this check')])
+
+
 def check_document(result, document, scene, sources=None, tags=None, boxes=None, donor=None, parts=PARTS, key=None,
-                   floors=None, pasted=None, assets=None):
+                   floors=None, pasted=None, assets=None, materials=None):
     """Every part over a document; each part's counts in result.data['coverage'][part]. A part that fails to run is an
     error of its own (`part-failed`), never a pass. `scene`: the base map's export (game_scene.Scene); `pasted`: the
     pieces pastes made, {actor: prefab} (pasted_pieces)."""
@@ -1019,7 +1065,8 @@ def check_document(result, document, scene, sources=None, tags=None, boxes=None,
                groups=lambda: check_groups(result, document, labels),
                faces=lambda: check_faces(result, document, origin, labels),
                leftovers=lambda: check_leftovers(result, document, scene, pieces, dims),
-               models=lambda: check_models(result, pieces, origin))
+               models=lambda: check_models(result, pieces, origin),
+               materials=lambda: check_materials(result, document, labels, materials or no_materials))
     for part in parts:
         try:
             coverage[part] = run[part]()
@@ -1307,6 +1354,18 @@ def summary_line(counts, result):
 
 # ---- the command ----------------------------------------------------------------------------------------------------
 
+def workspace_materials(ws, document):
+    """The capture of the game materials `document` names, from the workspace's cache and install, as a Build takes it
+    (material_source.capture: no index, nothing read and the words say what makes it)."""
+    import made_materials
+    import material_source
+    import settings as editor_settings
+    game, note = editor_settings.game_install(ws.settings())
+    if game is None:
+        return dict(indexed=False, entries={}, twins={}, notes=[dict(code='no-game', words='the game install: %s' % note)])
+    return material_source.capture(ws.cache, game, made_materials.document_paths(document), ws.imported)
+
+
 def run_check_project(args):
     ws = workspace.current(args)
     saved = SavedProject(ws, args.key)
@@ -1329,7 +1388,8 @@ def run_check_project(args):
     parts = PARTS if not args.only else tuple(p for p in PARTS if p in args.only)
     import model_assets
     check_document(result, saved.document, saved.scene, saved.sources, saved.tags, saved.boxes if saved.boxes else None,
-                   donor_scenes(ws), parts=parts, key=args.key, pasted=saved.pasted, assets=model_assets.Assets.of(ws))
+                   donor_scenes(ws), parts=parts, key=args.key, pasted=saved.pasted, assets=model_assets.Assets.of(ws),
+                   materials=lambda: workspace_materials(ws, saved.document))
     c = result.data['coverage']
     result.summary = summary_line([
         ('pieces', c['pieces']['added']), ('boxed', c['pieces']['boxed']),
@@ -1364,6 +1424,9 @@ def add_commands(commands):
                           '              with its own site): to judge\n'
                           '  faces       a made wall face in another material than its room\'s or the outside\'s (to judge)\n'
                           '  leftovers   the base map\'s pieces left in the grid of a cleared project\n'
+                          '  materials   a game material a made piece names on a zone that the Build leaves off (not\n'
+                          '              offered on that kind of piece, not judged, or no map holds it): the zone keeps\n'
+                          '              its look\'s own\n'
                           'Boxes come from maps/<key>/sources.json (measured), made pieces\' numbers and prepared maps\' '
                           'exports; pieces with none are counted as not checked. Errors fail the command; things to '
                           'judge and skipped parts are listed apart. The report is kept in the run '

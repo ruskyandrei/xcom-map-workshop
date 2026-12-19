@@ -318,6 +318,14 @@ class Reads(Install):
         self.assertEqual([e['path'] for e in mi.search(index, 'wall', tiles=True)['entries']], ['Kit.Wall'])
         self.assertEqual(self.entries()['Once.Wall']['tiling']['kind'], 'once')
         self.assertEqual(mi.search(index, 'wall', on='fracturing')['total'], 0)
+        # (on a kind of made piece: the fitness rule decides, each answer with its fitness)
+        import material_fit
+        for on in ('wall', 'floor', 'ground'):
+            found = mi.search(index, 'wall', on=on, install='lwr')
+            want = [e['path'] for e in mi.search(index, 'wall')['entries']
+                    if material_fit.fitness(self.entries()[e['path']], mi.ON_USE[on], 'lwr')['status'] == 'offered']
+            self.assertEqual([e['path'] for e in found['entries']], want, on)
+            self.assertTrue(all(e['fitness']['use'] == mi.ON_USE[on] for e in found['entries']))
         self.assertIn('Kit.Master', [e['path'] for e in mi.search(index, 'master')['entries']])
         self.assertEqual(mi.search(index, 'wall', setting='brick')['total'], 0)
         self.assertEqual(len(mi.search(index, '', limit=1)['entries']), 1)
