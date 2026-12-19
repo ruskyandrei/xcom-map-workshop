@@ -20,8 +20,12 @@ record written before reads, builds and stays byte for byte):
                "effect": "<preset>", "blast": "<preset>",
                                                 a preset's name each (tools/bake/break_presets.py: what a name is made
                                                 of lives in the Build); absent: none
-               "burnsFirst": true}              with a blast: whether it burns a turn first, as a car does; absent:
+               "burnsFirst": true,              with a blast: whether it burns a turn first, as a car does; absent:
                                                 the blast preset's own
+               "bakedShadow": "none"}           whether it casts a baked shadow (stage B2): 'none', it casts none into
+                                                the bake (nothing of it on the ground's light before or after it
+                                                breaks); absent or 'kept', it casts one, which stays on the ground after
+                                                it breaks, as the game's props' do (F-710)
 
     check(document)                 the record's `breaks` checked (asset_store's validator calls it): a ProjectError
                                     saying what is wrong and what to do. A model may not be its own wreck.
@@ -33,6 +37,7 @@ record written before reads, builds and stays byte for byte):
     wreck_users(store, aid)         [dict(id, name)] of the models whose wreck is `aid` (a delete names them)
     wreck_of(record)                the wreck's id, or None
     hit_points(record, durability)  what a placement's actor is built with: (health, invincible)
+    baked_shadow(record)            'none' or 'kept': whether it casts a baked shadow
     describe(record, names)         the record's break in words, for `mapmaker asset show` and the page
 """
 import math
@@ -49,7 +54,8 @@ from projects import ProjectError  # noqa: E402
 paths.use('bake')
 import break_presets  # noqa: E402
 
-FIELDS = ('hitPoints', 'wreck', 'wreckOffset', 'effect', 'blast', 'burnsFirst')
+FIELDS = ('hitPoints', 'wreck', 'wreckOffset', 'effect', 'blast', 'burnsFirst', 'bakedShadow')
+BAKED_SHADOWS = ('kept', 'none')     # bakedShadow: kept is the default (absent), as the game's props keep theirs
 OFFSET_FIELDS = ('move', 'turn', 'size')
 MOVE_MOST = 1e6             # as a pivot's
 TURN_MOST = 360.0
@@ -75,7 +81,7 @@ def check(document):
     b = document.get('breaks')
     if not isinstance(b, dict):
         raise bad('its breaks are not a record: {"hitPoints": n, "wreck"?, "wreckOffset"?, "effect"?, "blast"?, '
-                  '"burnsFirst"?}.')
+                  '"burnsFirst"?, "bakedShadow"?}.')
     unknown = sorted(str(k) for k in set(b) - set(FIELDS))
     if unknown:
         raise bad(f'its breaks have {", ".join(unknown[:4])}, which this editor doesn\'t know.')
@@ -112,6 +118,8 @@ def check(document):
         if 'blast' not in b:
             raise bad('it burns first with no blast: burning first is how a blast goes off a turn later, as a car\'s. '
                       'Name its blast, or take burnsFirst away.')
+    if 'bakedShadow' in b and b['bakedShadow'] not in BAKED_SHADOWS:
+        raise bad('its bakedShadow is not "kept" or "none".')
 
 
 def wreck_of(record):
@@ -197,6 +205,17 @@ def judged_digest(record, file_digests, wreck_digest=None):
     return asset_store.content_digest('model', judged, file_digests)
 
 
+def baked_shadow(record):
+    """'none' where the breaking model `record` casts no baked shadow, else 'kept' (the default, and a model that stays
+    whole)."""
+    b = (record or {}).get('breaks') if isinstance(record, dict) else None
+    return 'none' if isinstance(b, dict) and b.get('bakedShadow') == 'none' else 'kept'
+
+
+SHADOW_WORDS = dict(kept='Its baked shadow stays on the ground after it breaks, as the game\'s own props\' do.',
+                    none='It casts no baked shadow: none on the ground before it breaks or after.')
+
+
 def hit_points(record, durability=None):
     """(health, invincible) of a placement of the breaking model `record` with its own `durability` (None: the
     asset's hit points)."""
@@ -245,8 +264,10 @@ def describe(record, names=None):
         lines.append('It burns a turn first, then explodes.' if burns else 'It explodes as it breaks, with no burning first.')
         lines.append('Its blast hurts soldiers and aliens and breaks what stands in reach: keep it away from where the '
                      'squad starts and from objectives.')
+    if b.get('bakedShadow') == 'none':
+        lines.append(SHADOW_WORDS['none'])
     return lines
 
 
-__all__ = ['DEFAULT_HIT_POINTS', 'FIELDS', 'check', 'describe', 'hit_points', 'judged_digest', 'references', 'tiles_words',
-           'wreck_of', 'wreck_users']
+__all__ = ['BAKED_SHADOWS', 'DEFAULT_HIT_POINTS', 'FIELDS', 'SHADOW_WORDS', 'baked_shadow', 'check', 'describe', 'hit_points',
+           'judged_digest', 'references', 'tiles_words', 'wreck_of', 'wreck_users']

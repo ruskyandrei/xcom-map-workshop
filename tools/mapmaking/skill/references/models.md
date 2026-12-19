@@ -169,6 +169,10 @@ nothing or another model of the workspace as its wreck where it stood, with an e
   `--burns-first on|off` says whether a blast burns a turn before it explodes. A preset no game run has shown yet is
   kept in the record and built without it: the compile says so (`break-preset-waits`), and `mapmaker asset show <id>`
   says each preset's state.
+- `--baked-shadow none` makes a breaking model cast no baked shadow, before it breaks or after: as the game's own
+  props do, a model that is gone leaves its baked shadow on the ground (`--baked-shadow kept`, the default), which is
+  plain to see under a large one that leaves nothing. It is still lit itself. `mapmaker asset show <id>` says which
+  (`data.bakedShadow`), and `mapmaker compile <key>`'s note on each placement of it says it casts no baked shadow.
 - A wreck is a plain model: it breaks no further (a wreck that breaks is refused, and so is a break on a model that is
   another's wreck), and the build makes it one mesh at each placement's scale.
 - `mapmaker asset show <id>` says how it breaks, its hit points, its presets, a blast's reach in tiles, and the tiles

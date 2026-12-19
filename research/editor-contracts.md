@@ -1846,7 +1846,7 @@ placement's durability does nothing (warned of, never refused).
 ```json
 "breaks": {"hitPoints": 90, "wreck": {"asset": "crate-wreck", "revision": 2},
            "wreckOffset": {"move": [0, 0, 4], "turn": 90, "size": 0.8},
-           "effect": "dust", "blast": "car", "burnsFirst": false}
+           "effect": "dust", "blast": "car", "burnsFirst": false, "bakedShadow": "none"}
 ```
 
 - **`hitPoints`** 1 to 2,147,483,647, required. A placement's `durability` goes over it (a number, or
@@ -1858,6 +1858,10 @@ placement's durability does nothing (warned of, never refused).
   Build's ([break_presets.py](../tools/bake/break_presets.py)), its `VERSION` in every build's identity. A name it does
   not know, or one no game run has shown (its `OFFERED`), is kept and built without it, said. **`burnsFirst`** a
   boolean, only with a blast: whether it burns a turn before it explodes (the car's does by default).
+- **`bakedShadow`** (stage B2) `none`: it casts no baked shadow, before or after it breaks (the Build's component
+  saves `bCastStaticShadow` off, section 26.7, F-850); absent or `kept`: it casts one, which stays on the ground after
+  it breaks, as the game's props' do (F-710). The editor and the map maker write `none` or nothing, so a record that
+  keeps it digests as before.
 - **The record's own rules** ([asset_breaks.py](../tools/viewer/asset_breaks.py) `check`, through the store's
   validator): every field above, refused with what to do; a model may not be its own wreck (`wreck-self`).
 - **One asset naming another** (`references`, at every save, `adopt` and `commit_many`): a wreck that breaks is
@@ -2431,7 +2435,8 @@ The findings are F-610 to F-617 and F-710 to F-717.
   capture: a wreck missing from it, that breaks, whose collision can't be made or that is more than one mesh at the
   placement's scale builds as leaving nothing, warned (`model-wreck-missing`). The wreck's tiles after the break are
   noted (`model-wreck-tiles`: model_tiles.of_wreck, its top a floor, F-715). The report's model row carries `breaks`
-  {health, invincible, wreck, effect, blast, burnsFirst, cuts}.
+  {health, invincible, wreck, effect, blast, burnsFirst, cuts, bakedShadow}. With the asset's `bakedShadow` none every
+  cut's request says `shadow: 'none'` and the note says it casts no baked shadow.
 - **Groups.** A breaking model is breakable in a group that breaks together (an indestructible placement stays, as a
   prop's); a model of several cuts in no such group gets a break group of its own, numbered after the user's
   (`model-cuts-break`), so its actors break as one.
@@ -2457,10 +2462,12 @@ The findings are F-610 to F-617 and F-710 to F-717.
   slots after the model's `n`, so the component's `Materials` are the model's and then the wreck's; it must be one
   mesh. The component's destroyed mesh-swap record names the wreck's mesh, unlit (`light` 'none', the default: the
   game bakes no light into a swap, F-711) or one texel of the nearest lit piece and its shadow map ('even', a trial's).
-  A gone model's baked shadow stays, as every game prop's does (F-710).
+  A gone model's baked shadow stays, as every game prop's does (F-710), unless the request's `shadow` is 'none': then
+  the component saves `bCastStaticShadow` false, which `shadows.is_caster` reads, so the relight leaves it out of the
+  scenes before and after the edit (no edit box of it, no piece relit for it), and lights it itself (F-850).
 - **The record.** The model's row of `generatedWalls` gains `breaks`: `{version, actorClass, health, invincible,
   toughness, look ('gone' or 'wreck'), destroyed and damaged (the actions' exports), kept, presets {version, effect,
-  blast, burns, lasting}, plays [paths], wreck?: {name, asset, export, box, collides, slots, offset, solids,
+  blast, burns, lasting}, plays [paths], shadow? ('none'), wreck?: {name, asset, export, box, collides, slots, offset, solids,
   triangles, vertices, placedBy?}, record?: {light, lightmap, shadowMaps, shadowMap?, piece?}}`.
 - **Weight** (section 27b, weight version 4): the wreck is a mesh of its asset's row (`wreckOf`), its pictures and
   instances as any model's; a lit wreck's shadow map is light; what the staging brought is the kind `effect`, with

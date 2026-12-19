@@ -74,6 +74,24 @@ class Commands(fx.Computer):
         code, answer = self.asset('show', 'crate')
         self.assertIn('it stays whole in battle', answer['summary'])
 
+    def test_an_agent_sets_a_breaking_models_baked_shadow_and_reads_it_back(self):
+        # (stage B2: kept is the default and absent from the record; none is written, said and digested)
+        self.assertEqual(self.asset('set', 'crate', '--breaks', 'nothing')[0], 0)
+        code, answer = self.asset('show', 'crate')
+        self.assertEqual(answer['data']['bakedShadow'], 'kept')
+        self.assertIn('baked shadow stays on the ground', ' '.join(f['message'] for f in answer['findings']))
+        code, answer = self.asset('set', 'crate', '--baked-shadow', 'none')
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(self.store.load('model', 'crate')['breaks'], dict(hitPoints=90, bakedShadow='none'))
+        code, answer = self.asset('show', 'crate')
+        self.assertEqual(answer['data']['bakedShadow'], 'none')
+        self.assertIn('casts no baked shadow', ' '.join(f['message'] for f in answer['findings']))
+        # (kept again: the field taken out, the record as before; a whole model's shadow is no option)
+        self.assertEqual(self.asset('set', 'crate', '--baked-shadow', 'kept')[0], 0)
+        self.assertEqual(self.store.load('model', 'crate')['breaks'], dict(hitPoints=90))
+        self.assertEqual(self.asset('set', 'crate-wreck', '--baked-shadow', 'none')[0], 2)
+        self.assertEqual(self.asset('set', 'crate', '--baked-shadow', 'faint')[0], 2)
+
 
 class Placements(unittest.TestCase):
     def setUp(self):

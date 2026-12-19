@@ -7271,6 +7271,18 @@ F-626's loop, KB-121).
   the damage's type beside the template. The glass and sparks actions save none. The presets play the template with its
   set; the definitions would have to be brought from the props' packages.
 
+### F-850 · A breaking model can cast no baked shadow: its component saves bCastStaticShadow off
+**Fixed** (19 December 2026, offline; stage B2; not seen in the game).
+- F-710 leaves a gone model's shadow on the ground as the game's props leave theirs, which is plain to see under a
+  large model that leaves nothing. A breaking model's record now takes `breaks.bakedShadow` 'none' (absent or 'kept':
+  as before), and the Build writes `bCastStaticShadow` false on every cut's component, as 356 of the game's props save
+  it.
+- The relight already leaves such a component out (`shadows.is_caster`): it is neither a caster in the scene before
+  the edit nor after, so it makes no edit box and reaches no other piece. Built baked twice at one place on URB_Bar's
+  outdoor ground: kept, six pieces round it were relit, the ground under it darker by up to 0.27 of its flat light and
+  shadow map; none, the crate alone was relit (its own light written), and the ground's texels read as the map's bake
+  (`test_model_breaks.BakedShadow`). The game reads the bake alone, so it shows no shadow before or after the break.
+
 ## Fire
 
 ### F-13: How map cars catch fire and explode
