@@ -47,8 +47,9 @@ import light_factory
 
 VERSION = 2
 LIGHTS = ('none', 'even')
-# the wreck's light this Build writes (F-711: the game bakes its swap meshes' light where they stand, which needs the
-# relight to put the wreck in the model's place; until then it is unbaked, as the UFO maps' alien cover is). A trial
+# the wreck's light this Build writes, the default of every request that names none (F-711: the game bakes its swap
+# meshes' light where they stand, which needs the relight to put the wreck in the model's place; until then it is
+# unbaked, as the UFO maps' alien cover is; F-723: by day one texel of light, 'even', read as none does). A trial
 # builds the other with XMW_TRY_BREAKS light/even (break_presets.TRYING)
 WRECK_LIGHT = 'none'
 KINDS = ('effect', 'sound', 'blast', 'burn')
@@ -122,7 +123,7 @@ def check(breaks):
         if w.get('slots') is not None:
             import model_writer
             model_writer._check_plans(w['slots'])
-    if breaks.get('light', 'none') not in LIGHTS:
+    if breaks.get('light', WRECK_LIGHT) not in LIGHTS:
         raise BreakError('a wreck\'s light is one of %s' % ', '.join(LIGHTS))
     if breaks.get('presets') != break_presets.VERSION:
         raise BreakError('the model\'s break was compiled under presets %r, and this Build\'s are %d: compile it again'
@@ -477,7 +478,7 @@ def make(g, p, walker, item, comp_old, comp_new, made, dominant=None, matrix=Non
     if wreck:
         rec['wreck'] = {k: wreck[k] for k in ('name', 'asset', 'export', 'box', 'collides', 'slots', 'offset',
                                               'solids', 'triangles', 'vertices', 'placedBy') if k in wreck}
-        rec['record'] = _swap_record(g, p, walker, comp_old, comp_new, wreck, b.get('light', 'none'), dominant, matrix)
+        rec['record'] = _swap_record(g, p, walker, comp_old, comp_new, wreck, b.get('light', WRECK_LIGHT), dominant, matrix)
     return rec
 
 

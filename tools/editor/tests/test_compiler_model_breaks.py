@@ -105,21 +105,38 @@ class BreakingModels(unittest.TestCase):
         self.assertTrue(all(a['donor']['package'] for a in native['breakAssets']))
 
     def test_presets_not_yet_shown_in_the_game_are_left_out_with_a_note(self):
-        self.breaks(hitPoints=10, effect='dust', blast='large')
+        self.breaks(hitPoints=10, effect='sparks', blast='small')
         spec, report = self.compile([placed('Crate_copy1')])
         first = self.requests(spec)['Crate_copy1']
         self.assertNotIn('effect', first)
         self.assertNotIn('blast', first)
         self.assertEqual(sorted(w['message'].split(' preset ')[1].split(' ')[0] for w in report['notes']
-                                if w['code'] == 'break-preset-waits'), ['dust', 'large'])
+                                if w['code'] == 'break-preset-waits'), ['small', 'sparks'])
         self.assertNotIn('breakAssets', compiler.native_split(spec)[1])
         try:
             break_presets.TRYING.add(('*',))
             spec, report = self.compile([placed('Crate_copy1')])
             first = self.requests(spec)['Crate_copy1']
-            self.assertEqual((first['effect'], first['blast']), ('dust', 'large'))
+            self.assertEqual((first['effect'], first['blast']), ('sparks', 'small'))
         finally:
             break_presets.TRYING.discard(('*',))
+
+    def test_the_presets_exp198_played_are_built(self):
+        # (fire, metal and dust, shown as Rubble, and the large blast: offered since EXP-198, F-724 to F-726)
+        for effect, blast in (('dust', 'large'), ('metal', None), ('fire', None)):
+            with self.subTest(effect=effect):
+                record = self.store.load('model', 'crate')
+                record['breaks'] = dict(hitPoints=10, effect=effect, **({'blast': blast} if blast else {}))
+                self.store.save('model', 'crate', record, expected=record['revision'])
+                spec, report = self.compile([placed('Crate_copy1')])
+                first = self.requests(spec)['Crate_copy1']
+                self.assertEqual((first.get('effect'), first.get('blast')), (effect, blast))
+                self.assertNotIn('break-preset-waits', fx.noted(report))
+                self.assertEqual(first['light'], 'none')
+                paths = [a['path'] for a in compiler.native_split(spec)[1]['breakAssets']]
+                self.assertEqual(paths, break_presets.assets_of(effect, blast, None))
+        note = next(w for w in report['notes'] if w['code'] == 'generated-model')
+        self.assertIn('plays fire effect', note['message'])
 
     def test_a_breaking_model_and_its_wreck_bound_to_a_material_from_pictures(self):
         # (stages B1 and L4a together: the capture takes the model, its wreck and the material their slots name, and

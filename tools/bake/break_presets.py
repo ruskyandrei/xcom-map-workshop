@@ -22,6 +22,11 @@ without touching an asset. model_breaks.py writes what they expand to.
     assets_of(effect, blast, burns_first)
                                     the paths of the effects and sounds the presets play (what the map must hold)
     words(kind, name)               the preset in words, with the blast's reach in tiles and its damage
+    label(kind, name)               the name the editor and the map maker show it by (dust's is Rubble: what the game
+                                    run showed of it, chunks of rubble; the stored name stays `dust`, which records name)
+    name_of(kind, word)             the preset a name or a label names (any case), or None
+    listing(kind)                   [dict(name, label, offered, words)] in the table's order (the map maker's help and
+                                    `asset show`)
     burns(blast, burns_first)       whether a blast burns a turn first (its preset's own, unless the record says)
     bring_bytes(path)               about what bringing an effect or a sound into a map costs (the audit's closures)
     DONORS                          a map of the game's that holds each effect and sound, which the Build brings it
@@ -33,7 +38,7 @@ model's half extents as the game's sets give their prop's.
 """
 import os
 
-VERSION = 2
+VERSION = 3        # 3: EXP-198's presets offered (fire, metal, dust as Rubble, the large blast)
 
 # (a parameter: (name, 'color', (r, g, b, a), vector) its Color and the Vector the game's sets save beside it;
 # (name, 'scalar', value or None for none saved); (name, 'vector', scalar, vector); (name, 'size') the model's half
@@ -110,9 +115,10 @@ _SPARKS = [  # URB_Bar's ARC_StoreTV_B, DPS_StoreTV_B_Sparks
 # state for good, so what it plays goes on (the game's six props with lasting sparks save TimeBeforeDeath -1, F-713).
 FIRE = dict(system='FX_Fire_Dynamic.P_Fire_DamagedVehicle', sound='SoundAmbience.FireCarTruckCue')
 EFFECTS = {
-    'dust': dict(effects=[('FX_Destructible_Templates.Masonry', _MASONRY, None)],
+    # (shown as Rubble: EXP-198 saw its chunks and heard it, and no dust cloud; its name stays dust, records name it)
+    'dust': dict(effects=[('FX_Destructible_Templates.Masonry', _MASONRY, None)], label='Rubble',
                  sounds=['SoundAmbience.StoneRubbleMediumCue'], reference='ParkingBlock.Archetypes.ARC_ParkingBlock',
-                 words='dust and stone chunks, as the game\'s concrete blocks break, and the sound of rubble'),
+                 words='chunks of rubble flying as the game\'s concrete blocks break, and the sound of falling stone'),
     'metal': dict(effects=[('FX_Destructible_Templates.Metal', _METAL, None)],
                   sounds=['SoundAmbience.DebrisMetalCue'],
                   reference='CommercialKitchenCounter.Archetypes.ARC_CommercialKitchenCounter',
@@ -158,14 +164,17 @@ TILE = 96.0
 # in the game.
 OFFERED = {
     ('blast', 'car'): ('played', 'EXP-194: a car\'s look, sound and damage, two in a group, burns first'),
-    ('blast', 'small'): ('built', 'EXP-198'),
-    ('blast', 'large'): ('built', 'EXP-198'),
-    ('effect', 'dust'): ('built', 'EXP-198 (EXP-194 heard it, its set a third of the game\'s)'),
-    ('effect', 'metal'): ('built', 'EXP-198 (EXP-194 heard it, its set a third of the game\'s)'),
-    ('effect', 'splinters'): ('built', 'EXP-198'),
-    ('effect', 'glass'): ('built', 'EXP-198'),
-    ('effect', 'sparks'): ('built', 'EXP-198 (EXP-194 heard one sound of two, its sparks with no set)'),
-    ('effect', 'fire'): ('built', 'EXP-198 (reworked from the car\'s fire after EXP-194, KB-121)'),
+    ('blast', 'small'): ('built', 'EXP-198: seen and heard, but its 96 from the middle reached nothing beyond a model '
+                                  'two tiles across (F-726)'),
+    ('blast', 'large'): ('played', 'EXP-198: a fireball, burning pieces and its sound; a can and most of a made wall '
+                                   'broken (F-726)'),
+    ('effect', 'dust'): ('played', 'EXP-198: a few chunks in the blast\'s frame and its sound, no dust cloud: shown as '
+                                   'Rubble (F-724)'),
+    ('effect', 'metal'): ('played', 'EXP-198: a few pale chunks in the blast\'s frame and its sound (F-724)'),
+    ('effect', 'splinters'): ('built', 'EXP-198: its pieces seen, its sound not caught (F-724)'),
+    ('effect', 'glass'): ('built', 'EXP-198: its shards seen, its sound not caught (F-724)'),
+    ('effect', 'sparks'): ('built', 'EXP-198: both its sounds heard, no spark seen (F-724)'),
+    ('effect', 'fire'): ('played', 'EXP-198: the car\'s fire on the wreck over turns and a load, one fire (F-725)'),
 }
 # a trial's own: the keys of OFFERED a private trial builds as if offered (('*',) any; (kind, '*') any of a kind),
 # empty in every editor run: a trial sets it, or XMW_TRY_BREAKS, before it compiles
@@ -254,6 +263,28 @@ def reach(blast):
     return max(r + max(abs(o[0]), abs(o[1])) for r, _, o in spec['blasts']), max(a for _, a, _ in spec['blasts'])
 
 
+def label(kind, name):
+    """The name a preset is shown by (its table's `label`, else its name with a capital)."""
+    spec = (EFFECTS if kind == 'effect' else BLASTS).get(name) or {}
+    return spec.get('label') or name.capitalize()
+
+
+def name_of(kind, word):
+    """The preset of `kind` that `word` names, by its name or its label in any case, or None."""
+    if not isinstance(word, str):
+        return None
+    w = word.strip().lower()
+    for name in (EFFECTS if kind == 'effect' else BLASTS):
+        if w in (name, label(kind, name).lower()):
+            return name
+    return None
+
+
+def listing(kind):
+    """[dict(name, label, offered, words)] of the presets of `kind`, in the table's order."""
+    return [dict(name=n, label=label(kind, n), offered=offered(kind, n), words=words(kind, n)) for n in names(kind)]
+
+
 def words(kind, name):
     """A preset in words: what it is, and a blast's reach in tiles and its damage."""
     if kind == 'effect':
@@ -262,7 +293,7 @@ def words(kind, name):
     far, damage = reach(name)
     radius = spec['blasts'][0][0]
     return ('%s: %s of radius %g (%.1f tiles), %g damage each, reaching %.1f tiles from its middle%s' % (
-        name.capitalize(), spec['words'], radius, radius / TILE, damage, far / TILE,
+        label(kind, name), spec['words'], radius, radius / TILE, damage, far / TILE,
         '; it burns a turn first, as a car does, unless set not to' if spec['burns'] else ''))
 
 
@@ -330,5 +361,5 @@ def state():
 
 
 __all__ = ['BLASTS', 'BRING_BYTES', 'BRING_DISK', 'DONORS', 'EFFECTS', 'FIRE', 'OFFERED', 'STATUS_WORDS', 'TRYING', 'VERSION',
-           'assets_of', 'bring_bytes', 'bring_disk', 'burns', 'expand', 'known', 'names', 'offered', 'reach', 'state', 'status',
-           'words']
+           'assets_of', 'bring_bytes', 'bring_disk', 'burns', 'expand', 'known', 'label', 'listing', 'name_of', 'names',
+           'offered', 'reach', 'state', 'status', 'words']

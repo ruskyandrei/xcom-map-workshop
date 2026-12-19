@@ -234,7 +234,8 @@ def describe(record, names=None):
         if not break_presets.known(kind, name):
             lines.append(f'Its {kind} {name} is no preset this editor knows: it is built without it.')
             continue
-        said = break_presets.words(kind, name) if kind == 'blast' else '%s: %s' % (name.capitalize(),
+        # (by its label: dust is shown as Rubble, break_presets.label)
+        said = break_presets.words(kind, name) if kind == 'blast' else '%s: %s' % (break_presets.label(kind, name),
                                                                                  break_presets.words(kind, name))
         if not break_presets.offered(kind, name):
             said += ' (%s: it is built without it until then)' % break_presets.STATUS_WORDS.get(

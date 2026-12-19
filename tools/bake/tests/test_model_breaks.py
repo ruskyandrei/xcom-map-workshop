@@ -80,8 +80,18 @@ class Requests(unittest.TestCase):
             self.assertFalse(break_presets.expand(name, 'car', BOX)['lasting'], name)
 
     def test_what_is_offered_waits_for_its_game_run(self):
-        self.assertEqual([n for n in break_presets.names('blast') if break_presets.offered('blast', n)], ['car'])
-        self.assertEqual([n for n in break_presets.names('effect') if break_presets.offered('effect', n)], [])
+        # (EXP-194 played the car's blast; EXP-198 the large one, fire, metal and dust, which is shown as Rubble)
+        self.assertEqual([n for n in break_presets.names('blast') if break_presets.offered('blast', n)], ['car', 'large'])
+        self.assertEqual([n for n in break_presets.names('effect') if break_presets.offered('effect', n)],
+                         ['dust', 'metal', 'fire'])
+        self.assertEqual(break_presets.label('effect', 'dust'), 'Rubble')
+        self.assertEqual(break_presets.label('blast', 'large'), 'Large')
+        self.assertEqual([break_presets.name_of('effect', w) for w in ('RUBBLE', 'dust', ' Metal', 'smoke', None)],
+                         ['dust', 'dust', 'metal', None, None])
+        self.assertIn('rubble', break_presets.words('effect', 'dust'))
+        self.assertNotIn('dust', break_presets.words('effect', 'dust'))
+        rows = {r['name']: r for r in break_presets.listing('effect')}
+        self.assertEqual((rows['dust']['label'], rows['dust']['offered'], rows['sparks']['offered']), ('Rubble', True, False))
         try:
             break_presets.TRYING.add(('effect', '*'))
             self.assertTrue(all(break_presets.offered('effect', n) for n in break_presets.names('effect')))
@@ -200,6 +210,9 @@ class BreakingModels(unittest.TestCase):
         self.assertEqual(swap['properties'], dict(MaterialOverrideMode='OVERRIDE_Keep'))     # (its wreck collides)
         self.assertEqual(w['swapMeshes'], [None, 'XComMapEdGeo.' + wreck])
         self.assertEqual(w['record'], dict(lightmap=0, shadowMaps=0, lights=0))     # (as the UFO cover's: F-611)
+        # (a request that names no light gets none, the default: F-723)
+        self.assertEqual(self.rec['Wreck90']['breaks']['record']['light'], 'none')
+        self.assertEqual((model_breaks.WRECK_LIGHT, model_breaks.wreck_light()), ('none', 'none'))
         self.assertEqual(w['destroyed'][1]['systems'], ['FX_Destructible_Templates.Metal'])
         # (the template's parameter set: the game's kitchen counter's, parameter for parameter, sized to the model's
         # half extents: F-714)

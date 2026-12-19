@@ -10,9 +10,9 @@ checks and words (tools/viewer/asset_breaks.py, tools/bake/break_presets.py).
         --breaks off         it stays whole (the record's `breaks` taken out)
         --hit-points <n>     its hit points, 1 to 2,147,483,647 (default 90 when it starts to break); a placement's
                              durability goes over them
-        --effect, --blast    a preset by name (break_presets: dust, metal, sparks, splinters, glass, fire; small, car,
-                             large), none to take it out; one no game run has shown yet is kept in the record and built
-                             without it, said
+        --effect, --blast    a preset by name or label (break_presets; offered: dust shown as Rubble, metal, fire; car,
+                             large; the others, sparks, splinters, glass and small, are kept in the record and built
+                             without it, said), none to take it out
         --burns-first        a blast's burning turn before it explodes (on or off; the car's burns by default)
         --wreck-offset       the wreck's place against the model, pivot on pivot (again for each part; none: no offset)
 
@@ -32,17 +32,28 @@ OPTIONS = ('breaks', 'hit_points', 'effect', 'blast', 'burns_first', 'wreck_offs
 def add_arguments(p):
     """The options of `asset set` that write how the model breaks."""
     p.add_argument('--breaks', metavar='nothing|wreck=<id>|off', help='how it breaks in battle: leaving nothing, leaving '
-                   'the workspace\'s model <id> as its wreck, or off (it stays whole)')
+                   'the workspace\'s model <id> as its wreck (built with no baked light of its own: lit by the scene, '
+                   'as the game\'s alien cover is), or off (it stays whole)')
     p.add_argument('--hit-points', type=int, metavar='<n>', help='its hit points when it breaks, 1 to 2147483647 (default '
                    '%d); a placement\'s durability goes over them' % asset_breaks.DEFAULT_HIT_POINTS)
-    p.add_argument('--effect', metavar='<preset>|none', help='what it shows and sounds as it breaks: %s, or none' % ', '.join(
-        break_presets.names('effect')))
+    p.add_argument('--effect', metavar='<preset>|none', help='what it shows and sounds as it breaks: %s, or none'
+                   % preset_words('effect'))
     p.add_argument('--blast', metavar='<preset>|none', help='its explosion: %s, or none (hurts units and breaks what is in '
-                   'reach)' % ', '.join(break_presets.names('blast')))
+                   'reach)' % preset_words('blast'))
     p.add_argument('--burns-first', choices=('on', 'off'), help='a blast\'s burning turn before it explodes')
     p.add_argument('--wreck-offset', action='append', metavar='move=<x>,<y>,<z>|turn=<deg>|size=<s>|none',
                    help='the wreck\'s place against the model, pivot on pivot, in game units (again for each part); none '
                    'takes it out')
+
+
+def preset_words(kind):
+    """The presets of `kind` for the help: those offered by name (with the label each is shown by where it differs),
+    then the others, kept in a record and built without them until a game run has shown them."""
+    rows = break_presets.listing(kind)
+    shown = ['%s (%s)' % (r['name'], r['label']) if r['label'].lower() != r['name'] else r['name']
+             for r in rows if r['offered']]
+    others = [r['name'] for r in rows if not r['offered']]
+    return ', '.join(shown) + ('; not offered yet: %s' % ', '.join(others) if others else '')
 
 
 def given(args):
@@ -113,11 +124,12 @@ def changed(record, args, said, store):
                 continue
             if value == 'none':
                 b.pop(kind, None)
-            elif not break_presets.known(kind, value):
+            elif break_presets.name_of(kind, value) is None:
                 raise Stop(USAGE, 'no %s preset %r: they are %s' % (kind, value, ', '.join(break_presets.names(kind))),
                            code='break-preset')
             else:
-                b[kind] = value
+                # (a label names its preset: rubble is dust, the name the record keeps)
+                b[kind] = break_presets.name_of(kind, value)
         if 'blast' not in b:
             b.pop('burnsFirst', None)
         if args.burns_first is not None:
@@ -143,10 +155,13 @@ def changed(record, args, said, store):
 
 
 def show(result, store, cache, record, geo):
-    """What `asset show` says of how the model breaks: its record's `breaks`, the editor's words, and the tiles its
-    wreck leaves (model_tiles.of_wreck); the summary's words, or None for one that stays whole."""
+    """What `asset show` says of how the model breaks: its record's `breaks`, the editor's words, the presets it can
+    name (`data.breakPresets`: each one's name, label, whether it is offered, its words) and the tiles its wreck leaves
+    (model_tiles.of_wreck); the summary's words, or None for one that stays whole."""
     b = record.get('breaks') if isinstance(record.get('breaks'), dict) else None
     result.data['breaks'] = b
+    # (the presets an asset can name, each with the label it is shown by and whether this editor offers it)
+    result.data['breakPresets'] = dict(effects=break_presets.listing('effect'), blasts=break_presets.listing('blast'))
     names = {}
     wid = asset_breaks.wreck_of(record)
     if wid:

@@ -51,6 +51,23 @@ class Commands(fx.Computer):
         code, answer = self.asset('check', 'crate')
         self.assertEqual(code, 0, answer)
         self.assertIn('model-blast', [f['code'] for f in answer['findings']])
+        # (a label names its preset: Rubble is dust, the name the record keeps; show lists the presets, which are
+        # offered (EXP-194, EXP-198) and each one's label, and says the record's in its label's words)
+        code, answer = self.asset('set', 'crate', '--effect', 'Rubble')
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(self.store.load('model', 'crate')['breaks']['effect'], 'dust')
+        code, answer = self.asset('show', 'crate')
+        presets = answer['data']['breakPresets']
+        self.assertEqual([r['name'] for r in presets['effects'] if r['offered']], ['dust', 'metal', 'fire'])
+        self.assertEqual([r['name'] for r in presets['blasts'] if r['offered']], ['car', 'large'])
+        self.assertEqual(next(r['label'] for r in presets['effects'] if r['name'] == 'dust'), 'Rubble')
+        notes = ' '.join(f['message'] for f in answer['findings'] if f['code'] == 'breaks')
+        self.assertIn('Rubble: chunks of rubble', notes)
+        self.assertNotIn('break-preset-waits', [f['code'] for f in self.asset('check', 'crate')[1]['findings']])
+        import asset_break_commands
+        self.assertEqual(asset_break_commands.preset_words('effect'),
+                         'dust (Rubble), metal, fire; not offered yet: splinters, glass, sparks')
+        self.assertEqual(asset_break_commands.preset_words('blast'), 'car, large; not offered yet: small')
         # (a wreck may not break: refused by the store with the remedy; a model may not be its own wreck)
         code, answer = self.asset('set', 'crate-wreck', '--breaks', 'nothing')
         self.assertNotEqual(code, 0, answer)

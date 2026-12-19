@@ -1867,7 +1867,9 @@ placement's durability does nothing (warned of, never refused).
   `turn` degrees within 360, `size` 0.01 to 100, pivot on pivot, each optional; identity is written as none.
 - **`effect`** and **`blast`** a preset by name only (lower-case words, at most 40 characters): the table is the
   Build's ([break_presets.py](../tools/bake/break_presets.py)), its `VERSION` in every build's identity. A name it does
-  not know, or one no game run has shown (its `OFFERED`), is kept and built without it, said. **`burnsFirst`** a
+  not know, or one no game run has shown (its `OFFERED`), is kept and built without it, said. A preset is shown by its
+  label (`label`: `dust` is shown as Rubble, the record keeping `dust`); the map maker takes a label for its name
+  (`--effect rubble`) and `asset show` lists the presets (`data.breakPresets`). **`burnsFirst`** a
   boolean, only with a blast: whether it burns a turn before it explodes (the car's does by default).
 - **The record's own rules** ([asset_breaks.py](../tools/viewer/asset_breaks.py) `check`, through the store's
   validator): every field above, refused with what to do; a model may not be its own wreck (`wreck-self`).
@@ -2458,7 +2460,8 @@ The findings are F-610 to F-617 and F-710 to F-717.
 - **The presets.** Each effect writes its reference prop's whole parameter set (break_presets' tables, held row for
   row to the game's props of URB_Bar by a test); the fire is the car's lasting fire, on the destroyed event, the actor
   saving `TimeBeforeDeath` -1 so it stays in its destroyed state (F-712, F-713). `OFFERED` says which a game run has
-  shown: the car's blast; the others wait for EXP-198 (`XMW_TRY_BREAKS` builds them for a trial).
+  shown: the car's blast (EXP-194); the large blast, fire, metal and dust, shown as Rubble (EXP-198, F-724 to F-726).
+  The small blast, sparks, splinters and glass wait for EXP-201 (`XMW_TRY_BREAKS` builds them for a trial).
 - **What the Build writes.** The copy retyped to `XComDestructibleActor` with no archetype, its component's archetype
   `Default__XComDestructibleActor.StaticMeshComponent0`; what its old archetypes saved (but their subobjects, its place
   and tag) written on the actor and the component, and `bPathColliding` and `bCanClimbOnto` written where the class
@@ -2471,8 +2474,9 @@ The findings are F-610 to F-617 and F-710 to F-717.
   a mesh `XComMapEdGeo.Model_<id>_<12 hex>_W<n>`, made as the wreck's asset's at the placement's signed scale (moved
   first by the model's offset, [model_wrecks.py](../tools/bake/model_wrecks.py): a variant of its own), its sections'
   slots after the model's `n`, so the component's `Materials` are the model's and then the wreck's; it must be one
-  mesh. The component's destroyed mesh-swap record names the wreck's mesh, unlit (`light` 'none', the default: the
-  game bakes no light into a swap, F-711) or one texel of the nearest lit piece and its shadow map ('even', a trial's).
+  mesh. The component's destroyed mesh-swap record names the wreck's mesh, unlit (`light` 'none', the default of
+  every request, absent too: the Build bakes no light into a swap, F-711, and by day one texel of light reads as none,
+  F-723) or one texel of the nearest lit piece and its shadow map ('even', a trial's).
   A gone model's baked shadow stays, as every game prop's does (F-710).
 - **The record.** The model's row of `generatedWalls` gains `breaks`: `{version, actorClass, health, invincible,
   toughness, look ('gone' or 'wreck'), destroyed and damaged (the actions' exports), kept, presets {version, effect,
