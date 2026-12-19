@@ -17,6 +17,7 @@ sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE.parents[1] / 'tests'))
 import paths  # noqa: E402,F401
 import labpaths  # noqa: E402
+import break_presets  # noqa: E402
 import model_breaks  # noqa: E402
 import shared_fixtures as sf  # noqa: E402
 
@@ -30,7 +31,7 @@ BOX = [-64.0, 64.0, -32.0, 32.0, 0.0, 128.0]
 class Requests(unittest.TestCase):
     def test_a_full_request_is_taken_and_a_wrong_one_refused_saying_why(self):
         full = dict(version=1, health=90, wreck=dict(asset='w', digest=DIGEST), light='even',
-                    **model_breaks.expand('dust', 'car', BOX))
+                    **break_presets.expand('dust', 'car', BOX))
         self.assertIs(model_breaks.check(full), full)
         model_breaks.check(dict(version=1, health=1, invincible=True))
         for wrong, words in ((dict(version=1), 'hit points'), (dict(version=1, health=0), 'hit points'),
@@ -46,16 +47,16 @@ class Requests(unittest.TestCase):
 
     def test_the_car_preset_is_the_games_car(self):
         # (F-614: two blasts of 165 and 6, 120 each side; a fire, its sound and 1000 of explosion a turn later)
-        e = model_breaks.expand(None, 'car', BOX)
+        e = break_presets.expand(None, 'car', BOX)
         blasts = [x for x in e['destroyed'] if x['kind'] == 'blast']
         self.assertEqual([(b['radius'], b['amount'], b['offset']) for b in blasts],
                          [(165.0, 6.0, [-120.0, 0.0, 0.0]), (165.0, 6.0, [120.0, 0.0, 0.0])])
         self.assertEqual([x['kind'] for x in e['damaged']], ['effect', 'sound', 'burn'])
         self.assertEqual((e['damaged'][2]['amount'], e['damaged'][2]['turns']), (1000, 1))
-        self.assertIn('FX_Vehicle_Destruction.P_Car_Explosion', model_breaks.assets_of(e))
+        self.assertIn('FX_Vehicle_Destruction.P_Car_Explosion', break_presets.assets_of(e))
         # (a small blast doesn't burn first; an effect preset plays its template and its sound)
-        self.assertEqual(model_breaks.expand(None, 'small', BOX)['damaged'], [])
-        dust = model_breaks.expand('dust', None, BOX)['destroyed']
+        self.assertEqual(break_presets.expand(None, 'small', BOX)['damaged'], [])
+        dust = break_presets.expand('dust', None, BOX)['destroyed']
         self.assertEqual([x['kind'] for x in dust], ['effect', 'sound'])
         self.assertTrue(dust[0]['params']['size'])
 
@@ -106,9 +107,9 @@ class BreakingModels(unittest.TestCase):
         cls.pins = pins = fixture_store(root)
         wreck = dict(asset='crate-wreck', digest=pins.row('model', 'crate-wreck')['digest'])
         cases = [('Hide1', None, dict(version=1, health=1), None),
-                 ('Wreck90', None, dict(version=1, health=90, wreck=wreck, **model_breaks.expand('metal', None, BOX)), None),
+                 ('Wreck90', None, dict(version=1, health=90, wreck=wreck, **break_presets.expand('metal', None, BOX)), None),
                  ('Mirror', [-1.5, 1.5, 1.5], dict(version=1, health=90, wreck=wreck, light='even'), None),
-                 ('Car', None, dict(version=1, health=90, wreck=wreck, **model_breaks.expand(None, 'car', BOX)), None),
+                 ('Car', None, dict(version=1, health=90, wreck=wreck, **break_presets.expand(None, 'car', BOX)), None),
                  ('Never', None, dict(version=1, health=90, invincible=True), None),
                  ('GroupA', None, dict(version=1, health=40, wreck=wreck), 1),
                  ('GroupB', None, dict(version=1, health=40), 1),
@@ -270,7 +271,7 @@ class StagedBreakAssets(unittest.TestCase):
             self.assertGreater(rows[spark]['objectsBrought'], 1)
             self.assertTrue(rows['SoundAmbience.DebrisMetalCue'].get('already'))     # (the Bar has it)
             pins = fixture_store(root)
-            breaks = dict(version=1, health=10, **model_breaks.expand('sparks', None, BOX))
+            breaks = dict(version=1, health=10, **break_presets.expand('sparks', None, BOX))
             copies = [dict(actor='XComLevelActor_131', label='Sparks', location=[-1728.0, -1100.0, 0.0], rotation=[0, 0, 0],
                            generated=model_request(pins, 'crate', 'Sparks', None, breaks))]
             m = native_copy.build(native_copy.BuildState(str(staged), root / 'out', 'Sparks', copies,
