@@ -281,29 +281,43 @@ def settings_root():
 SETTINGS = object()     # build_changes' root: the settings' assets folder, read only where a build names assets
 
 
-def build_changes(manifest, root=SETTINGS):
+def build_changes(manifest, root=SETTINGS, game=SETTINGS):
     """changes() of a build's manifest (its `assets` table; a build of no asset has none) against the assets folder
-    `root` (None: none set): the one call the editor's checks of a build against the project make. Usable from the map
-    maker too (its proof of a build reads the same manifest)."""
+    `root` (None: none set), and material_changes() against the game setting `game` (a setting's folder; SETTINGS: the
+    settings'): the one call the editor's checks of a build against the project make. Usable from the map maker too
+    (its proof of a build reads the same manifest)."""
     table = (manifest or {}).get('assets') if isinstance(manifest, dict) else None
-    named = material_changes(manifest)
+    named = material_changes(manifest, game)
     if not table:
         return named
     return changes(table, store_at(settings_root() if root is SETTINGS else root)) + named
 
 
-def material_changes(manifest):
+INSTALL = '<install>'        # the scrubbed manifest's name for the game install it was built from (folder_scrub)
+
+
+def material_changes(manifest, game=SETTINGS):
     """[dict(kind 'material', id, built, now, words)] of the game materials a build brought by name onto its made
     pieces' zones (its manifest's `namedMaterials`, tools/editor/build_materials.py) whose map is no longer the file it
-    was taken from (the install was updated or changed): the build is stale (`material-source`) and is built again."""
+    was taken from (the install was updated or changed): the build is stale (`material-source`) and is built again. A
+    package's manifest names the install by its placeholder: its files are read in the install the game setting
+    `game` names (SETTINGS: the settings'); with none set, they are not judged."""
     from library_donors import digest_of
     named = (manifest or {}).get('namedMaterials') if isinstance(manifest, dict) else None
+    install = None
     out = []
     for m in (named or {}).get('materials') or [] if isinstance(named, dict) else []:
         if not isinstance(m, dict) or m.get('how') not in ('holder', 'pinned') or not m.get('file'):
             continue
+        file = m['file']
+        if file.startswith(INSTALL):
+            if install is None:
+                install = _install(game) or False
+            if not install:
+                continue
+            file = str(Path(install) / file[len(INSTALL):].lstrip('\\/'))
         try:
-            now = digest_of(m['file'])
+            now = digest_of(file)
         except OSError:
             now = None
         if now != m.get('sha256'):
@@ -311,6 +325,16 @@ def material_changes(manifest):
                             words='game material %s came from %s, which %s since the build' % (
                                 m.get('path'), m.get('package'), 'is gone' if now is None else 'changed')))
     return out
+
+
+def _install(game):
+    """The game install a game setting names (settings.resolve_game), None where there is none."""
+    import settings
+    try:
+        folder = settings.load_settings().get('game') if game is SETTINGS else game
+        return settings.resolve_game(folder)[0] if folder else None
+    except (OSError, ValueError, TypeError):
+        return None
 
 
 def stale_words(found):

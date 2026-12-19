@@ -132,6 +132,25 @@ class StaleTests(unittest.TestCase):
             (found,) = asset_pins.build_changes(manifest, None)
             self.assertIn('is gone', found['words'])
 
+    def test_a_packages_manifest_names_the_install_by_its_placeholder(self):
+        # (the manifest on disk is scrubbed, folder_scrub: a holder's file is <install>\...; read in the install the
+        # game setting names, and not judged where none is set)
+        import settings
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp) / 'Game'
+            cooked = game / 'XEW' / 'XComGame' / 'CookedPCConsole'
+            cooked.mkdir(parents=True)
+            (cooked / 'CB2.upk').write_bytes(b'one')
+            manifest = dict(namedMaterials=dict(materials=[dict(
+                path=BRICK, how='holder', package='CB2', file='<install>\\XEW\\XComGame\\CookedPCConsole\\CB2.upk',
+                sha256=hashlib.sha256(b'one').hexdigest())]))
+            with mock.patch.object(settings, 'resolve_game', return_value=(game, 'found')):
+                self.assertEqual(asset_pins.build_changes(manifest, None, str(game)), [])
+                (cooked / 'CB2.upk').write_bytes(b'two!')
+                (found,) = asset_pins.build_changes(manifest, None, str(game))
+                self.assertIn('changed since the build', found['words'])
+            self.assertEqual(asset_pins.material_changes(manifest, None), [])
+
 
 if __name__ == '__main__':
     unittest.main()

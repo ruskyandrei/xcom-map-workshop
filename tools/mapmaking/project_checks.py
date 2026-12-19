@@ -38,6 +38,7 @@ paths.use('viewer', 'editor', 'bake')
 
 from command_results import CONFLICT, UNAVAILABLE, Result, Stop, progress
 import game_scene
+import made_materials
 import map_doc
 import map_runs
 import workspace
@@ -808,11 +809,16 @@ class Wall:
         a = math.radians(yaw_deg(record.get('rotation')))
         self.c, self.s = math.cos(a), math.sin(a)
         self.z0, self.z1 = self.z + w.get('z0', -16), self.z + w.get('z1', 256)
-        self.faces = {}
+        self.faces, named = {}, {}
         for X in 'AB':
-            v = (w.get('sides') or {}).get(X, X)
+            entry = (w.get('sides') or {}).get(X, X)
+            v = made_materials.face_base(entry, X)      # (what the face shows; a face entry's zones apart)
             self.faces[X] = (v['look']['mesh'], v['side']) if isinstance(v, dict) else ((w.get('look') or {}).get('mesh', 'default'), v)
-        self.mats = {X: materials(*self.faces[X], w) for X in 'AB'}
+            # (a face naming game materials shows them: its band's, then its surface's)
+            zones = made_materials.face_zones(entry)
+            named[X] = tuple(made_materials.path_of(zones[k]) or 'a material from pictures'
+                             for k in ('band', 'surface') if k in zones)
+        self.mats = {X: named[X] or materials(*self.faces[X], w) for X in 'AB'}
 
     def world(self, lx, ly):
         return self.x + lx * self.c - ly * self.s, self.y + lx * self.s + ly * self.c

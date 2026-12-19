@@ -68,6 +68,19 @@ class CheckProject(unittest.TestCase):
                          dict(pieces=0, named=0, leftOff=0))
 
 
+class Faces(unittest.TestCase):
+    def test_a_face_naming_a_material_shows_it_and_one_showing_another_side_its_base(self):
+        # (a face's entry {base?, surface?, band?}: the faces part read it as {look, side} and stopped, KeyError)
+        rec = dict(actor='TheWorld.PersistentLevel.XComFracLevelActor_1', location=[0, 0, 0], rotation=[0, 0, 0],
+                   generated=named(A=BRICK, **{'B.band': CHUNK}))
+        rec['generated']['wall']['sides']['B']['base'] = 'A'
+        wall = project_checks.Wall(rec, lambda mesh, side, w: ('own %s' % side,))
+        self.assertEqual(wall.faces['B'][1], 'A')
+        self.assertEqual(wall.mats, {'A': (BRICK,), 'B': (CHUNK,)})
+        plain = project_checks.Wall(dict(rec, generated=WALL), lambda mesh, side, w: ('own %s' % side,))
+        self.assertEqual(plain.mats, {'A': ('own A',), 'B': ('own B',)})
+
+
 class Needs(unittest.TestCase):
     def test_each_material_is_a_row_judged_by_the_index(self):
         doc = project(named(A=BRICK, trim=BRICK), named(B=NOWHERE))

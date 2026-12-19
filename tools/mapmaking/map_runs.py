@@ -452,10 +452,12 @@ def named_report(result, manifest):
 
 
 def assets_changed(ws, manifest):
-    """The assets a build's manifest captured that the workspace's assets folder holds otherwise now (asset_pins
-    .build_changes: [{kind, id, built, now, words}]); [] for a build of no model."""
+    """The assets a build's manifest captured that the workspace's assets folder holds otherwise now, and the game
+    materials it brought whose maps the workspace's install holds otherwise now (asset_pins.build_changes: [{kind, id,
+    built, now, words}]); [] for a build of neither."""
     import asset_pins
-    return asset_pins.build_changes(manifest, ws.settings()['assets'])
+    settings = ws.settings()
+    return asset_pins.build_changes(manifest, settings['assets'], settings.get('game'))
 
 
 def copy_package(run, into, builds=None):
