@@ -13,6 +13,9 @@ material, a readable name and the facts a card and the status line show.
   judged(index, on, paths, install)   the rows of a few paths (one no map holds refused as `not-indexed`): what the
                               eyedropper asks of the section it read
 
+  mine(store, on, cache)      the library's materials made from pictures judged for that kind ([mine_row's]: stage
+                              L4a), which the offer route gives as `mine` beside the game's rows
+
 A row: {path, name (readable), kind, tags, tiling (tiles | bands | once | ambiguous | unknown), repeat [u, v] world units
 or null, source (the map a copy comes from), maps (how many maps hold it), bytes (what a copy brings into a map that
 has none of it), twin (what a breaking piece shows once broken, or null), swatch (its colour texture's digest, GET
@@ -159,4 +162,68 @@ def judged(index, on, paths, install=None):
     return out
 
 
-__all__ = ['KINDS', 'kind_of', 'readable', 'row', 'offer', 'judged']
+# ---- the user's own: materials made from pictures (stage L4a) --------------------------------------------------------
+
+# a material's surface (material_pictures.SURFACES) as the picker's kind
+SURFACE_KINDS = dict(stone='stone', brick='brick', plaster='concrete', concrete='concrete', tile='tiles', sand='earth',
+                     dirt='earth', earth='earth', gravel='earth', metal='metal', wood='wood', glass='glass', cloth='fabric',
+                     asphalt='road', foliage='earth', water='other', alien='alien')
+
+
+def mine_row(summary, record, files, digest, on, cache=None):
+    """One of the library's materials made from pictures as a row for the made piece's kind `on` (wall | floor |
+    ground): {asset, revision, name, mine: true, kind, tags, tiling (tiles | bands), repeat [u, v], mapping (the
+    surface a zone takes by default), zone (the entry a zone names: {material: {asset, revision}}), sample, surface,
+    base, phys, status (offered | refused), evidence (played, offered), why/code (refused), weight {disk, memory}, once
+    a map}. Judged by the Build's own table of a use's base (material_pictures.uses: material_bases.offered)."""
+    paths.use('bake')
+    import material_pictures
+    import material_weight
+    aid = summary['id']
+    use = next(u for u in material_pictures.uses(record) if u['use'] == on)
+    repeat = list(record.get('repeat') or [material_pictures.REPEAT] * 2)
+    out = dict(asset=aid, revision=record['revision'], name=record.get('name') or aid, mine=True,
+               kind=SURFACE_KINDS.get(record.get('surface') or material_pictures.SURFACE, 'other'),
+               tags=list(record.get('tags') or []), tiling='bands' if record.get('mapping') == 'along' else 'tiles',
+               repeat=[round(float(v), 1) for v in repeat], mapping=material_pictures.mapping(record),
+               zone=dict(material=dict(asset=aid, revision=record['revision'])),
+               sample='/assets/materials/%s/sample.png' % aid, surface=record.get('surface') or material_pictures.SURFACE,
+               base=use['base'], phys=use['phys'], status='offered' if use['works'] else 'refused',
+               evidence='played' if use['works'] else None, notes=[])
+    if not use['works']:
+        out.update(why=use['words'], code='custom-material-use')
+    try:
+        card = material_weight.card(record, files, cache, digest)
+        out['weight'] = dict(disk=card['disk'], memory=card['memory'])
+    except (ValueError, KeyError, OSError) as error:       # (a weight that can't be worked out is said, the row kept)
+        out['weightError'] = str(error)
+    return out
+
+
+def mine(store, on, cache=None):
+    """The library's materials made from pictures judged for the made piece's kind `on` ([mine_row's], the offered
+    ones first, then by name); one that can't be read is a row refused with its reason. None with no store."""
+    _use(on)
+    if store is None:
+        return None
+    from projects import ProjectError
+    rows = []
+    for summary in store.list('material'):
+        aid = summary['id']
+        if summary.get('state') != 'ok':
+            rows.append(dict(asset=aid, name=summary.get('name') or aid, mine=True, kind='other', status='refused',
+                             code='material-%s' % (summary.get('state') or 'unreadable'),
+                             why=summary.get('error') or 'it was saved by a newer editor'))
+            continue
+        try:
+            record, files, digest = store.capture('material', aid)
+        except ProjectError as error:
+            rows.append(dict(asset=aid, name=summary.get('name') or aid, mine=True, kind='other', status='refused',
+                             code='material-unreadable', why=error.message))
+            continue
+        rows.append(mine_row(summary, record, files, digest, on, cache))
+    rows.sort(key=lambda r: (r['status'] != 'offered', str(r['name']).lower(), r['asset']))
+    return rows
+
+
+__all__ = ['KINDS', 'SURFACE_KINDS', 'kind_of', 'readable', 'row', 'offer', 'judged', 'mine', 'mine_row']

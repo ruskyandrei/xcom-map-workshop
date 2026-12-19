@@ -3005,7 +3005,18 @@ kind `material` a material, counted once.
 
 The page draws a zone naming one in the Game look ([made_zone_wiring.js](../tools/viewer/web/made_zone_wiring.js):
 the zones' answer, then the material's record, into the scene's tables), and the piece panel's read-only line names it
-by its name (`Materials: face 1's band Blue dado (blue-dado).`).
+by its name (`Materials: face 1's band Blue dado (blue-dado).`). A zone's row
+([zone_rows.js](../tools/viewer/web/zone_rows.js) `zoneRows`: `asset` {asset, revision}) names it by the zones answer's
+row `label`, "your material, from pictures".
+
+**The picker's list** (`POST /materials/offer.json {on}`, [material_offer.py](../tools/viewer/material_offer.py)
+`mine`): beside the game's `rows`, `mine` lists the library's materials made from pictures for that kind of piece,
+read each time: `{asset, revision, name, mine: true, kind (the picker's, from its surface), tags, tiling (tiles |
+bands), repeat [u, v], mapping (the surface a zone takes by default), zone ({material: {asset, revision}}, the entry a
+zone names), sample (its sample.png), surface, base, phys, status (offered | refused by the Build's own table of the
+use's base, code custom-material-use), evidence (played), weight {disk, memory} once a map}`; one that can't be read
+is a row refused with its reason. With `paths` (the eyedropper) no `mine` is given. The Mine chip that shows them is
+the next stage's.
 
 **Its weight** ([material_weight.py](../tools/viewer/material_weight.py)): its textures and its instance weighed by
 model_weight's rule (disk each export compressed alone, memory its bytes), once a map however many pieces and slots

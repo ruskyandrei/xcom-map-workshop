@@ -105,5 +105,46 @@ class Rows(unittest.TestCase):
                          ('refused', 'level'))
 
 
+class Mine(unittest.TestCase):
+    """The library's materials made from pictures beside the game's (stage L4a): each judged for the piece's kind by
+    the Build's own table of its base, with its repeat, mapping, zone form and weight once a map."""
+
+    def setUp(self):
+        import shutil
+        import tempfile
+        sys.path.insert(0, str(HERE.parents[1] / 'tests'))
+        import shared_fixtures as sf
+        from asset_store import AssetStore
+        self.temp = Path(tempfile.mkdtemp(prefix='material-offer-'))
+        self.addCleanup(shutil.rmtree, self.temp, ignore_errors=True)
+        self.store = AssetStore(self.temp / 'assets')
+        sf.save_material(self.store, 'dado', name='Blue dado', surface='tile', mapping='along', repeat=[192, 192])
+        sf.save_material(self.store, 'sand', name='Dune sand', surface='sand')
+
+    def test_each_is_judged_for_the_kind_with_its_repeat_and_weight(self):
+        rows = offer.mine(self.store, 'wall', self.temp / 'cache')
+        self.assertEqual([(r['asset'], r['name'], r['kind'], r['tiling'], r['status'], r['evidence']) for r in rows],
+                         [('dado', 'Blue dado', 'tiles', 'bands', 'offered', 'played'),
+                          ('sand', 'Dune sand', 'earth', 'tiles', 'offered', 'played')])
+        dado = rows[0]
+        self.assertTrue(dado['mine'])
+        self.assertEqual((dado['repeat'], dado['zone'], dado['base'].split('.')[-1], dado['phys'].split('.')[-1]),
+                         ([192.0, 192.0], dict(material=dict(asset='dado', revision=1)), 'PROP_Objects', 'PM_Masonry'))
+        self.assertEqual(dado['mapping'], dict(mode='size', u=192.0, v=192.0, world=True, modeV='fit'))
+        self.assertEqual(dado['sample'], '/assets/materials/dado/sample.png')
+        self.assertGreater(dado['weight']['memory'], 0)
+        self.assertIsNone(offer.mine(None, 'wall'))
+        with self.assertRaises(ValueError):
+            offer.mine(self.store, 'walls')
+
+    def test_a_use_whose_base_is_not_offered_is_refused_in_the_builds_words(self):
+        import material_bases
+        from unittest import mock
+        with mock.patch.object(material_bases, 'offered', lambda key: False):
+            rows = offer.mine(self.store, 'ground', self.temp / 'cache')
+        self.assertEqual({(r['status'], r['code']) for r in rows}, {('refused', 'custom-material-use')})
+        self.assertIn('not offered', rows[0]['why'])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -1369,7 +1369,11 @@ class Handler(SimpleHTTPRequestHandler):
                 if not isinstance(request, dict): raise ProjectError(400, 'Send a JSON object.')
                 if parts[1] == 'search.json': self.send_json(200, runner.search(request))
                 # (the material picker's list for a kind of made piece, or a few paths judged: material_offer.py)
-                elif parts[1] == 'offer.json': self.send_json(200, runner.offer(request))
+                elif parts[1] == 'offer.json':
+                    # (the user's materials made from pictures beside them, `mine`: material_offer.mine)
+                    import asset_store
+                    store = asset_store.AssetStore(self.builds.assets) if self.builds is not None and self.builds.assets else None
+                    self.send_json(200, runner.offer(request, store))
                 elif parts[1] == 'entries.json': self.send_json(200, runner.entries(request.get('paths')))
                 # (a made piece's named zones lowered as the Build lowers them: material_index.py zones; a material from
                 # pictures read from the asset store as it is now, material_page.Live)
