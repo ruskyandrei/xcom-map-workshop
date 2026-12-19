@@ -1,7 +1,50 @@
 """Tactical Preview is available before a save, without editing or triggering a build."""
 
 
+def check_cover_shield(page):
+    """A crate between the camera and the tile hides the ground strip but leaves the cover icon readable."""
+    pixels = page.evaluate("""async () => {
+      const T = await import('three');
+      const {createTacticalOverlay} = await import('/tactical_overlay.js');
+      const renderer = new T.WebGLRenderer(), world = new T.Scene();
+      const camera = new T.OrthographicCamera(-32, 32, 64, 0, 1, 300);
+      camera.position.z = 200;
+      const crate = new T.Mesh(new T.BoxGeometry(96, 64, 96), new T.MeshBasicMaterial({color: 0xff0000}));
+      crate.position.set(0, 32, 96);
+      world.add(crate);
+      const overlay = createTacticalOverlay({world, camera, chosenStorey: () => null});
+      const side = {face: 'N', direction: [0, 1], height: 'low'};
+      const row = {tile: [0,0,0], location: [0,0,0], normal: [0,0,1], status: 'stop', faces: [side]};
+      overlay.show({corner: [-48,-48,0], size: [96,96,64]}, new Map([[String(row.tile), row]]));
+      const target = new T.WebGLRenderTarget(64, 64);
+      renderer.setRenderTarget(target);
+      function sample(active, lift = 0) {
+        overlay.draw(row, active, null, null, null, 0, lift);
+        overlay.orient(camera);
+        renderer.render(world, camera);
+        return [7, 20, 33].map(y => {
+          const pixel = new Uint8Array(4);
+          renderer.readRenderTargetPixels(target, 32, y, 1, 1, pixel);
+          return [...pixel.slice(0, 3)];
+        });
+      }
+      const low = sample(null);
+      side.height = 'high';
+      const high = sample('N'), lifted = sample(null, 1);
+      overlay.clear(); crate.geometry.dispose(); crate.material.dispose();
+      target.dispose(); renderer.dispose(); renderer.forceContextLoss();
+      return {low, high, lifted};
+    }""")
+    red = [255, 0, 0]
+    strip, fill, backing = pixels['low']
+    assert strip == red and fill[2] > fill[1] > fill[0] and max(backing) < 40, pixels
+    strip, fill, top = pixels['high']
+    assert strip == red and fill == top and fill[1] > fill[2] > fill[0], pixels
+    assert pixels['lifted'] == [red] * 3, pixels
+
+
 def check_tactical(page):
+    check_cover_shield(page)
     before = page.evaluate("viewer.changes()")
     page.locator('#viewsButton').click()
     page.locator('#editTactical').click()
