@@ -129,7 +129,7 @@ export function createLookPicker({ prepare, tagsOf, recall, remember, hint = () 
   const looksStatus = el('span');
   const status = el('div', { className: 'lookstatus' }, looksStatus);
   const grid = el('div', { className: 'lookgrid', role: 'listbox' });
-  const lookChips = el('div', { className: 'seg matchips', title: "The game's looks, yours, or both", hidden: true });
+  const lookChips = el('div', { className: 'seg lookchips', title: "The game's looks, yours, or both", hidden: true });
   lookChips.setAttribute('role', 'group'); lookChips.setAttribute('aria-label', 'Whose looks');
   for (const [key, words] of LOOK_CHIPS) {
     const b = el('button', { type: 'button', textContent: words });

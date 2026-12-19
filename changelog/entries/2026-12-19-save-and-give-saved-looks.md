@@ -11,7 +11,8 @@ stage M6, items 2, 3 and 4; mock 8A).
     go by name.
 - A material from pictures the library does not hold is a warning, never a refusal. The look keeps the reference.
 - **Yours** is a new group on the look picker's Looks side for a made wall, shown first. It is there on the Look row's
-  Choose… and on a face's Choose…, with the chips All, Game and Mine, as the Materials side has.
+  Choose… and on a face's Choose…, with the chips All, Game and Mine, as the Materials side has. They are a group of
+  their own (`lookchips`), so a check or a key that finds the Materials side's chips never finds these.
   - Each saved look is one card. Its picture is a wall three tiles long given the look, drawn in the Game look and kept
     by the look's content digest.
   - A card sets the whole wall, and the walls a look change takes with it, in one undo step.
