@@ -116,6 +116,40 @@ class Placed(unittest.TestCase):
         self.assertEqual(made_model.light_digest(c['tris'], c['lm'].astype(np.float16)), parts[0]['layout'])
         self.assertNotEqual(made_model.light_digest(c['tris'], c['lm'] + 1e-2), parts[0]['layout'])
 
+    def test_a_cut_models_solids_are_each_in_one_cut_and_inside_its_bounds(self):
+        """F-580, F-694: a model made as several meshes gives every collision solid to exactly one of them (together
+        the whole model's), and each mesh's bounds hold its own solids, since the game finds a piece's collision by its
+        mesh's bounds: a solid given by its middle to one cut may reach past that cut's triangles."""
+        import gen_mesh
+        # (a box large enough to be cut: its one hull given to the cut that holds its middle, reaching past it)
+        g = geo()
+        scale, mode = [15, 15, 15], 'hulls'
+        k = key(scale, mode, 0.2)
+        lay = made_model.layout(g, scale, 0.2, k)
+        n = len(lay['cuts'])
+        self.assertGreater(n, 1)
+        whole, _ = made_model.solids(g, scale, mode)
+        parts = [made_model.build(g, scale, 0.2, mode, None, (c, n), k) for c in range(n)]
+        # (a cut whose triangles end short of a solid it was given: its bounds grow to hold the solid)
+        short = dict(mesh=dict(bounds=gen_mesh.bounds_of([(0, 0, 0), (10, 10, 10)]),
+                               lods=[dict(positions=[(0, 0, 0), (10, 10, 10)])]),
+                     solids=[([0.0, 0.0, 0.0], [10.0, 23.0, 12.0])])
+        grown = made_model.holding(short)['mesh']['bounds']
+        self.assertEqual([round(v, 3) for v in grown[:6]], [5.0, 11.5, 6.0, 5.0, 11.5, 6.0])
+        given = [s for p in parts for s in p['solids']]
+        self.assertEqual(len(given), len(whole))
+        self.assertEqual(sorted(map(repr, given)), sorted(map(repr, whole)))
+        for p in parts:
+            c, h = p['mesh']['bounds'][:3], p['mesh']['bounds'][3:6]
+            for pt in made_model.solid_points(p['solids']):
+                self.assertTrue(all(c[a] - h[a] - 1e-3 <= pt[a] <= c[a] + h[a] + 1e-3 for a in range(3)), pt)
+            # (and still every vertex of its own triangles)
+            for pt in p['mesh']['lods'][0]['positions']:
+                self.assertTrue(all(c[a] - h[a] - 1e-3 <= pt[a] <= c[a] + h[a] + 1e-3 for a in range(3)))
+        # (a mesh whose solids lie inside its triangles keeps the bounds of its triangles)
+        one = made_model.build(g, [1, 1, 1], 0.2, 'hulls', None, None, key([1, 1, 1]))
+        self.assertEqual(one['mesh']['bounds'], gen_mesh.bounds_of([tuple(v) for v in one['mesh']['lods'][0]['positions']]))
+
     def test_one_variant_a_distinct_geometry(self):
         self.assertEqual(key([1, 1, 1]), key([1.0, 1.0, 1.0]))
         self.assertNotEqual(key([1, 1, 1]), key([-1, 1, 1]))

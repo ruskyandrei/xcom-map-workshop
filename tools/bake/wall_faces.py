@@ -75,6 +75,11 @@ def skin_donors(copies, map_name):
                 row = dict(map=material_control.MAP, material=material_control.MATERIAL, copy=c.get('actor'))
                 if not any(r.get('material') == row['material'] and r['map'] == row['map'] for r in out):
                     out.append(row)
+                # (and the master of each slot written by a recipe on another base: material_bases.needs)
+                import material_bases
+                for m, path in material_bases.needs(c['generated'].get('build', {}).get('slots') or [], map_name):
+                    if not any(r.get('material') == path and r['map'] == m for r in out):
+                        out.append(dict(map=m, material=path, copy=c.get('actor')))
     return out
 
 

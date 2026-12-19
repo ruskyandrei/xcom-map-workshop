@@ -5,14 +5,20 @@
 with its Materials, Meshes and Textures groups, their objects' net indices counted with the package's own).
 
     check(generated)                    a model's request as the compiler hands it (asset_refs.model_problem's fields
-                                        and the compiler's `build`), or ValueError
+                                        and the compiler's `build`, its `slots` optional), or ValueError
+    slot_plans(generated, record)       what each slot of the model is built as: the compiler's `build.slots` (each
+                                        dict(base, route, built, cutoff, backs): material_bases.plan's), or for a
+                                        request without them every slot opaque on the control's copy, as before L1d
     Models(assets, template)            one Build's models: `assets` the build's captured assets (asset_pins.Pins),
                                         `template` the decoded mesh every model's mesh is written on (frac_slab's
                                         two-channel layout: the first model's donor's)
       .mesh(generated) -> (out, name)   the mesh of a model's copy (its cut's), made once a variant and cut
       .materials(g, p, walker, package, net, items) -> net objects added
                                         each slot's instance of every model item (item['skinMaterials']), their textures,
-                                        and the group, written under the package `package` from net index `net`
+                                        and the group, written under the package `package` from net index `net`: by its
+                                        plan's route, the control copied (material_make.instance_data) or an instance
+                                        of its base's master written from names and values (material_recipe), each
+                                        texture DXT1 or DXT5 as its base reads it
       .report()                         what was written: meshes, instances and textures by name, their bytes, and what
                                         was shared
     names(asset, digest, slot, role)    bounded names of letters, digits and _ with the content's digest: two assets of
@@ -26,11 +32,14 @@ import asset_refs
 import frac_slab
 import gen_mesh
 import made_model
+import material_bases
 import material_make
 
 GROUP = 'Materials'
 NAME_ID = 24
 BUILD_FIELDS = ('digest', 'cut', 'placement', 'roles', 'collides', 'box')
+OPTIONAL_FIELDS = ('breaks', 'slots')
+PLAN_FIELDS = ('base', 'route', 'built', 'cutoff', 'backs')
 HEX = set('0123456789abcdef')
 
 
@@ -41,8 +50,10 @@ def check(generated):
     if problem:
         raise ValueError(problem[1])
     b = generated.get('build')
-    if not isinstance(b, dict) or sorted(k for k in b if k != 'breaks') != sorted(BUILD_FIELDS):
+    if not isinstance(b, dict) or sorted(k for k in b if k not in OPTIONAL_FIELDS) != sorted(BUILD_FIELDS):
         raise ValueError("a model's request carries the compiler's build: {%s}" % ', '.join(BUILD_FIELDS))
+    if 'slots' in b:
+        _check_plans(b['slots'])
     if 'breaks' in b:
         # (a model that breaks in battle: its hit points and what it leaves, model_breaks.py)
         import model_breaks
@@ -58,6 +69,36 @@ def check(generated):
                                                             and math.isfinite(v) for v in box)):
         raise ValueError("a model's build names its box")
     return generated
+
+
+def _check_plans(plans):
+    if not isinstance(plans, list):
+        raise ValueError("a model's build names each slot's plan in a list")
+    for k, plan in enumerate(plans):
+        if not isinstance(plan, dict) or sorted(plan) != sorted(PLAN_FIELDS):
+            raise ValueError("a model's slot %d is planned as {%s}" % (k, ', '.join(PLAN_FIELDS)))
+        base = material_bases.BASES.get(plan['base'])
+        if base is None or plan['route'] not in base['routes']:
+            raise ValueError("a model's slot %d names no base and route the Build writes (%s by %s)"
+                             % (k, plan['base'], plan['route']))
+        if plan['built'] not in ('OPAQUE', 'MASK', 'BLEND') or not isinstance(plan['backs'], bool):
+            raise ValueError("a model's slot %d is built OPAQUE, MASK or BLEND, with backs or not" % k)
+        if plan['cutoff'] is not None and not (isinstance(plan['cutoff'], (int, float))
+                                               and not isinstance(plan['cutoff'], bool) and 0 < plan['cutoff'] <= 1):
+            raise ValueError("a model's slot %d is cut at a value past 0 and at most 1" % k)
+
+
+DRAWS = dict(OPAQUE='opaque', MASK='cutout', BLEND='glass')
+
+
+def slot_plans(generated, record):
+    """Each slot's plan (the module's notes), material_make's form: base, route, draws, cutoff, backs."""
+    given = (generated.get('build') or {}).get('slots')
+    if given is None:
+        return [dict(base=material_bases.FALLBACK, route='copy', draws='opaque', cutoff=None, backs=False)
+                for _ in record['slots']]
+    return [dict(base=p['base'], route=p['route'], draws=DRAWS[p['built']], cutoff=p['cutoff'], backs=p['backs'])
+            for p in given]
 
 
 def _stem(asset):
@@ -79,6 +120,7 @@ class Models:
         self.meshes = {}            # (variant key, cut) -> (out, name)
         self.instances = {}         # (digest, slot) -> export
         self.textures = {}          # texture key -> export
+        self.masters = {}           # a recipe's master path -> (export, material_recipe.master_facts)
         self.written = dict(instances=[], textures=[], shared=dict(textures=0, instances=0))
 
     def _model(self, generated):
@@ -104,6 +146,11 @@ class Models:
         cut = tuple(generated['build']['cut'])
         if (key, cut) not in self.meshes:
             geo = self.assets.geometry(generated['model']['asset'])
+            plans = slot_plans(generated, record)
+            if any(p['backs'] for p in plans) != bool(geo.get('back') is not None and geo['back'].any()):
+                # (its backs as the compiler planned them and as its geometry is made: one table of bases, two answers)
+                raise ValueError('the model %s is planned with backs its geometry does not have, or the reverse: compile '
+                                 'it again' % generated['model']['asset'])
             charts = record['light'].get('charts', 'auto')
             out = made_model.build(geo, asset_refs.scale_of(generated), float(record['light']['density']),
                                    record['collision']['mode'], self.template, cut, key,
@@ -144,41 +191,75 @@ class Models:
                 read[digest] = asset_model.detail_of(model_file.read(bytes(m['data'])), m['record'].get('detail'))
             model = read[digest]
             mats = []
+            plans = slot_plans(gen, m['record'])
             for k, slot in enumerate(m['record']['slots']):
                 if (digest, k) in self.instances:
                     self.written['shared']['instances'] += 1
                     mats.append(self.instances[(digest, k)])
                     continue
+                plan = plans[k]
+                recipe = plan['route'] == 'recipe'
                 textures = {}
-                for role, t in material_make.slot_textures(model, slot.get('source')).items():
+                for role, t in material_make.slot_textures(model, slot.get('source'), plan).items():
                     if t['key'] in self.textures:
                         self.written['shared']['textures'] += 1
                         textures[role] = self.textures[t['key']]
                         continue
-                    mips = material_make.encoded(cache, role, t['key'], t['make'], pool)
+                    mips = material_make.encoded(cache, role, t['key'], t['make'], pool, t['alpha'])
                     name = texture_name(aid, t['key'], role)
                     body = material_make.texture_data(g, mips, role, net + counted, g.next_offset())
-                    index = g.add_export(template, body, number=0, name_index=g.name(name))
-                    g.entries[index - 1].put('<i', 8, group)
+                    if recipe:
+                        import material_recipe
+                        index = material_recipe.write_texture(g, group, name, body)
+                    else:
+                        index = g.add_export(template, body, number=0, name_index=g.name(name))
+                        g.entries[index - 1].put('<i', 8, group)
                     counted += 1
                     self.textures[t['key']] = textures[role] = index
                     self.written['textures'].append(dict(name=name, export=index, role=role, side=mips[0][0],
-                                                         mips=len(mips), bytes=len(body), asset=aid, key=t['key'][:16]))
+                                                         mips=len(mips), bytes=len(body), asset=aid, key=t['key'][:16],
+                                                         format=material_make.format_of(mips)))
                 name = instance_name(aid, digest, k)
+                glow = float(slot.get('glow', material_make.GLOW))
                 # (its glow strength the record's; a slot naming a library material is built with the file's own:
                 # model_slots' note, which the compiler shows)
-                data = material_make.instance_data(g, p, control, walker, textures, net + counted, name,
-                                                   float(slot.get('glow', material_make.GLOW)))
-                index = g.add_export(control, data, number=0, name_index=g.name(name))
-                g.entries[index - 1].put('<i', 8, group)
+                if recipe:
+                    data = self._recipe(g, p, plan, model, slot, textures, net + counted, name, glow)
+                    import material_recipe
+                    index = material_recipe.write(g, group, name, data)
+                else:
+                    data = material_make.instance_data(g, p, control, walker, textures, net + counted, name, glow)
+                    index = g.add_export(control, data, number=0, name_index=g.name(name))
+                    g.entries[index - 1].put('<i', 8, group)
                 counted += 1
                 self.instances[(digest, k)] = index
                 self.written['instances'].append(dict(name=name, export=index, asset=aid, slot=k, bytes=len(data),
-                                                      glow=float(slot.get('glow', material_make.GLOW)),
+                                                      glow=glow, base=plan['base'], route=plan['route'],
+                                                      draws=plan['draws'],
                                                       textures={r: g_name(g, i) for r, i in textures.items()}))
                 mats.append(index)
             item['skinMaterials'] = mats
         return counted
+
+    def _recipe(self, g, p, plan, model, slot, textures, net, name, glow):
+        """A recipe instance's data on its base's master in the map (material_recipe; the master brought by the
+        Build's staging where the map lacks it, material_bases.needs)."""
+        import material_recipe
+        import material_source
+        base = material_bases.BASES[plan['base']]
+        path = material_bases.master(plan['base'])
+        if path not in self.masters:
+            master = material_source.find(p, path)
+            if not master:
+                raise ValueError("the map holds no %s, which a model's slot on %s is an instance of (the Build's "
+                                 'staging brings it from %s)' % (path, plan['base'], material_bases.MAP))
+            self.masters[path] = (master, material_recipe.master_facts(p, master))
+        master, facts = self.masters[path]
+        values = material_make.slot_values(model, slot.get('source'), plan, glow)
+        values = dict(scalars=values['scalars'], textures={param: textures[role] for param, role in base['textures']},
+                      vectors=values['vectors'])
+        phys = material_recipe.phys_import(g, base['phys']) if base['phys'] else None
+        return material_recipe.instance_data(g, net, master, facts, values, name, phys)
 
     def report(self):
         return dict(meshes=sorted({name for _, name in self.meshes.values()}), **self.written)
@@ -197,4 +278,5 @@ def template_of(p, donor_mesh):
     return frac_slab.two_channels(gen_mesh.read(p, donor_mesh))
 
 
-__all__ = ['BUILD_FIELDS', 'GROUP', 'Models', 'check', 'instance_name', 'template_of', 'texture_name']
+__all__ = ['BUILD_FIELDS', 'GROUP', 'Models', 'OPTIONAL_FIELDS', 'PLAN_FIELDS', 'check', 'instance_name',
+           'slot_plans', 'template_of', 'texture_name']

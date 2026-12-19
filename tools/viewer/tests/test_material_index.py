@@ -533,10 +533,14 @@ class SupportTable(unittest.TestCase):
     """material_rows.RUNS against the support table's game runs (research/evidence/asset-library-support.md)."""
 
     def rows(self):
-        out = []
+        # (the table of base, permutation and mesh only: the document's other tables, as the Build's bases', have their
+        # own columns)
+        out, header = [], None
         for line in SUPPORT.read_text(encoding='utf-8').splitlines():
             cells = [c.strip() for c in line.strip().strip('|').split('|')]
-            if len(cells) == 6 and cells[0].startswith('`'):
+            if cells and cells[0] == 'Base':
+                header = cells
+            if len(cells) == 6 and cells[0].startswith('`') and header and header[1] == 'Permutation':
                 out.append(cells)
         return out
 

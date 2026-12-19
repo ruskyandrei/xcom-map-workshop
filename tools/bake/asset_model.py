@@ -10,7 +10,15 @@ here is derived from them, so deleting it costs only the time to make it again.
                                   tangents, colors (each (n, 3, k) or None where the file has none), given (which
                                   triangles had them), part, material, parts, slots, box, triangles, notes, dropped,
                                   helpers, collision, materials (a row a slot of the record: its name, source, binding
-                                  and what its conversion changes or leaves out, model_slots.notes))
+                                  and what its conversion changes or leaves out, model_slots.notes), back (which
+                                  triangles are a slot's backs: with_backs))
+  with_backs(geo, sections)       the geometry with each triangle of the sections `sections` (indices into its slots)
+                                  drawn again from behind: its corners turned round, its normals reversed, its
+                                  tangents' sign turned (the same direction across its picture), in a part of its own
+                                  ('<part> (back)'), so its light charts are its own (model_charts groups by part) and
+                                  a second unwrap's coordinates, which the front's backs share, overlap no front's.
+                                  The collision is the front's alone (made before). geometry gives every slot whose
+                                  plan builds backs (material_bases.plan) its backs this way.
   facts(geometry)                 what a report says of it: its box and its size in tiles, levels and storeys
   limit_table(record, model)      each import limit (model_file.LIMITS) with what the model comes to
   cached(cache, digest, record, data)
@@ -41,15 +49,15 @@ import model_detail
 import model_file
 import model_slots
 
-ASSET_MODEL_VERSION = 4     # what an entry's payload holds; raised when it changes (2: helpers and collision; 3: the
+ASSET_MODEL_VERSION = 5     # what an entry's payload holds; raised when it changes (2: helpers and collision; 3: the
                             # second texture coordinates, tangents, vertex colours and the slots' notes; 4: the detail
-                            # level built)
+                            # level built; 5: the slots' bases and their backs, L1d)
 FOLDER = 'assets'           # under the cache folder: <cache>/assets/<digest>/
 ENTRY = 'geometry'          # (made_store's kind: at most eight letters)
 CAP = 2 << 30               # the folder's most bytes (2 GiB): past it the entries read longest ago go, to CAP * 3/4
 STALE_TEMP = 3600.0
-SOURCES = ('asset_model.py', 'hulls.py', 'made_store.py', 'model_collision.py', 'model_detail.py', 'model_file.py',
-           'model_slots.py')
+SOURCES = ('asset_model.py', 'hulls.py', 'made_store.py', 'material_bases.py', 'model_collision.py', 'model_detail.py',
+           'model_file.py', 'model_slots.py')
 TILE, LEVEL, STOREY = 96.0, 64.0, 192.0     # a tile across, a level and a storey of three levels up, in game units
 DIGEST = re.compile(r'[0-9a-f]{64}')
 HERE = Path(__file__).resolve().parent
@@ -79,7 +87,42 @@ def geometry(record, data, limits=None):
                helpers=helpers, drawn=list(model['drawn']), detail=model['detail'])
     geo['collision'] = collision(geo, record, limits)
     geo['materials'] = model_slots.rows(model, record.get('slots'))
-    return geo
+    geo['back'] = np.zeros(len(positions), bool)
+    return with_backs(geo, [k for k, row in enumerate(geo['materials']) if row.get('backs')])
+
+
+def with_backs(geo, sections):
+    """The geometry with the sections' backs (the module's notes); `geo` itself where there are none."""
+    mats = [geo['slots'][k] for k in sections if 0 <= k < len(geo['slots'])]
+    sel = np.isin(np.asarray(geo['material']), mats) if mats else np.zeros(len(geo['material']), bool)
+    if not sel.any():
+        return geo
+    order = [0, 2, 1]
+    out = dict(geo)
+    for key in ('positions', 'normals', 'uvs', 'uv2', 'tangents', 'colors'):
+        v = geo.get(key)
+        if v is None:
+            continue
+        b = np.asarray(v)[sel][:, order].copy()
+        if key == 'normals':
+            b = -b
+        elif key == 'tangents':
+            b[..., 3] = -b[..., 3]
+        out[key] = np.concatenate([v, b])
+    parts = list(geo['parts'])
+    backed = sorted({int(k) for k in np.asarray(geo['part'])[sel]})
+    moved = {k: len(parts) + j for j, k in enumerate(backed)}
+    out['parts'] = parts + ['%s (back)' % (parts[k] if k < len(parts) else k) for k in backed]
+    out['part'] = np.concatenate([geo['part'], [moved[int(k)] for k in np.asarray(geo['part'])[sel]]]).astype(np.int64)
+    out['material'] = np.concatenate([geo['material'], np.asarray(geo['material'])[sel]]).astype(np.int64)
+    out['given'] = {k: np.concatenate([v, np.asarray(v)[sel]]) for k, v in (geo.get('given') or {}).items()}
+    out['back'] = np.concatenate([np.asarray(geo.get('back', np.zeros(len(geo['material']), bool)), bool),
+                                  np.ones(int(sel.sum()), bool)])
+    out['triangles'] = len(out['positions'])
+    if geo.get('drawn') is not None:
+        out['drawn'] = list(geo['drawn']) + [out['parts'][moved[k]] for k in backed
+                                             if k < len(parts) and parts[k] in geo['drawn']]
+    return out
 
 
 PER_TRIANGLE = ('positions', 'normals', 'uvs', 'uv2', 'tangents', 'colors', 'part', 'material')
@@ -164,8 +207,10 @@ def limit_table(record, model, file_bytes):
 # ---------------------------------------------------------------- the derived cache
 
 def entry_name(digest):
+    # (the bases' table as it stands: a slot's base and backs follow what is offered, material_bases.state)
+    import material_bases
     return hashlib.sha256(made_store.code_digest(HERE, SOURCES) + b'\0asset geometry %d\0' % ASSET_MODEL_VERSION
-                          + digest.encode('ascii')).digest()
+                          + digest.encode('ascii') + b'\0' + material_bases.state().encode('ascii')).digest()
 
 
 def encode(digest, geo):
@@ -177,7 +222,8 @@ def encode(digest, geo):
                  helpers=_plain(geo.get('helpers') or []), collision=_plain(geo.get('collision')),
                  materials=_plain(geo.get('materials') or []), drawn=list(geo.get('drawn') or geo['parts']),
                  detail=_plain(geo.get('detail')),
-                 given={k: np.ascontiguousarray(v, np.bool_).tobytes() for k, v in (geo.get('given') or {}).items()})
+                 given={k: np.ascontiguousarray(v, np.bool_).tobytes() for k, v in (geo.get('given') or {}).items()},
+                 back=np.ascontiguousarray(geo.get('back', np.zeros(int(geo['triangles']), bool)), np.bool_).tobytes())
     for key, kind, width in ARRAYS:
         value[key] = np.ascontiguousarray(geo[key], kind).tobytes()
     for key, kind, width in OPTIONAL:
@@ -212,10 +258,11 @@ def decode(digest, data):
                    parts=value['parts'], slots=value['slots'], box=value['box'], triangles=n, notes=value['notes'],
                    dropped=value['dropped'], helpers=value['helpers'], collision=value['collision'],
                    materials=value['materials'], drawn=value['drawn'], detail=value['detail'],
-                   given={k: np.frombuffer(v, np.bool_).copy() for k, v in value['given'].items()})
+                   given={k: np.frombuffer(v, np.bool_).copy() for k, v in value['given'].items()},
+                   back=np.frombuffer(value['back'], np.bool_).copy())
     except (KeyError, ValueError, TypeError):
         return None
-    if len(out['part']) != n or len(out['material']) != n:
+    if len(out['part']) != n or len(out['material']) != n or len(out['back']) != n:
         return None
     return out
 

@@ -87,6 +87,40 @@ class Forecast(unittest.TestCase):
         self.assertEqual(set(card['disks']), set(card['bytes']))
         self.assertIsNone(asset_weight.asset_box(self.store, self.cache, 'crate')['light'])
 
+    def test_a_slots_base_its_dxt5_textures_backs_and_brought_master_are_weighed(self):
+        """Stage L1d: with every base tried (as a trial builds them), the bases model's cut-out and glowing colours are
+        DXT5 (heavier than DXT1), its recipe instances their own lengths, its sheet's backs in its mesh, and a base's
+        master counted once a document where its map is not URB_Bar (the control's data names the map it was read from:
+        asset_weight.ControlData)."""
+        import material_bases
+        self.store.import_model(sf.bases_model(), name='Bases', asset_id='bases', file_name='bases.glb')
+        record = self.store.load('model', 'bases')
+        slots = [dict(s) for s in record['slots']]
+        slots[3]['backs'] = True
+        self.store.save('model', 'bases', dict(record, slots=slots), expected=1)
+        control = asset_weight.ControlData(b'\0' * 760)
+        rows = [dict(name='GEN_MaterialParents.Master_Materials.X', kind='material', bytes=5000, disk=900, brought=True)]
+        kept = set(material_bases.TRYING)
+        try:
+            material_bases.TRYING.add(('*',))
+            with mock.patch.object(asset_weight.ControlData, 'master_exports', lambda self, base, aid: [
+                    dict(r, name=r['name'] + base) for r in rows]):
+                table, counted = asset_weight.forecast(*self.store.capture('model', 'bases'), self.cache, instance=control)
+                doc = dict(source=dict(map='URB_Station'), added=[placed('p1', 'bases'), placed('p2', 'bases')])
+                box = asset_weight.forecast_box(self.store, self.cache, doc, None, control)
+                same = asset_weight.forecast_box(self.store, self.cache, dict(doc, source=dict(map='URB_Bar')), None, control)
+        finally:
+            material_bases.TRYING.clear()
+            material_bases.TRYING.update(kept)
+        a = table['assets'][0]
+        lengths = sorted(e['bytes'] for e in a['exports'] if e['kind'] == 'material')
+        self.assertEqual(lengths, sorted([760, 760, material_bases.recipe_length('PROP_DifOpc_Nrm', (), ('SpcColor_SpcGloss',)),
+                                          material_bases.recipe_length('PROP_Glass'),
+                                          material_bases.recipe_length('PROP_Objects', ('EmsValue',))]))
+        self.assertEqual(counted['instances'], 5)
+        # (the master of each recipe base once: the cut-out's and the glass's; the lamp is on PROP_Objects here)
+        self.assertEqual(box['assets'][0]['bytes']['material'] - same['assets'][0]['bytes']['material'], 2 * 5000)
+
     def test_past_the_limit_it_names_the_heaviest_and_its_remedy(self):
         doc = dict(added=[placed('p1', 'crate'), placed('p3', 'crate', [2, 2, 2]), placed('p4', 'post')])
         with mock.patch.object(asset_weight, 'WARN_MEMORY', 1000):

@@ -59,6 +59,27 @@ holds has a shader map with FLocalVertexFactory shaders, so no cell is incompati
 material its support from this table's **played** and **failed** rows (`tools/viewer/material_rows.py` `RUNS`, held to
 this table by `test_material_index.py`), else `measured` or `untested` by its uses, else `unknown`.
 
+## A model's slots on the Build's bases (stage L1d)
+
+What the Build writes for a placed model's slot, by base, the kind of slot it draws and how the instance is written
+(`copy`: the played control copied; `recipe`: written from names and values, F-697), and a double-sided slot's backs.
+`material_bases.OFFERED` is this table (held to it by `tools/bake/tests/test_model_bases.py`): only **played** is
+offered; **built** is built and checked offline (read back, drawn on the page), not yet played, and a slot of that
+kind is built opaque on the control's base with a warning naming its base until EXP-196 plays it. Every base is
+Firaxis's own master; nothing of it is Long War's (a plain Enemy Within install would need its URB_Bar, the five masters
+and `PhysicalMaterials.PM_Metal` checked present, which no plain install here could show).
+
+| Base | Kind | Route | LWR | EW | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| `PROP_Objects` | opaque | copy | **played** | untested | EXP-146, EXP-190 to EXP-192 |
+| `PROP_Objects` | opaque | recipe | built offline, not yet played | untested | EXP-196; the control's 760 bytes made again exactly (F-697) |
+| `PROP_Objects` | cutout | copy | built offline, not yet played | untested | EXP-196; the packed mask DXT5 with the cut-out's alpha (F-698) |
+| `PROP_DifOpc_Nrm` | cutout | recipe | built offline, not yet played | untested | EXP-196; DXT5 colour, cut at the folded 1/3 (F-698) |
+| `PROP_DifEms_Nrm` | opaque | recipe | built offline, not yet played | untested | EXP-196; no packed mask, glow by the colour's alpha (F-699) |
+| `PROP_Glass` | glass | recipe | built offline, not yet played | untested | EXP-196; one tint, opacity fixed at 0.1, the picture lost (F-692) |
+| `BLDG_Enterable` | opaque | recipe | built offline, not yet played | untested | EXP-196, on made pieces only (F-701) |
+| backs | any | any | built offline, not yet played | untested | EXP-196; faces turned round in charts of their own (F-700) |
+
 ## What the editor's page draws of each (the Game look)
 
 From the same audits (A7): the page's slice of each base's compiled program, at the master's defaults. A case here

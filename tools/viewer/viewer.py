@@ -1425,7 +1425,7 @@ class Handler(SimpleHTTPRequestHandler):
                 status, answer = weighed
             elif method == 'GET' and not asset_writes.reads(parts[1:]):
                 status, answer = asset_page.answer(parts[1:], query, store, self.builds.cache,
-                                                   lambda: asset_page.control_material(self.library))
+                                                   lambda *base: asset_page.control_material(self.library, *base))
             else:
                 # the writes (asset_writes.py): the viewer's own page only, a file's upload streamed from the body
                 if method != 'GET' and not self.same_origin(): raise ProjectError(403, 'Changes are only accepted from the viewer itself.')

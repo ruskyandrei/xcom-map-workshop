@@ -36,11 +36,15 @@ The record (GET /assets/models/<id>.json; research/editor-contracts.md section 2
      collision {mode, solids: [[x, y, z, ...] a solid's triangles, game axes, scale one]}, light {density},
      flags (the asset's own, or null), approximation (words, or null), notes}
 
-A slot's material is the Build's: the control instance (material_control: URB_Bar's ArcadeMachine, an instance of
-PROP_Objects) with its textures the slot's own and its EmsValue material_make.GLOW, its program sliced from the
-control's compiled shaders with those values (material_programs, shader_slice), so the Game look draws what the Build
-writes. Where the control can't be read (no game install, or its map not readable), a plain record of the slot's
-colour texture, labelled in `approximation`.
+A slot's material is the Build's: on its base as the Build plans it (material_bases.plan, the geometry's slot rows:
+base, alpha mode as built, cutoff, backs), the control instance (material_control: URB_Bar's ArcadeMachine, an
+instance of PROP_Objects) for PROP_Objects, or the base's master for another (PROP_DifOpc_Nrm, PROP_DifEms_Nrm,
+PROP_Glass), with its textures the slot's own (DXT5 where its base reads an alpha) and its values the Build's
+(material_make.slot_values; EmsValue the slot's glow), its program sliced from the base's compiled shaders with those
+values (material_programs, shader_slice), so the Game look draws what the Build writes: a cut-out cut by the program's
+mask, glass see-through by its opacity, a slot's backs as the triangles they are. Where the base can't be read (no game
+install, or its map not readable) or its program can't be sliced, a plain record of the slot's colour texture (a
+cut-out still cut by its colour's alpha where its base cuts by that), labelled in `approximation` with why.
 """
 import hashlib
 import json
@@ -60,13 +64,15 @@ import asset_model  # noqa: E402
 import atomic_files  # noqa: E402
 import made_model  # noqa: E402
 import made_store  # noqa: E402
+import material_bases  # noqa: E402
 import material_make  # noqa: E402
 import model_file  # noqa: E402
 from mesh import glb_bytes  # noqa: E402
 from projects import ProjectError  # noqa: E402
 from texture import dds_header  # noqa: E402
 
-PAGE_VERSION = 2            # 2: a solid may be a box, by the asset's collision mode and cell (model_collision.py)
+PAGE_VERSION = 3            # 2: a solid may be a box, by the asset's collision mode and cell (model_collision.py); 3: each
+                            # slot's plan and values, its textures' formats (L1d)
 URL = '/cache-assets/'
 TEXTURES = 'textures'
 HERE = Path(__file__).resolve().parent
@@ -80,7 +86,9 @@ CONTROL = ('URB_Bar', 'ArcadeMachine.Materials.ArcadeMachine')
 SEE_THROUGH = ('BLEND_Translucent', 'BLEND_Additive', 'BLEND_Modulate')
 _LOCKS, _LOCK = {}, threading.Lock()
 # the file's pictures each of the Build's textures of a slot is made from (material_make.slot_textures)
-ROLE_PICTURES = dict(Diffuse=('baseColor', 'emissive'), Normal=('normal',), Spc_Ems_Mpc_Opc=('metallicRoughness', 'emissive'))
+ROLE_PICTURES = dict(Diffuse=('baseColor', 'emissive'), Normal=('normal',), Spc_Ems_Mpc_Opc=('metallicRoughness', 'emissive'),
+                     Tint=('baseColor',))
+DRAWS = dict(OPAQUE='opaque', MASK='cutout', BLEND='glass')
 
 
 def code():
@@ -88,7 +96,8 @@ def code():
     h = hashlib.sha256(b'asset page %d\0' % PAGE_VERSION)
     h.update(made_store.code_digest(HERE, ('asset_page.py', 'mesh.py')))
     h.update(made_store.code_digest(BAKE, ('asset_model.py', 'made_model.py', 'made_mesh.py', 'model_file.py',
-                                           'material_make.py', 'hulls.py')))
+                                           'material_make.py', 'material_bases.py', 'dxt5.py', 'hulls.py')))
+    h.update(material_bases.state().encode('ascii'))
     return h.hexdigest()[:12]
 
 
@@ -244,25 +253,37 @@ def _page_file(cache, record, data_of):
         glb, sections = glb_of(page_arrays(geo))
         _write(folder / (stem + '.glb'), glb)
         slots = []
-        for slot in record['slots']:
+        rows = geo.get('materials') or []
+        for k, slot in enumerate(record['slots']):
             textures = {}
             named = _named_pictures(model, slot.get('source'))
-            for role, t in material_make.slot_textures(model, slot.get('source')).items():
+            plan = plan_of(rows[k] if k < len(rows) else None)
+            for role, t in material_make.slot_textures(model, slot.get('source'), plan).items():
                 path = _texture_path(cache, t['key'])
                 if not path.is_file():
-                    mips = material_make.encoded(cache, role, t['key'], t['make'])
-                    _write(path, dds_header(mips[0][0], mips[0][1], 'DXT1', len(mips[0][2]), len(mips))
+                    mips = material_make.encoded(cache, role, t['key'], t['make'], None, t['alpha'])
+                    _write(path, dds_header(mips[0][0], mips[0][1], t['format'][3:], len(mips[0][2]), len(mips))
                            + b''.join(b for _, _, b in mips))
                 # (the file's pictures it is made from, each with its own sides: the asset view's Materials)
-                textures[role] = dict(key=t['key'], side=t['side'], limit=material_make.LIMITS[role],
+                textures[role] = dict(key=t['key'], side=t['side'], limit=material_make.LIMITS[role], format=t['format'],
                                       pictures=[named[n] for n in ROLE_PICTURES[role] if n in named])
-            slots.append(dict(name=slot['name'], textures=textures))
+            values = material_make.slot_values(model, slot.get('source'), plan)
+            slots.append(dict(name=slot['name'], textures=textures, plan=plan, values=values))
         solids, notes = solids_of(geo, record['collision']['mode'], record['collision'].get('cell'))
         page = dict(version=PAGE_VERSION, digest=digest, facts=asset_model.facts(geo), sections=sections, slots=slots,
                     solids=solids, notes=[n['words'] for n in notes] + [str(n.get('message') or n.get('code'))
                                                                          for n in geo['notes'] if isinstance(n, dict)])
         _write(kept, (json.dumps(page) + '\n').encode())
         return page
+
+
+def plan_of(row):
+    """material_make's plan of a slot from its geometry row (model_slots.rows: base, route, built, cutoff, backs); the
+    control's opaque slot for none."""
+    if not row or not row.get('base'):
+        return dict(base='PROP_Objects', route='copy', draws='opaque', cutoff=None, backs=False)
+    return dict(base=row['base'], route=row.get('route') or 'copy', draws=DRAWS.get(row.get('built'), 'opaque'),
+                cutoff=row.get('cutoff'), backs=bool(row.get('backs')))
 
 
 def _named_pictures(model, source):
@@ -359,29 +380,56 @@ def model(store, cache, aid, control=None):
     for slot in page['slots']:
         for role, t in slot['textures'].items():
             textures['asset:' + t['key'][:24]] = dict(url='%s%s/%s.dds' % (URL, TEXTURES, t['key']), container='dds',
-                                                       format='PF_DXT1', role=role, side=t['side'],
+                                                       format=t.get('format', 'PF_DXT1'), role=role, side=t['side'],
                                                        srgb=material_make.ROLE_PROPERTIES[role]['srgb'])
-    base, why = (control() if control else (None, 'the game install is not set'))
-    materials, approximation = {}, None
+    materials, approximation, plain = {}, None, []
+    bases = {}
+
+    def base_of(plan, values):
+        # (the control for PROP_Objects, as before; another base's master with the slot's values)
+        if plan['base'] == 'PROP_Objects':
+            key = 'PROP_Objects'
+            if key not in bases:
+                bases[key] = control() if control else (None, 'the game install is not set')
+            return bases[key]
+        if not control:
+            return None, 'the game install is not set'
+        try:
+            return control(plan['base'], values)
+        except TypeError:
+            return None, 'this page reads no base but the control'
     # (a slot's glow strength is its record's, the Build's EmsValue for it: material_make.instance_data)
     glows = {s['name']: s['glow'] for s in record.get('slots') or [] if isinstance(s, dict) and s.get('glow') is not None}
     for k, slot in enumerate(page['slots']):
         ids = {role: 'asset:' + t['key'][:24] for role, t in slot['textures'].items()}
         mid = 'asset:%s:m%d' % (digest[:16], k)
         glow = glows.get(slot['name'], material_make.GLOW)
-        if base is not None:
-            materials[mid] = slot_material(base, ids, '%s · %s' % (record['name'], slot['name']), textures, glow)
+        plan = slot.get('plan') or plan_of(None)
+        values = _with_glow(slot.get('values') or dict(scalars={}, vectors={}), plan, glow)
+        base, why = base_of(plan, values)
+        if base is not None and (base.get('program') or plan['base'] == 'PROP_Objects'):
+            materials[mid] = slot_material(base, ids, '%s · %s' % (record['name'], slot['name']), textures, glow, plan,
+                                           values)
         else:
-            materials[mid] = plain_material(ids, '%s · %s' % (record['name'], slot['name']), glow)
-    if base is None:
-        approximation = ('Drawn in a plain material (its colour texture, lit by the view\'s lights): the game\'s '
-                         'shader could not be read here (%s). The Build draws it in the game\'s.' % why)
+            materials[mid] = plain_material(ids, '%s · %s' % (record['name'], slot['name']), glow, plan)
+            plain.append((slot['name'], plan['base'], why or 'its program could not be sliced'))
+    if plain:
+        if all(b == 'PROP_Objects' for _, b, _ in plain) and len({w for _, _, w in plain}) == 1:
+            approximation = ('Drawn in a plain material (its colour texture, lit by the view\'s lights): the game\'s '
+                             'shader could not be read here (%s). The Build draws it in the game\'s.' % plain[0][2])
+        else:
+            approximation = ('Drawn in a plain material, its colour texture lit by the view\'s lights (a cut-out cut by '
+                             'its colour\'s alpha, glass a fixed see-through): %s. The Build draws it in the game\'s.'
+                             % '; '.join('the slot "%s" on %s: %s' % (n, b, w) for n, b, w in plain))
     return dict(version=PAGE_VERSION, kind='model', id=aid, name=record['name'], tags=record.get('tags', []),
                 revision=record['revision'], savedAt=record.get('savedAt'), digest=digest, facts=page['facts'],
                 mesh=dict(url='%s%s/page-%s.glb' % (URL, digest, code()), sections=page['sections'],
                           bounds=bounds_of(page['facts']['box'])),
                 slots=[dict(name=s['name'], material='asset:%s:m%d' % (digest[:16], k),
-                            glow=float(glows.get(s['name'], material_make.GLOW))) for k, s in enumerate(page['slots'])],
+                            glow=float(glows.get(s['name'], material_make.GLOW)),
+                            **({'base': s['plan']['base'], 'draws': s['plan']['draws'], 'backs': s['plan']['backs']}
+                               if s.get('plan') else {}))
+                       for k, s in enumerate(page['slots'])],
                 materials=materials, textures=textures,
                 collision=dict(mode=record['collision']['mode'], cell=record['collision'].get('cell'), solids=page['solids'],
                                modes=modes + ([record['collision']['mode']] if record['collision']['mode'] not in modes else []),
@@ -481,34 +529,67 @@ def collision(store, cache, aid, mode, cell=None):
 
 # ---------------------------------------------------------------- the materials
 
-def plain_material(ids, name, glow=material_make.GLOW):
-    """A slot drawn plainly: its colour texture, a little shine, no program (the labelled approximation)."""
-    return dict(name=name, parents=[], diffuse=ids.get('Diffuse'), normal=ids.get('Normal'), opacity=None, emissive=None,
-                blend='BLEND_Opaque', twoSided=False, vectors=dict(TintColor=[1, 1, 1, 1], SpcColor_SpcGloss=[1, 1, 1, 10]),
+def _with_glow(values, plan, glow):
+    """The slot's values with its glow strength as its EmsValue where its base takes one (material_make.slot_values)."""
+    out = dict(scalars=dict(values.get('scalars') or {}), vectors=dict(values.get('vectors') or {}))
+    if plan['base'] == 'PROP_Objects' or 'EmsValue' in out['scalars']:
+        out['scalars']['EmsValue'] = float(glow)
+    return out
+
+
+def _parameters(plan, ids):
+    """{texture parameter: the slot's texture id} of its base (material_bases.BASES: each parameter's role)."""
+    return {param: ids[role] for param, role in material_bases.BASES[plan['base']]['textures'] if role in ids}
+
+
+def plain_material(ids, name, glow=material_make.GLOW, plan=None):
+    """A slot drawn plainly: its colour texture, a little shine, no program (the labelled approximation); a cut-out
+    cut by its colour's alpha where its base cuts by that, glass a fixed see-through."""
+    plan = plan or dict(base='PROP_Objects', draws='opaque')
+    diffuse_cut = plan['draws'] == 'cutout' and material_bases.BASES[plan['base']]['cut'] == 'Diffuse'
+    return dict(name=name, parents=[], diffuse=ids.get('Diffuse') or ids.get('Tint'), normal=ids.get('Normal'),
+                opacity=None, emissive=None, blend='BLEND_Translucent' if plan['draws'] == 'glass' else
+                ('BLEND_Masked' if diffuse_cut else 'BLEND_Opaque'), twoSided=False,
+                alphaTest=material_bases.THRESHOLD if diffuse_cut else None,
+                vectors=dict(TintColor=[1, 1, 1, 1], SpcColor_SpcGloss=[1, 1, 1, 10]),
                 scalars=dict(EmsValue=float(glow)), staticSwitches={},
-                render=dict(family='generic', diffuseParameter='Diffuse', uv=dict(channel=0, scale=[1, 1])),
+                render=dict(family='generic', diffuseParameter='Diffuse', uv=dict(channel=0, scale=[1, 1]),
+                            **({'opacitySource': 'diffuse-alpha'} if diffuse_cut else {})),
                 approximation=True)
 
 
-def slot_material(base, ids, name, textures, glow=material_make.GLOW):
-    """A slot's page material: the control's record (control_material's `record`) naming the slot's textures, its
-    program's samplers of the Build's roles the slot's (with their sRGB reading), any other the control's own (its
-    texture records added to `textures`)."""
+def slot_material(base, ids, name, textures, glow=material_make.GLOW, plan=None, values=None):
+    """A slot's page material: its base's record (control_material's `record`: the control's for PROP_Objects, the
+    master's for another) naming the slot's textures, its program's samplers of the base's parameters the slot's (with
+    their roles' sRGB reading), any other the base's own (its texture records added to `textures`), its values the
+    Build's. A slot built opaque on a base that cuts (PROP_Objects') is drawn whole; a cut-out keeps the base's cut,
+    which its program's mask makes."""
+    plan = plan or dict(base='PROP_Objects', draws='opaque')
+    params = _parameters(plan, ids)
     rec = json.loads(json.dumps(base['record']))
-    rec.update(name=name, diffuse=ids.get('Diffuse'), normal=ids.get('Normal'), opacity=None, emissive=None)
-    rec['scalars'] = dict(rec.get('scalars') or {}, EmsValue=float(glow))
-    # (the Build's instance keeps the control's cut-out, which reads the packed mask's alpha: the slot's DXT1 mask is
-    # opaque throughout, so nothing is cut, and the page draws it whole)
-    rec['render'] = {k: v for k, v in (rec.get('render') or {}).items() if not k.startswith('opacity')}
-    rec['textureParameters'] = {role: ids[role] for role in ids}
+    rec.update(name=name, diffuse=params.get(rec.get('render', {}).get('diffuseParameter') or 'Diffuse',
+                                             ids.get('Diffuse')),
+               normal=ids.get('Normal'), opacity=None, emissive=None)
+    vals = values or _with_glow(dict(scalars={}, vectors={}), plan, glow)
+    rec['scalars'] = dict(rec.get('scalars') or {}, **vals['scalars'])
+    if plan['base'] == 'PROP_Objects':
+        rec['scalars']['EmsValue'] = float(glow)
+    rec['vectors'] = dict(rec.get('vectors') or {}, **vals['vectors'])
+    if plan['draws'] != 'cutout':
+        # (an opaque slot on a base that cuts by its packed mask's alpha: the slot's DXT1 mask is opaque throughout, so
+        # nothing is cut, and the page draws it whole)
+        rec['render'] = {k: v for k, v in (rec.get('render') or {}).items() if not k.startswith('opacity')}
+    rec['textureParameters'] = dict(params)
     prog = base.get('program')
     if prog:
         prog = json.loads(json.dumps(prog))
+        roles = dict(material_bases.BASES[plan['base']]['textures'])
         for t in prog['textures'].values():
             if t.get('engine'):
                 continue
-            if t.get('parameter') in ids:
-                t.update(texture=ids[t['parameter']], srgb=material_make.ROLE_PROPERTIES[t['parameter']]['srgb'])
+            if t.get('parameter') in params:
+                t.update(texture=params[t['parameter']],
+                         srgb=material_make.ROLE_PROPERTIES[roles[t['parameter']]]['srgb'])
             elif t.get('texture') in base['textures']:
                 textures.setdefault(t['texture'], base['textures'][t['texture']])
         rec['program'] = prog
@@ -517,32 +598,76 @@ def slot_material(base, ids, name, textures, glow=material_make.GLOW):
     return rec
 
 
-def control_material(library):
-    """(dict(record, program, textures), None) of the control as the page draws a slot's instance, its program sliced
-    again with the instance's values (EmsValue GLOW), or (None, why not)."""
+def control_material(library, base=None, values=None):
+    """(dict(record, program, textures), None) of a slot's base as the page draws its instance, or (None, why not):
+    the control for PROP_Objects (`base` None), its program sliced again with the instance's values (EmsValue GLOW); a
+    master of another base (material_bases.BASES) with its program sliced from its compiled shaders with the slot's
+    `values` (dict(scalars, vectors): material_make.slot_values')."""
     if library is None:
         return None, 'this server reads no game install'
     import library_assets
+    path = CONTROL[1] if base in (None, 'PROP_Objects') else material_bases.master(base)
     try:
         with library.piece_lock:
             game, shared = library.install(), library.shared()
             if game is None:
                 return None, 'the game install is not set'
-            answer = library_assets.materials(library.cache, game, CONTROL[0], [CONTROL[1]], shared)
-            key = answer['found'].get(CONTROL[1])
+            answer = library_assets.materials(library.cache, game, CONTROL[0], [path], shared)
+            key = answer['found'].get(path)
             if key is None:
-                return None, 'the control material %s is not in %s' % (CONTROL[1], CONTROL[0])
+                return None, 'the material %s is not in %s' % (path, CONTROL[0])
             record = answer['materials'][key]
             textures = {k: dict(v, url=v['url'] if v['url'].startswith('/') else answer['base'] + v['url'])
                         for k, v in answer['textures'].items()}
-            program = _resliced(library, game, shared, record) if record.get('program') else None
+            if path == CONTROL[1]:
+                program = _resliced(library, game, shared, record) if record.get('program') else None
+            else:
+                program = _base_program(library, game, shared, path, record, values or {})
     except (ProjectError, OSError, ValueError, KeyError, TypeError) as error:
-        return None, 'the control material could not be read (%s)' % (getattr(error, 'message', None) or error)
+        what = 'the control material' if path == CONTROL[1] else 'the material %s' % path
+        return None, '%s could not be read (%s)' % (what, getattr(error, 'message', None) or error)
     rec = {k: v for k, v in record.items() if k != 'program'}
     return dict(record=rec, program=program, textures=textures), None
 
 
 _SLICED = {}
+
+
+def _base_program(library, game, shared, path, record, values):
+    """A base master's program sliced from its own compiled shaders (its default shader map: a master has no
+    permutation of its own) with the slot's values over the master's (material_programs, shader_slice); EmsValue worked
+    out on the page from each slot's (live_scalar). Its textures are its parameters (the slot's, slot_material's).
+    ValueError where its shaders can't be followed (the page then draws the slot plainly, saying why)."""
+    import library_assets
+    import material_programs
+    import shader_slice
+    merged = {'vectors': dict(record.get('vectors') or {}, **(values.get('vectors') or {})),
+              'scalars': dict(record.get('scalars') or {}, **(values.get('scalars') or {}))}
+    donor = library_assets.donor_path(game, CONTROL[0], shared)
+    key = (str(donor), path, json.dumps(merged, sort_keys=True))
+    if key not in _SLICED:
+        try:
+            p = library_assets._open(shared, donor)
+            index = p.by_name.get(path) or {k.lower(): v for k, v in p.by_name.items()}.get(path.lower())
+            cache = library_assets.programs(library.cache, shared).cache_for(p.path)
+            _, base, switches, _ = material_programs.shader_key(p, index)
+            matched, smap = material_programs.match(cache, base, switches)
+            prog = shader_slice.slice_material(cache, smap, merged, translucent=record.get('blend') in SEE_THROUGH)
+            if 'EmsValue' in merged['scalars']:
+                live_scalar(prog, cache.uniforms(smap).get('pixelScalars') or [], 'EmsValue')
+            for t in prog['textures'].values():
+                if not t.get('engine') and not t.get('parameter'):
+                    raise ValueError('its texture %s is fixed in its master' % t.get('index'))
+            hexed = lambda v: v.hex() if isinstance(v, (bytes, bytearray)) else v  # noqa: E731
+            prog['map'] = dict(base=hexed(base), switches=[hexed(v) for v in switches or []], matched=matched, by='root')
+            json.dumps(prog)        # (the page's record is JSON: anything else is no program to draw)
+            _SLICED[key] = (prog, None)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, shader_slice.Refused) as error:
+            _SLICED[key] = (None, str(error))
+    prog, why = _SLICED[key]
+    if prog is None:
+        raise ValueError('its program could not be sliced: %s' % why)
+    return prog
 
 
 def _resliced(library, game, shared, record):
