@@ -3556,6 +3556,9 @@ def manifest_parts(st, q, bake):
                                          for r in generated_records]} if generated_records else {}),
                   # (the placed models' meshes, instances and textures, each written once: model_writer.Models)
                   **({'models': st.model_report['models']} if st.model_report.get('models') else {}),
+                  # (and the materials made from pictures: custom_materials.CustomMaterials)
+                  **({'customMaterials': st.model_report['customMaterials']}
+                     if st.model_report.get('customMaterials') else {}),
                   **({'doorListings': [dict(door=p.name(d['original']).split('.')[-1], copy=q.name(d['door']).split('.')[-1],
                                             wall=q.name(d['wall']).split('.')[-1], columns=d['columns'])
                                        for d in door_listings]} if door_listings else {}),

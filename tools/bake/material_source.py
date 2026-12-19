@@ -467,8 +467,8 @@ def named_sources(copies):
     for c in copies or []:
         for row in c.get('materialSlots') or []:
             for named in (row.get('material'), row.get('destroyed')):
-                if not named:
-                    continue
+                if not named or 'path' not in named:
+                    continue        # (a material from pictures names its asset: the Build writes it, custom_materials.py)
                 source = dict(named.get('source') or {}, path=named['path'])
                 if 'how' not in source:
                     raise ValueError('%s is named with no source' % named['path'])

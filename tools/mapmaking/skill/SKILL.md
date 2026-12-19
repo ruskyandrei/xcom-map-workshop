@@ -85,6 +85,9 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    (`mapmaker looks material --scan`, about a minute). A made wall, floor or ground takes a look, and can name a
    game material by its path on a zone of it (a face, its band, the trim, a top): `mapmaker looks material brick
    --on wall` lists those the Build puts there ([materials by name](references/pieces.md#game-materials-by-name)).
+   A material made from the user's own pictures goes on the same zones and on a model's slot:
+   `mapmaker asset new material <id> --colour <file> --normal <file> --preview`, then without `--preview`, and
+   `mapmaker looks material --mine` lists them ([materials from pictures](references/materials-from-pictures.md)).
    Save whole buildings as prefabs:
    `mapmaker prefab from-building <map> <building> "<name>"` ([prefabs.md](references/prefabs.md)). A model made
    outside the game (a `.glb`) comes into the workspace with `mapmaker asset import <file> --preview`, then without

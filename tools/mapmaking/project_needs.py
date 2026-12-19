@@ -154,7 +154,25 @@ def requirements(document, prefabs=()):
             _named(row, donor.get('sha256'), 'prefab %s' % name)
             if name not in row['prefabs']: row['prefabs'].append(name)
     rows += sorted((r for r in by.values() if r['role'] == 'donor'), key=lambda r: r['package'].casefold())
-    return _settle(rows) + asset_requirements(document, prefabs) + material_requirements(document)
+    return (_settle(rows) + asset_requirements(document, prefabs) + pictured_requirements(document)
+            + material_requirements(document))
+
+
+def pictured_requirements(document):
+    """The materials made from pictures a project's or a prefab's made pieces name on their zones, a row each by id:
+    {package (its id), role 'asset', kind 'material', id, revision, revisions, records, prefabs, want None}, judged as a
+    model's is (judge_asset) against the workspace's assets."""
+    import paths
+    paths.use('viewer')
+    import made_materials
+    out = []
+    for aid, revisions in made_materials.document_assets(document).items():
+        records = sum(1 for rec in list(document.get('added') or []) + list(document.get('pieces') or [])
+                      if isinstance(rec, dict) and isinstance(rec.get('generated'), dict)
+                      and aid in made_materials.document_assets(dict(added=[rec])))
+        out.append(dict(package=aid, role='asset', kind='material', id=aid, revision=revisions[-1], revisions=revisions,
+                        records=records, prefabs=[], want=None, wants={}))
+    return out
 
 
 def material_requirements(document):
@@ -240,11 +258,22 @@ def judge_asset(row, seen, theirs=None):
     state = (seen or {}).get('state', 'missing')
     blocked = ('the %d placement(s) of %s, which compile and build leave out (model-missing); the project keeps them'
                % (row['records'], row['id']))
+    if row['kind'] == 'material':
+        # (a material from pictures: its zones keep their look's own until it is had; nothing is left out)
+        blocked = ('the zones of the %d piece(s) naming %s, which a build leaves to their look\'s own material '
+                   '(custom-material-missing)' % (row['records'], row['id']))
+        state = (seen or {}).get('state', 'missing')
+        if state == 'missing':
+            out.update(state=MISSING, blocked=blocked, why='the workspace has no material %s (its records name revision '
+                       '%s)' % (row['id'], row['revision']),
+                       next='mapmaker asset new material %s --colour <the colour picture> ... (the pictures the user has)'
+                       % row['id'])
+            return out
     there = '' if theirs is None else '; the user\'s library %s' % (
         'has none of it' if theirs.get('state') == 'none' else 'could not say' if theirs.get('state') == 'unknown' else
         'holds it at revision %s, %s' % (theirs.get('revision'), 'older than the workspace\'s' if theirs.get('older') else
                                          'newer than the workspace\'s copy' if theirs.get('newer') else
-                                         'another model of its id' if theirs.get('other') else 'the same'))
+                                         'another %s of its id' % row['kind'] if theirs.get('other') else 'the same'))
     if state == 'ok':
         out.update(have=seen.get('digest'), digest=seen.get('digest'), state=PRESENT, why='the workspace holds the %s %s at '
                    'revision %s (%s)%s%s' % (row['kind'], row['id'], seen.get('revision'), _short(seen.get('digest')),

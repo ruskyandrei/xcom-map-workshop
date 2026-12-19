@@ -4,7 +4,8 @@
 // Run: node tools/viewer/tests/made_materials_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { bases, faceBase, gameZone, leftZones, namedZones, setZone, strippedRequest, zoneKeys, zoneOf, zonesProblem, zoneWords } from '../web/made_materials.js';
+import { assetOf, assetZone, bases, faceBase, gameZone, leftZones, namedZones, setZone, strippedRequest, zoneKeys, zoneLine, zoneOf, zonesProblem,
+         zoneWords } from '../web/made_materials.js';
 
 const cases = JSON.parse(readFileSync(new URL('./made_material_cases.json', import.meta.url), 'utf8')).cases;
 assert.ok(cases.length >= 40);
@@ -39,4 +40,13 @@ const plain = cases.find(c => c.name === 'a wall naming nothing').generated;
 assert.equal(strippedRequest(plain), plain);
 assert.equal(zoneWords('A.band'), "face 1's band");
 assert.equal(zoneWords('trim'), 'the trim');
+// a material from pictures (stage L4a): named as a game one is, its zone line naming it by the name the server gives
+const pictured = cases.find(c => c.name === 'a material from pictures').generated;
+assert.deepEqual(assetOf(namedZones(pictured)[0][1]), { asset: 'blue-tile', revision: 2 });
+assert.deepEqual(assetZone('dado', 3.0), { material: { asset: 'dado', revision: 3 } });
+assert.equal(zoneLine(pictured, null), "Materials: face 1's surface blue-tile (from pictures). (read as it is drawn)");
+assert.equal(zoneLine(pictured, { rows: [{ zone: 'A.surface', status: 'named', label: 'Blue tile (blue-tile)' }], unread: [] }),
+             "Materials: face 1's surface Blue tile (blue-tile).");
+assert.equal(zoneLine(pictured, { rows: [{ zone: 'A.surface', status: 'missing' }], unread: [] }),
+             "Materials: face 1's surface blue-tile (from pictures) (not in the asset library: its look's own kept).");
 console.log(`made_materials_test: ok (${cases.length} cases)`);

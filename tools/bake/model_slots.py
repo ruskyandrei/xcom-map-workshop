@@ -24,7 +24,8 @@ What a slot is drawn without is said, never passed over (`notes`): its occlusion
 the model); what its base makes of a cut-out (MASK), a see-through (BLEND) or a double-sided slot (base_notes, by
 material_bases.plan: a cut-out on PROP_DifOpc_Nrm, glass on PROP_Glass, backs where the record asks for them, each only
 once a game run has passed it, else built opaque and one-sided with a note naming the base); a slot that names a
-material of the user's library is built with the file's own until a later stage binds it.
+material made from the user's pictures is built from them (custom_materials.py), one that names a game material with
+the file's own.
 
     notes(model, source, slot=None)   [dict(code, words)] what the slot's conversion changes or leaves out
     base_notes(model, source, slot)   those of its base (material_bases.plan)
@@ -305,10 +306,15 @@ def notes(model, source, slot=None, glow=None):
                             disagree * 100))
     if slot.get('material'):
         ref = slot['material']
-        what = ('the game material %s' % ref['game'] if 'game' in ref else
-                'the material %s, revision %s, of the assets' % (ref.get('asset'), ref.get('revision')))
-        say('slot-library', 'it names %s: a model\'s slot is built with the file\'s own material until a later stage '
-            'binds another material to it' % what)
+        if 'game' in ref:
+            say('slot-library', 'it names the game material %s: a model\'s slot is built with the file\'s own material; '
+                'a material made from pictures (mapmaker asset set <model> --material <slot>=<material>) is built '
+                'instead' % ref['game'])
+        else:
+            # (a material from pictures: built from its pictures on PROP_Objects by the recipe, stage L4a)
+            say('slot-library', 'it names the material %s, revision %s, of the assets: the slot is built from its '
+                'pictures on PROP_Objects, opaque, the file\'s own material and textures left out' % (
+                    ref.get('asset'), ref.get('revision')))
     return out
 
 

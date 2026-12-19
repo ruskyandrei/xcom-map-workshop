@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { cardWords, CHIPS, groupsOf, MINE_EMPTY, OPEN_UNDER, pointerWords, samplePictureKey, sampleUvs, settingsOf, shownRows,
          statusWords } from '../web/material_side.js';
 import { lowered, pieceZones, settable, later, warnOf, withZoneMapping, withZoneMaterial, ZONE_ROWS, zoneRows } from '../web/zone_rows.js';
-import { strippedRequest, zoneOf } from '../web/made_materials.js';
+import { assetZone, setZone, strippedRequest, zoneOf } from '../web/made_materials.js';
 
 const row = (path, kind, more = {}) => ({ path, name: path.split('.').at(-1), kind, tags: ['City'], tiling: 'tiles', repeat: [192, 192],
                                           source: 'URB_Bar', maps: 3, bytes: 2.5e6, twin: null, swatch: null, walls: 4,
@@ -113,6 +113,12 @@ assert.equal(shown[0].warn, null);
 // a refused one: the row repeats the compiler's words
 const refusedAnswer = { rows: [{ zone: 'A.surface', status: 'refused', code: 'material-refused', words: 'it needs no static lighting', slots: [0, 1] }] };
 assert.match(zoneRows('fracWall', named, zones, refusedAnswer)[0].warn, /^Not built: not offered on this kind of piece \(it needs no static lighting\)/);
+// a material made from pictures (stage L4a): the row names it by its asset, the server's row giving its name
+const mine = setZone(wall(), 'A.band', assetZone('blue-dado', 2)).generated;
+const mineRow = zoneRows('fracWall', mine, zones, { rows: [{ zone: 'A.band', status: 'named', slots: [0], label: 'Blue dado' }] })
+  .find(r => r.zone === 'A.band');
+assert.deepEqual([mineRow.state, mineRow.path, mineRow.asset, mineRow.row.label], ['named', null, { asset: 'blue-dado', revision: 2 }, 'Blue dado']);
+assert.equal(shown.find(r => r.zone === 'A.band').asset, null);
 assert.match(warnOf({ zone: 'trim', status: 'named', shared: ['A.surface'] }), /^Also drawn on face 1's surface/);
 assert.equal(warnOf(null), null);
 // the default mapping the Build gives a named zone

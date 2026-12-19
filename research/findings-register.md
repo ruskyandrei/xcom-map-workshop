@@ -6795,6 +6795,62 @@ traps, in the game-test skill).
 - The Materials side shows each group one row of cards until opened (57 cards at first at 1280 wide), each with its
   colour texture's swatch at once; a sample is drawn for the cards in view first, one a frame: 9 drawn in 5 s with
   software drawing, each kept by the server (`/library/pictures/<key>.png`) and shown at once the next time.
+
+## Materials made from the user's pictures (the asset library plan, stage L4a)
+
+### F-800 · Every use of a material made from pictures is built on PROP_Objects by the recipe
+**Decided** (19 December 2026, stage L4a; from F-746 and F-740).
+- EXP-196 drew a material made from two pictures on made pieces on `PROP_Objects` (copied) and on `BLDG_Enterable`
+  (by the recipe) alike, and the recipe's instance draws as the copy (F-740). `PROP_Objects` reads a shine and a glow
+  per texel through its packed mask and weighs about half of `BLDG_Enterable`'s objects.
+- So a wall's face and band, its trim, a floor's or roof's top and underside, a ground shape's top and a model's slot
+  are each built on `PROP_Objects` by the recipe (`material_pictures.USE_BASES`), one instance a material and base
+  shared by every use; `BLDG_Enterable` stays built and not offered. Its physical material is its surface's.
+
+### F-801 · A broken made piece keeps a material made from pictures round its hole
+**Built** (19 December 2026, stage L4a; read back from the trial's package, EXP-199 not played).
+- The instance is given no destroyed twin: a fracturing piece's `DestroyedMaterials` entry for its slot is left empty
+  (the game then keeps the slot's material when its fragments break: F-590), and the donor's own destroyed entry is
+  never left in its place (F-599). The trial's W1, W2, W3, the room's floor and roof and both placements of the prefab
+  read back that way, the look's own slots keeping their twins.
+
+### F-802 · A project that names no material made from pictures builds the same bytes as before stage L4a
+**Measured** (19 December 2026, offline).
+- A fixed edit (a placed model, two made walls, one naming a game material) built by the tools of the commit before
+  stage L4a's naming (cc9ec1ea) and by this branch's: the output package and the staged map the same SHA-256 each.
+
+### F-803 · A dado fitted once fits its band's own height, its foot at the band's foot
+**Measured** (19 December 2026, EXP-199's offline build, the CROWN look).
+- The CROWN look's band runs from 12 to 192 up the wall (180 high). A material repeating along and fitted once
+  (`along`, the zone's mapping `{mode: size, modeV: fit}`) maps every face vertex of the band to v + (z - 12) / 180 a
+  whole number (within 0.0002, read from the built mesh's UVs through each section's fragments), the picture's last
+  row at the band's foot. A 192-unit picture is squeezed 6 % up such a band; along the wall it keeps its repeat.
+- The wall's end returns (16 units across) are in the band's slot too and keep the look's own mapping, so at a corner
+  the picture's foot stands up to 11 units off the face's. Section 41's map may want them mapped with the faces.
+
+### F-804 · The page draws a made ground shape's top in no material
+**Open** (19 December 2026, EXP-199's page check, a headless page; [KB-148](../KNOWN-BUGS.md)).
+- On URB_TruckStop_EWI, ground patches and blocks made on URB_Bar's floor piece (`XComLevelActor_302`) with the
+  asphalt look drew a red striped placeholder in the page, the twin with no named top too; a game material set on a
+  top in the page (WallBrickD_Tan) was not drawn either, though the zone's row said it was named on slot 2. The Build
+  is right: the built mesh's top is slot 2 (slots 0 and 1 have no triangles) and takes the look's or the named
+  material.
+- The page binds a ground shape's donor's one material (`made_free.freeMesh` gives a ground one section) and has no
+  material for the mesh's slot 2, so `zoneMaterials` maps a named top nowhere.
+
+### F-805 · A Build failed on a zone naming a material from pictures: the named table keyed materials by path
+**Fixed** (19 December 2026, stage L4a, found by EXP-199's build).
+- `build_materials.table` grouped the compile's named rows by their `material`, a path; a material from pictures is
+  `{asset, revision}`, which cannot key a dict, so the Build stopped at packaging. It now lists such materials as
+  `pictured` (by id, with their zones), the game materials as before.
+
+### F-806 · What a material made from two 1024 pictures adds to a map
+**Measured** (19 December 2026, EXP-199's baked build).
+- Its 1024-square DXT1 colour and normal maps with their mips, a 64-square mask and one 760-byte instance: about 1.3 MB
+  on disk and 1.34 MB in the game's memory, once a map however many pieces and slots name it (five materials: 6.55 MB
+  on disk, 6.72 MB in memory, the forecast's figures equal to the build's measure within its rounding).
+  `mapmaker asset show <id> --type material` gives each smaller size's figures.
+
 ## The asset view's light (the asset library plan, stage L3b)
 
 ### F-630 · A model's live light in the Game look draws faces turned to the sun dark, changing as the camera turns

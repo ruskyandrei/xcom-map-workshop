@@ -72,13 +72,13 @@ and `PhysicalMaterials.PM_Metal` checked present, which no plain install here co
 | Base | Kind | Route | LWR | EW | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | `PROP_Objects` | opaque | copy | **played** | untested | EXP-146, EXP-190 to EXP-192 |
-| `PROP_Objects` | opaque | recipe | built offline, not yet played | untested | EXP-196; the control's 760 bytes made again exactly (F-697) |
-| `PROP_Objects` | cutout | copy | built offline, not yet played | untested | EXP-196; the packed mask DXT5 with the cut-out's alpha (F-698) |
-| `PROP_DifOpc_Nrm` | cutout | recipe | built offline, not yet played | untested | EXP-196; DXT5 colour, cut at the folded 1/3 (F-698) |
-| `PROP_DifEms_Nrm` | opaque | recipe | built offline, not yet played | untested | EXP-196; no packed mask, glow by the colour's alpha (F-699) |
-| `PROP_Glass` | glass | recipe | built offline, not yet played | untested | EXP-196; one tint, opacity fixed at 0.1, the picture lost (F-692) |
-| `BLDG_Enterable` | opaque | recipe | built offline, not yet played | untested | EXP-196, on made pieces only (F-701) |
-| backs | any | any | built offline, not yet played | untested | EXP-196; faces turned round in charts of their own (F-700) |
+| `PROP_Objects` | opaque | recipe | **played** | untested | EXP-196: drawn as the copy beside it, glow 1 and 3 (F-740); the control's 760 bytes made again exactly (F-697) |
+| `PROP_Objects` | cutout | copy | **played** | untested | EXP-196: cut as the other base's beside it; the packed mask DXT5 with the cut-out's alpha (F-698) |
+| `PROP_DifOpc_Nrm` | cutout | recipe | **played** | untested | EXP-196: the street seen through the gaps from both sides, near and far, clean edges; DXT5 colour, cut at the folded 1/3 (F-698) |
+| `PROP_DifEms_Nrm` | opaque | recipe | **played** | untested | EXP-196: glows as the control's lamp beside it; no packed mask, glow by the colour's alpha (F-699) |
+| `PROP_Glass` | glass | recipe | built offline, not yet played | untested | EXP-196 drew it see-through and tinted from its lit side and almost nothing from its shaded side: unclear, not offered; one tint, opacity fixed at 0.1, the picture lost (F-692) |
+| `BLDG_Enterable` | opaque | recipe | built offline, not yet played | untested | EXP-196 drew the trial's hand-written made pieces on it as meant; the Build has no path to it yet (F-701) |
+| backs | any | any | **played** | untested | EXP-196: a lit back from behind where the sheet without backs is gone; faces turned round in charts of their own (F-700) |
 
 ## What the editor's page draws of each (the Game look)
 
@@ -146,3 +146,22 @@ F-654):
 
 Plain Enemy Within: none of this is Long War's own. The fitness rule reads the install's own index; EW's maps hold the
 same materials EXP-193 and the trial name, but its holders and its index are its own and were not built here.
+
+### Materials made from the user's pictures (stage L4a, 19 December 2026)
+
+A material made from the user's own pictures (asset kind `material`, [the contracts, section 27g](../editor-contracts.md))
+is written by the Build as its own textures and one instance on `PROP_Objects` by the recipe, for every use (F-800),
+its physical material its surface's. Its destroyed entry is left empty (F-801). Built offline for EXP-199 on
+URB_TruckStop_EWI by day (F-803 to F-806); EXP-199 has not been played.
+
+| Use | Base, route | After a break | Built | Played | Open, for EXP-199 |
+| --- | --- | --- | --- | --- | --- |
+| a wall face's surface | `PROP_Objects`, recipe | its material kept (no entry) | quick and baked (EXP-199 W1, W2) | EXP-196: drawn on made pieces (F-746) | drawn by day beside its twin, kept round holes |
+| a wall face's band, fitted once (a dado) | as above | as above | quick and baked (W1, the prefab) | no | the band's height and foot (F-803), the end returns |
+| a wall's trim | as above | as above | quick and baked (W3) | no | the crown in the material |
+| a floor's or roof's top | as above | as above | quick and baked (R1) | no | drawn from above and below, kept round holes |
+| a ground shape's top | as above | (a plain piece: no list) | quick and baked (G1, G2, the prefab's step) | no | drawn, walked on (PM_Dirt) |
+| a model's slot | as above | (the model's own break) | quick and baked (M1) | no | drawn as a prop beside the file's own |
+
+Not offered: a wall's inside faces (as for game materials). Plain Enemy Within: the base and the physical materials
+are the game's own in every install; nothing here was built for one.

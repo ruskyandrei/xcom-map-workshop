@@ -16,12 +16,13 @@ each of its zones, a zone being what its look draws in one or more of its slots:
     a floor or roof   `materials.top` (its top, with its edges: the looks draw them in one slot) and `materials.underside`
     a ground shape    `materials.top` (its top, with its sides: one slot)
 
-A zone is {material: {game: "Package.Group.Name"}, mapping?: surface}: the material by its path (asset_refs.py's game
-form), and the texture mapping of that zone alone (uv_mapping.py's surface: {mode, modeV?, u, v, turn?, flipU?, flipV?,
-offsetU?, offsetV?, world?}), which a trim does not take (its strips keep their own). The form {asset, revision} (a
-material made from pictures, the plan's section 8) is reserved: its shape is checked and the zone is left to its look's
-material with the reason. So is a zone the editor does not offer yet (`inside`, what a break shows: F-601; `caps`,
-`ends`, a slab's `edges`, a ground shape's `sides`: their own slots wait for the split wall, stage M3).
+A zone is {material: {game: "Package.Group.Name"} or {asset: "<id>", revision: n}, mapping?: surface}: a game
+material by its path (asset_refs.py's game form) or a material made from the user's pictures (the plan's section 8,
+stage L4a: tools/viewer/material_assets.py), and the texture mapping of that zone alone (uv_mapping.py's surface:
+{mode, modeV?, u, v, turn?, flipU?, flipV?, offsetU?, offsetV?, world?}), which a trim does not take (its strips keep
+their own). A zone the editor does not offer yet is left to its look's material with the reason (`inside`, what a
+break shows: F-601; `caps`, `ends`, a slab's `edges`, a ground shape's `sides`: their own slots wait for the split
+wall, stage M3).
 
 A face entry grows into the plan's 12.2 form ({base, trims, surface}) without a second migration: `trims` is the next
 field. A face left as a letter or {look, side} names nothing, as before.
@@ -29,12 +30,15 @@ field. A face left as a letter or {look, side} names nothing, as before.
   problem(generated)        None, or (code, words): the zones' shape, as a record must have it to be read (the compiler
                             leaves a piece of a malformed one out, as a malformed mapping)
   left(generated)           [(zone, code, words)]: zones of a well-formed record the rule itself leaves to the look
-                            (a material from pictures, a zone not offered yet)
+                            (a zone not offered yet); a material from pictures is named like a game one, and only a
+                            use its base can't serve is left, by the compiler (tools/editor/custom_zones.py)
   named(generated)          [(zone, entry)] of every zone named, in ZONE_ORDER: 'A.surface', 'A.band', 'B.surface',
                             'B.band', 'trim', 'top', 'underside', then the reserved ones
   face_base(value, X), bases(sides), face_zones(value)   what a face shows, the sides as the geometry reads them, a
                             face's zones
   path_of(entry)            a zone's game path, or None
+  asset_of(entry)           a zone's material from pictures ({asset, revision}), or None
+  document_assets(document) the materials from pictures a document's zones name, {id: [revisions]}
 """
 import copy
 from pathlib import Path
@@ -68,9 +72,6 @@ ZONE_ORDER = ('A.surface', 'A.band', 'B.surface', 'B.band', 'trim', 'top', 'unde
               'edges', 'sides')
 # the mapping role a zone's own mapping is read as (uv_mapping.ROLES); a trim takes none
 MAPPING_ROLE = {'surface': 'faces', 'band': 'faces', 'top': 'top', 'underside': 'underside'}
-CUSTOM = ('custom-material', "names a material made from pictures (%s revision %s): those are not in this editor yet, "
-                             "so the Build keeps the look's own material there; name a game material by its path "
-                             "instead, {\"game\": \"Package.Group.Name\"}")
 
 
 def _record(value):
@@ -112,6 +113,14 @@ def path_of(entry):
     """A zone's game material path, or None (a material from pictures, a malformed zone)."""
     m = entry.get('material') if _record(entry) else None
     return m.get('game') if _record(m) and isinstance(m.get('game'), str) else None
+
+
+def asset_of(entry):
+    """A zone's material from pictures, {asset, revision}, or None (a game material, a malformed zone)."""
+    m = entry.get('material') if _record(entry) else None
+    if _record(m) and 'asset' in m and not asset_refs.reference_problem(m, 'material'):
+        return dict(asset=m['asset'], revision=m['revision'])
+    return None
 
 
 def _numbers(g):
@@ -222,17 +231,34 @@ def named(generated):
 
 def left(generated):
     """[(zone, code, words)] of the zones of a well-formed request that the rule itself leaves to the look's own
-    material: a material from pictures (reserved), a zone not offered yet (LATER)."""
+    material: a zone not offered yet (LATER)."""
     out = []
     kind = (generated or {}).get('kind')
     for zone, entry in named(generated):
         base = zone.split('.')[-1]
-        ref = entry.get('material') if _record(entry) else None
         if kind in LATER and base in LATER[kind]:
             out.append((zone, 'zone-not-offered', LATER_WORDS[base]))
-        elif _record(ref) and 'asset' in ref:
-            out.append((zone, CUSTOM[0], CUSTOM[1] % (ref.get('asset'), ref.get('revision'))))
     return out
+
+
+def _records(document):
+    records = (document or {}).get('added') if isinstance((document or {}).get('added'), list) else (document or {}).get('pieces')
+    return records if isinstance(records, list) else []
+
+
+def document_assets(document):
+    """{material id: sorted revisions} of the materials from pictures a project's added records (or a prefab's pieces)
+    name on their zones."""
+    out = {}
+    for rec in _records(document):
+        g = rec.get('generated') if _record(rec) else None
+        if not _record(g) or g.get('kind') not in KINDS or problem(g):
+            continue
+        for _, entry in named(g):
+            ref = asset_of(entry)
+            if ref:
+                out.setdefault(ref['asset'], set()).add(ref['revision'])
+    return {k: sorted(v) for k, v in sorted(out.items())}
 
 
 def document_paths(document):
@@ -280,6 +306,11 @@ def game_zone(path, mapping=None):
     """A zone naming the game material `path` ('Package.Group.Name'), mapped by `mapping` (a surface of uv_mapping's
     form) where given."""
     return dict(material=dict(game=path), **({'mapping': copy.deepcopy(mapping)} if mapping else {}))
+
+
+def asset_zone(asset, revision, mapping=None):
+    """A zone naming the material from pictures `asset` at `revision`, mapped by `mapping` where given."""
+    return dict(material=dict(asset=asset, revision=int(revision)), **({'mapping': copy.deepcopy(mapping)} if mapping else {}))
 
 
 def zone_keys(kind):
@@ -344,5 +375,5 @@ def zone_of(generated, zone):
 
 
 __all__ = ['KINDS', 'FREE_VERSION', 'ZONES', 'FACE_ZONES', 'LATER', 'ZONE_ORDER', 'MAPPING_ROLE', 'ZoneError', 'is_entry',
-           'face_base', 'face_zones', 'bases', 'path_of', 'zone_problem', 'problem', 'named', 'left', 'document_paths',
-           'stripped', 'game_zone', 'zone_keys', 'set_zone', 'zone_of']
+           'face_base', 'face_zones', 'bases', 'path_of', 'asset_of', 'zone_problem', 'problem', 'named', 'left',
+           'document_paths', 'document_assets', 'stripped', 'game_zone', 'asset_zone', 'zone_keys', 'set_zone', 'zone_of']

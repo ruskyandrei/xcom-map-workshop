@@ -345,8 +345,16 @@ def _unit(n):
 
 
 def _halve(level):
-    side = level.shape[0]
-    return level.reshape(side // 2, 2, side // 2, 2, level.shape[2]).mean((1, 3))
+    h, w = level.shape[:2]
+    if h == w:
+        return level.reshape(h // 2, 2, w // 2, 2, level.shape[2]).mean((1, 3))
+    # (a rectangle, a material's picture of its own shape: each side halved while it is more than 1, the square's
+    # path above kept as it was, so a model's textures are the same bytes)
+    if h > 1:
+        level = level.reshape(h // 2, 2, w, level.shape[2]).mean(1)
+    if w > 1:
+        level = level.reshape(level.shape[0], w // 2, 2, level.shape[2]).mean(2)
+    return level
 
 
 def levels(role, top, alpha=None):
@@ -366,7 +374,7 @@ def levels(role, top, alpha=None):
                 a = keep_coverage(a, target)
             codes = np.concatenate([codes, a[:, :, None]], 2)
         out.append(codes)
-        if level.shape[0] == 1:
+        if level.shape[0] == 1 and level.shape[1] == 1:
             return out
         level = _halve(level)
 
@@ -442,9 +450,9 @@ def texture_data(g, mips, role, net, at, fmt=None):
     fmt = fmt or format_of(mips)
     if fmt not in FORMATS:
         raise ValueError('a model texture is %s, not %s' % (' or '.join(FORMATS), fmt))
-    side = mips[0][0]
+    width, height = mips[0][0], mips[0][1]
     out = bytearray(struct.pack('<i', net))
-    for name in ('SizeX', 'SizeY', 'OriginalSizeX', 'OriginalSizeY'):
+    for name, side in (('SizeX', width), ('SizeY', height), ('OriginalSizeX', width), ('OriginalSizeY', height)):
         out += _tag(g, name, 'IntProperty', 4) + struct.pack('<i', side)
     out += _enum(g, 'Format', 'EPixelFormat', fmt)
     out += _tag(g, 'MipTailBaseIdx', 'IntProperty', 4) + struct.pack('<i', len(mips) - 1)

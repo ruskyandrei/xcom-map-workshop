@@ -120,14 +120,18 @@ class ZoneTests(unittest.TestCase):
         self.assertNotIn('materialSlots', native_made(spec)[0])
         self.assertIn('materials-not-scanned', warned(report))
 
-    def test_reserved_forms_and_zones_are_left_with_their_reason(self):
+    def test_reserved_zones_and_an_uncaptured_material_are_left_with_their_reason(self):
+        # (a material from pictures a compile was given no assets for: left to the look, saying what to do)
         record = made(wall(sides=dict(A=dict(surface=dict(material=dict(asset='blue-tile', revision=2)))),
                            materials=dict(inside=zone(BRICK))))
         spec, report = compile_with([record])
         self.assertTrue(report['ok'], refused(report))
-        self.assertIn('custom-material', warned(report))
+        self.assertIn('custom-material-missing', warned(report))
         self.assertIn('zone-not-offered', warned(report))
         self.assertNotIn('materialSlots', native_made(spec)[0])
+        words = next(w['message'] for w in report['warnings'] if w['code'] == 'custom-material-missing')
+        self.assertIn('blue-tile', words)
+        self.assertIn('--assets', words)
 
     def test_a_malformed_zone_leaves_the_piece_out(self):
         _, report = compile_with([made(wall(materials=dict(trim=zone(BRICK, dict(mode='fit', u=1, v=1)))))])

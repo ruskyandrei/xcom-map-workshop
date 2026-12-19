@@ -75,8 +75,12 @@ def _check_plans(plans):
     if not isinstance(plans, list):
         raise ValueError("a model's build names each slot's plan in a list")
     for k, plan in enumerate(plans):
-        if not isinstance(plan, dict) or sorted(plan) != sorted(PLAN_FIELDS):
+        if not isinstance(plan, dict) or sorted(p for p in plan if p != 'material') != sorted(PLAN_FIELDS):
             raise ValueError("a model's slot %d is planned as {%s}" % (k, ', '.join(PLAN_FIELDS)))
+        m = plan.get('material')
+        if m is not None and not (isinstance(m, dict) and isinstance(m.get('asset'), str)
+                                  and isinstance(m.get('digest'), str) and len(m['digest']) == 64):
+            raise ValueError("a model's slot %d is bound to a library material as {asset, revision, digest}" % k)
         base = material_bases.BASES.get(plan['base'])
         if base is None or plan['route'] not in base['routes']:
             raise ValueError("a model's slot %d names no base and route the Build writes (%s by %s)"
@@ -97,7 +101,8 @@ def slot_plans(generated, record):
     if given is None:
         return [dict(base=material_bases.FALLBACK, route='copy', draws='opaque', cutoff=None, backs=False)
                 for _ in record['slots']]
-    return [dict(base=p['base'], route=p['route'], draws=DRAWS[p['built']], cutoff=p['cutoff'], backs=p['backs'])
+    return [dict(base=p['base'], route=p['route'], draws=DRAWS[p['built']], cutoff=p['cutoff'], backs=p['backs'],
+                 **({'material': dict(p['material'])} if p.get('material') else {}))
             for p in given]
 
 
@@ -122,6 +127,9 @@ class Models:
         self.textures = {}          # texture key -> export
         self.masters = {}           # a recipe's master path -> (export, material_recipe.master_facts)
         self.written = dict(instances=[], textures=[], shared=dict(textures=0, instances=0))
+        self.group = None           # (the Materials group, made by materials)
+        self.custom = None          # (the Build's custom_materials.CustomMaterials, set by frac_walls: a slot bound to a
+                                    # library material is its instance)
 
     def _model(self, generated):
         if self.assets is None:
@@ -175,12 +183,7 @@ class Models:
             return 0
         template = material_make.control_texture(g, p, control, walker)
         counted = 0
-        group = g.add_export(package, struct.pack('<i', net) + struct.pack('<ii', g.name('None'), 0), number=0,
-                             name_index=g.name(GROUP))
-        e = g.entries[group - 1]
-        # (a group's entry: a package's under its package, with no generations of its own: 68 bytes, as the game's)
-        e.data[:] = bytes(e.data[:44]) + struct.pack('<I', 0) + bytes(16) + struct.pack('<I', 0)
-        e.put('<i', 8, package)
+        group = self.group = material_group(g, package, net)
         counted += 1
         read = {}
         for item in items:
@@ -200,6 +203,17 @@ class Models:
                     mats.append(self.instances[(digest, k)])
                     continue
                 plan = plans[k]
+                if plan.get('material'):
+                    # (a slot bound to a library material: its instance on the slot's use, written once a material
+                    # and base, its textures the material's: custom_materials.py)
+                    if self.custom is None:
+                        raise ValueError('the model %s binds a library material, which this Build can\'t write' % aid)
+                    index, n = self.custom.instance(g, p, group, net + counted, plan['material']['asset'], 'slot',
+                                                    plan['material']['digest'])
+                    counted += n
+                    self.instances[(digest, k)] = index
+                    mats.append(index)
+                    continue
                 recipe = plan['route'] == 'recipe'
                 textures = {}
                 for role, t in material_make.slot_textures(model, slot.get('source'), plan).items():
@@ -223,7 +237,7 @@ class Models:
                                                          format=material_make.format_of(mips)))
                 name = instance_name(aid, digest, k)
                 glow = float(slot.get('glow', material_make.GLOW))
-                # (its glow strength the record's; a slot naming a library material is built with the file's own:
+                # (its glow strength the record's; a slot naming a game material is built with the file's own:
                 # model_slots' note, which the compiler shows)
                 if recipe:
                     data = self._recipe(g, p, plan, model, slot, textures, net + counted, name, glow)
@@ -265,6 +279,18 @@ class Models:
 
     def report(self):
         return dict(meshes=sorted({name for _, name in self.meshes.values()}), **self.written)
+
+
+def material_group(g, package, net):
+    """The group GROUP of the made pieces' package `package`, its net index `net`: where the models' and the custom
+    materials' instances and textures go (custom_materials.py writes into it too)."""
+    group = g.add_export(package, struct.pack('<i', net) + struct.pack('<ii', g.name('None'), 0), number=0,
+                         name_index=g.name(GROUP))
+    e = g.entries[group - 1]
+    # (a group's entry: a package's under its package, with no generations of its own: 68 bytes, as the game's)
+    e.data[:] = bytes(e.data[:44]) + struct.pack('<I', 0) + bytes(16) + struct.pack('<I', 0)
+    e.put('<i', 8, package)
+    return group
 
 
 def g_name(g, index):
