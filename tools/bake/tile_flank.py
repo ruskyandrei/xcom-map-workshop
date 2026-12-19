@@ -32,7 +32,7 @@ def candidates(a, b, origins, attacker, target, location):
         if origin['face'] and (not best or best['score'] <= 0 or best['face'] != origin['face']
                                or origin['reason'] == 'side-unavailable'):
             continue
-        point = tuple(a[i] + 100*origin['way'][i] for i in range(2))
+        point = tuple(a[i] + 100*origin['lateral'][i] for i in range(2))
         tests = {face['face']: bypass(point, location, face['direction']) for face in target}
         outcome = False if False in tests.values() else None if None in tests.values() else True
         result.append(dict(tile=origin['tile'], lean=origin['lean'], face=origin['face'], tests=tests,

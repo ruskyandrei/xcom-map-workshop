@@ -49,9 +49,26 @@ def check_tactical(page):
     page.locator('#viewsButton').click()
     page.locator('#editTactical').click()
     page.wait_for_selector('#tacticalPanel')
-    if page.evaluate('!viewer.project() && !viewer.dirty() && viewer.data.name === "URB_Bar"'):
+    original = page.evaluate('!viewer.project() && !viewer.dirty() && viewer.mapId')
+    if original in ('URB_Bar', 'CSmallScout_Farm'):
         page.wait_for_function("!document.querySelector('#tacReady').hidden || document.querySelector('#tacActions').innerText.includes('Retry')")
         assert 'Original package' in page.text_content('#tacLimits'), page.inner_text('#tacticalPanel')
+    if original == 'CSmallScout_Farm':
+        # The package spells its name CsmallScout_Farm. The original preview needs the catalogue ID.
+        page.click('#tacDetails summary')
+        page.fill('#tacCoords', '39,12,0')
+        page.press('#tacCoords', 'Enter')
+        page.wait_for_function("document.querySelector('#tacticalPanel').dataset.tile === '39,12,0'")
+        for shooter, shot in [('34,12,0', 'High cover'), ('39,17,0', 'Flanking')]:
+            page.fill('#tacCoords', shooter)
+            page.press('#tacCoords', 'Enter')
+            page.wait_for_selector('#tacticalPanel[data-pair]')
+            assert page.inner_text('#tacLos') == 'Clear'
+            assert page.inner_text('#tacCover') == shot
+            page.click('#tacClear')
+        page.click('#tacDetails summary')
+        page.keyboard.press('Escape')
+    if original == 'URB_Bar':
         assert page.locator('#tacticalFlyout button').all_text_contents() == ['Inspect', 'Movement']
         assert not page.locator('#tacticalFlyout select, #tacFaces, #tacLock, #tacShooter').count()
         page.click('#tacDetails summary')

@@ -177,7 +177,10 @@ viewers (`0x46DBB7`), so a rebuilt tile changes sight.
 
 **Sources.** The own eye tile, mask `0x01`, plus up to four step-out tiles: for each cover direction with cover and
 each side with `bHasPeekaround` (section 3), the peek tile's X and Y **at the viewer's own eye level**, if inside the
-world and not listed yet. Masks: tile at **+Y `0x02`, −Y `0x04`, −X `0x08`, +X `0x10`**.
+world and not listed yet. On straight cover the masks correspond to **+Y `0x02`, −Y `0x04`,
+−X `0x08`, +X `0x10`**. The job reads the mask by face and side from the same table as the query
+(`0xA25D57`, `0xA25DF3`, section 2.1). A diagonal rotates the step, but retains that face's masks.
+Where two sides land on the same tile, the first in N, S, E, W order supplies its mask.
 
 **Targets** (`0xEC4620`). With R = `SightRadiusTiles` and signs (sx, sy, sz) per octant (table `0x1AF08D0`), for
 d = R−1 down to 0 the three faces of the cube shell at distance d: z = z0 + sz·d with x and y over 0..d steps, then
@@ -285,8 +288,11 @@ side). At run time only "is there a floor" and "does another unit stand there" a
 - A peek counts for a shot at a target only for a cover direction whose vector has a positive dot with the direction
   to the target (2.1 step 9), when the caller names the direction (as the unit lists' update does).
 - The peek source is traced **from the peek tile at the viewer's eye level** like any other source: sight from a
-  step-out is exactly sight from standing one tile to the side. The 32-unit forward offset of `PeekaroundLocation`
-  only matters to the line-check path and to the distance compare.
+  straight step-out is sight from standing one tile to the side. For diagonal cover the 32-unit forward
+  offset determines which tile the peek lands in. The two horizontal offsets have magnitudes
+  128/√2 and 64/√2, so only the larger crosses the 48 units to the tile edge. For example, diagonal
+  N faces −X,+Y. Its left peek lands at +Y with mask `0x10`, its right at −X with mask `0x08`.
+  The 100-unit flank offset in section 4 uses the lateral direction before conversion to a tile.
 
 ### 3.3 Squadsight: `CheckTargetSquadsight(ViewerPawn, TargetPawn, out Info)`: `0x75A580` (slot 0x1C4), read (high)
 

@@ -119,8 +119,49 @@ class TacticalPairs(unittest.TestCase):
     def test_unknown_and_range(self):
         self.assertEqual('outside-range', self.shot((23,3,0))['los'])
         self.assertEqual('unknown', self.shot((3,4,0), profile='flying')['los'])
-        self.m.cover[self.b] |= tile_rule.DIAGONAL
-        self.assertEqual('unknown', self.shot((5,5,0))['effectiveCover'])
+
+    def test_diagonal_cover_protects_only_its_facing_side(self):
+        self.m.cover[self.b] = tile_rule.DIAGONAL | 1 | 0x10
+        shot = self.shot((0,3,0), bothDirections=True)
+        self.assertEqual(('clear', 'low', 'N'), (shot['los'], shot['effectiveCover'], shot['selectedFace']))
+        self.assertEqual('open', shot['reverse']['coverReason'])
+        self.assertEqual('flanked', self.shot((10,3,0))['coverReason'])
+        self.assertEqual('outside-range', self.shot((23,3,0))['los'])
+        self.assertEqual('open', self.shot((0,3,0), toLift=1)['coverReason'])
+        self.m.cover[self.b] = tile_rule.DIAGONAL
+        self.m.coverloc.pop(self.b)
+        self.assertEqual('open', self.shot((0,3,0))['coverReason'])
+
+    def test_diagonal_lean_and_target_sample_use_the_same_neighbour(self):
+        # N diagonal faces -X,+Y. Its left lean crosses +Y, retaining the N-left mask.
+        self.m.cover[self.b] = tile_rule.DIAGONAL | 1 | 0x100
+        self.m.static[5,3,1] = 0x80
+        shot = self.shot((0,3,0), bothDirections=True)
+        self.assertEqual(('clear', 'high'), (shot['los'], shot['effectiveCover']))
+        back = shot['reverse']
+        self.assertFalse(back['standingVisible'])
+        self.assertEqual(('left', (5,4,0), 0x10), (back['shooterLean'], back['firingTile'], back['origins'][1]['mask']))
+        blocked = self.shot((0,3,0), bothDirections=True, occupied=[5,4,0])
+        for result in (blocked, blocked['reverse']):
+            self.assertEqual(('blocked', 'no-shot'), (result['los'], result['effectiveCover']))
+
+    def test_diagonal_flank_uses_the_lateral_vector_not_the_eye_tile_step(self):
+        self.m.cover[self.b] = 1
+        a = (12,4,0)
+        self.m.cover[a] = tile_rule.DIAGONAL | 1
+        self.assertEqual('high', self.shot(a)['effectiveCover'])
+        # The right lean looks from -X, but the flank point also moves 100/sqrt(2) towards -Y.
+        self.m.cover[a] |= 0x1000
+        shot = self.shot(a)
+        self.assertEqual(('flanked', 'right', (11,4,0)), (shot['coverReason'], shot['shooterLean'], shot['firingTile']))
+
+    def test_diagonal_faces_sharing_an_eye_tile_keep_the_first_mask(self):
+        a = (5,1,0)
+        self.m.cover[a] = tile_rule.DIAGONAL | 1 | 0x100 | 8 | 0x8000
+        _, left_n, _, _, right_w = self.shot(a)['origins']
+        self.assertEqual(left_n['eye'], right_w['eye'])
+        self.assertTrue(left_n['available'])
+        self.assertEqual('duplicate-source', right_w['reason'])
 
     def test_default_sight_along_an_open_lane(self):
         # EXP-167. At 27 metres both distances pass the outer 3D radius test,
@@ -244,13 +285,15 @@ class TacticalMovement(unittest.TestCase):
 class TacticalScans(unittest.TestCase):
     def test_visible_is_the_same_query_in_both_directions(self):
         g = Grid(crossing())
-        fixed, other = (3,4,0), (4,4,0)
+        fixed = (3,4,0)
         for key in ('from','to'):
             scan = query(g, {'op':'scan',key:fixed,'only':'visible','level':0})
-            tile = next(t for t in scan['tiles'] if t['tile'] == other)
-            shot = query(g, {'op':'pair',key:fixed,('from' if key=='to' else 'to'):other})
-            for name in ('los','flank','firingTile','effectiveCover'):
-                self.assertEqual(shot[name],tile[name])
+            for other in ((4,4,0), (5,4,0)):
+                tile = next(t for t in scan['tiles'] if t['tile'] == other)
+                self.assertTrue(tile['matches'])
+                shot = query(g, {'op':'pair',key:fixed,('from' if key=='to' else 'to'):other})
+                for name in ('los','flank','firingTile','effectiveCover'):
+                    self.assertEqual(shot[name],tile[name])
         with self.assertRaisesRegex(ValueError, 'cancelled'):
             query(g, {'op':'scan','to':fixed,'only':'flanks'}, lambda: True)
 

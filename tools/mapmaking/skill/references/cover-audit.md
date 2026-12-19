@@ -17,6 +17,10 @@ If only a lean gives sight, repeat the query with --occupied on its firingTile. 
 can remove the shot even when the squad sees the target. For an elevated check confirm the
 height in the shot view. Selecting a different unit can return a test flyer to the ground.
 
+For diagonal cover, read the rotated vector in each target face's `direction`. A diagonal N
+faces -X,+Y. Its left lean looks from the tile at +Y. Check the reverse shot too and compare
+`standingVisible`, `shooterLean` and `firingTile`. These are predictions for the intact map.
+
 An intent can add `"pairs":[{"from":[3,8,0],"to":[4,3,0],"los":"clear","effectiveCover":"low"}]`.
 This uses the package. The existing sight assertions still trace collision. Unknown evidence is skipped.
 

@@ -24,7 +24,6 @@ export function shotWords(r) {
     'outside-viewer-map': 'Outside the ordinary visibility map.',
     'outside-sight-range': 'Outside sight range. Squadsight is excluded.',
     'incompatible-origins': 'The flanking position has no confirmed sight.',
-    'diagonal-peek-unverified': 'Diagonal step-outs are unverified.',
   };
   const shot = covered ? (r.effectiveCover === 'high' ? 'High' : 'Low') + ' cover'
     : r.flank === 'yes' ? 'Flanking' : r.effectiveCover === 'none' ? 'Open'

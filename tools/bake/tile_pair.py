@@ -9,30 +9,36 @@ import tile_sight as sight
 def origins(grid, tile, towards, occupied, target=False, airborne=False):
     eye = sight.eye(grid.dims, tile)
     yield dict(tile=tile, eye=eye, lean='none', face=None, mask=sight.EYE_MASK, way=(0, 0),
-               available=True, reason=None)
+               lateral=(0, 0), available=True, reason=None)
     if airborne: return
     word = grid.cover.get(tile, 0)
+    diagonal = bool(word & tile_rule.DIAGONAL)
+    masks = {}
     delta = (towards[0] - tile[0], towards[1] - tile[1])
     for e in tile_rule.TABLE:
         if not word & e['cover']:
             continue
-        facing = tile_flank.dot(delta, e['d'])
+        facing = tile_flank.dot(delta, e['dd' if diagonal else 'd'])
         for lean, sign, key in tile_rule.SIDES:
-            way = tuple(int(sign*v) for v in e['R'])
+            way, lateral, mask = sight.peek(e, sign, diagonal)
             x, y, z = eye[0] + way[0], eye[1] + way[1], eye[2]
             step = (x, y, z)
             floor = next(((x, y, k) for k in (z, z-1, z-2, z+1) if (x, y, k) in grid.standing), None)
             reason = None
             if not word & e[key]:
                 reason = 'side-unavailable'
-            elif facing < 0 or not target and facing == 0:
-                reason = 'facing-away'
             elif not sight.inside(grid.dims, step) or not floor:
                 reason = 'no-floor'
             elif floor in occupied or floor == towards or grid.status(floor) == 'occupied':
                 reason = 'occupied'
+            # The viewer records the first mask for each eye tile before testing facing.
+            # A target supplies sample positions only.
+            elif not target and masks.setdefault(step, mask) != mask:
+                reason = 'duplicate-source'
+            elif facing < 0 or not target and facing == 0:
+                reason = 'facing-away'
             yield dict(tile=floor or (x, y, tile[2]), eye=step, lean=lean, face=e['name'], way=way,
-                       mask=sight.PEEK_MASK[way], available=not reason, reason=reason)
+                       lateral=lateral, mask=mask, available=not reason, reason=reason)
 
 
 def visibility(grid, a, b, occupied, metres, lifts=(0, 0)):
@@ -94,8 +100,6 @@ def pair(grid, a, b, occupied=(), metres=27, profile='ordinary', lifts=(0, 0)):
         return end('missing-cover-location')
     if profile != 'ordinary':
         return end('unsupported-profile')
-    if any(grid.cover.get(t, 0) & tile_rule.DIAGONAL for t in grounded):
-        return end('diagonal-peek-unverified')
     pa, pb = (lifted_point(grid, t, lift) for t, lift in zip(floors, lifts))
     ranked = tile_flank.scores(faces, pb, pa)
     best = max(ranked, key=lambda f: f['score'], default=None)

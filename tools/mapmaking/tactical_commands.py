@@ -237,7 +237,7 @@ def add_commands(commands):
     for op, text in [('scan', 'Review one grid level or all stops for sight, flanks, exposure or bottlenecks'),
                      ('route', 'Least-cost directed soldier path, optionally via a stop'),
                      ('range', 'Show move and dash reach for soldier mobility or explicit cost limits'),
-                     ('pair', 'Check sight and shot type between two tiles, optionally lifting either endpoint'),
+                     ('pair', 'Predict sight and shot type with straight or diagonal cover, optionally lifting either endpoint'),
                      ('summary', 'Read grid size, level counts and source identity'),
                      ('tile', 'Read a standing surface, directional cover and soldier links')]:
         p = commands.leaf(op, run_tactical, text, group='tactical')
