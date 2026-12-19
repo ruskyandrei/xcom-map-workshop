@@ -246,8 +246,8 @@ class Store(unittest.TestCase):
     def test_only_a_digests_page_mesh_and_a_keys_page_texture_have_a_file(self):
         d, k = 'a' * 64, 'b' * 64
         self.assertEqual(asset_page.file_path(self.cache, f'{d}/page-0123456789ab.glb'), self.cache / 'assets' / d / 'page-0123456789ab.glb')
-        self.assertEqual(asset_page.file_path(self.cache, f'textures/{k}.dds').name,
-                         'page-%d.dds' % asset_page.PAGE_VERSION)
+        # (named by the texture writer's version: material_make.WRITER_VERSION)
+        self.assertEqual(asset_page.file_path(self.cache, f'textures/{k}.dds').name, asset_page.DDS_NAME)
         for rel in (f'{d}/geometry', f'{d}/page-0123456789ab.json', f'{d[:-1]}/page-0123456789ab.glb', f'textures/{k}',
                     f'{d}/../{d}/page-0123456789ab.glb', 'models/crate/model.glb', f'textures/{k}.dds/x', f'{d}/sub/page-0123456789ab.glb'):
             self.assertIsNone(asset_page.file_path(self.cache, rel), rel)

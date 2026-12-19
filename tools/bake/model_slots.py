@@ -21,13 +21,17 @@ EmsValue (F-434):
               and its highlight is not tinted by it, and nothing reflects its surroundings (said in the notes).
 
 What a slot is drawn without is said, never passed over (`notes`): its occlusion picture (the map's baked light shades
-the model), a cut-out (MASK) or see-through (BLEND) surface and double-sided faces, each drawn opaque and one-sided in
-this stage; a slot that names a material of the user's library is built with the file's own until a later stage binds
-it.
+the model); what its base makes of a cut-out (MASK), a see-through (BLEND) or a double-sided slot (base_notes, by
+material_bases.plan: a cut-out on PROP_DifOpc_Nrm, glass on PROP_Glass, backs where the record asks for them, each only
+once a game run has passed it, else built opaque and one-sided with a note naming the base); a slot that names a
+material of the user's library is built with the file's own until a later stage binds it.
 
     notes(model, source, slot=None)   [dict(code, words)] what the slot's conversion changes or leaves out
-    rows(model, slots)                a row a slot: its binding, glow, alpha mode, sides and notes (the import's, the
-                                      asset's geometry's and mapmaker asset show's)
+    base_notes(model, source, slot)   those of its base (material_bases.plan)
+    rows(model, slots)                a row a slot: its binding, glow, alpha mode as read and as built, its base, route,
+                                      cutoff, backs, the bases that serve it and notes (the import's, the asset's
+                                      geometry's and mapmaker asset show's)
+    picture_alpha(data, side), mean_shine(model, source)   a picture's alpha; the slot's shine in one value
     glow_facts(model, source, side)   what the glow does to the colour there (decoded small): the share of the texture
                                       that glows, its base colour and its glow's hue there (sRGB), or None
     glow_colour(lit, shine)           (Diffuse, mask) from the lit colour and the emission (linear, (s, s, 3))
@@ -73,6 +77,31 @@ def picture(data, side):
         if im.size != (side, side):
             im = im.resize((side, side), Image.LANCZOS if max(im.size) < side else Image.BOX)
         return np.asarray(im, np.float64) / 255.0
+
+
+def picture_alpha(data, side):
+    """A picture's alpha as (side, side) values in 0..1 (1 where it has none), filtered as `picture` filters its
+    colour."""
+    from PIL import Image
+    with Image.open(io.BytesIO(data)) as im:
+        if 'A' not in im.getbands() and not (im.mode == 'P' and 'transparency' in im.info):
+            return np.ones((side, side), np.float64)
+        a = im.convert('RGBA').getchannel('A')
+        if a.size != (side, side):
+            a = a.resize((side, side), Image.LANCZOS if max(a.size) < side else Image.BOX)
+        return np.asarray(a, np.float64) / 255.0
+
+
+def mean_shine(model, source, side=32):
+    """The slot's shine (shine's) averaged over its texture: the one value a base with no packed mask takes for the
+    whole slot (material_make.slot_values)."""
+    material = material_of(model, source)
+    f = factors(material)
+    named = (material or {}).get('images') or {}
+    if 'metallicRoughness' in named:
+        values = picture(model['images'][named['metallicRoughness']]['data'], side)
+        return round(float(shine(values[:, :, 1] * f['roughness'], values[:, :, 2] * f['metallic']).mean()), 4)
+    return round(float(shine(np.float64(f['roughness']), np.float64(f['metallic']))), 4)
 
 
 def glow_colour(lit, shine):
@@ -255,16 +284,7 @@ def notes(model, source, slot=None, glow=None):
             'surroundings, so a polished metal reads as a bright painted one')
     if 'occlusion' in named:
         say('slot-occlusion', 'its occlusion picture is left out: the map\'s baked light shades the model')
-    alpha = (material or {}).get('alpha', 'OPAQUE')
-    if alpha == 'MASK':
-        say('slot-opaque', 'it is a cut-out (alpha mode MASK, cut at %g) and is drawn opaque: the cut-away parts are drawn '
-            'solid in their colour, as cut-outs come in a later stage' % float((material or {}).get('cutoff', 0.5)))
-    elif alpha == 'BLEND':
-        say('slot-opaque', 'it is see-through (alpha mode BLEND) and is drawn opaque: glass and other see-through '
-            'surfaces come in a later stage')
-    if (material or {}).get('doubleSided'):
-        say('slot-one-sided', 'it is double-sided in the file and is drawn from its front only: a face seen from '
-            'behind is not drawn, as double-sided faces come in a later stage')
+    out.extend(base_notes(model, source, slot, f, named))
     colours = vertex_colours(model, source)
     if colours is not None:
         if colours[0] == 'one':
@@ -292,6 +312,55 @@ def notes(model, source, slot=None, glow=None):
     return out
 
 
+def base_notes(model, source, slot, f=None, named=None):
+    """[dict(code, words)]: what the slot's base (material_bases.plan) makes of it: a cut-out, glass, a base with no
+    packed mask, its faces' sides; a base that is not offered named with what the slot is built as instead."""
+    import material_bases
+    material = material_of(model, source)
+    f = f or factors(material)
+    named = named if named is not None else (material or {}).get('images') or {}
+    plan = material_bases.plan(material, slot)
+    out = [dict(n) for n in plan['notes']]
+
+    def say(code, words):
+        out.append(dict(code=code, words=words))
+    glows = 'emissive' in named or any(f['emissive'])
+    if plan['draws'] == 'cutout':
+        where = dict(Diffuse='its colour texture\'s alpha (DXT5)',
+                     Spc_Ems_Mpc_Opc='its packed mask\'s alpha (DXT5, at most 512 texels a side)')[
+            material_bases.BASES[plan['base']]['cut']]
+        say('slot-cutout', 'it is a cut-out (alpha mode MASK, cut at %g), drawn on %s by %s: its alpha is written so '
+            'that the file\'s cutoff falls on the game\'s fixed threshold of 1/3 (folded into the base\'s program), and '
+            'each smaller mip keeps the share of texels it keeps' % (plan['cutoff'], plan['base'], where))
+        if glows and material_bases.BASES[plan['base']]['glow'] is None:
+            say('slot-glow-lost', 'its glow is left out: %s draws no glow' % plan['base'])
+    elif plan['draws'] == 'glass':
+        mean = np.ones(3)
+        if 'baseColor' in named:
+            mean = to_linear(picture(model['images'][named['baseColor']]['data'], 32)).reshape(-1, 3).mean(0)
+        tint = np.clip(mean * np.array(f['baseColor'][:3], np.float64), 0, 1)
+        say('slot-glass', 'it is see-through (alpha mode BLEND), drawn on %s as an approximation: one tint colour, sRGB '
+            '%d, %d, %d (its base colour%s); the game\'s glass is nine tenths see-through whatever the file\'s opacity '
+            '(%g) says, as the base\'s program fixes its opacity at 0.1; its picture, highlight%s are lost' % (
+                plan['base'], *[int(round(v)) for v in to_srgb(tint) * 255],
+                ' picture\'s mean times its factor' if 'baseColor' in named else '\'s factor',
+                float(f['baseColor'][3]) if len(f['baseColor']) > 3 else 1.0, ' and glow' if glows else ''))
+    if plan['base'] in ('PROP_DifOpc_Nrm', 'PROP_DifEms_Nrm', 'BLDG_Enterable'):
+        say('slot-shine-one', 'its base %s has no packed mask, so its shine is one value for the whole slot (%g, its '
+            'mean)%s' % (plan['base'], mean_shine(model, source),
+                         '; its glow mask is its colour texture\'s alpha (DXT5)' if plan['base'] == 'PROP_DifEms_Nrm'
+                         and glows else ''))
+    sided = plan['doubleSided']
+    if plan['backs']:
+        say('slot-backs', 'its faces are drawn from both sides: each has a reversed copy with its normal turned and a '
+            'light chart of its own, so it has twice the triangles%s' % ('' if sided else ' (the file draws it '
+                                                                          'one-sided)'))
+    elif sided:
+        say('slot-one-sided', 'it is double-sided in the file and is drawn from its front only: a face seen from behind '
+            'disappears; its backs, off, give each face a reversed copy')
+    return out
+
+
 def rows(model, slots=None):
     """A row a slot (`slots` the record's, else the file's own, asset_store.model_slots' form): its name, source
     binding, glow strength, alpha mode, whether it is double-sided, the material it names instead (if any) and its
@@ -299,18 +368,25 @@ def rows(model, slots=None):
     if slots is None:
         slots = [dict(name=model['materials'][s]['name'] if s >= 0 else 'No material', source=s if s >= 0 else None)
                  for s in model['slots']]
+    import material_bases
     out = []
     for slot in slots:
         source = slot.get('source')
         material = material_of(model, source)
+        plan = material_bases.plan(material, slot)
         row = dict(name=slot['name'], source=source, glow=float(slot.get('glow', GLOW)),
                    alpha=(material or {}).get('alpha', 'OPAQUE'), doubleSided=bool((material or {}).get('doubleSided')),
+                   built=plan['built'], base=plan['base'], route=plan['route'], cutoff=plan['cutoff'],
+                   backs=plan['backs'], bases=material_bases.choices(material),
                    notes=notes(model, source, slot, glow_facts(model, source)))
+        if slot.get('base'):
+            row['asked'] = slot['base']
         if slot.get('material'):
             row['material'] = dict(slot['material'])
         out.append(row)
     return out
 
 
-__all__ = ['GLOW', 'GLOW_FULL', 'GLOW_RANGE', 'colour_side', 'factors', 'glow_colour', 'glow_facts', 'material_of', 'notes',
-           'paint_colours', 'picture', 'rows', 'shine', 'to_linear', 'to_srgb', 'triangles_of', 'vertex_colours']
+__all__ = ['GLOW', 'GLOW_FULL', 'GLOW_RANGE', 'base_notes', 'colour_side', 'factors', 'glow_colour', 'glow_facts',
+           'material_of', 'mean_shine', 'notes', 'paint_colours', 'picture', 'picture_alpha', 'rows', 'shine', 'to_linear',
+           'to_srgb', 'triangles_of', 'vertex_colours']

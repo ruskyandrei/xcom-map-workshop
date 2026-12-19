@@ -41,6 +41,9 @@ REFUSED = (('durability', 'a model has no hit points: it is a plain piece and do
            ('tinted', 'a model is built in its own textures'))
 
 
+SLOT_WARNINGS = ('slot-opaque', 'slot-base-unavailable', 'slot-backs-unavailable')    # model_slots' and material_bases'
+
+
 class ModelEdits:
     def __init__(self, c, assets=None):
         self.c = c
@@ -162,8 +165,10 @@ class ModelEdits:
                 self.c.note('model-' + n['code'], '%s: %s' % (short(out), n['words']), **where)
         for slot_row in (geo.get('materials') or []) if aid not in self.uses else []:     # (once an asset)
             for n in slot_row['notes']:
-                self.c.note('model-' + n['code'], '%s, its slot "%s": %s' % (short(out), slot_row['name'], n['words']),
-                            **where)
+                # (a cut-out, glass or backs built otherwise than the file draws them, for want of a played base, is a
+                # warning: the game shows it otherwise; the rest are notes)
+                say = self.c.warn if n['code'] in SLOT_WARNINGS else self.c.note
+                say('model-' + n['code'], '%s, its slot "%s": %s' % (short(out), slot_row['name'], n['words']), **where)
         self.cover_gaps(rec, out, geo, scale, mode, record, pose, roles, where)
         if not any(w['code'] == 'model-quick-light' for w in self.c.notes):
             self.c.note('model-quick-light', 'a quick build lights each made piece evenly (a model too: KB-41); a baked '

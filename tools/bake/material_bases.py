@@ -1,0 +1,189 @@
+"""The game bases a model's material slot is written on (the asset library plan, 8.3 and 8.4; F-430 to F-435, F-690 on):
+each master of the game's, what an instance of it reads and draws, how the Build writes one (`copy`: the played control
+copied, material_make.instance_data; `recipe`: written from names and values, material_recipe.py), what a map must hold
+for it, and whether it is offered (OFFERED, the one table the game runs fill in, held to
+research/evidence/asset-library-support.md by its test).
+
+Every master is Firaxis's own (GEN_MaterialParents.Master_Materials, the same in every map that holds it, Long War
+Rebalance changing none) and URB_Bar holds all five (MAP), so a map that lacks one has it brought from there by the
+Build's staging (wall_faces.skin_donors), its compiled default textures with it (transplant's closure).
+
+  base             draws                          reads (texture parameters, values)            the slot's kind
+  PROP_Objects     masked: solid where its        Diffuse, Normal, Spc_Ems_Mpc_Opc (red shine,  opaque (the mask's
+                   packed mask's alpha is past    green glow, alpha cut), EmsValue              alpha 1), or a cut-out
+                   the master's 1/3                                                             by the mask's alpha
+  PROP_DifOpc_Nrm  masked by the colour's alpha   Diffuse (alpha cut), Normal, SpcColor_SpcGloss  a cut-out; no glow
+  PROP_DifEms_Nrm  opaque                         Diffuse (alpha the glow), Normal, EmsValue,   opaque, lighter: no
+                                                  SpcColor_SpcGloss                             packed mask
+  PROP_Glass       translucent (its program's     ReflectionMap (sampled by the view's           see-through; the
+                   opacity a folded 0.1)          direction: the slot's tint as one colour)      picture is lost
+  BLDG_Enterable   opaque, for fracturing pieces  Diffuse_Base, Normal_Base, SpcColor_SpcGloss  a made wall's
+                   (its switches off)                                                           (groundwork, not a slot's)
+
+A cut-out's threshold is folded into each master's compiled program (OpacityMaskClipValue unsaved: 1/3, F-434), so
+the file's cutoff is honoured by the alpha written: it is mapped so that the cutoff falls on 1/3 (material_make.cut).
+
+    plan(material, slot)    what a slot is built as: dict(base, route, draws, read (the file's alpha mode), built (the
+                            mode as built), cutoff, backs, doubleSided, notes [{code, words}]); an alpha surface whose base
+                            is not offered is built opaque on PROP_Objects with a note naming the base, never silently
+    offered(key)            whether a game run passed (base, kind, route) or ('backs',) (OFFERED; TRYING for a trial
+                            that builds the others)
+    serves(base, kind)      whether the base draws that kind (KINDS)
+    choices(material)       the bases that serve a slot of the file's material, its default first
+    needs(plans)            the masters and the control a model's slots need in the map: [(map, path)]
+"""
+MAP = 'URB_Bar'
+MASTERS = 'GEN_MaterialParents.Master_Materials.'
+CONTROL = 'ArcadeMachine.Materials.ArcadeMachine'     # material_control.MATERIAL
+PM_METAL = 'PhysicalMaterials.PM_Metal'               # in XComGame.upk, loaded before any map (material_control)
+THRESHOLD = 1.0 / 3.0       # every candidate master's cut-out threshold, folded into its program (F-434)
+KINDS = ('opaque', 'cutout', 'glass')
+
+# what each base is: its master, the parameters it reads (in the order an instance saves them) and the role of the
+# texture each takes (material_make's), the values it takes, what it draws, its routes (the first the default), and
+# what it is for ('slot' a model's, 'made' a made piece's)
+BASES = {
+    'PROP_Objects': dict(
+        textures=(('Diffuse', 'Diffuse'), ('Spc_Ems_Mpc_Opc', 'Spc_Ems_Mpc_Opc'), ('Normal', 'Normal')),
+        scalars=('EmsValue',), vectors=(), kinds=('opaque', 'cutout'), cut='Spc_Ems_Mpc_Opc', glow='mask',
+        routes=('copy', 'recipe'), phys=PM_METAL, use='slot'),
+    'PROP_DifOpc_Nrm': dict(
+        textures=(('Diffuse', 'Diffuse'), ('Normal', 'Normal')),
+        scalars=(), vectors=('SpcColor_SpcGloss',), kinds=('cutout',), cut='Diffuse', glow=None,
+        routes=('recipe',), phys=PM_METAL, use='slot'),
+    'PROP_DifEms_Nrm': dict(
+        textures=(('Diffuse', 'Diffuse'), ('Normal', 'Normal')),
+        scalars=('EmsValue',), vectors=('SpcColor_SpcGloss',), kinds=('opaque',), cut=None, glow='Diffuse',
+        routes=('recipe',), phys=PM_METAL, use='slot'),
+    'PROP_Glass': dict(
+        textures=(('ReflectionMap', 'Tint'),),
+        scalars=(), vectors=(), kinds=('glass',), cut=None, glow=None,
+        routes=('recipe',), phys=None, use='slot'),
+    'BLDG_Enterable': dict(
+        textures=(('Diffuse_Base', 'Diffuse'), ('Normal_Base', 'Normal')),
+        scalars=(), vectors=('SpcColor_SpcGloss',), kinds=('opaque',), cut=None, glow=None,
+        routes=('recipe',), phys=PM_METAL, use='made'),
+}
+DEFAULT = dict(opaque='PROP_Objects', cutout='PROP_DifOpc_Nrm', glass='PROP_Glass')
+FALLBACK = 'PROP_Objects'   # what a slot whose base is not offered is built on, opaque, with a note naming the base
+
+# The one table the game runs fill in (the support table's rows of a material the Build writes): (base, kind drawn,
+# route) -> (status, evidence), and ('backs',) for a slot's reversed faces. Only 'played' is offered; 'built' is built
+# and checked offline, not yet drawn in the game.
+OFFERED = {
+    ('PROP_Objects', 'opaque', 'copy'): ('played', 'EXP-146, EXP-190 to EXP-192'),
+    ('PROP_Objects', 'opaque', 'recipe'): ('built', 'EXP-196 plays it beside the copy'),
+    ('PROP_Objects', 'cutout', 'copy'): ('built', 'EXP-196'),
+    ('PROP_DifOpc_Nrm', 'cutout', 'recipe'): ('built', 'EXP-196'),
+    ('PROP_DifEms_Nrm', 'opaque', 'recipe'): ('built', 'EXP-196'),
+    ('PROP_Glass', 'glass', 'recipe'): ('built', 'EXP-196'),
+    ('BLDG_Enterable', 'opaque', 'recipe'): ('built', 'EXP-196, on made pieces'),
+    ('backs',): ('built', 'EXP-196'),
+}
+# a trial's own: the keys of OFFERED a private trial builds as if offered ('*' any base), empty in every editor run: a
+# trial sets it in its own process before it compiles
+TRYING = set()
+
+STATUS_WORDS = dict(built='built and checked offline, not yet drawn in the game', failed='failed in the game')
+
+
+def master(base):
+    return MASTERS + base
+
+
+def offered(key):
+    """Whether a key of OFFERED is offered (the module's notes): played in a game run, or tried by a trial."""
+    if key in TRYING or ('*',) in TRYING or (key[0], '*') in TRYING:
+        return True
+    return OFFERED.get(key, ('untested', ''))[0] == 'played'
+
+
+def status(key):
+    return OFFERED.get(key, ('untested', ''))
+
+
+def serves(base, kind):
+    return base in BASES and kind in BASES[base]['kinds'] and BASES[base]['use'] == 'slot'
+
+
+def kind_of(material):
+    """The kind a file's material asks for: opaque, cutout (MASK) or glass (BLEND)."""
+    alpha = (material or {}).get('alpha', 'OPAQUE')
+    return dict(OPAQUE='opaque', MASK='cutout', BLEND='glass').get(alpha, 'opaque')
+
+
+def choices(material):
+    """The bases that serve a slot of `material` (a file's material, or None), its kind's default first."""
+    kind = kind_of(material)
+    first = DEFAULT[kind]
+    return [first] + sorted(b for b in BASES if b != first and serves(b, kind))
+
+
+def _route(base):
+    """The route a base's instance is written by: its first (PROP_Objects' the played copy, every other's a recipe)."""
+    return BASES[base]['routes'][0]
+
+
+BUILT = dict(opaque='OPAQUE', cutout='MASK', glass='BLEND')
+
+
+def plan(material, slot=None):
+    """What the slot (its record `slot`: its `base` and `backs`) of the file's material `material` is built as (the
+    module's notes)."""
+    slot = slot or {}
+    kind = kind_of(material)
+    read = (material or {}).get('alpha', 'OPAQUE')
+    cutoff = float((material or {}).get('cutoff', 0.5)) if read == 'MASK' else None
+    double = bool((material or {}).get('doubleSided'))
+    notes = []
+
+    def say(code, words):
+        notes.append(dict(code=code, words=words))
+    asked = slot.get('base')
+    if asked is not None and not serves(asked, kind):
+        say('slot-base-kind', 'it names the base %s, which does not draw a %s: it is built on %s' % (
+            asked, dict(opaque='solid surface', cutout='cut-out', glass='see-through surface')[kind], DEFAULT[kind]))
+        asked = None
+    base = asked or DEFAULT[kind]
+    route = _route(base)
+    draws = kind
+    if not offered((base, kind, route)):
+        state = status((base, kind, route))
+        why = STATUS_WORDS.get(state[0], 'not drawn in the game yet')
+        if kind == 'opaque':
+            say('slot-base-unavailable', 'it names the base %s, which is %s (%s): it is built on %s' % (
+                base, why, state[1] or 'the support table', FALLBACK))
+        else:
+            words = ('a cut-out (alpha mode MASK, cut at %g)' % cutoff if kind == 'cutout'
+                     else 'see-through (alpha mode BLEND)')
+            say('slot-opaque', 'it is %s and is built opaque on %s: its base %s is %s (%s), so the %s' % (
+                words, FALLBACK, base, why, state[1] or 'the support table',
+                dict(cutout='cut-away parts are drawn solid in their colour',
+                     glass='glass is drawn solid in its colour')[kind]))
+        base, route, draws = FALLBACK, _route(FALLBACK), 'opaque'
+    backs = bool(slot.get('backs'))
+    if backs and not offered(('backs',)):
+        state = status(('backs',))
+        say('slot-backs-unavailable', 'its backs are asked for, which are %s (%s): it is built from its front only'
+            % (STATUS_WORDS.get(state[0], 'not drawn in the game yet'), state[1]))
+        backs = False
+    return dict(base=base, route=route, draws=draws, read=read, built=BUILT[draws], cutoff=cutoff,
+                threshold=THRESHOLD if draws == 'cutout' else None, backs=backs, asked=slot.get('base'),
+                doubleSided=double, notes=notes)
+
+
+def needs(plans, map_name):
+    """[(map, path)] what the slots' plans need brought into the map `map_name` from MAP: the control for a copy, each
+    recipe's master (nothing where the map is MAP itself)."""
+    if str(map_name).lower() == MAP.lower():
+        return []
+    out = []
+    for p in plans:
+        path = CONTROL if p['route'] == 'copy' else master(p['base'])
+        if (MAP, path) not in out:
+            out.append((MAP, path))
+    return out
+
+
+__all__ = ['BASES', 'BUILT', 'CONTROL', 'DEFAULT', 'FALLBACK', 'KINDS', 'MAP', 'MASTERS', 'OFFERED', 'PM_METAL',
+           'THRESHOLD', 'TRYING', 'choices', 'kind_of', 'master', 'needs', 'offered', 'plan', 'serves', 'status']
