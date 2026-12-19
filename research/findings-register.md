@@ -7490,7 +7490,8 @@ KB-123).
   faces; the Bake preview has them lit as the game does.
 
 ### F-641 · The Bake preview draws a model darker and warmer than the game, most on faces the sun strikes at a slant
-**Measured** (19 December 2026, EXP-197; KB-125).
+**Measured** (19 December 2026, EXP-197; KB-125; traced in F-895: the map's sky the Build bakes, which the preview's
+blank stage lacks).
 - On the faces of F-640, the preview reads 0.78 to 0.82 of the game's luma on the corner post's face (turned to the
   sun) and 0.38 to 0.49 on the base's south and east faces (struck at a slant). Its warmth (R over B) is 1.41 to 1.46,
   the game's 1.24 to 1.29.
@@ -8669,6 +8670,27 @@ Stage D1 of the asset library plan: the defects the stages and game runs left, t
   a placement's own flags on a breaking model could meet it the same way.
 - **Fix**: the retype adds an old archetype's property only where the copy does not save it already. The flags the
   copy was given stand; its others come from its old archetypes as before.
+
+### F-895 · KB-125 traced: the Build bakes a model's light with its map's sky, the Bake preview's blank stage has none
+**Open** (19 December 2026, offline, stage D1; KB-125). F-641, F-642, F-182, EXP-197.
+- **The map's sky in a Build**: the relight gathers its bounce with the light every ray that leaves the scene brings
+  back, the map's WorldInfo Lightmass `EnvironmentColor` times `EnvironmentIntensity` (`relight.Scene`,
+  `bounce.environment_radiance`), into every lightmap it makes, a placed model's among them; the game's sky light
+  lights no static piece (F-182), so a placed model's shaded sides in the game are lit by that and the bounce alone.
+  URB_TruckStop_EWI saves a pale blue (R 187, G 185, B 214, the intensity its default 1); URB_Bar and
+  URB_CommercialStreet save theirs too. The blank stage (CB2_MP_Blank), on which a Bake preview is built, saves no
+  Lightmass settings: its sky is black, and the preview's model is lit by the sun and what the stage's floor bounces.
+- **Against EXP-197's numbers**: the game's shaded side (42.7 luma, warmth 0.91: the large model's north-west post,
+  lit by the sky and the lot's bounce) is about the blue of that colour (R over B 0.87). Added to the preview's faces
+  as linear light (the sRGB curve undone), it gives 72.1, 51.4, 50.3, 71.8 and 52.1 against the game's 73.5, 65.7,
+  54.3, 69.0 and 54.6 (the small model's post, south and east faces, the large one's post and south face): four of
+  five within 7 per cent, the small model's south face 22 per cent short. So one value accounts for most of the gap,
+  the map's own sky, which the Build already bakes, and it is bluish, which takes the preview's warmth (1.41 to 1.46)
+  toward the game's (1.24 to 1.29). Not a light the page should add as it draws: it is the Build's to bake.
+- **The fix, not made**: an As in map Bake preview baked with the open map's environment (its colour and intensity
+  given to the preview's relight, the preview's key counting them), Stage keeping the blank stage's none. It needs the
+  preview's Build to carry an environment down to its relight (build, native copy and relight options, or a field the
+  project does not have), and its check is EXP-197's pictures taken again: left to a follow-up.
 
 ## Fire
 

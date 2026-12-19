@@ -40,8 +40,10 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Since.** 19 December 2026 (stage L3b, seen in EXP-197), on the asset library branch only.
 - **Workaround.** Read the preview for which faces are lit and where shadows, trim and glow fall; expect the game
   lighter and greyer, most on faces lit at a slant and in shade.
-- **Cause.** Not traced: the preview's light (no sky on the blank stage), the asset view's grade or its exposure.
-- **Finding.** [F-641](research/findings-register.md).
+- **Cause.** The Build bakes a placed model's light with its map's sky (the map's Lightmass environment colour: a
+  pale blue on URB_TruckStop_EWI), which lights its shaded sides and cools every face; a Bake preview is baked on the
+  blank stage, which has none. An As in map preview baked with the open map's sky would close most of it; not made.
+- **Finding.** [F-641](research/findings-register.md), [F-895](research/findings-register.md).
 
 ### KB-136 · A model that burned before it blew burns again after a load, as the game's own cars do
 
