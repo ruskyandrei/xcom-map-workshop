@@ -2447,6 +2447,11 @@ writes it. The findings are F-690 to F-701.
   `PROP_Objects` copy with `slot-opaque` naming `PROP_Glass` (KB-108). A double-sided slot is built from its front
   (`slot-one-sided`) until its record asks `backs: true`: backs double its triangles and light charts (the plan's
   8.4), so they are never added by themselves. `mapmaker asset show` gives each slot's kind as read and as built.
+- **A slot bound to a material made from pictures** (`slots[k].material: {asset, revision}`, stage L4a, section 27g):
+  built as that material's instance on `PROP_Objects` by the recipe with the material's own textures and physical
+  material (`model_edits.bound_slots`, `model_writer.material_group`, shared with every zone naming it), its file's
+  own picture, kind, `base` and `backs` not read (`model-slot-library` names it); a slot bound to a game material is
+  as before. One the build did not capture keeps its file's own (`model-slot-material-missing`).
 - **A slot's plan** (`material_bases.plan(material, slot)`): its kind from the file (`OPAQUE`, `MASK`, `BLEND`), its
   base (the record's `base` where it serves that kind, else the kind's default), its route (the base's first), its
   cutoff (the file's, MASK only), its backs (the record's, double-sided or not). A kind whose base is not offered is

@@ -9,6 +9,18 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-148 · The editor draws a made ground shape's top in no material
+
+- **What happens.** In the 3D view, a made ground patch or block can show a red striped placeholder on its top where
+  the game shows its look's material or the material its top names (a game material or one made from pictures). Its
+  zone row and the piece panel's line still name the material, and the Build and the game use it.
+- **Since.** Seen 19 December 2026 (stage L4a's offline trial, ground made on URB_Bar's floor piece), on the asset
+  library branch; the page's drawing of ground tops is older.
+- **Workaround.** Trust the zone row's name, or check it with a quick Build and `mapmaker inspect --target base:<actor>`.
+- **Cause.** The page gives a ground shape one section, bound to its donor's first material, while its mesh's top is
+  slot 2, so neither the look's material nor a named one reaches it.
+- **Finding.** [F-804](research/findings-register.md).
+
 ### KB-142 · A band's texture handles stand on the whole face
 
 - **What happens.** With a wall's Band row (or a face's surface) picked and its Texture mapping fold open, the blue dot
