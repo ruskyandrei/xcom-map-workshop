@@ -16,7 +16,9 @@ Statuses:
   and on the test stage; the baked map build played in [EXP-190](experiments/EXP-190-placed-models-in-the-game.md)
   (its materials group, sRGB mask and role properties drew rightly, F-481); stage L1c's baked trial played in
   [EXP-191](experiments/EXP-191-model-collision-and-glow-in-the-game.md) (filled boxes, glow hue, joined mesh:
-  F-486 to F-490; the mirror unseen on a symmetric model, F-491). Left: the quick and stage builds in the game,
+  F-486 to F-490; the mirror unseen on a symmetric model, F-491); stage L3a's baked light played in
+  [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md) (F-573 to F-580; KB-114, KB-115). Left: the quick
+  and stage builds in the game,
   KB-106, plain Enemy Within (KB-105 is fixed).
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
@@ -1015,6 +1017,9 @@ soldiers' `m_bInCover`, `m_iCurrentCoverValue` and `CurrentCoverPointFlags`, rea
   to about x -1343, a teleport to (-1393, -337) left the soldier where he was with no log line, and a soldier who
   walked onto (-1489, -241) stood 16 units above the street; the Build stored both tiles free. Soldiers on
   (-1873, -1105) stand 37 to 46 above the street.
+- **Followed in [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md)** (F-579): (-1489, -241) is a
+  pavement tile (the 16 is the kerb) and reads its stored high cover on -X; (-1489, -337) and (-1393, -337), under
+  the gun barrel's box, take no move and no teleport, while the Build stores them free (KB-115).
 
 ### F-489 · A walk goes round a model of filled boxes
 **Verified** (18 December 2026, [EXP-191](experiments/EXP-191-model-collision-and-glow-in-the-game.md),
@@ -1035,6 +1040,10 @@ soldiers' `m_bInCover`, `m_iCurrentCoverValue` and `CurrentCoverPointFlags`, rea
 - The textures read as in F-482: 682 + 682 + 170 KB, whole and not streamed, against `assetWeight`'s 1,574,731 bytes.
 - The Build's mesh row is a fair guide; which of the game's mesh figures takes the body setup is not known (the
   StaticMesh listing does not say).
+- **Against a control** ([EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md), F-578): the same two
+  meshes again at 1,389,484 and 1,389,004 bytes, the listing's StaticMesh total 2,714 KB above the map built without
+  them; with the textures, the placements' lightmaps and their shadow maps the two placements add 5,744,640 bytes,
+  13 % over the manifest, whose `assetWeight` has no row for the shadow maps (F-577, KB-114).
 
 ### F-491 · A mirrored placement of a left-right symmetric model can't be told from a turned one
 **Open** (18 December 2026, [EXP-191](experiments/EXP-191-model-collision-and-glow-in-the-game.md), two pictures
@@ -1148,7 +1157,10 @@ baked builds, opened on a test server, not played).
   [build.py](../tools/editor/build.py) `model_light`; [build_light.py](../tools/viewer/build_light.py);
   [model_light.py](../tools/viewer/model_light.py); [model_light.js](../tools/viewer/web/model_light.js),
   [model_light_rules.js](../tools/viewer/web/model_light_rules.js), [baked_light.js](../tools/viewer/web/baked_light.js).
-  Left: whether the game draws those lightmaps on the same faces (a game run).
+  Played in [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md): the game lights the same faces as
+  the page's baked pictures (F-573), the mirrored placement's light is not flipped (F-574), and the cut model is lit
+  as one with no step where its meshes meet (F-575). Left: the lamp post's shadow across the turret and finer shadow
+  at a higher density, not told at those views.
 
 ### F-571 · An added record naming another component than its template's opens changed since its Build
 **Seen** (18 December 2026, the asset library's stage L3a trial; written by a script, not by the editor).
@@ -1174,6 +1186,122 @@ Build on an urban map; not played).
   [model_donor_cases.json](../tools/viewer/tests/model_donor_cases.json). The page says of a model built before it
   "Live light: the last Build baked no lightmap on it" until it is built again. Left: what the game drew for a model
   built on such a donor (not seen).
+
+### F-573 · The game draws a placed model's baked lightmap on the faces the editor's page shows
+**Verified** (19 December 2026, [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md): F-570's baked
+URB_Bar trial builds, a model of about 21,000 triangles in three parts; hidden runs on the LWR v3 lab copy, the game's
+pictures set beside the page's baked and live pictures of the same views).
+- **The same faces lit.** From the views of the page's pictures, the game lights the turret's top round the street
+  lamp warm and brightest, the tube rack's top and the canisters' end caps grey, and leaves the vertical faces turned
+  from the lamp dark, as the page's baked picture does; the page's live picture has the turret's top a flat cool grey
+  no lighter than its slopes and caps. Mean brightness on the larger placement from the west, game / baked / live:
+  turret top 72 / 59 / 36 (warm in the first two), end caps 43 / 50 / 39, the rack's vented face 26 / 29 / 29.
+  On the cut placement (F-575) close: the turret's slope 65 / 65 / 44, its top 52 / 43 / 31, the base's top
+  48 / 45 / 31.
+- The game is a little more contrasted than the page (tops brighter, west faces of the rack brighter, lower sides
+  darker); the placement in the dark car park is dark blue-grey in both.
+- No black, blotchy, smeared or swapped patches on any placement of either build.
+
+### F-574 · A mirrored placement's baked light is not flipped
+**Verified** (19 December 2026, [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md), a picture from
+straight above read with PIL).
+- The placement turned a quarter at scale (-1.5, 1.5, 1.5) stands with the street lamp's heads over its tube rack's
+  end, on the pavement side of its gun's axis. Its base's corner caps on that side read a brightness of 59 to 66, their
+  mirror partners on the street side 34 to 48; the base's pavement side and that half of the turret's top are lit,
+  the street side darker, the same way as the light pool on the ground. A lightmap flipped by the mirror would light
+  the far side.
+- The geometry's own mirror is still not told on a left-right symmetric model (F-491).
+
+### F-575 · A model the Build cuts into two meshes is lit as one in the game
+**Verified** (19 December 2026, [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md); the cut read
+offline from the asset at a light density of 1.0 with the Build's layout).
+- At density 1.0 the model is two meshes: the base (4,698 triangles, x +-158, y +-131, z 0 to 132 in its frame) and
+  the turret, gun and tube rack on it (16,290 triangles, z 53 to 145). In the game, near, close and from above, the
+  base's top is lit evenly up to the turret's skirt and the rack's foot: no step in brightness, no light or dark line,
+  no gap and no doubled surface where the two meshes meet, as on the page.
+- Both meshes load clean (the convex cooking note each, no line about a material, a lightmap or a shadow map).
+- **Not told**: the street lamp's post's shadow across the turret's top, which neither the page's close picture nor
+  the game's shows as a band at that view (from above the game shows one small crisp dark mark beside the post's
+  foot); and whether the cut model's finer lightmap shows finer shadow than the plain one, which stands in the dark
+  car park under a truck's box with no shadow to compare. A like-for-like pair (the same place, two densities) would
+  settle it.
+
+### F-576 · In the game a slot's glow 3 reads half again as bright as glow 1, still cyan
+**Verified** (19 December 2026, [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md), close and
+medium shots read with PIL: pixels with a channel over 180 and blue at least red).
+- The glow 3 placement's tubes: mean (130, 232, 250), luminance 211 (hue 189, saturation 0.48), with a near-white
+  band across each tube's middle (28 % of those pixels have red over 150) and a cyan halo. The glow 1 placement's
+  tubes: (51, 155, 244), luminance 139 (hue 208, saturation 0.79). In one picture holding both: 184 against 138.
+- The glow 3 placement stands under the street lamp and the glow 1 one in the dark car park, so part of the
+  difference is the lamp; the hue stays cyan, paler at the brightest.
+
+### F-577 · The game holds a placed model's own lightmaps and a shadow map; the Build's memory estimate leaves the shadow map out
+**Read** (19 December 2026, [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md), `ListTextures`
+in a build with two placements and in the same map built without them).
+- Each placement has its own two lightmap textures, 256 by 1,024 at 170 KB each, not streamed, used once (the
+  manifest's `light` rows, 175,269 bytes each: the game's count is 0.7 % under). The rectangles the Build packs (132
+  by 848, 252 by 768) are held at the next powers of two.
+- Each placement also has a shadow map of 256 by 1,024, 341 KB, not streamed: the build with the models lists two
+  more shadow maps than the control, both of that size, and no other texture differs in number or size. The
+  manifest's `assetWeight` has no row for them (KB-114).
+- **What follows**: count a placement's shadow map in `assetWeight` (about 2 bytes a texel of its lightmap's power-of-
+  two rectangle, with its mips).
+
+### F-578 · What two placed models add to the game's memory, against a control without them
+**Read** (19 December 2026, [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md); the same console
+readings in the map built with the two placements and built without them, after the same camera moves).
+- **Textures** (`ListTextures`, the authored sizes, not the streamed ones): 2,896 KB more: the model's three (1,534
+  KB), the two placements' lightmaps (680 KB) and their shadow maps (682 KB); every other texture the same.
+- **Meshes** (`obj list class=StaticMesh`): 10,869 KB against 8,155 KB, 2,714 KB more: the two meshes, 1,389,484 and
+  1,389,004 bytes, as in F-490. MemReport's StaticMesh line agrees (2,711 KB).
+- **In all** 5,744,640 bytes, against the manifest's 5,080,875 for the build: 13 % more, the shadow maps (698,368)
+  making nearly all of it; without them the game's count is 0.7 % under the manifest, which also counts the two body
+  setups (144,676) that the game's lists do not show.
+- Whole-game figures move with the moment and the aliens: `MemReport`'s `AllocatedFromOS` 1,079.11 MB against
+  1,053.26, its object total's true resource size 297.75M against 293.18M; `stat memory` prints nothing in this game.
+
+### F-579 · Under a placed model's low gun barrel the game closes tiles that the Build stores free
+**Seen** (19 December 2026, [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md); the placement turned a
+quarter and mirrored at 1.5 times, whose gun barrel runs over the street; the stored tiles are those of EXP-191's
+build of the same placement).
+- (-1489, -241), beside the barrel's root: a soldier walks there and stands at z 83, which is the pavement's height
+  (the cursor reads 80 there and on the pavement tiles beside it; a soldier on the pavement elsewhere stands at
+  83.17): on the ground, not raised by the model. In cover, value 50, flags 0x404: high cover on -X, as stored.
+  F-488's "16 above the street" is the kerb.
+- (-1489, -337) and (-1393, -337), under the barrel's span: a move gets no path (the cursor at ground height,
+  `PathActionEmpty: True`) and a teleport leaves the soldier where he was, with no log line; from close by the cursor
+  takes the barrel's top (z 234). The Build stored the first as the map's own (free) and the second as free (it lost
+  the map's own low cover from the police car on (-1393, -433)).
+- **Cause** (not proven): at that scale the barrel's box runs along y -329 to -271 from x -1548 to -1342, 46
+  to 106 above the street, lower than a soldier stands; it covers the 40 units of the y -337 tiles nearest it, to
+  within 8 of their middles (and 18 units of the y -241 tile, which stays open). The Build's tile emulation keeps
+  the y -337 tiles open where the game's rebuild closes them (KB-115).
+- **What follows**: close a tile whose standing room an overhanging box cuts in the emulation, and check it against
+  these two tiles.
+
+### F-580 · A cut model's second mesh past its first: no cover from it, a soldier crossed its line
+**Open** (19 December 2026, [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md), the model cut into
+two meshes, F-575).
+- The middle tile is refused (the game will not put its cursor on it, as in F-488), and a soldier on the tile at the
+  base's -Y edge reads high cover on +Y (flags 0x1001, value 50) from the base: the asked checks pass.
+- The only collision box past the base is the gun barrel's (its frame x -20 to 20, y -257 to -120, z 73 to 113: 9 to
+  49 above the street, 40 wide), which goes to the second mesh's body setup (5,271 bytes against the first's 67,179).
+  Beside it on either side a soldier reads no cover from it, and a one-tile move from one side of it to the other
+  ended on its target; F-484's `ZELC` lines name only the first mesh. Whether the game holds the second mesh's boxes,
+  or steps over a box that low, is not told.
+- **What follows**: a model whose second mesh alone covers a whole tile, or the built package's two body setups read
+  back offline.
+
+### F-581 · Hidden runs: a teleport onto some open tiles does nothing; aim won't take the soldier's own tile
+**Seen** (19 December 2026, [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md)).
+- `TeleportToCursor` onto (-1297, -529) on URB_Bar, an open-looking car park tile, did nothing, with no log line,
+  while (-1297, -1105) and (-1297, -145) worked: read the soldier's place after every teleport (F-492).
+- `aim` refuses the tile the active soldier stands on ("The target is the tile the soldier stands on"): photograph
+  him there with `ViewLocation`.
+- `console stat memory` draws and logs nothing in this game; `console MemReport` writes `AllocatedFromOS`, the memory
+  split and an object total to the log.
+- On URB_Bar `SetCameraYaw 25` over the car park frames the page's east view of the two placements, `SetCameraYaw 190`
+  its west view; after a `key T` zoom and a later `key G`, `aim`'s own camera came in very close to the soldier.
 
 ### F-481 · Placed models play: their materials group loads, they draw, light, block, give cover and survive a load
 **Verified** (18 December 2026, [EXP-190](experiments/EXP-190-placed-models-in-the-game.md): F-480's baked URB_Bar
