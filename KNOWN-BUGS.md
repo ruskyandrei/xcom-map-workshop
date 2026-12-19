@@ -9,6 +9,16 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-149 · A dado fitted once sits a few units off on its wall's end returns
+
+- **What happens.** On a made wall whose band names a material fitted once up its height (a dado), the 16-unit end
+  pieces at the wall's two ends show the pattern a few units lower or higher than the face beside them: at the corner
+  the band's line and diamonds do not meet.
+- **Since.** 19 December 2026 (the asset library's stage L4a), on its branch only.
+- **Workaround.** Hide the ends against another wall or piece, or name a material that repeats on the band.
+- **Cause.** The end returns are in the band's slot but keep the look's own mapping, started about 11 units lower.
+- **Finding.** [F-811](research/findings-register.md), [F-803](research/findings-register.md).
+
 ### KB-148 · The editor draws a made ground shape's top in no material
 
 - **What happens.** In the 3D view, a made ground patch or block can show a red striped placeholder on its top where
