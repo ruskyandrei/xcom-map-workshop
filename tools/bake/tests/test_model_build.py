@@ -184,6 +184,20 @@ class ModelBuild(unittest.TestCase):
             g['build'] = dict(digest=cls.pins.row('model', a)['digest'], cut=[0, 1], placement=n, collides=True,
                               roles=piece_flags.model_roles(record), box=box)
             copies.append(dict(actor='XComLevelActor_131', label=n, location=at, rotation=[0, 0, 0], generated=g))
+        # (a placement large enough to be cut into meshes, each its own copy, as the compiler makes them: F-580)
+        big = [15, 15, 15]
+        digest = cls.pins.row('model', 'crate')['digest']
+        key = made_model.variant_key(digest, big, 'hulls', 0.2)
+        lay = made_model.layout(cls.pins.geometry('crate'), big, 0.2, key)
+        cls.cuts = len(lay['cuts'])
+        for k in range(cls.cuts):
+            lo, hi = lay['boxes'][k]
+            g = dict(kind='model', version=1, model=dict(asset='crate', revision=1), scale=big)
+            g['build'] = dict(digest=digest, cut=[k, cls.cuts], placement='Big', collides=True,
+                              roles=piece_flags.model_roles(cls.pins.model('crate')['record']),
+                              box=[float(v) for j in range(3) for v in (lo[j], hi[j])])
+            copies.append(dict(actor='XComLevelActor_131', label='Big_part%d' % (k + 1), location=[-2400.0, -300.0, 0.0],
+                               rotation=[0, 0, 0], generated=g))
         out = root / 'out'
         cls.m = native_copy.build(native_copy.BuildState(str(BAR), out, 'Models', copies, assets=root / 'pins',
                                                          asset_cache=root / 'cache'))
@@ -259,6 +273,37 @@ class ModelBuild(unittest.TestCase):
             self.assertEqual(self.rec[label]['layout']['rect'], self.rec[label]['lightmapRect'])
             self.assertEqual(self.rec[label]['layout']['triangles'], 12)
             self.assertEqual(len(self.rec[label]['layout']['layout']), 64)
+
+    def test_every_cut_carries_its_solids_and_collides_as_the_first(self):
+        """F-580: a model cut into meshes, each its own actor: every solid in exactly one mesh's body setup, each
+        mesh's bounds holding its solids, and every cut's actor, component and mesh set to collide as the first's (its
+        own component its collision component)."""
+        import tile_world
+        q = self.q
+        self.assertGreater(self.cuts, 1)
+        labels = ['Big_part%d' % (k + 1) for k in range(self.cuts)]
+        solids = 0
+        seen = []
+        for label in labels:
+            a = self.sec[label]
+            comp = q.own(a, 'StaticMeshComponent')
+            mesh = q.own(comp, 'StaticMesh')
+            mc = tile_world.MeshCollision(q, mesh)
+            solids += len(mc.solids)
+            bounds = __import__('gen_mesh').read(q, mesh)['bounds']
+            for verts, _, _, _ in mc.solids:
+                for p in verts:
+                    self.assertTrue(all(abs(p[k] - bounds[k]) <= bounds[3 + k] + 0.01 for k in range(3)), (label, p))
+            seen.append(dict(actor=(q.own(a, 'bCollideActors'), q.own(a, 'CollisionComponent') == comp,
+                                    q.cls(a), q.own(a, 'bPathColliding')),
+                             component=(q.own(comp, 'CollideActors'), q.own(comp, 'BlockRigidBody'),
+                                        q.exports[comp - 1]['arch']),
+                             mesh=tuple(q.own(mesh, k) for k in ('UseSimpleLineCollision', 'UseSimpleBoxCollision',
+                                                                  'UseSimpleRigidBodyCollision'))))
+        self.assertEqual(solids, 1)         # (the crate's one hull, given to one cut)
+        self.assertTrue(all(s == seen[0] for s in seen), seen)
+        self.assertEqual(seen[0]['actor'][:2], (True, True))
+        self.assertEqual(seen[0]['mesh'], (True, True, True))
 
     def test_every_copy_is_in_the_levels_actor_list(self):
         import native_copy

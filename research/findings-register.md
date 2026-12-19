@@ -1393,8 +1393,9 @@ build of the same placement).
   these two tiles.
 
 ### F-580 · A cut model's second mesh past its first: no cover from it, a soldier crossed its line
-**Open** (19 December 2026, [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md), the model cut into
-two meshes, F-575).
+**Explained** by F-693 (the second mesh carries its solids; the barrel is 73 to 113 up, not 9 to 49, and the game read
+the tiles as stored). (19 December 2026, [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md), the model
+cut into two meshes, F-575).
 - The middle tile is refused (the game will not put its cursor on it, as in F-488), and a soldier on the tile at the
   base's -Y edge reads high cover on +Y (flags 0x1001, value 50) from the base: the asked checks pass.
 - The only collision box past the base is the gun barrel's (its frame x -20 to 20, y -257 to -120, z 73 to 113: 9 to
@@ -1415,6 +1416,32 @@ two meshes, F-575).
   split and an object total to the log.
 - On URB_Bar `SetCameraYaw 25` over the car park frames the page's east view of the two placements, `SetCameraYaw 190`
   its west view; after a `key T` zoom and a later `key G`, `aim`'s own camera came in very close to the soldier.
+
+### F-693 · A cut model's second mesh carries its solids and collides as the first; its gun barrel stands 73 to 113 up
+**Read** (19 December 2026, the asset library's stage L1d: EXP-192's played package C read back offline with the
+tile tools' readers; F-580's question).
+- The dense model's two meshes hold 91 and 7 of its 98 collision solids, the single mesh beside it all 98: every
+  solid is in exactly one cut (`made_shell._shared`, by the cut whose box holds its middle). The second mesh's 7 are
+  its rack's and turret's top boxes and the gun barrel's, the one solid past the base.
+- Its actor, component and mesh are set as the first's and the single mesh's in everything that decides collision:
+  `bCollideActors` on, `CollisionComponent` its own component, `CollideActors` and `BlockRigidBody` on, the same
+  donor archetype, the mesh's three `UseSimple...Collision` on and its body setup named; nothing switches it off.
+- **The barrel's height.** Its box is 73 to 113 units above the street (the street's floor is at z 0 there), not 9 to
+  49: F-580 took 64 off the game's z, whose cursor reads 64 above a floor and whose soldier stands 67 above his (83 on the 16-high kerb). At
+  that height the Build's tile emulation finds no occupancy (its check reaches 59 above the floor) and no cover, and
+  stored the two tiles under it as standing tiles with no cover; the game did the same (a move across ended on its
+  target, no cover either side). F-580 is explained: the game read the tiles as stored.
+- `ZELC` names only the first mesh because only its solids touch the street lamp and the actors there.
+
+### F-694 · A cut model's solid could reach past its mesh's bounds, which is how the game finds a piece's collision
+**Fixed** (19 December 2026, stage L1d; [`made_model.py`](../tools/bake/made_model.py) `holding`, `MESH_VERSION` 3).
+- A solid goes to the cut whose box holds its middle, so it can reach past that cut's triangles: in EXP-192's dense
+  model the first mesh's solids reached 13 units past its bounds along y and 11 above them. The game's occupancy step
+  and its traces find a piece by its mesh's bounds (made_shell's ground shapes grow theirs for that reason, S6), so
+  that sliver could be missed.
+- Each model mesh's bounds now hold its own solids as well as its triangles; a mesh whose solids lie inside its
+  triangles keeps its bounds. `test_made_model.py` and, on URB_Bar, `test_model_build.py` (every solid in exactly one
+  cut, inside its mesh's bounds; every cut's actor, component and mesh set to collide as the first's).
 
 ### F-481 · Placed models play: their materials group loads, they draw, light, block, give cover and survive a load
 **Verified** (18 December 2026, [EXP-190](experiments/EXP-190-placed-models-in-the-game.md): F-480's baked URB_Bar

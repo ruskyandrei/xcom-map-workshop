@@ -26,8 +26,10 @@ under the placement's own signed scale.
                                 kept once: model_mesh.assemble) on the donor's decoded mesh `template`
                                 (default_template() for none), with its solids, lightmap rectangle and counts, as
                                 made_shell.build gives a made shape's; its packed lightmap coordinates read again
-                                after their rounding (model_charts.check)
-    variant_key(...)            what makes one mesh variant: the asset's content digest, the signed scale, the collision
+                                after their rounding (model_charts.check); every solid in exactly one cut, the one
+                                whose box holds its middle, and each mesh's bounds holding its own solids (`holding`,
+                                F-694)
+    variant_key(...)           what makes one mesh variant: the asset's content digest, the signed scale, the collision
                                 mode, the light density and this module's version (the chart method and cell are in
                                 the content digest). Equal keys share their meshes and
                                 textures; each placement and cut still gets its own component, light and actor.
@@ -60,7 +62,8 @@ import model_charts
 import model_mesh
 
 MODEL_VERSION = 1           # the Build's request of kind model (frac_walls.MODEL_VERSIONS); raised when what it makes changes
-MESH_VERSION = 2            # what a variant's mesh is made as (2: joined corners, smooth tangents, checked light charts)
+MESH_VERSION = 3            # what a variant's mesh is made as (2: joined corners, smooth tangents, checked light charts;
+                            # 3: its bounds hold its collision solids, F-694)
 MAX_VERTICES = 65535        # a mesh's most corners (every index buffer in the game is 16-bit: F-388)
 MAX_TEXELS = 1022           # a mesh's lightmap rectangle's longest side, inside its own texture of 1,024 with its texel ring
 HULL_POINTS = 32            # a part's hull's most corners (model_collision.HULL_POINTS)
@@ -289,6 +292,37 @@ def cut_light(lay, k, density):
     return dict(tris=tris, lows=lows, origins=origins, rect=rect, lm=lm)
 
 
+def solid_points(solids):
+    """Every corner of a mesh's collision solids (a box's two corners, a hull's points)."""
+    pts = []
+    for e in solids or []:
+        if isinstance(e, dict):
+            pts += [tuple(float(v) for v in c) for c in e['VertexData']]
+        else:
+            lo, hi = e
+            pts += [tuple(float(v) for v in lo), tuple(float(v) for v in hi)]
+    return pts
+
+
+def holding(out):
+    """The mesh's bounds grown to hold its collision solids (F-694): the game finds a piece's collision by its mesh's
+    bounds (its occupancy step and the traces' octree, as made_shell._covering says of a ground shape), and a solid is
+    given to the cut whose box holds its middle (made_shell._shared), so a solid of one cut can reach past that cut's
+    triangles (the dense bastion's first mesh by 13 units). A mesh whose solids lie inside its triangles' box keeps its
+    bounds as they were."""
+    import gen_mesh
+    pts = solid_points(out.get('solids'))
+    if not pts:
+        return out
+    centre, half = out['mesh']['bounds'][:3], out['mesh']['bounds'][3:6]
+    lo = [c - h for c, h in zip(centre, half)]
+    hi = [c + h for c, h in zip(centre, half)]
+    if all(lo[k] <= p[k] + 1e-3 and p[k] <= hi[k] + 1e-3 for p in pts for k in range(3)):
+        return out
+    out['mesh']['bounds'] = gen_mesh.bounds_of([tuple(v) for v in out['mesh']['lods'][0]['positions']] + pts)
+    return out
+
+
 def build(geo, scale, density, mode, template=None, cut=None, key=None, cell=None, charts='auto'):
     """One mesh of the model (the module's notes): dict(mesh, solids, lightmapRect, counts, notes, slots, charts,
     light (its light key, layout digest, rectangle and triangles: the identity its baked light is bound by))."""
@@ -326,6 +360,7 @@ def build(geo, scale, density, mode, template=None, cut=None, key=None, cell=Non
         lay['solids'] = ((mode, cell),) + solids(geo, scale, mode, cell)     # (once a variant: every cut shares them out)
     _, elements, notes = lay['solids']
     out['solids'] = made_shell._shared(elements, lay['boxes'])[k] if n > 1 else elements
+    holding(out)
     out['notes'] = notes + list(lay['charts']['notes'])
     out['slots'] = len(lay['placed']['slots'])
     out['charts'] = dict(method=lay['charts']['method'], split=lay['charts']['split'])
