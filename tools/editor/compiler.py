@@ -139,6 +139,7 @@ from flag_edits import FlagEdits
 from state_edits import StateEdits  # noqa: E402
 # a placed model of the user's assets (the asset library plan, 7.1): its own family
 from model_edits import ModelEdits  # noqa: E402
+from zone_edits import ZoneEdits  # noqa: E402
 # the diagonal cover the project marks (schema 7; nothing reads its tables through the compiler)
 from diagonal_edits import DiagonalEdits  # noqa: E402
 from atmosphere_edits import AtmosphereEdits  # noqa: E402
@@ -260,8 +261,11 @@ SCHEMA = 'xcom-map-workshop/project'
 # 21 adds an independent game identity and the provenance of a locally prepared blank map.
 # 22 adds durability on original and added pieces, including made walls, floors and roofs.
 # 23 adds a placed model of the user's assets (an added piece's `generated` of kind `model`: model_edits.py, the asset
-# library plan, 7.1); a project of schema 22 builds as it did.
-SCHEMA_VERSION = 23
+# library plan, 7.1); a project of schema 22 builds as it did. 24 adds game materials named on a made piece's zones (a
+# free-form wall's face entries in `sides`, {base?, surface?, band?}, and `materials` on a wall, a slab and a ground
+# shape: tools/viewer/made_materials.py, made_zones.py; the asset library plan, 11.1); a project of schema 23 builds
+# as it did.
+SCHEMA_VERSION = 24
 READ_VERSIONS = tuple(range(1, SCHEMA_VERSION + 1))
 # The families whose pieces can come from another map (private/plans/done/cross-map-assets-implementation-plan.md): plain
 # scenery since EXP-37; destructible props, collectibles, fracturing pieces, doors (one actor: a leaf, or a door
@@ -732,12 +736,14 @@ PIECE_RECORD = re.compile(r'^((overrides|added)\[\d+\]|sun\.dome)$')
 
 
 class Compiler:
-    def __init__(self, doc, scene, enable=(), library=None, foreign=(), assets=None):
+    def __init__(self, doc, scene, enable=(), library=None, foreign=(), assets=None, materials=None):
         """`enable`: families built although FAMILIES doesn't build them yet (an experiment's build of a family before
         it is switched on). `library`: where a piece of another map is looked up (Library; None: such a piece is an
         error). `foreign`: families whose pieces from other maps build although FOREIGN_FAMILIES doesn't list them
         yet. `assets`: the build's captured assets (tools/viewer/asset_pins.py Pins), which its placed models are made
-        from; None, every placed model is left out saying so."""
+        from; None, every placed model is left out saying so. `materials`: the build's capture of the game materials
+        its made pieces name on their zones (tools/bake/material_source.py capture); None, taken from the library's
+        cache and install when there is a library (zone_edits.py)."""
         self.doc, self.scene = doc, scene
         self.enable = set(enable)
         self.library, self.foreign = library, set(foreign)
@@ -761,6 +767,8 @@ class Compiler:
         self.made_edits = MadeEdits(self)
         # placed models of the user's assets (the asset library plan, 7.1): their own module
         self.model_edits = ModelEdits(self, assets)
+        # game materials named on the made pieces' zones (the asset library plan, 11.1): their own module
+        self.zone_edits = ZoneEdits(self, materials)
         self.blast_edits = []       # the map's own pieces broken where they stand: [dict(name, target, blasts)] (E6)
         # the user's groups that break together: the break group of each copy, of each of the map's own pieces left
         # in place and of each made wall, and the report's groups: their own module (review finding 23)
@@ -2037,6 +2045,9 @@ class Compiler:
             self.floor_edits.listed_copy(short(out), short(out), new, src, self.pending_listed.pop(short(out)))
         if whole:
             self.copies[-1]['whole'] = whole
+        if rec.get('_materialSlots'):
+            # (game materials named on its zones, by slot: zone_edits.py; each piece of a cut one takes them)
+            self.copies[-1]['materialSlots'] = rec['_materialSlots']
         if rec.get('generated') and piece and piece > 1:
             # (the notes are the whole's, said with its first piece)
             self.copies[-1]['generated'] = rec['generated']
@@ -2296,6 +2307,9 @@ class Compiler:
             # (and the donors of their faces that show a side of another look: the wall faces from any look plan)
             if any(c.get('faceDonors') for c in copies):
                 copy['faceDonors'] = [c.get('faceDonors') for c in copies]
+            # (and the game materials named on their zones, by slot: zone_edits.py)
+            if any(c.get('materialSlots') for c in copies):
+                copy['materialSlots'] = [c.get('materialSlots') for c in copies]
             # A moved piece of the map's broken by blasts (E6): each copy's (None for one without), on its clone.
             if any(c.get('blasts') for c in copies):
                 copy['blasts'] = [c.get('blasts') for c in copies]
@@ -2603,6 +2617,8 @@ class Compiler:
                       errors=self.errors, warnings=self.warnings, notes=self.notes,
                       # placed models and the assets they were made from (model_edits; the asset library plan, 7.1)
                       **self.model_edits.report(),
+                      # game materials named on the made pieces' zones, a row a zone (zone_edits.py)
+                      **self.zone_edits.report(),
                       stageGrid=self.mission_edits.stage_grid,
                       cleared={k: (dict(keepOutside=True) if keep else {}) for k, keep in self.mission_edits.parts.items()}
                       or None, landingZones=self.mission_edits.zones,
@@ -2642,14 +2658,15 @@ class Compiler:
         return spec, report
 
 
-def compile_project(doc, scene, enable=(), library=None, foreign=(), assets=None):
+def compile_project(doc, scene, enable=(), library=None, foreign=(), assets=None, materials=None):
     """(spec or None, report) for a project document and the export of its source map. `enable`: families to build
     although FAMILIES doesn't yet (an experiment's build). `library` (a Library): where pieces of other maps come
     from; `foreign`: families whose pieces from other maps build although FOREIGN_FAMILIES doesn't list them. The document
     is left as it was: the compiler works on a copy (it writes the Build's request versions into its records: a rock's
     moved points and a plain piece; a caller that compiled and then saved the same document saved those, which the
-    compiler refuses, EXP-84). `assets`: the build's captured assets (asset_pins.Pins) its placed models are made from."""
-    return Compiler(copy.deepcopy(doc), scene, enable, library, foreign, assets).run()
+    compiler refuses, EXP-84). `assets`: the build's captured assets (asset_pins.Pins) its placed models are made from.
+    `materials`: the build's capture of the game materials its made pieces name (material_source.capture)."""
+    return Compiler(copy.deepcopy(doc), scene, enable, library, foreign, assets, materials).run()
 
 
 def stream_only(spec):

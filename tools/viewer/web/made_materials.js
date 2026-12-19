@@ -1,0 +1,141 @@
+// Game materials named on a made piece's zones (the asset library plan, 11.1 as its sections 35, 39 and 41 correct it;
+// stage M2's second half): the twin of tools/viewer/made_materials.py, which says what each zone and form is. A wall
+// names a face's `surface` and `band` in its `sides` entry ({ base?, surface?, band? }) and its `trim` in
+// `materials`; a floor or roof its `top` (with its edges) and `underside`; a ground shape its `top` (with its sides).
+// A zone is { material: { game: 'Package.Group.Name' }, mapping? }. The checks give null or { code, words }; the cases
+// both pass are tests/made_material_cases.json (shared_cases_test.mjs). Pure: it imports asset_refs.js alone.
+import { referenceProblem } from './asset_refs.js';
+
+export const KINDS = Object.freeze({ fracWall: 'wall', fracSlab: 'slab', ground: 'ground' });
+const FREE_VERSION = { fracWall: 5, fracSlab: 4, ground: 5 };          // made_free.js FREE_VERSION
+export const ZONES = Object.freeze({ fracWall: ['trim'], fracSlab: ['top', 'underside'], ground: ['top'] });
+export const FACE_ZONES = ['surface', 'band'];
+const FACE_KEYS = ['base', ...FACE_ZONES];
+export const LATER = Object.freeze({ fracWall: ['inside', 'caps', 'ends'], fracSlab: ['edges', 'inside'], ground: ['sides'] });
+export const ZONE_ORDER = ['A.surface', 'A.band', 'B.surface', 'B.band', 'trim', 'top', 'underside', 'inside', 'caps', 'ends', 'edges', 'sides'];
+const MAPPING_ROLE = { surface: 'faces', band: 'faces', top: 'top', underside: 'underside' };
+const MODES = ['size', 'fit', 'count'];
+const SURFACE_KEYS = ['mode', 'modeV', 'u', 'v', 'turn', 'flipU', 'flipV', 'offsetU', 'offsetV', 'world'];
+
+const record = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const number = v => typeof v === 'number' && Number.isFinite(v);
+const problemOf = (code, words) => ({ code, words });
+
+/** Whether a face's value in `sides` is the entry form ({ base?, surface?, band? }), not a letter or { look, side }. */
+export const isEntry = v => record(v) && !Object.hasOwn(v, 'look') && !Object.hasOwn(v, 'side');
+/** What face X shows: a letter's or { look, side }'s value itself, an entry's base (its own side X where it has none). */
+export const faceBase = (v, X) => (isEntry(v) ? (Object.hasOwn(v, 'base') ? v.base : X) : v);
+/** A face's named zones, { surface?, band? } ({} for a letter or { look, side }). */
+export const faceZones = v => (isEntry(v) ? Object.fromEntries(FACE_ZONES.filter(k => Object.hasOwn(v, k)).map(k => [k, v[k]])) : {});
+/** A wall's `sides` as its shape reads them: each face's base, a face showing its own side left out; null for none. */
+export function bases(sides) {
+  if (!record(sides)) return sides ?? null;
+  const out = {};
+  for (const [X, v] of Object.entries(sides)) { const b = faceBase(v, X); if (b !== X) out[X] = b; }
+  return Object.keys(out).length ? out : null;
+}
+/** A zone's game material path, or null. */
+export const pathOf = entry => (record(entry?.material) && typeof entry.material.game === 'string' ? entry.material.game : null);
+
+const numbersOf = g => (record(g) && KINDS[g.kind] && record(g[KINDS[g.kind]]) ? g[KINDS[g.kind]] : null);
+
+function baseProblem(v, X) {
+  if (v === 'A' || v === 'B') return null;
+  const look = record(v) ? v.look : null;
+  const keys = record(v) ? Object.keys(v).sort().join() : '';
+  if (keys === 'look,side' && (v.side === 'A' || v.side === 'B') && record(look) && typeof look.mesh === 'string' && look.mesh.includes('.')
+      && Number.isInteger(look.measure) && look.measure >= 1 && Object.keys(look).every(k => k === 'mesh' || k === 'measure')) return null;
+  return problemOf('face-base', `face ${X}'s base is what it shows: 'A' or 'B', a side of the wall's own look, or {look: {mesh, measure}, side}, a side of another`);
+}
+
+// uv_mapping.check's twin for one surface
+function surfaceProblem(s, role) {
+  if (!record(s) || !MODES.includes(s.mode) || !MODES.includes(s.modeV ?? s.mode)) return `the ${role} surface needs a mode, one of ${MODES.join(', ')}`;
+  const extra = Object.keys(s).filter(k => !SURFACE_KEYS.includes(k)).sort();
+  if (extra.length) return `the ${role} surface has fields a mapping has not: ${extra.join(', ')}`;
+  for (const k of ['u', 'v']) if (!number(s[k]) || s[k] <= 0) return `the ${role} surface needs a positive ${k}`;
+  for (const k of ['turn', 'offsetU', 'offsetV']) if (Object.hasOwn(s, k) && !number(s[k])) return `the ${role} surface's ${k} is a number`;
+  for (const k of ['flipU', 'flipV', 'world']) if (Object.hasOwn(s, k) && typeof s[k] !== 'boolean') return `the ${role} surface's ${k} is true or false`;
+  return null;
+}
+
+/** Whether a zone's entry has the module's form: null, or { code, words }. */
+export function zoneProblem(entry, zone, kind) {
+  if (!record(entry) || Object.keys(entry).some(k => k !== 'material' && k !== 'mapping') || !Object.hasOwn(entry, 'material'))
+    return problemOf('zone', `a zone is {material: {"game": "Package.Group.Name"}, mapping?} (the ${zone} has ${JSON.stringify(entry)})`);
+  const p = referenceProblem(entry.material, 'material');
+  if (p) return problemOf(p.code, `the ${zone}: ${p.words}`);
+  if (Object.hasOwn(entry, 'mapping')) {
+    const role = MAPPING_ROLE[zone] ?? null;
+    if (!role) return problemOf('zone-mapping', `the ${zone} takes no mapping of its own: ${zone === 'trim' ? "a trim's strips keep their own" : 'it is not offered yet'}`);
+    const why = surfaceProblem(entry.mapping, role);
+    if (why) return problemOf('zone-mapping', `the ${zone}'s mapping: ${why}`);
+  }
+  return null;
+}
+
+/** Whether a made piece's request names its zones' materials in the module's form: null, or { code, words }. */
+export function zonesProblem(g) {
+  const n = numbersOf(g);
+  if (!n) return null;
+  const kind = g.kind, sides = kind === 'fracWall' && record(n.sides) ? n.sides : null;
+  const entries = sides ? Object.entries(sides).filter(([, v]) => isEntry(v)) : [];
+  for (const [X, v] of sides ? Object.entries(sides) : []) {
+    if (record(v) && !isEntry(v) && Object.keys(v).some(k => k !== 'look' && k !== 'side'))
+      return problemOf('face-entry', `face ${X} shows {look, side}, or its entry {base?, surface?, band?} names what it shows as its base (it has ${Object.keys(v).sort().join(', ')})`);
+  }
+  if (!Object.hasOwn(n, 'materials') && !entries.length) return null;
+  if (g.version !== FREE_VERSION[kind] || n.free !== 1)
+    return problemOf('zones-free', `materials are named on a made piece of the free form (numbers with free 1, version ${FREE_VERSION[kind]}): its numbers are an older form, which the editor writes anew when it is edited`);
+  if (Object.hasOwn(n, 'materials')) {
+    const m = n.materials, known = [...ZONES[kind], ...LATER[kind]];
+    if (!record(m) || !Object.keys(m).length) return problemOf('materials', `a made piece's materials are {zone: {material}}, its zones ${ZONES[kind].join(', ')}`);
+    const extra = Object.keys(m).filter(k => !known.includes(k)).sort();
+    if (extra.length) return problemOf('zone-unknown', `a ${KINDS[kind]} has no zone ${extra.join(', ')} (its zones: ${ZONES[kind].join(', ')}${kind === 'fracWall' ? '; a face names its surface and band in its sides entry' : ''})`);
+    for (const zone of Object.keys(m).sort()) { const p = zoneProblem(m[zone], zone, kind); if (p) return p; }
+  }
+  for (const [X, v] of entries) {
+    const extra = Object.keys(v).filter(k => !FACE_KEYS.includes(k)).sort();
+    if (extra.length || !FACE_ZONES.some(k => Object.hasOwn(v, k)))
+      return problemOf('face-entry', `face ${X}'s entry is {base?, surface?, band?} with a surface or a band (it has ${Object.keys(v).sort().join(', ') || 'nothing'})`);
+    if (Object.hasOwn(v, 'base')) { const p = baseProblem(v.base, X); if (p) return p; }
+    for (const zone of FACE_ZONES) if (Object.hasOwn(v, zone)) { const p = zoneProblem(v[zone], zone, kind); if (p) return problemOf(p.code, `face ${X}: ${p.words}`); }
+  }
+  return null;
+}
+
+/** [[zone, entry]] of every zone a request names, in ZONE_ORDER. */
+export function namedZones(g) {
+  const n = numbersOf(g);
+  if (!n) return [];
+  const out = new Map();
+  if (g.kind === 'fracWall' && record(n.sides)) for (const X of ['A', 'B']) for (const [z, e] of Object.entries(faceZones(n.sides[X]))) out.set(`${X}.${z}`, e);
+  if (record(n.materials)) for (const [z, e] of Object.entries(n.materials)) out.set(z, e);
+  return ZONE_ORDER.filter(z => out.has(z)).map(z => [z, out.get(z)]);
+}
+
+/** [[zone, code]] of the zones of a well-formed request the rule leaves to the look (made_materials.py left). */
+export function leftZones(g) {
+  const out = [];
+  for (const [zone, entry] of namedZones(g)) {
+    const base = zone.split('.').pop();
+    if (LATER[g.kind]?.includes(base)) out.push([zone, 'zone-not-offered']);
+    else if (record(entry?.material) && Object.hasOwn(entry.material, 'asset')) out.push([zone, 'custom-material']);
+  }
+  return out;
+}
+
+/** The request as its shape reads it: a wall's sides as their bases and no `materials` (made_materials.py stripped). */
+export function strippedRequest(g) {
+  const n = numbersOf(g);
+  if (!n || !namedZones(g).length) return g;
+  const { materials: _m, ...rest } = n;
+  if (Object.hasOwn(rest, 'sides')) { const b = bases(rest.sides); if (b) rest.sides = b; else delete rest.sides; }
+  return { ...g, [KINDS[g.kind]]: rest };
+}
+
+/** A zone's key in words: "face A's surface", "the trim". */
+export const zoneWords = zone => {
+  const [X, z] = zone.includes('.') ? zone.split('.') : [null, zone];
+  return X ? `face ${X === 'A' ? 1 : 2}'s ${z}` : `the ${z}`;
+};

@@ -571,18 +571,63 @@ def mapped_faces(faces, wall):
     """A free wall's two faces (the polygons built with role 'faces': its outline's strips on its faces' planes) given
     the texture of its mapping's 'faces' surface where its numbers `wall` list one (uv_mapping.py): each corner at its
     place along the whole wall and up it (whole_origin), over the whole's extent (face_extent), from the world origin
-    its numbers give; side B written as the mirror of side A (uv_mapping.face_signs). Called on the faces as built, a
-    leaning end's corners moved; every other face keeps its look's texture."""
+    its numbers give; side B written as the mirror of side A (uv_mapping.face_signs). A zone's own (`slotMapping`
+    [{face, slots, surface}], a named material's: tools/editor/zone_edits.py) maps that face's polygons in those slots
+    over the zone's own height (zone_heights: a fit across fits the zone, a band at the wall's foot fitting the band),
+    in place of the faces' surface. Called on the faces as built, a leaning end's corners moved; every other face keeps
+    its look's texture."""
     surface = uv_mapping.surface_of(wall, 'faces')
-    if surface is None:
+    maps = wall.get('slotMapping') or []
+    if surface is None and not maps:
         return
     ox, oz = whole_origin(wall)
     extent = face_extent(wall)
     origin = uv_mapping.origin_of(wall, 'faces')
+    heights = {}
     for poly in faces.polys:
-        if poly['role'] == 'faces':
-            poly['uv0'] = uv_mapping.mapped(surface, [(x + ox, z + oz) for x, _, z in poly['points']], extent, origin,
-                                            uv_mapping.face_signs('faces', poly['normal']))
+        if poly['role'] != 'faces':
+            continue
+        X = 'A' if poly['normal'][1] > 0 else 'B'
+        zone = next((k for k, m in enumerate(maps) if m['face'] == X and poly['slot'] in m['slots']), None)
+        if zone is None and surface is None:
+            continue
+        mine, ext = surface, extent
+        if zone is not None:
+            mine = maps[zone]['surface']
+            if zone not in heights:
+                heights[zone] = zone_heights(wall, X, maps[zone]['slots'])
+            if heights[zone]:
+                ext = (extent[0], extent[1]) + heights[zone]
+        poly['uv0'] = uv_mapping.mapped(mine, [(x + ox, z + oz) for x, _, z in poly['points']], ext, origin,
+                                        uv_mapping.face_signs('faces', poly['normal']))
+
+
+def zone_heights(wall, X, slots):
+    """(bottom, top) of the heights a free wall's face slots `slots` cover on side X, in the frame mapped_faces reads
+    (whole_origin's height added): its whole outline's (its band's too, for a band of a stretched wall), each stretch of
+    a face strip in the slot Profile.surface gives it (its side's face slots split at its storeys); None where they
+    cover none."""
+    base = look_of(wall)
+    half = float(base['half'])
+    R = wall_profile.free_shape(base, float(wall.get('y0', -half)), float(wall.get('y1', half)),
+                                float(wall.get('z0', base['bottom'])), float(wall.get('z1', base['top'])), None,
+                                wall.get('sides'))
+    face = R['slots'].get('side' + X) or []
+    splits = sorted(float(s) for s in R['splits'][X])
+    found = []
+    for k, strip in enumerate(R['strips'][X]):
+        (_, za), (_, zb) = R['profile'][X][k], R['profile'][X][k + 1]
+        if not strip.get('face') or not face or zb <= za:
+            continue
+        cuts = [za] + [s for s in splits if za < s < zb] + [zb]
+        for a, b in zip(cuts, cuts[1:]):
+            band = sum(1 for s in splits if s < (a + b) / 2)
+            if face[min(band, len(face) - 1)] in slots:
+                found.append((a, b))
+    if not found:
+        return None
+    oz = whole_origin(wall)[1]
+    return min(a for a, _ in found) + oz, max(b for _, b in found) + oz
 
 
 # ---------------------------------------------------------------------------------------------------- 2D polygons

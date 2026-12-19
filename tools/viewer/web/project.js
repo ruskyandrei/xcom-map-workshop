@@ -10,6 +10,7 @@ import { validAtmosphere } from './atmosphere_rules.js';
 import { call } from './api.js';
 import { validLadder } from './ladder_path.js';
 import { modelProblem } from './asset_refs.js';
+import { zonesProblem } from './made_materials.js';
 
 // 2: pieces' flags (overrides[].flags, added[].flags; piece flags plan); 3: effects and sounds (the effects and sounds
 // plan, Part C: an override of an effect or a sound, and an added record with a `kind`); 4: the spawns plan's
@@ -36,7 +37,9 @@ import { modelProblem } from './asset_refs.js';
 // radius }; the patch levels plan, Part D). 20 adds EXALT cleanup. 21 adds mapIdentity and blankBase.
 // 22 adds durability to base overrides and added pieces. Default is always omitted. 23 adds a placed model of the
 // user's assets (an added piece's `generated` of kind 'model', asset_refs.js modelProblem; the asset library plan, 7.1).
-export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 23;
+// 24 adds game materials named on a made piece's zones (made_materials.js zonesProblem: a free-form wall's face
+// entries in `sides` and `materials`; the asset library plan, 11.1).
+export const SCHEMA = 'xcom-map-workshop/project', SCHEMA_VERSION = 24;
 
 // Poses as saved: game units to 1/10000, rotators in native units (65536 a turn), whole where they are within 1/1000.
 export const tidyLocation = v => Number(v.toFixed(4)) + 0;
@@ -461,6 +464,8 @@ export const validAdded = e => typeof e?.id === 'string' && typeof e.actor === '
   // (a placed model of the user's assets, schema 23: the one check every side asks, asset_refs.js modelProblem; a
   // record it refuses is carried as any malformed one)
   && (e.generated?.kind !== 'model' || modelProblem(e.generated) === null)
+  // (game materials named on a made piece's zones, schema 24: made_materials.js zonesProblem, the compiler's rule)
+  && (e.generated === undefined || zonesProblem(e.generated) === null)
   && (e.template === undefined
     ? isTarget(e.from) && Array.isArray(e.components) && e.components.length > 0 && e.components.every(c => typeof c === 'string')
       && e.cover === undefined

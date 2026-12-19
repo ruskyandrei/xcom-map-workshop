@@ -167,6 +167,7 @@ def native_split(spec):
         flags = obj.get('flags') or [None] * n
         generated = obj.get('generated') or [None] * n
         face_donors = obj.get('faceDonors') or [None] * n
+        material_slots = obj.get('materialSlots') or [None] * n
         blasts = obj.get('blasts') or [None] * n
         further = obj.get('breaksFurther') or [False] * n
         listed = obj.get('hidesWithFloor') or [False] * n
@@ -196,6 +197,7 @@ def native_split(spec):
                                 **({'flags': flags[k]} if flags[k] else {}),
                                 **({'generated': generated[k]} if generated[k] else {}),
                                 **({'faceDonors': face_donors[k]} if face_donors[k] else {}),
+                                **({'materialSlots': material_slots[k]} if material_slots[k] else {}),
                                 **({'blasts': blasts[k]} if blasts[k] else {}),
                                 **({'breaksFurther': True} if further[k] else {}),
                                 **({'hidesWithFloor': True} if listed[k] else {}),
@@ -212,7 +214,8 @@ def native_split(spec):
         if keep:
             rest = dict(obj)
             for f in ('from', 'poses', 'labels', 'boxes', 'classes', 'breakGroups', 'wallGroups', 'families', 'assemblies',
-                      'ladders', 'donors', 'untried', 'flags', 'generated', 'faceDonors', 'blasts', 'breaksFurther',
+                      'ladders', 'donors', 'untried', 'flags', 'generated', 'faceDonors', 'materialSlots', 'blasts',
+                      'breaksFurther',
                       'hidesWithFloor', 'states', 'durability', 'sizes'):
                 if f in obj:
                     rest[f] = [obj[f][k] for k in keep]

@@ -202,6 +202,38 @@ def lookup(cache, game, wanted, imported=None, index=None):
     return entries, notes
 
 
+CAPTURE_VERSION = 1
+
+
+def capture(cache, game, wanted, imported=None, index=None):
+    """The game materials a project or prefab names on its made pieces' zones, captured once for a compile or a Build
+    (the asset library plan, 4.4: every later step reads this table, never the index again): dict(version, indexed,
+    stale, install (the index's install kind), notes [{code, words}], entries {path: index entry or None, with their
+    chains' instances and their twins'}, twins {path: its destroyed twin}). With no index in the cache nothing is
+    read (`indexed` false, a note naming what makes it: the Build does not guess a material it has not indexed, and
+    reading every holder cold takes about 24 s a path, F-460's measure)."""
+    import material_index
+    out = dict(version=CAPTURE_VERSION, indexed=False, stale=False, install=None, notes=[], entries={}, twins={})
+    wanted = list(dict.fromkeys(wanted))
+    if not wanted:
+        return out
+    index = material_index.load_index(cache) if index is None else index
+    if index is None:
+        out['notes'].append(dict(code='materials-not-scanned', words="the game's materials are not indexed in this "
+                                 "cache: Cache everything (the Project menu), or `%s`, makes the index; until then a "
+                                 "made piece keeps its look's own material on every zone that names one" % SCAN))
+        return out
+    entries, notes = lookup(cache, game, wanted, imported, index)
+    twins = {p: entries[p]['twin'] for p in wanted if entries.get(p) and entries[p].get('twin')}
+    missing = sorted(set(twins.values()) - set(entries))
+    if missing:
+        more, _ = lookup(cache, game, missing, imported, index)
+        entries.update(more)
+    out.update(indexed=True, stale=any(n['code'] == 'materials-stale' for n in notes),
+               install=(index.get('install') or {}).get('kind'), notes=notes, entries=entries, twins=twins)
+    return out
+
+
 _LOADED = {}
 
 
@@ -242,6 +274,24 @@ def choose(dest, wanted, entries, opener, startup=None, pins=None, limit=LIMIT):
     return {path: _choose_one(dest, path, (entries or {}).get(path), entries or {}, opener, startup or {},
                               (pins or {}).get(path), limit)
             for path in dict.fromkeys(wanted)}
+
+
+def choose_named(dest, wanted, table, opener, startup=None):
+    """{path: source} of the materials `wanted` a project names and of their destroyed twins (capture's `table`), by
+    choose's rule; a twin taken from the map its intact material comes from where that map holds it (a map's copies
+    together: one closure, its shared textures once)."""
+    entries = table.get('entries') or {}
+    wanted = list(dict.fromkeys(wanted))
+    sources = choose(dest, wanted, entries, opener, startup=startup)
+    twins = {p: table['twins'][p] for p in wanted if p in (table.get('twins') or {})}
+    pins = {}
+    for p, t in twins.items():
+        holder = sources[p].get('package')
+        if sources[p]['how'] == 'holder' and entries.get(t) and any(h['package'] == holder for h in entries[t]['holders']):
+            pins[t] = holder
+    rest = [t for t in dict.fromkeys(twins.values()) if t not in sources]
+    sources.update(choose(dest, rest, entries, opener, startup=startup, pins=pins))
+    return sources
 
 
 def _source(path, entry):

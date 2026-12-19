@@ -57,8 +57,10 @@ SCHEMA = 'xcom-map-workshop/project'
 # 21 adds an optional game identity and the recipe for a locally generated blank source.
 # 22 adds per-piece durability on a base override or an added piece. 23 adds a placed model of the user's assets (an
 # added piece's `generated` of kind `model`: {kind, version, model: {asset, revision}, scale?}, asset_refs.model_problem;
-# the asset library plan, 7.1).
-SCHEMA_VERSION = 23
+# the asset library plan, 7.1). 24 adds game materials named on a made piece's zones (made_materials.py: a free-form
+# wall's face entries {base?, surface?, band?} in `sides` and `materials` on a made wall, slab or ground shape; the
+# asset library plan, 11.1); a project of 23 has none and reads as it did.
+SCHEMA_VERSION = 24
 READ_VERSIONS = tuple(range(1, SCHEMA_VERSION + 1))
 # the parts a clear marks (the compiler's mission_edits.CLEAR_PARTS; the page's clear_parts.js CLEAR_PARTS)
 CLEAR_PARTS = ('pieces', 'lights', 'effects', 'triggers', 'patches')

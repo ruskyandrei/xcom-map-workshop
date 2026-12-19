@@ -46,6 +46,7 @@ import made_shell
 import made_shell_rough
 import made_shell_skin
 import made_split
+import made_materials
 import frac_wall     # (loaded already: ground's import loads it)
 import uv_mapping
 import wall_faces
@@ -146,6 +147,19 @@ def mapping_origin(kind, mapping, location, rotation):
         return 0.0 if r == 0 else r
     place = dict(faces=(ax, location[2]), top=(ax, ay), underside=(ax, ay), sides=(ax, ay, location[2]))
     return {r: [r6(v) for v in place[r]] for r in roles}
+
+
+def world_mapping(numbers):
+    """A piece's mapping as mapping_origin reads it: its own surfaces, and a wall's faces where a zone of its faces is
+    mapped to the world (its `slotMapping`, zone_edits.py: those faces read the faces' origin)."""
+    mapping = numbers.get('mapping')
+    if not any((m.get('surface') or {}).get('world') is True for m in numbers.get('slotMapping') or []):
+        return mapping
+    surfaces = dict((mapping or {}).get('surfaces') or {})
+    surfaces.setdefault('faces', next(m['surface'] for m in numbers['slotMapping'] if m['surface'].get('world')))
+    if surfaces['faces'].get('world') is not True:
+        surfaces['faces'] = dict(surfaces['faces'], world=True)
+    return dict(mapping or {}, surfaces=surfaces)
 
 
 def mapping_origin_valid(origin):
@@ -859,6 +873,16 @@ class MadeEdits:
         is not taken), its blasts checked as any made piece's."""
         kind = {'fracWall': 'wall', 'fracSlab': 'slab', 'ground': 'ground'}[g['kind']]
         name = rec.get('label') or short(rec.get('from', {}).get('actor', '?'))
+        # (game materials named on its zones, schema 24: their shape checked by the record's one rule, then the request
+        # read as its shape reads it, each face's base alone; zone_edits.py lowers the zones once its numbers are the
+        # Build's)
+        zones = made_materials.problem(g)
+        if zones:
+            self.c.error('malformed', '%s: its materials are not ones the editor reads: %s, so it is left out of the build'
+                         % (name, zones[1]), zones=zones[0], **where)
+            return False
+        named = g
+        g = made_materials.stripped(g)
         n = g.get(kind)
         if not free_valid(g['kind'], n, num):
             self.c.error('malformed', '%s: its numbers are not a %s of the free form (custom geometry improvements plan, '
@@ -885,13 +909,10 @@ class MadeEdits:
         g = None if g is None else self.posts_field(g, name, where)
         if g is None:
             return False
-        numbers = {k: v for k, v in n.items() if k not in ('plain', 'mappingOrigin')}
+        numbers = {k: v for k, v in n.items() if k not in ('plain', 'mappingOrigin', 'slotMapping')}
         # (a pose that is malformed is the pose's check to refuse, after this)
         pose = [rec.get('location', [0.0, 0.0, 0.0]), rec.get('rotation', [0, 0, 0])]
         well = all(isinstance(p, list) and len(p) == 3 and all(num(v) for v in p) for p in pose)
-        origin = mapping_origin(g['kind'], numbers.get('mapping'), *pose) if well else None
-        if origin:
-            numbers['mappingOrigin'] = origin
         if n.get('plain'):
             default = ("the Bar's inside wall" if g['kind'] == 'fracWall' else 'asphalt' if g['kind'] == 'ground'
                        else "the Bar's upper floor" if n.get('look') == 'floor' else "the Bar's roof")
@@ -912,6 +933,11 @@ class MadeEdits:
             except wall_faces.FaceError as error:
                 self.c.error('face-look', '%s: %s, so it is left out of the build' % (name, error), **where)
                 return False
+        # (its zones' materials, and their mappings: zone_edits.py; the copies take its rows)
+        numbers = self.c.zone_edits.lower(rec, named, g['kind'], numbers, name, where)
+        origin = mapping_origin(g['kind'], world_mapping(numbers), *pose) if well else None
+        if origin:
+            numbers['mappingOrigin'] = origin
         rec['generated'] = dict(g, version=BUILD_FREE_VERSION[g['kind']], **{kind: numbers})
         if donor_shape(kind, numbers) is False:
             self.c.note('look-measured', "%s's look, %s, is in none of this editor's catalogues: the Build measures it "

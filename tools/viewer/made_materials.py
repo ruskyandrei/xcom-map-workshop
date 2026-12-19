@@ -1,0 +1,272 @@
+"""Game materials named on a made piece's zones (the asset library plan, 11.1 as sections 35, 39 and 41 correct it;
+stage M2's second half): the record's rule, which the compiler, the prefabs' check, the map maker and the page
+(web/made_materials.js) all ask, on tests/made_material_cases.json.
+
+A made piece of the free form (numbers with `free: 1`, its kind's free version) may name one of the game's materials for
+each of its zones, a zone being what its look draws in one or more of its slots:
+
+    a wall      each face in its `sides` entry, {base?, surface?, band?}:
+                  base     what the face shows, a value `sides` held before (a letter, a side of the wall's own look, or
+                           {look, side}, a side of another look); left out, the face's own side
+                  surface  the face's surface: every slot its look draws the face in (a look that splits its face at a
+                           storey draws it in two or three: a band at its foot and the rest above), so naming the surface
+                           alone takes the band too
+                  band     the band at the face's foot alone (the first of the face's slots), when the face has one
+                and `materials.trim`: the trims and the caps (the look's trim slot or slots, those no face draws in)
+    a floor or roof   `materials.top` (its top, with its edges: the looks draw them in one slot) and `materials.underside`
+    a ground shape    `materials.top` (its top, with its sides: one slot)
+
+A zone is {material: {game: "Package.Group.Name"}, mapping?: surface}: the material by its path (asset_refs.py's game
+form), and the texture mapping of that zone alone (uv_mapping.py's surface: {mode, modeV?, u, v, turn?, flipU?, flipV?,
+offsetU?, offsetV?, world?}), which a trim does not take (its strips keep their own). The form {asset, revision} (a
+material made from pictures, the plan's section 8) is reserved: its shape is checked and the zone is left to its look's
+material with the reason. So is a zone the editor does not offer yet (`inside`, what a break shows: F-601; `caps`,
+`ends`, a slab's `edges`, a ground shape's `sides`: their own slots wait for the split wall, stage M3).
+
+A face entry grows into the plan's 12.2 form ({base, trims, surface}) without a second migration: `trims` is the next
+field. A face left as a letter or {look, side} names nothing, as before.
+
+  problem(generated)        None, or (code, words): the zones' shape, as a record must have it to be read (the compiler
+                            leaves a piece of a malformed one out, as a malformed mapping)
+  left(generated)           [(zone, code, words)]: zones of a well-formed record the rule itself leaves to the look
+                            (a material from pictures, a zone not offered yet)
+  named(generated)          [(zone, entry)] of every zone named, in ZONE_ORDER: 'A.surface', 'A.band', 'B.surface',
+                            'B.band', 'trim', 'top', 'underside', then the reserved ones
+  face_base(value, X), bases(sides), face_zones(value)   what a face shows, the sides as the geometry reads them, a
+                            face's zones
+  path_of(entry)            a zone's game path, or None
+"""
+from pathlib import Path
+import sys
+
+if str(Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.append(str(Path(__file__).resolve().parents[1]))     # tools/paths.py (review finding 54)
+import paths  # noqa: E402
+paths.use('bake')
+import asset_refs  # noqa: E402
+import uv_mapping  # noqa: E402  (a zone's mapping is the Build's surface: its one check)
+
+KINDS = {'fracWall': 'wall', 'fracSlab': 'slab', 'ground': 'ground'}
+FREE_VERSION = {'fracWall': 5, 'fracSlab': 4, 'ground': 5}      # made_edits.FREE_VERSION, made_free.js's
+ZONES = {'fracWall': ('trim',), 'fracSlab': ('top', 'underside'), 'ground': ('top',)}
+FACE_ZONES = ('surface', 'band')
+FACE_KEYS = ('base',) + FACE_ZONES
+# zones a record may hold that this editor does not offer yet: left to the look's material with the reason
+LATER = {'fracWall': ('inside', 'caps', 'ends'), 'fracSlab': ('edges', 'inside'), 'ground': ('sides',)}
+LATER_WORDS = {
+    'inside': "what a break shows inside the wall is not offered yet: a game run could not see what those faces draw "
+              "(F-601), so they keep the look's own material",
+    'caps': "a wall's top and bottom have no slot of their own yet (they draw in its trim's: name the trim); a zone of "
+            "their own waits for the split wall (stage M3)",
+    'ends': "a wall's ends draw as its faces do: they take its faces' materials; a zone of their own waits for the split "
+            "wall (stage M3)",
+    'edges': "a floor's or roof's edges draw in its top's slot: name the top; a zone of their own waits for stage M3",
+    'sides': "a ground shape's sides draw in its top's slot: name the top; a zone of their own waits for stage M3",
+}
+ZONE_ORDER = ('A.surface', 'A.band', 'B.surface', 'B.band', 'trim', 'top', 'underside', 'inside', 'caps', 'ends',
+              'edges', 'sides')
+# the mapping role a zone's own mapping is read as (uv_mapping.ROLES); a trim takes none
+MAPPING_ROLE = {'surface': 'faces', 'band': 'faces', 'top': 'top', 'underside': 'underside'}
+CUSTOM = ('custom-material', "names a material made from pictures (%s revision %s): those are not in this editor yet, "
+                             "so the Build keeps the look's own material there; name a game material by its path "
+                             "instead, {\"game\": \"Package.Group.Name\"}")
+
+
+def _record(value):
+    return isinstance(value, dict)
+
+
+def is_entry(value):
+    """Whether a face's value in `sides` is the entry form ({base?, surface?, band?}), not a letter or {look, side}."""
+    return _record(value) and 'look' not in value and 'side' not in value
+
+
+def face_base(value, X):
+    """What face X shows: its value's base (the value itself for a letter or {look, side}; an entry's `base`, its own
+    side X where it gives none)."""
+    if is_entry(value):
+        return value.get('base', X)
+    return value
+
+
+def face_zones(value):
+    """A face's named zones, {surface?, band?} ({} for a letter or {look, side})."""
+    return {k: value[k] for k in FACE_ZONES if k in value} if is_entry(value) else {}
+
+
+def bases(sides):
+    """A wall's `sides` as its shape reads them (wall_profile.shown_sides' values): each face's base, the faces
+    showing their own side left out; None where none is left."""
+    if not _record(sides):
+        return sides
+    out = {}
+    for X, value in sides.items():
+        base = face_base(value, X)
+        if base != X:
+            out[X] = base
+    return out or None
+
+
+def path_of(entry):
+    """A zone's game material path, or None (a material from pictures, a malformed zone)."""
+    m = entry.get('material') if _record(entry) else None
+    return m.get('game') if _record(m) and isinstance(m.get('game'), str) else None
+
+
+def _numbers(g):
+    if not _record(g) or g.get('kind') not in KINDS:
+        return None
+    n = g.get(KINDS[g['kind']])
+    return n if _record(n) else None
+
+
+def _base_problem(value, X):
+    if value in ('A', 'B'):
+        return None
+    look = value.get('look') if _record(value) else None
+    if (_record(value) and set(value) == {'look', 'side'} and value['side'] in ('A', 'B') and _record(look)
+            and isinstance(look.get('mesh'), str) and '.' in look['mesh'] and isinstance(look.get('measure'), int)
+            and not isinstance(look.get('measure'), bool) and look['measure'] >= 1 and set(look) <= {'mesh', 'measure'}):
+        return None
+    return ('face-base', "face %s's base is what it shows: 'A' or 'B', a side of the wall's own look, or {look: {mesh, "
+                         "measure}, side}, a side of another" % X)
+
+
+def zone_problem(entry, zone, kind):
+    """Whether a zone's entry has the form the module says: None, or (code, words). `zone` its key ('surface', 'band',
+    'trim', 'top', 'underside', or a reserved one), `kind` the request's."""
+    if not _record(entry) or set(entry) - {'material', 'mapping'} or 'material' not in entry:
+        return ('zone', 'a zone is {material: {"game": "Package.Group.Name"}, mapping?} (the %s has %r)' % (zone, entry))
+    problem = asset_refs.reference_problem(entry['material'], 'material')
+    if problem:
+        return (problem[0], 'the %s: %s' % (zone, problem[1]))
+    if 'mapping' in entry:
+        role = MAPPING_ROLE.get(zone)
+        if kind == 'ground' and zone == 'top':
+            role = 'top'
+        if role is None:
+            return ('zone-mapping', "the %s takes no mapping of its own: %s" % (
+                zone, "a trim's strips keep their own" if zone == 'trim' else 'it is not offered yet'))
+        try:
+            uv_mapping.check({'surfaces': {role: entry['mapping']}})
+        except uv_mapping.MappingError as error:
+            return ('zone-mapping', 'the %s\'s mapping: %s' % (zone, error))
+    return None
+
+
+def problem(generated):
+    """Whether a made piece's request names its zones' materials in the module's form: None (it names none, or names
+    them so), or (code, words)."""
+    n = _numbers(generated)
+    if n is None:
+        return None
+    kind = generated['kind']
+    sides = n.get('sides') if kind == 'fracWall' else None
+    entries = [(X, v) for X, v in sides.items() if is_entry(v)] if _record(sides) else []
+    for X, v in sides.items() if _record(sides) else ():
+        if _record(v) and not is_entry(v) and set(v) - {'look', 'side'}:
+            return ('face-entry', "face %s shows {look, side}, or its entry {base?, surface?, band?} names what it "
+                                  "shows as its base (it has %s)" % (X, ', '.join(sorted(map(str, v)))))
+    if 'materials' not in n and not entries:
+        return None
+    if generated.get('version') != FREE_VERSION[kind] or n.get('free') != 1:
+        return ('zones-free', "materials are named on a made piece of the free form (numbers with free 1, version %d): "
+                              "its numbers are an older form, which the editor writes anew when it is edited"
+                % FREE_VERSION[kind])
+    if 'materials' in n:
+        m = n['materials']
+        known = ZONES[kind] + LATER[kind]
+        if not _record(m) or not m:
+            return ('materials', "a made piece's materials are {zone: {material}}, its zones %s" % ', '.join(ZONES[kind]))
+        extra = sorted(str(k) for k in m if k not in known)
+        if extra:
+            return ('zone-unknown', 'a %s has no zone %s (its zones: %s%s)' % (
+                KINDS[kind], ', '.join(extra), ', '.join(ZONES[kind]),
+                '; a face names its surface and band in its sides entry' if kind == 'fracWall' else ''))
+        for zone in sorted(m):
+            p = zone_problem(m[zone], zone, kind)
+            if p:
+                return p
+    for X, v in entries:
+        extra = sorted(str(k) for k in v if k not in FACE_KEYS)
+        if extra or not any(k in v for k in FACE_ZONES):
+            return ('face-entry', "face %s's entry is {base?, surface?, band?} with a surface or a band (it has %s)"
+                    % (X, ', '.join(sorted(map(str, v))) or 'nothing'))
+        if 'base' in v:
+            p = _base_problem(v['base'], X)
+            if p:
+                return p
+        for zone in FACE_ZONES:
+            if zone in v:
+                p = zone_problem(v[zone], zone, kind)
+                if p:
+                    return ('%s' % p[0], 'face %s: %s' % (X, p[1]))
+    return None
+
+
+def named(generated):
+    """[(zone, entry)] of every zone the request names (problem's form assumed), in ZONE_ORDER."""
+    n = _numbers(generated)
+    if n is None:
+        return []
+    out = {}
+    if generated['kind'] == 'fracWall' and _record(n.get('sides')):
+        for X in 'AB':
+            for zone, entry in face_zones(n['sides'].get(X)).items():
+                out['%s.%s' % (X, zone)] = entry
+    for zone, entry in (n.get('materials') or {}).items() if _record(n.get('materials')) else ():
+        out[zone] = entry
+    return [(z, out[z]) for z in ZONE_ORDER if z in out]
+
+
+def left(generated):
+    """[(zone, code, words)] of the zones of a well-formed request that the rule itself leaves to the look's own
+    material: a material from pictures (reserved), a zone not offered yet (LATER)."""
+    out = []
+    kind = (generated or {}).get('kind')
+    for zone, entry in named(generated):
+        base = zone.split('.')[-1]
+        ref = entry.get('material') if _record(entry) else None
+        if kind in LATER and base in LATER[kind]:
+            out.append((zone, 'zone-not-offered', LATER_WORDS[base]))
+        elif _record(ref) and 'asset' in ref:
+            out.append((zone, CUSTOM[0], CUSTOM[1] % (ref.get('asset'), ref.get('revision'))))
+    return out
+
+
+def document_paths(document):
+    """The game material paths a project's added records (or a prefab's pieces) name on their zones, each once, in
+    their order."""
+    out = []
+    records = (document or {}).get('added') if isinstance((document or {}).get('added'), list) else (document or {}).get('pieces')
+    for rec in records if isinstance(records, list) else ():
+        g = rec.get('generated') if _record(rec) else None
+        if not _record(g) or g.get('kind') not in KINDS or problem(g):
+            continue
+        for _, entry in named(g):
+            path = path_of(entry)
+            if path and path not in out:
+                out.append(path)
+    return out
+
+
+def stripped(generated):
+    """The request as its shape reads it: a wall's sides as their bases (bases) and no `materials`; the request itself
+    where it names none."""
+    n = _numbers(generated)
+    if n is None or not named(generated):
+        return generated
+    key = KINDS[generated['kind']]
+    out = {k: v for k, v in n.items() if k != 'materials'}
+    if 'sides' in out:
+        sides = bases(out['sides'])
+        if sides:
+            out['sides'] = sides
+        else:
+            del out['sides']
+    return dict(generated, **{key: out})
+
+
+__all__ = ['KINDS', 'FREE_VERSION', 'ZONES', 'FACE_ZONES', 'LATER', 'ZONE_ORDER', 'MAPPING_ROLE', 'is_entry',
+           'face_base', 'face_zones', 'bases', 'path_of', 'zone_problem', 'problem', 'named', 'left', 'document_paths',
+           'stripped']
