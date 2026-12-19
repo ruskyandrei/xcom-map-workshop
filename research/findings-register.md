@@ -7094,6 +7094,34 @@ truck stop's convenience store window, a pane facing away from the sun).
   neighbouring tile worked: read the soldier's place after a teleport.
 - A room was drawn cut away in some pictures with the look-at in or near it, and whole in others; not settled.
 
+## Materials made from pictures in the editor (the asset library plan, stage L4b)
+
+### F-890 · The kit's five pairs in the material view: each read right, and drawn at the picture's hue under the stage's sun
+**Measured** (19 December 2026, stage L4b, a scratch library on a test server, headless; the kit's pictures read from
+`private/assets`, nothing of them committed).
+- Each pair dropped on the view together opened a draft with both read by name: `<Stem>_BaseColor` the colour,
+  `<Stem>_NormalDX` the normal with its green DirectX, chosen by its name; the names proposed were Dune sand, Dry
+  wash, Limewash, Sandstone and Blue dado, each 1,024 square, its sizes offered at 256, 512 and 1,024 (0.04, 0.17 and
+  0.67 MB in the game each texture). Saved with the kit's repeats (288, 288, 192, 168, and 192 Along for the dado).
+- The samples' mean colour against the colour picture's, the floor slab near and the wall above its band, in the Game
+  look under the stage's own light: once the stage sun's colour (the game's noon, sRGB 255, 245, 215) is divided out,
+  the hue is within 1.5 degrees of the picture's for the four even surfaces (dune sand 31.0 against 31.9, dry wash
+  28.5 against 29.7, limewash 33.0 against 32.1, sandstone 29.7 against 30.0), the floor at 0.81 to 0.84 of the
+  picture in linear light and the wall, which takes the sun at a slant, about 0.5. As drawn, the pale limewash reads
+  3.8 degrees warmer than its picture (36.7 against 32.9): the noon sun's colour, as in the game. The dado's patterned
+  picture is not an even colour, so a part of it measures nothing.
+- So the page draws the Build's textures at their own colours; a sample looking warmer than the picture is the stage
+  sun's colour, and a map's light (As in map) warms it further, as EXP-199 found in the game (F-812).
+
+### F-891 · A material saved again left the pieces naming it drawn in their old answer
+**Fixed** (19 December 2026, stage L4b, found by its browser check).
+- The page asks the server once for each made piece's zones (`POST /materials/zones.json`, kept by the piece's key).
+  A material from pictures saved as its next revision changed nothing of a piece naming it, so the piece kept the
+  old answer: it drew the old revision and its row never offered "Update to revision n".
+- A save now asks every made piece naming the material anew (made_zone_wiring.js `materialSaved`): each draws the
+  library's revision, as a Build would, and its row offers the update; the zone keeps the revision it names until the
+  update is taken (one undo step).
+
 ## The asset view's light (the asset library plan, stage L3b)
 
 ### F-630 · A model's live light in the Game look draws faces turned to the sun dark, changing as the camera turns
