@@ -210,6 +210,11 @@ CHECKS = (
           'previewed and saved, the Tiles view drawn and redrawn, a bundle exported and imported into a second library '
           '(--second-port), a conflict kept as both',
           needs=('projects',), when=ON_BAR, full=False),
+    Check('asset-light', lambda c: __import__('browser_assets').check_asset_light(c),
+          'the asset view\'s light and looks (stage L3b): Source look and Compare\'s divider, Game camera, the Lightmap '
+          'view, the stage\'s sun and test light by their gizmos (Snap off and on), and where an install is set a Bake '
+          'preview run to its end, made stale, cancelled and left behind by opening another model',
+          needs=('projects',), when=ON_BAR, full=False),
     Check('library', lambda c: check_library(c.page, c.is_bar), 'the Add panel: this map\'s pieces'),
     Check('cover', on_page(check_cover), 'cover blocks and invisible floors'),
     Check('floor-placing', lambda c: check_floor_placing(c.page, c.is_bar), 'floor pieces placed and stacked'),
@@ -539,6 +544,7 @@ ALL_RUNS = (
     dict(name='models', map='URB_Bar', smoke=['--projects', '--only', 'models'], assets=True),
     # (its server's scratch assets folder starts empty: the library's first import)
     dict(name='assets', map='URB_Bar', smoke=['--projects', '--only', 'assets']),
+    dict(name='asset-light', map='URB_Bar', smoke=['--projects', '--only', 'asset-light'], assets=True),
     dict(name='editing', map='URB_Bar', smoke=['--projects', '--only', 'made-prefab,modals,reset-all,draw-errors,look-undo,failed-reads,'
                                                                         'let-go,paste-buildings,squad-read,ladder-floor,small-defects,'
                                                                         'grid-panel,made-break,made-openings,rock-corner,select-kind,diagonal,'

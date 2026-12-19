@@ -153,6 +153,14 @@ def generate(ctx):
 - `mapmaker check cover <key>` on a quick build: a model is judged as one thing over its built collision. A side
   that ends 32 to 56 units into a tile (`cover-gap`) fills that tile, and the tile beyond is too far for cover: move or
   scale the model so its face is within 32 units of a tile line or 56 or more into the tile.
+- `mapmaker shots asset <id>` looks at the model before it is placed: the editor's asset view in the Game look from
+  the battle camera (the game's own zoom, and near), in the Source look (the file as a glTF viewer draws it: where the
+  two differ, the Build changed it, and the Notes of `mapmaker asset show <id>` say how) and in the Collision, Tiles
+  and Lightmap views (the charts the Build lays its light on, at the model's density). `--baked` also lights it by a
+  Bake preview: the Build's own relight of the model alone on the blank stage, which takes a Build's time once and is
+  kept for the same inputs; its pictures show the light the game will give it, and the Tiles picture is then its
+  build's own tiles, not the forecast. `--light map` with `--map <map>` takes the live pictures under that map's light.
+  The shot list (`shots.json`) gives each picture's look, view, camera and light.
 - `mapmaker asset show <id>` says what one placement would add to the map on disk and in the game's memory, before
   any build; `mapmaker check size <key>` says what the build's models did add ("Your assets"). Custom textures stay
   in the game's memory all battle.

@@ -21,7 +21,9 @@ const POLL = 400;
 export function createAssetBake({ $, flashHint, hasExtension, now, parts, stage, turn, look, shown = () => {} }) {
   let job = null, jobFor = null, poll = null, error = null, estimate = null;
   // the preview the model is lit by now: { request, preview, light (the stage's baked light), kept }
-  let bound = null, newest = null, token = 0, binding = null;
+  let bound = null, newest = null, token = 0;
+  // (the Lightmap view draws the model's parts its own way while it is on: no preview is put on them meanwhile)
+  let suspended = false;
 
   const requestNow = () => {
     const v = now();
@@ -46,7 +48,7 @@ export function createAssetBake({ $, flashHint, hasExtension, now, parts, stage,
       if (mine !== token) return false;
       await light.setBuild(preview.light);
       const lit = await light.load();
-      if (mine !== token) { light.reset(); return false; }
+      if (mine !== token || suspended) { light.reset(); return false; }
       if (!lit) throw new Error(light.state().why ?? 'its lightmaps could not be read');
       const placement = preview.light.models.placements[0];
       light.refresh({ built: new Map([['model', { model: true, key: preview.key, parts: placement.parts.map(p => p.component), layout: file }]]) });
@@ -61,6 +63,7 @@ export function createAssetBake({ $, flashHint, hasExtension, now, parts, stage,
   }
   // (the newest preview made or found, its request, and whether it lights the model: stale ones never do)
   async function settle() {
+    if (suspended) { release(); draw(); return; }
     const req = requestNow();
     const stale = newest ? staleReasons(newest.request, req) : [];
     if (newest && !stale.length && bound?.preview !== newest.preview) await bind(newest.preview, newest.request, newest.kept);
@@ -82,8 +85,9 @@ export function createAssetBake({ $, flashHint, hasExtension, now, parts, stage,
   }
   /** A model opened, or read again: the old preview let go, a kept one of the view's inputs looked for. */
   function loaded() {
-    stopPoll();
-    if (job?.state === 'running' && jobFor !== now()?.aid) void cancel(true);
+    // (a job for another model is cancelled and forgotten: its answer lights nothing; one for this model, read again
+    // after a save, is followed on, and its answer is stale where the model changed)
+    if (job?.state === 'running' && jobFor !== now()?.aid) { void cancel(true); job = null; stopPoll(); }
     release(); newest = null; error = null; estimate = null;
     const v = now();
     if (!v) { draw(); return; }
@@ -178,6 +182,8 @@ export function createAssetBake({ $, flashHint, hasExtension, now, parts, stage,
 
   return {
     loaded, changed, closed, bake, cancel, draw,
+    /** The Lightmap view on (true: the preview's light taken off the parts, none put on) or off (put back). */
+    suspend: on => { suspended = Boolean(on); void settle(); },
     /** The view drawn with the preview's light lent to the shared uniforms (only while it lights the model). */
     hold: drawIt => (bound ? bound.light.hold(drawIt) : drawIt()),
     get lit() { return Boolean(bound); },

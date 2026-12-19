@@ -103,13 +103,22 @@ export function createStageLight({ $, camera, controls, renderer, world, stage, 
     bulb.material.color.copy(linear(state.test.color));
     point.position.copy(at);
   }
+  // (a picture of the model: the markers and the gizmos hidden, as `mapmaker shots asset` takes it)
+  let hidden = false;
   function place() {
     if (!state) return;
-    helpers.visible = true;
+    helpers.visible = !hidden;
     sunMarker.visible = sunLine.visible = !mapMode();
     bulb.visible = ring.visible = state.test.on;
     drawSun(); drawLight();
     sunGizmo.place(); lightGizmo.place();
+    if (hidden) { sunGizmo.setMode('off'); lightGizmo.setMode('off'); }
+  }
+  /** For a picture: the markers and the gizmos hidden (true), or shown again. */
+  function forPicture(on) {
+    hidden = Boolean(on);
+    if (hidden) { letGo(); pick('model'); }
+    place();
   }
   /** Each frame while a model is open, after the map's lighting has set the scene's: the stage's sun put in its place. */
   function tick() {
@@ -235,8 +244,24 @@ export function createStageLight({ $, camera, controls, renderer, world, stage, 
             el('p', { className: 'lightnote', textContent: mapMode() ? stageWords('map', mapName()) : stageWords('stage', mapName()) })];
   }
 
+  /** The test hooks': where on the screen a ring of the sun's gizmo is nearest the camera ('Y' its heading's, 'X' its
+   *  height's), as TransformControls sizes it, or null while the sun is not picked. */
+  function ringPoint(axis) {
+    if (picked !== 'sun' || !sunGizmo.enabled) return null;
+    const at = sunGizmo.proxy.position, q = sunGizmo.proxy.quaternion, c = sunGizmo.controls;
+    const factor = at.distanceTo(camera.position) * Math.min(1.9 * Math.tan(Math.PI * camera.fov / 360) / camera.zoom, 7);
+    const r = 0.5 * factor * c.size / 4;
+    const normal = (axis === 'Y' ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)).applyQuaternion(q);
+    const toEye = camera.position.clone().sub(at);
+    const inPlane = toEye.sub(normal.clone().multiplyScalar(toEye.dot(normal)));
+    if (inPlane.lengthSq() < 1e-9) return null;
+    return projector()(at.clone().add(inPlane.normalize().multiplyScalar(r)));
+  }
+
   return {
-    opened, closed, boxed, tick, setMode, letGo, panel, pick,
+    opened, closed, boxed, tick, setMode, letGo, panel, pick, ringPoint, forPicture,
+    /** The test hooks': the gizmo's middle on the screen (the test light's), or null. */
+    gizmoPoint: () => (picked === 'light' && lightGizmo.enabled ? projector()(lightGizmo.proxy.position) : picked === 'sun' && sunGizmo.enabled ? projector()(sunGizmo.proxy.position) : null),
     /** What a Bake preview is given of it (the sun as the view draws it in As in map). */
     inputs: () => (state ? stageInputs(state, mapMode() ? mapSun() : null) : null),
     /** Whether a Bake preview lights the model (the test light then drawn by it, not live). */

@@ -17,8 +17,17 @@ the other port of its pair), then imported again there after that library change
 both.
 
 Its run's server starts with an empty scratch assets folder (never the owner's): a server whose library is not empty
-skips the empty side's part."""
+skips the empty side's part.
+
+check_asset_light (browser_smoke.py --only asset-light; stage L3b) opens the fixture model (browser_models.FIXTURE)
+in the asset view: the Source look drawn from its file and Compare's divider dragged; Game camera's pose and its turn;
+the Lightmap view at two densities; the stage's sun turned by each ring of its gizmo and the test light moved by its
+own, Snap off (nothing rounded) and Snap on (the angular step). Where an install is set: a Bake preview run to its end
+(the model lit by it, the Tiles view reading its build's tiles), made stale by a size change and current again on
+undo; one cancelled while it builds; and one left behind by opening another model before its answer (cancelled, and
+lighting nothing)."""
 import base64
+import math
 import struct
 import sys
 import tempfile
@@ -406,6 +415,210 @@ def check_exchange(ctx, page, aid, folder):
         if other is not None:
             other.close()
         smoke.stop_server(proc, log, port)
+
+
+def asset_info(page):
+    return page.evaluate('() => viewer.assetView.info()')
+
+
+def open_model(page, aid):
+    page.evaluate(f"() => viewer.assetView.open({aid!r})")
+    page.wait_for_function(f"() => viewer.assetView.info()?.id === {aid!r}", timeout=60000)
+
+
+def check_source_and_camera(page):
+    """Source: the file in its own standard materials; Compare: the divider dragged; Game camera: the pose and a turn."""
+    page.locator('#lighting button[data-value="source"]').click()
+    page.wait_for_function("() => viewer.assetView.info().source.status === 'ready'", timeout=60000)
+    src = asset_info(page)['source']
+    assert src['meshes'] >= 1 and src['standard'] == src['meshes'], src
+    assert page.locator('#lookCompare').is_disabled()
+    page.wait_for_function("() => document.querySelector('#dragHint').textContent.includes('glTF viewer')", timeout=20000)
+    page.locator('#lighting button[data-value="game"]').click()
+    page.wait_for_function("() => !document.querySelector('#lookCompare').disabled", timeout=10000)
+    page.locator('#lookCompare').click()
+    page.wait_for_function('() => viewer.assetView.info().source.comparing', timeout=10000)
+    grip = page.locator('.lookdividergrip').bounding_box()
+    x, y = grip['x'] + grip['width'] / 2, grip['y'] + grip['height'] / 2
+    page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x - 120, y, steps=6); page.mouse.up()
+    split = asset_info(page)['source']['split']
+    assert split < 0.48, split
+    page.locator('#lookCompare').click()
+    page.wait_for_function('() => !viewer.assetView.info().source.comparing && document.querySelector(".lookdivider").hidden', timeout=10000)
+    # Game camera: the battle camera's field across, 1256 from the model's foot; C again turns it 45 degrees
+    page.locator('#gameCamera').click()
+    cam = asset_info(page)['camera']
+    w, h = page.evaluate('() => [innerWidth, innerHeight]')
+    aspect = page.evaluate('() => viewer.camera.aspect')
+    expected = 2 * math.degrees(math.atan(math.tan(math.radians(35)) / aspect))
+    assert abs(cam['fov'] - expected) < 1e-6 and cam['turn'] == 0, (cam, expected, w, h)
+    assert abs(math.dist(cam['at'], cam['target']) - 1256) < 1e-6, cam
+    key(page, 'c')
+    assert asset_info(page)['camera']['turn'] == 1
+    key(page, 'f')
+    assert asset_info(page)['camera']['turn'] == -1
+
+
+def check_lightmap(page):
+    """The Lightmap view: a row of the Views list, the layout at the density saved and at another chosen."""
+    key(page, 'Shift+M')
+    page.wait_for_function("() => viewer.assetView.info().lightmap?.cuts >= 1", timeout=60000)
+    lm = asset_info(page)['lightmap']
+    assert lm['edges']['boundary'] > 0 and lm['drawn'] >= 1 and lm['error'] is None, lm
+    assert page.evaluate("() => document.querySelector('#editLightmap').classList.contains('on')")
+    assert 'Lightmap view' in page.locator('#dragHint').inner_text()
+    page.locator('#assetPanel summary', has_text='Light').click()
+    # (the panel is drawn again as the layout comes: a click on a button it has just replaced is tried again)
+    for _ in range(5):
+        page.locator('#assetPanel .seg button', has_text='0.8').click()
+        page.wait_for_timeout(300)
+        if asset_info(page)['edit']['light']['density'] == 0.8:
+            break
+    page.wait_for_function("() => viewer.assetView.info().lightmap?.density === 0.8", timeout=60000)
+    assert 'Lightmap at 0.8 texels a unit' in page.locator('#assetPanel').inner_text()
+    key(page, 'Control+z')
+    key(page, 'Shift+N')
+    page.wait_for_function('() => viewer.assetView.info().lightmap === null', timeout=10000)
+
+
+def check_stage_gizmos(page):
+    """The stage's sun turned by its heading's ring and its height's, and the test light moved, Snap off and on."""
+    set_snap(page, 'off')
+    page.evaluate("() => viewer.assetView.stageLight.setMode('stage')")
+    key(page, 'c')      # (the battle camera's distance: the sun's marker in sight)
+    page.evaluate("() => viewer.assetView.stageLight.set({ sun: { heading: 225, height: 50 }, test: { on: true } })")
+    page.wait_for_timeout(300)
+    at = asset_info(page)['stage']['sunAt']
+    assert at, 'the sun\'s marker is in sight'
+    page.mouse.click(*at)
+    page.wait_for_function("() => viewer.assetView.info().stage.picked === 'sun'", timeout=10000)
+    for axis, field, dx, dy in (('Y', 'heading', 37, 0), ('X', 'height', 0, -29)):
+        before = asset_info(page)['stage']['sun']
+        x, y = page.evaluate(f"() => viewer.assetView.stageLight.ringPoint('{axis}')")
+        page.mouse.move(x, y); page.wait_for_timeout(150)
+        page.mouse.down(); page.mouse.move(x + dx, y + dy, steps=8); page.mouse.up()
+        page.wait_for_timeout(150)
+        after = asset_info(page)['stage']['sun']
+        assert after[field] != before[field], (axis, before, after)
+        # (Snap off: as dragged, not stepped to a whole degree)
+        assert abs(after[field] - round(after[field])) > 1e-6, (axis, after)
+    # Snap on: the change in the angular step
+    set_snap(page, 'fine')
+    before = asset_info(page)['stage']['sun']
+    x, y = page.evaluate("() => viewer.assetView.stageLight.ringPoint('Y')")
+    page.mouse.move(x, y); page.wait_for_timeout(150)
+    page.mouse.down(); page.mouse.move(x + 60, y, steps=8); page.mouse.up()
+    after = asset_info(page)['stage']['sun']
+    turned = (after['heading'] - before['heading']) % 360
+    assert after['heading'] != before['heading'] and min(turned % 15, 15 - turned % 15) < 0.01, (before, after)
+    set_snap(page, 'off')
+    key(page, 'Escape')
+    page.wait_for_function("() => viewer.assetView.info().stage.picked === 'model'", timeout=10000)
+    # the test light: picked by its bulb, moved by its gizmo's middle
+    page.evaluate("""() => { const b = viewer.assetView.info().box;
+      viewer.assetView.stageLight.set({ test: { on: true, at: [b[3] + 40, (b[1] + b[4]) / 2, b[5] + 30] } }); }""")
+    page.wait_for_timeout(300)
+    page.mouse.click(*asset_info(page)['stage']['lightAt'])
+    page.wait_for_function("() => viewer.assetView.info().stage.picked === 'light'", timeout=10000)
+    before = asset_info(page)['stage']['test']['at']
+    x, y = page.evaluate('() => viewer.assetView.stageLight.gizmoPoint()')
+    page.mouse.move(x, y); page.wait_for_timeout(150)
+    page.mouse.down(); page.mouse.move(x + 33, y + 7, steps=8); page.mouse.up()
+    after = asset_info(page)['stage']['test']['at']
+    assert after != before and any(abs(v - round(v)) > 1e-6 for v in after), (before, after)
+    key(page, 'Escape')
+    # its switch, colour and brightness in the Light section, and what a Bake preview is given of it
+    inputs = asset_info(page)['stage']['inputs']
+    assert inputs['light'] and inputs['light']['location'] == [round(v, 4) for v in after], inputs
+
+
+def bake_job(page):
+    page.wait_for_function("() => viewer.assetView.info().bakePreview.job?.state === 'running'", timeout=60000)
+    return asset_info(page)['bakePreview']['job']['id']
+
+
+def job_state(page, job):
+    return page.evaluate(f"() => fetch('/assets/bakes/{job}.json', {{ cache: 'no-store' }}).then(r => r.json())")['state']
+
+
+def check_bake(page, other):
+    """Bake preview: run to its end, stale after a size change and current again on undo; cancelled; left behind."""
+    sys.path.insert(0, str(HERE.parent))
+    from settings import load_settings
+    if not load_settings().get('game'):
+        return skip('asset-light', 'Bake preview builds: needs a game install in the settings')
+    # (inputs of this run's own: a kept preview of another run's is not this check's)
+    page.evaluate("() => viewer.assetView.stageLight.set({ test: { on: true, at: [150 + Math.random() * 50, -120, 140] } })")
+    assert 'Bake preview: about' in page.locator('#assetBake').get_attribute('title')
+    page.locator('#assetBake').click()
+    job = bake_job(page)
+    assert page.locator('#assetBakeCancel').is_visible() and page.locator('#assetLightChip').inner_text().startswith('Baking')
+    page.wait_for_function('() => { const b = viewer.assetView.info().bakePreview; return !b.job && (b.shown || b.error); }', timeout=600000)
+    b = asset_info(page)['bakePreview']
+    assert b['shown'] and not b['error'] and b['light']['build']['models'] == 1, b
+    assert page.locator('#assetLightChip').inner_text() == 'Baked' and job_state(page, job) == 'ready'
+    # the Tiles view reads its build's tiles, and says so
+    key(page, 'Shift+I')
+    page.wait_for_function('() => viewer.assetView.info().builtTiles !== null', timeout=20000)
+    assert 'Bake preview\'s build made them' in page.evaluate("() => document.querySelector('#assetPanel').textContent")
+    key(page, 'Shift+N')
+    # stale after a size change (the top handle dragged), current again on undo
+    key(page, 'h')
+    x, y = page.evaluate("() => viewer.assetView.handlePoint('z')")
+    page.mouse.move(x, y); page.wait_for_timeout(150)
+    page.mouse.down(); page.mouse.move(x, y - 30, steps=6); page.mouse.up()
+    page.wait_for_function("() => viewer.assetView.info().bakePreview.stale.includes('its size')", timeout=10000)
+    assert not asset_info(page)['bakePreview']['shown'] and page.locator('#assetLightChip').inner_text() == 'Live light'
+    assert 'Stale: its size changed' in page.locator('#assetBakeLine').inner_text() or page.locator('#assetBakeLine').is_hidden()
+    key(page, 'Control+z')
+    page.wait_for_function('() => viewer.assetView.info().bakePreview.shown', timeout=30000)
+    key(page, 'g')
+    # cancelled while it builds: the server's job says so, the model lit as before
+    page.evaluate("() => viewer.assetView.stageLight.set({ sun: { heading: 100 + Math.random() * 60 } })")
+    page.locator('#assetBake').click()
+    job = bake_job(page)
+    page.locator('#assetBakeCancel').click()
+    page.wait_for_function('() => !viewer.assetView.info().bakePreview.job', timeout=120000)
+    assert job_state(page, job) == 'cancelled', job_state(page, job)
+    assert not asset_info(page)['bakePreview']['shown']
+    # another model opened before the answer: the job cancelled, its answer lighting nothing
+    page.evaluate("() => viewer.assetView.stageLight.set({ sun: { heading: 10 + Math.random() * 60 } })")
+    page.locator('#assetBake').click()
+    job = bake_job(page)
+    open_model(page, other)
+    end = time.time() + 120
+    while job_state(page, job) == 'running' and time.time() < end:
+        page.wait_for_timeout(500)
+    assert job_state(page, job) == 'cancelled', job_state(page, job)
+    page.wait_for_timeout(1500)
+    b = asset_info(page)['bakePreview']
+    assert not b['shown'] and not b['job'] and asset_info(page)['id'] == other, b
+
+
+def check_asset_light(ctx):
+    """Stage L3b in the asset view (the module's notes)."""
+    errors = []
+    if not ctx.args.projects:
+        return skip('asset-light', 'needs --projects', whole=True)
+    page = open_viewer(ctx.browser, ctx.page.url, errors, expected=EXPECTED)
+    try:
+        from browser_models import FIXTURE
+        if not any(m['id'] == FIXTURE for m in listing(page)['models']):
+            return skip('asset-light', f'the fixture model {FIXTURE}: the run puts it in the server\'s scratch assets folder', whole=True)
+        other = page.evaluate(f"""() => fetch('/assets/models/{FIXTURE}/duplicate', {{ method: 'POST', headers: {{ 'Content-Type': 'application/json' }},
+                                     body: JSON.stringify({{ name: 'Smoke crate other' }}) }}).then(r => r.json()).then(j => j.id)""")
+        open_model(page, FIXTURE)
+        check_source_and_camera(page)
+        check_lightmap(page)
+        check_stage_gizmos(page)
+        check_bake(page, other)
+        page.locator('#assetButton').click()
+        page.locator('#assetClose').click()
+        page.wait_for_function('() => !viewer.assetView.isOpen', timeout=60000)
+        assert page.evaluate("() => document.querySelector('#lighting').value") in ('game', 'neutral')
+        assert not errors, errors
+    finally:
+        page.close()
 
 
 def check_assets(ctx):

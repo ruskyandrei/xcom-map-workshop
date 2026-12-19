@@ -44,7 +44,7 @@ import { createAssetBake } from './asset_bake.js';
 import { SOURCE_WORDS, createSourceLook } from './source_look.js';
 import { createLightmapView } from './asset_lightmap_view.js';
 import { buildNotes } from './asset_lightmap_rules.js';
-import { gameCameraPose } from './game_camera.js';
+import { fitZoom, gameCameraPose } from './game_camera.js';
 import { lightLayout } from './asset_api.js';
 import { withoutLocalLights } from './lighting.js';
 import { TURNS, TURN_WORDS, createTilesView } from './asset_tiles_view.js';
@@ -673,7 +673,9 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     builtTiles = null; counts = null;
     stageLight.opened(boxNow());
     bake.loaded();
-    void sourceLook.load(record).then(ok => { if (!ok && $('lighting').value === 'source' && state?.record === record) flashHint(`Source look: ${sourceLook.error}`); });
+    void sourceLook.load(record).then(ok => {
+      if ($('lighting').value === 'source' && state?.record === record) flashHint(ok ? SOURCE_WORDS : `Source look: ${sourceLook.error}`);
+    });
     if (assetLightmap) void showLightmap();
     render();
     void modelWeight(aid, projectId()).then(w => { if (state?.aid === aid && state.record === record) { state.weight = w; render(); } }).catch(() => null);
@@ -705,7 +707,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     glowNow(state.base);
     fadeModel(false); dropFaint();
     state = null; sizing = false; handlesLayer.visible = false; extra = null;
-    bake.closed(); stageLight.closed(); lightmapView.hide(); setAssetLightmap(false);
+    lightmapView.hide(); bake.closed(); bake.suspend(false); stageLight.closed(); setAssetLightmap(false);
     sourceLook.clear(); $('lookCompare').classList.remove('on'); $('lookCompare').setAttribute('aria-pressed', 'false');
     if ($('lighting').value === 'source') $('lighting').querySelector(`[data-value="${lookBefore ?? 'game'}"]`)?.click();
     camera.fov = EDITOR_FOV; camera.updateProjectionMatrix(); cameraTurn = -1;
@@ -774,7 +776,8 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const next = Boolean(on) && Boolean(state);
     if (next) { if (assetCollision) setCollision(false); if (assetTiles) setTiles(false); }
     setAssetLightmap(next);
-    if (next) void showLightmap(); else lightmapView.hide();
+    // (the Bake preview's light comes off the parts while the Lightmap view draws them, and goes back after)
+    if (next) { bake.suspend(true); void showLightmap(); } else { lightmapView.hide(); bake.suspend(false); }
     lightButton();
     if (state) { restingHint(); render(); }
   }
@@ -784,11 +787,15 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     return lightmapView.show(state.aid, Math.round(k * 1e6) / 1e6, state.edit.light.density).then(ok => { if (state) render(); return ok; });
   }
   /** Game camera (C): the battle camera's view of the model's foot, again turned 45 degrees (the game's turns). */
-  function gameCamera() {
+  /** The battle camera's pose on the model: the next of its eight turns (C), or the turn and zoom given (the test
+   *  hooks', `mapmaker shots asset`'s; zoom 'fit': as near as the game's zoom goes with the whole model in sight). */
+  function gameCamera(at = null) {
     if (!state) return null;
     const b = boxNow();
-    cameraTurn = (cameraTurn + 1) % 8;
-    const pose = gameCameraPose([(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, b[2]], { turn: cameraTurn, zoom: 1, aspect: camera.aspect });
+    cameraTurn = at?.turn !== undefined ? ((at.turn % 8) + 8) % 8 : (cameraTurn + 1) % 8;
+    const radius = Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2;
+    const zoom = at?.zoom === 'fit' ? fitZoom(radius) : at?.zoom ?? 1;
+    const pose = gameCameraPose([(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, b[2]], { turn: cameraTurn, zoom, aspect: camera.aspect });
     camera.fov = pose.fov; camera.near = 2; camera.updateProjectionMatrix();
     camera.position.set(...pose.eye); controls.target.set(...pose.target); controls.update();
     flashHint(`Game camera: the battle camera's view, ${Math.round(pose.fov)}° high (70° across), turn ${cameraTurn * 45}° · C turns it, F frames the model`);
@@ -895,6 +902,13 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
 
   return {
     open, close, tick, draw, setCollision, setTiles, setLightmap, reimported, gameCamera, setCompare,
+    /** For a picture (`mapmaker shots asset`): the gizmos, handles and the stage light's markers put away (true), or
+     *  the move gizmo back (false). */
+    forPicture(on) {
+      if (!state) return;
+      pivotGizmo.setMode(on ? 'off' : 'translate');
+      stageLight.forPicture(on);
+    },
     /** The atmosphere the view draws while a model is open: the stage's own (none) in Stage, the map's (undefined). */
     atmosphere: () => (state && stageLight.mode === 'stage' ? null : undefined),
     stageLight, bake, sourceLook, lightmapView,
