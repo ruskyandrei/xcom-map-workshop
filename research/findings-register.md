@@ -12,6 +12,9 @@ Statuses:
 
 ## Open now
 
+- F-427 (19 December, [EXP-180](experiments/EXP-180-wildfire-roof-sight.md#pod-placement-on-the-mirrored-build)).
+  Two hostile Sectoids shared a position outside the cargo roofs in a direct skirmish (KB-106).
+  The nearby stored tile data matched the original map.
 - F-426 (19 December, [EXP-180](experiments/EXP-180-wildfire-roof-sight.md)). Rebuilding a wide
   roof can reach ladders outside the area checked for rebuild order. Check build predicted lost
   downward links on the crashed supply ship (KB-105).
@@ -3384,6 +3387,13 @@ What was read afterwards:
 
 ## Tiles, cover and placement
 
+### F-427 · Two members of a generated pod share a position on Wildfire
+
+**Open** (19 December 2026, KB-106, [EXP-180](experiments/EXP-180-wildfire-roof-sight.md#pod-placement-on-the-mirrored-build)).
+Two checks of the units and one of their pawns put two hostile Sectoids at the same point
+on tile (50,42,3). The nearby stored links and tile flags matched stock. Whether the
+overlap occurs on the original map or in a campaign remains unknown.
+
 ### F-425 · Three low strips close sight through a sloping cargo roof
 
 **Verified** for the sampled shots and moves on `CSupplyShip_Wildfire` (19 December 2026,
@@ -3395,6 +3405,12 @@ Two end strips at the same height caught another 30 pairs. Trimming other blocks
 the original movement links. The game offered a 60% shot through one end before the end
 change. The final checks covered that corner, both directions through the long side, a shot
 up the slope and movement up it. The exhaustive comparisons were offline.
+
+The [west roof trial](experiments/EXP-180-wildfire-roof-sight.md#mirroring-to-the-west-cargo-roof)
+used a mirrored copy about X −144 and separate sight changes on the west panels. There
+were two extra west roof stops. Checking each side against its own original covered 30,096
+wall-to-roof pairs. In game the west corner and long side blocked sight, the uphill shot
+was available and both uphill moves took one step.
 
 ### F-426 · The rebuild can reach ladders outside the edited pieces
 
@@ -3408,6 +3424,8 @@ less than 0.15 units apiece kept every predicted climb both ways. A soldier reac
 ground at one of them in game. That test cannot distinguish a climb from a drop.
 The workaround protects links after the rebuild. The spawn check reads the stored links
 earlier and could not reach the roof in the offline check.
+Mirroring the assembly onto the west side exposed a fifth ladder, `XComLadder_31`.
+The same workaround preserved its predicted descent after the rebuild.
 
 ### F-421 · A landing added with Tile snap misses the tile centres
 

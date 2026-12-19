@@ -116,3 +116,48 @@ build also reports four original pieces assigned to two floors, present on the s
 For a fourth launch, let the game generate Sectoid pods on the final build. The log requested
 four pods, accepted six candidate locations on the first try and started a tactical skirmish.
 This checks direct startup. It cannot establish which roof tiles a campaign pod can use.
+
+## Mirroring to the west cargo roof
+
+The second trial started from the east-only project in a fresh Workshop library. With
+world axes and Snap off, find `CoverBlock_copy1` in the locked group and use Shift+Alt+X.
+[Mirror X](../../tools/viewer/web/mirror.js) copies around the selection's pivot. With
+the copied first block still active, set its position X to −1131.1491. The ship centre
+is X −144. For a block spanning X from a to b the copy spans −288 − b to −288 − a.
+All 22 extents agreed within 0.00005 units. Clear Blocks sight on the three west panels
+`XComLevelActor_626`, `_628` and `_629`. The original six panel meshes stay in place.
+
+Check build on the first mirrored copy predicted a lost descent on `XComLadder_31`.
+Centring it at (−1776,2160,0) moved it by 0.1423 units on the same tile. On the next
+quick build the predicted order kept all 19 ladders linked both ways. The startup check
+still found 457 destinations cut off on stored links before the rebuild (F-426).
+After the predicted rebuild the same 8,389 stops were reachable in both directions as on
+the original map. No link touching either roof changed. Away from the roofs the partial
+rebuild lost 25 directed links and gained six in the prediction.
+
+For tile comparisons use west X index 76 − east X index. The grid's centre tile is at
+world X −145. Include the two extra west roof stops (29,70,9) and (31,70,9). Against
+the original map all 15,114 west and 14,982 east wall-to-roof pairs matched both ways,
+including 68 unknown directions per side. Across both full roof footprints 344 vertically
+aligned pairs to levels 0–2 stayed blocked both ways. No clear west roof direction was
+lost. The east roof kept the earlier variant's verdicts.
+
+In a fresh battle the wall and roof at (23,57,3) and (30,68,9) had no shot either way.
+The corner from (28,51,9) to (23,48,3) was blocked. The east long side stayed blocked in
+both directions too. The game offered 100% from (26,61,7) to (30,61,9). From the same
+start it moved the soldier one tile to (27,61,8) and, after resetting, one tile to
+(27,62,8). Rebuilding the saved project in a separate workspace reproduced both package
+hashes. The project opened with both groups before importing either separate prefab.
+
+## Pod placement on the mirrored build
+
+A second direct launch with the same package asked for four pods and reached turn one.
+There were nine hostile Sectoids in eight positions, none on either cargo roof. At 117.70
+and 138.11 seconds, units 4 and 6 had the same location (1039,−49,250.15). Both belonged
+to the hostile player and the same squad. Their pawns agreed with the units. An invalid
+location message at tile (21,97,0) concerned the animal player's two units elsewhere.
+
+The overlapping hostiles were at (50,42,3), outside the edited roofs. In the 156 cells at
+X 49–51, Y 41–44 and levels 0–12 the original, east-only and mirrored packages had the same
+tile flags, stored link destinations and traversal types. The same pod placement has not
+been repeated on stock. The reason for the overlap is unknown (F-427).

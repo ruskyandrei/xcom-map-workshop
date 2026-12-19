@@ -9,6 +9,17 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-106 · Two hostile Sectoids can start at the same point on Wildfire
+
+- **What happens.** One direct skirmish on a variant of the crashed supply ship put two members
+  of a pod on tile (50,42,3) at identical coordinates. The battle reached turn one.
+- **Since.** Seen once on 19 December 2026 with Workshop 0.11.1 and LWR 3.00.01.
+- **Workaround.** None verified. When checking startup, compare positions as well as unit counts.
+- **Cause.** Unknown. The nearby stored tile data matched stock. A link to the editor or to the
+  roof changes has not been established.
+- **Finding.** [F-427](research/findings-register.md#tiles-cover-and-placement) and
+  [EXP-180](research/experiments/EXP-180-wildfire-roof-sight.md#pod-placement-on-the-mirrored-build).
+
 ### KB-105 · Rebuilding a wide roof can cost an untouched ladder its way down
 
 - **What happens.** After a change to roof sight and the addition of long cover blocks, Check build
