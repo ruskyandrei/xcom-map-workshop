@@ -32,7 +32,7 @@ import struct
 from package import FormatError
 from effects_metadata import PARAMETER_DISTRIBUTIONS, floats, short, struct_fields
 
-DRAW_VERSION = 8     # 2: a mesh emitter's own textures, and its blend from the material it is drawn with
+DRAW_VERSION = 9     # 2: a mesh emitter's own textures, and its blend from the material it is drawn with
                      # 3: a packed texture's one channel as the opacity; distortion-only emitters not drawn
                      # 4: textures told apart by their pixels (texture_traits): the colour from a picture, the shape
                      #    from a mask (`maskFrom`); `opacity` none where the mask alone shapes it
@@ -41,6 +41,7 @@ DRAW_VERSION = 8     # 2: a mesh emitter's own textures, and its blend from the 
                      # 7: the event, location emitter, orbit, attractor, size by speed, kill box and spawn per unit
                      #    modules followed; `name`; an event-only emitter's record (kind `events`)
                      # 8: a mesh emitter's sections drawn with its MeshMaterial modules' materials (mesh_materials)
+                     # 9: sprite orientation locks (OrientationAxisLock.LockAxisFlags)
 P = 'ParticleModule'
 # the modules the page's simulator follows (effects_preview.js); any other is named in `ignored`
 FOLLOWED = frozenset(P + m for m in (
@@ -51,9 +52,9 @@ FOLLOWED = frozenset(P + m for m in (
     'SubUV', 'MeshRotation', 'MeshRotationRate', 'MeshRotationRateMultiplyLife', 'MeshRotationRateOverLife',
     'KillHeight', 'ParameterDynamic', 'ParameterDynamic_Seeded', 'Orbit', 'AttractorPoint', 'SizeMultiplyVelocity',
     'KillBox', 'SpawnPerUnit', 'LocationEmitter', 'LocationEmitterDirect', 'EventGenerator', 'EventReceiverSpawn',
-    'EventReceiverKillParticles'))
+    'EventReceiverKillParticles', 'OrientationAxisLock'))
 # modules that change nothing the drawing shows (they feed the material or sort the particles): not named as ignored
-SILENT = frozenset(P + m for m in ('ParameterDynamicModulator', 'CameraOffset', 'OrientationAxisLock',
+SILENT = frozenset(P + m for m in ('ParameterDynamicModulator', 'CameraOffset',
                                    'MeshMaterial', 'SourceMovement', 'Required', 'Spawn'))
 # The particle vertex factories (shader_slice.STREAMS): a sprite emitter that steps through sub-images (an
 # interpolation other than none) draws with a SubUV one, one with a dynamic parameter module with a DynamicParameter

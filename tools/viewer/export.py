@@ -186,10 +186,11 @@ import settings
 # 61: use the level's actor list for pieces, lights, decals, buildings, volumes and landings when reopening a build.
 # 62: leave unused trailing floor slots out of editable buildings (Research Outpost).
 # 63: optional Council missions and their layers for compatible stock layouts.
+# 64: sprite axis locks in particle draw data (draw version 9).
 # The library's pieces are not kept by this version (since 24 November 2026: library.piece_folder): a change here to
 # what a piece of another map carries (its meshes, materials or textures as written, or a field of its record) raises
 # library.PIECE_VERSION as well, and tests/test_piece_version.py's fingerprints are written again.
-EXPORT_VERSION = 63
+EXPORT_VERSION = 64
 LIGHT_METADATA_VERSION = 1
 # What reading one piece, texture, record or streamed package of a damaged or modded package can raise, caught alike by
 # every per-piece guard of the export so one unreadable actor never ends the whole map's (review finding 50): the

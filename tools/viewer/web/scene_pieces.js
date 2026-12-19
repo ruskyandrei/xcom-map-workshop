@@ -61,6 +61,21 @@ export function actorPose(source, matrix, sizeBy = source.sizeBy ?? null) {
 // The render matrix that puts a source piece's actor at a game pose and a size (the inverse of actorPose): gizmo.js's.
 export { movedMatrix };
 
+// A skeletal mesh's reference frame inside its component. The skin and the bones share that frame in the GLB.
+// Keep the cached reference vertices as read for vertexBox (the compiler's floor listing).
+function skeletalFrame(mesh) {
+  return mesh.kind === 'skeletal' && (mesh.rotOrigin?.some(Boolean) || mesh.origin?.some(Boolean))
+    ? actorMatrix(mesh.origin ?? [0, 0, 0], mesh.rotOrigin ?? [0, 0, 0]) : null;
+}
+
+/** A placed piece or its preview. The root stays free for the actor and component matrix, including later edits. */
+export function clonePiece(scene, mesh) {
+  if (mesh.kind !== 'skeletal') return scene.clone(true);
+  const root = cloneSkeleton(scene), frame = skeletalFrame(mesh);
+  if (frame) for (const child of root.children) child.applyMatrix4(frame);
+  return root;
+}
+
 export function createScenePieces({ assetUrl, camera, content, coverVersion, drawBroken, flashHint, gltfLoader,
                                     gridOrigin, isMade, loadingState, pickables, renderer, select, textureLoader,
                                     texturePromises, lookChanged, wantFaceTemplate }) {
@@ -387,6 +402,8 @@ gl_Position.z = gl_Position.w * 0.999999;`);
       const gltf = loaded(geometryCache, source.mesh);
       if (!gltf) continue;
       const placed = frame.clone().multiply(new THREE.Matrix4().fromArray(source.matrix));
+      const reference = skeletalFrame(data.meshes[source.mesh]);
+      if (reference) placed.multiply(reference);
       gltf.scene.updateMatrixWorld(true);
       gltf.scene.traverse(mesh => {
         if (!mesh.isMesh) return;
@@ -421,12 +438,11 @@ gl_Position.z = gl_Position.w * 0.999999;`);
       obj.mesh = made.fallback.mesh; obj.materials = [...made.fallback.materials];
       base = await geometryOf(obj);
     }
-    const skinned = data.meshes[obj.mesh].kind === 'skeletal';
-    const root = skinned ? cloneSkeleton(base.scene) : base.scene.clone(true);
+    const root = clonePiece(base.scene, data.meshes[obj.mesh]);
     root.userData.source = obj; root.visible = !obj.hidden && !obj.environment;
     root.userData.flags = obj.initialFlags ? { ...obj.initialFlags } : null;     // its piece flags as the project sets them
     const parts = []; root.traverse(child => { if (child.isMesh) parts.push(child); });
-    if (skinned) for (const part of parts) if (part.isSkinnedMesh) privateSkins.add(part.skeleton);
+    for (const part of parts) if (part.isSkinnedMesh) privateSkins.add(part.skeleton);
     for (let i=0; i<parts.length; ++i) {
       const [plainKey, tint] = materialKey(obj, obj.materials[i]);
       // a sky dome's material is drawn at the far plane (withProgram's sky), and never picked or shadowed

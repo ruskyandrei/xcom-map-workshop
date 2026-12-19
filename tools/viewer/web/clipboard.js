@@ -23,7 +23,7 @@
 // set (the clip, what is being placed, the preview's redraw asked, the Add panel's tab) is
 // editor_state.js's.
 import * as THREE from 'three';
-import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
+import { clonePiece } from './scene_pieces.js';
 import { LEVEL, PL, QUARTER, TILE } from './constants.js';
 import { isFloor } from './cover.js';
 import { CARRIED_KEY, CARRIED_TOLD, CARRIED_WORDS, carriedVolumes, packCarried, unpackCarried, volumeClip } from './carried_clip.js';
@@ -378,7 +378,7 @@ export function createClipboard({ $, actorPose, addedEffect, addedLight, addedOb
       }
       const mesh = drawn?.mesh ?? source.mesh, materials = drawn?.materials ?? source.materials, gltf = loaded(geometryCache, mesh);
       if (!gltf) continue;
-      const root = data.meshes[mesh].kind === 'skeletal' ? cloneSkeleton(gltf.scene) : gltf.scene.clone(true);
+      const root = clonePiece(gltf.scene, data.meshes[mesh]);
       let i = 0;
       root.traverse(part => {
         if (!part.isMesh) return;

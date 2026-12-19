@@ -81,8 +81,8 @@ def read_skeletal(p,index):
         mesh['joints'].extend(joints[i]);mesh['weights'].extend(v/255 for v in vertices[base+12:base+16])
         for channel in range(channels):
             mesh['uvs'][channel].extend(struct.unpack_from('<2f' if full else '<2e',vertices,base+28+channel*uv_size))
-    # Positions are already in reference mesh space. Origin/RotOrigin are import
-    # metadata, not an additional component transform (bounds verify this).
+    # Keep positions and bones together in reference mesh space. The viewer applies
+    # Origin and RotOrigin to both inside the component (scene_pieces.js).
     return mesh
 
 

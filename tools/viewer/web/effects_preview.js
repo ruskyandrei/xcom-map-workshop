@@ -1,6 +1,6 @@
 // The likeness's drawing (private/plans/done/effects-and-sounds-plan.md, Part J2, stage FXV2): a particle system
 // drawn roughly as the game draws it, from its export's draw data (effects_draw.py) stepped by effects_sim.js. Each
-// sprite emitter is one set of instanced quads that face the camera (or lie along their speed), textured with the
+// sprite emitter is one set of instanced quads that face the camera, follow their speed or lock to an axis, textured with the
 // picture and mask the export picked and blended as its material says; each mesh emitter is one instanced mesh.
 // effects_wiring.js owns where and when: this makes a likeness, steps it and lets it go.
 //
@@ -26,11 +26,25 @@ const LEAST_PIXELS = 2;
 const DIM_FLOOR = 0.3;
 const FACING = { PSA_Square: 0, PSA_Rectangle: 1, PSA_Velocity: 2, PSA_TypeSpecific: 0 };
 
-const VERTEX = /* glsl */`
+// The same corners for a sprite's material program and its texture fallback. A lock is in the emitter's
+// frame for local particles and in the game's world axes otherwise. Its sign distinguishes opposite faces.
+function spriteLock(draw) {
+  const flag = draw.modules?.find(m => m.cls === 'OrientationAxisLock')?.LockAxisFlags;
+  const match = /^EPAL_(NEGATIVE_|ROTATE_)?([XYZ])$/.exec(flag);
+  const lock = new THREE.Vector4(0, 0, 0, 0);
+  if (match) {
+    lock.setComponent('XYZ'.indexOf(match[2]), match[1] === 'NEGATIVE_' ? -1 : 1);
+    lock.w = (draw.localSpace ? 1 : -1) * (match[1] === 'ROTATE_' ? 2 : 1);
+  }
+  return lock;
+}
+const SPRITE_ATTRIBUTES = /* glsl */`
 attribute vec3 aOffset; attribute vec3 aSize; attribute vec4 aColour; attribute vec3 aVel; attribute float aImage;
 uniform vec2 uScale; uniform vec2 uGrid; uniform float uFacing; uniform float uViewHeight;
-varying vec2 vUv; varying vec2 vCorner; varying vec4 vColour; varying vec3 vFogWorld;
-void main() {
+uniform vec4 uLock;
+varying vec3 vFogWorld;
+`;
+const SPRITE_POSITION = /* glsl */`
   vec4 mv = modelViewMatrix * vec4(aOffset, 1.0);
   vFogWorld = (modelMatrix * vec4(aOffset, 1.0)).xyz;
   float w = aSize.x * uScale.x, h = uFacing > 0.5 ? aSize.y * uScale.y : w;
@@ -38,17 +52,39 @@ void main() {
   // materials scale with the camera's distance for the same reason)
   float least = ${LEAST_PIXELS.toFixed(2)} * 2.0 * max(-mv.z, 1.0) / (projectionMatrix[1][1] * uViewHeight);
   w = max(abs(w), least) * sign(w + 1e-9); h = max(abs(h), least) * sign(h + 1e-9);
-  vec2 right = vec2(1.0, 0.0), up = vec2(0.0, 1.0);
-  if (uFacing > 1.5) {
+  vec3 right = vec3(1.0, 0.0, 0.0), up = vec3(0.0, 1.0, 0.0);
+  if (abs(uLock.w) > 0.5) {
+    // The game's world X,Y,Z are the viewer's X,Z,Y. Remove scale here since w and h include it.
+    mat3 frame = uLock.w > 0.0 ? mat3(modelViewMatrix) : mat3(viewMatrix[0].xyz, viewMatrix[2].xyz, viewMatrix[1].xyz);
+    vec3 axis = normalize(frame * uLock.xyz);
+    if (abs(uLock.w) > 1.5) {
+      // Swivel around the locked edge to face the camera. Keep the edge in 3D, even when seen end on.
+      vec3 side = cross(-mv.xyz, axis);
+      if (length(side) < 1e-5) side = cross(abs(axis.z) < 0.9 ? vec3(0,0,1) : vec3(0,1,0), axis);
+      if (uLock.z != 0.0) { up = axis; right = -normalize(side); }
+      else { right = -axis; up = -normalize(side); }
+    } else {
+      up = normalize(uLock.z != 0.0 ? -frame[1] : frame[2]);
+      right = normalize(cross(up, axis));
+    }
+  } else if (uFacing > 1.5) {
     vec2 d = (modelViewMatrix * vec4(aVel, 0.0)).xy;
     float n = length(d);
-    if (n > 1e-5) { up = d / n; right = vec2(up.y, -up.x); }
-  } else {
-    float c = cos(aSize.z), s = sin(aSize.z);
-    right = vec2(c, s); up = vec2(-s, c);
+    if (n > 1e-5) { up.xy = d / n; right.xy = vec2(up.y, -up.x); }
   }
-  mv.xy += right * position.x * w + up * position.y * h;
+  if (uFacing < 1.5) {
+    float c = cos(aSize.z), s = sin(aSize.z);
+    vec3 r = right;
+    right = c * r + s * up; up = c * up - s * r;
+  }
+  mv.xyz += right * position.x * w + up * position.y * h;
   gl_Position = projectionMatrix * mv;
+`;
+const VERTEX = /* glsl */`
+${SPRITE_ATTRIBUTES}
+varying vec2 vUv; varying vec2 vCorner; varying vec4 vColour;
+void main() {
+  ${SPRITE_POSITION}
   vec2 uv = vec2(position.x + 0.5, 0.5 - position.y);
   float i = floor(aImage + 0.001);
   vUv = (vec2(mod(i, uGrid.x), floor(i / uGrid.x)) + uv) / uGrid;
@@ -137,27 +173,11 @@ export function particleOutputs(program, blend) {
 const SPRITE_PROGRAM_VARYINGS = ['varying vec2 vProgUv0;', 'varying vec2 vProgUv1;', 'varying vec3 vProgCamera;',
   ...Object.values(PARTICLE_VARYINGS).map(([type, name]) => `varying ${type} ${name};`)].join('\n');
 const SPRITE_PROGRAM_VERTEX = /* glsl */`
-attribute vec3 aOffset; attribute vec3 aSize; attribute vec4 aColour; attribute vec3 aVel; attribute float aImage; attribute vec4 aDynamic;
-uniform vec2 uScale; uniform vec2 uGrid; uniform float uFacing; uniform float uViewHeight; uniform float uBlend;
-varying vec3 vFogWorld;
+${SPRITE_ATTRIBUTES}
+attribute vec4 aDynamic; uniform float uBlend;
 ${SPRITE_PROGRAM_VARYINGS}
 void main() {
-  vec4 mv = modelViewMatrix * vec4(aOffset, 1.0);
-  vFogWorld = (modelMatrix * vec4(aOffset, 1.0)).xyz;
-  float w = aSize.x * uScale.x, h = uFacing > 0.5 ? aSize.y * uScale.y : w;
-  float least = ${LEAST_PIXELS.toFixed(2)} * 2.0 * max(-mv.z, 1.0) / (projectionMatrix[1][1] * uViewHeight);
-  w = max(abs(w), least) * sign(w + 1e-9); h = max(abs(h), least) * sign(h + 1e-9);
-  vec2 right = vec2(1.0, 0.0), up = vec2(0.0, 1.0);
-  if (uFacing > 1.5) {
-    vec2 d = (modelViewMatrix * vec4(aVel, 0.0)).xy;
-    float n = length(d);
-    if (n > 1e-5) { up = d / n; right = vec2(up.y, -up.x); }
-  } else {
-    float c = cos(aSize.z), s = sin(aSize.z);
-    right = vec2(c, s); up = vec2(-s, c);
-  }
-  mv.xy += right * position.x * w + up * position.y * h;
-  gl_Position = projectionMatrix * mv;
+  ${SPRITE_POSITION}
   // the corner's UV in its sub-image (the game's texcoord0: the whole texture where the emitter steps through none),
   // and in the next one, blended toward it by the index's fraction where the emitter blends (E3: PSUVIM_Linear_Blend)
   vec2 uv = vec2(position.x + 0.5, 0.5 - position.y);
@@ -167,7 +187,7 @@ void main() {
   vProgSubLerp = uBlend > 0.5 ? clamp(aImage - i, 0.0, 1.0) : 0.0;
   vProgParticle = aColour; vProgDynamic = aDynamic; vProgClip = gl_Position;
   // the vector to the camera in the sprite's own frame (its right, its up, toward the camera)
-  vProgCamera = vec3(dot(right, -mv.xy), dot(up, -mv.xy), -mv.z);
+  vProgCamera = vec3(dot(right, -mv.xyz), dot(up, -mv.xyz), dot(cross(right, up), -mv.xyz));
 }`;
 // a mesh particle's: the program's own vertex part (its UVs, colours and tangent frame), on the instance's matrix
 const MESH_PROGRAM_VERTEX = glsl => /* glsl */`
@@ -252,7 +272,7 @@ function programMaterial(draw, program, vertex) {
   for (const s of glsl.samplers) uniforms[s.name] = { value: blank };
   if (vertex === 'sprite') Object.assign(uniforms, { uScale: { value: new THREE.Vector2(1, 1) }, uViewHeight: viewHeight,
     uGrid: { value: new THREE.Vector2(...(draw.interp && draw.interp !== 'PSUVIM_None' ? [draw.subImages?.[0] ?? 1, draw.subImages?.[1] ?? 1] : [1, 1])) },
-    uFacing: { value: FACING[draw.facing] ?? 0 }, uBlend: { value: draw.interp === 'PSUVIM_Linear_Blend' ? 1 : 0 } });
+    uFacing: { value: FACING[draw.facing] ?? 0 }, uLock: { value: spriteLock(draw) }, uBlend: { value: draw.interp === 'PSUVIM_Linear_Blend' ? 1 : 0 } });
   const material = new THREE.ShaderMaterial({
     vertexShader: vertex === 'sprite' ? SPRITE_PROGRAM_VERTEX : MESH_PROGRAM_VERTEX(glsl), fragmentShader: PROGRAM_FRAGMENT(glsl),
     uniforms, depthWrite: solid, transparent: !solid, side: THREE.DoubleSide,
@@ -294,7 +314,7 @@ function particleMaterial(draw, vertexShader, soft) {
                 uOpacity: { value: { brightness: 0, alpha: 1, none: 2 }[roles.opacity] ?? 0 }, uMaskFrom: { value: { brightness: 0, alpha: 1, red: 2 }[roles.maskFrom] ?? 0 },
                 uMode: { value: mode }, uScale: { value: new THREE.Vector2(1, 1) }, uViewHeight: viewHeight,
                 uErode: { value: alphaErodes(draw) ? 1 : 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) },
-                uGrid: { value: new THREE.Vector2(draw.subImages?.[0] ?? 1, draw.subImages?.[1] ?? 1) }, uFacing: { value: FACING[draw.facing] ?? 0 },
+                uGrid: { value: new THREE.Vector2(draw.subImages?.[0] ?? 1, draw.subImages?.[1] ?? 1) }, uFacing: { value: FACING[draw.facing] ?? 0 }, uLock: { value: spriteLock(draw) },
                 ...fogShared },
   });
   // (see-through and added colours come premultiplied: the fragment shader's last lines)
