@@ -138,6 +138,42 @@ class Assets(fx.Computer):
         self.assertEqual(json.loads((self.ws.assets / 'models' / 'market-stall' / 'asset.json').read_text(
             encoding='utf-8'))['revision'], 3)
 
+    def test_an_agent_reads_each_slots_kind_and_base_and_sets_its_backs_and_base(self):
+        """Stage L1d: show gives each slot's kind as its file reads it and as it is built, its base, route and backs, and
+        the bases that serve it; check warns of a cut-out, glass or backs built otherwise for want of a played base,
+        naming the base; set gives a double-sided slot backs and a slot another base, and takes them back."""
+        from shared_fixtures import bases_model
+        self.file.write_bytes(bases_model())
+        self.asset('import', self.file, '--id', 'bases')
+        code, answer = self.asset('show', 'bases')
+        self.assertEqual(code, 0, answer)
+        rows = {r['name']: r for r in answer['data']['materials']}
+        self.assertEqual((rows['Fence']['alpha'], rows['Fence']['built'], rows['Fence']['base'], rows['Fence']['cutoff']),
+                         ('MASK', 'OPAQUE', 'PROP_Objects', 0.5))
+        self.assertEqual(rows['Fence']['bases'], ['PROP_DifOpc_Nrm', 'PROP_Objects'])
+        said = [f['message'] for f in answer['findings'] if f['code'] == 'slot']
+        self.assertTrue(any('"Fence": read a cut-out (cut at 0.5), built opaque on PROP_Objects' in m for m in said), said)
+        self.assertTrue(any('"Sheet"' in m and 'backs off' in m for m in said), said)
+        code, answer = self.asset('check', 'bases')
+        warned = [f['message'] for f in answer['findings'] if f['level'] == 'warning' and f['code'] == 'slot-opaque']
+        self.assertTrue(any('"Fence"' in m and 'PROP_DifOpc_Nrm' in m for m in warned), warned)
+        self.assertTrue(any('"Pane"' in m and 'PROP_Glass' in m for m in warned), warned)
+        code, answer = self.asset('set', 'bases', '--backs', 'Sheet=on', '--base', 'Lamp=PROP_DifEms_Nrm')
+        self.assertEqual((code, answer['status'], answer['revision']), (0, 'ok', 2), answer)
+        self.assertEqual(answer['data']['changes'], ['slot "Sheet" backs off -> on', 'slot "Lamp" base default -> '
+                                                                                     'PROP_DifEms_Nrm'])
+        record = json.loads((self.ws.assets / 'models' / 'bases' / 'asset.json').read_text(encoding='utf-8'))
+        self.assertEqual((record['slots'][3].get('backs'), record['slots'][4].get('base')), (True, 'PROP_DifEms_Nrm'))
+        warned = {f['code'] for f in answer['findings'] if f['level'] == 'warning'}
+        self.assertTrue({'slot-backs-unavailable', 'slot-base-unavailable'} <= warned, warned)
+        code, answer = self.asset('set', 'bases', '--backs', 'Sheet=off', '--base', 'Lamp=default')
+        record = json.loads((self.ws.assets / 'models' / 'bases' / 'asset.json').read_text(encoding='utf-8'))
+        self.assertEqual(record['slots'], [dict(name=n, source=k) for k, n in enumerate(
+            ('Solid', 'Fence', 'Pane', 'Sheet', 'Lamp'))])
+        for argv in (('--backs', 'Sheet=yes'), ('--base', 'Lamp=BLDG_Enterable'), ('--base', 'Nope=PROP_Glass')):
+            with self.subTest(argv):
+                self.assertEqual(self.asset('set', 'bases', *argv)[1]['status'], 'usage')
+
     def test_the_cache_is_made_again_when_deleted(self):
         self.asset('import', self.file)
         cache = self.ws.settings()['cache']
