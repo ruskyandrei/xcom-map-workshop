@@ -165,6 +165,11 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   a near tile as "too far to point at" (EXP-196: "84 tiles away" for one 19 off; F-749).
 - `console ToggleFOW` lifts the fog; `key E` / `key Q` turn the camera, `key G` / `key T` pull it back and in.
   A loaded save brings the fog back: toggle it again.
+- A camera change among `aim`'s own steps (`SetOverheadCameraParameters`) sends the view away from the cursor: set
+  the camera in a later `send`, where the cursor keeps its floor. A building's roofs are drawn only while the cursor
+  is on its top storey (`aim ... --floor <top>` first); with it on the ground storey nearby roofs and upper storeys
+  are cut, and a narrow lens hides the wall nearest the camera whole. `aim --floor 1` answering at the ground's
+  height means that floor tile is open: a probe of what a blast left (EXP-195).
 - `console SetCameraYaw <n>` is not a compass yaw: on URB_Bar 295 looked north (+y) and 115 south (EXP-193). Take one
   shot to learn a map's directions before relying on one. A `ViewLocation` camera closer than about 900 to its target
   (`SetOverheadCameraParameters <fov> <distance> <pitch>`) draws the walls near it cut: for a close look keep the
