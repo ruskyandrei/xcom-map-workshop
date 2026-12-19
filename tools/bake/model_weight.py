@@ -25,7 +25,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'upk'))
 import lzo1x  # noqa: E402
 
-WEIGHT_VERSION = 1
+WEIGHT_VERSION = 2          # 2: each placement's shadow map and its own texture counted (F-695, KB-114)
 BLOCK = 0x20000         # the compressed blocks' unpacked size (the game's packages' and the Build's)
 BLOCK_HEADER = 8        # each block's entry in its chunk's table (packed and unpacked sizes)
 KINDS = ('mesh', 'material', 'texture', 'light')
@@ -102,14 +102,16 @@ def measure(package, fixture):
             if body:
                 rows.append(dict(asset=r['asset'], kind='mesh', name=q.name(body), collision=True))
 
-    # (each placement's own light: its component's lightmap textures and its shadow maps' textures, read from the
-    # component as the relight left it; a quick build's even light has none of its own)
+    # (each placement's own light: its component's lightmap textures and its shadow maps with their textures, read
+    # from the component as the relight left it; a quick build's even light is two small textures of its own and its
+    # donor's shadow map, whose texture the map's other pieces share)
+    users = shadow_users(q)
     for r in [w for w in (fixture.get('nativeCopies') or {}).get('generatedWalls') or [] if w.get('kind') == 'model']:
         actor = q.by_name.get('TheWorld.PersistentLevel.' + str(r.get('copy')))
         comp = q.own(actor, 'StaticMeshComponent') if actor else None
         if not comp:
             continue
-        for name in own_light(q, comp):
+        for name in own_light(q, comp, users):
             if name not in {x['name'] for x in rows}:
                 rows.append(dict(asset=r['asset'], kind='light', name=name, placement=r.get('placement')))
 
@@ -122,9 +124,22 @@ def measure(package, fixture):
     return weigh(rows, data_of)
 
 
-def own_light(q, comp):
-    """The names of the textures and shadow maps of a mesh component's own light in the package `q`: its LOD 0
-    lightmap's textures (lightmap_fields) and each shadow map it lists with its texture."""
+def shadow_users(q):
+    """{texture export: [shadow map exports]} of the package's ShadowMap2D objects: which share a texture."""
+    out = {}
+    for i, e in enumerate(q.exports, 1):
+        if q.cls(i) == 'ShadowMap2D':
+            out.setdefault(q.own(i, 'Texture') or 0, []).append(i)
+    return out
+
+
+def own_light(q, comp, users=None):
+    """The names of the exports of a mesh component's own light in the package `q`: its LOD 0 lightmap's textures
+    (lightmap_fields) and each shadow map its LOD 0 lists (F-695: a static mesh component keeps its shadow maps in its
+    detail levels' light data, not in a ShadowMaps property), with the shadow map's texture where no other shadow map
+    shares it (`users`, shadow_users'; a relit placement's is its own, 256 by 1,024 and 341 KB for EXP-192's, where a
+    quick build's keeps its donor's, a texture of the map's that 86 pieces share, which the placement adds nothing
+    to). The component's own `ShadowMaps` property, where one saves one, is read too."""
     import lightmap_fields
     out = []
     try:
@@ -134,11 +149,15 @@ def own_light(q, comp):
     for s in ((lods[0].get('lightmap') or {}).get('slots') or []) if lods else []:
         if s.get('index', 0) > 0:
             out.append(q.name(s['index']))
-    for sm in q.refs(q.effective(comp, 'ShadowMaps')) if q.effective(comp, 'ShadowMaps') else []:
+    listed = list(lods[0].get('shadowMaps') or []) if lods else []
+    if q.effective(comp, 'ShadowMaps'):
+        listed += q.refs(q.effective(comp, 'ShadowMaps'))
+    users = shadow_users(q) if users is None else users
+    for sm in listed:
         if sm > 0:
             out.append(q.name(sm))
             tex = q.own(sm, 'Texture')
-            if tex and tex > 0:
+            if tex and tex > 0 and len(users.get(tex, [sm])) <= 1:
                 out.append(q.name(tex))
     return list(dict.fromkeys(out))
 
@@ -154,4 +173,5 @@ def line(table):
     return 'assets weigh %s on disk and %s in the game\'s memory (%s)' % (mb(table['disk']), mb(table['memory']), each)
 
 
-__all__ = ['BLOCK', 'KINDS', 'WEIGHT_VERSION', 'compressed_alone', 'line', 'measure', 'rows_of', 'weigh']
+__all__ = ['BLOCK', 'KINDS', 'WEIGHT_VERSION', 'compressed_alone', 'line', 'measure', 'own_light', 'rows_of',
+           'shadow_users', 'weigh']

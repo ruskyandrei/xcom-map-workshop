@@ -312,6 +312,52 @@ class ModelBuild(unittest.TestCase):
             self.assertIn(export, listed, label)
 
 
+class ShadowMapWeight(unittest.TestCase):
+    """KB-114 (F-577, F-695): a placement's shadow map is in its component's detail levels' light data, not a
+    ShadowMaps property; the measured weight counts it, and its texture where it is the placement's own.
+
+    EXP-192's two placements, read back from its played package: each a ShadowMap2D of 193 bytes and its own
+    ShadowMapTexture2D of 256 by 1,024 (G8, kept whole) of 350,053 bytes, which the game listed at 341 KB. Measured
+    again with them, that build's memory is 5,782,127 bytes (5,081,635 before) against the 5,744,640 the two placements
+    add in the game: the game's count 0.65 % under the manifest, where it was 13 % over it. A quick build's placement keeps its
+    donor's shadow map, whose 1,024 by 1,024 texture 86 of the map's pieces share: only the 193 bytes are its own."""
+
+    class Q:
+        def __init__(self, exports):
+            self.exports = [dict(size=0) for _ in range(max(exports) + 1)]
+            self.kinds = exports
+
+        def cls(self, i):
+            return self.kinds.get(i, ('None', None))[0]
+
+        def own(self, i, key, default=None):
+            return self.kinds.get(i, (None, None))[1] if key == 'Texture' else default
+
+        def effective(self, i, key, default=None):
+            return default
+
+        def name(self, i):
+            return 'E%d' % i
+
+    def lods(self, shadow):
+        return dict(lods=[dict(lightmap=dict(slots=[dict(index=2), dict(index=3), dict(index=0)]), shadowMaps=shadow)])
+
+    def test_its_shadow_map_and_own_texture_are_light(self):
+        from unittest import mock
+        import lightmap_fields
+        import model_weight
+        # (5 the component; 2, 3 its lightmap's textures; 10 its shadow map, 11 its own texture; 12 another piece's
+        # shadow map, 13 the texture it shares with 14's)
+        q = self.Q({2: ('LightMapTexture2D', None), 3: ('LightMapTexture2D', None), 10: ('ShadowMap2D', 11),
+                    11: ('ShadowMapTexture2D', None), 12: ('ShadowMap2D', 13), 14: ('ShadowMap2D', 13),
+                    13: ('ShadowMapTexture2D', None)})
+        with mock.patch.object(lightmap_fields, 'component_fields', return_value=self.lods([10])):
+            self.assertEqual(model_weight.own_light(q, 5), ['E2', 'E3', 'E10', 'E11'])
+        with mock.patch.object(lightmap_fields, 'component_fields', return_value=self.lods([12])):
+            self.assertEqual(model_weight.own_light(q, 5), ['E2', 'E3', 'E12'])
+        self.assertEqual(model_weight.WEIGHT_VERSION, 2)
+
+
 def noise_png(seed, side=512):
     """A picture of noise (it compresses as a real texture's would, not as one colour's)."""
     import io

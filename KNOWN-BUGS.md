@@ -9,17 +9,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
-### KB-114 · A baked build's weight for a placed model leaves out its shadow map
-
-- **What happens.** The memory a baked build says each placed model adds (the manifest's `assetWeight` and the build
-  log's line) counts the placement's two lightmap textures but not its shadow map, which the game also holds: about
-  341 KB a placement for a lightmap of 256 by 1,024. A map with two placements was 13 % over the figure in the game.
-- **Since.** 18 December 2026 (the asset library's measured weight), on the asset library branch only.
-- **Workaround.** Add about two thirds of a placement's two lightmaps' figure for its shadow map.
-- **Cause.** The count reads the shadow maps from the component's `ShadowMaps` property and finds none there; the
-  game's list shows one a placement (probably listed in the component's per-detail-level light data instead).
-- **Finding.** [F-577](research/findings-register.md).
-
 ### KB-115 · Tiles under a placed model's low overhang are built open, and the game closes them
 
 - **What happens.** Where a placed model's part hangs over a tile lower than a soldier stands (a gun barrel 46 to

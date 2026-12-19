@@ -1349,8 +1349,9 @@ medium shots read with PIL: pixels with a channel over 180 and blue at least red
   difference is the lamp; the hue stays cyan, paler at the brightest.
 
 ### F-577 · The game holds a placed model's own lightmaps and a shadow map; the Build's memory estimate leaves the shadow map out
-**Read** (19 December 2026, [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md), `ListTextures`
-in a build with two placements and in the same map built without them).
+**Fixed** by F-695 (KB-114 closed). **Read** (19 December 2026,
+[EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md), `ListTextures` in a build with two placements
+and in the same map built without them).
 - Each placement has its own two lightmap textures, 256 by 1,024 at 170 KB each, not streamed, used once (the
   manifest's `light` rows, 175,269 bytes each: the game's count is 0.7 % under). The rectangles the Build packs (132
   by 848, 252 by 768) are held at the next powers of two.
@@ -1442,6 +1443,19 @@ tile tools' readers; F-580's question).
 - Each model mesh's bounds now hold its own solids as well as its triangles; a mesh whose solids lie inside its
   triangles keeps its bounds. `test_made_model.py` and, on URB_Bar, `test_model_build.py` (every solid in exactly one
   cut, inside its mesh's bounds; every cut's actor, component and mesh set to collide as the first's).
+
+### F-695 · A placement's shadow map is in its component's detail-level light data; the weight counts it
+**Fixed** (19 December 2026, stage L1d; [`model_weight.py`](../tools/bake/model_weight.py) `own_light`,
+`WEIGHT_VERSION` 2; EXP-192's played package read back).
+- A static mesh component of a cooked map saves no `ShadowMaps` property: its shadow maps are listed in each detail
+  level's light data, beside its lightmap (`lightmap_fields.component_fields`' `shadowMaps`). Each of EXP-192's two
+  relit placements lists one `ShadowMap2D` (193 bytes) whose `ShadowMapTexture2D` is its own: 256 by 1,024, G8, kept
+  whole in the map, 350,053 bytes (the game's 341 KB).
+- Counted as the placement's light, that build's memory is 5,782,127 bytes (5,081,635 before); the game adds
+  5,744,640 for the two placements, 0.65 % under. The forecast takes a placement's light from the last Build's table,
+  so it follows.
+- A quick build's placement keeps its donor's shadow map, whose texture (1,024 by 1,024, in the map's lighting cache)
+  86 of the map's pieces share: only its 193-byte `ShadowMap2D` is counted, the shared texture being the map's.
 
 ### F-481 · Placed models play: their materials group loads, they draw, light, block, give cover and survive a load
 **Verified** (18 December 2026, [EXP-190](experiments/EXP-190-placed-models-in-the-game.md): F-480's baked URB_Bar
