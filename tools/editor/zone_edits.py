@@ -103,6 +103,8 @@ class ZoneEdits:
         if not named:
             return numbers
         self.record = rec
+        # (the piece by its own name: its label, else its actor)
+        name = rec.get('label') or str(rec.get('actor') or name).split('.')[-1]
         left = {zone: (code, words) for zone, code, words in made_materials.left(g)}
         for zone, entry in named:
             if zone in left:

@@ -861,7 +861,10 @@ class Builds(unittest.TestCase):
                     map=args[k + 1], staged=str(staged), foreignPieces=1, writer={},
                     donors=[dict(map='URB_PoliceStation', file='x', sha256='d' * 64, pieces=1, staged={}, objectsBrought=7,
                                  objectsReused=3, cut=[], sizes={}, bytes=1234, brought=[], newNames=2,
-                                 addedImports=1)])), encoding='utf-8')
+                                 addedImports=1)],
+                    # (the game materials named on made pieces' zones it brought: material_source.bring's report)
+                    **({'namedMaterials': self.named_report} if getattr(self, 'named_report', None) else {}))),
+                    encoding='utf-8')
         elif '--bake' not in args and any(a.endswith('native_copy.py') for a in args):
             # a quick build's: the edit made in the map, nothing relit, no texture cache
             k = next(i for i, a in enumerate(args) if a.endswith('native_copy.py'))
@@ -1787,6 +1790,51 @@ class Builds(unittest.TestCase):
         light, = self.tool('native_copy.py')
         self.assertEqual([f for f in ('--bake', '--sun-turned') if f in light], [])
         self.assertTrue(m['lightingUnchanged'])
+
+    def test_game_materials_named_on_made_pieces_are_staged_and_recorded(self):
+        """(the asset library plan, 11.2) A made piece's zones naming game materials: their sources chosen into the
+        native edit's rows, the staging step run to bring them, and the manifest's namedMaterials recording each once
+        with what it brought; a material the map holds itself stages nothing."""
+        brick = 'Brick.Materials.Brick_Brown'
+        rows = [dict(slot=0, material=dict(path=brick), destroyed=None), dict(slot=1, material=dict(path=brick), destroyed=None)]
+        self.spec['objects'] = [dict(COPY, materialSlots=[rows])]
+        self.report = dict(self.report, namedMaterials=[dict(piece='w', actor='XComLevelActor_1_copy1', zone='A.surface',
+                                                             material=brick, status='named', slots=[0, 1], destroyed=None)])
+        table = dict(version=1, indexed=True, stale=False, install='lwr', notes=[], entries={brick: {}}, twins={})
+        how = ['holder']
+
+        def choose(natives, table, base, cooked, game, imported=None):
+            source = dict(how=how[0], package='CB2_MP_Blank' if how[0] == 'holder' else 'URB_Bar', sha256='e' * 64, file='y',
+                          cls='MaterialInstanceConstant', bytes=500 if how[0] == 'holder' else 0, objects=4 if how[0] == 'holder' else 0)
+            for c in natives:
+                for r in c.get('materialSlots') or []:
+                    r['material']['source'] = {k: source[k] for k in ('how', 'package', 'sha256', 'cls')}
+            return dict(sources={brick: dict(source, path=brick)}, left=[], bring=how[0] != 'here')
+        self.named_report = dict(rows=[dict(package='CB2_MP_Blank', sha256='e' * 64, paths=[brick], objectsBrought=4,
+                                            objectsReused=1, bytes=500, brought=[], already=[])], imported=[], here=[])
+        given = []
+        build.compiler.compile_project = (lambda doc, scene, enable=(), library=None, foreign=(), materials=None:
+                                          given.append(materials) or (self.spec, dict(self.report)))
+        with mock.patch.object(build.build_materials, 'capture', lambda *a: table), \
+                mock.patch.object(build.build_materials, 'choose', choose):
+            m = self.make(quick=True).run()
+            staging, = self.tool('transplant.py')
+            edit = json.loads(Path(staging[staging.index('--edit') + 1]).read_text(encoding='utf-8'))
+            self.assertEqual([r['material']['source']['how'] for r in edit['copies'][0]['materialSlots']], ['holder', 'holder'])
+            named = m['namedMaterials']
+            self.assertEqual([(x['path'], x['how'], x['package'], x['zones']) for x in named['materials']],
+                             [(brick, 'holder', 'CB2_MP_Blank', [dict(actor='XComLevelActor_1_copy1', zone='A.surface')])])
+            self.assertEqual((named['objects'], named['bytes'], named['indexed']), (4, 500, True))
+            self.assertIn('transplant', [s['stage'] for s in m['stages']])
+            self.assertIs(given[0], table)        # (the compile judges them from the attempt's capture)
+            # (one the map holds itself: no staging step, the table still recorded)
+            how[0] = 'here'
+            self.named_report = None
+            self.ran.clear()
+            m = self.make('110500', quick=True).run()
+            self.assertEqual(self.tool('transplant.py'), [])
+            self.assertEqual([(x['path'], x['how']) for x in m['namedMaterials']['materials']], [(brick, 'here')])
+            self.assertEqual(m['namedMaterials']['objects'], 0)
 
     def test_a_build_without_pieces_of_other_maps_stages_nothing(self):
         self.spec['objects'] = [COPY, HIDE]

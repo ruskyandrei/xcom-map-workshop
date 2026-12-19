@@ -286,18 +286,43 @@ def build_changes(manifest, root=SETTINGS):
     `root` (None: none set): the one call the editor's checks of a build against the project make. Usable from the map
     maker too (its proof of a build reads the same manifest)."""
     table = (manifest or {}).get('assets') if isinstance(manifest, dict) else None
+    named = material_changes(manifest)
     if not table:
-        return []
-    return changes(table, store_at(settings_root() if root is SETTINGS else root))
+        return named
+    return changes(table, store_at(settings_root() if root is SETTINGS else root)) + named
+
+
+def material_changes(manifest):
+    """[dict(kind 'material', id, built, now, words)] of the game materials a build brought by name onto its made
+    pieces' zones (its manifest's `namedMaterials`, tools/editor/build_materials.py) whose map is no longer the file it
+    was taken from (the install was updated or changed): the build is stale (`material-source`) and is built again."""
+    from library_donors import digest_of
+    named = (manifest or {}).get('namedMaterials') if isinstance(manifest, dict) else None
+    out = []
+    for m in (named or {}).get('materials') or [] if isinstance(named, dict) else []:
+        if not isinstance(m, dict) or m.get('how') not in ('holder', 'pinned') or not m.get('file'):
+            continue
+        try:
+            now = digest_of(m['file'])
+        except OSError:
+            now = None
+        if now != m.get('sha256'):
+            out.append(dict(kind='material', id=m.get('path'), built=m.get('sha256'), now=now,
+                            words='game material %s came from %s, which %s since the build' % (
+                                m.get('path'), m.get('package'), 'is gone' if now is None else 'changed')))
+    return out
 
 
 def stale_words(found):
     """One sentence for changes(): '' for none."""
     if not found:
         return ''
+    if all(f.get('kind') == 'material' for f in found):
+        return 'Built with game materials from maps that changed since: %s.' % '; '.join(f['words'] for f in found)
     return 'Built with other assets than the library holds now: %s.' % '; '.join(f['words'] for f in found)
 
 
 __all__ = ['PINS', 'PINS_SCHEMA', 'PINS_VERSION', 'PinError', 'Pins', 'build_changes', 'capture', 'changes', 'canonical',
+           'material_changes',
            'empty_table', 'store_at',
            'pinned_folder', 'references', 'stale_words', 'table_digest']

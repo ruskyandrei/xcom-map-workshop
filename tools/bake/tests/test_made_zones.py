@@ -73,5 +73,48 @@ class Cases(unittest.TestCase):
                          [('A.surface', [0], [], ['B.surface']), ('B.surface', [], [0], [])])
 
 
+class ZoneMapping(unittest.TestCase):
+    """A wall face's zone mapped by its slots (`slotMapping`, zone_edits.py): a fit across fits the zone's own height
+    (a band at the wall's foot, once, its picture's foot at the zone's), the other slots keep their own."""
+    WALL = dict(free=1, x0=0.0, x1=384.0, y0=-8.0, y1=8.0, z0=-16.0, z1=384.0, tall='repeat', openings=[], seed=2,
+                mappingOrigin={'faces': [0.0, 0.0, 0.0]})
+
+    def faces(self, wall):
+        seen = []
+        real = frac_wall.mapped_faces
+
+        def spy(faces, numbers):
+            real(faces, numbers)
+            seen.extend(p for p in faces.polys if p['role'] == 'faces')
+        frac_wall.mapped_faces = spy
+        try:
+            frac_wall.build(wall)
+        finally:
+            frac_wall.mapped_faces = real
+        return seen
+
+    def test_a_band_fits_its_own_height_once(self):
+        band = dict(mode='size', modeV='fit', u=192.0, v=192.0, world=True)
+        self.assertEqual(frac_wall.zone_heights(self.WALL, 'A', [0]), (12.0, 192.0))
+        mapped = self.faces(dict(self.WALL, slotMapping=[dict(face='A', slots=[0], surface=band)]))
+        plain = self.faces(dict(self.WALL))
+        vs = [(z, uv[1]) for p in mapped if p['slot'] == 0 and p['normal'][1] > 0 for (_, _, z), uv in zip(p['points'], p['uv0'])]
+        for z, v in vs:
+            # (a polygon's coordinates may be moved by whole repeats: free_form.held)
+            d = v + (z - 12.0) / 180.0
+            self.assertAlmostEqual(d, round(d), places=6)
+        spans = [max(uv[1] for uv in p['uv0']) - min(uv[1] for uv in p['uv0']) for p in mapped if p['slot'] == 0]
+        self.assertLessEqual(max(spans), 1.0 + 1e-6)
+        self.assertEqual({round(z, 3) for z, _ in vs} >= {12.0, 192.0}, True)
+        # (its other slots, and face B's slot of the same look, keep their look's own)
+        self.assertEqual([p['uv0'] for p in mapped if p['slot'] != 0 or p['normal'][1] < 0],
+                         [p['uv0'] for p in plain if p['slot'] != 0 or p['normal'][1] < 0])
+
+    def test_a_zone_mapping_is_checked(self):
+        bad = dict(self.WALL, slotMapping=[dict(face='C', slots=[0], surface=dict(mode='size', u=1, v=1))])
+        with self.assertRaises(ValueError):
+            frac_wall.check_free(bad)
+
+
 if __name__ == '__main__':
     unittest.main()

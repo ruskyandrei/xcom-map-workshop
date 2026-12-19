@@ -280,6 +280,9 @@ export function createBuildPlay({ $, actorIndex, findActor, bakeNote, banner, bu
       drawWeightBox($('buildResultWeight'), measured, { top: null, measured: true,
                                                          onOpen: id => { if (!$('buildClose').hidden) $('buildClose').click(); openAsset(id); } });
     }
+    // what the game materials named on made pieces' zones brought into the map (builds.py named_weight_of)
+    const named = built ? pkg?.namedMaterials : null;
+    if (named) text(result, 'div', `Game materials named on made pieces: ${plural(named.materials, 'material')}${named.own ? ` (${named.own} the map's own)` : ''}, bringing ${plural(named.objects, 'object')} (${(named.bytes / 1024).toFixed(1)} KB) from ${plural(named.maps, 'map')}${named.leftOff ? `; ${plural(named.leftOff, 'material')} left off, the pieces keeping their look's own there (the log says why)` : ''}.`);
     if (install) setParagraphs(text(result, 'div', '', `install ${install.state}`), install.state === 'running' ? 'Installing it and starting the game…' : install.message);
     const play = $('buildPlay'), cantPlay = playBlocked(playStatus);
     play.hidden = !playable;
