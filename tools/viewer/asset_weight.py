@@ -61,7 +61,7 @@ BAKE = HERE.parent / 'bake'
 # the writers a forecast is made with: a change to one makes the kept forecasts anew
 WRITERS = ('asset_model.py', 'made_model.py', 'made_mesh.py', 'made_shell.py', 'gen_mesh.py', 'frac_walls.py',
            'cover_blocks.py', 'material_make.py', 'model_writer.py', 'model_weight.py', 'model_file.py', 'hulls.py',
-           'material_bases.py', 'material_recipe.py', 'dxt5.py')
+           'material_bases.py', 'material_recipe.py', 'dxt5.py', 'model_charts.py')
 KINDS = ('mesh', 'material', 'texture', 'light', 'effect')
 
 
@@ -151,7 +151,8 @@ def _mesh_exports(record, data, digest, cache, scale, counts=None):
                 triangles=lay['counts']['triangles'], charts=lay['charts']['count'],
                 method=lay['charts']['method'], split=lay['charts']['split'],
                 tried=[list(c) for c in lay['charts']['tried']], rects=[list(r) for r in lay['rects']],
-                collapsed=sum(m['collapsed'] for m in made))
+                collapsed=sum(m['collapsed'] for m in made),
+                thin=[n['words'] for n in lay['charts']['notes'] if n['code'] == 'light-charts-thin'])
     _keep(path, dict(exports=exports, meshes=n, counts=mesh))
     if counts is not None:
         counts.update(mesh)

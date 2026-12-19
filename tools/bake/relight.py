@@ -1309,7 +1309,11 @@ def shadow_map_jobs(p, after, args, meshes, edit_boxes, copies=None, fresh=()):
         if path not in fresh and source is None and not args.no_quick:
             if not len(edits) or not sun_shadow_reaches(quick, edits, component_box(p, ci, meshes)):
                 continue
-        jobs.append(dict(path=path, ci=ci, sm=sm, light=light, source=source, fresh=path in fresh))
+        job = dict(path=path, ci=ci, sm=sm, light=light, source=source, fresh=path in fresh)
+        # (a placed model, --charted-copy: its field searched within each of its charts alone, KB-139)
+        if path in fresh and names_match(path, getattr(args, 'charted_copy', None) or []):
+            job['charted'] = True
+        jobs.append(job)
     return jobs
 
 
@@ -1321,7 +1325,7 @@ def shadow_map_job(p, scene, after, job, tops):
     if job['fresh']:
         world = after or scene
         return shadowmaps.fresh_shadow_map(p, job['ci'], job['sm'], job['light'], world.occluder, world.level_scale,
-                                           tops=tops)
+                                           tops=tops, charts=bool(job.get('charted')))
     return shadowmaps.relight_shadow_map(p, job['ci'], job['sm'], job['light'], scene.occluder, after.occluder,
                                          scene.level_scale, tops=tops, source=job['source'])
 
@@ -1797,6 +1801,9 @@ def arguments():
     a.add_argument('--fresh-copy', action='append', default=[], metavar='COPY',
                    help='edit: the actor COPY is a new actor of this map lit from nothing, as a foreign copy is, '
                         'with no staged piece (a generated wall, frac_walls.py): the scene before leaves it out')
+    a.add_argument('--charted-copy', action='append', default=[], metavar='COPY',
+                   help='edit: the fresh copy COPY is a placed model: its shadow maps\' fields are searched within '
+                        'each chart of its lightmap alone (shadowmaps.py, KB-139)')
     a.add_argument('--light-edits', type=Path, metavar='FILE',
                    help='edit: the light edits native_copy.py made in this map, with their lights before and after '
                         'and the GUIDs it added to receivers\' lightmaps (native_lights.relight_edits; delta mode)')

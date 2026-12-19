@@ -14,6 +14,12 @@ scaled into the field, averaged per texel.
   python -B tools/bake/shadowmaps.py gate <map.upk> <component> [<component> ...] [--out DIR]
 
 compares the field rebuilt for unedited components with the map's own (the gate: is the model and encoding right?).
+
+A placed model's field (a fresh shadow map with `charts`: the relight's --charted-copy) is searched within each of its
+lightmap's charts alone (`chart_labels`: triangles joined where they share an edge in lightmap coordinates): its
+charts are packed side by side, and a texel near one chart's border otherwise took the distance to texels of the chart
+beside it wherever their points lay near in the world (a box's faces across an edge), dark smudges on its lit faces
+that moved with the packing (KB-139, F-821). The map's own pieces and the other made ones keep the whole window.
 """
 import argparse
 import json
@@ -287,18 +293,75 @@ def texel_means(values, covered, upsample=UPSAMPLE):
     return total / np.maximum(count, 1), count > 0
 
 
+def chart_labels(mesh):
+    """(n triangles,) each of the mesh's triangles' chart in its lightmap: triangles joined where they share an edge
+    whose two ends are the same lightmap coordinates (a chart's own triangles share them; two charts never do, the
+    packing keeping a margin between them)."""
+    uv = np.asarray(mesh['uv'], np.float64)
+    tris = np.asarray(mesh['triangles'], np.int64)
+    n = len(tris)
+    if not n:
+        return np.zeros(0, np.int64)
+    keys = np.rint(uv / 1e-7).astype(np.int64)
+    _, corner = np.unique(keys, axis=0, return_inverse=True)
+    corner = corner.reshape(-1)[tris]
+    edges = np.concatenate([corner[:, [0, 1]], corner[:, [1, 2]], corner[:, [2, 0]]])
+    edges = np.sort(edges, 1)
+    owner = np.tile(np.arange(n), 3)
+    order = np.lexsort((edges[:, 1], edges[:, 0]))
+    e, o = edges[order], owner[order]
+    same = (e[1:] == e[:-1]).all(1)
+    parent = np.arange(n)
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    for a, b in zip(o[:-1][same], o[1:][same]):
+        ra, rb = find(int(a)), find(int(b))
+        if ra != rb:
+            parent[max(ra, rb)] = min(ra, rb)
+    roots = np.array([find(a) for a in range(n)])
+    return np.unique(roots, return_inverse=True)[1].reshape(-1)
+
+
+def charted_distance(g, light, labels, transition=TRANSITION):
+    """signed_distance with each chart (`labels` (H, W), -1 where uncovered) searched alone: each chart's box of the
+    grid, grown by the search's reach, with the other charts' sub-samples taken out."""
+    H, W = g['shape']
+    out = np.full((H, W), -2 * transition)
+    reach = reach_of(g, transition)
+    for k in np.unique(labels[labels >= 0]):
+        ys, xs = np.nonzero(labels == k)
+        y0, y1 = max(0, ys.min() - reach), min(H, ys.max() + reach + 1)
+        x0, x1 = max(0, xs.min() - reach), min(W, xs.max() + reach + 1)
+        mine = labels[y0:y1, x0:x1] == k
+        sub = dict(shape=mine.shape, covered=mine, world=np.where(mine[..., None], g['world'][y0:y1, x0:x1], np.nan),
+                   spacing=g['spacing'])
+        d = signed_distance(sub, light[y0:y1, x0:x1] & mine, transition)
+        out[y0:y1, x0:x1] = np.where(mine, d, out[y0:y1, x0:x1])
+    return out
+
+
 def light_grid(g, seen):
     light = np.zeros(g['shape'], bool)
     light[g['iy'], g['ix']] = seen
     return light
 
 
-def field(geo, seen, size, upsample=UPSAMPLE, transition=TRANSITION):
+def field(geo, seen, size, upsample=UPSAMPLE, transition=TRANSITION, charts=None):
     """The whole distance field per texel of the shadow map's rectangle: (values (h, w) in [0, 1], covered (h, w),
-    the sub-sample spacing). A texel's value is the mean of its covered sub-samples' encoded distances."""
+    the sub-sample spacing). A texel's value is the mean of its covered sub-samples' encoded distances. `charts`
+    (each sub-sample's chart, chart_labels' of its triangle): each chart searched alone (charted_distance)."""
     g = grid(geo)
-    values, covered = texel_means(encode(signed_distance(g, light_grid(g, seen), transition), transition),
-                                  g['covered'], upsample)
+    if charts is None:
+        d = signed_distance(g, light_grid(g, seen), transition)
+    else:
+        labels = np.full(g['shape'], -1, np.int64)
+        labels[g['iy'], g['ix']] = charts
+        d = charted_distance(g, light_grid(g, seen), labels, transition)
+    values, covered = texel_means(encode(d, transition), g['covered'], upsample)
     return values, covered, g['spacing']
 
 
@@ -421,13 +484,14 @@ def inside_samples(p, ci, mesh, geo, occluder, level_scale=1.0):
     return on if on.any() else None
 
 
-def fresh_shadow_map(p, ci, sm, light, after, level_scale=1.0, transition=TRANSITION, tops=None):
+def fresh_shadow_map(p, ci, sm, light, after, level_scale=1.0, transition=TRANSITION, tops=None, charts=False):
     """The whole field of one shadow map, from nothing: for a piece brought from another map, whose texture holds
     its home map's field (relight.py --foreign-copy), a made one, and every piece when the sun turned (sun_bake).
     `after` is the occluder of the scene after the edit, with its triangles' owners. A fracturing piece's inside faces
     buried in it see the light through the piece (inside_samples, shadows.Passing; F-830), those turned to it. Returns
     relight_shadow_map's dict; every covered texel is written, and the uncovered ones within 2 texels take their
-    nearest covered texel's value."""
+    nearest covered texel's value. `charts`: a placed model's, its field searched within each chart alone (the module's
+    notes)."""
     from scipy import ndimage
     tops = {} if tops is None else tops
     if sm['texture'] not in tops:
@@ -445,7 +509,8 @@ def fresh_shadow_map(p, ci, sm, light, after, level_scale=1.0, transition=TRANSI
         # would otherwise pull to the edge's)
         part = dict(world=geo['world'][inner], normals=geo['normals'][inner])
         seen[inner] = lit(shadows.Passing(after, [ci]), light['toLight'], part, level_scale)
-    values, covered, _ = field(geo, seen, size, transition=transition)
+    values, covered, _ = field(geo, seen, size, transition=transition,
+                               charts=chart_labels(mesh)[geo['triangle']] if charts else None)
     x0, y0 = geo['rect'][0] // UPSAMPLE, geo['rect'][1] // UPSAMPLE
     h, w = values.shape
     h, w = min(h, size[1] - y0), min(w, size[0] - x0)
@@ -463,7 +528,7 @@ def fresh_shadow_map(p, ci, sm, light, after, level_scale=1.0, transition=TRANSI
                   rect=[x0, y0, x0 + w, y0 + h], atlas=size, subSamplesChanged=int(len(seen)),
                   texelsWritten=int(covered.sum()), darker=int((covered & (values < 0.5)).sum()),
                   lighter=int((covered & (values >= 0.5)).sum()), litShare=round(float(seen.mean()), 3),
-                  transition=transition, copyOf=None, fresh=True)
+                  transition=transition, copyOf=None, fresh=True, **({'charted': True} if charts else {}))
     return dict(texture=sm['texture'], x0=x0, y0=y0, values=values, mask=covered, original=original, report=report)
 
 

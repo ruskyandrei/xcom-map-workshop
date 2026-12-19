@@ -143,6 +143,10 @@ export function setAssetLightmap(next) { assetLightmap = next; }
 export let assetWreck = false, assetBreaking = null;
 export function setAssetWreck(next) { assetWreck = next; }
 export function setAssetBreaking(next) { assetBreaking = next; }
+// (and the Collision view on a model's own boxes, { count, picked } while they are drawn, for the hint's line:
+// asset_boxes.js)
+export let assetBoxes = null;
+export function setAssetBoxes(next) { assetBoxes = next; }
 export let patchPicked = null;
 export function setPatchPicked(next) { patchPicked = next; }
 export let changePicked = null;

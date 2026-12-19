@@ -22,7 +22,8 @@ each mesh it wrote (modelLight), so the page binds a part's light only where its
 
 The record (Cache-Control no-store; its file revalidated as the cache's other files are):
 
-    {version, asset, digest, scale, key (the light key), density, charts (the method the layout took), triangles (the
+    {version, asset, digest, scale, key (the light key), density, charts (the method the layout took), chartsWhy
+     ([{method, words}] each method passed over and why, [{code, words}] the layout's notes), triangles (the
      page mesh's), primitives: [{slot, triangles}] (its parts, in order), cuts: [{cut, layout, rect, triangles}],
      url: /cache-assets/<digest>/light-<code>-<key 16 hex>.bin, none: 65535, counts: {triangles, corners, vertices (the
      corners joined where they match), meshes, charts} (what the Build makes of it: the asset view's Notes)}
@@ -56,7 +57,7 @@ import made_store  # noqa: E402
 import model_file  # noqa: E402
 from projects import ProjectError  # noqa: E402
 
-VERSION = 2                 # 2: the record's counts (the Build's triangles, corners, vertices, meshes, charts)
+VERSION = 3                 # 2: the record's counts (the Build's triangles, corners, vertices, meshes, charts); 3: chartsWhy
 NONE = 65535                # a triangle in no mesh of the Build's (no area at the placement's scale)
 FLAT = 1e-12                # a triangle of no area (asset_page._corner_frames, model_mesh.FLAT)
 CORNERS = (0, 2, 1)         # the page's corner k of a triangle is the placed triangle's corner CORNERS[k]
@@ -116,7 +117,12 @@ def made(geo, scale, density, mode, charts, digest):
     # where they match, its meshes and its light's charts)
     c = lay['counts']
     record = dict(version=VERSION, digest=digest, scale=[float(v) for v in scale], key=made_model.light_key(key, charts),
-                  density=float(density), charts=lay['charts']['method'], triangles=int(len(order)),
+                  density=float(density), charts=lay['charts']['method'],
+                  # (why those charts: each method passed over and why, and the layout's notes: the asset view's
+                  # light chip and Light section, stage C1)
+                  chartsWhy=[dict(method=m, words=w) for m, w in lay['charts']['tried']]
+                  + [dict(code=n['code'], words=n['words']) for n in lay['charts']['notes']],
+                  triangles=int(len(order)),
                   primitives=primitives, cuts=cuts, none=NONE,
                   counts=dict(triangles=int(c['triangles']), corners=int(c['corners']), vertices=int(c['vertices']),
                               meshes=int(c['meshes']), charts=int(c['charts'])))

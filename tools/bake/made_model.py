@@ -18,8 +18,9 @@ under the placement's own signed scale.
                                 rects [(w, h)], counts (triangles, vertices (joined), corners (three a triangle),
                                 charts, meshes), charts (model_charts.make's method, split, tried, notes))
     solids(geo, scale, mode)    the collision by the asset's mode (model_collision.py: the file's helpers, filled boxes,
-                                a true convex hull round each drawing node, or none), made once in the asset's frame and
-                                kept with its geometry (asset_model), baked under the placement's scale as the mesh is.
+                                a true convex hull round each drawing node, the user's own boxes, or none), made once in
+                                the asset's frame and kept with its geometry (asset_model), baked under the placement's
+                                scale as the mesh is.
                                 Each solid is given to the one mesh its middle is in.
     build(geo, scale, density, mode, template, cut, key, cell, charts)
                                 one mesh (gen_mesh's form, a plain static mesh, a section a material slot, each corner
@@ -67,7 +68,7 @@ MESH_VERSION = 3            # what a variant's mesh is made as (2: joined corner
 MAX_VERTICES = 65535        # a mesh's most corners (every index buffer in the game is 16-bit: F-388)
 MAX_TEXELS = 1022           # a mesh's lightmap rectangle's longest side, inside its own texture of 1,024 with its texel ring
 HULL_POINTS = 32            # a part's hull's most corners (model_collision.HULL_POINTS)
-COLLISION_MODES = ('hulls', 'boxes', 'given', 'none')
+COLLISION_MODES = ('hulls', 'boxes', 'given', 'own', 'none')
 NAME_ID = 24                # the most of an asset's id a mesh's name keeps
 MARGIN = made_shell.RECIPE['lightmap']['margin']
 BLOCK = made_shell.RECIPE['lightmap']['block']
@@ -242,7 +243,7 @@ def made_collision(geo, mode, cell=None):
 
 def solids(geo, scale, mode, cell=None):
     """(elements, notes): the collision as frac_walls.body_setup_boxes takes it (a box (lo, hi), or hulls.hull_element's
-    fields) by the asset's collision mode (model_collision.py: given, boxes, hulls or none) under the placement's signed
+    fields) by the asset's collision mode (model_collision.py: given, boxes, hulls, own or none) under the placement's signed
     scale, and the collision's notes. ModelBuildError where it can't be made (a limit), with its reason."""
     import model_collision
     if mode == 'none':

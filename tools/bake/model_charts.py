@@ -13,7 +13,11 @@ served said:
           laid flat in its own plane
 
 An asset's `light.charts` may ask for one (`second`, `first`, `split`) or leave the order (`auto`); one that can't
-serve is said and the next tried. Every chart's triangles are given in chart units (world units at the placement's
+serve is said and the next tried. `auto` passes over the file's second coordinates where they can't be lit cleanly at
+the light density (stage C1, KB-139): where more than THIN_SHARE of the surface lies in charts narrower than THIN
+texels (each lit by a line of texels and the gutter round it: blotches) and the first coordinates' islands leave at
+least THIN_BETTER less of it so (`light-charts-thin`, said with both shares); `second` asked for is kept, the same said
+as a note. Every chart's triangles are given in chart units (world units at the placement's
 size), which made_model packs into each mesh's lightmap rectangle with made_mesh.pack_rect; `check` reads the packed
 coordinates again after they are rounded to the half floats the mesh keeps: every corner inside the rectangle, no two
 triangles over one texel, no triangle lost to the rounding.
@@ -36,6 +40,9 @@ TEST_SIDE = 1024            # the side a part's second coordinates are tested fo
 PAIRS = 6_000_000           # the most (triangle, grid cell) pairs one overlap test takes at once
 OVERLAP = 0.05              # texels two triangles of one chart may overlap by before they are said to (a rounding's)
 PACKED = 0.5                # texels two packed triangles may overlap by after the half floats' rounding
+THIN = 2.0                  # texels: a chart narrower than this (its area over its longest side) is lit by a line of them
+THIN_SHARE = 0.25           # auto passes over the file's own unwrap where more of the surface than this lies in thin charts
+THIN_BETTER = 0.10          # ... and the first coordinates' islands leave at least this much less of it so
 
 
 # ---------------------------------------------------------------- shared pieces
@@ -278,6 +285,24 @@ def _all_split(p, density):
     return island, cuv, k
 
 
+def thin_share(points, island, cuv, count, density):
+    """The share of the surface (by area in the world) that lies in charts narrower than THIN texels at `density`: a
+    chart's width its area in texels over its longest side (a square's side; a strip's width)."""
+    a3 = _area3(points)
+    total = float(a3.sum())
+    if total <= 0 or not count:
+        return 0.0
+    texels = np.bincount(island, np.abs(_area2(cuv)), count) * density * density
+    pts = cuv.reshape(-1, 2) * density
+    owner = np.repeat(island, 3)
+    lo = np.full((count, 2), np.inf)
+    hi = np.full((count, 2), -np.inf)
+    np.minimum.at(lo, owner, pts)
+    np.maximum.at(hi, owner, pts)
+    width = texels / np.maximum((hi - lo).max(1), 1e-9)
+    return float(a3[(width < THIN)[island]].sum() / total)
+
+
 def make(p, method='auto', density=0.2):
     """The light charts of the placed geometry `p` (made_model.placed's) at `density` texels a unit (the module's
     notes): dict(method (the one that served), island, cuv, count, split (islands split), tried [(method, why not)],
@@ -294,6 +319,28 @@ def make(p, method='auto', density=0.2):
                 continue
             island, cuv, count = got
             split = 0
+            # (an unwrap in pieces too thin to be lit cleanly at this density: auto lays them out itself, KB-139)
+            thin = thin_share(p['positions'], island, cuv, count, density)
+            if thin > THIN_SHARE:
+                first = _first(p, density)
+                theirs = thin_share(p['positions'], first[0], first[1], first[2], density)
+                said = ('its own second texture coordinates leave %d%% of its surface in light charts under %g texels '
+                        'across at density %g, its texture\'s islands %d%%' % (round(100 * thin), THIN, density,
+                                                                              round(100 * theirs)))
+                if method == 'auto' and theirs <= thin - THIN_BETTER:
+                    tried.append((m, said))
+                    notes.append(dict(code='light-charts-thin', words='%s, so the Build laid its light charts out '
+                                      'itself; a higher light density, or an unwrap in larger pieces, lets it use its '
+                                      'own' % said))
+                    island, cuv, count, split = first
+                    m = 'first'
+                elif method == 'second':
+                    notes.append(dict(code='light-charts-thin', words='%s: its baked light may show blotches; auto or '
+                                      'first lets the Build lay them out' % said))
+                else:
+                    # (auto keeps its own where its texture's islands are as thin: neither lights it evenly)
+                    notes.append(dict(code='light-charts-thin', words='%s: its baked light may show blotches; a higher '
+                                      'light density lights it more evenly' % said))
         elif m == 'first':
             island, cuv, count, split = _first(p, density)
         else:
@@ -332,4 +379,5 @@ def check(lm, rect):
     return problems, collapsed
 
 
-__all__ = ['METHODS', 'ORDER', 'check', 'edge_islands', 'make', 'overlapping']
+__all__ = ['METHODS', 'ORDER', 'THIN', 'THIN_BETTER', 'THIN_SHARE', 'check', 'edge_islands', 'make', 'overlapping',
+           'thin_share']

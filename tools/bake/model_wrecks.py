@@ -11,7 +11,8 @@ weight and the page take the wreck's geometry from here, one rule for all.
                                     variant key and name are made from
     placed(geo, offset, record)     the wreck's geometry (asset_model.geometry's) moved, turned and sized by `offset`,
                                     its box anew and its collision made anew in that frame by its record's mode
-                                    (model_collision.make), or `geo` itself for none
+                                    (model_collision.make; its own boxes, mode own, taken along by the offset:
+                                    model_collision.moved_boxes), or `geo` itself for none
 """
 import copy
 import hashlib
@@ -76,8 +77,14 @@ def placed(geo, offset, record):
             h['points'] = (np.asarray(h['points'], np.float64) * size @ r.T + move).tolist()
         helpers.append(h)
     out['helpers'] = helpers
-    out.pop('collision', None)
+    had = out.pop('collision', None) or {}
     coll = record.get('collision') or {}
+    if coll.get('mode') == 'own':
+        # (the wreck's own boxes, in its asset's frame as its geometry made them, taken along by the offset)
+        import model_collision
+        out['collision'] = model_collision.make(out, dict(mode='own', cell=coll.get('cell', model_collision.CELL),
+                                                          boxes=model_collision.moved_boxes(had.get('boxes') or [], offset)))
+        return out
     out['collision'] = made_model.made_collision(out, coll.get('mode', 'hulls'), coll.get('cell'))
     return out
 

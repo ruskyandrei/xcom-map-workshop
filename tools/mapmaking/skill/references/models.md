@@ -19,7 +19,8 @@ a model reaches it only by an offer written on the user's yes (below).
   (three levels) at its size and pivot, its slots (each one's kind as its file reads it and as it is built, its base
   and backs), collision and light, each import limit beside what the model comes to, its revision, its content digest
   and each file's SHA-256.
-- `mapmaker asset set <id> --collision boxes --cell 12` (and `--density <texels a unit>`, `--charts auto|second|first|split`,
+- `mapmaker asset set <id> --collision boxes --cell 12` (or `--solids <file.json>` for boxes of its own, below; and
+  `--density <texels a unit>`, `--charts auto|second|first|split`,
   `--detail <level>|all`, `--glow <slot>=<strength>`, `--backs <slot>=on|off`, `--base <slot>=<base>`,
   `--reset-slot <slot>`, and how it breaks: `--breaks`, below) changes what the model is built as, in a new revision;
   `--preview` says what would change.
@@ -117,9 +118,21 @@ What a soldier walks into, stands on and takes cover behind is the model's colli
   cells can be closed by them (`collision-closed`, a warning that says where); a hollow open through a gap is filled
   only where the flood can't reach (`collision-leak`, a note).
 - **A hull round each part** (`hulls`): one convex shape a part, which swallows a part's hollows and low steps.
+- **Boxes of its own** (`own`): boxes given for it, each where it was asked for.
+  `mapmaker asset set <id> --solids <file.json>` (or `mapmaker asset import <file> --solids <file.json>`) reads them
+  from a JSON list of
+  `{"box": [min X, max X, min Y, max Y, min Z, max Z]}` in game units from the model's pivot at size 1 (X and Y across,
+  Z up), with `"turn": <degrees>` for one turned about the up axis through its middle; a kit's file keyed by its
+  models' names (`{"<Name>": {"solids": [...]}}`) is read by the model's name, or by `--solids-for <name>`. The
+  boxes stay on the mesh when its size or pivot changes, are kept when another mode is set (`--collision own` takes
+  them back), and a box turned off a quarter is built as the hull of its corners. A tree's trunk, a gateway's posts and
+  lintel, a statue's plinth: give the parts a soldier should meet and leave the rest open. A box that fills a space the
+  drawing leaves open is warned of (`collision-own-closed`): a passage there is closed. The user edits the same boxes
+  in the asset view's Collision view (My boxes).
 - **None** (`none`): scenery walked and seen through.
 
-`mapmaker asset show <id>` gives the collision (`data.collision`: mode, cell, pieces, leaks, closed spaces) and what one
+`mapmaker asset show <id>` gives the collision (`data.collision`: mode, cell, pieces, leaks, closed spaces; its own
+boxes in `data.solids`, as `--solids` takes them) and what one
 placement at its pivot on a tile corner does to the tiles (`data.tiles`: the tiles it fills, the cover it gives each
 way, the tiles a side 32 to 56 units into its tile leaves without cover), from the Build's own tile rule; `mapmaker
 asset check <id>` warns of a closed passage and such a cover gap. A different place on the grid, a turn or a scale
@@ -129,7 +142,10 @@ should be walked through, `--collision none`.
 
 `mapmaker asset show <id>` also says how its lightmap is laid out (`data.mesh`: the method that served, `second` for
 the file's second texture coordinates, `first` for its texture's islands or `split`, with why the others could not)
-and its vertices with identical corners joined.
+and its vertices with identical corners joined. A file's own unwrap in pieces too thin to light at the asset's light
+density (more than a quarter of its surface in charts under 2 texels across) is passed over where its texture's
+islands do better, and said where kept (`light-charts-tried`, `light-charts-thin`): its baked light would show
+blotches. Export the second unwrap in larger pieces, or raise the density (`mapmaker asset set <id> --density 0.4`).
 
 ## Placing a model
 

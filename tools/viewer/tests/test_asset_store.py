@@ -343,6 +343,31 @@ class OtherEditors(Library):
                 self.refused(422, None if 'detail' not in bad else 'detail-level', self.store.save, 'model', 'crate', bad,
                              expected=4)
 
+    def test_boxes_of_the_users_own_round_trip_and_the_store_refuses_any_it_cant_take(self):
+        # (stage C1 grew schema 1 in place again: a record without boxes reads and digests as before; one with them is
+        # kept as it is, its boxes kept whatever the mode, as its cell is)
+        before = schema1_library(self.root)
+        record = self.store.load('model', 'crate')
+        _, files, digest = self.store.capture('model', 'crate')
+        self.assertEqual(files_of(self.root), before)
+        boxes = [dict(centre=[0, 0, 32], size=[40, 40, 64]), dict(centre=[30, 5.5, 16], size=[10.25, 4, 32], turn=-37.5)]
+        own = dict(record, collision=dict(mode='own', boxes=boxes))
+        self.store.save('model', 'crate', own, expected=3)
+        again = self.store.load('model', 'crate')
+        self.assertEqual(again['collision'], dict(mode='own', boxes=boxes))
+        self.assertNotEqual(self.store.capture('model', 'crate')[2], digest)
+        kept = dict(again, collision=dict(mode='hulls', boxes=boxes))
+        self.store.save('model', 'crate', kept, expected=4)
+        self.assertEqual(self.store.load('model', 'crate')['collision'], dict(mode='hulls', boxes=boxes))
+        box = boxes[0]
+        for bad in ([dict(box, size=[0, 40, 64])], [dict(box, centre=[0, 0])], [dict(box, turn=400)], [dict(box, colour=1)],
+                    [dict(size=[1, 1, 1])], [dict(box, size=[1, 1, True])], 'boxes', [box] * (asset_store.OWN_BOXES + 1)):
+            with self.subTest(bad if not isinstance(bad, list) or len(bad) < 3 else len(bad)):
+                self.refused(422, None, self.store.save, 'model', 'crate', dict(again, collision=dict(mode='own', boxes=bad)),
+                             expected=5)
+        self.store.save('model', 'crate', dict(again, collision=dict(mode='own', boxes=[box] * asset_store.OWN_BOXES)),
+                        expected=5)
+
     def test_an_asset_of_a_newer_schema_is_listed_as_such_and_left_untouched(self):
         schema1_library(self.root)
         path = self.root / 'models' / 'crate' / 'asset.json'

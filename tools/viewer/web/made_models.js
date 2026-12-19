@@ -148,7 +148,8 @@ export function modelWords(record, generated) {
   // gave them: model_collision.py)
   const count = record.collision?.solids?.length ?? 0, mode = record.collision?.mode;
   const noun = mode === 'boxes' ? (count === 1 ? 'box' : 'boxes') : mode === 'hulls' ? (count === 1 ? 'hull' : 'hulls') : (count === 1 ? 'solid' : 'solids');
-  const solids = mode === 'none' ? 'no collision (scenery)' : `${count} collision ${noun}`;
+  const solids = mode === 'none' ? 'no collision (scenery)' : mode === 'own' ? `${count} collision ${count === 1 ? 'box' : 'boxes'} of its own`
+    : `${count} collision ${noun}`;
   return { title: record.name, sub: `Model · revision ${record.revision} · your library`,
            state: `${sizeWords(f.box, scale)}${sized} · ${f.triangles.toLocaleString('en-GB')} triangles · ${solids} · light ${record.light?.density ?? ''}` };
 }

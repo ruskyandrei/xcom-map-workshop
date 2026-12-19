@@ -1768,9 +1768,14 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   game's `EmsValue`, 0 to 16, 1 left out; `material` a material drawn instead of the file's own, `{asset, revision}`
   of this store, at that revision or an earlier one, or `{game}` (a save naming one the store lacks is refused,
   422 `slot-material`; the Build draws the file's own until a later stage binds it, and says so); a slot of `name`
-  and `source` alone is the file's own, `asset_store.reset_slot`), `collision` (`{mode: hulls|boxes|given|none, cell?: 12|24|48}`;
-  an import takes `given` when the file has usable `UCX_`/`UBX_` helpers, else `boxes` with `cell` 24; a record
-  without `cell` reads as 24, and one of `hulls` written before stays `hulls`: section 26.3), `light` (`{density}`,
+  and `source` alone is the file's own, `asset_store.reset_slot`), `collision` (`{mode: hulls|boxes|given|own|none, cell?:
+  12|24|48, boxes?: [{centre, size, turn?}]}`; an import takes `given` when the file has usable `UCX_`/`UBX_` helpers,
+  else `boxes` with `cell` 24; a record without `cell` reads as 24, and one of `hulls` written before stays `hulls`:
+  section 26.3; `boxes` the user's own, read in mode `own`: up to 256, each `centre` three numbers and `size` three of
+  0.1 to 100,000, in game units at size 1 in the model's own frame (from the file's origin, game axes: the file's
+  metres `(x, z, y) * 64`), so a change of size or pivot keeps them on the mesh, and `turn` degrees about the up axis
+  through its centre, +X toward +Y as a placement's yaw, within 360, left out for none; kept whatever the mode, as
+  `cell` is, so a mode tried and left loses none), `light` (`{density}`,
   lightmap texels a unit, 0.001 to 4; imports take 0.2), optional `flags` (`walking`, `cover`, `sight`, `floor`,
   `mouse`, each true or false) and optional `detail` (`{level}`, 0 to 99: the level of detail built where the file's
   drawing nodes are named as levels, `_LOD0`, `.lod1` and the like, [model_detail.py](../tools/bake/model_detail.py);
@@ -1782,6 +1787,8 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   built, charts `auto`, no sources), is listed `ok` and is never rewritten by a read; the asset geometry's cache entry
   (`ASSET_MODEL_VERSION` 4) is made again for every asset. It grew again, still before its first release (stage B1):
   a model's optional `breaks` (section 24a); a record without it reads, digests and stays byte for byte as it was.
+  And again (stage C1): the collision mode `own` and `collision.boxes`; a record without them reads, digests and
+  builds as before.
 - **A material** adds `base` (`{game: "Package.Group.Name"}` or null), `pictures` (`{<slot>: <file>}`: every file a
   slot's, every slot's file kept), `repeat` (two numbers or absent) and `values` (`{<name>: a number, or three or
   four}`). Its pictures are PNG, JPEG or DDS (told by their bytes, which must match the name), at most 4,096 pixels a
@@ -2309,6 +2316,7 @@ placement out with that code.
 | `given` | the file's helpers: a `UBX_` box on the axes is a box; one turned in whole quarter-or-other turns becomes the hull of its eight corners (`collision-helper-turned`), one a parent's uneven scale skews too (`collision-helper-skewed`); a `UCX_` is the hull of its corners (`collision-helper-concave` when they are not convex). None usable: no collision, `collision-given-none` warned |
 | `boxes` | filled boxes: the cells of a grid of `cell` units (12, 24 or 48) that a triangle touches, an empty cell more each way, the outside flooded and the rest solid, joined into boxes along x, then y, then z in a stable order, each box's sides drawn in to the triangles they hold (a thin sheet: 2 units about it). The grid is bounded before it is made (2^24 cells, `limit-collision-grid`) and the boxes after (8,000, `limit-collision-boxes`), both numbers given with the remedy. `leaks`: hollows the flood reached through a narrow opening (`collision-leak`, a note); `closed`: open space under or between parts the boxes fill, found at half the cell (`collision-closed`, warned: a doorway or a passage a coarse cell seals) |
 | `hulls` | a true convex hull round each drawn part (qhull), at most 32 corners: a part whose hull needs more is built up from its farthest corners, its `miss` the farthest any corner lies outside (`collision-hull-built`); a flat or empty part has none (`collision-part-flat`) |
+| `own` (stage C1) | the record's `boxes` (section 24), taken into the asset's frame (`own_boxes`: their centres less the pivot, centres and sizes times the size): a box on the model's axes, or turned by a whole number of quarter turns, is a box (its sides swapped on an odd one; the game's mesh takes it, as every box the Build writes, as a convex element of its eight corners); one turned by any other angle is the hull of its eight corners (`collision-own-turned`, a note): nothing is rounded to an axis. `closed`: the spaces the drawing leaves open (the half-cell flood of `boxes`' check, at half of 24) whose middles lie a unit or more inside a box or hull (`collision-own-closed`: a passage or doorway the boxes fill). No boxes: no solid (`collision-none`). `made['boxes']` keeps them in the asset's frame, which a wreck's offset takes along (`moved_boxes`) |
 | `none` | nothing: scenery walked and seen through |
 
 - **Placed** (`model_collision.placed(made, scale)`, the Build's and the forecast's): the placement's signed scale is
@@ -2325,6 +2333,14 @@ placement out with that code.
   and scale on the map's grid), by `mapmaker asset show` and `asset check` (one placement at its pivot on a tile
   corner: `data.collision`, `data.tiles`) and by `mapmaker check project`'s `models` part; the page may call it through
   a route of its own.
+- **Own boxes in the Build** (stage C1): mode `own` is a mode as the others are: its solids are in the variant's mesh
+  (the content digest holds the boxes, so two placements of one asset and signed scale share one mesh and its body
+  setup, and a change of the boxes alone makes a build stale, `asset_pins.build_changes`), baked under the placement's
+  signed scale by `placed` (a turned box's hull under a mirror and an uneven scale too), given to the cut that holds
+  its middle, forecast by `model_tiles` and weighed with the mesh (its body setup's bytes). The compiler's
+  `generated-model` note says "the n boxes of its own", and a space they fill that the drawing leaves open is its
+  note `model-collision-own-closed`. A wreck of mode `own` keeps its boxes on it under the breaking model's offset
+  (`model_wrecks.placed`: `model_collision.moved_boxes`, sized, turned and moved with the wreck).
 
 ### 26.4 A model's slots in the game (asset library stage L1c)
 
@@ -2371,6 +2387,20 @@ placement out with that code.
   density is never lowered.
 - **Counts**: the layout's and the build's `counts` give `vertices` (joined), `corners` (three a triangle) and
   `charts`; the build's `charts` says the method and how many islands were split.
+- **A file's unwrap too thin to light** (stage C1, KB-139 traced, F-822): `auto` passes over `second` where more
+  than a quarter of the surface (by world area) lies in charts narrower than 2 texels at the asset's light density (a
+  chart's width its area in texels over its longest side) and `first` leaves at least 10 points less of it so; the
+  layout's note `light-charts-thin` gives both shares, and `tried` names `second` with them. `second` asked for is
+  kept, the same said as a note, as is a thin unwrap `auto` keeps where its texture's islands are as thin. The page's light layout record gives `chartsWhy` (contracts 26.6, `model_light.py`
+  VERSION 3): the asset view's Light section and its light chip's tip say which charts and why.
+- **A placed model's sun shadow field** (stage C1, F-821): the relight's `--charted-copy <actor>` (beside its
+  `--fresh-copy`, given by `native_copy.relight_command` for a section whose `generated` is `model`) has the fresh
+  shadow map's distance field searched within each chart of the mesh's lightmap alone (`shadowmaps.chart_labels`:
+  triangles sharing an edge in lightmap coordinates; `charted_distance`), its report `charted: true`. Before, a
+  texel near one chart's border took the distance to the shadowed texels of the chart packed beside it wherever
+  their points lay within the field's reach in the world (a box's faces across an edge): dark smudges on lit faces
+  that moved with the packing. A map's own pieces and the other made pieces keep the whole window, their bytes as
+  before.
 
 ### 26.6 A placed model's baked light, part by part (asset library stage L3a)
 
@@ -2691,6 +2721,20 @@ The page reads the user's models through the server ([asset_page.py](../tools/vi
   **`GET /assets/models/<id>/collision.json?mode=<mode>&cell=<cell>`**: `{id, mode, cell, solids, notes}`, the solids
   a mode (and for boxes a cell; none: the record's) would make at the saved size and pivot, with their notes (leaks,
   closed spaces, a file without helpers).
+- **Added by stage C1** (a model's own boxes): `collision.modes` holds `own` (between given and none),
+  `collision.boxes` (the record's own boxes as section 24 keeps them, whatever the mode, `[]` for none),
+  `collision.helpers` (how many `UCX_`/`UBX_` helpers its file gives that the editor takes, for Start from…) and
+  `collision.most` (`asset_store.OWN_BOXES`, 256). `collision.json?mode=own` and `tiles.json?mode=own` on a model of
+  another mode read the boxes it keeps (`asset_page.own_mode`).
+- **`POST /assets/models/<id>/collision.json`** ([asset_collision_page.py](../tools/viewer/asset_collision_page.py),
+  stage C1; reads only, writes nothing): with `{collision: {mode: "own", boxes}, tiles?: true, turn?: 0-3}` the
+  draft of the asset view's boxes, saved or not: `{id, mode, ok, problem, solids, notes, closed, tiles?}`, the solids
+  at the saved size and pivot as `collision.json` gives them, what they fill that the drawing leaves open (`closed`,
+  its note `collision-own-closed`), the forecast as `tiles.json` gives it; boxes the store would refuse give `ok`
+  false and `problem` (`{code: "boxes", words}`, the store's words) and no solids. With `{start: "boxes"|"hulls"|
+  "given", cell?}` Start from…: `{id, from, boxes, said, count, most, over, cell?}`, that mode's solids as boxes of the
+  user's own in the model's own frame (`model_collision.as_own`: a box as it is, a hull as the box round it, said in
+  `said`), none and `over` true where there would be more than `most`. Anything else is a 400.
 
 **Slots on their bases** (stage L1d, 26.8): a slot's material is its base's record (`asset_page.control_material(
 library, base, values)`: the control for PROP_Objects; the master for another, its program sliced from its own
@@ -2761,7 +2805,9 @@ through [model_forecast.py](../tools/mapmaking/model_forecast.py)):
 - **Forecast** (`forecast_box(store, cache, document, last)`; `POST /assets/weight {document, project?}`): each asset
   the document places captured from the store as a Build would, each scale's mesh variant and the textures made by the
   Build's own writers and weighed (kept in the cache as `<cache>/assets/<digest>/weight-<code>-<variant>.json` and
-  `weight-<code>-textures.json`); a placement's light taken from the project's last package where that placement is
+  `weight-<code>-textures.json`, `<code>` counting the writers' code with the light charts' since stage C1; a
+  variant's `counts` give the mesh's charts, `tried` and, stage C1, `thin`: a kept thin unwrap's `light-charts-thin`
+  words, which `mapmaker asset show` notes); a placement's light taken from the project's last package where that placement is
   the same there (its asset's content digest and its scale), the rest left out and counted (`light: {known, left,
   quick?}`); each slot's material instance counted where the server reads a game install (section 27d), left out
   and said where it does not; an asset the store can't give listed in `missing`.

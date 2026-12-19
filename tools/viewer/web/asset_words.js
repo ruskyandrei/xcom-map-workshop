@@ -163,8 +163,9 @@ export function collisionRow(c, parts = 0) {
   const said = mode === 'none' ? 'None: units walk through it'
     : mode === 'boxes' ? `${c.boxes ?? pieces} ${(c.boxes ?? pieces) === 1 ? 'box' : 'boxes'} filled in cells of ${c.cell ?? 24} units`
     : mode === 'given' ? `${plural(pieces, 'shape')} from the file's collision helpers (UCX_, UBX_)`
+    : mode === 'own' ? `${c.given ?? pieces} ${(c.given ?? pieces) === 1 ? 'box' : 'boxes'} of your own`
     : `A hull round each of its ${plural(c.hulls ?? pieces, 'part')}`;
-  const trouble = (c.notes ?? []).filter(n => /collision-(leak|closed)/.test(n.code ?? '')).map(n => n.words ?? n.message ?? n.code);
+  const trouble = (c.notes ?? []).filter(n => /collision-(leak|closed|own-closed)/.test(n.code ?? '')).map(n => n.words ?? n.message ?? n.code);
   return { mark: trouble.length ? 'warn' : 'ok', what: 'Collision',
            words: `${said}${trouble.length ? `; ${trouble[0]}${trouble.length > 1 ? ` (and ${trouble.length - 1} more)` : ''}` : ''}`
              + (mode === 'none' ? '' : ': check it in the asset view\'s Collision view') };

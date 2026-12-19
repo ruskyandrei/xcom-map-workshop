@@ -305,6 +305,15 @@ class Pairs(fx.Computer):
         self.assertEqual(code, 0, shown)
         self.assertTrue(any('leaves its wreck crate-wreck' in n['message'] for n in shown['findings']), shown['findings'])
 
+    def test_a_pairs_collision_option_is_the_whole_models(self):
+        code, answer = self.asset('import', self.file, '--collision', 'none')
+        self.assertEqual((code, answer['revision']), (0, 2), answer)
+        store = asset_store.AssetStore(self.ws.settings()['assets'])
+        self.assertEqual(store.load('model', 'crate')['collision']['mode'], 'none')
+        self.assertNotEqual(store.load('model', 'crate-wreck')['collision']['mode'], 'none')
+        self.assertEqual(store.load('model', 'crate')['breaks']['wreck']['asset'], 'crate-wreck')
+        self.assertTrue(any(n['code'] == 'pair-collision' for n in answer['findings']), answer['findings'])
+
     def test_as_one_imports_the_whole_file_and_pair_refuses_a_plain_one(self):
         code, answer = self.asset('import', self.file, '--as-one')
         self.assertEqual((code, answer['data']['pair'], answer['data']['facts']['triangles']), (0, None, 36), answer)

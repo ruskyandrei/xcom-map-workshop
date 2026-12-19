@@ -158,6 +158,10 @@ def collision(geo, record, limits=None):
     asked = dict(record.get('collision') or {})
     asked.setdefault('mode', 'hulls')
     asked.setdefault('cell', model_collision.CELL)
+    if asked['mode'] == 'own':
+        # (the user's boxes are kept in the model's own frame, so they stay on it when its size or pivot changes)
+        asked['boxes'] = model_collision.own_boxes(asked.get('boxes') or [], record.get('size', 1.0),
+                                                   record.get('pivot', [0, 0, 0]))
     try:
         return model_collision.make(geo, asked, limits and {k: v for k, v in limits.items() if k in model_collision.LIMITS})
     except model_collision.CollisionError as error:
@@ -189,6 +193,8 @@ def collision_facts(made):
                notes=[dict(n) for n in made.get('notes') or []])
     if made['mode'] == 'boxes':
         out['cell'] = made['cell']
+    if made['mode'] == 'own':
+        out['given'] = len(made.get('boxes') or [])
     if made.get('error'):
         out['error'] = dict(made['error'])
     return out

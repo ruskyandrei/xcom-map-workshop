@@ -3635,6 +3635,9 @@ def relight_command(st, dst, out, variant, cache, receivers_near, edit_spec, job
             # a generated wall (or its reference beside it), or a copy of a prop built broken (prop_state.py): its
             # cloned lightmap holds its donor's bake on another shape, so it is lit from nothing
             pieces += ['--fresh-copy', sec['copy'].split('.')[-1]]
+            # (a placed model: its sun's shadow field searched within each chart of its lightmap alone, KB-139)
+            if sec.get('generated') == 'model':
+                pieces += ['--charted-copy', sec['copy'].split('.')[-1]]
             continue
         pieces += ['--foreign-copy' if sec.get('staged') else '--native-copy',
                    f"{sec['copy'].split('.')[-1]}={sec['actor']}"]

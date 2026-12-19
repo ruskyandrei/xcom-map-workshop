@@ -1447,6 +1447,10 @@ class Handler(SimpleHTTPRequestHandler):
             # /assets/models/<id>/reach.json?scale=: asset_break_page.py, B2 and B3)
             import asset_break_page
             broke = None if lit or offered or exchanged else asset_break_page.answer(method, parts[1:], store, self.builds.cache, self.body_json, query)
+            # (a draft of the Collision section's own boxes, and Start from…: asset_collision_page.py, C1; reads only)
+            import asset_collision_page
+            broke = broke or (None if lit or offered or exchanged else
+                              asset_collision_page.answer(method, parts[1:], store, self.builds.cache, self.body_json))
             weighed = lit or offered or exchanged or broke or asset_weight_answer(self, method, parts[1:], query, store)
             # (saved looks: their listing, one look, a wall's look saved, a look given to walls, Rename, Duplicate, a
             # star, Delete: look_writes.py, stage M6; a write from the viewer's own page only)

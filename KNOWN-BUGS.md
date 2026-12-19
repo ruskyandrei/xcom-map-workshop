@@ -33,6 +33,17 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** The forecast reads each placement by the asset it names and never by its built-broken state.
 - **Finding.** [F-769](research/findings-register.md).
 
+### KB-160 · The asset view's Wreck view draws no size handle, and the stage's sun rings can stay over the map
+
+- **What happens.** In the asset view's Wreck view, Size (H) says to drag the white handle, but none is drawn. And
+  with the stage's sun picked (T) when the asset view is closed, the sun gizmo's two rings stay drawn over the map.
+- **Since.** 19 December 2026 (stages B2 and L3b), on the asset library branch only.
+- **Workaround.** In the Wreck view, drag from just off the middle of the wreck's longest side's end, where the handle
+  would be. Let the sun go (Esc) before closing a model; a reload takes stray rings away.
+- **Cause.** Each frame the asset view hides what is in the world but the few things it keeps; the wreck's handle
+  and the stage light's gizmos are not among them.
+- **Finding.** [F-819](research/findings-register.md).
+
 ### KB-153 · A material named on a made wall's inside draws stretched: grass reads as an olive smear
 
 - **What happens.** In the game, a material named on a made wall's `inside` zone (the faces a break shows) is drawn on
@@ -105,18 +116,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** EXP-196 drew `PROP_Glass` see-through and tinted from its lit side and almost nothing from its shaded
   side: not yet judged a fault or the master's own look, so it is not offered (`material_bases.OFFERED`).
 - **Finding.** [F-531](research/findings-register.md); the base: F-692, F-742.
-
-### KB-139 · A model built on its own second unwrap shows dark smudges at its edges in the baked light
-
-- **What happens.** A placed model whose light charts are its file's own second unwrap (charts `second`, which `auto`
-  takes first when the file has one) is lit by the baked sun as a whole, but soft dark smudges show along some of its
-  edges and at its corners, on lit faces too; the same box with charts the Build makes from its first coordinates is
-  lit evenly.
-- **Since.** 19 December 2026 (the asset library's stage L1d, seen in EXP-196), on the asset library branch only.
-- **Workaround.** Set the model's light charts to `first` or `split`, so the Build lays them out itself.
-- **Cause.** Not traced yet: it looks like light bleeding across a chart's border or from an unlit gutter of the
-  model's own unwrap.
-- **Finding.** [F-745](research/findings-register.md).
 
 ### KB-76 · A battle on a tall grid can stop before the first turn
 
