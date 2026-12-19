@@ -371,9 +371,11 @@ const validBlasts = b => Array.isArray(b) && b.length > 0
 // flags or a pose; the compiler checks the piece has that look)
 export const PROP_STATES = ['damaged', 'destroyed'];
 export const validDurability = value => value === 'indestructible' || (Number.isInteger(value) && value > 0 && value <= 2147483647);
+// (a placed model takes one by its shape: whether its asset breaks is the compiler's to say, with a warning on one that
+// stays whole; tests/model_durability_cases.json holds the page, the prefabs' and the projects' checks to one rule)
 const validDurabilityOf = r => r.durability === undefined || (validDurability(r.durability)
   && ['light', 'effect', 'sound', 'spawn', 'box', 'deleted', 'kind', 'template', 'cover', 'ladder'].every(k => r[k] === undefined)
-  && (r.generated === undefined || ['fracWall', 'fracSlab'].includes(r.generated?.kind)));
+  && (r.generated === undefined || ['fracWall', 'fracSlab', 'model'].includes(r.generated?.kind)));
 const validState = (r, others) => r.state === undefined || (PROP_STATES.includes(r.state) && others.every(k => r[k] === undefined));
 // (sizeBy: a piece sized or mirrored, the size tool plan: [x, y, z] over the actor's own scale in its own axes, none
 // zero, a negative one mirroring; on one of the map's pieces, alone or with a pose, flags, blasts or a state, and on a

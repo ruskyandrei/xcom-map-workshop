@@ -18,6 +18,7 @@
 // grouped, the selection's highlight and the group chip, the selection and the hints. It keeps no state of its own:
 // the groups, their index and their pieces now (liveCache) are editor_state.js's.
 import { isFloor } from './cover.js';
+import { modelBreaks } from './durability.js';
 import { onHub } from './edit_hub.js';
 import { effectRoots, effectsOn, groupIndex, groups, lightRoots, lightsOn, liveCache, prefabLibrary, roots, selected, setGroups,
          setLiveCache, volumeRoots } from './editor_state.js';
@@ -92,7 +93,9 @@ export function createGroups({ $, flashHint, gizmo, goTo, groupables, groupChip,
   // Pieces that can break in the game: destructible props (collectibles build as such). Breaking together is over a
   // group's own pieces: the groups inside it have the option for themselves.
   const BREAKABLE = new Set(['XComDestructibleActor', 'XComCollectible']);
-  const breakableCount = g => ownKeys(g).filter(k => BREAKABLE.has(liveMembers().get(k)[0].userData.source.actorClass)).length;
+  // (a placed model whose asset breaks is built as a prop, so it counts: durability.js modelBreaks)
+  const breakableCount = g => ownKeys(g).filter(k => { const o = liveMembers().get(k)[0].userData.source;
+    return BREAKABLE.has(o.actorClass) || (o.added?.generated?.kind === 'model' && Boolean(modelBreaks(o))); }).length;
   // Its cover blocks (high or low, not invisible floors): in a group that breaks together the Build makes each as a
   // hidden prop, which goes when a breakable piece of the group is destroyed. One breakable piece is enough with a block.
   const breakBlockCount = g => ownKeys(g).filter(k => { const c = liveMembers().get(k)[0].userData.source.cover; return c && !isFloor(c); }).length;
@@ -100,8 +103,10 @@ export function createGroups({ $, flashHint, gizmo, goTo, groupables, groupChip,
   // cover blocks in the parts of it they stand by (the Build's frac_walls.group_columns), so they go when that part breaks.
   // With a made wall one prop or cover block is enough.
   const breakWallCount = g => ownKeys(g).filter(k => liveMembers().get(k)[0].userData.source.added?.generated?.kind === 'fracWall').length;
-  // Its placed models (the asset library plan, 6.6): plain pieces with no hit points, which never break with it.
-  const modelCount = g => ownKeys(g).filter(k => liveMembers().get(k)[0].userData.source.added?.generated?.kind === 'model').length;
+  // Its placed models whose assets stay whole (the asset library plan, 6.6): plain pieces with no hit points, which
+  // never break with it (one whose asset breaks is a breakable piece of it).
+  const modelCount = g => ownKeys(g).filter(k => { const o = liveMembers().get(k)[0].userData.source;
+    return o.added?.generated?.kind === 'model' && !modelBreaks(o); }).length;
   // The selected pieces as units: each piece stands for the outermost group all of whose pieces are selected
   // (groupKey(id)), or for itself (its member key).
   function selectionUnits(keys) {
@@ -195,7 +200,7 @@ export function createGroups({ $, flashHint, gizmo, goTo, groupables, groupChip,
          blocks ? `${blocks === 1 ? 'Its cover block goes' : `Its ${blocks} cover blocks go`} when a breakable piece of the group is destroyed${walls ? ' or the wall behind it breaks' : ''}; nothing else destroys ${blocks === 1 ? 'it' : 'them'}.` : '',
          stay > 0 ? `${plural(stay, 'piece')} of the group ${stay === 1 ? 'is' : 'are'} not breakable and stay${stay === 1 ? 's' : ''} standing.` : '',
          inner ? 'The groups inside it break by their own option.' : '',
-         models ? `${models === 1 ? 'Its model doesn\'t' : `Its ${models} models don't`} break with it: a model is a plain piece, with no hit points.` : ''].filter(Boolean).join(' ');
+         models ? `${models === 1 ? 'Its model doesn\'t' : `Its ${models} models don't`} break with it: ${models === 1 ? 'its asset stays' : 'their assets stay'} whole, with no hit points.` : ''].filter(Boolean).join(' ');
   }
   // A change to the groups as one undo step; the panel and the selection follow.
   function changeGroups(edit, message) {

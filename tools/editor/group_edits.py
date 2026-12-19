@@ -21,8 +21,15 @@ others read through it (compiler.member_key, the compiler's tests). What the fam
 """
 from compiler_tables import MADE_KINDS, map_building_id, original_key, short
 
-# Pieces that can break in the game and be linked to break together: destructible props (collectibles build as such).
+# Pieces that can break in the game and be linked to break together: destructible props (collectibles build as such),
+# and a placed model whose asset breaks (built as a prop: model_breaking.py; `breaking`).
 BREAKABLE = ('XComDestructibleActor', 'XComCollectible')
+
+
+def breaking(copy):
+    """The Build's request of a placed model's copy that breaks (its `generated.build.breaks`), or None."""
+    g = copy.get('generated') if isinstance(copy, dict) else None
+    return ((g.get('build') or {}).get('breaks') if isinstance(g, dict) and g.get('kind') == 'model' else None)
 # Cover blocks that break with their group (the Build makes them as hidden props), blockers too; an invisible floor
 # does not.
 BREAKING_COVERS = ('high', 'low', 'block')
@@ -163,13 +170,15 @@ class GroupEdits:
                     continue
                 copy = copies.get(key)
                 durability = copy.get('durability') if copy else self.c.state_edits.durability.get(m.get('actor'))
+                if copy and (breaking(copy) or {}).get('invincible'):
+                    durability = 'indestructible'       # (a placed model's own, in its breaking request)
                 if durability == 'indestructible':
                     indestructible.append((copy.get('whole') or copy['label']) if copy else short(m['actor']))
                     continue
                 if key in copies:
                     c = copies[key]
-                    if c['actorClass'] in BREAKABLE:
-                        links.append(('copy', key, c['label']))
+                    if c['actorClass'] in BREAKABLE or breaking(c):
+                        links.append(('copy', key, c.get('whole') if breaking(c) and c.get('whole') else c['label']))
                     elif (c.get('generated') or {}).get('kind') in MADE_KINDS:
                         walls.append((key, c.get('whole') or c['label']))
                     else:
@@ -231,3 +240,17 @@ class GroupEdits:
                 for e in self.c.entities:
                     if e.get('kind') == 'add' and 'added|' + e['entity'] == key:
                         e['actorClass'] = 'XComDestructibleActor'    # built as a hidden prop
+
+    def cut_groups(self):
+        """A placed model that breaks and is made as several meshes (its cuts, each a breaking actor) and is in no group
+        that breaks together: its cuts get a break group of their own, numbered after the user's, so they break as one
+        (the Build links them: AffectedChildren both ways, F-612). One in such a group breaks with it (groups)."""
+        taken = set(self.break_copies.values()) | set(self.break_walls.values()) | {o['group'] for o in self.break_originals}
+        taken |= {c.get('breakGroup') for c in self.c.covers if c.get('breakGroup')}
+        number = max(taken or {0})
+        for c in self.c.copies:
+            if c.get('whole') and breaking(c) and c['member'] not in self.break_copies:
+                number += 1
+                self.break_copies[c['member']] = number
+                self.c.note('model-cuts-break', '%s is made as several meshes, each an actor that breaks: they are linked '
+                            'to break as one (break group %d)' % (c['whole'], number), entity=c['member'][6:])

@@ -64,7 +64,8 @@ class StoreTests(unittest.TestCase):
 
     def test_a_placed_model_is_kept_whole_and_its_request_held_to_the_shared_check(self):
         # (schema 11: a model of the user's assets, kept through a save and a reload whether or not the library has it;
-        # a request the shared check refuses is refused here too, durability on a model with its reason)
+        # a request the shared check refuses is refused here too; schema 12's durability on a model, by its shape
+        # only, as the page's validAdded takes it: model_durability_cases.json)
         model = dict(actor=PL + 'Crate_copy9', **{'from': dict(package='URB_Bar', level='base', actor=PL + 'Wall_1')},
                      components=[PL + 'Wall_1.StaticMeshComponent_3'], location=[96, 48, 0], rotation=[0, 0, 0],
                      prefab=None, partner=None,
@@ -74,13 +75,22 @@ class StoreTests(unittest.TestCase):
         self.store.save(ID, doc, 0)
         self.assertEqual(self.store.load(ID)['pieces'][-1], model)
         for bad, words in ((dict(model, generated=dict(model['generated'], cut=[0, 1])), "can't place"),
-                           (dict(model, generated=dict(model['generated'], scale=[0, 1, 1])), "can't place"),
-                           (dict(model, durability='indestructible'), 'no hit points')):
+                           (dict(model, generated=dict(model['generated'], scale=[0, 1, 1])), "can't place")):
             doc = prefab()
             doc['pieces'].append(bad)
             with self.assertRaises(ProjectError) as refused:
                 self.store.save(ID, doc, 1)
             self.assertIn(words, refused.exception.message)
+        cases = json.loads((Path(__file__).parent / 'model_durability_cases.json').read_text(encoding='utf-8'))
+        for case in cases:
+            doc = prefab()
+            doc['pieces'].append(dict(model, durability=case['durability']))
+            with self.subTest(case=case['name']):
+                if case['accepted']:
+                    validate(doc, ID)
+                else:
+                    with self.assertRaises(ProjectError):
+                        validate(doc, ID)
 
     def test_save_numbers_revisions_keeps_the_previous_and_lists(self):
         first = self.store.save(ID, prefab(), 0)

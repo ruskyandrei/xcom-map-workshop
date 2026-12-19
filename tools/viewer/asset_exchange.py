@@ -25,6 +25,13 @@ handle_assets asks this module first for its addresses; a write is behind the se
 A bundle's model is added (its id is free here), the same (this library holds it, by content digest: nothing written),
 reused (this library holds the same content under another id: the prefab's references are pointed there, nothing
 written) or in conflict (its id holds another model here). Nothing is ever replaced because a revision number is larger.
+
+A model that breaks and leaves another as its wreck (asset_breaks.py) is judged with its wreck beside it: the wreck a
+row of its own, judged as any model, and the model judged by its own content with its wreck reference read as the
+wreck's content (asset_breaks.judged_digest), so it is the same as a model here only where both are; written, its
+reference points at where the wreck ends up (the same id, the one reused, or the new id it is kept as). A wreck the
+bundle names without carrying it is a `missing` row: one this library holds of that id is taken at its revision, else
+the model breaks leaving nothing until it is imported.
 """
 import copy
 import sys
@@ -138,8 +145,10 @@ def file_word(name):
 # ---------------------------------------------------------------- what a library holds
 
 def _library(store):
-    """{id: dict(state, revision, name, digest)} of the library's models, and {digest: id} of those that read."""
-    here, by_digest = {}, {}
+    """{id: dict(state, revision, name, digest, judged)} of the library's models, and {judged digest: id} of those that
+    read (asset_breaks.judged_digest: a breaking model's with its wreck's content)."""
+    import asset_breaks
+    here, by_digest, records = {}, {}, {}
     for row in store.list('model'):
         aid = row['id']
         if row.get('state') != 'ok':
@@ -152,8 +161,26 @@ def _library(store):
             continue
         digest = asset_store.content_digest('model', record, {n: e['sha256'] for n, e in record['files'].items()})
         here[aid] = dict(state='ok', revision=record['revision'], name=record['name'], digest=digest)
-        by_digest.setdefault(digest, aid)
+        records[aid] = record
+    for aid, record in sorted(records.items()):
+        wid = asset_breaks.wreck_of(record)
+        judged = asset_breaks.judged_digest(record, {n: e['sha256'] for n, e in record['files'].items()},
+                                            (here.get(wid) or {}).get('digest')) if wid else here[aid]['digest']
+        here[aid]['judged'] = judged
+        by_digest.setdefault(judged, aid)
     return here, by_digest
+
+
+def _judged(m, carried, here):
+    """The judged digest of a bundle's model `m` (asset_breaks.judged_digest): its wreck's content the bundle's
+    (`carried` {id: model}) where it carries it, else the library's (`here`), else none."""
+    import asset_breaks
+    wid = asset_breaks.wreck_of(m['record'])
+    if not wid:
+        return m['digest']
+    w = carried.get(wid)
+    return asset_breaks.judged_digest(m['record'], {n: asset_bundles._sha(b) for n, b in m['files'].items()},
+                                      w['digest'] if w else (here.get(wid) or {}).get('digest'))
 
 
 def uses_of(ids, prefab_store=None, project_store=None):
@@ -204,23 +231,29 @@ def _free_id(base, taken):
 def plan(checked, store, prefab_store=None, project_store=None):
     """How each asset of a checked bundle (asset_bundles.read's) meets the library (the module's notes):
     dict(models: [row], prefab: row or None, missing: [row], writes (how many assets a commit would write at most))."""
+    import asset_breaks
     here, by_digest = _library(store)
     incoming = {m['id'] for m in checked['models']}
+    carried = {m['id']: m for m in checked['models']}
     taken = set(here) | incoming
     rows = []
     for m in checked['models']:
         aid, record = m['id'], m['record']
         mine = here.get(aid)
+        judged = _judged(m, carried, here)
         row = dict(kind='model', id=aid, key='model/%s' % aid, name=record['name'], revision=record['revision'],
                    digest=m['digest'], licence=record.get('licence'), credits=record.get('credits'),
                    bytes=sum(len(b) for b in m['files'].values()), triangles=len(m['model']['positions']),
                    slots=len(record['slots']), collision=record['collision'].get('mode'), here=None)
+        wid = asset_breaks.wreck_of(record)
+        if wid:
+            row['wreck'] = wid
         if mine:
             row['here'] = {k: mine.get(k) for k in ('state', 'revision', 'name', 'digest')}
-        if mine and mine.get('digest') == m['digest']:
+        if mine and mine.get('judged', mine.get('digest')) == judged:
             row['state'] = 'same'
-        elif m['digest'] in by_digest:
-            row.update(state='reuse', reuse=by_digest[m['digest']], reuseRevision=here[by_digest[m['digest']]]['revision'])
+        elif judged in by_digest:
+            row.update(state='reuse', reuse=by_digest[judged], reuseRevision=here[by_digest[judged]]['revision'])
         elif mine is None:
             row['state'] = 'add'
         else:
@@ -266,6 +299,15 @@ def plan(checked, store, prefab_store=None, project_store=None):
                                 if mine and mine.get('state') == 'ok' else 'its placements are drawn as missing boxes and left '
                                 'out of a Build until a model %s is imported' % aid)))
     for m in checked['models']:
+        wid = asset_breaks.wreck_of(m['record'])
+        if wid and wid not in carried:
+            mine = here.get(wid)
+            missing.append(dict(kind='model', id=wid, by=m['id'], wreckOf=m['id'],
+                                here=None if mine is None else {k: mine.get(k) for k in ('state', 'revision', 'name')},
+                                words='the bundle names it as %s\'s wreck without carrying it: %s' % (m['id'], (
+                                    'your library has a model %s (revision %s), which it leaves when it breaks'
+                                    % (wid, mine.get('revision'))) if mine and mine.get('state') == 'ok' else
+                                    'it breaks and leaves nothing until a model %s is imported' % wid)))
         for k, slot in enumerate(m['record']['slots']):
             ref = slot.get('material')
             if isinstance(ref, dict) and 'asset' in ref:
@@ -307,10 +349,20 @@ def resolve(checked, judged, store, prefab_store, choices, seen):
     if unanswered:
         raise ProjectError(400, 'Say for each asset whose id your library holds already whether to keep both or replace it: '
                                 '%s.' % ', '.join(unanswered), code='choice', conflicts=unanswered)
+    import asset_breaks
     by_id = {m['id']: m for m in checked['models']}
     final, items, outcome = {}, [], []
-    for r in judged['models']:
+    here_now = {row['id']: row for row in store.list('model') if row.get('state') == 'ok'}
+    # (the wrecks first, which break no further: a breaking model written after them points at where each ends up)
+    for r in sorted(judged['models'], key=lambda r: bool(asset_breaks.wreck_of(by_id[r['id']]['record']))):
         m, choice = by_id[r['id']], choices.get(r['key'])
+        wid = asset_breaks.wreck_of(m['record'])
+        if wid and r['state'] not in ('same', 'reuse'):
+            to = final.get(wid) or ((wid, here_now[wid]['revision']) if wid in here_now else None)
+            if to is not None:
+                record = copy.deepcopy(m['record'])
+                record['breaks']['wreck'] = dict(asset=to[0], revision=to[1])
+                m = dict(m, record=record)
         if r['state'] == 'same':
             final[r['id']] = (r['id'], r['here']['revision'])
         elif r['state'] == 'reuse':
@@ -326,6 +378,8 @@ def resolve(checked, judged, store, prefab_store, choices, seen):
         outcome.append(dict(kind='model', id=final[r['id']][0], source=r['id'], revision=final[r['id']][1],
                             action='kept both' if choice == 'keep' and r['state'] == 'conflict' else
                             'replaced' if choice == 'replace' and r['state'] == 'conflict' else r['state']))
+    order = {r['id']: k for k, r in enumerate(judged['models'])}
+    outcome.sort(key=lambda o: order[o['source']])
     prefab = None
     p = judged['prefab']
     if p is not None and p['state'] != 'same':

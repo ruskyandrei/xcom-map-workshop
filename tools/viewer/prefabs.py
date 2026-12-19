@@ -69,6 +69,9 @@ SCHEMA = 'xcom-map-workshop/prefab'
 # of the user's assets (a piece's `generated` of kind `model`, held to asset_refs.model_problem; the asset library plan,
 # 7.1): its `from` is only a hint, so its map is no donor the prefab needs. 12: game materials named on a made
 # piece's zones (made_materials.py, the compiler's rule; the asset library plan, 11.1); a prefab of 11 reads as it did.
+# 12 also takes, before its first release, a placed model's `durability` (its shape as any piece's; whether the model
+# breaks is its asset's to say: asset_breaks.py; the asset library plan, 32.3): a prefab written before has none and
+# reads and builds as it did.
 SCHEMA_VERSION = 12
 READ_VERSIONS = tuple(range(1, SCHEMA_VERSION + 1))
 STATES = ('damaged', 'destroyed')
@@ -374,10 +377,9 @@ def check_piece(piece, what):
             if 'generated' in piece: raise bad(f'{what} is made from numbers: it is not sized this way.')
         check_made(piece, what)
         if 'durability' in piece:
-            if 'generated' in piece and piece['generated']['kind'] == 'model':
-                raise bad(f'{what} is a model, which has no hit points: it is a plain piece and does not break '
-                          '(the asset library plan, 6.6).')
-            if 'generated' in piece and piece['generated']['kind'] not in ('fracWall', 'fracSlab'):
+            # (a placed model's: its shape only. Whether its asset breaks is its asset's to say, which a prefab's file
+            # can't know: on one that stays whole the compiler and the checks warn, never refuse; stage B1)
+            if 'generated' in piece and piece['generated']['kind'] not in ('fracWall', 'fracSlab', 'model'):
                 raise bad(f'{what} has no durability setting.')
             if not valid_durability(piece['durability']):
                 raise bad(f"{what}'s durability must be indestructible or whole HP from 1 to {MAX_DURABILITY}.")

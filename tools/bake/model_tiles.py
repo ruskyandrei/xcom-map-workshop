@@ -14,6 +14,14 @@ traces: research/native/cover-build.md) run on the model's solids at its place a
         unturned, at its own size, on flat ground at its foot, its collision made in `mode` with `cell` (None: the
         record's): what `mapmaker asset show` and the asset view's Collision section say, or None where it has no
         collision
+    of_wreck(record, geo, wreck_record, wreck_geo, turn=0)
+        the same placement's wreck after it breaks (the asset library plan, 32.4; stage B1): the breaking model's wreck
+        moved by its offset (model_wrecks.placed), its collision by the wreck's own record, on the flat ground at the
+        whole model's foot, at `turn` quarter turns; its roles the breaking model's (the actor keeps its flags when its
+        mesh is swapped) with its top a floor, as the game's tile rebuild at the break makes it (F-715): a unit stands
+        on a low wreck, with the cover its edges give the tiles beside it. None where the wreck has no solid
+    wreck_solids(record, wreck_record, wreck_geo, scale)
+        the wreck's placed collision (made_model.solids' elements) at a placement's signed scale
 
 Each tile of the answer: dict(tile [i, j, level] of the region, at (its middle's x, y and its floor's z, world units),
 filled (fully occupied: nobody stands there), partly, floor (somewhere to stand), cover {way: 'low' | 'high'}, gaps
@@ -155,6 +163,33 @@ def of_asset(record, geo, mode=None, cell=None):
     return forecast(elements, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0), float(geo['box'][2]), roles)
 
 
+def wreck_roles(record, own=None):
+    """The roles a wreck stands with after the break: the breaking model's (piece_flags.model_roles of its record, the
+    placement's `own` flags over them: the actor keeps them when its mesh is swapped), its top a floor (F-715)."""
+    import piece_flags
+    roles = piece_flags.model_roles(record)
+    roles.update({k: v for k, v in (own or {}).items() if k in roles and isinstance(v, bool)})
+    return dict(roles, floor=True)
+
+
+def wreck_solids(record, wreck_record, wreck_geo, scale=(1.0, 1.0, 1.0)):
+    """The wreck's placed collision (the module's notes)."""
+    import made_model
+    import model_wrecks
+    geo = model_wrecks.placed(wreck_geo, model_wrecks.offset_of(record.get('breaks')), wreck_record)
+    coll = wreck_record['collision']
+    return made_model.solids(geo, list(scale), coll['mode'], coll.get('cell'))[0]
+
+
+def of_wreck(record, geo, wreck_record, wreck_geo, turn=0):
+    """The forecast of a placement's wreck after it breaks (the module's notes), or None where it has no solid."""
+    elements = wreck_solids(record, wreck_record, wreck_geo)
+    if not elements:
+        return None
+    return forecast(elements, (0.0, 0.0, 0.0), (0.0, float(turn * 16384), 0.0), (0.0, 0.0), float(geo['box'][2]),
+                    wreck_roles(record))
+
+
 def words(f):
     """One sentence of a forecast's counts."""
     c = f['counts']
@@ -166,4 +201,5 @@ def words(f):
         % (c['gaps'], '' if c['gaps'] == 1 else 's') if c['gaps'] else ''))
 
 
-__all__ = ['GAP_STEP', 'WAYS', 'forecast', 'model_flags', 'of_asset', 'words']
+__all__ = ['GAP_STEP', 'WAYS', 'forecast', 'model_flags', 'of_asset', 'of_wreck', 'words', 'wreck_roles',
+           'wreck_solids']

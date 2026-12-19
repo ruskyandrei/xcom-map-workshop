@@ -41,6 +41,7 @@ import game_scene
 import made_materials
 import map_doc
 import map_runs
+import model_break_checks
 import workspace
 
 TILE, LEVEL = game_scene.TILE, game_scene.LEVEL
@@ -1071,7 +1072,10 @@ def check_document(result, document, scene, sources=None, tags=None, boxes=None,
                groups=lambda: check_groups(result, document, labels),
                faces=lambda: check_faces(result, document, origin, labels),
                leftovers=lambda: check_leftovers(result, document, scene, pieces, dims),
-               models=lambda: check_models(result, pieces, origin),
+               # (and its breaking models: their wrecks, a durability on a whole one, a blast near the squad or an
+               # objective: model_break_checks.py)
+               models=lambda: dict(check_models(result, pieces, origin),
+                                   **model_break_checks.check(result, pieces, document, scene, origin)),
                materials=lambda: check_materials(result, document, labels, materials or no_materials))
     for part in parts:
         try:

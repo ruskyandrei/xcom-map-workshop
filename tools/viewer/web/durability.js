@@ -6,8 +6,14 @@ import { validDurability } from './project.js';
 const classes = { XComDestructibleActor: 'prop', XComInteractiveLevelActor: 'prop',
                   XComFracLevelActor: 'fracture', XComDecoFracLevelActor: 'fracture' };
 
+/** A placed model's break: its asset's record's `breaks` (model_wiring's source.model, asset_breaks.py), or null where
+ *  its asset stays whole. */
+export const modelBreaks = piece => piece?.model?.breaks ?? null;
+
 export function durabilityKind(piece, generated = piece?.added?.generated) {
   const kind = classes[piece?.actorClass];
+  // (a placed model whose asset breaks is built as a prop: its hit points the asset's, a placement's over them)
+  if (generated?.kind === 'model') return modelBreaks(piece) ? 'prop' : null;
   if (generated) return ['fracWall', 'fracSlab'].includes(generated.kind)
     && (!piece?.actorClass || kind === 'fracture') ? 'fracture' : null;
   return kind && piece.destruction?.kind === kind ? kind : null;
@@ -17,6 +23,7 @@ export function durabilityKind(piece, generated = piece?.added?.generated) {
 export function defaultDurability(piece, generated = piece?.added?.generated) {
   const kind = durabilityKind(piece, generated), d = piece?.destruction;
   if (!kind) return null;
+  if (generated?.kind === 'model') return modelBreaks(piece).hitPoints ?? null;
   if (generated?.kind === 'fracSlab' && !slabBreaks(generated)) return 'indestructible';
   if (!d) return null;
   const flags = d.flags ?? [];
@@ -29,8 +36,10 @@ function editable({ source: o }) {
   return !o.hidden && !o.environment && !o.cover && !o.ladder && (o.added || o.layer === 'base') && durabilityKind(o);
 }
 
-/** Why a placed model has no durability, for its row. */
-export const MODEL_DURABILITY = 'None: a model has no hit points, so it does not break in battle.';
+/** Why a placed model has no durability, for its row: its asset stays whole (one that breaks has its words). */
+export const MODEL_DURABILITY = 'None: this model\'s asset stays whole in battle, with no hit points. Its asset can be set to break (the asset view, or mapmaker asset set --breaks).';
+/** What a placed model does in battle, in words: its asset's break (asset_breaks.describe's lines), or MODEL_DURABILITY. */
+export const modelBreakWords = piece => modelBreaks(piece) ? (piece.model.breaksWords ?? []).join(' ') || 'It breaks in battle.' : MODEL_DURABILITY;
 const common = values => values.every(v => v === values[0]) ? values[0] : 'mixed';
 const defaultWords = value => value === 'mixed' ? 'varies' : value == null ? 'HP unknown'
   : value === 'indestructible' ? 'indestructible' : `${value} HP`;
@@ -47,8 +56,8 @@ export function createDurability({ $, flashHint, gizmo, refresh }) {
 
   function render(all) {
     targets = all.filter(editable);
-    // (a placed model has none: it is a plain piece and does not break, the asset library plan's 6.6; its row says so)
-    const models = all.filter(t => t.source.added?.generated?.kind === 'model');
+    // (a placed model whose asset stays whole has none, its row saying so; one whose asset breaks is a target)
+    const models = all.filter(t => t.source.added?.generated?.kind === 'model' && !modelBreaks(t.source));
     box.hidden = !targets.length && !models.length;
     mode.parentElement.hidden = !targets.length;
     if (box.hidden) return;
@@ -74,6 +83,10 @@ export function createDurability({ $, flashHint, gizmo, refresh }) {
     if (current == null && targets.some(t => t.source.destruction?.flags?.includes('bSuccumbsToDamage'))) {
       note.push('Only one damage type can break it');
     }
+    // (a breaking model: what it leaves and its blast, from its asset; the hit points set here go over its asset's)
+    const breaking = targets.filter(t => modelBreaks(t.source));
+    if (breaking.length === 1 && targets.length === 1) note.push(modelBreakWords(breaking[0].source));
+    else if (breaking.length) note.push(`${breaking.length} placed ${breaking.length === 1 ? 'model breaks' : 'models break'} as ${breaking.length === 1 ? 'its asset says' : 'their assets say'}`);
     $('durabilityNote').textContent = note.join(' · ');
   }
 

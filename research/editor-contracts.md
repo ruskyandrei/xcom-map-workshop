@@ -158,6 +158,9 @@ version notes below describe when each field first appeared.
   ground shape (free form) name one of the game's materials by its path on a zone: a wall face's entry in
   `sides.X` (`{base?, surface?, band?}`), `materials.trim` on a wall, `materials.top` and `materials.underside` on a
   slab, `materials.top` on a ground shape, section 25a. A project of schema 23 builds as it did.
+  Schema 24 (and prefab schema 12) also grew in place, before their first release (asset library stage B1): a placed
+  model's record takes `durability` (section 26.7), read by its shape only; a project or prefab written before it
+  reads and builds the same bytes, and no released editor wrote either number.
 
 * Schema 23 (prefab schema 11; the asset library plan's stage L1b) adds a placed model of the user's assets: an
   added piece (a prefab's piece) whose `generated` is `{kind: "model", version: 1, model: {asset, revision},
@@ -1763,7 +1766,8 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   and `material`, `detail`, `light.charts` (`auto`, `second`, `first` or `split`: section 26.5) and `origin.sources`.
   A record written without them reads with their defaults (cell 24, glow 1, the file's own material, every part
   built, charts `auto`, no sources), is listed `ok` and is never rewritten by a read; the asset geometry's cache entry
-  (`ASSET_MODEL_VERSION` 4) is made again for every asset.
+  (`ASSET_MODEL_VERSION` 4) is made again for every asset. It grew again, still before its first release (stage B1):
+  a model's optional `breaks` (section 24a); a record without it reads, digests and stays byte for byte as it was.
 - **A material** adds `base` (`{game: "Package.Group.Name"}` or null), `pictures` (`{<slot>: <file>}`: every file a
   slot's, every slot's file kept), `repeat` (two numbers or absent) and `values` (`{<name>: a number, or three or
   four}`). Its pictures are PNG, JPEG or DDS (told by their bytes, which must match the name), at most 4,096 pixels a
@@ -1833,6 +1837,44 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   material put in whole, its revision, dates, origin and other fields kept, its id this store's, written, checked and
   swapped in as a save is, only while this store's revision of that id is `expected` (0: none); every file the record
   names given and held to its hash. A map maker's copy of one of the user's assets.
+
+## 24a. A model that breaks: its record's `breaks` and one asset naming another (19 December 2026, asset library stage B1)
+
+A model's record (section 24) may say how it breaks in battle. Absent, it stays whole: it has no hit points, and a
+placement's durability does nothing (warned of, never refused).
+
+```json
+"breaks": {"hitPoints": 90, "wreck": {"asset": "crate-wreck", "revision": 2},
+           "wreckOffset": {"move": [0, 0, 4], "turn": 90, "size": 0.8},
+           "effect": "dust", "blast": "car", "burnsFirst": false}
+```
+
+- **`hitPoints`** 1 to 2,147,483,647, required. A placement's `durability` goes over it (a number, or
+  `indestructible`: it keeps them and takes no damage).
+- **`wreck`** a reference to another model of the library (asset_refs' form), left where it stood; absent, it leaves
+  nothing and its tiles are freed. **`wreckOffset`** only with a wreck: `move` three numbers within 1,000,000 units,
+  `turn` degrees within 360, `size` 0.01 to 100, pivot on pivot, each optional; identity is written as none.
+- **`effect`** and **`blast`** a preset by name only (lower-case words, at most 40 characters): the table is the
+  Build's ([break_presets.py](../tools/bake/break_presets.py)), its `VERSION` in every build's identity. A name it does
+  not know, or one no game run has shown (its `OFFERED`), is kept and built without it, said. **`burnsFirst`** a
+  boolean, only with a blast: whether it burns a turn before it explodes (the car's does by default).
+- **The record's own rules** ([asset_breaks.py](../tools/viewer/asset_breaks.py) `check`, through the store's
+  validator): every field above, refused with what to do; a model may not be its own wreck (`wreck-self`).
+- **One asset naming another** (`references`, at every save, `adopt` and `commit_many`): a wreck that breaks is
+  refused, and so is a break on a model that is another's wreck (`wreck-breaks`, naming the models); a wreck named at
+  a revision later than the library holds is refused (`wreck-revision`); a wreck the library lacks is let through
+  with a note (`wreck-missing`: it leaves nothing until it is there). A delete of a model that is a wreck goes ahead
+  (it is restorable) and answers `wreckOf` [{id, name}] with a note.
+- **`breaks` is the model's content**: in its content digest, so a change to it makes a build stale. The listing's
+  rows carry `breaks` {hitPoints, wreck}; the page's record and listing rows carry `breaks` and `breaksWords`
+  (`describe`'s lines). A reimport keeps it.
+- **A build's capture follows the reference** ([asset_pins.py](../tools/viewer/asset_pins.py)): each breaking model's
+  wreck is captured with it under the same hold, its row's `wreckOf` naming the models that leave it (out of the
+  table's digest), and a capture with a model that breaks keeps `breakPresets` (the presets' version), which the
+  table's `tools` carry and `changes` compares (`break-presets`).
+- **Bundles** carry a model's wreck before it; an import judges the wreck as a row of its own and the model by its
+  content with its wreck reference read as the wreck's content (`judged_digest`), writing the reference to where the
+  wreck ends up (section 27e).
 
 ## 25. The game's materials by name (material index version 2)
 
@@ -2132,8 +2174,8 @@ A model of the user's assets (section 24) stands in a map or a prefab as a made 
   [model_record_cases.json](../tools/viewer/tests/model_record_cases.json): the compiler, the prefabs' check
   ([prefabs.py](../tools/viewer/prefabs.py) `check_made`), the Build's and the page's (`project.js` `validAdded`).
   A record it refuses is carried unchanged by the page and left out by the compiler with its reason.
-- **Not on a model:** a top-level `sizeBy` (its size is `generated.scale`), `durability` (a model has no hit points:
-  it is a plain piece and does not break, plan 6.6), `state` and `blasts`. Each is refused with its reason.
+- **Not on a model:** a top-level `sizeBy` (its size is `generated.scale`), `state` and `blasts`. Each is refused with
+  its reason. A model breaks as its asset says (section 24a); its `durability` is read by its shape (section 26.7).
 - **`from`** is only a hint (section 25's donor): the compiler chooses the copy's donor in the map being built each
   time, so neither a project nor a prefab is tied to the map it was placed on.
 
@@ -2370,38 +2412,60 @@ binds a part's light to the page's drawing of it is the identity of its **light 
   instance of baked_light.js with its own atlases), so the map's baked light is never written. Its parts take mark 3
   (their sun baked, no live sun).
 
-### 26.7 A placed model that breaks (18 December 2026, asset library stage B0)
+### 26.7 A placed model that breaks (asset library stages B0 and B1, 18 and 19 December 2026)
 
-The Build can write a model that breaks in battle; nothing asks it to yet (the compiler, the record and the page come
-in stage B1, after the game run EXP-194). The findings are F-610 to F-615.
+A placed model whose asset breaks (section 24a) is built as a game prop that breaks: the compiler makes its request
+from the record ([model_breaking.py](../tools/editor/model_breaking.py)), the Build writes it
+([model_breaks.py](../tools/bake/model_breaks.py)). A model whose asset stays whole is built the same bytes as before.
+The findings are F-610 to F-617 and F-710 to F-717.
 
-- **The request.** The model's `build` may carry `breaks` ([model_breaks.py](../tools/bake/model_breaks.py) `check`):
-  `{version: 1, health, invincible?, wreck?: {asset, digest}, light?: 'none' | 'even', destroyed?: [event],
-  damaged?: [event]}`, an event `{kind: 'effect', system, params?: {colors, scalars, size}, position?}`, `{kind:
-  'sound', cue}`, `{kind: 'blast', radius, amount, offset?}` or `{kind: 'burn', amount, turns}` (damaged only). Without
-  `breaks` nothing of the module runs and the map is the same bytes.
+- **The placement's `durability`** (project schema 24, prefab schema 12, grown in place): `indestructible` or 1 to
+  2,147,483,647, held to one case file on every side ([model_durability_cases.json](../tools/viewer/tests/model_durability_cases.json):
+  the prefabs' check, the projects' and the page's `validDurabilityOf`). Whether its asset breaks is the compiler's
+  and the checks' to say: on a model that stays whole it is ignored with a warning (`durability-model-whole`).
+- **What the compiler asks.** The first cut's request `breaks`: `{version: 2, health, invincible?, wreck?: {asset,
+  digest, offset?: {move, turn, size}, slots?}, light?, presets, effect?, blast?, burnsFirst?}`; every further cut's
+  the same without wreck, effect and blast (it hides). The health is the placement's durability, else the asset's hit
+  points. A preset no game run has shown is left out with a note (`break-preset-waits`), one unknown likewise
+  (`break-preset-unknown`); a blast is warned of with its reach (`model-blast`). The wreck comes from the build's
+  capture: a wreck missing from it, that breaks, whose collision can't be made or that is more than one mesh at the
+  placement's scale builds as leaving nothing, warned (`model-wreck-missing`). The wreck's tiles after the break are
+  noted (`model-wreck-tiles`: model_tiles.of_wreck, its top a floor, F-715). The report's model row carries `breaks`
+  {health, invincible, wreck, effect, blast, burnsFirst, cuts}.
+- **Groups.** A breaking model is breakable in a group that breaks together (an indestructible placement stays, as a
+  prop's); a model of several cuts in no such group gets a break group of its own, numbered after the user's
+  (`model-cuts-break`), so its actors break as one.
+- **What it plays.** The native edit's `breakAssets` (`[{path, donor: {package}}]`, break_presets.DONORS: a map of
+  the game's holding each) lists every effect and sound the breaking models play; the Build keeps those the base map
+  lacks and the staging brings each as an asset ([transplant.py](../tools/bake/transplant.py) `stage_edit`; its
+  report's `breakAssets` rows name what each brought, `names`).
+- **The presets.** Each effect writes its reference prop's whole parameter set (break_presets' tables, held row for
+  row to the game's props of URB_Bar by a test); the fire is the car's lasting fire, on the destroyed event, the actor
+  saving `TimeBeforeDeath` -1 so it stays in its destroyed state (F-712, F-713). `OFFERED` says which a game run has
+  shown: the car's blast; the others wait for EXP-198 (`XMW_TRY_BREAKS` builds them for a trial).
 - **What the Build writes.** The copy retyped to `XComDestructibleActor` with no archetype, its component's archetype
   `Default__XComDestructibleActor.StaticMeshComponent0`; what its old archetypes saved (but their subobjects, its place
   and tag) written on the actor and the component, and `bPathColliding` and `bCanClimbOnto` written where the class
   defaults would change them. The actor saves `DestroyedEvents` (a `Hide`, or a `SwapStaticMesh` to the wreck first,
-  then each event's action in order), `DamagedEvents`, a `Toughness` of its own under it (`Health`, `bInvincible`) and
-  `bDestroysSurroundingArea` false. An event saves `Turns` where it waits, then `Action`. An effect's action owns its
-  `EffectCue` and, with params, an `EmitterInstanceParameterSet` (`Size_X/Y/Z` the model's half extents with `size`);
-  a swap's action owns its `StaticMeshCue` and saves `MaterialOverrideMode` `OVERRIDE_Keep` (and `bDisableCollision`
-  for a wreck of collision `none`). The wreck is a mesh `XComMapEdGeo.Model_<id>_<12 hex>_W<n>`, made as the wreck's
-  asset's at the placement's signed scale, its sections' slots after the model's `n`, so the component's `Materials`
-  are the model's and then the wreck's; it must be one mesh. The component's destroyed mesh-swap record names the
-  wreck's mesh, with no lightmap and no shadow maps (`light` 'none') or one texel of the nearest lit piece and its
-  shadow map ('even').
+  then each event's action in order), `DamagedEvents`, a `Toughness` of its own under it (`Health`, `bInvincible`),
+  `bDestroysSurroundingArea` false and, for a lasting preset, `TimeBeforeDeath`. An event saves `Turns` where it waits,
+  then `Action`. An effect's action owns its `EffectCue` and an `EmitterInstanceParameterSet` of the preset's rows
+  (colours, scalars, vectors; `Size_X/Y/Z` the model's half extents); a swap's action owns its `StaticMeshCue` and
+  saves `MaterialOverrideMode` `OVERRIDE_Keep` (and `bDisableCollision` for a wreck of collision `none`). The wreck is
+  a mesh `XComMapEdGeo.Model_<id>_<12 hex>_W<n>`, made as the wreck's asset's at the placement's signed scale (moved
+  first by the model's offset, [model_wrecks.py](../tools/bake/model_wrecks.py): a variant of its own), its sections'
+  slots after the model's `n`, so the component's `Materials` are the model's and then the wreck's; it must be one
+  mesh. The component's destroyed mesh-swap record names the wreck's mesh, unlit (`light` 'none', the default: the
+  game bakes no light into a swap, F-711) or one texel of the nearest lit piece and its shadow map ('even', a trial's).
+  A gone model's baked shadow stays, as every game prop's does (F-710).
 - **The record.** The model's row of `generatedWalls` gains `breaks`: `{version, actorClass, health, invincible,
-  toughness, look ('gone' or 'wreck'), destroyed and damaged (the actions' exports), kept, wreck?: {name, asset, export,
-  box, collides, slots, offset, solids, triangles, vertices}, record?: {light, lightmap, shadowMaps, piece?}}`.
-- **What it plays must be in the map.** An effect's system and a sound's cue are found by path in the map the Build
-  reads; a missing one is refused naming it. The native edit's `breakAssets` (`[{path, donor: {package, sha256?}}]`)
-  brings each from its donor as an asset ([transplant.py](../tools/bake/transplant.py) `stage_edit`; the report's
-  `breakAssets`), unless the map holds it.
-- **Several cuts** break as one through the Build's break groups (`breakGroup` on each cut's copy: `AffectedChildren`
-  both ways, F-612).
+  toughness, look ('gone' or 'wreck'), destroyed and damaged (the actions' exports), kept, presets {version, effect,
+  blast, burns, lasting}, plays [paths], wreck?: {name, asset, export, box, collides, slots, offset, solids,
+  triangles, vertices, placedBy?}, record?: {light, lightmap, shadowMaps, shadowMap?, piece?}}`.
+- **Weight** (section 27b, weight version 4): the wreck is a mesh of its asset's row (`wreckOf`), its pictures and
+  instances as any model's; a lit wreck's shadow map is light; what the staging brought is the kind `effect`, with
+  the first asset by id that plays it. The forecast counts the same, the effects at break_presets' measured
+  `BRING_BYTES` and `BRING_DISK`, left out where the map read on the install holds them.
 
 ### 26.8 A model's slots on their bases (19 December 2026, asset library stage L1d)
 
@@ -2617,7 +2681,7 @@ through [model_forecast.py](../tools/mapmaking/model_forecast.py)):
 - **One asset** (`asset_box`; `GET /assets/models/<id>/weight.json?project=<id>`): `{id, name, disk, memory, bytes,
   disks (on disk by kind, as `bytes` is memory by kind), meshes, textures, density, light: {disk, memory} | null, limit}`, `light` a placement's in the project's last
   package where it holds one of this content.
-- **The box:** `{version: 1, state: forecast|measured, disk, memory, parts: {mesh, material, texture, light} (memory by
+- **The box:** `{version: 1, state: forecast|measured, disk, memory, parts: {mesh, material, texture, light, effect} (memory by
   kind), assets: [{kind, id, name?, placements, sizes, meshes, density?, disk, memory, bytes}] heaviest first, limit,
   warn}`. `warn` is null under `WARN_MEMORY` (64 MiB of memory, provisional until a game run measures what the game
   holds for custom art), else `{id, name?, memory, remedy: {what: light|pictures|sizes|triangles, saves, density?,

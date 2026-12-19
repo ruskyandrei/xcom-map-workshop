@@ -241,11 +241,13 @@ OPERATIONS = {
                                                  'solids, each a box [x0,x1,y0,y1,z0,z1] or a hull of [x,y,z] points'), WAS],
                                  required=('target', 'collision')),
     'model': Operation('7b', 'Add a model of the workspace\'s assets (mapmaker asset list), its pivot at `at`, checked '
-                       'by the compiler\'s own rule and against the workspace\'s assets. It has no hit points.',
+                       'by the compiler\'s own rule and against the workspace\'s assets. It breaks in battle as its asset '
+                       'says (mapmaker asset show), or stays whole.',
                        [('ref', 'ref', 'a name for it'), ('asset', 'text', 'the asset\'s id'), ('at', 'xyz', 'its pivot\'s place'),
                         ('deg', 'degrees', 'its turn'), ('scale', 'size', 'its placement\'s own scale on the asset\'s size, each '
                                                          '0.01 to 100 across, a negative one mirroring that axis'),
-                        ('flags', 'object', 'its flags {walking, cover, sight, floor, mouse: true or false}, over the asset\'s')],
+                        ('flags', 'object', 'its flags {walking, cover, sight, floor, mouse: true or false}, over the asset\'s'),
+                        ('durability', 'durability', 'over its asset\'s hit points, where its asset breaks')],
                        required=('asset', 'at')),
     'model-set': Operation('7b', 'Set a placed model\'s asset (another of the workspace\'s, at its current revision) or '
                            'its scale (null: the asset\'s size alone). Keeps its place, turn, flags, id and groups.',

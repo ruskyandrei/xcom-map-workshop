@@ -12,6 +12,7 @@
     "tools/editor/light_edits.py",
     "tools/editor/made_edits.py",
     "tools/editor/mission_edits.py",
+    "tools/editor/model_breaking.py",
     "tools/editor/model_edits.py",
     "tools/editor/native_edit.py",
     "tools/editor/patch_edits.py",

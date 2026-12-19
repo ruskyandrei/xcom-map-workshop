@@ -194,6 +194,27 @@ class AssetTransfers(pf.Steps, pf.TwoEditors):
         code, answer = self.offer(aid)
         self.assertEqual((code, answer['data']['action']), (0, 'same'), answer)
 
+    def test_an_offer_of_a_breaking_model_names_its_wreck(self):
+        aid, wid = self.mine('crate-%s' % self.tag), self.mine('wreck-%s' % self.tag, size=(2.0, 0.5, 4.0))
+        record = self.ours().load('model', aid)
+        record['breaks'] = dict(hitPoints=60, wreck=dict(asset=wid, revision=1))
+        self.ours().save('model', aid, record, expected=record['revision'])
+        code, preview = self.offer(aid, '--proposal')
+        self.assertEqual(code, 0, preview)
+        self.assertEqual((preview['data']['wreck']['id'], preview['data']['wreck']['theirs']), (wid, None))
+        warned = next(f for f in preview['findings'] if f['code'] == 'wreck-not-offered')
+        self.assertIn('mapmaker asset import %s --editor %s --proposal' % (wid, self.editor_url), warned['message'])
+        # (the wreck offered first: the model's preview says the user's library holds it as here)
+        code, answer = self.offered(wid)
+        self.assertEqual(code, 0, answer)
+        code, preview = self.offer(aid, '--proposal')
+        self.assertEqual(code, 0, preview)
+        self.assertTrue(preview['data']['wreck']['same'])
+        self.assertIn('wreck', [f['code'] for f in preview['findings']])
+        code, answer = self.offered(aid)
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(self.theirs().load('model', aid)['breaks']['wreck'], dict(asset=wid, revision=1))
+
     def test_a_newer_revision_is_offered_over_the_users_and_named_by_publish(self):
         aid = self.users('tank-%s' % self.tag)
         code, answer = self.mm('asset', 'fetch', aid, '--editor', self.editor_url)

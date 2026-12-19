@@ -147,10 +147,16 @@ class Models(unittest.TestCase):
         self.assertEqual(report['models'][0]['revision'], 1)
 
     def test_refused_fields_and_records(self):
-        for extra, code in ((dict(durability='indestructible'), 'durability-kind'), (dict(state='broken'), 'model-field'),
+        for extra, code in ((dict(state='broken'), 'model-field'),
                             (dict(blasts=[]), 'model-field'), (dict(sizeBy=[2, 2, 2]), 'size-kind')):
             spec, report = self.compile([placed('Crate_copy1', **extra)])
             self.assertIn(code, fx.left_out(report), extra)
+        # (a durability on a model whose asset stays whole: built as it is, the durability ignored with a warning)
+        plain, _ = self.compile([placed('Crate_copy1')])
+        spec, report = self.compile([placed('Crate_copy1', durability='indestructible')])
+        self.assertEqual(fx.left_out(report), [])
+        self.assertIn('durability-model-whole', fx.warned(report))
+        self.assertEqual(self.copies(spec), self.copies(plain))
         for c in CASES:
             if c['problem'] is None:
                 continue

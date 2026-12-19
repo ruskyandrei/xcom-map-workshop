@@ -19,36 +19,16 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** The handles take the piece's surface's extent; the zone's own heights are its look's slots'.
 - **Finding.** [F-760](research/findings-register.md).
 
-### KB-120 · A placed model that breaks leaves its baked shadow on the ground
+### KB-135 · A mirrored wreck's forecast gives high cover on one tile the game gives none
 
-- **What happens.** When a model set to break is destroyed, its shadow stays on the ground as a dark silhouette of
-  the whole model, where nothing stands any more (and round its wreck, if it leaves one).
+- **What happens.** Beside a mirrored placement's wreck, one tile that the forecast (the compiler's
+  `model-wreck-tiles` note, the asset view's wreck tiles) gives high cover read none in the game; the same wreck
+  unmirrored read as forecast.
 - **Since.** 18 December 2026 (the asset library's stage B0 trial), on the asset library branch only.
-- **Workaround.** None in the editor; a wreck covers part of it.
-- **Cause.** The bake writes the whole model's shadow into the ground's lightmap; the break changes the model, not the
-  ground's light.
-- **Finding.** [F-621](research/findings-register.md).
-
-### KB-121 · The fire preset's sound restarts at a load and never stops
-
-- **What happens.** A model broken with the fire effect plays its fire sound for a few seconds; after a save is
-  loaded the sound starts again from its wreck and loops for the rest of the battle, with no flame to see.
-- **Since.** 18 December 2026 (the asset library's stage B0 trial), on the asset library branch only.
-- **Workaround.** Pick another effect, or the car's blast with "burns first".
-- **Cause.** The preset plays the looping `FireCarTruckCue` on the destroyed event; the game replays a broken prop's
-  actions at a load (F-18), and nothing stops the loop.
-- **Finding.** [F-626](research/findings-register.md).
-
-### KB-122 · The wreck forecast gives low cover on tiles the game makes a floor on the wreck
-
-- **What happens.** After a break, tiles over a model's low wreck are a floor that soldiers stand on, 40 or so above
-  the street, with no cover or less than the Build's forecast and warnings say (low cover); one tile beside a mirrored
-  wreck's slab forecast as high cover read none.
-- **Since.** 18 December 2026 (the asset library's stage B0 trial), on the asset library branch only.
-- **Workaround.** Read a wreck's cover as its slab's high cover only.
-- **Cause.** The forecast treats the wreck's low body as cover for the tiles over it; the game's tile rebuild gives
-  them a floor on top.
-- **Finding.** [F-623](research/findings-register.md).
+- **Workaround.** Check a mirrored wreck's cover in the game before counting on it.
+- **Cause.** Not known: the forecast mirrors the wreck's collision as the Build makes it; why the game's rebuild at the
+  break gives that tile nothing is for the next game run (EXP-198).
+- **Finding.** [F-715](research/findings-register.md).
 
 ### KB-123 · In the Game look a model's live light draws faces turned to the sun dark
 
@@ -61,6 +41,7 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** Not found. The slot is drawn by its control's own program, which reads the camera in the model's tangent
   frame; the mesh's normals were checked and are right.
 - **Finding.** [F-630](research/findings-register.md).
+
 ### KB-145 · A raised made floor under a roof draws black from above in a baked map
 
 - **What happens.** In a room built of made walls with a made floor on its upper storey and a roof, the floor's top

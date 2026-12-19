@@ -523,7 +523,7 @@ def donor_paths(cooked, wanted, effects):
 
 def _bring_break_assets(dest, wanted, cooked, schema, imported):
     """The effects and sounds breaking models play (stage_edit's `breakAssets`), each brought as an asset from its
-    donor unless the map holds it by path: [dict(path, map, objectsBrought, bytes) or dict(path, map, already)]."""
+    donor unless the map holds it by path: [dict(path, map, objectsBrought, bytes, names) or dict(path, map, already)]."""
     out, donors = [], {}
     for a in wanted:
         path = donor_file(cooked, a['donor']['package'], imported)
@@ -537,7 +537,9 @@ def _bring_break_assets(dest, wanted, cooked, schema, imported):
             out.append(dict(path=a['path'], map=path.stem, objectsBrought=0, already=True))
             continue
         r = bring(dest.g, dest, donor, [index], assets=True)
-        out.append(dict(path=a['path'], map=path.stem, objectsBrought=len(r['brought']), bytes=r['bytes']))
+        # (the paths of what it brought, which the Build's weight reads back from the built map: model_weight.measure)
+        out.append(dict(path=a['path'], map=path.stem, objectsBrought=len(r['brought']), bytes=r['bytes'],
+                        names=[x['object'] for x in r['brought']]))
     return out
 
 
