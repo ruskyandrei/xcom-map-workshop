@@ -514,6 +514,11 @@ def check_stage_gizmos(page):
     set_snap(page, 'off')
     key(page, 'Escape')
     page.wait_for_function("() => viewer.assetView.info().stage.picked === 'model'", timeout=10000)
+    # T picks the sun too, and Esc lets it go again
+    key(page, 't')
+    page.wait_for_function("() => viewer.assetView.info().stage.picked === 'sun'", timeout=10000)
+    key(page, 'Escape')
+    page.wait_for_function("() => viewer.assetView.info().stage.picked === 'model'", timeout=10000)
     # the test light: picked by its bulb, moved by its gizmo's middle
     page.evaluate("""() => { const b = viewer.assetView.info().box;
       viewer.assetView.stageLight.set({ test: { on: true, at: [b[3] + 40, (b[1] + b[4]) / 2, b[5] + 30] } }); }""")

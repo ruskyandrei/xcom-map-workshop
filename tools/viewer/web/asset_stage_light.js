@@ -213,6 +213,13 @@ export function createStageLight({ $, camera, controls, renderer, world, stage, 
     place();
     if (next === 'model') flashHint('The model: Move (G) drags it on its pivot');
   }
+  /** T: the stage's sun picked, its rings shown (Stage only: As in map's sun is the map's). */
+  function pickSun() {
+    if (!state) return;
+    if (mapMode()) { flashHint('As in map: the sun is the map\'s. Stage turns the stage\'s own'); return; }
+    pick('sun');
+    flashHint('The stage\'s sun: drag a ring to turn it (heading or height); Esc lets it go');
+  }
   /** Esc: the sun or the test light let go (true where one was picked). */
   function letGo() {
     if (sunGizmo.cancel() || lightGizmo.cancel()) return true;
@@ -259,7 +266,7 @@ export function createStageLight({ $, camera, controls, renderer, world, stage, 
   }
 
   return {
-    opened, closed, boxed, tick, setMode, letGo, panel, pick, ringPoint, forPicture,
+    opened, closed, boxed, tick, setMode, letGo, panel, pick, pickSun, ringPoint, forPicture,
     /** The test hooks': the gizmo's middle on the screen (the test light's), or null. */
     gizmoPoint: () => (picked === 'light' && lightGizmo.enabled ? projector()(lightGizmo.proxy.position) : picked === 'sun' && sunGizmo.enabled ? projector()(sunGizmo.proxy.position) : null),
     /** What a Bake preview is given of it (the sun as the view draws it in As in map). */

@@ -837,6 +837,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
       if (key === 'r') { own(); if (assetTiles) turnTo(assetTurn + 1); else flashHint(pivotGizmo.noTurn); return; }
       if (key === 'f') { own(); frameModel(); return; }
       if (key === 'c') { own(); gameCamera(); return; }
+      if (key === 't') { own(); stageLight.pickSun(); return; }
     }
     if (PASS.has(key) || e.key === 'Shift') return;
     own();
