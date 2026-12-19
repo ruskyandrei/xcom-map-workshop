@@ -202,6 +202,9 @@ nothing or another model of the workspace as its wreck where it stood, with an e
   kept for the same inputs; its pictures show the light the game will give it, and the Tiles picture is then its
   build's own tiles, not the forecast. `--light map` with `--map <map>` takes them under that map's light (a Bake
   preview then bakes the map's sun on the blank stage, without its sky light, shade or lamps).
+  `--wreck` also takes the Wreck view of a model that leaves a wreck (`wreck.png`): the wreck where it stands against
+  the model by its offset (`mapmaker asset set <id> --wreck-offset turn=<degrees>`), the whole model as an outline, and the
+  wreck's tiles and cover on the floor.
   The shot list (`shots.json`) gives each picture's look, view, camera and light.
 - `mapmaker asset show <id>` says what one placement would add to the map on disk and in the game's memory, before
   any build; `mapmaker check size <key>` says what the build's models did add ("Your assets"). Custom textures stay

@@ -1871,7 +1871,8 @@ placement's durability does nothing (warned of, never refused).
   (it is restorable) and answers `wreckOf` [{id, name}] with a note.
 - **`breaks` is the model's content**: in its content digest, so a change to it makes a build stale. The listing's
   rows carry `breaks` {hitPoints, wreck}; the page's record and listing rows carry `breaks` and `breaksWords`
-  (`describe`'s lines). A reimport keeps it.
+  (`describe`'s lines). A reimport keeps it. The asset view edits it whole and saves it with the asset (stage B2:
+  section 27g); the rules of references are split for it into `wreck_refusal` and `users_refusal`, said before a save.
 - **A build's capture follows the reference** ([asset_pins.py](../tools/viewer/asset_pins.py)): each breaking model's
   wreck is captured with it under the same hold, its row's `wreckOf` naming the models that leave it (out of the
   table's digest), and a capture with a model that breaks keeps `breakPresets` (the presets' version), which the
@@ -2992,6 +2993,89 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   - The test hooks are `viewer.assetView.info()` (`stage`, `bakePreview`, `source`, `lightmap`, `camera`, `builtTiles`,
     `counts`, `notes`), `forPicture(on)`, `gameCamera({turn, zoom})`, `setLightmap(on)`, `setCompare(on)`,
     `stageLight.set(...)`, `stageLight.setMode(...)`, `stageLight.ringPoint(axis)` and `stageLight.gizmoPoint()`.
+
+## 27g. A model that breaks, in the editor: the Breaking section, the Wreck view and a placement's wreck (19 December 2026, asset library stage B2)
+
+The record and its rules are section 24a's (asset_breaks.py); the Build's part is 26.7. The page keeps no rule of its
+own about which model may be a wreck or what a save refuses: it asks the server.
+
+- **The routes** ([asset_break_page.py](../tools/viewer/asset_break_page.py)), reads only:
+  - **`GET /assets/models/<id>/breaks.json`** gives `{version 1, id, refusal, wrecks, effects, blasts, hitPoints:
+    {default, most}, shadows: {kept, none}, bring}`.
+    - `refusal` is null, or `{code: wreck-breaks, words, users}` where the model is another's wreck: it may not break,
+      said before any save.
+    - `wrecks` is `{id: {ok}}` or `{id: {ok: false, code, short, words}}` for every model of the library: `wreck-self`
+      (this model), `wreck-breaks` (one that breaks itself), `wreck-revision`, `unreadable`. The words are the store's
+      own refusal, its remedy in it (asset_breaks.wreck_refusal).
+    - `effects` and `blasts` are the presets as rows: `{name, label, words, offered, status, statusWords, plays, disk,
+      bytes}`; an effect's `systems` and `lasting`; a blast's `blasts [{radius, damage, offset}]`, `reach`, `damage`,
+      `radius`, `burns`, `burnPlays`, `burnDisk`, `burnBytes`, `system` and `burnSystem`. `offered` is
+      break_presets.offered: a preset switched to played in its `OFFERED` table is offered here with nothing else
+      changed.
+    - `bring` is `{path: {disk, bytes}}` of every effect and sound a preset plays (BRING_DISK, BRING_BYTES), so the
+      page counts each once.
+  - **`POST /assets/models/<id>/breaks.json {breaks, tiles?, turn?}`** checks a draft's `breaks` (null: it stays
+    whole) as a save would (asset_breaks.check and references): `{id, ok, problem, notes, words, wreck?, tiles?}`.
+    `problem` is null or `{code, words, wreck?, users?}`; `wreck` is `{id, name, users}` (the models that would leave
+    it, this one counted); `tiles` (with `tiles: true`) is asset_page's wreck forecast of the draft's wreck at the
+    draft's offset, the saved model's geometry kept (`_wreck_tiles(..., draft=)`).
+  - **`GET /assets/presets.json`** gives `{version, effects, blasts, bring}` alone, for a placement's panel and ring.
+- **The save:** `breaks` is one of asset_writes.EDITABLE. The page sends it whole, or null for a model that now stays
+  whole; merged_record takes it whole (a field taken away goes) and the store's validator and references judge it.
+- **The asset view's edit** ([asset_view_rules.js](../tools/viewer/web/asset_view_rules.js)): `editOf` copies the
+  record's `breaks` (or null) and `changesOf` sends it where it differs, a break whose fields came back in another
+  order counting as the same (`sameBreaks`). A Bake preview's request carries the whole break only where its baked
+  shadow differs from the saved one, and a preview goes stale on it ("its baked shadow":
+  [asset_bake_rules.js](../tools/viewer/web/asset_bake_rules.js)).
+- **The Breaking section** ([asset_breaking.js](../tools/viewer/web/asset_breaking.js), rules in
+  [asset_breaks_rules.js](../tools/viewer/web/asset_breaks_rules.js)), closed when a model opens, its state on its
+  head ("stays whole", "leaves nothing · 90 HP", "a wreck · 40 HP · sparks · car blast"):
+  - What is left: Stays whole, Breaks and leaves nothing, Breaks and leaves a wreck. A wreck is picked from a pop-over
+    of the user's models beside the panel (search, cards with the Models tab's pictures); a model the store would
+    refuse is dimmed with its short reason and its words as the tip, and is not picked. Another wreck starts pivot on
+    pivot; the same one keeps its offset.
+  - Hit points a placement starts with: a whole number from 1 to 2,147,483,647 (`hitPointsTyped`, held to the store's
+    rule by `tests/break_cases.json`); a wrong one is said and the old one kept.
+  - Effect: a list of the offered presets, each with what it adds to a map; those not offered named apart ("Not
+    available yet, each until a game run has shown it"), never in the list. A record that names one not offered (an
+    agent's, a trial's) shows it marked, said to be left out by the Build.
+  - Blast: None and the offered presets with their radius in tiles and damage, the others named apart; burns first
+    (stored only where it differs from the preset's own); the warning (`blastWarning`), which never refuses; and while
+    the section is open the blast's rings on the stage in `--ember`, the tiles whose middles a ring reaches tinted
+    (`ringsOf`, `tilesReached`: the pivot on a tile corner, offsets in the actor's frame from its pivot).
+  - Baked shadow: Kept (as the game's props) or None, with the server's words of each.
+  - Play (Space): the model hidden, its wreck in its place, and the effect's, the blast's and a burning turn's particle
+    systems drawn where the open map's export has them (effects_wiring.js `ghostLikeness`); what it can't draw is
+    said. It ends by itself after about four seconds.
+  - Weight: the wreck's own weight once a map, and what the presets bring into a map that lacks them
+    (`presetsWeight`).
+- **The Wreck view** ([asset_wreck_view.js](../tools/viewer/web/asset_wreck_view.js)), a row of views.js's Views list
+  (`editWreck`, Shift+K), shown while the model open leaves a wreck; one view at a time with the Collision, Tiles and
+  Lightmap views:
+  - The wreck is drawn solid at its offset (`wreckPose`: game x, y, z on the page's x, z, y, a game turn the other way
+    round about the page's up), the whole model as an outline, or faint (the list's switch).
+  - The offset is edited with a view gizmo (G moves, R turns to any angle with Snap off or by the angular step with
+    it on) and a size handle (H, one factor, in the store's range of 0.01 to 100), each change one undo step of the
+    asset's edit, written to `breaks.wreckOffset` with only its parts that are not none (`offsetRecord`). The wreck's
+    own asset is never changed here.
+  - The tiles and cover of the whole model (its saved collision) or of the wreck where it stands (the draft's forecast)
+    are drawn as the Tiles view draws them, and said in the section (`coverWords`).
+- **A placement** ([model_wreck.js](../tools/viewer/web/model_wreck.js)), in the map view and the prefab builder:
+  - Its Model section names how it breaks, its wreck and its presets by name (`placedWords`), with Open the asset and
+    Show the wreck. Show the wreck draws the wreck as a child of the placement's root at the placement's signed scale
+    over the asset's offset (`S · O`, the root's pose above), its own parts hidden; nothing of the map changes, and it
+    is forgotten with the page.
+  - While it is picked, its blast's rings stand round it on the ground, at its pose.
+  - The Durability row ([durability.js](../tools/viewer/web/durability.js)): Default shows the asset's hit points, and
+    the note says what Default, Custom and Indestructible mean; a model that stays whole says so by its asset's name and
+    offers Open the asset to make it break.
+  - Tactical Preview's cover before and after a break is not offered: it reads the built grid, and a grid of the map
+    after the break is one no Build makes yet.
+- **For agents:** `mapmaker shots asset <id> --wreck` takes the Wreck view (`wreck.png`, its shots.json entry giving the
+  wreck, its offset and its tiles' counts). The test hooks are `viewer.assetView.info().breaking` (`left`, `breaks`,
+  `open`, `choices`, `check`, `ring`, `popover`, `play`, `weight`, `wreckView`), `viewer.assetView.setWreck(on)`,
+  `viewer.assetView.breaking.wreck.gizmoPoint()` and `.handlePoint()`, and `viewer.modelWreck.info()` and
+  `.toggle(id, on)`.
 
 ## What E0 still lacks
 

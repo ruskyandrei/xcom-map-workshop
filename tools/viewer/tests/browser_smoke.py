@@ -215,6 +215,12 @@ CHECKS = (
           'view, the stage\'s sun and test light by their gizmos (Snap off and on), and where an install is set a Bake '
           'preview run to its end, made stale, cancelled and left behind by opening another model',
           needs=('projects',), when=ON_BAR, full=False),
+    Check('breaking', lambda c: __import__('browser_breaking').check_breaking(c),
+          'a model that breaks (stage B2): the asset view\'s Breaking section (its wreck from the pop-over, refusals said, '
+          'hit points, only the offered presets picked, the blast\'s ring, the baked shadow, Play), the Wreck view (its '
+          'tiles, the wreck moved by the gizmo Snap off and on, undone, sized), saved and reopened; a placement\'s words, '
+          'Durability row, ring and Show the wreck in the map and the builder; where an install is set a quick Build read back',
+          needs=('projects',), when=ON_BAR, full=False),
     Check('library', lambda c: check_library(c.page, c.is_bar), 'the Add panel: this map\'s pieces'),
     Check('cover', on_page(check_cover), 'cover blocks and invisible floors'),
     Check('floor-placing', lambda c: check_floor_placing(c.page, c.is_bar), 'floor pieces placed and stacked'),
@@ -551,6 +557,8 @@ ALL_RUNS = (
     # (its server's scratch assets folder starts empty: the library's first import)
     dict(name='assets', map='URB_Bar', smoke=['--projects', '--only', 'assets']),
     dict(name='asset-light', map='URB_Bar', smoke=['--projects', '--only', 'asset-light'], assets=True),
+    # (its server's scratch assets folder holds the fixture model, which the check copies into the models it breaks)
+    dict(name='breaking', map='URB_Bar', smoke=['--projects', '--only', 'breaking'], assets=True),
     dict(name='editing', map='URB_Bar', smoke=['--projects', '--only', 'made-prefab,modals,reset-all,draw-errors,look-undo,failed-reads,'
                                                                         'let-go,paste-buildings,squad-read,ladder-floor,small-defects,'
                                                                         'grid-panel,made-break,made-openings,rock-corner,select-kind,diagonal,'

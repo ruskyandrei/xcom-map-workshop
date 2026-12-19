@@ -1,0 +1,409 @@
+"""A model that breaks, set up in the editor (browser_smoke.py --only breaking; the asset library plan, 32.1; mock design
+7A; stage B2). On the Bar, three models are made from the run's fixture model (browser_models.FIXTURE) through the
+page's own routes: the model under test, a model to be its wreck and one that breaks itself. In the asset view's
+Breaking section: the pop-over of models, its refusals said and not picked (this model, one that breaks itself), the
+wreck picked from it; hit points typed (a wrong number refused, the old one kept); the effect and blast lists holding
+only the presets the server offers, the others said apart; a blast's ring on the stage and its warning, burns first
+ticked off and on; the baked shadow set to None and back; Play; the Wreck view (Shift+K): the wreck drawn, the whole
+model as an outline or faint, the tiles and cover of the wreck and of the whole model, the wreck moved by the view's
+gizmo with Snap off (nothing rounded) and Snap on (its steps), undone, sized by its handle; saved and opened again; the
+model that is now a wreck told it can't break. In the map: the model placed from the Models tab, its Model section
+naming its presets, its Durability row (Default with the asset's hit points), its ring while picked, Show the wreck and
+back; a model that stays whole saying so and opening its asset. In the prefab builder: placed, Show the wreck. Where a
+game install is set: the project saved and built quick, and the built map read back (the actor's class, its toughness,
+the wreck's mesh and offset, the blast's actions, its baked shadow).
+
+The run's server holds the fixture model in its scratch assets folder (browser_smoke.py ALL_RUNS: assets=True); a
+server without it skips the check. Every model it makes is named after the run, so it runs again on the same server."""
+import json
+import math
+import sys
+import time
+from pathlib import Path
+
+from browser_common import open_viewer, set_snap, skip, type_project_name
+from browser_walls import key
+
+HERE = Path(__file__).resolve().parent
+MODELS = """() => [...viewer.roots.values()].filter(r => !r.userData.deleted && r.userData.source.added?.generated?.kind === 'model')
+  .map(r => [r.userData.source.id, r.userData.source.added.generated.model.asset])"""
+
+
+def info(page):
+    return page.evaluate('() => viewer.assetView.info()')
+
+
+def breaking(page):
+    return page.evaluate('() => viewer.assetView.info().breaking')
+
+
+def make_models(page, fixture, stamp):
+    """The model under test, its wreck to be and a model that breaks itself, each a copy of the fixture made through the
+    page's routes: {subject, wreck, breaker} ids, and their names."""
+    made = {}
+    for role, name in (('subject', f'Breaking crate {stamp}'), ('wreck', f'Crate wreck {stamp}'), ('breaker', f'Fuel drum {stamp}')):
+        made[role] = page.evaluate("""([fixture, name]) => fetch(`/assets/models/${fixture}/duplicate`, { method: 'POST',
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) }).then(r => r.json()).then(j => j.id)""", [fixture, name])
+        made[role + 'Name'] = name
+        # (a copy of a fixture another run set to break starts whole: its break taken away through the same route)
+        record = page.evaluate("id => fetch(`/assets/models/${id}.json`, { cache: 'no-store' }).then(r => r.json())", made[role])
+        if record.get('breaks'):
+            page.evaluate("""([id, revision]) => fetch(`/assets/models/${id}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ expectedRevision: revision, changes: { breaks: null } }) })""", [made[role], record['revision']])
+    saved = page.evaluate("""async id => { const r = await (await fetch(`/assets/models/${id}.json`, { cache: 'no-store' })).json();
+        return (await fetch(`/assets/models/${id}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ expectedRevision: r.revision, changes: { breaks: { hitPoints: 30 } } }) })).status; }""", made['breaker'])
+    # (the revisions now: the wreck's, which the pop-over names)
+    made['wreckRevision'] = page.evaluate("id => fetch(`/assets/models/${id}.json`, { cache: 'no-store' }).then(r => r.json()).then(r => r.revision)", made['wreck'])
+    assert saved == 200, saved
+    return made
+
+
+def open_model(page, aid):
+    page.evaluate(f"() => viewer.assetView.open({aid!r})")
+    page.wait_for_function(f"() => viewer.assetView.info()?.id === {aid!r}", timeout=60000)
+
+
+def open_fold(page):
+    if not breaking(page)['open']:
+        page.locator('#assetPanel .breakfold summary').click()
+    page.wait_for_function("() => { const b = viewer.assetView.info().breaking; return b.open && b.choices; }", timeout=30000)
+
+
+def fold_value(page):
+    return page.locator('#assetPanel .breakfold summary .foldval').inner_text()
+
+
+def check_fold(page, m):
+    """The Breaking section of the model under test: its wreck picked, its hit points, effect, blast and baked shadow."""
+    open_model(page, m['subject'])
+    open_fold(page)
+    assert fold_value(page) == 'stays whole', fold_value(page)
+    # the pop-over: this model and one that breaks itself dimmed with the store's reason, not picked
+    page.locator('#assetPanel .breakleft button', has_text='leaves a wreck').click()
+    page.wait_for_function(f"() => document.querySelectorAll('.wreckpop .minicard').length >= 3", timeout=30000)
+    cards = {c['id']: c for c in breaking(page)['popover']['cards']}
+    assert cards[m['subject']]['off'] and cards[m['subject']]['small'] == 'this model', cards
+    assert cards[m['breaker']]['off'] and cards[m['breaker']]['small'] == 'breaks itself', cards
+    assert not cards[m['wreck']]['off'], cards
+    assert 'set ' in page.locator(f'.wreckpop .minicard[data-id="{m["breaker"]}"]').get_attribute('title')        # (the remedy)
+    assert page.locator(f'.wreckpop .minicard[data-id="{m["breaker"]}"]').is_disabled()
+    assert page.locator(f'.wreckpop .minicard[data-id="{m["subject"]}"]').is_disabled()
+    page.locator('.wreckpop .wrecksearch').fill(m['wreckName'].lower())
+    page.wait_for_function("() => document.querySelectorAll('.wreckpop .minicard').length === 1", timeout=10000)
+    page.locator(f'.wreckpop .minicard[data-id="{m["wreck"]}"]').click()
+    page.wait_for_function("() => !viewer.assetView.info().breaking.popover", timeout=10000)
+    b = breaking(page)['breaks']
+    assert b == dict(hitPoints=90, wreck=dict(asset=m['wreck'], revision=m['wreckRevision'])), b
+    page.wait_for_function("() => viewer.assetView.info().breaking.check?.ok", timeout=30000)
+    assert fold_value(page).startswith('a wreck · 90 HP'), fold_value(page)
+    assert info(page)['dirty']
+    # hit points: a wrong number refused, the old one kept
+    hp = page.locator('#assetPanel .hpinput')
+    hp.fill('40'); hp.press('Enter')
+    page.wait_for_function("() => viewer.assetView.info().breaking.breaks.hitPoints === 40", timeout=10000)
+    page.locator('#assetPanel .hpinput').fill('0'); page.locator('#assetPanel .hpinput').press('Enter')
+    page.wait_for_timeout(200)
+    assert breaking(page)['breaks']['hitPoints'] == 40
+    assert 'whole number' in page.locator('#dragHint').inner_text()
+    # the effect: the presets offered listed and picked; the others said apart, not in the list
+    effects = breaking(page)['choices']['effects']
+    offered = [r['name'] for r in effects if r['offered']]
+    options = page.evaluate("() => [...document.querySelectorAll('#assetPanel .breakselect option')].map(o => [o.value, o.disabled])")
+    assert [v for v, _ in options] == [''] + offered, (options, offered)
+    apart = page.locator('#assetPanel .breakapart').first.inner_text() if len(offered) < len(effects) else ''
+    for r in effects:
+        if not r['offered']:
+            assert r['name'].capitalize() in apart, (r['name'], apart)
+    assert 'untried' not in page.locator('#assetPanel .breakfold').inner_text().lower()
+    if offered:
+        page.locator('#assetPanel .breakselect').select_option(offered[0])
+        page.wait_for_function(f"() => viewer.assetView.info().breaking.breaks.effect === {offered[0]!r}", timeout=10000)
+    # the blast: the offered presets as buttons, the others said apart; its ring and its warning; burns first
+    blasts = breaking(page)['choices']['blasts']
+    shown = page.evaluate("() => [...document.querySelectorAll('#assetPanel .blastseg button')].map(b => b.dataset.blast)")
+    assert shown == [''] + [r['name'] for r in blasts if r['offered']], shown
+    blast = next((r['name'] for r in blasts if r['offered']), None)
+    if blast is None:
+        return skip('breaking', 'no blast preset is offered yet: its ring and warning')
+    page.locator(f'#assetPanel .blastseg button[data-blast="{blast}"]').click()
+    page.wait_for_function(f"() => viewer.assetView.info().breaking.ring && viewer.assetView.info().breaking.breaks.blast === {blast!r}", timeout=10000)
+    ring = breaking(page)['ring']
+    assert len(ring['rings']) >= 1 and ring['tiles'] > 0, ring
+    assert page.locator('#assetPanel .flagsask.blast').inner_text().startswith('It blasts when it breaks'), page.locator('#assetPanel .flagsask.blast').inner_text()
+    # (the resting line, once the choice's notice has gone)
+    page.wait_for_function("() => document.querySelector('#dragHint').textContent.includes('ring on the tiles')", timeout=15000)
+    tick = page.locator('#assetPanel .breakfold label.check', has_text='Burns first').locator('input')
+    first = tick.is_checked()
+    tick.click()
+    page.wait_for_function(f"() => viewer.assetView.info().breaking.breaks.burnsFirst === {str(not first).lower()}", timeout=10000)
+    page.locator('#assetPanel .breakfold label.check', has_text='Burns first').locator('input').click()
+    page.wait_for_function("() => !('burnsFirst' in viewer.assetView.info().breaking.breaks)", timeout=10000)
+    # the baked shadow: None, said in a line, then Kept, then None to keep
+    page.locator('#assetPanel .breakfold .seg button', has_text='None').last.click()
+    page.wait_for_function("() => viewer.assetView.info().breaking.breaks.bakedShadow === 'none'", timeout=10000)
+    assert 'None: It casts no baked shadow' in page.locator('#assetPanel .breakfold').inner_text()
+    page.locator('#assetPanel .breakfold .seg button', has_text='Kept').click()
+    page.wait_for_function("() => !('bakedShadow' in viewer.assetView.info().breaking.breaks)", timeout=10000)
+    page.locator('#assetPanel .breakfold .seg button', has_text='None').last.click()
+    page.wait_for_function("() => viewer.assetView.info().breaking.breaks.bakedShadow === 'none'", timeout=10000)
+    # Play: the model gone and its wreck in its place while it plays, then back
+    key(page, 'Space')
+    page.wait_for_function("() => viewer.assetView.info().breaking.play?.broke", timeout=10000)
+    assert breaking(page)['wreckView']['shown']
+    page.wait_for_function("() => !viewer.assetView.info().breaking.play", timeout=15000)
+    assert not breaking(page)['wreckView']['shown']
+    return blast
+
+
+def drag(page, at, dx, dy):
+    x, y = at
+    page.mouse.move(x, y); page.wait_for_timeout(150)
+    page.mouse.down(); page.mouse.move(x + dx, y + dy, steps=8); page.mouse.up()
+    page.wait_for_timeout(200)
+
+
+def check_wreck_view(page):
+    """The Wreck view: the wreck drawn, the outline, both tiles; the offset moved Snap off and on, undone, sized."""
+    key(page, 'Shift+K')
+    page.wait_for_function("() => viewer.assetView.info().breaking.wreckView.on && viewer.assetView.info().breaking.wreckView.drawn", timeout=30000)
+    assert page.evaluate("() => !document.querySelector('#editWreck').hidden && document.querySelector('#editWreck').classList.contains('on')")
+    page.wait_for_function("() => document.querySelector('#dragHint').textContent.includes('Wreck view')", timeout=15000)
+    wv = breaking(page)['wreckView']
+    assert wv['outline'] and wv['shown'] and not breaking(page)['ring'], wv
+    page.wait_for_function("() => viewer.assetView.info().breaking.wreckView.tilesDrawn === 'wreck'", timeout=60000)
+    assert 'Wreck' in page.locator('#assetPanel .coverwords').inner_text()
+    # the Views list's switches: the whole model's tiles, then the wreck's; the whole model faint, then an outline
+    page.locator('#viewsButton').click()
+    page.locator('#wreckTilesOf button[data-of="whole"]').click()
+    page.wait_for_function("() => viewer.assetView.info().breaking.wreckView.tilesDrawn === 'whole'", timeout=60000)
+    page.locator('#wreckTilesOf button[data-of="wreck"]').click()
+    page.wait_for_function("() => viewer.assetView.info().breaking.wreckView.tilesDrawn === 'wreck'", timeout=60000)
+    page.locator('#wreckOutline').uncheck()
+    page.wait_for_function("() => !viewer.assetView.info().breaking.wreckView.outline && viewer.assetView.info().faint > 0", timeout=10000)
+    page.locator('#wreckOutline').check()
+    page.wait_for_function("() => viewer.assetView.info().breaking.wreckView.outline", timeout=10000)
+    page.locator('#viewsButton').click()
+    # moved by the gizmo with Snap off: as dragged, nothing rounded
+    set_snap(page, 'off')
+    key(page, 'g')
+    drag(page, page.evaluate('() => viewer.assetView.breaking.wreck.gizmoPoint()'), 47, 5)
+    moved = breaking(page)['wreckView']['offset']['move']
+    assert any(abs(v) > 1 for v in moved), moved
+    assert any(abs(v - round(v)) > 1e-6 for v in moved), moved
+    assert breaking(page)['breaks']['wreckOffset']['move'] == moved
+    # with Snap on: in its steps across and up
+    set_snap(page, 'fine')
+    drag(page, page.evaluate('() => viewer.assetView.breaking.wreck.gizmoPoint()'), -61, 9)
+    stepped = breaking(page)['wreckView']['offset']['move']
+    delta = [b - a for a, b in zip(moved, stepped)]
+    assert any(abs(d) > 1 for d in delta) and all(abs(d / 24 - round(d / 24)) < 1e-6 for d in delta), delta
+    # undone: back to where Snap off left it
+    key(page, 'Control+z')
+    page.wait_for_function("was => viewer.assetView.info().breaking.wreckView.offset.move.every((v, i) => Math.abs(v - was[i]) < 1e-9)", arg=moved, timeout=10000)
+    # sized by its handle (H), one factor, about its pivot (Snap off: as dragged)
+    set_snap(page, 'off')
+    key(page, 'h')
+    page.wait_for_function("() => viewer.assetView.info().breaking.wreckView.sizing", timeout=10000)
+    at = page.evaluate('() => viewer.assetView.breaking.wreck.handlePoint()')
+    assert at, 'the size handle is in sight'
+    drag(page, at, 70, -10)
+    size = breaking(page)['wreckView']['offset']['size']
+    assert size != 1 and abs(size * 1000 - round(size * 1000)) > 1e-6, size
+    assert breaking(page)['breaks']['wreckOffset']['size'] == size
+    key(page, 'Shift+N')
+    page.wait_for_function("() => !viewer.assetView.info().breaking.wreckView.on", timeout=10000)
+    return dict(move=moved, size=size)
+
+
+def check_saved(page, m, blast, offset):
+    """Saved, read back from the library and opened again; the model that is now a wreck told it can't break."""
+    key(page, 'Control+s')
+    page.wait_for_function("() => !viewer.assetView.info().dirty", timeout=30000)
+    record = page.evaluate("id => fetch(`/assets/models/${id}.json`, { cache: 'no-store' }).then(r => r.json())", m['subject'])
+    b = record['breaks']
+    assert b['hitPoints'] == 40 and b['wreck']['asset'] == m['wreck'] and b['blast'] == blast and b['bakedShadow'] == 'none', b
+    assert b['wreckOffset']['move'] == offset['move'] and b['wreckOffset']['size'] == offset['size'], b
+    assert 'casts no baked shadow' in ' '.join(record['breaksWords'])
+    page.locator('#assetButton').click()
+    page.locator('#assetClose').click()
+    page.wait_for_function('() => !viewer.assetView.isOpen', timeout=60000)
+    open_model(page, m['subject'])
+    assert breaking(page)['breaks'] == b
+    # the wreck's own asset: it is a wreck now, so it may not break, and the section says so before any save
+    open_model(page, m['wreck'])
+    open_fold(page)
+    assert page.locator('#assetPanel .breakleft button', has_text='leaves nothing').is_disabled()
+    assert 'It is the wreck of' in page.locator('#assetPanel .breakfold .flagsask').first.inner_text()
+    page.locator('#assetButton').click()
+    page.locator('#assetClose').click()
+    page.wait_for_function('() => !viewer.assetView.isOpen', timeout=60000)
+    return b
+
+
+def place(page, name, at):
+    page.evaluate("() => { viewer.showPieces(true); viewer.setLibraryScope('models'); }")
+    page.wait_for_function("() => document.querySelectorAll('#modelList .libitem').length > 0", timeout=60000)
+    before = len(page.evaluate(MODELS))
+    page.locator('#modelList .libitem', has_text=name).click()
+    page.wait_for_function("() => viewer.placing()?.fromList", timeout=60000)
+    box = page.locator('#viewport > canvas').bounding_box()
+    x, y = box['x'] + box['width'] * at[0], box['y'] + box['height'] * at[1]
+    page.mouse.move(x, y); page.wait_for_timeout(250); page.mouse.click(x, y)
+    page.wait_for_function(f"() => ({MODELS})().length === {before + 1}", timeout=60000)
+    key(page, 'Escape')
+    page.wait_for_function('() => viewer.modelsReady()', timeout=60000)
+
+
+def check_placed(page, m, b, blast, builder=False):
+    """A placement of the model under test: its words, its Durability row, its ring while picked, Show the wreck."""
+    placed = dict((asset, pid) for pid, asset in page.evaluate(MODELS))
+    piece = placed[m['subject']]
+    page.evaluate('id => viewer.select(id)', piece)
+    page.wait_for_function("() => !document.querySelector('#modelBreak').hidden", timeout=20000)
+    page.wait_for_function(f"() => document.querySelector('#modelBreak').textContent.includes('Blast: {blast}')", timeout=20000)
+    words = page.locator('#modelBreak').inner_text()
+    assert 'Breaks at 40 HP' in words and m['wreckName'] in words, words
+    if b.get('effect'):
+        assert f"Effect: {b['effect']}" in words, words
+    assert page.locator('#durabilityMode option').first.inner_text() == 'Default (40 HP)'
+    assert "Default is the asset's hit points" in page.locator('#durabilityNote').inner_text()
+    page.wait_for_function(f"id => viewer.modelWreck.info().rings.some(r => r.id === id && r.blast === {blast!r})", arg=piece, timeout=20000)
+    page.locator('#modelWreck').click()
+    page.wait_for_function("id => viewer.modelWreck.info().shown.some(s => s.id === id)", arg=piece, timeout=30000)
+    assert page.evaluate("id => viewer.roots.get(id).userData.parts.every(p => !p.visible)", piece)
+    assert page.locator('#modelWreck').inner_text() == 'Hide the wreck'
+    shown = next(s for s in page.evaluate('() => viewer.modelWreck.info()')['shown'] if s['id'] == piece)
+    # (the asset's offset in the root's frame: its move on the page's x and z, its size the scale)
+    mx = shown['matrix']
+    assert abs(mx[12] - b['wreckOffset']['move'][0]) < 1e-3 and abs(mx[14] - b['wreckOffset']['move'][1]) < 1e-3, mx
+    assert abs(math.hypot(mx[0], mx[1], mx[2]) - b['wreckOffset']['size']) < 1e-3, mx
+    page.locator('#modelWreck').click()
+    page.wait_for_function("id => !viewer.modelWreck.info().shown.some(s => s.id === id)", arg=piece, timeout=10000)
+    assert page.evaluate("id => viewer.roots.get(id).userData.parts.every(p => p.visible)", piece)
+    page.evaluate('() => viewer.select(null)')
+    page.wait_for_function("() => !viewer.modelWreck.info().rings.length", timeout=10000)
+    if builder:
+        return piece
+    # a model that stays whole: its row says so and opens its asset
+    whole = placed[m['wreck']]
+    page.evaluate('id => viewer.select(id)', whole)
+    page.wait_for_function("() => !document.querySelector('#durabilityOpenRow').hidden", timeout=20000)
+    assert f"Stays whole: its asset, {m['wreckName']}, does not break" in page.locator('#durabilityNote').inner_text()
+    page.locator('#durabilityOpen').click()
+    page.wait_for_function(f"() => viewer.assetView.info()?.id === {m['wreck']!r}", timeout=60000)
+    page.locator('#assetButton').click()
+    page.locator('#assetClose').click()
+    page.wait_for_function('() => !viewer.assetView.isOpen', timeout=60000)
+    return piece
+
+
+def check_build(page, m, blast, b, stamp):
+    """Where a game install is set: the project saved, built quick, and its built map read back."""
+    sys.path.insert(0, str(HERE.parent))
+    from settings import load_settings
+    if not load_settings().get('game'):
+        return skip('breaking', 'the quick Build read back: needs a game install in the settings')
+    key(page, 'Control+s')
+    page.wait_for_selector('#fileDialog:not([hidden])')
+    type_project_name(page, f'Smoke breaking {stamp}')
+    page.locator('#fileName').press('Enter')
+    page.wait_for_function('() => viewer.project()?.revision === 1 && !viewer.project().dirty', timeout=60000)
+    pid = page.evaluate('viewer.project().id')
+    from browser_models import wait_build
+    package = wait_build(page, pid, True, None, timeout=1200)
+    report = page.evaluate("id => fetch(`/projects/${id}/build.json`).then(r => r.json())", pid)
+    path = read_back_path(report)
+    if path is None:
+        return skip('breaking', f'the quick Build\'s package was not found to read back ({sorted(package)})')
+    wreck = page.evaluate("id => fetch(`/assets/models/${id}.json`, { cache: 'no-store' }).then(r => r.json())", m['wreck'])
+    read_back(path, m, blast, b, wreck)
+
+
+def read_back_path(report):
+    """The built map's package, as the project's build.json names it (its folder and files: the map's own, not the
+    drop-ship intro's), or None."""
+    pkg = report.get('package') or {}
+    folder = Path(pkg['folder']) if pkg.get('folder') else None
+    for name in pkg.get('files') or []:
+        if folder and name.lower().endswith('.upk') and not name.startswith('CIN_'):
+            found = sorted(folder.rglob(name))
+            if found:
+                return found[0]
+    return None
+
+
+def read_back(path, m, blast, b, wreck):
+    """The built map's breaking model, set up only through the page: an XComDestructibleActor of its own toughness at the
+    asset's hit points, its component casting no static shadow (its baked shadow None), its wreck the wreck's mesh made
+    at the model's offset (the variant model_breaks names from it: not the wreck's mesh pivot on pivot), and the blast's
+    actions (its explosion, its two radial damages, the burning turn)."""
+    for folder in (HERE.parents[1] / 'bake', HERE.parents[1], HERE.parent):
+        if str(folder) not in sys.path:
+            sys.path.insert(0, str(folder))
+    import paths  # noqa: F401
+    import made_model
+    import model_breaks
+    import model_wrecks
+    from package import Package
+    q = Package(str(path))
+    stem = made_model.mesh_name(m['subject'], 'x').rsplit('_', 1)[0]
+    ours = []
+    for i in range(len(q.exports)):
+        if q.cls(i + 1) != 'XComDestructibleActor':
+            continue
+        try:
+            d = model_breaks.describe(q, i + 1)
+        except Exception:
+            continue        # (a game prop this reader does not follow)
+        if (d.get('mesh') or '').split('.')[-1].startswith(stem + '_'):
+            ours.append(d)
+    assert len(ours) == 1, [d.get('mesh') for d in ours]
+    d = ours[0]
+    assert d['class'] == 'XComDestructibleActor' and d['toughness']['health'] == b['hitPoints'] and not d['toughness']['invincible'], d['toughness']
+    assert d['staticShadow'] is False, d['staticShadow']
+    offset = model_wrecks.offset_of(b)
+    variant = made_model.variant_key(model_wrecks.offset_digest(wreck['digest'], offset), [1.0, 1.0, 1.0],
+                                     wreck['collision']['mode'], wreck['light']['density'])
+    plain = made_model.variant_key(wreck['digest'], [1.0, 1.0, 1.0], wreck['collision']['mode'], wreck['light']['density'])
+    swapped = [n for ev in d['destroyed'] for n in ev.get('meshes') or []]
+    assert len(swapped) == 1 and swapped[0].split('.')[-1].startswith(made_model.mesh_name(m['wreck'], variant)), (swapped, offset)
+    assert not swapped[0].split('.')[-1].startswith(made_model.mesh_name(m['wreck'], plain))
+    kinds = [e['cls'] for e in d['destroyed']]
+    damage = [e['properties'] for e in d['destroyed'] if e['cls'] == 'RadialDamage']
+    assert 'PlayEffectCue' in kinds and damage and all(x['DamageRadius'] > 0 and x['DamageAmount'] > 0 for x in damage), d['destroyed']
+    if b.get('burnsFirst', True):
+        assert any(e['cls'] == 'DamageOverTime' for e in d['damaged']), d['damaged']
+    return d
+
+
+def check_breaking(ctx):
+    errors = []
+    if not ctx.args.projects:
+        return skip('breaking', 'saves models and a project: needs --projects', whole=True)
+    from browser_models import FIXTURE
+    from browser_assets import listing
+    page = open_viewer(ctx.browser, ctx.page.url, errors)
+    try:
+        if not any(r['id'] == FIXTURE for r in listing(page)['models']):
+            return skip('breaking', f'the fixture model {FIXTURE}: the run puts it in the server\'s scratch assets folder', whole=True)
+        stamp = time.strftime('%H%M%S')
+        m = make_models(page, FIXTURE, stamp)
+        blast = check_fold(page, m)
+        if blast is None:
+            return
+        offset = check_wreck_view(page)
+        b = check_saved(page, m, blast, offset)
+        place(page, m['subjectName'], (0.48, 0.55))
+        place(page, m['wreckName'], (0.6, 0.6))
+        check_placed(page, m, b, blast)
+        builder = open_viewer(ctx.browser, page.url.split('?')[0] + '?prefab=new', errors)
+        try:
+            place(builder, m['subjectName'], (0.5, 0.55))
+            check_placed(builder, m, b, blast, builder=True)
+        finally:
+            builder.close()
+        check_build(page, m, blast, b, stamp)
+        assert not errors, errors
+    finally:
+        page.close()

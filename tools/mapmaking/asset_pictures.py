@@ -1,7 +1,7 @@
 """Pictures of one of the workspace's models in the editor's asset view (the asset library plan, 22.2, stage L3b),
 taken in the editor's own page on the workspace's test server, as `shots prefab` takes a prefab:
 
-    mapmaker shots asset <id> [--map <map>] [--light stage|map] [--turn <0-7>] [--baked]
+    mapmaker shots asset <id> [--map <map>] [--light stage|map] [--turn <0-7>] [--baked] [--wreck]
 
 Each picture is the asset view's canvas with its panels, gizmos and the stage light's markers put away:
 
@@ -15,6 +15,9 @@ Each picture is the asset view's canvas with its panels, gizmos and the stage li
                     the Game look lit by a Bake preview: the Build's relight of the model alone on the blank stage,
                     under the light chosen; a kept preview of the same inputs is taken as it is, else one is baked
                     (it takes a Build's time: the answer says how long)
+    wreck.png (--wreck, a model that leaves a wreck)
+                    the Wreck view, near: the wreck solid where it stands against the model (its offset), the whole
+                    model as an outline, and the wreck's tiles and cover on the floor (asset_wreck_view.js)
 
 The light is the stage's own (its sun at its start, no fill but the floor's), or with --light map the map's the page
 opens (--map), as its view draws it. A Bake preview always bakes on the blank stage: with --light map it bakes the
@@ -72,13 +75,14 @@ const av = viewer.assetView;
 const button = document.querySelector(`#lighting button[data-value="${look}"]`);
 if (!button) throw Error('the Look has no ' + look);
 if (!button.classList.contains('on')) button.click();
-av.setCollision(view === 'collision'); av.setTiles(view === 'tiles'); av.setLightmap(view === 'lightmap');
+av.setCollision(view === 'collision'); av.setTiles(view === 'tiles'); av.setLightmap(view === 'lightmap'); av.setWreck(view === 'wreck');
 av.forPicture(true);
 const camera = av.gameCamera({turn, zoom});
 const end = performance.now() + 120000;
 const ready = () => { const i = av.info();
   if (view === 'lightmap') return Boolean(i.lightmap && (i.lightmap.drawn >= 1 || i.lightmap.error));
   if (view === 'tiles') return i.tilesDrawn !== null;
+  if (view === 'wreck') return i.breaking.wreckView.drawn && i.breaking.wreckView.wreckForecast;
   if (look === 'source') return i.source.status !== 'loading';
   return true; };
 while (!ready()) {
@@ -94,6 +98,7 @@ if (look === 'game') {
 for (let k = 0; k < 4; k++) await new Promise(resolve => requestAnimationFrame(resolve));
 const i = av.info();
 return {look: document.getElementById('lighting').value, camera, lightmap: i.lightmap, source: i.source, builtTiles: i.builtTiles !== null,
+        wreck: view === 'wreck' ? {wreck: i.breaking.wreckView.wreck, offset: i.breaking.wreckView.offset, tiles: i.breaking.wreckView.forecasts.wreck} : null,
         bakePreview: {shown: i.bakePreview.shown, chip: i.bakePreview.chip, stale: i.bakePreview.stale},
         calls: viewer.renderer.info.render.calls};
 """
@@ -129,6 +134,10 @@ SETS = (
 BAKED = (
     dict(out='baked.png', look='game', view=None, zoom=1, what='lit by a Bake preview, from the battle camera at the game\'s own zoom'),
     dict(out='baked-close.png', look='game', view=None, zoom='fit', what='lit by a Bake preview, near'),
+)
+WRECK = (
+    dict(out='wreck.png', look='neutral', view='wreck', zoom='fit', what='the Wreck view: its wreck where it stands against the model, '
+         'and the wreck\'s tiles and cover'),
 )
 
 
@@ -171,6 +180,9 @@ def run_asset(args):
         found = next((m for m in models if m.get('id') == args.id), None)
         if found is None:
             raise Stop(UNAVAILABLE, 'the workspace has no model %s' % args.id, code='no-asset', next='mapmaker asset list')
+        if getattr(args, 'wreck', False) and not ((found.get('breaks') or {}).get('wreck')):
+            raise Stop(USAGE, 'the model %s leaves no wreck when it breaks: --wreck takes the Wreck view of one that does' % args.id,
+                       code='no-wreck', next='mapmaker asset set %s --wreck <another model\'s id>' % args.id)
         map_id = chosen_map(client, args.map)
         folder = map_pictures.study_folder(ws, 'asset-' + args.id)
         result = Result('shots asset', args.id)
@@ -196,6 +208,8 @@ def run_asset(args):
                     raise Stop(FAILED, 'the Bake preview failed: %s' % (baked.get('error') or 'it lit nothing'), code='bake-failed')
                 baked['seconds'] = round(time.time() - started, 1)
                 shots += list(BAKED)
+            if getattr(args, 'wreck', False):
+                shots += list(WRECK)
             for shot in shots:
                 progress('  %s' % shot['out'])
                 path = folder / 'shots' / shot['out']
@@ -207,6 +221,8 @@ def run_asset(args):
                     entry['note'] = 'the Source look could not read the file: %s' % got['source']['error']
                 if shot['view'] == 'tiles':
                     entry['tiles'] = 'the Bake preview\'s build' if got['builtTiles'] else 'the forecast'
+                if shot['view'] == 'wreck':
+                    entry['wreck'] = got.get('wreck')
                 if shot['view'] == 'lightmap' and got.get('lightmap'):
                     entry['lightmap'] = {k: got['lightmap'].get(k) for k in ('density', 'cuts', 'charts', 'edges', 'error')}
                 listing.append(entry)
@@ -249,7 +265,9 @@ def add_commands(commands):
                       'file as a glTF viewer draws it), and in the Collision, Tiles and Lightmap views, with a contact sheet. '
                       '--baked also lights it by a Bake preview (the Build\'s relight of the model alone on the blank stage; '
                       'a kept one of the same inputs is taken as it is, else one is baked, which takes a Build\'s time) and '
-                      'takes it so. The pictures go into study/asset-<id>/<moment>/, listed in its shots.json.')
+                      'takes it so. --wreck also takes the Wreck view of a model that leaves a wreck: the wreck where it stands '
+                      'against the model, and its tiles and cover. The pictures go into study/asset-<id>/<moment>/, listed in its '
+                      'shots.json.')
     p.add_argument('id', help='the model\'s id (mapmaker asset list)')
     p.add_argument('--map', help='the prepared map the page opens beneath the model (default: the blank stage, CB2_MP_Blank, '
                    'if prepared, else the first prepared map); its light is the one --light map takes')
@@ -258,5 +276,7 @@ def add_commands(commands):
     p.add_argument('--turn', type=int, help='the battle camera\'s turn, 0 to 7 (45 degrees each; default 0)')
     p.add_argument('--baked', action='store_true', help='light the model by a Bake preview too (on the blank stage, under '
                    'the stage\'s sun or with --light map the map\'s)')
+    p.add_argument('--wreck', action='store_true', help='take the Wreck view too (a model that leaves a wreck): its wreck where '
+                   'it stands against the model, its offset, and the wreck\'s tiles and cover')
     p.add_argument('--timeout', type=int, default=BAKE_SECONDS, help='how long a Bake preview is waited for, in seconds '
                    '(default %d)' % BAKE_SECONDS)

@@ -42,8 +42,9 @@ class ChosenMap(unittest.TestCase):
 class CommandLine(unittest.TestCase):
     def test_the_parser_takes_it(self):
         args = mapmaker.parser().parse_args(['shots', 'asset', 'crate', '--baked', '--light', 'map', '--map', 'URB_Bar', '--turn', '3'])
-        self.assertEqual((args.id, args.baked, args.light, args.map, args.turn, args.timeout),
-                         ('crate', True, 'map', 'URB_Bar', 3, ap.BAKE_SECONDS))
+        self.assertEqual((args.id, args.baked, args.light, args.map, args.turn, args.timeout, args.wreck),
+                         ('crate', True, 'map', 'URB_Bar', 3, ap.BAKE_SECONDS, False))
+        self.assertTrue(mapmaker.parser().parse_args(['shots', 'asset', 'crate', '--wreck']).wreck)
 
     def test_a_turn_is_one_of_eight(self):
         with self.assertRaises(Stop) as stop:
@@ -52,11 +53,12 @@ class CommandLine(unittest.TestCase):
 
     def test_the_sets(self):
         """Each picture its own file; the looks and views the plan names (22.2), the baked ones only with --baked."""
-        outs = [s['out'] for s in ap.SETS + ap.BAKED]
+        outs = [s['out'] for s in ap.SETS + ap.BAKED + ap.WRECK]
         self.assertEqual(len(outs), len(set(outs)))
         self.assertEqual({s['look'] for s in ap.SETS}, {'game', 'source', 'neutral'})
         self.assertEqual({s['view'] for s in ap.SETS}, {None, 'collision', 'tiles', 'lightmap'})
         self.assertTrue(all(s['look'] == 'game' and s['view'] is None for s in ap.BAKED))
+        self.assertEqual([s['view'] for s in ap.WRECK], ['wreck'])      # (the Wreck view, stage B2: only with --wreck)
 
 
 if __name__ == '__main__':

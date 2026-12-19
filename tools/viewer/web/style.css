@@ -4,6 +4,8 @@
   color-scheme: dark; font-family: Segoe UI, system-ui, sans-serif; font-size: 13px; color: #d8e1e8; background: #13191f;
   --panel: #192129f0; --line: #2f3d47; --field: #121a21; --border: #34434e; --muted: #8a9da9; --accent: #82d5ce;
   --accent-text: #b4f0e7; --accent-bg: #25373e; --warn: #e7c594; --group: #e8bd5c;
+  /* a blast's reach (blast_ring.js draws its ring and tiles in it): a colour nothing else in the editor has */
+  --ember: #ff8a5c; --ember-text: #ffc6ad; --ember-bg: #2a1d17; --ember-line: #7a4a35;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -1643,6 +1645,55 @@ body.assetmode #dragHint { left: calc((100% - 312px) / 2); max-width: calc(100% 
 .assetfold .cellrow { align-items: center; }
 /* (a model's found rows wrap, as design 1A's do: a collision's note is a sentence) */
 #assetImportFound .importrow .words { white-space: normal; }
+/* A model that breaks (asset_breaking.js, asset_wreck_view.js; design 7A): the Breaking fold's rows, its blast's
+   warning and key in ember, the wreck's row and the pop-over of models it is picked from, and the Wreck view's
+   switches, shown in the Views list while a model is open (the map's views' switches stand aside then) */
+.assetfold .breakleft { flex-wrap: nowrap; }
+.assetfold .breakleft button { flex: 1 1 0; white-space: normal; line-height: 1.2; padding: 3px 5px; }
+.assetfold .breakplay { align-items: center; }
+.assetfold .hprow { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; }
+.assetfold .hplabel { flex: 1; display: flex; flex-direction: column; font-size: 12px; color: #c8d7df; }
+.assetfold .hplabel small { font-size: 11px; color: var(--muted); }
+.assetfold .breakselect { flex: 1; min-width: 0; background: var(--field); border: 1px solid var(--border); border-radius: 4px; color: #e3eaef; font: inherit; font-size: 12px; padding: 3px 5px; }
+.assetfold .hpinput { width: 96px; }
+.assetfold .blasthead { display: flex; gap: 8px; align-items: baseline; margin-top: 6px; font-size: 12px; color: #c8d7df; }
+.assetfold .blasthead small { font-size: 11px; color: var(--muted); }
+.seg.blastseg button { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 3px 4px; }
+.seg.blastseg button small { font-size: 10px; color: var(--muted); }
+.seg.blastseg button.on small { color: var(--accent-text); }
+.assetfold .breakapart { color: var(--muted); }
+.flagsask.blast { border-color: var(--ember-line); background: var(--ember-bg); color: var(--ember-text); }
+.blastkey { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ember-text); }
+.blastkey i { width: 14px; height: 9px; border: 2px solid var(--ember); border-radius: 50%; display: inline-block; background: #ff8a5c1f; flex: none; }
+.wreckrow { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--field); }
+.wreckrow .sw { width: 30px; height: 30px; border-radius: 3px; background: #0d1318; overflow: hidden; flex: none; }
+.wreckrow .sw canvas { width: 100%; height: 100%; display: block; }
+.wreckrow > span:not(.sw) { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 12px; color: #e3eaef; }
+.wreckrow > span strong { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wreckrow small { color: var(--muted); font-size: 11px; }
+.wreckrow button { min-height: 25px; padding: 3px 9px; font-size: 12px; border: 1px solid var(--border); border-radius: 4px; background: #1b252e; color: #d3e2e8; cursor: pointer; }
+.wreckrow button:hover:not(:disabled) { background: #31434d; }
+.wreckrow button:disabled { opacity: .4; cursor: default; }
+.coverwords { display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 3px 8px; font-size: 12px; color: #c8d7df; margin: 2px 0; }
+.coverwords dt { color: var(--muted); }
+.coverwords dd { margin: 0; }
+.popover { z-index: 6; padding: 10px; box-shadow: 0 10px 30px #000a; overflow: auto; display: grid; gap: 8px; align-content: start; }
+.popover h4 { margin: 0; font-size: 12px; color: #eef3f6; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.popover h4 small { margin-left: auto; font-weight: 400; color: var(--muted); font-size: 11px; }
+.popover .lightnote { margin: 0; }
+.popover .wrecksearch { width: 100%; }
+.minicards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.minicard { display: flex; flex-direction: column; gap: 2px; padding: 5px; border: 1px solid var(--border); border-radius: 5px; background: var(--field);
+  font: inherit; font-size: 11.5px; color: #e3eaef; min-width: 0; text-align: left; cursor: pointer; }
+.minicard:hover:not(:disabled) { border-color: #68b6ba; }
+.minicard .thumb { width: 100%; height: auto; aspect-ratio: 1; background: #0d1318; border-radius: 3px; display: block; }
+.minicard strong { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.minicard small { color: var(--muted); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.minicard.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.minicard.off { opacity: .45; cursor: default; }
+body.assetmode .viewrows > button.on + #wreckFlyout { display: block !important; }
+#wreckTilesOf { margin-top: 3px; }
+#wreckTilesOf button { flex: 1; }
 /* (a bundle's conflict: Keep both or Replace yours under its words, what a replace changes below; a prefab's export) */
 #assetImportFound .bundlechoice { display: inline-flex; margin: 5px 0 1px; }
 #assetImportFound .bundlechoice button { padding: 3px 10px; }

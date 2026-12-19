@@ -1,0 +1,14 @@
+{
+  "about": "A model that breaks, held alike on the page (web/asset_breaks_rules.js: asset_breaks_rules_test.mjs) and the server (asset_breaks.py check, tools/bake/model_wrecks.py placed: test_asset_break_page.py). hitPoints: what is typed and the number the page takes (null: refused; where the text is a number, the store refuses it too). offsets: a point of a wreck (its own frame) where it stands against the model under the offset, the record's wreckOffset as written.",
+  "hitPoints": [
+    ["90", 90], ["1", 1], [" 40 ", 40], ["2147483647", 2147483647], ["007", 7],
+    ["0", null], ["-3", null], ["2147483648", null], ["12.5", null], ["", null], ["abc", null]
+  ],
+  "offsets": [
+    { "offset": { "move": [12.5, 0, -4], "turn": -30, "size": 0.8 }, "point": [10, 20, 30], "expected": [27.428203230275507, 9.85640646055102, 20.0] },
+    { "offset": { "move": [0, 0, 0], "turn": 90, "size": 1 }, "point": [10, 0, 0], "expected": [0, 10, 0] },
+    { "offset": { "move": [96, -48, 0], "turn": 0, "size": 2 }, "point": [1, 2, 3], "expected": [98, -44, 6] },
+    { "offset": { "move": [-30.25, 7, 12] }, "point": [5, -5, 0], "expected": [-25.25, 2, 12] },
+    { "offset": { "turn": 200, "size": 1.5 }, "point": [-12, 4, 2], "expected": [18.966588034100365, 0.5182068551465853, 3.0] }
+  ]
+}

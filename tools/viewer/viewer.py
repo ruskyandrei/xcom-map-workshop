@@ -1434,7 +1434,10 @@ class Handler(SimpleHTTPRequestHandler):
             if isinstance(exchanged, asset_exchange.Zip):
                 self.send_bytes(exchanged.data, 'application/zip', name=exchanged.name)
                 return True
-            weighed = lit or offered or exchanged or asset_weight_answer(self, method, parts[1:], query, store)
+            # (the Breaking fold's choices and a draft's check, /assets/models/<id>/breaks.json: asset_break_page.py, B2)
+            import asset_break_page
+            broke = None if lit or offered or exchanged else asset_break_page.answer(method, parts[1:], store, self.builds.cache, self.body_json)
+            weighed = lit or offered or exchanged or broke or asset_weight_answer(self, method, parts[1:], query, store)
             if weighed is not None:
                 status, answer = weighed
             elif method == 'GET' and not asset_writes.reads(parts[1:]):
