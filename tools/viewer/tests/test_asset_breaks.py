@@ -1,0 +1,216 @@
+"""A model that breaks, as the user's assets keep it (asset_breaks.py; the asset library plan, 32.3; stage B1): the
+record's `breaks` checked with the remedy, a record written before read, digested and kept byte for byte, the rules
+one asset's reference to another keeps at a save (its wreck may not break, a model that is a wreck may not, a wreck of
+a later revision, a wreck the library lacks said and let through), a delete of a wreck naming who uses it, a reimport
+keeping the break, a build's capture following the reference to the wreck, and the build stale when the wreck or the
+presets change."""
+import copy
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE.parents[1] / 'tests'))
+import asset_breaks  # noqa: E402
+import asset_pins  # noqa: E402
+import asset_store  # noqa: E402
+import break_presets  # noqa: E402
+import shared_fixtures as sf  # noqa: E402
+from asset_store import AssetStore  # noqa: E402
+from projects import ProjectError  # noqa: E402
+
+
+def doc(*assets):
+    return dict(added=[dict(actor='TheWorld.PersistentLevel.M_%d' % k, generated=dict(kind='model', version=1,
+                                                                                      model=dict(asset=a, revision=1)))
+                       for k, a in enumerate(assets)])
+
+
+class Records(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix='breaks-'))
+        self.store = AssetStore(self.root / 'assets')
+        self.store.import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
+        self.store.import_model(sf.box_model(size=(1.0, 1.0, 0.5)), name='Wreck', asset_id='wreck', file_name='w.glb')
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def record(self, aid='crate', **breaks):
+        r = self.store.load('model', aid)
+        if breaks:
+            r['breaks'] = breaks
+        return r
+
+    def save(self, aid='crate', **breaks):
+        r = self.record(aid, **breaks)
+        return self.store.save('model', aid, r, expected=r['revision'])
+
+    def test_a_full_break_is_taken_and_each_wrong_one_refused_saying_what_to_do(self):
+        good = dict(hitPoints=90, wreck=dict(asset='wreck', revision=1),
+                    wreckOffset=dict(move=[12.5, 0, -4], turn=-30, size=0.8), effect='sparks', blast='car', burnsFirst=False)
+        asset_store.validate('model', self.record(**good), 'crate')
+        asset_store.validate('model', self.record(hitPoints=1), 'crate')
+        for wrong, words in ((dict(hitPoints=None), 'hit points'), (dict(hitPoints=0), 'hit points'), (dict(hitPoints=2 ** 31), 'hit points'),
+                             (dict(hitPoints=True), 'hit points'), (dict(hitPoints=5, colour='red'), "doesn't know"),
+                             (dict(hitPoints=5, wreck='wreck'), 'not a model of the library'),
+                             (dict(hitPoints=5, wreck=dict(asset='crate', revision=1)), 'its own wreck'),
+                             (dict(hitPoints=5, wreckOffset=dict(turn=10)), 'no wreck'),
+                             (dict(good, wreckOffset=dict(size=0)), 'size'),
+                             (dict(good, wreckOffset=dict(turn=400)), 'turn'),
+                             (dict(good, wreckOffset=dict(move=[1, 2])), 'move'),
+                             (dict(good, wreckOffset=dict(spin=1)), 'wreck offset'),
+                             (dict(hitPoints=5, effect='Dust!'), "preset's name"),
+                             (dict(hitPoints=5, burnsFirst=True), 'no blast'),
+                             (dict(good, burnsFirst='yes'), 'true or false')):
+            with self.subTest(wrong=wrong), self.assertRaises(ProjectError) as refused:
+                asset_store.validate('model', self.record(**wrong), 'crate')
+            self.assertIn(words, refused.exception.message)
+        # (its own wreck is said with the remedy)
+        with self.assertRaises(ProjectError) as refused:
+            asset_store.validate('model', self.record(hitPoints=5, wreck=dict(asset='crate', revision=1)), 'crate')
+        self.assertIn('Name another model as its wreck, or leave nothing', refused.exception.message)
+
+    def test_a_record_written_before_is_read_digested_and_kept_as_it_was(self):
+        path = self.store.record_path('model', 'crate')
+        before = path.read_bytes()
+        record = self.store.load('model', 'crate')
+        digest = asset_store.content_digest('model', record, {n: e['sha256'] for n, e in record['files'].items()})
+        self.assertNotIn('breaks', record)
+        self.store.list()
+        self.store.capture('model', 'crate')
+        self.assertEqual(path.read_bytes(), before)
+        # (a break is the model's content: its digest changes with it, and back without it)
+        r = self.record(hitPoints=90)
+        self.assertNotEqual(asset_store.content_digest('model', r, {n: e['sha256'] for n, e in r['files'].items()}), digest)
+        self.assertNotIn('breaks', [k for row in self.store.list('model') for k in row if row['id'] == 'crate'])
+
+    def test_a_wreck_may_not_break_and_a_model_that_is_one_may_not_either(self):
+        self.save('wreck', hitPoints=5)
+        with self.assertRaises(ProjectError) as refused:
+            self.save(hitPoints=90, wreck=dict(asset='wreck', revision=2))
+        self.assertEqual(refused.exception.extra['code'], 'wreck-breaks')
+        self.assertIn('set wreck to stay whole first', refused.exception.message)
+        r = self.store.load('model', 'wreck')
+        r.pop('breaks')
+        self.store.save('model', 'wreck', r, expected=r['revision'])
+        answer = self.save(hitPoints=90, wreck=dict(asset='wreck', revision=3))
+        self.assertNotIn('notes', answer)
+        self.assertEqual([r.get('breaks') for r in self.store.list('model') if r['id'] == 'crate'],
+                         [dict(hitPoints=90, wreck='wreck')])
+        with self.assertRaises(ProjectError) as refused:
+            self.save('wreck', hitPoints=5)
+        self.assertEqual((refused.exception.extra['code'], refused.exception.extra['users']), ('wreck-breaks', ['crate']))
+        self.assertIn('Name another wreck for it first', refused.exception.message)
+        # (a revision of the wreck later than the library holds is refused; an earlier one is the Build's to take)
+        with self.assertRaises(ProjectError) as refused:
+            self.save(hitPoints=90, wreck=dict(asset='wreck', revision=9))
+        self.assertEqual(refused.exception.extra['code'], 'wreck-revision')
+
+    def test_a_wreck_the_library_lacks_is_said_and_let_through(self):
+        answer = self.save(hitPoints=90, wreck=dict(asset='gone', revision=1))
+        self.assertEqual([n['code'] for n in answer['notes']], ['wreck-missing'])
+        self.assertIn('leaves nothing', answer['notes'][0]['words'])
+
+    def test_deleting_a_wreck_names_the_models_it_serves_and_a_restore_brings_it_back(self):
+        self.save(hitPoints=90, wreck=dict(asset='wreck', revision=1))
+        answer = self.store.delete('model', 'wreck')
+        self.assertEqual(answer['wreckOf'], [dict(id='crate', name='Crate')])
+        self.assertIn('crate', answer['notes'][0]['words'])
+        self.assertEqual(self.store.restore('model', answer['entry'])['id'], 'wreck')
+        self.assertNotIn('wreckOf', self.store.delete('model', 'crate'))
+
+    def test_a_reimport_keeps_the_break(self):
+        self.save(hitPoints=70, wreck=dict(asset='wreck', revision=1), blast='car')
+        r = self.store.load('model', 'crate')
+        self.store.reimport('crate', sf.box_model(size=(3.0, 1.0, 1.0)), r['revision'], file_name='crate2.glb')
+        self.assertEqual(self.store.load('model', 'crate')['breaks'],
+                         dict(hitPoints=70, wreck=dict(asset='wreck', revision=1), blast='car'))
+
+    def test_a_change_of_several_judges_the_wreck_among_its_own(self):
+        # (a bundle's import, commit_many: a model and its wreck written together; a wreck that breaks refused)
+        crate = self.record(hitPoints=90, wreck=dict(asset='wreck', revision=1))
+        wreck = self.record('wreck')
+        files = {aid: self.store.capture('model', aid)[1] for aid in ('crate', 'wreck')}
+        items = [dict(kind='model', id='crate', record=crate, files=files['crate'], expected=crate['revision']),
+                 dict(kind='model', id='wreck', record=dict(wreck, breaks=dict(hitPoints=3)), files=files['wreck'],
+                      expected=wreck['revision'])]
+        with self.assertRaises(ProjectError) as refused:
+            self.store.commit_many(items)
+        self.assertEqual(refused.exception.extra['code'], 'wreck-breaks')
+        items[1]['record'] = wreck
+        self.store.commit_many(items)
+        self.assertEqual(asset_breaks.wreck_of(self.store.load('model', 'crate')), 'wreck')
+
+    def test_the_words_say_how_it_breaks_what_it_leaves_and_what_each_preset_does(self):
+        whole = asset_breaks.describe(self.store.load('model', 'crate'))
+        self.assertEqual(whole, ['It stays whole in battle: it has no hit points.'])
+        said = asset_breaks.describe(self.record(hitPoints=90, wreck=dict(asset='wreck', revision=1), effect='dust',
+                                                 blast='car'), {'wreck': 'Wreck'})
+        text = ' '.join(said)
+        self.assertIn('90 hit points', text)
+        self.assertIn('leaves its wreck wreck ("Wreck")', text)
+        self.assertIn('dust and stone chunks', text)
+        self.assertIn('until then', text)               # (dust waits for its game run)
+        self.assertIn('radius 165 (1.7 tiles)', text)
+        self.assertIn('burns a turn first', text)
+        self.assertIn('away from where the squad starts', text)
+        self.assertEqual(asset_breaks.hit_points(self.record(hitPoints=90), None), (90, False))
+        self.assertEqual(asset_breaks.hit_points(self.record(hitPoints=90), 'indestructible'), (90, True))
+        self.assertEqual(asset_breaks.hit_points(self.record(hitPoints=90), 12), (12, False))
+
+
+class Capture(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix='breaks-pins-'))
+        self.store = AssetStore(self.root / 'assets')
+        self.store.import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
+        self.store.import_model(sf.box_model(size=(1.0, 1.0, 0.5)), name='Wreck', asset_id='wreck', file_name='w.glb')
+        self.store.import_model(sf.box_model(size=(2.0, 1.0, 1.0)), name='Lamp', asset_id='lamp', file_name='l.glb')
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def breaks(self, aid, **b):
+        r = self.store.load('model', aid)
+        r['breaks'] = b
+        self.store.save('model', aid, r, expected=r['revision'])
+
+    def test_a_plain_capture_is_as_it_was(self):
+        pins = asset_pins.capture(self.store, doc('crate'), self.root / 'pins')
+        table = json.loads((self.root / 'pins' / asset_pins.PINS).read_text(encoding='utf-8'))
+        self.assertEqual(sorted(table), ['rows', 'schema', 'version'])
+        self.assertEqual([sorted(r) for r in table['rows']], [['digest', 'files', 'id', 'kind', 'named', 'revision', 'state']])
+        self.assertEqual(sorted(pins.table()['tools']), ['assetModel'])
+
+    def test_the_capture_follows_the_wreck_once_and_says_whose_it_is(self):
+        self.breaks('crate', hitPoints=90, wreck=dict(asset='wreck', revision=1))
+        self.breaks('lamp', hitPoints=20, wreck=dict(asset='wreck', revision=1))
+        pins = asset_pins.capture(self.store, doc('crate', 'lamp', 'crate'), self.root / 'pins')
+        rows = {r['id']: r for r in pins.rows}
+        self.assertEqual(sorted(rows), ['crate', 'lamp', 'wreck'])
+        self.assertEqual((rows['wreck']['named'], rows['wreck']['wreckOf']), ([], ['crate', 'lamp']))
+        self.assertEqual(pins.model('wreck')['record']['id'], 'wreck')
+        self.assertEqual(pins.table()['tools']['breakPresets'], break_presets.VERSION)
+        # (the wreck's change makes the build stale, named; so does another table of presets)
+        table = pins.table()
+        self.assertEqual(asset_pins.changes(table, self.store), [])
+        r = self.store.load('model', 'wreck')
+        r['pivot'] = [0, 0, 8]
+        self.store.save('model', 'wreck', r, expected=r['revision'])
+        self.assertEqual([c['id'] for c in asset_pins.changes(table, self.store)], ['wreck'])
+        stale = copy.deepcopy(pins.table())
+        stale['tools']['breakPresets'] = break_presets.VERSION - 1
+        self.assertEqual([c['id'] for c in asset_pins.changes(stale, self.store)], ['break-presets', 'wreck'])
+        # (a wreck the library lacks is a row of its state, the model's still captured)
+        self.store.delete('model', 'wreck')
+        pins = asset_pins.capture(self.store, doc('crate'), self.root / 'pins2')
+        self.assertEqual({r['id']: r['state'] for r in pins.rows}, dict(crate='ok', wreck='missing'))
+
+
+if __name__ == '__main__':
+    unittest.main()

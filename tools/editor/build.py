@@ -1541,6 +1541,10 @@ class Build:
         # MapInfo lines, a change of their own that changes nothing in the map
         self.map_info = report.get('lwrMapInfo') or None
         patch_spec, self.native = compiler.native_split(compiler.stream_only(spec))
+        if self.native.get('breakAssets'):
+            # (the effects and sounds breaking models play: those the base map holds are played from it, the others
+            # brought by the staging step: model_breaks.py, transplant.stage_edit)
+            self.native['breakAssets'] = self.break_assets_lacking(self.native['breakAssets'])
         self.natives = self.native['copies']
         self.covers = self.native.get('covers') or []
         # invisible ladders (tools/bake/hidden_ladders.py): made in the map by native_copy.py, as cover blocks are
@@ -1945,6 +1949,14 @@ class Build:
             if 'breakOriginals' in self.native:
                 self.native['breakOriginals'] = [o for o in self.native['breakOriginals'] if o.get('group') != g]
         return undone
+
+    def break_assets_lacking(self, wanted):
+        """The native edit's `breakAssets` ([{path, donor}]) the base map does not hold by path, each as a particle
+        system or a sound cue: what the staging step must bring (none: no staging for them)."""
+        from package import Package
+        p = Package(str(self.base))
+        return [a for a in wanted if not ((p.by_name.get(a['path']) or 0) > 0
+                                          and p.cls(p.by_name[a['path']]) in ('ParticleSystem', 'SoundCue'))]
 
     def transplant(self):
         """Pieces of other maps (the native edit's copies with a donor), and effects and sounds of other maps (its

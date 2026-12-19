@@ -24,6 +24,8 @@ without touching an asset. model_breaks.py writes what they expand to.
     words(kind, name)               the preset in words, with the blast's reach in tiles and its damage
     burns(blast, burns_first)       whether a blast burns a turn first (its preset's own, unless the record says)
     bring_bytes(path)               about what bringing an effect or a sound into a map costs (the audit's closures)
+    DONORS                          a map of the game's that holds each effect and sound, which the Build brings it
+                                    from into a map that lacks it
 
 An effect's parameter set is the game's own set of its reference prop, parameter for parameter, in the game's order
 (F-714: the proof wrote a third of them, and the run saw none of its debris), its Size_X, Size_Y and Size_Z the
@@ -182,6 +184,13 @@ BRING_BYTES = {
     'FX_Destruction_Archetypes.Cover_Destruction_Specific.Generator_96x96': 179234,
     'SoundAmbience.PropaneExplosionCue': 133567,
 }
+# a map of the game's that holds each, which the Build brings it from where the map being built lacks it (URB_Bar
+# where it holds it, the control's map; else URB_Boulevard; the electrical spark's only on the alien maps)
+_BAR, _BOULEVARD = 'URB_Bar', 'URB_Boulevard'
+DONORS = {path: _BAR for path in BRING_BYTES}
+DONORS.update({'FX_Destruction_Archetypes.Cover_Destruction_Specific.Generator_96x96': _BOULEVARD,
+               'SoundAmbience.PropaneExplosionCue': _BOULEVARD, 'SoundAmbience.StoneRubbleMediumCue': _BOULEVARD,
+               'SoundFX.ElectricalSparkCue': 'AlienBase01'})
 STATUS_WORDS = dict(built='built and checked offline; this editor offers it once a game run has shown it',
                     failed='failed in the game')
 
@@ -301,5 +310,5 @@ def state():
     return hashlib.sha256(json.dumps([VERSION, played, sorted(list(k) for k in TRYING)]).encode()).hexdigest()[:16]
 
 
-__all__ = ['BLASTS', 'BRING_BYTES', 'EFFECTS', 'FIRE', 'OFFERED', 'STATUS_WORDS', 'TRYING', 'VERSION', 'assets_of',
+__all__ = ['BLASTS', 'BRING_BYTES', 'DONORS', 'EFFECTS', 'FIRE', 'OFFERED', 'STATUS_WORDS', 'TRYING', 'VERSION', 'assets_of',
            'bring_bytes', 'burns', 'expand', 'known', 'names', 'offered', 'reach', 'state', 'status', 'words']

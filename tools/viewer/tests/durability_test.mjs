@@ -32,5 +32,12 @@ for (const durability of [null, true, 'default', 0, -1, 2147483648, 1.5, '123', 
 assert.ok(!validOverride({ target, deleted: true, durability: 10 }));
 assert.ok(!validOverride({ target: { ...target, level: 'stream' }, durability: 10 }));
 assert.ok(!validAdded({ ...copy, generated: { kind: 'ground' }, durability: 10 }));
+// (a placed model's durability by its shape only, as the prefabs' and projects' checks take it: whether its asset
+// breaks is the compiler's and the checks' to say, with a warning)
+const model = { ...copy, generated: { kind: 'model', version: 1, model: { asset: 'crate', revision: 1 } } };
+const modelCases = new URL('./model_durability_cases.json', import.meta.url);
+for (const c of JSON.parse(readFileSync(modelCases, 'utf8'))) {
+  assert.equal(validAdded({ ...model, durability: c.durability }), c.accepted, c.name);
+}
 assert.ok(!validAdded({ ...copy, generated: { kind: 'shell' }, durability: 10 }));
 assert.equal(stepDetail('compile', { pieceDurability: 2, durabilityCopies: 1 }), '3 pieces with durability changed');

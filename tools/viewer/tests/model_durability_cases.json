@@ -1,0 +1,11 @@
+[
+ {"name": "a model's own hit points", "durability": 300, "accepted": true},
+ {"name": "the fewest hit points", "durability": 1, "accepted": true},
+ {"name": "the most hit points", "durability": 2147483647, "accepted": true},
+ {"name": "an indestructible model", "durability": "indestructible", "accepted": true},
+ {"name": "hit points past the game's", "durability": 2147483648, "accepted": false},
+ {"name": "no hit points", "durability": 0, "accepted": false},
+ {"name": "hit points as words", "durability": "default", "accepted": false},
+ {"name": "a fraction of a hit point", "durability": 1.5, "accepted": false},
+ {"name": "true for hit points", "durability": true, "accepted": false}
+]
