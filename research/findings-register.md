@@ -6978,7 +6978,8 @@ second take).
   (254, 248, 179) and (254, 250, 185); the `PROP_DifEms_Nrm` one no darker or flatter. The same after a load.
 
 ### F-745 · A model's own second unwrap gives dark smudges at its edges in the baked light
-**Open** ([EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md), 19 December 2026; KB-139).
+**Fixed** offline (stage C1, 19 December 2026: traced in F-821, the fix not yet seen in the game;
+[EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md); KB-139, taken out).
 - Two boxes two tiles apart in the same sun: the one whose light charts the Build made is evenly lit on every face; the
   one built on its own second unwrap (charts `second`) shows soft dark smudges at edges and corners (one on the top
   face over the shaded side's edge, one along a sunlit face's far edge, one at a top corner seen from the north), as
@@ -7214,6 +7215,41 @@ truck stop's convenience store window, a pane facing away from the sun).
   wreck's size handle (`asset_wreck_view.js`, added to the world) and the stage light's gizmos (`asset_stage_light.js`)
   are not in it, so the handle is hidden each frame after its tick showed it, and a gizmo picked at close is shown
   again in the map. The own boxes' gizmo and handles are kept (in `KEEP`, and on the stage).
+
+### F-821 · KB-139 traced: a model's sun shadow field searched across its charts, and a building's shadow at a box's foot
+**Fixed** offline (19 December 2026; stage C1; the fix not yet seen in the game; F-745, KB-139).
+- **How.** The stage L1d trial's own baked package was read again: both boxes' sun shadow maps (the fields EXP-196
+  saw) were made again by the Build's own code (`shadowmaps.fresh_shadow_map` on the map's casters) and matched the
+  stored ones to 0.002. Per face, over texels wholly on one face, the box on its own second unwrap read on its sunlit
+  top 0.971 mean and 0.62 least, on its sunlit west face 0.767 and 0.28, on its south face 0.960 and 0.51; the box on
+  the Build's own charts 0.993 and 0.82 on its top, 0.984 and 0.79 on its west face.
+- **The cause, first part (ours).** The field's search for the nearest texel across the shadow's edge looks in a
+  window of the lightmap round each texel, by world distance: a texel near its chart's border found the shadowed
+  texels of the chart packed beside it wherever their points lay within the field's reach (25 units) in the world,
+  as a box's faces do across an edge and at a corner. The dips are where a dark face's chart lies beside a lit one in
+  the packing, so they move with the charts: the file's own unwrap packed its faces otherwise than the Build's charts
+  and took the larger ones. Searched within each chart alone, every texel of every lit top and side read 1.000 on
+  both boxes. Not a half float's rounding (the packed coordinates pass `model_charts.check`), nor the padding (the
+  gutters take their nearest texel's value, two texels deep), nor the unwrap itself (each face one cell).
+- **The cause, second part (not a bug).** The 543 sub-samples of the second box's sunlit west and south faces that
+  read shadow lie in its lowest 12 units: their rays meet a building of the map (XComLevelActor_543) 540 units toward
+  the sun, about 330 units up. The box stood at the edge of that building's shadow, whose field softens over 25
+  units: the band along the foot of a sunlit face. The first box stood outside it.
+- **Seen besides.** On shaded faces, about one sub-sample in thirteen near an edge with a lit face reads lit (the
+  shadow ray's start, 3 units off the face, passes beside the box): lighter edges, on both boxes alike; left.
+- **The fix.** A placed model's fresh shadow map is searched within each chart (the relight's `--charted-copy`,
+  contracts 26.5); a map's own pieces and the other made pieces keep the whole window, their bytes as before.
+
+### F-822 · The kit's own unwraps are in pieces too thin to light at the Build's density
+**Verified** offline (19 December 2026; stage C1).
+- Five models of a kit, each with its own second texture coordinates that pass the import's checks, read at the
+  light density 0.2 (5 units a texel): by the second coordinates' islands, a tree had 88% of its surface in charts
+  under 2 texels across (3,536 charts for 4,496 triangles, a mesh rectangle of 84 by 1,016 texels), a tall cactus
+  85%, a small cactus 43%, another tree 24%; by their texture's islands, 35%, 3%, 37% and 13%. An arch's own unwrap
+  was fine both ways (about 4.5%). A chart under 2 texels across is lit by a line of texels and the gutter round it.
+- So `auto` passes over a file's own unwrap where more than a quarter of its surface lies in charts under 2 texels
+  across and its texture's islands leave at least 10 points less of it so, saying both shares
+  (`light-charts-thin`); `second` asked for is kept, the same said.
 
 ### F-820 · A model's own boxes: what the Build and the editor make of them
 **Verified** offline (19 December 2026; stage C1; [test_model_own_boxes.py](../tools/bake/tests/test_model_own_boxes.py),

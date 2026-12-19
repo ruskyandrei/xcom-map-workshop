@@ -74,7 +74,9 @@ export function createAssetBake({ $, flashHint, hasExtension, now, parts, stage,
     const req = requestNow(), stale = newest ? staleReasons(newest.request, req) : [];
     const s = chipState({ job, shown: Boolean(bound), stale, error, look: look(), kept: bound?.kept });
     const chip = $('assetLightChip');
-    chip.textContent = s.words; chip.title = s.tip; chip.dataset.tone = s.tone;
+    // (which light charts the Build lays its lightmap on, and why: the asset view's, stage C1)
+    const charts = now()?.charts;
+    chip.textContent = s.words; chip.title = charts ? `${s.tip}\n${charts}` : s.tip; chip.dataset.tone = s.tone;
     const line = chipLine({ stale, error: bound ? null : error });
     $('assetBakeLine').textContent = line; $('assetBakeLine').hidden = !line; $('assetBakeLine').title = s.tip;
     const running = job?.state === 'running';
@@ -195,6 +197,7 @@ export function createAssetBake({ $, flashHint, hasExtension, now, parts, stage,
       const req = requestNow(), stale = newest ? staleReasons(newest.request, req) : [];
       return { job: job ? { id: job.id, state: job.state, phase: job.phase, progress: job.progress ?? null } : null, shown: Boolean(bound),
                kept: bound?.kept ?? null, stale, error, key: (bound ?? newest)?.preview?.key ?? null, chip: $('assetLightChip').textContent,
+               chipTip: $('assetLightChip').title,
                light: bound ? bound.light.state() : null, tiles: bound?.preview?.tiles?.counts ?? null, estimate };
     },
   };

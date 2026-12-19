@@ -171,3 +171,14 @@ export function collisionLine(mode, solids, cell = null) {
                  given: 'the shapes its file gives (UCX_, UBX_)', own: 'boxes of your own' }[mode] ?? MODE_WORDS[mode] ?? mode;
   return `${n} ${n === 1 ? 'solid' : 'solids'}: ${what}`;
 }
+
+/** Which light charts the Build lays a model's lightmap on, and why (the page's light layout record, model_light.py:
+ *  `charts`, `chartsWhy`): the Light section's line and the light chip's tip (stage C1). */
+export const CHART_WORDS = { second: 'its file\'s own second texture coordinates', first: 'laid out by the Build from its texture\'s islands',
+                             split: 'laid out by the Build, split into pieces facing one way' };
+export function chartsLine(method, why = []) {
+  if (!method) return '';
+  const thin = why.find(w => w.code === 'light-charts-thin'), passed = why.find(w => w.method === 'second');
+  const reason = thin ? thin.words : passed && method !== 'second' ? passed.words : '';
+  return `Light charts: ${CHART_WORDS[method] ?? method}${reason ? ` (${reason})` : ''}`;
+}

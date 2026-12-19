@@ -2374,6 +2374,20 @@ placement out with that code.
   density is never lowered.
 - **Counts**: the layout's and the build's `counts` give `vertices` (joined), `corners` (three a triangle) and
   `charts`; the build's `charts` says the method and how many islands were split.
+- **A file's unwrap too thin to light** (stage C1, KB-139 traced, F-822): `auto` passes over `second` where more
+  than a quarter of the surface (by world area) lies in charts narrower than 2 texels at the asset's light density (a
+  chart's width its area in texels over its longest side) and `first` leaves at least 10 points less of it so; the
+  layout's note `light-charts-thin` gives both shares, and `tried` names `second` with them. `second` asked for is
+  kept, the same said as a note. The page's light layout record gives `chartsWhy` (contracts 26.6, `model_light.py`
+  VERSION 3): the asset view's Light section and its light chip's tip say which charts and why.
+- **A placed model's sun shadow field** (stage C1, F-821): the relight's `--charted-copy <actor>` (beside its
+  `--fresh-copy`, given by `native_copy.relight_command` for a section whose `generated` is `model`) has the fresh
+  shadow map's distance field searched within each chart of the mesh's lightmap alone (`shadowmaps.chart_labels`:
+  triangles sharing an edge in lightmap coordinates; `charted_distance`), its report `charted: true`. Before, a
+  texel near one chart's border took the distance to the shadowed texels of the chart packed beside it wherever
+  their points lay within the field's reach in the world (a box's faces across an edge): dark smudges on lit faces
+  that moved with the packing. A map's own pieces and the other made pieces keep the whole window, their bytes as
+  before.
 
 ### 26.6 A placed model's baked light, part by part (asset library stage L3a)
 
