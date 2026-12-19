@@ -202,8 +202,10 @@ def mine_row(summary, record, files, digest, on, cache=None):
 
 def mine(store, on, cache=None):
     """The library's materials made from pictures judged for the made piece's kind `on` ([mine_row's], the offered
-    ones first, then by name); one that can't be read is a row refused with its reason. None with no store."""
-    _use(on)
+    ones first, then by name), or for a model's slot (`on` 'slot': the asset view's Choose…, stage L4b); one that can't
+    be read is a row refused with its reason. None with no store."""
+    if on != 'slot':
+        _use(on)
     if store is None:
         return None
     from projects import ProjectError

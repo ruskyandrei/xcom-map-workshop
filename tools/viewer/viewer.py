@@ -1452,6 +1452,15 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_bytes(bytes(pictured[1]), 'image/png')
                 return True
             weighed = weighed or pictured
+            # (a material made from pictures written from the page: its pictures sent and read, a draft's samples, Save,
+            # an edit, Duplicate, a star, Delete: material_writes.py, stage L4b; the viewer's own page only)
+            import material_writes
+            if weighed is None and method != 'GET' and parts[1:2] in (['pictures'], ['materials'], ['materials.json']):
+                if not self.same_origin(): raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
+                weighed = material_writes.answer(method, parts[1:], query, store, self.builds.cache, self.body_json,
+                                                 lambda: (self.rfile, self.body_length(limit=1 << 40),
+                                                          lambda: setattr(self, 'body_read', True)),
+                                                 lambda: asset_page.control_material(self.library))
             if weighed is not None:
                 status, answer = weighed
             elif method == 'GET' and not asset_writes.reads(parts[1:]):

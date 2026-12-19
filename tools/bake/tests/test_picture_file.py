@@ -160,6 +160,27 @@ class Textures(unittest.TestCase):
         s = 64 / 255.0
         self.assertAlmostEqual(float(top[0, 0, 0]), s + (1 - s) * 0.65, places=3)
 
+    def test_a_roughness_picture_is_read_turned_over_and_keys_change_only_where_it_is(self):
+        files = {'colour.png': picture(16, 16), 'shine.png': picture(16, 16, (64, 64, 64, 255))}
+        rec = record(pictures={'colour': 'colour.png', 'shine': 'shine.png'})
+        shine = material_pictures.textures(rec, files)['Spc_Ems_Mpc_Opc']
+        rough = material_pictures.textures(dict(rec, roughness=True), files)['Spc_Ems_Mpc_Opc']
+        self.assertAlmostEqual(float(rough['make']()[0, 0, 0]), 1 - 64 / 255.0, places=3)
+        self.assertNotEqual(shine['key'], rough['key'])
+        # (a record without the field keeps the key it had before there was one: the Build's names unchanged)
+        import hashlib
+        import json
+        want = hashlib.sha256(json.dumps([material_make.WRITER_VERSION, 'material', 'Spc_Ems_Mpc_Opc', [64, 64], dict(
+            pictures=[None, hashlib.sha256(files['shine.png']).hexdigest(), None, None], shine=None)],
+            sort_keys=True).encode()).hexdigest()
+        self.assertEqual(shine['key'], want)
+
+    def test_the_top_of_a_textures_sizes_is_its_pictures(self):
+        files = {'colour.png': picture(512, 256), 'normal.png': picture(2048, 2048)}
+        rec = record(pictures={'colour': 'colour.png', 'normal': 'normal.png'}, sizes={'colour': [128, 64]})
+        self.assertEqual(material_pictures.tops(rec, files), {'Diffuse': [512, 256], 'Normal': [1024, 1024]})
+        self.assertEqual(material_pictures.sizes(rec, files)['Diffuse'], [128, 64])
+
     def test_values_and_uses(self):
         rec = record()
         self.assertEqual(material_pictures.values(rec)['scalars'], dict(EmsValue=0.0))

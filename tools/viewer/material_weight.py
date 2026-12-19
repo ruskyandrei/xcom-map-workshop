@@ -6,10 +6,11 @@ parameters: only its size counts), each weighed by model_weight.weigh's rule (di
 memory: its bytes, every mip held, as a custom texture never streams).
 
     exports(record, files, cache, bases)   weigh's export rows of the material's textures and its instances on `bases`
-    card(record, files, cache)             one material's figures: {disk, memory, textures [{role, size, bytes, disk}],
-                                           instances, choices {colour|normal|mask: [{size, memory, disk}]}}: what it adds
-                                           to a map at its sizes, and what each smaller size of each picture would
-                                           cost instead (the figures a size's choice shows)
+    card(record, files, cache)             one material's figures: {disk, memory, textures [{role, size, top, bytes,
+                                           disk}], instances, choices {colour|normal|mask: [{size, memory, disk}]}}: what
+                                           it adds to a map at its sizes, and what each size of each picture from the
+                                           largest it may be built at (`top`) down would cost instead (the figures a
+                                           size's choice shows)
     rows(store, cache, document)           asset_weight's box rows of the materials a document names (its zones' and its
                                            models' slots'), kind 'material', and the ids it lacks
 """
@@ -99,15 +100,19 @@ def card(record, files, cache=None, digest=None):
     textures = [dict(role=ROLE_KEYS.get(e.get('role'), e.get('role')), bytes=e['bytes'], disk=e['disk']) for e in rows
                 if e['kind'] == 'texture']
     sizes = material_pictures.sizes(record, files)
+    # (the choices run from the largest its picture may be built at, so a size chosen smaller can be taken up again;
+    # a texture made from no picture has its one size)
+    tops = material_pictures.tops(record, files)
     for t in textures:
         role = next(r for r, k in ROLE_KEYS.items() if k == t['role'])
         t['size'] = sizes[role]
+        t['top'] = tops.get(role, sizes[role])
     choices = {}
     for t in textures:
         ratio = t['disk'] / float(t['bytes']) if t['bytes'] else 1.0
         limit = dict(colour=1024, normal=1024, mask=512)[t['role']]
         out = []
-        for size in picture_file.sizes_under(t['size'], limit):
+        for size in picture_file.sizes_under(t['top'], limit):
             memory = _texture_bytes(*size)
             out.append(dict(size=size, memory=memory, disk=int(round(memory * ratio))))
         choices[t['role']] = out

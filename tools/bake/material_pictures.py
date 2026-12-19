@@ -10,7 +10,8 @@ What each picture becomes, by role (the game's own of the role, F-433):
                    down the picture), resized, each mip's vectors made unit length again: DXT1, linear, TC_Normalmap,
                    TEXTUREGROUP_WorldNormalMap, UnpackMin -1. With none: flat, at MIN_SIDE
   Spc_Ems_Mpc_Opc  PROP_Objects' packed mask, stored sRGB as the game's (its codes the values the shader reads): red the
-                   shine (the mask's red, a shine picture's grey, else `values.shine`), raised where metal (a metal
+                   shine (the mask's red, a shine picture's grey, turned over where the record says it is a roughness
+                   picture, `roughness`, else `values.shine`), raised where metal (a metal
                    picture's grey, the mask's blue): shine + (1 - shine) * 0.65 * metal; green the glow (the mask's
                    green, a glow picture's grey, else none); blue nothing. A constant is made at MIN_SIDE
 
@@ -32,6 +33,7 @@ PROP_Objects' objects, and draws the piece's own coordinates as PROP_Objects doe
     uses(record)                                      [dict(use, base, route, works, words)] for asset show and the page
     plan(record, use)                                 dict(base, route, phys): what a use is built on
     sizes(record, pictures)                           {role: [w, h]} the output size of each role
+    tops(record, pictures)                            {role: [w, h]} the largest each role may be built at
     glows(record, pictures)                           whether it glows
 """
 import hashlib
@@ -121,6 +123,20 @@ def sizes(record, pictures):
     return out
 
 
+def tops(record, pictures):
+    """{role: [w, h]}: the largest size each texture may be built at (picture_file.fit_size of its largest picture at
+    its role's limit): the top of the size choices the page and `asset show` offer (material_weight.card)."""
+    out = {}
+    facts = {name: picture_file.header(data) for name, data in pictures.items()}
+    named = record.get('pictures') or {}
+    for key, role in SIZE_ROLES.items():
+        names = [named[k] for k in (('mask', 'shine', 'metal', 'glow') if key == 'mask' else (key,)) if k in named]
+        if names:
+            biggest = max((facts[n] for n in names), key=lambda f: f['width'] * f['height'])
+            out[role] = picture_file.fit_size(biggest['width'], biggest['height'], LIMITS[role])
+    return out
+
+
 def _resized(pixels, size, linear):
     """`pixels` (h, w, c) resized to `size` [w, h] channel by channel (float), filtered as they are given (linear light
     for colour, codes for the rest): LANCZOS up, BOX down, as model_slots.picture."""
@@ -154,6 +170,7 @@ def textures(record, pictures, base=MADE_BASE):
     colour, normal = _picture(pictures, record, 'colour'), _picture(pictures, record, 'normal')
     mask, shine_p, metal_p, glow_p = (_picture(pictures, record, k) for k in ('mask', 'shine', 'metal', 'glow'))
     flip = green(record) == 'opengl'
+    rough = bool(record.get('roughness')) and shine_p is not None
 
     def diffuse():
         rgb = to_linear(picture_file.read(colour)['pixels'][:, :, :3]) * np.array(tint)
@@ -179,6 +196,8 @@ def textures(record, pictures, base=MADE_BASE):
         out = np.zeros((h, w, 3))
         m = _resized(picture_file.read(mask)['pixels'][:, :, :3], [w, h], False) if mask is not None else None
         s = grey(shine_p) if shine_p is not None else (m[:, :, 0] if m is not None else np.full((h, w), shine))
+        if shine_p is not None and rough:
+            s = 1.0 - s         # (a roughness picture, read turned over: the game's shine runs the other way)
         metal = grey(metal_p) if metal_p is not None else (m[:, :, 2] if m is not None else np.zeros((h, w)))
         out[:, :, 0] = np.clip(s + (1.0 - s) * METAL_RAISE * metal, 0.0, 1.0)
         if glow_p is not None:
@@ -191,7 +210,9 @@ def textures(record, pictures, base=MADE_BASE):
         Normal=(normal_map, dict(pictures=[_digest(normal)], green=green(record) if normal is not None else None),
                 'normal'),
         Spc_Ems_Mpc_Opc=(packed, dict(pictures=[_digest(p) for p in (mask, shine_p, metal_p, glow_p)],
-                                      shine=None if (shine_p is not None or mask is not None) else shine), 'mask'))
+                                      shine=None if (shine_p is not None or mask is not None) else shine,
+                                      # (only where it is turned: every other key as it was before the field)
+                                      **({'roughness': True} if rough else {})), 'mask'))
     out = {}
     for role in roles:
         make, inputs, key = what[role]
@@ -233,4 +254,4 @@ def uses(record):
 
 
 __all__ = ['GLOW', 'MADE_BASE', 'MAPPINGS', 'REPEAT', 'ROLES', 'SHINE', 'SURFACE', 'SURFACES', 'USES', 'USE_BASES',
-           'glows', 'green', 'phys', 'plan', 'sizes', 'textures', 'uses', 'values']
+           'glows', 'green', 'phys', 'plan', 'sizes', 'textures', 'tops', 'uses', 'values']
