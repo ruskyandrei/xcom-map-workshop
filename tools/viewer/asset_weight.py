@@ -166,6 +166,8 @@ def _texture_exports(record, data, digest, cache):
     g, blobs, rows, seen = _Names(), {}, [], set()
     model = asset_model.detail_of(model_file.read(bytes(data)), record.get('detail'))
     for slot, plan in zip(record['slots'], _plans(record, data, digest, cache)):
+        if isinstance(slot.get('material'), dict) and 'asset' in slot['material']:
+            continue        # (a slot bound to a material from pictures: its textures are the material's, material_weight)
         for role, t in material_make.slot_textures(model, slot.get('source'), plan).items():
             if t['key'] in seen:
                 continue
@@ -370,11 +372,11 @@ def _box(state, rows, **extra):
                 assets=rows, limit=WARN_MEMORY, warn=warn, **extra)
 
 
-def _row(aid, exports, **fields):
+def _row(aid, exports, kind='model', **fields):
     b = {k: 0 for k in KINDS}
     for e in exports:
         b[e['kind']] = b.get(e['kind'], 0) + e['bytes']
-    return dict(kind='model', id=aid, disk=sum(e['disk'] for e in exports), memory=sum(e['bytes'] for e in exports),
+    return dict(kind=kind, id=aid, disk=sum(e['disk'] for e in exports), memory=sum(e['bytes'] for e in exports),
                 bytes=b, **fields)
 
 
@@ -440,8 +442,11 @@ def forecast_box(store, cache, document, last=None, instance=None):
                 unique.append(e)
         rows.append(_row(aid, unique, name=record.get('name'), placements=len(placed), sizes=len(sizes), meshes=meshes,
                          density=float(record['light']['density'])))
-    return _box('forecast', rows, light=dict(known=known, left=left, **({'quick': True} if quick else {})),
-                missing=missing)
+    # (the materials made from pictures its zones and its models' slots name, each once: material_weight.py)
+    import material_weight
+    pictured, gone = material_weight.rows(store, cache, document)
+    return _box('forecast', rows + pictured, light=dict(known=known, left=left, **({'quick': True} if quick else {})),
+                missing=missing + gone)
 
 
 def measured_box(manifest, map_bytes=None, names=None):
@@ -456,7 +461,8 @@ def measured_box(manifest, map_bytes=None, names=None):
     for a in table['assets']:
         mine = [r for r in models if r.get('asset') == a.get('id')]
         exports = [e for e in a.get('exports') or [] if isinstance(e, dict) and e.get('kind') in KINDS]
-        rows.append(_row(a.get('id'), exports, placements=len({r.get('placement') or r.get('actor') for r in mine}),
+        rows.append(_row(a.get('id'), exports, kind=a.get('kind', 'model'),
+                         placements=len({r.get('placement') or r.get('actor') for r in mine}),
                          sizes=len({_scale(r.get('scale')) for r in mine}) or 1,
                          meshes=sum(1 for e in exports if e['kind'] == 'mesh' and not e.get('collision')),
                          **({'name': names[a.get('id')]} if names and names.get(a.get('id')) else {})))

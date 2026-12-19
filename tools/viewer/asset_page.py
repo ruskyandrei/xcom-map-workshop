@@ -400,9 +400,23 @@ def model(store, cache, aid, control=None):
             return None, 'this page reads no base but the control'
     # (a slot's glow strength is its record's, the Build's EmsValue for it: material_make.instance_data)
     glows = {s['name']: s['glow'] for s in record.get('slots') or [] if isinstance(s, dict) and s.get('glow') is not None}
+    # (a slot bound to a material from pictures is drawn in it, as the Build writes it: material_page.py)
+    bound = {s['name']: s['material']['asset'] for s in record.get('slots') or []
+             if isinstance(s, dict) and isinstance(s.get('material'), dict) and 'asset' in s['material']}
     for k, slot in enumerate(page['slots']):
         ids = {role: 'asset:' + t['key'][:24] for role, t in slot['textures'].items()}
         mid = 'asset:%s:m%d' % (digest[:16], k)
+        if slot['name'] in bound:
+            import material_page
+            try:
+                own = material_page.record(store, cache, bound[slot['name']], control)
+            except ProjectError as error:
+                plain.append((slot['name'], 'PROP_Objects', 'its material %s can\'t be read (%s)' % (
+                    bound[slot['name']], error.message)))
+            else:
+                materials[mid] = dict(own['materials'][own['material']], name='%s · %s' % (record['name'], slot['name']))
+                textures.update(own['textures'])
+                continue
         glow = glows.get(slot['name'], material_make.GLOW)
         plan = slot.get('plan') or plan_of(None)
         values = _with_glow(slot.get('values') or dict(scalars={}, vectors={}), plan, glow)
@@ -427,6 +441,7 @@ def model(store, cache, aid, control=None):
                           bounds=bounds_of(page['facts']['box'])),
                 slots=[dict(name=s['name'], material='asset:%s:m%d' % (digest[:16], k),
                             glow=float(glows.get(s['name'], material_make.GLOW)),
+                            **({'bound': bound[s['name']]} if s['name'] in bound else {}),
                             **({'base': s['plan']['base'], 'draws': s['plan']['draws'], 'backs': s['plan']['backs']}
                                if s.get('plan') else {}))
                        for k, s in enumerate(page['slots'])],

@@ -2013,9 +2013,9 @@ mapping?}` (`mapping` a uv_mapping value). The zones:
 A face's entry in `sides` is a letter or `{look, side}` as before (what the face shows), or `{base?: <letter or
 {look, side}>, surface?: zone, band?: zone}` with a surface or a band: `base` is what it shows (absent: its own side).
 So every value saved before reads unchanged, and the split wall's `{base, trims, surface}` (plan 12.2) grows by a key.
-Naming the surface alone takes the band's slot too; naming the band apart puts its own material there. The reserved
-form `{asset, revision}` (a material made from pictures, a later stage) has its shape checked and is left to the look
-with `custom-material`. A malformed zone makes the record malformed (the compiler leaves the piece out, the record
+Naming the surface alone takes the band's slot too; naming the band apart puts its own material there. A zone may
+name a material made from the user's pictures instead, `{material: {asset, revision}, mapping?}` (section 27f, stage
+L4a), on every zone a game material is offered on. A malformed zone makes the record malformed (the compiler leaves the piece out, the record
 kept: `zones-free`, `zone-unknown`, a path the rule of section 24's asset_refs refuses). `set_zone(generated, zone,
 entry | None)` and `zone_of` set and read one zone (clearing a face's last zone gives back its plain value).
 
@@ -2034,7 +2034,8 @@ anything is written, from the capture of the index's entries (`material_source.c
 fitness rule (section 25) for `fracturing` (walls, floors, roofs) or `ground` (ground shapes) decides. Left off, the
 zone keeping its look's own, each a warning naming the piece, the zone, the material and the reason:
 `material-refused`, `material-unknown`, `material-missing` (`not-indexed`: no map holds it), `zone-not-offered`,
-`custom-material`, `zone-empty`, `zone-shares-slot`, `materials-look` (the look's slots unknown); with no index,
+`custom-material-missing` and `custom-material-use` (a material from pictures not captured, or its use's base not
+offered: section 27f), `zone-empty`, `zone-shares-slot`, `materials-look` (the look's slots unknown); with no index,
 `materials-not-scanned` (what makes it: Cache everything, `mapmaker looks material --scan`). The rest are noted
 (`named-material`). A named zone lowers into the copy's `materialSlots` rows, in slot order: `{slot, material {path},
 destroyed {path} | null}` on a fracturing piece (its twin `<material>_Destroyed` where the index's entry names one
@@ -2057,8 +2058,10 @@ bytes, leftOff [{path, code, words, twinOf?}]}`; a holder's file that changed si
 (asset_pins.build_changes: `material-source`). The package's info (builds.py `named_weight_of`) and the build window
 say what they add beside the assets; `mapmaker check size` too, each material once per map.
 
-**The page** reads the same lowering: `POST /materials/zones.json {generated}` gives `{kind, slots [{slot, path}],
-rows, slotMapping?, surfaces?}` (zone_edits.page_answer on the server's capture), and `POST /materials/records.json
+**The page** reads the same lowering: `POST /materials/zones.json {generated}` gives `{kind, slots [{slot, path} or
+{slot, asset, revision, digest}], rows, slotMapping?, surfaces?}` (zone_edits.page_answer on the server's capture, a
+material from pictures read from the store as it is now: material_page.Live; its row's `label` is its name and id),
+and `POST /materials/records.json
 {paths}` the materials' records and textures in /library/materials.json's shapes; the page puts the mappings into the
 numbers its mesh is made from and the records on the slots, in the map view, the prefab builder, the Add panel's
 cards and the pointer ([made_zone_wiring.js](../tools/viewer/web/made_zone_wiring.js), the answers kept in
@@ -2788,6 +2791,87 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   forecast is the unturned one turned with the model (F-670). The page draws the rows with Tactical Preview's overlay
   (`tactical_overlay.js` `forecast`) and turns the model with them (`assetView.info()` gives `tilesView`, `turn`,
   `tilesDrawn`).
+
+## 27f. A material made from the user's pictures (material record 1; 19 December 2026, asset library stage L4a)
+
+**The record** (`<assets>/materials/<id>/material.json`, kind `material`, `xcom-map-workshop/material` schema 1;
+[material_assets.py](../tools/viewer/material_assets.py) is its rule, the store's one check asks it). Beside section
+24's common fields and `files` (each picture's role `picture`, stored as `<role>.<kind>`, its kind told by its bytes):
+
+| Field | Form | Default |
+| --- | --- | --- |
+| `pictures` | `{role: file}`: `colour` (required), `normal`, and a packed `mask` (red shine, green glow, blue metal) or any of `shine`, `metal`, `glow` (greys), never both | |
+| `normal` | `{green: directx \| opengl, by: given \| name \| default}`, with a normal picture only | DirectX (the game's), or what its file name says (`_NormalDX`, `_NormalGL`, `_nrm`) |
+| `repeat` | `[along, up]`, game units, 1 to 100,000 | `[192, 192]` |
+| `mapping` | `tile` (both ways) or `along` (along only, fitted once across: a band such as a dado, its foot at the zone's foot) | `tile` |
+| `surface` | stone, brick, plaster, concrete, tile (PM_Masonry); sand, dirt, earth (PM_Dirt); gravel, metal, wood, glass, cloth, asphalt, foliage, water, alien (their own) | stone |
+| `sizes` | `{colour?, normal?, mask?: [w, h]}`, each side a power of two from 64, at most 1,024 (the mask 512) | the picture's, fitted (picture_file.fit_size) |
+| `values` | `{shine?: 0..1, glow?: 0..16, tint?: [r, g, b] 0..1}` | shine 0.2, glow 1 where it glows, no tint |
+
+Example:
+
+    {"schema": "xcom-map-workshop/material", "schemaVersion": 1, "id": "blue-dado", "name": "Blue dado",
+     "tags": ["tile"], "revision": 1, "origin": {"how": "made"}, "licence": "CC0", "credits": null,
+     "files": {"colour.png": {"role": "picture", "sha256": "...", "bytes": 912345},
+               "normal.png": {"role": "picture", "sha256": "...", "bytes": 1034567}},
+     "pictures": {"colour": "colour.png", "normal": "normal.png"}, "normal": {"green": "directx", "by": "name"},
+     "repeat": [128, 64], "mapping": "along", "surface": "tile", "sizes": {"colour": [512, 256], "normal": [512, 256]}}
+
+It names no base: a material is made for no one use. **The pictures** are read by
+[picture_file.py](../tools/bake/picture_file.py), the one reader: PNG, JPEG, TGA and 2D DDS (DXT1, DXT5, RGB8,
+RGBA8), told by their bytes, at most 64 MiB, 4,096 a side and 16 Mi pixels, held to that from the header before a
+pixel is decoded; a refusal's codes `picture-kind`, `picture-bytes`, `picture-empty`, `picture-side`,
+`picture-pixels`, `picture-short`, `picture-damaged`, `dds-header`, `dds-2d`, `dds-format`, `dds-short`, each with
+what to do. The originals are kept as given.
+
+**The textures** ([material_pictures.py](../tools/bake/material_pictures.py), encoded by material_make): `Diffuse`
+the colour made linear, times the tint, resized in linear light, stored sRGB; `Normal` the normal map (an OpenGL one's
+green turned once), each mip's vectors unit again, linear, TC_Normalmap, TEXTUREGROUP_WorldNormalMap (flat at 64 where
+none); `Spc_Ems_Mpc_Opc` red the shine raised where metal (`shine + (1 - shine) * 0.65 * metal`), green the glow,
+stored sRGB as the game's (F-433), 64 square where only values give it. All DXT1, opaque (a colour picture's alpha is
+not read, noted `material-alpha`). Each texture's key is a SHA-256 of what it is made from.
+
+**Its uses.** A made wall's face surface or band and its trim, a floor's or roof's top and underside, a ground
+shape's top (section 25a's zones, `{material: {asset, revision}}`) and a model's slot (`slots[k].material: {asset,
+revision}`): each built on `PROP_Objects` by the recipe (`material_pictures.USE_BASES`; F-746 and F-740), its
+`PhysMaterial` its surface's. The Build writes its textures once a map and size and one instance a base, named
+`XMW_M_<id>_<digest12>_PO` in `XComMapEdGeo.Materials` ([custom_materials.py](../tools/bake/custom_materials.py)); a
+fracturing piece's destroyed entry is left empty, so a broken wall keeps it (F-590). The staging brings PROP_Objects'
+master and the physical material from URB_Bar to a map that lacks them. A use whose base is not offered, or a
+material the build did not capture, is left to the look (`custom-material-use`, `custom-material-missing`; a model's
+slot `model-slot-material-missing`), naming the use and the remedy. The manifest: `nativeCopies.customMaterials`
+`{textures [{name, export, role, width, height, mips, bytes, asset, key, format}], instances [{name, export, asset,
+digest, base, route, use, bytes, phys, textures}], shared {textures, instances}, phys [...]}`; `assetWeight` a row of
+kind `material` a material, counted once.
+
+**The page's reads** ([material_page.py](../tools/viewer/material_page.py), behind `handle_assets`; reads only):
+
+- `GET /assets/materials.json?q=` `{version 1, materials [{id, name, tags, revision, savedAt, state, record,
+  sample, favourite?}], folder, deleted}`.
+- `GET /assets/materials/<id>.json` `{version, kind 'material', id, name, tags, revision, savedAt, digest, fields
+  {pictures, normal, repeat, mapping, surface, sizes, values}, pictures {role: {file, kind, width, height, alpha}},
+  built {Diffuse|Normal|Spc_Ems_Mpc_Opc: [w, h]}, uses [{use, base, route, phys, works, words}], mapping (the surface a
+  zone takes by default), material (its page material's id), materials {id: record}, textures {id: {url, container
+  'dds', format, role, side, size, srgb}}, weight (material_weight.card), approximation, origin, licence, credits}`.
+  The page material is the Build's instance drawn by the control's program (asset_page.slot_material) with the
+  material's own textures, each `/cache-assets/textures/<key>.dds` around the exact mip blocks the Build writes; where
+  the control can't be read, a plain record, said in `approximation`. A missing one is a 404 with `code: missing`.
+- `GET /assets/materials/<id>/sample.png` its Diffuse's first mip decoded, a PNG.
+- `POST /materials/zones.json` names a material from pictures by the store's live capture (section 25a).
+- `GET /assets/models/<id>.json` draws a slot bound to one in it (`slots[k].bound` its id).
+
+The page draws a zone naming one in the Game look ([made_zone_wiring.js](../tools/viewer/web/made_zone_wiring.js):
+the zones' answer, then the material's record, into the scene's tables), and the piece panel's read-only line names it
+by its name (`Materials: face 1's band Blue dado (blue-dado).`).
+
+**Its weight** ([material_weight.py](../tools/viewer/material_weight.py)): its textures and its instance weighed by
+model_weight's rule (disk each export compressed alone, memory its bytes), once a map however many pieces and slots
+name it; `card` adds each smaller size's memory and disk (`choices {colour|normal|mask: [{size, memory, disk}]}`, disk
+scaled by the size it has now). `asset_weight.forecast_box` adds a row of kind `material` for each one a document's
+zones or its models' slots name (`missing` the ids the store lacks).
+
+**Who names it** (`material_assets.users`): the store's models whose slots are bound to it and the documents whose
+zones name it. A delete goes ahead and names them.
 
 ## What E0 still lacks
 

@@ -831,10 +831,11 @@ class MaterialIndexRunner:
                     missing=[p for p in paths_ if p not in found],
                     entries={p: compact(e) if e else None for p, e in resolved.items()})
 
-    def zones(self, generated):
+    def zones(self, generated, custom=None):
         """What the page draws a made piece's named zones from (POST /materials/zones.json {generated}): the request
         lowered as the Build lowers it (tools/editor/zone_edits.py page_answer, on a capture of its materials from the
-        index: material_source.capture), dict(kind, slotMapping?, surfaces?, slots [{slot, path}], rows)."""
+        index: material_source.capture; `custom` a material from pictures' capture by id, material_page.Live),
+        dict(kind, slotMapping?, surfaces?, slots [{slot, path} or {slot, asset, revision, digest}], rows)."""
         import made_materials
         import material_source
         paths.use('editor')
@@ -847,7 +848,7 @@ class MaterialIndexRunner:
         wanted = [made_materials.path_of(e) for _, e in made_materials.named(generated) if made_materials.path_of(e)]
         table = lambda: material_source.capture(self.cache, self.install(), wanted, self.imported, index=self.index())  # noqa: E731
         try:
-            return zone_edits.page_answer(generated, table)
+            return zone_edits.page_answer(generated, table, custom)
         except ValueError as error:
             raise ProjectError(400, str(error))
 

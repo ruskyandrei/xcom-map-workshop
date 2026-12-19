@@ -43,6 +43,23 @@ export function createZoneWiring({ applyWall, wallState, madeShape, material, ma
     }
     return { ids, unread };
   }
+  // the page records of the materials from pictures an answer's slots name (GET /assets/materials/<id>.json, its
+  // textures the DDS files of the Build's exact blocks: material_page.py), into the scene's tables: their ids by
+  // 'asset:<id>', and the ones none could be had for
+  async function pictured(assets) {
+    const ids = {}, unread = [];
+    for (const aid of [...new Set(assets)]) {
+      try {
+        const answer = await call('GET', `/assets/materials/${encodeURIComponent(aid)}.json`);
+        for (const [k, t] of Object.entries(answer.textures ?? {})) data.textures[k] ??= { ...t };
+        for (const [k, m] of Object.entries(answer.materials ?? {})) data.materials[k] ??= m;
+        if (data.materials[answer.material]) ids[`asset:${aid}`] = answer.material; else unread.push(`asset:${aid}`);
+      } catch {
+        unread.push(`asset:${aid}`);
+      }
+    }
+    return { ids, unread };
+  }
   // The answer of a piece's zones (asked of the server once a key; a failure answers with nothing drawn)
   function answerOf(generated) {
     const key = zoneKey(generated);
@@ -57,9 +74,12 @@ export function createZoneWiring({ applyWall, wallState, madeShape, material, ma
         answer = { slots: [], rows: namedZones(generated).map(([zone, e]) => ({ zone, material: e?.material?.game ?? null, status: 'unknown',
                                                                                  words: error.message })) };
       }
-      const { ids, unread } = await records((answer.slots ?? []).map(s => s.path));
-      const bySlot = Object.fromEntries((answer.slots ?? []).filter(s => ids[s.path]).map(s => [s.slot, ids[s.path]]));
-      const kept = { ...answer, ids: bySlot, unread };
+      const slots = answer.slots ?? [];
+      const game = await records(slots.filter(s => s.path).map(s => s.path));
+      const mine = await pictured(slots.filter(s => s.asset).map(s => s.asset));
+      const idOf = s => (s.asset ? mine.ids[`asset:${s.asset}`] : game.ids[s.path]);
+      const bySlot = Object.fromEntries(slots.filter(idOf).map(s => [s.slot, idOf(s)]));
+      const kept = { ...answer, ids: bySlot, unread: [...game.unread, ...mine.unread] };
       zoneAnswers.set(key, kept);
       return kept;
     })().finally(() => asked.delete(key));
