@@ -312,6 +312,52 @@ def box_model(size=(2.0, 1.0, 4.0), pictures=True, **transform):
     return g.data()
 
 
+def mask_png(side=64, soft=False, bars=4):
+    """An RGBA PNG of a grille: `bars` bars each way, their alpha 1 and the holes' 0 (a hard edge), or `soft` a
+    gradient across each bar's edge."""
+    import io
+    import numpy as np
+    from PIL import Image
+    t = (np.arange(side) + 0.5) / side * bars % 1.0
+    if soft:
+        across = np.clip(1.0 - np.abs(t - 0.5) * 4.0, 0.0, 1.0)
+    else:
+        across = (np.abs(t - 0.5) < 0.2).astype(np.float64)
+    alpha = np.maximum(across[None, :], across[:, None])
+    rgba = np.zeros((side, side, 4), np.uint8)
+    rgba[:, :, :3] = (90, 110, 120)
+    rgba[:, :, 3] = np.round(alpha * 255).astype(np.uint8)
+    out = io.BytesIO()
+    Image.fromarray(rgba, 'RGBA').save(out, 'PNG')
+    return out.getvalue()
+
+
+def bases_model(spacing=2.5, soft=False, cutoff=0.5, opacity=0.4, tint=(0.3, 0.6, 0.9)):
+    """A .glb of five boxes in a row along x, one material each, for the bases a slot is built on (material_bases):
+    Solid (opaque, pictures: PROP_Objects), Fence (MASK at `cutoff`, a grille's alpha: a cut-out), Pane (BLEND,
+    `opacity` and `tint`: glass), Sheet (double-sided, opaque: backs) and Lamp (opaque, glowing: PROP_DifEms_Nrm
+    where its record asks it)."""
+    g = Glb()
+    base = g.picture(png_bytes((200, 100, 50)), 'base')
+    normal = g.picture(png_bytes((128, 128, 255)), 'normal')
+    grille = g.picture(mask_png(soft=soft), 'grille')
+    glow = g.picture(png_bytes((255, 200, 40)), 'glow')
+    mats = [g.material('Solid', base=base, normal=normal),
+            g.material('Fence', base=grille, extra=dict(alphaMode='MASK', alphaCutoff=cutoff)),
+            g.material('Pane', pbr=dict(baseColorFactor=[tint[0], tint[1], tint[2], opacity]),
+                       extra=dict(alphaMode='BLEND')),
+            g.material('Sheet', base=base, extra=dict(doubleSided=True)),
+            g.material('Lamp', base=base, glow=glow)]
+    nodes = []
+    for k, (m, size) in enumerate(zip(mats, ((1.0, 1.0, 1.0), (1.5, 0.1, 1.5), (1.5, 0.05, 1.5), (1.5, 0.02, 1.5),
+                                             (0.5, 0.5, 1.0)))):
+        pos, nrm, uv, idx = box_arrays(size)
+        nodes.append(g.node(g.mesh(pos, idx, nrm, uv, m), name=g.doc['materials'][m]['name'],
+                            translation=[k * spacing, 0.0, 0.0]))
+    g.scene(nodes)
+    return g.data()
+
+
 def rigged_model():
     """A .glb the import refuses: a box whose node is skinned to a bone (model_file's `skin` refusal, with its remedy)."""
     g = Glb()

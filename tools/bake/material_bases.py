@@ -28,6 +28,12 @@ the file's cutoff is honoured by the alpha written: it is mapped so that the cut
                             is not offered is built opaque on PROP_Objects with a note naming the base, never silently
     offered(key)            whether a game run passed (base, kind, route) or ('backs',) (OFFERED; TRYING for a trial
                             that builds the others)
+    state()                 the table as it stands, in a few letters: what the geometry cache's entries are made under
+                            (asset_model.entry_name), so a slot's row follows the table
+
+A trial (the game run that judges a base, EXP-196) builds the bases not yet offered by naming them in TRYING, or in
+the environment variable XMW_TRY_BASES (its keys `base/kind/route` or `backs`, `*` for all, split by commas), which the
+Build's own tools read too, since they run apart from the process that compiles.
     serves(base, kind)      whether the base draws that kind (KINDS)
     choices(material)       the bases that serve a slot of the file's material, its default first
     needs(plans)            the masters and the control a model's slots need in the map: [(map, path)]
@@ -80,9 +86,31 @@ OFFERED = {
     ('BLDG_Enterable', 'opaque', 'recipe'): ('built', 'EXP-196, on made pieces'),
     ('backs',): ('built', 'EXP-196'),
 }
-# a trial's own: the keys of OFFERED a private trial builds as if offered ('*' any base), empty in every editor run: a
-# trial sets it in its own process before it compiles
+# a trial's own: the keys of OFFERED a private trial builds as if offered (('*',) any; (base, '*') any of a base), empty
+# in every editor run: a trial sets it, or XMW_TRY_BASES, before it compiles (the module's notes)
 TRYING = set()
+
+
+def _from_environment():
+    import os
+    out = set()
+    for word in (os.environ.get('XMW_TRY_BASES') or '').split(','):
+        word = word.strip()
+        if word:
+            out.add(tuple(word.split('/')))
+    return out
+
+
+TRYING |= _from_environment()
+
+
+def state():
+    """The table as it stands (the module's notes): a digest of what is offered."""
+    import hashlib
+    import json
+    played = sorted(list(k) for k, (s, _) in OFFERED.items() if s == 'played')
+    return hashlib.sha256(json.dumps([played, sorted(list(k) for k in TRYING)]).encode()).hexdigest()[:16]
+
 
 STATUS_WORDS = dict(built='built and checked offline, not yet drawn in the game', failed='failed in the game')
 
@@ -186,4 +214,5 @@ def needs(plans, map_name):
 
 
 __all__ = ['BASES', 'BUILT', 'CONTROL', 'DEFAULT', 'FALLBACK', 'KINDS', 'MAP', 'MASTERS', 'OFFERED', 'PM_METAL',
-           'THRESHOLD', 'TRYING', 'choices', 'kind_of', 'master', 'needs', 'offered', 'plan', 'serves', 'status']
+           'THRESHOLD', 'TRYING', 'choices', 'kind_of', 'master', 'needs', 'offered', 'plan', 'serves', 'state',
+           'status']

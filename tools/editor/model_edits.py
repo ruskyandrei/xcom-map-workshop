@@ -135,11 +135,13 @@ class ModelEdits:
         first = len(self.c.copies)
         actors = []
         roles = piece_flags.model_roles(record)
+        plans = slot_plans(geo)
         for k in range(n):
             lo, hi = lay['boxes'][k] if n > 1 else lay['box']
             gen = dict(g, build=dict(digest=row['digest'], cut=[k, n], placement=placement, roles=roles,
                                      collides=piece_flags.model_collides(record),
-                                     box=[float(v) for j in range(3) for v in (lo[j], hi[j])]))
+                                     box=[float(v) for j in range(3) for v in (lo[j], hi[j])],
+                                     **({'slots': plans} if plans else {})))
             name = out if n == 1 else '%s_part%d' % (out, k + 1)
             actors.append(short(name))
             extra = dict(piece=k + 1, member='added|' + out, whole=short(out)) if n > 1 else None
@@ -251,6 +253,19 @@ class ModelEdits:
         return dict(models=sorted(self.placed, key=lambda r: r['placement']), assets=rows)
 
 
+def slot_plans(geo):
+    """What each slot is built as, for the request's `build.slots` (model_writer.slot_plans reads it): its base, route,
+    alpha mode as built, cutoff and backs, from the geometry's slot rows (material_bases.plan, under the bases' table
+    as it stands); None where every slot is opaque on the control's copy with no backs, as every slot was before L1d
+    (its request then as it was)."""
+    plans = [dict(base=r['base'], route=r['route'], built=r['built'], cutoff=r['cutoff'], backs=bool(r['backs']))
+             for r in geo.get('materials') or []]
+    if all(p['base'] == 'PROP_Objects' and p['route'] == 'copy' and p['built'] == 'OPAQUE' and not p['backs']
+           for p in plans):
+        return None
+    return plans
+
+
 def collision_words(made):
     """A model's collision in words: its mode and what it is made of (model_collision.make's)."""
     n = len(made.get('pieces') or [])
@@ -264,4 +279,4 @@ def collision_words(made):
     return 'a convex hull round each of its %d part%s' % (n, '' if n == 1 else 's')
 
 
-__all__ = ['ModelEdits', 'REFUSED', 'collision_words']
+__all__ = ['ModelEdits', 'REFUSED', 'collision_words', 'slot_plans']

@@ -27,15 +27,19 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** The store checks the reference, but the Build has no maker of a library material's textures yet.
 - **Finding.** [F-531](research/findings-register.md).
 
-### KB-108 · A model's cut-out, glass or double-sided surfaces are built solid and one-sided
+### KB-108 · A model's cut-out, glass or double-sided surfaces are built solid and one-sided until their bases are played
 
 - **What happens.** A model whose file has a cut-out (alpha mask), a see-through (blended) or a double-sided material
-  is built with that slot solid and drawn from its front only; the compile notes and `mapmaker asset show` say so for
-  each slot (`slot-opaque`, `slot-one-sided`).
-- **Since.** 18 December 2026 (the asset library's stage L1c), on the asset library branch only.
+  is built with that slot solid on the control's base and drawn from its front only. The compile warns for each slot
+  and names the base it would be built on (`model-slot-opaque`: `PROP_DifOpc_Nrm` for a cut-out, `PROP_Glass` for
+  glass; `model-slot-backs-unavailable` for backs asked of a double-sided slot); `mapmaker asset show` gives each
+  slot's kind as read and as built.
+- **Since.** 18 December 2026 (the asset library's stage L1c), on the asset library branch only. Stage L1d built those
+  bases and backs and checked them offline; each is switched on when the game run EXP-196 passes it
+  (`material_bases.OFFERED`, the support table).
 - **Workaround.** Model the holes as geometry, and give a face seen from both sides a second, turned face.
-- **Cause.** The game's materials for those (a masked, a translucent and a two-sided parent) are a later stage's.
-- **Finding.** [F-531](research/findings-register.md).
+- **Cause.** A base is offered only once a game run has drawn it; these are built and checked offline, not yet drawn.
+- **Finding.** [F-531](research/findings-register.md); the bases: F-697 to F-700.
 
 ### KB-76 · A battle on a tall grid can stop before the first turn
 

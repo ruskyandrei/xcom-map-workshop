@@ -96,6 +96,10 @@ COLLISION_CELL = 24
 LIGHT_DENSITY = (0.001, 4.0)
 DETAIL_LEVELS = 100         # a model's detail level, 0 to 99 (model_detail.LEVELS); left out: every part built
 SLOT_GLOW = (0.0, 16.0)     # a slot's glow strength, the game's EmsValue (model_slots.GLOW_RANGE); left out: 1
+# a slot's base where more than one serves it (material_bases.BASES' slot bases; left out: its kind's default) and
+# whether its backs are built (a double-sided slot's; left out: no). Both optional, so a record without them reads,
+# builds and stays as it was (stage L1d)
+SLOT_BASES = ('PROP_Objects', 'PROP_DifOpc_Nrm', 'PROP_DifEms_Nrm', 'PROP_Glass')
 MODEL_LIGHT = 0.2           # a model's lightmap texels a unit to start with (the plan's 6.4)
 LIGHT_CHARTS = ('auto', 'second', 'first', 'split')     # how its light charts are laid (model_charts.METHODS); left out: auto
 PIVOT_MAX = 1e6
@@ -229,8 +233,12 @@ def _validate_model(document):
         raise bad(f'its slots are not a list of 1 to {MAX_SLOTS}.')
     sources = set()
     for k, slot in enumerate(slots):
-        _record(slot, ('name', 'source', 'glow', 'material'), f'its slot {k + 1}', ('name', 'source'))
+        _record(slot, ('name', 'source', 'glow', 'material', 'base', 'backs'), f'its slot {k + 1}', ('name', 'source'))
         _text(slot['name'], 120, f'its slot {k + 1}\'s name')
+        if 'base' in slot and slot['base'] not in SLOT_BASES:
+            raise bad(f'its slot {k + 1}\'s base is not one of {", ".join(SLOT_BASES)}.')
+        if 'backs' in slot and not isinstance(slot['backs'], bool):
+            raise bad(f'its slot {k + 1}\'s backs are not true or false.')
         if 'glow' in slot:
             _number(slot['glow'], *SLOT_GLOW, f'its slot {k + 1}\'s glow strength')
         if 'material' in slot:
@@ -1023,14 +1031,16 @@ class AssetStore:
 def model_slots(model):
     """A model's slots as its record keeps them: [{name, source}], one for each material its triangles take (in the
     order they first come; `source` None for the neutral slot of triangles with none). A slot may add its `glow`
-    strength (the game's EmsValue, 1 left out) and a `material` it is drawn with instead of the file's own ({asset,
-    revision} or {game}); `reset_slot` takes both away again."""
+    strength (the game's EmsValue, 1 left out), a `material` it is drawn with instead of the file's own ({asset,
+    revision} or {game}), its `base` (SLOT_BASES) and its `backs` (true: a double-sided slot drawn from behind too);
+    `reset_slot` takes them away again."""
     return [dict(name=model['materials'][s]['name'] if s >= 0 else 'No material', source=s if s >= 0 else None)
             for s in model['slots']]
 
 
 def reset_slot(slot):
-    """The slot as the file gives it: its name and its source binding, its glow and material taken away."""
+    """The slot as the file gives it: its name and its source binding, its glow, material, base and backs taken
+    away."""
     return dict(name=slot['name'], source=slot.get('source'))
 
 
