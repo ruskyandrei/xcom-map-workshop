@@ -152,16 +152,17 @@ same materials EXP-193 and the trial name, but its holders and its index are its
 A material made from the user's own pictures (asset kind `material`, [the contracts, section 27g](../editor-contracts.md))
 is written by the Build as its own textures and one instance on `PROP_Objects` by the recipe, for every use (F-800),
 its physical material its surface's. Its destroyed entry is left empty (F-801). Built offline for EXP-199 on
-URB_TruckStop_EWI by day (F-803 to F-806); EXP-199 has not been played.
+URB_TruckStop_EWI by day (F-803 to F-806); played in EXP-199 by day (F-810 to F-817): every use drew, lit and broke
+as its twin, the colours the pictures' under the map's warm light (F-812).
 
-| Use | Base, route | After a break | Built | Played | Open, for EXP-199 |
+| Use | Base, route | After a break | Built | Played | Open |
 | --- | --- | --- | --- | --- | --- |
-| a wall face's surface | `PROP_Objects`, recipe | its material kept (no entry) | quick and baked (EXP-199 W1, W2) | EXP-196: drawn on made pieces (F-746) | drawn by day beside its twin, kept round holes |
-| a wall face's band, fitted once (a dado) | as above | as above | quick and baked (W1, the prefab) | no | the band's height and foot (F-803), the end returns |
-| a wall's trim | as above | as above | quick and baked (W3) | no | the crown in the material |
-| a floor's or roof's top | as above | as above | quick and baked (R1) | no | drawn from above and below, kept round holes |
-| a ground shape's top | as above | (a plain piece: no list) | quick and baked (G1, G2, the prefab's step) | no | drawn, walked on (PM_Dirt) |
-| a model's slot | as above | (the model's own break) | quick and baked (M1) | no | drawn as a prop beside the file's own |
+| a wall face's surface | `PROP_Objects`, recipe | its material kept (no entry) | quick and baked (EXP-199 W1, W2) | EXP-199: drawn beside its twin, kept round holes, cover as the twin (F-810, F-814, F-816) | the plaster's and sandstone's relief not measured |
+| a wall face's band, fitted once (a dado) | as above | as above | quick and baked (W1, the prefab) | EXP-199: one band at the foot, no repeat (F-811) | the end returns a few units off (KB-149); the diamonds on a shaded face |
+| a wall's trim | as above | as above | quick and baked (W3) | EXP-199: the crown in limewash, kept round holes (F-810) | none |
+| a floor's or roof's top | as above | as above | quick and baked (R1) | EXP-199: the roof's top drawn in the sun and kept over a break (F-815) | a floor's top in a lit room (a closed one is dark, F-832) |
+| a ground shape's top | as above | (a plain piece: no list) | quick and baked (G1, G2, the prefab's step) | EXP-199: drawn, walked on, its normal map lit from the sun's side (F-810, F-813) | footsteps on PM_Dirt not told |
+| a model's slot | as above | (the model's own break) | quick and baked (M1) | EXP-199: drawn and lit as a prop beside the file's own (F-810) | none |
 
 Not offered: a wall's inside faces (as for game materials). Plain Enemy Within: the base and the physical materials
 are the game's own in every install; nothing here was built for one.
