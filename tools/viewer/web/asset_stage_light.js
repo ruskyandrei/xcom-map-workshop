@@ -84,7 +84,21 @@ export function createStageLight({ $, camera, controls, renderer, world, stage, 
   function keep(words) {
     rememberSession(KEY, JSON.stringify(state));
     if (words) flashHint(words);
+    askShadows();
     place(); changed();
+  }
+  // ---- the sun's shadow map. The draw loop draws it only when asked (app.js: an edit of the map asks, and it asks once a
+  // second besides), and nothing here is such an edit: so the stage asks for it itself when its sun, the sun's frame or
+  // the model under it changes, else the frame drew the shadow from where the sun had been for up to a second (F-870).
+  // The sun's own mark is the signal: three clears it once it has drawn that light's shadow (info's `shadows`).
+  let shadowKey = null;
+  function askShadows() { sun.shadow.needsUpdate = true; }
+  function shadowsNow() {
+    const key = [sun.position, sun.target.position].flatMap(v => v.toArray().map(n => n.toFixed(1))).join()
+      + `|${sun.shadow.camera.right}|${sun.shadow.camera.far}|${sun.castShadow}`;
+    if (key !== shadowKey) { shadowKey = key; askShadows(); }
+    if (!sun.castShadow) sun.shadow.needsUpdate = false;           // (no shadow to draw: nothing waits for one)
+    else if (sun.shadow.needsUpdate) renderer.shadowMap.needsUpdate = true;
   }
   // ---- what the scene's lights are while the model is open
   function drawSun() {
@@ -146,6 +160,7 @@ export function createStageLight({ $, camera, controls, renderer, world, stage, 
     point.intensity = state.test.on && !bakedNow ? state.test.brightness * Math.PI * 2 : 0;
     point.distance = state.test.radius;
     point.color.copy(linear(state.test.color));
+    shadowsNow();
   }
 
   /** A model opened: the session's stage light (or the start, the test light by the model's box), the markers up. */
@@ -160,6 +175,7 @@ export function createStageLight({ $, camera, controls, renderer, world, stage, 
     state = stageState(kept, box);
     picked = 'model';
     if (!point.parent) stage.add(point);
+    askShadows();
     showMode(); place();
   }
   /** Closed: the markers gone, the sun's frame given back to the map (its lighting sets the rest again). */
@@ -174,7 +190,7 @@ export function createStageLight({ $, camera, controls, renderer, world, stage, 
       saved = null;
     }
   }
-  function boxed(modelBox) { box = modelBox; place(); }
+  function boxed(modelBox) { box = modelBox; askShadows(); place(); }
   /** Stage or As in map (the dock's Light). */
   function setMode(mode) {
     if (!state || state.mode === mode) return;
@@ -278,7 +294,11 @@ export function createStageLight({ $, camera, controls, renderer, world, stage, 
     get busy() { return sunGizmo.dragging || lightGizmo.dragging; },
     /** The test hooks' look at it: the state and the markers' places on the screen. */
     info: () => (state ? { ...structuredClone(state), picked, sunAt: projector()(sunMarker.position), lightAt: state.test.on ? projector()(bulb.position) : null,
-                           gizmo: picked === 'sun' ? sunGizmo.mode : picked === 'light' ? lightGizmo.mode : null, inputs: stageInputs(state, mapMode() ? mapSun() : null) } : null),
+                           gizmo: picked === 'sun' ? sunGizmo.mode : picked === 'light' ? lightGizmo.mode : null, inputs: stageInputs(state, mapMode() ? mapSun() : null),
+                           // (the sun's shadow map: 'asked' until a frame has drawn it since the last change, F-870)
+                           shadows: !sun.castShadow ? 'none' : sun.shadow.needsUpdate ? 'asked' : 'drawn' } : null),
+    /** The model under the sun changed (asset_view.js: another one, or its size, pivot or turn): its shadow drawn again. */
+    askShadows,
     /** Set the stage light directly (the test hooks and `mapmaker shots asset`): what is given replaces what it names. */
     set: next => { if (!state) return; state = stageState({ ...state, ...next, test: { ...state.test, ...(next.test ?? {}) }, sun: { ...state.sun, ...(next.sun ?? {}) } }, box); keep(null); showMode(); },
   };

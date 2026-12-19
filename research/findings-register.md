@@ -6949,6 +6949,22 @@ KB-123).
 - While a soldier stood beside the model, F-484's `ZELC` line named its mesh and his pawn about 100 times a second
   (44,818 lines in the run).
 
+### F-870 · The asset view drew the sun's shadow from where the stage's sun had been, for up to a second
+**Fixed**, offline (19 December 2026; the browser sweep; `asset_stage_light.js`, `asset_view.js`).
+- **What was seen.** The `asset-light` browser check failed now and then: a face of the plain box that the stage's sun
+  strikes read 0 in the Game look while the others were lit, and the next run passed with nothing changed.
+- **The cause.** The page draws the sun's shadow map only when asked (an edit of the map asks; the draw loop asks once
+  a second besides). Nothing in the asset view asked: a turn of the stage's sun (its gizmo, the test hooks, `mapmaker
+  shots asset`), its mode, another model opened, or the model sized, moved on its pivot or turned kept the old shadow
+  map until the loop's next beat, so a frame drawn meanwhile lit the model by the old sun's shadow. Read in a probe:
+  the sun turned from heading 319 to 139 (40 degrees up) and the frame read after six frames, the box's `+x` and `-y`
+  faces read 0 in five runs of five; with the shadow map asked for, 201.1 and 192.0 every time.
+- **The fix.** The stage light asks for the sun's shadow when its sun or the sun's frame changes (each frame's pose
+  compared with the last), when it is set or a model opens, and the asset view when the model it draws, or its pose or
+  turn, changes. The sun's own shadow mark is the signal: three clears it once it has drawn that light's shadow, and
+  `viewer.assetView.info().stage.shadows` says `asked` until then, `drawn` after, `none` where the sun casts none.
+  The `asset-light` check and `mapmaker shots asset` wait for it before a frame is read.
+
 ## Models that break (the asset library plan, stage B0)
 
 Read offline on 18 December 2026 over the 152 maps a project can be made on (41,262 props), with

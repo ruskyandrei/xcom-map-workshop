@@ -864,11 +864,16 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   }
 
   /** Each frame, before the view is drawn: the map stays aside, the handles follow the camera. */
+  let modelShadowKey = null;
   function tick() {
     if (!state) return;
     hideMap();
     updateHandles();
     tilesView.tick();
+    // (the model the sun's shadow falls from, as drawn: another one, a size, a move of its pivot or a turn asks the stage
+    // light for that shadow again, F-870)
+    const shadowKey = `${holder.children[0]?.uuid}|${turnGroup.rotation.y}|${holder.matrix.elements.map(v => v.toFixed(3)).join()}`;
+    if (shadowKey !== modelShadowKey) { modelShadowKey = shadowKey; stageLight.askShadows(); }
     stageLight.tick();
     if (!pivotGizmo.dragging && !sizeDrag) pivotGizmo.place();
   }
