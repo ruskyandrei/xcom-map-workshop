@@ -272,5 +272,85 @@ class BroughtEffects(unittest.TestCase):
         self.assertEqual(model_weight.effect_rows(fixture, None), [])
 
 
+class Bundles(unittest.TestCase):
+    """A breaking model passed on with its wreck (asset_bundles, asset_exchange): exported together, judged beside each
+    other in a second library, the reference pointed at where the wreck ends up (added, the same, reused or kept as a
+    new id), and a wreck left out named."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix='breaks-bundles-'))
+        self.a = AssetStore(self.root / 'a')
+        self.b = AssetStore(self.root / 'b')
+        self.a.import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
+        self.a.import_model(sf.box_model(size=(1.0, 1.0, 0.5)), name='Wreck', asset_id='wreck', file_name='w.glb')
+        r = self.a.load('model', 'crate')
+        r['breaks'] = dict(hitPoints=90, wreck=dict(asset='wreck', revision=1), blast='car')
+        self.a.save('model', 'crate', r, expected=r['revision'])
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def taken(self, store, choices=None):
+        import asset_bundles
+        import asset_exchange
+        data, manifest = asset_bundles.of_model(self.a, 'crate')
+        path = self.root / ('bundle-%d.zip' % len(list(self.root.glob('bundle-*.zip'))))
+        path.write_bytes(data)
+        checked = asset_bundles.read(path)
+        judged = asset_exchange.plan(checked, store)
+        seen = {r['key']: dict(state=r['state'], revision=(r.get('here') or {}).get('revision')) for r in judged['models']}
+        items, _, outcome = asset_exchange.resolve(checked, judged, store, None, choices or {}, seen)
+        if items:
+            store.commit_many(items)
+        return manifest, judged, outcome
+
+    def test_a_breaking_model_goes_with_its_wreck_and_lands_pointing_at_it(self):
+        manifest, judged, outcome = self.taken(self.b)
+        self.assertEqual([c['id'] for c in manifest['contents']], ['wreck', 'crate'])
+        self.assertEqual({r['id']: (r['state'], r.get('wreck')) for r in judged['models']},
+                         dict(wreck=('add', None), crate=('add', 'wreck')))
+        self.assertEqual(self.b.load('model', 'crate')['breaks']['wreck'], dict(asset='wreck', revision=1))
+        self.assertEqual([o['id'] for o in outcome], ['wreck', 'crate'])
+        # (again: both the same, nothing written)
+        _, judged, _ = self.taken(self.b)
+        self.assertEqual({r['id']: r['state'] for r in judged['models']}, dict(wreck='same', crate='same'))
+
+    def test_a_wreck_kept_as_a_new_id_takes_the_reference_with_it(self):
+        self.b.import_model(sf.box_model(size=(2.0, 2.0, 2.0)), name='Other', asset_id='wreck', file_name='o.glb')
+        _, judged, _ = self.taken(self.b, {'model/wreck': 'keep'})
+        rows = {r['id']: r for r in judged['models']}
+        self.assertEqual((rows['wreck']['state'], rows['wreck']['keepAs'], rows['crate']['state']),
+                         ('conflict', 'wreck-2', 'add'))
+        self.assertEqual(self.b.load('model', 'crate')['breaks']['wreck'], dict(asset='wreck-2', revision=1))
+        self.assertEqual(self.b.load('model', 'wreck')['name'], 'Other')
+        # (the same content again: both the same now, the crate's wreck read as the content of wreck-2)
+        _, judged, _ = self.taken(self.b)
+        self.assertEqual({r['id']: r['state'] for r in judged['models']}, dict(wreck='reuse', crate='same'))
+
+    def test_the_same_model_with_another_wreck_is_another_model(self):
+        # (library b has the crate with the same content and a wreck of the same id that is something else)
+        self.b.import_model(sf.box_model(size=(3.0, 1.0, 1.0)), name='Wreck', asset_id='wreck', file_name='w.glb')
+        self.b.import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
+        r = self.b.load('model', 'crate')
+        r['breaks'] = dict(hitPoints=90, wreck=dict(asset='wreck', revision=1), blast='car')
+        self.b.save('model', 'crate', r, expected=r['revision'])
+        _, judged, _ = self.taken(self.b, {'model/wreck': 'keep', 'model/crate': 'keep'})
+        self.assertEqual({r['id']: r['state'] for r in judged['models']}, dict(wreck='conflict', crate='conflict'))
+        self.assertEqual(self.b.load('model', 'crate-2')['breaks']['wreck'], dict(asset='wreck-2', revision=1))
+
+    def test_a_wreck_the_library_cant_give_is_named_and_the_model_goes(self):
+        import asset_bundles
+        import asset_exchange
+        self.a.delete('model', 'wreck')
+        data, manifest = asset_bundles.of_model(self.a, 'crate')
+        self.assertEqual([c['id'] for c in manifest['contents']], ['crate'])
+        self.assertEqual([(m['id'], m['wreckOf']) for m in manifest['missing']], [('wreck', 'crate')])
+        path = self.root / 'gone.zip'
+        path.write_bytes(data)
+        judged = asset_exchange.plan(asset_bundles.read(path), self.b)
+        self.assertEqual([m['id'] for m in judged['missing']], ['wreck'])
+        self.assertIn('leaves nothing', judged['missing'][0]['words'])
+
+
 if __name__ == '__main__':
     unittest.main()

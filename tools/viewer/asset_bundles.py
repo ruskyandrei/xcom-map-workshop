@@ -181,6 +181,7 @@ def of_prefab(prefab_store, store, prefab_id, with_models=True):
         except ProjectError as error:
             missing.append(dict(kind='model', id=aid, by=prefab_id, placements=placed,
                                 words='the library it came from can\'t give it (%s)' % error.message))
+    _with_wrecks(store, contents, missing)
     contents.append(dict(kind='prefab', id=prefab_id, document=document))
     return write(contents, missing)
 
@@ -193,8 +194,28 @@ def _model_of(piece):
 
 
 def of_model(store, aid):
-    """(the bundle's bytes, its manifest) of one model."""
-    return write([model_content(store, aid)])
+    """(the bundle's bytes, its manifest) of one model, with the model it leaves as its wreck where it breaks."""
+    contents, missing = [model_content(store, aid)], []
+    _with_wrecks(store, contents, missing)
+    return write(contents, missing)
+
+
+def _with_wrecks(store, contents, missing):
+    """The wreck of each breaking model of `contents` (asset_breaks.wreck_of) put before it, once; one the library
+    can't give named in `missing` (the model then breaks leaving nothing where it is imported, until it is there)."""
+    import asset_breaks
+    held = {c['id'] for c in contents if c['kind'] == 'model'}
+    for c in [c for c in contents if c['kind'] == 'model']:
+        wid = asset_breaks.wreck_of(c['record'])
+        if not wid or wid in held:
+            continue
+        held.add(wid)
+        try:
+            contents.insert(contents.index(c), model_content(store, wid))
+        except ProjectError as error:
+            missing.append(dict(kind='model', id=wid, by=c['id'], wreckOf=c['id'],
+                                words='%s\'s wreck, which the library it came from can\'t give (%s): it breaks and leaves '
+                                      'nothing until a model %s is there' % (c['id'], error.message.rstrip('.'), wid)))
 
 
 def summary(manifest):

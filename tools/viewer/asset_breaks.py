@@ -182,6 +182,19 @@ def references(store, aid, record, also=None):
     return notes
 
 
+def judged_digest(record, file_digests, wreck_digest=None):
+    """The digest an import judges a model by (asset_exchange.plan): its content digest (asset_store.content_digest)
+    with its wreck's reference read as that wreck's content (`wreck_digest`: its content digest where the library or
+    the bundle holds it, None where neither does), so a model is the same as one here only if its wreck is the same
+    content too, whatever id and revision each library gives the wreck. A model that leaves none: its content digest."""
+    import asset_store
+    w = (record.get('breaks') or {}).get('wreck') if isinstance(record.get('breaks'), dict) else None
+    if not isinstance(w, dict):
+        return asset_store.content_digest('model', record, file_digests)
+    judged = dict(record, breaks=dict(record['breaks'], wreck=dict(content=wreck_digest or 'missing')))
+    return asset_store.content_digest('model', judged, file_digests)
+
+
 def hit_points(record, durability=None):
     """(health, invincible) of a placement of the breaking model `record` with its own `durability` (None: the
     asset's hit points)."""
@@ -233,5 +246,5 @@ def describe(record, names=None):
     return lines
 
 
-__all__ = ['DEFAULT_HIT_POINTS', 'FIELDS', 'check', 'describe', 'hit_points', 'references', 'tiles_words', 'wreck_of',
+__all__ = ['judged_digest', 'DEFAULT_HIT_POINTS', 'FIELDS', 'check', 'describe', 'hit_points', 'references', 'tiles_words', 'wreck_of',
            'wreck_users']
