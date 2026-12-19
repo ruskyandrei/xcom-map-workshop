@@ -614,9 +614,12 @@ FACES = """async ([look, turn]) => {
   if (!button.classList.contains('on')) button.click();
   av.forPicture(true);
   av.gameCamera({ turn, zoom: 0.6 });
+  // (read once the Game look's shaders are compiled and the sun's shadow map has been drawn for the sun and the model as
+  // they are now, the stage light's `shadows` (F-870): a frame of the draw loop at least, which poses the sun)
   const end = performance.now() + 120000;
-  while (look === 'game' && !viewer.post.ready() && performance.now() < end) await new Promise(r => requestAnimationFrame(r));
-  for (let k = 0; k < 6; k++) await new Promise(r => requestAnimationFrame(r));
+  const ready = () => (look !== 'game' || viewer.post.ready()) && av.info().stage.shadows !== 'asked';
+  do await new Promise(r => requestAnimationFrame(r)); while (!ready() && performance.now() < end);
+  if (!ready()) throw new Error(`not drawn in two minutes: ${JSON.stringify({ post: viewer.post.ready(), shadows: av.info().stage.shadows })}`);
   // the frame drawn as the view draws it (its Bake preview's light lent) and read back at once
   const canvas = viewer.renderer.domElement, cam = viewer.camera, V = cam.position.constructor;
   av.draw(() => viewer.post.draw(false));
@@ -670,7 +673,14 @@ def check_live_light(page):
     aid = plain_box(page)
     open_model(page, aid)
     page.wait_for_function("() => viewer.assetView.info().source.status !== 'loading'", timeout=60000)
-    page.evaluate("s => { viewer.assetView.stageLight.setMode('stage'); viewer.assetView.stageLight.set({ sun: s, test: { on: false } }); }", PLAIN_SUN)
+    # The sun first on the far side, in the Game look, its shadow drawn; then turned behind the camera and read at once:
+    # the shadow map is drawn again for the turned sun before the frame is read (F-870: it had stayed the far sun's for up
+    # to a second, the draw loop drawing it once a second, and the sun-facing faces read 0 in its shadow).
+    page.evaluate("s => { viewer.assetView.stageLight.setMode('stage'); viewer.assetView.stageLight.set({ sun: s, test: { on: false } }); }",
+                  dict(heading=(PLAIN_SUN['heading'] + 180) % 360, height=PLAIN_SUN['height']))
+    page.evaluate(FACES, ['game', 0])
+    asked = page.evaluate("s => { viewer.assetView.stageLight.set({ sun: s }); return viewer.assetView.info().stage.shadows; }", PLAIN_SUN)
+    assert asked == 'asked', asked
     read = {(look, turn): page.evaluate(FACES, [look, turn]) for look in ('game', 'neutral') for turn in (0, 2)}
     lit = lambda faces: {f: v['luma'] for f, v in faces.items() if v['sun'] > 0.3}     # noqa: E731
     shaded = [v['luma'] for (look, _), faces in read.items() if look == 'game' for v in faces.values() if v['sun'] < -0.3]

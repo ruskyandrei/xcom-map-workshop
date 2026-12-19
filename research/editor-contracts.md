@@ -3025,6 +3025,9 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   - The test hooks are `viewer.assetView.info()` (`stage`, `bakePreview`, `source`, `lightmap`, `camera`, `builtTiles`,
     `counts`, `notes`), `forPicture(on)`, `gameCamera({turn, zoom})`, `setLightmap(on)`, `setCompare(on)`,
     `stageLight.set(...)`, `stageLight.setMode(...)`, `stageLight.ringPoint(axis)` and `stageLight.gizmoPoint()`.
+  - `info().stage.shadows` (F-870): `asked` from a change of the stage's sun, its frame or the model under it until a
+    frame has drawn the sun's shadow map again, then `drawn` (`none` where the sun casts no shadow). A frame read for
+    its light waits for it; the Source look draws the file without it, so it stays `asked` there.
 
 ## 27g. A material made from the user's pictures (material record 1; 19 December 2026, asset library stage L4a)
 

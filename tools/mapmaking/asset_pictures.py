@@ -80,6 +80,8 @@ av.forPicture(true);
 const camera = av.gameCamera({turn, zoom});
 const end = performance.now() + 120000;
 const ready = () => { const i = av.info();
+  // (the sun's shadow drawn for the light and the model as they are now; the Source look draws its file without it)
+  if (look !== 'source' && i.stage?.shadows === 'asked') return false;
   if (view === 'lightmap') return Boolean(i.lightmap && (i.lightmap.drawn >= 1 || i.lightmap.error));
   if (view === 'tiles') return i.tilesDrawn !== null;
   if (view === 'wreck') return i.breaking.wreckView.drawn && i.breaking.wreckView.wreckForecast;
