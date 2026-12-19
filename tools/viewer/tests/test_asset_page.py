@@ -195,6 +195,86 @@ class Store(unittest.TestCase):
         self.assertEqual(t['t2']['texture'], 'lib-9')
         self.assertIn('lib-9', rec['textures'])
 
+    def test_each_slot_is_drawn_on_its_base_with_the_builds_textures_and_values(self):
+        """Stage L1d (the plan's 8.5): with every base switched on, as a trial builds them, each slot's page material is
+        its base's record (the control's for PROP_Objects, the master's for another) naming the slot's textures by the
+        base's parameters, with the Build's values; a cut-out keeps its base's cut and a DXT5 colour; glass its
+        translucency and one tint; the sheet's backs are triangles of the page's mesh."""
+        import material_bases
+        kept = set(material_bases.TRYING)
+        material_bases.TRYING.clear()
+        material_bases.TRYING.add(('*',))
+        try:
+            self.store.import_model(sf.bases_model(), name='Bases', asset_id='bases', file_name='bases.glb')
+            record = self.store.load('model', 'bases')
+            slots = [dict(s) for s in record['slots']]
+            slots[3]['backs'] = True
+            slots[4]['base'] = 'PROP_DifEms_Nrm'
+            self.store.save('model', 'bases', dict(record, slots=slots), expected=1)
+            asked = []
+
+            def base(name=None, values=None):
+                asked.append((name, values))
+                masked = name in (None, 'PROP_DifOpc_Nrm')
+                rec = dict(name=name or 'control', diffuse='lib-1', normal='lib-2', opacity='lib-3-A' if masked else None,
+                           blend='BLEND_Translucent' if name == 'PROP_Glass' else 'BLEND_Masked' if masked else 'BLEND_Opaque',
+                           alphaTest=0.3333, vectors={}, scalars={}, render=dict(
+                               family='generic', diffuseParameter=None if name == 'PROP_Glass' else 'Diffuse',
+                               **({'opacitySource': 'diffuse-alpha' if name else 'packed-alpha'} if masked else {})))
+                params = [p for p, _ in material_bases.BASES[name or 'PROP_Objects']['textures']]
+                return dict(record=rec, program=dict(textures={'t%d' % k: dict(parameter=p, texture='lib-%d' % k)
+                                                               for k, p in enumerate(params)}, constants={}),
+                            textures={}), None
+            rec = asset_page.model(self.store, self.cache, 'bases', base)
+        finally:
+            material_bases.TRYING.clear()
+            material_bases.TRYING.update(kept)
+        self.assertIsNone(rec['approximation'])
+        by = {s['name']: s for s in rec['slots']}
+        self.assertEqual({n: (s['base'], s['draws'], s['backs']) for n, s in by.items()}, dict(
+            Solid=('PROP_Objects', 'opaque', False), Fence=('PROP_DifOpc_Nrm', 'cutout', False),
+            Pane=('PROP_Glass', 'glass', False), Sheet=('PROP_Objects', 'opaque', True),
+            Lamp=('PROP_DifEms_Nrm', 'opaque', False)))
+        mats = {n: rec['materials'][s['material']] for n, s in by.items()}
+        # (the cut-out: its base's cut kept, its colour DXT5 and its program's Diffuse the slot's)
+        fence = mats['Fence']
+        self.assertEqual(fence['render']['opacitySource'], 'diffuse-alpha')
+        diffuse = fence['textureParameters']['Diffuse']
+        self.assertEqual(rec['textures'][diffuse]['format'], 'PF_DXT5')
+        dds = asset_page.file_path(self.cache, rec['textures'][diffuse]['url'][len(asset_page.URL):]).read_bytes()
+        self.assertEqual(dds[84:88], b'DXT5')
+        self.assertEqual(fence['program']['textures']['t0']['texture'], diffuse)
+        self.assertEqual(fence['vectors']['SpcColor_SpcGloss'][3], 10.0)
+        # (an opaque slot on the control drawn whole, its EmsValue its glow)
+        self.assertNotIn('opacitySource', mats['Solid']['render'])
+        self.assertEqual(mats['Solid']['scalars']['EmsValue'], 1.0)
+        # (glass: translucent, its reflection map the slot's one tint)
+        pane = mats['Pane']
+        self.assertEqual(pane['blend'], 'BLEND_Translucent')
+        tint = pane['program']['textures']['t0']['texture']
+        self.assertEqual(rec['textures'][tint]['role'], 'Tint')
+        self.assertEqual(rec['textures'][tint]['side'], 4)
+        # (the lamp on PROP_DifEms_Nrm: its glow by its colour's alpha, EmsValue set)
+        self.assertEqual(mats['Lamp']['scalars']['EmsValue'], 1.0)
+        self.assertEqual(rec['textures'][mats['Lamp']['textureParameters']['Diffuse']]['format'], 'PF_DXT5')
+        self.assertEqual({n for n, _ in asked}, {None, 'PROP_DifOpc_Nrm', 'PROP_Glass', 'PROP_DifEms_Nrm'})
+        # (the sheet's backs: twelve triangles more than its fronts)
+        self.assertEqual(rec['facts']['triangles'], 72)
+        # a base that can't be read: the slot drawn plainly, the approximation naming it and why
+        self.cache = self.root / 'cache2'
+        material_bases.TRYING.add(('*',))
+        try:
+            rec = asset_page.model(self.store, self.cache, 'bases',
+                                   lambda name=None, values=None: (None, 'no install') if name else base()[0:1] + (None,))
+        finally:
+            material_bases.TRYING.clear()
+            material_bases.TRYING.update(kept)
+        self.assertIn('the slot "Fence" on PROP_DifOpc_Nrm: no install', rec['approximation'])
+        fence = rec['materials'][next(s['material'] for s in rec['slots'] if s['name'] == 'Fence')]
+        self.assertEqual((fence['blend'], fence['render']['opacitySource']), ('BLEND_Masked', 'diffuse-alpha'))
+        pane = rec['materials'][next(s['material'] for s in rec['slots'] if s['name'] == 'Pane')]
+        self.assertEqual(pane['blend'], 'BLEND_Translucent')
+
     def test_the_controls_glow_is_worked_out_on_the_page_from_each_slots_value(self):
         # (a program's pixel scalars: c0's first component EmsValue times 2, its second a constant; c1 another parameter)
         import shader_cache

@@ -349,8 +349,9 @@ def bases_model(spacing=2.5, soft=False, cutoff=0.5, opacity=0.4, tint=(0.3, 0.6
             g.material('Sheet', base=base, extra=dict(doubleSided=True)),
             g.material('Lamp', base=base, glow=glow)]
     nodes = []
-    for k, (m, size) in enumerate(zip(mats, ((1.0, 1.0, 1.0), (1.5, 0.1, 1.5), (1.5, 0.05, 1.5), (1.5, 0.02, 1.5),
-                                             (0.5, 0.5, 1.0)))):
+    # (the grille, the pane and the sheet stand upright, thin across z: glTF's y is up)
+    for k, (m, size) in enumerate(zip(mats, ((1.0, 1.0, 1.0), (1.5, 1.5, 0.1), (1.5, 1.5, 0.05), (1.5, 1.5, 0.02),
+                                             (0.5, 1.0, 0.5)))):
         pos, nrm, uv, idx = box_arrays(size)
         nodes.append(g.node(g.mesh(pos, idx, nrm, uv, m), name=g.doc['materials'][m]['name'],
                             translation=[k * spacing, 0.0, 0.0]))
