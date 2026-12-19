@@ -163,6 +163,11 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
 - Look at every shot you take (Read the PNG). To photograph a place: `console ViewLocation <x> <y> <z>`, wait 4, shot,
   `console RemoveLookAt`. Never leave a look-at up: it hides the cursor and no path is built.
 - `console ToggleFOW` lifts the fog; `key E` / `key Q` turn the camera, `key G` / `key T` pull it back and in.
+  A loaded save brings the fog back: toggle it again.
+- `console SetCameraYaw <n>` is not a compass yaw: on URB_Bar 295 looked north (+y) and 115 south (EXP-193). Take one
+  shot to learn a map's directions before relying on one. A `ViewLocation` camera closer than about 900 to its target
+  (`SetOverheadCameraParameters <fov> <distance> <pitch>`) draws the walls near it cut: for a close look keep the
+  distance and narrow the fov instead.
 
 ### Playing
 

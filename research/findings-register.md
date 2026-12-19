@@ -12,6 +12,10 @@ Statuses:
 
 ## Open now
 
+- F-601, F-603 (19 December, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md), stage M2's
+  trial of game materials by name on made pieces). Every named material drew and lit as its twin, the default material
+  where F-594 refuses, and the hazard of a donor's destroyed material left (F-599). Left: what a break's inside faces
+  draw (flat and dark on every wall, the twin's too) and whether a made floor lying on the ground breaks at all.
 - F-480 (18 December, the asset library's L1b trial). A placed model builds offline, quick and baked, on a map
   and on the test stage; the baked map build played in [EXP-190](experiments/EXP-190-placed-models-in-the-game.md)
   (its materials group, sRGB mask and role properties drew rightly, F-481). Left: the quick and stage builds in the
@@ -751,8 +755,11 @@ restored the step-out. At the other wall a ramp less than a unit above the flat 
 all their cover (F-81). Extending the flat bank four units over the ramp restored it.
 
 ### F-590 · At its first break a fracturing piece draws every slot in its destroyed material, where it has one
-**Read** (18 December 2026, offline: a copy of the game's executable, read-only, and the script packages' property
-chains; the asset library plan's audit A5; [evidence](evidence/asset-library-a5-destroyed-materials-2026-12-18.md)).
+**Read; seen in the game** (18 December 2026, offline: a copy of the game's executable, read-only, and the script
+packages' property chains; the asset library plan's audit A5;
+[evidence](evidence/asset-library-a5-destroyed-materials-2026-12-18.md). 19 December:
+[EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md)'s C8C turned whole, both faces, at its first
+break, F-599).
 - `DestroyedMaterials` is Enemy Within's addition to `Engine.FracturedBaseComponent` (an array of materials at the
   component's +0x334), switched on by its `bUsesDestroyedMaterials` (bit 8 of the dword at +0x300).
 - The component's `GetMaterial(slot)` returns `DestroyedMaterials[slot]` when that flag is on, the slot is inside the
@@ -779,8 +786,10 @@ packages; [evidence](evidence/asset-library-a5-destroyed-materials-2026-12-18.md
   longer. 44 of the 152 maps hold one.
 
 ### F-592 · A made piece keeps its donor's destroyed materials, so a slot given another material would change at a break
-**Read** (18 December 2026, offline: the Build's code, `native_copy.clone_assembly`, `frac_walls.add_walls`,
-`wall_faces.materials_list`; F-590's rule; EXP-110's break agrees).
+**Played** (18 December 2026, offline: the Build's code, `native_copy.clone_assembly`, `frac_walls.add_walls`,
+`wall_faces.materials_list`; F-590's rule; EXP-110's break agrees. 19 December:
+[EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md) played the hazard and both rules, F-599 and
+F-600).
 - A made wall, floor or roof is a clone of its donor and keeps its donor's `DestroyedMaterials` and flag: a wall in the
   donor's own look swaps to the donor's twins at a break, as the game's walls do. A face showing another look has that
   look's slots appended to `Materials` alone, past the list, and keeps its intact material after a break (EXP-110: both
@@ -789,6 +798,9 @@ packages; [evidence](evidence/asset-library-a5-destroyed-materials-2026-12-18.md
   the donor's twin after it. **Rule for stage M2's Build:** write the slot's entry with the material's own twin where the
   game's maps give it one (the index's `twin`), else leave it empty (the intact material is kept, as the game's own
   "same" entries do); grow the list to the slot. EXP-193 builds both and the hazard side by side.
+- **Settled by EXP-193:** the hazard is real (the donor's look over the whole wall at the first break, F-599); a twin
+  and an empty entry both keep the named look round the hole, and could not be told apart in the game (F-600). The
+  rule stands.
 
 ### F-593 · Stage M2's audit A5 tool and what it leaves unread
 **Read** (18 December 2026, offline).
@@ -797,10 +809,14 @@ packages; [evidence](evidence/asset-library-a5-destroyed-materials-2026-12-18.md
 - Not read: whether the vertex colours the game paints round broken fragments (`bUseVertexColorDestruction`) confine a
   twin's `Damaged` look to the break's surroundings; plain Enemy Within's `XComGame.upk` default and executable (the
   same rule is expected: the Firaxis maps are the same and Long War Rebalance ships the same default).
+- EXP-193 saw no damage pattern round a hole on a twinned wall or on its own look's twin at night (F-600): the
+  vertex-colour question is still open.
 
 ### F-594 · A lit piece needs a material marked for static lighting; the fracturing mark is not checked
-**Read and measured** (18 December 2026, offline: a copy of the game's executable, read-only; the material index over
-the install; [evidence](evidence/asset-library-m2-fitness-2026-12-18.md)).
+**Read and measured; played** (18 December 2026, offline: a copy of the game's executable, read-only; the material
+index over the install; [evidence](evidence/asset-library-m2-fitness-2026-12-18.md). 19 December:
+[EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md)'s C7 drew the default material and the log
+named it, F-597).
 - In the cooked game the engine's check of a material's usage (`UMaterial::SetMaterialUsage`, at `0x008D1200` in the
   copy read) logs "Material %s missing %s=True!" and answers no where the flag is off, and the caller then draws the
   engine's default material (the editor sets the flag instead). The static lighting usage is asked by four functions
@@ -811,7 +827,9 @@ the install; [evidence](evidence/asset-library-m2-fitness-2026-12-18.md)).
   components, 204 have roots without `bUsedWithFracturedMeshes` (F-430 found it of the candidate bases).
 - **What follows:** a made piece (lightmapped) is refused a material whose root lacks the static lighting usage (573
   of 5,025, effects and interface materials); the fracturing usage decides nothing. EXP-193 puts one such material on a
-  wall to see it (the expected failure).
+  wall to see it (the expected failure): it drew the engine's default checker (F-597), so the refusal is right. The
+  other roots tried (ENV_Terrain, ENV_ForestGround, PROP_Objects, BLDG_Enterable) drew rightly on made walls and a made
+  floor, with no usage line in the log (F-598); whether each of them has the fracturing usage was not read here.
 
 ### F-595 · Of the game's 5,025 materials, 2,954 can be offered on any made piece
 **Measured** (18 December 2026, offline: [`material_fit.py`](../tools/viewer/material_fit.py) over the material index,
@@ -823,10 +841,14 @@ version 2; [evidence](evidence/asset-library-m2-fitness-2026-12-18.md)).
   draws both, F-430, F-594). 236 have a destroyed twin.
 - Notes on the offered ones: cut-out 1,265, no repeat to tile by 931, unknown repeat 660, see-through 315, ambiguous
   repeat 318, painted 284, unlit 237, two-sided 209, a band 46.
+- EXP-193 (19 December) played nine of the offered ones on made pieces and one refused: eight drew rightly (F-598,
+  F-604), the refused one drew the default material (F-597); the ninth, a concrete on the inside faces, was not told
+  apart (F-601).
 
-### F-596 · Game materials by name build on made walls, a floor and a ground shape (EXP-193's trial, not played)
-**Built offline** (18 December 2026; a private trial through the Build's `materialSlots` hook, quick and baked, on
-URB_Bar's car park; nothing seen in the game yet: EXP-193 plays it).
+### F-596 · Game materials by name build on made walls, a floor and a ground shape (EXP-193's trial)
+**Built offline; the baked build played in [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md)**
+(18 December 2026; a private trial through the Build's `materialSlots` hook, quick and baked, on URB_Bar's car park;
+played 19 December, F-597 to F-605; the quick build was not played).
 - 22 made pieces: 18 walls in the outside wall's look (ComKit Wall_ExtCROWN_384A), two floors, two ground shapes, each
   case beside a twin with its look's own materials. Named on their slots: a ground material (ENV_Terrain) and a
   PROP_Objects instance on walls' faces, a BLDG_Enterable brick, a material F-594 refuses (the expected failure), a
@@ -840,6 +862,97 @@ URB_Bar's car park; nothing seen in the game yet: EXP-193 plays it).
   a made wall has its look's six sections (slot 5 the inside faces), the floor two (top and edges, underside), the
   ground shape one with triangles (slot 2). The outside wall's donor saves no `bUsesDestroyedMaterials` (its class
   default, on); the floor's donor saves it on.
+
+### F-597 · A material without the static lighting usage draws the engine's default checker on a made wall, and the log names it
+**Verified** (19 December 2026, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md), case C7:
+`FX_Destruction.Generic_Chunk` on a made wall's four face slots).
+- The faces draw a flat two-tone checker of squares about a tile wide, no texture or shading; the crown trim (its
+  look's own slot) is unaffected.
+- The log has `Warning, Material FX_Destruction.Generic_Chunk missing bUsedWithStaticLighting=True!` once a slot at
+  the map's load and once a slot again as the level is attached (eight lines by turn 1, eight more after a reload).
+- **What follows:** F-594's refusal is right and stays; a Build check or a play check can look for that log line.
+
+### F-598 · Ground, prop and building materials named on a made wall draw and light as the wall's own
+**Verified** (19 December 2026, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md), cases C1,
+C2, C5, C6, C8A to C8C before their breaks, C9L, C9J; each beside a twin, at night).
+- Drawn on both faces with the same brightness, shading and lamp pools as the twin beside it, none black, glowing or
+  checked, none stretched: a grass (ENV_Terrain) in the look's own mapping, a prop's texture sheet (PROP_Objects,
+  masked, no permutation) and bricks (BLDG_Enterable) mapped to the world, the Bar's own inside wall material on one
+  side only (side A white tiles, side B the outside look kept).
+- A masked prop material stays opaque on a wall: its black parts draw black, nothing shows through.
+- A world-mapped brick runs across the join of two made walls without a step, a line or a change of scale, and along a
+  six-tile wall evenly.
+- Naming slots 0 and 1 replaces the look's base band with the named material; the crown (slot 4) stays the look's.
+- **What follows:** the editor may offer every material its fitness rule offers on a made wall (F-595), ground and
+  prop materials included, without a note about how they draw.
+
+### F-599 · A slot named with the donor's destroyed material left turns the whole wall into the donor's look at its first break
+**Verified** (19 December 2026, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md), case C8C: a
+light grey brick named on slots 0 to 3 and a concrete on slot 5, `DestroyedMaterials` left as the donor's).
+- One `ExplodeIt 192 1 35` beside it broke a hole; at once both faces of the whole wall drew the donor's crown look,
+  red brick over the dark pub panelling, where they had been light grey brick. The neighbours with the same named
+  materials and their entries written (C8A, C8B) kept the grey brick.
+- It survives a save and a reload as it was.
+- **What follows:** F-590's rule holds in the game and F-592's hazard is real: the Build must write the entry of every
+  slot it names (the trial's hook did on every case but this one, which left it on purpose); a check that reads a
+  built piece back can hold it.
+
+### F-600 · A named slot's twin and an empty entry both keep the named look round a hole
+**Verified, no difference seen** (19 December 2026, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md),
+cases C8A (the twin `_Destroyed` written) and C8B (no entry), beside the crown look's twin wall; one blast each).
+- Round each hole the light grey brick drew as before the blast; side by side, brightened three times, the two cannot be
+  told apart (the same mean). The twin wall in its own look kept its red brick and base round its hole, with no damage
+  pattern seen either. C1 (grass, no entry) and C6 (brick, no entry) kept their materials round their holes.
+- At night on these bricks the `Damaged` permutation shows nothing a player would see; a day map or a material whose
+  damage texture is strong might.
+- **What follows:** both rules look right in the game; F-592's (the twin where the game's maps give one, else none)
+  stays, as it matches the game's own walls and costs at most one small instance more.
+
+### F-601 · A break's inside faces draw flat and dark on every made wall: what material they show was not told
+**Unclear** (19 December 2026, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md): the twin's
+own interior faces and C8A to C8C's slot 5 named `ConcreteB-RubbleB_BLEND`).
+- The holes' sills and jambs draw as flat, dark blue bands with no visible texture on all four walls alike, also
+  brightened six times and with a narrow lens (a second take).
+- Cause not read: the inside faces' mapping on a made wall (one texel stretched over each face would draw flat), the
+  night's light on faces without their own lightmap, or both.
+- **What follows:** naming slot 5 cannot be shown to do anything visible; the editor should not offer it as a feature
+  until a run on a day map, or a read of the made mesh's inside-face mapping, says what it draws.
+
+### F-602 · Free-standing made walls neither cut down nor fade for a unit behind them, whatever their material
+**Verified** (19 December 2026, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md): a soldier on
+the tile north of C1 (grass), its twin, C2 (prop), C6 (brick) and C7 (default material), the camera on him from the
+south).
+- Every wall stood full height and the soldier showed through it as the game's unit silhouette; the twin did the same.
+- No building volume is over these walls, so the building cut-down (EXP-110's) was not asked for; whether a ground or
+  prop material takes it on a wall inside a building is not shown.
+- **What follows:** nothing to change for walls in the open; the building case stays a question for a later run.
+
+### F-603 · A made floor lying on the ground did not break under a blast
+**Unclear** (19 December 2026, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md), case C3: the
+Bar's upstairs floor look as a 2 by 2 tile slab at z 0 to 2 on the car park, dirt named on its top).
+- `ExplodeIt 192 1 35` on its tile, then `ExplodeIt 192 1 1000` as the second take: the log read a frac actor's damage
+  35 and 1000; the slab drew whole both times (a gone fragment would show the asphalt under it).
+- Cause not read: such a floor may hold its fragments where nothing hangs under them, or the blast's damage may not
+  reach a slab level with the ground.
+- **What follows:** whether a named floor material keeps its look at a break is not shown; a floor raised off the
+  ground (EXP-120's case) would settle it.
+
+### F-604 · A ground material on a made floor and a building material on a ground shape draw, carry and cover as their twins
+**Verified** (19 December 2026, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md), cases C3 and
+C4).
+- C3 (`MINST_DirtTile`, ENV_ForestGround, world-mapped on the floor's top): a brown-grey dirt square as bright as the
+  asphalt round it; a soldier ordered onto it by `goto` moved one tile and stood at z 72 on it.
+- C4 (`Stucco_DarkCream`, BLDG_Enterable, on a ground shape's top and sides): a light cream block lit as the ground;
+  the soldier beside it read `m_bInCover` True, `m_iCurrentCoverValue` 30, `CurrentCoverPointFlags` 270882 (low cover
+  to the south), a half shield on his badge.
+- **What follows:** a made floor's top and a ground shape may take a named material as a wall may (F-598).
+
+### F-605 · Named materials and a made wall's broken look survive a save and a reload
+**Verified** (19 December 2026, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md): a quicksave
+after the breaks, Load Game from the pause menu).
+- The same views before and after: every piece in its material, every hole where it was, C8C still in the donor's
+  look, C1 still grass round its hole, the soldier still at cover 30 by C4. The log after the load names only C7's
+  material again (F-597).
 
 ### F-463 · A material's world repeat belongs to its uses, not to it alone
 **Measured** (18 December 2026, offline: the material index over the whole install, audit A2;
