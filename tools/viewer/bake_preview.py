@@ -7,7 +7,7 @@ A job goes the way a prefab test goes (prefab_tests.py), on the same shared buil
 
 1. its inputs captured whole: the asset as saved (its revision and content digest, which must be the ones the page
    read) with the page's unsaved edits over it (`changes`, the edit's fields asset_writes.EDITABLE names: size, pivot,
-   each slot's glow, collision, light density, flags), the stage's sun and sky and its test light, the model's turn on
+   each slot's glow, collision, light density, flags), the stage's sun and its test light, the model's turn on
    the stage, and the code that makes it (`tools`: build.py's and its tools' files and their SHA-256, as a Build's
    manifest names them, and the page mesh's and light layout's code). `key` is the SHA-256 of them as canonical JSON;
 2. the draft captured as a Build captures an asset (asset_pins.capture with its `edit`) into the job's private folder,
@@ -123,19 +123,16 @@ def _bytes(v):
 
 def stage_of(given):
     """The stage's light as a request gives it, checked and in its one form: {sun: {rotation [three whole numbers],
-    color [three bytes], brightness}, sky: {color, brightness, lowerColor, lowerBrightness} | None, light: {location
-    [x, y, z], color [three bytes], brightness, radius} | None}. ProjectError(400) names what is wrong."""
-    if not isinstance(given, dict) or set(given) - {'sun', 'sky', 'light'}:
-        raise problem('bake-stage', 'The stage is {sun, sky, light}.')
+    color [three bytes], brightness}, light: {location [x, y, z], color [three bytes], brightness, radius} | None}. The
+    blank stage has no sky light, so there is no sky to give: what lights a shaded side is what the floor and the model
+    bounce (asset_stage_rules.js says so). ProjectError(400) names what is wrong."""
+    if not isinstance(given, dict) or set(given) - {'sun', 'light'}:
+        raise problem('bake-stage', 'The stage is {sun, light}.')
     sun = given.get('sun')
     if not (isinstance(sun, dict) and isinstance(sun.get('rotation'), list) and len(sun['rotation']) == 3
             and all(isinstance(v, int) and not isinstance(v, bool) for v in sun['rotation'])
             and _bytes(sun.get('color')) and _number(sun.get('brightness'), 0, 100)):
         raise problem('bake-stage', 'The stage\'s sun is {rotation (three whole numbers), color (three bytes), brightness 0 to 100}.')
-    sky = given.get('sky')
-    if sky is not None and not (isinstance(sky, dict) and _bytes(sky.get('color')) and _bytes(sky.get('lowerColor'))
-                                and _number(sky.get('brightness'), 0, 100) and _number(sky.get('lowerBrightness'), 0, 100)):
-        raise problem('bake-stage', 'The stage\'s sky is {color, brightness, lowerColor, lowerBrightness}.')
     light = given.get('light')
     if light is not None and not (isinstance(light, dict) and isinstance(light.get('location'), list)
                                   and len(light['location']) == 3 and all(_number(v, -1e5, 1e5) for v in light['location'])
@@ -145,8 +142,6 @@ def stage_of(given):
                                     'radius 16 to 4096}, or none.')
     tidy = lambda v: round(float(v), 4) + 0.0  # noqa: E731
     return dict(sun=dict(rotation=[int(v) for v in sun['rotation']], color=list(sun['color']), brightness=tidy(sun['brightness'])),
-                sky=None if sky is None else dict(color=list(sky['color']), brightness=tidy(sky['brightness']),
-                                                  lowerColor=list(sky['lowerColor']), lowerBrightness=tidy(sky['lowerBrightness'])),
                 light=None if light is None else dict(location=[tidy(v) for v in light['location']], color=list(light['color']),
                                                       brightness=tidy(light['brightness']), radius=tidy(light['radius'])))
 
@@ -187,13 +182,10 @@ def kept(cache, digest, key):
 
 
 def sun_record(stage):
-    """The project's time of day (sun_curve's record) that sets the stage's sun and sky as the page draws them."""
+    """The project's time of day (sun_curve's record) that sets the stage's sun as the page draws it."""
     sun = stage['sun']
-    rec = dict(time=STAGE_TIME, heading=0, timeOfDay='day', light=dict(rotation=sun['rotation'], color=sun['color'],
-                                                                         brightness=sun['brightness']))
-    if stage.get('sky'):
-        rec['sky'] = dict(stage['sky'])
-    return rec
+    return dict(time=STAGE_TIME, heading=0, timeOfDay='day', light=dict(rotation=sun['rotation'], color=sun['color'],
+                                                                          brightness=sun['brightness']))
 
 
 def snapshot_of(job_id, aid, revision, stage, turn, hint, box):
@@ -219,7 +211,6 @@ def built_tiles(package, placed_at, box, actors):
     stage's frame with the model's pivot at its origin: {corner, dims, rows, counts, built: true}. `placed_at` where the
     Build put the pivot, `box` the model's box about its pivot, `actors` its built actors' names."""
     import tactical_grid
-    import tile_links
     import tile_rule
     from model_tiles import WAYS
     grid = tactical_grid.Grid.read(package)
@@ -239,7 +230,9 @@ def built_tiles(package, placed_at, box, actors):
                 f = grid.flag(t)
                 fl = grid.floors.get(t) if t in grid.standing else None
                 on = bool(fl and fl.get('actor') in names)
-                full, part = bool(tile_links.full(f)) and not f & tile_rule.PARTLY, bool(f & tile_rule.OCCUPIED and f & tile_rule.PARTLY)
+                # (model_tiles._answer's rules: filled where occupied and not in part)
+                full = bool(f & tile_rule.OCCUPIED and not f & tile_rule.PARTLY)
+                part = bool(f & tile_rule.OCCUPIED and f & tile_rule.PARTLY)
                 word = grid.cover.get(t, 0)
                 cover = {WAYS[e['name']]: ('low' if word & e['low'] else 'high') for e in tile_rule.TABLE if word & e['cover']}
                 if k and not (full or part or on):
@@ -310,7 +303,7 @@ class BakePreviews:
 
     def start(self, aid, request, store):
         """(status, answer): the kept preview of the request's inputs (200, state ready), or a job started for them
-        (202); with `look` the kept preview alone, or 404 (code none)."""
+        (202); with `look` the kept preview alone, or 200 {state: none, key} where none is kept."""
         if store is None:
             raise problem('missing', 'No assets folder is set.', 404, id=aid)
         if not isinstance(request, dict) or set(request) - {'revision', 'digest', 'changes', 'stage', 'turn', 'look'}:
@@ -330,7 +323,7 @@ class BakePreviews:
         if found is not None:
             return 200, dict(state='ready', key=key, asset=aid, kept=True, preview=found)
         if request.get('look'):
-            raise problem('none', 'No preview of these inputs is kept.', 404, key=key)
+            return 200, dict(state='none', key=key, asset=aid)
         with self.lock:
             if busy := next((j for j in self.jobs.values() if j['phase'] in ACTIVE), None):
                 if busy['key'] == key:
@@ -524,7 +517,7 @@ class BakePreviews:
             job.update(phase='building', placedAt=list(result['placement']['translation']), variant=project['output']['shipAs'],
                        actor=next(r['actor'] for r in project['added'] if (r.get('generated') or {}).get('kind') == 'model'))
             self.runs[job['id']] = self.builds.start_pinned(document, output, game, job['udk'], False, None,
-                                                            assets=folder / 'assets', origin='bake')
+                                                            assets=folder / 'assets', origin='bake', work=folder / 'w')
         while True:
             build = self.builds.pinned_status(self.runs[job['id']])
             with self.lock:
@@ -574,12 +567,22 @@ class BakePreviews:
                 raise problem('bake-export', 'A part of the model has no lightmap in its preview\'s build.', 409)
             actors = [part['actor'] for part in placement['parts']]
             tiles = built_tiles(package / 'CookedPCConsole' / ('%s.upk' % job['variant']), job['placedAt'], geo['box'], actors)
+            # (only the model's own: the stage's ground pieces' records and atlases are left out, their files deleted)
+            mine = {part['component'] for part in placement['parts']}
+            pieces = {c: r for c, r in light['pieces'].items() if c in mine}
+            used = {k for r in pieces.values() for k in ((r.get('lightmap') or {}).get('colour'),
+                                                          (r.get('lightmap') or {}).get('directions'),
+                                                          (r.get('sunShadow') or {}).get('texture')) if k}
+            for key, t in light['textures'].items():
+                if key not in used and t.get('url'):
+                    (temp / t['url']).unlink(missing_ok=True)
+            textures = {k: t for k, t in light['textures'].items() if k in used}
             atomic_files.write_bytes(temp / 'layout.bin', body)
             rel = '%s%s/%s/' % (asset_page.URL, digest, target.name)
             preview = dict(version=VERSION, key=job['key'], inputs=job['inputs'], asset=job['asset'], digest=digest,
                            buildId=m['buildId'], builtAt=m.get('builtAt'), seconds=round(time.monotonic() - job['startedAt'], 1),
                            triangles=int(geo['triangles']), parts=len(placement['parts']),
-                           light=dict(buildId=m['buildId'], pieces=light['pieces'], textures=light['textures'], base=rel,
+                           light=dict(buildId=m['buildId'], pieces=pieces, textures=textures, base=rel,
                                       models=dict(version=models['version'], placements=[placement])),
                            layout=dict(lay, asset=job['asset'], url=rel + 'layout.bin'), tiles=tiles,
                            sun=(m.get('sun') or {}), diagnostics=light.get('diagnostics', []))

@@ -43,7 +43,6 @@ print('built ' + variant + '-1: ' + str(folder), flush=True)
 """
 
 STAGE = dict(sun=dict(rotation=[-8192, 8192, 0], color=[255, 245, 215], brightness=1.1),
-             sky=dict(color=[120, 150, 200], brightness=0.8, lowerColor=[90, 80, 70], lowerBrightness=0.2),
              light=dict(location=[120, -80, 140], color=[255, 200, 150], brightness=2, radius=400))
 
 
@@ -52,18 +51,28 @@ class Stage(unittest.TestCase):
         s = bake_preview.stage_of(STAGE)
         self.assertEqual(s['light']['location'], [120.0, -80.0, 140.0])
         self.assertEqual(s['sun']['rotation'], [-8192, 8192, 0])
-        self.assertIsNone(bake_preview.stage_of(dict(STAGE, sky=None, light=None))['light'])
+        self.assertIsNone(bake_preview.stage_of(dict(STAGE, light=None))['light'])
 
     def test_what_is_wrong_is_named(self):
         bad = [dict(STAGE, sun=dict(STAGE['sun'], rotation=[0.5, 0, 0])),
                dict(STAGE, sun=dict(STAGE['sun'], color=[300, 0, 0])),
                dict(STAGE, light=dict(STAGE['light'], radius=1)),
                dict(STAGE, light=dict(STAGE['light'], brightness=-1)),
-               dict(STAGE, other=1), None]
+               dict(STAGE, other=1), dict(STAGE, sky=dict(color=[1, 2, 3])), None]
         for given in bad:
             with self.assertRaises(ProjectError) as caught:
                 bake_preview.stage_of(given)
             self.assertEqual(caught.exception.extra['code'], 'bake-stage')
+
+    def test_the_pages_stage_is_taken_as_it_is(self):
+        """The shared cases (bake_stage_cases.json; asset_stage_rules_test.mjs makes each from the page's state): what the
+        page gives, the server takes unchanged; what it refuses, refused."""
+        cases = json.loads((HERE / 'bake_stage_cases.json').read_text(encoding='utf-8'))
+        for case in cases['cases']:
+            self.assertEqual(bake_preview.stage_of(case['inputs']), case['inputs'], case['name'])
+        for bad in cases['bad']:
+            with self.assertRaises(ProjectError):
+                bake_preview.stage_of(bad)
 
     def test_the_stage_sun_record_is_a_time_of_day(self):
         rec = bake_preview.sun_record(bake_preview.stage_of(STAGE))
@@ -107,7 +116,7 @@ class Inputs(Store):
     def test_every_input_changes_the_key(self):
         base = self.key()[1]
         others = [self.key(dict(size=1.5)), self.key(dict(light=dict(density=0.4))),
-                  self.key(dict(pivot=dict(self.record['pivot'], at=[0.1, 0.0, 0.0])) if 'at' in self.record['pivot'] else dict(size=0.5)),
+                  self.key(dict(pivot=[self.record['pivot'][0] + 3.5, self.record['pivot'][1], self.record['pivot'][2]])),
                   self.key(stage=dict(STAGE, light=None)), self.key(stage=dict(STAGE, sun=dict(STAGE['sun'], brightness=2))),
                   self.key(turn=1)]
         keys = {base} | {k[1] for k in others}
@@ -161,8 +170,8 @@ class Jobs(Store):
                                   command=lambda _: [sys.executable, '-c', 'import time; time.sleep(60)'])
         self.commands = []
 
-        def pinned(doc, output, game, udk, assets=None):
-            self.commands.append(dict(doc=doc, assets=assets))
+        def pinned(doc, output, game, udk, assets=None, work=None):
+            self.commands.append(dict(doc=doc, assets=assets, work=work))
             return [sys.executable, '-u', str(self.script), str(doc), str(output), str(self.gate)]
         self.builds.pinned_command = pinned
         live = SimpleNamespace(player=SimpleNamespace(settings=dict(udk=None)), exports=None)
@@ -238,9 +247,8 @@ class Jobs(Store):
         self.assertEqual(est['from'], 'last')
 
     def test_a_look_finds_only_what_is_kept(self):
-        with self.assertRaises(ProjectError) as caught:
-            self.previews.start('box', self.request(look=True), self.store)
-        self.assertEqual(caught.exception.extra['code'], 'none')
+        status, answer = self.previews.start('box', self.request(look=True), self.store)
+        self.assertEqual((status, answer['state']), (200, 'none'))
         self.assertFalse(self.builds.busy())
 
     def test_a_cancelled_job(self):

@@ -1,0 +1,20 @@
+{
+ "about": "The stage light the asset view gives a Bake preview (web/asset_stage_rules.js stageInputs) and the server takes as it is (bake_preview.py stage_of): asset_stage_rules_test.mjs makes each `inputs` from its `state` (and `mapSun`), test_bake_preview.py checks stage_of gives it back unchanged. `bad` the server refuses.",
+ "cases": [
+  {"name": "the stage's sun at its start, no test light",
+   "state": {"mode": "stage", "sun": {"heading": 225, "height": 50}, "test": {"on": false, "at": [160, -160, 200], "color": [255, 214, 170], "brightness": 1, "radius": 512}},
+   "inputs": {"sun": {"rotation": [-9102, -24576, 0], "color": [255, 245, 215], "brightness": 1.1}, "light": null}},
+  {"name": "a turned sun at a set height, the test light on",
+   "state": {"mode": "stage", "sun": {"heading": 30.5, "height": 12.25}, "test": {"on": true, "at": [96.5, -40.25, 180], "color": [255, 128, 0], "brightness": 2.5, "radius": 600}},
+   "inputs": {"sun": {"rotation": [-2230, 5552, 0], "color": [255, 245, 215], "brightness": 1.1}, "light": {"location": [96.5, -40.25, 180], "color": [255, 128, 0], "brightness": 2.5, "radius": 600}}},
+  {"name": "as in the map: the map's sun as the view draws it (the blank stage's own light: rotation -12832, -41520, roll aside)",
+   "state": {"mode": "map", "sun": {"heading": 225, "height": 50}, "test": {"on": false, "at": [0, 0, 0], "color": [255, 214, 170], "brightness": 1, "radius": 512}},
+   "mapSun": {"direction": [-0.2231592089502099, 0.24850701121718957, -0.9425731976014469], "color": [238, 250, 255], "brightness": 1},
+   "inputs": {"sun": {"rotation": [-12832, 24016, 0], "color": [238, 250, 255], "brightness": 1}, "light": null}}
+ ],
+ "bad": [
+  {"sun": {"rotation": [0.5, 0, 0], "color": [255, 245, 215], "brightness": 1.1}, "light": null},
+  {"sun": {"rotation": [0, 0, 0], "color": [255, 245, 215], "brightness": 1.1}, "light": {"location": [0, 0, 0], "color": [255, 255, 255], "brightness": 17, "radius": 512}},
+  {"sun": {"rotation": [0, 0, 0], "color": [255, 245, 215], "brightness": 1.1}, "sky": {"color": [1, 2, 3]}}
+ ]
+}

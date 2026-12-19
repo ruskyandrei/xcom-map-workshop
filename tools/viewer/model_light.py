@@ -24,7 +24,8 @@ The record (Cache-Control no-store; its file revalidated as the cache's other fi
 
     {version, asset, digest, scale, key (the light key), density, charts (the method the layout took), triangles (the
      page mesh's), primitives: [{slot, triangles}] (its parts, in order), cuts: [{cut, layout, rect, triangles}],
-     url: /cache-assets/<digest>/light-<code>-<key 16 hex>.bin, none: 65535}
+     url: /cache-assets/<digest>/light-<code>-<key 16 hex>.bin, none: 65535, counts: {triangles, corners, vertices (the
+     corners joined where they match), meshes, charts} (what the Build makes of it: the asset view's Notes)}
 
 The file: the page mesh's triangles' cuts (uint16 each, `none` for a triangle the Build left out as having no area at
 this scale), then each of its corners' lightmap coordinates in the page's corner order (float32 pairs, the half floats
@@ -55,7 +56,7 @@ import made_store  # noqa: E402
 import model_file  # noqa: E402
 from projects import ProjectError  # noqa: E402
 
-VERSION = 1
+VERSION = 2                 # 2: the record's counts (the Build's triangles, corners, vertices, meshes, charts)
 NONE = 65535                # a triangle in no mesh of the Build's (no area at the placement's scale)
 FLAT = 1e-12                # a triangle of no area (asset_page._corner_frames, model_mesh.FLAT)
 CORNERS = (0, 2, 1)         # the page's corner k of a triangle is the placed triangle's corner CORNERS[k]
@@ -111,9 +112,14 @@ def made(geo, scale, density, mode, charts, digest):
         if not primitives or primitives[-1]['slot'] != s:
             primitives.append(dict(slot=int(s), triangles=0))
         primitives[-1]['triangles'] += 1
+    # (counts: what the Build makes of it, the asset view's Notes: its triangles, the corners it joins into vertices
+    # where they match, its meshes and its light's charts)
+    c = lay['counts']
     record = dict(version=VERSION, digest=digest, scale=[float(v) for v in scale], key=made_model.light_key(key, charts),
                   density=float(density), charts=lay['charts']['method'], triangles=int(len(order)),
-                  primitives=primitives, cuts=cuts, none=NONE)
+                  primitives=primitives, cuts=cuts, none=NONE,
+                  counts=dict(triangles=int(c['triangles']), corners=int(c['corners']), vertices=int(c['vertices']),
+                              meshes=int(c['meshes']), charts=int(c['charts'])))
     data = which.astype('<u2').tobytes() + np.ascontiguousarray(uv, '<f4').tobytes()
     return record, data
 

@@ -512,8 +512,8 @@ body.tactical .buildrail .buildfly { display: none; }
 .xyz input { width: 100%; min-width: 0; background: transparent; border: 0; outline: none; color: #e3eaef; font: 12px Consolas, monospace; padding: 4px 4px 4px 0; -moz-appearance: textfield; }
 .xyz input::-webkit-inner-spin-button, .xyz input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .row { display: flex; gap: 6px; margin-top: 9px; }
-.row button, .dock > button { border: 1px solid var(--border); border-radius: 4px; background: #1b252e; color: #d3e2e8; padding: 5px 10px; cursor: pointer; font-size: 12px; }
-.row button:hover:not(:disabled), .dock > button:hover { background: #31434d; }
+.row button, .dock > button, .dock .group > button { border: 1px solid var(--border); border-radius: 4px; background: #1b252e; color: #d3e2e8; padding: 5px 10px; cursor: pointer; font-size: 12px; }
+.row button:hover:not(:disabled), .dock > button:hover, .dock .group > button:hover:not(:disabled) { background: #31434d; }
 .row button:disabled { opacity: .4; cursor: default; }
 /* The piece panel, streamlined: one row of icon buttons under the name, the picked piece's own section, then sections
    that fold to one line saying what they hold (Group, Align, Flags, Place, Source). How-to text (.how) stays out of
@@ -1332,6 +1332,11 @@ body.tactical .buildrail .buildfly { display: none; }
 /* Bottom: view controls and the optional stats line. */
 .dock { left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 5px; max-width: calc(100% - 24px); }
 .dock > button { display: flex; align-items: center; gap: 6px; }
+.dock button { white-space: nowrap; }
+.dock .group > button:disabled { opacity: .45; cursor: default; }
+/* A narrow view while a model is open: the dock's longer words give way (each keeps its tip and its key) */
+@media (max-width: 1180px) { body.assetmode .dock .label, body.assetmode .dock .docktext, body.assetmode .dock .bakeline { display: none; } }
+@media (max-width: 900px) { body.assetmode .dock { gap: 4px; padding: 4px; } body.assetmode .dock .seg button, body.assetmode .dock .group > button { padding: 5px 7px; } }
 .dock .group { display: flex; align-items: center; gap: 6px; }
 .dock .label { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .8px; margin-left: 8px; }
 .dock select { background: #1b252e; border: 1px solid var(--border); color: #d3e2e8; border-radius: 4px; padding: 5px 6px; font: inherit; font-size: 12px; max-width: 170px; }
@@ -1522,6 +1527,20 @@ body.assetmode #floorGroup, body.assetmode .viewsub, body.assetmode #queueChip {
 #assetPanel[hidden] { display: none; }
 /* (the view's hint between the rail and the model's panel, wrapped where the two leave it too little room) */
 body.assetmode #dragHint { left: calc((100% - 312px) / 2); max-width: calc(100% - 460px); white-space: normal; text-align: center; line-height: 1.4; }
+/* The asset view's light (stage L3b): the light chip's tones, a stale or failed preview's line, Compare's divider and
+   the test light's row in the Light section */
+.dock .lightchip[data-tone="baked"] { border-color: var(--accent); color: var(--accent-text); background: var(--accent-bg); }
+.dock .lightchip[data-tone="busy"] { border-color: #6b5a2c; color: #ffe27a; }
+.dock .lightchip[data-tone="stale"], .dock .lightchip[data-tone="warn"] { border-color: #6f5a35; color: var(--warn); background: #2b2519; }
+.dock .bakeline { color: var(--warn); font-size: 11px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#lookCompare.on, #assetBake { border-color: #3f6f73; background: var(--accent-bg); color: var(--accent-text); }
+#assetBake:hover:not(:disabled) { background: #2d464d; }
+.lookdivider { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid rgba(255, 226, 122, .9); z-index: 3; cursor: ew-resize; touch-action: none; }
+.lookdivider::before { content: ''; position: absolute; top: 0; bottom: 0; left: -9px; width: 18px; }
+.lookdividergrip { position: absolute; top: 50%; left: -8px; width: 14px; height: 40px; margin-top: -20px; border-radius: 4px; background: #ffe27a;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .45); }
+.assetpanel .testlight { align-items: center; gap: 8px; }
+.assetpanel .colourinput { width: 34px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: none; cursor: pointer; }
 .assetfold .glowrow { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; }
 .assetfold .glowrow .lightnote { margin: 0; }
 .assetfold .glowinput { width: 72px; }

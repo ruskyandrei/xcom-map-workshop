@@ -131,6 +131,9 @@ export function setAssetCollision(next) { assetCollision = next; }
 export let assetTiles = false, assetTurn = 0;
 export function setAssetTiles(next) { assetTiles = next; }
 export function setAssetTurn(next) { assetTurn = next; }
+// (and its Lightmap view, Shift+M: the Build's chart layout drawn on it at the density chosen: asset_lightmap_view.js)
+export let assetLightmap = false;
+export function setAssetLightmap(next) { assetLightmap = next; }
 export let patchPicked = null;
 export function setPatchPicked(next) { patchPicked = next; }
 export let changePicked = null;

@@ -13,6 +13,10 @@
 //   faint behind them (design 2A's picture), the mode chosen from those the server says the Build makes;
 // - the Tiles view (Shift+I: asset_tiles_view.js) drawing on the floor what the Collision section's forecast says, the
 //   model faint, turned a quarter by R (its gizmo and handles put away while it is turned);
+// - the Lightmap view (Shift+M: asset_lightmap_view.js) drawing the Build's own chart layout on it at the density chosen;
+// - its light (asset_stage_light.js): the stage's own sun, turned by a gizmo, or as in the open map, and a test light
+//   moved by one; Bake preview (asset_bake.js) lighting it as the Build's relight of it alone on the blank stage; the
+//   Source look and Compare (source_look.js), its file as a glTF viewer draws it; Game camera (C: game_camera.js);
 // - the panel: name and tags, size and pivot, materials (each slot's textures, the pictures they are made from and what
 //   each size of them costs, and its glow strength, drawn on the stage at that strength where its shader follows it),
 //   collision (with what one placement does to the tiles round it and their cover, for the mode and cell looked at:
@@ -33,7 +37,16 @@ import { DENSITIES, GLOW_HIGH, GLOW_LOW, MODE_TIPS, MODE_WORDS, ROLES, ROLE_WORD
          sizeLine, tileLines } from './asset_view_rules.js';
 import { ROLE_WORDS as TEXTURE_WORDS, mb, pictureSizes, textureLine, weightWords } from './asset_words.js';
 import { drawAssetWeight } from './weight_box.js';
-import { assetCollision, assetTiles, assetTurn, data, setAssetCollision, setAssetOpen, setAssetTiles, setAssetTurn, snapMode } from './editor_state.js';
+import { assetCollision, assetLightmap, assetTiles, assetTurn, data, setAssetCollision, setAssetLightmap, setAssetOpen, setAssetTiles, setAssetTurn,
+         snapMode } from './editor_state.js';
+import { createStageLight } from './asset_stage_light.js';
+import { createAssetBake } from './asset_bake.js';
+import { SOURCE_WORDS, createSourceLook } from './source_look.js';
+import { createLightmapView } from './asset_lightmap_view.js';
+import { buildNotes } from './asset_lightmap_rules.js';
+import { gameCameraPose } from './game_camera.js';
+import { lightLayout } from './asset_api.js';
+import { withoutLocalLights } from './lighting.js';
 import { TURNS, TURN_WORDS, createTilesView } from './asset_tiles_view.js';
 import { createViewGizmo } from './view_gizmo.js';
 import { HANDLE_PICK } from './handles.js';
@@ -52,9 +65,9 @@ const PASS = new Set(['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arr
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const when = iso => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
-export function createAssetView({ $, alongLine, banner, camera, content, controls, flashHint, gizmo, importer, lightButton, mapName, models,
-                                   previewGroup, programFrame, projectId, projector, renderer, restingHint, restoreSelection, select, setLibraryScope,
-                                   showPieces, showPop, viewport, world, onSaved = () => {} }) {
+export function createAssetView({ $, alongLine, banner, camera, content, controls, flashHint, gizmo, hasExtension, hemisphere, importer, lightButton,
+                                   mapName, models, previewGroup, programFrame, projectId, projector, relight, renderer, restingHint, restoreSelection,
+                                   select, setLibraryScope, showPieces, showPop, sun, viewport, world, onSaved = () => {} }) {
   let state = null, kept = null, sizing = false, hover = null, sizeDrag = null, saving = false;
   const stage = new THREE.Group(); stage.name = 'asset stage';
   // (the model and its solids turned together about the pivot while the Tiles view looks at a turn)
@@ -164,7 +177,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
 
   // ---- the pivot's gizmo: the model moved on its pivot (G); size by handles (H); Select (V) neither
   const gizmoPoint = () => {
-    if (!state || state.readOnly) return null;
+    if (!state || state.readOnly || stageLight.picked !== 'model') return null;
     const b = boxNow();
     return P((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, b[2]);
   };
@@ -194,6 +207,20 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     else if (gizmoMode === 'size') gizmoMode = 'off';
     handlesLayer.visible = sizing;
   }
+
+  // ---- its light, its Bake preview, its Source look and its Lightmap view (their modules; the view tells them of changes)
+  const meshesOf = () => { const out = []; holder.traverse(o => { if (o.isMesh && !o.userData.lightmapLine) out.push(o); }); return out; };
+  let builtTiles = null, counts = null;      // (a Bake preview's tiles, the Build's counts of the mesh: the Notes)
+  const stageLight = createStageLight({ $, camera, controls, renderer, world, stage, sun, hemisphere, flashHint, mapName, projector,
+                                        changed: () => { bake.changed(); render(); } });
+  const bake = createAssetBake({ $, flashHint, hasExtension, parts: meshesOf, stage: () => stageLight.inputs(), turn: () => (assetTiles ? assetTurn : 0),
+    look: () => $('lighting').value,
+    now: () => (state ? { aid: state.aid, record: state.record, base: state.base, edit: state.edit, readOnly: state.readOnly } : null),
+    shown: tiles => { builtTiles = tiles; stageLight.baked = Boolean(tiles); if (state) { drawTiles(); render(); } } });
+  const sourceLook = createSourceLook({ renderer, camera, viewport, follow: () => holder, box: () => (state ? state.record.facts.box : null) });
+  const lightmapView = createLightmapView({ holder });
+  const EDITOR_FOV = camera.fov;
+  let cameraTurn = -1;
 
   // ---- the size handles: out of the box's +x, +y and top faces (the size is one factor: any of them sizes it all)
   function handlesNow() {
@@ -265,6 +292,9 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     if (solidsKey(state.edit.collision) !== state.solidsMode) void solidsFor(state.edit.collision);
     if (state.tilesAsked !== tilesKey(state.edit.collision)) void tilesFor(state.edit.collision);
     glowNow(state.edit);
+    bake.changed();
+    if (assetLightmap) showLightmap();
+    stageLight.boxed(boxNow());
     render();
   }
   // (each slot drawn at the edit's glow strength: the page material's EmsValue, which its program works out its glow
@@ -290,7 +320,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   }
   // (the Tiles view's drawing of the forecast looked at, once it is here)
   function drawTiles() {
-    const t = state?.tiles?.key === tilesKey(state.edit.collision) ? state.tiles : null;
+    const t = builtTiles ? { forecast: builtTiles } : state?.tiles?.key === tilesKey(state.edit.collision) ? state.tiles : null;
     if (assetTiles && t?.forecast) tilesView.draw(t.forecast); else tilesView.clear();
   }
   function undo(back) {
@@ -448,16 +478,22 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
       segOf(DENSITIES.map(d => [d, String(d), `${d} lightmap texels a unit: ${d < 0.2 ? 'lighter, blurrier shadows' : d > 0.2 ? 'sharper shadows, more memory' : 'the editor\'s start'}`]),
             e.light.density, d => edit(x => ({ ...x, light: { ...x.light, density: d } }), `Light density ${d}`), readOnly),
       el('p', { className: 'lightnote', textContent: w?.light ? `A placement's light in this map's last build: about ${mb(w.light.memory)} of memory.`
-        : 'Each placement takes its own lightmap in a baked Build; the view shows the open map\'s live light.' }));
+        : 'Each placement takes its own lightmap in a baked Build; Bake preview, in the dock, bakes this one\'s here.' }),
+      ...stageLight.panel(el, readOnly),
+      el('div', { className: 'row' }, el('button', { type: 'button', textContent: assetLightmap ? 'Hide the lightmap (Shift+N)' : 'Show the lightmap (Shift+M)',
+        title: 'The Lightmap view: the Build\'s layout of its lightmap at this density, drawn on it', onclick: () => setLightmap(!assetLightmap) })),
+      ...(assetLightmap ? [el('p', { className: 'lightnote', textContent: `${lightmapView.words}.` })] : []));
     // weight
     const ww = weightWords(w);
     const weightBody = el('div');
     drawAssetWeight(weightBody, w);
     const weightFold = fold('Weight', ww ? `${ww.disk} · ${ww.memory}` : '…', state.open.Weight ?? false, weightBody);
     // notes
-    const notes = record.notes ?? [];
+    // (what the Build changes of the file: the record's conversions, and its mesh's from the light layout's counts)
+    const notes = [...(record.notes ?? []), ...buildNotes(counts)];
     const noteFold = fold('Notes', notes.length ? String(notes.length) : 'none', state.open.Notes ?? false,
-      notes.length ? el('ul', { className: 'notelist' }, ...notes.map(n => el('li', { textContent: n }))) : el('p', { className: 'lightnote', textContent: 'The import converted it all as the file has it.' }),
+      notes.length ? el('ul', { className: 'notelist' }, ...notes.map(n => el('li', { textContent: n }))) : el('p', { className: 'lightnote', textContent: 'The Build makes it as the file has it.' }),
+      ...(counts ? [] : [el('p', { className: 'lightnote', textContent: 'Working out what the Build makes of its mesh…' })]),
       el('p', { className: 'lightnote', textContent: `From ${record.origin?.file ?? 'a file'}${record.origin?.at ? `, imported ${when(record.origin.at)}` : ''} · ${mb(record.bytes ?? 0)} · ${state.aid}` }));
     panel.replaceChildren(...head, sizeFold, matFold, colFold, flagFold, lightFold, weightFold, noteFold);
     renderMenu();
@@ -467,10 +503,12 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   // the saved size, pivot and flags (said where the edit has changed them)
   function tilesPart(e) {
     const t = state.tiles?.key === tilesKey(e.collision) ? state.tiles : null;
-    const lines = !t ? [{ text: 'Tiles and cover: working it out…' }]
+    const lines = builtTiles ? [...tileLines(builtTiles), { text: 'As its Bake preview\'s build made them: the built tiles, not the forecast.' }]
+      : !t ? [{ text: 'Tiles and cover: working it out…' }]
       : t.error ? [{ warn: true, text: `Tiles and cover could not be worked out: ${t.error}` }] : tileLines(t.forecast);
     const changed = ['size', 'pivot', 'flags'].filter(k => k in changesOf(state.base, e));
-    if (t && !t.error && changed.length) lines.push({ text: `As saved for its ${changed.join(' and ')}: Save to see it with the new ones.` });
+    if (!builtTiles && t && !t.error && changed.length) lines.push({ text: `As saved for its ${changed.join(' and ')}: Save to see it with the new ones.` });
+    if (!builtTiles && t && !t.error) lines.push({ text: 'A forecast; after a Bake preview the built tiles are shown.' });
     // (the Tiles view: drawn on the floor, at the turn chosen; R steps it)
     const show = el('button', { type: 'button', textContent: assetTiles ? 'Hide (Shift+N)' : 'Show on the floor (Shift+I)',
                                 title: 'The Tiles view: the forecast drawn on the floor round the model', onclick: () => setTiles(!assetTiles) });
@@ -592,6 +630,8 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const ready = await models.picture(aid);
     if (!ready) { banner(`${entry.record.name} can't be drawn: its mesh could not be read`); return; }
     if (!state) {
+      lookBefore = $('lighting').value === 'source' ? 'game' : $('lighting').value;
+      $('lookCompare').disabled = false;
       kept = { camera: camera.position.clone(), target: controls.target.clone(), picks: gizmo.picks(), roots: [], hidden: [],
                undo: ['editUndo', 'editRedo'].map(id => [$(id).hidden, $(id).disabled]) };
       select(null);
@@ -610,6 +650,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     lightButton();
   }
   function load(aid, record, ready, { keepCamera }) {
+    lightmapView.hide();
     for (const child of [...holder.children]) holder.remove(child);
     dropFaint();
     const group = previewGroup(ready.parts, null, new THREE.Matrix4());
@@ -629,11 +670,19 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     apply();
     if (!keepCamera) frameModel();
     pivotGizmo.place();
+    builtTiles = null; counts = null;
+    stageLight.opened(boxNow());
+    bake.loaded();
+    void sourceLook.load(record).then(ok => { if (!ok && $('lighting').value === 'source' && state?.record === record) flashHint(`Source look: ${sourceLook.error}`); });
+    if (assetLightmap) void showLightmap();
     render();
     void modelWeight(aid, projectId()).then(w => { if (state?.aid === aid && state.record === record) { state.weight = w; render(); } }).catch(() => null);
+    // (what the Build makes of its mesh, for the Notes: the light layout's counts at its size)
+    void lightLayout(aid, [1, 1, 1]).then(l => { if (state?.aid === aid && state.record === record) { counts = l.counts ?? null; render(); } }).catch(() => null);
   }
   function frameModel() {
     if (!state) return;
+    camera.fov = EDITOR_FOV; cameraTurn = -1;
     const b = boxNow(), centre = P((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2);
     const radius = Math.max(96, Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2);
     const dist = radius / Math.sin((camera.fov * Math.PI / 180) / 2) * 1.15;
@@ -656,6 +705,12 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     glowNow(state.base);
     fadeModel(false); dropFaint();
     state = null; sizing = false; handlesLayer.visible = false; extra = null;
+    bake.closed(); stageLight.closed(); lightmapView.hide(); setAssetLightmap(false);
+    sourceLook.clear(); $('lookCompare').classList.remove('on'); $('lookCompare').setAttribute('aria-pressed', 'false');
+    if ($('lighting').value === 'source') $('lighting').querySelector(`[data-value="${lookBefore ?? 'game'}"]`)?.click();
+    camera.fov = EDITOR_FOV; camera.updateProjectionMatrix(); cameraTurn = -1;
+    builtTiles = null; counts = null;
+    relight();
     leaveTiles(); setAssetTurn(0);
     turnOff('off'); pivotGizmo.place();
     content.remove(stage);
@@ -683,6 +738,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   }
   /** The Collision view (Shift+O): the solids drawn over the model, the model faint behind them. */
   function setCollision(on) {
+    if (on && assetLightmap) setLightmap(false);
     setAssetCollision(Boolean(on) && Boolean(state));
     if (assetCollision) leaveTiles();
     solidsLayer.visible = assetCollision;
@@ -696,6 +752,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
 
   /** The Tiles view (Shift+I): the forecast drawn on the floor, the model faint and turned as it is looked at. */
   function setTiles(on) {
+    if (on && assetLightmap) setLightmap(false);
     setAssetTiles(Boolean(on) && Boolean(state));
     if (assetTiles) { setAssetCollision(false); solidsLayer.visible = false; } else leaveTiles();
     turnGroup.rotation.y = assetTiles ? -assetTurn * Math.PI / 2 : 0;
@@ -712,6 +769,32 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   function leaveTiles() {
     setAssetTiles(false); tilesView.clear(); turnGroup.rotation.y = 0;
   }
+  /** The Lightmap view (Shift+M): the Build's chart layout drawn on the model at the density chosen. */
+  function setLightmap(on) {
+    const next = Boolean(on) && Boolean(state);
+    if (next) { if (assetCollision) setCollision(false); if (assetTiles) setTiles(false); }
+    setAssetLightmap(next);
+    if (next) void showLightmap(); else lightmapView.hide();
+    lightButton();
+    if (state) { restingHint(); render(); }
+  }
+  function showLightmap() {
+    if (!state) return Promise.resolve(false);
+    const k = editNow().size / state.record.size;
+    return lightmapView.show(state.aid, Math.round(k * 1e6) / 1e6, state.edit.light.density).then(ok => { if (state) render(); return ok; });
+  }
+  /** Game camera (C): the battle camera's view of the model's foot, again turned 45 degrees (the game's turns). */
+  function gameCamera() {
+    if (!state) return null;
+    const b = boxNow();
+    cameraTurn = (cameraTurn + 1) % 8;
+    const pose = gameCameraPose([(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, b[2]], { turn: cameraTurn, zoom: 1, aspect: camera.aspect });
+    camera.fov = pose.fov; camera.near = 2; camera.updateProjectionMatrix();
+    camera.position.set(...pose.eye); controls.target.set(...pose.target); controls.update();
+    flashHint(`Game camera: the battle camera's view, ${Math.round(pose.fov)}° high (70° across), turn ${cameraTurn * 45}° · C turns it, F frames the model`);
+    return { turn: cameraTurn, ...pose };
+  }
+
   /** The forecast at another quarter turn (R steps it; the section's Turn). */
   function turnTo(k) {
     setAssetTurn(((k % 4) + 4) % 4);
@@ -730,9 +813,15 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     if (ctrl && (key === 'z' || key === 'y')) { if (typing) return; own(); undo(key === 'z' && !e.shiftKey); return; }
     if (ctrl && ['o', 'b', 'c', 'v', 'x', 'd', 'a', 'g'].includes(key)) { own(); flashHint('The model is open: Close it (its menu) to work on the map again'); return; }
     if (typing) return;
-    if (key === 'escape') { own(); if (sizeDrag) endSize(false); else if (!pivotGizmo.cancel()) { if (assetCollision) setCollision(false); else if (assetTiles) setTiles(false); } return; }
-    if (e.shiftKey && (key === 'n' || key === 'o')) { own(); if (key === 'n') setTiles(false); setCollision(key === 'o'); return; }
+    if (key === 'escape') {
+      own();
+      if (sizeDrag) endSize(false);
+      else if (!pivotGizmo.cancel() && !stageLight.letGo()) { if (assetCollision) setCollision(false); else if (assetTiles) setTiles(false); else if (assetLightmap) setLightmap(false); }
+      return;
+    }
+    if (e.shiftKey && (key === 'n' || key === 'o')) { own(); if (key === 'n') { setTiles(false); setLightmap(false); } setCollision(key === 'o'); return; }
     if (e.shiftKey && key === 'i') { own(); setTiles(!assetTiles); return; }
+    if (e.shiftKey && key === 'm') { own(); setLightmap(!assetLightmap); return; }
     if (!e.shiftKey && !ctrl && !e.altKey) {
       if ((key === 'g' || key === 'h') && assetTiles && assetTurn) { own(); flashHint('The model is shown turned for the Tiles view: R back to 0° to move or size it'); return; }
       if (key === 'g') { own(); pivotGizmo.setMode('translate'); return; }
@@ -740,6 +829,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
       if (key === 'h') { own(); pivotGizmo.setMode('size'); return; }
       if (key === 'r') { own(); if (assetTiles) turnTo(assetTurn + 1); else flashHint(pivotGizmo.noTurn); return; }
       if (key === 'f') { own(); frameModel(); return; }
+      if (key === 'c') { own(); gameCamera(); return; }
     }
     if (PASS.has(key) || e.key === 'Shift') return;
     own();
@@ -771,14 +861,45 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     hideMap();
     updateHandles();
     tilesView.tick();
+    stageLight.tick();
     if (!pivotGizmo.dragging && !sizeDrag) pivotGizmo.place();
   }
   /** A model reimported (the Import window): read again where it is the one open, the view keeping its place. */
   function reimported(aid) { if (state?.aid === aid) void reopen(aid); }
+  /** The frame drawn: the map's local lights off (their scenery is not here), the Bake preview's light lent while it
+   *  lights the model, and the Source look over the view or left of Compare's divider. */
+  function draw(drawFrame) {
+    return withoutLocalLights(() => bake.hold(() => sourceLook.draw(() => drawFrame(), { full: $('lighting').value === 'source', background: world.background })));
+  }
+  // the Look while a model is open: Source chosen (the file as a glTF viewer draws it), Compare's divider beside it
+  let lookBefore = null;
+  // (after the Look's own handler has set its value: it is made after this view)
+  $('lighting').addEventListener('click', () => setTimeout(lookChosen, 0));
+  function lookChosen() {
+    if (!state) return;
+    const source = $('lighting').value === 'source';
+    if (!source) lookBefore = $('lighting').value;
+    if (source && sourceLook.comparing) setCompare(false);
+    $('lookCompare').disabled = source;
+    if (source) flashHint(sourceLook.status === 'ready' ? SOURCE_WORDS : `Source look: ${sourceLook.status === 'loading' ? 'reading the file…' : sourceLook.error}`);
+    bake.draw();
+  }
+  function setCompare(on) {
+    const next = Boolean(on) && Boolean(state) && $('lighting').value !== 'source';
+    sourceLook.setCompare(next);
+    $('lookCompare').classList.toggle('on', next); $('lookCompare').setAttribute('aria-pressed', String(next));
+    if (next) flashHint(`Compare: the Source look left of the divider, the ${$('lighting').value === 'game' ? 'Game' : 'Neutral'} look right of it · drag the divider`);
+  }
+  $('lookCompare').onclick = () => setCompare(!sourceLook.comparing);
+  $('gameCamera').onclick = () => gameCamera();
+
   return {
-    open, close, tick, setCollision, setTiles, reimported,
+    open, close, tick, draw, setCollision, setTiles, setLightmap, reimported, gameCamera, setCompare,
+    /** The atmosphere the view draws while a model is open: the stage's own (none) in Stage, the map's (undefined). */
+    atmosphere: () => (state && stageLight.mode === 'stage' ? null : undefined),
+    stageLight, bake, sourceLook, lightmapView,
     get isOpen() { return Boolean(state); },
-    get drawing() { return Boolean(sizeDrag) || pivotGizmo.dragging; },
+    get drawing() { return Boolean(sizeDrag) || pivotGizmo.dragging || stageLight.busy || bake.info().job?.state === 'running'; },
     /** The test hooks' look at it: the model open, its edit and whether it changed. */
     info: () => (state ? { id: state.aid, revision: state.record.revision, edit: structuredClone(state.edit), dirty: dirtyOf(state.base, state.edit),
                            box: boxNow(), readOnly: Boolean(state.readOnly), collision: assetCollision, solids: state.solids?.length ?? 0, mode: pivotGizmo.mode,
@@ -786,7 +907,11 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
                            tilesView: assetTiles, turn: assetTurn, tilesDrawn: tilesView.drawn ? `${tilesView.drawn.mode}|${tilesView.drawn.cell ?? ''}|${tilesView.drawn.turn}` : null,
                            turned: turnGroup.rotation.y,
                            faint: (() => { let n = 0; holder.traverse(o => { if (o.isMesh && o.material.opacity === FAINT && o.material.transparent) n++; }); return n; })(),
-                           glow: (state.record.slots ?? []).map(s => data?.materials[s.material]?.scalars?.EmsValue ?? null) } : null),
+                           glow: (state.record.slots ?? []).map(s => data?.materials[s.material]?.scalars?.EmsValue ?? null),
+                           builtTiles: builtTiles?.counts ?? null, counts, notes: [...(state.record.notes ?? []), ...buildNotes(counts)],
+                           stage: stageLight.info(), bakePreview: bake.info(), source: sourceLook.info(), lightmap: assetLightmap ? lightmapView.info() : null,
+                           look: $('lighting').value,
+                           camera: { fov: camera.fov, at: camera.position.toArray(), target: controls.target.toArray(), turn: cameraTurn } } : null),
     handlePoint: key => { const h = state && handlesNow().find(x => x.key === key); return h ? projector()(handlePoint(h)) : null; },
     gizmoPoint: () => { const p = gizmoPoint(); return p ? projector()(p) : null; },
     save, undo,

@@ -19,5 +19,7 @@
  "lwrMapInfo": {"alienDensity": ["AlienDensity", ["Light", "Moderate", "Heavy", "Swarming"]], "holdTheLine": ["HoldTheLine", ["No", "Yes"]]},
  "schemaVersions": {"project": 23, "prefab": 11},
  "clearParts": ["pieces", "lights", "effects", "triggers", "patches"],
- "skinMaterialsMost": 64
+ "skinMaterialsMost": 64,
+ "gameCamera": {"direction": [-0.59, 0.52, -0.62], "fov": 70, "distance": 1256, "zoom": [0.25, 4], "turn": 45, "turns": 8},
+ "bakeStage": {"lightBrightness": [0, 16], "lightRadius": [16, 4096]}
 }

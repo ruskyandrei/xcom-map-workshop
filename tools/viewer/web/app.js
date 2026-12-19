@@ -697,10 +697,12 @@ const { drawPlayArea, endGridDrag, gridHandleAt, gridHandles, gridHit, moveGridD
 
 // The render chain and Build light register here, after the grid and before Clear map takes grabView.
 // Effects and the sun controls are constructed later.
-const { drawFrame, gameLook, grabView, loadBaked, postHooks, refreshBaked, startBaked, showBuildLight, updateFog,
+// (the asset view's stage light, once it is made: its own atmosphere, none, in place of the map's: asset_stage_light.js)
+let assetAtmosphere = () => undefined;
+const { drawFrame, gameLook, grabView, hasExtension, loadBaked, postHooks, refreshBaked, startBaked, showBuildLight, updateFog,
         updateSunShadows, viewAtmosphere, warmLook } = createGameLook({
   $, assetUrl, camera, content, controls, editState, hemisphere, modelLight, reachedPieces, relitPieces, renderer, restoreOriginals,
-  sun, world, likenessLayer: () => likenessLayer, viewSun: () => viewSun() });
+  sun, world, likenessLayer: () => likenessLayer, viewSun: () => viewSun(), atmosphereFor: () => assetAtmosphere() });
 
 // Clear map, the missions, the ground grid and the map picture (clear_map.js): the landing zones as the project
 // has them and the landing's pieces, the ground's height, the Clear map window and the clear, the Missions
@@ -880,7 +882,7 @@ const { lightButton, rememberNormalSwitches, setNormalView, syncLights, viewByKe
   setEffectsShown, setExaltShown, setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, spawnLayer, spawnPanel, spawnsShown,
   zonesPickedHere, setDiagonalShown: on => setDiagonalShown(on), patchesServed: () => patchesServed(),
   setPatchesShown: on => setPatchesShown(on), setTacticalShown: on => tactical.toggle(on), setCollisionShown: on => assetView.setCollision(on),
-  setTilesShown: on => assetView.setTiles(on) });
+  setTilesShown: on => assetView.setTiles(on), setLightmapShown: on => assetView.setLightmap(on) });
 // The Diagonal cover view (diagonal_wiring.js): the marks drawn, picked, switched, turned, moved with its gizmo and
 // deleted, the Add panel's Diagonal cover entry and its placing, its panel; after
 // the views, whose switches it calls.
@@ -937,14 +939,17 @@ const { addLarge, announceCarried, boxMatrix, carryCopy, chooseEntry, chooseLibr
 // The asset view (asset_view.js): a model of the user's open as a document over the map or prefab, which stays as it
 // is, with its selection and camera, until it is closed; after the clipboard, whose drawn copy and placing it uses.
 const assetView = createAssetView({
-  $, alongLine, banner, camera, content, controls, flashHint, gizmo, models, previewGroup, programFrame, projector, renderer, restingHint,
-  select, setLibraryScope, showPieces, viewport, world, importer: () => assetImport,
+  $, alongLine, banner, camera, content, controls, flashHint, gizmo, hasExtension, hemisphere, models, previewGroup, programFrame, projector,
+  renderer, restingHint, select, setLibraryScope, showPieces, sun, viewport, world, importer: () => assetImport,
+  // (the map's lights, sun and fog set again as its look has them: the asset view's stage light leaves them on Close)
+  relight: () => { applyLighting(); updateFog(); },
   mapName: () => (builderMode ? builder.doc?.name ?? 'the prefab' : mapLabel(activeMapId) || 'the map'),
   projectId: () => project?.doc.id ?? null,
   restoreSelection: picks => { gizmo.setSelection(picks.ids, picks.active, picks.loose); select(picks.active, false, true); },
   onSaved: id => { assetWindow.changed(id); modelsTab?.refresh(); },
   // (made further down: called through, since they are not made yet while this runs)
   lightButton: () => lightButton(), showPop: id => showPop(id) });
+assetAtmosphere = () => assetView.atmosphere();
 // The made pieces (made_handles.js and the four modules below, made in their code's order: ARCHITECTURE.md, "The
 // page"). A made piece: what it is, its look's donor, its state and its changes (each one undo step), and its
 // handles and drags; the modules below are given its functions.
@@ -1317,7 +1322,8 @@ $('frame').onclick = () => frame();
 $('selected').onclick = () => selected && frame(allRoots.get(selected));
 $('grid').onchange = e => { grid.visible = e.target.checked; setTileKey(null); };
 let applyLighting = () => {};
-segmented($('lighting'), () => { rememberView('look', $('lighting').value); lookOptions(); applyLighting(); cutaway(); warmLook(); showBuildLight(); });
+// (the asset view's Source look is the Look's third choice while a model is open: never remembered as the look)
+segmented($('lighting'), () => { if ($('lighting').value !== 'source') rememberView('look', $('lighting').value); lookOptions(); applyLighting(); cutaway(); warmLook(); showBuildLight(); });
 $('areaLights').onchange = () => applyLighting();
 // Update every base and cutaway material, not only those currently assigned, so
 // changing the floor cut afterwards keeps the chosen wireframe state.
@@ -1658,7 +1664,8 @@ renderer.setAnimationLoop(() => {
   tactical.tick(now);
   assetView.tick();     // (the asset view: the map kept aside, its handles following the camera)
   if (!restoringProject && needsDraw(now)) {
-    drawFrame();
+    // (the asset view draws its model its own way: its Bake preview's light, its Source look and Compare's divider)
+    if (assetView.isOpen) assetView.draw(drawFrame); else drawFrame();
     lastDraw = now; lastRender = renderer.info.render.frame;
   }
   frameDrawn(began, performance.now());      // (the editor log's frame times)

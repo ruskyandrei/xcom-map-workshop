@@ -387,19 +387,21 @@ class BuildRunner:
             raise
         return self.status(project_id)
 
-    def pinned_command(self, document, output, game, udk, assets=None):
+    def pinned_command(self, document, output, game, udk, assets=None, work=None):
         assets = assets or self.assets
         return ([sys.executable, '-B', '-u', str(BUILD), str(document), '--cache', str(self.cache),
                  '--output', str(output), '--game', str(game)] + (['--udk', str(udk)] if udk else []) + self.families
-                + self.imported + (['--assets', str(assets)] if assets else []))
+                + self.imported + (['--assets', str(assets)] if assets else []) + (['--work', str(work)] if work else []))
 
-    def start_pinned(self, document, output, game, udk, quick, started, assets=None, origin='prefab'):
+    def start_pinned(self, document, output, game, udk, quick, started, assets=None, origin='prefab', work=None):
         """Build a private project file into its own fresh artifact directory under the shared lock. `assets`: the
         folder its models are read from in place of the settings' (Bake preview's capture of a draft with its unsaved
-        edits: bake_preview.py); `origin` the attempt's (a prefab test's, or 'bake')."""
+        edits: bake_preview.py); `origin` the attempt's (a prefab test's, or 'bake'); `work` its work folder (a short
+        path beside the project, as a prefab test's is: KB-12)."""
         with Path(document).open(encoding='utf-8') as source:
             doc = json.load(source)
-        return self._start(doc, self.pinned_command(document, output, game, udk, assets), quick,
+        command = self.pinned_command(document, output, game, udk, *([assets, work] if work else [assets] if assets else []))
+        return self._start(doc, command, quick,
                            log=Path(document).with_name('build.log'), started=started, origin=origin,
                            output=output).job
 
