@@ -116,6 +116,9 @@ export function createAssetBake({ $, flashHint, hasExtension, now, parts, stage,
     changeTimer = setTimeout(look_, 250);
     void settle();
   }
+  /** A save begins: no kept preview is looked for meanwhile, so none is asked of the revision the save replaces (the
+   *  server answered such a look 409, asset-changed); the model read again after it looks (loaded). */
+  function saving() { clearTimeout(changeTimer); lookToken++; }
   /** The dock's Bake preview: the job started (or the kept preview of the same inputs found). */
   async function bake() {
     const v = now(), why = startProblem({ open: Boolean(v), readOnly: v?.readOnly });
@@ -181,7 +184,7 @@ export function createAssetBake({ $, flashHint, hasExtension, now, parts, stage,
   $('assetBakeCancel').onclick = () => void cancel();
 
   return {
-    loaded, changed, closed, bake, cancel, draw,
+    loaded, changed, closed, bake, cancel, draw, saving,
     /** The Lightmap view on (true: the preview's light taken off the parts, none put on) or off (put back). */
     suspend: on => { suspended = Boolean(on); void settle(); },
     /** The view drawn with the preview's light lent to the shared uniforms (only while it lights the model). */

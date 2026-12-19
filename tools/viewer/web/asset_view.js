@@ -572,6 +572,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const changes = changesOf(state.base, state.edit);
     if (!asNew && !Object.keys(changes).length) { flashHint('Nothing to save: the model is as saved'); return true; }
     saving = true;
+    bake.saving();
     const aid = state.aid, name = state.edit.name;
     try {
       const saved = await saveModel(aid, over ?? state.record.revision, changes, asNew ? { name: asNew } : null);

@@ -7142,6 +7142,18 @@ KB-123).
   `asked` until then, `drawn` after, `none` where the sun casts none.
   The `asset-light` check and `mapmaker shots asset` wait for it before a frame is read.
 
+### F-871 · A save just after an edit asked the server for a kept Bake preview of the revision it replaced
+**Fixed**, offline (19 December 2026; the browser sweep; `asset_bake.js`, `asset_view.js`).
+- **What was seen.** The `breaking` browser run (stage B2) failed on the merged branch, its own tip included, three
+  runs of three: the page's console had `Failed to load resource: ... 409 (Conflict)`.
+- **The cause.** An edit in the asset view looks for a kept Bake preview of the new inputs a quarter of a second
+  later (`asset_bake.js` `changed`, since stage L3b). The check moves the wreck's offset and saves at once (Ctrl+S):
+  the look went out while the save was being answered and the model read again, still naming revision 1, and the
+  server answered `POST /assets/bakes` 409 `asset-changed` ("saved again since the page read it"). The page caught it
+  and nothing showed, but the console said so.
+- **The fix.** A save puts off any look that is waiting and lets go of one in flight (`bake.saving()`); the model
+  read again after the save looks for its own (`loaded`). The same check passes, with no answer of 400 or above.
+
 ## Models that break (the asset library plan, stage B0)
 
 Read offline on 18 December 2026 over the 152 maps a project can be made on (41,262 props), with
