@@ -126,6 +126,9 @@ export function setPatchesOnValue(next) { patchesOn = next; }
 // aside meanwhile (navigation.js, pointer_wiring.js, views.js); and its Collision view (Shift+O) on.
 export let assetOpen = false, assetCollision = false;
 export function setAssetOpen(next) { assetOpen = next; }
+// (a material from pictures open in the asset view's frame, material_view.js: the Views list shows no model's views)
+export let materialOpen = false;
+export function setMaterialOpen(next) { materialOpen = next; }
 export function setAssetCollision(next) { assetCollision = next; }
 // (and its Tiles view, Shift+I: the forecast of one placement drawn, at `assetTurn` quarter turns: asset_tiles_view.js)
 export let assetTiles = false, assetTurn = 0;

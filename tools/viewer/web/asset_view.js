@@ -629,22 +629,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     }
     const ready = await models.picture(aid);
     if (!ready) { banner(`${entry.record.name} can't be drawn: its mesh could not be read`); return; }
-    if (!state) {
-      lookBefore = $('lighting').value === 'source' ? 'game' : $('lighting').value;
-      $('lookCompare').disabled = false;
-      kept = { camera: camera.position.clone(), target: controls.target.clone(), picks: gizmo.picks(), roots: [], hidden: [],
-               undo: ['editUndo', 'editRedo'].map(id => [$(id).hidden, $(id).disabled]) };
-      select(null);
-      setAssetOpen(true);
-      document.body.classList.add('assetmode');
-      content.add(stage);
-      hideMap();
-      $('assetPanel').hidden = false;
-      $('assetButton').hidden = false;
-      $('mapButton').hidden = true;
-      $('projectButton').disabled = true;
-      $('projectButton').title = 'Close the model first (its menu, Close): the project is kept as it was';
-    }
+    if (!state) enterFrame('model');
     load(aid, entry.record, ready, { keepCamera: false });
     pivotGizmo.setMode('translate');
     lightButton();
@@ -712,16 +697,41 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     if ($('lighting').value === 'source') $('lighting').querySelector(`[data-value="${lookBefore ?? 'game'}"]`)?.click();
     camera.fov = EDITOR_FOV; camera.updateProjectionMatrix(); cameraTurn = -1;
     builtTiles = null; counts = null;
-    relight();
     leaveTiles(); setAssetTurn(0);
     turnOff('off'); pivotGizmo.place();
+    setAssetCollision(false);
+    leaveFrame();
+  }
+  // ---- the document's frame, a model's or a material's (material_view.js, stage L4b, opens a material in it): the
+  // map's things put aside (its roots, what the world draws but the lights, its selection, camera and Undo buttons'
+  // state) and the stage shown in their place, the header's button of the kind open, the panel; and all of it back
+  function enterFrame(kind) {
+    lookBefore = $('lighting').value === 'source' ? 'game' : $('lighting').value;
+    $('lookCompare').disabled = kind !== 'model';
+    kept = { camera: camera.position.clone(), target: controls.target.clone(), picks: gizmo.picks(), roots: [], hidden: [],
+             undo: ['editUndo', 'editRedo'].map(id => [$(id).hidden, $(id).disabled]) };
+    select(null);
+    setAssetOpen(true);
+    document.body.classList.add('assetmode');
+    document.body.classList.toggle('materialmode', kind === 'material');
+    content.add(stage);
+    hideMap();
+    $('assetPanel').hidden = false;
+    $(kind === 'material' ? 'materialButton' : 'assetButton').hidden = false;
+    $('mapButton').hidden = true;
+    $('projectButton').disabled = true;
+    $('projectButton').title = `Close the ${kind} first (its menu, Close): the project is kept as it was`;
+  }
+  function leaveFrame() {
+    camera.fov = EDITOR_FOV; camera.updateProjectionMatrix();
+    relight();
     content.remove(stage);
     for (const root of kept.roots) content.add(root);
     for (const o of kept.hidden) o.visible = true;
     camera.position.copy(kept.camera); controls.target.copy(kept.target); controls.update();
-    setAssetOpen(false); setAssetCollision(false);
-    document.body.classList.remove('assetmode');
-    $('assetPanel').hidden = true; $('assetButton').hidden = true; $('mapButton').hidden = false;
+    setAssetOpen(false);
+    document.body.classList.remove('assetmode', 'materialmode');
+    $('assetPanel').hidden = true; $('assetButton').hidden = true; $('materialButton').hidden = true; $('mapButton').hidden = false;
     $('projectButton').disabled = false; $('projectButton').title = 'Project: save, save as, open (Ctrl+S saves, Ctrl+O opens)';
     hint('');
     ['editUndo', 'editRedo'].forEach((id, i) => { [$(id).hidden, $(id).disabled] = kept.undo[i]; });
@@ -865,11 +875,12 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
 
   /** Each frame, before the view is drawn: the map stays aside, the handles follow the camera. */
   function tick() {
-    if (!state) return;
+    if (!kept) return;          // (a model's document, or a material's in the same frame)
     hideMap();
+    stageLight.tick();
+    if (!state) return;
     updateHandles();
     tilesView.tick();
-    stageLight.tick();
     if (!pivotGizmo.dragging && !sizeDrag) pivotGizmo.place();
   }
   /** A model reimported (the Import window): read again where it is the one open, the view keeping its place. */
@@ -911,9 +922,12 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
       stageLight.forPicture(on);
     },
     /** The atmosphere the view draws while a model is open: the stage's own (none) in Stage, the map's (undefined). */
-    atmosphere: () => (state && stageLight.mode === 'stage' ? null : undefined),
+    atmosphere: () => (kept && stageLight.mode === 'stage' ? null : undefined),
     stageLight, bake, sourceLook, lightmapView,
-    get isOpen() { return Boolean(state); },
+    /** The frame a material's document opens in (material_view.js): its stage, floor and light, entered and left. */
+    frame: { enter: enterFrame, leave: leaveFrame, stage, stageLight, buildFloor, hint, fov: EDITOR_FOV, get open() { return Boolean(kept); } },
+    /** Whether a document is open in the asset view's frame, a model's or a material's. */
+    get isOpen() { return Boolean(kept); },
     get drawing() { return Boolean(sizeDrag) || pivotGizmo.dragging || stageLight.busy || bake.info().job?.state === 'running'; },
     /** The test hooks' look at it: the model open, its edit and whether it changed. */
     info: () => (state ? { id: state.aid, revision: state.record.revision, edit: structuredClone(state.edit), dirty: dirtyOf(state.base, state.edit),

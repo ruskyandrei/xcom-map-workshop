@@ -73,7 +73,11 @@ export function createMapMenu({ $, assets, dirty, flashHint, goTo, haveMap, reco
            acts: $('openAssetActs'), importButton: $('openAssetImport'), file: $('openAssetFile'), count: $('openAssetCount'),
            ok: $('openAssetOk'), cancel: $('openAssetCancel'), close: $('openAssetClose'), reimportFile: $('assetReimportFile') },
     importer: assetImport, pictureOf: m => assets.pictureOf(m), placements: id => assets.placements(id),
-    projectId: () => assets.projectId(), onOpen: id => assets.open(id), hint: flashHint, onCounts: () => counts() });
+    projectId: () => assets.projectId(), onOpen: id => assets.open(id), hint: flashHint, onCounts: () => counts(),
+    // (the materials made from pictures: their cards' samples, opening one, pictures made into a draft, a made piece
+    // naming one: app.js, called through)
+    materials: { pictureOf: row => assets.materialPicture(row), open: id => assets.openMaterial(id), pictures: files => assets.pictures(files),
+                 here: id => assets.materialsHere(id) } });
   assetSwitch = openSwitch($('openAssetForm').querySelector('.dialoghead'), 'assets', switchTo);
   const mapLabel = id => mapCatalogue?.maps.find(m => m.id === id)?.label ?? id ?? '';
   // Maps were prepared outside the map browser: the list it shows is brought up to the server's, entry by entry (the

@@ -89,6 +89,8 @@ import { createHandles, HANDLE_PICK } from './handles.js';
 import { showImportNotes, showLinked, showSceneMenus, showSceneTitle } from './scene_start.js';
 import { createTestApi } from './test_api.js';
 import { createAssetView } from './asset_view.js';
+import { createMaterialCards } from './material_cards.js';
+import { createMaterialView } from './material_view.js';
 import { restoreModel } from './asset_api.js';
 import { createNavigation } from './navigation.js';
 import { createMirror } from './mirror.js';
@@ -568,7 +570,11 @@ const { assetImport, assetWindow, makeMapBrowser, mapLabel, refreshMapList, rend
   $, dirty, flashHint, goTo, recoverPrefabSources, saveProject, showPop, showPrefabDialog,
   // the Assets side's cards and opening (made further down: called through, since they are not made yet while this runs)
   assets: { pictureOf: m => modelsTab.pictureOf(m), placements: id => models.placements(id), projectId: () => project?.doc.id ?? null,
-            open: id => assetView.open(id), imported: () => modelsTab?.refresh(), reimported: id => assetView.reimported(id) },
+            open: id => assetView.open(id), imported: () => modelsTab?.refresh(), reimported: id => assetView.reimported(id),
+            // (the materials made from pictures: a card's sample, opening one, pictures made into one, the open project's
+            // made pieces naming one: material_view.js and material_cards.js, made further down)
+            materialPicture: row => materialCards.pictureOf(row), openMaterial: id => materialView.open(id),
+            pictures: files => materialView.openPictures(files), materialsHere: id => materialCards.named(id) },
   // (made with the prefab library, further down: called through, since it is not made yet while this runs)
   haveMap: name => haveMap(name),
   // (made further down: called through, since it is not made yet while this runs)
@@ -957,6 +963,16 @@ const assetView = createAssetView({
   // (made further down: called through, since they are not made yet while this runs)
   lightButton: () => lightButton(), showPop: id => showPop(id) });
 assetAtmosphere = () => assetView.atmosphere();
+// The pictures of the user's materials (material_cards.js): the Assets side's Materials cards and the picker's Mine cards.
+const materialCards = createMaterialCards({ material, materialCache, materialKey, track });
+// The material view (material_view.js, stage L4b): a material made from the user's pictures open in the asset view's
+// frame; pictures dropped on the view, the Assets side or its Import… open it as a draft.
+const materialView = createMaterialView({
+  $, banner, camera, controls, flashHint, mapName: () => (builderMode ? builder.doc?.name ?? 'the prefab' : mapLabel(activeMapId) || 'the map'),
+  material, materialCache, materialKey, projector, renderer, track, viewport, frame: assetView.frame, importer: () => assetImport,
+  closeModel: () => assetView.close(), onSaved: id => { materialCards.changed(id); assetWindow.changed(id); },
+  // (made further down: called through, since they are not made yet while this runs)
+  lightButton: () => lightButton(), showPop: id => showPop(id) });
 // The made pieces (made_handles.js and the four modules below, made in their code's order: ARCHITECTURE.md, "The
 // page"). A made piece: what it is, its look's donor, its state and its changes (each one undo step), and its
 // handles and drags; the modules below are given its functions.
@@ -1214,7 +1230,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening, read = 
     setDiagonalShown, pickedMarks, pickMarks, diagonalGizmo, diagonalWarnings, showOpen, precachePictures,
     setPatchesShown, patchesState, patchPartsAt, pickLevel, pickChange, pickArea,
     pageTables: () => ({ meshes: geometryCache.size, materials: materialCache.size, textures: texturePromises.size, records: libraryRecords.size }),
-    models, modelsTab, assetView, assetWindow, modelLight, zones, setWall,
+    models, modelsTab, assetView, assetWindow, materialView, modelLight, zones, setWall,
     $, addVolumes, addWallOpening, allBuildings, applyPrefabDocument, bombHelperFix, boxOf, BUILD_TOOLS, pickAll, sizeHandleScreens, typedSize, resetSize, sizeWhy,
     applyState: async (...args) => {
       if (!await restoreOriginals()) throw Error('Could not restore the original pieces.');
@@ -1612,7 +1628,7 @@ for (const event of ['pointerdown', 'pointerup', 'pointermove', 'wheel', 'keydow
 controls.addEventListener('change', wakeView);
 function needsDraw(now) {
   return now < awakeUntil || now - lastDraw >= 100 || lastRender !== renderer.info.render.frame ||
-    renderer.shadowMap.needsUpdate || gameLook() || likenesses.size || placing || gizmo.controls.dragging || assetView.drawing ||
+    renderer.shadowMap.needsUpdate || gameLook() || likenesses.size || placing || gizmo.controls.dragging || assetView.drawing || materialView.drawing ||
     lightDrag || wallDrag || gridDrag || volumeDrag || sizeDrag || textureDrag || coverDrag ||
     !$('loading').hidden || !$('busyMark').hidden;
 }
@@ -1678,6 +1694,8 @@ renderer.setAnimationLoop(() => {
   updateSunShadows();
   tactical.tick(now);
   assetView.tick();     // (the asset view: the map kept aside, its handles following the camera)
+  materialView.tick();  // (the material view in its frame: its repeat dots kept a size on the screen)
+  materialCards.drawFrame();     // (a material's card picture, one a frame)
   if (!restoringProject && needsDraw(now)) {
     // (the asset view draws its model its own way: its Bake preview's light, its Source look and Compare's divider)
     if (assetView.isOpen) assetView.draw(drawFrame); else drawFrame();
