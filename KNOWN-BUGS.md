@@ -47,9 +47,10 @@ line, and its finding in the [findings register](research/findings-register.md) 
   unmirrored read as forecast.
 - **Since.** 18 December 2026 (the asset library's stage B0 trial), on the asset library branch only.
 - **Workaround.** Check a mirrored wreck's cover in the game before counting on it.
-- **Cause.** Not known: the forecast mirrors the wreck's collision as the Build makes it; why the game's rebuild at the
-  break gives that tile nothing is for the next game run (EXP-198).
-- **Finding.** [F-715](research/findings-register.md).
+- **Cause.** Not known: the forecast mirrors the wreck's collision as the Build makes it. EXP-198 did not reproduce it:
+  on another map and tile, the mirrored wreck's tile of that kind read exactly as forecast, and one tile beside it one
+  high side more than forecast (F-721). Not being EXP-194's map and tile, that does not settle it as no defect.
+- **Finding.** [F-715](research/findings-register.md), [F-721](research/findings-register.md).
 
 ### KB-125 · The asset view's Bake preview draws a model darker and warmer than the game
 
