@@ -8129,6 +8129,9 @@ sets it, not played). F-715, F-710.
 - Read back from a Build of URB_Bar (`test_compiler_model_breaks`): the actor keeps the donor's class, no toughness and
   no events, its mesh the wreck's offset variant, apart from the swapped wreck of a breaking placement of the same
   model. Not seen in the game: whether its tiles and cover are the forecast's and its light the bake's is EXP-202's.
+- The trial's marked shots found the page dropping the state when a project, a paste or a prefab opened a model built
+  broken (scene_pieces `addedObject` kept a state on no made piece): it drew the whole model, and a save from the page
+  would have lost the state. Fixed the same day; the browser run `breaking` pastes one.
 
 ### F-768 · A model and its wreck in one file: the wreck is the file's top-level objects named so
 **Built** (19 December 2026, stage B3, the asset library plan's D26; offline). F-714.

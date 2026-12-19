@@ -3301,7 +3301,8 @@ own about which model may be a wreck or what a save refuses: it asks the server.
   with `modelBroken`, [model_wreck.js](../tools/viewer/web/model_wreck.js)'s) shows for a placed model in the map view and
   the prefab builder: Break (B) puts a model whose asset breaks in `destroyed` (its root's propState, the record's
   `state`: [piece_records.js](../tools/viewer/web/piece_records.js), [project.js](../tools/viewer/web/project.js)
-  `validAdded`, [prefabs.py](../tools/viewer/prefabs.py)), Repair takes it out, each one undo step; a model whose
+  `validAdded`, [prefabs.py](../tools/viewer/prefabs.py); kept when a project, a paste or a prefab opens it:
+  [scene_pieces.js](../tools/viewer/web/scene_pieces.js) `addedObject`), Repair takes it out, each one undo step; a model whose
   asset stays whole is told why (`brokenControls`, `brokenWhy`: [asset_breaks_rules.js](../tools/viewer/web/asset_breaks_rules.js)),
   nothing changed. Built broken it is drawn as its wreck at the asset's offset, as Show the wreck draws it, its own
   mesh put away and still picked where it stood, or as its box's outline where it leaves nothing; it has no ring, and

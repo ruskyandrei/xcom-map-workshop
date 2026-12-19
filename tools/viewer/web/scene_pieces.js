@@ -724,8 +724,10 @@ gl_Position.z = gl_Position.w * 0.999999;`);
       // (listed with its building's floor though it collides with nothing, F-148: a paste's its original's)
       initialHidesWithFloor: hidesWithFloor === true,
       initialDurability: durability,
-      // (a copy of a prop built broken, the broken props plan: its state, a paste's its original's; never a made piece's)
-      initialState: !generated && offered(template).includes(state) ? state : null,
+      // (a copy of a prop built broken, the broken props plan: its state, a paste's its original's; a made piece's never
+      // but a placed model's, destroyed: built broken, stage B3)
+      initialState: generated?.kind === 'model' ? (state === 'destroyed' ? state : null)
+        : !generated && offered(template).includes(state) ? state : null,
       // `floors` stays its original's listings (its template's, a copy's included) and `cutout` its original's: the
       // copy's own listings follow where it stands (listingsNow), as the Build lists it.
       floors: originalOf(template)?.floors ?? template.floors ?? [], prefab, partner, matrix: placed.toArray(), location, rotation,

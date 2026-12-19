@@ -244,7 +244,7 @@ class ModelBreaks:
         own = rec.get('flags') if isinstance(rec.get('flags'), dict) else None
         f = model_tiles.forecast(elements, loc, rot, self.c.grid_origin, foot, model_tiles.wreck_roles(record, own))
         self.e.forecasts[short(out) + '#wreck'] = f
-        self.c.note('model-wreck-tiles', '%s, after it breaks: its wreck %s' % (short(out), model_tiles.words(f)),
+        self.c.note('model-wreck-tiles', '%s, after it breaks, its wreck: %s' % (short(out), model_tiles.words(f)),
                     **where)
 
     def words(self, out):

@@ -239,7 +239,7 @@ class ModelEdits:
         self.forecasts[short(out)] = f
         if broken:
             # (its tiles as built: its wreck's, said as a breaking placement's wreck tiles are)
-            self.c.note('model-wreck-tiles', '%s, built broken: its wreck %s' % (short(out), model_tiles.words(f)), **where)
+            self.c.note('model-wreck-tiles', '%s, built broken as its wreck: %s' % (short(out), model_tiles.words(f)), **where)
         if f['gaps']:
             sides = sorted({w for g in f['gaps'] for w in g['ways']})
             self.c.warn('cover-gap', '%s ends in %d tile%s past its side: the game fills each, so no one stands there, '

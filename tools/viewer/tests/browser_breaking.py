@@ -613,6 +613,21 @@ def check_built_broken(page, m, b, builder=False):
         assert page.evaluate(state, piece) is None
     key(page, 'b')
     page.wait_for_function("id => viewer.roots.get(id).userData.propState === 'destroyed'", arg=piece, timeout=10000)
+    # a paste of it starts broken too (a copy's state made as a project's record makes it, scene_pieces addedObject)
+    count = page.evaluate('viewer.roots.size')
+    box = page.locator('#viewport > canvas').bounding_box()
+    cx, cy = box['x'] + box['width'] * 0.3, box['y'] + box['height'] * 0.6
+    page.keyboard.press('Control+c'); page.mouse.move(cx, cy); page.keyboard.press('Control+v')
+    page.wait_for_function('viewer.placing()?.ghost.visible', timeout=10000); page.mouse.click(cx, cy)
+    page.wait_for_function('n => viewer.roots.size === n + 1', arg=count, timeout=10000)
+    pasted = page.evaluate("""([id]) => [...viewer.roots.keys()].find(k => k !== id && viewer.roots.get(k).userData.propState === 'destroyed'
+      && viewer.roots.get(k).userData.source.added?.generated?.kind === 'model') ?? null""", [piece])
+    assert pasted, 'the paste of a model built broken did not start broken'
+    page.wait_for_function("id => viewer.modelWreck.info().broken.some(e => e.id === id && e.drawn === 'wreck')", arg=pasted, timeout=30000)
+    key(page, 'Control+z')
+    page.wait_for_function('n => viewer.roots.size === n', arg=count, timeout=10000)
+    page.evaluate('id => viewer.select(id)', piece)
+    page.wait_for_function("() => !document.querySelector('#pieceBreakBox').hidden", timeout=20000)
     page.locator('#pieceRepair').click()
     page.wait_for_function("id => !viewer.roots.get(id).userData.propState", arg=piece, timeout=10000)
     page.evaluate('() => viewer.select(null)')
