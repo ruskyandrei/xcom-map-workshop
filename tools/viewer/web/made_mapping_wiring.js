@@ -23,10 +23,13 @@
 // hooks read them).
 import * as THREE from 'three';
 import { segmented, text } from './dom_words.js';
-import { data, setTextureDrag, setTexturePicked, snapMode, textureDrag, texturePicked } from './editor_state.js';
+import { data, setTextureDrag, setTexturePicked, setZoneActive, snapMode, textureDrag, texturePicked, zoneActive,
+         zoneAnswers } from './editor_state.js';
 import { HANDLE_PICK } from './handles.js';
 import { scaleMarker } from './lights_view.js';
-import { freeRequest, toolFree } from './made_free.js';
+import { freeRequest, toolFree, zoneKey } from './made_free.js';
+import { MAPPING_ROLE, zoneOf, zoneWords } from './made_materials.js';
+import { lowered, previewAnswer, withZoneMapping } from './zone_rows.js';
 import { framePoint, MAPPING_ROLES, mappingOrigin, mappingWords, materialTiling, nextSurface, patternCorner, patternPoint,
          patternSize, sizable, sizedMapping, slidMapping, surfaceAt, surfaceExtent, surfaceMapping, surfaceOfNormal,
          surfacePlane, surfaceSlots, surfaceSteps, surfaceWords, textureNotes, turnedMapping, withMode, withSurface,
@@ -54,9 +57,22 @@ const TITLES = {
   size: snap => `The white dot: drag to size a repeat, the other way in proportion (${stepWords(snap)}, as the snap setting)`,
 };
 
+// The surface a zone of a made piece is mapped on (stage M4): a wall's face's zones on that face, a slab's top or
+// underside, a ground shape's top; a trim none.
+const ZONE_SIDE = { A: 'y1', B: 'y0' };
+function zoneSurface(kind, zone) {
+  const [X, part] = zone.includes('.') ? zone.split('.') : [null, zone];
+  const role = MAPPING_ROLE[part];
+  if (!role || (kind === 'fracWall') !== Boolean(X)) return null;
+  return { role, side: X ? ZONE_SIDE[X] : null };
+}
+
+// (`zoneAnswer(generated)`: a piece's zones' answer, made_zone_wiring.js, asked before a zone's mapping is set;
+// `wantZones(generated, fresh)`: asked again after a handle's drag)
 export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeWall, dropQueuedWall, editChanged,
                                     flashHint, gizmo, handleWall, pick, projector, rayAt, renderer, restingHint,
-                                    setWall, showPop, volumeHint, wallState, world }) {
+                                    setWall, showPop, volumeHint, wallState, world, zoneAnswer = () => Promise.resolve(null),
+                                    wantZones = () => {} }) {
   const fold = $('texFold');
   let surface = null;     // { id, role, side }: the surface the fold shows (a click, Tab, or the piece's first)
   let hover = null;       // the handle under the pointer: 'slide', 'turn' or 'size'
@@ -64,6 +80,22 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
   // ---- the piece and its surface
   // A made piece's numbers as the free form has them (an older piece's as its first edit will make them).
   const numbersOf = root => { const g = freeRequest(root.userData.source.added.generated); return { g, kind: g.kind, n: g[KEY[g.kind]] }; };
+  // The zone picked in the piece's rows (editor_state.js zoneActive, zone_rows_wiring.js) whose material the piece
+  // names: the fold shows and sets that zone's own mapping in place of the piece's surface's. { zone, s (its own
+  // mapping, else the one the Build gives it: the server's answer) }, or null.
+  function zoneTarget(root, role) {
+    if (!zoneActive || zoneActive.id !== root.userData.source.id) return null;
+    const g = freeRequest(root.userData.source.added.generated), zone = zoneActive.zone, entry = zoneOf(g, zone);
+    if (!entry || zoneSurface(g.kind, zone)?.role !== role) return null;
+    return { zone, s: entry.mapping ?? lowered(g.kind, zone, zoneAnswers.get(zoneKey(g)) ?? null) };
+  }
+  const shownMapping = (root, n, role) => { const z = zoneTarget(root, role); return z ? z.s : surfaceMapping(n, role); };
+  // a click or Tab picking another surface lets the zone go (its row no longer lit)
+  function dropZone() {
+    if (!zoneActive) return;
+    setZoneActive(null);
+    for (const el of document.querySelectorAll('.facerow.on')) el.classList.remove('on');
+  }
   // The surface toward the camera first: a wall's face on the camera's side, a slab's top from above.
   function firstSurface(root, kind, n) {
     root.updateMatrixWorld(true);
@@ -74,6 +106,9 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
   }
   function surfaceOf(root) {
     const { kind, n } = numbersOf(root), id = root.userData.source.id;
+    // (a zone picked in the rows: its surface)
+    const z = zoneActive?.id === id ? zoneSurface(kind, zoneActive.zone) : null;
+    if (z) return (surface = { id, ...z });
     if (!surface || surface.id !== id || !MAPPING_ROLES[kind].includes(surface.role)) surface = { id, ...firstSurface(root, kind, n) };
     return surface;
   }
@@ -103,19 +138,24 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
   // ---- the fold
   function texturePanel(root, tool) {
     const { kind, n } = numbersOf(root);
-    // (after the Look row: a wall's face rows are over it, the wall faces from any look plan)
-    const look = $(BOX[kind]).querySelector('.lookrow');
+    // (after the Look row: a wall's face rows are over it, the wall faces from any look plan; and after its Body or
+    // Underside fold, the zone rows', stage M4)
+    const look = $(BOX[kind]).querySelector('.zonefold') ?? $(BOX[kind]).querySelector('.lookrow');
     if (look.nextElementSibling !== fold) look.after(fold);
-    const at = surfaceOf(root), s = surfaceMapping(n, at.role), off = !tool || !s;
-    $('texFoldVal').textContent = mappingWords(at.role, s);
-    $('texSurface').textContent = surfaceWords(kind, at);
+    const at = surfaceOf(root), z = zoneTarget(root, at.role), s = z ? z.s : surfaceMapping(n, at.role), off = !tool || !s;
+    const words = zoneWords(z?.zone ?? 'x');
+    $('texFoldVal').textContent = z ? mappingWords(at.role, s).replace(/^[^:]+/, words) : mappingWords(at.role, s);
+    $('texSurface').textContent = z ? `${words[0].toUpperCase()}${words.slice(1)}, picked in its rows: its material's mapping`
+      + ` (Original: the one the Build gives its material${s ? ', shown here' : ''}); a click on a surface picks the piece's own again`
+      : surfaceWords(kind, at);
+    $('texMode').querySelector('[data-value="along"]').hidden = !(at.role === 'faces' || at.role === 'sides');
     // (what the look draws there: a part of a larger texture, no face on a side, several materials up a wall; and the
     // pattern's real size where its materials' own tiling is known, which the Repeat row says it isn't otherwise)
     const size = patternSize(s, surfaceTilings(root, kind, n, at));
     $('texNotes').replaceChildren();
     for (const note of [...textureNotes(kind, n, at), size.note].filter(Boolean)) text($('texNotes'), 'div', note);
     $('texRepeat').title = REPEAT_TITLE + (size.known ? '' : UNKNOWN_SCALE);
-    $('texMode').value = s ? s.mode : 'original';
+    $('texMode').value = s ? (s.mode === 'size' && s.modeV === 'fit' ? 'along' : s.mode) : 'original';
     for (const b of $('texMode').querySelectorAll('button')) b.disabled = !tool;
     // (a field being typed in keeps what is typed)
     const put = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
@@ -137,8 +177,22 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
   });
   // A change of the surface's mapping, one undo step: `change(kind, numbers)` gives the new numbers, the same ones for
   // no change, or null for a value they cannot take (false then).
-  function changeMapping(change) {
+  // (a zone picked in the rows, `p` the piece and its surface: the change made on the zone's mapping, set once the
+  // server's answer for the new zones is had, so the piece is drawn in it at once)
+  function changeMapping(change, p = null) {
     let refused = false;
+    const z = p ? zoneTarget(p.root, p.at.role) : null;
+    if (z) {
+      const before = wallState(p.root), g = freeRequest(before.generated), n = g[KEY[g.kind]];
+      const fake = withSurface(n, p.at.role, z.s), next = change(g.kind, fake);
+      if (next === null) return false;
+      if (next === fake) return true;
+      const r = withZoneMapping(g, z.zone, surfaceMapping(next, p.at.role));
+      if (r.problem) { flashHint(`It can't take it: ${r.problem.words}`); return false; }
+      const after = { ...before, generated: r.generated };
+      zoneAnswer(r.generated).then(() => { setWall(p.root, after, before); refresh(p.root); });
+      return true;
+    }
     changeWall(st => {
       const g = freeRequest(st.generated), key = KEY[g.kind], n = g[key], next = change(g.kind, n);
       if (next === null) refused = true;
@@ -150,7 +204,7 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
   segmented($('texMode'), () => {
     const p = pickedRoot();
     if (!p) return;
-    changeMapping((kind, n) => withMode(kind, n, p.at.role, $('texMode').value));
+    changeMapping((kind, n) => withMode(kind, n, p.at.role, $('texMode').value), p);
     refresh(p.root);
     document.activeElement?.blur?.();
   });
@@ -161,7 +215,7 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
       const p = pickedRoot();
       if (!p) return;
       const value = input.value.trim() === '' ? Number.NaN : Number(input.value);
-      if (!changeMapping((kind, n) => withValue(n, p.at.role, field, value)))
+      if (!changeMapping((kind, n) => withValue(n, p.at.role, field, value), p))
         flashHint(field === 'u' || field === 'v' ? 'A repeat is a number above 0' : 'It takes a number');
       refresh(p.root);       // (a value it could not take put back)
     });
@@ -173,13 +227,13 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
   for (const [id, field] of [['texFlipU', 'flipU'], ['texFlipV', 'flipV'], ['texWorld', 'world']]) {
     $(id).addEventListener('change', e => {
       const p = pickedRoot();
-      if (p) { changeMapping((kind, n) => withValue(n, p.at.role, field, e.target.checked)); refresh(p.root); }
+      if (p) { changeMapping((kind, n) => withValue(n, p.at.role, field, e.target.checked), p); refresh(p.root); }
       e.target.blur();
     });
   }
   $('texReset').onclick = e => {
     const p = pickedRoot();
-    if (p) { changeMapping((kind, n) => withMode(kind, n, p.at.role, 'original')); refresh(p.root); }
+    if (p) { changeMapping((kind, n) => withMode(kind, n, p.at.role, 'original'), p); refresh(p.root); }
     e.currentTarget.blur();
   };
 
@@ -199,6 +253,7 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
         : kind === 'fracSlab' ? "A floor's edges keep its look's texture: its top and underside take a mapping" : 'Its bottom is not drawn');
       return true;
     }
+    dropZone();
     surface = { id: root.userData.source.id, side: null, ...at };
     refresh(root);
     flashHint(`${surfaceWords(kind, surface)} · picked`);
@@ -208,7 +263,9 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
   function stepSurface(step) {
     const root = texturePicked ? syncPicked() : null;
     if (!root) return false;
-    surface = { id: root.userData.source.id, side: null, ...nextSurface(root.userData.source.added.generated.kind, surfaceOf(root), step) };
+    const from = surfaceOf(root);
+    dropZone();
+    surface = { id: root.userData.source.id, side: null, ...nextSurface(root.userData.source.added.generated.kind, from, step) };
     refresh(root);
     flashHint(`${surfaceWords(root.userData.source.added.generated.kind, surface)} · picked`);
     return true;
@@ -256,7 +313,7 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
     const m = root.matrixWorld, toView = p => new THREE.Vector3(p[0], p[2], p[1]).applyMatrix4(m);
     const plane = surfacePlane(kind, n, picked);
     const out = { root, kind, n, picked, plane, edges: (plane ? rectangle(plane, surfaceExtent(kind, n, picked.role)) : boxEdges(n)).map(([p, q]) => [toView(p), toView(q)]) };
-    const s = surfaceMapping(n, picked.role);
+    const s = shownMapping(root, n, picked.role);
     if (!plane || !s) return out;
     const extent = surfaceExtent(kind, n, picked.role), origin = textureDrag?.origin ?? originOf(root, kind, n, picked.role);
     const corner = textureDrag?.corner ?? patternCorner(s, extent, origin, [(extent[0] + extent[1]) / 2, (extent[2] + extent[3]) / 2]);
@@ -402,7 +459,7 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
     const d = { root, which, kind: h.kind, picked: { ...h.picked }, pointerId: e.pointerId, before: wallState(root), s: h.s,
                 extent: h.extent, origin: h.origin, corner: h.corner, at: h.at, reach: h.reach, ringPx: h.ringPx,
                 frame: h.plane, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(normal, p0), inverse: m.clone().invert(),
-                after: null, shown: null };
+                after: null, shown: null, zone: zoneTarget(root, h.picked.role)?.zone ?? null, previews: [] };
     d.from = onSurface(e, d);
     if (!d.from) return false;
     if (which === 'turn') { d.last = Math.atan2(d.from[1] - d.at[1], d.from[0] - d.at[0]); d.turned = 0; }
@@ -438,7 +495,21 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
       s = sizedMapping(d.s, d.extent, d.origin, d.corner, d.reach, d.t0, t, d.up ? steps.up : steps.across);
       words = `${s.mode === 'count' ? 'Count' : 'Repeat'} ${num(s.u)} × ${num(s.v)} (${stepWords(snapMode, { up: d.up })})`;
     }
-    const g = freeRequest(d.before.generated), key = KEY[g.kind], numbers = withSurface(g[key], d.picked.role, s);
+    const g = freeRequest(d.before.generated), key = KEY[g.kind];
+    if (d.zone) {
+      // (a zone picked in the rows: its own mapping, drawn at once from the answer the piece had with this mapping in it,
+      // which the server's own answer replaces when the drag ends: zone_rows.js previewAnswer)
+      const r = withZoneMapping(g, d.zone, s), shown = JSON.stringify(s);
+      if (r.problem || shown === d.shown) return;
+      d.shown = shown;
+      d.after = { generated: r.generated, location: d.before.location, rotation: d.before.rotation };
+      const was = zoneAnswers.get(zoneKey(d.before.generated)), k = zoneKey(r.generated), preview = previewAnswer(g.kind, d.zone, was, s);
+      if (preview && k && !zoneAnswers.has(k)) { zoneAnswers.set(k, preview); d.previews.push(k); }
+      applyWallSoon(d.root, d.after);
+      volumeHint(`${zoneWords(d.zone)}: ${words} · Esc puts it back`);
+      return;
+    }
+    const numbers = withSurface(g[key], d.picked.role, s);
     if (!toolFree(g.kind, numbers)) return;
     const shown = JSON.stringify(numbers.mapping);
     if (shown === d.shown) return;
@@ -455,8 +526,12 @@ export function createMadeMapping({ $, applyWall, applyWallSoon, camera, changeW
     dropQueuedWall(d.root);
     try { renderer.domElement.releasePointerCapture(d.pointerId); } catch { /* released */ }
     renderer.domElement.style.cursor = '';
+    // (a zone's drag: the previews kept meanwhile given up but the one it ends on, which the server's answer replaces)
+    const last = keep && d.after && d.zone ? zoneKey(d.after.generated) : null;
+    for (const k of d.previews ?? []) if (k !== last) zoneAnswers.delete(k);
     if (keep && d.after) setWall(d.root, d.after, d.before);
     else applyWall(d.root, d.before);
+    if (last && d.previews.includes(last)) wantZones(d.after.generated, true);
     restingHint(); editChanged();
     return true;
   }

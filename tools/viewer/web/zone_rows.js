@@ -13,7 +13,7 @@
 // Here too: a piece's zones' slots from its look's zone table (pieceZones), a zone's mapping read and written
 // (zoneMapping, withZoneMapping) and the mapping the Build gives a zone that names none (lowered: the server's
 // answer's slotMapping or surfaces). Pure: it imports made_materials.js and made_zones.js.
-import { bases, gameZone, LATER, MAPPING_ROLE, pathOf, setZone, STATUS_WORDS, ZONES, zoneOf } from './made_materials.js';
+import { bases, faceBase, gameZone, isEntry, LATER, MAPPING_ROLE, pathOf, setZone, STATUS_WORDS, ZONES, zoneOf } from './made_materials.js';
 import { ID_LOOK_ZONES, pieceSlots } from './made_zones.js';
 
 /** Each kind's zone rows, in the panel's order: { zone, label, face?, fold?, tag?, title }. */
@@ -123,6 +123,30 @@ export function withZoneMapping(g, zone, surface) {
   if (!MAPPING_ROLE[zone.split('.').pop()]) return { problem: { code: 'zone-mapping', words: "a trim's strips keep their own mapping" } };
   const { mapping: _was, ...rest } = entry;
   return setZone(g, zone, surface ? { ...rest, mapping: structuredClone(surface) } : rest);
+}
+/** A wall's numbers `n` with face X's zones taken out (its surface and band; what it shows kept): a whole look chosen
+ *  for the face replaces them (the plan, 12.2). */
+export function withoutFaceZones(n, X) {
+  const v = n?.sides?.[X];
+  if (!isEntry(v)) return n;
+  const sides = { ...n.sides }, base = faceBase(v, X);
+  if (base === X) delete sides[X]; else sides[X] = base;
+  const { sides: _was, ...rest } = n;
+  return Object.keys(sides).length ? { ...rest, sides } : rest;
+}
+/** The server's answer for a piece as a texture handle's drag shows it before the server answers again: the zone's
+ *  mapping `surface` in place of the one it had (a wall face's zone's slotMapping entry, a slab's surface, a ground
+ *  top's top and sides); null where the zone is not one the answer names. The server's answer replaces it when the
+ *  drag ends. */
+export function previewAnswer(kind, zone, answer, surface) {
+  const row = (answer?.rows ?? []).find(r => r.zone === zone);
+  if (!row || row.status !== 'named') return null;
+  if (kind === 'fracWall') {
+    const slots = JSON.stringify(row.slots ?? []), list = (answer.slotMapping ?? []).filter(m => JSON.stringify(m.slots) !== slots);
+    return { ...answer, slotMapping: [...list, { face: zone[0], slots: [...(row.slots ?? [])], surface: structuredClone(surface) }] };
+  }
+  const roles = kind === 'ground' ? ['top', 'sides'] : [zone];
+  return { ...answer, surfaces: { ...(answer.surfaces ?? {}), ...Object.fromEntries(roles.map(r => [r, structuredClone(surface)])) } };
 }
 /** The mapping the Build gives a zone that names a material but no mapping of its own (the server's lowering: a wall
  *  face's zone's slotMapping entry, a slab's or ground shape's surfaces), or null (the look's own, or the piece's). */

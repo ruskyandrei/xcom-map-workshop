@@ -6549,6 +6549,27 @@ URB_Bar).
   own: the master's). The trial writes it, and the control copied with the same pictures, into the staged map as
   objects of the map, the made pieces' slots pointed at them. What a later stage needs is in the plan's report.
 
+## The material picker (the asset library plan, stage M4)
+
+### F-760 · A zone's texture handles stand on its whole face, not on the zone
+**Open** (19 December 2026, stage M4; [KB-142](../KNOWN-BUGS.md)).
+- With a zone row picked, the Texture mapping fold's fields set the zone's own mapping and the piece is drawn in it
+  (the server lowers it over the zone's slots: frac_wall.mapped_faces). The handles in the view are placed by the
+  piece's surface's extent (`made_mapping.surfaceExtent`: a wall's whole face), so for a band or a face's zone mapped
+  Fit or Along up its height the dot and the white dot stand where the pattern would be on the whole face, above or
+  below the band. A slide along the wall and a turn act as they should; a size drag up the wall is out by the zone's
+  height against the face's.
+- **So** the handles need the zone's slots' heights (the look's recipe) to stand on it.
+
+### F-761 · The picker's list and its pictures: how fast
+**Measured** (19 December 2026, stage M4, a scratch cache of 5,025 indexed materials, headless software drawing).
+- `POST /materials/offer.json {on: wall}`: 134 ms the first time, 75 ms after, about 1.5 MB of JSON, kept while the
+  index's file is unchanged; 2,954 offered, 738 not (572 with no static lighting, 165 with unknown shaders, 1 refused),
+  1,333 of levels' own left out.
+- The Materials side shows each group one row of cards until opened (57 cards at first at 1280 wide), each with its
+  colour texture's swatch at once; a sample is drawn for the cards in view first, one a frame: 9 drawn in 5 s with
+  software drawing, each kept by the server (`/library/pictures/<key>.png`) and shown at once the next time.
+
 ## Models that break (the asset library plan, stage B0)
 
 Read offline on 18 December 2026 over the 152 maps a project can be made on (41,262 props), with

@@ -44,10 +44,11 @@ export function createZoneWiring({ applyWall, wallState, madeShape, material, ma
     return { ids, unread };
   }
   // The answer of a piece's zones (asked of the server once a key; a failure answers with nothing drawn)
-  function answerOf(generated) {
+  // (`fresh`: asked again over what is kept, which a texture handle's drag kept a preview of: zone_rows.js previewAnswer)
+  function answerOf(generated, fresh = false) {
     const key = zoneKey(generated);
     if (!key) return Promise.resolve(null);
-    if (zoneAnswers.has(key)) return Promise.resolve(zoneAnswers.get(key));
+    if (zoneAnswers.has(key) && !fresh) return Promise.resolve(zoneAnswers.get(key));
     if (asked.has(key)) return asked.get(key);
     const asking = (async () => {
       let answer;
@@ -68,10 +69,10 @@ export function createZoneWiring({ applyWall, wallState, madeShape, material, ma
   }
   /** A piece's zones wanted by the drawing (scene_pieces.js madeShapeOf): asked once, then every piece of that key drawn
    *  again in them. */
-  function wantZones(generated) {
+  function wantZones(generated, fresh = false) {
     const key = zoneKey(generated);
-    if (!key || zoneAnswers.has(key) || asked.has(key)) return;
-    answerOf(generated).then(() => {
+    if (!key || (zoneAnswers.has(key) && !fresh) || asked.has(key)) return;
+    answerOf(generated, fresh).then(() => {
       for (const r of roots.values()) {
         const g = r.userData.source.added?.generated;
         if (!r.userData.deleted && isFree(g) && zoneKey(g) === key) applyWall(r, wallState(r));
@@ -123,5 +124,7 @@ export function createZoneWiring({ applyWall, wallState, madeShape, material, ma
                                                                name: data.materials[root.userData.source.materials?.[s]]?.name ?? null })),
              line: zoneLine(g, answer) };
   }
-  return { loadZoneMaterials, prepareZones, setZoneMaterial, wantZones, zoneMaterialOf };
+  // (the zone rows' too, zone_rows_wiring.js: a piece's answer read before a choice is set, so it is drawn in it at
+  // once; a card's material's record for its sample)
+  return { loadZoneMaterials, materialRecords: records, prepareZones, setZoneMaterial, wantZones, zoneAnswer: answerOf, zoneMaterialOf };
 }

@@ -26,6 +26,7 @@ import { recall, remember } from './storage.js';
 import { faceLooks, faceNeeds, faceOf, faceWords, matchedFace, other, withBody, withFace } from './wall_faces.js';
 import { openingsInLook, SLAB_LOOKS, slabLookOf, storeysInLook, WALL_LOOKS, wallThickness, withStoreys } from './walls.js';
 import { plural, short } from './dom_words.js';
+import { withoutFaceZones } from './zone_rows.js';
 
 export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera, changeGroups, deleteNow, flashHint, gizmo, gltfLoader,
                                         isMadeGround, isMadeSlab, isMadeWall, isPlain, madeRequest, madeRoot,
@@ -116,7 +117,9 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
   //  `face` ({ wall, X, ownEntry }: a made wall's numbers, the face, its own look's catalogue entry) opens it in face
   //  mode (the wall faces from any look plan, D1): every side of every look a card of its own, its sample seen from that
   //  side, a choice onChoose(look, side); a side the wall is too thin for (wall_faces.js faceNeeds) can't be chosen.
-  async function openLookPicker(kind, { onChoose, title = null, sample = null, current = null, face = null }) {
+  //  `materials` (zone_rows_wiring.js materialsFor: a zone of a made piece) gives it its Materials side too.
+  //  (`side`: the side it opens on, 'looks' or 'materials'; else the one last used)
+  async function openLookPicker(kind, { onChoose, title = null, sample = null, current = null, face = null, materials = null, side = null }) {
     const list = await loadLooks(kind);
     if (list.error) { flashHint(`${list.error}: the editor asks again when the looks are opened again`); return; }
     stopWallDrawing(); stopPlacing();
@@ -135,18 +138,22 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
       ...(face ? { faces: true, faceWords, disabled: thin } : {}),
       onChoose: (entry, side) => onChoose(lookFromEntry(kind, entry), side),
       onPick: () => startLookPick(kind, onChoose, Boolean(face)),
+      ...(materials ? { materials, side, verbShort: face ? `it sets the face's look, its surface and band its look's own` : 'it sets the piece\'s look' } : {}),
     });
   }
   function closeLookPicker() { lookPicker?.close(); }
   // The eyedropper: the next click in the view takes the look of the piece under it.
   // (lookPicking, { kind, onChoose }: editor_state.js)
   // (`faces`: a face's look, which takes the side of the piece clicked that faces the camera: pickedSide)
-  function startLookPick(kind, onChoose = null, faces = false) {
+  // (`material` { where, pick(hit) (true: given, the eyedropper stops), look (Shift+click: a face's whole look, or null) }:
+  // the material of the section clicked for a zone of a made piece, zone_rows_wiring.js)
+  function startLookPick(kind, onChoose = null, faces = false, material = null) {
     closeLookPicker(); stopWallDrawing(); stopPlacing();
-    setLookPicking({ kind, onChoose, faces });
+    setLookPicking({ kind, onChoose, faces, material });
     gizmo.hold(true);
     renderer.domElement.style.cursor = 'crosshair';
-    flashHint(`Click a piece in the view to draw ${LOOK_NOUNS[kind] === 'ground' ? 'ground' : `${LOOK_NOUNS[kind]}s`} in its look (this map's, a copy, or one from another map) · Esc cancels`);
+    flashHint(material ? `Pick from the view: click a surface to give ${material.where} its material${material.look ? ' · Shift+click: its whole look' : ''} · Esc stops`
+      : `Click a piece in the view to draw ${LOOK_NOUNS[kind] === 'ground' ? 'ground' : `${LOOK_NOUNS[kind]}s`} in its look (this map's, a copy, or one from another map) · Esc cancels`);
   }
   function stopLookPick() { if (lookPicking) gizmo.hold(false); setLookPicking(null); renderer.domElement.style.cursor = ''; }
   /** The look of a piece in the view: { kind, cat, source } (its catalogue entry and donor placing), or { why }. A made
@@ -187,9 +194,15 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
     y -= frame.centre ?? 0;
     return { cat: found.cat, source: found.source, side: y >= 0 ? 'A' : 'B' };
   }
-  async function lookPickAt(x, y) {
+  async function lookPickAt(x, y, shift = false) {
     const want = lookPicking;
     const hit = pick(x, y), src = hit ? roots.get(hit.object.userData.objectId)?.userData.source : null;
+    // (a zone's material: the section clicked, judged for the piece; Shift+click a face's whole look, as below)
+    if (want.material && !(shift && want.material.look)) {
+      if (await want.material.pick(hit)) stopLookPick();
+      return;
+    }
+    if (want.material) want.onChoose = want.material.look;
     if (!src) { flashHint('Nothing there: click a wall, a floor or roof, or a ground piece · Esc cancels'); return; }
     const unread = (await Promise.all(['wall', 'slab', 'ground'].map(kind => loadLooks(kind)))).find(l => l.error);
     if (unread) { flashHint(`${unread.error}: click again to ask again · Esc cancels`); return; }
@@ -369,15 +382,18 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
   /** Face X of a made wall (and the walls a look change takes with it: lookTargets) shows `side` of `look` (lookFromEntry's,
    *  from the picker or the eyedropper), in one undo step: face A's look is the wall's own, so a new one makes the walls
    *  again in it, face B keeping what it showed (wall_faces.js withBody); face B's is set on the walls as they are. */
-  async function setWallFace(root, X, look, side) {
+  //  `dropZones` (a whole look chosen where the picker offers materials too, the asset library plan 12.2): the face's
+  //  surface and band its new look's own, the game materials they named taken out (zone_rows.js withoutFaceZones).
+  async function setWallFace(root, X, look, side, { dropZones = false } = {}) {
     const words = `face ${X === 'A' ? 1 : 2} ${look.name.toLowerCase()}, ${faceWords(catalogued('wall', look.donor), side) || `side ${side}`}`;
+    const drop = n => (dropZones ? withoutFaceZones(n, X) : n);
     if (X === 'A') {
       // (the old look, written for face B where it showed it: at the measurer version the catalogue was read at)
       const measure = donorLook('wall', { mesh: WALL_LOOKS[0].mesh }).measure;
-      await setMadeLook(root, 'wall', look, { reshape: (n, plain) => withBody(n, look.donor, side, { plain, measure }), words });
+      await setMadeLook(root, 'wall', look, { reshape: (n, plain) => drop(withBody(n, look.donor, side, { plain, measure })), words });
       return;
     }
-    await changeFaces(root, n => withFace(n, 'B', look.donor, side), `Its ${words}`);
+    await changeFaces(root, n => drop(withFace(n, 'B', look.donor, side)), `Its ${words}`);
   }
   /** The matching face of face X (wall_faces.js matchedFace: the other side of the look the other face shows), on the
    *  wall and the walls a look change takes with it, one undo step; face A matching a face B of another look takes that
@@ -427,6 +443,6 @@ export function createMadeLooksWiring({ $, applyWall, assetUrl, boundsOf, camera
                                          sample: root.userData.source.added.generated.ground?.shape ?? 'patch' });
   };
 
-  return { closeLookPicker, faceTemplate, loadFaceTemplates, lookPickAt, lookRow, matchFace, openLookPicker, prepareSample,
+  return { closeLookPicker, faceTemplate, loadFaceTemplates, lookPickAt, lookRow, lookTargets, matchFace, openLookPicker, prepareSample,
            setMadeLook, setWallFace, startLookPick, stopLookPick, storedLook, wantFaceTemplate };
 }

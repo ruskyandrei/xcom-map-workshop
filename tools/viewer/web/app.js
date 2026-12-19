@@ -58,6 +58,7 @@ import { createLibraryTemplates } from './library_templates.js';
 import { createClipboard } from './clipboard.js';
 import { createMadeLooksWiring } from './made_looks_wiring.js';
 import { createZoneWiring } from './made_zone_wiring.js';
+import { createZoneRows } from './zone_rows_wiring.js';
 import { createMadeDrawing } from './made_drawing.js';
 import { createMadeHandles } from './made_handles.js';
 import { createMadeMapping } from './made_mapping_wiring.js';
@@ -969,7 +970,7 @@ const zones = createZoneWiring({ applyWall: (root, state) => applyWall(root, sta
                                  madeShape, material, materialCache, materialKey, track });
 // The made pieces' looks (made_looks_wiring.js): the look each tool draws in, the look picker's samples and choice,
 // the eyedropper, a made piece's look changed and its Look row.
-const { closeLookPicker, loadFaceTemplates, lookPickAt, lookRow, matchFace, openLookPicker, prepareSample,
+const { closeLookPicker, loadFaceTemplates, lookPickAt, lookRow, lookTargets, matchFace, openLookPicker, prepareSample,
         setMadeLook, setWallFace, startLookPick, stopLookPick, storedLook, wantFaceTemplate } = createMadeLooksWiring({
   $, applyWall, assetUrl, boundsOf, camera, changeGroups, flashHint, gizmo, gltfLoader, isMadeGround, isMadeSlab, isMadeWall, isPlain,
   madeRequest, madeRoot, madeShape, material, materialCache, materialKey, memberOf, memberRecord, movedMatrix,
@@ -977,6 +978,10 @@ const { closeLookPicker, loadFaceTemplates, lookPickAt, lookRow, matchFace, open
   // (made further down: called through, since they are not made yet while this runs)
   deleteNow: (quiet, only) => deleteNow(quiet, only),
   startWallDrawing: (look, options) => startWallDrawing(look, options), stopWallDrawing: () => stopWallDrawing() });
+// A made piece's game materials by zone, picked (zone_rows_wiring.js): the panel's zone rows, the look picker's
+// Materials side for a zone, Reset, the row picked and the eyedropper's material (I).
+const zoneRows = createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, material, materialCache, materialKey, openLookPicker,
+                                  select, setMadeLook, setWall, setWallFace, startLookPick, track, wallState, zones });
 // The made pieces' drawing (made_drawing.js): the Build menu, and a wall, room, floor, roof or ground shape drawn.
 const { BUILD_TOOLS, endWallDraw, moveWallDraw, startBuild, startWallDraw, startWallDrawing, stopWallDrawing, wallGhost,
         wallHint } = createMadeDrawing({
@@ -990,7 +995,8 @@ const { BUILD_TOOLS, endWallDraw, moveWallDraw, startBuild, startWallDraw, start
 const { endTextureDrag, hoverTextureHandle, moveTextureDrag, pickSurface, showFace, startTextureDrag, stepSurface,
         textureHandleNear, textureHandleScreens, texturePanel, textureSurfaceAt, updateTextureHandles } = createMadeMapping({
   $, applyWall, applyWallSoon, camera, changeWall, dropQueuedWall, editChanged, flashHint, gizmo, handleWall, pick,
-  projector, rayAt, renderer, restingHint, setWall, showPop, volumeHint, wallState, world });
+  projector, rayAt, renderer, restingHint, setWall, showPop, volumeHint, wallState, world,
+  zoneAnswer: g => zones.zoneAnswer(g), wantZones: (g, fresh) => zones.wantZones(g, fresh) });
 // The Mirror command (mirror.js, the size tool plan): what is picked reflected across the gizmo's pivot plane, one undo
 // step; the Place fold's Mirror buttons and Alt+X, Alt+Y and Alt+Z start it (Shift: a mirrored copy).
 const { mirror } = createMirror({
@@ -1017,7 +1023,7 @@ const { addWallOpening, deleteWallOpening, groundPanel, roomOfSelection, slabPan
         wallPanel } = createMadePanel({
   $, boxOf, changeWall, flashHint, gizmo, handleWall, isMadeGround, isMadeSlab, isMadeWall, isPlain, liveKeys,
   liveMembers, lookRow, madeRoot, madeWallRoot, matchFace, openLookPicker, originalOf, plainLook, selectionGroup, setMadeLook,
-  setWall, setWallFace, showFace, slabTilesOf, texturePanel, wallLookOf, wallPiecesWords, wallState,
+  setWall, setWallFace, showFace, slabTilesOf, texturePanel, wallLookOf, wallPiecesWords, wallState, zones: zoneRows,
   // (made further down: called through, since it is not made yet while this runs)
   breakRow: (kind, g, keeps) => breakRow(kind, g, keeps) });
 // Break and Repair (made_breaking.js): blasts set off on a made wall, floor or roof, or on one of the map's own
@@ -1570,7 +1576,7 @@ const { frame, panCamera, setSnapMode, syncTools } = createNavigation({
   showOpen, showPieces, showPop, spawnDeletable, spawnDeleted, spawnEntry, spawnMovable, startBreak, startLookPick, stepSurface, stopBreak,
   stopLookPick, stopPickBox, stopPlacing, stopSpawnPlacing, stopWallDrawing, stopZonePlacing, sun, takePickBox,
   TURNED_KINDS, turnPicks, turnZone, undoStep, viewByKey, volumePanel, wallGhost, wallHint, diagonalKey, patchKey, mirror, sizeWhy,
-  cancelSizeDrag,
+  cancelSizeDrag, zoneRows,
   // (a let startScene sets: called through)
   applyLighting: () => applyLighting() });
 window.addEventListener('beforeunload', e => { if (!leaving && unsavedDocument()) e.preventDefault(); });
