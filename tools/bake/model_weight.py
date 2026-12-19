@@ -1,10 +1,12 @@
 """What the user's assets add to a built map (the asset library plan, 10.8, its measured side): read from the final
 package, compressed, after the Build's last stage, for each asset its exports' bytes by kind, and two totals.
 
-    measure(package, fixture, source) -> table
+    measure(package, fixture, source, brought) -> table
                                             `package` the built map (its file), `fixture` the copy tool's manifest (its
                                             nativeCopies `generatedWalls`, `models` and `copies`), `source` the map it
-                                            was built from (None: no master counted as brought)
+                                            was built from (None: no master counted as brought), `brought` the
+                                            transplant's `breakAssets` rows (the effects and sounds it brought for
+                                            breaking models, with the paths of what each brought; None: none)
     master_rows(q, path, holder) -> [name]  what bringing the master Material `path` of the package `q` adds to a map
                                             that holds the paths `holder` (None: nothing of it): the master, its
                                             subobjects (expressions), the textures they name and its physical
@@ -13,12 +15,15 @@ package, compressed, after the Build's last stage, for each asset its exports' b
                                             entry (a later stage weighs what a Build would write with it)
     line(table) -> text                     the build log's one line
 
-The kinds: `mesh` (each distinct mesh of the asset with its body setup: its vertex and index buffers and collision),
+The kinds: `mesh` (each distinct mesh of the asset with its body setup: its vertex and index buffers and collision; a
+breaking model's wreck is a mesh of the wreck's asset, its pictures and instances the wreck's as any model's),
 `material` (each slot's instance, and a base's master the Build brought into a map that lacked it for a slot written by
 the recipe: material_bases.needs), `texture` (each distinct texture's mips, DXT1 or DXT5), `light` (each placement's own
-lightmaps and shadow map). Counting: a texture shared by slots or assets once (with the asset that wrote it), a mesh
-once a distinct variant (an asset placed at two scales is two meshes; a slot's backs are triangles of it), a master once
-a map (with the first asset that needs it), light once a placement.
+lightmaps and shadow map, and a wreck's own shadow map where it is lit), `effect` (the effects and sounds a breaking
+model plays that the Build brought into a map lacking them: break_presets.py). Counting: a texture shared by slots or
+assets once (with the asset that wrote it), a mesh once a distinct variant (an asset placed at two scales is two
+meshes; a slot's backs are triangles of it), a master once a map (with the first asset that needs it), an effect or
+sound once a map (with the first asset by id that plays it), light once a placement.
 
     disk     the asset's exports compressed alone by the Build's compressor (lzo1x in BLOCK blocks, as
              package_edit.compress_written stores a map's): what the asset adds to the file, near enough
@@ -33,11 +38,11 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'upk'))
 import lzo1x  # noqa: E402
 
-WEIGHT_VERSION = 3          # 2: each placement's shadow map and its own texture counted (F-695, KB-114); 3: a brought
-                            # base master counted (L1d)
+WEIGHT_VERSION = 4          # 2: each placement's shadow map and its own texture counted (F-695, KB-114); 3: a brought
+                            # base master counted (L1d); 4: a wreck's mesh and the brought effects and sounds (B1)
 BLOCK = 0x20000         # the compressed blocks' unpacked size (the game's packages' and the Build's)
 BLOCK_HEADER = 8        # each block's entry in its chunk's table (packed and unpacked sizes)
-KINDS = ('mesh', 'material', 'texture', 'light')
+KINDS = ('mesh', 'material', 'texture', 'light', 'effect')
 
 
 def compressed_alone(data):
@@ -84,6 +89,11 @@ def rows_of(fixture):
             rows.append(dict(asset=asset, kind=kind, name=name, **extra))
     for r in walls:
         add(r['asset'], 'mesh', r.get('mesh'))
+    for r in walls:
+        # (a breaking model's wreck: its asset's mesh, once a variant however many placements leave it)
+        w = (r.get('breaks') or {}).get('wreck') if isinstance(r.get('breaks'), dict) else None
+        if isinstance(w, dict) and w.get('name'):
+            add(w['asset'], 'mesh', 'XComMapEdGeo.' + w['name'], wreckOf=r['asset'])
     for t in written.get('textures') or []:
         add(t['asset'], 'texture', 'XComMapEdGeo.Materials.' + t['name'], role=t['role'])
     for i in written.get('instances') or []:
@@ -127,11 +137,26 @@ def master_rows(q, path, holder=None):
     return [n for n in dict.fromkeys(out) if n not in holder]
 
 
-def measure(package, fixture, source=None):
+def effect_rows(fixture, brought):
+    """The `effect` rows of what the transplant brought for breaking models (its `breakAssets` rows with `names`), each
+    with the first asset by id whose placement plays it (the walls' `breaks.plays`)."""
+    walls = [r for r in ((fixture or {}).get('nativeCopies') or {}).get('generatedWalls') or []
+             if r.get('kind') == 'model' and isinstance(r.get('breaks'), dict)]
+    rows = []
+    for b in brought or []:
+        users = sorted(r['asset'] for r in walls if b.get('path') in (r['breaks'].get('plays') or []))
+        if users and not b.get('already'):
+            rows += [dict(asset=users[0], kind='effect', name=n, brought=True, plays=b['path']) for n in b.get('names') or []]
+    return rows
+
+
+def measure(package, fixture, source=None, brought=None):
     """The table (weigh's) of the built map `package` read back (the module's notes)."""
     from package import Package
     q = Package(str(package))
     rows = rows_of(fixture)
+    have = {r['name'] for r in rows}
+    rows += [r for r in effect_rows(fixture, brought) if r['name'] not in have and not have.add(r['name'])]
     if source is not None:
         # (each base master a recipe's instance names that the map it was built from lacked: brought by the staging)
         import material_bases
@@ -163,6 +188,13 @@ def measure(package, fixture, source=None):
         for name in own_light(q, comp, users):
             if name not in {x['name'] for x in rows}:
                 rows.append(dict(asset=r['asset'], kind='light', name=name, placement=r.get('placement')))
+        # (a lit wreck's own shadow map, in its destroyed record: model_breaks' wreck light)
+        shadow = ((r.get('breaks') or {}).get('record') or {}).get('shadowMap')
+        if isinstance(shadow, int) and shadow > 0:
+            tex = q.own(shadow, 'Texture') if shadow <= len(q.exports) else None
+            for name in [q.name(shadow)] + ([q.name(tex)] if tex and tex > 0 and len(users.get(tex, [shadow])) <= 1 else []):
+                if name not in {x['name'] for x in rows}:
+                    rows.append(dict(asset=r['asset'], kind='light', name=name, placement=r.get('placement'), wreck=True))
 
     def data_of(name):
         index = q.by_name.get(name)

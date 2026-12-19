@@ -184,6 +184,20 @@ BRING_BYTES = {
     'FX_Destruction_Archetypes.Cover_Destruction_Specific.Generator_96x96': 179234,
     'SoundAmbience.PropaneExplosionCue': 133567,
 }
+# (and what the same adds to a map's file, each export compressed alone as the Build stores a block:
+# model_weight.compressed_alone over the closure from its donor, DONORS; measured 19 December 2026)
+BRING_DISK = {
+    'FX_Destructible_Templates.Glass': 169820, 'FX_Destructible_Templates.Machine_Human': 91473,
+    'FX_Destructible_Templates.Masonry': 56986, 'FX_Destructible_Templates.Metal': 43831,
+    'FX_Destructible_Templates.Wood': 40860,
+    'FX_Destruction_Archetypes.Cover_Destruction_Specific.Generator_96x96': 121847,
+    'FX_Environmental_XPack.P_Sparks_Burst': 18574, 'FX_Fire_Dynamic.P_Fire_DamagedVehicle': 173839,
+    'FX_Vehicle_Destruction.P_Car_Explosion': 3526006, 'SoundAmbience.CarExplosionCue': 495423,
+    'SoundAmbience.DebrisMetalCue': 177360, 'SoundAmbience.DebrisWoodMediumCue': 225990,
+    'SoundAmbience.FireCarTruckCue': 100991, 'SoundAmbience.GlassBreakBuildingWindowCue': 299919,
+    'SoundAmbience.PropaneExplosionCue': 133089, 'SoundAmbience.StoneRubbleMediumCue': 409906,
+    'SoundFX.ElectricalSparkCue': 119024
+}
 # a map of the game's that holds each, which the Build brings it from where the map being built lacks it (URB_Bar
 # where it holds it, the control's map; else URB_Boulevard; the electrical spark's only on the alien maps)
 _BAR, _BOULEVARD = 'URB_Bar', 'URB_Boulevard'
@@ -302,6 +316,11 @@ def bring_bytes(path):
     return BRING_BYTES.get(path)
 
 
+def bring_disk(path):
+    """About what bringing `path` adds to a map's file, compressed (BRING_DISK), or None where it is not known."""
+    return BRING_DISK.get(path)
+
+
 def state():
     """The table as it stands, in a few letters: its version and what is offered (what a cache key or a test names)."""
     import hashlib
@@ -310,5 +329,6 @@ def state():
     return hashlib.sha256(json.dumps([VERSION, played, sorted(list(k) for k in TRYING)]).encode()).hexdigest()[:16]
 
 
-__all__ = ['BLASTS', 'BRING_BYTES', 'DONORS', 'EFFECTS', 'FIRE', 'OFFERED', 'STATUS_WORDS', 'TRYING', 'VERSION', 'assets_of',
-           'bring_bytes', 'burns', 'expand', 'known', 'names', 'offered', 'reach', 'state', 'status', 'words']
+__all__ = ['BLASTS', 'BRING_BYTES', 'BRING_DISK', 'DONORS', 'EFFECTS', 'FIRE', 'OFFERED', 'STATUS_WORDS', 'TRYING', 'VERSION',
+           'assets_of', 'bring_bytes', 'bring_disk', 'burns', 'expand', 'known', 'names', 'offered', 'reach', 'state', 'status',
+           'words']

@@ -31,7 +31,8 @@ BAR, NO_BAR = labpaths.test_file('XCOM_BAR_UPK', labpaths.lwr_cooked('URB_Bar.up
 
 def wreck_glb():
     g = sf.Glb()
-    textures = [g.picture(sf.png_bytes(c), n) for c, n in (((90, 60, 40), 'base'), ((128, 128, 255), 'normal'))]
+    # (its pictures its own: none the crate's, which a map would hold once, with the crate)
+    textures = [g.picture(sf.png_bytes(c), n) for c, n in (((90, 60, 40), 'base'), ((120, 130, 250), 'normal'))]
     mat = g.material('Burnt', base=textures[0], normal=textures[1])
     pos, nrm, uv, idx = sf.box_arrays((2.0, 1.0, 1.0))
     g.scene([g.node(g.mesh(pos, idx, nrm, uv, mat), name='Wreck')])
@@ -223,6 +224,30 @@ class CompiledThenBuilt(unittest.TestCase):
             self.assertNotEqual(rec['Crate_copy3']['breaks']['wreck']['name'], wreck['name'])
             self.assertEqual(d['Crate_copy2']['children'], [q.name(sec['Crate_copy3'])])
             self.assertEqual(d['Crate_copy3']['children'], [q.name(sec['Crate_copy2'])])
+            # (the weight: the wrecks' meshes and body setups, pictures and instances a row of the wreck's asset, once a
+            # variant; the forecast of the same document has the same row, its meshes within a tenth)
+            import asset_weight
+            import model_weight
+            measured = {a['id']: a for a in model_weight.measure(out / 'Compiled.upk', m)['assets']}
+            meshes = [e for e in measured['crate-wreck']['exports'] if e['kind'] == 'mesh' and not e.get('collision')]
+            self.assertEqual(sorted(e['name'] for e in meshes),
+                             sorted('XComMapEdGeo.' + rec[x]['breaks']['wreck']['name'] for x in ('Crate_copy1', 'Crate_copy3')))
+            self.assertTrue(all(e.get('wreckOf') == 'crate' for e in meshes))
+            self.assertEqual(sum(1 for e in measured['crate-wreck']['exports'] if e.get('collision')), 2)
+            self.assertGreater(measured['crate-wreck']['bytes']['texture'], 0)
+            doc = fx.document(added=[placed('Crate_copy1'), placed('Crate_copy2', durability=30),
+                                     placed('Crate_copy3', scale=[-1, 1, 1])])
+            box = asset_weight.forecast_box(case.store, case.root / 'cache', doc)
+            row = next(r for r in box['assets'] if r['id'] == 'crate-wreck')
+            self.assertEqual((row['placements'], row['wreckOf'], row['meshes']), (0, ['crate'], 2))
+            self.assertLess(abs(row['bytes']['mesh'] - measured['crate-wreck']['bytes']['mesh']),
+                            measured['crate-wreck']['bytes']['mesh'] / 10)
+            self.assertEqual(row['bytes']['texture'], measured['crate-wreck']['bytes']['texture'])
+            # (the car's blast's effects and sounds, brought into a map that can't be read: counted once, with the
+            # breaking model's row, at the presets' figures)
+            crate = next(r for r in box['assets'] if r['id'] == 'crate')
+            self.assertEqual(crate['bytes']['effect'], sum(break_presets.BRING_BYTES[x] for x in
+                                                           break_presets.assets_of(None, 'car', False)))
         finally:
             case.tearDown()
 

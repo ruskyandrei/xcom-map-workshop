@@ -995,6 +995,7 @@ class Build:
         # chosen and what the staging step brought
         self.named = self.named_chosen = self.named_brought = None
         self.asset_weight = None    # what they add to the map (weigh_assets: model_weight's table), or None
+        self.breaks_brought = None  # the transplant's `breakAssets` rows: what it brought for breaking models
         self.udk = Path(inputs.udk) if inputs.udk else None
         self.radius = inputs.radius
         # patchtool's work folder: the builds folder's own, so a build needs nothing from our lab's layout
@@ -1278,7 +1279,7 @@ class Build:
             return None
         import model_weight
         try:
-            table = model_weight.measure(package, fixture, self.install_base)
+            table = model_weight.measure(package, fixture, self.install_base, self.breaks_brought)
         except (OSError, ValueError, KeyError) as error:
             self.echo('note: what the assets add to the map could not be read (%s)' % error)
             return None
@@ -2006,6 +2007,8 @@ class Build:
         self.sound_brought = sound and dict(cue=sound['cue'], map=sound['map'], objectsBrought=sound['objectsBrought'],
                                             **({'bytes': sound['bytes']} if 'bytes' in sound else {}))
         self.named_brought = report.get('namedMaterials') or self.named_brought
+        # (the effects and sounds brought for breaking models, with what each brought: the weight's `effect` rows)
+        self.breaks_brought = report.get('breakAssets') or None
         # (the materials of the looks of other maps that made walls' faces show: tools/bake/wall_faces.py)
         faces = [dict(map=d['map'], materials=d['materials'], objectsBrought=d['objectsBrought'], bytes=d['bytes'])
                  for d in report.get('faceMaterials') or []]

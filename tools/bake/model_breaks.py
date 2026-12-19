@@ -407,7 +407,7 @@ def _swap_record(g, p, walker, comp_old, comp_new, wreck, light, dominant, matri
                 sm = frac_walls.piece_shadow(p, even['piece'], dominant['guid'], even)
                 if sm:
                     maps.append(frac_walls.shadow_map_export(g, p, walker, comp_new, sm))
-                    out['shadowMaps'] = 1
+                    out.update(shadowMaps=1, shadowMap=maps[-1])
     record = _record(lightmap, maps)
     mesh_at = lods['swapMeshes'][1]['at']
     data = (data[:first] + record + data[end:mesh_at] + struct.pack('<i', wreck['export']) + data[mesh_at + 4:])

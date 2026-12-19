@@ -174,7 +174,7 @@ export function foundNote(check) {
 
 // ---------------------------------------------------------------- the weight box
 
-export const PART_WORDS = { texture: 'pictures', mesh: 'meshes', light: 'light', material: 'materials' };
+export const PART_WORDS = { texture: 'pictures', mesh: 'meshes', light: 'light', material: 'materials', effect: 'effects and sounds' };
 /** The cheapest remedy of a warning in words. */
 export function remedyWords(remedy) {
   if (!remedy) return '';

@@ -257,5 +257,20 @@ class WreckTiles(unittest.TestCase):
         self.assertEqual(sorted(tuple(x['tile']) for x in turned['rows']), sorted(tuple(x['tile']) for x in got['rows']))
 
 
+class BroughtEffects(unittest.TestCase):
+    def test_the_measured_table_counts_what_was_brought_once_with_the_first_asset_that_plays_it(self):
+        import model_weight
+        walls = [dict(kind='model', asset='b-crate', breaks=dict(plays=['FX.Car', 'Snd.Car'])),
+                 dict(kind='model', asset='a-crate', breaks=dict(plays=['Snd.Car'])),
+                 dict(kind='model', asset='plain')]
+        fixture = dict(nativeCopies=dict(generatedWalls=walls))
+        brought = [dict(path='FX.Car', names=['FX.Car', 'FX.Car.Emitter_0']), dict(path='Snd.Car', names=['Snd.Car']),
+                   dict(path='Snd.Old', already=True)]
+        rows = model_weight.effect_rows(fixture, brought)
+        self.assertEqual([(r['asset'], r['name']) for r in rows],
+                         [('b-crate', 'FX.Car'), ('b-crate', 'FX.Car.Emitter_0'), ('a-crate', 'Snd.Car')])
+        self.assertEqual(model_weight.effect_rows(fixture, None), [])
+
+
 if __name__ == '__main__':
     unittest.main()
