@@ -34,7 +34,8 @@
 // tick() each frame before it draws. Its own state is the model open (state) and the map's things it put aside (kept).
 import * as THREE from 'three';
 import { collisionOf, modelWeight, saveModel, tilesOf } from './asset_api.js';
-import { DENSITIES, GLOW_HIGH, GLOW_LOW, MODE_TIPS, MODE_WORDS, ROLES, ROLE_WORDS, changesOf, collisionLine, collisionShort, dirtyOf, editOf, factorLine,
+import { createSlotMaterials } from './asset_slot_materials.js';
+import { DENSITIES, GLOW_HIGH, GLOW_LOW, MODE_TIPS, MODE_WORDS, ROLES, ROLE_WORDS, boundWith, changesOf, collisionLine, collisionShort, dirtyOf, editOf, factorLine,
          flagsWith, glowTyped, glowWith, liveBox, liveTransform, pivotCommand, pivotLine, pivotMoved, rolesLine, rolesOf, rolesShort, sizeDragged,
          sizeLine, tileLines } from './asset_view_rules.js';
 import { ROLE_WORDS as TEXTURE_WORDS, mb, pictureSizes, textureLine, weightWords } from './asset_words.js';
@@ -71,12 +72,18 @@ const when = iso => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'num
 export function createAssetView({ $, alongLine, banner, camera, content, controls, flashHint, ghostLikeness = null, gizmo, hasExtension, hemisphere, importer,
                                    lightButton, mapName, models, pictureOf = () => document.createElement('canvas'), previewGroup, programFrame, projectId,
                                    projector, relight, renderer, restingHint, restoreSelection, select, setLibraryScope, showPieces, showPop, sun, viewport,
-                                   world, onSaved = () => {} }) {
+                                   world, onSaved = () => {}, slotMaterials: slotDeps = null }) {
   let state = null, kept = null, sizing = false, hover = null, sizeDrag = null, saving = false;
   const stage = new THREE.Group(); stage.name = 'asset stage';
   // (the model and its solids turned together about the pivot while the Tiles view looks at a turn)
   const turnGroup = new THREE.Group(); stage.add(turnGroup);
   const holder = new THREE.Group(); turnGroup.add(holder);
+  // (a slot bound to one of the user's materials from pictures, its Choose… and Reset: asset_slot_materials.js, L4b)
+  const slotMaterials = slotDeps && createSlotMaterials({ holder, flashHint, ...slotDeps, onBind: (name, ref) => {
+    edit(x => boundWith(x, name, ref), null);
+    flashHint(ref ? `${name}: ${slotMaterials.nameOf(ref.asset) ?? ref.asset} (revision ${ref.revision}) · Ctrl+Z puts it back`
+      : `${name}: the file's own material again, drawn once it is saved · Ctrl+Z puts it back`);
+  } });
   const solidsLayer = new THREE.Group(); turnGroup.add(solidsLayer);
   const tilesView = createTilesView({ camera, parent: stage });
   const handlesLayer = new THREE.Group(); handlesLayer.name = 'asset handles';
@@ -302,6 +309,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     if (solidsKey(state.edit.collision) !== state.solidsMode) void solidsFor(state.edit.collision);
     if (state.tilesAsked !== tilesKey(state.edit.collision)) void tilesFor(state.edit.collision);
     glowNow(state.edit);
+    if (slotMaterials) void slotMaterials.draw(state);
     bake.changed();
     breaking.changed();
     if (assetLightmap) showLightmap();
@@ -449,7 +457,8 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const flat = (record.slots ?? []).filter(s => !followsGlow(s.material)).map(s => s.name);
     const matFold = fold('Materials', `${record.slots.length} ${record.slots.length === 1 ? 'slot' : 'slots'} · ${pictureCount} ${pictureCount === 1 ? 'picture' : 'pictures'}`,
       state.open.Materials ?? false,
-      ...(record.pictures ?? []).flatMap(s => [el('div', { className: 'slotname', textContent: s.name }), ...glowRow(s.name), ...s.textures.map(textureRow)]),
+      ...(record.pictures ?? []).flatMap(s => [el('div', { className: 'slotname', textContent: s.name }), ...glowRow(s.name),
+        ...(slotMaterials ? slotMaterials.rows(state, record.slots.find(x => x.name === s.name) ?? { name: s.name }, readOnly) : []), ...s.textures.map(textureRow)]),
       ...(flat.length ? [el('p', { className: 'lightnote', textContent: `The view draws ${flat.length === record.slots.length ? 'it' : flat.join(', ')} at a glow of 1: `
                                                                          + 'its shader here has no glow strength to follow. A Build makes it at the strength set.' })] : []),
       el('p', { className: 'lightnote', textContent: 'The pictures are stored as the import chose, each at the largest size the game takes for it.' }));

@@ -44,7 +44,7 @@ const SURFACE_WORDS = { stone: 'Stone', brick: 'Brick', plaster: 'Plaster', conc
 
 export function createMaterialView({ $, frame, camera, controls, renderer, viewport, projector, flashHint, banner, showPop, mapName,
                                       material, materialCache, materialKey, track, closeModel, importer, lightButton, onSaved = () => {} }) {
-  let doc = null, saving = false, drag = null, hover = null, cameraTurn = -1;
+  let doc = null, saving = false, drag = null, hover = null, cameraTurn = -1, lookBefore = null;
   const stage = createMaterialStage({ stage: frame.stage, camera, projector, material, materialCache, materialKey, track });
   const objectUrls = new Map();       // upload token -> an object URL of the file sent (its picture in the panel)
 
@@ -136,7 +136,11 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
   }
   function start({ aid, saved, base, edit: e, reading, uploads, page = null }) {
     const fresh = !doc;
-    if (fresh) frame.enter('material');
+    if (fresh) {
+      frame.enter('material');
+      lookBefore = $('lighting').value;
+      if (lookBefore !== 'game') $('lighting').querySelector('[data-value="game"]')?.click();
+    }
     setMaterialOpen(true);
     if (fresh) lightButton();
     doc = { aid, saved, base, edit: structuredClone(e), undo: [], redo: [], reading, uploads, page, open: { Reading: Boolean(reading), Pictures: true },
@@ -299,10 +303,6 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
       const src = p ? pictureSrc(p) : null;
       const thumb = src ? el('img', { className: 'matthumb', src, alt: '', draggable: false }) : el('span', { className: 'matthumb none', textContent: p ? (p.kind ?? '').toUpperCase() : '+' });
       const acts = el('span', { className: 'matslotacts' });
-      if (p && role === 'normal') {
-        acts.append(segOf([['directx', 'DirectX', 'The game\'s green (Substance, Unreal, most kits\' "DX")'], ['opengl', 'OpenGL', 'Blender\'s green ("GL"): turned once for the game']],
-          e.normal?.green ?? 'directx', g => edit(x => ({ ...x, normal: { green: g, by: 'given' } }), `Normal's green: ${g === 'opengl' ? 'OpenGL, turned once' : 'DirectX'}`)));
-      }
       const pick = el('button', { type: 'button', className: 'textbutton', textContent: p ? 'Replace…' : 'Add…', title: `${p ? 'Another picture for its' : 'A picture for its'} ${ROLE_WORDS[role].toLowerCase()} (or drop one on it)` });
       pick.onclick = () => choosePicture(role);
       acts.append(pick);
@@ -318,6 +318,12 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
       if (p) lines.push(el('div', { className: 'lightnote', textContent: pictureLine(p, t?.size ?? null, role === 'shine' && e.roughness) }));
       else lines.push(el('div', { className: 'lightnote', textContent: 'Drop a picture here, or Add…' }));
       if (p?.why) lines.push(el('div', { className: 'lightnote', textContent: `Read as ${ROLE_WORDS[role].toLowerCase()}: ${p.why}` }));
+      if (p && role === 'normal') {
+        // (its green: the reading's guess, by its name or the game's DirectX, changed here)
+        lines.push(el('div', { className: 'row glowrow' }, el('span', { className: 'lightnote', textContent: 'Green' }),
+          segOf([['directx', 'DirectX', 'The game\'s green (Substance, Unreal, most kits\' "DX")'], ['opengl', 'OpenGL', 'Blender\'s green ("GL"): turned once for the game']],
+                e.normal?.green ?? 'directx', g => edit(x => ({ ...x, normal: { green: g, by: 'given' } }), `Normal's green: ${g === 'opengl' ? 'OpenGL, turned once' : 'DirectX'}`))));
+      }
       if (refused) lines.push(el('div', { className: 'lightnote warn', textContent: `${refused.what}: not read: ${refused.words}.${refused.remedy ? ` ${refused.remedy}.` : ''}` }));
       // (its texture's sizes, each with what it costs: the three largest the picture gives)
       const choices = p && t ? sizeChoices(weight.choices?.[SIZE_KEY[role]], t.size) : [];
@@ -345,7 +351,8 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
       return box;
     };
     const shown = ROLES.filter(r => e.pictures[r] || r === 'colour' || r === 'normal' || (!e.pictures.mask && ['shine', 'metal', 'glow'].includes(r)) || (r === 'mask' && e.pictures.mask));
-    const sizes = Object.keys(BUILT).map(r => weight?.textures?.find(t => t.role === r)?.size?.[0]).filter(Boolean);
+    const sizes = Object.keys(BUILT).filter(r => Object.keys(e.pictures).some(x => SIZE_KEY[x] === r))
+      .map(r => weight?.textures?.find(t => t.role === r)?.size?.[0]).filter(Boolean);
     folds.push(fold('Pictures', `${Object.keys(e.pictures).length}${sizes.length ? ` · ${sizes.join(', ')}` : ''}`, doc.open.Pictures ?? true, ...shown.map(slot)));
     // the values: the surface, and shine, glow and tint where the record reads them
     const surfaces = Object.keys(page?.surfaces ?? SURFACE_WORDS);
@@ -527,6 +534,8 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
     frame.stageLight.closed();
     setMaterialOpen(false);
     frame.leave();
+    if (lookBefore && lookBefore !== 'game') $('lighting').querySelector(`[data-value="${lookBefore}"]`)?.click();
+    lookBefore = null;
   }
   window.addEventListener('beforeunload', e => { if (doc && dirtyOf(doc.base, doc.edit)) e.preventDefault(); });
 

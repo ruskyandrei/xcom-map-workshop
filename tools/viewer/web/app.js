@@ -956,6 +956,8 @@ const { addLarge, announceCarried, boxMatrix, carryCopy, chooseEntry, chooseLibr
   deleteZone, deleteSpawn, deletePicked, deletePicks,
   // (made further down: called through, since they are not made yet while this runs)
   deleteSelection: quiet => deleteSelection(quiet), stopWallDrawing: () => stopWallDrawing() });
+// The pictures of the user's materials (material_cards.js): the Assets side's Materials cards and the picker's Mine cards.
+const materialCards = createMaterialCards({ material, materialCache, materialKey, track });
 // The asset view (asset_view.js): a model of the user's open as a document over the map or prefab, which stays as it
 // is, with its selection and camera, until it is closed; after the clipboard, whose drawn copy and placing it uses.
 const assetView = createAssetView({
@@ -969,17 +971,17 @@ const assetView = createAssetView({
   projectId: () => project?.doc.id ?? null,
   restoreSelection: picks => { gizmo.setSelection(picks.ids, picks.active, picks.loose); select(picks.active, false, true); },
   onSaved: id => { assetWindow.changed(id); modelsTab?.refresh(); },
+  // (a slot bound to one of the user's materials from pictures: its sample in the picker, its page material drawn)
+  slotMaterials: { material, materialCache, materialKey, track, prepare: materialCards.prepare },
   // (made further down: called through, since they are not made yet while this runs)
   lightButton: () => lightButton(), showPop: id => showPop(id) });
 assetAtmosphere = () => assetView.atmosphere();
-// The pictures of the user's materials (material_cards.js): the Assets side's Materials cards and the picker's Mine cards.
-const materialCards = createMaterialCards({ material, materialCache, materialKey, track });
 // The material view (material_view.js, stage L4b): a material made from the user's pictures open in the asset view's
 // frame; pictures dropped on the view, the Assets side or its Import… open it as a draft.
 const materialView = createMaterialView({
   $, banner, camera, controls, flashHint, mapName: () => (builderMode ? builder.doc?.name ?? 'the prefab' : mapLabel(activeMapId) || 'the map'),
   material, materialCache, materialKey, projector, renderer, track, viewport, frame: assetView.frame, importer: () => assetImport,
-  closeModel: () => assetView.close(), onSaved: id => { materialCards.changed(id); assetWindow.changed(id); },
+  closeModel: () => assetView.close(), onSaved: id => { materialCards.changed(id); assetWindow.changed(id); zoneRows.forgetOffers(); },
   // (made further down: called through, since they are not made yet while this runs)
   lightButton: () => lightButton(), showPop: id => showPop(id) });
 // The made pieces (made_handles.js and the four modules below, made in their code's order: ARCHITECTURE.md, "The
@@ -1010,7 +1012,7 @@ const { closeLookPicker, loadFaceTemplates, lookPickAt, lookRow, lookTargets, ma
   startWallDrawing: (look, options) => startWallDrawing(look, options), stopWallDrawing: () => stopWallDrawing() });
 // A made piece's game materials by zone, picked (zone_rows_wiring.js): the panel's zone rows, the look picker's
 // Materials side for a zone, Reset, the row picked and the eyedropper's material (I).
-const zoneRows = createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, material, materialCache, materialKey, openLookPicker,
+const zoneRows = createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, material, materialCache, materialKey, mineSample: materialCards.prepare, openLookPicker,
                                   select, setMadeLook, setWall, setWallFace, startLookPick, track, wallState, zones });
 // The made pieces' drawing (made_drawing.js): the Build menu, and a wall, room, floor, roof or ground shape drawn.
 const { BUILD_TOOLS, endWallDraw, moveWallDraw, startBuild, startWallDraw, startWallDrawing, stopWallDrawing, wallGhost,
