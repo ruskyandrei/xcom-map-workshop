@@ -3291,7 +3291,8 @@ kind `material` a material, counted once.
 - `GET /assets/materials/<id>/sample.png` its Diffuse's first mip decoded, a PNG.
 - `POST /materials/zones.json` names a material from pictures by the store's live capture (section 25a).
 - `GET /assets/models/<id>.json` draws a slot bound to one in it (`slots[k].bound` its id, `slots[k].binding`
-  {asset, revision}: section 27i).
+  {asset, revision}: section 27i), and gives the file's own material beside it (`slots[k].own`, a page material id,
+  `asset:<digest>:m<k>:own`), which a Reset draws at once.
 
 The page draws a zone naming one in the Game look ([made_zone_wiring.js](../tools/viewer/web/made_zone_wiring.js):
 the zones' answer, then the material's record, into the scene's tables), and the piece panel's read-only line names it
@@ -3591,7 +3592,10 @@ fold): each slot's row says what it is drawn in, Choose… (the picker on Mine a
 'slot'}` gives no game rows, since the Build builds a bound slot from a material from pictures only) and Reset. The
 edit is `slots[k].material {asset, revision}` (asset_view_rules.js `boundWith`), saved by the model's PUT
 (asset_writes: null takes the binding away, a game material is a 400); the stage draws the bound slot from the
-material's page record, and the model's page record gives a bound slot `binding {asset, revision}` beside `bound`.
+material's page record, and the model's page record gives a bound slot `binding {asset, revision}` beside `bound`,
+and `own`, the file's own material for it: a slot saved bound and Reset in the edit is drawn in that at once, before
+any save (stage D1). The material view's Frame (F) fits the samples to the part of the view the panel leaves
+(material_view_rules.js `framedView`: every corner within nine tenths of it, in perspective).
 
 **For agents:** `mapmaker shots asset <material id> [--type material] [--map] [--light stage|map] [--turn]`
 ([material_shots.py](../tools/mapmaking/material_shots.py)) takes the material view: `game.png`, `game-close.png`,

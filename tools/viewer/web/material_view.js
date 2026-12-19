@@ -26,7 +26,7 @@ import { exportAsset } from './asset_library.js';
 import { BAND, SAMPLES, SAMPLES_BOX, createMaterialStage } from './material_stage.js';
 import { BUILT, MAPPINGS, ROLES, ROLE_TIPS, ROLE_WORDS, SIZE_KEY, changesOf, dirtyOf, drawnKey, editFromReading, editFromRecord,
          greenWords, hexTint, isPicture, pictureLine, readingRows, repeatDragged, repeatTyped, repeatWords, requestOf, sizeChoices, tintHex,
-         usesLine, usesShort, valueTyped, weightWords, withPicture, withoutPicture } from './material_view_rules.js';
+         usesLine, usesShort, valueTyped, weightWords, withPicture, withoutPicture, framedView } from './material_view_rules.js';
 import { data, setMaterialOpen, snapMode } from './editor_state.js';
 import { fitZoom, gameCameraPose } from './game_camera.js';
 import { stepWords, stepsOf } from './snap_steps.js';
@@ -154,13 +154,27 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
     if (fresh) frameSamples();
     render();
   }
+  // Frame (F): the samples from above at the side, fitted to the part of the view the panel leaves (framedView)
   function frameSamples() {
     camera.fov = frame.fov; cameraTurn = -1;
     const b = SAMPLES_BOX, centre = P((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, 120);
-    const dist = 1150;
+    const way = new THREE.Vector3(0.55, 0.62, 1).normalize();
     controls.target.copy(centre);
-    camera.position.copy(centre).add(new THREE.Vector3(0.55, 0.62, 1).normalize().multiplyScalar(dist));
+    camera.position.copy(centre).addScaledVector(way, 1150);
     camera.near = 2; camera.updateProjectionMatrix();
+    controls.update(); camera.updateMatrixWorld(true);
+    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), upward = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    const corners = [];
+    for (const x of [b[0], b[3]]) for (const y of [b[1], b[4]]) for (const z of [b[2], b[5]]) {
+      const d = P(x, y, z).sub(centre);
+      corners.push([d.dot(right), d.dot(way), d.dot(upward)]);
+    }
+    const view = viewport.getBoundingClientRect(), panel = $('assetPanel');
+    const covered = panel && !panel.hidden && getComputedStyle(panel).visibility !== 'hidden'
+      ? Math.max(0, view.right - panel.getBoundingClientRect().left) : 0;
+    const { distance, shift } = framedView({ width: view.width, covered, fov: camera.fov, aspect: camera.aspect, corners, least: 1150 });
+    controls.target.copy(centre).addScaledVector(right, shift);
+    camera.position.copy(centre).addScaledVector(way, distance).addScaledVector(right, shift);
     controls.update();
   }
   /** The camera near one sample (`mapmaker shots asset`'s near pictures): 'wall' (square to its face), 'floor' or
@@ -648,6 +662,13 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
                          // (the sun's shadow map over the samples: 'asked' until a frame has drawn it, asset_stage_light.js)
                          shadows: frame.stageLight.info()?.shadows ?? null,
                          drawnNow: Boolean(doc.page) && drawnKey(doc.edit) === doc.drawnKey && stage.info().id === doc.page.material } : null),
+    /** The test hooks': the samples' box on the screen, [left, top, right, bottom] (its eight corners projected). */
+    samplesOnScreen: () => {
+      const b = SAMPLES_BOX, at = [];
+      for (const x of [b[0], b[3]]) for (const y of [b[1], b[4]]) for (const z of [b[2], b[5]]) at.push(projector()(P(x, y, z)));
+      if (at.some(s => !s)) return null;
+      return [Math.min(...at.map(s => s[0])), Math.min(...at.map(s => s[1])), Math.max(...at.map(s => s[0])), Math.max(...at.map(s => s[1]))];
+    },
     /** The test hooks': an edit made as the panel makes it (one undo step). */
     edit: (change, label = 'Edited') => edit(x => ({ ...x, ...change }), label),
     undo, save: saveIt, putPicture, closeNow,

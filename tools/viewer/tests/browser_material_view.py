@@ -169,6 +169,24 @@ def check_repeat(page):
     return dict(off=after, on=snapped, steps=steps)
 
 
+def check_frame(page):
+    """Frame (F) in a narrow window: the samples fitted to the part of the view the panel leaves, none under it."""
+    size = page.viewport_size
+    try:
+        page.set_viewport_size(dict(width=800, height=700))
+        page.wait_for_timeout(400)
+        key(page, 'f')
+        page.wait_for_timeout(200)
+        box = page.evaluate('() => viewer.materialView.samplesOnScreen()')
+        view = page.evaluate("() => { const r = document.getElementById('viewport').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }")
+        panel = page.evaluate("() => document.getElementById('assetPanel').getBoundingClientRect().left")
+        assert box and box[0] >= view[0] and box[2] <= panel, (box, view, panel)
+    finally:
+        page.set_viewport_size(size)
+        page.wait_for_timeout(400)
+        key(page, 'f')
+
+
 def check_leave_draft(page):
     """Close on a draft: the question says a draft not saved is not kept; Cancel keeps it open."""
     page.locator('#materialButton').click()
@@ -361,6 +379,15 @@ def check_slot(page, first, stamp):
     record = page.evaluate(f"() => fetch('/assets/models/{aid}.json', {{ cache: 'no-store' }}).then(r => r.json())")
     bound = [s for s in record['slots'] if s.get('binding')]
     assert bound and bound[0]['binding'] == {'asset': first['id'], 'revision': 2}, record['slots']
+    # saved bound, then Reset: the file's own drawn at once, not once saved (the page record's `own` for the slot);
+    # undone, the bound one again
+    own, drawn = bound[0]['own'], bound[0]['material']
+    page.wait_for_function("() => viewer.assetView.info()?.slotsDrawn?.length > 0", timeout=60000)
+    page.locator('#assetPanel .slotbind button', has_text='Reset').click()
+    page.wait_for_function("own => viewer.assetView.info().slotsDrawn.some(d => d.id === own)", arg=own, timeout=30000)
+    key(page, 'Control+z')
+    page.wait_for_function("was => viewer.assetView.info().slotsDrawn.some(d => d.id === was) && !viewer.assetView.info().dirty",
+                           arg=drawn, timeout=30000)
     page.locator('#assetButton').click()
     page.locator('#assetClose').click()
     page.wait_for_function('() => !viewer.assetView.isOpen', timeout=60000)
@@ -452,6 +479,7 @@ def check_material_view(ctx):
         check_draft(page, stamp)
         out['leave'] = check_leave_draft(page)
         out['repeat'] = check_repeat(page)
+        check_frame(page)
         first = save(page)
         assert first['id'] and first['revision'] == 1 and not first['draft'], first
         dado = check_save_as_along(page, stamp)

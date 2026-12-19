@@ -85,7 +85,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   const slotMaterials = slotDeps && createSlotMaterials({ holder, flashHint, ...slotDeps, onBind: (name, ref) => {
     edit(x => boundWith(x, name, ref), null);
     flashHint(ref ? `${name}: ${slotMaterials.nameOf(ref.asset) ?? ref.asset} (revision ${ref.revision}) · Ctrl+Z puts it back`
-      : `${name}: the file's own material again, drawn once it is saved · Ctrl+Z puts it back`);
+      : `${name}: the file's own material again · Ctrl+Z puts it back`);
   } });
   const solidsLayer = new THREE.Group(); turnGroup.add(solidsLayer);
   const tilesView = createTilesView({ camera, parent: stage });
@@ -1026,7 +1026,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
                            glow: (state.record.slots ?? []).map(s => data?.materials[s.material]?.scalars?.EmsValue ?? null),
                            builtTiles: builtTiles?.counts ?? null, counts, notes: [...(state.record.notes ?? []), ...buildNotes(counts)],
                            stage: stageLight.info(), bakePreview: bake.info(), source: sourceLook.info(), lightmap: assetLightmap ? lightmapView.info() : null,
-                           look: $('lighting').value, breaking: breaking.info(), boxes: boxes.info(),
+                           look: $('lighting').value, breaking: breaking.info(), boxes: boxes.info(), slotsDrawn: slotMaterials ? slotMaterials.drawn(state) : null,
                            camera: { fov: camera.fov, at: camera.position.toArray(), target: controls.target.toArray(), turn: cameraTurn } } : null),
     handlePoint: key => { const h = state && handlesNow().find(x => x.key === key); return h ? projector()(handlePoint(h)) : null; },
     gizmoPoint: () => { const p = gizmoPoint(); return p ? projector()(p) : null; },

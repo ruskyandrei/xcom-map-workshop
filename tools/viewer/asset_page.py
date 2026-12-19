@@ -435,9 +435,20 @@ def model(store, cache, aid, control=None):
     # (a slot bound to a material from pictures is drawn in it, as the Build writes it: material_page.py)
     bound = {s['name']: s['material']['asset'] for s in record.get('slots') or []
              if isinstance(s, dict) and isinstance(s.get('material'), dict) and 'asset' in s['material']}
+    owns = set()
     for k, slot in enumerate(page['slots']):
         ids = {role: 'asset:' + t['key'][:24] for role, t in slot['textures'].items()}
         mid = 'asset:%s:m%d' % (digest[:16], k)
+        glow = glows.get(slot['name'], material_make.GLOW)
+        plan = slot.get('plan') or plan_of(None)
+        values = _with_glow(slot.get('values') or dict(scalars={}, vectors={}), plan, glow)
+        base, why = base_of(plan, values)
+        if base is not None and (base.get('program') or plan['base'] == 'PROP_Objects'):
+            mine = slot_material(base, ids, '%s · %s' % (record['name'], slot['name']), textures, glow, plan, values)
+            fell = None
+        else:
+            mine = plain_material(ids, '%s · %s' % (record['name'], slot['name']), glow, plan)
+            fell = (slot['name'], plan['base'], why or 'its program could not be sliced')
         if slot['name'] in bound:
             import material_page
             try:
@@ -446,19 +457,15 @@ def model(store, cache, aid, control=None):
                 plain.append((slot['name'], 'PROP_Objects', 'its material %s can\'t be read (%s)' % (
                     bound[slot['name']], error.message)))
             else:
+                # (drawn in the material it is bound to; the file's own beside it, `own`, which Reset draws at once)
                 materials[mid] = dict(own['materials'][own['material']], name='%s · %s' % (record['name'], slot['name']))
                 textures.update(own['textures'])
+                materials[mid + ':own'] = mine
+                owns.add(slot['name'])
                 continue
-        glow = glows.get(slot['name'], material_make.GLOW)
-        plan = slot.get('plan') or plan_of(None)
-        values = _with_glow(slot.get('values') or dict(scalars={}, vectors={}), plan, glow)
-        base, why = base_of(plan, values)
-        if base is not None and (base.get('program') or plan['base'] == 'PROP_Objects'):
-            materials[mid] = slot_material(base, ids, '%s · %s' % (record['name'], slot['name']), textures, glow, plan,
-                                           values)
-        else:
-            materials[mid] = plain_material(ids, '%s · %s' % (record['name'], slot['name']), glow, plan)
-            plain.append((slot['name'], plan['base'], why or 'its program could not be sliced'))
+        materials[mid] = mine
+        if fell:
+            plain.append(fell)
     if plain:
         if all(b == 'PROP_Objects' for _, b, _ in plain) and len({w for _, _, w in plain}) == 1:
             approximation = ('Drawn in a plain material (its colour texture, lit by the view\'s lights): the game\'s '
@@ -476,6 +483,7 @@ def model(store, cache, aid, control=None):
                             **({'bound': bound[s['name']], 'binding': next(
                                 dict(x['material']) for x in record['slots'] if x.get('name') == s['name'])}
                                if s['name'] in bound else {}),
+                            **({'own': 'asset:%s:m%d:own' % (digest[:16], k)} if s['name'] in owns else {}),
                             **({'base': s['plan']['base'], 'draws': s['plan']['draws'], 'backs': s['plan']['backs']}
                                if s.get('plan') else {}))
                        for k, s in enumerate(page['slots'])],

@@ -3,7 +3,8 @@
 // the record takes a game material for a slot, `{game}`, but the Build makes a slot only in the file's own material or
 // one of the user's, so only those are offered) and Reset (the file's own again). The record keeps it as
 // `slots[k].material` ({asset, revision}); the stage draws it at once, the slot's parts in that material's page
-// material (material_page.py), as the Build writes it.
+// material (material_page.py), as the Build writes it, and a slot saved bound and Reset in the edit at once in the file's
+// own material, which the page record gives beside the bound one (`slots[k].own`).
 //
 // createSlotMaterials takes what it needs of the asset view and app.js as one argument object; asset_view.js calls
 // rows(slot) as it draws the fold and draw(state) after each edit.
@@ -37,7 +38,7 @@ export function createSlotMaterials({ holder, material, materialCache, materialK
                                   title: `One of your materials made from pictures for the slot "${slot.name}", in place of the file's own` });
     choose.onclick = () => openPicker(state, slot.name, bound);
     const reset = el('button', { type: 'button', textContent: 'Reset', hidden: !bound, disabled: readOnly,
-                                 title: `The file's own material again on "${slot.name}" (one undo step; drawn once it is saved)` });
+                                 title: `The file's own material again on "${slot.name}" (one undo step)` });
     reset.onclick = () => onBind(slot.name, null);
     const row = el('div', { className: 'row slotbind' }, el('span', { className: 'lightnote', textContent: `Drawn in ${words}` }), choose, reset);
     row.dataset.slot = slot.name;
@@ -56,29 +57,38 @@ export function createSlotMaterials({ holder, material, materialCache, materialK
       onChoose: row => onBind(name, { asset: row.asset, revision: row.revision }),
     } });
   }
-  /** The stage's parts drawn in the materials the edit binds their slots to (`record` the page record: a part's slot
-   *  is its mesh section's). A slot bound in the record and reset in the edit keeps the bound one until it is saved. */
-  async function draw(state) {
+  // (the stage's parts, each with its slot: a part's slot is its mesh section's)
+  function partsOf(state) {
     const sections = state.record.mesh?.sections ?? [];
-    const want = new Map();
-    for (const s of state.edit.slots ?? []) if (s.material) want.set(s.name, s.material);
     let i = 0;
     const parts = [];
-    holder.traverse(o => { if (o.isMesh && !o.userData.lightmapLine) parts.push([o, sections[i++]]); });
-    for (const [part, slotIndex] of parts) {
-      const slot = state.record.slots?.[slotIndex];
-      const ref = slot ? want.get(slot.name) : null;
-      if (!ref) { if (part.userData.boundDrawn) { part.material = part.userData.boundDrawn; delete part.userData.boundDrawn; } continue; }
-      if (slot.binding && slot.binding.asset === ref.asset && slot.binding.revision === ref.revision) continue;     // (as saved)
-      const id = await pageOf(ref);
-      if (!id) { flashHint(`${ref.asset} can't be drawn: it can't be read from your library`); continue; }
+    holder.traverse(o => { if (o.isMesh && !o.userData.lightmapLine) parts.push([o, state.record.slots?.[sections[i++]] ?? null]); });
+    return parts;
+  }
+  /** The stage's parts drawn in the materials the edit binds their slots to (`record` the page record), and a slot
+   *  bound in the record and Reset in the edit in the file's own (the record's `own` for it), each at once. */
+  async function draw(state) {
+    const want = new Map();
+    for (const s of state.edit.slots ?? []) if (s.material) want.set(s.name, s.material);
+    for (const [part, slot] of partsOf(state)) {
+      const ref = slot ? want.get(slot.name) ?? null : null;
+      const saved = slot?.binding ?? null;
+      if (ref ? saved && saved.asset === ref.asset && saved.revision === ref.revision : !saved) {
+        // (as saved: the picture's own drawing, in the bound material or the file's own)
+        if (part.userData.boundDrawn) { part.material = part.userData.boundDrawn; delete part.userData.boundDrawn; delete part.userData.slotDrawn; }
+        continue;
+      }
+      const id = ref ? await pageOf(ref) : slot.own ?? null;
+      if (!id) { if (ref) flashHint(`${ref.asset} can't be drawn: it can't be read from your library`); continue; }
       const [key, tint] = materialKey({}, id);
       track(materialCache, key, () => material(id, tint));
       const mat = await materialCache.get(key).catch(() => null);
       if (!mat) continue;
       part.userData.boundDrawn ??= part.material;
-      part.material = mat;
+      part.material = mat; part.userData.slotDrawn = id;
     }
   }
-  return { rows, draw, nameOf: id => names.get(id) ?? null };
+  /** The test hooks': each part's slot and the page material it is drawn in now. */
+  const drawn = state => partsOf(state).map(([part, slot]) => ({ slot: slot?.name ?? null, id: part.userData.slotDrawn ?? slot?.material ?? null }));
+  return { rows, draw, drawn, nameOf: id => names.get(id) ?? null };
 }

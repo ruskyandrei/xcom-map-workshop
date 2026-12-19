@@ -233,3 +233,29 @@ export const MAPPINGS = [['tile', 'Both ways', 'It repeats along and up (or acro
 /** Whether a file is taken as a picture for a material (by its name: the server reads its bytes, and refuses one it
  *  can't read with the remedy). A model (.glb) and a bundle (.zip) are not. */
 export const isPicture = file => Boolean(file?.name) && !/\.(glb|gltf|zip)$/i.test(file.name);
+
+/** Where Frame (F) stands the camera for the samples so they fit the part of the view the panel leaves (a narrow
+ *  window's panel covers the right of the view): {distance, shift}, `shift` how far the camera and its target move
+ *  along its right, in world units. `corners`: the samples' box corners from the target, each [across (along the
+ *  camera's right), toward the camera, up]; `width` the view's width in pixels, `covered` how many of them the panel
+ *  covers on the right, `fov` the camera's height in degrees, `aspect` its width over height, `least` the distance
+ *  kept where they fit. Each corner in perspective stands within nine tenths of the part left (never taken as less than
+ *  a third of the view) and of the view's height; the target stays in that part's middle where the samples allow. */
+export function framedView({ width, covered = 0, fov, aspect, corners, least }) {
+  const free = Math.max(width / 3, width - Math.max(0, covered));
+  const tanY = Math.tan(fov * Math.PI / 360), tanX = tanY * aspect;
+  const middle = free / width - 1, half = 0.9 * free / width;        // (the part left, in the view's -1 to 1 across)
+  let distance = least;
+  for (let i = 0; i < 200; i++, distance *= 1.03) {
+    let lo = -Infinity, hi = Infinity, tall = true;
+    for (const [a, b, c] of corners) {
+      const depth = distance - b;
+      if (depth <= 1) { lo = Infinity; break; }
+      lo = Math.max(lo, a - (middle + half) * depth * tanX);
+      hi = Math.min(hi, a - (middle - half) * depth * tanX);
+      tall &&= Math.abs(c) <= 0.9 * depth * tanY;
+    }
+    if (lo <= hi && tall) return { distance, shift: Math.min(hi, Math.max(lo, -middle * distance * tanX)) + 0 };
+  }
+  return { distance, shift: -middle * distance * tanX };
+}
