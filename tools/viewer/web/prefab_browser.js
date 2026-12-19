@@ -154,9 +154,9 @@ export function createPrefabBrowserWindow({ els, haveMap, onOpen, onNew, hint, i
       const s = busy.summary, n = s.contents.filter(c => c.kind === 'model').length;
       const box = el('input', { type: 'checkbox', checked: busy.models });
       box.onchange = () => { busy.models = box.checked; paintChosen(false); };
-      const label = el('label', { className: 'check', title: 'One .zip file with the prefab and every model it places, each once: whoever imports it needs nothing else' },
-                       box, ` With its ${plural(n, 'model')} (${(s.zipBytes / 1048576).toFixed(1)} MB)`);
-      els.acts.append(el('strong', { textContent: `Export ${p.name}` }), label,
+      const label = el('label', { className: 'check exportwith', title: 'One .zip file with the prefab and every model it places, each once: whoever imports it needs nothing else' },
+                       box, ` With its ${n === 1 ? 'model' : `${n} models`} (${(s.zipBytes / 1048576).toFixed(1)} MB)`);
+      els.acts.append(el('strong', { textContent: 'Export', title: `Export ${p.name}` }), label,
         el('small', { className: 'exportnote', textContent: busy.models ? (s.missing.length ? `Left out: ${s.missing.map(m => m.id).join(', ')}, which your library lacks.` : 'A .zip bundle: the prefab and its models, with their licences and credits.')
                                                                           : referencesWords(n) }),
         button('Export', busy.models ? 'Save the prefab and its models as one .zip bundle' : 'Save the prefab alone as a .json file', () => exportChosen(p)),

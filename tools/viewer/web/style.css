@@ -1596,3 +1596,4 @@ body.assetmode #dragHint { left: calc((100% - 312px) / 2); max-width: calc(100% 
 #assetImportFound .replacenote { display: block; color: #f3d9a6; margin-top: 3px; }
 .openacts .exportnote { color: var(--muted); font-size: 11px; max-width: 420px; }
 .openacts .check { margin: 0; }
+.openacts .exportwith { white-space: nowrap; }

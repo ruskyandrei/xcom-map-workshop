@@ -74,4 +74,5 @@ assert.equal(exportWords({ file: 'Yard.zip', zipBytes: 2 << 20, contents: [{ kin
              'Yard.zip: 1 model (Crate) and the prefab, 2.0 MB');
 assert.match(exportWords({ file: 'Yard.zip', bytes: 100, contents: [{ kind: 'prefab', name: 'Yard' }], missing: [{ id: 'crate' }] }), /left out: crate$/);
 assert.match(referencesWords(2), /names its 2 models by id only: whoever imports it needs those models/);
+assert.match(referencesWords(1), /^Without it the file names its model by id only: whoever imports it needs that model/);
 console.log('asset exchange words: ok');

@@ -134,7 +134,8 @@ export function exportWords(summary) {
 }
 /** What a prefab's export without its models leaves out, said before it is chosen. */
 export function referencesWords(n) {
-  return `Without them the file names its ${plural(n, 'model')} by id only: whoever imports it needs ${n === 1 ? 'that model' : 'those models'} in their own library, or sees missing boxes.`;
+  return n === 1 ? 'Without it the file names its model by id only: whoever imports it needs that model in their own library, or sees a missing box.'
+    : `Without them the file names its ${n} models by id only: whoever imports it needs those models in their own library, or sees missing boxes.`;
 }
 
 /** A bundle's import in one hint line, from the server's answer (asset_exchange.import_bundle). */
