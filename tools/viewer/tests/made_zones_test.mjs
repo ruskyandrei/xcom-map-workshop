@@ -10,7 +10,7 @@ const doc = JSON.parse(readFileSync(new URL('../../bake/tests/made_zone_cases.js
 assert.deepEqual(JSON.parse(JSON.stringify(ID_LOOK_ZONES)), doc.idLooks);
 assert.ok(doc.cases.length >= 20);
 for (const c of doc.cases) {
-  const zones = pieceSlots(c.kind, c.own, c.sides, c.others, c.look);
+  const zones = pieceSlots(c.kind, c.own, c.sides, c.others, c.look, c.trims ?? null);
   assert.deepEqual(zones, c.zones, c.name);
   assert.deepEqual(namedSlots(zones, c.named), c.rows, c.name);
 }

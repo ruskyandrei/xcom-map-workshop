@@ -129,6 +129,28 @@ def zone_paths(g):
     return out or None
 
 
+def wall_body(g):
+    """A made wall's trims and body apart from its faces (stage M3b), or None: {trims: {face: 'none', a letter (a side of
+    its own look) or {look, side}}, fragments: 'smaller' or 'larger'}, each where it names one."""
+    import paths
+    paths.use('viewer')
+    import made_materials
+    if not isinstance(g, dict) or g.get('kind') != 'fracWall' or made_materials.problem(g):
+        return None
+    out = {}
+    trims = made_materials.trims_of((g.get('wall') or {}).get('sides'))
+    if trims:
+        out['trims'] = trims
+    if (g.get('wall') or {}).get('fragments') is not None:
+        out['fragments'] = g['wall']['fragments']
+    return out or None
+
+
+def trims_words(value):
+    return ('none' if value == 'none' else 'side %s of its look' % value if isinstance(value, str)
+            else 'side %s of %s' % (value.get('side'), str((value.get('look') or {}).get('mesh')).split('.')[-1]))
+
+
 class Entry:
     """One thing of the project (see the module's notes). `record` is the document's own record of it (an added
     record, an override, a group, a building, a zone, a mission entry), None for a base thing the project leaves as the
@@ -142,6 +164,7 @@ class Entry:
         self.durability = self.default_durability = None
         self.model = None           # a placed model's {asset, name, revision, scale, hitPoints, breaks?}
         self.materials = None       # a made piece's game materials by zone, {zone: path} (made_materials.py)
+        self.body = None            # a made wall's trims and fragments apart from its faces (wall_body)
         self.mesh = self.mesh_path = self.archetype = self.tag = self.box_why = self.unprepared = None
         self.record, self.key, self.members, self.export = None, None, None, None
         for k, v in more.items():
@@ -170,7 +193,7 @@ class Entry:
     def as_dict(self, origin=None):
         out = dict(target=self.target, part=self.part, kind=self.kind)
         for key in ('id', 'actor', 'name', 'mesh', 'archetype', 'tag', 'location', 'rotation', 'box', 'group', 'outer',
-                    'assembly', 'status', 'flags', 'state', 'size', 'cover', 'members', 'model', 'materials'):
+                    'assembly', 'status', 'flags', 'state', 'size', 'cover', 'members', 'model', 'materials', 'body'):
             value = getattr(self, key)
             if value is not None:
                 out[key] = value
@@ -205,6 +228,11 @@ class Entry:
             words.append(self.name)
         if self.materials:
             words.append('materials %s' % ', '.join('%s %s' % (zone, str(path).split('.')[-1]) for zone, path in self.materials.items()))
+        if self.body:
+            if self.body.get('trims'):
+                words.append('trims %s' % ', '.join('%s %s' % (X, trims_words(v)) for X, v in sorted(self.body['trims'].items())))
+            if self.body.get('fragments'):
+                words.append('fragments %s' % self.body['fragments'])
         if self.tag:
             words.append('(%s)' % self.tag)
         if isinstance(self.location, list):
@@ -381,6 +409,7 @@ class View:
             e.cover = r.get('cover')
         e.tag = self.tags.get(r['actor'])
         e.materials = zone_paths(r.get('generated'))
+        e.body = wall_body(r.get('generated'))
         if e.kind == 'made model':
             self.model_words(e, r['generated'])
             return e

@@ -182,9 +182,11 @@ A made wall, floor, roof or ground shape takes its look's materials. It can also
 (`Package.Group.Name`) on a zone, and the Build brings that material into the map from a map that holds it:
 
 - **A wall:** each face's surface (`A`, `B`), the band at its foot apart (`A.band`, `B.band`: naming the surface alone
-  takes the band too), the trim (`trim`: the crown's strip on top), and the inside faces a break shows (`inside`:
-  the jambs and sills round a hole, in the look's own mapping; a baked build lights them where the sun or a light falls
-  on them through the wall, and leaves them dark where none does, as the game's walls).
+  takes the band too), each face's trims alone (`A.trim`, `B.trim`: its strips and the crown on its side, whichever
+  look they come from), the wall's top and the trims no face names (`trim`), and the inside faces a break shows
+  (`inside`: the jambs and sills round a hole, at the material's own repeat laid on each face; a baked build lights
+  them where the sun or a light falls on them through the wall, and leaves them dark where none does, as the game's
+  walls).
 - **A floor or roof:** its `top` (with its edges) and its `underside`.
 - **A ground shape:** its `top` (with its sides).
 
@@ -235,6 +237,51 @@ In a project, the change list's `material` operation sets one zone (`null` gives
 - **The user's editor shows the same zones:** the Wall, Floor and Ground sections have a row a zone, with the material
   it names, a line where the Build does otherwise and Choose... for the picker's Materials side. A zone an agent names
   shows there; nothing more needs doing for the user to see or change it.
+
+## A face's trims and a wall's fragments
+
+A made wall's face keeps its surface and can take its trims (the skirting, cornice and crown strips that stand proud
+of it) apart from what it shows: none, a side of its own look, or a side of another look. And its body can break into
+smaller or larger pieces than its look's.
+
+- **`trims={'A': 'none'}`:** the face is one flat surface from its foot to its top on its plane, in its surface's
+  material (its band as before). The wall is thinner on that side by as far as its look's trims stood proud (4 on
+  `Wall_ExtCROWN`); its collision, cover and tiles stay its look's.
+- **`trims={'B': {'look': other_look, 'side': 'A'}}`:** face B keeps its own surface and takes the outline and trim
+  strips of that look's side A, in that look's materials (the Build brings its map's). A limewash coping on a sandstone
+  wall: the sandstone look for the faces, a plaster look's trims, or a material on them alone (`materials={'B.trim':
+  path}`). A face whose look draws no face of its own there (trims alone) keeps its trims: the compile warns
+  (`trims-no-face`).
+- **`fragments='smaller'` or `'larger'`:** cells about 0.7 or 1.4 of the look's each way, kept inside the sizes the
+  game's own walls have: about twice or about half the fragments, and the wall's mesh (most of what it adds to the map's
+  size) about as much heavier or lighter. The seed stays, so a wall breaks the same way each build.
+
+<!-- api -->
+```python
+d = ctx.doc
+w = d.wall(look, x, y, z, 0, 384, trims={'A': 'none', 'B': {'look': coping_look, 'side': 'A'}},
+           materials={'B.trim': 'Stucco.Materials.Stucco_DarkCream'}, fragments='smaller')
+```
+
+In a project the change list's `trims` operation sets one face's (`null` gives its look's back), and `made` sets
+`fragments`:
+
+<!-- changes -->
+```json
+{"format": "mapmaker-changes", "version": 1,
+ "project": "6f2b8c1e-4d7a-4e3b-9c5f-2a1d8e7b6c40",
+ "copy": {"sha256": "4f55762b22365320fe97efb22ec755804f365d1e23dc339dbe9a517de5c3abc5", "revision": 9},
+ "operation": "flat-parapet", "snap": "off",
+ "changes": [
+   {"op": "trims", "target": "added:00000000-0000-4000-8000-000000000010", "face": "A", "trims": "none"},
+   {"op": "made", "target": "added:00000000-0000-4000-8000-000000000010", "set": {"fragments": "larger"}}]}
+```
+
+- **Check it:** `mapmaker compile <key>` notes a face with no trims with how far in it stands (`trims-none`) and a
+  preset with about how many fragments it makes against its look's (`fragments-preset`); `mapmaker inspect <key>`
+  names each wall's trims and fragments; `mapmaker needs <key>` lists the map a face's trims come from.
+- **The user's editor shows the same:** each face's Trims line (As the look, None, Choose...) and the Body fold's
+  Fragments (As the look, Smaller, Larger).
 
 ## Pieces that are cheap and telling
 

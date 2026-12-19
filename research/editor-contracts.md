@@ -2083,8 +2083,9 @@ mapping?}` (`mapping` a uv_mapping value). The zones:
 | --- | --- | --- | --- |
 | wall | a face's surface, `A.surface`, `B.surface` | `wall.sides.X.surface` | yes |
 | wall | a face's band (the base band at its foot), `A.band`, `B.band` | `wall.sides.X.band` | yes |
-| wall | the trim (the crown and the other strips no face draws) | `wall.materials.trim` | yes |
-| wall | `inside` (the faces a break shows: the look's interior slot, in the look's mapping) | `wall.materials.inside` | yes (since stage M3a, 19 December 2026: the Build lights those faces as the game's walls', F-830) |
+| wall | a face's trims alone (its trims' strips, the crown on its side among them), `A.trim`, `B.trim` | `wall.sides.X.trim` | yes (since stage M3b, 19 December 2026) |
+| wall | the trim (every trim and cap slot no face draws: both faces' trims and the caps, after a face's own) | `wall.materials.trim` | yes |
+| wall | `inside` (the faces a break shows: the look's interior slot; named, mapped by its material's own repeat, each face by its own plane, since stage M3b) | `wall.materials.inside` | yes (since stage M3a, 19 December 2026: the Build lights those faces as the game's walls', F-830) |
 | wall | `caps`, `ends` | `wall.materials.<zone>` | no: left to the look, warned |
 | floor or roof | `top` (with its edges: one slot), `underside` | `slab.materials.<zone>` | yes |
 | floor or roof | `edges`, `inside` | `slab.materials.<zone>` | no |
@@ -2092,8 +2093,19 @@ mapping?}` (`mapping` a uv_mapping value). The zones:
 | ground shape | `sides` | `ground.materials.sides` | no |
 
 A face's entry in `sides` is a letter or `{look, side}` as before (what the face shows), or `{base?: <letter or
-{look, side}>, surface?: zone, band?: zone}` with a surface or a band: `base` is what it shows (absent: its own side).
-So every value saved before reads unchanged, and the split wall's `{base, trims, surface}` (plan 12.2) grows by a key.
+{look, side}>, trims?: 'none' | <letter or {look, side}>, surface?: zone, band?: zone, trim?: zone}` with its trims or a
+zone: `base` is what it shows (absent: its own side). So every value saved before reads unchanged. `trims` (stage M3b,
+the plan's 12.2) is not a zone but the face's shape: what its trims are apart from what it shows, a side of the wall's own
+look (a letter), a side of another look, or `'none'`; absent, those of what it shows. A wall's numbers hold no `trims` of
+their own (`trims-field`): the shape reads them as the Build's numbers' `trims` (`stripped`, `trims_of`), and
+`set_trims(generated, X, value | None)` sets one. **The crown:** a look's crown is among its sides' trims, so it is each
+face's Trims (the plan's section 40, answer 2): `X.trim` names face X's trims alone, and the older one-a-wall
+`materials.trim` keeps reading as before, taking every trim and cap slot no face draws, after any face's own `trim` in
+`ZONE_ORDER` (a face naming its own takes its slots first; the wall's trim loses them, warned, where its material
+differs). No slot is made: where a look draws both faces' trims and its caps in one slot (the Bar's and most looks'), a
+face's trims named alone show on the other face's trims and the caps too, noted (`zone-shared`, its row's `shared`
+naming `B.trim` and `caps`); a face whose trims come from another look has that look's slots of its own, so its trims
+take a material alone (a limewash coping on one face of a sandstone wall).
 Naming the surface alone takes the band's slot too; naming the band apart puts its own material there. A zone may
 name a material made from the user's pictures instead, `{material: {asset, revision}, mapping?}` (section 27g, stage
 L4a), on every zone a game material is offered on. A malformed zone makes the record malformed (the compiler leaves the piece out, the record
@@ -2105,10 +2117,37 @@ entry | None)` and `zone_of` set and read one zone (clearing a face's last zone 
 in; no slot or section is made. A wall's face takes its side's face slots (of the look the face shows: another look's
 after the wall's own, at its offset), its band the first of them where the face has two or more (a look splits a
 face at its storeys: CROWN's band is 12 to 192 high on a 384 face, Bar's default the same; looks differ by their
-catalogue `splits`), the trim every trim and cap slot no face draws, `inside` the interior slot; a slab's top and
-underside one slot each; a ground shape's top its one slot. A slot two named zones take goes to the first in
-`ZONE_ORDER` (`A.surface`, `A.band`, `B.surface`, `B.band`, `trim`, `top`, `underside`), the other warned
-(`zone-shares-slot`) unless the material is the same; a slot an unnamed zone draws in too is noted (`zone-shared`).
+catalogue `splits`), its trims (`X.trim`) the slots of the trims its `trims` names (those of what it shows; a side of
+another look that look's after the faces' looks, one look once; none for `'none'`; a face whose look draws no face of
+its own there keeps its look's), the trim every trim and cap slot no face draws, `caps` (no zone: what a face's trims
+are told they share) the caps' slots no face draws, `inside` the interior slot; a slab's top and underside one slot
+each; a ground shape's top its one slot. A slot two named zones take goes to the first in `ZONE_ORDER` (`A.surface`,
+`A.band`, `A.trim`, `B.surface`, `B.band`, `B.trim`, `trim`, `top`, `underside`), the other warned
+(`zone-shares-slot`) unless the material is the same; a slot an unnamed zone draws in too is noted (`zone-shared`; a
+face's trims share with the other face's and the caps, never with the wall's trim they are part of).
+
+**A face's trims in the Build** ([wall_profile.py](../tools/bake/wall_profile.py) `faced`, stage M3b). The Build's
+numbers' `trims` (`{A?, B?}`: `'none'`, a letter or `{look: {mesh, measure}, side}`, in `wall_profile.tidy_trims`'
+spelling, its looks' recipes put in by `looks.resolved`) gives a face the outline across its side from those trims: a
+side of a look is that look shaped alone at the wall's faces and heights with the face showing that side (as a face of
+another look is), its trims' strips in their own slots and textures, its face strips in the face's own slots by height
+(what the face shows: its slots, textures, storeys' splits and texture rise); `'none'` is `flat_side`, one strip on the
+face's plane from foot to top. A trims look's slots come after the faces' looks' (`faces` names it `'<face>.trims'`,
+with `face`, where no face shows it: its donor's materials and paint, wall_faces.face_donors and frac_walls.painted).
+The caps, ends, inside faces, collision, cells, seed, colours and lightmap stay the body's; the outline is checked whole
+(`thickness`). A face whose look draws no face there keeps its trims (the compiler warns `trims-no-face`); a face with
+none is noted with how far in from its look's trims it stands (`trims-none`). The page's mesh (`GET
+/generated/fracwall.glb`) takes the same `trims`.
+
+**A wall's fragments** ([wall_fragments.py](../tools/bake/wall_fragments.py), stage M3b). A free wall's numbers may
+carry `fragments`, `'smaller'` or `'larger'`: the cells a break cuts it into are its look's scaled by 1/sqrt(2) or
+sqrt(2) each way (about twice or about half the fragments, its mesh about as much heavier or lighter), kept inside the
+range of the game's own walls (42.6 to 153.6 along, 42.8 to 189.9 up: no preset makes a piece no game wall has); its
+jitter (every look's 0.3) and its seed stay, so it breaks the same way each Build. Left out (or null, which the
+compiler takes out), its look's cells: the outline, collision and fragments as before. It sits in the wall's numbers,
+not in its materials: it is the body's (the plan's 12.3), and a saved look that keeps a wall's look-bearing fields
+keeps it. Another value is refused (`malformed` with `field: fragments`, the piece left out); one the Build makes is
+noted (`fragments-preset`: its cells, about how many fragments against its look's). The page's mesh takes it as is.
 
 **The compiler** ([zone_edits.py](../tools/editor/zone_edits.py), a compiler family). Every zone is judged before
 anything is written, from the capture of the index's entries (`material_source.capture`, once per compile): the
@@ -2122,7 +2161,12 @@ offered: section 27g), `zone-empty`, `zone-shares-slot`, `materials-look` (the l
 destroyed {path} | null}` on a fracturing piece (its twin `<material>_Destroyed` where the index's entry names one
 the index holds, else null: no entry), `{slot, material {path}}` on a ground shape. Its mapping: the zone's own, else
 the piece's explicit mapping of that role, else the material's default for a tiling material (`{mode: size, u, v,
-world: true}` at its repeat: it runs on across joins), else the look's; the trim keeps its strips' own. A wall's face
+world: true}` at its repeat: it runs on across joins), else the look's; the trim keeps its strips' own. A wall's
+inside (stage M3b, KB-153's fix) lowers into the numbers' `insideMapping`, `{mode: size, u, v}` at its material's own
+repeat (a material from pictures' own; 192, a storey's height, along an axis it gives none on), which
+frac_wall.mapped_inside lays on each face inside the wall by its own plane (an upright one across the wall and up its
+run, its picture standing up; a level one along its run and across the wall), not aligned to the world; a record's own
+`insideMapping` is not taken, and a wall naming no inside material keeps its look's mapping there. A wall's face
 zones lower into the numbers' `slotMapping` `[{face, slots, surface}]` (frac_wall.mapped_faces applies each over its
 slots' own heights: `{mode: size, modeV: fit, ...}` repeats along the wall and fits the zone's height once, its
 picture's foot at the zone's foot), a slab's and a ground shape's into `mapping.surfaces[role]` (a ground top into
@@ -2173,6 +2217,25 @@ material of the section hit (the part of the piece under the pointer, its slot r
 Shift+click on a face's row takes the wall's whole look. Test hooks: `zoneRowsState()`, `zoneActive()`,
 `pickerSide(side)`; `lookPickerState()` gives `side`, `sides`, `title` and the Materials side's `materials`.
 
+**A face's Trims line and the Body fold (stage M3b; 19 December 2026).** A made wall's face shows a Trims line under
+its rows (`A.trim`, `B.trim` in `ZONE_ROWS.fracWall`), always, since every look has trims to take off: As the look,
+None and Choose… ([zone_rows_wiring.js](../tools/viewer/web/zone_rows_wiring.js) `trimsRowOf`; the pure rules in
+[wall_body.js](../tools/viewer/web/wall_body.js)). None writes the face entry's `trims: 'none'` and drops a material
+named on that face's trims (it has none left to show); Choose… opens the look picker in face mode titled "Trims for
+face N", its Looks side giving the face the trims of another look's side (a side of the wall's own look written as its
+letter, `trimsValue`) and its Materials side a material on that face's trims alone (`X.trim`), which the line then
+names with its reset; As the look takes the face's trims back. Each is one undo step on the piece and the pieces a look
+change takes, kept through `changeWallFaces` (made_looks_wiring.js), so Save, Duplicate, copy and paste, Match,
+Select all of a kind and a prefab keep it with the record; Mirror across a wall's thickness is a mirror along it and a
+half turn (mirror.js), so the record's faces keep their trims and the face of no trims looks the other way. The Body
+fold holds the wall's one Top and trims row (`trim`, "both faces": every trim and cap slot no face's trims name), its
+Inside row and the Fragments choice (As the look, Smaller, Larger: `FRAGMENT_CHOICES`, one undo step, the words saying
+what a break then makes). The mesh drawn is the server's for the new numbers (made_free.js `freeNumbers` sends `trims`
+and `fragments`): no second rule in the page. Floors, roofs and ground keep their one row each; a room's rows set its
+walls. Test hooks: `zoneRowsState()` rows give `trims` (`look`, `none`, `other`) and `line`; `fragmentsState()` gives
+`{value, words}`. The browser check `wall-body` (the `materials` run) holds it, Select all of a kind and the room's
+rows with it.
+
 **The map maker**: `materials={zone: path}` on `d.wall`, `d.slab`, `d.ground` (`A`, `B` for a face's surface; a value
 a path, `{game, mapping}`, a material from pictures `{asset, revision, mapping?}` or a zone; piece_sources.zoned); the
 change list's `material` operation (`target`, `zone`, `material` a path, `{asset, revision}` or null, `mapping`), and
@@ -2180,6 +2243,24 @@ change list's `material` operation (`target`, `zone`, `material` a path, `{asset
 wall|floor|ground` by the fitness rule; `check project`'s `materials` part; `inspect`'s `materials` by zone;
 `needs`' rows of role `material`; the build's answer (`namedMaterials`, `material-left-off`) and the proof of a
 build stale when a material's map changed (`stale-materials`).
+
+**The map maker's trims and fragments (stage M3b; 19 December 2026).** `d.wall(..., trims={face: value},
+fragments=...)` on a map's and a prefab's document ([piece_sources.py](../tools/mapmaking/piece_sources.py) `bodied`):
+a face's value `'none'`, a side of the wall's own look (`'A'`, `'B'`, or that look with a side, written as its letter),
+or another look with a side (`{look, side}`, the look a catalogue entry or a `{mesh}`), into the record's face entries
+(made_materials `set_trims`); `fragments` `'smaller'` or `'larger'`. A value the rule refuses is a `ValueError` naming
+the face or the field, nothing added. The change list's `trims` operation (`target`, `face`, `trims` none, A, B,
+`{look, side}` with the look a mesh or a look's name or words, or null) sets one face; the `wall` operation takes
+`trims` and `fragments`, the `made` operation `fragments`, the `material` operation the zones `A.trim`, `B.trim`, `trim`
+and `inside` ([change_lists.py](../tools/mapmaking/change_lists.py), [change_things.py](../tools/mapmaking/change_things.py)).
+`inspect` gives a made wall's `body` (`{trims, fragments}` where it names them) and says them on its line
+([project_view.py](../tools/mapmaking/project_view.py) `wall_body`); `apply` refuses a value the record's rule refuses
+(`bad-trims`, `bad-made`), nothing written; `mapmaker compile` answers the compiler's words for them (its warning
+`trims-no-face` a finding, its notes `trims-none` and `fragments-preset` counted in the answer's `notes`, their words
+in the kept compile report); `needs` reads a record as the Build does
+(made_materials `stripped`), so a face naming a material, or taking its trims from another look, asks for that look's
+map ([project_needs.py](../tools/mapmaking/project_needs.py)). The skill's `references/pieces.md` "A face's trims and a
+wall's fragments".
 
 ### The picker's list of materials for a kind of piece (stage M4; 19 December 2026)
 

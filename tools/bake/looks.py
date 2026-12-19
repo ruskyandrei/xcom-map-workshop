@@ -172,15 +172,17 @@ def resolved(generated, package=None, actor=None, folder=None):
     if isinstance(look, dict) and 'recipe' not in look:
         out['look'] = resolve(kind, look, package, actor, folder)
     if kind == 'wall':
-        out['sides'] = resolved_faces(numbers.get('sides'), folder)
-        if out['sides'] is None:
-            del out['sides']
+        # (and the looks its faces' trims come from: wall_profile.face_trims)
+        for field in ('sides', 'trims'):
+            out[field] = resolved_faces(numbers.get(field), folder)
+            if out[field] is None:
+                del out[field]
     return generated if out == numbers else dict(generated, **{key: out})
 
 
 def resolved_faces(sides, folder=None):
-    """A wall's `sides` with each face's other look (wall_profile.face_look's {look, side}) given its recipe from the
-    catalogue (resolve); as they are otherwise, None left None."""
+    """A wall's `sides` (or `trims`) with each face's other look (wall_profile.face_look's {look, side}) given its
+    recipe from the catalogue (resolve); as they are otherwise, None left None."""
     if not isinstance(sides, dict):
         return sides
     out = {}

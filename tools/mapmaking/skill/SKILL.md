@@ -85,6 +85,8 @@ you chose and why. Ask only what you cannot choose: which of two readings of the
    (`mapmaker looks material --scan`, about a minute). A made wall, floor or ground takes a look, and can name a
    game material by its path on a zone of it (a face, its band, the trim, a top): `mapmaker looks material brick
    --on wall` lists those the Build puts there ([materials by name](references/pieces.md#game-materials-by-name)).
+   A wall's face can take its trims apart from what it shows (none, or another look's), and its body smaller or
+   larger pieces ([trims and fragments](references/pieces.md#a-faces-trims-and-a-walls-fragments)).
    A material made from the user's own pictures goes on the same zones and on a model's slot:
    `mapmaker asset new material <id> --colour <file> --normal <file> --preview`, then without `--preview`, and
    `mapmaker looks material --mine` lists them ([materials from pictures](references/materials-from-pictures.md)).

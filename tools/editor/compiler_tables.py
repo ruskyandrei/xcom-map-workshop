@@ -68,13 +68,14 @@ def donor_shape(kind, numbers):
         return resolved['recipe']
     import frac_wall
     numbers = dict(numbers, look=resolved)
-    if 'sides' in numbers:
-        # (a face showing a side of another look: its recipe too, the wall faces from any look plan; one no catalogue
-        # holds is made_edits' to refuse, the wall's own shape read without it)
-        try:
-            numbers['sides'] = looks.resolved_faces(numbers['sides'])
-        except looks.LookError:
-            numbers.pop('sides')
+    for field in ('sides', 'trims'):
+        # (a face showing a side of another look, or its trims: that look's recipe too, the wall faces from any look
+        # plan and stage M3b; one no catalogue holds is made_edits' to refuse, the wall's own shape read without it)
+        if field in numbers:
+            try:
+                numbers[field] = looks.resolved_faces(numbers[field])
+            except looks.LookError:
+                numbers.pop(field)
     try:
         return frac_wall.shaped(numbers)
     except ValueError:

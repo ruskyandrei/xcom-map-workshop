@@ -44,17 +44,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   and the stage light's gizmos are not among them.
 - **Finding.** [F-819](research/findings-register.md).
 
-### KB-153 · A material named on a made wall's inside draws stretched: grass reads as an olive smear
-
-- **What happens.** In the game, a material named on a made wall's `inside` zone (the faces a break shows) is drawn on
-  the jambs and sills squeezed across each face and spread along it: a patterned material is not recognised. Grass
-  named there reads as a brown-olive smear of streaks, hardly told from the look's own brown inside material.
-- **Since.** 19 December 2026 (stage M3a, the zone offered), on the asset library branch only.
-- **Workaround.** Name a plain, even-coloured material there, or leave the look's own; judge it by its colour only.
-- **Cause.** The inside faces keep the look's own mapping (the whole texture over each inside face), not a world-scaled
-  one as the faces have.
-- **Finding.** [F-839](research/findings-register.md).
-
 ### KB-135 · A mirrored wreck's forecast gives high cover on one tile the game gives none
 
 - **What happens.** Beside a mirrored placement's wreck, one tile that the forecast (the compiler's

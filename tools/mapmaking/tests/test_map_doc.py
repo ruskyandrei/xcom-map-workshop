@@ -255,6 +255,35 @@ class Placing(unittest.TestCase):
             d.wall(sources.get('look:wall:Warehouse Brick'), 0, 0, 0, 0, 384, materials={'A': {'material': {'game': 7}}})
         self.assertEqual(len(d.added), count)
 
+    def test_a_walls_trims_and_fragments(self):
+        """trims= and fragments= on a wall (stage M3b): the record's form (made_materials.set_trims), a side of its own
+        look written as its letter and another look's as {look, side}, fragments in its numbers; a prefab takes it, the
+        compiler's free form reads it; a value the rule refuses is refused naming the face or field, nothing added."""
+        import made_materials
+        d, sources = self.doc, self.doc.sources
+        brick = sources.get('look:wall:Warehouse Brick')
+        other = {'mesh': 'Other.Meshes.Wall_FRACTURED', 'name': 'Other wall'}
+        wall = d.wall(brick, d.x(4), d.y(4), d.z(0), 0, 384, sides={'B': 'A'},
+                      trims={'A': 'none', 'B': {'look': other, 'side': 'A'}}, fragments='larger',
+                      materials={'B.trim': 'Brick.Materials.Brick_Brown'})
+        g = next(a for a in d.added if a['actor'] == wall)['generated']
+        self.assertEqual(g['wall']['sides'], {'A': {'trims': 'none'},
+                                              'B': {'base': 'A', 'trims': {'look': {'mesh': other['mesh'], 'measure': 1}, 'side': 'A'},
+                                                    'trim': made_materials.game_zone('Brick.Materials.Brick_Brown')}})
+        self.assertEqual(g['wall']['fragments'], 'larger')
+        self.assertIsNone(made_materials.problem(g))
+        self.assertEqual(made_materials.stripped(g)['wall']['trims'], {'A': 'none', 'B': {'look': {'mesh': other['mesh'], 'measure': 1}, 'side': 'A'}})
+        record = next(a for a in d.added if a['actor'] == wall)
+        prefabs.check_piece({k: v for k, v in record.items() if k != 'id'}, record['actor'])
+        own = d.wall(brick, d.x(6), d.y(4), d.z(0), 0, 384, trims={'A': {'look': brick, 'side': 'B'}})
+        self.assertEqual(next(a for a in d.added if a['actor'] == own)['generated']['wall']['sides'], {'A': {'trims': 'B'}})
+        count = len(d.added)
+        with self.assertRaisesRegex(ValueError, "face A's trims"):
+            d.wall(brick, 0, 0, 0, 0, 384, trims={'A': 'flat'})
+        with self.assertRaisesRegex(ValueError, "fragments are its look's"):
+            d.wall(brick, 0, 0, 0, 0, 384, fragments='tiny')
+        self.assertEqual(len(d.added), count)
+
     def test_cover_blocks_take_the_editors_own_heights(self):
         recipe = compiler.COVER_RECIPES[2]
         self.assertEqual(map_doc.COVER_HEIGHTS, {k: v for k, v in recipe['heights'].items() if k not in recipe['flat']})

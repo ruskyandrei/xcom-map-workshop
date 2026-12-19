@@ -9,6 +9,11 @@
 // A row's warning repeats what the compiler says of its zone: the server's lowering (POST /materials/zones.json,
 // made_zone_wiring.js), never a rule of its own.
 //
+// Each face's Trims line (stage M3b; wall_body.js is the pure part): As the look, None, or Choose… (the look picker in
+// face mode: a side of any look for the face's trims, or on its Materials side a material on them alone), and Reset of
+// that material; the Body fold's Fragments choice. Each change is one undo step on the wall and those a look change
+// takes with it, drawn by the Build's own mesh.
+//
 // createZoneRows takes what it needs of app.js and the made pieces' areas as one argument object: the made pieces'
 // state and changes, the zones' answers (made_zone_wiring.js), the looks' targets, picker and eyedropper
 // (made_looks_wiring.js), the scene's materials for the samples and the pictures' painter.
@@ -20,7 +25,9 @@ import { catalogued, entryForPiece } from './looks.js';
 import { freeRequest, zoneKey } from './made_free.js';
 import { namedZones, zoneOf, zoneWords } from './made_materials.js';
 import { ON, SAMPLES, sampleUvs } from './material_side.js';
+import { cardKey } from './look_picker.js';
 import { faceLooks, ownMesh } from './wall_faces.js';
+import { FRAGMENT_CHOICES, fragmentsOf, trimsCard, trimsValue, trimsWords, withFragments, withTrims } from './wall_body.js';
 import { slabLookOf, WALL_LOOKS } from './walls.js';
 import { groundLookOf } from './ground.js';
 import { pieceZones, withZoneMaterial, zoneNoun, zoneRows } from './zone_rows.js';
@@ -32,8 +39,8 @@ const NOT_SCANNED = "The game's materials are not indexed in this cache yet: Cac
   + 'or `mapmaker looks material --scan`';
 const capital = s => `${s[0].toUpperCase()}${s.slice(1)}`;
 
-export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, material, materialCache, materialKey, mineSample, openLookPicker,
-                                 select, setMadeLook, setWall, setWallFace, startLookPick, track, wallState, zones }) {
+export function createZoneRows({ $, changeWallFaces, flashHint, gizmo, lookTargets, madeRoot, material, materialCache, materialKey, mineSample,
+                                 openLookPicker, select, setMadeLook, setWall, setWallFace, startLookPick, track, wallState, zones }) {
   // ---- the lists (one a kind of piece, read once a page; a failed read asked again)
   const lists = new Map(), names = new Map();
   function offerList(on) {
@@ -109,6 +116,7 @@ export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, mat
   const made = new Map();
   function rowOf(kind, zone) {
     const k = `${kind}|${zone}`;
+    if (!made.has(k) && zone.endsWith('.trim')) made.set(k, trimsRowOf(zone));
     if (!made.has(k)) {
       const row = document.createElement('div');
       row.className = 'facerow zonerow';
@@ -137,13 +145,15 @@ export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, mat
     const box = $(`${KEY[kind]}Box`), rows = rowsOf(root);
     for (const slot of box.querySelectorAll('.zoneslot')) slot.replaceChildren();
     const places = { 'A.band': box.querySelector('.zoneslot[data-after="A"]'), 'B.band': box.querySelector('.zoneslot[data-after="B"]'),
-                     trim: box.querySelector('.zoneslot[data-after="trims"]'), top: box.querySelector('.zoneslot[data-after="top"]') };
+                     top: box.querySelector('.zoneslot[data-after="top"]') };
+    places['A.trim'] = places['A.band'];
+    places['B.trim'] = places['B.band'];
     const fold = box.querySelector('.zonefold'), foldSlot = fold?.querySelector('.zoneslot');
     let folded = 0;
     for (const r of rows) {
       if (r.zone.endsWith('.surface')) { faceRow($(`wallFace${r.face}`), r, o); continue; }
       const el = rowOf(kind, r.zone);
-      fillRow(el, r, o);
+      if (r.trims) fillTrims(el, r, o); else fillRow(el, r, o);
       if (r.fold && foldSlot) { foldSlot.append(el); folded++; } else places[r.zone]?.append(el);
     }
     if (kind === 'fracWall') for (const X of ['A', 'B']) if (!rows.some(r => r.zone === `${X}.surface`)) clearFace($(`wallFace${X}`));
@@ -151,6 +161,7 @@ export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, mat
       fold.hidden = !rows.length || !(folded || kind === 'fracWall');
       fold.querySelector('.foldval').textContent = kind === 'fracWall' ? "as face 1's look" : 'as the look';
     }
+    if (kind === 'fracWall') fillFragments(box, o);
     light(box);
   }
   /** A room's face rows (made_panel.js's room section): its first wall's faces' surfaces, a choice taking every wall. */
@@ -247,6 +258,101 @@ export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, mat
     if (box === 'wall') el.addEventListener('click', e => { if (!e.target.closest('button')) activate(`${X}.surface`); });
   }
 
+  // ---- a face's Trims line (wall_body.js): As the look, None, Choose…; its material's Reset
+  function trimsRowOf(zone) {
+    const row = document.createElement('div'), X = zone[0];
+    row.className = 'facerow zonerow trimsrow';
+    row.dataset.zone = zone;
+    row.innerHTML = '<span class="facewho"><span class="zonelabel">Trims</span><span class="seg trimseg" role="group" aria-label="What the face\'s trims are">'
+      + '<button type="button" data-trims="look" title="Its trims as the look the face shows has them">As the look</button>'
+      + '<button type="button" data-trims="none" title="No trims: the face flat from its foot to its top on its plane, in its surface\'s material; the wall that much thinner there (its collision and cover its look\'s)">None</button>'
+      + '<button type="button" data-trims="choose" title="Trims from a side of any look (the Looks side), or a material on them alone (the Materials side)">Choose…</button></span>'
+      + '<span class="chip zonechip" hidden></span></span>'
+      + '<div class="faceline trimsline" hidden><span class="facechip"></span><span class="facetext"><strong class="facename"></strong><small class="facewords"></small></span>'
+      + '<button type="button" class="textbutton zoneupdate" hidden></button>'
+      + '<button type="button" class="icon facereset" aria-label="Reset" hidden><svg class="i"><use href="#i-reset"/></svg></button></div>'
+      + '<div class="zonewarn" hidden></div>';
+    for (const b of row.querySelectorAll('.trimseg button'))
+      b.onclick = e => { e.stopPropagation(); e.currentTarget.blur(); void trimsChoice(X, b.dataset.trims); };
+    row.querySelector('.facereset').onclick = e => { e.stopPropagation(); e.currentTarget.blur(); resetZone(zone); };
+    row.querySelector('.zoneupdate').onclick = e => { e.stopPropagation(); e.currentTarget.blur(); void updateZone(zone); };
+    row.onclick = () => activate(zone);
+    return row;
+  }
+  const lookNameOf = mesh => catalogued('wall', { mesh, measure: 1 })?.name ?? null;
+  // the catalogue entry of a wall's own look (the Bar's for its look id), or null
+  const ownEntry = n => (n.look && typeof n.look === 'object' ? catalogued('wall', n.look) : entryForPiece('wall', WALL_LOOKS[0].mesh)) ?? null;
+  function fillTrims(el, r, o) {
+    for (const b of el.querySelectorAll('.trimseg button'))
+      b.classList.toggle('on', b.dataset.trims === (r.trims === 'other' ? 'choose' : r.trims));
+    const n = freeRequest(o.added.generated).wall, own = ownEntry(n)?.name ?? 'its own look';
+    const named = r.state === 'named', line = el.querySelector('.trimsline');
+    line.hidden = r.trims === 'look' && !named;
+    const shape = trimsWords(r, lookNameOf, own);
+    el.querySelector('.facename').textContent = named ? rowName(r) : shape.name;
+    el.querySelector('.facewords').textContent = named ? `on ${r.trims === 'look' ? 'its trims' : `${shape.name}'s ${shape.words}`}` : shape.words;
+    paintChip(el.querySelector('.facechip'), named ? drawnId(o, r.row?.slots ?? r.slots) : null);
+    if (!named) el.querySelector('.facechip').classList.toggle('trims', r.trims !== 'none');
+    const chip = el.querySelector('.zonechip');
+    chip.hidden = !named;
+    chip.textContent = named ? 'material' : '';
+    const reset = el.querySelector('.facereset');
+    reset.hidden = !named;
+    reset.title = `Back to its look's own material on ${zoneNoun(r.zone)} (one undo step)`;
+    el.title = `${r.title}${named ? `\n${rowName(r)}${r.path ? ` (${r.path})` : ''}` : ''}`;
+    updateButton(el, r);
+    warnOn(el, r);
+  }
+  /** A Trims line's button: As the look (null), None, or Choose… (the picker for its trims). */
+  async function trimsChoice(X, choice) {
+    const root = shown?.root;
+    if (!root) return;
+    if (choice === 'choose') { chooseTrims(root, X); return; }
+    await setTrimsOn(root, X, choice === 'none' ? 'none' : null);
+  }
+  async function setTrimsOn(root, X, value) {
+    const face = `face ${X === 'A' ? 1 : 2}`;
+    const words = value === null ? `${capital(face)}'s trims as its look's` : value === 'none' ? `${capital(face)} with no trims`
+      : `${capital(face)}'s trims from ${trimsWords({ trims: 'other', shape: value }, lookNameOf, 'its own look').name}, side ${typeof value === 'string' ? value : value.side}`;
+    const version = freeRequest(root.userData.source.added.generated).version;
+    await changeWallFaces(root, n => withTrims(n, X, value, version), words);
+  }
+  function chooseTrims(root, X) {
+    const w = freeRequest(root.userData.source.added.generated).wall, r = rowsOf(root).find(x => x.zone === `${X}.trim`);
+    const card = trimsCard(w, X, r?.shape ?? null), face = `face ${X === 'A' ? 1 : 2}`;
+    setZoneActive({ id: root.userData.source.id, zone: `${X}.trim` });
+    openLookPicker('wall', { face: { wall: w, X, ownEntry: ownEntry(w) }, current: cardKey('wall', card), side: 'looks',
+                             title: `Trims for ${face}: a side of any look, or a material on them`, verb: `click to take its trims for ${face}`,
+                             onChoose: (look, side) => setTrimsOn(root, X, trimsValue(w, look, side)),
+                             ...(w.plain ? {} : { materials: materialsFor(root, `${X}.trim`) }) });
+  }
+
+  // ---- the Body fold's Fragments choice (wall_body.js): the wall and those a look change takes, one undo step
+  function fillFragments(box, o) {
+    const el = box.querySelector('.fragrow');
+    if (!el) return;
+    const n = freeRequest(o.added.generated).wall, now = fragmentsOf(n);
+    const choice = FRAGMENT_CHOICES.find(c => c.value === now);
+    for (const b of el.querySelectorAll('.fragseg button')) b.classList.toggle('on', (b.dataset.value || null) === now);
+    el.querySelector('.fragwords').textContent = choice.words;
+    el.title = choice.title;
+  }
+  async function setFragmentsOn(value) {
+    const root = shown?.root;
+    if (!root || shown.kind !== 'fracWall') return;
+    const changes = lookTargets(root, 'wall').map(r => {
+      const before = wallState(r), next = withFragments(freeRequest(before.generated), value);
+      return { r, before, next };
+    }).filter(c => c.next.generated && JSON.stringify(c.next.generated) !== JSON.stringify(c.before.generated));
+    if (!changes.length) return;
+    for (const c of changes) setWall(c.r, { ...c.before, generated: c.next.generated }, c.before);
+    gizmo.joinLast(changes.length);
+    const choice = FRAGMENT_CHOICES.find(c => c.value === value);
+    flashHint(`Fragments ${choice.label.toLowerCase()}: ${choice.words}${changes.length > 1 ? ` (${changes.length} walls)` : ''} · Ctrl+Z puts it back`);
+  }
+  for (const b of document.querySelectorAll('.fragseg button'))
+    b.onclick = e => { e.stopPropagation(); e.currentTarget.blur(); void setFragmentsOn(b.dataset.value || null); };
+
   // ---- the row picked: the Texture mapping fold maps its zone, I takes its material from the view
   function activate(zone) {
     const root = shown?.root;
@@ -316,7 +422,8 @@ export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, mat
       }
     }
     const does = zone.endsWith('.surface') ? "A material sets the face's surface alone; its look's trims stay"
-      : zone.endsWith('.band') ? "A material sets the band at the face's foot alone" : `A material sets ${zoneNoun(zone)}`;
+      : zone.endsWith('.band') ? "A material sets the band at the face's foot alone"
+        : zone.endsWith('.trim') ? "A material sets the face's trims alone, whichever look they come from" : `A material sets ${zoneNoun(zone)}`;
     return {
       title: `A material for ${where}`, on, list: () => offerList(on), prepare: row => prepareSample(on, row), project,
       current: zoneOf(freeRequest(g), zone)?.material?.game ?? ((a => (a ? `asset:${a}` : null))(zoneOf(freeRequest(g), zone)?.material?.asset)),
@@ -327,10 +434,12 @@ export function createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, mat
     };
   }
   /** Choose… on a row: the picker on its Materials side; a floor's or ground's top with its Looks side too, which gives
-   *  the piece its look as its Look row's Choose… does; a band or the trims the Materials side alone. */
+   *  the piece its look as its Look row's Choose… does; a band or the top and trims the Materials side alone; a face's
+   *  Trims line both sides (chooseTrims). */
   function chooseZone(zone) {
     const root = shown?.root;
     if (!root) return;
+    if (zone.endsWith('.trim')) { chooseTrims(root, zone[0]); return; }
     const kind = root.userData.source.added.generated.kind, look = KEY[kind];
     setZoneActive({ id: root.userData.source.id, zone });
     light($(`${look}Box`));

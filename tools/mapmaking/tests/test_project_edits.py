@@ -812,6 +812,54 @@ class NamedMaterials(Editing):
         self.assertEqual(self.now()[1], data)
 
 
+class WallBody(Editing):
+    """A made wall's trims and fragments apart from its faces from a fresh workspace (stage M3b): the trims operation
+    sets a face's (none, a side of its own look, another look's by its mesh) and clears it, `made` sets fragments, a
+    material on a face's trims alone, inspect names them, the record is the compiler's form, a value the rule refuses
+    is refused with nothing written."""
+
+    def test_trims_and_fragments_set_shown_and_refused(self):
+        other = 'URB_Bar_FRAC.Meshes.URB_BarIntWallA_FRACTURED'
+        code, answer = self.apply([dict(op='trims', target='added:' + WALL, face='A', trims='none'),
+                                   dict(op='trims', target='added:' + WALL, face='B', trims=dict(look=other, side='B')),
+                                   dict(op='material', target='added:' + WALL, zone='B.trim', material='Brick.Materials.Brick_Brown'),
+                                   dict(op='made', target='added:' + WALL, set=dict(fragments='smaller'))], 'body')
+        self.assertEqual(code, 0, answer)
+        wall = next(r for r in self.now()[0]['added'] if r['id'] == WALL)['generated']
+        self.assertEqual(wall['wall']['sides'], {'A': {'trims': 'none'},
+                                                 'B': {'trims': {'look': {'mesh': other, 'measure': 1}, 'side': 'B'},
+                                                       'trim': {'material': {'game': 'Brick.Materials.Brick_Brown'}}}})
+        self.assertEqual(wall['wall']['fragments'], 'smaller')
+        import made_materials
+        self.assertIsNone(made_materials.problem(wall))
+        code, answer = self.mm('inspect', 'depot', '--target', 'added:' + WALL)
+        self.assertEqual(code, 0, answer)
+        [entry] = answer['data']['entries']
+        self.assertEqual(entry['body'], {'trims': {'A': 'none', 'B': {'look': {'mesh': other, 'measure': 1}, 'side': 'B'}},
+                                         'fragments': 'smaller'})
+        [line] = [f['message'] for f in answer['findings'] if f['code'] == 'thing']
+        self.assertIn('trims A none, B side B of URB_BarIntWallA_FRACTURED', line)
+        self.assertIn('fragments smaller', line)
+        self.assertIn('B.trim Brick_Brown', line)
+        # cleared: face A's trims its look's again, fragments its look's
+        code, answer = self.apply([dict(op='trims', target='added:' + WALL, face='A', trims=None),
+                                   dict(op='made', target='added:' + WALL, set=dict(fragments=None))], 'clear-body')
+        self.assertEqual(code, 0, answer)
+        wall = next(r for r in self.now()[0]['added'] if r['id'] == WALL)['generated']
+        self.assertNotIn('A', wall['wall']['sides'])
+        self.assertNotIn('fragments', wall['wall'])
+        # refused, nothing written: a preset that is none, trims the rule doesn't read
+        _, data, _ = self.now()
+        code, answer = self.apply([dict(op='made', target='added:' + WALL, set=dict(fragments='tiny'))], 'tiny')
+        self.assertEqual((code, answer['data'].get('code')), (1, 'bad-made'), answer)
+        self.assertIn("a wall's fragments are its look's (left out) or smaller or larger", answer['summary'])
+        code, answer = self.apply([dict(op='trims', target='added:' + WALL, face='A', trims='flat')], 'flat')
+        self.assertEqual((code, answer['data'].get('code')), (2, 'usage'), answer)
+        self.assertIn('changes[0].trims: none, A or B', answer['summary'])
+        self.assertEqual(self.now()[1], data)
+        self.assertIn('trims', change_lists.help_text())
+
+
 class EachOperation(Editing):
     """Each operation: a valid change saved with the unrelated parts as they were, and an invalid one refused with
     nothing saved."""
@@ -867,6 +915,9 @@ class EachOperation(Editing):
         # (a game material named on a made piece's zone: a wall has no top)
         ('material', dict(op='material', target='added:' + WALL, zone='A', material='Brick.Materials.Brick_Brown'),
          dict(op='material', target='added:' + WALL, zone='top', material='Brick.Materials.Brick_Brown'), 'bad-material'),
+        # (a face's trims apart from what it shows, stage M3b: a wall has faces A and B only)
+        ('trims', dict(op='trims', target='added:' + WALL, face='A', trims='none'),
+         dict(op='trims', target='added:' + WALL, face='C', trims='none'), 'bad-trims'),
         ('opening', dict(op='opening', target='added:' + WALL, index=0, by=[96, 0]),
          dict(op='opening', target='added:' + WALL, index=3, by=[96, 0]), 'no-opening'),
         ('building', dict(op='building', name='Kiosk', floors=[[[0, 3000, -32, 192, 3192, 160]]]),

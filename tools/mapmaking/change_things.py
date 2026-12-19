@@ -31,7 +31,7 @@ EFFECT_VALUE_KEYS = {'effect': ('scale', 'startsOn', 'parameters', 'follow'),
                      'sound': ('radiusMin', 'radiusMax', 'volume', 'pitch', 'startsOn')}
 MADE_KINDS = {'fracWall': 'wall', 'fracSlab': 'slab', 'ground': 'ground'}
 MADE_NUMBERS = ('x0', 'x1', 'y0', 'y1', 'z0', 'z1', 'tall', 'openings', 'holes', 'sides', 'mapping', 'shape', 'look', 'points', 'seed',
-                'materials')
+                'materials', 'fragments')
 
 
 def made_problem(g):
@@ -44,6 +44,15 @@ def made_problem(g):
     n = made_materials.stripped(g)[MADE_KINDS[g['kind']]]
     if not made_edits.free_valid(g['kind'], n, finite):
         return 'its numbers are not ones the compiler takes (some size each way, openings or holes inside it, a known look)'
+    if 'fragments' in n:
+        # (a wall's pieces against its look's: tools/bake/wall_fragments.py, which the compiler holds it to)
+        import wall_fragments
+        if g['kind'] != 'fracWall':
+            return "fragments are a made wall's"
+        try:
+            wall_fragments.check(n['fragments'])
+        except ValueError as error:
+            return str(error)
     return ''
 TURN = 65536
 QUARTER = TURN // 4
@@ -402,7 +411,7 @@ class ThingChanges:
         with self.made_refusal():
             actor = d.wall(look, x, y, z, c.get('deg', 0), c['length'], height=c.get('height', 256), openings=c.get('openings') or (),
                            thick=c.get('thick', 8), bottom=c.get('bottom', -16), sides=c.get('sides'), durability=c.get('durability'),
-                           materials=self.zones_of(c))
+                           materials=self.zones_of(c), trims=c.get('trims'), fragments=c.get('fragments'))
         self.made_piece(c, d, actor)
 
     def op_slab(self, c):
@@ -597,6 +606,30 @@ class ThingChanges:
             for _, words in notes:
                 self.say(words)
             self.say('%s now in the look %s (revision %d)' % (entry.target, look['id'], look['revision']))
+
+    def op_trims(self, c):
+        """What a made wall's face's trims are apart from what it shows (stage M3b; the record's rule:
+        made_materials.set_trims): 'none', a side of its own look ('A', 'B'), {look, side} of another look (its mesh,
+        or a look's name or words), or null (those of what the face shows)."""
+        entry = self.target(c['target'], c.get('was'))
+        g, numbers = self.made_numbers(entry)
+        if g['kind'] != 'fracWall':
+            raise PatchError('%s is no made wall: only a wall\'s faces have trims' % entry.target, 'not-wall')
+        value = c.get('trims')
+        if isinstance(value, dict) and 'look' in value:
+            look = value['look']
+            if not (isinstance(look, str) and '.' in look and ' ' not in look):
+                look = self.look_of(self.editing_doc(), 'wall', look)['mesh']
+            own = (numbers.get('look') or {}).get('mesh') if isinstance(numbers.get('look'), dict) else None
+            value = value.get('side') if look == own else {'look': {'mesh': look, 'measure': 1}, 'side': value.get('side')}
+        try:
+            out = made_materials.set_trims(g, c['face'], value)
+        except made_materials.ZoneError as error:
+            raise PatchError('%s: face %s\'s trims: %s' % (entry.target, c['face'], error), 'bad-trims') from None
+        self.set_made(entry, g, out['wall'])
+        words = ('as its look\'s' if value is None else 'none' if value == 'none' else 'side %s of its own look' % value
+                 if isinstance(value, str) else 'side %s of %s' % (value['side'], value['look']['mesh']))
+        self.say('%s face %s\'s trims %s' % (entry.target, c['face'], words))
 
     def op_opening(self, c):
         """An opening of a made wall (along it, up) or a hole of a made floor (across it) moved, or its edges set."""

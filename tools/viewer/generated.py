@@ -110,6 +110,21 @@ def with_recipe(kind, numbers):
         if others:
             extra = {o['mesh']: int(o['recipe'].get('sections') or 6) for o, _ in others.values()}
             numbers, sections = dict(numbers, sides=sides), (sections or SLOTS) + sum(extra.values())
+    if kind == 'wall' and isinstance(numbers.get('trims'), dict):
+        # (a face's trims of another look: that look's recipe and sections, after the faces' looks, one look's once)
+        try:
+            trims = looks.resolved_faces(numbers['trims'])
+            taken = {o['mesh'] for o, _ in wall_profile.other_faces(numbers.get('sides')).values()}
+            found = [v[0] for v in wall_profile.face_trims(trims).values() if v != wall_profile.NO_TRIMS and v[0]]
+        except ValueError as error:
+            raise GeneratedError(str(error))
+        extra = {}
+        for look in found:
+            if look['mesh'] not in taken and look['mesh'] not in extra:
+                extra[look['mesh']] = int(look['recipe'].get('sections') or 6)
+        numbers = dict(numbers, trims=trims)
+        if extra:
+            sections = (sections or SLOTS) + sum(extra.values())
     return numbers, sections
 
 
@@ -148,6 +163,16 @@ def free_numbers(kind, text):
             numbers = {k: v for k, v in numbers.items() if k != 'sides'}
             if sides:
                 numbers['sides'] = sides
+        if 'trims' in numbers:
+            # (each face's trims, apart from what it shows, in the one spelling: wall_profile.tidy_trims)
+            own = numbers.get('look')
+            try:
+                trims = wall_profile.tidy_trims(numbers['trims'], own=own.get('mesh') if isinstance(own, dict) else None)
+            except ValueError as error:
+                raise GeneratedError(str(error))
+            numbers = {k: v for k, v in numbers.items() if k != 'trims'}
+            if trims:
+                numbers['trims'] = trims
     generator = {'wall': frac_wall, 'slab': frac_slab, 'ground': ground_shapes}[kind]
     if not hasattr(generator, 'check_free'):
         raise GeneratedError('this editor makes no free-form %s yet' % kind)

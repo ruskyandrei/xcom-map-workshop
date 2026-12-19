@@ -87,6 +87,7 @@ import free_form
 from free_form import NumbersError
 from made_mesh import Faces, _dot, _norm, assemble, poly_area3
 import uv_mapping
+import wall_fragments
 import wall_profile
 from wall_profile import STOREY_HEIGHT, lowered, storey_cut
 
@@ -232,7 +233,11 @@ def _shaped(wall):
 # `mapping` and `mappingOrigin` (the texture's: its 'faces' surface maps the two faces, mapped_faces; uv_mapping.py says
 # the rest); `sides` {A, B}, what each face shows: 'A' or 'B', a side of its look (a face left out its own:
 # wall_profile.sided, the wall sides plan), or {look: {mesh, measure, recipe}, side}, a side of another look, its
-# slots after the wall's own (wall_profile.faced, the wall faces from any look plan); `look` and `plain` as the
+# slots after the wall's own (wall_profile.faced, the wall faces from any look plan); `trims` {A, B}, what each face's
+# trims are apart from what it shows: 'none', a side of its look or {look, side} of another (wall_profile.faced, stage
+# M3b); `fragments`, the size of the pieces a break makes against its look's: one of wall_fragments.PRESETS ('smaller',
+# 'larger'; left out, its look's cells); `insideMapping`, a surface (uv_mapping's) its faces inside take, laid by each
+# one's plane (mapped_inside; a material named on its inside: tools/editor/zone_edits.py); `look` and `plain` as the
 # request says. `storeys` means
 # nothing there. The cells' seeds are a lattice of the look's cell size counted from the frame's origin (the whole
 # wall's, for a piece), each lattice cell's seed placed in it by a hash of the seed and the cell's place, so a change of
@@ -272,12 +277,14 @@ def whole_origin(wall):
 
 def free_shaped(wall):
     """The recipe of a free wall (the block's comment): its look's outline at its faces, bottom and top, and its band
-    (wall_profile.free_shape), with `uvShift` its origin along the whole wall for a piece of one."""
+    (wall_profile.free_shape), its cells those of its `fragments` (wall_fragments.applied: its look's when left out),
+    with `uvShift` its origin along the whole wall for a piece of one."""
     base = look_of(wall)
     half = float(base['half'])
     R = wall_profile.free_shape(base, float(wall.get('y0', -half)), float(wall.get('y1', half)),
                                 float(wall.get('z0', base['bottom'])), float(wall.get('z1', base['top'])),
-                                wall.get('band'), wall.get('sides'))
+                                wall.get('band'), wall.get('sides'), wall.get('trims'))
+    R = wall_fragments.applied(R, wall.get('fragments'))
     return dict(R, uvShift=whole_origin(wall)[0]) if wall.get('whole') else R
 
 
@@ -333,6 +340,12 @@ def check_free(wall):
         if not isinstance(recipe, dict) or not general(recipe):
             raise NumbersError('sides', "a free wall's face %s shows a side of the look of %s, with no measured recipe "
                                'given (the Build resolves it: looks.py)' % (X, other['mesh']))
+    for X, value in wall_profile.face_trims(wall.get('trims')).items():
+        other = value[0] if value != wall_profile.NO_TRIMS else None
+        if other is not None and not (isinstance(other.get('recipe'), dict) and general(other['recipe'])):
+            raise NumbersError('trims', "a free wall's face %s takes its trims from a side of the look of %s, with no "
+                               'measured recipe given (the Build resolves it: looks.py)' % (X, other['mesh']))
+    wall_fragments.check(wall.get('fragments'))
     band = wall.get('band')
     if band is not None and not (isinstance(band, (list, tuple)) and len(band) == 2 and all(map(_finite, band))
                                  and z0 - 1e-6 <= band[0] and band[0] + free_form.MIN_SIZE <= band[1] <= z1 + 1e-6):
@@ -607,6 +620,38 @@ def mapped_faces(faces, wall):
                                         uv_mapping.face_signs('faces', poly['normal']))
 
 
+def mapped_inside(faces, wall):
+    """A free wall's faces inside it (the faces a break shows: interior polygons) given the texture of its numbers'
+    `insideMapping` (a surface, uv_mapping's words; a named material's own repeat: tools/editor/zone_edits.py, stage M3b,
+    KB-153), where they carry one: each laid by its own plane in game units, so a pattern keeps its size on every cut
+    face. An upright face (a jamb, a cell's side; its normal nearer along the wall than up) reads across the wall as a
+    and up its run as b, its picture standing up as a wall's face's does; a level one (a sill, a lintel, a cell's
+    ledge) reads along its run as a and across the wall as b, as a top does (an underside mirrored). The run is taken
+    from the whole wall's frame (whole_origin), so a split wall's pieces go on as one. Every other face keeps its
+    texture, and a wall naming none keeps its look's mapping inside."""
+    surface = wall.get('insideMapping')
+    if not surface:
+        return
+    ox, oz = whole_origin(wall)
+    for poly in faces.polys:
+        if not poly['interior']:
+            continue
+        nx, _, nz = poly['normal']
+        length = math.hypot(nx, nz) or 1.0
+        ex, ez = -nz / length, nx / length            # (its run in the wall's plane, across its normal)
+        upright = abs(nx) > abs(nz)
+        if (upright and ez < 0) or (not upright and ex < 0):
+            ex, ez = -ex, -ez
+        if upright:
+            points = [(y, (x + ox) * ex + (z + oz) * ez) for x, y, z in poly['points']]
+            signs = (1.0 if nx > 0 else -1.0, -1.0)
+        else:
+            points = [((x + ox) * ex + (z + oz) * ez, y) for x, y, z in poly['points']]
+            signs = (1.0 if nz > 0 else -1.0, 1.0)
+        extent = (min(a for a, _ in points), max(a for a, _ in points), min(b for _, b in points), max(b for _, b in points))
+        poly['uv0'] = uv_mapping.mapped(surface, points, extent, (0.0, 0.0), signs)
+
+
 def mapped_end(poly, maps, heights, wall, extent, origin, ox, oz):
     """An end return `poly` of a free wall given the texture of the face zone whose slots hold it (`maps`,
     mapped_faces'; face A's first), else left as its look has it: each point along the face's run by how far in from
@@ -635,7 +680,7 @@ def zone_heights(wall, X, slots):
     half = float(base['half'])
     R = wall_profile.free_shape(base, float(wall.get('y0', -half)), float(wall.get('y1', half)),
                                 float(wall.get('z0', base['bottom'])), float(wall.get('z1', base['top'])), None,
-                                wall.get('sides'))
+                                wall.get('sides'), wall.get('trims'))
     face = R['slots'].get('side' + X) or []
     splits = sorted(float(s) for s in R['splits'][X])
     found = []
@@ -1639,6 +1684,7 @@ def build(wall, template=None):
     lean_ends(faces, wall)
     if is_free(wall):
         mapped_faces(faces, numbers)
+        mapped_inside(faces, numbers)
         for poly in faces.polys:
             poly['uv0'] = free_form.held(poly['uv0'], 'a face of a wall')
     for rec in records:

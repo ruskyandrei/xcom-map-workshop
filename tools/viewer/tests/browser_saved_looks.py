@@ -50,13 +50,18 @@ def dress(page, wall):
     for zone, kinds in (('A.band', ('tiles', 'wood', 'paint')), ('trim', ('trim',))):
         page.evaluate('id => viewer.select(id)', wall)
         page.wait_for_function("z => viewer.zoneRowsState().some(r => r.zone === z)", arg=zone, timeout=10000)
+        if zone == 'trim':          # (the wall's top and the trims no face names: in the Body fold since stage M3b)
+            page.evaluate("document.querySelector('#wallBox .zonefold').open = true")
         bmp.open_materials(page, lambda: page.locator(f'.lightbox:not([hidden]) .zonerow[data-zone="{zone}"] .zonechoose').click(), both=False)
         chosen[zone] = bmp.choose_card(page, wall, zone, lambda c, k=kinds: c['kind'] in k)
     rows = [r['zone'] for r in page.evaluate(bmp.ROWS)]
     per_face = [z for z in rows if z.startswith('A.') and 'trim' in z]
     if per_face:
         page.evaluate('id => viewer.select(id)', wall)
-        bmp.open_materials(page, lambda: page.locator(f'.lightbox:not([hidden]) .zonerow[data-zone="{per_face[0]}"] .zonechoose').click(), both=False)
+        # (a face's Trims line: its Choose… opens the picker in face mode, a material on that face's trims alone on its
+        #  Materials side)
+        bmp.open_materials(page, lambda: page.locator(
+            f'#wallBox .trimsrow[data-zone="{per_face[0]}"] .trimseg button[data-trims="choose"]').click())
         chosen[per_face[0]] = bmp.choose_card(page, wall, per_face[0], lambda c: c['kind'] == 'trim')
     else:
         skip('saved-looks', 'per-face trims: this tree keeps one trims zone for the whole wall (set above)')

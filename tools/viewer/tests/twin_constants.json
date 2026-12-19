@@ -3,6 +3,7 @@
  "lightRanges": {"brightness": [0, 100], "radius": [1, 16384], "falloffExponent": [0.1, 64], "innerConeAngle": [0, 89], "outerConeAngle": [0, 89.99]},
  "effectValues": {"scale": [0.015625, 64], "radiusMax": 65536, "volumeMax": 16, "pitch": [0.0625, 16], "parameterMax": 1000000},
  "madeWall": {"minLength": 40, "maxLength": 12288},
+ "wallFragments": ["smaller", "larger"],
  "endInsets": {"free": 8, "line": 0, "through": -8},
  "wallRoom": {"half": 20, "z": [60, 92]},
  "ground": {"maxTiles": 64, "maxHeight": 384, "rockSeeds": 2147483648, "sloped": 10.002557807737931, "steep": 45},

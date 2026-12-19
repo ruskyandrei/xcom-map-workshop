@@ -50,6 +50,7 @@ import made_materials
 import frac_wall     # (loaded already: ground's import loads it)
 import uv_mapping
 import wall_faces
+import wall_fragments
 import wall_posts
 import wall_profile
 
@@ -866,6 +867,58 @@ class MadeEdits:
             return None
         return g
 
+    def trims_notes(self, numbers, name, where):
+        """What a wall's faces' trims (its numbers' `trims`, the Build's form: wall_profile.face_trims) make of it, said:
+        a face its look draws as trims alone keeps them (warned: the Build leaves its trims as its look's), and a face
+        with no trims stands flat on its plane (noted: how far its look's trims stood proud of it there)."""
+        try:
+            n = looks.resolved({'kind': 'fracWall', 'version': 0, 'wall': numbers})['wall']
+            R = frac_wall.look_of(n)
+            faceless = wall_profile.faceless_trims(R, n.get('sides'), n.get('trims'))
+            plain = frac_wall.shaped(dict(n, trims=None)) if any(v == wall_profile.NO_TRIMS for v in n['trims'].values()) else None
+        except (looks.LookError, ValueError, KeyError, TypeError):
+            return          # (the Build's own check of the numbers says what is wrong)
+        for X in faceless:
+            self.c.warn('trims-no-face', "%s: face %s's look draws no face of its own there (its outline is trims "
+                        "alone), so its trims stay its look's whatever it names" % (name, X), face=X, **where)
+        for X, value in sorted(n['trims'].items()):
+            if value != wall_profile.NO_TRIMS or X in faceless or plain is None:
+                continue
+            face = float(n.get('y1', R['half'])) if X == 'A' else -float(n.get('y0', -R['half']))
+            proud = max(y for y, _ in plain['profile'][X]) - face
+            self.c.note('trims-none', '%s: face %s has no trims: one flat surface from foot to top on its plane, '
+                        "%g in from where its look's trims stood; its collision and cover are its look's"
+                        % (name, X, round(proud, 3)), face=X, **where)
+
+    def fragments_field(self, numbers, name, where):
+        """A wall's `fragments` (wall_fragments.PRESETS: the pieces a break makes against its look's) checked and said:
+        one the Build makes is noted with its cells and about how many times its look's fragments it makes (the ratio of
+        the cells' areas: a storey's split and the gaps cut cells of either alike; the note's `count` and `look` are the
+        lattices' seeds before they cut them); null is taken out (its look's); another is refused (False: the wall is
+        left out, as any malformed numbers)."""
+        value = numbers.get('fragments')
+        if value is None:
+            numbers.pop('fragments', None)
+            return True
+        try:
+            wall_fragments.check(value)
+        except ValueError as error:
+            self.c.error('malformed', '%s: %s, so it is left out of the build' % (name, error), field='fragments', **where)
+            return False
+        try:
+            n = looks.resolved({'kind': 'fracWall', 'version': 0, 'wall': numbers})['wall']
+            R = frac_wall.shaped(n)
+            own = frac_wall.shaped(dict(n, fragments=None))
+            count, was = len(frac_wall.free_seeds(n, R)), len(frac_wall.free_seeds(n, own))
+        except (looks.LookError, ValueError, KeyError, TypeError):
+            return True         # (the Build's own check of the numbers says what is wrong)
+        ratio = (own['cell'][0] * own['cell'][1]) / (R['cell'][0] * R['cell'][1])
+        self.c.note('fragments-preset', "%s breaks into %s pieces than its look's: cells %g along by %g up where its "
+                    "look's are %g by %g, so about %.1f times its look's fragments (its mesh, and the Build, about as "
+                    'much heavier or lighter)' % (name, value, *R['cell'], *own['cell'], ratio),
+                    fragments=value, count=count, look=was, ratio=round(ratio, 3), **where)
+        return True
+
     def free_generated(self, rec, g, num, where):
         """A free-form request (FREE_VERSION) checked and put into the Build's free version (BUILD_FREE_VERSION): its
         numbers as they are, less `plain` (warned of: the Build makes the kind's default look), with `mappingOrigin`
@@ -909,7 +962,7 @@ class MadeEdits:
         g = None if g is None else self.posts_field(g, name, where)
         if g is None:
             return False
-        numbers = {k: v for k, v in n.items() if k not in ('plain', 'mappingOrigin', 'slotMapping')}
+        numbers = {k: v for k, v in n.items() if k not in ('plain', 'mappingOrigin', 'slotMapping', 'insideMapping')}
         # (a pose that is malformed is the pose's check to refuse, after this)
         pose = [rec.get('location', [0.0, 0.0, 0.0]), rec.get('rotation', [0, 0, 0])]
         well = all(isinstance(p, list) and len(p) == 3 and all(num(v) for v in p) for p in pose)
@@ -919,20 +972,28 @@ class MadeEdits:
             self.c.warn('made-no-look', "%s has no look chosen (drawn plain in the editor): the Build makes it in %s, its "
                         "kind's default look; choose its look in its piece panel" % (name, default), **where)
             numbers.pop('look', None)
-        if kind == 'wall' and 'sides' in numbers:
-            # (a face showing a side of another look: that look is a catalogued one, its donor the catalogue's, which
-            # the Build reads its materials and paint from; one of the wall's own look written as its letter)
+        if kind == 'wall' and ('sides' in numbers or 'trims' in numbers):
+            # (a face showing a side of another look, or taking its trims from one: that look is a catalogued one, its
+            # donor the catalogue's, which the Build reads its materials and paint from; one of the wall's own look
+            # written as its letter)
             own = numbers.get('look')
-            sides = wall_profile.tidy_sides(numbers['sides'], own=own.get('mesh') if isinstance(own, dict) else None)
-            if sides:
-                numbers['sides'] = sides
-            else:
-                del numbers['sides']
+            own_mesh = own.get('mesh') if isinstance(own, dict) else None
+            for field, tidy in (('sides', wall_profile.tidy_sides), ('trims', wall_profile.tidy_trims)):
+                if field in numbers:
+                    value = tidy(numbers[field], own=own_mesh)
+                    if value:
+                        numbers[field] = value
+                    else:
+                        del numbers[field]
             try:
                 wall_faces.face_donors(dict(kind='fracWall', wall=numbers))
             except wall_faces.FaceError as error:
                 self.c.error('face-look', '%s: %s, so it is left out of the build' % (name, error), **where)
                 return False
+            if 'trims' in numbers:
+                self.trims_notes(numbers, name, where)
+        if kind == 'wall' and 'fragments' in numbers and not self.fragments_field(numbers, name, where):
+            return False
         # (its zones' materials, and their mappings: zone_edits.py; the copies take its rows)
         numbers = self.c.zone_edits.lower(rec, named, g['kind'], numbers, name, where)
         origin = mapping_origin(g['kind'], world_mapping(numbers), *pose) if well else None

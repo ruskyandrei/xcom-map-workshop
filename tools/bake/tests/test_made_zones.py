@@ -22,7 +22,7 @@ class Cases(unittest.TestCase):
         self.assertGreaterEqual(len(DOC['cases']), 20)
         for c in DOC['cases']:
             with self.subTest(c['name']):
-                zones = made_zones.piece_slots(c['kind'], c['own'], c['sides'], c['others'], c['look'])
+                zones = made_zones.piece_slots(c['kind'], c['own'], c['sides'], c['others'], c['look'], c.get('trims'))
                 self.assertEqual(zones, c['zones'])
                 self.assertEqual(made_zones.named_slots(zones, [tuple(n) for n in c['named']]), c['rows'])
 

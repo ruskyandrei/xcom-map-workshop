@@ -27,6 +27,7 @@ class Cases(unittest.TestCase):
                 self.assertEqual([[z, code] for z, code, _ in made_materials.left(c['generated'])], c['left'])
                 if c['generated']['kind'] == 'fracWall':
                     self.assertEqual(made_materials.stripped(c['generated'])['wall'].get('sides'), c['stripped'])
+                    self.assertEqual(made_materials.stripped(c['generated'])['wall'].get('trims'), c.get('trims'))
 
     def test_setting_a_zone(self):
         cases = json.loads((HERE / 'made_material_cases.json').read_text(encoding='utf-8'))['setZone']
@@ -43,6 +44,20 @@ class Cases(unittest.TestCase):
                 self.assertEqual(c['generated'], before)
                 if 'result' in c:
                     self.assertEqual(made_materials.zone_of(c['result'], c['zone']), c['entry'])
+
+    def test_setting_a_faces_trims(self):
+        cases = json.loads((HERE / 'made_material_cases.json').read_text(encoding='utf-8'))['setTrims']
+        self.assertGreaterEqual(len(cases), 6)
+        for c in cases:
+            with self.subTest(c['name']):
+                before = copy.deepcopy(c['generated'])
+                try:
+                    got = dict(result=made_materials.set_trims(c['generated'], c['face'], c['value']))
+                except made_materials.ZoneError as error:
+                    got = dict(problem=error.code)
+                    self.assertGreater(len(str(error)), 10)
+                self.assertEqual(got, {k: c[k] for k in ('result', 'problem') if k in c})
+                self.assertEqual(c['generated'], before)
 
     def test_a_record_naming_nothing_is_itself(self):
         g = next(c['generated'] for c in CASES if c['name'] == 'a wall naming nothing')
@@ -63,7 +78,7 @@ class Cases(unittest.TestCase):
         mapped = dict(wall['wall']['materials']['inside'], mapping=dict(mode='size', u=100, v=100))
         code, words = made_materials.zone_problem(mapped, 'inside', 'fracWall')
         self.assertEqual(code, 'zone-mapping')
-        self.assertIn("keep the look's", words)
+        self.assertIn("take its material's own repeat", words)
         older = next(c['generated'] for c in CASES if c['name'] == 'an older wall naming a material')
         self.assertIn('free form', made_materials.problem(older)[1])
 
@@ -80,7 +95,8 @@ class Cases(unittest.TestCase):
         for words in made_materials.LATER_WORDS.values():
             self.assertNotIn('untried', words)
         for phrase in ('materials are named on a made piece of the free form', "a trim's strips keep their own",
-                       'with a surface or a band', 'a face names its surface and band in its sides entry',
+                       'with its trims or a zone', 'a face names its surface and band in its sides entry',
+                       "a face's trims go in its sides entry", "trims are 'none', 'A' or 'B', a side of the wall's own look",
                        "base is what it shows: 'A' or 'B', a side of the wall's own look"):
             self.assertIn(phrase, page)
             self.assertIn(phrase, (HERE.parent / 'made_materials.py').read_text(encoding='utf-8'))

@@ -40,7 +40,7 @@ paths.use('viewer', 'editor')
 from command_results import CONFLICT, FAILED, UNAVAILABLE, Stop
 from editor_client import EditorError
 import game_scene
-from piece_sources import P, copy_records, durability_field, yaw, zoned
+from piece_sources import P, bodied, copy_records, durability_field, yaw, zoned
 
 TILE, LEVEL = game_scene.TILE, game_scene.LEVEL
 NAMESPACE = uuid.UUID('6f1d2c1e-0000-4000-8000-00000000fab0')
@@ -224,14 +224,16 @@ class Prefab:
         return actor
 
     def wall(self, look, x, y, z, deg, length, height=256, openings=(), blasts=None, tag='wall', thick=8, x0=0, bottom=-16,
-             tall='repeat', sides=None, across=None, flags=None, durability=None, materials=None):
+             tall='repeat', sides=None, across=None, flags=None, durability=None, materials=None, trims=None, fragments=None):
         """A wall made from numbers in a wall look (sources.look('wall', ...)), drawn from (x, y, z) toward `deg` for
         `length`, `thick` to each side of that line (or `across`: [y0, y1] about it), from `bottom` to `height` about
         z. `openings`: [{x0, x1, z0, z1}] (or (x0, x1, z0, z1)) along it. `sides`: what each face shows; face A is the
         one toward +y of a wall drawn toward +x.
         `durability` is 'default', 'indestructible' or 1 to 2147483647 HP per fragment. `materials`: game materials
-        on its zones by path, {'A': path, 'B.band': path, 'trim': path, 'inside': path} (piece_sources.zoned). A saved
-        look (ctx.assets.look(<id>)) makes it in its base look and gives it the look, as d.wall does."""
+        on its zones by path, {'A': path, 'B.band': path, 'A.trim': path, 'trim': path, 'inside': path}
+        (piece_sources.zoned). `trims`: each face's trims apart from what it shows ({'A': 'none'}, a side of its own look
+        or {'look': a look, 'side': 'A'}); `fragments`: 'smaller' or 'larger' pieces than its look's (piece_sources.bodied). A
+        saved look (ctx.assets.look(<id>)) makes it in its base look and gives it the look, as d.wall does."""
         import look_commands
         look, saved = look_commands.wall_look(self.sources, look)
         y0, y1 = across if across is not None else (-thick, thick)
@@ -241,7 +243,7 @@ class Prefab:
                       'y0': y0, 'y1': y1, 'z0': bottom, 'z1': height, 'tall': tall, 'look': {'mesh': look['mesh'], 'measure': 1}}}
         if saved: g = look_commands.given(g, saved, tag, self.notes)
         if sides: g['wall']['sides'] = dict(sides)
-        g = zoned(g, materials, tag)
+        g = bodied(zoned(g, materials, tag), trims, fragments, tag)
         return self._made(look, g, x, y, z, deg, tag, flags=flags, blasts=blasts, box=[x0, length, y0, y1, bottom, height],
                           durability=durability)
 

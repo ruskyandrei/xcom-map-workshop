@@ -74,6 +74,8 @@ KINDS = {
     'array': 'a list (it may be empty)',
     'entries': 'a list (it may be empty), or null',
     'material': 'a game material\'s path, Package.Group.Name, a material from pictures {asset, revision}, or null',
+    'trims': 'none, A or B (a side of its own look), {look, side} (a side of another look: its mesh, or the look\'s name or '
+             'words), or null (those of what the face shows)',
 }
 
 TARGET_FIELD = ('target', 'target', 'what the change acts on')
@@ -212,8 +214,12 @@ OPERATIONS = {
                        ('height', 'number', 'its top (default 256)'), ('thick', 'number', 'to each side of its line (default 8)'),
                        ('bottom', 'number', 'its bottom about `at` (default -16)'),
                        ('openings', 'array', '[{x0, x1, z0, z1}] along it'), ('sides', 'object', 'what each face shows'), DURABILITY,
-                       ('materials', 'object', '{zone: a game material\'s path, or {asset, revision}}: A, B (a face\'s surface), A.band, B.band, trim '
-                                               '(mapmaker looks material --on wall)')],
+                       ('materials', 'object', '{zone: a game material\'s path, or {asset, revision}}: A, B (a face\'s surface), A.band, B.band, '
+                                               'A.trim, B.trim (a face\'s trims alone), trim (its top and the trims no face names), inside '
+                                               '(mapmaker looks material --on wall)'),
+                       ('trims', 'object', '{face: none, A or B (a side of its own look), {look, side} (another look\'s), or null}: '
+                                           'each face\'s trims apart from what it shows'),
+                       ('fragments', 'text', 'smaller or larger pieces than its look\'s, or null (its look\'s)')],
                       required=('look', 'at', 'length')),
     'slab': Operation('7b', 'Add a floor or roof made from numbers in a slab look, `size` from its corner `at`.',
                       [('ref', 'ref', 'a name for the slab'), ('look', 'text', 'the look\'s name or words'),
@@ -257,12 +263,15 @@ OPERATIONS = {
                             ('scale', 'size', '[sx, sy, sz] (a negative one mirrors), or null'), WAS],
                            required=('target',)),
     'made': Operation('7b', 'Set numbers of a made wall, floor or ground in the free form (x0..z1, tall, openings, holes, '
-                      'sides, mapping, shape, look, points, materials); null takes one out. Held to the compiler\'s free form.',
+                      'sides, mapping, shape, look, points, materials; a wall\'s fragments, smaller or larger pieces than its '
+                      'look\'s); null takes one out. Held to the compiler\'s free form.',
                       [TARGET_FIELD, ('set', 'object', '{number: value or null}'), WAS], required=('target', 'set')),
     'material': Operation('7b', 'Name a game material on a zone of a made wall, floor, roof or ground shape, by its path, a '
                           'material made from pictures by {asset, revision} (mapmaker looks material --mine), or '
                           'none (null: the look\'s own again). A wall\'s zones: A and B (a face\'s surface, its band too '
-                          'unless the band is named), A.band, B.band, trim, inside (the faces a break shows); a floor\'s '
+                          'unless the band is named), A.band, B.band, A.trim, B.trim (a face\'s trims alone, whichever look '
+                          'they come from: the trims operation), trim (its top and the trims no face names), inside (the '
+                          'faces a break shows, at the material\'s own repeat); a floor\'s '
                           'or roof\'s: top (with its edges), '
                           'underside; a ground shape\'s: top (with its sides). The Build puts it on the look\'s slots of '
                           'that zone; one it does not offer there, or the install lacks, is a warning of mapmaker check '
@@ -281,6 +290,13 @@ OPERATIONS = {
                             'as it can be. Each wall holds its own copy: the look changed or deleted later changes none.',
                             [('targets', 'targets', 'the made walls'), ('look', 'text', 'the saved look\'s id')],
                             required=('targets', 'look')),
+    'trims': Operation('7b', 'Set what a made wall\'s face\'s trims are apart from what it shows: none (the face flat from its '
+                       'foot to its top on its plane, the wall that much thinner there; its collision and cover its look\'s), '
+                       'A or B (a side of its own look), {look, side} (a side of another look, its mesh or the look\'s name, '
+                       'whose map the Build brings), or null (those of what the face shows). A material on them alone is the '
+                       'material operation\'s zone A.trim or B.trim.',
+                       [TARGET_FIELD, ('face', 'text', 'A or B'), ('trims', 'trims', 'none, A, B, {look, side} or null'), WAS],
+                       required=('target', 'face', 'trims')),
     'opening': Operation('7b', 'Move an opening of a made wall along it and up (or a hole of a made floor across), or set '
                          'its edges; the list\'s snap steps a move.',
                          [TARGET_FIELD, ('index', 'number', 'which opening, from 0'), ('by', 'pair', '[along, up] (a hole: [x, y])'),
@@ -492,6 +508,11 @@ def check_field(where, kind, value):
     elif kind == 'tile':
         if not (isinstance(value, list) and len(value) in (2, 3) and all(_number(v) for v in value)):
             _refuse(where, KINDS['tile'])
+    elif kind == 'trims':
+        other = (isinstance(value, dict) and set(value) == {'look', 'side'} and isinstance(value['look'], str)
+                 and value['look'].strip() and value['side'] in ('A', 'B'))
+        if value not in (None, 'none', 'A', 'B') and not other:
+            _refuse(where, KINDS['trims'])
 
 
 def check_change(where, change, op_name=None):

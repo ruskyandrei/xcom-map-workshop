@@ -95,15 +95,31 @@ class ZoneTests(unittest.TestCase):
         self.assertEqual([r['slot'] for r in c['materialSlots']], [4])
         self.assertNotIn('slotMapping', c['generated']['wall'])
 
-    def test_the_inside_goes_on_the_interior_slot_with_the_looks_mapping(self):
-        # (the faces a break shows: the look's interior slot, lit as the game's walls' are there, F-830)
+    def test_the_inside_goes_on_the_interior_slot_at_its_materials_repeat(self):
+        # (the faces a break shows: the look's interior slot, lit as the game's walls' are there, F-830; mapped by the
+        # material's own repeat, each face by its own plane, KB-153's fix: grass's 384)
         spec, report = compile_with([made(wall(materials=dict(inside=zone(GRASS))))])
         self.assertTrue(report['ok'], refused(report))
         (c,) = native_made(spec)
         self.assertEqual(c['materialSlots'], [dict(slot=5, material=dict(path=GRASS), destroyed=None)])
         self.assertNotIn('slotMapping', c['generated']['wall'])
+        self.assertEqual(c['generated']['wall']['insideMapping'], dict(mode='size', u=384.0, v=384.0))
         self.assertEqual(rows(report), [('XComFracLevelActor_11_copy1', 'inside', GRASS, 'named')])
+        self.assertEqual(report['namedMaterials'][0]['mapping'], 'material')
         self.assertNotIn('zone-not-offered', warned(report))
+        # (a material in bands: its uses' repeat each way, as one that tiles; a record's own is not taken)
+        spec, _ = compile_with([made(wall(materials=dict(inside=zone(DADO)), insideMapping=dict(mode='size', u=1, v=1)))])
+        (c,) = native_made(spec)
+        self.assertEqual(c['generated']['wall']['insideMapping'], dict(mode='size', u=192.0, v=192.0))
+        # (a wall naming no inside material: its look's own mapping there, none written)
+        spec, _ = compile_with([made(wall(insideMapping=dict(mode='size', u=1, v=1)))])
+        self.assertNotIn('insideMapping', native_made(spec)[0]['generated']['wall'])
+
+    def test_the_pages_answer_carries_the_inside_mapping(self):
+        import zone_edits
+        answer = zone_edits.page_answer(wall(materials=dict(inside=zone(BRICK))), table())
+        self.assertEqual(answer['insideMapping'], dict(mode='size', u=192.0, v=192.0))
+        self.assertNotIn('slotMapping', answer)
 
     def test_refused_unknown_and_missing_materials_are_left_off(self):
         unknown = entry('Odd.Materials.Unread', usage=())
@@ -202,16 +218,75 @@ class ZoneTests(unittest.TestCase):
         self.assertNotIn('namedMaterials', compile_with([made(WALL)])[1])
 
 
+class FaceTrims(unittest.TestCase):
+    """A face's trims apart from what it shows (stage M3b): the record's `trims` in its sides entry, the Build's numbers'
+    `trims` in the one spelling, what None does said, a face of trims alone warned; a face's trims named alone."""
+
+    def test_trims_go_to_the_builds_numbers_in_one_spelling(self):
+        spec, report = compile_with([made(wall(sides=dict(A=dict(trims='none'), B=dict(base='A', trims='B'))))])
+        self.assertTrue(report['ok'], refused(report))
+        (c,) = native_made(spec)
+        self.assertEqual(c['generated']['wall']['trims'], dict(A='none', B='B'))
+        self.assertEqual(c['generated']['wall']['sides'], dict(B='A'))
+        note = next(n for n in report['notes'] if n['code'] == 'trims-none')
+        self.assertIn("face A has no trims", note['message'])
+        self.assertIn('4 in from', note['message'])
+        self.assertNotIn('namedMaterials', report)
+
+    def test_a_faces_trims_named_alone_go_on_its_trims_slots(self):
+        spec, report = compile_with([made(wall(sides=dict(A=dict(trim=zone(BRICK)), B=dict(trims='none'))))])
+        self.assertTrue(report['ok'], refused(report))
+        (c,) = native_made(spec)
+        # (the Bar's look draws both faces' trims and the caps in slot 4: face B has none now, the caps share it)
+        self.assertEqual(c['materialSlots'], [dict(slot=4, material=dict(path=BRICK), destroyed=dict(path=TWIN))])
+        row = next(r for r in report['namedMaterials'] if r['zone'] == 'A.trim')
+        self.assertEqual((row['status'], row['mapping'], row.get('shared')), ('named', 'look', ['caps']))
+        self.assertNotIn('slotMapping', c['generated']['wall'])
+        # (named on both faces' shared slot with another material: the second is warned, as any clash)
+        spec, report = compile_with([made(wall(sides=dict(A=dict(trim=zone(BRICK)), B=dict(trim=zone(GRASS)))))])
+        self.assertIn('zone-shares-slot', warned(report))
+
+    def test_the_walls_one_trim_reads_as_before(self):
+        g = wall(materials=dict(trim=zone(BRICK)))
+        spec, report = compile_with([made(g)])
+        row = next(r for r in report['namedMaterials'] if r['zone'] == 'trim')
+        self.assertEqual((row['slots'], row.get('shared')), ([4], None))
+
+    def test_a_malformed_trims_leaves_the_piece_out(self):
+        spec, report = compile_with([made(wall(sides=dict(A=dict(trims='flat'))))])
+        self.assertEqual([(e['code'], e.get('zones')) for e in refused(report)], [('malformed', 'face-trims')])
+
+    def test_trims_of_another_look_on_a_wall_of_a_named_look_are_shaped(self):
+        # (a wall whose look is named by its mesh is shaped for its storeys and openings by donor_shape, which reads
+        # the looks its faces' trims come from as it reads the looks they show)
+        crown = dict(mesh='ComKit_Meshes.Walls_ExtCROWN.Wall_ExtCROWN_384A_FRACTURED', measure=1)
+        dine = dict(look=dict(mesh='URB_FastFood_FRAC.Meshes.URBFF_WallDine_FRACTURED', measure=1), side='A')
+        g = wall(look=crown, z1=390.0, openings=[dict(x0=48.0, x1=144.0, z0=80.0, z1=170.0)], sides=dict(B=dict(trims=dine)))
+        spec, report = compile_with([made(g)])
+        self.assertTrue(report['ok'], refused(report))
+        (c,) = native_made(spec)
+        self.assertEqual(c['generated']['wall']['trims'], dict(B=dine))
+        self.assertNotIn('look-measured', [n['code'] for n in report['notes']])
+
+
 
 class Mapping(unittest.TestCase):
     def test_only_a_walls_faces_are_mapped_by_their_slots(self):
-        # (a wall's trim and its inside faces, and the caps and ends a later stage offers, keep the look's own mapping)
+        # (a wall's trims, and the caps and ends a later stage offers, keep the look's own mapping; its inside its
+        # material's repeat)
         import made_materials
         import material_fit
         import zone_edits
         fit = material_fit.fitness(entry(BRICK), 'fracturing', 'lwr')
-        for zone in ('trim', 'inside', 'caps', 'ends'):
+        for zone in ('trim', 'A.trim', 'caps', 'ends'):
             self.assertEqual(zone_edits.mapped('fracWall', zone, made_materials.game_zone(BRICK), fit, {}), ('look', None), zone)
+        self.assertEqual(zone_edits.mapped('fracWall', 'inside', made_materials.game_zone(BRICK), fit, {}),
+                         ('material', dict(mode='size', u=192.0, v=192.0)))
+        # (a material from pictures: its own repeat, a storey's height along an axis it fits once)
+        self.assertEqual(zone_edits.inside_mapping(dict(surface=dict(mode='size', modeV='fit', u=128.0, v=1.0))),
+                         dict(mode='size', u=128.0, v=192.0))
+        # (a game material whose uses give no repeat: a storey's height each way)
+        self.assertEqual(zone_edits.inside_mapping(dict(repeat=None)), dict(mode='size', u=192.0, v=192.0))
         for zone in ('A.surface', 'B.band'):
             self.assertEqual(zone_edits.mapped('fracWall', zone, made_materials.game_zone(BRICK), fit, {})[0], 'material', zone)
 

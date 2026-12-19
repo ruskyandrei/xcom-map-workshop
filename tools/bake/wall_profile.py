@@ -20,6 +20,12 @@ The free form's shape, free_shape(R, y0, y1, z0, z1, band, sides), in five steps
 
 A face may show a side of another look (`sides` naming {look, side}: the wall faces from any look plan): that look is
 shaped alone by the same steps and its face put on the wall's own (faced), its slots after the wall's.
+
+A face's trims may come apart from what it shows (`trims` naming, for each face it sets, a side of the wall's own look,
+a side of another, or 'none': the asset library plan, 12.2): the face keeps its surface (its face slots, their
+textures, its storeys' splits and its texture's rise: what it shows) and takes the outline across its side, with the
+trims' strips, their slots and their textures, from that look's side shaped alone by the same steps; 'none' is one flat
+surface from foot to top on the face's plane (flat_side). A look's slots once, after the wall's and its faces' looks.
 """
 import math
 
@@ -274,6 +280,70 @@ def other_faces(sides):
     return {X: face_look(shown[X]) for X in 'AB' if shown[X] not in ('A', 'B')}
 
 
+NO_TRIMS = 'none'
+
+
+def face_trims(trims):
+    """A wall's `trims` (what each face's trims are, apart from what it shows: {face: value}, a face left out taking
+    its look's own) as {face: 'none' or (look, side)}: 'none' no trims (flat_side), a letter a side of the wall's own
+    look (None, side), {look, side} a side of another look (face_look's). NumbersError ('trims') for anything else."""
+    if trims is None:
+        return {}
+    if not isinstance(trims, dict) or not set(trims) <= {'A', 'B'}:
+        raise NumbersError('trims', "a wall's trims say what each face's trims are: {A, B}, each 'none', 'A' or 'B' or "
+                           "{look, side} (it has %r)" % (trims,))
+    out = {}
+    for X, value in trims.items():
+        if value == NO_TRIMS:
+            out[X] = NO_TRIMS
+            continue
+        try:
+            out[X] = face_look(value)
+        except NumbersError:
+            raise NumbersError('trims', "face %s's trims are 'none', 'A' or 'B', a side of the wall's own look, or "
+                               "{look: {mesh, measure}, side}, a side of another (it has %r)" % (X, value)) from None
+    return out
+
+
+def tidy_trims(trims, own=None):
+    """A wall's `trims` in the one spelling a project and the Build keep (face_trims checks it): only the faces whose
+    trims are set, a side of another look as {look: {mesh, measure}, side} (its recipe left out), one of the wall's own
+    look (`own`, its donor mesh, when known) as its letter; None where none is."""
+    out = {}
+    for X, value in sorted(face_trims(trims).items()):
+        if value == NO_TRIMS:
+            out[X] = NO_TRIMS
+            continue
+        look, side = value
+        out[X] = dict(look=dict(mesh=look['mesh'], measure=look['measure']), side=side) \
+            if look is not None and look['mesh'] != own else side
+    return out or None
+
+
+def faceless_trims(R, sides, trims):
+    """The faces whose `trims` set something but whose look draws no face of its own on the side they show (its
+    outline there is trims alone), so they keep their look's trims (faced): [face], `R` the wall's own look's recipe,
+    `sides` and `trims` with their other looks' recipes (looks.resolved)."""
+    out = []
+    shown = shown_sides(sides)
+    for X in sorted(face_trims(trims)):
+        look, S = face_look(shown[X])
+        L = R if look is None else look['recipe']
+        if not measured(L):
+            L = as_measured(L)
+        if not (L.get('slots') or {}).get('side' + S):
+            out.append(X)
+    return out
+
+
+def flat_side(X, y0, y1, bottom, top):
+    """A side with no trims (a face's trims 'none'): one flat surface on the face's plane (side A at y1, side B at y0,
+    each side's y outward from the wall's centre line) from `bottom` to `top`, a face strip whose slots and textures
+    are the face's by height: (corners, strips)."""
+    y = float(y1) if X == 'A' else -float(y0)
+    return [[y, float(bottom)], [y, float(top)]], [dict(slot=None, face=True, uv=None)]
+
+
 def mirrored_fit(fit):
     """A texture [[a, b, c], [d, e, f]] (u and v = a x + b (z or t) + c) mirrored along the wall about the frame's
     origin: x read as -x."""
@@ -355,17 +425,29 @@ def _shape(R, y0, y1, z0, z1, band, sides, check=True):
     return out
 
 
-def free_shape(R, y0, y1, z0, z1, band=None, sides=None):
+def free_shape(R, y0, y1, z0, z1, band=None, sides=None, trims=None):
     """The free form's shape of a wall in the look of recipe `R` (the module's docstring): each face showing the side
     of the look `sides` names (sided; or of another look: faced), its faces at y0 and y1, its bottom and top at z0 and
-    z1, and a band [lo, hi] of it when given."""
+    z1, and a band [lo, hi] of it when given; each face's trims as `trims` says (faced; left out, its look's)."""
     others = other_faces(sides)
-    if not others:
+    shown_trims = face_trims(trims)
+    if not others and not shown_trims:
         return _shape(R, y0, y1, z0, z1, band, sides)
-    return faced(R, others, y0, y1, z0, z1, band, own_sides(sides))
+    return faced(R, others, y0, y1, z0, z1, band, own_sides(sides), shown_trims)
 
 
-def faced(R, others, y0, y1, z0, z1, band, sides):
+def _explicit(strip, fits, za, zb, shift):
+    """A trims look's strip with no texture of its own (a segment in a face slot off the main plane, projected with its
+    side's first face texture `fits`, as Profile does) given that texture along it, so it keeps its own look's when it
+    goes on a face whose textures are another's: u and v = a x + b (z + shift) + c read as a x + b' t + c' up the
+    strip (z = za + t (zb - za))."""
+    if strip.get('uv') or strip.get('face') or not fits:
+        return strip
+    rows = [[float(a), float(b) * (zb - za), float(b) * (za + shift) + float(c)] for a, b, c in fits[0]]
+    return dict(strip, uv=rows)
+
+
+def faced(R, others, y0, y1, z0, z1, band, sides, trims=None):
     """A free wall whose faces come from more than one look (the wall faces from any look plan, 3.1): its own look's
     recipe `R` (its body) shaped with its faces showing `sides` (own_sides'), then each face X of `others` ({face:
     (look, side)}, each look with its `recipe`) given that face of the other look shaped alone with X showing that
@@ -374,8 +456,13 @@ def faced(R, others, y0, y1, z0, z1, band, sides):
     body's (one look's once, whichever faces show it), `sections` their sum; the caps, the inside faces, colours,
     cells, collision, lightmap and `half` stay the body's. `faces` says, for each such face, the look's mesh, the side,
     its first slot (`offset`), its sections, its donor frame and colours (frac_walls.painted takes its paint from that
-    donor). The outline is checked whole: THINNEST at every height (NumbersError 'thickness', saying how far apart
-    the faces must stand)."""
+    donor). Then each face of `trims` ({face: 'none' or (look, side)}, face_trims') takes the outline across its side
+    from those trims (the module's docstring): 'none' flat_side's; a side of a look (None: the wall's own) that look
+    shaped alone with X showing that side, its strips in its slots (another look's after the body's and the faces',
+    one look's once: in `faces` as '<face>.trims' where no face shows it), its face strips taking the face's own slots
+    and textures by height. A face whose look draws no face on its side (its outline is trims alone) keeps its look's
+    (the compiler says so). The outline is checked whole: THINNEST at every height (NumbersError 'thickness', saying
+    how far apart the faces must stand)."""
     body = _shape(R, y0, y1, z0, z1, band, sides, check=False)
     profile, strips, splits, slots = dict(body['profile']), dict(body['strips']), dict(body['splits']), dict(body['slots'])
     face_uv = dict(body['faceUV'])
@@ -405,6 +492,36 @@ def faced(R, others, y0, y1, z0, z1, band, sides):
         shifts[X] = float(L.get('uvShiftZ', 0.0))
         faces[X] = dict(mesh=look['mesh'], side=S, offset=off, sections=int(L.get('sections', 6)), frame=L.get('frame'),
                         colours=dict(L.get('colours') or {}))
+    for X in 'AB':
+        t = (trims or {}).get(X)
+        if t is None:
+            continue            # (as its look has them)
+        drawn = bool(slots.get('side' + X))     # (a face its look draws as trims alone keeps them: the compiler says)
+        if t == NO_TRIMS:
+            if drawn:
+                profile[X], strips[X] = flat_side(X, y0, y1, body['bottom'], body['top'])
+            continue
+        look, S = t
+        L = _shape(R if look is None else look['recipe'], y0, y1, z0, z1, band, {X: S}, check=False)
+        off = 0
+        if look is not None:
+            # (its slots are the mesh's wherever it is named, so every reader counts them alike)
+            if look['mesh'] not in offsets:
+                offsets[look['mesh']] = total
+                total += int(L.get('sections', 6))
+            off = offsets[look['mesh']]
+            if not any(f['mesh'] == look['mesh'] for f in faces.values()):
+                faces[X + '.trims'] = dict(mesh=look['mesh'], side=S, offset=off, sections=int(L.get('sections', 6)),
+                                           frame=L.get('frame'), colours=dict(L.get('colours') or {}), face=X)
+        if not drawn:
+            continue
+        fits = [v for key, v in sorted(L['faceUV'].items()) if key.endswith(X)] or list(L['faceUV'].values())
+        lshift = float(L.get('uvShiftZ', 0.0))
+        corners = L['profile'][X]
+        profile[X] = [list(c) for c in corners]
+        strips[X] = [dict(_explicit(s, fits, float(corners[k][1]), float(corners[k + 1][1]), lshift),
+                          slot=None if s.get('slot') is None else int(s['slot']) + off)
+                     for k, s in enumerate(L['strips'][X])]
     out = dict(body, profile=profile, strips=strips, splits=splits, slots=slots, faceUV=dict(sorted(face_uv.items())),
                sections=total, uvShiftZSides=shifts, faces=faces)
     least, at = thinnest(out)

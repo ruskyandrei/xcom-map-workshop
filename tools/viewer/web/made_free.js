@@ -17,8 +17,8 @@
 // units; a piece's frame has x and y across, z up.
 import { GROUND_LOOKS, groundBox, groundLookOf, POINTS_VERSION } from './ground.js';
 import { mappingOrigin, reframed } from './made_mapping.js';
-import { bases, namedZones } from './made_materials.js';
-import { faceLooks, faceSections, ownMesh, tidySides } from './wall_faces.js';
+import { bases, namedZones, trimsOf } from './made_materials.js';
+import { faceLooks, faceSections, ownMesh, tidySides, tidyTrims } from './wall_faces.js';
 import { blastQuery, madeRecord, SLAB_LOOKS, slabLookOf, spelledLook, WALL_LOOKS, wallSpec, wallTop } from './walls.js';
 
 /** The free form's request version of each kind (made_edits.py FREE_VERSION). */
@@ -185,7 +185,14 @@ export function freeNumbers(kind, n, ends = null, pose = null, posts = null, zon
     if (posts?.length) out.posts = posts.map(([a, b]) => [a, b]);
     const sides = tidySides(bases(n.sides) ?? undefined, ownMesh(n));
     if (sides) out.sides = sides;
+    // (each face's trims apart from what it shows: made_materials.js trimsOf, in the Build's spelling)
+    const trims = tidyTrims(trimsOf(n.sides), ownMesh(n));
+    if (trims) out.trims = trims;
+    // (the pieces a break makes against its look's: tools/bake/wall_fragments.py's preset, left out for its look's)
+    if (n.fragments) out.fragments = n.fragments;
     if (zones?.slotMapping) out.slotMapping = structuredClone(zones.slotMapping);
+    // (its faces inside in a named material, by that material's repeat: the server's lowering, zone_edits.py)
+    if (zones?.insideMapping) out.insideMapping = structuredClone(zones.insideMapping);
   } else if (kind === 'fracSlab') out.holes = (n.holes ?? []).map(h => ({ x0: h.x0, x1: h.x1, y0: h.y0, y1: h.y1 }));
   else {
     out.shape = n.shape;

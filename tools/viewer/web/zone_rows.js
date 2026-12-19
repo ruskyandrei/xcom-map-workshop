@@ -4,16 +4,18 @@
 // server's lowering, POST /materials/zones.json: its row's status and words, never a second rule here).
 //
 // ZONE_ROWS is the one table of them, each kind's in the panel's order: a wall's faces' surfaces (the face rows, whose
-// Choose… gives a look or a surface), their foot bands, the trims (one zone for the whole wall: the record keeps one),
-// and what a break shows inside under the Body fold; a floor's or roof's top with its edges and, under a fold, its
-// underside and inside; a ground shape's top with its sides. A row whose zone the record offers is settable; one the
+// Choose… gives a look or a surface), their foot bands, each face's Trims line (what its trims are: as its look's, none
+// or another look's side, and a material on them alone: stage M3b), and under the Body fold its top and the trims no
+// face names (the record's one trim zone for the whole wall) and what a break shows inside; a floor's or roof's top
+// with its edges and, under a fold, its underside and inside; a ground shape's top with its sides. A row whose zone the record offers is settable; one the
 // record leaves to its look (made_materials.js LATER) shows what the look gives, marked not settable yet: a later stage
 // switches it on by moving its zone into made_materials.js ZONES, nothing here.
 //
 // Here too: a piece's zones' slots from its look's zone table (pieceZones), a zone's mapping read and written
 // (zoneMapping, withZoneMapping) and the mapping the Build gives a zone that names none (lowered: the server's
 // answer's slotMapping or surfaces). Pure: it imports made_materials.js and made_zones.js.
-import { assetOf, assetZone, bases, faceBase, gameZone, isEntry, LATER, MAPPING_ROLE, pathOf, setZone, STATUS_WORDS, ZONES, zoneOf } from './made_materials.js';
+import { assetOf, assetZone, bases, faceBase, faceTrims, gameZone, isEntry, LATER, MAPPING_ROLE, pathOf, setZone, STATUS_WORDS, trimsOf, ZONES,
+         zoneOf } from './made_materials.js';
 import { ID_LOOK_ZONES, pieceSlots } from './made_zones.js';
 
 /** Each kind's zone rows, in the panel's order: { zone, label, face?, fold?, tag?, title }. */
@@ -21,9 +23,11 @@ export const ZONE_ROWS = Object.freeze({
   fracWall: [
     { zone: 'A.surface', face: 'A', label: 'Face 1', title: "Face 1's surface: every slot its look draws the face in" },
     { zone: 'A.band', face: 'A', label: 'Band', title: "The band at face 1's foot: the first of its look's slots up the face" },
+    { zone: 'A.trim', face: 'A', trims: true, label: 'Trims', title: "Face 1's trims, its crown on its side among them: its look's, none (the face flat from foot to top) or another look's side, and a material on them alone" },
     { zone: 'B.surface', face: 'B', label: 'Face 2', title: "Face 2's surface: every slot its look draws the face in" },
     { zone: 'B.band', face: 'B', label: 'Band', title: "The band at face 2's foot: the first of its look's slots up the face" },
-    { zone: 'trim', label: 'Trims', tag: 'both faces', title: "The wall's trims and its crown: the strips no face draws, on both faces (the record keeps one material for them)" },
+    { zone: 'B.trim', face: 'B', trims: true, label: 'Trims', title: "Face 2's trims, its crown on its side among them: its look's, none (the face flat from foot to top) or another look's side, and a material on them alone" },
+    { zone: 'trim', fold: 'body', label: 'Top and trims', tag: 'both faces', title: "The wall's top and bottom, and both faces' trims where a face's Trims line names no material of its own (the record keeps one material for them)" },
     { zone: 'inside', fold: 'body', label: 'Inside: what a break shows', title: 'The faces a break opens inside the wall' },
   ],
   fracSlab: [
@@ -56,7 +60,7 @@ export function pieceZones(kind, n, own, others = {}, ownMesh = null) {
     : ID_LOOK_ZONES[kind]?.[n?.look] ?? Object.values(ID_LOOK_ZONES[kind] ?? {})[0] ?? null);
   if (!table) return null;
   try {
-    return pieceSlots(kind, table, kind === 'fracWall' ? bases(n.sides) : null, others, ownMesh);
+    return pieceSlots(kind, table, kind === 'fracWall' ? bases(n.sides) : null, others, ownMesh, kind === 'fracWall' ? trimsOf(n.sides) : null);
   } catch {
     return null;       // (a face of a look whose table is not read yet)
   }
@@ -76,7 +80,8 @@ export function zoneRows(kind, g, zones, answer = null) {
   const out = [];
   for (const spec of ZONE_ROWS[kind] ?? []) {
     const { zone } = spec, entry = zoneOf(g, zone), slots = zones?.[zone] ?? null;
-    const isFace = zone.endsWith('.surface');
+    // (a face's row and its Trims line always show: the line chooses what the trims are, slots or none)
+    const isFace = zone.endsWith('.surface') || Boolean(spec.trims);
     if (!isFace && !entry) {
       if (zones === null && (zone.endsWith('.band') || zone === 'inside')) continue;
       if (zones !== null && !(slots?.length)) continue;
@@ -86,6 +91,8 @@ export function zoneRows(kind, g, zones, answer = null) {
     const via = state === 'via' ? `${spec.face}.surface` : null;
     const row = (answer?.rows ?? []).find(r => r.zone === (via ?? zone)) ?? null;
     out.push({ ...spec, face: spec.face ?? null, fold: spec.fold ?? null, tag: spec.tag ?? null,
+               // (a Trims line's trims: 'look' (as what the face shows), 'none', or 'other' (a side of a look, `shape`))
+               ...(spec.trims ? trimsState(g, spec.face) : {}),
                settable: settable(kind, zone), later: later(kind, zone), state, via,
                path: pathOf(entry) ?? (via ? pathOf(surface) : null), slots,
                // (a material made from pictures, {asset, revision}: named by the server's row's label; a newer revision
@@ -96,6 +103,13 @@ export function zoneRows(kind, g, zones, answer = null) {
                ...(later(kind, zone) ? { laterTitle: LATER_TITLES[zone] ?? "Left to the look for now" } : {}) });
   }
   return out;
+}
+
+// What a face's trims are (made_materials.js faceTrims): { trims: 'look' | 'none' | 'other', shape (the value: a letter
+// or { look, side }, else null) }
+function trimsState(g, X) {
+  const v = faceTrims((g?.wall ?? {}).sides, X);
+  return { trims: v === null ? 'look' : v === 'none' ? 'none' : 'other', shape: v === null || v === 'none' ? null : v };
 }
 
 // the library's revision of a material from pictures a zone names, where the lowering's slots say it is newer
@@ -114,8 +128,9 @@ export function warnOf(row) {
   const lead = STATUS_WORDS[row.status] ?? row.status;
   return `Not built: ${lead}${row.words ? ` (${row.words})` : ''}. The Build keeps the look's own material here`;
 }
-const NOUNS = { 'A.surface': "face 1's surface", 'A.band': "face 1's band", 'B.surface': "face 2's surface", 'B.band': "face 2's band",
-                trim: 'the trims', top: 'the top', underside: 'the underside', inside: 'what a break shows' };
+const NOUNS = { 'A.surface': "face 1's surface", 'A.band': "face 1's band", 'A.trim': "face 1's trims", 'B.surface': "face 2's surface",
+                'B.band': "face 2's band", 'B.trim': "face 2's trims", trim: "the top and the trims no face names", caps: 'its top and bottom',
+                top: 'the top', underside: 'the underside', inside: 'what a break shows' };
 /** A zone in words, as the rows' notes say it. */
 export const zoneNoun = zone => NOUNS[zone] ?? zone;
 
@@ -135,12 +150,12 @@ export const zoneMapping = (g, zone) => zoneOf(g, zone)?.mapping ?? null;
 export function withZoneMapping(g, zone, surface) {
   const entry = zoneOf(g, zone);
   if (!entry) return { problem: { code: 'zone-unnamed', words: 'name a material on it first: a mapping goes with its material' } };
-  if (!MAPPING_ROLE[zone.split('.').pop()]) return { problem: { code: 'zone-mapping', words: zone === 'inside' ? "the faces a break shows keep their look's mapping" : "a trim's strips keep their own mapping" } };
+  if (!MAPPING_ROLE[zone.split('.').pop()]) return { problem: { code: 'zone-mapping', words: zone === 'inside' ? "the faces a break shows take its material's own repeat, each by its own plane" : "a trim's strips keep their own mapping" } };
   const { mapping: _was, ...rest } = entry;
   return setZone(g, zone, surface ? { ...rest, mapping: structuredClone(surface) } : rest);
 }
-/** A wall's numbers `n` with face X's zones taken out (its surface and band; what it shows kept): a whole look chosen
- *  for the face replaces them (the plan, 12.2). */
+/** A wall's numbers `n` with face X's zones and trims taken out (its surface, band, trims and their material; what it
+ *  shows kept): a whole look chosen for the face replaces them (the plan, 12.2). */
 export function withoutFaceZones(n, X) {
   const v = n?.sides?.[X];
   if (!isEntry(v)) return n;
