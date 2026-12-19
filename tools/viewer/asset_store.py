@@ -274,41 +274,9 @@ def _validate_model(document):
 
 
 def _validate_material(document):
-    _record(document, COMMON + ('files', 'base', 'pictures', 'repeat', 'values'), 'it', ('files', 'base', 'pictures'))
-    files = _files(document, ('picture',))
-    if document['base'] is not None:
-        problem = asset_refs.reference_problem(document['base'], 'material')
-        if problem or 'game' not in document['base']:
-            raise bad('its base is not one of the game\'s materials ({"game": "Package.Group.Name"}).')
-    pictures = document['pictures']
-    if not isinstance(pictures, dict) or len(pictures) > MAX_FILES:
-        raise bad('its pictures are not a record of its slots.')
-    for slot, name in pictures.items():
-        if not isinstance(slot, str) or not SLOT_NAME.fullmatch(slot):
-            raise bad('it has a picture slot this editor can\'t take.')
-        if name not in files:
-            raise bad(f'its slot {slot} names a picture it does not keep.')
-    if sorted(files) != sorted(set(pictures.values())):
-        raise bad('it keeps a picture no slot takes.')
-    repeat = document.get('repeat')
-    if repeat is not None:
-        if not isinstance(repeat, list) or len(repeat) != 2:
-            raise bad('its repeat is not two numbers.')
-        for v in repeat:
-            _number(v, 1, 1e5, 'its repeat')
-    values = document.get('values', {})
-    if not isinstance(values, dict) or len(values) > 64:
-        raise bad('its values are not a record of up to 64.')
-    for key, value in values.items():
-        if not isinstance(key, str) or not SLOT_NAME.fullmatch(key):
-            raise bad('it has a value this editor can\'t take.')
-        if isinstance(value, list):
-            if len(value) not in (3, 4):
-                raise bad(f'its value {key} is not a number, or three or four.')
-            for v in value:
-                _number(v, -1e6, 1e6, f'its value {key}')
-        else:
-            _number(value, -1e6, 1e6, f'its value {key}')
+    # (a material made from pictures: its record's rule and its pictures' reader are material_assets.py's, stage L4a)
+    import material_assets
+    material_assets.validate(document)
 
 
 def _validate_look(document):
@@ -384,26 +352,9 @@ def picture_kind(data):
 
 def check_picture(name, data):
     """A material's picture: its kind told by its bytes, the one its name says, its sides from its header within the
-    import's limit (model_file.PICTURE_SIDE). Nothing is decoded."""
-    kind = picture_kind(data)
-    if kind is None or not name.endswith('.' + kind):
-        raise bad(f'its picture {name} is not the {name.rsplit(".", 1)[-1].upper()} picture its name says.')
-    if kind == 'dds':
-        if len(data) < 128:
-            raise bad(f'its picture {name} is cut short.')
-        height, width = struct.unpack_from('<II', data, 12)
-    else:
-        import io
-        from PIL import Image
-        try:
-            with Image.open(io.BytesIO(data)) as im:
-                width, height = im.size
-        except (OSError, ValueError, Image.DecompressionBombError) as error:
-            raise bad(f'its picture {name} does not read ({error}).') from None
-    side = max(width, height)
-    if side > model_file.PICTURE_SIDE:
-        raise bad(f'its picture {name} is {width} by {height} pixels, more than the {model_file.PICTURE_SIDE} a side a '
-                  f'picture may have: make it smaller.', limit=model_file.PICTURE_SIDE, found=side)
+    reader's limits (material_assets.check_picture, on tools/bake/picture_file.py). Nothing is decoded."""
+    import material_assets
+    material_assets.check_picture(name, data)
 
 
 def slug(name, fallback='model'):
