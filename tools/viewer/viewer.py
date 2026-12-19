@@ -617,8 +617,12 @@ class Handler(SimpleHTTPRequestHandler):
                 request = self.body_json()
                 if not isinstance(request, dict): raise ProjectError(400, 'Send {document, clash}.')
                 # (a replace names the revision it replaces: expectedRevision; a tool's import, what must hold: require)
-                self.send_json(200, self.prefabs.import_file(request.get('document'), request.get('clash'),
-                                                             request.get('expectedRevision'), require=request.get('require')))
+                answer = self.prefabs.import_file(request.get('document'), request.get('clash'),
+                                                  request.get('expectedRevision'), require=request.get('require'))
+                # (the models it places that the assets lack, said before the page takes it: asset_exchange.py)
+                import asset_exchange
+                answer['missingModels'] = asset_exchange.missing_models(request.get('document'), getattr(self.builds, 'assets', None))
+                self.send_json(200, answer)
             elif parts == ['prefabs', 'size'] and method == 'POST':
                 from prefab_bounds import measure
                 request = self.body_json()
@@ -1406,7 +1410,17 @@ class Handler(SimpleHTTPRequestHandler):
             if offered is not None and isinstance(offered[1], asset_offers.File):
                 self.send_bytes(offered[1].data)
                 return True
-            weighed = lit or offered or asset_weight_answer(self, method, parts[1:], query, store)
+            # (a model reimported, a model or a prefab exported as a bundle, a bundle imported: asset_exchange.py)
+            import asset_exchange
+            if method != 'GET' and (parts[1:2] == ['bundles'] or parts[3:4] == ['reimport']) and not self.same_origin():
+                raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
+            exchanged = None if lit is not None or offered is not None else asset_exchange.answer(
+                method, parts[1:], query, store, self.builds.cache, self.prefabs, self.projects, self.body_json,
+                lambda record, files, digest: asset_weight_one(self, record, files, digest))
+            if isinstance(exchanged, asset_exchange.Zip):
+                self.send_bytes(exchanged.data, 'application/zip', name=exchanged.name)
+                return True
+            weighed = lit or offered or exchanged or asset_weight_answer(self, method, parts[1:], query, store)
             if weighed is not None:
                 status, answer = weighed
             elif method == 'GET' and not asset_writes.reads(parts[1:]):
@@ -1512,11 +1526,15 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         if body:self.wfile.write(payload)
 
-    def send_bytes(self, data, kind='application/octet-stream'):
-        """Bytes read and checked already (an asset's file: asset_offers.py), never cached."""
+    def send_bytes(self, data, kind='application/octet-stream', name=None):
+        """Bytes read and checked already (an asset's file: asset_offers.py; a bundle: asset_exchange.py, saved as
+        `name`), never cached."""
         self.send_response(200)
         self.send_header('Content-Type', kind)
         self.send_header('Cache-Control', 'no-store')
+        if name:
+            from urllib.parse import quote
+            self.send_header('Content-Disposition', "attachment; filename*=UTF-8''%s" % quote(name))
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()
         for at in range(0, len(data), 1 << 20):

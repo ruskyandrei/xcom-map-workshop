@@ -15,7 +15,8 @@
 //   each size of them costs, and its glow strength, drawn on the stage at that strength where its shader follows it),
 //   collision (with what one placement does to the tiles round it and their cover, for the mode and cell looked at:
 //   asset_page.tiles), flags (the roles a placement takes), light, weight (asset_weight.py's one placement) and notes;
-// - the header's Model menu: Save (Ctrl+S), Save as new…, Close; Place, which goes back to what was open and puts the
+// - the header's Model menu: Save (Ctrl+S), Save as new…, Reimport… (a new file, what it changes shown first in the
+//   Import window: asset_import.js), Export (a bundle: asset_exchange.py), Close; Place, which goes back to what was open and puts the
 //   model on the pointer as the Add panel's Models do. An asset saved elsewhere since answers Save with the conflict and
 //   the builder's two choices; one of a newer editor opens read only, saying why; one that can't be read says why.
 // Its edits are its own undo steps (Ctrl+Z, Ctrl+Y), never the map's. While it is open the map's keys, picks and views
@@ -37,6 +38,7 @@ import { scaleMarker } from './lights_view.js';
 import { draggedLength } from './size_rules.js';
 import { stepsOf, stepWords } from './snap_steps.js';
 import { modalOpen } from './modal.js';
+import { exportAsset } from './asset_library.js';
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 // the game's axes on the page's (x, y up, z): game x, y, z are the page's x, z, y
@@ -47,7 +49,7 @@ const PASS = new Set(['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arr
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const when = iso => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
-export function createAssetView({ $, alongLine, banner, camera, content, controls, flashHint, gizmo, lightButton, mapName, models,
+export function createAssetView({ $, alongLine, banner, camera, content, controls, flashHint, gizmo, importer, lightButton, mapName, models,
                                    previewGroup, programFrame, projectId, projector, renderer, restingHint, restoreSelection, select, setLibraryScope,
                                    showPieces, showPop, viewport, world, onSaved = () => {} }) {
   let state = null, kept = null, sizing = false, hover = null, sizeDrag = null, saving = false;
@@ -465,7 +467,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     const { record, readOnly } = state, dirty = dirtyOf(state.base, state.edit);
     $('assetInfo').replaceChildren(el('strong', { textContent: state.edit.name }),
       el('div', { textContent: `Revision ${record.revision}${record.savedAt ? `, saved ${when(record.savedAt)}` : ''}${dirty ? ' · changed since' : ''}` }));
-    $('assetSave').hidden = $('assetSaveAs').hidden = Boolean(readOnly);
+    $('assetSave').hidden = $('assetSaveAs').hidden = $('assetReimport').hidden = Boolean(readOnly);
     $('assetSave').disabled = !dirty;
     $('assetCloseTo').textContent = `back to ${mapName()}`;
   }
@@ -479,6 +481,22 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   $('assetSaveAsOk').onclick = () => { const name = $('assetSaveAsName').value.trim(); if (name) { showPop(null); $('assetSaveAsRow').hidden = true; void save({ asNew: name }); } };
   $('assetSaveAsName').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); $('assetSaveAsOk').click(); } };
   $('assetClose').onclick = () => { showPop(null); void close(); };
+  // Reimport…: a new file for the model (the Import window shows what it changes first); Export: the model as a bundle
+  $('assetReimport').onclick = () => {
+    showPop(null);
+    if (!state || state.readOnly) return;
+    if (dirtyOf(state.base, state.edit)) { flashHint('Save or undo this model\'s changes first: a reimport starts from its saved revision'); return; }
+    const input = $('assetReimportFile'), target = { id: state.aid, name: state.edit.name, revision: state.record.revision };
+    input.value = '';
+    input.onchange = () => { const file = input.files[0]; if (file) importer().reimport(target, file); };
+    input.click();
+  };
+  $('assetExport').onclick = async () => {
+    showPop(null);
+    if (!state) return;
+    if (dirtyOf(state.base, state.edit)) flashHint('The bundle holds the model as saved, without the changes not saved yet');
+    try { flashHint(`Exported ${await exportAsset('model', state.aid)}`); } catch (e) { flashHint(`Not exported: ${e.message}`); }
+  };
 
   // ---- saving: the edit's changes at the revision they were made on; a conflict answered as the builder's is
   async function save({ asNew = null, over = null } = {}) {
@@ -705,8 +723,10 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     updateHandles();
     if (!pivotGizmo.dragging && !sizeDrag) pivotGizmo.place();
   }
+  /** A model reimported (the Import window): read again where it is the one open, the view keeping its place. */
+  function reimported(aid) { if (state?.aid === aid) void reopen(aid); }
   return {
-    open, close, tick, setCollision,
+    open, close, tick, setCollision, reimported,
     get isOpen() { return Boolean(state); },
     get drawing() { return Boolean(sizeDrag) || pivotGizmo.dragging; },
     /** The test hooks' look at it: the model open, its edit and whether it changed. */

@@ -4,22 +4,33 @@
 // asset_weight.py's one placement, asked a card at a time) and how many times the open map or prefab places it; a star
 // keeps it among the favourites (the server's, this computer's). The chips: All, Models, Materials (none yet: materials
 // from pictures are a later stage, and the chip says so), Favourites, In this map, Deleted. The chosen card's file
-// actions are under the cards: Rename (asked in the row), Duplicate, Delete (asked in the row, saying what in the open
-// document it affects); a deleted one's Restore. Import… in the foot, or a .glb dropped anywhere on the window, opens
-// the Import a model window (asset_import.js). Open, a double-click or Enter opens the model in the asset view
+// actions are under the cards: Rename (asked in the row), Duplicate, Reimport… (a new file for it, its preview in the
+// Import window), Export (a bundle: asset_exchange.py), Delete (asked in the row, saying what in the open document it
+// affects); a deleted one's Restore. Import… in the foot, or a .glb dropped anywhere on the window, opens
+// the Import a model window (asset_import.js), a bundle (.zip) its Import a bundle. Open, a double-click or Enter opens the model in the asset view
 // (asset_view.js). It lists only the user's own files, never the game's.
 //
 // createAssetLibraryWindow takes its elements and what it needs as one argument object: the import window (importer),
 // a model's picture (pictureOf), the open document's placements of a model (placements(id)), the open project's id
 // (projectId(): a card's weight takes a placement's light from its last build), opening a model (onOpen(id)), the hint
 // line and the counts painted elsewhere (onCounts(n)). Its own state is the listing, the deleted ones and the choice.
-import { deleteModel, deletedModels, duplicateModel, listModels, modelWeight, renameModel, restoreModel, starModel } from './asset_api.js';
+import { bundleAddress, deleteModel, deletedModels, duplicateModel, exportSummary, listModels, modelWeight, renameModel, restoreModel, starModel } from './asset_api.js';
+import { exportWords } from './asset_exchange_words.js';
 import { CHIPS, cardLines, chipCounts, deletedWhen, emptyWords, shownAssets, weightWords } from './asset_words.js';
 import { plural } from './dom_words.js';
 import { nextStop, tabOrder } from './modal.js';
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 const IMPORT = '+import';
+
+/** An asset exported as a bundle (`kind` model, or prefab with `models` or not): what it holds asked first (what it
+ *  leaves out said), then its file saved by the browser. Gives the export's words. */
+export async function exportAsset(kind, id, models = true) {
+  const summary = await exportSummary(kind, id, models);
+  const link = Object.assign(document.createElement('a'), { href: bundleAddress(kind, id, models), download: summary.file });
+  document.body.append(link); link.click(); link.remove();
+  return exportWords(summary);
+}
 
 export function createAssetLibraryWindow({ els, importer, pictureOf, placements, projectId, onOpen, hint, onCounts = () => {} }) {
   let models = [], deleted = [], loaded = false, error = null, chosen = null, chip = 'all', order = 'saved', busy = null, lastFocus = null;
@@ -161,7 +172,10 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
       const ok = m.state === 'ok';
       els.acts.append(el('strong', { textContent: m.name ?? m.id }),
         ...(ok ? [button('Rename', 'Give the model another name (its id stays)', () => { busy = { id: m.id, mode: 'rename' }; paintChosen(false); }),
-                  button('Duplicate', 'A copy of the model, to change on its own', () => duplicate(m))] : []),
+                  button('Duplicate', 'A copy of the model, to change on its own', () => duplicate(m)),
+                  button('Reimport…', 'Take it again from a new .glb file: what changes is shown first, and its size, pivot, collision and slots\' settings are kept',
+                         () => reimportChosen(m)),
+                  button('Export', 'Save it as a bundle to pass on: one .zip with its record, its file and the files it was made from', () => void exportModel(m))] : []),
         ...(m.state !== 'newer' ? [button('Delete', 'Move the model to the deleted assets', () => { busy = { id: m.id, mode: 'delete' }; paintChosen(false); })] : []));
     }
     els.ok.disabled = Boolean(busy);
@@ -181,6 +195,15 @@ export function createAssetLibraryWindow({ els, importer, pictureOf, placements,
   async function duplicate(m) {
     try { const made = await duplicateModel(m.id); hint(`Made ${made.name}`); await refresh(made.id); }
     catch (e) { fail('Not duplicated', e); }
+  }
+  // (Reimport…: a file chosen, then the Import window's preview of what it changes)
+  function reimportChosen(m) {
+    els.reimportFile.value = '';
+    els.reimportFile.onchange = () => { const file = els.reimportFile.files[0]; if (file) importer.reimport({ id: m.id, name: m.name ?? m.id, revision: m.revision }, file); };
+    els.reimportFile.click();
+  }
+  async function exportModel(m) {
+    try { hint(`Exported ${await exportAsset('model', m.id)}`); } catch (e) { fail('Not exported', e); }
   }
   async function remove(m) {
     busy = null;

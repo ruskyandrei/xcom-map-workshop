@@ -1590,3 +1590,9 @@ body.assetmode #dragHint { left: calc((100% - 312px) / 2); max-width: calc(100% 
 .assetfold .cellrow { align-items: center; }
 /* (a model's found rows wrap, as design 1A's do: a collision's note is a sentence) */
 #assetImportFound .importrow .words { white-space: normal; }
+/* (a bundle's conflict: Keep both or Replace yours under its words, what a replace changes below; a prefab's export) */
+#assetImportFound .bundlechoice { display: inline-flex; margin: 5px 0 1px; }
+#assetImportFound .bundlechoice button { padding: 3px 10px; }
+#assetImportFound .replacenote { display: block; color: #f3d9a6; margin-top: 3px; }
+.openacts .exportnote { color: var(--muted); font-size: 11px; max-width: 420px; }
+.openacts .check { margin: 0; }

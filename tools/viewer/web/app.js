@@ -557,11 +557,11 @@ const { choosePrefab, drawPrefabPictures, prefabClip, prefabPlacementProblem, pr
 // The menu of the map or prefab that is open and the Open window's opener (map_menu.js): a map's name, the list brought
 // up to the server's, the map browser made as the page opens, the menu drawn as it opens with its items' handlers (a
 // prefab's Save, Save as, Export and Find missing pieces; Open's two buttons; New prefab).
-const { assetWindow, makeMapBrowser, mapLabel, refreshMapList, renderMapMenu, showOpen } = createMapMenu({
+const { assetImport, assetWindow, makeMapBrowser, mapLabel, refreshMapList, renderMapMenu, showOpen } = createMapMenu({
   $, dirty, flashHint, goTo, recoverPrefabSources, saveProject, showPop, showPrefabDialog,
   // the Assets side's cards and opening (made further down: called through, since they are not made yet while this runs)
   assets: { pictureOf: m => modelsTab.pictureOf(m), placements: id => models.placements(id), projectId: () => project?.doc.id ?? null,
-            open: id => assetView.open(id), imported: () => modelsTab?.refresh() },
+            open: id => assetView.open(id), imported: () => modelsTab?.refresh(), reimported: id => assetView.reimported(id) },
   // (made with the prefab library, further down: called through, since it is not made yet while this runs)
   haveMap: name => haveMap(name),
   // (made further down: called through, since it is not made yet while this runs)
@@ -937,7 +937,7 @@ const { addLarge, announceCarried, boxMatrix, carryCopy, chooseEntry, chooseLibr
 // is, with its selection and camera, until it is closed; after the clipboard, whose drawn copy and placing it uses.
 const assetView = createAssetView({
   $, alongLine, banner, camera, content, controls, flashHint, gizmo, models, previewGroup, programFrame, projector, renderer, restingHint,
-  select, setLibraryScope, showPieces, viewport, world,
+  select, setLibraryScope, showPieces, viewport, world, importer: () => assetImport,
   mapName: () => (builderMode ? builder.doc?.name ?? 'the prefab' : mapLabel(activeMapId) || 'the map'),
   projectId: () => project?.doc.id ?? null,
   restoreSelection: picks => { gizmo.setSelection(picks.ids, picks.active, picks.loose); select(picks.active, false, true); },

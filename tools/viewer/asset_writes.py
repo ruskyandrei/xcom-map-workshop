@@ -57,6 +57,7 @@ UPLOAD_HOURS = 6.0                          # a file left longer waiting is let 
 FREE_MARGIN = 64 << 20                      # room left on the disk after an upload
 CHUNK = 1 << 20
 BUNDLE_BYTES = 2 * UPLOAD_BYTES + CHUNK              # an agent's offer: a model and its kept sources (asset_offers.py)
+IMPORT_BYTES = 1 << 30                               # a bundle of assets sent to be imported (asset_exchange.py)
 TOKEN = re.compile(r'[0-9a-f]{32}')
 UPLOADS = 'uploads'
 # what an edit may change of a model's record; anything else is sent back as it was read
@@ -453,7 +454,9 @@ def answer(method, parts, query, store, cache, json_body, raw_body, weigh=None):
     if method == 'POST' and parts == ['uploads']:
         rfile, length, started = raw_body()
         # (?bundle=1: an agent's offer, a model and its kept sources in one stored zip: asset_offers.py)
-        most = BUNDLE_BYTES if (query.get('bundle') or [''])[0] == '1' else UPLOAD_BYTES
+        # (?bundle=import: a bundle of models and a prefab to import, asset_exchange.py)
+        bundle = (query.get('bundle') or [''])[0]
+        most = BUNDLE_BYTES if bundle == '1' else IMPORT_BYTES if bundle == 'import' else UPLOAD_BYTES
         return 201, receive(store, rfile, length, (query.get('name') or [''])[0], started, most)
     if method == 'POST' and len(parts) == 3 and parts[0] == 'uploads' and parts[2] == 'save':
         return 201, import_upload(store, parts[1], json_body())
@@ -470,6 +473,6 @@ def answer(method, parts, query, store, cache, json_body, raw_body, weigh=None):
     raise ProjectError(405 if parts and parts[0] in ('models', 'uploads', 'restore', 'deleted.json') else 404, 'Not allowed.')
 
 
-__all__ = ['BUNDLE_BYTES', 'CHUNK', 'EDITABLE', 'UPLOADS_MOST', 'UPLOAD_BYTES', 'UPLOAD_HOURS', 'answer', 'check', 'deleted', 'delete',
+__all__ = ['BUNDLE_BYTES', 'CHUNK', 'EDITABLE', 'IMPORT_BYTES', 'UPLOADS_MOST', 'UPLOAD_BYTES', 'UPLOAD_HOURS', 'answer', 'check', 'deleted', 'delete',
            'discard', 'duplicate', 'found_of', 'import_upload', 'model_part', 'reads', 'receive', 'restore', 'save_edit',
            'star']

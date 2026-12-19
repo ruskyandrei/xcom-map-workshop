@@ -220,6 +220,8 @@
         <button id="assetSave" type="button" role="menuitem" title="Save the model's changes as its next revision (the one before is kept)"><span>Save</span><kbd>Ctrl+S</kbd></button>
         <button id="assetSaveAs" type="button" role="menuitem" title="Save these changes as a new model of the same file, the open one left as saved"><span>Save as new…</span></button>
         <div id="assetSaveAsRow" class="saveasrow" hidden><input id="assetSaveAsName" maxlength="120" autocomplete="off" spellcheck="false" aria-label="The new model's name"><button id="assetSaveAsOk" type="button">Save</button></div>
+        <button id="assetReimport" type="button" role="menuitem" title="Take the model again from a new .glb file: what changes is shown before anything is saved, and its size, pivot, collision, flags, light and slots' settings are kept"><span>Reimport…</span></button>
+        <button id="assetExport" type="button" role="menuitem" title="Save the model as a bundle to pass on: one .zip with its record, its file and the files it was made from, as saved"><span>Export</span></button>
         <hr>
         <button id="assetClose" type="button" role="menuitem" title="Close the model: the map or prefab comes back as it was (asked first where there are changes)"><span>Close the model</span><kbd id="assetCloseTo"></kbd></button>
       </div>
@@ -1012,7 +1014,7 @@
       <div id="openPrefabNote" class="libscan" hidden></div>
       <div id="openPrefabCards" class="cards opencards" role="listbox" aria-label="Prefabs"></div>
       <div id="openPrefabActs" class="openacts" hidden></div>
-      <div class="mapfoot"><button id="openPrefabImport" type="button" title="Add a prefab file someone passed on to the library">Import…</button><input id="openPrefabFile" type="file" accept=".json,application/json" hidden><span id="openPrefabCount"></span><button id="openPrefabOk" class="primary" type="submit">Open</button><button id="openPrefabCancel" type="button">Cancel</button></div>
+      <div class="mapfoot"><button id="openPrefabImport" type="button" title="Add a prefab someone passed on to the library: its .json file, or a .zip bundle of it with its models">Import…</button><input id="openPrefabFile" type="file" accept=".json,application/json,.zip,application/zip" hidden><span id="openPrefabCount"></span><button id="openPrefabOk" class="primary" type="submit">Open</button><button id="openPrefabCancel" type="button">Cancel</button></div>
     </form>
   </div>
   <div id="openAssetDialog" class="modal" hidden>
@@ -1023,14 +1025,14 @@
         <div id="openAssetOrder" class="seg" role="group" aria-label="Order"><button type="button" data-value="saved" class="on" title="The asset saved last first">Last saved</button><button type="button" data-value="name" title="By name, A to Z">Name</button></div>
       </div>
       <div id="openAssetChips" class="mapchips" role="group" aria-label="Show"></div>
-      <p id="openAssetPlace" class="openplace">A model is placed from the Add panel's Models (P). Drop a .glb file anywhere on this window to import it.</p>
+      <p id="openAssetPlace" class="openplace">A model is placed from the Add panel's Models (P). Drop a .glb file or a .zip bundle anywhere on this window to import it.</p>
       <div id="openAssetNote" class="libscan" hidden></div>
       <div class="cardsbox">
         <div id="openAssetCards" class="cards opencards" role="listbox" aria-label="Assets"></div>
-        <div id="openAssetDrop" class="dropzone" hidden><div>Drop to import<small>A .glb model: it is checked before anything is kept</small></div></div>
+        <div id="openAssetDrop" class="dropzone" hidden><div>Drop to import<small>A .glb model or a .zip bundle: it is checked before anything is kept</small></div></div>
       </div>
       <div id="openAssetActs" class="openacts" hidden></div>
-      <div class="mapfoot"><button id="openAssetImport" type="button" title="Import a model: a .glb file (glTF binary) exported from Blender">Import…</button><input id="openAssetFile" type="file" accept=".glb,model/gltf-binary" hidden><span id="openAssetCount"></span><button id="openAssetOk" class="primary" type="submit">Open</button><button id="openAssetCancel" type="button">Cancel</button></div>
+      <div class="mapfoot"><button id="openAssetImport" type="button" title="Import a model (a .glb file, glTF binary, exported from Blender) or a bundle (a .zip of models, or a prefab with its models, exported by the editor)">Import…</button><input id="openAssetFile" type="file" accept=".glb,model/gltf-binary,.zip,application/zip" hidden><input id="assetReimportFile" type="file" accept=".glb,model/gltf-binary" hidden><span id="openAssetCount"></span><button id="openAssetOk" class="primary" type="submit">Open</button><button id="openAssetCancel" type="button">Cancel</button></div>
     </form>
   </div>
   <div id="assetImportDialog" class="modal" hidden>
@@ -1052,7 +1054,7 @@
       <div id="assetImportFound" class="importfound" role="list" aria-label="Found in the file" hidden></div>
       <p id="assetImportNote" class="lightnote"></p>
       <div id="assetImportMessage" class="filemessage" role="status" hidden></div>
-      <input id="assetImportPicker" type="file" accept=".glb,model/gltf-binary" hidden>
+      <input id="assetImportPicker" type="file" accept=".glb,model/gltf-binary,.zip,application/zip" hidden>
       <div class="mapfoot"><span></span><button id="assetImportOk" class="primary" type="submit">Import</button><button id="assetImportCancel" type="button">Cancel</button></div>
     </form>
   </div>

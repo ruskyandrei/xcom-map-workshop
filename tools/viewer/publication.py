@@ -473,3 +473,144 @@ def recover_folder(journal, root):
         return dict(state='restored', reason='the revision of %s before the save that stopped is back in place' % final.name)
     journal.unlink(missing_ok=True)
     return dict(state='kept', reason='nothing had moved: %s is as it was' % final.name)
+
+
+# `swap_many` and `recover_many` put several folders of a store in place together, all of them or none (a bundle of
+# the user's assets imported: asset_store.AssetStore.commit_many). Each step is swap_folder's (the folder there set
+# aside, the staged one put in, the one set aside kept as the previous revision once all are in), under one journal:
+# prepared, then placed once every folder is in, then committed. `then()`, called once all are placed, is the last
+# write of the change in another store (the prefab a bundle carries, saved by its own store): the journal records what
+# it writes (`after`), so a recovery that finds the journal placed but not committed asks `landed(after)` whether it was
+# written; the change is kept whole if it was, rolled back whole if it was not. A journal that was prepared but not
+# placed is always rolled back: every step whose new folder is in goes back to its staging folder, every folder set
+# aside comes back. A journal it can't read, or whose paths leave the stores' folders, blocks with the reason.
+
+MANY_SCHEMA = 'xcom-map-workshop/many-swap'
+
+
+def _within_any(path, roots):
+    return any(_within(path, root) for root in roots)
+
+
+def swap_many(journal, steps, roots, boundary=None, after=None, then=None):
+    """Put every step's `staging` in place as its `final` (steps: [dict(final, staging, previous, check=(file name,
+    SHA-256))]), the folders there kept whole as their `previous` once all are in, `then()` called once they are all in
+    place (the notes above). `roots`: the stores' folders every path must be inside. A failure part way (a refused
+    rename, `then` raising) rolls every step back and raises again: the store is as it was. Returns the warnings."""
+    journal = Path(journal)
+    boundary = boundary or (lambda name: None)
+    roots = [str(r) for r in roots]
+    planned = []
+    for step in steps:
+        final, staging, previous = Path(step['final']), Path(step['staging']), Path(step['previous'])
+        for path in (final, staging, previous):
+            if not _within_any(path, roots):
+                raise PublishError('%s is not inside %s' % (path, ', '.join(roots)))
+        aside = previous.with_name('%s.%s.aside' % (previous.name, uuid.uuid4().hex[:12]))
+        aside.parent.mkdir(parents=True, exist_ok=True)
+        planned.append(dict(final=str(final), staging=str(staging), aside=str(aside), previous=str(previous),
+                            check=dict(file=step['check'][0], sha256=step['check'][1])))
+    if not _within_any(journal, roots):
+        raise PublishError('%s is not inside %s' % (journal, ', '.join(roots)))
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    record = dict(schema=MANY_SCHEMA, schemaVersion=SCHEMA_VERSION, state='prepared', roots=roots, steps=planned,
+                  after=after, at=time.time())
+    _write(journal, record)
+    boundary('journal')
+    try:
+        for k, step in enumerate(planned):
+            final, staging, aside = Path(step['final']), Path(step['staging']), Path(step['aside'])
+            if final.exists():
+                _move(final, aside)
+                boundary('aside-%d' % k)
+            _move(staging, final)
+            boundary('in-%d' % k)
+        _write(journal, dict(record, state='placed'))
+        boundary('placed')
+        if then is not None:
+            then()
+            boundary('then')
+    except (OSError, PublishError, ValueError) as error:
+        settled = _roll_back(planned)
+        if settled:
+            raise Blocked('The change needs recovery (%s): close the files in the asset library and try again.' % settled) from error
+        journal.unlink(missing_ok=True)
+        raise
+    except Exception:
+        # (any other refusal of `then`, a store's own: the change rolled back whole, then said)
+        settled = _roll_back(planned)
+        if not settled:
+            journal.unlink(missing_ok=True)
+        raise
+    _write(journal, dict(record, state='committed'))
+    boundary('committed')
+    warnings = []
+    for step in planned:
+        warnings += _keep_aside(Path(step['aside']), Path(step['previous']))
+    boundary('kept')
+    journal.unlink(missing_ok=True)
+    return warnings
+
+
+def _roll_back(steps):
+    """Every step put back as it was before the swap: its new folder (where it is in) back to its staging folder, the
+    folder set aside back in its place. None, or words saying what could not be put back."""
+    for step in reversed(steps):
+        final, staging, aside = Path(step['final']), Path(step['staging']), Path(step['aside'])
+        check = step['check']
+        try:
+            new_in_place = final.is_dir() and _digest_of(final / check['file']) == check['sha256']
+            if new_in_place:
+                _move(final, staging)
+            if aside.exists():
+                if final.exists():
+                    return '%s and the copy set aside, %s, are both there' % (final, aside)
+                _move(aside, final)
+        except OSError as error:
+            return '%s could not be put back (%s)' % (final, error)
+    return None
+
+
+def recover_many(journal, landed=None):
+    """Settle a many-folder swap's journal (the notes above), the store's lock held by the caller. None when there is
+    none, else dict(state, reason, steps): committed (every new folder kept), restored (every step as it was before),
+    blocked (it can't be settled). `landed(after)`: whether the write `then` made was written."""
+    journal = Path(journal)
+    if not journal.is_file():
+        return None
+    try:
+        data = json.loads(journal.read_text(encoding='utf-8'))
+        if not isinstance(data, dict) or data.get('schema') != MANY_SCHEMA or data.get('schemaVersion') != SCHEMA_VERSION:
+            raise ValueError('not a many-folder swap\'s journal of this editor')
+        roots, steps = data['roots'], data['steps']
+        if not isinstance(roots, list) or not roots or not isinstance(steps, list) \
+                or data.get('state') not in ('prepared', 'placed', 'committed'):
+            raise ValueError('its roots, steps or state are not a journal\'s')
+        for step in steps:
+            check = step['check']
+            if not all(_within_any(step[k], roots) for k in ('final', 'staging', 'aside', 'previous')) \
+                    or not isinstance(check, dict) or not isinstance(check.get('file'), str) or '/' in check['file'] \
+                    or '\\' in check['file'] or not isinstance(check.get('sha256'), str):
+                raise ValueError('its paths are not a journal\'s')
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        return dict(state='blocked', reason='%s can\'t be settled (%s): writes there wait until it is looked at and moved '
+                                            'away' % (journal, error), steps=0)
+    made = data['state'] == 'committed'
+    if not made and data['state'] == 'placed' and data.get('after') is not None and landed is not None:
+        try:
+            made = bool(landed(data['after']))
+        except Exception:       # noqa: BLE001 (a write that can't be read back counts as not written)
+            made = False
+    if made:
+        warnings = []
+        for step in steps:
+            warnings += _keep_aside(Path(step['aside']), Path(step['previous']))
+        journal.unlink(missing_ok=True)
+        return dict(state='committed', steps=len(steps), reason='the %d new revisions it put in are kept%s' % (
+            len(steps), ('; ' + warnings[0]) if warnings else ''))
+    settled = _roll_back(steps)
+    if settled:
+        return dict(state='blocked', steps=len(steps), reason='%s: writes wait until one is moved away' % settled)
+    journal.unlink(missing_ok=True)
+    return dict(state='restored', steps=len(steps), reason='the %d assets it was putting in are as they were before it'
+                                                           % len(steps))
