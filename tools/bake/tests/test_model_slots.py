@@ -179,17 +179,18 @@ class ShineAndLeftOut(unittest.TestCase):
         model = model_file.read(quad_model(g.material('Leaves', occlusion=occ, extra=dict(alphaMode='MASK', alphaCutoff=0.4,
                                                                                          doubleSided=True)), g=g))
         found = codes(model)
-        for code in ('slot-occlusion', 'slot-opaque', 'slot-one-sided'):
+        for code in ('slot-occlusion', 'slot-cutout', 'slot-one-sided'):
             self.assertIn(code, found)
-        self.assertIn('cut at 0.4', next(n['words'] for n in ms.notes(model, 0) if n['code'] == 'slot-opaque'))
+        self.assertIn('cut at 0.4', next(n['words'] for n in ms.notes(model, 0) if n['code'] == 'slot-cutout'))
         glass = model_file.read(quad_model(None, pbr={}, extra=dict(alphaMode='BLEND')))
         self.assertIn('see-through', next(n['words'] for n in ms.notes(glass, 0) if n['code'] == 'slot-opaque'))
         rows = ms.rows(model)
         self.assertEqual((rows[0]['alpha'], rows[0]['doubleSided'], rows[0]['glow']), ('MASK', True, 1.0))
-        # (as built, while their bases are not played: opaque on PROP_Objects, one-sided, the base named)
-        self.assertEqual((rows[0]['built'], rows[0]['base'], rows[0]['backs']), ('OPAQUE', 'PROP_Objects', False))
-        self.assertIn('PROP_DifOpc_Nrm', next(n['words'] for n in ms.notes(model, 0) if n['code'] == 'slot-opaque'))
+        # (as built since EXP-196 passed the cut-outs: cut on PROP_DifOpc_Nrm by the colour's alpha, one-sided unless
+        # the record asks for backs; glass, whose base is not passed, opaque on PROP_Objects with its base named)
+        self.assertEqual((rows[0]['built'], rows[0]['base'], rows[0]['backs']), ('MASK', 'PROP_DifOpc_Nrm', False))
         self.assertIn('PROP_Glass', next(n['words'] for n in ms.notes(glass, 0) if n['code'] == 'slot-opaque'))
+        self.assertEqual(ms.rows(glass)[0]['built'], 'OPAQUE')
 
     def test_a_slot_naming_a_library_material_says_it_is_built_with_the_files_own(self):
         model = model_file.read(quad_model(None, pbr={}))

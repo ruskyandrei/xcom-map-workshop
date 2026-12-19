@@ -2386,10 +2386,19 @@ writes it. The findings are F-690 to F-701.
   `XComMapEdGeo.Materials` group; a recipe's textures the same with `0x000F000400000000`. Given the control's values it
   is the control's 760 bytes exactly (F-697).
 - **The table** (`OFFERED`): (base, kind, route) and `('backs',)` with a status: `played` (offered) or `built` (built
-  and checked offline, not yet drawn in the game: EXP-196). Only the played `PROP_Objects` copy of an opaque slot is
-  offered today. A trial builds the others by `TRYING` or the environment variable `XMW_TRY_BASES` (`base/kind/route`,
-  `backs`, `*`), which the Build's own tools read too. `state()` names the table as it stands; the geometry cache's
-  entries, the page's files and the forecast's kept tables are made under it.
+  and checked offline, not yet drawn in the game). Since EXP-196 (stage L4a's first item) every row is played but
+  `PROP_Glass` (unclear from its shaded side, F-742) and `BLDG_Enterable` (see section 27f). A trial builds those by
+  `TRYING` or the environment variable `XMW_TRY_BASES` (`base/kind/route`, `backs`, `*`), which the Build's own tools
+  read too. `state()` names the table as it stands; the geometry cache's entries, the page's files and the forecast's
+  kept tables are made under it.
+- **What a file's slot gets by default** (no `base`, no `backs` in its record): an opaque slot the `PROP_Objects` copy
+  (the played route, kept the default); a cut-out (MASK) `PROP_DifOpc_Nrm` by the recipe, cut by its colour
+  picture's own alpha at the colour's size (up to 1,024 a side), where `PROP_Objects` would cut by its packed mask,
+  at most 512 a side, halving a fine grille's edge; `base: PROP_Objects` is the choice for a cut-out that glows or
+  whose shine varies across it (`PROP_DifOpc_Nrm` has one shine value and no glow); glass (BLEND) opaque on the
+  `PROP_Objects` copy with `slot-opaque` naming `PROP_Glass` (KB-108). A double-sided slot is built from its front
+  (`slot-one-sided`) until its record asks `backs: true`: backs double its triangles and light charts (the plan's
+  8.4), so they are never added by themselves. `mapmaker asset show` gives each slot's kind as read and as built.
 - **A slot's plan** (`material_bases.plan(material, slot)`): its kind from the file (`OPAQUE`, `MASK`, `BLEND`), its
   base (the record's `base` where it serves that kind, else the kind's default), its route (the base's first), its
   cutoff (the file's, MASK only), its backs (the record's, double-sided or not). A kind whose base is not offered is

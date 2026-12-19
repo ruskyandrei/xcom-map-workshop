@@ -72,13 +72,13 @@ and `PhysicalMaterials.PM_Metal` checked present, which no plain install here co
 | Base | Kind | Route | LWR | EW | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | `PROP_Objects` | opaque | copy | **played** | untested | EXP-146, EXP-190 to EXP-192 |
-| `PROP_Objects` | opaque | recipe | built offline, not yet played | untested | EXP-196; the control's 760 bytes made again exactly (F-697) |
-| `PROP_Objects` | cutout | copy | built offline, not yet played | untested | EXP-196; the packed mask DXT5 with the cut-out's alpha (F-698) |
-| `PROP_DifOpc_Nrm` | cutout | recipe | built offline, not yet played | untested | EXP-196; DXT5 colour, cut at the folded 1/3 (F-698) |
-| `PROP_DifEms_Nrm` | opaque | recipe | built offline, not yet played | untested | EXP-196; no packed mask, glow by the colour's alpha (F-699) |
-| `PROP_Glass` | glass | recipe | built offline, not yet played | untested | EXP-196; one tint, opacity fixed at 0.1, the picture lost (F-692) |
-| `BLDG_Enterable` | opaque | recipe | built offline, not yet played | untested | EXP-196, on made pieces only (F-701) |
-| backs | any | any | built offline, not yet played | untested | EXP-196; faces turned round in charts of their own (F-700) |
+| `PROP_Objects` | opaque | recipe | **played** | untested | EXP-196: drawn as the copy beside it, glow 1 and 3 (F-740); the control's 760 bytes made again exactly (F-697) |
+| `PROP_Objects` | cutout | copy | **played** | untested | EXP-196: cut as the other base's beside it; the packed mask DXT5 with the cut-out's alpha (F-698) |
+| `PROP_DifOpc_Nrm` | cutout | recipe | **played** | untested | EXP-196: the street seen through the gaps from both sides, near and far, clean edges; DXT5 colour, cut at the folded 1/3 (F-698) |
+| `PROP_DifEms_Nrm` | opaque | recipe | **played** | untested | EXP-196: glows as the control's lamp beside it; no packed mask, glow by the colour's alpha (F-699) |
+| `PROP_Glass` | glass | recipe | built offline, not yet played | untested | EXP-196 drew it see-through and tinted from its lit side and almost nothing from its shaded side: unclear, not offered; one tint, opacity fixed at 0.1, the picture lost (F-692) |
+| `BLDG_Enterable` | opaque | recipe | built offline, not yet played | untested | EXP-196 drew the trial's hand-written made pieces on it as meant; the Build has no path to it yet (F-701) |
+| backs | any | any | **played** | untested | EXP-196: a lit back from behind where the sheet without backs is gone; faces turned round in charts of their own (F-700) |
 
 ## What the editor's page draws of each (the Game look)
 

@@ -58,19 +58,18 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** The store checks the reference, but the Build has no maker of a library material's textures yet.
 - **Finding.** [F-531](research/findings-register.md).
 
-### KB-108 · A model's cut-out, glass or double-sided surfaces are built solid and one-sided until their bases are played
+### KB-108 · A model's see-through (glass) surfaces are built solid until their base is judged in the game
 
-- **What happens.** A model whose file has a cut-out (alpha mask), a see-through (blended) or a double-sided material
-  is built with that slot solid on the control's base and drawn from its front only. The compile warns for each slot
-  and names the base it would be built on (`model-slot-opaque`: `PROP_DifOpc_Nrm` for a cut-out, `PROP_Glass` for
-  glass; `model-slot-backs-unavailable` for backs asked of a double-sided slot); `mapmaker asset show` gives each
-  slot's kind as read and as built.
-- **Since.** 18 December 2026 (the asset library's stage L1c), on the asset library branch only. Stage L1d built those
-  bases and backs and checked them offline; each is switched on when the game run EXP-196 passes it
-  (`material_bases.OFFERED`, the support table).
-- **Workaround.** Model the holes as geometry, and give a face seen from both sides a second, turned face.
-- **Cause.** A base is offered only once a game run has drawn it; these are built and checked offline, not yet drawn.
-- **Finding.** [F-531](research/findings-register.md); the bases: F-697 to F-700.
+- **What happens.** A model whose file has a see-through (blended) material is built with that slot solid on the
+  control's base. The compile warns for each such slot and names the base it would be built on (`model-slot-opaque`
+  naming `PROP_Glass`); `mapmaker asset show` gives each slot's kind as read and as built. Cut-outs, the glowing base
+  and backs are built as their files ask since EXP-196 passed them.
+- **Since.** 18 December 2026 (the asset library's stage L1c), on the asset library branch only; narrowed to glass on
+  19 December 2026 (stage L4a's first item).
+- **Workaround.** Give the pane an opaque material, or leave it out of the model.
+- **Cause.** EXP-196 drew `PROP_Glass` see-through and tinted from its lit side and almost nothing from its shaded
+  side: not yet judged a fault or the master's own look, so it is not offered (`material_bases.OFFERED`).
+- **Finding.** [F-531](research/findings-register.md); the base: F-692, F-742.
 
 ### KB-139 · A model built on its own second unwrap shows dark smudges at its edges in the baked light
 
