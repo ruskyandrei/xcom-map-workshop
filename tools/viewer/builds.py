@@ -30,7 +30,7 @@ stay out of its lines.
 
 Each launch is an attempt (build queue plan, 9.2 to 9.4): a UUID, given to build.py (--attempt, written in the
 manifest and the build's id), with an origin (foreground: the editor's Build and Play in game's; prefab: a prefab
-test; queue: the build queue's) fixed before anyone can see it. Its processes are contained (procs.py), so Cancel and
+test; bake: the asset view's Bake preview, bake_preview.py; queue: the build queue's) fixed before anyone can see it. Its processes are contained (procs.py), so Cancel and
 Stop end every process of it and the server's death ends them too. It ends (its `done` event, then the runner's
 listeners, outside the runner's lock) only once its processes are all gone and a journal its package swap left is
 settled (publication.py). A record of each running attempt (<builds>/.work/writers/<attempt>.json: its process and
@@ -51,7 +51,7 @@ projects ship as: every variant keeps its KEEP_WORK newest work folders whole an
 records; a variant no project ships as keeps none whole once its last build is ORPHAN_DAYS old; kept pieces unused for
 PIECE_DAYS go (ORPHAN_DAYS for a variant none ships as).
 
-The one build slot is shared: the editor's Build, Play in game's build, prefab tests and the build queue. The queue
+The one build slot is shared: the editor's Build, Play in game's build, prefab tests, Bake preview and the build queue. The queue
 reserves it while it runs (reserve/release), so no other build starts between its projects; a build already running
 finishes first. Readers of packages (Install in the game, the map pack, Play in game) take leases (lease): a project
 being built, or about to be, is refused, and the queue waits before it starts a project whose package is being read.
@@ -387,17 +387,20 @@ class BuildRunner:
             raise
         return self.status(project_id)
 
-    def pinned_command(self, document, output, game, udk):
+    def pinned_command(self, document, output, game, udk, assets=None):
+        assets = assets or self.assets
         return ([sys.executable, '-B', '-u', str(BUILD), str(document), '--cache', str(self.cache),
                  '--output', str(output), '--game', str(game)] + (['--udk', str(udk)] if udk else []) + self.families
-                + self.imported + (['--assets', str(self.assets)] if self.assets else []))
+                + self.imported + (['--assets', str(assets)] if assets else []))
 
-    def start_pinned(self, document, output, game, udk, quick, started):
-        """Build a private project file into its own fresh artifact directory under the shared lock."""
+    def start_pinned(self, document, output, game, udk, quick, started, assets=None, origin='prefab'):
+        """Build a private project file into its own fresh artifact directory under the shared lock. `assets`: the
+        folder its models are read from in place of the settings' (Bake preview's capture of a draft with its unsaved
+        edits: bake_preview.py); `origin` the attempt's (a prefab test's, or 'bake')."""
         with Path(document).open(encoding='utf-8') as source:
             doc = json.load(source)
-        return self._start(doc, self.pinned_command(document, output, game, udk), quick,
-                           log=Path(document).with_name('build.log'), started=started, origin='prefab',
+        return self._start(doc, self.pinned_command(document, output, game, udk, assets), quick,
+                           log=Path(document).with_name('build.log'), started=started, origin=origin,
                            output=output).job
 
     def queue_command(self, snapshot, context, saved_file):
@@ -433,7 +436,7 @@ class BuildRunner:
         with self.lock:
             if busy := self._busy(owner):
                 raise slot_busy(busy['message'], building=busy['project'], **({'queue': True} if busy['queue'] else {}))
-            if origin != 'prefab' and isinstance(variant, str) and variant.lower() in self.blocked:
+            if origin not in ('prefab', 'bake') and isinstance(variant, str) and variant.lower() in self.blocked:
                 raise ProjectError(409, f'Not built: {self.blocked[variant.lower()]}', code='output-blocked')
             if origin != 'queue' and self.leases.get(document['id']):
                 raise ProjectError(409, 'Not built: the project\'s last package is being installed or zipped. Try again '

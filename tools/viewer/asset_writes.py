@@ -295,7 +295,7 @@ def import_upload(store, token, body):
     return dict(kind='model', id=answer['id'], name=name, revision=answer['revision'], digest=answer.get('digest'))
 
 
-def _merged(current, changes):
+def merged_record(current, changes):
     """The saved record `current` with `changes` over it: only EDITABLE fields, a sub-record's fields over its own (so a
     newer tool's field in it is kept), flags none (null or {}) taken out."""
     if not isinstance(changes, dict):
@@ -364,14 +364,14 @@ def save_edit(store, aid, body):
         changes = dict(body.get('changes') or {})
         if isinstance(as_new, dict) and as_new.get('name'):
             changes['name'] = as_new['name']
-        merged = _merged(record, changes)
+        merged = merged_record(record, changes)
         with store.locked():
             new = store.new_id('model', merged['name'])
             answer = store.save('model', new, merged, files=files, expected=0)
         _log('save as new', new, name=merged['name'], revision=answer['revision'], source=aid)
         return dict(answer, asNew=True, source=aid)
     current = store.load('model', aid)
-    merged = _merged(current, body.get('changes') or {})
+    merged = merged_record(current, body.get('changes') or {})
     answer = store.save('model', aid, merged, expected=expected)
     renamed = merged.get('name') != current.get('name')
     _log('rename' if renamed and set(body.get('changes') or {}) == {'name'} else 'save', aid, name=merged.get('name'),
@@ -384,7 +384,7 @@ def duplicate(store, aid, body):
     record, files, _ = store.capture('model', aid)
     name = (body or {}).get('name') if isinstance(body, dict) else None
     name = _words(name, 120, 'a name') if name else f'{record["name"]} copy'[:120]
-    merged = _merged(record, dict(name=name))
+    merged = merged_record(record, dict(name=name))
     with store.locked():
         new = store.new_id('model', name)
         answer = store.save('model', new, merged, files=files, expected=0)
@@ -474,5 +474,5 @@ def answer(method, parts, query, store, cache, json_body, raw_body, weigh=None):
 
 
 __all__ = ['BUNDLE_BYTES', 'CHUNK', 'EDITABLE', 'IMPORT_BYTES', 'UPLOADS_MOST', 'UPLOAD_BYTES', 'UPLOAD_HOURS', 'answer', 'check', 'deleted', 'delete',
-           'discard', 'duplicate', 'found_of', 'import_upload', 'model_part', 'reads', 'receive', 'restore', 'save_edit',
-           'star']
+           'discard', 'duplicate', 'found_of', 'import_upload', 'merged_record', 'model_part', 'reads', 'receive', 'restore',
+           'save_edit', 'star']

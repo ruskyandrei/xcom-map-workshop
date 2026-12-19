@@ -31,7 +31,7 @@ compile report (sun-shadows-stale).
 import math
 
 # (compiler_tables puts tools/viewer on the path, for export_math and, in submitted_light, lights)
-from compiler_tables import EPS_LOCATION, FAMILIES, game_round, keyable, short, target_key, tidy, world_box
+from compiler_tables import EPS_LOCATION, FAMILIES, STAGE_MAPS, game_round, keyable, short, target_key, tidy, world_box
 from export_math import multiply, transform
 
 # The light values an edit may set (plan 9.1), with their ranges (plan 4.2); the cone angles are spot lights' only.
@@ -230,7 +230,8 @@ class LightEdits:
             return
         clock = '%02d:%02d' % divmod(round(rec['time'] * 60) % 1440, 60)
         lights = self.c.scene.get('lights') or []
-        light = sun_curve.sun_light(self.c.scene)
+        # (the game's blank stage has one baked directional light, as a New map's starter has: Bake preview sets it)
+        light = sun_curve.sun_light(self.c.scene, stage=self.c.map in STAGE_MAPS)
         if not light:
             self.c.warn('sun-no-light', 'The project sets the time of day (%s), and the map has no sun or moon to set (no '
                         'dominant directional light): the time of day is passed over, and the map keeps its light and '

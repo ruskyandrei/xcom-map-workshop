@@ -134,6 +134,22 @@ class Layout(unittest.TestCase):
             model_light.layout(self.store, self.cache, 'crate', [1.0, 1.0, 1.0])
         self.assertEqual(caught.exception.status, 404)
 
+    def test_another_density_than_the_records(self):
+        """The Lightmap view asks for the density chosen and not saved yet (?density=): its own layout and file, the
+        saved model's unchanged; outside the store's bounds refused."""
+        one = model_light.layout(self.store, self.cache, 'crate', [1.0, 1.0, 1.0])
+        code, dense = model_light.answer(['models', 'crate', 'light.json'], dict(scale=['1,1,1'], density=['0.8']),
+                                         self.store, self.cache)
+        self.assertEqual((code, dense['density'], dense['digest']), (200, 0.8, one['digest']))
+        self.assertNotEqual((dense['key'], dense['url']), (one['key'], one['url']))
+        self.assertGreater(dense['cuts'][0]['rect'][0] * dense['cuts'][0]['rect'][1],
+                           one['cuts'][0]['rect'][0] * one['cuts'][0]['rect'][1])
+        self.assertEqual(model_light.layout(self.store, self.cache, 'crate', [1.0, 1.0, 1.0]), one)
+        for bad in ('0', '9', 'x', 'nan'):
+            with self.assertRaises(ProjectError) as caught:
+                model_light.answer(['models', 'crate', 'light.json'], dict(density=[bad]), self.store, self.cache)
+            self.assertEqual(caught.exception.status, 400)
+
     def test_what_is_made_is_kept_and_only_its_file_is_served(self):
         one = model_light.layout(self.store, self.cache, 'crate', [1.0, 1.0, 1.0])
         with mock.patch.object(model_light, 'made', side_effect=AssertionError('made again')):

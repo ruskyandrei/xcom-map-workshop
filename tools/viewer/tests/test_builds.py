@@ -394,7 +394,7 @@ class Builds(unittest.TestCase):
         private = Path(self.temp.name) / 'pinned' / 'project.json'
         private.parent.mkdir()
         private.write_text(json.dumps(self.store.load(ID)), encoding='utf-8')
-        self.runner.pinned_command = lambda document, output, game, udk: self.runner.command(document)
+        self.runner.pinned_command = lambda document, output, game, udk, assets=None: self.runner.command(document)
         job = self.runner.start_pinned(private, private.parent / 'artifacts', 'game', None, False, lambda pid: None)
         self.assertEqual(job['origin'], 'prefab')
         grand, born = self.grandchild()
