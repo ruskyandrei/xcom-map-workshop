@@ -219,9 +219,8 @@ def check_build(page, aid, name, record, stamp):
     solids = tile_world.MeshCollision(q, meshes[0]).solids
     want = model_collision.own_boxes(record['collision']['boxes'], record['size'], record['pivot'])
     assert len(solids) == len(want), (len(solids), want)
-    # (a box square to the axes is a box element, a turned one the hull of its corners)
-    turned = sum(1 for b in want if b.get('turn') and b['turn'] % 90)
-    assert sum(1 for *_, is_box in solids if not is_box) == turned, (solids, want)
+    # (each a convex element of its eight corners, as the Build writes every box; a turned one turned)
+    assert all(len(v) == 8 for v, *_ in solids), [len(v) for v, *_ in solids]
 
 
 def check_asset_boxes(ctx):

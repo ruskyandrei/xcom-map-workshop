@@ -8,7 +8,7 @@
 // and the chip says why. The rules are asset_bake_rules.js.
 //
 // createAssetBake takes what it needs as one argument object, made by asset_view.js: `now()` the model open
-// ({ aid, record, base, edit, readOnly }) or null, `parts()` its drawn meshes, `stage()` the stage light's inputs,
+// ({ aid, record, base, edit, readOnly, charts: the light charts' line }) or null, `parts()` its drawn meshes, `stage()` the stage light's inputs,
 // `turn()` the turn it is drawn at, `look()` the Look; `shown(tiles)` tells the view a preview's built tiles
 // (or null).
 import { bakeOverview, bakeStatus, cancelBake, startBake } from './asset_api.js';

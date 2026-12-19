@@ -75,12 +75,22 @@ class ThinUnwraps(unittest.TestCase):
         note, = [n for n in made['notes'] if n['code'] == 'light-charts-thin']
         self.assertIn('100% of its surface in light charts under 2 texels across at density 0.2', note['words'])
         self.assertIn('its texture\'s islands 0%', note['words'])
+        self.assertEqual(made['tried'][0][1], note['words'].split(', so ')[0])
         # (asked for, its own unwrap is kept, and the same said)
         asked = model_charts.make(p, 'second', 0.2)
         self.assertEqual(asked['method'], 'second')
         self.assertIn('blotches', ' '.join(n['words'] for n in asked['notes'] if n['code'] == 'light-charts-thin'))
         # (at a density where its pieces are wide enough, its own unwrap serves)
         self.assertEqual(model_charts.make(p, 'auto', 4.0)['method'], 'second')
+
+    def test_auto_keeps_a_thin_unwrap_where_its_texture_is_as_thin_and_says_so(self):
+        geo = strip_geo()
+        geo['uvs'] = geo['uv2'].copy()             # (its texture's islands the same pieces apart)
+        p = made_model.placed(geo, [1.0, 1.0, 1.0])
+        made = model_charts.make(p, 'auto', 0.2)
+        self.assertEqual((made['method'], made['tried']), ('second', []))
+        note, = [n for n in made['notes'] if n['code'] == 'light-charts-thin']
+        self.assertIn('its texture\'s islands 100%: its baked light may show blotches; a higher light density', note['words'])
 
     def test_an_unwrap_in_good_pieces_is_taken_as_before(self):
         p = made_model.placed(box_geo(), [1.0, 1.0, 1.0])

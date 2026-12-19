@@ -231,7 +231,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
                                         changed: () => { bake.changed(); render(); } });
   const bake = createAssetBake({ $, flashHint, hasExtension, parts: meshesOf, stage: () => stageLight.inputs(), turn: () => (assetTiles ? assetTurn : 0),
     look: () => $('lighting').value,
-    now: () => (state ? { aid: state.aid, record: state.record, base: state.base, edit: state.edit, readOnly: state.readOnly } : null),
+    now: () => (state ? { aid: state.aid, record: state.record, base: state.base, edit: state.edit, readOnly: state.readOnly, charts: state.charts } : null),
     shown: tiles => { builtTiles = tiles; stageLight.baked = Boolean(tiles); if (state) { drawTiles(); render(); } } });
   const sourceLook = createSourceLook({ renderer, camera, viewport, follow: () => holder, box: () => (state ? state.record.facts.box : null) });
   const lightmapView = createLightmapView({ holder });

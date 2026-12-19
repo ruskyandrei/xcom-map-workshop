@@ -90,9 +90,11 @@ assert.equal(tileLines({ counts: { filled: 1, partly: 0, covered: 0, low: 0, hig
 // which light charts, and why (stage C1): the file's own, or the Build's with the reason its own were passed over
 const { chartsLine } = await import('../web/asset_view_rules.js');
 assert.equal(chartsLine('second', []), 'Light charts: its file\'s own second texture coordinates');
-assert.equal(chartsLine('first', [{ method: 'second', words: 'x' }, { code: 'light-charts-thin', words: 'its own second texture coordinates leave 88% thin' }]),
-             'Light charts: laid out by the Build from its texture\'s islands (its own second texture coordinates leave 88% thin)');
+assert.equal(chartsLine('first', [{ method: 'second', words: 'its own second texture coordinates leave 88% thin' }, { code: 'light-charts-thin', words: 'y' }]),
+             'Light charts: laid out by the Build from its texture\'s islands, since its own second texture coordinates leave 88% thin');
 assert.equal(chartsLine('first', [{ method: 'second', words: 'the file has no second texture coordinates' }]),
-             'Light charts: laid out by the Build from its texture\'s islands (the file has no second texture coordinates)');
+             'Light charts: laid out by the Build from its texture\'s islands, since the file has no second texture coordinates');
+assert.equal(chartsLine('second', [{ code: 'light-charts-thin', words: 'its own leave 91% thin: its baked light may show blotches' }]),
+             'Light charts: its file\'s own second texture coordinates; its own leave 91% thin: its baked light may show blotches');
 assert.equal(chartsLine(null), '');
 console.log('asset_view: ok');

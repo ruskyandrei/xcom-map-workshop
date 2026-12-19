@@ -7243,20 +7243,25 @@ truck stop's convenience store window, a pane facing away from the sun).
 ### F-822 · The kit's own unwraps are in pieces too thin to light at the Build's density
 **Verified** offline (19 December 2026; stage C1).
 - Five models of a kit, each with its own second texture coordinates that pass the import's checks, read at the
-  light density 0.2 (5 units a texel): by the second coordinates' islands, a tree had 88% of its surface in charts
-  under 2 texels across (3,536 charts for 4,496 triangles, a mesh rectangle of 84 by 1,016 texels), a tall cactus
-  85%, a small cactus 43%, another tree 24%; by their texture's islands, 35%, 3%, 37% and 13%. An arch's own unwrap
-  was fine both ways (about 4.5%). A chart under 2 texels across is lit by a line of texels and the gutter round it.
+  light density 0.2 (5 units a texel), a chart's width its area over its longest side: by the second coordinates'
+  islands, a tall cactus had 99% of its surface in charts under 2 texels across (327 charts), a small cactus 73%, a
+  tree 53% (2,629 charts for 4,448 triangles), a palm 91% (3,536 charts for 4,496 triangles, a mesh rectangle of 84
+  by 1,016 texels); by their texture's islands 3%, 60%, 19% and 87%. An arch's own unwrap was fine both ways (6% and
+  4%). A chart under 2 texels across is lit by a line of texels and the gutter round it.
+- With the rule below, a quick build of the five took the Build's charts for the two cacti and the tree (82, 235 and
+  1,314 charts) and their own for the palm (its texture's islands as thin: both lose its fronds' light at 0.2; a
+  higher density serves it) and for the arch (119 charts).
 - So `auto` passes over a file's own unwrap where more than a quarter of its surface lies in charts under 2 texels
   across and its texture's islands leave at least 10 points less of it so, saying both shares
-  (`light-charts-thin`); `second` asked for is kept, the same said.
+  (`light-charts-thin`); `second` asked for is kept, the same said, as is a thin unwrap auto keeps.
 
 ### F-820 · A model's own boxes: what the Build and the editor make of them
 **Verified** offline (19 December 2026; stage C1; [test_model_own_boxes.py](../tools/bake/tests/test_model_own_boxes.py),
 [browser_asset_boxes.py](../tools/viewer/tests/browser_asset_boxes.py)).
-- Boxes of the user's own (collision mode `own`) are built as the body setup of the variant's mesh: a box square to
-  the axes (or a whole number of quarter turns) a box element, any other turn the convex hull of its eight corners,
-  read back from a quick build of the Bar where each was asked for, under a mirror and an uneven scale too. Two
+- Boxes of the user's own (collision mode `own`) are built as the body setup of the variant's mesh, each a convex
+  element of its eight corners as the Build writes every box (a box square to the axes, or turned a whole number of
+  quarters, made as a box first; any other turn as the hull of its corners), read back from a quick build of the Bar
+  where each was asked for, under a mirror and an uneven scale too. Two
   equal placements share one mesh and its body setup; a wreck's own boxes go with its offset.
 - A tall box turned about the up axis was taken for a skewed one by `model_collision._is_turned_box` (it tried only
   the three corners nearest the first, and a face's diagonal can be nearer than the height); it now tries every three

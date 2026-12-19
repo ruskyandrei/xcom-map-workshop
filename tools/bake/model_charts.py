@@ -325,18 +325,22 @@ def make(p, method='auto', density=0.2):
                 first = _first(p, density)
                 theirs = thin_share(p['positions'], first[0], first[1], first[2], density)
                 said = ('its own second texture coordinates leave %d%% of its surface in light charts under %g texels '
-                        'across at density %g (its texture\'s islands %d%%)' % (round(100 * thin), THIN, density,
-                                                                               round(100 * theirs)))
+                        'across at density %g, its texture\'s islands %d%%' % (round(100 * thin), THIN, density,
+                                                                              round(100 * theirs)))
                 if method == 'auto' and theirs <= thin - THIN_BETTER:
                     tried.append((m, said))
                     notes.append(dict(code='light-charts-thin', words='%s, so the Build laid its light charts out '
-                                      'itself: a higher light density, or an unwrap in larger pieces, lets it use its '
+                                      'itself; a higher light density, or an unwrap in larger pieces, lets it use its '
                                       'own' % said))
                     island, cuv, count, split = first
                     m = 'first'
                 elif method == 'second':
                     notes.append(dict(code='light-charts-thin', words='%s: its baked light may show blotches; auto or '
                                       'first lets the Build lay them out' % said))
+                else:
+                    # (auto keeps its own where its texture's islands are as thin: neither lights it evenly)
+                    notes.append(dict(code='light-charts-thin', words='%s: its baked light may show blotches; a higher '
+                                      'light density lights it more evenly' % said))
         elif m == 'first':
             island, cuv, count, split = _first(p, density)
         else:

@@ -178,7 +178,8 @@ export const CHART_WORDS = { second: 'its file\'s own second texture coordinates
                              split: 'laid out by the Build, split into pieces facing one way' };
 export function chartsLine(method, why = []) {
   if (!method) return '';
-  const thin = why.find(w => w.code === 'light-charts-thin'), passed = why.find(w => w.method === 'second');
-  const reason = thin ? thin.words : passed && method !== 'second' ? passed.words : '';
-  return `Light charts: ${CHART_WORDS[method] ?? method}${reason ? ` (${reason})` : ''}`;
+  // (why its own were passed over, or, kept, why they may light unevenly)
+  const passed = method !== 'second' && why.find(w => w.method === 'second'), thin = why.find(w => w.code === 'light-charts-thin');
+  const reason = passed ? `, since ${passed.words}` : thin && method === 'second' ? `; ${thin.words}` : '';
+  return `Light charts: ${CHART_WORDS[method] ?? method}${reason}`;
 }
