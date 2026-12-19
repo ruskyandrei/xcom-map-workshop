@@ -225,30 +225,25 @@ export function createAssetBreaking({ $, alongLine, camera, controls, edit, fade
     const b = e.breaks ?? null, left = leftOf(b), refusal = choices?.refusal ?? null;
     const hp = choices?.hitPoints?.default ?? 90;
     const body = [];
-    // what is left, and Play
-    const seg = el('div', { className: 'seg breakleft' }, ...LEFT.map(v => {
+    // what is left, and Play (as mock 7A: one list; a wreck is chosen from the pop-over, so the list says it only once
+    // one is picked)
+    const leftList = el('select', { className: 'breakselect breakleft', disabled: readOnly, title: LEFT_TIPS[left] });
+    for (const v of LEFT) {
       const blocked = v !== 'whole' && left === 'whole' && Boolean(refusal);
-      const button = el('button', { type: 'button', textContent: LEFT_WORDS[v], className: v === left ? 'on' : '', disabled: readOnly || blocked,
-                                    title: blocked ? refusal.words : LEFT_TIPS[v] });
-      button.setAttribute('aria-pressed', String(v === left));
-      button.onclick = () => {
-        if (v === left) { if (v === 'wreck') void openPop(button); return; }
-        if (v === 'wreck') { void openPop(button); return; }
-        edit(x => ({ ...x, breaks: withLeft(x.breaks, v, hp) }), null);
-        said(LEFT_WORDS[v], v === 'whole' ? 'no hit points, nothing happens when it is hit' : 'it is gone when it breaks, its tiles freed');
-      };
-      return button;
-    }));
+      leftList.append(el('option', { value: v, textContent: LEFT_WORDS[v], disabled: blocked, title: blocked ? refusal.words : LEFT_TIPS[v] }));
+    }
+    leftList.value = left;
+    leftList.onchange = () => {
+      const v = leftList.value;
+      if (v === 'wreck') { leftList.value = left; void openPop(leftList); return; }
+      edit(x => ({ ...x, breaks: withLeft(x.breaks, v, hp) }), null);
+      said(LEFT_WORDS[v], v === 'whole' ? 'no hit points, nothing happens when it is hit' : 'it is gone when it breaks, its tiles freed');
+    };
     const playButton = el('button', { type: 'button', className: 'labelled playbreak', innerHTML: '<svg class="i"><use href="#i-play"/></svg><span>Play</span>',
                                       title: 'Play the break on the stage (Space): the model gone, its wreck, its effect and blast where this map can draw them',
                                       disabled: left === 'whole' || assetWreck });
     playButton.onclick = () => startPlay();
-    // (the Wreck view's button beside Play, while it leaves a wreck)
-    const view = left === 'wreck' ? el('button', { type: 'button', textContent: assetWreck ? 'Back to Normal (Shift+N)' : 'Line it up (Shift+K)',
-                                                    title: 'The Wreck view: the wreck over the whole model, moved, turned and sized against it with the gizmo' }) : null;
-    if (view) view.onclick = () => wreck.setOn(!assetWreck);
-    body.push(el('div', { className: 'row breakrow' }, seg));
-    if (left !== 'whole') body.push(el('div', { className: 'row breakplay' }, ...(view ? [view] : []), el('span', { className: 'spacer' }), playButton));
+    body.push(el('div', { className: 'row breakrow' }, leftList, playButton));
     if (refusal && left === 'whole') body.push(el('div', { className: 'flagsask', textContent: refusal.words }));
     if (choices?.error) body.push(el('p', { className: 'lightnote warn', textContent: `What it can break into could not be read: ${choices.error}` }));
     if (left !== 'whole') {
@@ -264,6 +259,11 @@ export function createAssetBreaking({ $, alongLine, camera, controls, edit, fade
         body.push(el('div', { className: 'wreckrow' }, sw,
           el('span', {}, el('strong', { textContent: entry?.name ?? check?.wreck?.name ?? w }),
              el('small', { textContent: users > 1 ? `the wreck of ${users} models` : 'its wreck, standing pivot on pivot' })), choose));
+        // (the Wreck view's way in from here, beside its row of the Views list)
+        const view = el('button', { type: 'button', textContent: assetWreck ? 'Back to Normal (Shift+N)' : 'Line it up (Shift+K)',
+                                    title: 'The Wreck view: the wreck over the whole model, moved, turned and sized against it with the gizmo' });
+        view.onclick = () => wreck.setOn(!assetWreck);
+        body.push(el('div', { className: 'row breakplay' }, view));
         if (assetWreck) {
           body.push(el('dl', { className: 'coverwords' }, ...wreck.cover().flatMap(c => [el('dt', { textContent: c.head }), el('dd', { textContent: c.text })])),
                     el('p', { className: 'lightnote', textContent: 'As forecast from the saved collision of each. A Build reads the game\'s own.' }));

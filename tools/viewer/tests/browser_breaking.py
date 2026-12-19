@@ -80,7 +80,7 @@ def check_fold(page, m):
     open_fold(page)
     assert fold_value(page) == 'stays whole', fold_value(page)
     # the pop-over: this model and one that breaks itself dimmed with the store's reason, not picked
-    page.locator('#assetPanel .breakleft button', has_text='leaves a wreck').click()
+    page.locator('#assetPanel select.breakleft').select_option('wreck')
     page.wait_for_function(f"() => document.querySelectorAll('.wreckpop .minicard').length >= 3", timeout=30000)
     cards = {c['id']: c for c in breaking(page)['popover']['cards']}
     assert cards[m['subject']]['off'] and cards[m['subject']]['small'] == 'this model', cards
@@ -93,6 +93,7 @@ def check_fold(page, m):
     page.wait_for_function("() => document.querySelectorAll('.wreckpop .minicard').length === 1", timeout=10000)
     page.locator(f'.wreckpop .minicard[data-id="{m["wreck"]}"]').click()
     page.wait_for_function("() => !viewer.assetView.info().breaking.popover", timeout=10000)
+    assert page.locator('#assetPanel select.breakleft').input_value() == 'wreck'
     b = breaking(page)['breaks']
     assert b == dict(hitPoints=90, wreck=dict(asset=m['wreck'], revision=m['wreckRevision'])), b
     page.wait_for_function("() => viewer.assetView.info().breaking.check?.ok", timeout=30000)
@@ -109,7 +110,7 @@ def check_fold(page, m):
     # the effect: the presets offered listed and picked; the others said apart, not in the list
     effects = breaking(page)['choices']['effects']
     offered = [r['name'] for r in effects if r['offered']]
-    options = page.evaluate("() => [...document.querySelectorAll('#assetPanel .breakselect option')].map(o => [o.value, o.disabled])")
+    options = page.evaluate("() => [...document.querySelectorAll('#assetPanel select.breakselect:not(.breakleft) option')].map(o => [o.value, o.disabled])")
     assert [v for v, _ in options] == [''] + offered, (options, offered)
     apart = page.locator('#assetPanel .breakapart').first.inner_text() if len(offered) < len(effects) else ''
     for r in effects:
@@ -117,7 +118,7 @@ def check_fold(page, m):
             assert r['name'].capitalize() in apart, (r['name'], apart)
     assert 'untried' not in page.locator('#assetPanel .breakfold').inner_text().lower()
     if offered:
-        page.locator('#assetPanel .breakselect').select_option(offered[0])
+        page.locator('#assetPanel select.breakselect:not(.breakleft)').select_option(offered[0])
         page.wait_for_function(f"() => viewer.assetView.info().breaking.breaks.effect === {offered[0]!r}", timeout=10000)
     # the blast: the offered presets as buttons, the others said apart; its ring and its warning; burns first
     blasts = breaking(page)['choices']['blasts']
@@ -233,7 +234,7 @@ def check_saved(page, m, blast, offset):
     # the wreck's own asset: it is a wreck now, so it may not break, and the section says so before any save
     open_model(page, m['wreck'])
     open_fold(page)
-    assert page.locator('#assetPanel .breakleft button', has_text='leaves nothing').is_disabled()
+    assert page.evaluate("() => [...document.querySelectorAll('#assetPanel select.breakleft option')].map(o => o.disabled)") == [False, True, True]
     assert 'It is the wreck of' in page.locator('#assetPanel .breakfold .flagsask').first.inner_text()
     page.locator('#assetButton').click()
     page.locator('#assetClose').click()
