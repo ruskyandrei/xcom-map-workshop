@@ -17,8 +17,8 @@ export const collisionOf = (aid, mode, cell = null) =>
   call('GET', `/assets/models/${id(aid)}/collision.json?mode=${encodeURIComponent(mode)}${cell != null ? `&cell=${cell}` : ''}`);
 /** What one placement of the model does to the tiles round it with that collision, at its saved size and pivot
  *  (asset_page.tiles: model_tiles.of_asset): {id, mode, cell, counts, words, filled, partly, gaps, covers} or {none}. */
-export const tilesOf = (aid, mode, cell = null) =>
-  call('GET', `/assets/models/${id(aid)}/tiles.json?mode=${encodeURIComponent(mode)}${cell != null ? `&cell=${cell}` : ''}`);
+export const tilesOf = (aid, mode, cell = null, turn = 0) =>
+  call('GET', `/assets/models/${id(aid)}/tiles.json?mode=${encodeURIComponent(mode)}${cell != null ? `&cell=${cell}` : ''}${turn ? `&turn=${turn}` : ''}`);
 /** The deleted models kept: {deleted: [{kind, id, entry, name, revision, when}]}. */
 export const deletedModels = () => call('GET', '/assets/deleted.json', undefined, { init: { cache: 'no-store' } });
 /** What one placement of the model adds to a map (asset_weight.asset_box); `project` the open project's id, whose last

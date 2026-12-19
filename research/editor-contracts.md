@@ -2591,6 +2591,13 @@ digest); a write is behind the server's same-origin check and answered with `Cac
       replaced}], written, missing, prefab?}`. Each write is logged as `asset` `do: bundle import`.
 - **A prefab's file alone** (`POST /prefabs/import`) now answers `missingModels`: the models it places that the
   library lacks.
+- **The Tiles view** (`GET /assets/models/<id>/tiles.json?mode=&cell=&turn=<0-3>`, section 27d's route): `turn` quarter
+  turns of yaw (16,384 each) about the pivot (`asset_tiles.forecast`); the answer gains `turn`, `corner`, `dims` and
+  `rows` [{tile, at, filled, partly, floor, onModel, cover {way: low | high}, gaps}], a way being the world axis from
+  the tile toward the side it takes cover from. A turn that is not 0 to 3 is a 400. Turned about a tile corner, the
+  forecast is the unturned one turned with the model (F-670). The page draws the rows with Tactical Preview's overlay
+  (`tactical_overlay.js` `forecast`) and turns the model with them (`assetView.info()` gives `tilesView`, `turn`,
+  `tilesDrawn`).
 
 ## What E0 still lacks
 

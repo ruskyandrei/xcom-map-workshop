@@ -879,7 +879,8 @@ const { lightButton, rememberNormalSwitches, setNormalView, syncLights, viewByKe
   $, exaltServed, gizmo, pickZone, refreshLightShapes, refreshLightVisibility, refreshPickBox, refreshVolumes, select,
   setEffectsShown, setExaltShown, setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, spawnLayer, spawnPanel, spawnsShown,
   zonesPickedHere, setDiagonalShown: on => setDiagonalShown(on), patchesServed: () => patchesServed(),
-  setPatchesShown: on => setPatchesShown(on), setTacticalShown: on => tactical.toggle(on), setCollisionShown: on => assetView.setCollision(on) });
+  setPatchesShown: on => setPatchesShown(on), setTacticalShown: on => tactical.toggle(on), setCollisionShown: on => assetView.setCollision(on),
+  setTilesShown: on => assetView.setTiles(on) });
 // The Diagonal cover view (diagonal_wiring.js): the marks drawn, picked, switched, turned, moved with its gizmo and
 // deleted, the Add panel's Diagonal cover entry and its placing, its panel; after
 // the views, whose switches it calls.

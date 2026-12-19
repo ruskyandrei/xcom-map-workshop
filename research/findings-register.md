@@ -5817,6 +5817,20 @@ flags read offline. No game run.)
   role for a copy with no flag edit, in both the compiler and the page (their added-floor cases are shared in
   `tools/viewer/tests/added_floor_cases.json`). The S8 generator keeps its dressing clear of the rule instead.
 
+### F-670 · A model's tile forecast turns with it about a tile corner: its four quarter turns give one answer, turned
+**Read** (19 December 2026, asset library stage L2b: [`test_asset_tiles.py`](../tools/viewer/tests/test_asset_tiles.py)).
+- The forecast of one placement (`model_tiles.forecast`, the Build's tile emulation) of an L-shaped model with its
+  pivot on a tile corner, at each quarter turn of yaw, is the unturned forecast turned with the model:
+  - the same tiles are filled and filled in part;
+  - the same sides give cover, high or low, each way turned ((x, y) to (-y, x) for +16,384);
+  - the counts are equal.
+- A quarter turn about a tile corner, or about a tile's middle, maps the grid onto itself. A placement turned there
+  changes where its tiles and covered sides land, not what it gives. The asset view's Tiles view turns the model with
+  the forecast for that reason: to read which side covers where.
+- A pivot at the middle of a tile's edge is not such a centre, and turns there can give other cover. The forecast
+  takes the pivot on a corner only. The asset library plan's 9.4 says cover depends on the turn; that holds for such a
+  pivot.
+
 ## Damage and glass
 
 ### F-423 · Custom durability and Indestructible work on made walls and destructible props
