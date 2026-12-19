@@ -10,7 +10,8 @@ relit component. It writes the records and the atlases they name into the cache 
 
   <cache>/builds/<buildId>/light.json         {format, buildId, pieces: {built component: its baked light, as export
                                               45 gives a piece's: lightmap, sunShadow or sunIrrelevant}, textures:
-                                              {key: the texture's record, as the export's}, diagnostics}
+                                              {key: the texture's record, as the export's}, diagnostics,
+                                              modelComponents?: {a placed model's part's built actor: its component}}
   <cache>/builds/<buildId>/texture-build-<n>.dds|.png      the atlases as stored (texture.export_texture)
 
 A relit atlas is the map's own texture written again (lightmap_writer.py keeps its object and name), so its record
@@ -19,6 +20,11 @@ through GET /projects/<id>/build-light.json (viewer.py, builds.BuildRunner.light
 Build's light the first time it is asked for, then serves it, joined with what the manifest says (the built actors and
 the project as built), and the files from /cache-builds/<buildId>/. Another Build of the same variant's folder goes
 once a newer one is exported (the package it was read from is gone).
+
+A placed model (the asset library plan's stage L3a) is drawn on the page in its own mesh, cut or not, and lit part by
+part: the manifest's `modelLight` names each placement's meshes in cut order with the identity of each one's light
+layout (build.py Build.model_light), `light` gives it to the page as `models` with each part's built component, and
+`pieces` holds each part's light as any built component's.
 
   python -B tools/viewer/build_light.py <package folder> --cache <cache> [--maps <game maps>]    export one package's
       light (the textures it did not write read from the game install's folder of maps), and print what it holds
@@ -38,7 +44,7 @@ from package import Package
 import publication
 import settings
 
-FORMAT = 1
+FORMAT = 2                      # 2: a placed model's meshes (the manifest's modelLight), each part's component read
 FOLDER = 'builds'               # <cache>/builds/<buildId>/
 URL = '/cache-builds/'          # where the page reads a Build's files (viewer.py translate_path)
 BUILD_ID = re.compile(r'([A-Za-z][A-Za-z0-9_]*)-\d{8}-\d{6}(?:-[0-9a-f]{8})?')     # build.py: <variant>-<stamp>[-<attempt>]
@@ -66,10 +72,13 @@ def folder(cache, build_id):
 
 def components(p, m):
     """The export indices of the components whose light a Build's light holds: each mesh component of every built
-    actor `builtActors` names alone (a made piece cut into parts is drawn whole by the page, and lit live), and every
-    relit component (`relitComponents`), in the package's order."""
+    actor `builtActors` names alone (another made piece cut into parts is drawn whole by the page, and lit live), each
+    mesh component of a placed model's parts (the manifest's modelLight: the page binds each part's light to its share
+    of the model's mesh), and every relit component (`relitComponents`), in the package's order."""
     out = set()
-    for actor in (m.get('builtActors') or {}).values():
+    actors = [a for a in (m.get('builtActors') or {}).values() if isinstance(a, str)]
+    actors += [part.get('actor') for part in model_parts(m)]
+    for actor in actors:
         index = p.by_name.get(actor) if isinstance(actor, str) else None
         if index:
             out.update(c for c in p.children.get(index, []) if 'MeshComponent' in p.cls(c))
@@ -78,6 +87,27 @@ def components(p, m):
         if index and 'MeshComponent' in p.cls(index):
             out.add(index)
     return sorted(out)
+
+
+def model_parts(m):
+    """Every part of every placed model the manifest's modelLight names (build.py Build.model_light), in order."""
+    table = m.get('modelLight') if isinstance(m, dict) else None
+    if not isinstance(table, dict):
+        return []
+    return [part for row in table.get('placements') or [] if isinstance(row, dict)
+            for part in row.get('parts') or [] if isinstance(part, dict)]
+
+
+def model_components(p, m):
+    """{a placed model's part's built actor: its one mesh component's name} for the parts modelLight names (a copy
+    keeps its donor's component under its new actor, which the page can't know): read from the package `p`."""
+    out = {}
+    for part in model_parts(m):
+        index = p.by_name.get(part.get('actor')) if isinstance(part.get('actor'), str) else None
+        found = [c for c in p.children.get(index, []) if 'MeshComponent' in p.cls(c)] if index else []
+        if len(found) == 1:
+            out[part['actor']] = p.name(found[0])
+    return out
 
 
 def read(package_path, m, out, caches=None):
@@ -98,8 +128,10 @@ def read(package_path, m, out, caches=None):
         baked = exporter.baked(ci, mesh)
         if baked:
             pieces[p.name(ci)] = baked
+    models = model_components(p, m)
     return dict(format=FORMAT, buildId=m['buildId'], pieces=dict(sorted(pieces.items())),
-                textures={k: v for k, v in sorted(exporter.textures.items()) if v}, diagnostics=exporter.diagnostics)
+                textures={k: v for k, v in sorted(exporter.textures.items()) if v}, diagnostics=exporter.diagnostics,
+                **({'modelComponents': dict(sorted(models.items()))} if models else {}))
 
 
 def export(package_path, m, cache, caches=None):
@@ -108,7 +140,10 @@ def export(package_path, m, cache, caches=None):
     target = folder(cache, m['buildId'])
     with _EXPORTING:
         if (target / 'light.json').is_file():
-            return json.loads((target / 'light.json').read_text(encoding='utf-8'))
+            kept = json.loads((target / 'light.json').read_text(encoding='utf-8'))
+            # (one an older editor exported is exported again where this one reads more of it: a model's parts)
+            if kept.get('format') == FORMAT or not model_parts(m):
+                return kept
         temp = target.parent / ('.export-%s' % uuid4().hex[:8])
         temp.mkdir(parents=True)
         try:
@@ -161,11 +196,31 @@ def light(cache, output, project_id, variant, caches=None, assets=None):
     # another revision of a model is not the project's as built)
     import asset_pins
     changed = asset_pins.build_changes(m, assets)
+    models = models_of(m, record)
     return dict(buildId=m['buildId'], builtAt=m.get('builtAt'), revision=(m.get('project') or {}).get('revision'),
                 map=(m.get('source') or {}).get('map'), actors=m['builtActors'], project=m['asBuilt'],
                 pieces=record['pieces'], textures=record['textures'], base='%s%s/' % (URL, m['buildId']),
                 **({'assets': m['assets']} if m.get('assets') else {}),
-                **({'assetsChanged': [dict(kind=c['kind'], id=c['id'], words=c['words']) for c in changed]} if changed else {}))
+                **({'assetsChanged': [dict(kind=c['kind'], id=c['id'], words=c['words']) for c in changed]} if changed else {}),
+                **({'models': models} if models is not None else {}))
+
+
+def models_of(m, record):
+    """The page's record of a Build's placed models' light (research/editor-contracts.md 26.6): {version, placements:
+    [{placement, actor, asset, digest, scale, key, parts: [{cut, actor, component, layout, rect, triangles}]}]}, the
+    manifest's modelLight with each part's built component as the package names it (null where it has none); None
+    where the manifest has no such table (no model, or a Build from before 18 December 2026)."""
+    table = m.get('modelLight')
+    if not isinstance(table, dict):
+        return None
+    names = record.get('modelComponents') or {}
+    rows = []
+    for row in table.get('placements') or []:
+        if not isinstance(row, dict):
+            continue
+        rows.append(dict(row, parts=[dict(part, component=names.get(part.get('actor'))) for part in row.get('parts') or []
+                                     if isinstance(part, dict)]))
+    return dict(version=table.get('version'), placements=rows)
 
 
 def main(argv=None):

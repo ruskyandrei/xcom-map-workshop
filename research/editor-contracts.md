@@ -1033,9 +1033,10 @@ where the Build relit it, else the map's; a moved original or an added piece, it
 lit live). A piece changed since is lit live, and so are the pieces a light changed since reaches: its bake's pieces
 (`bakedInto`) for one of the map's, and every piece its sphere meets where it stands now and where it stood as built.
 Such a light's record carries `sinceBuild`, and lighting.js draws it live on the pieces as built; every other static
-light is in their lightmaps (its fourth texel's third value). A made piece (drawn whole from its numbers) and a cover
-block stay live. View options says, under the look, "Lit by the Build of <time> · <n> pieces changed since" (or
-"nothing changed since"), in the Game look.
+light is in their lightmaps (its fourth texel's third value). A placed model is lit by it part by part where it is as
+built (section 26.6, 18 December 2026); another made piece (drawn whole from its numbers) and a cover block stay live.
+View options says, under the look, "Lit by the Build of <time> · <n> pieces changed since" (or "nothing changed
+since"), in the Game look.
 
 ## 12. A light's light function in the export (export 46)
 
@@ -2157,6 +2158,78 @@ placement out with that code.
   density is never lowered.
 - **Counts**: the layout's and the build's `counts` give `vertices` (joined), `corners` (three a triangle) and
   `charts`; the build's `charts` says the method and how many islands were split.
+
+### 26.6 A placed model's baked light, part by part (asset library stage L3a)
+
+A baked Build lights each mesh of a placed model as its own component, a model cut into n meshes as n components. What
+binds a part's light to the page's drawing of it is the identity of its **light layout**:
+
+- **The light key** ([made_model.py](../tools/bake/made_model.py) `light_key`): 64 hex over the variant's key
+  (`variant_key`: the model and mesh versions, the asset's content digest, the signed scale, the collision mode, the
+  light density) and the chart method. Every mesh of a variant has it; two placements of one variant share it.
+- **The layout digest** (`light_digest`, version `LIGHT_LAYOUT` 1): 64 hex over one mesh's triangles (their indices
+  among the placed triangles, `<i4`) and their corners' lightmap coordinates as the mesh stores them (`<f2`, in 0..1
+  of the mesh's rectangle). `cut_light(layout, k, density)` gives a mesh's triangles, rectangle and coordinates
+  (`model_mesh.lightmap_coords`, the one rule `assemble` writes them by), from which the page's layout is made too.
+- **What the Build records.** `made_model.build`'s `light` (`{key, layout, rect, triangles}`) goes into the copy
+  tool's record of the copy (`<Map>.fixture.json` `generatedWalls`, `layout`), and the manifest of a baked Build
+  (beside `builtActors`) gains `modelLight` (build.py `Build.model_light`, version 1): `{version, placements:
+  [{placement, actor (the project's added actor), asset, digest (the content built), scale, key, parts: [{cut,
+  actor (the built actor), layout, rect, triangles}]}]}`, the parts in cut order. A placement whose meshes the record
+  or `builtActors` don't name in full is left out (the editor lights it live). A quick Build has none.
+- **`build-light.json`** gains `models` where the manifest has `modelLight`: the same table with each part's built
+  `component` (the one mesh component of its built actor, read from the package; null where it has none), and
+  `pieces` holds each part's light as any built component's (build_light.py `components` reads the parts' components
+  too, a cut model's among them). The cache's `light.json` is format 2 (`modelComponents`); one of format 1 is
+  exported again where the manifest names models, and served as it is otherwise. A Build without models answers as
+  before, byte for byte.
+- **The page's light layout** ([model_light.py](../tools/viewer/model_light.py), version 1): `GET
+  /assets/models/<id>/light.json?scale=x,y,z` (`Cache-Control: no-store`) answers for the asset as the store holds it
+  now at that signed scale (six decimals): `{version, asset, digest, scale, key, density, charts (the method the
+  layout took), triangles (the page mesh's), primitives: [{slot, triangles}] (its parts in order), cuts: [{cut,
+  layout, rect, triangles}], none: 65535, url}`. It is worked out on the server with the Build's own `layout` and
+  `cut_light`, never again in the page's code: the charts, the packing, the half-float rounding and the cuts would
+  drift in a copy. Its file (`/cache-assets/<digest>/light-<code>-<16 hex of the key>.bin`, served as the cache's other
+  files are) holds, for the page mesh's triangles in its order (`page_order`: asset_page's page GLB, those with area
+  at scale one, by slot), each one's cut as `<u2` (`none` for one the Build leaves out as having no area at this
+  scale), then each corner's lightmap coordinates as `<f4` pairs, the half floats the mesh stores, in the page's corner
+  order (the placed triangle's corners 0, 2, 1). It is made once a variant and kept as `<cache>/assets/<digest>/light-
+  <code>-<key>.json` and `.bin` (`code` twelve hex of the page mesh's and the layout's code), so 24 placements of one
+  variant read one file and draw one geometry. A missing asset is 404, a scale out of bounds 400, a layout the Build
+  can't make 422 with its code.
+- **The page's mesh** of a placement keeps the cut boundaries: at scale one a vertex is its corner of the page mesh,
+  and a part made at another scale (`made_models.js` `scaledArrays`, which leaves out a triangle of no area at that
+  scale and names those it keeps, `kept`) carries `modelCorners`, its vertices' corners of the mesh at scale one
+  ([model_light_rules.js](../tools/viewer/web/model_light_rules.js) `keptCorners`). A layout is read for the parts
+  drawn only where it fits them (`layoutFits`: every corner within it).
+- **The match rule** (`modelLightState`): in the Game look a placement is lit by the last baked Build's light only for
+  an exact match, else live, and the Model section says "Live light: " and the first reason that holds, in this order:
+  its asset missing; the Game look off; the Build's light (`unbuilt`: no baked Build of the project, `quick`, `unlit`:
+  it relit nothing, `asking`, `failed`); `placed-since` (not in the project as built), `left-out` (in it, but the
+  Build made no light of it: left out of the build, or named in part); its record changed since (`sized`: its scale or
+  asset; `moved`: its place or turn, as for any added piece, whose light is the one baked where it stood; `changed`:
+  another field that lights it; flags, prefab, partner and recipe light nothing, as `sameRecord` has it); `reading`;
+  `asset-changed` (the content the page draws is not the content built); `light-changed` (a light changed since
+  reaches it); `drawing` (its own mesh not drawn yet); `loading-layout`; `unreadable`; `layout` (the layout's key, its
+  parts in order or a part's layout digest not the Build's, or a layout that does not fit the parts drawn);
+  `part-missing` (a part's built component has no record in `pieces`, or the page could not place it); `no-lightmap`
+  (a part's record has no lightmap, the sun's shadow alone: the Build gives a model a lightmap of its own only where
+  its donor has a texture lightmap, F-572, and the page draws it live, as it does any added piece without one). The
+  prefab
+  builder says `builder`: it draws live light, and a prefab's test build is not drawn there; a prefab placed in a map
+  is a placement of that map's project like any other. A baked placement says "Baked light: the last Build's" (", in
+  n parts" for a cut one).
+- **On the page** ([model_light.js](../tools/viewer/web/model_light.js), [baked_light.js](../tools/viewer/web/baked_light.js)):
+  each placement is decided after each edit, undo, redo and Build (build_light.js's `plan`), its layout asked for only
+  where everything before it holds, once for each asset's content and signed scale (an answer is kept by what it was
+  asked for, so a late one lights only a placement still of that content and scale; one whose content is no longer
+  the page's says `asset-changed`); a baked one's `bind` (`{model, key, parts: [the built components in cut order],
+  layout}`) gives each drawn part a geometry whose every vertex takes its own cut's record (`modelBakedArrays`: the
+  packed atlas's place by `packedAffine`, the scales, the mark 5 to 7), its parts at scale one sharing those arrays. A
+  placement is one geometry for every placement of its variant and one layout file; each baked placement adds its own
+  `bakedUv` (16 bytes a vertex) and scales (28 bytes a vertex), as each lightmapped piece of the map does. The test hook
+  `viewer.modelLight(id)` gives `{baked, reason, words, parts, layout}`; `postHooks().baked().build.models` how many
+  placements are drawn baked.
 
 ## 27. What the page reads of the user's assets (18 December 2026, asset library stage L2a)
 

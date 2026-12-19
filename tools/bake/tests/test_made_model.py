@@ -79,6 +79,43 @@ class Placed(unittest.TestCase):
             made_model.layout(g, [100, 100, 100], 4.0, key([100, 100, 100], density=4.0))
         self.assertEqual(refused.exception.code, 'model-lightmap')
 
+    def test_each_mesh_names_the_light_layout_it_was_built_with(self):
+        """Stage L3a: a mesh's `light` (its light key, layout digest, rectangle and triangles) is the identity its baked
+        light is bound by on the page. Two placements of one variant share it; a size, a mirror, another density or
+        another content is another key; a model cut into meshes has a layout of its own for each; cut_light gives the
+        coordinates build writes, which the digest reads as the mesh stores them."""
+        g = geo()
+        one = made_model.build(g, [1, 1, 1], 0.2, 'hulls', None, None, key([1, 1, 1]))['light']
+        again = made_model.build(g, [1.0, 1.0, 1.0], 0.2, 'hulls', None, None, key([1.0, 1.0, 1.0]))['light']
+        self.assertEqual(one, again)
+        self.assertEqual((one['rect'], one['triangles']), ([36, 180], 12))
+        self.assertEqual(one['key'], made_model.light_key(key([1, 1, 1])))
+        others = [made_model.build(g, s, d, 'hulls', None, None, key(s, density=d, digest=dg))['light']
+                  for s, d, dg in (([-1, 1, 1], 0.2, DIGEST), ([1.5, 1.5, 1.5], 0.2, DIGEST), ([1, 1, 1], 0.4, DIGEST),
+                                   ([1, 1, 1], 0.2, 'b' * 64))]
+        self.assertEqual(len({o['key'] for o in [one] + others}), 5)
+        # (a mirror lays the same charts out again with its corners turned round: another layout too)
+        self.assertNotEqual(others[0]['layout'], one['layout'])
+        self.assertNotEqual(made_model.light_key(key([1, 1, 1]), 'split'), one['key'])
+        # cut: a layout and a rectangle for each mesh, the triangles shared out between them
+        big = key([15, 15, 15])
+        lay = made_model.layout(g, [15, 15, 15], 0.2, big)
+        n = len(lay['cuts'])
+        parts = [made_model.build(g, [15, 15, 15], 0.2, 'hulls', None, (k, n), big)['light'] for k in range(n)]
+        self.assertGreater(n, 1)
+        self.assertEqual(len({p['layout'] for p in parts}), n)
+        self.assertEqual({p['key'] for p in parts}, {made_model.light_key(big)})
+        self.assertEqual(sum(p['triangles'] for p in parts), 12)
+        for k, p in enumerate(parts):
+            c = made_model.cut_light(lay, k, 0.2)
+            self.assertEqual(list(c['rect']), p['rect'])
+            self.assertEqual(made_model.light_digest(c['tris'], c['lm']), p['layout'])
+            self.assertTrue(((c['lm'] >= 0) & (c['lm'] <= 1)).all())
+        # (the digest reads what the mesh stores: half floats)
+        c = made_model.cut_light(lay, 0, 0.2)
+        self.assertEqual(made_model.light_digest(c['tris'], c['lm'].astype(np.float16)), parts[0]['layout'])
+        self.assertNotEqual(made_model.light_digest(c['tris'], c['lm'] + 1e-2), parts[0]['layout'])
+
     def test_one_variant_a_distinct_geometry(self):
         self.assertEqual(key([1, 1, 1]), key([1.0, 1.0, 1.0]))
         self.assertNotEqual(key([1, 1, 1]), key([-1, 1, 1]))

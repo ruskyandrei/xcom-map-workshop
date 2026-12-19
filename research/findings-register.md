@@ -1125,6 +1125,56 @@ in F-481, now with its import's default collision, filled boxes of 24 units; bui
 - **Fix** (code): F-530's. Played in EXP-191: the tiles and cover tried beside both placements are as stored
   (F-488).
 
+### F-570 · A placed model is lit on the page by its Build's lightmaps, mesh by mesh, only while it is as built
+**Built offline** (18 December 2026, the asset library's stage L3a; the model of F-480 placed twice on an urban map as
+in F-533, and beside it a copy of the model at a light density of 1.0 that the Build cuts into two meshes; three
+baked builds, opened on a test server, not played).
+- **What matches.** A baked Build names each placement's meshes in cut order, and for each the light key of its variant
+  and a digest of its triangles and lightmap coordinates (the manifest's `modelLight`, `build-light.json`'s `models`).
+  The editor's server lays out the same variant with the Build's own functions for the page (each triangle's mesh,
+  each corner's coordinates). The page lights a placement by the Build's lightmaps only where its record as built, its
+  asset's content, the key, every mesh's digest and every mesh's lightmap match; otherwise live, saying why.
+- **Seen.** Every placement of the two builds with models was drawn baked, the cut one by both its meshes; side by
+  side with the same views drawn live, the baked ones take the street lamps' warm light on their top faces and the
+  lamp post's shadow, with no step where the two meshes meet.
+- **Cuts.** At its own size the model fits one mesh up to a density of about 0.8 texels a unit; at 1.0 it is two meshes
+  (852 by 1,020 and 940 by 908 texels, 4,698 and 16,290 triangles), at 1.2 four, at 1.6 eight; at the import's 0.2
+  it fits one mesh up to about 3.5 times its size.
+- **Cost on the page.** A variant's layout is made in about half a second and kept by its content and scale: 26 bytes
+  a triangle (546 KB for this model), read once however many placements share it, and their geometry is one. Each
+  placement drawn baked adds its own lightmap coordinates and scales, 44 bytes a vertex (2.8 MB for this model's
+  62,964), as each lightmapped piece of a map does.
+- **Fix** (code): [made_model.py](../tools/bake/made_model.py) `light_key`, `light_digest`;
+  [build.py](../tools/editor/build.py) `model_light`; [build_light.py](../tools/viewer/build_light.py);
+  [model_light.py](../tools/viewer/model_light.py); [model_light.js](../tools/viewer/web/model_light.js),
+  [model_light_rules.js](../tools/viewer/web/model_light_rules.js), [baked_light.js](../tools/viewer/web/baked_light.js).
+  Left: whether the game draws those lightmaps on the same faces (a game run).
+
+### F-571 · An added record naming another component than its template's opens changed since its Build
+**Seen** (18 December 2026, the asset library's stage L3a trial; written by a script, not by the editor).
+- A project written by hand gave its placed models the template actor's `StaticMeshComponent_0`; the map's own
+  component is another. The page names the template's own component as it opens a project, so every such piece's
+  record differed from the record as built and the page lit it live, saying it changed since the last Build. The
+  packages built from either were the same bytes.
+- **Fix**: none needed in the editor, which writes the template's own component. A generator or script that writes
+  added records names each template's component as the map's export has it (its scene's `component`).
+
+### F-572 · A model copied from a piece with no texture lightmap had no baked light; the donor rule now prefers one
+**Fixed offline** (18 December 2026, the asset library's stage L3a; found by the `models` browser check's real baked
+Build on an urban map; not played).
+- A baked Build gives a made piece, a model among them, a lightmap of its own only where the piece it is copied from
+  (its donor) has a texture lightmap at its first detail level (`frac_walls.own_light`); otherwise its light stays "as
+  its donor's" and the relight skips it ("has no LOD-0 texture lightmap"), so it has the sun's shadow alone. The donor
+  rule (asset library plan 7.1) did not look at the lightmap, and on that map its first choice, the lightest
+  XComLevelActor, is one of the 15 of its 451 plain pieces without one: every model placed there without a hint got no
+  baked light. The trials (F-481, F-533, F-570) used a hint with a lightmap and never met it.
+- **Fix** (code): [model_donor.py](../tools/viewer/model_donor.py) and its twin
+  [model_donor.js](../tools/viewer/web/model_donor.js): a piece with a texture lightmap (the export's `lightmap`)
+  first, and a hint without one replaced where a piece with one lends; three cases in
+  [model_donor_cases.json](../tools/viewer/tests/model_donor_cases.json). The page says of a model built before it
+  "Live light: the last Build baked no lightmap on it" until it is built again. Left: what the game drew for a model
+  built on such a donor (not seen).
+
 ### F-481 · Placed models play: their materials group loads, they draw, light, block, give cover and survive a load
 **Verified** (18 December 2026, [EXP-190](experiments/EXP-190-placed-models-in-the-game.md): F-480's baked URB_Bar
 build, a model of about 21,000 triangles placed twice, one hidden run on the LWR v3 lab copy with saving).

@@ -12,13 +12,16 @@ its component's settings), as it does a made shape's (F-297). The donor is a pie
     A sized donor's offset moved its copy (KB-64);
   - is shown (not hidden, not a sky dome) and is of no assembly (no partner, no prefab instance);
 
-and of those, the one that brings least to its copy, then the first by its actor's path: an XComLevelActor before a
-StaticMeshActor (which the Build retypes, importing the class), then fewer materials and no painted colours (the copy's
-component carries them until the Build writes its own over them).
+and of those, the one that brings least to its copy, then the first by its actor's path: first one with a texture
+lightmap (the export's `lightmap`), since a baked Build gives a model a lightmap of its own only where its donor has
+one, and a model on a donor without one is drawn with no baked light at all (stage L3a, F-572); then an
+XComLevelActor before a StaticMeshActor (which the Build retypes, importing the class), then fewer materials and no
+painted colours (the copy's component carries them until the Build writes its own over them).
 
-The record's `from` is a hint: the piece it names is taken while it is such a piece of this map, and any other is
-replaced. So a prefab placed on another map, or a project's model whose donor was deleted, is never tied to the map it
-was placed on, and nothing asks for a donor's map because of a model.
+The record's `from` is a hint: the piece it names is taken while it is such a piece of this map (and has a lightmap,
+where any piece that lends has one), and any other is replaced. So a prefab placed on another map, or a project's
+model whose donor was deleted, is never tied to the map it was placed on, and nothing asks for a donor's map because
+of a model.
 
     choose(objects, package, hint=None) -> dict(actor, component, mesh, from, hint) or None
     usable(obj, package) -> None, or the reason in words it is no donor
@@ -72,8 +75,8 @@ def usable(obj, package):
 
 def weight(obj):
     """What a copy of it brings, smallest first (the module's notes), and its path last: a stable order."""
-    return (PLAIN.index(obj['actorClass']), len(obj.get('materials') or []), 1 if obj.get('paint') else 0,
-            str(obj.get('actor')))
+    return (0 if obj.get('lightmap') else 1, PLAIN.index(obj['actorClass']), len(obj.get('materials') or []),
+            1 if obj.get('paint') else 0, str(obj.get('actor')))
 
 
 def choose(objects, package, hint=None):
@@ -93,6 +96,9 @@ def choose(objects, package, hint=None):
     if isinstance(hint, dict) and str(hint.get('package') or '').casefold() == str(package).casefold() \
             and hint.get('level') == 'base':
         pick = next((o for o in good if o['actor'] == hint.get('actor')), None)
+        # (a hint without a lightmap where a piece with one lends: the model would have no baked light, F-572)
+        if pick is not None and not pick.get('lightmap') and any(o.get('lightmap') for o in good):
+            pick = None
     taken = pick is not None
     pick = pick or min(good, key=weight)
     return dict(actor=pick['actor'], component=pick.get('component'), mesh=pick.get('mesh'),

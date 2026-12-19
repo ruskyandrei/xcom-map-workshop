@@ -23,11 +23,16 @@
 // map's texture of the same name) in the map's place, and a piece as built is marked 5 to 7 (4 more than 1 to 3: the
 // lights the Build baked are left out of it, lighting.js). An original the Build left where the map has it keeps its
 // geometry, with the Build's record where it relit it; a moved original's copy and an added piece get a geometry of the
-// Build's record (refresh's `built`).
+// Build's record (refresh's `built`). A placed model as built (the asset library plan's stage L3a: model_light.js) gets
+// for each drawn part a geometry whose every vertex is lit by the record of the Build's mesh it is in (its bind's
+// parts, in cut order, and its light layout: model_light_rules.js modelBakedArrays), so a model the Build cut into
+// several meshes is lit part by part while it stays one piece; its parts at scale one share their vertices, and so the
+// arrays made for them.
 import * as THREE from 'three';
 import { bakedShared } from './lighting.js';
 import { SHADOW_SHAPE, bakedLightAt, copyBlocks, copyRows, dxt1Texel, liveFactor, liveLightAt, luminance, packAtlases,
-         packedBytes, packedUvs, readAtlases, scaleValues, srgbToLinear } from './baked_rules.js';
+         packedAffine, packedBytes, packedUvs, readAtlases, scaleValues, srgbToLinear } from './baked_rules.js';
+import { modelBakedArrays } from './model_light_rules.js';
 import { canTake, readDds } from './texture_file.js';
 
 /** Off where the page's address says ?baked=off (the checks and the perf probe compare); ?baked=sum draws the three
@@ -43,6 +48,8 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
   // its files are served, and the map's textures it wrote again by key), its records placed in the packed atlases, and
   // how many pieces it lights now (with a record of its own)
   let build = null, builtPlaced = new Map(), builtLit = 0, builtOwn = 0;
+  // (L3a: how many placed models it lights now, part by part)
+  let modelsLit = 0;
   const LIVE = 4, BUILT = 4, FACTOR_RANGE = [0.25, 4];
 
   const lightmapped = () => [...roots.values()].filter(r => r.userData.source?.lightmap && !r.userData.source.added);
@@ -102,15 +109,20 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
   // A geometry of a part's own with a lightmap: the shared geometry's attributes, its UVs moved into the packed atlases
   // (the lightmap's and its sun shadow map's) and its scales with its mark (1: a lightmap, 2: and a shadow map of the
   // sun, 3: and no sun at all; `offset` more for a Build's: BUILT). Null where the mesh lacks the lightmap's channel.
-  function litGeometry(shared, { lm, colour, place, shadow, dark }, offset = 0) {
-    const channel = shared.attributes[lm.channel ? `uv${lm.channel}` : 'uv'];
-    if (!channel || channel.itemSize !== 2) return null;
+  // a geometry of its own over a shared one's attributes, index, groups and bounds (its baked attributes its own)
+  function wrapperOf(shared) {
     const geometry = new THREE.BufferGeometry();
     for (const [name, attribute] of Object.entries(shared.attributes)) geometry.setAttribute(name, attribute);
     geometry.setIndex(shared.index);
     for (const g of shared.groups) geometry.addGroup(g.start, g.count, g.materialIndex);
     geometry.boundingBox = shared.boundingBox; geometry.boundingSphere = shared.boundingSphere;
     geometry.morphAttributes = shared.morphAttributes;
+    return geometry;
+  }
+  function litGeometry(shared, { lm, colour, place, shadow, dark }, offset = 0) {
+    const channel = shared.attributes[lm.channel ? `uv${lm.channel}` : 'uv'];
+    if (!channel || channel.itemSize !== 2) return null;
+    const geometry = wrapperOf(shared);
     const uv = channel.array instanceof Float32Array && !channel.isInterleavedBufferAttribute ? channel.array
       : Float32Array.from({ length: channel.count * 2 }, (_, i) => (i % 2 ? channel.getY(i >> 1) : channel.getX(i >> 1)));
     const mark = (dark ? 3 : shadow ? 2 : 1) + offset;
@@ -178,12 +190,7 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
     if (!count) return null;
     const live = liveCopies.get(shared);
     if (live) { live.users++; return part.userData.bakedOwn = live.geometry; }
-    const geometry = new THREE.BufferGeometry();
-    for (const [name, attribute] of Object.entries(shared.attributes)) geometry.setAttribute(name, attribute);
-    geometry.setIndex(shared.index);
-    for (const g of shared.groups) geometry.addGroup(g.start, g.count, g.materialIndex);
-    geometry.boundingBox = shared.boundingBox; geometry.boundingSphere = shared.boundingSphere;
-    geometry.morphAttributes = shared.morphAttributes;
+    const geometry = wrapperOf(shared);
     const marks = new Float32Array(count * 4);
     for (let i = 3; i < marks.length; i += 4) marks[i] = LIVE;
     geometry.setAttribute('bakedUv', new THREE.BufferAttribute(new Float32Array(count * 4), 4));
@@ -204,6 +211,47 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
       part.userData.bakedBuilt = made ? { placed, geometry: made.geometry } : null;
     }
     return part.userData.bakedBuilt?.geometry ?? null;
+  }
+  // a placed model's part's geometry of the Build's records of its meshes (the bind's key: the Build, the layout and the
+  // components), made once for them and kept while they stand; `cuts` each mesh's numbers (modelBakedArrays' `lit`),
+  // `made` the arrays this placement's parts made so far, by the vertices they share
+  function modelGeometry(part, bind, cuts, made) {
+    if (part.userData.bakedBuilt?.placed === bind.key) return part.userData.bakedBuilt.geometry;
+    if (part.userData.bakedBuilt) disposeWrapper(part.userData.bakedBuilt.geometry);
+    part.userData.bakedBuilt = null;
+    const source = part.userData.bakedFrom, count = source.attributes.position?.count ?? 0;
+    if (!count) return null;
+    let baked = made.get(source.attributes.position);
+    if (!baked) {
+      const arrays = modelBakedArrays(count, source.userData.modelCorners ?? null, bind.layout, cuts);
+      baked = { uv: new THREE.BufferAttribute(arrays.uvs, 4), interleaved: new THREE.InterleavedBuffer(arrays.both, 7) };
+      made.set(source.attributes.position, baked);
+    }
+    const geometry = wrapperOf(source);
+    geometry.setAttribute('bakedUv', baked.uv);
+    geometry.setAttribute('bakedScale0', new THREE.InterleavedBufferAttribute(baked.interleaved, 4, 0));
+    geometry.setAttribute('bakedScale1', new THREE.InterleavedBufferAttribute(baked.interleaved, 3, 4));
+    part.userData.bakedBuilt = { placed: bind.key, geometry };
+    return geometry;
+  }
+  // a placed model's parts drawn by its bind (model_light.js: the Build's records of its meshes, its light layout), each
+  // vertex by its own mesh's record; every part live where a mesh's record is not placed. Whether it is drawn baked.
+  function modelRoot(root, bind, attached) {
+    const placed = bind.parts.map(component => builtPlaced.get(component) ?? null);
+    const cuts = placed.every(Boolean) ? placed.map(x => ({
+      affine: packedAffine(x.lm, x.colour, x.place, packed),
+      shadow: x.shadow ? packedAffine(x.shadow.record, x.shadow.atlas, x.shadow.place, shadowPacked) : null,
+      scale0: x.lm.scale0, scale1: x.lm.scale1, mark: x.dark ? 3 : x.shadow ? 2 : 1 })) : null;
+    const made = new Map();
+    let drawn = false;
+    for (const part of root.userData.parts ?? []) {
+      attached.add(part);
+      freshSource(part);
+      const geometry = cuts ? modelGeometry(part, bind, cuts, made) : null;
+      use(part, geometry || part.userData.bakedOwn || liveGeometry(part));
+      drawn ||= Boolean(geometry);
+    }
+    return drawn;
   }
   // a part's drawn geometry: the shared one it was given anew since (a made piece drawn again) taken as its source
   function use(part, geometry) {
@@ -358,9 +406,15 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
     // Reconcile added parts, including replacements after a look or generated mesh finishes loading.
     // Original map entries remain owned by parts until unload, even if temporarily hidden.
     const attached = new Set();
+    modelsLit = 0;
     for (const root of roots.values()) {
       if (!root.userData.source?.added || root.userData.deleted) continue;
-      const placed = built?.has(root.userData.source.id) ? builtPlaced.get(built.get(root.userData.source.id)) : null;
+      const bind = built?.get(root.userData.source.id);
+      if (bind?.model) {
+        if (modelRoot(root, bind, attached)) { builtLit++; builtOwn++; modelsLit++; } else liveNow++;
+        continue;
+      }
+      const placed = built?.has(root.userData.source.id) ? builtPlaced.get(bind) : null;
       let drawn = false;
       for (const part of root.userData.parts ?? []) {
         attached.add(part);
@@ -378,6 +432,7 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
   function unload() {
     for (const part of [...parts, ...touched]) release(part);
     entries = []; touched = new Set(); liveNow = 0; factor = null; samples = 0; builtPlaced = new Map(); builtLit = 0; builtOwn = 0;
+    modelsLit = 0;
     bakedShared.bakedLiveFactor.value = 1;
     parts = []; packed = null; shadowPacked = null; shadows = 0; darks = 0; why = null; loading = null;
     bakedShared.bakedOn.value = 0;
@@ -410,8 +465,10 @@ export function createBakedLight({ data, roots, assetUrl, hasExtension }) {
   const state = () => ({ on: Boolean(bakedShared.bakedOn.value), parts: parts.length, atlas: packed ? [packed.width, packed.height] : null,
                          shadows, sunless: darks, shadowAtlas: shadowPacked ? [shadowPacked.width, shadowPacked.height] : null,
                          sunShadows: Boolean(bakedShared.bakedSunOn.value), live: liveNow, factor, samples, why,
-                         build: build ? { id: build.buildId, records: builtPlaced.size, lit: builtLit, own: builtOwn } : null });
+                         build: build ? { id: build.buildId, records: builtPlaced.size, lit: builtLit, own: builtOwn, models: modelsLit } : null });
   /** The sun's baked shadows standing for the sun or not (the project's sun turned: the live shadow map everywhere). */
   function setSunShadows(on) { bakedShared.bakedSunOn.value = on ? 1 : 0; }
-  return { asked, load, refresh, reset, set, setBuild, setSunShadows, state };
+  /** Whether the Build's record of a built component is placed in the packed atlases (it can light a part). */
+  const hasRecord = component => builtPlaced.has(component);
+  return { asked, hasRecord, load, refresh, reset, set, setBuild, setSunShadows, state };
 }

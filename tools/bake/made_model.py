@@ -34,6 +34,11 @@ under the placement's own signed scale.
     mesh_name(asset, key, cut)  the mesh's name in the made pieces' package (frac_walls.PACKAGE, XComMapEdGeo): bounded,
                                 of letters, digits and _, with the key's digest, so two assets of one name never share
                                 one, and the same asset at two sizes is two meshes
+    cut_light(lay, k, density)  the k-th mesh's lightmap coordinates as build writes them (stage L3a: the page's light
+                                layout, tools/viewer/model_light.py, is made with it)
+    light_key(key, charts), light_digest(tris, lm)
+                                the identity a mesh's baked light is bound by on the page: the variant's light key and
+                                one mesh's layout digest (build's `light`)
 
 The lightmap: the charts of model_charts.make (the file's second texture coordinates where they serve, else the first
 set's islands joined through shared edges, overlapping or empty ones split by direction and down to single faces), each
@@ -249,8 +254,44 @@ def default_template():
     return made_shell.default_template()
 
 
+# ---------------------------------------------------------------- a mesh's light layout (the asset library plan, 9.3)
+# What binds a Build's baked light to the page's mesh of a placement (stage L3a; research/editor-contracts.md 26.6):
+# the light key, the digest of what decides a variant's layout (the variant key, its charts' method), and each mesh's
+# layout digest, over the triangles it holds and their corners' lightmap coordinates as the mesh stores them (half
+# floats). The Build records both for each mesh it writes (build's `light`); the page's layout is made with cut_light
+# from the same layout and judged by the same digests, so a light is only ever drawn on the layout it was baked for.
+LIGHT_LAYOUT = 1            # raised when what light_digest reads changes
+
+
+def light_key(key, charts='auto'):
+    """The light key of a variant (variant_key's text) laid out by the chart method `charts`: 64 hex."""
+    return key_digest('%s|%s' % (key, charts or 'auto'))
+
+
+def light_digest(tris, lm):
+    """The layout digest of one mesh: its triangles (their indices among the placed triangles) and their corners'
+    lightmap coordinates ((n, 3, 2)) as the mesh stores them, half floats: 64 hex."""
+    h = hashlib.sha256(b'model light %d\0' % LIGHT_LAYOUT)
+    h.update(np.ascontiguousarray(tris, '<i4').tobytes())
+    h.update(np.ascontiguousarray(lm, '<f2').tobytes())
+    return h.hexdigest()
+
+
+def cut_light(lay, k, density):
+    """The k-th mesh's lightmap as `build` writes it, from a layout (layout's): dict(tris (the placed triangles it holds
+    with area, in order), lows and origins (its charts' low corners and places), rect (its rectangle in texels), lm
+    ((n, 3, 2) its corners' lightmap coordinates, model_mesh.lightmap_coords))."""
+    first, end = lay['cuts'][k]
+    share, lows = _share(lay['island'], lay['cuv'], first, end)
+    origins, rect = made_mesh.pack_rect(share, float(density), MARGIN, BLOCK, MAX_TEXELS)
+    tris = np.arange(first, end)[lay['frames']['keep'][first:end]]
+    lm = model_mesh.lightmap_coords(tris, lay['island'], lows, origins, rect, float(density), lay['cuv'])
+    return dict(tris=tris, lows=lows, origins=origins, rect=rect, lm=lm)
+
+
 def build(geo, scale, density, mode, template=None, cut=None, key=None, cell=None, charts='auto'):
-    """One mesh of the model (the module's notes): dict(mesh, solids, lightmapRect, counts, notes, slots, charts)."""
+    """One mesh of the model (the module's notes): dict(mesh, solids, lightmapRect, counts, notes, slots, charts,
+    light (its light key, layout digest, rectangle and triangles: the identity its baked light is bound by))."""
     lay = layout(geo, scale, density, key, charts)
     k, n = cut if cut else (0, 1)
     if n != len(lay['cuts']):
@@ -258,8 +299,8 @@ def build(geo, scale, density, mode, template=None, cut=None, key=None, cell=Non
                               % (len(lay['cuts']), n))
     first, end = lay['cuts'][k]
     template = frac_slab.two_channels(template or default_template())
-    share, lows = _share(lay['island'], lay['cuv'], first, end)
-    origins, rect = made_mesh.pack_rect(share, float(density), MARGIN, BLOCK, MAX_TEXELS)
+    light = cut_light(lay, k, density)
+    lows, origins, rect = light['lows'], light['origins'], light['rect']
     guid = hashlib.md5(('model|%s|%d/%d' % (key or variant_key('', scale, mode, density), k, n)).encode()).digest()
     colour = bytes.fromhex(made_shell.RECIPE['colours']['outside'])
     try:
@@ -267,7 +308,11 @@ def build(geo, scale, density, mode, template=None, cut=None, key=None, cell=Non
                                   float(density), template, len(lay['placed']['slots']), guid, colour, lay['cuv'])
     except ValueError as error:
         raise ModelBuildError('model-vertices', str(error))
-    problems, collapsed = model_charts.check(out.pop('lm'), rect)
+    lm = out.pop('lm')
+    out['light'] = dict(key=light_key(key or variant_key('', scale, mode, density), charts),
+                        layout=light_digest(out['triangles'], lm), rect=[int(v) for v in rect],
+                        triangles=int(len(out['triangles'])))
+    problems, collapsed = model_charts.check(lm, rect)
     out.pop('triangles', None)
     out['counts']['collapsed'] = collapsed
     if problems:
@@ -287,5 +332,6 @@ def build(geo, scale, density, mode, template=None, cut=None, key=None, cell=Non
     return out
 
 
-__all__ = ['MODEL_VERSION', 'MAX_VERTICES', 'MAX_TEXELS', 'HULL_POINTS', 'ModelBuildError', 'build', 'key_digest',
-           'layout', 'local_box', 'mesh_name', 'mirrors', 'placed', 'solids', 'variant_key']
+__all__ = ['LIGHT_LAYOUT', 'MODEL_VERSION', 'MAX_VERTICES', 'MAX_TEXELS', 'HULL_POINTS', 'ModelBuildError', 'build',
+           'cut_light', 'key_digest', 'layout', 'light_digest', 'light_key', 'local_box', 'mesh_name', 'mirrors', 'placed',
+           'solids', 'variant_key']

@@ -10,18 +10,20 @@
 //   by its own component (the Build's record where it relit it), a moved original or an added piece by the component
 //   the Build made for it. A piece changed since is lit live, and so are the pieces a light changed since reaches (its
 //   bake's pieces for one of the map's, and those its sphere meets now and as built), which lighting.js then draws
-//   live (lightsSinceBuild). A made piece (drawn whole from its numbers, where the Build may have cut it into parts)
-//   and a cover block (not drawn in the game) stay live;
+//   live (lightsSinceBuild). A placed model is lit by the Build's light part by part where its record, its asset and
+//   its light layout are as built (model_light.js decides, and says why not); another made piece (drawn whole from its
+//   numbers, where the Build may have cut it into parts) and a cover block (not drawn in the game) stay live;
 // - View options says so under the look: the Build's time and how many pieces changed since.
 // Without such a Build, the map's lightmaps light the map's pieces and every edited one is lit live (plan's `built`
 // null: B4's first half).
 import { buildWords, builtComponent, changedSince, lightPlace, movedAsBuilt, recordsByKey } from './build_light_rules.js';
 import { data, lastBuild, lightRoots, lightsSinceBuild, project, roots, setLightsDirty, setLightsSinceBuild } from './editor_state.js';
+import { isModel } from './made_models.js';
 import { isStream } from './piece_records.js';
 import { api as projectApi, memberKey } from './project.js';
 import { savedWhen } from './project_files.js';
 
-export function createBuildLight({ $, bakedLight, editState, reachedPieces, refresh, relitPieces }) {
+export function createBuildLight({ $, bakedLight, editState, modelLight, reachedPieces, refresh, relitPieces }) {
   // the scene's baked light the Build's light was handed to; the Build's light in use (the server's answer); the
   // Build being asked for, and the last one whose asking failed (not asked again); how many pieces changed since
   let scene = null, light = null, asking = null, failed = null, changed = 0;
@@ -58,19 +60,36 @@ export function createBuildLight({ $, bakedLight, editState, reachedPieces, refr
   // the place a light stands at now, in game units, with its reach
   const placeNow = root => ({ location: [root.matrix.elements[12], root.matrix.elements[14], root.matrix.elements[13]],
                               radius: root.userData.values?.radius ?? 0 });
+  // the Build's light for the placed models: 'ready' (in use), or why not (model_light_rules.js's reasons)
+  function buildStatus() {
+    const pkg = project && lastBuild?.project === project.doc.id ? lastBuild.package : null;
+    if (!pkg) return 'unbuilt';
+    if (pkg.quick) return 'quick';
+    if (!pkg.light) return 'unlit';
+    if (light?.buildId === pkg.buildId) return 'ready';
+    return failed === pkg.buildId ? 'failed' : 'asking';
+  }
+  // the placed models decided without a Build's light in use: each live, and why
+  function modelsLive() {
+    const look = $('lighting').value === 'game', status = buildStatus(), build = status === 'ready' ? 'asking' : status;
+    modelLight?.publish(modelLight.placed([...roots.values()]).map(root => [root, modelLight.decide(root, { look, build, light: null })]), null);
+  }
   /** What lights each piece now, for baked_light.js's refresh: { live: the ids lit live, built: null without a Build's
-   *  light in use, else id -> the built component whose record lights it (null: its own, where the map has it) }. */
+   *  light in use, else id -> the built component whose record lights it (null: its own, where the map has it), or a
+   *  placed model's bind (model_light.js: its parts' components and its light layout) }. */
   function plan() {
     const baked = bakedLight();
     sync(baked);
-    if (!light || baked !== scene) { since(null); changed = 0; show(); return { live: relitPieces(), built: null }; }
+    if (!light || baked !== scene) { since(null); changed = 0; show(); modelsLive(); return { live: relitPieces(), built: null }; }
     const now = editState(), records = recordsByKey(light.project), differ = changedSince(now, light.project);
-    const live = new Set(), built = new Map(), pieceKeys = new Set();
+    const live = new Set(), built = new Map(), pieceKeys = new Set(), models = [];
     for (const root of roots.values()) {
       const o = root.userData.source;
       if (!o || isStream(o) || o.layer === 'inherited') continue;
       const key = keyOf(o);
       pieceKeys.add(key);
+      // (a placed model is decided as a whole once the lights changed since are known: model_light.js)
+      if (isModel(o)) { if (!root.userData.deleted) models.push([root, key]); continue; }
       if (differ.has(key)) { live.add(o.id); continue; }
       if (o.added) {
         // (a made piece is drawn whole from its numbers, a cover block or invisible ladder not at all in the game: they
@@ -104,6 +123,12 @@ export function createBuildLight({ $, bakedLight, editState, reachedPieces, refr
       for (const place of reached) if (place?.radius > 0) for (const id of reachedPieces(place.location, place.radius)) live.add(id);
     }
     for (const id of live) built.delete(id);
+    // each placed model: lit by the Build's light part by part, or live and why (its bind put in `built`)
+    if (modelLight) {
+      const ctx = { look: $('lighting').value === 'game', build: buildStatus(), light, records, now: recordsByKey(now), differ,
+                    placed: component => Boolean(baked?.hasRecord?.(component)) };
+      modelLight.publish(models.map(([root, key]) => [root, modelLight.decide(root, { ...ctx, key, reached: live.has(root.userData.source.id) })]), built);
+    }
     since(moved);
     for (const [key, record] of records) if (key.startsWith('added|') && (record.components || record.cover || record.ladder)) pieceKeys.add(key);
     changed = [...differ].filter(key => pieceKeys.has(key)).length;

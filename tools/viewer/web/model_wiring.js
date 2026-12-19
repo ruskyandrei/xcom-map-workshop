@@ -24,6 +24,7 @@ import { builderMode, chooseToken, clipboard, data, geometryCache, libraryScope,
 import { movedMatrix } from './gizmo.js';
 import { isModel, modelBoxKey, modelMeshKey, ownMesh, scaledArrays, scaledBox, sceneBounds, scaleOf, scaleText } from './made_models.js';
 import { chooseDonor } from './model_donor.js';
+import { keptCorners } from './model_light_rules.js';
 
 /** The address a box's mesh is drawn from (never asked of the server: modelMeshes makes it). */
 export const MODEL_BOX_URL = '/models/box.glb';
@@ -76,6 +77,9 @@ function scaledScene(base, scale) {
     made.setAttribute('normal', new THREE.Float32BufferAttribute(arrays.normals, 3));
     made.setAttribute('tangent', new THREE.Float32BufferAttribute(arrays.tangents, 4));
     made.setAttribute('uv', new THREE.Float32BufferAttribute(arrays.uvs, 2));
+    // (each vertex's corner of the mesh at scale one, by which its light layout is read: model_light_rules.js; the
+    // mesh at scale one is drawn as it is, its vertices its corners)
+    made.userData.modelCorners = keptCorners(index, arrays.kept);
     made.computeBoundingBox(); made.computeBoundingSphere();
     scene.add(new THREE.Mesh(made, part.material));
   });

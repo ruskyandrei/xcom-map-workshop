@@ -65,13 +65,19 @@ export function copyBlocks(dst, packedWidth, src, width, height, x, y) {
 /** The bytes of a packed atlas `width` by `height` texels. */
 export const packedBytes = (width, height) => new Uint8Array((width / BLOCK) * (height / BLOCK) * BLOCK_BYTES);
 
+/** The affine a piece's lightmap UVs take into the packed atlas: [sx, sy, bx, by] (u' = u sx + bx, v' = v sy + by),
+ *  from the record's UV scale and bias, its atlas's size and place, and the packed atlas's size. */
+export function packedAffine(record, atlas, place, packed) {
+  return [record.uvScale[0] * atlas.width / packed.width, record.uvScale[1] * atlas.height / packed.height,
+          (record.uvBias[0] * atlas.width + place.x) / packed.width, (record.uvBias[1] * atlas.height + place.y) / packed.height];
+}
+
 /** A piece's lightmap UVs moved into the packed atlas: [u, v, 1] a vertex (the third the piece's mark: lightmapped),
  *  from its mesh's lightmap channel `uv` (pairs), the record's UV scale and bias, its atlas's size and place and the
  *  packed atlas's size. */
 export function packedUvs(uv, record, atlas, place, packed) {
   const out = new Float32Array((uv.length / 2) * 3);
-  const sx = record.uvScale[0] * atlas.width / packed.width, sy = record.uvScale[1] * atlas.height / packed.height;
-  const bx = (record.uvBias[0] * atlas.width + place.x) / packed.width, by = (record.uvBias[1] * atlas.height + place.y) / packed.height;
+  const [sx, sy, bx, by] = packedAffine(record, atlas, place, packed);
   for (let i = 0, j = 0; i < uv.length; i += 2, j += 3) {
     out[j] = uv[i] * sx + bx; out[j + 1] = uv[i + 1] * sy + by; out[j + 2] = 1;
   }

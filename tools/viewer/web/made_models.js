@@ -59,10 +59,11 @@ function tangentFrame(p, uv, n) {
 /** The page's triangles of a model at the signed `scale` from its triangles at scale one as asset_page.py serves them
  *  (`base`: { positions, normals, uvs }, flat, three corners a triangle, in the page's axes, the game's x, z, y, each
  *  triangle's corners as the page draws its front): { positions, normals, tangents, uvs } in the same form, as the
- *  Build makes them at that scale (asset_page.py page_arrays is the twin). A triangle of no area is left out. */
+ *  Build makes them at that scale (asset_page.py page_arrays is the twin), and `kept`, the base's triangles drawn, in
+ *  order (a triangle of no area is left out: the light layout's corners follow them, model_light_rules.js). */
 export function scaledArrays(base, scale) {
   const n = base.positions.length / 9, flip = mirrors(scale);
-  const out = { positions: [], normals: [], tangents: [], uvs: [] };
+  const out = { positions: [], normals: [], tangents: [], uvs: [], kept: [] };
   // (a page corner k of the triangle is the game's corner GAME[k]: the page swaps the second and third)
   const at = (array, t, k, w) => { const c = 3 * t + k; return Array.from(array.slice(w * c, w * c + w)); };
   const game = v => [v[0], v[2], v[1]];
@@ -79,6 +80,7 @@ export function scaledArrays(base, scale) {
     const sum = [0, 1, 2].map(j => ns[0][j] + ns[1][j] + ns[2][j]);
     if (dot(face, sum) < 0) face = face.map(v => -v);
     const [tf, sign] = tangentFrame(pts, uvs, face);
+    out.kept.push(t);
     for (const k of [0, 2, 1]) {
       const ck = ns[k];
       let tk = unit(sub(tf, ck.map(x => x * dot(ck, tf))));

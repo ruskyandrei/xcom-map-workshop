@@ -7,6 +7,15 @@ asset is missing opens as its dashed box, is picked, says so, is refused by Drop
 reference. In the builder: the model placed, sized, the prefab saved and opened again; the prefab placed on the Bar
 draws it from its asset.
 
+A placed model's baked light (stage L3a, check_light): two placements on the Bar, one sized and mirrored, saved; live
+light and why before any Build (the Game look off, then no baked Build); a made-up baked Build of the project (the
+page's routes answered here, as browser_build_light.py's: its light names each placement's part, its light layout the
+server's own and its lightmap a lightmapped piece of the map's) lights both part by part in the Game look, marked 5 to
+7, the Model section says so; a move or a size makes the moved one live at once and says why, Undo brings the Build's
+light back. With a game install on the server, a real baked Build of the project does the same, and a quick Build after
+it leaves both live, saying so; without one that part is skipped. In the builder a model says the builder draws live
+light.
+
 The model is generated (shared_fixtures.box_model) into the server's scratch assets folder by --all's models run
 (fixture_assets), never the owner's: a server without it skips the check."""
 import json
@@ -14,11 +23,16 @@ import sys
 import time
 from pathlib import Path
 
-from browser_common import open_viewer, project_url, set_snap, skip, type_pose, type_project_name
+from browser_common import RUN, choose, open_viewer, project_url, set_snap, skip, type_pose, type_project_name
 from browser_walls import key
 
 HERE = Path(__file__).resolve().parent
 FIXTURE, NAME, MISSING = 'smoke-crate', 'Smoke crate', 'smoke-missing'
+PL = 'TheWorld.PersistentLevel.'
+LIGHT_BUILD = 'ModelLightSmoke-20261218-120000-0a1b2c3d'
+# a part's mark at its first vertex (baked_light.js: 4 live, 5 to 7 a Build's lightmap)
+MARK = "id => viewer.roots.get(id).userData.parts[0].geometry.attributes.bakedScale0?.getW(0) ?? null"
+LIGHT = 'id => viewer.modelLight(id)'
 
 MODELS = """() => [...viewer.roots.values()].filter(r => !r.userData.deleted && r.userData.source.added?.generated?.kind === 'model')
   .map(r => r.userData.source.id)"""
@@ -161,13 +175,210 @@ def check_saved(browser, page, errors, first, second):
     gone.close()
 
 
+def light_of(page, piece):
+    return page.evaluate(LIGHT, piece)
+
+
+def wait_light(page, piece, test, timeout=60000):
+    """Until the placement's light state (viewer.modelLight) passes `test` (JavaScript over `s`)."""
+    try:
+        page.wait_for_function(f'id => {{ const s = viewer.modelLight(id); return {test}; }}', arg=piece, timeout=timeout)
+    except Exception as error:
+        raise AssertionError(f'{piece}: not {test} but {light_of(page, piece)}') from error
+    return light_of(page, piece)
+
+
+def made_up_light(page, doc, actors):
+    """A baked Build's light of the saved project `doc` as build-light.json gives it (build_light.py), made up: each
+    placed model's one part a built actor of its own, its light layout the server's own for the asset and scale it is
+    drawn at (model_light.py), its lightmap a lightmapped piece of the map's in atlases of the Build's (the map's
+    files under names of the Build's)."""
+    template = page.evaluate("""() => { const o = viewer.data.objects.find(o => o.lightmap && !o.hidden && o.layer === 'base');
+      const t = viewer.data.textures;
+      return o ? [o.lightmap, { colour: t[o.lightmap.colour], directions: t[o.lightmap.directions] }] : null; }""")
+    if not template:
+        return None
+    lightmap, textures = template
+    placements, built_actors, records = [], {}, {}
+    for k, actor in enumerate(actors):
+        rec = next(a for a in doc['added'] if a['actor'] == actor)
+        scale = ','.join(str(v) for v in (rec['generated'].get('scale') or [1, 1, 1]))
+        layout = page.evaluate("s => fetch(`/assets/models/smoke-crate/light.json?scale=${s}`).then(r => r.json())", scale)
+        built = PL + 'XComLevelActor_%d' % (9100 + k)
+        built_actors[rec['actor']] = built
+        parts = []
+        for c in layout['cuts']:
+            component = built + '.StaticMeshComponent_%d' % c['cut']
+            records[component] = dict(lightmap=dict(lightmap, colour='build-901', directions='build-902'), sunIrrelevant=True)
+            parts.append(dict(cut=c['cut'], actor=built, component=component, layout=c['layout'], rect=c['rect'], triangles=c['triangles']))
+        placements.append(dict(placement=rec['id'], actor=rec['actor'], asset=FIXTURE, digest=layout['digest'],
+                               scale=layout['scale'], key=layout['key'], parts=parts))
+    return dict(buildId=LIGHT_BUILD, builtAt='2026-12-18T12:00:00', revision=doc['revision'], map=page.evaluate('viewer.data.name'),
+                actors=built_actors, project=doc, models=dict(version=1, placements=placements), pieces=records,
+                textures={'build-901': dict(textures['colour'], name='ModelLightSmokeColour'),
+                          'build-902': dict(textures['directions'], name='ModelLightSmokeDirections')},
+                base='/cache/%s/' % page.evaluate('encodeURIComponent(viewer.mapId)'))
+
+
+def pieces_of(page, actors):
+    """The page's ids of the placements of these actors (a page gives an added piece an id of its own as it opens)."""
+    return page.evaluate('actors => actors.map(a => [...viewer.roots.values()].find(r => r.userData.source.actor === a)?.userData.source.id ?? null)',
+                         actors)
+
+
+def open_project(browser, url, errors, pid):
+    page = open_viewer(browser, url, errors)
+    page.wait_for_function("id => window.viewer && document.querySelector('#loading').hidden && viewer.project()?.id === id", arg=pid, timeout=120000)
+    return page
+
+
+def check_made_up_light(browser, url, errors, pid, actors):
+    """The page's binding on a made-up baked Build of the project (no game install needed): both placements lit by its
+    light part by part, the moved or sized one live at once and why, Undo bringing the Build's light back."""
+    page = open_project(browser, url, errors, pid)
+    doc = page.evaluate("id => fetch(`/projects/${id}/project.json`).then(r => r.json())", pid)
+    light = made_up_light(page, doc, actors)
+    if light is None:
+        return skip('models', 'the map\'s export has no lightmaps: the made-up Build\'s light is not drawn', page)
+
+    def status(route):
+        route.fulfill(json=dict(state='idle', job=None, busy=False, output='', package=dict(
+            folder='', buildId=LIGHT_BUILD, builtAt=light['builtAt'], seconds=60, quick=False, times=dict(full=60), foreignPieces=0,
+            foreignEffects=0, donors=[], revision=doc['revision'], files=[], light=True)))
+    page.route('**/projects/*/build.json', status)
+    page.route('**/projects/*/build-light.json', lambda route: route.fulfill(json=light))
+    page.reload()
+    page.wait_for_function("id => window.viewer && document.querySelector('#loading').hidden && viewer.project()?.id === id", arg=pid, timeout=120000)
+    wait_drawn(page)
+    pieces = pieces_of(page, actors)
+    choose(page, 'lighting', 'game')
+    for piece in pieces:
+        s = wait_light(page, piece, 's.baked', 120000)
+        assert s['parts'] and s['words'].startswith("Baked light: the last Build's"), s
+    page.wait_for_function('viewer.post.baked()?.build?.models === 2', timeout=60000)
+    for piece in pieces:
+        assert 5 <= page.evaluate(MARK, piece) <= 7, (piece, page.evaluate(MARK, piece))
+    first = pieces[0]
+    page.evaluate('id => viewer.select(id)', first)
+    assert page.locator('#modelLight').inner_text().startswith("Baked light: the last Build's")
+    # moved since: live at once, and why; Undo: the Build's light again
+    type_pose(page, 'posX', 48)
+    s = wait_light(page, first, "s.reason === 'moved'")
+    assert page.evaluate(MARK, first) == 4 and 'moved or turned since the last Build' in page.locator('#modelLight').inner_text(), s
+    assert light_of(page, pieces[1])['baked']
+    key(page, 'Control+z')
+    wait_light(page, first, 's.baked')
+    assert 5 <= page.evaluate(MARK, first) <= 7
+    # sized since: its scale is not the one built, so its light is not drawn on it
+    set_snap(page, 'off')
+    assert page.evaluate('() => viewer.typedSize(2, 64)')
+    wait_light(page, first, "s.reason === 'sized'")
+    assert page.evaluate(MARK, first) == 4
+    key(page, 'Control+z')
+    wait_light(page, first, 's.baked')
+    page.close()
+
+
+def wait_build(page, pid, quick, before, timeout=600):
+    """A Build of the project started on the server and waited for: its package's summary once it is the new one."""
+    status = page.evaluate("([id, quick]) => fetch(`/projects/${id}/build`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, "
+                           "body: JSON.stringify(quick ? { quick: true } : {}) }).then(r => r.status)", [pid, quick])
+    assert status == 202, status
+    end = time.time() + timeout
+    while time.time() < end:
+        got = page.evaluate("id => fetch(`/projects/${id}/build.json`).then(r => r.json())", pid)
+        if got['state'] not in ('running', 'queued') and (got.get('package') or {}).get('buildId') not in (None, before):
+            return got['package']
+        if got['state'] == 'failed' or (got.get('job') or {}).get('state') == 'failed':
+            raise AssertionError(f"the Build failed: {(got.get('job') or {}).get('lines', [])[-5:]}")
+        page.wait_for_timeout(2000)
+    raise AssertionError('the Build did not end in %d s' % timeout)
+
+
+def check_real_build(browser, url, errors, pid, actors):
+    """With a game install on the server: a real baked Build of the project lights both placements by its own light
+    part by part; a quick Build after it leaves both live, saying it was a quick build."""
+    page = open_project(browser, url, errors, pid)
+    game = page.evaluate("fetch('/setup.json?checks=0').then(r => r.ok ? r.json() : null).then(s => s?.game?.folder ?? null)")
+    if not game:
+        return skip('models', 'a real baked Build of placed models needs a game install on the server (the made-up Build\'s light was drawn)', page)
+    package = wait_build(page, pid, False, None)
+    assert not package['quick'] and package.get('light'), package
+    light = page.evaluate("id => fetch(`/projects/${id}/build-light.json`).then(r => r.json())", pid)
+    assert len(light['models']['placements']) == 2, light.get('models')
+    page.reload()
+    page.wait_for_function("id => window.viewer && document.querySelector('#loading').hidden && viewer.project()?.id === id", arg=pid, timeout=120000)
+    wait_drawn(page)
+    pieces = pieces_of(page, actors)
+    choose(page, 'lighting', 'game')
+    for piece in pieces:
+        s = wait_light(page, piece, 's.baked', 180000)
+        assert 5 <= page.evaluate(MARK, piece) <= 7, (piece, s)
+    package = wait_build(page, pid, True, package['buildId'])
+    assert package['quick'], package
+    page.reload()
+    page.wait_for_function("id => window.viewer && document.querySelector('#loading').hidden && viewer.project()?.id === id", arg=pid, timeout=120000)
+    wait_drawn(page)
+    pieces = pieces_of(page, actors)
+    choose(page, 'lighting', 'game')
+    for piece in pieces:
+        wait_light(page, piece, "s.reason === 'quick'", 120000)
+    page.evaluate('id => viewer.select(id)', pieces[0])
+    assert 'a quick build' in page.locator('#modelLight').inner_text()
+    page.close()
+
+
+def check_light(browser, page, errors):
+    """Stage L3a: two placements, the second sized and mirrored, saved; live light and why before a Build; then the
+    made-up Build's light, and a real one where the server has a game install (the module's notes)."""
+    # (the map alone, not the project the page saved by now)
+    fresh = open_viewer(browser, page.url.split('?')[0] + f"?map={page.evaluate('viewer.mapId')}", errors)
+    models_tab(fresh)
+    place_from_tab(fresh, (0.55, 0.55), 1)
+    place_from_tab(fresh, (0.68, 0.62), 2)
+    pieces = fresh.evaluate(MODELS)
+    wait_drawn(fresh)
+    fresh.evaluate('id => viewer.select(id)', pieces[1])
+    set_snap(fresh, 'off')
+    assert fresh.evaluate('() => viewer.typedSize(0, 192)')
+    fresh.wait_for_function('id => viewer.modelOf(id).generated.scale?.[0] === 2 && viewer.modelMeshReady(id)', arg=pieces[1], timeout=60000)
+    key(fresh, 'Alt+y')
+    fresh.wait_for_function('id => viewer.modelOf(id).generated.scale?.[1] === -1 && viewer.modelMeshReady(id)', arg=pieces[1], timeout=60000)
+    # each copied from a piece with a texture lightmap, so that a baked Build gives it a lightmap of its own (F-572)
+    assert all(fresh.evaluate("id => { const a = viewer.roots.get(id).userData.source.added.from.actor;"
+                              " return Boolean(viewer.data.objects.find(o => o.actor === a && o.layer === 'base')?.lightmap); }", p)
+               for p in pieces), 'a model on a donor with no lightmap'
+    # before any Build: live, and why (the Game look off; then no baked Build of a project not saved yet)
+    assert light_of(fresh, pieces[0])['reason'] == 'look'
+    fresh.evaluate('id => viewer.select(id)', pieces[0])
+    assert fresh.locator('#modelLight').inner_text() == 'Live light: the Game look draws a baked Build\'s light'
+    key(fresh, 'Control+s')
+    fresh.wait_for_selector('#fileDialog:not([hidden])')
+    type_project_name(fresh, f'Smoke model light {RUN}')
+    fresh.locator('#fileName').press('Enter')
+    fresh.wait_for_function('() => viewer.project()?.revision === 1 && !viewer.project().dirty', timeout=60000)
+    pid = fresh.evaluate('viewer.project().id')
+    actors = fresh.evaluate('ids => ids.map(id => viewer.roots.get(id).userData.source.actor)', pieces)
+    choose(fresh, 'lighting', 'game')
+    for piece in pieces:
+        wait_light(fresh, piece, "s.reason === 'unbuilt'")
+    assert 'the project has no baked Build' in fresh.locator('#modelLight').inner_text()
+    fresh.close()
+    url = project_url(page, pid)
+    check_made_up_light(browser, url, errors, pid, actors)
+    check_real_build(browser, url, errors, pid, actors)
+
+
 def check_builder(browser, page, errors):
     builder = open_viewer(browser, page.url.split('?')[0] + '?prefab=new', errors)
     models_tab(builder)
     place_from_tab(builder, (0.5, 0.55), 1)
     [piece] = builder.evaluate(MODELS)
     wait_drawn(builder)
+    # (the builder draws live light: a prefab's test build is not drawn there; placed in a map, the map's Build's)
+    assert light_of(builder, piece)['reason'] == 'builder'
     builder.evaluate('id => viewer.select(id)', piece)
+    assert 'prefab builder draws live light' in builder.locator('#modelLight').inner_text()
     set_snap(builder, 'off')
     assert builder.evaluate('() => viewer.typedSize(2, 16)')
     builder.wait_for_function('id => viewer.modelOf(id).generated.scale?.[2] === 0.5', arg=piece, timeout=60000)
@@ -203,6 +414,7 @@ def check_models(ctx):
         first, second = check_map(page, errors)
         check_saved(ctx.browser, page, errors, first, second)
         check_builder(ctx.browser, page, errors)
+        check_light(ctx.browser, page, errors)
         assert not errors, errors
     finally:
         page.close()

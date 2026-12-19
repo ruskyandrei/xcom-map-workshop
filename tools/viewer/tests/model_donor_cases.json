@@ -2621,6 +2621,411 @@
    ],
    "chosen": "XComLevelActor_1",
    "taken": false
+  },
+  {
+   "name": "a piece with a texture lightmap before one without, whatever else it brings (F-572)",
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_0",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_0.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.StaticMeshActor_7",
+     "component": "TheWorld.PersistentLevel.StaticMeshActor_7.StaticMeshComponent_0",
+     "actorClass": "StaticMeshActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat",
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ],
+     "lightmap": {
+      "colour": "1",
+      "directions": "2",
+      "uvScale": [
+       0.5,
+       0.5
+      ],
+      "uvBias": [
+       0,
+       0
+      ],
+      "scale0": [
+       1,
+       1,
+       1
+      ],
+      "scale1": [
+       1,
+       1,
+       1
+      ]
+     }
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_9",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_9.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat",
+      "Pkg.Mat",
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ],
+     "lightmap": {
+      "colour": "1",
+      "directions": "2",
+      "uvScale": [
+       0.5,
+       0.5
+      ],
+      "uvBias": [
+       0,
+       0
+      ],
+      "scale0": [
+       1,
+       1,
+       1
+      ],
+      "scale1": [
+       1,
+       1,
+       1
+      ]
+     }
+    }
+   ],
+   "package": "URB_Bar",
+   "hint": null,
+   "chosen": "XComLevelActor_9",
+   "taken": false
+  },
+  {
+   "name": "a hint without a lightmap is replaced where a piece with one lends (F-572)",
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_0",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_0.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_131",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_131.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ],
+     "lightmap": {
+      "colour": "1",
+      "directions": "2",
+      "uvScale": [
+       0.5,
+       0.5
+      ],
+      "uvBias": [
+       0,
+       0
+      ],
+      "scale0": [
+       1,
+       1,
+       1
+      ],
+      "scale1": [
+       1,
+       1,
+       1
+      ]
+     }
+    }
+   ],
+   "package": "URB_Bar",
+   "hint": {
+    "package": "URB_Bar",
+    "level": "base",
+    "actor": "TheWorld.PersistentLevel.XComLevelActor_0"
+   },
+   "chosen": "XComLevelActor_131",
+   "taken": false
+  },
+  {
+   "name": "a hint without a lightmap holds where no piece that lends has one",
+   "objects": [
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_0",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_0.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "actor": "TheWorld.PersistentLevel.XComLevelActor_3",
+     "component": "TheWorld.PersistentLevel.XComLevelActor_3.StaticMeshComponent_0",
+     "actorClass": "XComLevelActor",
+     "sourcePackage": "URB_Bar",
+     "layer": "base",
+     "mesh": "m",
+     "materials": [
+      "Pkg.Mat"
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ],
+     "hidden": false,
+     "componentTransform": [
+      [
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       0,
+       1,
+       0,
+       0
+      ],
+      [
+       0,
+       0,
+       1,
+       0
+      ],
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ]
+    }
+   ],
+   "package": "URB_Bar",
+   "hint": {
+    "package": "URB_Bar",
+    "level": "base",
+    "actor": "TheWorld.PersistentLevel.XComLevelActor_3"
+   },
+   "chosen": "XComLevelActor_3",
+   "taken": true
   }
  ]
 }

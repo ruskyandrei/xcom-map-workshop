@@ -1358,8 +1358,10 @@ class Handler(SimpleHTTPRequestHandler):
         return True
 
     # The user's assets as the page reads them (asset_page.py; the asset library plan, 10.7): GET /assets/models.json
-    # (?q=words) lists the models, GET /assets/models/<id>.json is one model's page record. Reads only; the files it
-    # names are served by digest from the cache under /cache-assets/ (translate_path), never from the assets folder.
+    # (?q=words) lists the models, GET /assets/models/<id>.json is one model's page record, GET
+    # /assets/models/<id>/light.json?scale=x,y,z its light layout at a placement's scale (model_light.py). Reads only;
+    # the files they name are served by digest from the cache under /cache-assets/ (translate_path), never from the
+    # assets folder.
     def handle_assets(self, method):
         parts = urlsplit(self.path).path.strip('/').split('/')
         if parts[0] != 'assets': return False
@@ -1371,8 +1373,13 @@ class Handler(SimpleHTTPRequestHandler):
             if self.builds is None: raise ProjectError(404, 'This server has no assets.')
             store = asset_store.AssetStore(self.builds.assets) if self.builds.assets else None
             query = parse_qs(urlsplit(self.path).query)
-            weighed = asset_weight_answer(self, method, parts[1:], query, store)
-            if weighed is not None:
+            # (a model's light layout at a scale, GET /assets/models/<id>/light.json?scale=: model_light.py, L3a)
+            import model_light
+            lit = model_light.answer(parts[1:], query, store, self.builds.cache) if method == 'GET' else None
+            weighed = None if lit is not None else asset_weight_answer(self, method, parts[1:], query, store)
+            if lit is not None:
+                status, answer = lit
+            elif weighed is not None:
                 status, answer = weighed
             elif method == 'GET' and not asset_writes.reads(parts[1:]):
                 status, answer = asset_page.answer(parts[1:], query, store, self.builds.cache,
@@ -1580,7 +1587,9 @@ class Handler(SimpleHTTPRequestHandler):
         elif request.startswith('/cache-assets/'):
             # a model's page mesh and textures by digest (asset_page.py): only the files it names, never the assets
             import asset_page
-            found = asset_page.file_path(self.builds.cache if self.builds is not None else None, request[len('/cache-assets/'):])
+            import model_light
+            found = asset_page.file_path(self.builds.cache if self.builds is not None else None, request[len('/cache-assets/'):]) \
+                or model_light.file_path(self.builds.cache if self.builds is not None else None, request[len('/cache-assets/'):])
             if found is None: return str(WEB / ".denied")
             root, rel = found.parent, found.name
         elif request.startswith(build_light.URL):
