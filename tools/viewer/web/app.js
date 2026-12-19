@@ -91,6 +91,8 @@ import { createTestApi } from './test_api.js';
 import { createAssetView } from './asset_view.js';
 import { createMaterialCards } from './material_cards.js';
 import { createMaterialView } from './material_view.js';
+import { createLookWindow } from './look_window.js';
+import { createSavedLooks } from './saved_look_wiring.js';
 import { restoreModel } from './asset_api.js';
 import { createNavigation } from './navigation.js';
 import { createMirror } from './mirror.js';
@@ -576,11 +578,14 @@ const { assetImport, assetWindow, makeMapBrowser, mapLabel, refreshMapList, rend
   $, dirty, flashHint, goTo, recoverPrefabSources, saveProject, showPop, showPrefabDialog,
   // the Assets side's cards and opening (made further down: called through, since they are not made yet while this runs)
   assets: { pictureOf: m => modelsTab.pictureOf(m), placements: id => models.placements(id), projectId: () => project?.doc.id ?? null,
-            open: id => assetView.open(id), imported: () => modelsTab?.refresh(), reimported: id => assetView.reimported(id),
+            open: id => assetView.open(id), imported: () => { modelsTab?.refresh(); savedLooks.changed(); }, reimported: id => assetView.reimported(id),
             // (the materials made from pictures: a card's sample, opening one, pictures made into one, the open project's
             // made pieces naming one: material_view.js and material_cards.js, made further down)
             materialPicture: row => materialCards.pictureOf(row), openMaterial: id => materialView.open(id),
-            pictures: files => materialView.openPictures(files), materialsHere: id => materialCards.named(id) },
+            pictures: files => materialView.openPictures(files), materialsHere: id => materialCards.named(id),
+            // (the saved looks: saved_look_wiring.js and look_window.js, made further down)
+            lookPicture: row => savedLooks.pictureOf(row), openLook: id => lookWindow.open(id),
+            looksHere: (row, left) => savedLooks.here(row, left), looksChanged: id => savedLooks.changed(id) },
   // (made with the prefab library, further down: called through, since it is not made yet while this runs)
   haveMap: name => haveMap(name),
   // (made further down: called through, since it is not made yet while this runs)
@@ -1002,18 +1007,30 @@ const zones = createZoneWiring({ applyWall: (root, state) => applyWall(root, sta
                                  madeShape, material, materialCache, materialKey, track });
 // The made pieces' looks (made_looks_wiring.js): the look each tool draws in, the look picker's samples and choice,
 // the eyedropper, a made piece's look changed and its Look row.
-const { closeLookPicker, loadFaceTemplates, lookPickAt, lookRow, lookTargets, matchFace, openLookPicker, prepareSample,
+const { closeLookPicker, faceTemplate, loadFaceTemplates, lookPickAt, lookRow, lookTargets, matchFace, openLookPicker, prepareSample,
         setMadeLook, setWallFace, startLookPick, stopLookPick, storedLook, wantFaceTemplate } = createMadeLooksWiring({
   $, applyWall, assetUrl, boundsOf, camera, changeGroups, flashHint, gizmo, gltfLoader, isMadeGround, isMadeSlab, isMadeWall, isPlain,
   madeRequest, madeRoot, madeShape, material, materialCache, materialKey, memberOf, memberRecord, movedMatrix,
   pasteSnapshot, pick, plainLook, previewGroup, renderer, setWall, showPieces, stopPlacing, track, wallState, wallTemplate,
   // (made further down: called through, since they are not made yet while this runs)
   deleteNow: (quiet, only) => deleteNow(quiet, only),
-  startWallDrawing: (look, options) => startWallDrawing(look, options), stopWallDrawing: () => stopWallDrawing() });
+  startWallDrawing: (look, options) => startWallDrawing(look, options), stopWallDrawing: () => stopWallDrawing(),
+  // (a made wall's saved looks on the picker's Looks side: saved_look_wiring.js, made just below)
+  savedSide: root => savedLooks.pickerSide(root) });
 // A made piece's game materials by zone, picked (zone_rows_wiring.js): the panel's zone rows, the look picker's
 // Materials side for a zone, Reset, the row picked and the eyedropper's material (I).
 const zoneRows = createZoneRows({ $, flashHint, gizmo, lookTargets, madeRoot, material, materialCache, materialKey, mineSample: materialCards.prepare, openLookPicker,
                                   select, setMadeLook, setWall, setWallFace, startLookPick, track, wallState, zones });
+// Saved looks (saved_look_wiring.js, look_window.js; stage M6): a made wall's look kept as the user's own, its samples,
+// the look given to walls in one undo step, the picker's Yours, and the Save as look window (its Wall section's Save as
+// look…; the Assets side's Open shows one read-only).
+const savedLooks = createSavedLooks({ assetUrl, boundsOf, faceTemplate, flashHint, gltfLoader, lookTargets, madeShape, material,
+                                      materialCache, materialKey, prepareZones: entries => zones.prepareZones(entries), previewGroup,
+                                      setMadeLook, track, wallTemplate });
+const lookWindow = createLookWindow({ $, flashHint, pictureOf: (row, side) => savedLooks.pictureOf(row, side),
+  settings: () => loadLooks('wall').then(l => [...new Set((l.looks ?? []).map(e => e.setting).filter(Boolean))]),
+  onSaved: answer => { savedLooks.changed(); assetWindow.changed(answer.id); } });
+$('wallLookSave').onclick = () => { const root = madeRoot(selected); if (root) void lookWindow.save(root); };
 // The made pieces' drawing (made_drawing.js): the Build menu, and a wall, room, floor, roof or ground shape drawn.
 const { BUILD_TOOLS, endWallDraw, moveWallDraw, startBuild, startWallDraw, startWallDrawing, stopWallDrawing, wallGhost,
         wallHint } = createMadeDrawing({
@@ -1057,7 +1074,9 @@ const { addWallOpening, deleteWallOpening, groundPanel, roomOfSelection, slabPan
   liveMembers, lookRow, madeRoot, madeWallRoot, matchFace, openLookPicker, originalOf, plainLook, selectionGroup, setMadeLook,
   setWall, setWallFace, showFace, slabTilesOf, texturePanel, wallLookOf, wallPiecesWords, wallState, zones: zoneRows,
   // (made further down: called through, since it is not made yet while this runs)
-  breakRow: (kind, g, keeps) => breakRow(kind, g, keeps) });
+  breakRow: (kind, g, keeps) => breakRow(kind, g, keeps),
+  // (a face's picker's Yours: the user's saved looks, each setting the whole wall, saved_look_wiring.js)
+  savedSide: root => savedLooks.pickerSide(root) });
 // Break and Repair (made_breaking.js): blasts set off on a made wall, floor or roof, or on one of the map's own
 // fracturing pieces, the Break rows and tool, and a broken piece drawn.
 const { breakAt, breakRow, drawBroken, mapBreakable, propBreakable, redrawStates, startBreak, stopBreak } = createMadeBreaking({
@@ -1241,7 +1260,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening, read = 
     modelWreck, setDiagonalShown, pickedMarks, pickMarks, diagonalGizmo, diagonalWarnings, showOpen, precachePictures,
     setPatchesShown, patchesState, patchPartsAt, pickLevel, pickChange, pickArea,
     pageTables: () => ({ meshes: geometryCache.size, materials: materialCache.size, textures: texturePromises.size, records: libraryRecords.size }),
-    models, modelsTab, assetView, assetWindow, materialView, modelLight, zones, setWall,
+    models, modelsTab, assetView, assetWindow, materialView, modelLight, zones, setWall, savedLooks, lookWindow,
     $, addVolumes, addWallOpening, allBuildings, applyPrefabDocument, bombHelperFix, boxOf, BUILD_TOOLS, pickAll, sizeHandleScreens, typedSize, resetSize, sizeWhy,
     applyState: async (...args) => {
       if (!await restoreOriginals()) throw Error('Could not restore the original pieces.');
@@ -1707,6 +1726,7 @@ renderer.setAnimationLoop(() => {
   assetView.tick();     // (the asset view: the map kept aside, its handles following the camera)
   materialView.tick();  // (the material view in its frame: its repeat dots kept a size on the screen)
   materialCards.drawFrame();     // (a material's card picture, one a frame)
+  savedLooks.drawFrame();        // (a saved look's card picture, one a frame)
   modelWreck.tick();    // (a placed model's shown wreck kept on it, its blast's ring while it is picked)
   if (!restoringProject && needsDraw(now)) {
     // (the asset view draws its model its own way: its Bake preview's light, its Source look and Compare's divider)

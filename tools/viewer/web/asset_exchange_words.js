@@ -58,10 +58,10 @@ export function reimportNote(p) {
   return `Reimport saves it as revision ${p.revision + 1}, keeping revision ${p.revision}. Its placements follow it: a Build made before is stale.`;
 }
 
-/** A bundle plan's judged assets (asset_exchange.plan): its models, its materials from pictures and its prefab, each a
- *  row that a conflict's choice and the import's `seen` name by key. */
+/** A bundle plan's judged assets (asset_exchange.plan): its models, its materials from pictures, its saved look
+ *  (stage M6) and its prefab, each a row that a conflict's choice and the import's `seen` name by key. */
 export function judgedRows(plan) {
-  return [...(plan?.models ?? []), ...(plan?.materials ?? []), ...(plan?.prefab ? [plan.prefab] : [])];
+  return [...(plan?.models ?? []), ...(plan?.materials ?? []), ...(plan?.looks ?? []), ...(plan?.prefab ? [plan.prefab] : [])];
 }
 
 /** A bundle check's rows (asset_exchange.plan): [{ key, mark, what, words, choices?, keepAs?, uses? }], one an asset. */
@@ -96,6 +96,22 @@ export function bundleRows(check) {
         ? `Your library has another model ${m.id} (“${m.here.name}”, revision ${m.here.revision}). Keep both (this one as ${m.keepAs}), or replace yours`
         : `Your library has a model ${m.id} it can't write over (${m.here?.state === 'newer' ? 'saved by a newer editor' : 'it can\'t be read'}): this one comes in as ${m.keepAs}`;
       row.choices = m.choices; row.keepAs = m.keepAs; row.uses = m.uses;
+    }
+    if (m.licence || m.credits) row.credits = [m.licence && `Licence: ${m.licence}`, m.credits && `Credits: ${m.credits}`].filter(Boolean).join(' · ');
+    rows.push(row);
+  }
+  // (a saved look, stage M6: its materials above it, the game's by name)
+  for (const m of plan.looks ?? []) {
+    const row = { key: m.key, kind: 'look', what: `Look “${m.name}”`, mark: 'ok' };
+    if (m.state === 'add') row.words = `A new look (${m.id})${m.setting ? `, ${m.setting}` : ''}: one card under Yours in a wall's look picker`;
+    else if (m.state === 'same') row.words = `Your library has this very look (${m.id}, revision ${m.here.revision}): nothing is written`;
+    else if (m.state === 'reuse') row.words = `Your library has this very look as ${m.reuse}: nothing is written`;
+    else {
+      row.mark = 'warn';
+      row.words = m.here?.state === 'ok'
+        ? `Your library has another look ${m.id} (“${m.here.name}”, revision ${m.here.revision}). Keep both (this one as ${m.keepAs}), or replace yours: walls given yours keep theirs`
+        : `Your library has a look ${m.id} it can't write over (${m.here?.state === 'newer' ? 'saved by a newer editor' : 'it can\'t be read'}): this one comes in as ${m.keepAs}`;
+      row.choices = m.choices; row.keepAs = m.keepAs;
     }
     if (m.licence || m.credits) row.credits = [m.licence && `Licence: ${m.licence}`, m.credits && `Credits: ${m.credits}`].filter(Boolean).join(' · ');
     rows.push(row);
@@ -151,6 +167,12 @@ export function exportWords(summary) {
   const models = summary.contents.filter(c => c.kind === 'model');
   const materials = summary.contents.filter(c => c.kind === 'material');
   const left = summary.missing ?? [];
+  // (a saved look's, stage M6: the look, then the materials from pictures it names)
+  const look = summary.contents.find(c => c.kind === 'look');
+  if (look) {
+    return `${summary.file}: the look “${look.name}”${materials.length ? ` with ${plural(materials.length, 'material')} from pictures (${materials.map(m => m.name).join(', ')})` : ''}`
+      + `, ${mb(summary.zipBytes ?? summary.bytes)}${left.length ? `; left out: ${left.map(m => m.id).join(', ')}` : ''}`;
+  }
   return `${summary.file}: ${models.length ? `${plural(models.length, 'model')} (${models.map(m => m.name).join(', ')})` : materials.length ? '' : 'no model'}`
     + `${materials.length ? `${models.length ? ', ' : ''}${plural(materials.length, 'material')} from pictures (${materials.map(m => m.name).join(', ')})` : ''}`
     + `${summary.contents.some(c => c.kind === 'prefab') ? ' and the prefab' : ''}, ${mb(summary.zipBytes ?? summary.bytes)}`
@@ -166,7 +188,7 @@ export function referencesWords(n) {
 export function importedWords(answer) {
   const rows = answer?.imported ?? [];
   const made = rows.filter(r => ['add', 'kept both', 'replaced'].includes(r.action));
-  const words = made.map(r => (r.kind === 'prefab' ? `the prefab “${r.name}”` : r.action === 'kept both' ? `${r.id} (beside yours)` : r.id));
+  const words = made.map(r => (r.kind === 'prefab' ? `the prefab “${r.name}”` : `${r.kind === 'look' ? 'the look ' : ''}${r.id}${r.action === 'kept both' ? ' (beside yours)' : ''}`));
   const same = rows.filter(r => ['same', 'reuse'].includes(r.action)).length;
   const missing = answer?.missing?.length ?? 0;
   return (made.length ? `Imported ${words.join(', ')}` : 'Nothing to import: your library has all of it')

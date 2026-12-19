@@ -285,6 +285,17 @@ canvas { display: block; width: 100%; height: 100%; }
 .prefabname { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 10px; font-size: 12px; color: var(--muted); }
 .prefabname input { background: var(--field); border: 1px solid var(--border); border-radius: 4px; color: #e3eaef; font: inherit; font-size: 13px; padding: 6px 8px; }
 .prefabname input:focus { outline: none; border-color: #68b6ba; }
+/* the Save as look window (mock 8A, stage M6): the name and setting fields, what the look keeps as a framed list
+   (a tick for what it keeps, a dash for what it leaves), and on Open the look's wall drawn from each face */
+.prefabname select { background: var(--field); border: 1px solid var(--border); border-radius: 4px; color: #e3eaef; font: inherit; font-size: 13px; padding: 5px 6px; }
+.lookdialog { width: 520px; }
+.lookkeeps { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
+.lookkeeps .check { gap: 8px; align-items: baseline; color: #c8d7df; line-height: 1.4; }
+.lookkeeps .check .mark { flex: 0 0 auto; color: var(--accent); font-weight: 600; }
+.lookkeeps .check.none .mark { color: #7f95a1; }
+.lookpictures { display: flex; gap: 8px; }
+.lookpictures figure { flex: 1 1 0; margin: 0; display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: #7f95a1; }
+.lookpictures canvas { width: 100%; aspect-ratio: 4 / 3; border: 1px solid var(--line); border-radius: 4px; background: #151c23; }
 .prefablist { margin: 0 0 10px; padding: 8px 10px; border: 1px solid #6f5a35; border-radius: 4px; font-size: 12px; line-height: 1.45; color: #d9c9a3; max-height: 130px; overflow: auto; }
 .prefablist b { display: block; font-weight: 600; margin-bottom: 3px; color: var(--warn); }
 .prefablist div { color: #c8d7df; }
@@ -502,7 +513,8 @@ body.tactical .buildrail .buildfly { display: none; }
 .zonerow.later .facetext strong { color: #a9bcc6; font-weight: 500; }
 /* with face rows, the Look row keeps Plain alone, at its end */
 .lookrow.faced { justify-content: flex-end; }
-.lookrow.faced .lookname, .lookrow.faced button:not([id$="Plain"]) { display: none; }
+/* (a made wall's Save as look… stays beside Plain: stage M6) */
+.lookrow.faced .lookname, .lookrow.faced button:not([id$="Plain"]):not([id$="LookSave"]) { display: none; }
 .alignto { align-items: center; margin: 0 0 8px; flex-wrap: wrap; }
 .alignto .alignlabel { font-size: 11px; color: var(--muted); margin-right: 2px; }
 .alignto button kbd { margin-left: 4px; }

@@ -318,6 +318,17 @@ def users(store, aid, documents=()):
         if slots:
             out.append(dict(kind='model', id=row['id'], name=record.get('name'),
                             where='its slot%s %s' % ('' if len(slots) == 1 else 's', ', '.join(map(str, slots)))))
+    # (a saved look naming it: walls given the look afterwards keep their look's own there until it is restored)
+    import saved_looks
+    for row in store.list('look') if store is not None else []:
+        if row.get('state') != 'ok':
+            continue
+        try:
+            record = store.load('look', row['id'])
+        except _store().ProjectError:
+            continue
+        if aid in saved_looks.assets_of(record.get('choices')):
+            out.append(dict(kind='look', id=row['id'], name=record.get('name'), where='its zones'))
     for kind, did, name, document in documents:
         if aid in made_materials.document_assets(document):
             out.append(dict(kind=kind, id=did, name=name, where="its made pieces' zones"))

@@ -1448,6 +1448,12 @@ class Handler(SimpleHTTPRequestHandler):
             import asset_break_page
             broke = None if lit or offered or exchanged else asset_break_page.answer(method, parts[1:], store, self.builds.cache, self.body_json, query)
             weighed = lit or offered or exchanged or broke or asset_weight_answer(self, method, parts[1:], query, store)
+            # (saved looks: their listing, one look, a wall's look saved, a look given to walls, Rename, Duplicate, a
+            # star, Delete: look_writes.py, stage M6; a write from the viewer's own page only)
+            import look_writes
+            if weighed is None and method != 'GET' and parts[1:2] in (['looks'], ['looks.json']) and not self.same_origin():
+                raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
+            weighed = weighed or look_writes.answer(method, parts[1:], query, store, self.body_json)
             # (a material made from pictures: its listing, page record and sample, material_page.py)
             import material_page
             pictured = None if weighed is not None or method != 'GET' else material_page.answer(

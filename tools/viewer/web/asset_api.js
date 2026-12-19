@@ -100,6 +100,14 @@ export const renameMaterial = (aid, expectedRevision, name) => saveMaterial(aid,
 export const duplicateMaterial = (aid, name = null) => call('POST', `/assets/materials/${id(aid)}/duplicate`, name ? { name } : {});
 export const starMaterial = (aid, on) => call('POST', `/assets/materials/${id(aid)}/favourite`, { on });
 export const deleteMaterial = (aid, expectedRevision) => call('DELETE', `/assets/materials/${id(aid)}.json?expectedRevision=${expectedRevision}`);
+// Saved looks (look_writes.py, stage M6): the listing, a rename, a copy, a star and a delete; a look saved from a wall,
+// read and given to walls are look_window.js's and saved_look_wiring.js's own calls.
+export const listLooks = (words = '') => call('GET', `/assets/looks.json${words ? `?q=${encodeURIComponent(words)}` : ''}`, undefined,
+  { init: { cache: 'no-store' } });
+export const renameLook = (aid, expectedRevision, name) => call('PUT', `/assets/looks/${id(aid)}.json`, { expectedRevision, changes: { name } });
+export const duplicateLook = (aid, name = null) => call('POST', `/assets/looks/${id(aid)}/duplicate`, name ? { name } : {});
+export const starLook = (aid, on) => call('POST', `/assets/looks/${id(aid)}/favourite`, { on });
+export const deleteLook = (aid, expectedRevision) => call('DELETE', `/assets/looks/${id(aid)}.json?expectedRevision=${expectedRevision}`);
 /** A saved material's own pictures as kept (asset_offers.files_of): {files: [{name, sha256, bytes}]}; a file's address. */
 export const materialFiles = aid => call('GET', `/assets/materials/${id(aid)}/files.json`, undefined, { init: { cache: 'no-store' } });
 export const materialFileAddress = (aid, name, sha256) => `/assets/materials/${id(aid)}/file?name=${encodeURIComponent(name)}&sha256=${sha256}`;

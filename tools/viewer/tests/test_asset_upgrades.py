@@ -1,7 +1,8 @@
 """The user's assets kept across editor upgrades (the asset library plan, 4.2 "Kept across upgrades" and 17.4): a
 library an older editor wrote (the kept schema-1 fixture: a model, a material with two pictures, a saved look) is found
-and read by the newer one, with every file byte for byte as it was and nothing written on open, the derived cache made
-again by the newer code, in each way an upgrade happens without Setup. The library is under Documents\\XCOM Map
+and read by the newer one, with every file byte for byte as it was and nothing written on open, the saved look listed,
+opened and given to a wall by the newer editor's routes (stage M6), the derived cache made again by the newer code, in
+each way an upgrade happens without Setup. The library is under Documents\\XCOM Map
 Workshop for every copy of the editor (settings.assets_default), never in a copy's own folder, so:
 
 - a portable copy (the zip) unpacked over the old one finds it, as it does a library the settings name;
@@ -106,8 +107,26 @@ class Upgrades(unittest.TestCase):
                          [('model', 'crate', 'ok'), ('material', 'blue-tile', 'ok'), ('look', 'brick-low', 'ok')])
         for kind, asset_id in KINDS:
             store.capture(kind, asset_id)
+        self.look_used(store)
         self.assertEqual(files_of(library), before)                 # byte for byte, nothing added
         return store
+
+    def look_used(self, store):
+        """The saved look (stage M6) listed, opened and given to a wall by the newer editor's own routes, as its page
+        and its picker ask them: the walls take what the older editor kept, and nothing of the library is written."""
+        import look_writes
+        import saved_looks
+        listed = look_writes.listing(store)
+        self.assertEqual([(r['id'], r['state'], r['base']['name']) for r in listed['looks']], [('brick-low', 'ok', 'Bar Int Wall B')])
+        self.assertEqual(listed['left'], sorted(saved_looks.LEFT))
+        opened = look_writes.one(store, 'brick-low')
+        self.assertEqual((opened['record']['revision'], opened['materials'][0]['state']), (2, 'held'))
+        wall = dict(kind='fracWall', version=5, wall=dict(free=1, x0=0, x1=192, y0=-8, y1=8, z0=-16, z1=256, tall='repeat',
+                                                          openings=[], seed=5))
+        given = look_writes.given(store, dict(look='brick-low', targets=[wall]))['applied'][0]
+        self.assertEqual(given['notes'], [])
+        self.assertEqual((given['generated']['wall']['x1'], given['generated']['wall']['sides']),
+                         (192, opened['record']['choices']['sides']))
 
     def held(self, library, before, cache, digest):
         """found, and the cache the older code made is made again by the newer code."""

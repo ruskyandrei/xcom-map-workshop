@@ -567,6 +567,37 @@ class ThingChanges:
         what = ('the material %s (revision %d)' % (m['asset'], m['revision']) if mine else m)
         self.say('%s %s %s' % (entry.target, zone, 'names %s' % what if m else 'names no material'))
 
+    def op_apply_look(self, c):
+        """A saved look given to made walls (look_commands.given: saved_looks.applied, the editor's one rule); a wall
+        whose base look changes becomes a copy of the new base look's donor, as the editor makes it again."""
+        import look_commands
+        if self.assets is None:
+            raise PatchError('a saved look is read from the workspace\'s assets, and none are at hand', 'no-assets')
+        try:
+            look = look_commands.saved(self.assets.store, c['look'])
+        except ValueError as error:
+            raise PatchError(str(error), 'no-look') from None
+        d = self.editing_doc()
+        base = self.look_of(d, 'wall', look['mesh'])
+        part = d.sources.get(base['donor'])['parts'][0]
+        for target in c['targets']:
+            entry = self.target(target)
+            g, _ = self.made_numbers(entry)
+            if g['kind'] != 'fracWall':
+                raise PatchError('%s is a made %s: a saved look is a wall\'s' % (entry.target, MADE_KINDS[g['kind']]), 'look-piece')
+            notes = []
+            try:
+                out = look_commands.given(copy.deepcopy(g), look, entry.target, notes)
+            except ValueError as error:
+                raise PatchError(str(error), 'bad-look') from None
+            self.set_made(entry, g, out['wall'])
+            if (entry.record.get('from') or {}).get('actor') != part['actor']:
+                entry.record['from'] = {'package': part['package'], 'level': 'base', 'actor': part['actor']}
+                entry.record['components'] = [part['component']]
+            for _, words in notes:
+                self.say(words)
+            self.say('%s now in the look %s (revision %d)' % (entry.target, look['id'], look['revision']))
+
     def op_opening(self, c):
         """An opening of a made wall (along it, up) or a hole of a made floor (across it) moved, or its edges set."""
         entry = self.target(c['target'], c.get('was'))

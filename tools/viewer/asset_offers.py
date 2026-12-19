@@ -37,6 +37,13 @@ weight, lives in the cache under the asset's content digest).
                                                      (asset_store.check_picture) before the save's own checks; the
                                                      library's `materials` lists them ({id, name, tags, revision,
                                                      savedAt, state, digest, drafts, pictures, repeat, mapping, surface})
+    GET  /assets/looks/<id>/files.json, POST /assets/looks/<id>/offer
+                                                     the same for a saved look (stage M6): it keeps no file, so an offer
+                                                     sends no upload ({record, expectedRevision, require, proposal}), the
+                                                     record held to the store's own checks (saved_looks.py's rule); the
+                                                     library's `looks` lists them ({id, name, tags, revision, savedAt,
+                                                     state, digest, setting, materials: the materials from pictures it
+                                                     names, {id: [revisions]}})
 
 Each offer written is an `asset` line of the editor log, `do: offer`, `by: agent`, with the proposal the agent's
 preview named.
@@ -69,7 +76,7 @@ class File:
         self.data = data
 
 
-KINDS = dict(models='model', materials='material')     # a route's folder: the kind it reads and writes
+KINDS = dict(models='model', materials='material', looks='look')     # a route's folder: the kind it reads and writes
 
 
 def _drafts(store, aid, kind='model'):
@@ -92,9 +99,25 @@ def _material_row(store, summary):
     return row
 
 
+def _look_row(store, summary):
+    """A saved look's row for an agent: its content digest, setting and the materials from pictures it names."""
+    import saved_looks
+    row = dict(summary)
+    if summary.get('state') != 'ok':
+        return row
+    try:
+        record = store.load('look', summary['id'])
+    except ProjectError as error:
+        return dict(row, state='unreadable', error=error.message)
+    return dict(row, digest=asset_store.content_digest('look', record, {}), setting=record.get('setting'),
+                materials=saved_looks.assets_of(record['choices']))
+
+
 def _pictures(kind, record, files):
     """The pictures an offer's review compares: a model's file's own, a material's own files ([{name, width, height,
     bytes, sha256}], or None where they do not read)."""
+    if kind == 'look':
+        return []               # (a saved look keeps no file)
     try:
         if kind == 'material':
             import picture_file
@@ -142,13 +165,14 @@ def library(store, cache, words=(), weigh=None):
     """The library for an agent (the module's notes)."""
     if store is None:
         return dict(version=OFFERS_VERSION, offers=OFFERS_VERSION, folder=None, conditions=list(asset_store.CONDITIONS),
-                    models=[], materials=[], deleted=[])
+                    models=[], materials=[], looks=[], deleted=[])
     rows = store.list('model', words)
     return dict(version=OFFERS_VERSION, offers=OFFERS_VERSION, folder=str(store.root),
                 conditions=list(asset_store.CONDITIONS), models=[_row(store, cache, r, weigh) for r in rows],
                 materials=[_material_row(store, r) for r in store.list('material', words)],
+                looks=[_look_row(store, r) for r in store.list('look', words)],
                 deleted=[dict(d, when=d['entry'].split(' ', 1)[0][:8]) for d in store.deleted('model')
-                         + store.deleted('material')],
+                         + store.deleted('material') + store.deleted('look')],
                 recovered=list(store.recovered))
 
 
@@ -166,7 +190,7 @@ def files_of(store, aid, kind='model'):
                 schemaVersion=record.get('schemaVersion'), digest=digest, record=record, drafts=_drafts(store, aid, kind),
                 name=record.get('name'), pictures=_pictures(kind, record, files),
                 files=[dict(name=n, role=e['role'], bytes=e['bytes'], sha256=e['sha256'])
-                       for n, e in sorted(record['files'].items())])
+                       for n, e in sorted((record.get('files') or {}).items())])
 
 
 def file_of(store, aid, query, kind='model'):
@@ -251,6 +275,12 @@ def offer(store, aid, body, kind='model'):
     if not isinstance(record, dict):
         raise ProjectError(400, 'Send the record the offer writes.')
     require = body.get('require')
+    if kind == 'look':
+        # (a saved look keeps no file: its record alone, held to the store's checks)
+        answer = store.save('look', aid, record, expected=expected, require=require)
+        editor_log.write('asset', do='offer', by='agent', assetKind=kind, id=aid, name=record.get('name'),
+                         revision=answer['revision'], expected=expected, proposal=body.get('proposal'))
+        return dict(answer, by='agent')
     path, _ = asset_writes._staged(store, token)
     try:
         files = _bundle(path, record)

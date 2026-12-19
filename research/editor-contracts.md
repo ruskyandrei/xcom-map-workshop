@@ -1786,9 +1786,12 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   slot's, every slot's file kept), `repeat` (two numbers or absent) and `values` (`{<name>: a number, or three or
   four}`). Its pictures are PNG, JPEG or DDS (told by their bytes, which must match the name), at most 4,096 pixels a
   side by their headers.
-- **A saved look** adds `piece` (`wall`, `slab` or `ground`), `look` (the base look's name), `trims` (`none` or
-  `{look, side: A|B}`), `body` and `mappings` (records of plain data: at most 8 deep, 4,096 values) and `materials`
-  (`{<zone>: {material: <reference>}}`). It keeps no files.
+- **A saved look** (stage M6; section 27j) adds `piece` (`wall`), an optional `setting` (words for the picker's
+  setting filter, bookkeeping like its name) and `choices`: a made wall's look-bearing numbers, taken by exclusion
+  ([saved_looks.py](../tools/viewer/saved_looks.py) `LEFT`), plain data (at most 8 deep, 4,096 values), held to the
+  rules a made wall's numbers are held to. It keeps no files: its materials are references. (L1a reserved `look`,
+  `trims`, `body`, `mappings` and `materials` beside `piece`; no editor wrote them, and schema 1 grew in place before
+  its first release to `choices`, which keeps every one of them and the fields later stages add to a wall.)
 - **References** (section 3's records will carry them from the next stage): `{asset: "<id>", revision: n}` or
   `{game: "Package.Group.Name"}` (two to four dotted parts), checked by one validator on both sides
   ([asset_refs.py](../tools/viewer/asset_refs.py), [asset_refs.js](../tools/viewer/web/asset_refs.js), held to one
@@ -1825,7 +1828,8 @@ the library. A workspace keeps its own in `.mapmaker/assets` (section 23).
   is free.
 - **The content digest** (`asset_store.content_digest`) is a SHA-256 over `xcom-map-workshop asset content 1`, the
   kind and the canonical JSON (sorted keys, no spaces) of the record without its bookkeeping (`id`, `revision`,
-  `created`, `savedAt`, `name`, `tags`, `origin`, `licence`, `credits`) and with each file as `{role, sha256}`. A
+  `created`, `savedAt`, `name`, `tags`, `origin`, `licence`, `credits`, a saved look's `setting`) and with each file as
+  `{role, sha256}`. A
   rename leaves it as it was; a new file, size, pivot, slot, collision or light changes it.
 - **Derived data** lives in the cache, never in the assets folder: `<cache>/assets/<digest>/geometry`, an entry in
   the made shapes' format (`made_store.encode`: a header with its kind `geometry`, its name, its payload's length
@@ -2773,6 +2777,7 @@ through [model_forecast.py](../tools/mapmaking/model_forecast.py)):
 ## 27c. What an agent reads of the user's assets and offers to them (18 December 2026, asset library stage L2a part 3)
 
 [asset_offers.py](../tools/viewer/asset_offers.py), asked first by `handle_assets`, beside the page's reads and writes.
+(Saved looks, stage M6, are read and offered the same way under `/assets/looks/`: section 27j.)
 A read writes nothing in the assets folder (a model's geometry and weight are derived into the cache under its content
 digest); a write is behind the server's same-origin check and answered with `Cache-Control: no-store`.
 
@@ -2893,7 +2898,8 @@ digest); a write is behind the server's same-origin check and answered with `Cac
     contents [{kind, id, revision, name, digest?, licence?, credits?, uses?, files [{path, role, bytes, sha256}]}],
     missing [{kind, id, by, words}]}`.
   - **`kind` is open:** this editor takes `model` and `prefab`, and refuses any other kind by name (`bundle-kind`). A
-    later editor adds materials (`materials/<id>/...`) and saved looks.
+    later editor adds materials (`materials/<id>/...`, section 27g) and saved looks (`looks/<id>/look.json`, section
+    27j).
   - **It holds** nothing of the game's, nothing derived (cache geometry, textures, pictures), none of a library's
     bookkeeping (previous revisions, deleted assets, uploads, favourites) and no folder of the computer. A record
     carries its file's name alone, as the library keeps it.
@@ -3448,6 +3454,125 @@ material's repeat, mapping and weight. The test hooks are `viewer.materialView` 
 `info()` {id, revision, edit, dirty, draft, undo, redo, reading, page, drawError, refusals, stage {dots}, drawnNow},
 `edit(change)`, `undo(back)`, `save()`, `putPicture(role, file)`, `gameCamera({turn, zoom})`, `closeOn(sample)`,
 `forPicture(on)`, `close()`, `closeNow()`) and `viewer.assetWindow.state()` and `.setChip(key)`.
+
+## 27j. Saved looks (asset record `look` 1; 19 December 2026, asset library stage M6)
+
+A saved look is a made wall's look-bearing choices kept in the user's library (section 24: `looks/<id>.json`,
+revisioned, previous revision kept, deleted into `.workshop/deleted/look`, restored, starred), and given to other walls
+by copying them in: the wall then holds its own copy, so renaming, changing or deleting the look changes and breaks
+none of them. Mock 8A; plan sections 12.4 and 40.
+
+**The record** ([saved_looks.py](../tools/viewer/saved_looks.py), the one rule; the store's validator asks it):
+
+```json
+{"schema": "xcom-map-workshop/look", "schemaVersion": 1, "id": "red-brick-wall", "revision": 1, "name": "Red brick wall",
+ "tags": [], "origin": {"how": "made", "at": "..."}, "licence": null, "credits": null, "piece": "wall", "setting": "Urban",
+ "choices": {"look": {"mesh": "URB_Bar_FRAC.Meshes.URB_BarIntWallB_FRACTURED", "measure": 1},
+             "sides": {"A": {"surface": {"material": {"asset": "red-brick", "revision": 2}}},
+                       "B": {"look": {"mesh": "URB_Bar_FRAC.Meshes.URB_BarIntWallA_FRACTURED", "measure": 1}, "side": "B"}},
+             "materials": {"trim": {"material": {"game": "URB_Bar.Materials.Bar_Trim"}}},
+             "mapping": {"surfaces": {"faces": {"mode": "size", "u": 192, "v": 192}}}},
+ "created": "...", "savedAt": "..."}
+```
+
+What a look keeps is taken **by exclusion**: every field of the wall's numbers (its request's `wall`, the free form:
+section 4) but those `saved_looks.LEFT` names, so a field a later stage adds to a wall's numbers is kept and given
+without a change to the rule:
+
+| Out: each wall's own | Fields |
+| --- | --- |
+| its size | `x0`, `x1`, `y0`, `y1`, `z0`, `z1`, `tall` (and an older form's `storeys`, `height`) |
+| its gaps | `openings` |
+| its break pattern | `seed` |
+| its place | `mappingOrigin` (and the record's `location`, `rotation`) |
+| what the editor and the Build work out | `free` (the form), `ends`, `posts`, `whole`, `slotMapping` (its joins and lowered zones) |
+| outside the numbers | the record's `id`, `actor`, `from`, `components`, `prefab`, `partner`, `flags`, `durability`, `tinted`, `hidesWithFloor`, `state`, `sizeBy`; the request's `blasts`, `breaksFurther`, `breaksInBattle`, `posts`; the project's groups (and so its name) |
+
+| In: the look's | Fields |
+| --- | --- |
+| the base look | `look` (absent: the default; a look id; a donor look `{mesh, measure}`) and `plain` |
+| the faces | `sides`: what each face shows and the zones named on it (`surface`, `band`, and a later stage's) |
+| the trims and body | `materials`: `trim`, `inside` (and a later stage's zones) |
+| the mapping | `mapping` |
+| anything else | every other field of the numbers (a later stage's, `fragments` say) |
+
+Materials stay references (`{game}`, `{asset, revision}`): a look copies no picture. The choices are held to the rules a
+made wall's numbers are held to (the base look by `looks.check_look` or a look id, `sides`, the zones by
+made_materials.problem, `mapping` by uv_mapping.check); a field of the numbers this editor does not know is kept as
+data. A fixture of the record is kept in the tests (`tests/asset_fixtures/schema-1/looks/brick-low.json`).
+
+**Giving a look** (`saved_looks.applied(generated, choices)`): the wall's LEFT fields its own, every other field the
+look's (a field the wall had and the look has not is gone: the look sets the whole wall), the request's other fields
+its own; the wall must be in the free form (`look-form`: the editor writes it anew once edited). What does not fit is
+said and given as near as it can be, never refused: a face showing a side of another look the wall is too thin for
+(the catalogue's side facts, as the picker's face cards) shows its own side, its zones kept (`look-face-thin`); zones of
+a form this editor's rule does not read are left out (`look-zones`). The base look's donor is the caller's to set (the
+page makes the wall again on it, as a look change does; the map maker sets `from` and `components`).
+
+**Bundles** ([asset_bundles.py](../tools/viewer/asset_bundles.py), bundle version 1, its kinds `model`, `material`,
+`look`, `prefab`): a look travels as `looks/<id>/look.json` (its record as the store keeps it, its one file, declared
+with its size, SHA-256 and content digest), after the materials from pictures it names (each once; one the library
+can't give named in `missing`); the game's materials go by name. One look a bundle, never beside a prefab
+(`bundle-looks`: a look is written last, as a prefab is). `GET /assets/bundles/look/<id>.json|.zip` exports one, as the
+Assets side's Export and `mapmaker asset export <id> --type look` do. An import
+([asset_exchange.py](../tools/viewer/asset_exchange.py)) judges it by its content with the materials it names pointed
+where they end up here (the plan's `looks`: add, same, reuse, conflict with `keepAs` and `choices`), writes its
+materials first and the look last (AssetStore.commit_many's `look`: all or none; a change cut short is settled by the
+next recovery, the look's file read back as `_landed`), its zones pointed at where each material ended up. A prefab or
+a project whose walls were given a look carries nothing of it: each wall holds its own copy, and its bundle carries the
+materials those copies name.
+
+**The routes** ([look_writes.py](../tools/viewer/look_writes.py); every write from the viewer's own page only, each
+logged as an `asset` line with `assetKind: "look"`; the page keeps no rule of what a look keeps, it asks):
+
+| Route | Answer |
+| --- | --- |
+| `GET /assets/looks.json?q=<words>` | `{version: 1, looks: [row], left: [field], folder, deleted}`: a row is the store's summary with `choices`, `base` (`{mesh, id, name, setting, catalogued, plain}`), `materials` (each zone's `{zone, game}` or `{zone, asset, revision, name, state: held\|missing}`), `keeps` (the words), `licence`, `credits`, `digest` and `favourite`; `left` the fields each wall keeps of its own |
+| `GET /assets/looks/<id>.json` | the row with its `record` and `leaves` |
+| `POST /assets/looks/draft.json {generated}` | what a look saved from this wall would keep: `{choices, base, materials, keeps, leaves, notes}`; nothing written. 400 `look-piece` for a piece that is no made wall, 422 `look-choices` for numbers the rule refuses |
+| `POST /assets/looks.json {name, tags?, setting?, licence?, credits?, generated}` | 201 `{kind: "look", id, name, revision, digest, notes}`: a material from pictures the library lacks is a note `look-material-missing` (the look keeps the reference), never a refusal |
+| `POST /assets/looks/applied.json {look, targets: [generated]}` | `{look: {id, revision, name, base, choices}, applied: [{generated, notes} \| {problem: {code, words}}]}`, one entry a target (at most 256) |
+| `PUT /assets/looks/<id>.json {expectedRevision, changes}` | its next revision: `changes` of `name`, `tags`, `setting`, `licence`, `credits` only (its choices are saved from a wall); 409 `conflict` |
+| `POST /assets/looks/<id>/duplicate {name?}` | 201: a copy, "<name> copy" |
+| `POST /assets/looks/<id>/favourite {on}` | the favourites (`look/<id>`) |
+| `DELETE /assets/looks/<id>.json?expectedRevision=<n>` | moved to the deleted assets; `GET /assets/deleted.json` lists it with `kind: "look"`, `POST /assets/restore {kind: "look", entry}` puts it back |
+
+**The page.** A made wall's Wall section has **Save as look…** beside Plain: a small window (look_window.js, mock 8A)
+with the name (offered from its first face's material and its base look), the setting (the picker's setting filter)
+and what it keeps, a tick a line, and what it leaves, a dash a line, in the server's words; the line on its materials
+(a material from pictures by reference, exported with it; the game's by name) and the server's warnings. The look
+picker of a made wall (its Look row's Choose…, and a face's Choose… in face mode) shows the saved looks first under
+**Yours** on its Looks side, with the chips All, Game and Mine as the Materials side has; a card's picture is the
+look's sample (a wall three tiles long in its base look, given the look by the server, drawn in the Game look) kept by
+the server under its content digest. A card sets the whole wall and the walls a look change takes with it
+(made_looks_wiring.js lookTargets: a room's or a run's walls, or every wall picked), one undo step: the server gives each
+wall's numbers, then each is made again on the base look's donor (setMadeLook, as any look change); the hint says what
+did not fit. Each wall holds its own copy: renaming, changing or deleting the look changes none of them. The Open
+window's Assets side has a **Looks** chip: a card a look (its sample, its base look, its materials and setting), with
+Open (the window, read only, the look's sample from each face), Rename, Duplicate, Export, Delete and Restore, a star,
+the count, and In this map (the made walls whose numbers, less `left`, are the look's choices).
+
+**For agents** ([look_commands.py](../tools/mapmaking/look_commands.py); the skill's
+[saved looks](../tools/mapmaking/skill/references/saved-looks.md)):
+
+- `mapmaker asset list --type look` and `mapmaker asset show <id> --type look`: the look in words (`data.keeps`,
+  `data.leaves`), `data.left`, `data.base` and each material it names (`data.materials`: one from pictures `held`,
+  `older` or `missing` in the workspace).
+- `mapmaker asset new look <id> --from <key> --piece added:<id>` (or `--prefab <prefab>`) keeps a made wall's look of
+  a map's saved project; `--preview` writes nothing.
+- A generator's `ctx.assets.look(<id>)` (model_assets.Assets.look: `{kind: "saved-look", id, revision, name, choices,
+  mesh}`) stands for a wall look in `d.wall` and `p.wall`: the wall made in the look's base look, then given the look
+  (`look_commands.given`); `sides=` and `materials=` beside it go over the look's; what does not fit is a warning of
+  `mapmaker generate`.
+- A change list's `{"op": "apply-look", "targets": [...], "look": "<id>"}` gives it to made walls, a wall whose base
+  look changes taking the new base look's donor as its `from` and `components`.
+- `mapmaker asset export <id> --type look` and `mapmaker asset import <bundle.zip>` pass it on.
+- `mapmaker asset import <id> --editor --type look --proposal`, then on the user's yes `--proposal <reference> --apply`,
+  offers it to the user's library: `GET /assets/looks/<id>/files.json` (its record, no files), `POST
+  /assets/looks/<id>/offer {record, expectedRevision, require, proposal}` (no upload: the store's own checks, the
+  revision and the drafts condition in its lock), `GET /assets/library.json`'s `looks` ({id, name, tags, revision,
+  savedAt, state, digest, setting, materials: {id: [revisions]}}). The materials from pictures it names are not
+  carried: one the user's library lacks is a warning naming the offer that brings it.
 
 ## What E0 still lacks
 

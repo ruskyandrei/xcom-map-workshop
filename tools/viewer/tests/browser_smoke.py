@@ -231,6 +231,12 @@ CHECKS = (
           'Bar\'s floor look drawn, its top given one; a model\'s slot bound, Reset and saved; `shots asset`\'s steps; '
           'where an install is set a quick Build read back',
           needs=('projects',), when=ON_BAR, full=False),
+    Check('saved-looks', lambda c: __import__('browser_saved_looks').check_saved_looks(c),
+          'saved looks (stage M6): a made wall dressed on its face, band and trims saved through Save as look…, given '
+          'from the picker\'s Yours to a second wall and to two at once (one undo step each, undone and redone), the '
+          'Assets side\'s Looks card and In this map, renamed, exported, imported into a second library (--second-port) '
+          'and deleted with the walls unchanged; where an install is set a quick Build read back',
+          needs=('projects',), when=ON_BAR, full=False),
     Check('library', lambda c: check_library(c.page, c.is_bar), 'the Add panel: this map\'s pieces'),
     Check('cover', on_page(check_cover), 'cover blocks and invisible floors'),
     Check('floor-placing', lambda c: check_floor_placing(c.page, c.is_bar), 'floor pieces placed and stacked'),
@@ -572,6 +578,8 @@ ALL_RUNS = (
     # (the asset library's stage L4b: the fixture model for a slot's binding, the settings' game install read only for
     # the zones and the quick Build, the scratch cache's material index for the picker)
     dict(name='material-view', map='URB_Bar', smoke=['--projects', '--only', 'material-view'], assets=True, install=True),
+    # (the asset library's stage M6: the settings' game install read only, for the game's materials and the quick Build)
+    dict(name='looks', map='URB_Bar', smoke=['--projects', '--only', 'saved-looks'], install=True),
     dict(name='editing', map='URB_Bar', smoke=['--projects', '--only', 'made-prefab,modals,reset-all,draw-errors,look-undo,failed-reads,'
                                                                         'let-go,paste-buildings,squad-read,ladder-floor,small-defects,'
                                                                         'grid-panel,made-break,made-openings,rock-corner,select-kind,diagonal,'

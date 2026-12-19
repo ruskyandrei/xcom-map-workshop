@@ -75,4 +75,17 @@ assert.equal(exportWords({ file: 'Yard.zip', zipBytes: 2 << 20, contents: [{ kin
 assert.match(exportWords({ file: 'Yard.zip', bytes: 100, contents: [{ kind: 'prefab', name: 'Yard' }], missing: [{ id: 'crate' }] }), /left out: crate$/);
 assert.match(referencesWords(2), /names its 2 models by id only: whoever imports it needs those models/);
 assert.match(referencesWords(1), /^Without it the file names its model by id only: whoever imports it needs that model/);
+// (a saved look, stage M6: its row, its export's words, its import's)
+const lookPlan = { ok: true, plan: { models: [], materials: [], prefab: null, missing: [],
+  looks: [{ key: 'look/sand-wall', kind: 'look', id: 'sand-wall', name: 'Sand wall', state: 'conflict', keepAs: 'sand-wall-2', choices: ['keep', 'replace'],
+            here: { state: 'ok', revision: 3, name: 'Mine' } }] } };
+const [lookRow] = bundleRows(lookPlan);
+assert.equal(lookRow.what, 'Look “Sand wall”');
+assert.match(lookRow.words, /Keep both \(this one as sand-wall-2\), or replace yours: walls given yours keep theirs/);
+assert.deepEqual(lookRow.choices, ['keep', 'replace']);
+assert.match(bundleNote(lookPlan, { 'look/sand-wall': 'replace' }), /^Import writes 1 asset \(1 replacing yours/);
+assert.equal(exportWords({ file: 'Sand wall.zip', bytes: 3 << 20, contents: [{ kind: 'material', name: 'Sand' }, { kind: 'look', name: 'Sand wall' }], missing: [] }),
+             'Sand wall.zip: the look “Sand wall” with 1 material from pictures (Sand), 3.0 MB');
+assert.equal(importedWords({ imported: [{ kind: 'material', id: 'sand', action: 'add' }, { kind: 'look', id: 'sand-wall-2', action: 'kept both' }] }),
+             'Imported sand, the look sand-wall-2 (beside yours)');
 console.log('asset exchange words: ok');

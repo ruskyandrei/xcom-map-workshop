@@ -104,11 +104,11 @@ class Exchange(unittest.TestCase):
         """A bundle imported as the window does it: checked, judged, written as `choices` answer each conflict."""
         checked = asset_bundles.read(path)
         judged = asset_exchange.plan(checked, store, prefab_store)
-        rows = judged['models'] + judged['materials'] + ([judged['prefab']] if judged['prefab'] else [])
+        rows = judged['models'] + judged['materials'] + judged['looks'] + ([judged['prefab']] if judged['prefab'] else [])
         seen = {r['key']: dict(state=r['state'], revision=(r.get('here') or {}).get('revision')) for r in rows}
-        items, prefab, outcome = asset_exchange.resolve(checked, judged, store, prefab_store, choices or {}, seen)
-        if items or prefab:
-            store.commit_many(items, prefab, boundary)
+        items, prefab, outcome, look = asset_exchange.resolve(checked, judged, store, prefab_store, choices or {}, seen)
+        if items or prefab or look:
+            store.commit_many(items, prefab, boundary, look=look)
         return judged, outcome
 
 
@@ -583,8 +583,8 @@ class Refusals(Exchange):
 
     def test_an_unknown_kind_a_newer_bundle_and_no_manifest_are_refused_by_name(self):
         def kind(manifest, entries):
-            manifest['contents'][0]['kind'] = 'look'
-        self.assertIn("'look'", self.assert_refused(self.remade(kind), 'bundle-kind').message)
+            manifest['contents'][0]['kind'] = 'sound'
+        self.assertIn("'sound'", self.assert_refused(self.remade(kind), 'bundle-kind').message)
 
         def newer(manifest, entries):
             manifest['bundleVersion'] = 9

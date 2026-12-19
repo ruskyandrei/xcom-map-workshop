@@ -3,6 +3,7 @@
 // cards the Assets side shows, what an import found (the Import a model window's rows) or why it was refused, a
 // picture's stored size and what each size costs, and the weight box (asset_weight.py's record) in words: two figures,
 // the bar of what they are made of, the heaviest assets and, past the limit, the heaviest one and its cheapest remedy.
+import { lookLines } from './look_words.js';
 import { plural } from './dom_words.js';
 import { sizeWords } from './made_models.js';
 
@@ -27,6 +28,8 @@ export function weightWords(w) {
 /** An asset card's small lines: its kind and size, its triangles and materials; a material's (from pictures), its
  *  repeat and how it repeats, its pictures and what it is. */
 export function cardLines(row) {
+  // (a saved look's: look_words.js, stage M6)
+  if (row.kind === 'look') return lookLines(row);
   if (row.kind === 'material') {
     if (row.state === 'newer') return ['Material · saved by a newer editor', 'Listed, never written over: open it with that editor'];
     if (row.state !== 'ok' || !row.facts) return ['Material · can\'t be read', row.error ?? 'its files'];
@@ -48,32 +51,37 @@ export function deletedWhen(when) {
   return `Deleted on ${Number(m[3])} ${month}`;
 }
 
-/** The Assets side's chips, in the mock's order: All, Models, Materials, Favourites, In this map, Deleted. */
-export const CHIPS = [['all', 'All'], ['models', 'Models'], ['materials', 'Materials'], ['favourites', '★ Favourites'],
+/** The Assets side's chips, in the mock's order: All, Models, Materials, Looks (stage M6), Favourites, In this map,
+ *  Deleted. */
+export const CHIPS = [['all', 'All'], ['models', 'Models'], ['materials', 'Materials'], ['looks', 'Looks'], ['favourites', '★ Favourites'],
                       ['here', 'In this map'], ['deleted', 'Deleted']];
+// (the kinds each chip of one kind shows)
+const ONE_KIND = { models: 'model', materials: 'material', looks: 'look' };
 /** The cards the Assets side shows: the models and materials (or the deleted ones) matching the find box's words
  *  (name, id or tag) and the chip, in the order chosen ('saved': last saved first, or 'name'). `here(row)`: how many
  *  times the open document uses it (a model's placements, the made pieces naming a material). A material's row is
  *  marked `kind: 'material'`. */
-export function shownAssets(models, deleted, { words = '', chip = 'all', here = () => 0, order = 'saved', materials = [] } = {}) {
+export function shownAssets(models, deleted, { words = '', chip = 'all', here = () => 0, order = 'saved', materials = [], looks = [] } = {}) {
   const want = words.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const matches = a => want.every(w => `${a.name ?? ''} ${a.id} ${(a.tags ?? []).join(' ')}`.toLowerCase().includes(w));
   const byName = (a, b) => String(a.name ?? a.id).localeCompare(String(b.name ?? b.id));
   if (chip === 'deleted') return deleted.filter(matches).map(d => ({ ...d, deleted: true }));
-  const all = [...(chip === 'materials' ? [] : models.map(m => ({ ...m, kind: 'model' }))),
-               ...(chip === 'models' ? [] : materials.map(m => ({ ...m, kind: 'material' })))];
+  const all = [...models.map(m => ({ ...m, kind: 'model' })), ...materials.map(m => ({ ...m, kind: 'material' })),
+               ...looks.map(m => ({ ...m, kind: 'look' }))].filter(a => !ONE_KIND[chip] || a.kind === ONE_KIND[chip]);
   const list = all.filter(a => matches(a) && (chip !== 'favourites' || a.favourite) && (chip !== 'here' || here(a) > 0));
   return list.sort(order === 'name' ? byName : (a, b) => String(b.savedAt ?? '').localeCompare(String(a.savedAt ?? '')) || byName(a, b));
 }
 /** Each chip's count. */
-export function chipCounts(models, deleted, here = () => 0, materials = []) {
-  const both = [...models.map(m => ({ ...m, kind: 'model' })), ...materials.map(m => ({ ...m, kind: 'material' }))];
-  return { all: both.length, models: models.length, materials: materials.length, favourites: both.filter(a => a.favourite).length,
+export function chipCounts(models, deleted, here = () => 0, materials = [], looks = []) {
+  const both = [...models.map(m => ({ ...m, kind: 'model' })), ...materials.map(m => ({ ...m, kind: 'material' })),
+                ...looks.map(m => ({ ...m, kind: 'look' }))];
+  return { all: both.length, models: models.length, materials: materials.length, looks: looks.length, favourites: both.filter(a => a.favourite).length,
            here: both.filter(a => here(a) > 0).length, deleted: deleted.length };
 }
 /** The line a chip with no cards shows. */
 export function emptyWords(chip, any) {
   if (chip === 'materials') return 'No materials yet: drop the pictures of a surface on this window (a colour picture, with its normal map and others if you have them), or choose them with Import…';
+  if (chip === 'looks') return 'No looks yet: pick a made wall, then Save as look… in its Wall section. A look is its faces, trims, body and mapping, to give other walls in one click.';
   if (chip === 'deleted') return 'Nothing deleted: a deleted asset waits here until it is restored.';
   if (chip === 'favourites') return 'No favourites yet: star a card to keep it here.';
   if (chip === 'here') return 'This map uses none of your assets yet.';

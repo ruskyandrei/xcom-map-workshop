@@ -66,20 +66,23 @@ def run_export(args):
     kind = getattr(args, 'type', None) or ('material' if not store.place('model', args.id).is_dir()
                                            and store.place('material', args.id).is_dir() else 'model')
     try:
-        data, manifest = (asset_bundles.of_model if kind == 'model' else asset_bundles.of_material)(store, args.id)
+        data, manifest = {'model': asset_bundles.of_model, 'material': asset_bundles.of_material,
+                          'look': asset_bundles.of_look}[kind](store, args.id)
     except ProjectError as error:
         raise asset_commands.stopped(error)
-    row = manifest['contents'][0]
+    # (a look's bundle names it last, after the materials from pictures it names)
+    row = manifest['contents'][-1 if kind == 'look' else 0]
     path = _out(ws, args.out, '%s.zip' % asset_exchange.file_word(row['name']))
     atomic_files.write_bytes(path, data)
     result.keep(path, 'the bundle')
     _left_out(result, manifest)
     result.data.update(file=str(path), bytes=len(data), manifest=manifest, kind=kind)
     result.revision = row['revision']
-    carried = [c for c in manifest['contents'][1:] if c['kind'] == 'material']
+    carried = [c for c in manifest['contents'] if c['kind'] == 'material' and c is not row]
     result.summary = 'Exported %s %s (revision %d) as %s: %d bytes, %d file(s)%s.' % (
         kind, args.id, row['revision'], path.name, len(data), len(row['files']),
-        ', with the material(s) its slots are bound to (%s)' % ', '.join(c['id'] for c in carried) if carried else '')
+        ', with the material(s) %s (%s)' % ('it names' if kind == 'look' else 'its slots are bound to',
+                                           ', '.join(c['id'] for c in carried)) if carried else '')
     result.next = 'the user imports it on their editor\'s Open window (Assets side, Import...); a workspace with mapmaker ' \
                   'asset import "%s"' % path
     return result
@@ -144,8 +147,9 @@ def _choices(judged, args):
 
 
 def _judged(judged):
-    """Every asset of a bundle's plan: its models, its materials made from pictures and its prefab."""
-    return judged['models'] + list(judged.get('materials') or []) + ([judged['prefab']] if judged['prefab'] else [])
+    """Every asset of a bundle's plan: its models, its materials made from pictures, its saved look and its prefab."""
+    return judged['models'] + list(judged.get('materials') or []) + list(judged.get('looks') or []) + (
+        [judged['prefab']] if judged['prefab'] else [])
 
 
 def run_bundle_import(args):
@@ -180,8 +184,8 @@ def run_bundle_import(args):
     choices = _choices(judged, args)
     seen = {r['key']: dict(state=r['state'], revision=(r.get('here') or {}).get('revision')) for r in rows}
     try:
-        items, prefab, outcome = asset_exchange.resolve(checked, judged, store, prefabs, choices, seen)
-        answer = store.commit_many(items, prefab) if items or prefab else dict(assets=[], prefab=None)
+        items, prefab, outcome, look = asset_exchange.resolve(checked, judged, store, prefabs, choices, seen)
+        answer = store.commit_many(items, prefab, look=look) if items or prefab or look else dict(assets=[], prefab=None)
     except ProjectError as error:
         raise asset_commands.stopped(error)
     for note in answer.get('notes') or []:
@@ -189,12 +193,14 @@ def run_bundle_import(args):
     result.data.update(imported=outcome)
     written = [o for o in outcome if o['action'] in ('add', 'kept both', 'replaced')]
     for o in written:
-        if o['kind'] in ('model', 'material'):
+        if o['kind'] in ('model', 'material', 'look'):
             result.keep(store.place(o['kind'], o['id']), '%s %s' % (o['kind'], o['id']))
     result.summary = ('Imported %s.' % ', '.join('%s %s (%s)' % (o['kind'], o.get('name') or o['id'], o['action']) for o in written)
                       if written else 'The workspace holds all of it already: nothing was written.')
     model = next((o['id'] for o in written if o['kind'] == 'model'), None)
-    result.next = 'mapmaker asset show %s' % model if model else 'mapmaker prefab list'
+    look = next((o['id'] for o in written if o['kind'] == 'look'), None)
+    result.next = ('mapmaker asset show %s' % model if model else 'mapmaker asset show %s --type look' % look if look
+                   else 'mapmaker prefab list')
     return result
 
 
@@ -208,10 +214,11 @@ def add_commands(commands):
         'imports it in their editor (the Open window\'s Assets side, Import...); another workspace with mapmaker asset '
         'import <bundle.zip>. Default: <workspace>/bundles/<its name>.zip. A model whose slots are bound to materials '
         'made from pictures carries them; a material made from pictures is exported alone the same way (its record and '
-        'its pictures; --type material where a model has its id too).'))
-    p.add_argument('id', help='the model\'s or the material\'s id (mapmaker asset list gives them)')
-    p.add_argument('--type', choices=('model', 'material'), help='its kind (default: the workspace\'s model of that id, '
-                   'else its material)')
+        'its pictures; --type material where a model has its id too). A saved look (--type look) is exported with the '
+        'materials from pictures it names (the game\'s go by name); a look in the user\'s editor is on the Assets side.'))
+    p.add_argument('id', help='the model\'s, the material\'s or the look\'s id (mapmaker asset list gives them)')
+    p.add_argument('--type', choices=('model', 'material', 'look'), help='its kind (default: the workspace\'s model of that '
+                   'id, else its material)')
     p.add_argument('--out', type=Path, metavar='<file>', help='where to write it (a .zip; a folder takes its name)')
     p = commands.leaf('export', run_prefab_export, 'Write one of the workspace\'s prefabs to a file to pass on, with its '
                       'models or not', group='prefab', description=(
