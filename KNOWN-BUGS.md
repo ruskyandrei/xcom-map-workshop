@@ -41,6 +41,18 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** A base is offered only once a game run has drawn it; these are built and checked offline, not yet drawn.
 - **Finding.** [F-531](research/findings-register.md); the bases: F-697 to F-700.
 
+### KB-139 · A model built on its own second unwrap shows dark smudges at its edges in the baked light
+
+- **What happens.** A placed model whose light charts are its file's own second unwrap (charts `second`, which `auto`
+  takes first when the file has one) is lit by the baked sun as a whole, but soft dark smudges show along some of its
+  edges and at its corners, on lit faces too; the same box with charts the Build makes from its first coordinates is
+  lit evenly.
+- **Since.** 19 December 2026 (the asset library's stage L1d, seen in EXP-196), on the asset library branch only.
+- **Workaround.** Set the model's light charts to `first` or `split`, so the Build lays them out itself.
+- **Cause.** Not traced yet: it looks like light bleeding across a chart's border or from an unlit gutter of the
+  model's own unwrap.
+- **Finding.** [F-745](research/findings-register.md).
+
 ### KB-76 · A battle on a tall grid can stop before the first turn
 
 - **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed

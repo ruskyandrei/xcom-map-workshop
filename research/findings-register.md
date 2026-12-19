@@ -12,6 +12,10 @@ Statuses:
 
 ## Open now
 
+- F-742, F-745 (19 December, [EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md), stage L1d's
+  trial of a model's slots on more bases). The recipe, cut-outs, backs, `PROP_DifEms_Nrm` and a material from pictures
+  on made pieces drew as meant (F-740 to F-746). Left: glass drawing almost nothing from its shaded side, and a model's
+  own second unwrap smudging its baked light at its edges (KB-139).
 - F-601, F-603 (19 December, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md), stage M2's
   trial of game materials by name on made pieces). Every named material drew and lit as its twin, the default material
   where F-594 refuses, and the hazard of a donor's destroyed material left (F-599). Left: what a break's inside faces
@@ -6418,6 +6422,8 @@ behind the editor's Destructible and Health lines (export 17, `scene_metadata.de
 - So a BLEND slot is built on the master with no permutation, by the recipe, its `ReflectionMap` one colour (the base
   colour's factor times its picture's mean): the slot's picture, its opacity and its highlight are lost, the slot's
   notes say so (`slot-glass`). The master names `PhysicalMaterials.PM_Glass`, which the instance inherits.
+- Played in [EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md): see-through and tinted from its
+  sunlit side; from its shaded side almost nothing is drawn (F-742, open).
 
 ### F-697 · An instance written from names and values is the control, byte for byte
 **Read** (19 December 2026, stage L1d; [`material_recipe.py`](../tools/bake/material_recipe.py), on the install's
@@ -6426,17 +6432,21 @@ URB_Bar).
   exactly, its expression GUIDs its master's (read from its Expressions by parameter name), its ParentLightingGuid
   the master's LightingGuid, its ReferencedTextureGuids the master's count of zero GUIDs (3, 2, 2, 1 and 2 for the five
   bases). Its export entry has the control's class, flags (`0x000F000500000000`), export flags (1), no archetype and
-  the same tail. The game run EXP-196 is to show the two drawn alike.
+  the same tail. [EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md) showed the two drawn
+  alike (F-740).
 - On another map the two differ in one value besides the name's own LightingGuid: a master's LightingGuid is each
   map's own (PROP_Objects' is `7da226eb...` in URB_Bar, `2e95f923...` in URB_CommercialStreet, and each of a map's
   instances of it carries its map's as ParentLightingGuid: 64 in the one, 83 in the other). The copy carries URB_Bar's
   into every map; the recipe writes the destination's, as the map's own instances do. Read back from EXP-196's trial
   package (the copy's and the recipe's bastions, 760 bytes each, 33 apart: the net index and the two GUIDs). Every
   run of a model so far (EXP-146, EXP-190 to EXP-192) was on URB_Bar, where the copy's value is the map's own: EXP-196,
-  on URB_CommercialStreet, is the first to draw the copy with another map's ParentLightingGuid beside the recipe.
+  on URB_CommercialStreet, is the first to draw the copy with another map's ParentLightingGuid beside the recipe: it
+  drew and lit as the recipe there (F-740).
 
 ### F-698 · A cut-out on PROP_DifOpc_Nrm or PROP_Objects: the master's folded threshold of 1/3, the file's cutoff mapped onto it
-**Built offline, not yet played** (19 December 2026, stage L1d; EXP-196 to judge).
+**Verified** in [EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md) (19 December 2026; built
+offline in stage L1d): cut where the file says, the soft cut's width as its alpha, the bars kept at the farthest
+zoom (F-741).
 - Both masters' compiled programs cut where the alpha (the colour's for `PROP_DifOpc_Nrm`, the packed mask's for
   `PROP_Objects`) is below a folded 1/3 (their `OpacityMaskClipValue` is not saved). The file's cutoff is honoured by
   the alpha written: below it `a / c / 3`, above it `1/3 + (a - c) / (1 - c) * 2/3` (`material_make.cut`).
@@ -6451,7 +6461,8 @@ URB_Bar).
   rule the soft grille's 4 by 4 and 2 by 2 levels came out whole (found by this trial, fixed before it was built).
 
 ### F-699 · PROP_DifEms_Nrm: an opaque base with no packed mask, glowing by its colour's alpha
-**Built offline, not yet played** (19 December 2026, stage L1d; EXP-196 to judge).
+**Verified** in [EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md) (19 December 2026; built
+offline in stage L1d): it glows as `PROP_Objects` (F-744).
 - Its default program reads `Diffuse`, `Normal`, `Tile`, `SpcColor_SpcGloss`, `SpcContrast` and `EmsValue` (default
   0); the glow is the colour times its alpha times `EmsValue`. It saves no BlendMode (opaque: no masked pass) and needs
   one texture fewer than `PROP_Objects` (the packed mask: the specimen's, 512 a side, is a 175,306-byte export); it loses the per-texel
@@ -6459,7 +6470,8 @@ URB_Bar).
   slot that does not glow keeps `EmsValue` 0. Built where a slot's record asks it.
 
 ### F-700 · A double-sided slot's backs: its faces again, turned round, in charts of their own
-**Built offline, not yet played** (19 December 2026, stage L1d; EXP-196 to judge).
+**Verified** in [EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md) (19 December 2026; built
+offline in stage L1d): the back drawn and lit, the sheet without backs gone from behind (F-743).
 - `asset_model.with_backs` draws each triangle of such a slot again with its corners turned round, its normals
   reversed and its tangents' sign turned (the same direction across the picture), in a part of its own so its light
   charts are its own and a second unwrap's coordinates, which the front's backs share, overlap no front's. The
@@ -6467,13 +6479,101 @@ URB_Bar).
   on (`backs`), its triangles, charts and weight counted.
 
 ### F-701 · BLDG_Enterable written by the recipe: a made piece's material from two pictures (groundwork)
-**Built offline, not yet played** (19 December 2026, stage L1d; EXP-196's made pieces to judge).
+**Verified** in [EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md) (19 December 2026; built
+offline in stage L1d): drawn on made walls, floors and ground as the copied `PROP_Objects` control, broken walls
+showing the donor's destroyed materials (F-746).
 - The master's default program (its switches off) reads `Diffuse_Base`, `Normal_Base`, `SpcColor_SpcGloss` and
   `TileXY` (default 1); it saves no BlendMode (opaque) and is the one of the five masters marked
   `bUsedWithFracturedMeshes`. `material_make.picture_textures` makes its two textures from a
   colour and a normal picture (green turned round); `material_recipe` writes the instance (no physical material of its
   own: the master's). The trial writes it, and the control copied with the same pictures, into the staged map as
   objects of the map, the made pieces' slots pointed at them. What a later stage needs is in the plan's report.
+
+### F-740 · In the game the recipe's instance draws as the copy, and the copy draws right on another map
+**Verified** in [EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md) (19 December 2026, lab3, a
+baked build on URB_CommercialStreet).
+- The four bastions (copy and recipe at glow 1 and at glow 3) side by side: the recipe's look as the copy's in colour,
+  shine and glow; glow 3 paler with a cyan halo, glow 1 none (about twice the bright pixels near). The copy, carrying
+  URB_Bar's parent lighting GUID on this map (F-697), is drawn and lit as the recipe: a master's lighting GUID that is
+  not the map's own does not show. The same after a save and a load.
+
+### F-741 · Cut-outs draw as cut on PROP_DifOpc_Nrm by the recipe and on PROP_Objects by its packed mask
+**Verified** in [EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md) (19 December 2026).
+- Grilles 6 to 10 show the street through their gaps from both sides, near, at play distance and at the farthest
+  zoom; the opaque control stays solid. Edges crisp, no fringe of another colour. The soft mask cut at 0.33 has
+  clearly wider bars than the one cut at 0.5 in one frame, as F-698's mapping of the file's cutoff onto the master's
+  1/3 means. At the farthest zoom the soft 0.5 grille stays a thin grille, neither solid nor faded (F-691's mips,
+  F-698's coverage). `PROP_Objects` by its packed mask cuts the same holes as `PROP_DifOpc_Nrm`.
+- A model with an opaque post and a cut panel (two slots on two bases) draws each as its own, from both sides.
+- Play: a soldier cannot be ordered onto a cut-out grille's tile ("did not move"); beside it he has no cover, as
+  beside the opaque grille of the same mesh (a piece 96 high and 5 thick): the cut changes nothing in play.
+- Seen in passing: the grilles' baked shadows on the street are soft patches with no bars; the street's light may be
+  too coarse to show them, so whether the baked shadow honours the cut is not known. The soft 0.5 grille's thin side
+  edge shows as a dotted light line.
+
+### F-742 · Glass on PROP_Glass: see-through and tinted from its lit side, almost nothing from its shaded side
+**Open** ([EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md), 19 December 2026; unclear after a
+second take).
+- From the sunlit side the blue pane is see-through with a faint cold blue and the amber one see-through with a
+  pinkish tan, more veiled; the street and its shadows show through both; neither black nor white; the opaque control
+  solid. They differ in more than tint to the eye (the amber one more veiled), though F-692's program has a fixed 0.1.
+- From the shaded side, in three pictures, both draw almost nothing: thin light lines along their edges, no face, no
+  tint; the opaque pane beside them shows plainly. Not settled: whether that is the master's own look in shade (its
+  program reads a reflection colour and a fixed opacity) or a fault of the slot. A picture of the game's own glass from
+  its shaded side, or a pane turned away from the sun, would settle it.
+
+### F-743 · A double-sided slot's backs draw in the game
+**Verified** in [EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md) (19 December 2026).
+- Two sheets facing north, backs off and on: from the north both draw alike; from the south the one with backs shows a
+  lit back of its own (no black, no flicker) and the one without is gone, its shadow still on the street. The same
+  after a save and a load.
+
+### F-744 · PROP_DifEms_Nrm by the recipe glows as PROP_Objects
+**Verified** in [EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md) (19 December 2026).
+- Two lamps at glow 1, one on each base: both warm yellow-white with a soft halo from both sides, bright pixels
+  (254, 248, 179) and (254, 250, 185); the `PROP_DifEms_Nrm` one no darker or flatter. The same after a load.
+
+### F-745 · A model's own second unwrap gives dark smudges at its edges in the baked light
+**Open** ([EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md), 19 December 2026; KB-139).
+- Two boxes two tiles apart in the same sun: the one whose light charts the Build made is evenly lit on every face; the
+  one built on its own second unwrap (charts `second`) shows soft dark smudges at edges and corners (one on the top
+  face over the shaded side's edge, one along a sunlit face's far edge, one at a top corner seen from the north), as
+  light bled across a chart's border or from an unlit gutter would look. Not yet traced: the unwrap's charts against
+  the lightmap's texels and padding.
+
+### F-746 · A material made from two pictures draws on made pieces on PROP_Objects and BLDG_Enterable alike
+**Verified** in [EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md) (19 December 2026).
+- Walls, floor slabs and ground blocks show the brick (red-brown, light grey mortar, about 0.4 tiles a brick), lit in
+  sun and shade as their untouched twins; the recipe's `BLDG_Enterable` instance looks as the copied `PROP_Objects`
+  control. No default material in any picture or log line.
+- At a break (`ExplodeIt 192 1 35` beside each wall) the whole remaining wall, both faces, turns to the donor's
+  destroyed materials (the trial gives the slots none of their own), as F-599 found for named slots: brick of the
+  donor's destroyed look, its wooden boarding below on one; the hole's inner faces flat dark, as EXP-193 saw on every
+  break. No checker. A soldier stands on a slab; both slabs are whole after the blasts. Broken walls stay broken after a
+  load.
+- A soldier beside the wall has high cover (50, flags 0x101) and a path to its other side goes round its end.
+
+### F-747 · A cut-out model's tile and cover are its solid twin's
+**Read** in [EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md) (19 December 2026).
+- See F-741's play line: the tile closed, no cover beside a piece 96 high and 5 thick, whether cut or not. Whether
+  the Build should give such a piece low cover was not asked; it is the same for the opaque model.
+
+### F-748 · The game's texture and mesh figures for EXP-196's package match its weight within 1.5 %
+**Read** in [EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md) (19 December 2026; `ListTextures`,
+`obj list class=StaticMesh`, `MemReport`, as EXP-192).
+- The 20 models' 23 textures 1,716,224 bytes (none streamed; the bastion's three listed once, used by copy and recipe
+  alike), against the manifest's 1,739,898; their 20 meshes 5,542,600 bytes, against 5,594,627 with the body setups the
+  lists do not show. The made pieces' own three meshes 72,420 bytes and the brick's three textures 86 KB are outside the
+  model weight. The placements' light was not told apart without a control run.
+
+### F-749 · Hidden runs: `aim` with a look-at up reads a far-off distance; a near target frames too close for a path
+**Accepted** (19 December 2026, [EXP-196](experiments/EXP-196-cut-outs-glass-and-recipes-in-the-game.md); the tool's
+traps, in the game-test skill).
+- With a `ViewLocation` look-at still up, `aim` refused a tile 19 tiles from the soldier as "84 tiles away, too far to
+  point at": the cursor sits under the look-at, so its corrections run away. `console RemoveLookAt` first.
+- `aim` frames its picture so its corner is over the target: for a target one or two tiles away the camera comes so
+  close that a `DebugPaths` picture shows little of the path. Aim at a tile a few tiles past the obstacle for such a
+  picture.
 
 ## Models that break (the asset library plan, stage B0)
 
