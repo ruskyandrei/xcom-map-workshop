@@ -182,5 +182,18 @@ class ZoneTests(unittest.TestCase):
         self.assertNotIn('namedMaterials', compile_with([made(WALL)])[1])
 
 
+
+class Mapping(unittest.TestCase):
+    def test_only_a_walls_faces_are_mapped_by_their_slots(self):
+        # (a wall's trim, and the inside faces a later stage offers, keep the look's own mapping: never a face's)
+        import made_materials
+        import material_fit
+        import zone_edits
+        fit = material_fit.fitness(entry(BRICK), 'fracturing', 'lwr')
+        for zone in ('trim', 'inside', 'caps', 'ends'):
+            self.assertEqual(zone_edits.mapped('fracWall', zone, made_materials.game_zone(BRICK), fit, {}), ('look', None), zone)
+        for zone in ('A.surface', 'B.band'):
+            self.assertEqual(zone_edits.mapped('fracWall', zone, made_materials.game_zone(BRICK), fit, {})[0], 'material', zone)
+
 if __name__ == '__main__':
     unittest.main()

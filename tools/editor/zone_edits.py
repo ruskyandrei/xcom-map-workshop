@@ -222,8 +222,8 @@ def _lowered(kind, g, numbers, table):
 
 def mapped(kind, zone, entry, fit, mapping):
     """(how, surface) a zone is mapped (the module's words)."""
-    if kind == 'fracWall' and zone == 'trim':
-        return 'look', None          # (a trim's strips keep their own mapping)
+    if kind == 'fracWall' and not (zone[:2] in ('A.', 'B.') and zone[2:] in made_materials.FACE_ZONES):
+        return 'look', None          # (a trim's strips keep their own mapping, and so do the faces a break shows)
     if 'mapping' in entry:
         return 'own', dict(entry['mapping'])
     role = 'faces' if kind == 'fracWall' else ('top' if kind == 'ground' else zone)
