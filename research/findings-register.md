@@ -1241,6 +1241,31 @@ their roofs, floors and lights; KB-145 taken out).
   in the way, so a break would show them out of the new sun where the game's bake had them in its light (F-830). The
   same rule now traces them through their own piece.
 
+### F-834 · EXP-200's trial, built offline: the inside faces lit by the sun, the rooms' floors by their lights
+**Built** (19 December 2026, stage M3a; not played). EXP-195's walls and rooms again on URB_TruckStop_EWI by day, built
+quick and baked by the editor's own Build from a schema 24 project: the CROWN wall's twin, T1 (grey brick faces, grass
+named on its inside: the zone offered now), T1F (the faces alone); the two rooms with a point light in each storey
+(brightness 0.35, radius 512); the store's north wall, the garage's east wall, the store's floor and the garage's deck
+read for reference.
+- **Read back from the baked map:** the three walls' inside faces turned to the sun are lit in the sun's shadow map in
+  96.3 to 96.5% of their sub-samples (0% in EXP-195's map); their lightmap is dark by day (median 0) but where a lamp
+  of the map reaches (T1F: 46% of texels lit), as the game's walls' (the garage's east wall: its inside faces lit by
+  the sun in 47%, its lightmap median 0.08). The faces' texels are EXP-195's (medians 1.03, 1.125, 1.388). The rooms'
+  floor tops: lightmap median 2.24 (EXP-195: 0); the store's floor under its roof 2.12, the garage deck 2.68. At
+  brightness 1.0 a first build gave the tops 6.4.
+- **Quick build:** every made piece takes one texel of a near piece's light and its shadow map for all its faces, the
+  inside faces too (T1 0.91, the twin 2.51): its holes draw their inside faces as bright as its faces.
+- **What follows:** EXP-200 plays it: the holes' sunlit sills and jambs on all three walls against the garage wall's,
+  T1's grass on them, the rooms' floors from above against the store's.
+
+### F-835 · The editor's Game look draws a made face named with the cemetery grass black in live light
+**Seen** (19 December 2026, stage M3a, a scratch project on a test server, headless). A made wall's face or inside
+faces named `GroundCemetery.Materials.Grass_GreenYellow` (an ENV_Terrain material) draw black in the Game look while
+the piece is lit live (never built, or changed since the Build); dark olive in the Neutral look; dark green with a
+baked Build's light. The game draws the same grass on a made wall's face as its twin's light gives (F-780). The look's
+own inside material on the same faces draws lit. Cause not read; KB-123's live light on a model is the likely kin.
+KB-152.
+
 ### F-463 · A material's world repeat belongs to its uses, not to it alone
 **Measured** (18 December 2026, offline: the material index over the whole install, audit A2;
 [evidence](evidence/asset-library-m1-index-2026-12-18.md)).
