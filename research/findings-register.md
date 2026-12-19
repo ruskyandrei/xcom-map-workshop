@@ -6949,7 +6949,7 @@ traps, in the game-test skill).
   the picture's foot stands up to 11 units off the face's. Section 41's map may want them mapped with the faces.
 
 ### F-804 · The page draws a made ground shape's top in no material
-**Open** (19 December 2026, EXP-199's page check, a headless page; [KB-148](../KNOWN-BUGS.md)).
+**Fixed** (19 December 2026, stage L4b; found by EXP-199's page check, a headless page; was KB-148).
 - On URB_TruckStop_EWI, ground patches and blocks made on URB_Bar's floor piece (`XComLevelActor_302`) with the
   asphalt look drew a red striped placeholder in the page, the twin with no named top too; a game material set on a
   top in the page (WallBrickD_Tan) was not drawn either, though the zone's row said it was named on slot 2. The Build
@@ -6957,6 +6957,11 @@ traps, in the game-test skill).
   material.
 - The page binds a ground shape's donor's one material (`made_free.freeMesh` gives a ground one section) and has no
   material for the mesh's slot 2, so `zoneMaterials` maps a named top nowhere.
+- Fixed at the cause: the page gives a ground shape its look's recipe's sections, as the server's mesh has them
+  (`ground.js groundLookOf` and `made_free.freeMesh`, and the tool's own form, `madeGroundShape`, binding each slot to
+  its donor's material of that slot), held on both sides by `tests/ground_slot_cases.json`. On URB_Bar, a patch on
+  `XComLevelActor_302`'s look now draws three parts in the donor's three materials, its top (slot 2, ten triangles) in
+  the third, and a material named on its top there (stage L4b's browser check, `material-view`).
 
 ### F-805 · A Build failed on a zone naming a material from pictures: the named table keyed materials by path
 **Fixed** (19 December 2026, stage L4a, found by EXP-199's build).

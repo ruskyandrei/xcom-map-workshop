@@ -9,7 +9,7 @@
 // rotator units (pitch, yaw, roll). A rock whose corners were moved (look picker and rock points plan, R1) carries
 // `points`, its ROCK.points points in its frame, and its request is POINTS_VERSION whatever its look (versionedGround).
 import { TILE } from './constants.js';
-import { drawnRect, wallRotation, wallDirection, spelledLook } from './walls.js';
+import { drawnRect, madeRecord, wallRotation, wallDirection, spelledLook } from './walls.js';
 import { catalogued } from './looks.js';
 import { plural } from './dom_words.js';
 
@@ -45,9 +45,11 @@ export function groundLookOf(g) {
   const look = g?.look ?? GROUND_LOOKS[0].id;
   if (typeof look !== 'object') return GROUND_LOOKS.find(l => l.id === look) ?? null;
   const cat = catalogued('ground', look);
+  // (`sections`: the slots its mesh has, its donor's recipe's, as generated.py with_recipe counts them: a donor's top
+  // may be its third slot, KB-148; a look id's one)
   return cat ? { id: null, name: cat.name, package: cat.map, actor: cat.actor, mesh: cat.mesh, material: cat.material,
                  lwrOnly: Boolean(cat.lwrOnly), words: cat.setting ?? '', repeat: cat.recipe.repeat, thickness: cat.recipe.thickness ?? 8,
-                 donor: { mesh: look.mesh, material: look.material, measure: look.measure } } : null;
+                 donor: { mesh: look.mesh, material: look.material, measure: look.measure }, sections: Number(cat.recipe.sections) || 1 } : null;
 }
 const groundTiles = g => [Math.round((g.x1 - g.x0) / TILE), Math.round((g.y1 - g.y0) / TILE)];
 // a patch's top over the ground it lies on (ground.PATCH_LIFT): the blank map's floor planes are drawn 2 over their
@@ -240,15 +242,11 @@ export function groundBounds(g) {
   const b = groundBox(g), h = [0, 1, 2].map(k => (b[2 * k + 1] - b[2 * k]) / 2);
   return [(b[0] + b[1]) / 2, (b[2] + b[3]) / 2, (b[4] + b[5]) / 2, ...h, Math.hypot(...h)];
 }
-/** A ground shape's { mesh, materials } from its numbers, or {} when the tool would refuse them. */
+/** A ground shape's { mesh, materials } from its numbers, or {} when the tool would refuse them: a section a slot of
+ *  its look's (KB-148), each bound to its donor's material of that slot (walls.js madeRecord). */
 export function madeGroundShape(template, g, meshes) {
   if (!g || !toolGround({ ...g, x0: 0, y0: 0, x1: g.x1 - g.x0, y1: g.y1 - g.y0 })) return {};
   const numbers = madeGroundNumbers(g), key = `made:ground:${JSON.stringify(numbers)}`;
-  if (!meshes[key]) {
-    meshes[key] = { name: `${meshes[template.mesh]?.name ?? 'ground'}, made from numbers`, kind: 'static', made: true,
-      look: meshes[template.mesh]?.name ?? null, fallback: { mesh: template.mesh, materials: [...template.materials] },
-      url: `/generated/ground.glb?${new URLSearchParams({ ground: JSON.stringify(numbers) })}`,
-      sections: [{ slot: 0, count: 1 }], bounds: groundBounds(numbers) };
-  }
-  return { mesh: key, materials: [template.materials[0]] };
+  return madeRecord(template, meshes, key, { noun: 'ground', url: `/generated/ground.glb?${new URLSearchParams({ ground: JSON.stringify(numbers) })}`,
+                                             sections: groundLookOf(g)?.sections ?? 1, bounds: groundBounds(numbers) });
 }
