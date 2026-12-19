@@ -1972,7 +1972,8 @@ def serve_cache(args, ap, server, exact):
     from builds import explorer
     reports = BugReports(reports_folder(), log=editor_log.LOG, projects=projects, builds=builds,
                          settings=load_settings, roots=lambda: log_roots(live.player.settings), doctor=doctor,
-                         reveal_with=explorer if sys.platform == 'win32' else None) if editor_log.LOG else None
+                         reveal_with=explorer if sys.platform == 'win32' else None,
+                         assets=lambda: builds.assets) if editor_log.LOG else None
     server.RequestHandlerClass = partial(Handler, live=live, projects=projects, builds=builds, setup=setup,
                                          prefabs=prefabs, prefab_tests=prefab_tests, precache=precache, queue=queue,
                                          reports=reports, imported=imported, imports=imports,

@@ -11,6 +11,11 @@ LOG_SHARE of it (a longer one keeps its first line, the session's, and its newes
 files what fits, the smallest first, and the session before what is left. What was left out or cut is named in
 report.json and in the answer.
 
+A project that places the user's models (asset_report.py) adds project/assets.json with its project: each model's id,
+revisions, digest, sizes, triangles, slots and collision mode as the library holds it and as the last Build took it,
+and no file's name. The library's files of those models are offered as a part of their own, `originals`, off unless
+ticked; each is taken whole or left out (and named in leftOut), never cut.
+
   GET  /bug-report.json[?project=<id>]   the parts the window offers: {parts: [{key, available, bytes, name}], folder}
   POST /bug-report {words, parts, project}
                                          the zip made: {zip, files, leftOut, trimmed}
@@ -33,6 +38,7 @@ LOG_SHARE = 0.6
 LEAST_LOG = 64 << 10          # the session before is left out when less than this is left for it
 WORDS_MAX = 20000
 PARTS = ('log', 'previous', 'setup', 'project', 'build')
+OFFERED = ('originals',)       # (offered only where there are some, and off unless ticked: asset_report.py)
 
 README = """XCOM Map Workshop bug report
 
@@ -45,6 +51,8 @@ What it holds:
   setup.json          the editor's settings and the Game install and checks results
   project/            the open project as saved, and its unsaved changes (draft.json) if it had any
   build/              the project's last build: its project, manifest, logs and what it printed
+  project/assets.json the models the project places: ids, revisions, digests, sizes, slots, collision (no file names)
+  assets/             the files of those models as your library keeps them, if you ticked them
   report.json         what is in the zip, and what was left out to keep it small
 
 Every folder of your computer is written as a placeholder: <projects>, <builds>, <cache>, <game>, <workshop>,
@@ -87,7 +95,8 @@ class BugReports:
     (tests stub it)."""
 
     def __init__(self, folder, *, log=None, projects=None, builds=None, settings=None, roots=None, doctor=None,
-                 reveal_with=None, clock=time.time):
+                 reveal_with=None, clock=time.time, assets=None):
+        self.assets = assets            # (the assets folder, a getter; None: the builds' own)
         self.folder = Path(folder)
         self.log, self.projects, self.builds = log, projects, builds
         self.settings, self.roots, self.doctor = settings, roots or (lambda: {}), doctor
@@ -120,12 +129,58 @@ class BugReports:
         if name:
             try: project_size = size(self.projects.path(project_id))
             except ProjectError: pass
-        return dict(folder=str(self.folder), parts=[
-            dict(key='log', available=current is not None, bytes=size(current), name=current.name if current else None),
-            dict(key='previous', available=before is not None, bytes=size(before), name=before.name if before else None),
-            dict(key='setup', available=True, bytes=None, name=None),
-            dict(key='project', available=bool(name), bytes=project_size, name=name),
-            dict(key='build', available=bool(build), bytes=build_size, name=(build or {}).get('variant'))])
+        offered = [dict(key='log', available=current is not None, bytes=size(current), name=current.name if current else None),
+                   dict(key='previous', available=before is not None, bytes=size(before), name=before.name if before else None),
+                   dict(key='setup', available=True, bytes=None, name=None),
+                   dict(key='project', available=bool(name), bytes=project_size, name=name),
+                   dict(key='build', available=bool(build), bytes=build_size, name=(build or {}).get('variant'))]
+        # (the original files of the models it places, named with their sizes, off unless ticked)
+        originals = self.originals(project_id) if name else []
+        if originals:
+            offered.append(dict(key='originals', available=True, checked=False, bytes=sum(b for _, _, b, _ in originals),
+                                name=None, files=[dict(name=shown, bytes=b) for _, _, b, shown in originals]))
+        return dict(folder=str(self.folder), parts=offered)
+
+    # ---- the user's assets the project uses (asset_report.py)
+    def asset_store(self):
+        root = self.assets() if self.assets else getattr(self.builds, 'assets', None)
+        if not root or not Path(root).is_dir(): return None
+        from asset_store import AssetStore
+        return AssetStore(root)
+
+    def documents(self, project_id):
+        """The project as saved and its unsaved state."""
+        out = []
+        try: out.append(self.projects.load(project_id))
+        except (ProjectError, OSError, ValueError, AttributeError): return out
+        try: draft = self.projects.recovery(project_id)
+        except (ProjectError, OSError, ValueError, AttributeError): draft = None
+        if isinstance(draft, dict) and isinstance(draft.get('document'), dict): out.append(draft['document'])
+        return out
+
+    def originals(self, project_id):
+        """[(name in the zip, path, bytes, the name the window shows)] of the placed models' files."""
+        import asset_report
+        store = self.asset_store()
+        rows = asset_report.originals(self.documents(project_id), store) if project_id and self.projects is not None else []
+        return [(arc, path, b, '%s: %s' % (arc.split('/')[1], path.relative_to(store.place('model', arc.split('/')[1])).as_posix()))
+                for arc, path, b in rows]
+
+    def asset_summary(self, project_id, text):
+        """project/assets.json's entry, or None where the project places no model."""
+        import asset_report
+        manifest = None
+        build = self.build_files(project_id)
+        for path, arc in (build or {}).get('files', []):
+            if arc == 'package/manifest.json':
+                try: manifest = json.loads(self.read(path).decode('utf-8'))
+                except ValueError: manifest = None
+        try:
+            value = asset_report.summary(self.documents(project_id), self.asset_store(), manifest,
+                                         getattr(self.builds, 'cache', None))
+        except (ProjectError, OSError, ValueError) as error:
+            value = dict(schema=asset_report.SCHEMA, error=f'{type(error).__name__}: {error}')
+        return None if value is None else ('project/assets.json', text(json.dumps(value, indent=1).encode('utf-8')))
 
     def make(self, request):
         """The zip, from {words, parts: [keys], project}: {zip, files, leftOut, trimmed}."""
@@ -133,8 +188,8 @@ class BugReports:
         words = request.get('words') or ''
         if not isinstance(words, str): raise ProjectError(400, 'The words are text.')
         asked = request.get('parts')
-        if not isinstance(asked, list) or any(p not in PARTS for p in asked):
-            raise ProjectError(400, f'The parts are some of {", ".join(PARTS)}.')
+        if not isinstance(asked, list) or any(p not in PARTS + OFFERED for p in asked):
+            raise ProjectError(400, f'The parts are some of {", ".join(PARTS + OFFERED)}.')
         project_id = request.get('project') or None
         if project_id is not None and not isinstance(project_id, str): raise ProjectError(400, 'The project is its id.')
         from version import VERSION
@@ -160,10 +215,14 @@ class BugReports:
         extra, summary = [], None
         if 'project' in asked and project_id:
             extra += self.project_entries(project_id, text)
+            if (assets := self.asset_summary(project_id, text)): extra.append(assets)
         if 'build' in asked and project_id and (build := self.build_files(project_id)):
             summary = build.get('build')
             for path, arc in build['files']:
                 data = self.read(path)
+                if arc == 'package/manifest.json':
+                    import asset_report
+                    data = asset_report.scrubbed_manifest(data)
                 extra.append((f'build/{arc}', text(data) if path.suffix in ('.json', '.log', '.txt') else data))
             if build.get('lines'): extra.append(('build/build-output.txt', text('\n'.join(build['lines']).encode('utf-8') + b'\n')))
         for arc, data in sorted(extra, key=lambda e: packed(e[1])):
@@ -173,6 +232,19 @@ class BugReports:
                 spent += size
             else:
                 left.append(arc)
+        # the original files, as asked: each whole where it fits, else named as left out (one far past the room left
+        # is not even read)
+        if 'originals' in asked and project_id:
+            for arc, path, size, _ in self.originals(project_id):
+                room = REPORT_MAX - spent
+                if size > room * 20: left.append(arc); continue
+                try: data = Path(path).read_bytes()
+                except OSError: left.append(arc); continue
+                if packed(data) <= room:
+                    files.append((arc, data))
+                    spent += packed(data)
+                else:
+                    left.append(arc)
         if 'previous' in asked and before is not None:
             room = REPORT_MAX - spent
             if room >= LEAST_LOG:

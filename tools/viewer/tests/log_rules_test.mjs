@@ -7,8 +7,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { changed, consoleWords, cut, during, errorWords, filesSummary, hubSlow, keepQueue, kindCounts, PAGE_KINDS, routeOf,
+import { changed, consoleWords, cut, during, errorWords, filesSummary, hubSlow, keepQueue, kindCounts, PAGE_KINDS, reportRows, routeOf,
          stats, TEXT_MAX } from '../web/log_rules.js';
+
+// ---- Save a bug report's rows: a project's with its name, the models' original files named with their sizes and off
+{
+  const rows = reportRows([{ key: 'project', available: true, bytes: 2048, name: 'Bar remix' },
+                           { key: 'originals', available: true, checked: false, bytes: 3 << 20,
+                             files: [{ name: 'crate: model.glb', bytes: 2 << 20 }, { name: 'post: model.glb', bytes: 1 << 20 }] }]);
+  assert.deepEqual(rows.map(r => [r.words, r.checked, r.size]), [['The open project: Bar remix', true, '2 KB'],
+    ["Its models' original files: crate: model.glb (2.0 MB), post: model.glb (1.0 MB)", false, '3.0 MB']]);
+}
 
 const here = path.dirname(fileURLToPath(import.meta.url)), web = path.join(here, '..', 'web');
 

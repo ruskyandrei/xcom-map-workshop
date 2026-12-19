@@ -118,6 +118,8 @@ export const REPORT_WORDS = {
   setup: ['Game install and checks', "The editor's settings and the Game install and checks results"],
   project: ['The open project', 'The project as saved, and its unsaved changes'],
   build: ['Its last build', "The last build's manifest, its logs and what it printed"],
+  originals: ["Its models' original files", 'The files of the models the project places, as your library keeps them: '
+              + 'each taken whole, or left out where the zip has no room. Off unless you tick it'],
 };
 
 /** A size in words: 820 KB, 3.4 MB. */
@@ -131,8 +133,10 @@ export function sizeWords(bytes) {
 export function reportRows(parts) {
   return parts.map(p => {
     const [words, title] = REPORT_WORDS[p.key] ?? [p.key, ''];
-    const named = p.name && (p.key === 'project' || p.key === 'build') ? `${words}: ${p.name}` : words;
+    const named = p.name && (p.key === 'project' || p.key === 'build') ? `${words}: ${p.name}`
+      : p.files?.length ? `${words}: ${p.files.map(f => `${f.name} (${sizeWords(f.bytes)})`).join(', ')}` : words;
+    // (a part offered off, the models' original files: ticked only by the user)
     return { key: p.key, words: named, title, size: !p.available ? 'none' : p.bytes == null ? '' : sizeWords(p.bytes),
-             checked: Boolean(p.available), disabled: !p.available };
+             checked: Boolean(p.available) && p.checked !== false, disabled: !p.available };
   });
 }

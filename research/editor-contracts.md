@@ -2591,6 +2591,18 @@ digest); a write is behind the server's same-origin check and answered with `Cac
       replaced}], written, missing, prefab?}`. Each write is logged as `asset` `do: bundle import`.
 - **A prefab's file alone** (`POST /prefabs/import`) now answers `missingModels`: the models it places that the
   library lacks.
+- **A bug report** ([asset_report.py](../tools/viewer/asset_report.py), bug_report.py):
+  - With `project`, the zip adds `project/assets.json` for a project that places models, or whose last build took
+    some: `{schema: "xcom-map-workshop/report-assets", models [{id, placements, named, library {state, revision,
+    digest, bytes, files, triangles, slots {count, names}, collision {mode, cell}}}], build [{id, state, revision,
+    digest, files, sameAsLibrary}]}`. It names no file: a record's origin and its kept source files carry the names
+    of the user's computer.
+  - The build's `package/manifest.json` in the zip names its assets' files by place (`model.glb`, `source/1`, ...).
+  - **`GET /bug-report.json`** offers, after the five parts, `{key: "originals", available, checked: false, bytes,
+    files [{name: "<id>: <file>", bytes}]}` when the open project places models the library holds.
+  - **`POST /bug-report`** takes `originals` among its parts. It adds `assets/<id>/model.glb` and
+    `assets/<id>/source/<n>`, smallest first, each whole while the zip stays under `REPORT_MAX` (9,500,000 bytes).
+    A file that does not fit is named in `leftOut` and never cut.
 - **The Tiles view** (`GET /assets/models/<id>/tiles.json?mode=&cell=&turn=<0-3>`, section 27d's route): `turn` quarter
   turns of yaw (16,384 each) about the pivot (`asset_tiles.forecast`); the answer gains `turn`, `corner`, `dims` and
   `rows` [{tile, at, filled, partly, floor, onModel, cover {way: low | high}, gaps}], a way being the world axis from
