@@ -621,6 +621,14 @@ def read(source, limits=None):
     return out
 
 
+def scene_roots(source):
+    """(the top-level nodes the file's scene draws from, its JSON document) of the .glb `source` (a path or its bytes),
+    its container and node tree checked as read checks them (_File.roots: the default scene's, the sole scene's, or
+    every node that is no node's child): model_pair.py's rule of a wreck in the same file reads the file's objects here."""
+    doc, binary = _container(file_bytes(source))
+    return _File(doc, binary, LIMITS).roots(), doc
+
+
 def helper_of(name):
     """(kind 'hull' or 'box', the drawing node's name it is for) of a collision helper's node name (HELPER), or None."""
     m = HELPER.match(name or '')

@@ -216,5 +216,70 @@ class ChangeLists(unittest.TestCase):
         self.assertIn('durability', [f[0] for f in op.fields])
 
 
+class Pairs(fx.Computer):
+    """A file holding a wreck beside its model (asset_pairs.py, D26, stage B3): `mapmaker asset import` makes the two,
+    by default and with --pair, says so in its result, and with --as-one makes one model of the whole file."""
+
+    def setUp(self):
+        super().setUp()
+        self.ws = self.workspace()
+        self.file = self.home / 'downloads' / 'Crate.glb'
+        self.file.parent.mkdir()
+        from shared_fixtures import pair_model
+        self.file.write_bytes(pair_model())
+
+    def asset(self, *argv):
+        return main_json('asset', *argv, '--workspace', self.ws.root)
+
+    def test_a_pair_is_imported_by_default_and_said(self):
+        code, answer = self.asset('import', self.file, '--preview')
+        self.assertEqual((code, answer['status']), (0, 'ok'), answer)
+        self.assertEqual((answer['data']['id'], answer['data']['pair']['wreck']['id']), ('crate', 'crate-wreck'))
+        self.assertIn('Would import Crate.glb as model crate (12 triangles) and its wreck crate-wreck', answer['summary'])
+        self.assertFalse((self.ws.assets / 'models').exists())
+        code, answer = self.asset('import', self.file, '--tag', 'Prop')
+        self.assertEqual((code, answer['revision']), (0, 1), answer)
+        pair = answer['data']['pair']
+        self.assertEqual((pair['wreck']['id'], pair['wreck']['revision'], pair['objects']),
+                         ('crate-wreck', 1, dict(whole=['Crate'], wreck=['Crate_wreck'])))
+        self.assertEqual(pair['breaks'], dict(hitPoints=90, wreck=dict(asset='crate-wreck', revision=1)))
+        self.assertIn('and its wreck crate-wreck', answer['summary'])
+        self.assertTrue(any(n['code'] == 'pair' and '--as-one' in n['message'] for n in answer['findings']), answer['findings'])
+        store = asset_store.AssetStore(self.ws.settings()['assets'])
+        self.assertEqual(store.load('model', 'crate')['breaks']['wreck'], dict(asset='crate-wreck', revision=1))
+        code, shown = self.asset('show', 'crate')
+        self.assertEqual(code, 0, shown)
+        self.assertTrue(any('leaves its wreck crate-wreck' in n['message'] for n in shown['findings']), shown['findings'])
+
+    def test_as_one_imports_the_whole_file_and_pair_refuses_a_plain_one(self):
+        code, answer = self.asset('import', self.file, '--as-one')
+        self.assertEqual((code, answer['data']['pair'], answer['data']['facts']['triangles']), (0, None, 36), answer)
+        store = asset_store.AssetStore(self.ws.settings()['assets'])
+        self.assertNotIn('breaks', store.load('model', 'crate'))
+        plain = self.home / 'downloads' / 'Box.glb'
+        plain.write_bytes(box_model())
+        code, answer = self.asset('import', plain, '--pair')
+        self.assertNotEqual(code, 0, answer)
+        self.assertEqual(answer['data']['code'], 'no-pair', answer)
+        self.assertIn('--as-one', answer['next'])
+        code, answer = self.asset('import', plain)          # (a plain file is one model, as always)
+        self.assertEqual((code, answer['data']['pair']), (0, None), answer)
+
+    def test_a_gltf_with_its_files_is_imported_as_a_pair_keeping_its_sources(self):
+        import json
+        import model_file
+        doc, binary = model_file._container(self.file.read_bytes())
+        doc['buffers'] = [dict(byteLength=len(binary), uri='crate.bin')]
+        folder = self.home / 'downloads' / 'crate gltf'
+        folder.mkdir()
+        (folder / 'crate.gltf').write_text(json.dumps(doc), encoding='utf-8', newline='\n')
+        (folder / 'crate.bin').write_bytes(bytes(binary))
+        code, answer = self.asset('import', folder / 'crate.gltf', '--name', 'Crate')
+        self.assertEqual((code, answer['data']['pair']['wreck']['id']), (0, 'crate-wreck'), answer)
+        store = asset_store.AssetStore(self.ws.settings()['assets'])
+        self.assertEqual([r['name'] for r in store.load('model', 'crate')['origin']['sources']], ['crate.gltf', 'crate.bin'])
+        self.assertEqual(store.load('model', 'crate-wreck')['origin']['file'], 'crate.gltf')
+
+
 if __name__ == '__main__':
     unittest.main()

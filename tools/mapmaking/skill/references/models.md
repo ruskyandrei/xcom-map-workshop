@@ -177,6 +177,13 @@ nothing or another model of the workspace as its wreck where it stood, with an e
   burns a turn before it explodes. `mapmaker asset show <id>` says each preset's state (`data.breakPresets`: name,
   label, offered, words); a name the editor does not offer is kept in the record and built without it, and the compile
   says so (`break-preset-waits`).
+- A file can hold the model and its wreck together: its top-level objects named `<name>_wreck` or `<name>_destroyed`
+  (any case) beside the others. `mapmaker asset import <file>` then makes both, written together: the model from the
+  others, breaking at 90 hit points and leaving the wreck, and its wreck (`<id>-wreck`, named "<name> wreck") from those,
+  standing where the file puts it. Its result says so (`data.pair`: the wreck's id and revision, the objects each was
+  made from, the model's `breaks`; a `pair` note) and `--preview` says it first. `mapmaker asset import <file> --as-one`
+  imports the whole file as one model instead; `--pair` asks for the pair and stops (`no-pair`) on a file holding none.
+  Name the wreck's objects so in Blender before exporting: an object below the top level is part of whatever holds it.
 - A wreck is built with no baked light of its own: the scene lights it, flat and dark, as the game's alien cover is.
 - `--baked-shadow none` makes a breaking model cast no baked shadow, before it breaks or after: as the game's own
   props do, a model that is gone leaves its baked shadow on the ground (`--baked-shadow kept`, the default), which is

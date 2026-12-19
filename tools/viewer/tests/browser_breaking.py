@@ -20,6 +20,11 @@ the small blast; its ring and tiles in the asset view, and round a placement of 
 to the Build's request (the project saved and compiled by the compiler itself over the run's scratch library and cache:
 its footprint, the blast's place and radius break_presets.placed_blasts gives).
 
+A wreck in the same file (stage B3, check_pair): a .glb holding a crate and a top-level Crate_wreck chosen through the
+Assets side's Import: the window's Wreck row offers A model and its wreck (the rows above it the whole half's) or One
+model (the whole file's), and Import as the pair makes both, the whole one leaving the other; its Reimport from a new
+pair file offers This model and its wreck, and saves both, the model pointing at its wreck's new revision.
+
 The run's server holds the fixture model in its scratch assets folder (browser_smoke.py ALL_RUNS: assets=True); a
 server without it skips the check. Every model it makes is named after the run, so it runs again on the same server."""
 import json
@@ -572,6 +577,61 @@ def check_small(ctx, fixture, stamp):
         page.close()
 
 
+def check_pair(ctx, stamp):
+    """A model and its wreck imported from one file, and reimported (the module's notes)."""
+    import tempfile
+    from browser_assets import assets_side, import_file, listing
+    sys.path.insert(0, str(HERE.parents[1] / 'tests'))
+    import shared_fixtures as sf
+    errors = []
+    page = open_viewer(ctx.browser, ctx.page.url, errors)
+    name = f'Smoke pair {stamp}'
+    try:
+        with tempfile.TemporaryDirectory(prefix='smoke-pair-') as folder:
+            first, second = Path(folder) / 'smoke-pair.glb', Path(folder) / 'smoke-pair v2.glb'
+            first.write_bytes(sf.pair_model())
+            second.write_bytes(sf.pair_model(size=(3.0, 1.0, 2.0)))
+            assets_side(page)
+            import_file(page, first)
+            row = page.locator('#assetImportFound .pairrow')
+            assert 'Crate_wreck beside Crate' in row.inner_text(), row.inner_text()
+            assert page.locator('.pairchoice button.on').inner_text() == 'A model and its wreck'
+            found = page.locator('#assetImportFound').inner_text()
+            assert '12 in 1 part' in found, found                       # (the whole half's triangles)
+            page.locator('.pairchoice button[data-pair="one"]').click()
+            assert '36 in 3 parts' in page.locator('#assetImportFound').inner_text()
+            assert page.locator('.pairchoice button.on').inner_text() == 'One model'
+            page.locator('.pairchoice button[data-pair="pair"]').click()
+            assert '12 in 1 part' in page.locator('#assetImportFound').inner_text()
+            page.locator('#assetImportName').fill(name)
+            page.locator('#assetImportOk').click()
+            page.wait_for_selector('#assetImportDialog', state='hidden', timeout=60000)
+            models = {m['name']: m for m in listing(page)['models']}
+            whole, wreck = models[name], models[f'{name} wreck']
+            record = page.evaluate(f"() => fetch('/assets/models/{whole['id']}.json', {{ cache: 'no-store' }}).then(r => r.json())")
+            assert record['breaks'] == dict(hitPoints=90, wreck=dict(asset=wreck['id'], revision=1)), record['breaks']
+            # the reimport of the whole one: both offered, both saved
+            page.wait_for_selector(f'#openAssetCards .card[data-id="{whole["id"]}"]', timeout=60000)
+            page.locator(f'#openAssetCards .card[data-id="{whole["id"]}"]').click()
+            with page.expect_file_chooser() as chooser:
+                page.locator('#openAssetActs button', has_text='Reimport').click()
+            chooser.value.set_files(str(second))
+            page.wait_for_selector('#assetImportDialog:not([hidden])', timeout=20000)
+            page.wait_for_function("() => !document.querySelector('#assetImportFound').hidden", timeout=120000)
+            assert page.locator('.pairchoice button.on').inner_text() == 'This model and its wreck'
+            assert f'its wreck {name} wreck from Crate_wreck' in page.locator('#assetImportFound .pairrow').inner_text()
+            page.locator('#assetImportOk').click()
+            page.wait_for_selector('#assetImportDialog', state='hidden', timeout=60000)
+            got = page.evaluate("ids => Promise.all(ids.map(id => fetch(`/assets/models/${id}.json`, { cache: 'no-store' }).then(r => r.json())))",
+                                [whole['id'], wreck['id']])
+            assert (got[0]['revision'], got[1]['revision']) == (2, 2), [g['revision'] for g in got]
+            assert got[0]['breaks']['wreck'] == dict(asset=wreck['id'], revision=2), got[0]['breaks']
+            key(page, 'Escape')
+        assert not errors, errors
+    finally:
+        page.close()
+
+
 def check_breaking(ctx):
     errors = []
     if not ctx.args.projects:
@@ -601,6 +661,7 @@ def check_breaking(ctx):
             builder.close()
         check_build(page, m, blast, b, stamp)
         check_small(ctx, FIXTURE, stamp)
+        check_pair(ctx, stamp)
         assert not errors, errors
     finally:
         page.close()

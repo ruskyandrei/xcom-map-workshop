@@ -12,9 +12,12 @@ reads, behind the server's same-origin check); each write names the asset in the
     check(store, cache, token)                 GET /assets/uploads/<token>.json: what the reader found (found) or why
                                                it refuses the file (refused: the reader's code, message, where and
                                                remedy, and a limit's limit and found). A refused file is let go there
-                                               and then: nothing of it is kept.
-    import_upload(store, token, body)          POST /assets/uploads/<token>/save {name, tags}: the file read again by
-                                               the store's import and kept as a new model; the upload let go either way.
+                                               and then: nothing of it is kept. A file holding a wreck beside its model
+                                               (asset_pairs.py, D26) adds `pair`: its halves' objects, ids and rows.
+    import_upload(store, token, body)          POST /assets/uploads/<token>/save {name, tags, as?}: the file read again
+                                               by the store's import and kept as a new model, or with `as` 'pair' as
+                                               a model and its wreck (asset_pairs.import_pair; absent or 'one': one
+                                               model); the upload let go either way.
     discard(store, token)                      DELETE /assets/uploads/<token>: Cancel. An upload left UPLOAD_HOURS is
                                                let go by the next one.
     save_edit(store, aid, body)                PUT /assets/models/<id>.json {expectedRevision, changes, asNew?}: the
@@ -253,6 +256,10 @@ def check(store, cache, token, weigh=None):
         made = None
     out = dict(head, ok=True, id=preview['id'], name=record['name'], tags=record['tags'], exists=preview['exists'],
                found=found_of(model, data, record, made))
+    import asset_pairs      # (a wreck in the same file: the window offers a model and its wreck, stage B3)
+    pair = asset_pairs.check_pair(store, data, meta.get('fileName'), found_of)
+    if pair:
+        out['pair'] = pair
     if weigh is not None:
         try:
             out['weight'] = weigh(dict(digest_record, id=preview['id']), data, digest)
@@ -278,22 +285,37 @@ def _tags(value):
 
 
 def import_upload(store, token, body):
-    """The file waiting as `token` imported as a new model named `body.name`, tagged `body.tags`; let go either way."""
+    """The file waiting as `token` imported as a new model named `body.name`, tagged `body.tags` (with `body.as`
+    'pair', as a model and its wreck: asset_pairs.py); let go either way."""
     if not isinstance(body, dict):
         raise ProjectError(400, 'Send {name, tags}.')
+    import asset_pairs
+    how = body.get('as') or 'one'
+    if how not in asset_pairs.CHOICES:
+        raise ProjectError(400, 'as is one of %s.' % ', '.join(asset_pairs.CHOICES))
     path, meta = _staged(store, token)
     name = _words(body.get('name') or Path(meta.get('fileName') or 'Model').stem, 120, 'a name')
     began = time.perf_counter()
     try:
-        answer = store.import_model(path.read_bytes(), name=name, tags=_tags(body.get('tags')),
-                                    file_name=meta.get('fileName'))
+        if how == 'pair':
+            answer = asset_pairs.import_pair(store, path.read_bytes(), name=name, tags=_tags(body.get('tags')),
+                                             file_name=meta.get('fileName'))
+        else:
+            answer = store.import_model(path.read_bytes(), name=name, tags=_tags(body.get('tags')),
+                                        file_name=meta.get('fileName'))
     except OSError as error:
         raise ProjectError(500, f'The file waiting to be imported can\'t be read: {os_reason(error)}.') from None
     finally:
         discard(store, token, why=None)
+    out = dict(kind='model', id=answer['id'], name=name, revision=answer['revision'], digest=answer.get('digest'))
+    if how == 'pair':
+        wreck = answer['pair']['wreck']
+        _log('import', wreck['id'], name=wreck['name'], revision=wreck['revision'], wreckOf=answer['id'])
+        out['pair'] = dict(wreck=dict(id=wreck['id'], name=wreck['name'], revision=wreck['revision']),
+                           objects=answer['pair']['objects'])
     _log('import', answer['id'], name=name, revision=answer['revision'], bytes=meta.get('bytes'),
          seconds=round(time.perf_counter() - began, 2))
-    return dict(kind='model', id=answer['id'], name=name, revision=answer['revision'], digest=answer.get('digest'))
+    return out
 
 
 def merged_record(current, changes):

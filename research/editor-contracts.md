@@ -3282,6 +3282,36 @@ own about which model may be a wreck or what a save refuses: it asks the server.
     offers Open the asset to make it break.
   - Tactical Preview's cover before and after a break is not offered: it reads the built grid, and a grid of the map
     after the break is one no Build makes yet.
+- **A wreck in the same file** (stage B3, the plan's D26; [asset_pairs.py](../tools/viewer/asset_pairs.py), the rule in
+  [model_pair.py](../tools/bake/model_pair.py)): a file whose top-level objects (the scene's roots, as the one checked
+  reader takes them: `model_file.scene_roots`) include some named `<name>_wreck` or `<name>_destroyed` (any case,
+  Blender's `.001` passed over) beside others holds a model and its wreck. A collision helper goes with the half that
+  draws what it names; an object below the top level is part of what holds it; a file of only one half is one model.
+  - Each half is made a self-contained `.glb` of its own objects, the materials, textures, samplers and pictures they
+    use, and the buffer views they read (`subset`), and read whole by the reader before anything is written.
+  - The import's check (`GET /assets/uploads/<token>.json`) adds `pair: {default: 'pair', objects: {whole, wreck},
+    ids: {whole, wreck}, names: {whole, wreck}, exists, whole, wreck}` (each half's found rows, as `found`'s); the
+    save (`POST /assets/uploads/<token>/save {name, tags, as}`) with `as: 'pair'` writes both together
+    (AssetStore.commit_many, the wreck first): the whole model named as given, breaking at 90 hit points
+    (`DEFAULT_HIT_POINTS`) and leaving `{asset: <wreck id>, revision: 1}`; the wreck named `<name> wreck`, its id
+    `<id>-wreck` where an id is given, else one made free from its name. Both take the file's origin as pivot and size
+    1, so the wreck stands where the file puts it against the model and no `wreckOffset` is written (`offset_between`
+    makes one where their pivots or sizes differ). `as` absent or `'one'` imports the whole file as one model, as
+    before; it answers `pair: {wreck: {id, name, revision}, objects}` for a pair.
+  - A reimport's preview (`GET /assets/models/<id>/reimport.json`) of a model that leaves a wreck the library holds,
+    from a file holding a pair, adds `pair: {default: 'both', objects, wreck: {id, name, revision, users}, whole,
+    wreckPreview}` (`whole` and `wreckPreview` each asset_reimport.preview_of's, of the whole half over the model and of
+    the wreck half over its wreck; `users` the other models leaving the same wreck, which take the new one too). The
+    reimport (`POST /assets/models/<id>/reimport {..., both: true, wreckRevision}`) writes both together, each keeping
+    what was set on it (asset_reimport.plan), the model's `breaks.wreck` pointing at its wreck's new revision; a wreck
+    saved since (`wreckRevision`) refuses both (409 conflict), a model that leaves no wreck is refused (422 `no-wreck`).
+  - The Import window ([asset_pair_choice.js](../tools/viewer/web/asset_pair_choice.js), called where
+    [asset_import.js](../tools/viewer/web/asset_import.js) lists a check's rows and sends its button): a Wreck row naming
+    the objects, with A model and its wreck (chosen first) or One model, This model and its wreck (chosen first) or This
+    model alone for a reimport; the rows above it are the choice's (the whole half's, or the whole file's).
+  - `mapmaker asset import <file>` imports such a file as the pair by default (`--as-one`: one model; `--pair`: the pair,
+    stopping with `no-pair` on a file holding none), its result's `data.pair` naming the wreck, the objects and the
+    model's `breaks`, a `pair` note saying what was made. The map maker has no reimport.
 - **For agents:** `mapmaker shots asset <id> --wreck` takes the Wreck view (`wreck.png`, its shots.json entry giving the
   wreck, its offset and its tiles' counts). The test hooks are `viewer.assetView.info().breaking` (`left`, `breaks`,
   `open`, `choices`, `check`, `ring`, `popover`, `play`, `weight`, `wreckView`), `viewer.assetView.setWreck(on)`,

@@ -234,9 +234,24 @@ def run_import(args):
     try:
         if gltf:
             name, sizes, read = _gltf_files(source, args.more)
+            if not getattr(args, 'as_one', False):
+                # (a .gltf made one .glb first, as import_gltf makes it, to read its objects)
+                import model_bundle
+                made = model_bundle.bundle(name, sizes, read)
+                if getattr(args, 'pair', False) or model_pair_of(made['glb']):
+                    stored = model_bundle.stored_names(made['sources'])
+                    extra = dict(files={stored[s['name']]: s['data'] for s in made['sources']},
+                                 sources=[dict(file=stored[s['name']], name=s['name']) for s in made['sources']],
+                                 notes=made['notes'])
+                    return _import_pair(args, result, store, source, made['glb'], Path(name).name, extra, options)
             answer = store.import_gltf(name, sizes, read, **options)
         else:
+            if not getattr(args, 'as_one', False) and (getattr(args, 'pair', False) or model_pair_of(source)):
+                return _import_pair(args, result, store, source, source, source.name, None, options)
             answer = store.import_model(source, **options)
+    except model_file.ModelError as error:
+        raise Stop(FAILED, 'This model can\'t be imported: %s' % error, code=error.code,
+                   next='fix the file as the message says and import it again (nothing was written)')
     except ProjectError as error:
         stop = stopped(error)
         if error.status == 422 and error.extra.get('where'):
@@ -264,8 +279,66 @@ def run_import(args):
         return result
     result.revision = answer['revision']
     result.keep(store.place('model', answer['id']), 'the asset\'s folder')
+    result.data['pair'] = None
     result.summary = 'Imported %s as model %s (revision %d, %d triangles); the workspace keeps its own copy.' % (
         source.name, answer['id'], answer['revision'], facts['triangles'])
+    result.next = 'mapmaker asset show %s' % answer['id']
+    return result
+
+
+def model_pair_of(source):
+    """Whether the .glb `source` (a path or its bytes) holds a wreck beside its model (model_pair.halves); a file the
+    reader refuses is left to the import to refuse."""
+    import model_pair
+    try:
+        return model_pair.halves(source) is not None
+    except (model_file.ModelError, OSError):
+        return False
+
+
+def _import_pair(args, result, store, source, data, file_name, extra, options):
+    """A file holding a wreck beside its model imported as the two (asset_pairs.import_pair), said in the result."""
+    import asset_pairs
+    try:
+        answer = asset_pairs.import_pair(store, data, file_name=file_name, extra=extra, **options)
+    except ProjectError as error:
+        stop = stopped(error)
+        if error.extra.get('code') == 'no-pair':
+            stop.next = 'mapmaker asset import "%s" --as-one' % source
+        elif error.status == 422 and error.extra.get('where'):
+            stop.next = 'fix the file as the message says and import it again (nothing was written)'
+        raise stop
+    pair, facts = answer['pair'], answer['facts']
+    wreck = pair['wreck']
+    for side, rec in (('model', answer), ('wreck', wreck)):
+        for note in rec['facts']['notes']:
+            result.note(note['code'], ('its wreck: ' if side == 'wreck' else '') + note['message'], where=note['where'])
+    report_slots(result, facts.get('slots') or [])
+    result.data.update({k: v for k, v in answer.items() if k != 'pair'}, file=str(source))
+    result.data['pair'] = dict(wreck=dict(id=wreck['id'], name=wreck['name'], revision=wreck.get('revision'),
+                                          exists=wreck.get('exists'), triangles=wreck['facts']['triangles']),
+                               objects=pair['objects'], breaks=answer['record']['breaks'])
+    objects = lambda side: ', '.join(pair['objects'][side][:6]) + (' ...' if len(pair['objects'][side]) > 6 else '')  # noqa: E731
+    result.note('pair', 'the file holds a wreck beside its model: model %s from %s, its wreck %s from %s; it breaks at %d '
+                'hit points and leaves the wreck where the file puts it (mapmaker asset set %s --hit-points <n>, '
+                '--effect, --blast to change it; --as-one imports the whole file as one model)' % (
+                    answer['id'], objects('whole'), wreck['id'], objects('wreck'), answer['record']['breaks']['hitPoints'],
+                    answer['id']))
+    if args.preview:
+        for rid, taken in ((answer['id'], answer['exists']), (wreck['id'], wreck['exists'])):
+            if taken:
+                result.warn('id-taken', 'the workspace has a model %s already: the import would be refused' % rid)
+        result.summary = ('Would import %s as model %s (%d triangles) and its wreck %s (%d triangles). Nothing was written.'
+                          % (source.name, answer['id'], facts['triangles'], wreck['id'], wreck['facts']['triangles']))
+        result.next = 'mapmaker asset import "%s"%s' % (source, ' --id <another id>' if answer['exists'] or wreck['exists'] else '')
+        return result
+    result.revision = answer['revision']
+    result.keep(store.place('model', answer['id']), 'the asset\'s folder')
+    result.keep(store.place('model', wreck['id']), 'its wreck\'s folder')
+    result.summary = ('Imported %s as model %s (revision %d, %d triangles) and its wreck %s (revision %d, %d triangles): '
+                      '%s breaks and leaves %s; the workspace keeps its own copies.' % (
+                          source.name, answer['id'], answer['revision'], facts['triangles'], wreck['id'],
+                          wreck['revision'], wreck['facts']['triangles'], answer['id'], wreck['id']))
     result.next = 'mapmaker asset show %s' % answer['id']
     return result
 
@@ -641,7 +714,11 @@ def add_commands(commands):
         'asset\'s source/. Refused, with what to do and nothing written, when the file is not one the reader takes: '
         'skins or shape keys, compression, more than 250,000 triangles (each instance counted), 16 materials, 4,096 '
         'pixels a picture\'s side or 256 MiB. --preview says what would be imported and writes nothing. The original '
-        'files are never referred to again. '
+        'files are never referred to again. A file whose top-level objects include some named <name>_wreck or '
+        '<name>_destroyed (any case) beside others holds a model and its wreck: it is imported as two models, the whole '
+        'one from the others (breaking at 90 hit points and leaving the other) and its wreck from those (id <id>-wreck, '
+        'named "<name> wreck"), the wreck standing where the file puts it, both written together; --as-one imports the '
+        'whole file as one model instead (--pair asks for the pair and refuses a file that holds none). '
         'A bundle (.zip: models and a prefab exported by the editor or by mapmaker asset export or prefab export '
         '--with-assets) is checked whole first (its manifest, every file\'s size and SHA-256, each model through the '
         'reader and the store\'s checks; a path outside it, a file cut short or larger than it may be refuses it whole), '
@@ -666,6 +743,12 @@ def add_commands(commands):
     p.add_argument('more', type=Path, nargs='*', metavar='<file>',
                    help='a .gltf\'s files (its buffers and pictures), when not every file of its folder is to be read')
     p.add_argument('--preview', action='store_true', help='say what would be imported, and write nothing')
+    pairing = p.add_mutually_exclusive_group()
+    pairing.add_argument('--pair', action='store_true', help='a file holding a wreck beside its model (top-level objects '
+                         'named <name>_wreck or <name>_destroyed): import it as the model and its wreck, refused when it '
+                         'holds none (the default for such a file)')
+    pairing.add_argument('--as-one', action='store_true', help='import the whole file as one model, a wreck it holds '
+                         'included')
     p.add_argument('--keep-both', action='store_true', help='a bundle: keep the workspace\'s asset of a taken id and take '
                    'the incoming one under a new id')
     p.add_argument('--replace', action='store_true', help='a bundle: make the incoming asset of a taken id the workspace\'s '
