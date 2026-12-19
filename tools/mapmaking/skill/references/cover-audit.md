@@ -9,8 +9,9 @@ side? It also covers cover blocks, Blockers and invisible floors, groups that br
 
 Use `mapmaker tactical pair <key> --from 3 8 0 --to 4 3 0 --both-directions --json`.
 Keep the target fixed and change the standing shooter. The best-facing side can be low even with
-a high side present. Compare targetFaces, selectedFace, effectiveCover and coverReason. A lean
-moves only the firing origin. Native flank geometry can disagree with the LWR flanker list,
+a high side present. Compare targetFaces, selectedFace, effectiveCover and coverReason.
+`standingVisible` means the shooter can stay put. The sight test also checks positions the
+target can lean into. Native flank geometry can disagree with the LWR flanker list,
 especially up close. Adjacent shots may show Point Blank instead of Flanking in LWR. Ask for a fresh battle on the same build, mission and intact tiles and compare
 the actual shot summary. Do not infer cover from a shield or hit chance alone.
 If only a lean gives sight, repeat the query with --occupied on its firingTile. A teammate there
@@ -23,6 +24,20 @@ faces -X,+Y. Its left lean looks from the tile at +Y. Check the reverse shot too
 
 An intent can add `"pairs":[{"from":[3,8,0],"to":[4,3,0],"los":"clear","effectiveCover":"low"}]`.
 This uses the package. The existing sight assertions still trace collision. Unknown evidence is skipped.
+
+## Sloping roofs and ramps
+
+When a stepped row of cover blocks takes over sight from a slope, check through the middle
+and both ends, straight through the roof, and along the slope. Use the pair command above in
+both directions. Compare shots through the roof with the original map. Keep a clear uphill
+shot as a control. Change the top of the strip that misses a sight check first. Lifting the
+whole row can block sight along the slope and take away a step.
+
+On a quick build, compare a straight and a diagonal step uphill and downhill with the original.
+Check the route cost and first step. A long detour can reach the same tile. Run
+`mapmaker check build <key>` and check every ladder in both directions. A long cover block
+can cause tiles beyond its ends to be rebuilt. Read the startup warnings too. The spawn
+check can run before the battle restores a ladder link.
 
 ## The procedure
 

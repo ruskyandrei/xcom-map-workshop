@@ -12,6 +12,9 @@ Statuses:
 
 ## Open now
 
+- F-426 (19 December, [EXP-180](experiments/EXP-180-wildfire-roof-sight.md)). Rebuilding a wide
+  roof can reach ladders outside the area checked for rebuild order. Check build predicted lost
+  downward links on the crashed supply ship (KB-105).
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
   [EXP-160](experiments/EXP-160-startup-grid.md) repeated the failure. The landed layout played up to 20.
@@ -3380,6 +3383,31 @@ What was read afterwards:
   so now.
 
 ## Tiles, cover and placement
+
+### F-425 · Three low strips close sight through a sloping cargo roof
+
+**Verified** for the sampled shots and moves on `CSupplyShip_Wildfire` (19 December 2026,
+[EXP-180](experiments/EXP-180-wildfire-roof-sight.md)). With sight off on three roof panels,
+lifting an entire stepped assembly by four units closed 1,202 unintended wall-to-roof pairs
+in the preview. It also cut 21 straight uphill steps and blocked 3,620 previously clear
+directions on the roof. Raising just the outer lip to world Z 415 closed the original set.
+Two end strips at the same height caught another 30 pairs. Trimming other blocks preserved
+the original movement links. The game offered a 60% shot through one end before the end
+change. The final checks covered that corner, both directions through the long side, a shot
+up the slope and movement up it. The exhaustive comparisons were offline.
+
+### F-426 · The rebuild can reach ladders outside the edited pieces
+
+**Open** (19 December 2026, KB-105, [EXP-180](experiments/EXP-180-wildfire-roof-sight.md)).
+On the same ship, Check build predicted that two original ladders would lose their way down
+after the roof edits. Including those ladders in the rebuild exposed another two.
+[`flag_ladders`](../tools/editor/floor_edits.py) selects ladders near changed flag boxes.
+[`rebuild_order`](../tools/bake/native_copy.py) follows the larger areas the game visits.
+The foot can precede the top there (F-60). Moving all four to their existing tile centres by
+less than 0.15 units apiece kept every predicted climb both ways. A soldier reached the
+ground at one of them in game. That test cannot distinguish a climb from a drop.
+The workaround protects links after the rebuild. The spawn check reads the stored links
+earlier and could not reach the roof in the offline check.
 
 ### F-421 · A landing added with Tile snap misses the tile centres
 

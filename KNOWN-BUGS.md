@@ -9,6 +9,20 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-105 · Rebuilding a wide roof can cost an untouched ladder its way down
+
+- **What happens.** After a change to roof sight and the addition of long cover blocks, Check build
+  predicts a climb up but no climb down on ladders away from the changed roof. A drop may still work.
+- **Since.** Seen on 19 December 2026 in Workshop 0.11.1. The first affected version is unknown.
+- **Workaround.** Check every ladder on the built map. On the tested ship, centring the affected
+  ladders on their existing tiles with Snap off put their tops first in the rebuild. Recheck the
+  endpoints and the whole ladder list after each build. The rebuilt area can change again.
+  Check startup access separately. The test build still lacks some links during the spawn check.
+- **Cause.** The game can rebuild tiles beyond the boxes used to select original ladders for
+  ordering. Rebuilding the foot before the top can lose the link down.
+- **Finding.** [F-426](research/findings-register.md#tiles-cover-and-placement) and
+  [EXP-180](research/experiments/EXP-180-wildfire-roof-sight.md). The missing link is a prediction.
+
 ### KB-76 · A battle on a tall grid can stop before the first turn
 
 - **What happens.** On one 86 × 80 × 21 site both Scout missions closed during startup. The landed
