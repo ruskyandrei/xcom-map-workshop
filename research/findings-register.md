@@ -7412,6 +7412,36 @@ KB-123).
 - **The fix.** A save puts off any look that is waiting and lets go of one in flight (`bake.saving()`); the model
   read again after the save looks for its own (`loaded`). The same check passes, with no answer of 400 or above.
 
+## A wall's trims, body and fragments (the asset library plan, stage M3b)
+
+### F-851 · A made wall carries none of its donor's brick chunks: it names their meshes, and no component places them
+**Measured** (19 December 2026, offline, stage M3b: the baked and quick builds of EXP-200's trial on URB_TruckStop_EWI,
+19 made walls cloned from URB_Bar's and URB_ResearchOutpost's `XComDecoFracLevelActor`s, read back; the two donors in
+the install; the class layouts in the install's `XComGame.upk`; nothing played).
+- **What a donor has.** Each donor wall has its chunks (F-231) and debris piles as components of its map's
+  `XComLevelVolume`, not of the wall: URB_Bar's crown wall (`XComDecoFracLevelActor_14`, 77 fragments) an
+  `XComFracDecoComponent` of 48 chunks, one on each of 48 fragments, none drawn, and an empty one saved
+  `bCreatedPostLightmapBake`, with two `XComFracDebrisComponent`s of 11 and 1 piles; the research outpost's wall
+  (85 fragments) 38 chunks and 8 and 3 piles, the same way. A component names its wall (`m_DecoFracParent`) and the
+  wall's mesh component (`m_FracturedStaticMeshComponent`); the wall's class has no property naming its components
+  (its script's members: the meshes `m_DecoMesh`, `m_DebrisWholeMesh`, `m_DebrisHalfMeshes`,
+  `m_PartialCoverDebrisMeshes`, switches such as `bEnableDecoMeshes` and `bForceDecoVisible`, and fitting numbers).
+- **What a made wall carries.** In both builds none of the 54 deco and debris components on the map's level volume
+  names a made wall or a made wall's mesh component: all name 20 of the map's own walls. A made wall's actor keeps
+  its donor's meshes (`destBrickChunk_HD`, `BrickPile_C`, the half and partial-cover piles) and switches, and its own
+  `FragmentColumns`, which the Build writes from the made mesh's own fragments (frac_walls `columns`). So a made wall
+  points at no chunk, and nothing a project changes about its outline or its fragments (a face's trims, Trims None, a
+  fragments preset, a mirrored or split wall) can leave it pointing at chunks that no longer fit: there are none to
+  go stale. The donor's components stay with the donor, in the donor's map.
+- **What is not known.** Whether the game makes chunks and piles at run time for a wall that has no component (its
+  components' script has `InitializeInstances` and `UpdateInstancesRuntime`): if it does, it makes them from the
+  wall's own mesh and fragments as they are, so they fit; if not, a made wall's broken edges are bare where a map's
+  own brick wall shows chunks. Nothing in EXP-195 or EXP-200's pictures of made walls' breaks says which. EXP-203
+  looks at a made brick wall's broken edge beside the map's own broken wall.
+- **What follows:** nothing to keep whole for stage M3b. A Build that writes chunks of its own for made walls (the
+  wall chunks plan's "the editor's own walls") would place them from the made mesh's fragments at the Build, so it
+  follows every outline and fragments choice by the same rule.
+
 ## Models that break (the asset library plan, stage B0)
 
 Read offline on 18 December 2026 over the 152 maps a project can be made on (41,262 props), with
