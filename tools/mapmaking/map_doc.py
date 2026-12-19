@@ -26,7 +26,7 @@ import json
 import math
 import uuid
 
-from piece_sources import P, copy_records, durability_field, yaw, zoned
+from piece_sources import P, bodied, copy_records, durability_field, yaw, zoned
 import game_scene
 
 TILE, LEVEL = game_scene.TILE, game_scene.LEVEL
@@ -208,18 +208,21 @@ class Doc:
         return actor
 
     def wall(self, look, x, y, z, deg, length, height=256, openings=(), blasts=None, tag='wall', thick=8, x0=0, bottom=-16,
-             tall='repeat', sides=None, durability=None, materials=None):
+             tall='repeat', sides=None, durability=None, materials=None, trims=None, fragments=None):
         """A wall made from numbers in a wall look, drawn from (x, y, z) toward `deg` for `length`, `thick` to each
         side of that line, from `bottom` to `height` about z. `openings`: [{x0, x1, z0, z1}] along it. `sides`: what
         each face shows ({'A': ..., 'B': ...}); face A is the one toward +y of a wall drawn toward +x.
         `durability` is 'default', 'indestructible' or 1 to 2147483647 HP per fragment. `materials`: game materials
-        on its zones by path, {'A': path, 'B.band': path, 'trim': path, 'inside': path} (piece_sources.zoned: a face's
-        surface and band, its trim, the faces a break shows; the look's own stays where none is named)."""
+        on its zones by path, {'A': path, 'B.band': path, 'A.trim': path, 'trim': path, 'inside': path}
+        (piece_sources.zoned: a face's surface and band, a face's trims alone, the wall's top and the trims no face
+        names, the faces a break shows; the look's own stays where none is named). `trims`: each face's trims apart
+        from what it shows, {'A': 'none'} (none: the face flat from foot to top), a side of its own look ('A', 'B') or
+        {'look': a look, 'side': 'A'}; `fragments`: 'smaller' or 'larger' pieces than its look's (piece_sources.bodied)."""
         g = {'kind': 'fracWall', 'version': 5,
              'wall': {'x0': x0, 'x1': length, 'openings': [dict(o) for o in openings], 'seed': 100000 + self.serial + 1, 'free': 1,
                       'y0': -thick, 'y1': thick, 'z0': bottom, 'z1': height, 'tall': tall, 'look': {'mesh': look['mesh'], 'measure': 1}}}
         if sides: g['wall']['sides'] = dict(sides)
-        g = zoned(g, materials, tag)
+        g = bodied(zoned(g, materials, tag), trims, fragments, tag)
         return self._made(look, g, x, y, z, deg, tag, blasts=blasts, box=[x0, length, -thick, thick, bottom, height], durability=durability)
 
     def slab(self, look, x, y, z, sx, sy, holes=(), blasts=None, tag='slab', z0=-2, z1=2, further=None, mapping=None, durability=None,

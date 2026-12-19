@@ -111,6 +111,37 @@ def zoned(generated, materials, tag='piece'):
     return out
 
 
+def bodied(generated, trims=None, fragments=None, tag='wall'):
+    """Shared by map and prefab generators: a made wall's request with each face's trims apart from what it shows and
+    the pieces a break makes (stage M3b), by the record's one rule (tools/viewer/made_materials.py set_trims; the
+    Build's tools/bake/wall_fragments.py). `trims` {face: value}, a face 'A' or 'B' (A toward +y of a wall drawn
+    toward +x): 'none' (no trims: the face flat from its foot to its top on its plane), 'A' or 'B' (a side of the wall's
+    own look), {'look': a look (sources.look's) or its mesh, 'side': 'A' or 'B'} (a side of another look, whose map the
+    Build brings), or None (those of what the face shows). `fragments`: 'smaller' or 'larger' (about twice or half its
+    look's pieces), or None (its look's). ValueError naming the face or the field where the rule refuses it."""
+    import made_materials
+    out = generated
+    for X, value in (trims or {}).items():
+        if isinstance(value, dict) and 'look' in value:
+            look = value['look']
+            mesh = look if isinstance(look, str) else (look or {}).get('mesh')
+            own = (out['wall'].get('look') or {}).get('mesh')
+            value = value.get('side') if mesh == own else {'look': {'mesh': mesh, 'measure': 1}, 'side': value.get('side')}
+        try:
+            out = made_materials.set_trims(out, X, value)
+        except made_materials.ZoneError as error:
+            raise ValueError('%s: face %s\'s trims: %s' % (tag, X, error)) from None
+    if fragments is not None:
+        paths.use('bake')
+        import wall_fragments
+        try:
+            wall_fragments.check(fragments)
+        except ValueError as error:
+            raise ValueError('%s: %s' % (tag, error)) from None
+        out = dict(out, wall=dict(out['wall'], fragments=fragments))
+    return out
+
+
 def copy_records(parts, x, y, z, deg, name, pitch=0, roll=0, durability=None):
     """The added-piece records of one copy of a source: each part where it stands about the first part's pivot,
     turned `deg` about the vertical. `name(base)` gives each record's actor name. The one rule a project's pieces and

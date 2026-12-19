@@ -2224,6 +2224,24 @@ wall|floor|ground` by the fitness rule; `check project`'s `materials` part; `ins
 `needs`' rows of role `material`; the build's answer (`namedMaterials`, `material-left-off`) and the proof of a
 build stale when a material's map changed (`stale-materials`).
 
+**The map maker's trims and fragments (stage M3b; 19 December 2026).** `d.wall(..., trims={face: value},
+fragments=...)` on a map's and a prefab's document ([piece_sources.py](../tools/mapmaking/piece_sources.py) `bodied`):
+a face's value `'none'`, a side of the wall's own look (`'A'`, `'B'`, or that look with a side, written as its letter),
+or another look with a side (`{look, side}`, the look a catalogue entry or a `{mesh}`), into the record's face entries
+(made_materials `set_trims`); `fragments` `'smaller'` or `'larger'`. A value the rule refuses is a `ValueError` naming
+the face or the field, nothing added. The change list's `trims` operation (`target`, `face`, `trims` none, A, B,
+`{look, side}` with the look a mesh or a look's name or words, or null) sets one face; the `wall` operation takes
+`trims` and `fragments`, the `made` operation `fragments`, the `material` operation the zones `A.trim`, `B.trim`, `trim`
+and `inside` ([change_lists.py](../tools/mapmaking/change_lists.py), [change_things.py](../tools/mapmaking/change_things.py)).
+`inspect` gives a made wall's `body` (`{trims, fragments}` where it names them) and says them on its line
+([project_view.py](../tools/mapmaking/project_view.py) `wall_body`); `apply` refuses a value the record's rule refuses
+(`bad-trims`, `bad-made`), nothing written; `mapmaker compile` answers the compiler's words for them (its warning
+`trims-no-face` a finding, its notes `trims-none` and `fragments-preset` counted in the answer's `notes`, their words
+in the kept compile report); `needs` reads a record as the Build does
+(made_materials `stripped`), so a face naming a material, or taking its trims from another look, asks for that look's
+map ([project_needs.py](../tools/mapmaking/project_needs.py)). The skill's `references/pieces.md` "A face's trims and a
+wall's fragments".
+
 ### The picker's list of materials for a kind of piece (stage M4; 19 December 2026)
 
 `POST /materials/offer.json {on (wall | floor | ground), paths?}` ([material_offer.py](../tools/viewer/material_offer.py),

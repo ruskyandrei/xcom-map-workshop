@@ -36,6 +36,17 @@ class Requirements(unittest.TestCase):
             rows = pn.named_packages(dict(added=records))
         self.assertEqual(rows, {'imp_skin': ['Imp_Skin', 1], 'imp_face': ['Imp_Face', 1]})
 
+    def test_a_walls_faces_and_trims_ask_for_their_looks_maps(self):
+        # (stage M3b: a face naming a material keeps asking for the map of the look it shows, and a face's trims from
+        # another look ask for that look's map; the record read as the Build reads it, made_materials.stripped)
+        ice, bar = 'BLDG_IceCreamShop.Meshes.BLDG_MeltTutIntA_FRACTURED', 'URB_Bar_FRAC.Meshes.URB_BarIntWallA_FRACTURED'
+        wall = dict(free=1, x0=0.0, x1=384.0, y0=-8.0, y1=8.0, z0=-16.0, z1=384.0, tall='repeat', openings=[], seed=2,
+                    sides=dict(A=dict(base=dict(look=dict(mesh=ice, measure=1), side='A'),
+                                      surface=dict(material=dict(game='Brick.Materials.Brick_Brown'))),
+                               B=dict(trims=dict(look=dict(mesh=bar, measure=1), side='B'))))
+        rows = pn.named_packages(dict(added=[dict(generated=dict(kind='fracWall', version=5, wall=wall))]))
+        self.assertEqual(rows, {'ewi_meldtutorial': ['EWI_MeldTutorial', 1], 'urb_bar': ['URB_Bar', 1]})
+
     def test_a_projects_base_and_donors(self):
         rows = pn.requirements(project())
         self.assertEqual([(r['package'], r['role'], r['records']) for r in rows],

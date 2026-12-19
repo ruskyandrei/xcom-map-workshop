@@ -75,13 +75,17 @@ def named_packages(document):
                 return          # (a model's `from` is a hint only: it asks for no map)
             if isinstance(generated, dict) and generated.get('kind') in ('shell', 'fracWall'):
                 import paths
-                paths.use('bake')
+                paths.use('bake', 'viewer')
                 import made_shell
                 import wall_faces
                 for look in made_shell.skin_looks(generated, (document.get('source') or {}).get('map')):
                     count(look['map'])
                 try:
-                    for face in wall_faces.face_donors(generated):
+                    # (the record read as the Build reads it: each face's base and trims, its zones apart, so a face
+                    # naming a material, or taking its trims from another look, still asks for that look's map)
+                    import made_materials
+                    built = generated if made_materials.problem(generated) else made_materials.stripped(generated)
+                    for face in wall_faces.face_donors(built):
                         count(face['map'])
                 except wall_faces.FaceError:
                     pass  # The compiler diagnoses an unknown mesh.
