@@ -17,13 +17,16 @@ Statuses:
   and flat), keeps all across a save, breaks with its group, and a car's blast on it is a car's. Left: the baked
   shadow a gone model leaves (KB-120), the fire preset's sound after a load (KB-121), the wreck forecast's low
   cover on tiles that become a floor (KB-122), the debris effects' looks, a second mesh's collision.
-- F-654 (19 December, stage M2's second half). Game materials named on made pieces' zones are the project format's
-  (F-653), built offline; the trial for EXP-195 waits on a day map: a wall's inside faces given a material, a raised
-  floor broken from below and above, a roof, a building's wall cut down, a prefab's named pieces.
-- F-601, F-603 (19 December, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md), stage M2's
+- F-783, F-786 (19 December, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md), stage M2's second
+  half played by day through the project format). Every named zone drew, lit and broke as its twin, the building
+  cut-down and a prefab's pieces included; a break's inside faces draw black whatever is named on them (F-781, KB-146).
+  Left: a raised floor's named top round its hole (every floor top in a made room drew black from above, KB-145),
+  whether the named room wall broke less than its twin's under blasts that were not the same, the quick build, plain
+  Enemy Within.
+- F-603 (19 December, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md), stage M2's
   trial of game materials by name on made pieces). Every named material drew and lit as its twin, the default material
-  where F-594 refuses, and the hazard of a donor's destroyed material left (F-599). Left: what a break's inside faces
-  draw (flat and dark on every wall, the twin's too) and whether a made floor lying on the ground breaks at all.
+  where F-594 refuses, and the hazard of a donor's destroyed material left (F-599). Left: whether a made floor lying on
+  the ground breaks at all (a raised one does, F-784); F-601 answered by F-781.
 - F-480 (18 December, the asset library's L1b trial). A placed model builds offline, quick and baked, on a map
   and on the test stage; the baked map build played in [EXP-190](experiments/EXP-190-placed-models-in-the-game.md)
   (its materials group, sRGB mask and role properties drew rightly, F-481); stage L1c's baked trial played in
@@ -929,6 +932,8 @@ own interior faces and C8A to C8C's slot 5 named `ConcreteB-RubbleB_BLEND`).
   night's light on faces without their own lightmap, or both.
 - **What follows:** naming slot 5 cannot be shown to do anything visible; the editor should not offer it as a feature
   until a run on a day map, or a read of the made mesh's inside-face mapping, says what it draws.
+- **Answered by EXP-195** (19 December, by day): flat black on every wall, grass named on slot 5 included; the slot
+  shows nothing (F-781). The zone stays off the offer.
 
 ### F-602 · Free-standing made walls neither cut down nor fade for a unit behind them, whatever their material
 **Verified** (19 December 2026, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md): a soldier on
@@ -938,6 +943,8 @@ south).
 - No building volume is over these walls, so the building cut-down (EXP-110's) was not asked for; whether a ground or
   prop material takes it on a wall inside a building is not shown.
 - **What follows:** nothing to change for walls in the open; the building case stays a question for a later run.
+- **The building case, EXP-195** (19 December): a room's wall with grass and a prop's sheet cut down as its twin
+  room's (F-785).
 
 ### F-603 · A made floor lying on the ground did not break under a blast
 **Unclear** (19 December 2026, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md), case C3: the
@@ -948,6 +955,9 @@ Bar's upstairs floor look as a 2 by 2 tile slab at z 0 to 2 on the car park, dir
   reach a slab level with the ground.
 - **What follows:** whether a named floor material keeps its look at a break is not shown; a floor raised off the
   ground (EXP-120's case) would settle it.
+- **EXP-195** (19 December): a raised floor with a named top breaks from below and above as its twin (F-784); its top
+  drew black from above in a made room, the twin's too, so the look round the hole was not seen (F-783). A slab lying
+  on the ground stays unbroken as far as anyone has seen.
 
 ### F-604 · A ground material on a made floor and a building material on a ground shape draw, carry and cover as their twins
 **Verified** (19 December 2026, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md), cases C3 and
@@ -975,6 +985,8 @@ after the breaks, Load Game from the pause menu).
   a zone made the piece malformed. 1,369 paths have five names: maps' own per-actor instances
   (`TheWorld.PersistentLevel.<actor>.<component>.<name>`), which stay out (two to four names).
 - **Fix:** each name of letters, digits, `_` and `-`, not starting with `-` (asset_refs.py and .js, the shared cases).
+- **Played** (19 December, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md)):
+  `Brick_LightGrey-Dirty_BLEND` named on walls loaded and drew in the game (F-780).
 
 ### F-651 · A wall face's base band is its look's first storey: 192 high on 92 looks, other heights on 46, none on 206
 **Measured** (19 December 2026, offline: the walls catalogue's 344 looks through made_zones.look_zones).
@@ -986,6 +998,8 @@ after the breaks, Load Game from the pause menu).
   apart puts its own material on its slot. A band's mapping `{mode: size, modeV: fit, ...}` repeats along the wall and
   fits the band's own height once, its picture's foot at the band's foot (frac_wall `zone_heights`), the mode the
   desert outpost's BlueDado band asks for (plan section 41).
+- **EXP-195** (19 December): a face's surface named with its band (slots 0 to 3) drew from foot to crown with the base
+  gone, as here. A band named apart was not in the trial: not played.
 
 ### F-652 · A zone takes the slots its look draws it in, so some zones share a slot
 **Measured** (19 December 2026, offline: made_zones over the catalogues).
@@ -994,6 +1008,8 @@ after the breaks, Load Game from the pause menu).
   it (`zone-shared`), and where two named zones take one slot with different materials the first in its order keeps
   it (`zone-shares-slot`, a warning). The research outpost's north wall (ROAlphaWallNorth) draws its side B in three
   slots, its interior's among them.
+- **EXP-195** (19 December): that wall's side B named grass (its three slots) drew grass on the outside face of R1's
+  ground storey, its room side flat dark as its twin's (F-783).
 
 ### F-653 · Game materials named on zones build as the editor's own records, and older projects build as before
 **Built offline** (19 December 2026; stage M2, second half).
@@ -1006,6 +1022,9 @@ after the breaks, Load Game from the pause menu).
 - The record tool's 16 inputs built by the stage's base and by this branch, quick and baked, decode the same (the
   manifests' tool list apart), at their own schemas and at 24; old shells, free walls, faces of other looks and a
   schema 11 prefab compile the same.
+- **Played** (19 December, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md)): the baked build of a
+  schema 24 project and a schema 12 prefab drew every named zone as written, kept it at a break and across a save
+  (F-780 to F-788).
 
 ### F-654 · EXP-195's trial: a wall's inside faces, a raised floor and a roof, a building's wall and a prefab, on a day map
 **Built offline** (19 December 2026; the private trial for EXP-195, through the project format and the Build).
@@ -1018,12 +1037,110 @@ after the breaks, Load Game from the pause menu).
   them (a twin where one exists, an empty entry else), the twins' as their donors'.
 - Building it found two faults, fixed: a path with a hyphen refused (F-650), and the switched-on inside zone lowered
   as a face's mapping, which the copier refused (a wall's zones other than its faces now keep the look's mapping).
+- **Played** (19 December, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md), the baked build, one
+  hidden run): loads clean, every zone as its twin (F-780); the inside faces black, the named one too (F-781); faces and
+  crown kept round holes (F-782); the raised floors black from above (F-783) and broken as the twin's (F-784), the roof
+  kept (F-784); the building cut-down (F-785); cover (F-787); a save (F-788). Left: F-783, F-786, the quick build and
+  plain Enemy Within.
 
 ### F-655 · A workspace's launcher, called from Git Bash with a quoted argument holding a space, runs nothing
 **Seen** (19 December 2026, offline: a scratch workspace in a folder whose path has spaces).
 - `./mapmaker.cmd looks material "stucco plain" --on wall` from Git Bash: cmd reports the path up to its first space
   as no command; without the quoted argument, and the same line from PowerShell, it runs. Calling the editor's Python
   on mapmaker.py with `--workspace` from Git Bash runs too. Left open: KB-126.
+
+### F-780 · By day, every zone named through the project format draws and lights as its twin, and the map loads clean
+**Verified** (19 December 2026, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md): the baked
+URB_TruckStop_M2bTrial built by the editor's Build, day-lit, each case beside a twin).
+- The log names no trial material: no `bUsedWithStaticLighting`, `DefaultMaterial`, shader-map or `Incorrect
+  destruction materials` line at the start or after a reload. `Brick_LightGrey-Dirty_BLEND`, a path with a hyphen,
+  loaded and drew (F-650).
+- Faces (slots 0 to 3) in light grey brick from foot to crown, the crown kept, the base band replaced; a roof's top in
+  brown brick in even courses; a research outpost wall's outside ground storey in grass; a prefab's wall in stone brick
+  with a cream crown trim and its ground block's top in tan blocks. Each lit as its twin in sun and shade; none black,
+  glowing, checkered, stretched or seamed.
+- **What follows:** a face's surface, a crown trim, a roof's top and a ground shape's top can be offered as built.
+
+### F-781 · A break's inside faces draw flat black by day on every made wall; a material named on them shows nothing
+**Verified** (19 December 2026, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md): T1 with
+`Grass_GreenYellow` on slot 5, T1F and the twin with the look's own, one blast each, close up from two sides).
+- The jambs and sills round all three holes are flat near-black, untextured bands; sills facing up in full sun are as
+  black as jambs in shade; no green on T1's. The same dark bands round the prefab's holes.
+- Likely cause (not read): the inside faces are hidden when the map is baked and get no light of their own, so they
+  draw black whatever their material; F-601's alternative, one texel stretched over each face, would still show the
+  grass's colour.
+- **What follows:** the inside faces stay off the offer (the editor's present rule); KB-146 for the look.
+
+### F-782 · A named face and a named crown keep their look round a hole, at a second blast and on a prefab
+**Verified** (19 December 2026, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md): T1, T1F (the
+`_Destroyed` twin written), P (`BrickWall_C_MINST` with its twin, `Stucco_DarkCream` with its twin)).
+- T1 and T1F kept the grey brick round their holes, and T1 round a larger one after a second blast; P kept its stone
+  brick on both faces and its cream crown; the twins kept their own looks. Nothing turned to another look.
+
+### F-783 · A raised made floor's top and a made room's inside draw black from above in a baked map, its look's own too
+**Seen** (19 December 2026, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md): R1's floor with
+`MINST_DirtTile` on its top beside R0's with `FloorTileA_DarkBrown`, both under a roof, in a building volume).
+- With the cursor on the upper storey (the roof hidden) both floor tops draw flat black; a soldier stands on R1's at z
+  278. After the roofs broke the floors' remaining pieces stayed black in sunlight. The rooms' inside wall faces draw
+  as dark from every side, the drain pipe's sheet on R1's south wall not told from R0's wallpaper.
+- Likely cause (not read): the bake lights these faces under the roof, with no light inside the room, and a baked
+  light does not change when the roof breaks.
+- **What follows:** a named top on a floor under a roof cannot be judged in such a room; KB-145. A floor in the open
+  (EXP-193's C3) draws its named top.
+
+### F-784 · A raised made floor breaks from below and above as its twin, and a roof breaks keeping its named top
+**Verified** (19 December 2026, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md): R1 against R0,
+`ExplodeIt 192 1 35` on the ground storey under each floor, then on each roof, then on each floor's last corner).
+- From below both floors opened over the same pattern; a soldier standing on R1's floor dropped to the ground storey
+  (`Debugged invalid location`). One corner tile of R1's floor stayed (an `aim --floor 1` there gave z 272) where R0's
+  was open; the pictures showed a piece at that corner in both. A blast on it from above took it: both rooms down to
+  their corner posts at storey 1.
+- Each roof broke under one blast, a strip kept along its north side, R1's in its brown brick, R0's in gravel; no grey
+  or checker at the cut.
+- R0's floor left brown debris on its ground; none was seen under R1's.
+- **What follows:** F-603's question is answered for a floor raised off the ground (it breaks); what a named floor top
+  looks like round its hole was not seen (F-783).
+
+### F-785 · A building's made wall with ground and prop materials cuts down as its twin room's walls do
+**Verified** (19 December 2026, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md): R1's south wall
+(grass outside, `DrainPipeA` inside, its ground storey) against R0's, a soldier inside R1, before any break).
+- With the cursor on the ground storey both rooms cut down alike, R1's south wall as R0's and as R1's other walls; with
+  a lens of 40 degrees or less the game hides each room's wall nearest the camera whole. No grey, checker or other
+  material on any cut edge. From the north both south walls cut to one storey.
+- **What follows:** the building case F-602 left is settled: a building's wall may take a ground or prop material.
+
+### F-786 · After the same rooms' breaks the twin room's ground storey wall was gone and the named one stood
+**Unclear** (19 December 2026, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md)).
+- At the end R0's ground storey south wall was not drawn (only its corner posts) and a soldier on its inside
+  south-west tile read cover 0; R1's grass wall stood and the same tile in R1 read cover 50.
+- The blasts were not the same: R0's last went off on its ground at its north-west corner (its floor tile there was
+  already open), R1's on its floor at z 272. Which blast took R0's wall was not seen (after the blasts from below both
+  still stood).
+- **What follows:** nothing to change; a run with identical blasts would tell whether a named wall breaks differently
+  (it should not: fracturing reads the mesh, not the material).
+
+### F-787 · Cover and walking beside a named building wall are its twin's
+**Verified** (19 December 2026, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md)).
+- `goto` one tile to the tile south of R1's grass wall: "stands on", `m_bInCover` True, `m_iCurrentCoverValue` 50;
+  beside R0's wall, cover 50 too.
+
+### F-788 · Named zones, broken walls, floors and roofs survive a save and a reload by day
+**Verified** (19 December 2026, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md): a quicksave after
+the breaks, Load Game from the pause menu).
+- The same views before and after: every hole where it was, every material as before, the soldier at cover 50; the log
+  names no material after the load.
+
+### F-789 · Hidden runs: a camera change inside `aim` loses the cursor, roofs show only for a high cursor, a floor probe
+**Seen** (19 December 2026, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md); game-test skill).
+- `SetOverheadCameraParameters` among `aim`'s own steps sent the view far from the cursor (the shot showed another part
+  of the map); set the camera in a later `send`, where the cursor keeps its floor.
+- A building's roofs are drawn only while the cursor is on its top storey (`aim ... --floor 2` on the room); with the
+  cursor on the ground storey the game hides nearby buildings' roofs and upper storeys, and a narrow lens hides the
+  wall nearest the camera whole.
+- `aim <x> <y> --floor 1` answering a cursor at the ground's height tells that the upper floor's tile is open: a quick
+  probe of what a blast left walkable.
+- A teleport that revealed one pod made the game report "8 active aliens": every pod of the map woke.
+
 ### F-463 · A material's world repeat belongs to its uses, not to it alone
 **Measured** (18 December 2026, offline: the material index over the whole install, audit A2;
 [evidence](evidence/asset-library-m1-index-2026-12-18.md)).
