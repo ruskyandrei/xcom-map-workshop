@@ -605,8 +605,10 @@ def painted(donor, built, faces=None):
             for k in np.flatnonzero(mine):
                 out[k] = colour
             continue
+        # (a face's trims of another look: wall_profile.faced's '<face>.trims', its face in `face`)
+        F = f.get('face', X)
         _nearest(face['paint'], pos, slot_of - f['offset'], np.flatnonzero(mine), out, built.get('whole'),
-                 {X: f['side']} if f['side'] != X else None, f.get('frame'))
+                 {F: f['side']} if f['side'] != F else None, f.get('frame'))
     if donor is not None:
         _nearest(donor, pos, slot_of, np.flatnonzero(own), out, built.get('whole'), built.get('sides'), donor.get('frame'))
     return out

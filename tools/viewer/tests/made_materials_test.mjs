@@ -4,7 +4,7 @@
 // Run: node tools/viewer/tests/made_materials_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { assetOf, assetZone, bases, faceBase, gameZone, leftZones, namedZones, setZone, strippedRequest, zoneKeys, zoneLine, zoneOf, zonesProblem,
+import { assetOf, assetZone, bases, faceBase, gameZone, leftZones, namedZones, setTrims, setZone, strippedRequest, zoneKeys, zoneLine, zoneOf, zonesProblem,
          zoneWords } from '../web/made_materials.js';
 
 const cases = JSON.parse(readFileSync(new URL('./made_material_cases.json', import.meta.url), 'utf8')).cases;
@@ -15,7 +15,18 @@ for (const c of cases) {
   if (p) { assert.ok(p.words.length > 10, c.name); continue; }
   assert.deepEqual(namedZones(c.generated).map(([z]) => z), c.named, c.name);
   assert.deepEqual(leftZones(c.generated), c.left, c.name);
-  if (c.generated.kind === 'fracWall') assert.deepEqual(strippedRequest(c.generated).wall.sides ?? null, c.stripped, c.name);
+  if (c.generated.kind === 'fracWall') {
+    assert.deepEqual(strippedRequest(c.generated).wall.sides ?? null, c.stripped, c.name);
+    assert.deepEqual(strippedRequest(c.generated).wall.trims ?? null, c.trims ?? null, c.name);
+  }
+}
+// setting a face's trims (made_materials.py set_trims): the same request or the same refusal
+for (const c of JSON.parse(readFileSync(new URL('./made_material_cases.json', import.meta.url), 'utf8')).setTrims) {
+  const before = structuredClone(c.generated);
+  const got = setTrims(c.generated, c.face, c.value);
+  if (c.problem) assert.equal(got.problem?.code, c.problem, c.name);
+  else assert.deepEqual(got.generated, c.result, c.name);
+  assert.deepEqual(c.generated, before, c.name);
 }
 // setting a zone (made_materials.py set_zone): the same request or the same refusal
 const setCases = JSON.parse(readFileSync(new URL('./made_material_cases.json', import.meta.url), 'utf8')).setZone;

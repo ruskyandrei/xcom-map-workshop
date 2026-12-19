@@ -202,6 +202,45 @@ class ZoneTests(unittest.TestCase):
         self.assertNotIn('namedMaterials', compile_with([made(WALL)])[1])
 
 
+class FaceTrims(unittest.TestCase):
+    """A face's trims apart from what it shows (stage M3b): the record's `trims` in its sides entry, the Build's numbers'
+    `trims` in the one spelling, what None does said, a face of trims alone warned; a face's trims named alone."""
+
+    def test_trims_go_to_the_builds_numbers_in_one_spelling(self):
+        spec, report = compile_with([made(wall(sides=dict(A=dict(trims='none'), B=dict(base='A', trims='B'))))])
+        self.assertTrue(report['ok'], refused(report))
+        (c,) = native_made(spec)
+        self.assertEqual(c['generated']['wall']['trims'], dict(A='none', B='B'))
+        self.assertEqual(c['generated']['wall']['sides'], dict(B='A'))
+        note = next(n for n in report['notes'] if n['code'] == 'trims-none')
+        self.assertIn("face A has no trims", note['message'])
+        self.assertIn('4 in from', note['message'])
+        self.assertNotIn('namedMaterials', report)
+
+    def test_a_faces_trims_named_alone_go_on_its_trims_slots(self):
+        spec, report = compile_with([made(wall(sides=dict(A=dict(trim=zone(BRICK)), B=dict(trims='none'))))])
+        self.assertTrue(report['ok'], refused(report))
+        (c,) = native_made(spec)
+        # (the Bar's look draws both faces' trims and the caps in slot 4: face B has none now, the caps share it)
+        self.assertEqual(c['materialSlots'], [dict(slot=4, material=dict(path=BRICK), destroyed=dict(path=TWIN))])
+        row = next(r for r in report['namedMaterials'] if r['zone'] == 'A.trim')
+        self.assertEqual((row['status'], row['mapping'], row.get('shared')), ('named', 'look', ['caps']))
+        self.assertNotIn('slotMapping', c['generated']['wall'])
+        # (named on both faces' shared slot with another material: the second is warned, as any clash)
+        spec, report = compile_with([made(wall(sides=dict(A=dict(trim=zone(BRICK)), B=dict(trim=zone(GRASS)))))])
+        self.assertIn('zone-shares-slot', warned(report))
+
+    def test_the_walls_one_trim_reads_as_before(self):
+        g = wall(materials=dict(trim=zone(BRICK)))
+        spec, report = compile_with([made(g)])
+        row = next(r for r in report['namedMaterials'] if r['zone'] == 'trim')
+        self.assertEqual((row['slots'], row.get('shared')), ([4], None))
+
+    def test_a_malformed_trims_leaves_the_piece_out(self):
+        spec, report = compile_with([made(wall(sides=dict(A=dict(trims='flat'))))])
+        self.assertEqual([(e['code'], e.get('zones')) for e in refused(report)], [('malformed', 'face-trims')])
+
+
 
 class Mapping(unittest.TestCase):
     def test_only_a_walls_faces_are_mapped_by_their_slots(self):

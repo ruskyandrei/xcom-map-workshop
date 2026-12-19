@@ -35,6 +35,7 @@ def face_donors(generated):
         return []
     try:
         others = wall_profile.other_faces(generated['wall'].get('sides'))
+        trims = wall_profile.face_trims(generated['wall'].get('trims'))
     except ValueError:
         return []
     out = []
@@ -43,6 +44,16 @@ def face_donors(generated):
         if e is None:
             raise FaceError("a wall's face %s shows a side of %s, which no catalogue of this editor holds" % (X, look['mesh']))
         out.append(dict(face=X, mesh=look['mesh'], map=e['map'], actor=e['actor']))
+    # (the looks a face's trims come from, each once and only where no face shows it: wall_profile.faced's
+    # '<face>.trims' entries)
+    for X, value in sorted(trims.items()):
+        if value == wall_profile.NO_TRIMS or value[0] is None or any(d['mesh'] == value[0]['mesh'] for d in out):
+            continue
+        e = looks.entry('wall', value[0]['mesh'])
+        if e is None:
+            raise FaceError("a wall's face %s takes its trims from %s, which no catalogue of this editor holds"
+                            % (X, value[0]['mesh']))
+        out.append(dict(face=X + '.trims', mesh=value[0]['mesh'], map=e['map'], actor=e['actor']))
     return out
 
 

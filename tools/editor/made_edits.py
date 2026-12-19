@@ -866,6 +866,29 @@ class MadeEdits:
             return None
         return g
 
+    def trims_notes(self, numbers, name, where):
+        """What a wall's faces' trims (its numbers' `trims`, the Build's form: wall_profile.face_trims) make of it, said:
+        a face its look draws as trims alone keeps them (warned: the Build leaves its trims as its look's), and a face
+        with no trims stands flat on its plane (noted: how far its look's trims stood proud of it there)."""
+        try:
+            n = looks.resolved({'kind': 'fracWall', 'version': 0, 'wall': numbers})['wall']
+            R = frac_wall.look_of(n)
+            faceless = wall_profile.faceless_trims(R, n.get('sides'), n.get('trims'))
+            plain = frac_wall.shaped(dict(n, trims=None)) if any(v == wall_profile.NO_TRIMS for v in n['trims'].values()) else None
+        except (looks.LookError, ValueError, KeyError, TypeError):
+            return          # (the Build's own check of the numbers says what is wrong)
+        for X in faceless:
+            self.c.warn('trims-no-face', "%s: face %s's look draws no face of its own there (its outline is trims "
+                        "alone), so its trims stay its look's whatever it names" % (name, X), face=X, **where)
+        for X, value in sorted(n['trims'].items()):
+            if value != wall_profile.NO_TRIMS or X in faceless or plain is None:
+                continue
+            face = float(n.get('y1', R['half'])) if X == 'A' else -float(n.get('y0', -R['half']))
+            proud = max(y for y, _ in plain['profile'][X]) - face
+            self.c.note('trims-none', '%s: face %s has no trims: one flat surface from foot to top on its plane, '
+                        "%g in from where its look's trims stood; its collision and cover are its look's"
+                        % (name, X, round(proud, 3)), face=X, **where)
+
     def free_generated(self, rec, g, num, where):
         """A free-form request (FREE_VERSION) checked and put into the Build's free version (BUILD_FREE_VERSION): its
         numbers as they are, less `plain` (warned of: the Build makes the kind's default look), with `mappingOrigin`
@@ -919,20 +942,26 @@ class MadeEdits:
             self.c.warn('made-no-look', "%s has no look chosen (drawn plain in the editor): the Build makes it in %s, its "
                         "kind's default look; choose its look in its piece panel" % (name, default), **where)
             numbers.pop('look', None)
-        if kind == 'wall' and 'sides' in numbers:
-            # (a face showing a side of another look: that look is a catalogued one, its donor the catalogue's, which
-            # the Build reads its materials and paint from; one of the wall's own look written as its letter)
+        if kind == 'wall' and ('sides' in numbers or 'trims' in numbers):
+            # (a face showing a side of another look, or taking its trims from one: that look is a catalogued one, its
+            # donor the catalogue's, which the Build reads its materials and paint from; one of the wall's own look
+            # written as its letter)
             own = numbers.get('look')
-            sides = wall_profile.tidy_sides(numbers['sides'], own=own.get('mesh') if isinstance(own, dict) else None)
-            if sides:
-                numbers['sides'] = sides
-            else:
-                del numbers['sides']
+            own_mesh = own.get('mesh') if isinstance(own, dict) else None
+            for field, tidy in (('sides', wall_profile.tidy_sides), ('trims', wall_profile.tidy_trims)):
+                if field in numbers:
+                    value = tidy(numbers[field], own=own_mesh)
+                    if value:
+                        numbers[field] = value
+                    else:
+                        del numbers[field]
             try:
                 wall_faces.face_donors(dict(kind='fracWall', wall=numbers))
             except wall_faces.FaceError as error:
                 self.c.error('face-look', '%s: %s, so it is left out of the build' % (name, error), **where)
                 return False
+            if 'trims' in numbers:
+                self.trims_notes(numbers, name, where)
         # (its zones' materials, and their mappings: zone_edits.py; the copies take its rows)
         numbers = self.c.zone_edits.lower(rec, named, g['kind'], numbers, name, where)
         origin = mapping_origin(g['kind'], world_mapping(numbers), *pose) if well else None

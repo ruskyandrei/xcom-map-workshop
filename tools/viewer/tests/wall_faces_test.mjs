@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import { forgetLooks, loadLooks } from '../web/looks.js';
 import { freeMesh, freeNumbers, freeShape } from '../web/made_free.js';
 import { cardKey, faceItems, pictureKey } from '../web/look_picker.js';
-import { faceLooks, faceNeeds, faceOf, faceSections, faceWords, matchedFace, ownMesh, shownSide, tidySides, withBody,
-         withFace } from '../web/wall_faces.js';
+import { faceLooks, faceNeeds, faceOf, faceSections, faceWords, matchedFace, ownMesh, shownSide, tidySides, tidyTrims, trimsLookOf,
+         withBody, withFace } from '../web/wall_faces.js';
 import { WALL_LOOKS } from '../web/walls.js';
 
 const SHOP = 'Shop.Meshes.Wall_FRACTURED', UFO = 'Ufo.Meshes.Wall_FRACTURED', ICE = 'Ice.Meshes.Wall_FRACTURED';
@@ -106,6 +106,28 @@ const free = { free: 1, x0: 0, x1: 384, y0: -8, y1: 8, z0: -16, z1: 384, seed: 3
   assert.equal(pictureKey('wall', items[0], 'wall'), pictureKey('wall', looks[0], 'wall'));
   assert.notEqual(pictureKey('wall', items[1], 'wall'), pictureKey('wall', looks[0], 'wall'));
   assert.equal(cardKey('wall', looks[0]), SHOP);
+}
+// ---- a face's trims (stage M3b): their look's slots after the faces' looks, one look once; the Build's spelling; kept
+// through a change of what the face shows; the mesh's numbers carry them
+{
+  const w = { ...free, sides: { A: { trims: { look: look(ICE), side: 'B' } }, B: { look: look(UFO), side: 'A' } } };
+  assert.deepEqual(faceLooks(w).map(f => [f.look.mesh, f.faces, f.trims, f.offset]), [[UFO, ['B'], [], 3], [ICE, [], ['A'], 7]]);
+  assert.equal(faceSections(w), 12);
+  assert.deepEqual(trimsLookOf(w, 'A'), { look: look(ICE), side: 'B' });
+  assert.equal(trimsLookOf({ ...free, sides: { A: { trims: 'none' } } }, 'A'), null);
+  assert.equal(trimsLookOf({ ...free, sides: { A: { trims: { look: look(SHOP), side: 'B' } } } }, 'A'), null);
+  const shared = { ...free, sides: { A: { trims: { look: look(UFO), side: 'B' } }, B: { look: look(UFO), side: 'A' } } };
+  assert.deepEqual(faceLooks(shared).map(f => [f.faces, f.trims, f.offset]), [[['B'], ['A'], 3]]);
+  assert.deepEqual(tidyTrims({ B: { look: { ...look(SHOP), recipe: {} }, side: 'A' }, A: 'none' }, SHOP), { A: 'none', B: 'A' });
+  assert.deepEqual(tidyTrims({ A: { look: look(ICE), side: 'B' } }, SHOP), { A: { look: look(ICE), side: 'B' } });
+  assert.equal(tidyTrims(null), null);
+  // (a face shown anew keeps its trims, as its zones)
+  const kept = withFace({ ...free, sides: { B: { trims: 'none' } } }, 'B', look(UFO), 'A');
+  assert.deepEqual(kept.sides, { B: { base: { look: look(UFO), side: 'A' }, trims: 'none' } });
+  assert.deepEqual(tidySides({ A: { trims: 'none', trim: { material: { game: 'B.M.X' } } } }, SHOP), { A: { trims: 'none', trim: { material: { game: 'B.M.X' } } } });
+  const n = freeNumbers('fracWall', { ...free, sides: { A: { trims: 'none' }, B: { base: 'A', trims: { look: look(ICE), side: 'A' } } } });
+  assert.deepEqual([n.sides, n.trims], [{ B: 'A' }, { A: 'none', B: { look: look(ICE), side: 'A' } }]);
+  assert.equal(freeNumbers('fracWall', free).trims, undefined);
 }
 globalThis.fetch = was;
 forgetLooks();

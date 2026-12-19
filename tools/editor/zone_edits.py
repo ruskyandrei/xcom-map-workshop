@@ -29,8 +29,9 @@ captures from the library's cache and install when it is given none (the map mak
 `namedMaterials` has a row a zone: {piece, zone, material, status (named | refused | unknown | missing | left | empty
 | lost), words, slots, destroyed, mapping (own | piece | material | look), use, notes}, and `namedTable` {indexed, stale,
 notes}. A wall's zones other than its faces (the trim, the inside; the caps and ends a later stage offers) keep the
-look's mapping. `page_answer` is the same lowering for the page (POST /materials/zones.json): the slots' paths and the
-mappings its mesh is made with.
+look's mapping. A face's trims (`A.trim`, `B.trim`, stage M3b) keep their strips' own mapping too, and go on the slots
+of the trims the face's `trims` names (made_zones.wall_slots). `page_answer` is the same lowering for the page (POST
+/materials/zones.json): the slots' paths and the mappings its mesh is made with.
 """
 import frac_slab
 import frac_wall
@@ -44,9 +45,9 @@ import wall_profile
 USE = {'fracWall': 'fracturing', 'fracSlab': 'fracturing', 'ground': 'ground'}
 KEY = {'fracWall': 'wall', 'fracSlab': 'slab', 'ground': 'ground'}
 FRACTURING = ('fracWall', 'fracSlab')
-WORDS = {'A.surface': "face 1's surface", 'A.band': "face 1's band", 'B.surface': "face 2's surface",
-         'B.band': "face 2's band", 'trim': 'trim', 'top': 'top', 'underside': 'underside', 'inside': 'inside faces',
-         'caps': 'caps', 'ends': 'ends', 'edges': 'edges', 'sides': 'sides'}
+WORDS = {'A.surface': "face 1's surface", 'A.band': "face 1's band", 'A.trim': "face 1's trims", 'B.surface': "face 2's surface",
+         'B.band': "face 2's band", 'B.trim': "face 2's trims", 'trim': 'trim', 'top': 'top', 'underside': 'underside',
+         'inside': 'inside faces', 'caps': 'caps', 'ends': 'ends', 'edges': 'edges', 'sides': 'sides'}
 
 
 def default_mapping(fit):
@@ -242,7 +243,7 @@ def _lowered(kind, g, numbers, table, custom=None):
 
 def mapped(kind, zone, entry, fit, mapping):
     """(how, surface) a zone is mapped (the module's words)."""
-    if kind == 'fracWall' and not (zone[:2] in ('A.', 'B.') and zone[2:] in made_materials.FACE_ZONES):
+    if kind == 'fracWall' and not (zone[:2] in ('A.', 'B.') and zone[2:] in ('surface', 'band')):
         return 'look', None          # (a trim's strips keep their own mapping, and so do the faces a break shows)
     if 'mapping' in entry:
         return 'own', dict(entry['mapping'])
@@ -272,7 +273,11 @@ def zones_of(kind, numbers):
         others = {}
         for look, _ in wall_profile.other_faces(n.get('sides')).values():
             others[look['mesh']] = made_zones.look_zones(kind, look['recipe'])
-        return made_zones.piece_slots(kind, own, n.get('sides'), others, own_mesh)
+        # (and those its faces' trims come from: wall_profile.face_trims)
+        for value in wall_profile.face_trims(n.get('trims')).values():
+            if value != wall_profile.NO_TRIMS and value[0] is not None:
+                others[value[0]['mesh']] = made_zones.look_zones(kind, value[0]['recipe'])
+        return made_zones.piece_slots(kind, own, n.get('sides'), others, own_mesh, n.get('trims'))
     R = frac_slab.look_of(n) if kind == 'fracSlab' else ground_shapes.look_of(n)
     return made_zones.piece_slots(kind, made_zones.look_zones(kind, R))
 

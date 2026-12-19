@@ -173,6 +173,26 @@ class FracWall(unittest.TestCase):
             with self.assertRaises(generated.GeneratedError, msg=bad):
                 generated.Meshes().fracwall(json.dumps(dict(free, sides=bad)))
 
+    def test_a_faces_trims_are_drawn_as_the_build_makes_them(self):
+        # (stage M3b) None: face A flat on its plane; another look's trims on face B, that look's sections after the
+        # wall's; the trims in the Build's spelling (the wall's own look as its letter), checked
+        ice = 'BLDG_IceCreamShop.Meshes.BLDG_MeltTutIntA_FRACTURED'
+        n = generated.looks.entry('wall', ice)['recipe']['sections']
+        free = dict(free=1, x0=0.0, x1=300.0, y0=-12.0, y1=12.0, z0=-16.0, z1=384.0, seed=2, tall='repeat', openings=[])
+        trims = dict(A='none', B=dict(look=dict(mesh=ice, measure=1), side='A'))
+        doc = gltf(generated.Meshes().fracwall(json.dumps(dict(free, trims=trims))))
+        prims = doc['meshes'][0]['primitives']
+        self.assertEqual([p['extras']['materialSlot'] for p in prims], list(range(generated.SLOTS + n)))
+        # (the page's axes: x, up, y) face A's side stands on its plane, 12 from the line, its trims gone
+        pos = [doc['accessors'][p['attributes']['POSITION']] for p in prims]
+        self.assertEqual(max(a['max'][2] for a in pos), 12.0)
+        self.assertEqual(generated.free_numbers('wall', json.dumps(dict(free, trims=trims)))['trims'], trims)
+        own = dict(free, look=dict(mesh=ice, measure=1), trims=dict(B=dict(look=dict(mesh=ice, measure=1), side='A')))
+        self.assertEqual(generated.free_numbers('wall', json.dumps(own))['trims'], dict(B='A'))
+        for bad in (dict(A='flat'), dict(C='none'), dict(B=dict(look=dict(mesh='No.Meshes.Wall', measure=1), side='A'))):
+            with self.assertRaises(generated.GeneratedError, msg=bad):
+                generated.Meshes().fracwall(json.dumps(dict(free, trims=bad)))
+
     def test_a_one_storey_wall_is_drawn_a_storey_high(self):
         built = generated.frac_wall.build(generated.wall_numbers(json.dumps(dict(x0=0, x1=192, storeys=1))))
         self.assertEqual(max(p[2] for p in built['mesh']['lods'][0]['positions']), 192.0)

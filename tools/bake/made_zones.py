@@ -22,8 +22,11 @@ A piece's zones (piece_slots), every one, named or not:
     a wall      'A.surface' and 'B.surface': the face slots of the side each face shows, of the look it shows (a face of
                 another look: that look's slots after the wall's own, at its offset, wall_profile.faced's order: face A's
                 look first, one look once); 'A.band' and 'B.band': the first of them, where the face has two or more;
-                'trim': every trim and cap slot the faces' looks draw that no face draws in (a trim drawn in a face's
-                slot goes with that face); 'inside': the interior slot
+                'A.trim' and 'B.trim': the slots of that face's trims (of the look its trims come from: the look it
+                shows, or the side its `trims` names, another look's after the faces' looks; none for 'none') that no
+                face draws in; 'caps': the top's and the bottom's slots no face draws in; 'trim': every trim and cap
+                slot no face draws in, both faces' and the caps (a trim drawn in a face's slot goes with that face);
+                'inside': the interior slot
     a slab      'top', 'underside'
     a ground shape   'top'
 
@@ -40,7 +43,7 @@ band on a face of one slot, a face of trims only) takes nothing (`empty`).
 """
 import wall_profile
 
-ORDER = ('A.surface', 'A.band', 'B.surface', 'B.band', 'trim', 'top', 'underside', 'inside')
+ORDER = ('A.surface', 'A.band', 'A.trim', 'B.surface', 'B.band', 'B.trim', 'trim', 'top', 'underside', 'inside')
 
 
 def look_zones(kind, R):
@@ -76,19 +79,22 @@ def _shown(sides, X, own_mesh):
     return None, v
 
 
-def wall_slots(own, sides, others, own_mesh=None):
+def wall_slots(own, sides, others, own_mesh=None, trims=None):
     """{zone: [slots]} of a wall (the module's words): `own` its look's table, `sides` its faces' bases
     ({A?, B?}: a letter or {look: {mesh}, side}, made_materials.bases'), `others` {mesh: table} of the other looks its
-    faces show, `own_mesh` its own look's donor mesh (a face naming it is the wall's own). KeyError for a face of a look
-    `others` lacks."""
-    total, offsets, face, trims, interiors = int(own['sections']), {}, {}, set(own['caps']), set()
+    faces show and its faces' trims come from, `own_mesh` its own look's donor mesh (a face naming it is the wall's own),
+    `trims` its faces' trims ({A?, B?}: 'none', a letter or {look: {mesh}, side}, made_materials.trims_of'; a face left
+    out takes what it shows). A face's trims of another look are that look's slots after the faces' looks (one look's
+    once: wall_profile.faced's order); 'none' takes the face's trims away; a face whose look draws no face of its own on
+    its side keeps its look's trims, whatever it names. KeyError for a look `others` lacks."""
+    total, offsets, face, trims_of, interiors = int(own['sections']), {}, {}, {}, set()
     if own.get('interior') is not None:
         interiors.add(own['interior'])
     for X in 'AB':
         mesh, S = _shown(sides, X, own_mesh)
         if mesh is None:
             face[X] = list(own['faces'][S])
-            trims |= set(own['trims'][S])
+            trims_of[X] = set(own['trims'][S])
             continue
         L = others[mesh]
         if mesh not in offsets:
@@ -96,23 +102,47 @@ def wall_slots(own, sides, others, own_mesh=None):
             total += int(L['sections'])
         off = offsets[mesh]
         face[X] = [s + off for s in L['faces'][S]]
-        trims |= {s + off for s in L['trims'][S]}
+        trims_of[X] = {s + off for s in L['trims'][S]}
         if L.get('interior') is not None:
             interiors.add(L['interior'] + off)
+    for X in 'AB':
+        t = (trims or {}).get(X)
+        if t is None:
+            continue
+        if t == wall_profile.NO_TRIMS:
+            if face[X]:
+                trims_of[X] = set()
+            continue
+        mesh, S = _shown({X: t}, X, own_mesh)
+        if mesh is None:
+            L, off = own, 0
+        else:
+            L = others[mesh]
+            if mesh not in offsets:
+                offsets[mesh] = total
+                total += int(L['sections'])
+            off = offsets[mesh]
+            if L.get('interior') is not None:
+                interiors.add(L['interior'] + off)
+        if face[X]:
+            trims_of[X] = {s + off for s in L['trims'][S]}
     drawn = set(face['A']) | set(face['B'])
     out = {}
     for X in 'AB':
         out[X + '.surface'] = face[X]
         out[X + '.band'] = face[X][:1] if len(face[X]) >= 2 else []
-    out['trim'] = sorted(trims - drawn - interiors)
+        out[X + '.trim'] = sorted(trims_of[X] - drawn - interiors)
+    caps = set(own['caps'])
+    out['caps'] = sorted(caps - drawn - interiors)
+    out['trim'] = sorted((caps | trims_of['A'] | trims_of['B']) - drawn - interiors)
     out['inside'] = [own['interior']] if own.get('interior') is not None else []
     return out
 
 
-def piece_slots(kind, own, sides=None, others=None, own_mesh=None):
+def piece_slots(kind, own, sides=None, others=None, own_mesh=None, trims=None):
     """{zone: [slots]} of a made piece of `kind` (the module's words)."""
     if kind == 'fracWall':
-        return wall_slots(own, sides, others or {}, own_mesh)
+        return wall_slots(own, sides, others or {}, own_mesh, trims)
     if kind == 'fracSlab':
         return {'top': list(own['top']), 'underside': list(own['underside'])}
     return {'top': list(own['top'])}
@@ -144,11 +174,18 @@ def named_slots(zones, named):
     for row in out:
         mine = set(row['slots'])
         own_face = row['zone'].split('.')[0] + '.surface' if row['zone'].endswith('.band') else None
+        face_trim = row['zone'].endswith('.trim')
         for other in ORDER:
             if other in (row['zone'], 'inside', own_face) or other.endswith('.band'):
                 continue
+            # (the wall's trims hold each face's: a face's trims share with the other face's and the caps, not with
+            # the whole they are part of)
+            if (row['zone'] == 'trim' and other.endswith('.trim')) or (face_trim and other == 'trim'):
+                continue
             if mine & set(zones.get(other) or []) and paths.get(other) != row['path']:
                 row['shared'].append(other)
+        if face_trim and mine & set(zones.get('caps') or []) and paths.get('trim') != row['path']:
+            row['shared'].append('caps')
     return out
 
 

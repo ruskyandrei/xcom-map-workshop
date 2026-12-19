@@ -11,10 +11,11 @@
 // (withFace), face A's look set with face B kept (withBody), the matching face (matchedFace: the other side of the
 // look the other face shows, as the game's own wall is), the other looks a wall's faces show and where their slots
 // start (faceLooks, faceSections), the thickness a face asks for (faceNeeds) and a face's words (faceWords).
-// A face may also name game materials on its zones (schema 24: its entry { base?, surface?, band? }, made_materials.js):
-// what it shows is then its `base`, and its zones stay with the face through every change here (tidySides keeps them).
+// A face may also name game materials on its zones (schema 24: its entry { base?, trims?, surface?, band?, trim? },
+// made_materials.js): what it shows is then its `base`, and its zones and trims stay with the face through every change
+// here (tidySides keeps them).
 import { catalogued } from './looks.js';
-import { FACE_ZONES, isEntry } from './made_materials.js';
+import { FACE_ZONES, faceTrims, isEntry } from './made_materials.js';
 import { materialWords, WALL_LOOKS, wallSpec } from './walls.js';
 
 export const FACES = ['A', 'B'];
@@ -56,14 +57,29 @@ export function tidySides(sides, own = null) {
   }
   return Object.keys(out).length ? out : null;
 }
+/** A wall's faces' trims (made_materials.js trimsOf's { face: 'none', a letter or { look, side } }) in the one spelling
+ *  the Build keeps (wall_profile.tidy_trims): a side of another look as { look: { mesh, measure }, side }, one of the
+ *  wall's own look (`own`, its donor mesh) as its letter; null where none is set. */
+export function tidyTrims(trims, own = null) {
+  const out = {};
+  for (const X of FACES) {
+    const t = trims?.[X];
+    if (t === undefined || t === null) continue;
+    if (t === 'none' || letter(t)) { out[X] = t; continue; }
+    const look = donor(t?.look);
+    if (look && letter(t.side)) out[X] = look.mesh === own ? t.side : { look, side: t.side };
+  }
+  return Object.keys(out).length ? out : null;
+}
 // what a face's value shows (an entry's base, its own side where it gives none) and the zones an entry names, or null
 const baseOf = (v, X) => (isEntry(v) ? v.base ?? X : v);
+// (and its trims, apart from what it shows: stage M3b, made_materials.js)
 const zonesOf = v => {
   if (!isEntry(v)) return null;
-  const zones = Object.fromEntries(FACE_ZONES.filter(k => Object.hasOwn(v, k)).map(k => [k, structuredClone(v[k])]));
+  const zones = Object.fromEntries(['trims', ...FACE_ZONES].filter(k => Object.hasOwn(v, k)).map(k => [k, structuredClone(v[k])]));
   return Object.keys(zones).length ? zones : null;
 };
-/** The zones face X names ({ surface?, band? }), or null: what a change of what the face shows keeps. */
+/** The zones face X names ({ trims?, surface?, band?, trim? }), or null: what a change of what the face shows keeps. */
 export const faceZonesOf = (wall, X) => zonesOf(wall?.sides?.[X]);
 const withSides = (wall, sides, from = wall) => {
   const { sides: _was, ...rest } = wall;
@@ -100,21 +116,27 @@ export function matchedFace(wall, X) {
   return { wall: withFace(wall, X, o.look, other(o.side)), look: null };
 }
 
-/** The other looks a wall's faces show, in the order their slots follow the wall's own (face A's first; one look
- *  once): [{ look, faces: [X], offset, sections }], each look's sections its catalogue entry's (6 where it isn't
- *  read). */
+/** The other look face X's trims come from (its `trims` naming a side of a look that is not the wall's own): { look,
+ *  side }, or null (those of what it shows, 'none', or a side of the wall's own look). */
+export function trimsLookOf(wall, X) {
+  const t = faceTrims(wall?.sides, X), look = donor(t?.look);
+  return look && letter(t.side) && look.mesh !== ownMesh(wall) ? { look, side: t.side } : null;
+}
+/** The other looks a wall's faces show, then those its faces' trims come from, in the order their slots follow the
+ *  wall's own (face A's first; one look once: wall_profile.faced): [{ look, faces: [X], trims: [X], offset, sections }],
+ *  each look's sections its catalogue entry's (6 where it isn't read). */
 export function faceLooks(wall) {
   const out = [];
   let at = wallSpec(wall).sections;
-  for (const X of FACES) {
-    const f = faceOf(wall, X);
-    if (!f.look) continue;
-    const seen = out.find(o => o.look.mesh === f.look.mesh);
-    if (seen) { seen.faces.push(X); continue; }
-    const sections = catalogued('wall', f.look)?.recipe?.sections ?? 6;
-    out.push({ look: f.look, faces: [X], offset: at, sections });
+  const add = (look, X, part) => {
+    const seen = out.find(o => o.look.mesh === look.mesh);
+    if (seen) { seen[part].push(X); return; }
+    const sections = catalogued('wall', look)?.recipe?.sections ?? 6;
+    out.push({ look, faces: part === 'faces' ? [X] : [], trims: part === 'trims' ? [X] : [], offset: at, sections });
     at += sections;
-  }
+  };
+  for (const X of FACES) { const f = faceOf(wall, X); if (f.look) add(f.look, X, 'faces'); }
+  for (const X of FACES) { const t = trimsLookOf(wall, X); if (t) add(t.look, X, 'trims'); }
   return out;
 }
 /** A wall's mesh's sections: its own look's and each other look's its faces show. */

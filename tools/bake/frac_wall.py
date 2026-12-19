@@ -232,8 +232,9 @@ def _shaped(wall):
 # `mapping` and `mappingOrigin` (the texture's: its 'faces' surface maps the two faces, mapped_faces; uv_mapping.py says
 # the rest); `sides` {A, B}, what each face shows: 'A' or 'B', a side of its look (a face left out its own:
 # wall_profile.sided, the wall sides plan), or {look: {mesh, measure, recipe}, side}, a side of another look, its
-# slots after the wall's own (wall_profile.faced, the wall faces from any look plan); `look` and `plain` as the
-# request says. `storeys` means
+# slots after the wall's own (wall_profile.faced, the wall faces from any look plan); `trims` {A, B}, what each face's
+# trims are apart from what it shows: 'none', a side of its look or {look, side} of another (wall_profile.faced, stage
+# M3b); `look` and `plain` as the request says. `storeys` means
 # nothing there. The cells' seeds are a lattice of the look's cell size counted from the frame's origin (the whole
 # wall's, for a piece), each lattice cell's seed placed in it by a hash of the seed and the cell's place, so a change of
 # size moves only the cells it cuts (free_seeds). A leaning end's cells are a column of bands, so nothing but the end
@@ -277,7 +278,7 @@ def free_shaped(wall):
     half = float(base['half'])
     R = wall_profile.free_shape(base, float(wall.get('y0', -half)), float(wall.get('y1', half)),
                                 float(wall.get('z0', base['bottom'])), float(wall.get('z1', base['top'])),
-                                wall.get('band'), wall.get('sides'))
+                                wall.get('band'), wall.get('sides'), wall.get('trims'))
     return dict(R, uvShift=whole_origin(wall)[0]) if wall.get('whole') else R
 
 
@@ -333,6 +334,11 @@ def check_free(wall):
         if not isinstance(recipe, dict) or not general(recipe):
             raise NumbersError('sides', "a free wall's face %s shows a side of the look of %s, with no measured recipe "
                                'given (the Build resolves it: looks.py)' % (X, other['mesh']))
+    for X, value in wall_profile.face_trims(wall.get('trims')).items():
+        other = value[0] if value != wall_profile.NO_TRIMS else None
+        if other is not None and not (isinstance(other.get('recipe'), dict) and general(other['recipe'])):
+            raise NumbersError('trims', "a free wall's face %s takes its trims from a side of the look of %s, with no "
+                               'measured recipe given (the Build resolves it: looks.py)' % (X, other['mesh']))
     band = wall.get('band')
     if band is not None and not (isinstance(band, (list, tuple)) and len(band) == 2 and all(map(_finite, band))
                                  and z0 - 1e-6 <= band[0] and band[0] + free_form.MIN_SIZE <= band[1] <= z1 + 1e-6):
@@ -635,7 +641,7 @@ def zone_heights(wall, X, slots):
     half = float(base['half'])
     R = wall_profile.free_shape(base, float(wall.get('y0', -half)), float(wall.get('y1', half)),
                                 float(wall.get('z0', base['bottom'])), float(wall.get('z1', base['top'])), None,
-                                wall.get('sides'))
+                                wall.get('sides'), wall.get('trims'))
     face = R['slots'].get('side' + X) or []
     splits = sorted(float(s) for s in R['splits'][X])
     found = []
