@@ -6967,6 +6967,10 @@ after a reload, F-814).
 - **Played** (19 December, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md)): one band at the
   foot of the sunlit face, no repeat up the wall; each end return's diamond a little lower than the face's row at the
   corner (F-811, KB-149).
+- **The end returns now go with the band** (stage L4b): the Build maps an end return in a mapped face zone's slots
+  with that zone (frac_wall.mapped_end: along by how far in from the face a point is, past the end, so the picture
+  goes on round the corner; up over the zone's heights), its foot at the band's foot; the ends' other slots, and every
+  end of a wall with no zone mapped, keep their look's. The page draws the server's mesh, so it shows the same.
 
 ### F-804 · The page draws a made ground shape's top in no material
 **Fixed** (19 December 2026, stage L4b; found by EXP-199's page check, a headless page; was KB-148).
@@ -7019,6 +7023,8 @@ W1's face 2 close and its two ends).
   the mean colour is the same within 2 %; with the contrast tripled a faint straight line shows.
 - Each 16-unit end return shows teal at its foot and a diamond a little lower than the face's row at the corner, the
   offset F-803 forecast (up to 11 units). KB-149.
+- **Fixed in the Build** (stage L4b, F-803's last point): the end returns take the band's mapping, the face's v rule
+  at every vertex and its u at the corner (tools/bake/tests/test_made_zones.py); not yet seen in the game.
 - **Not seen:** the diamonds on face 1 in shade (the camera stayed steep at yaw 115, F-818).
 
 ### F-812 · The kit's colours in the game differ from its previews by the map's light

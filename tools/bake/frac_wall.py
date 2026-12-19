@@ -574,8 +574,10 @@ def mapped_faces(faces, wall):
     its numbers give; side B written as the mirror of side A (uv_mapping.face_signs). A zone's own (`slotMapping`
     [{face, slots, surface}], a named material's: tools/editor/zone_edits.py) maps that face's polygons in those slots
     over the zone's own height (zone_heights: a fit across fits the zone, a band at the wall's foot fitting the band),
-    in place of the faces' surface. Called on the faces as built, a leaning end's corners moved; every other face keeps
-    its look's texture."""
+    in place of the faces' surface; the wall's end returns in those slots (role 'ends': the strips across its ends)
+    are mapped with the zone too, the picture going on round the corner from the face (along by how far in from the
+    face a point is) and up over the zone's heights, so a band's foot meets its return's (F-803, stage L4b). Called on
+    the faces as built, a leaning end's corners moved; every other face keeps its look's texture."""
     surface = uv_mapping.surface_of(wall, 'faces')
     maps = wall.get('slotMapping') or []
     if surface is None and not maps:
@@ -585,6 +587,9 @@ def mapped_faces(faces, wall):
     origin = uv_mapping.origin_of(wall, 'faces')
     heights = {}
     for poly in faces.polys:
+        if poly['role'] == 'ends':
+            mapped_end(poly, maps, heights, wall, extent, origin, ox, oz)
+            continue
         if poly['role'] != 'faces':
             continue
         X = 'A' if poly['normal'][1] > 0 else 'B'
@@ -600,6 +605,25 @@ def mapped_faces(faces, wall):
                 ext = (extent[0], extent[1]) + heights[zone]
         poly['uv0'] = uv_mapping.mapped(mine, [(x + ox, z + oz) for x, _, z in poly['points']], ext, origin,
                                         uv_mapping.face_signs('faces', poly['normal']))
+
+
+def mapped_end(poly, maps, heights, wall, extent, origin, ox, oz):
+    """An end return `poly` of a free wall given the texture of the face zone whose slots hold it (`maps`,
+    mapped_faces'; face A's first), else left as its look has it: each point along the face's run by how far in from
+    that face it lies, past the end it stands at, and up the zone's own heights (`heights` filled as mapped_faces does)."""
+    zones = sorted((k for k, m in enumerate(maps) if poly['slot'] in m['slots']), key=lambda k: maps[k]['face'])
+    if not zones:
+        return
+    zone = zones[0]
+    X = maps[zone]['face']
+    sign = 1.0 if X == 'A' else -1.0
+    if zone not in heights:
+        heights[zone] = zone_heights(wall, X, maps[zone]['slots'])
+    ext = (extent[0], extent[1]) + heights[zone] if heights[zone] else extent
+    face = max(sign * y for _, y, _ in poly['points'])
+    out = 1.0 if poly['normal'][0] > 0 else -1.0
+    points = [(x + out * (face - sign * y) + ox, z + oz) for x, y, z in poly['points']]
+    poly['uv0'] = uv_mapping.mapped(maps[zone]['surface'], points, ext, origin, uv_mapping.face_signs('faces', (0.0, sign, 0.0)))
 
 
 def zone_heights(wall, X, slots):
@@ -1124,7 +1148,8 @@ def fragment_faces(wall, faces, f, poly):
                 else:
                     slot = trim
                     uv = [(nx * y / trep, section_v(z, R)) for _, y, z in quad]
-                faces.add(quad, (nx, 0, nz), slot, f, uv, chart, [(y + wmax, z - a) for _, y, z in quad])
+                faces.add(quad, (nx, 0, nz), slot, f, uv, chart, [(y + wmax, z - a) for _, y, z in quad],
+                          role='ends' if kind in ('x0', 'x1') else None)      # (a wall's end: mapped_faces)
         else:                       # flat: an opening's lintel or sill, z = const
             z = p[1]
             a, b = sorted((p[0], q[0]))
@@ -1419,7 +1444,8 @@ def fragment_faces_any(wall, faces, f, poly, R, P):
                 slot, tex, ua = P.at('A', (z0 + z1) / 2)
                 faces.add(ring, (nx, 0, nz), slot, f,
                           [(tex(c, z)[0] + ua * nx * y, tex(c, z)[1]) for _, y, z in ring], chart,
-                          [(y + wb, z - a) for _, y, z in ring])
+                          [(y + wb, z - a) for _, y, z in ring],
+                          role='ends' if kind in ('x0', 'x1') else None)      # (a wall's end: mapped_faces)
         else:
             # an opening's lintel (facing down, the wall over it) or sill (facing up, the wall under it)
             z = p[1]
