@@ -24,7 +24,10 @@ goes on (the fire), `TimeBeforeDeath` -1, so it stays in its destroyed state as 
          light: 'none' (the wreck's destroyed record with no lightmap, as the UFO maps' alien cover saves 310 of
          theirs: F-611; WRECK_LIGHT) or 'even' (one texel of the nearest lit piece of the map, and one of its shadow
          map), presets: break_presets.VERSION (the table it was compiled under), effect?, blast?: a preset's name,
-         burnsFirst?: true or false (break_presets.burns)}
+         burnsFirst?: true or false (break_presets.burns), shadow?: 'none' (stage B2: its component saves
+         bCastStaticShadow off, so the relight leaves it out as a caster, shadows.is_caster, and nothing of it is on
+         the ground's or the other pieces' light before or after it breaks; it is lit itself) or 'kept' (absent: it
+         casts its shadow as the game's props do, F-710)}
     events(breaks, box)             break_presets.expand's events of the request's presets
     wreck_mesh(models, item)        {name: the names loop's entry} for the wreck's mesh (sections after the model's
                                     slots: the component's Materials are the model's and then the wreck's, the swap
@@ -47,6 +50,7 @@ import light_factory
 
 VERSION = 2
 LIGHTS = ('none', 'even')
+SHADOWS = ('kept', 'none')
 # the wreck's light this Build writes (F-711: the game bakes its swap meshes' light where they stand, which needs the
 # relight to put the wreck in the model's place; until then it is unbaked, as the UFO maps' alien cover is). A trial
 # builds the other with XMW_TRY_BREAKS light/even (break_presets.TRYING)
@@ -104,7 +108,7 @@ def check(breaks):
     """The request (the module's notes), or BreakError."""
     if not isinstance(breaks, dict) or breaks.get('version') != VERSION:
         raise BreakError('a model that breaks says {version: %d, health, ...}: compile it again' % VERSION)
-    known = {'version', 'health', 'invincible', 'wreck', 'light', 'presets', 'effect', 'blast', 'burnsFirst'}
+    known = {'version', 'health', 'invincible', 'wreck', 'light', 'presets', 'effect', 'blast', 'burnsFirst', 'shadow'}
     if set(breaks) - known:
         raise BreakError('a model that breaks has no %s' % ', '.join(sorted(set(breaks) - known)))
     h = breaks.get('health')
@@ -133,6 +137,8 @@ def check(breaks):
             raise BreakError('no %s preset %r: they are %s' % (kind, name, ', '.join(break_presets.names(kind))))
     if not isinstance(breaks.get('burnsFirst', False), bool):
         raise BreakError('burnsFirst is true or false')
+    if breaks.get('shadow', 'kept') not in SHADOWS:
+        raise BreakError('its baked shadow is one of %s' % ', '.join(SHADOWS))
     return breaks
 
 
@@ -444,7 +450,13 @@ def make(g, p, walker, item, comp_old, comp_new, made, dominant=None, matrix=Non
             kept[prop] = value
     ec = p.exports[comp_old - 1]
     cstart = legacy_props.props_start(p.data, ec, p.names) - ec['off']
-    g.relocate(comp_new, _add_raw(walker, g, bytearray(g.export_data(comp_new)), cstart, comp_raw.values()))
+    cdata = _add_raw(walker, g, bytearray(g.export_data(comp_new)), cstart, comp_raw.values())
+    if b.get('shadow') == 'none':
+        # (no baked shadow: the relight leaves out a component that saves bCastStaticShadow off, shadows.is_caster, as
+        # 356 of the game's props save it)
+        cdata = native_lights.set_property(walker, g, bytearray(cdata), cstart, 'bCastStaticShadow', 'BoolProperty', None,
+                                           b'\x00')
+    g.relocate(comp_new, bytes(cdata))
     # the toughness, the events
     health, invincible = int(b['health']), bool(b.get('invincible'))
     plays = events(b, item['generated']['build']['box'])
@@ -473,7 +485,8 @@ def make(g, p, walker, item, comp_old, comp_new, made, dominant=None, matrix=Non
                damaged=[a for _, a in damaged], kept=dict(actor=sorted(actor_raw), component=sorted(comp_raw), **kept),
                presets=dict(version=b['presets'], effect=b.get('effect'), blast=b.get('blast'),
                             burns=break_presets.burns(b.get('blast'), b.get('burnsFirst')), lasting=plays['lasting']),
-               plays=[path for path in break_presets.assets_of(b.get('effect'), b.get('blast'), b.get('burnsFirst'))])
+               plays=[path for path in break_presets.assets_of(b.get('effect'), b.get('blast'), b.get('burnsFirst'))],
+               **({'shadow': 'none'} if b.get('shadow') == 'none' else {}))
     if wreck:
         rec['wreck'] = {k: wreck[k] for k in ('name', 'asset', 'export', 'box', 'collides', 'slots', 'offset',
                                               'solids', 'triangles', 'vertices', 'placedBy') if k in wreck}
@@ -527,7 +540,8 @@ def describe(q, actor):
            'destroyed': events('DestroyedEvents'), 'damaged': events('DamagedEvents'),
            'children': [q.name(r) for r in q.refs(q.own(actor, 'AffectedChildren'))],
            'mesh': q.name(q.own(comp, 'StaticMesh')) if comp else None,
-           'componentArchetype': q.name(q.exports[comp - 1]['arch']) if comp else None}
+           'componentArchetype': q.name(q.exports[comp - 1]['arch']) if comp else None,
+           'staticShadow': q.effective(comp, 'bCastStaticShadow', True) if comp else None}
     if comp:
         lods = native_fields.mesh_lods(q.native(comp), q)
         rec = lods['swaps'][1] if lods['swaps'] else None
@@ -540,5 +554,5 @@ def describe(q, actor):
     return out
 
 
-__all__ = ['BreakError', 'LIGHTS', 'VERSION', 'WRECK_LIGHT', 'check', 'describe', 'events', 'join_materials', 'make',
+__all__ = ['BreakError', 'LIGHTS', 'SHADOWS', 'VERSION', 'WRECK_LIGHT', 'check', 'describe', 'events', 'join_materials', 'make',
            'wreck_light', 'wreck_mesh']

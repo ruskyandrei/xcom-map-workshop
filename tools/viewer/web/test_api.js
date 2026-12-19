@@ -29,7 +29,7 @@ import { gameToView } from './handles.js';
 import { CORNERS, marksNow, middleOf } from './diagonal_marks.js';
 import { tileCorner } from './map_grid.js';
 
-export function createTestApi({ $, showOpen, precachePictures, pageTables, models, modelsTab, assetView, assetWindow, modelLight, zones, setWall, addVolumes, addWallOpening, alignToGamePose, alignToGrid, alignToLevel,
+export function createTestApi({ $, showOpen, precachePictures, pageTables, models, modelsTab, assetView, assetWindow, modelLight, modelWreck, zones, setWall, addVolumes, addWallOpening, alignToGamePose, alignToGrid, alignToLevel,
                                 allBuildings, applyPrefabDocument, applyState,
                                 bombHelperFix, boxOf, BUILD_TOOLS, builderDocument, builderRecords,
                                 buildingsFromVolumes, camera, changes, choosePrefab, chosenStorey, clearMap, clearParts, clearPlan,
@@ -181,6 +181,9 @@ export function createTestApi({ $, showOpen, precachePictures, pageTables, model
     // a placed model's light (model_light.js, stage L3a): { baked, reason, words, parts, layout } as the last plan
     // decided it (in the Game look: lit by the last Build's light part by part, or live and why)
     modelLight: id => modelLight.hook(id),
+    // a placed model that breaks (model_wreck.js, stage B2): info() (the placements whose wreck is shown, the rings of
+    // those picked) and toggle(id, on) (Show the wreck)
+    modelWreck,
     // the Size tool (size_tool.js): its handles on the screen, a typed dimension (game axis 0, 1, 2), Reset size, and why
     // what is picked isn't sized (null: it is)
     sizeHandles: () => sizeHandleScreens(), typedSize: (g, v) => typedSize(g, v), resetSize: () => resetSize(), sizeWhy: () => sizeWhy(),

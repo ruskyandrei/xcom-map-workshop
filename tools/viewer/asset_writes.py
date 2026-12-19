@@ -19,7 +19,8 @@ reads, behind the server's same-origin check); each write names the asset in the
                                                let go by the next one.
     save_edit(store, aid, body)                PUT /assets/models/<id>.json {expectedRevision, changes, asNew?}: the
                                                saved record with `changes` (EDITABLE fields only; `slots` a list of
-                                               {name, glow}, a slot's glow strength, the asset view's) over
+                                               {name, glow}, a slot's glow strength, the asset view's; `breaks` the
+                                               whole of it or null, the Breaking fold's) over
                                                it, as the next
                                                revision, or (asNew: {name}) as a new model with the same file. Fields
                                                this editor does not edit are sent back as they were read, so a newer
@@ -61,7 +62,7 @@ IMPORT_BYTES = 1 << 30                               # a bundle of assets sent t
 TOKEN = re.compile(r'[0-9a-f]{32}')
 UPLOADS = 'uploads'
 # what an edit may change of a model's record; anything else is sent back as it was read
-EDITABLE = ('name', 'tags', 'size', 'pivot', 'collision', 'light', 'flags', 'slots')
+EDITABLE = ('name', 'tags', 'size', 'pivot', 'collision', 'light', 'flags', 'slots', 'breaks')
 CONTAINERS = 'glTF 2.0, binary'
 
 
@@ -318,6 +319,15 @@ def merged_record(current, changes):
             record['name'] = _words(value, 120, 'a name')
         elif key == 'slots':
             record['slots'] = _slot_glows(record.get('slots') or [], value)
+        elif key == 'breaks':
+            # (the asset view's Breaking fold sends the whole of it, null for a model that stays whole: a field it takes
+            # away, the wreck of one that now leaves nothing, goes; asset_breaks.check judges the rest at the save)
+            if value is None:
+                record.pop('breaks', None)
+            elif not isinstance(value, dict):
+                raise ProjectError(400, 'breaks is a record, or null for a model that stays whole.')
+            else:
+                record['breaks'] = value
         else:
             record[key] = value
     return record

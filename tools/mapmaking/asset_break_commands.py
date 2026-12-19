@@ -4,7 +4,7 @@ checks and words (tools/viewer/asset_breaks.py, tools/bake/break_presets.py).
 
     mapmaker asset set <id> --breaks nothing|wreck=<id>|off [--hit-points <n>] [--effect <preset>|none]
                     [--blast <preset>|none] [--burns-first on|off] [--wreck-offset move=<x>,<y>,<z> | turn=<degrees> |
-                    size=<s> | none]
+                    size=<s> | none] [--baked-shadow kept|none]
         --breaks nothing     it breaks and leaves nothing (its tiles freed)
         --breaks wreck=<id>  it breaks and leaves the workspace's model <id> where it stood (a wreck breaks no further)
         --breaks off         it stays whole (the record's `breaks` taken out)
@@ -15,6 +15,8 @@ checks and words (tools/viewer/asset_breaks.py, tools/bake/break_presets.py).
                              without it, said
         --burns-first        a blast's burning turn before it explodes (on or off; the car's burns by default)
         --wreck-offset       the wreck's place against the model, pivot on pivot (again for each part; none: no offset)
+        --baked-shadow       kept (the default, as the game's props: its baked shadow stays on the ground after it
+                             breaks) or none (it casts no baked shadow, before or after it breaks; it is still lit)
 
 A model's break is checked as the editor's store checks it: a model may not be its own wreck, a wreck may not break, a
 model that is another's wreck may not; a wreck the workspace lacks is said (the model leaves nothing until it is there).
@@ -26,7 +28,7 @@ import break_presets  # noqa: E402
 
 from command_results import USAGE, Stop
 
-OPTIONS = ('breaks', 'hit_points', 'effect', 'blast', 'burns_first', 'wreck_offset')
+OPTIONS = ('breaks', 'hit_points', 'effect', 'blast', 'burns_first', 'wreck_offset', 'baked_shadow')
 
 
 def add_arguments(p):
@@ -43,6 +45,8 @@ def add_arguments(p):
     p.add_argument('--wreck-offset', action='append', metavar='move=<x>,<y>,<z>|turn=<deg>|size=<s>|none',
                    help='the wreck\'s place against the model, pivot on pivot, in game units (again for each part); none '
                    'takes it out')
+    p.add_argument('--baked-shadow', metavar='kept|none', help='kept: its baked shadow stays on the ground '
+                   'after it breaks, as the game\'s props\' (the default); none: it casts no baked shadow, before or after')
 
 
 def given(args):
@@ -132,6 +136,14 @@ def changed(record, args, said, store):
                 b['wreckOffset'] = offset
             else:
                 b.pop('wreckOffset', None)
+        if args.baked_shadow is not None:
+            # (kept is the default: written as none, so a record that keeps it digests as before)
+            if args.baked_shadow not in asset_breaks.BAKED_SHADOWS:
+                raise Stop(USAGE, '--baked-shadow is kept or none, not %r' % args.baked_shadow, code='baked-shadow')
+            if args.baked_shadow == 'none':
+                b['bakedShadow'] = 'none'
+            else:
+                b.pop('bakedShadow', None)
     if b == before:
         return
     if b is None:
@@ -159,6 +171,10 @@ def show(result, store, cache, record, geo):
         result.note('breaks', line)
     if b is None:
         return None
+    # (its baked shadow: kept, the default, said here; none is one of describe's lines)
+    result.data['bakedShadow'] = asset_breaks.baked_shadow(record)
+    if result.data['bakedShadow'] == 'kept':
+        result.note('breaks', asset_breaks.SHADOW_WORDS['kept'])
     summary = lines[0].rstrip('.')
     if wid:
         tiles = wreck_tiles(store, cache, record, geo, wid)

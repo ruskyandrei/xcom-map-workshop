@@ -22,9 +22,15 @@ export function editOf(record) {
            light: { density: record.light?.density ?? 0.2 },
            flags: record.flags ? { ...record.flags } : null,
            // (each slot's glow strength, the game's EmsValue for it: 1 where the record leaves it out)
-           slots: (record.slots ?? []).map(s => ({ name: s.name, glow: s.glow ?? 1 })) };
+           slots: (record.slots ?? []).map(s => ({ name: s.name, glow: s.glow ?? 1 })),
+           // (how it breaks: the record's own, whole, or null for a model that stays whole: asset_breaking.js)
+           breaks: record.breaks ? structuredClone(record.breaks) : null };
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// (a record's fields in one order, so a break whose fields were set again in another order is the same break)
+const canonical = v => (Array.isArray(v) ? v.map(canonical) : v && typeof v === 'object'
+  ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canonical(v[k])])) : v);
+export const sameBreaks = (a, b) => same(canonical(a ?? null), canonical(b ?? null));
 /** The fields the edit changed from the saved record ({} for none): what Save sends (asset_writes.py EDITABLE). */
 export function changesOf(base, edit) {
   const out = {};
@@ -33,6 +39,8 @@ export function changesOf(base, edit) {
   if (!same(base.flags ?? null, flags)) out.flags = flags;
   const slots = (edit.slots ?? []).filter((s, i) => !same(s, base.slots?.[i]));
   if (slots.length) out.slots = slots;
+  // (its break sent whole, null for one that now stays whole: asset_writes.merged_record)
+  if (!sameBreaks(base.breaks, edit.breaks)) out.breaks = edit.breaks ?? null;
   return out;
 }
 /** A slot's glow strength from what was typed: a number kept in GLOW_LOW to GLOW_HIGH (the store's range), never
