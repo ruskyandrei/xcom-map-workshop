@@ -246,5 +246,5 @@ def describe(record, names=None):
     return lines
 
 
-__all__ = ['judged_digest', 'DEFAULT_HIT_POINTS', 'FIELDS', 'check', 'describe', 'hit_points', 'references', 'tiles_words', 'wreck_of',
-           'wreck_users']
+__all__ = ['DEFAULT_HIT_POINTS', 'FIELDS', 'check', 'describe', 'hit_points', 'judged_digest', 'references', 'tiles_words',
+           'wreck_of', 'wreck_users']

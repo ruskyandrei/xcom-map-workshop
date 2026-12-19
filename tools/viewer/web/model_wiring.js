@@ -285,7 +285,9 @@ export function createModelWiring({ buildRoot, flashHint, gizmo, gltfLoader, loa
     const from = donor?.from ?? hint ?? BLANK_HINT;
     const lend = donor ? data.objects.find(x => x.actor === donor.actor && x.layer === 'base') : null;
     const box = entry?.record?.facts?.box ?? entry?.said?.deleted?.facts?.box ?? MARKER;
-    const model = entry?.record ? { asset: aid, name: entry.record.name, collision: entry.record.collision, flags: entry.record.flags ?? null }
+    // (a model whose asset breaks in battle carries its record's `breaks` and their words, asset_breaks.describe's)
+    const model = entry?.record ? { asset: aid, name: entry.record.name, collision: entry.record.collision, flags: entry.record.flags ?? null,
+                                    ...(entry.record.breaks ? { breaks: entry.record.breaks, breaksWords: entry.record.breaksWords ?? [] } : {}) }
       : { asset: aid, name: aid, collision: { mode: 'hulls' }, flags: null, missing: Boolean(entry?.missing) };
     return { id: `model:${aid}`, actor: from.actor, component: donor?.component ?? rec.components?.[0] ?? `${from.actor}.StaticMeshComponent_0`,
       sourcePackage: from.package, layer: from.level ?? 'base', editorLayers: [], actorClass: 'XComLevelActor', archetype: 'None',

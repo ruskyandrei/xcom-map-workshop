@@ -146,6 +146,17 @@ class Records(unittest.TestCase):
         self.store.commit_many(items)
         self.assertEqual(asset_breaks.wreck_of(self.store.load('model', 'crate')), 'wreck')
 
+    def test_the_page_records_carry_the_break_and_its_words(self):
+        import asset_page
+        self.save(hitPoints=90, wreck=dict(asset='wreck', revision=1), blast='car')
+        got = asset_page.model(self.store, self.root / 'cache', 'crate')
+        self.assertEqual(got['breaks']['hitPoints'], 90)
+        self.assertIn('radius 165', ' '.join(got['breaksWords']))
+        rows = {r['id']: r for r in asset_page.listing(self.store, self.root / 'cache')['models']}
+        self.assertEqual(rows['crate']['breaks']['wreck'], dict(asset='wreck', revision=1))
+        self.assertNotIn('breaks', rows['wreck'])
+        self.assertNotIn('breaks', asset_page.model(self.store, self.root / 'cache', 'wreck'))
+
     def test_the_words_say_how_it_breaks_what_it_leaves_and_what_each_preset_does(self):
         whole = asset_breaks.describe(self.store.load('model', 'crate'))
         self.assertEqual(whole, ['It stays whole in battle: it has no hit points.'])

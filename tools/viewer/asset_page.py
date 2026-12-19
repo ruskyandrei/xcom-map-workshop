@@ -315,7 +315,16 @@ def _row(store, cache, summary):
         page = _page_file(cache, record, lambda: store.read_file('model', summary['id'], 'model.glb', record))
     except ProjectError as error:
         return dict(row, state='unreadable', error=error.message)
-    return dict(row, digest=page['digest'], facts=page['facts'])
+    return dict(row, digest=page['digest'], facts=page['facts'], **_breaks_row(record))
+
+
+def _breaks_row(record):
+    """A breaking model's record `breaks` and its words (asset_breaks.describe: how it breaks, what it leaves, its
+    hit points, its presets with a blast's reach), for the page's rows that say so; none for a model that stays whole."""
+    import asset_breaks
+    if not isinstance(record.get('breaks'), dict):
+        return {}
+    return dict(breaks=record['breaks'], breaksWords=asset_breaks.describe(record))
 
 
 def listing(store, cache, words=()):
@@ -447,8 +456,9 @@ def model(store, cache, aid, control=None):
                                                               pictures=t.get('pictures', []))
                                                          for role, t in s['textures'].items()]) for s in page['slots']],
                 **({'readOnly': read_only} if read_only else {}),
-                # (a model that breaks in battle: its record's `breaks`, asset_breaks.py; absent, it stays whole)
-                **({'breaks': record['breaks']} if isinstance(record.get('breaks'), dict) else {}))
+                # (a model that breaks in battle: its record's `breaks` and their words, asset_breaks.py; absent, it
+                # stays whole)
+                **_breaks_row(record))
 
 
 def _role_defaults():
