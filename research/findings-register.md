@@ -12,6 +12,12 @@ Statuses:
 
 ## Open now
 
+- F-857, F-859, F-861 (19 December, [EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md), stage
+  M3b's made walls by day). Per-face trims, Trims None, the Fragments presets, the inside zone's own mapping and a
+  mitred corner drew, broke, gave cover and saved as built (F-852 to F-858, F-860); the band's end returns are fixed
+  in the game (F-855). Left: a made wall has no chunks, the game makes none at run time (F-859, KB-154); an upright
+  jamb of a named inside close up (F-857); a made wall left undrawn beside a look-at on its line (F-861); the quick
+  build and plain Enemy Within.
 - F-769, F-776 (19 December, [EXP-202](experiments/EXP-202-small-blast-ring-a-pair-and-placements-built-broken.md),
   stage B3's trial by day). The small blast's ring is the game's reach (F-770); a placement built broken is its wreck
   alone, not destructible, lit by its own bake, with its forecast floors and cover through a load, and one whose model
@@ -19,11 +25,11 @@ Statuses:
   cover (F-775). Left: on the swapped wreck the cursor finds no floor and one slab tile took no move (F-776, KB-140);
   the weight box's count (F-769, KB-138); the small blast's burst and sound at this size; a built-broken wreck under an
   offset; plain Enemy Within.
-- F-811, F-813, F-815 (19 December, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md), stage
+- F-813, F-815 (19 December, [EXP-199](experiments/EXP-199-materials-made-from-pictures-by-day.md), stage
   L4a's kit of five materials made from pictures, by day). Every use drew, lit, broke, saved and gave cover as its
   twin (F-810, F-814, F-816); the colours are the pictures' under the map's warm light (F-812); the dune sand's
-  DirectX normal map lit from the sun's side (F-813). Left: the dado's end returns a few units off (KB-149), its
-  diamonds on a shaded face, the walls' relief measured, a floor's top in a lit room, footsteps on PM_Dirt.
+  DirectX normal map lit from the sun's side (F-813). Left: the dado's diamonds on a shaded face, the walls' relief
+  measured, a floor's top in a lit room, footsteps on PM_Dirt; the end returns are fixed in the game (F-811, F-855).
 - F-724, F-762, F-763 (19 December, [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md), stage B1's
   trial of models that break from their records, by day). Gone, wrecks moved, turned, sized and mirrored, groups and
   cuts break as recorded, the wreck's tiles are its forecast with its top a floor (a whole model's too), the fire lasts
@@ -64,9 +70,9 @@ Statuses:
   named room wall broke less than its twin's under blasts that were not the same, the quick build, plain Enemy Within.
 - F-839, F-842 (19 December, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md), stage M3a played by
   day). A made wall's break is lit as the game's walls' are (F-837, F-838, F-831 played); made rooms with a light
-  inside draw their floors' tops and room-side materials lit (F-840, F-841). Left: a material named on a wall's inside
-  draws stretched in the look's mapping, grass as an olive smear (F-839, KB-153); a raised floor's named top round a
-  hole (one blast took the whole floor, F-842); the roofs whole, the quick build, plain Enemy Within.
+  inside draw their floors' tops and room-side materials lit (F-840, F-841). A material named on a wall's inside drew
+  stretched in the look's mapping (F-839, KB-153), fixed and seen in EXP-203 (F-857). Left: a raised floor's named top
+  round a hole (one blast took the whole floor, F-842); the roofs whole, the quick build, plain Enemy Within.
 - F-603 (19 December, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md), stage M2's
   trial of game materials by name on made pieces). Every named material drew and lit as its twin, the default material
   where F-594 refuses, and the hazard of a donor's destroyed material left (F-599). Left: whether a made floor lying on
@@ -1367,7 +1373,8 @@ and TS_WallStoreEast, one `ExplodeIt 192 1 35` each, pictured from outside).
   of its own, its repeat in game units laid by each face's own plane (`insideMapping`,
   [frac_wall.py](../tools/bake/frac_wall.py) `mapped_inside`, lowered by
   [zone_edits.py](../tools/editor/zone_edits.py) `inside_mapping`; the look's own inside untouched); KB-153 taken out.
-  Its look in the game is EXP-203's to see.
+  **Verified** in [EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md) (F-857): the checker's
+  squares even with their arrows, grass a mottle with no streaks.
 
 ### F-840 · A made room with a light inside draws its floor's top and its inside walls lit from above
 **Verified** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md): R1 and R0, a point
@@ -1399,6 +1406,8 @@ storey 1 at the middle of R1 and of R0, 4 by 3 tiles).
 breaks, Load Game from the pause menu).
 - The same views before and after: the walls' picture differs by a mean of 0.02 per pixel, the rooms' by 0.75; every
   hole and its lit inside faces as before; the log names no material after the load.
+- [EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md) again with stage M3b's walls (F-860): per-face
+  trims, the presets' breaks and the inside's checker as before the save.
 
 ### F-844 · Hidden runs: a look-at on a building's wall cuts it away; the post-load cure's Escape opens the pause menu
 **Seen** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md); game-test skill).
@@ -7170,6 +7179,8 @@ after a reload, F-814).
   with that zone (frac_wall.mapped_end: along by how far in from the face a point is, past the end, so the picture
   goes on round the corner; up over the zone's heights), its foot at the band's foot; the ends' other slots, and every
   end of a wall with no zone mapped, keep their look's. The page draws the server's mesh, so it shows the same.
+- **Played** ([EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md), F-855): both free ends of a
+  checker band carry the picture on round the corner at the face's heights, no step.
 
 ### F-804 · The page draws a made ground shape's top in no material
 **Fixed** (19 December 2026, stage L4b; found by EXP-199's page check, a headless page; was KB-148).
@@ -7223,7 +7234,8 @@ W1's face 2 close and its two ends).
 - Each 16-unit end return shows teal at its foot and a diamond a little lower than the face's row at the corner, the
   offset F-803 forecast (up to 11 units). KB-149.
 - **Fixed in the Build** (stage L4b, F-803's last point): the end returns take the band's mapping, the face's v rule
-  at every vertex and its u at the corner (tools/bake/tests/test_made_zones.py); not yet seen in the game.
+  at every vertex and its u at the corner (tools/bake/tests/test_made_zones.py). **Verified** in
+  [EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md) on a checker band's two ends (F-855).
 - **Not seen:** the diamonds on face 1 in shade (the camera stayed steep at yaw 115, F-818).
 
 ### F-812 · The kit's colours in the game differ from its previews by the map's light
@@ -7590,6 +7602,108 @@ the install; the class layouts in the install's `XComGame.upk`; nothing played).
 - **What follows:** nothing to keep whole for stage M3b. A Build that writes chunks of its own for made walls (the
   wall chunks plan's "the editor's own walls") would place them from the made mesh's fragments at the Build, so it
   follows every outline and fragments choice by the same rule.
+- **Answered** ([EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md), F-859): the game makes no
+  chunks at run time. After four made walls broke the level held only its 30 built chunk components, none parented to
+  a made wall, and a made wall's break leaves nothing on the ground where the store's brick wall leaves heaps of loose
+  bricks. KB-154.
+
+### F-852 · Trims None draws a flat face to the cap; the look's cover and walking stay
+**Verified** (19 December 2026, [EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md): S-none,
+S-door and S-both beside their twins, by day, from both sides).
+- S-none's face B: the brick runs flat to the cap and the panelling to the ground; no crown, no skirting ledge, no gap
+  or light strip at the top, lit as the twin's face. Its face A keeps the look's crown. S-both's face A (another look's
+  face with no trims) rises straight to the cap where its twin's has the overhang and the foot ledge.
+- S-door's face B the same, the doorway's head and jambs whole.
+- Cover: a soldier beside S-none's bare face and one beside the twin's read `m_bInCover` True, cover value 50, flags
+  257 alike. A soldier walked through S-door's doorway, one tile, and back, the path drawn straight across the wall
+  line at the doorway.
+
+### F-853 · Another look's trims draw on the named face only, in that look's material, cut at openings and mirrored
+**Verified** (19 December 2026, [EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md): S-other,
+S-both, S-window and S-mirror beside their twins).
+- S-other's, S-both's and S-window's face B: the crown look's brick under the Fast Food dining wall's yellow slatted
+  cornice with its red rail, the red Fast Food skirting at the foot; their other faces their own.
+- S-window: the opening cut cleanly through the panelling under the cornice, the skirting unbroken below it.
+- S-mirror (Mirror across the thickness, actor yaw 180): the Fast Food trims on the north face, CROWN's on the south;
+  its cap from above in line on its own tiles.
+
+### F-854 · Trims in another material draw as named; the crown look's shared slot colours its whole crown
+**Verified** (19 December 2026, [EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md): S-crown and
+S-coping in `Stucco_DarkCream` beside twins in the look's trim material).
+- S-crown (face B's own trims named): the crown pale cream seen from both sides, as the compile's zone-shared note said;
+  the twin's dark brown. Its skirtings were hidden in every picture.
+- S-coping (face B's Fast Food trims named): the deep cornice flat cream stucco with its lip; face A's crown the
+  look's dark brown.
+
+### F-855 · A band fitted once carries on round the wall's free ends at the face's heights
+**Verified** (19 December 2026, [EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md): S-band's two
+ends close, at yaw 160 and 85). Stage L4b's fix (F-803, F-811) seen in the game.
+- At both ends the checker's square boundaries are level across the corner; at the sunlit east end the arrow square
+  wraps round the edge, the arrow itself split over the corner, and the green foot bar continues; the next column
+  starts about two thirds of a square in (16 of 24 units).
+
+### F-856 · The Fragments presets break into smaller and larger pieces, with the counts the Build wrote
+**Verified** (19 December 2026, [EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md): N-look,
+N-smaller, N-larger, one `ExplodeIt 192 1 35` each from 48 north of the wall's face).
+- `obj dump XComDecoFracLevelActor_<n>` lists one `ChunkHealth(i)` per fragment: 24, 50 and 10, the Build's readback.
+  After the blasts 8 of 24, 6 of 50 and 4 of 10 were at or below 0.
+- Pictures: N-look lost two medium pieces of its lower storey, N-smaller a narrow ragged notch of small pieces,
+  N-larger one long broad slab; each upper storey stands on its ends and uncut parts.
+
+### F-857 · A material on a wall's inside in its own mapping reads as itself
+**Verified** (19 December 2026, [EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md): N-inside-
+picture (the checker, repeat 96), N-inside-grass (`Grass_GreenYellow`, repeat 192) and their twin, from above with a
+12 degree lens). F-839's fix seen in the game.
+- The checker's up-facing cut faces: red and cream squares of one size all along, blue arrow heads in the cream
+  squares, the green bar along one edge. The grass's cut face an even olive and brown mottle with fine dark specks, no
+  streaks. The twin's the look's brown wood grain, as the game's walls.
+- **Not seen:** an upright jamb close enough to read the arrow's direction.
+
+### F-858 · A mitred corner with another look's trims on both inside faces closes
+**Verified** (19 December 2026, [EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md): N-join from
+inside its corner, at 40 and 18 degree lenses).
+- The two Fast Food cornices meet at the same height along one diagonal with the caps; no gap, no overlap, no light
+  through. The skirtings were hidden by a wall in front.
+
+### F-859 · A made wall breaks with no loose chunks or rubble piles; the game makes none at run time
+**Seen** (19 December 2026, [EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md): the store's
+north wall and S-mirror, S-mirror-twin, S-door and S-window broken by `ExplodeIt 192 1 35`). Answers F-851. KB-154.
+- After the breaks, `getall XComFracDecoComponent m_DecoFracParent` lists the 30 built chunk components (instanced
+  `destBrickChunk_HD`), every one on one of the map's own walls (the store's wall two), none on a made wall.
+- The store's wall and a made wall have the same chunk settings on their actors (`m_DecoMesh`, `bEnableDecoMeshes`,
+  the debris piles, `ImpactMaterialType` Masonry, the standard impact definition); they differ in
+  `ImpactInstanceParameters` (the store's `FracFX_Brick_Cream`, the made wall's `FracFX_ComKitCommon`). Both meshes
+  have `bSpawnPhysicsChunks` off.
+- After the breaks the store's wall shows heaps of loose grey and brown brick chunks and a pile along its break; a
+  made wall's break is bare, nothing at its foot.
+- **Not seen:** whether a made wall throws loose bits in its first second. Slowed pictures of blasts that broke the
+  store's wall with made walls showed grey rubble and small brown bits in the air, from walls the frame did not show.
+
+### F-860 · Per-face trims, presets, inside materials and breaks survive a save and a load
+**Verified** (19 December 2026, [EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md): a quicksave
+after every break, Load Game from the pause menu). As F-843.
+- The same four views before and after: every made wall, both kinds of trims, the checker inside and every break as
+  before (mean grey difference 0.03 to 6, the rest the fog: a load brings the fog back, and `ToggleFOW` again made the
+  view as before).
+
+### F-861 · Hidden runs: a made wall next to a look-at on its wall line can be left undrawn
+**Seen, cause not known** (19 December 2026, [EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md),
+yaw 295 from the south, fov 40).
+- `ViewLocation` between two of line S's walls, on the wall line: the wall just west of the look-at was not drawn
+  (S-both in one picture, S-mirror in another); with the look-at 192 north S-both drew, S-mirror still not. A wide
+  picture and one from above showed both present and in place. Not mirror-specific (S-both is not mirrored).
+- Whether a player's camera does the same near the cursor, and why (the cutaway, a building volume reaching the line),
+  is not known; a look-at a tile or two off the wall line is the safe framing.
+
+### F-862 · Hidden runs: slowed time slows the camera too; aim's frame keeps the blast at its corner
+**Seen** (19 December 2026, [EXP-203](experiments/EXP-203-wall-trims-fragments-and-inside-by-day.md), game-test skill).
+- With `set WorldInfo TimeDilation 0.05`, a `ViewLocation` in the blast's own line glides at the slowed speed: three
+  pictures a second or two apart showed the camera still on its way. A look-at set before the blast moves the cursor
+  (it is the tile under the picture's top-left corner), so it cannot be set first.
+- With `aim`'s own camera the blast's tile sits at the picture's top-left corner and the frame shows only the side
+  toward the soldier: a wall's break beside the tile can fall just outside it.
+- `obj dump XComDecoFracLevelActor_<n>` prints the wall's `ChunkHealth` per fragment (the fragment count, and what
+  broke), and `getall XComFracDecoComponent m_DecoFracParent` which walls have chunks.
 
 ## Models that break (the asset library plan, stage B0)
 

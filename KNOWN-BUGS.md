@@ -9,6 +9,17 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-154 · A made brick wall breaks clean, without the loose brick chunks and piles of the map's own brick walls
+
+- **What happens.** When a made wall breaks in the game, its broken edge is bare and nothing lies at its foot, where a
+  map's own brick wall broken by the same blast leaves heaps of loose brick chunks and rubble piles along its break.
+- **Since.** Always, for every made wall (seen in EXP-203, 19 December 2026, on the asset library branch).
+- **Workaround.** None in the editor. A made wall breaks, lights and gives cover as its look's; only the chunks are
+  missing.
+- **Cause.** The chunks are components of the map's level volume, kept from the map for its own walls; the Build
+  writes none for a made wall, and the game makes none at run time for a wall that has none.
+- **Finding.** [F-859](research/findings-register.md), [F-851](research/findings-register.md).
+
 ### KB-140 · On a model's wreck after a break the cursor finds no floor, and a move onto it can end beside it
 
 - **What happens.** After a model that breaks into a wreck is broken in the game, the 3D cursor over the wreck stays
