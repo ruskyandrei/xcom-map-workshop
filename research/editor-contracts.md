@@ -2070,8 +2070,9 @@ piece's line saying so. The piece panel's one read-only line (`#wallZones`, `#sl
 piece's materials. Test hooks: `setZoneMaterial(id, zone, path, mapping)` and `zoneMaterialOf(id, zone)`.
 
 **The map maker**: `materials={zone: path}` on `d.wall`, `d.slab`, `d.ground` (`A`, `B` for a face's surface; a value
-a path, `{game, mapping}` or a zone; piece_sources.zoned); the change list's `material` operation (`target`, `zone`,
-`material` or null, `mapping`), and `materials` on `wall`, `slab` and `ground`; `mapmaker looks material --on
+a path, `{game, mapping}`, a material from pictures `{asset, revision, mapping?}` or a zone; piece_sources.zoned); the
+change list's `material` operation (`target`, `zone`, `material` a path, `{asset, revision}` or null, `mapping`), and
+`materials` on `wall`, `slab` and `ground`; `mapmaker looks material --on
 wall|floor|ground` by the fitness rule; `check project`'s `materials` part; `inspect`'s `materials` by zone;
 `needs`' rows of role `material`; the build's answer (`namedMaterials`, `material-left-off`) and the proof of a
 build stale when a material's map changed (`stale-materials`).
@@ -2872,6 +2873,18 @@ zones or its models' slots name (`missing` the ids the store lacks).
 
 **Who names it** (`material_assets.users`): the store's models whose slots are bound to it and the documents whose
 zones name it. A delete goes ahead and names them.
+
+**The map maker** ([material_commands.py](../tools/mapmaking/material_commands.py), in the workspace's own store):
+`mapmaker asset new material <id> --colour <file> [--normal <file>] [--normal-green directx|opengl] [--mask <file> |
+--shine/--metal/--glow <file>] [--repeat <u>[x<v>]] [--fit-across] [--surface ...] [--size <n>] [--shine-value]
+[--glow-value] [--tint r,g,b] [--preview]`; `asset set <id> [--type material] ...` (a picture given again replaced,
+`--drop <role>`, `--tile`), `asset show|check <id> --type material` (data.material {pictures, built, uses, weight},
+data.usedBy), `asset delete <id> [--type]` (`material-in-use` warned, it goes ahead), `asset list --type material`,
+`looks material --mine` (each one's zone form `{asset, revision}`), `asset set <model> --material <slot>=<id>|file`.
+A generator's `materials=` and the change list's `material` operation take `{asset, revision[, mapping]}`; `check
+project`'s `materials` part judges them on the workspace's store (`custom-material-missing`, next `mapmaker looks
+material --mine`), `needs` gives a row of role `asset`, kind `material` each, and `check size` the build's row of kind
+`material`.
 
 ## What E0 still lacks
 

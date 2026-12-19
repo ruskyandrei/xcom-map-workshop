@@ -124,21 +124,28 @@ def _usable(ws, package, digest):
         return False
 
 
+def _held_key(row):
+    """A requirement's key in observe_assets' answer: a model's id, a material's 'material:<id>'."""
+    return row['id'] if row.get('kind', 'model') == 'model' else '%s:%s' % (row['kind'], row['id'])
+
+
 def observe_assets(ws, rows):
-    """What the workspace's assets hold of each asset requirement: {id: {state, revision, digest, reason}}."""
+    """What the workspace's assets hold of each asset requirement: {id (a material's 'material:<id>'): {state,
+    revision, digest, reason}}."""
     import asset_store
     store = asset_store.AssetStore(ws.settings()['assets'])
     out = {}
     for row in rows:
+        key = _held_key(row)
         try:
             record, _, digest = store.capture(row['kind'], row['id'])
-            out[row['id']] = dict(state='ok', revision=record.get('revision'), digest=digest)
+            out[key] = dict(state='ok', revision=record.get('revision'), digest=digest)
         except ProjectError as error:
             code = error.extra.get('code')
-            out[row['id']] = dict(state='missing' if code == 'missing' else 'newer' if code == 'newer' else 'unreadable',
-                                  reason=error.message)
+            out[key] = dict(state='missing' if code == 'missing' else 'newer' if code == 'newer' else 'unreadable',
+                            reason=error.message)
         except OSError as error:
-            out[row['id']] = dict(state='unreadable', reason=str(error))
+            out[key] = dict(state='unreadable', reason=str(error))
     return out
 
 
@@ -167,8 +174,11 @@ def needs(ws, client, document, url, prefabs=(), key=None):
     if assets:
         import asset_transfers
         held = observe_assets(ws, assets)
-        theirs = asset_transfers.needs_rows(ws, client, assets, url) if client is not None else None
-        judged += [project_needs.judge_asset(row, held.get(row['id']), (theirs or {}).get(row['id']) if theirs is not None
+        models = [r for r in assets if r['kind'] == 'model']
+        theirs = asset_transfers.needs_rows(ws, client, models, url) if client is not None and models else None
+        # (a material from pictures: the workspace's own, its blocked words the zones it leaves to their look)
+        judged += [project_needs.judge_asset(row, held.get(_held_key(row)),
+                                             (theirs or {}).get(row['id']) if theirs is not None and row['kind'] == 'model'
                                              else None) for row in assets]
     if materials:
         # (the game materials its made pieces name: held by the install's maps, as the workspace's index says)

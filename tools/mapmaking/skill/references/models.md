@@ -96,6 +96,10 @@ normal, one shine and one glow mask). `mapmaker asset import` and `mapmaker asse
   opaque on `PROP_Objects` until `PROP_Glass` is judged, and the compile and `mapmaker asset check <id>` warn with the
   base it would be built on (`slot-opaque`; `slot-base-unavailable` and `slot-backs-unavailable` for any other base or
   backs not offered).
+- **A material from the user's pictures** in place of the file's own: `mapmaker asset set <id> --material
+  <slot>=<material>` builds the slot from one of the workspace's materials made from pictures, opaque on
+  `PROP_Objects` (`slot-library` says so), and `--material <slot>=file` gives the file's own back
+  ([materials from pictures](materials-from-pictures.md)).
 - **Left out or drawn otherwise**, each said: the occlusion picture (`slot-occlusion`). When the look matters and the
   slot's base is not offered, fix it in the file (bake the cut-out's leaves as geometry, give a fence real bars) and
   import again.
