@@ -17,9 +17,11 @@ Statuses:
   and flat), keeps all across a save, breaks with its group, and a car's blast on it is a car's. Left: the baked
   shadow a gone model leaves (KB-120), the fire preset's sound after a load (KB-121), the wreck forecast's low
   cover on tiles that become a floor (KB-122), the debris effects' looks, a second mesh's collision.
-- F-630, F-631 (19 December, stage L3b). The asset view's Bake preview, its stage light and As in map built and
-  checked offline; the trial for EXP-197 is built on a day map (F-631). Left: a model's live light in the Game look
-  draws sun-facing faces dark as the camera turns (F-630, KB-123).
+- F-630, F-641, F-645 (19 December, stage L3b; [EXP-197](experiments/EXP-197-the-asset-views-light-against-the-game.md)
+  played its trial, F-631). The game lights a model's sun-facing sides as the Bake preview does (F-640), a cut model
+  as one, with sharp shadows (F-643). Left: the page's live light drawing those sides dark (F-630, KB-123, a page bug
+  by the game's answer), the preview darker and warmer than the game (F-641, KB-125), and cover on a tile the model
+  gives it, not stood on (F-645).
 - F-654 (19 December, stage M2's second half). Game materials named on made pieces' zones are the project format's
   (F-653), built offline; the trial for EXP-195 waits on a day map: a wall's inside faces given a material, a raised
   floor broken from below and above, a roof, a building's wall cut down, a prefab's named pieces.
@@ -6674,7 +6676,9 @@ traps, in the game-test skill).
 ## The asset view's light (the asset library plan, stage L3b)
 
 ### F-630 · A model's live light in the Game look draws faces turned to the sun dark, changing as the camera turns
-**Open** (19 December 2026, stage L3b's offline trial; KB-123).
+**Open** (19 December 2026, stage L3b's offline trial; KB-123). **The game lights those faces**
+([EXP-197](experiments/EXP-197-the-asset-views-light-against-the-game.md), F-640): the page's live light is wrong, a
+page bug; its cause is still not found.
 - **What was seen.** A plain box imported with no material (glTF's default: white, rough, metal) was opened in the
   asset view in the Game look, lit live, under both Stage and As in map (URB_TruckStop_EWI's sun, 39.8 degrees up).
   It drew black from the battle camera's first turn, with the sun behind the camera, top face included. At other
@@ -6694,7 +6698,8 @@ traps, in the game-test skill).
   checked.
 
 ### F-631 · EXP-197's trial: the specimen twice on a day map beside a game prop, with the asset view's pictures
-**Built offline, not yet played** (19 December 2026, stage L3b; EXP-197 to judge).
+**Built offline; played** in [EXP-197](experiments/EXP-197-the-asset-views-light-against-the-game.md) (19 December
+2026, stage L3b; F-640 to F-646).
 - **The map.** URB_TruckStop_EWI, whose sun is a dominant directional light 39.8 degrees up from the south-east,
   colour (1, 0.78, 0.64).
 - **What it holds** (built baked, in 93 s):
@@ -6705,6 +6710,73 @@ traps, in the game-test skill).
   (14 s and 21 s), from the battle camera at zoom 1 and near, at 1600 by 1000. The map view's pictures of the
   placements were taken in their Build's light.
 - **Where it is.** The notes and the checks for the game test are kept privately with the trial.
+
+### F-640 · In the game a placed model's sun-facing sides are lit as its Bake preview draws them, not as its live light
+**Verified** (19 December 2026, [EXP-197](experiments/EXP-197-the-asset-views-light-against-the-game.md); F-630,
+KB-123).
+- On URB_TruckStop_EWI, from the play camera looking north-west with the sun behind it, both placements of the
+  specimen show their south and east sides plainly lit, grey paint and red trim clear.
+- Luma (0 to 255) of the same faces in the game, the asset view's Bake preview, its live light and the map view:
+  the small model's base, south face 65.7, 25.1, 3.2, -; east face 54.3, 22.7, 3.4, 10.1; its front corner post 73.5,
+  57.2, 54.2, 59.0. The large copy's south face 54.6, 26.5, 2.8; its post 69.0, 56.8, 53.4, 62.0.
+- **So** the page's live light (and the map view's sun drawn live over a placement's baked light) is wrong on those
+  faces; the Bake preview has them lit as the game does.
+
+### F-641 · The Bake preview draws a model darker and warmer than the game, most on faces the sun strikes at a slant
+**Measured** (19 December 2026, EXP-197; KB-125).
+- On the faces of F-640, the preview reads 0.78 to 0.82 of the game's luma on the corner post's face (turned to the
+  sun) and 0.38 to 0.49 on the base's south and east faces (struck at a slant). Its warmth (R over B) is 1.41 to 1.46,
+  the game's 1.24 to 1.29.
+- Its contrast is higher: the post against the base's faces 2.3:1 to 2.5:1 in the preview, 1.1:1 to 1.4:1 in the game.
+- The map's ground reads alike in the game and the map view (asphalt 41.1 and 42.8), so the difference lies in the
+  model's preview light and the asset view's grade, not in the map's exposure.
+- **For a guide**: the Bake preview shows which faces the sun lights, where trim, glow and cast shadows fall and that
+  a cut model lights as one; it does not show how bright: expect the game lighter (1.2 to 1.3 times on faces turned
+  to the sun, 2 to 2.6 times on faces it strikes at a slant), greyer, and with paler shaded sides.
+
+### F-642 · A model's shaded sides in the game are dark grey and a little blue, lit by the map's sky
+**Measured** (19 December 2026, EXP-197).
+- From the south-east, into the sun: the large copy's north-west post 42.7 luma, warmth 0.91; the model's shadow on the
+  asphalt beside it 36.3; sunlit asphalt 73.7. Texture and vents readable, nothing black.
+- No editor picture shows those sides (the asset view's pictures look along the sun); the game's shaded side is
+  lighter than the preview's sunlit base faces (22.7 to 26.5), so lighter than its shaded ones, which the blank stage
+  lights by bounce alone.
+
+### F-643 · A model cut into two meshes is lit as one, and placed models cast sharp shadows on the lot
+**Verified** (19 December 2026, EXP-197).
+- The large copy, cut by triangles into two meshes, near and close: every flat face one even tone, no line, step or
+  patchwork.
+- Each placement's shadow lies north-west of it, solid and sharp-edged, its outline readable; from above the large
+  one reaches about 200 to 250 units past its north-west side, where the sun's 39.8 degrees and its 217 height give
+  260. The map view's pictures look along the sun and hide the shadows, so they were not compared.
+
+### F-644 · Beside a game prop the model is lighter and greyer in the game than the editor shows
+**Measured** (19 December 2026, EXP-197).
+- In one frame, the small model's lit faces 54 to 74 luma, the drum pallet's upper barrel 38.8 (warmth 2.08); in the
+  map view the post 59.0 and the barrel 59.5 (warmth 2.71).
+- The game draws the game's own red paint darker and less red than the editor's map view, and the model lighter and
+  less warm; they sit in the same warm sun, the model a little lighter beside the drums than the editor suggests.
+
+### F-645 · Cover beside the model followed the Build's stored tiles, but no tile the model gives cover was stood on
+**Open** (19 December 2026, EXP-197).
+- Three tiles south of the small model (placed off the tile corners, at (2850, -1060)): (2831, -1393) high cover
+  toward -Y from the drums and a canister to its south (50, flags 0x2202); (2735, -1297) and (2927, -1297) no cover
+  (0, flags 0), the second against the base's south face in the picture.
+- The Build's baked static tiles in the package agree: row y -1297 holds no cover bits (522820); the model's cover
+  bits are on row y -1201 (53a831, 429c71, 53ac31), the base's apron, which in the pictures looks part of the model;
+  the filled core is x 2735..2927, y -1105..-1009.
+- **Left open**: a soldier on (2927, -1201) or (2735, -1201), and whether the row against the base's face has no
+  cover by F-318's gap (the side ending inside row -1201).
+
+### F-646 · Hidden runs: the interface stays, `goto` and `aim` turn the camera back, URB_TruckStop's yaws
+**Accepted** (19 December 2026, EXP-197; the game-test skill).
+- `console ShowHUD` does not hide the game's interface (its Flash HUD stays in every `shot`).
+- After `goto` or `aim` the camera's yaw is the play camera's own again: a picture that relies on `SetCameraYaw` needs
+  it sent again (one came out looking -X).
+- On URB_TruckStop_EWI `SetCameraYaw 340` looks north-west (toward -x, +y), the asset view's Game camera, and 160
+  south-east, as on URB_Bar (295 north).
+- While a soldier stood beside the model, F-484's `ZELC` line named its mesh and his pawn about 100 times a second
+  (44,818 lines in the run).
 
 ## Models that break (the asset library plan, stage B0)
 

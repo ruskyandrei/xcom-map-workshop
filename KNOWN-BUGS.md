@@ -62,6 +62,18 @@ line, and its finding in the [findings register](research/findings-register.md) 
   frame; the mesh's normals were checked and are right.
 - **Finding.** [F-630](research/findings-register.md).
 
+### KB-125 · The asset view's Bake preview draws a model darker and warmer than the game
+
+- **What happens.** Under As in map, a model's Bake preview shows the right faces lit, but darker and browner than
+  the game draws them on that map: on URB_TruckStop_EWI its faces turned to the sun read about 0.8 of the game's
+  brightness, faces the sun strikes at a slant about 0.4 to 0.5, and the paint's red over blue 1.41 to 1.46 against
+  the game's 1.24 to 1.29. Its shaded sides have no sky light, which the game's day map gives them.
+- **Since.** 19 December 2026 (stage L3b, seen in EXP-197), on the asset library branch only.
+- **Workaround.** Read the preview for which faces are lit and where shadows, trim and glow fall; expect the game
+  lighter and greyer, most on faces lit at a slant and in shade.
+- **Cause.** Not traced: the preview's light (no sky on the blank stage), the asset view's grade or its exposure.
+- **Finding.** [F-641](research/findings-register.md).
+
 ### KB-106 · A build queue saved by an older editor stops at its first build after the upgrade
 
 - **What happens.** After updating to an editor with the user's assets, a queue that was running stops before its
