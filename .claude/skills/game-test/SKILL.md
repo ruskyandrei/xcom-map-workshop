@@ -187,8 +187,9 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
 ### Playing
 
 - **Move**: `goto`. It answers "stands on" or "did not move". No move means no path: the tile holds a prop, is out of
-  reach, or is on another storey than the one picked. After a move the game goes on to the next soldier; one without
-  moves left is no longer in Tab's round.
+  reach, or is on another storey than the one picked. After a move the game goes on to the next soldier only when he
+  has no move left (then he is out of Tab's round until the next turn); a short move keeps him active, and a
+  `TeleportToCursor` meant for the next one moves him: read `m_kActiveUnit` first (F-899).
 - **Which way he went**: the combat log's "moved N tiles" (which `goto` prints) is Long War's straight distance from
   where the move started to where it ended, not the path: a walk round a wall reads the same as one straight across
   it (F-272). To see the path, `console DebugPaths original 1 | DebugPaths final 1` draws the tile path (green) and
