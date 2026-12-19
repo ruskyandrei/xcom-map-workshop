@@ -8085,7 +8085,7 @@ breaks into a wreck saves `bPathColliding` on.
 - The wreck's forecast (`model_tiles.of_wreck`, the compiler's `model-wreck-tiles` note) is made with the wreck's top a floor: over r2-custom1's and
   r2-default's wrecks it gives no low cover on the tiles units stand on, where the run read none on two and one low
   side more (+X) on two; beside the slab its high cover as the run read it. The mirrored wreck's (-1297,911), forecast
-  +Y high and read none, is left for EXP-198 (KB-135).
+  +Y high and read none, is left for EXP-198 (KB-135; the forecast's grid, a unit off the game's: F-893).
 - Seen in EXP-194 before any break: an alien stood on a whole model's top ledge (z 111). Whether the game makes a
   floor of a whole breaking model's top too is for EXP-198.
 - **EXP-198**: every wreck tile read was as forecast (a1-wreck, a2-offset, a3-standable), soldiers standing on the
@@ -8144,7 +8144,7 @@ note's "For stage B1's findings" section.
   on the wreck, -X low, +X low; a3-standable +Y high, +X high; a2-offset +X low; a2-mirrored (-1009,-241) +Y low and
   -Y high, (-817,-241) +Y low: all as forecast. One more side than forecast: a2-mirrored's (-913,-241) also -Y high.
 - The tile of KB-135's kind beside the mirrored wreck's slab read as forecast here (a different map and tile from
-  EXP-194's).
+  EXP-194's). The one more side, (-913,-241)'s -Y high, is the forecast's on the game's grid (F-893).
 
 ### F-722 · A whole breaking model's top is a floor units stand on
 **Verified** (19 December 2026, [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md); EXP-194's
@@ -8633,6 +8633,24 @@ Stage D1 of the asset library plan: the defects the stages and game runs left, t
   (shelves 128 to 157 high to wrecks 11 to 15 high: F-363's rule).
 - The flag is the actor's, set before the break: the prop's own top is a floor too where the tile build reaches it (a
   tall one's is out of reach but for a flier). No action of the game's changes an actor's flags at a break.
+
+### F-893 · A model's tile forecast counted from the level volume's grid, a unit off the game's: a side met or missed
+**Fixed** (19 December 2026, offline, stage D1; KB-135 out). F-715, F-721, F-623.
+- The game counts its tiles from its world data's corner, a unit under the level volume on every axis
+  (cover-build.md; the export's `tileGrid.tiles`), so its tile middles stand a unit lower in x and y than the
+  editor's grid's (URB_Bar's (-1297, 911) where the grid puts (-1296, 912)). The compiler's and `mapmaker check
+  project`'s model forecasts counted from `tileGrid.origin`.
+- The cover sweep reaches a unit to each side of the tile's middle line (the Build's emulation sweeps a box of half-size
+  1, 1, 8: `tile_rule.EXTENT`, the size cover-build.md read in the helper). EXP-194's mirrored
+  wreck (stage B0's trial, r3-mirrored at scale (-1.5, 1.5, 1.5)) has a block whose west side stands at x -1295.5:
+  from the editor's middle (-1296) the sweep toward +Y meets it (+Y high, the forecast), from the game's (-1297) it
+  passes it by (no cover, as the soldier there read). On the game's grid the same forecast gives (-1297, 911) no
+  cover and (-913, 1103) +Y low, both as read. EXP-198's a2-mirrored (-913,-241), read with one high side more than
+  the forecast, is +Y low and -Y high on the game's grid, as read.
+- The Floor (F-776) has nothing to do with it: the forecast is the same there with it on or off.
+- **Fix**: the forecasts in a map count from the game's corner (`model_edits.game_tiles`, `compiler_tables.tile_corner`;
+  `game_scene.Scene.tiles` for `mapmaker check project`). The asset view's and `mapmaker asset show`'s forecast, one
+  placement at its pivot on a tile corner, keep their own corner.
 
 ## Fire
 

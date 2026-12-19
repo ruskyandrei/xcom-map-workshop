@@ -41,7 +41,7 @@ import model_collision
 import model_donor
 import model_wrecks
 import piece_flags
-from compiler_tables import short, tidy
+from compiler_tables import short, tidy, tile_corner
 
 REFUSED = (('blasts', 'a model breaks by its asset (its hit points, its wreck), never by blasts painted on it'),
            ('breaksFurther', 'a model breaks by its asset, not by blasts painted on it'),
@@ -236,7 +236,8 @@ class ModelEdits:
         loc, rot, _ = pose
         corners = [model_tiles._turned(model_collision.corners_of(e), loc, rot) for e in elements]
         foot = min(float(c[:, 2].min()) for c in corners)
-        f = model_tiles.forecast(elements, loc, rot, self.c.grid_origin, foot, flags)
+        # (on the tiles the game counts, a unit under the level volume's grid: KB-135)
+        f = model_tiles.forecast(elements, loc, rot, game_tiles(self.c.scene), foot, flags)
         self.forecasts[short(out)] = f
         if broken:
             # (its tiles as built: its wreck's, said as a breaking placement's wreck tiles are)
@@ -288,6 +289,13 @@ class ModelEdits:
                              digest=r.get('digest'), placements=sorted(self.uses.get(r['id'], [])),
                              **({'reason': r['reason']} if r.get('reason') else {})))
         return dict(models=sorted(self.placed, key=lambda r: r['placement']), assets=rows)
+
+
+def game_tiles(scene):
+    """[x, y] of the corner the game counts a map's tiles from (compiler_tables.tile_corner), which a model's tile
+    forecast counts its tiles from as the game does (KB-135: a side a unit or two from a tile's middle line is met or
+    missed by the cover sweep as the game's grid has it)."""
+    return tile_corner(scene.get('tileGrid') or {})[:2]
 
 
 def model_tiles_wreck_roles(record):

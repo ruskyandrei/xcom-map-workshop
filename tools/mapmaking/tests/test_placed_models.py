@@ -386,6 +386,10 @@ class Checks(unittest.TestCase):
         self.assertEqual(len(gaps), 3)
         self.assertTrue(all(f['actor'] == a and f['ways'] == ['-X'] for f in gaps))
         self.assertIn('forecast', gaps[0]['message'])
+        # (on the tiles the game counts, a unit under the level volume's grid: KB-135)
+        import re
+        beside = [[float(v) for v in re.search(r'the tile beside (-?\d+), (-?\d+)', f['message']).groups()] for f in gaps]
+        self.assertTrue(all(round(v + 1) % 96 == 48 for xy in beside for v in xy), beside)
         # (moved 32 units, both its sides are 64 into their tiles, within 88 of the next tiles' middles: cover)
         d2 = Doc(base(), self.scene, sf.kept_sources(), assets=self.assets)
         d2.model('market-stall', 32, 0, 0, tag='moved')

@@ -41,18 +41,6 @@ line, and its finding in the [findings register](research/findings-register.md) 
   and the stage light's gizmos are not among them.
 - **Finding.** [F-819](research/findings-register.md).
 
-### KB-135 · A mirrored wreck's forecast gives high cover on one tile the game gives none
-
-- **What happens.** Beside a mirrored placement's wreck, one tile that the forecast (the compiler's
-  `model-wreck-tiles` note, the asset view's wreck tiles) gives high cover read none in the game; the same wreck
-  unmirrored read as forecast.
-- **Since.** 18 December 2026 (the asset library's stage B0 trial), on the asset library branch only.
-- **Workaround.** Check a mirrored wreck's cover in the game before counting on it.
-- **Cause.** Not known: the forecast mirrors the wreck's collision as the Build makes it. EXP-198 did not reproduce it:
-  on another map and tile, the mirrored wreck's tile of that kind read exactly as forecast, and one tile beside it one
-  high side more than forecast (F-721). Not being EXP-194's map and tile, that does not settle it as no defect.
-- **Finding.** [F-715](research/findings-register.md), [F-721](research/findings-register.md).
-
 ### KB-125 · The asset view's Bake preview draws a model darker and warmer than the game
 
 - **What happens.** Under As in map, a model's Bake preview shows the right faces lit, but darker and browner than

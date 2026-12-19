@@ -2417,7 +2417,9 @@ placement out with that code.
   low|high}, gaps, onModel}], filled, partly, floors, gaps: [{tile, at, ways}], counts}`. A gap is a free tile beside a
   filled one that gets no cover from it because that side ends 32 to 56 units into the filled tile (F-318).
   `model_tiles.words` says it in a line. Used by the compiler's `cover-gap` warning on a placed model (its place, turn
-  and scale on the map's grid), by `mapmaker asset show` and `asset check` (one placement at its pivot on a tile
+  and scale on the tiles the game counts: `origin` the map's `tileGrid.tiles`, a unit under its level volume's grid on
+  every axis, `compiler_tables.tile_corner`; a side a unit or two from a tile's middle line is met or missed by the
+  cover sweep as the game's grid has it, KB-135), by `mapmaker asset show` and `asset check` (one placement at its pivot on a tile
   corner: `data.collision`, `data.tiles`) and by `mapmaker check project`'s `models` part; the page may call it through
   a route of its own.
 - **Own boxes in the Build** (stage C1): mode `own` is a mode as the others are: its solids are in the variant's mesh

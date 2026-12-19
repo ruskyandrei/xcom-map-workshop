@@ -242,7 +242,8 @@ class ModelBreaks:
         corners = [[b[3 * k + j] * float(scale[j]) for j, k in enumerate(pick)] for pick in itertools.product((0, 1), repeat=3)]
         foot = float(model_tiles._turned(corners, loc, rot)[:, 2].min())
         own = rec.get('flags') if isinstance(rec.get('flags'), dict) else None
-        f = model_tiles.forecast(elements, loc, rot, self.c.grid_origin, foot, model_tiles.wreck_roles(record, own))
+        from model_edits import game_tiles
+        f = model_tiles.forecast(elements, loc, rot, game_tiles(self.c.scene), foot, model_tiles.wreck_roles(record, own))
         self.e.forecasts[short(out) + '#wreck'] = f
         self.c.note('model-wreck-tiles', '%s, after it breaks, its wreck: %s' % (short(out), model_tiles.words(f)),
                     **where)

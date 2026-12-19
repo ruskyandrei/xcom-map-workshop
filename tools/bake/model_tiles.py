@@ -6,7 +6,8 @@ traces: research/native/cover-build.md) run on the model's solids at its place a
         dict(corner, dims, tiles, filled, partly, floors, covered, gaps, counts): `solids` the placed collision
         (made_model.solids' elements, the mesh's frame, the placement's scale baked in), turned by the actor's
         `rotation` (a rotator: pitch, yaw and roll in the game's units, 65,536 a turn; a fraction of a unit is kept)
-        and moved to `location`; the tile grid's lines through `origin` (x, y: a tile corner of the map)
+        and moved to `location`; the tile grid's lines through `origin` (x, y: a tile corner of the map, in a map
+        the one the game counts its tiles from, its `tileGrid.tiles`: KB-135)
         and its ground's top at `floor`; `roles` the model's flags as the Build writes them (piece_flags.model_roles:
         walking, cover, sight, floor); `margin` tiles round its footprint looked at.
     of_asset(record, geo, mode=None, cell=None)
