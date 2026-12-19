@@ -236,18 +236,38 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
     no longer on the aimed tile and the burst goes off elsewhere. To photograph a burst, put both in one console
     line inside `aim`'s own steps: `"console ExplodeIt ... | ViewLocation <x> <y> <z>"`.
   - `aim` says "too far to point at" beyond about 20 tiles from the active soldier: `TeleportToCursor` him partway
-    first.
+    first. It also fails with "The cursor lands on (x-96, y), not on (x, y)" for some tiles, and for far ones while
+    the soldier is far: take the neighbouring tile, or bring him closer (F-629).
+  - Under Long War `ExplodeIt` counts a unit's damage from the projectile's start, which halves it (50 to 25); a
+    piece's own blast (a car's, a breaking model's `RadialDamage`) hits units at its full damage (EXP-194).
+  - Each step costs 2 to 3 seconds, so a `shot` after the blast's line comes 3 s or more after it: too late for
+    debris or sparks; `slomo` did not help. A `shot` put into the blast's own console line (`... | shot`) is taken in
+    that frame but stays as the game's `ScreenShotNNNNN.bmp` in `XComGame\Screenshots\PCConsole` (collect and delete
+    it yourself). For a sound that plays once, put `console ListWaves` as the step right after the blast (F-629).
+  - Negative numbers need no `--`: `aim -- -135 527 ...` loses the steps without a word.
 - **A made floor in a picture**: take it by `aim` (the camera straight down on a soldier) beside a picture taken the
   same way before the hit; with `ViewLocation` the cutaway can hide a made floor even when it is whole (EXP-120).
-- **Next soldier**: `key TAB`. **End the turn**: `console EndTurn`, then wait about 25 seconds.
+- **Next soldier**: `key TAB`. **End the turn**: `console EndTurn`, then wait about 25 seconds. A soldier out of
+  moves (after a dash or a grenade) leaves Tab's round, so `key TAB 6` lands on someone else and a `goto` then walks
+  him: read `getall XComTacticalController m_kActiveUnit` and press TAB one at a time.
+- **From above**: with `SetOverheadCameraParameters <fov> 1256 -89 | SetCameraYaw 295` on URB_Bar +Y is up and +X is
+  LEFT in the picture (Unreal's left-handed world). Put a soldier on a known tile in the picture to be sure.
+- **Tiles from a quicksave during the session**: the run's save is `<lab copy>\XEW\XComGame\SaveData\save<n>` until
+  the session ends; `tools/lab/save_tiles.py <save> <map.upk> --box ...` reads what the game made of the tiles.
 - Menus go by the arrow keys and Enter, `key ESCAPE` backs out.
 - **Save** (a `--saving` session): `key F10` is the quicksave; wait 8. **Load**: `key ESCAPE` (the pause menu),
   `key DOWN 2`, `key RETURN` (Load Game: the newest save of the tab it opens on is first and selected; take a shot
   to be sure), `key RETURN`, `key RETURN` again for the box that asks, then wait 60 for the map. The list can open on
   another game's tab (on lab3, an old Ironman game's): the tabs at its top are the profile's games, `key Q` and
   `key E` move between them, and the run's save is the `QUICKSAVE` dated now; change tabs until the shot shows it
-  (F-485). After the load, `key 0x91` on lab3 (above), then read the units again. The run's saves and the profile are
-  put back when the session ends, so no save outlives it.
+  (F-485). After the load, `key 0x91` on lab3 (above), then read the units again; a `shot` sent before it is typed
+  as keys and lost, so a load's first seconds can't be pictured. The run's saves and the profile are put back when
+  the session ends, so no save outlives it.
+- If `send` stops with a `charmap` error, a log line held a character the console's code page lacks: run the tool
+  with `PYTHONIOENCODING=utf-8`.
+- A map's pods may stand where its notes did not expect, and aliens scamper onto and against placed models: read
+  `getall XGUnit Location` first, and kill those by the checks with `ExplodeIt 32..170 50 0` on their tiles (world
+  damage 0 breaks nothing), keeping one pod alive and far away so the mission goes on.
 - A move ordered onto a tile with a prop ends on a tile beside it: `goto` then says where he is.
 
 ### Sounds
