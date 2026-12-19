@@ -71,7 +71,7 @@ export function createMapMenu({ $, assets, dirty, flashHint, goTo, haveMap, reco
     placements: id => assets.placements(id) });
   const assetWindow = createAssetLibraryWindow({
     els: { root: $('openAssetDialog'), form: $('openAssetForm'), filter: $('openAssetFilter'), order: $('openAssetOrder'),
-           chips: $('openAssetChips'), note: $('openAssetNote'), cards: $('openAssetCards'), drop: $('openAssetDrop'),
+           chips: $('openAssetChips'), note: $('openAssetNote'), place: $('openAssetPlace'), cards: $('openAssetCards'), drop: $('openAssetDrop'),
            acts: $('openAssetActs'), importButton: $('openAssetImport'), file: $('openAssetFile'), count: $('openAssetCount'),
            ok: $('openAssetOk'), cancel: $('openAssetCancel'), close: $('openAssetClose'), reimportFile: $('assetReimportFile') },
     importer: assetImport, pictureOf: m => assets.pictureOf(m), placements: id => assets.placements(id),

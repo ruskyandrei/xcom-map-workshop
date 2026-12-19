@@ -183,10 +183,20 @@ export function collisionLine(mode, solids, cell = null) {
  *  `charts`, `chartsWhy`): the Light section's line and the light chip's tip (stage C1). */
 export const CHART_WORDS = { second: 'its file\'s own second texture coordinates', first: 'laid out by the Build from its texture\'s islands',
                              split: 'laid out by the Build, split into pieces facing one way' };
+// (why its own were passed over, or, kept, why they may light unevenly)
+const chartsWhy = (method, why) => ({ passed: method !== 'second' ? why.find(w => w.method === 'second') : null,
+                                      thin: method === 'second' ? why.find(w => w.code === 'light-charts-thin') : null });
+/** The Light section's line of the light charts: which, and in a word why (chartsTip says it whole). */
 export function chartsLine(method, why = []) {
   if (!method) return '';
-  // (why its own were passed over, or, kept, why they may light unevenly)
-  const passed = method !== 'second' && why.find(w => w.method === 'second'), thin = why.find(w => w.code === 'light-charts-thin');
-  const reason = passed ? `, since ${passed.words}` : thin && method === 'second' ? `; ${thin.words}` : '';
+  const { passed, thin } = chartsWhy(method, why);
+  const own = method === 'second' ? 'the file\'s own' : method === 'split' ? 'the Build\'s, split' : 'the Build\'s';
+  return `Light charts: ${own}${passed ? ' (its own passed over)' : thin ? ' (they may light unevenly)' : ''}`;
+}
+/** The light charts in full, for the line's tip and the light chip's: which, and why. */
+export function chartsTip(method, why = []) {
+  if (!method) return '';
+  const { passed, thin } = chartsWhy(method, why);
+  const reason = passed ? `, since ${passed.words}` : thin ? `; ${thin.words}` : '';
   return `Light charts: ${CHART_WORDS[method] ?? method}${reason}`;
 }

@@ -106,6 +106,33 @@ def open_yours(page, wall):
     page.wait_for_function("() => viewer.lookPickerState()?.cards?.some(c => c.saved)", timeout=60000)
 
 
+def count_line(st):
+    """The picker's count line read: (yours, the game's shown, all the game's), each as the cards are."""
+    import re
+    got = re.match(r'(?:(\d[\d,]*) of yours · )?(\d[\d,]*) of (\d[\d,]*) (faces of looks|looks)', st['status'])
+    assert got, st['status']
+    return tuple(int((g or '0').replace(',', '')) for g in got.groups()[:3])
+
+
+def check_face_count(page, wall):
+    """A face's Choose… with a saved look: the picker in face mode, Yours counted apart from the game's faces."""
+    page.evaluate('id => viewer.select(id)', wall)
+    page.wait_for_timeout(300)
+    page.locator('#wallFaceA .facechoose').click()
+    page.wait_for_function("() => viewer.lookPickerState()", timeout=60000)
+    page.evaluate("viewer.pickerSide('looks')")
+    page.wait_for_function("() => viewer.lookPickerState()?.side === 'looks' && viewer.lookPickerState().cards.length > 600", timeout=60000)
+    page.wait_for_function("() => viewer.lookPickerState().cards.some(c => c.saved)", timeout=30000)
+    st = page.evaluate('viewer.lookPickerState()')
+    mine, game, every = count_line(st)
+    saved = [c for c in st['cards'] if c.get('saved')]
+    assert mine == len(saved) and game == len(st['cards']) - len(saved) and game <= every, (
+        st['status'], len(st['cards']), len(saved), st.get('chip'), [c for c in st['cards'][:3]])
+    page.locator('.lookpicker button[aria-label="Close"]').click()
+    page.wait_for_function("() => !viewer.lookPickerState()", timeout=10000)
+    return st['status']
+
+
 def give(page, wall, look, more=()):
     """The look given from `wall`'s picker under Yours (with `more` selected beside it): one undo step. Gives the new
     pieces' ids in the order of `wall` and `more`, matched by their own seeds."""
@@ -116,6 +143,9 @@ def give(page, wall, look, more=()):
     saved = [c for c in st['cards'] if c.get('saved')]
     assert saved and st['chip'] is not None, st
     assert st['cards'].index(saved[0]) < next(k for k, c in enumerate(st['cards']) if not c.get('saved')), 'Yours comes first'
+    # (the count line: yours counted apart, the game's looks or faces of looks shown of all of them)
+    mine, game, every = count_line(st)
+    assert mine == len(saved) and game == len(st['cards']) - len(saved) and game <= every, st['status']
     depth = page.evaluate('viewer.gizmo.undoDepth()')
     olds = (wall, *more)
     seeds = [page.evaluate(GENERATED, w)['wall']['seed'] for w in olds]
@@ -202,6 +232,9 @@ def check_card_and_rename(page, look, stamp):
     assert f'look:{look["id"]}' in {c['key'] for c in page.evaluate('viewer.assetWindow.state()')['cards']}, 'In this map'
     page.evaluate("() => viewer.assetWindow.setChip('looks')")
     page.wait_for_timeout(300)
+    # (the line under the chips is the Looks chip's own, not the models')
+    place = page.locator('#openAssetPlace').inner_text()
+    assert place.startswith('A look') and '.glb' not in place, place
     card(page, look).click()
     page.locator('#openAssetActs button', has_text='Rename').click()
     box = page.locator('#openAssetActs input.prefabrename')
@@ -346,6 +379,7 @@ def check_saved_looks(ctx):
         out['dressed'] = chosen = dress(page, first)
         dressed = page.evaluate(GENERATED, first)
         look, out['keeps'] = save_look(page, first, stamp)
+        out['faceCount'] = check_face_count(page, first)
         assert look['choices'].get('sides') == dressed['wall'].get('sides'), (look['choices'], dressed)
         second = check_one(page, second, dressed, look)
         third, fourth = check_two(page, third, fourth, dressed, look)

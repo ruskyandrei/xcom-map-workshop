@@ -36,7 +36,7 @@
 import * as THREE from 'three';
 import { collisionOf, lightLayout, modelWeight, saveModel, tilesOf } from './asset_api.js';
 import { createSlotMaterials } from './asset_slot_materials.js';
-import { DENSITIES, GLOW_HIGH, GLOW_LOW, MODE_TIPS, MODE_WORDS, ROLES, ROLE_WORDS, boundWith, changesOf, chartsLine, collisionLine, collisionShort, dirtyOf, editOf, factorLine,
+import { DENSITIES, GLOW_HIGH, GLOW_LOW, MODE_TIPS, MODE_WORDS, ROLES, ROLE_WORDS, boundWith, changesOf, chartsLine, chartsTip, collisionLine, collisionShort, dirtyOf, editOf, factorLine,
          flagsWith, glowTyped, glowWith, liveBox, liveTransform, pivotCommand, pivotLine, pivotMoved, rolesLine, rolesOf, rolesShort, sizeDragged,
          sizeLine, tileLines } from './asset_view_rules.js';
 import { ROLE_WORDS as TEXTURE_WORDS, mb, pictureSizes, textureLine, weightWords } from './asset_words.js';
@@ -233,7 +233,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
                                         changed: () => { bake.changed(); render(); } });
   const bake = createAssetBake({ $, flashHint, hasExtension, parts: meshesOf, stage: () => stageLight.inputs(), turn: () => (assetTiles ? assetTurn : 0),
     look: () => $('lighting').value,
-    now: () => (state ? { aid: state.aid, record: state.record, base: state.base, edit: state.edit, readOnly: state.readOnly, charts: state.charts } : null),
+    now: () => (state ? { aid: state.aid, record: state.record, base: state.base, edit: state.edit, readOnly: state.readOnly, charts: state.chartsTip } : null),
     shown: tiles => { builtTiles = tiles; stageLight.baked = Boolean(tiles); if (state) { drawTiles(); render(); } } });
   const sourceLook = createSourceLook({ renderer, camera, viewport, follow: () => holder, box: () => (state ? state.record.facts.box : null) });
   const lightmapView = createLightmapView({ holder });
@@ -524,7 +524,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
             e.light.density, d => edit(x => ({ ...x, light: { ...x.light, density: d } }), `Light density ${d}`), readOnly),
       el('p', { className: 'lightnote', textContent: w?.light ? `A placement's light in this map's last build: about ${mb(w.light.memory)} of memory.`
         : 'Each placement takes its own lightmap in a baked Build; Bake preview, in the dock, bakes this one\'s here.' }),
-      ...(state.charts ? [el('p', { className: 'lightnote', textContent: `${state.charts}.` })] : []),
+      ...(state.charts ? [el('p', { className: 'lightnote', textContent: `${state.charts}.`, title: `${state.chartsTip}.` })] : []),
       ...stageLight.panel(el, readOnly),
       el('div', { className: 'row' }, el('button', { type: 'button', textContent: assetLightmap ? 'Hide the lightmap (Shift+N)' : 'Show the lightmap (Shift+M)',
         title: 'The Lightmap view: the Build\'s layout of its lightmap at this density, drawn on it', onclick: () => setLightmap(!assetLightmap) })),
@@ -719,7 +719,8 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     void lightLayout(aid, [1, 1, 1]).then(l => {
       if (state?.aid !== aid || state.record !== record) return;
       // (and which light charts, and why: the Light section's line and the light chip's tip, stage C1)
-      counts = l.counts ?? null; state.charts = chartsLine(l.charts, l.chartsWhy ?? []); bake.draw(); render();
+      counts = l.counts ?? null; state.charts = chartsLine(l.charts, l.chartsWhy ?? []); state.chartsTip = chartsTip(l.charts, l.chartsWhy ?? []);
+      bake.draw(); render();
     }).catch(() => null);
   }
   function frameModel() {
