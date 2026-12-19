@@ -79,7 +79,8 @@ export function createLightmapView({ holder }) {
     const { uv, size } = texelArrays(file, rects);
     const lmUv = new THREE.BufferAttribute(uv, 2), lmSize = new THREE.BufferAttribute(size, 2);
     for (const mesh of parts) {
-      const g = mesh.userData.bakedFrom && mesh.geometry !== mesh.userData.bakedFrom ? mesh.geometry : mesh.geometry, copy = new THREE.BufferGeometry();
+      // (the part's geometry as drawn, its baked attributes left out: a Bake preview's light is off the parts meanwhile)
+      const g = mesh.geometry, copy = new THREE.BufferGeometry();
       for (const [name, a] of Object.entries(g.attributes)) if (!name.startsWith('baked')) copy.setAttribute(name, a);
       copy.setIndex(g.index);
       for (const grp of g.groups) copy.addGroup(grp.start, grp.count, grp.materialIndex);

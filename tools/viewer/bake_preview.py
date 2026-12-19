@@ -59,6 +59,7 @@ import asset_pins  # noqa: E402
 import asset_store  # noqa: E402
 import asset_writes  # noqa: E402
 import atomic_files  # noqa: E402
+from settings import COOKED  # noqa: E402
 import build_light  # noqa: E402
 import editor_log  # noqa: E402
 import made_model  # noqa: E402
@@ -439,7 +440,7 @@ class BakePreviews:
         import prefab_stage
         from game_files import lwr_file
         from library import digest_of
-        base = lwr_file(Path(game), 'CookedPCConsole', prefab_stage.MAP + '.upk')
+        base = lwr_file(Path(game), COOKED, prefab_stage.MAP + '.upk')
         binding = dict(source=dict(map=prefab_stage.MAP, sha256=digest_of(base), exporterVersion=prefab_stage.EXPORT_VERSION))
         try:
             _, scene = compiler.find_export(self.builds.cache, binding, minimum=prefab_stage.EXPORT_VERSION)
@@ -560,14 +561,14 @@ class BakePreviews:
         temp = target.parent / ('.bake-%s' % uuid4().hex[:8])
         temp.mkdir(parents=True)
         try:
-            light = build_light.read(package / 'CookedPCConsole' / ('%s.upk' % job['variant']), m, temp, self.caches())
+            light = build_light.read(package / COOKED / ('%s.upk' % job['variant']), m, temp, self.caches())
             models = build_light.models_of(m, light)
             placement = next(p for p in models['placements'] if p.get('actor') == job['actor'])
             if any(not part.get('component') or not (light['pieces'].get(part['component']) or {}).get('lightmap')
                    for part in placement['parts']):
                 raise problem('bake-export', 'A part of the model has no lightmap in its preview\'s build.', 409)
             actors = [part['actor'] for part in placement['parts']]
-            tiles = built_tiles(package / 'CookedPCConsole' / ('%s.upk' % job['variant']), job['placedAt'], geo['box'], actors)
+            tiles = built_tiles(package / COOKED / ('%s.upk' % job['variant']), job['placedAt'], geo['box'], actors)
             # (only the model's own: the stage's ground pieces' records and atlases are left out, their files deleted)
             mine = {part['component'] for part in placement['parts']}
             pieces = {c: r for c, r in light['pieces'].items() if c in mine}
