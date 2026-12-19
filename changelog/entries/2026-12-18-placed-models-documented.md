@@ -7,8 +7,8 @@
 - [research/findings-register.md](../../research/findings-register.md) F-480: the private trial of a real model built
   offline, quick and baked, on URB_Bar and the blank stage, with its meshes, textures, weight and times; F-433 marked
   fixed in the writer.
-- [KNOWN-BUGS.md](../../KNOWN-BUGS.md) KB-105 (the editor draws a placed model as its hint piece until the next stage
-  draws it) and KB-106 (an older build queue stops once after the upgrade).
+- [KNOWN-BUGS.md](../../KNOWN-BUGS.md) KB-143 (the editor draws a placed model as its hint piece until the next stage
+  draws it) and KB-124 (an older build queue stops once after the upgrade).
 
 Checked: `run_tests.py repo`.
 

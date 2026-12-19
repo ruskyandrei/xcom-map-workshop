@@ -78,7 +78,13 @@ Statuses:
   F-486 to F-490; the mirror unseen on a symmetric model, F-491); stage L3a's baked light played in
   [EXP-192](experiments/EXP-192-a-models-baked-light-in-the-game.md) (F-573 to F-580; KB-114, KB-115). Left: the quick
   and stage builds in the game,
-  KB-106, plain Enemy Within (KB-105 is fixed).
+  KB-124, plain Enemy Within (KB-143 is fixed).
+- F-427 (19 December, [EXP-180](experiments/EXP-180-wildfire-roof-sight.md#pod-placement-on-the-mirrored-build)).
+  Two hostile Sectoids shared a position outside the cargo roofs in a direct skirmish (KB-106).
+  The nearby stored tile data matched the original map.
+- F-426 (19 December, [EXP-180](experiments/EXP-180-wildfire-roof-sight.md)). Rebuilding a wide
+  roof can reach ladders outside the area checked for rebuild order. Check build predicted lost
+  downward links on the crashed supply ship (KB-105).
 - F-394 (13 December, [EXP-150](experiments/EXP-150-quarry-heights.md)). A battle on an 86 × 80 × 21
   grid failed during unit creation. Removing three unused height levels let the squad deploy (KB-76).
   [EXP-160](experiments/EXP-160-startup-grid.md) repeated the failure. The landed layout played up to 20.
@@ -221,16 +227,12 @@ Statuses:
   their rules are not read: VelocityMag (555 placed emitters on 40 maps: a StartVelocityMag) and SizeByDistance (35 on
   9: a MaxDistance and a size multiplier over it). The likeness leaves them out and names them. No map places a beam or
   a trail, and one (EWI_ChryssalidHive) two ribbons, which are not drawn. Accepted.
-- F-221 (27 November, the game-likeness plan's E1): the local vertex factory's see-through base pass reads its UVs
-  through abs() of a literal (`mul o1, c5_abs.yyzz, v4.xyxx`), which a piece's slice refuses ("texcoord.x is made from
-  more than inputs"): most see-through pieces get no program. A particle's slice reads it as the literal's size. Open:
-  the same for pieces is track A's to decide (it changes what they draw, and the library's pieces).
-- F-212 (27 November, the game-likeness plan's D1): a decal material's program can't be sliced yet for the decal
-  vertex factory the game draws decals with (its texture coordinates, blend and depth are made from the decal's
-  matrix and planes, which the slice has no input for), and the local factory's slice, which export 47 puts on the
-  material's record, refuses most (2,753 of the 3,069 placed decals' materials) because it takes a literal read with an
-  `abs` modifier in the vertex shader (`mul o1, c5_abs.yyzz, v4.xyxx`: the mesh's UV) for more than inputs. Open: the
-  slice's work before the editor draws decals.
+- F-221 (27 November, the game-likeness plan's E1). Fixed in export 65. The local vertex factory's see-through
+  base pass multiplies its UVs by the absolute value of a literal. The shader reader now follows that operation
+  for both pieces and particles. Scorch planes use their own colour and opacity.
+- F-212 (27 November, the game-likeness plan's D1). Still open for projected decals. The decal vertex factory
+  makes texture coordinates, blend and depth from the decal's matrix and planes. The shader reader lacks those
+  inputs. F-221 covers the separate case of a decal material on an ordinary mesh.
 - F-211 (27 November, D1): what the game's decal vertex shader makes of a stored vertex (texture coordinates, a blend
   by the surface's angle, a depth along the decal's normal, the decal's tangent frame on the surface): the shader's part
   read from its bytecode; the engine's part (the decal's matrix, offsets, blend interval) worked out to fit every
@@ -2025,7 +2027,7 @@ test stage, then built quick and baked into scratch folders and read back).
   role properties as the game's own, the glow at `EmsValue` 1 lit where the mask puts it (pale parts near white, F-483), the mirrored placement right
   side out, and kept it all through a save and load (F-481); the textures' memory matched `assetWeight` (F-482).
 - **Played again** (EXP-191, L1c's baked trial: filled boxes, the glow's hue, joined corners): F-486 to F-490.
-- **Open.** The quick build and the stage's builds not played. The page drew a model as its hint piece until the page learnt the kind (KB-105, fixed since); an older queue stops once after the upgrade (KB-106). Plain Enemy
+- **Open.** The quick build and the stage's builds not played. The page drew a model as its hint piece until the page learnt the kind (KB-143, fixed since); an older queue stops once after the upgrade (KB-106). Plain Enemy
   Within not read (no plain install here).
 
 ### F-433 · The game's textures by role: packed masks are sRGB, normals grouped and unpacked
@@ -3470,16 +3472,18 @@ system, its emitters' first levels, their kinds and modules).
 - **Not drawn**: the two ribbons (no beam or trail is placed).
 
 ### F-221: The local factory's see-through base pass reads its UVs through abs() of a literal
-**Open** (27 November 2026, the game-likeness plan's E1; read off the shaders of the install's RefShaderCache).
+**Fixed** (19 December 2026, export 65). Found on 27 November in the install's RefShaderCache.
 - **What is.** The base pass vertex shader of a see-through material on the local vertex factory writes the mesh's UV
   as `mul o1, c5_abs.yyzz, v4.xyxx`: the UV times abs() of a literal (1 and 0). The slice's symbolic run took any source
   modifier but a minus for something it could not follow, so the UV became "made from more than inputs" and the colour,
   glow and opacity that read it were refused: CSmallScout_DirtRoad's smoke wall (M_Roiling_Smoke_Wall_Trans), the
   Skyranger's thruster flames and lights, the holograms' bases, and most see-through pieces.
-- **What E1 does.** A particle's slice (`vertex_outputs(literal_abs=True)`) reads abs() of a literal as the literal's
-  size: every mesh emitter of CSmallScout_DirtRoad (63 placed) and AlienBase01 (132) has its programs.
-- **Open.** A piece's slice still refuses it (its programs, the scores of track A and the library's pieces would all
-  change): track A's to take up.
+- **Fixed.** [The reader](../tools/viewer/shader_slice.py) follows absolute literals for pieces as it already did
+  for particles. A decal material on an ordinary mesh has zero projection depth, so the fade in F-211 is one.
+  In `M_Scorch_Env_Inverted`, opacity is `1 - (1 - Decal_Mask.r) ^ Power`. The glow samples the smoke texture at
+  three times the mesh UV and multiplies it by Brightness and Color. The [shader test](../tools/viewer/tests/test_shader_slice.py)
+  checks both powers used by the Farm and Badlands pieces. The editor draws dark, mottled marks through which
+  the soil shows at the edges, matching the shape seen in a prior game capture.
 
 ### F-220: A particle's material is drawn by its shaders for its vertex factory
 **Fixed** (27 November 2026, the game-likeness plan's E1; read off the install's shaders and the likeness shots of
@@ -3525,9 +3529,9 @@ the 165 decal materials of the install's placed decals, evidence in
   one, nought, nought), and the slice's vertex reader takes any modified read of a constant for more than inputs. So
   136 of the 165 (2,753 decals) are refused for "texcoord.x is made from more than inputs"; the colour is sliced for 35
   (483 decals). Other materials whose vertex shaders read a literal this way are refused for the same reason.
-- **What it needs.** The slice's vertex reader to fold a modified read of a literal; for the decal factory, inputs for
-  the decal's coordinates, blend and depth (the export writes them in the mesh's two UV channels) and its planes, and
-  its tangent frame (the mesh's tangents). Then the page draws a decal by its program, as the decals plan has it.
+- **Since export 65** the local factory reads these literals (F-221). The counts above describe export 47.
+  Projected decals still need the decal factory's coordinates, blend and depth (the export writes them in the
+  mesh's two UV channels), its planes and its tangent frame.
 
 ### F-211: What the game's decal vertex shader makes of a stored vertex
 **Open** (27 November 2026, D1; the shader read from the install's RefShaderCache, its fit checked offline over every
@@ -4792,6 +4796,65 @@ What was read afterwards:
   so now.
 
 ## Tiles, cover and placement
+
+### F-429 · A grown strip could claim floors without heights in a saved build
+
+**Fixed** (19 December 2026, [EXP-181](experiments/EXP-181-ramp-sight.md#grown-grids)).
+The initial link pass masked these flags for its own sweeps (F-391). Two projects still
+saved 126 such flags apiece outside the old grid. Tactical checks could refuse the package
+or try to add 24 to an absent height. The [grid writer](../tools/upk/world_grid.py) now
+clears the inherited floor bit only on new tiles that receive no floor data and seeds them
+for the battle. Both fresh builds had zero dangling floor flags.
+
+### F-428 · A walkable flight can block its own downhill shot
+
+**Verified in battle** for the tested industrial stair (19 December 2026,
+[EXP-181](experiments/EXP-181-ramp-sight.md)). An adjacent step allowed a shot uphill
+only. A longer line failed both ways. Preserving the floor and walking settings, switching
+off sight on the stair and fitting four inset blocks restored both directions in each
+case. The space under the landing stayed hidden. A general [ramp scan](../tools/mapmaking/tactical_ramps.py)
+also needs transit-only steps. On one map every marked stair tile was occupied, yet
+reciprocal walk links through them joined the stops on the landings.
+
+### F-427 · Two members of a generated pod share a position on Wildfire
+
+**Open** (19 December 2026, KB-106, [EXP-180](experiments/EXP-180-wildfire-roof-sight.md#pod-placement-on-the-mirrored-build)).
+Two checks of the units and one of their pawns put two hostile Sectoids at the same point
+on tile (50,42,3). The nearby stored links and tile flags matched stock. Whether the
+overlap occurs on the original map or in a campaign remains unknown.
+
+### F-425 · Three low strips close sight through a sloping cargo roof
+
+**Verified** for the sampled shots and moves on `CSupplyShip_Wildfire` (19 December 2026,
+[EXP-180](experiments/EXP-180-wildfire-roof-sight.md)). With sight off on three roof panels,
+lifting an entire stepped assembly by four units closed 1,202 unintended wall-to-roof pairs
+in the preview. It also cut 21 straight uphill steps and blocked 3,620 previously clear
+directions on the roof. Raising just the outer lip to world Z 415 closed the original set.
+Two end strips at the same height caught another 30 pairs. Trimming other blocks preserved
+the original movement links. The game offered a 60% shot through one end before the end
+change. The final checks covered that corner, both directions through the long side, a shot
+up the slope and movement up it. The exhaustive comparisons were offline.
+
+The [west roof trial](experiments/EXP-180-wildfire-roof-sight.md#mirroring-to-the-west-cargo-roof)
+used a mirrored copy about X −144 and separate sight changes on the west panels. There
+were two extra west roof stops. Checking each side against its own original covered 30,096
+wall-to-roof pairs. In game the west corner and long side blocked sight, the uphill shot
+was available and both uphill moves took one step.
+
+### F-426 · The rebuild can reach ladders outside the edited pieces
+
+**Open** (19 December 2026, KB-105, [EXP-180](experiments/EXP-180-wildfire-roof-sight.md)).
+On the same ship, Check build predicted that two original ladders would lose their way down
+after the roof edits. Including those ladders in the rebuild exposed another two.
+[`flag_ladders`](../tools/editor/floor_edits.py) selects ladders near changed flag boxes.
+[`rebuild_order`](../tools/bake/native_copy.py) follows the larger areas the game visits.
+The foot can precede the top there (F-60). Moving all four to their existing tile centres by
+less than 0.15 units apiece kept every predicted climb both ways. A soldier reached the
+ground at one of them in game. That test cannot distinguish a climb from a drop.
+The workaround protects links after the rebuild. The spawn check reads the stored links
+earlier and could not reach the roof in the offline check.
+Mirroring the assembly onto the west side exposed a fifth ladder, `XComLadder_31`.
+The same workaround preserved its predicted descent after the rebuild.
 
 ### F-421 · A landing added with Tile snap misses the tile centres
 
@@ -6477,6 +6540,14 @@ flags read offline. No game run.)
   pivot.
 
 ## Damage and glass
+
+### F-424 · An HE grenade with Sapper can breach an 80 HP wall in one throw
+**Verified** on 19 December 2026 in [EXP-179](experiments/EXP-179-fast-food-wall-hp.md), LWR 3.00.01.
+All 483 fragments on 14 edited Fast Food pieces started at the requested 80 HP. At the same
+impact point in fresh battles, ordinary HE broke no fragments on Rear A or Dine. Sapper
+doubled environmental damage from 35 to 70 and broke 15 and 6 respectively. A fragment
+hit twice went to 10 HP without Sapper and −60 with it. The report lacks the original
+thrower's perks. This reproduces a possible cause of the breach.
 
 ### F-423 · Custom durability and Indestructible work on made walls and destructible props
 **Verified** on 18 December 2026 in [EXP-178](experiments/EXP-178-piece-durability.md), LWR 3.00.01.

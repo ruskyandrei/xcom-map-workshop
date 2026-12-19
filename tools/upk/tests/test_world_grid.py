@@ -46,6 +46,28 @@ class Place(unittest.TestCase):
         self.assertEqual([world_grid.place(v, 36) for v in (0, 1, 2, 17, 33, 34, 35)], [0, 1, 2, 2, 2, 3, 4])
 
 
+class RaisedGround(unittest.TestCase):
+    def test_new_air_has_no_inherited_floor_bit_and_keeps_the_rebuild_seed(self):
+        # A walkable ledge is common on the source's first upper level. It has
+        # no matching height on the new strip or on the added storey.
+        dims = (6, 6, 2)
+        stores = [{} for _ in range(world_grid.FLOOR_STORE + 1)]
+        for x in range(6):
+            for y in range(6):
+                for z in (0, 1):
+                    stores[0][x, y, z] = (struct.pack('<I', 0x5a2820), 1)
+                    stores[-1][x, y, z] = (world_grid.flat_floor(x, y, dims, CORNER, 7), 1)
+        for ground in (None, lambda x, y: 42):
+            grown = world_grid.grow(dict(dims=dims, stores=stores), 9, 8, CORNER, ground, 3)
+            static, floors = grown['stores'][0], grown['stores'][-1]
+            for t, (raw, _) in static.items():
+                has_floor = bool(floors.get(t, (None, 0))[1])
+                expected = 0x5a2820 if has_floor else 0x5a0821
+                self.assertEqual(expected, struct.unpack('<I', raw)[0], t)
+            self.assertEqual(bool(ground), (8, 7, 0) in floors)
+            self.assertEqual(stores[0][2, 2, 1], static[2, 2, 1])
+
+
 class CutLinks(unittest.TestCase):
     def test_a_flat_floor_cut_to_a_smaller_grid_is_that_grids_flat_floor(self):
         for x, y in ((29, 10), (10, 29), (29, 29), (28, 3), (28, 28)):

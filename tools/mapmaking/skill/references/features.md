@@ -97,6 +97,12 @@ break settings. The initial damage and openings stay as authored. Indestructible
 Break together links. An existing vehicle link or mission script can still force a change of state.
 Review the diff and compile.
 
+When a wall should survive a grenade, check `effectiveDurability` for the actual wall and
+ask the user to compare throws at the same spot in fresh battles with the intended perks.
+In LWR 3.00.01, one HE grenade hit an 80 HP wall fragment twice for 35 each. It survived
+with 10 HP. With Sapper the same throw dealt 70 twice and broke it. The result depends on
+the wall and where the grenade lands.
+
 The `add`, `wall` and `slab` changes also take a `durability` field. In a generator, use the same
 keyword on `d.piece`, `p.copy`, `wall` or `slab`. For an assembly it applies to the first piece.
 Use individual inspect targets or `p.durability(actor, value)` in a prefab for the other parts.

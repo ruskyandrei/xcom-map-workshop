@@ -299,6 +299,9 @@ class Fixtures(unittest.TestCase):
         d, = [e['draw'] for e in beam['emitters'] if e.get('draw')]
         self.assertEqual((d['loops'], len(d['bursts'])), (1, 1))
         self.assertGreater(d['bursts'][0]['count'], 0)
+        self.assertTrue(d['localSpace'])
+        lock, = [m for m in d['modules'] if m['cls'] == 'OrientationAxisLock']
+        self.assertEqual(lock['LockAxisFlags'], 'EPAL_ROTATE_X')
 
     def test_mesh_particles(self):
         moths = next(s for s in self.systems.values() if s and s['name'] == 'P_Moths_Centered')

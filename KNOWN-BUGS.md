@@ -84,7 +84,7 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Finding.** [F-727](research/findings-register.md), [F-735](research/findings-register.md),
   [F-737](research/findings-register.md).
 
-### KB-106 · A build queue saved by an older editor stops at its first build after the upgrade
+### KB-124 · A build queue saved by an older editor stops at its first build after the upgrade
 
 - **What happens.** After updating to an editor with the user's assets, a queue that was running stops before its
   next build, saying the settings changed since it started.
@@ -105,6 +105,31 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Cause.** EXP-196 drew `PROP_Glass` see-through and tinted from its lit side and almost nothing from its shaded
   side: not yet judged a fault or the master's own look, so it is not offered (`material_bases.OFFERED`).
 - **Finding.** [F-531](research/findings-register.md); the base: F-692, F-742.
+
+### KB-106 · Two hostile Sectoids can start at the same point on Wildfire
+
+- **What happens.** One direct skirmish on a variant of the crashed supply ship put two members
+  of a pod on tile (50,42,3) at identical coordinates. The battle reached turn one.
+- **Since.** Seen once on 19 December 2026 with Workshop 0.11.1 and LWR 3.00.01.
+- **Workaround.** None verified. When checking startup, compare positions as well as unit counts.
+- **Cause.** Unknown. The nearby stored tile data matched stock. A link to the editor or to the
+  roof changes has not been established.
+- **Finding.** [F-427](research/findings-register.md#tiles-cover-and-placement) and
+  [EXP-180](research/experiments/EXP-180-wildfire-roof-sight.md#pod-placement-on-the-mirrored-build).
+
+### KB-105 · Rebuilding a wide roof can cost an untouched ladder its way down
+
+- **What happens.** After a change to roof sight and the addition of long cover blocks, Check build
+  predicts a climb up but no climb down on ladders away from the changed roof. A drop may still work.
+- **Since.** Seen on 19 December 2026 in Workshop 0.11.1. The first affected version is unknown.
+- **Workaround.** Check every ladder on the built map. On the tested ship, centring the affected
+  ladders on their existing tiles with Snap off put their tops first in the rebuild. Recheck the
+  endpoints and the whole ladder list after each build. The rebuilt area can change again.
+  Check startup access separately. The test build still lacks some links during the spawn check.
+- **Cause.** The game can rebuild tiles beyond the boxes used to select original ladders for
+  ordering. Rebuilding the foot before the top can lose the link down.
+- **Finding.** [F-426](research/findings-register.md#tiles-cover-and-placement) and
+  [EXP-180](research/experiments/EXP-180-wildfire-roof-sight.md). The missing link is a prediction.
 
 ### KB-76 · A battle on a tall grid can stop before the first turn
 

@@ -2,7 +2,7 @@
 
 - **Drawn in its own mesh and textures** ([model_wiring.js](../../tools/viewer/web/model_wiring.js),
   [made_models.js](../../tools/viewer/web/made_models.js)): a made piece of kind `model` is a piece of its own, no
-  longer its donor (KB-105 fixed and taken out of [KNOWN-BUGS.md](../../KNOWN-BUGS.md)). Its record is read once a
+  longer its donor (KB-143 fixed and taken out of [KNOWN-BUGS.md](../../KNOWN-BUGS.md)). Its record is read once a
   page, its mesh at scale one fetched once by digest and each signed scale made from it on the page (one geometry for
   each asset and scale), its slots' materials and textures put in the scene's tables by id. Until its files come it
   is its box; a model whose asset is missing is a dashed, hatched box at its last known bounds, picked, moved, copied

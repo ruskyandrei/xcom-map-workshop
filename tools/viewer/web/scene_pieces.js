@@ -11,8 +11,8 @@
 // - a piece's root built from its mesh file (buildRoot), added to the scene and taken away (addRoots, removeRoots), its
 //   unedited matrix (baseMatrix) and every root put where its edit has it (placeObjects);
 // - an original actor's own components in the export (partsOf), the original a copy was copied from (originalOf), an
-//   original's box of its meshes' vertices (vertexBox) carried to a new pose (movedBox), and a piece's world box from
-//   what is drawn of it (boxOf);
+//   original's box of its meshes' vertices (vertexBox) carried to a new pose (movedBox), and a piece's world box
+//   for game rules (sourceBounds in view axes, boxOf in game axes);
 // - an added piece made from its template (addedObject: its own id, newId; a made piece's mesh and materials from its
 //   numbers, madeShape and madeShapeOf, standing at scale 1, unscaled);
 // - the template a record's piece is copied from (templateFor: the map's own original, else another map's piece read)
@@ -60,6 +60,39 @@ export function actorPose(source, matrix, sizeBy = source.sizeBy ?? null) {
 }
 // The render matrix that puts a source piece's actor at a game pose and a size (the inverse of actorPose): gizmo.js's.
 export { movedMatrix };
+
+// A skeletal mesh's reference frame inside its component. The skin and the bones share that frame in the GLB.
+// Keep the cached reference vertices as read for vertexBox (the compiler's floor listing).
+function skeletalFrame(mesh) {
+  return mesh.kind === 'skeletal' && (mesh.rotOrigin?.some(Boolean) || mesh.origin?.some(Boolean))
+    ? actorMatrix(mesh.origin ?? [0, 0, 0], mesh.rotOrigin ?? [0, 0, 0]) : null;
+}
+
+/** A placed piece or its preview. The root stays free for the actor and component matrix, including later edits. */
+export function clonePiece(scene, mesh) {
+  if (mesh.kind !== 'skeletal') return scene.clone(true);
+  const root = cloneSkeleton(scene), frame = skeletalFrame(mesh);
+  if (frame) for (const child of root.children) child.applyMatrix4(frame);
+  return root;
+}
+
+// The crown is cut out of broad triangles. Clicking or dropping onto a gap between leaves
+// must still reach the ground. Both static LODs share the component's coordinate system.
+function useTrunkForContact(part, original) {
+  const trunk = [];
+  original.scene.traverse(child => {
+    if (!child.isMesh) return;
+    const surface = new THREE.Mesh(child.geometry, child.material);
+    surface.matrixWorld = part.matrixWorld;
+    trunk.push(surface);
+  });
+  Object.defineProperty(part.userData, 'trunk', { value: trunk });
+  part.raycast = (ray, hits) => {
+    const start = hits.length;
+    for (const surface of trunk) surface.raycast(ray, hits);
+    for (let i = start; i < hits.length; ++i) hits[i].object = part;
+  };
+}
 
 export function createScenePieces({ assetUrl, builtModel, camera, content, coverVersion, drawBroken, flashHint, gltfLoader,
                                     gridOrigin, isMade, loadingState, modelShape, pickables, renderer, select, textureLoader,
@@ -222,7 +255,8 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     if (!lit) mat.specular.setRGB(0, 0, 0);
     if (see) {
       mat.transparent = true; mat.depthWrite = false;
-      mat.opacity = 1;
+      // A shader can supply colour but still need a screen depth we lack for opacity (snow, water).
+      if (blend !== 'BLEND_Translucent' || glsl.outputs.includes('opacity')) mat.opacity = 1;
       mat.alphaMap = null;
       if (blend === 'BLEND_Additive') mat.blending = THREE.AdditiveBlending;
       if (blend === 'BLEND_Modulate') { mat.blending = THREE.MultiplyBlending; mat.premultipliedAlpha = true; }
@@ -384,19 +418,32 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     map.set(key, promise);
   }
   const loaded = (map, key) => settled.get(map.get(key));
+  // Measure a cached, unplaced mesh at a given transform, without moving the shared scene.
+  function expandMeshBox(box, gltf, placed, precise = false) {
+    const part = new THREE.Box3(), m = new THREE.Matrix4();
+    gltf.scene.updateMatrixWorld(true);
+    gltf.scene.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      m.multiplyMatrices(placed, mesh.matrixWorld);
+      if (precise) {
+        const position = mesh.geometry.attributes.position;
+        for (let i = 0; i < position.count; i++) box.expandByPoint(vertex.fromBufferAttribute(position, i).applyMatrix4(m));
+      } else {
+        if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+        box.union(part.copy(mesh.geometry.boundingBox).applyMatrix4(m));
+      }
+    });
+  }
   // The box round some pieces' meshes, in `frame` (for a piece-list entry: its pivot actor's own frame).
-  function boundsOf(sources, frame) {
-    const box = new THREE.Box3(), part = new THREE.Box3(), m = new THREE.Matrix4();
+  function boundsOf(sources, frame, picture = true) {
+    const box = new THREE.Box3();
     for (const source of sources) {
-      const gltf = loaded(geometryCache, source.mesh);
+      const gltf = loaded(geometryCache, picture && source.tree ? source.tree.mesh : source.mesh);
       if (!gltf) continue;
       const placed = frame.clone().multiply(new THREE.Matrix4().fromArray(source.matrix));
-      gltf.scene.updateMatrixWorld(true);
-      gltf.scene.traverse(mesh => {
-        if (!mesh.isMesh) return;
-        if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-        box.union(part.copy(mesh.geometry.boundingBox).applyMatrix4(m.multiplyMatrices(placed, mesh.matrixWorld)));
-      });
+      const reference = skeletalFrame(data.meshes[source.mesh]);
+      if (reference) placed.multiply(reference);
+      expandMeshBox(box, gltf, placed);
     }
     return box;
   }
@@ -408,14 +455,20 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     // after redo. Leave shared skeletons, bone matrices and the source GLTF intact.
     for (const part of parts) if (privateSkins.has(part.skeleton)) part.skeleton.dispose();
   }
-  function geometryOf(obj) {
-    track(geometryCache, obj.mesh, () => gltfLoader.loadAsync(assetUrl(data.meshes[obj.mesh].url)));
-    return geometryCache.get(obj.mesh);
+  function geometryOf({ mesh }) {
+    track(geometryCache, mesh, () => gltfLoader.loadAsync(assetUrl(data.meshes[mesh].url)));
+    return geometryCache.get(mesh);
+  }
+  // Keep the close-up trunk for vertexBox (the Build's floor listings). Only the view and its
+  // pictures use the full tree, which has its own UVs, vertex colours and material slots.
+  function viewGeometry(obj) {
+    const original = geometryOf(obj);
+    return obj.tree ? Promise.all([original, geometryOf(obj.tree)]).then(([, tree]) => tree) : original;
   }
   const prepareShapes = objects => warmShapes(objects, data.meshes, geometryCache, geometryOf);
   async function buildRoot(obj) {
     let base;
-    try { base = await geometryOf(obj); }
+    try { base = await viewGeometry(obj); }
     catch (error) {
       // a made piece the server can't draw (a look it can't make here): its donor's own mesh, as numbers this page
       // doesn't draw are; the Build makes it all the same
@@ -427,19 +480,20 @@ gl_Position.z = gl_Position.w * 0.999999;`);
       obj.mesh = made.fallback.mesh; obj.materials = [...made.fallback.materials];
       base = await geometryOf(obj);
     }
-    const skinned = data.meshes[obj.mesh].kind === 'skeletal';
-    const root = skinned ? cloneSkeleton(base.scene) : base.scene.clone(true);
+    const view = obj.tree ?? obj;
+    const root = clonePiece(base.scene, data.meshes[view.mesh]);
     root.userData.source = obj; root.visible = !obj.hidden && !obj.environment;
     root.userData.flags = obj.initialFlags ? { ...obj.initialFlags } : null;     // its piece flags as the project sets them
     const parts = []; root.traverse(child => { if (child.isMesh) parts.push(child); });
-    if (skinned) for (const part of parts) if (part.isSkinnedMesh) privateSkins.add(part.skeleton);
+    if (obj.tree) useTrunkForContact(parts[0], loaded(geometryCache, obj.mesh));
+    for (const part of parts) if (part.isSkinnedMesh) privateSkins.add(part.skeleton);
     for (let i=0; i<parts.length; ++i) {
-      const [plainKey, tint] = materialKey(obj, obj.materials[i]);
+      const [plainKey, tint] = materialKey(obj, view.materials[i]);
       // a sky dome's material is drawn at the far plane (withProgram's sky), and never picked or shadowed
       const key = obj.environment ? `${plainKey}:sky` : plainKey;
-      track(materialCache, key, () => material(obj.materials[i], tint, Boolean(obj.environment)));
+      track(materialCache, key, () => material(view.materials[i], tint, Boolean(obj.environment)));
       parts[i].material = await materialCache.get(key);
-      await programColours(obj, parts[i]);
+      await programColours(view, parts[i]);
       programBounds(parts[i]);
       parts[i].userData.baseMaterial = parts[i].material;
       parts[i].castShadow = !parts[i].material.transparent && !obj.environment;
@@ -539,7 +593,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   // actor. Keep the shared GLTF but skip its private clone, paint, materials and pick targets.
   const deferred = new Map();
   async function deletedRoot(obj) {
-    await geometryOf(obj);
+    await viewGeometry(obj);
     const box = boundsOf([obj], new THREE.Matrix4());
     const root = new THREE.Group();
     root.matrix.fromArray(obj.matrix); root.matrixAutoUpdate = false; root.matrixWorldNeedsUpdate = true;
@@ -551,7 +605,7 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   // keep their materials in the same cache used by a placed copy and Reset all.
   function previewMaterials(sources) {
     const waits = [];
-    for (const o of sources) if (deferred.has(o.id)) for (const id of o.materials) {
+    for (const o of sources) if (deferred.has(o.id)) for (const id of (o.tree ?? o).materials) {
       const [key, tint] = materialKey(o, id);
       if (loaded(materialCache, key)) continue;
       track(materialCache, key, () => material(id, tint));
@@ -594,8 +648,9 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     const everything = [...data.objects, ...streamObjects];
     for (const obj of everything) {
       geometryOf(obj);
+      if (obj.tree) geometryOf(obj.tree);
       if (skip.has(obj.id)) continue;
-      for (const id of obj.materials) { const [key, tint] = materialKey(obj, id); track(materialCache, key, () => material(id, tint)); }
+      for (const id of (obj.tree ?? obj).materials) { const [key, tint] = materialKey(obj, id); track(materialCache, key, () => material(id, tint)); }
     }
     let built = 0;
     for (const obj of everything) {
@@ -625,28 +680,20 @@ gl_Position.z = gl_Position.w * 0.999999;`);
   }
   // The export's own piece an added piece was copied from (one of its components), or the piece itself.
   const originalOf = o => (o.added ? partsOf(targetKey(o.added.from))[0] ?? null : o);
+  const gameBox = box => [box.min.x, box.max.x, box.min.z, box.max.z, box.min.y, box.max.y];
   // An original actor's box [x0, x1, y0, y1, z0, z1] of its meshes' vertices where the map has it (the Build's piece_box).
   function vertexBox(original) {
     const key = targetKey(fromOf(original));
     if (vertexBoxes.has(key)) return vertexBoxes.get(key);
-    const box = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity], m = new THREE.Matrix4();
+    const box = new THREE.Box3(), m = new THREE.Matrix4();
     for (const part of partsOf(key).length ? partsOf(key) : [original]) {
       const gltf = loaded(geometryCache, part.mesh);
       if (!gltf) return null;
-      gltf.scene.updateMatrixWorld(true);
-      gltf.scene.traverse(mesh => {
-        if (!mesh.isMesh) return;
-        m.fromArray(part.matrix).multiply(mesh.matrixWorld);
-        const position = mesh.geometry.attributes.position;
-        for (let i = 0; i < position.count; i++) {
-          vertex.fromBufferAttribute(position, i).applyMatrix4(m);
-          const g = [vertex.x, vertex.z, vertex.y];
-          for (let k = 0; k < 3; k++) { box[2 * k] = Math.min(box[2 * k], g[k]); box[2 * k + 1] = Math.max(box[2 * k + 1], g[k]); }
-        }
-      });
+      expandMeshBox(box, gltf, m.fromArray(part.matrix), true);
     }
-    vertexBoxes.set(key, box);
-    return box;
+    const result = gameBox(box);
+    vertexBoxes.set(key, result);
+    return result;
   }
   // A box carried as a piece is carried from one actor pose to another (the Build's moved_box): its turned corners' box.
   // `sizeBy`: the piece's size where it stands now, over its original's (the size tool plan), carried with the pose.
@@ -660,12 +707,20 @@ gl_Position.z = gl_Position.w * 0.999999;`);
     }
     return out;
   }
-  // A piece's world box [x0, x1, y0, y1, z0, z1] in game axes from what is drawn of it, vertex by vertex when `precise`.
+  // Edits and floor listings use the trunk at the current pose, even when a crown overhangs a building.
+  // A broken tree uses its actual replacement parts like any other broken prop.
+  function sourceBounds(root, precise = false, box = new THREE.Box3()) {
+    root.updateMatrixWorld(true);
+    const { source, wholeLook } = root.userData;
+    const trunk = source?.tree && !wholeLook && loaded(geometryCache, source.mesh);
+    if (trunk) expandMeshBox(box.makeEmpty(), trunk, root.matrixWorld, precise);
+    else box.setFromObject(root, precise);
+    return box;
+  }
   const drawnBox = new THREE.Box3();
   function boxOf(root, precise = false) {
-    root.updateMatrixWorld(true);
-    drawnBox.setFromObject(root, precise);
-    return drawnBox.isEmpty() ? null : [drawnBox.min.x, drawnBox.max.x, drawnBox.min.z, drawnBox.max.z, drawnBox.min.y, drawnBox.max.y];
+    sourceBounds(root, precise, drawnBox);
+    return drawnBox.isEmpty() ? null : gameBox(drawnBox);
   }
   // Adding and deleting pieces. Like moves, these are edits a project keeps and the Build makes.
   // A copy is a new piece built from its source's mesh and materials, with its own id, actor name and pivot.
@@ -769,5 +824,5 @@ gl_Position.z = gl_Position.w * 0.999999;`);
 
   return { addedObject, addRoots, baseMatrix, boundsOf, boxOf, buildPieces, buildRoot, drawLook, loaded, madeShape, material, programFrame,
            materialCache, materialKey, movedBox, originalOf, partsOf, pick, pickAll, placeObjects, PLAIN_MATERIAL, rayAt,
-           prepareShapes, previewMaterials, recipeOf, removeRoots, restoreGraphics, templateFor, texture, track, unscaled, vertexBox };
+           prepareShapes, previewMaterials, recipeOf, removeRoots, restoreGraphics, sourceBounds, templateFor, texture, track, unscaled, vertexBox };
 }

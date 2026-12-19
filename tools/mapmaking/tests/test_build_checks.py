@@ -341,6 +341,25 @@ class Command(fx.Computer):
         self.assertEqual('no-shot', answer['effectiveCover'])
         self.assertEqual(answer['to'], answer['reverse']['from'])
 
+    def test_tactical_pair_diagonal_cover(self):
+        from tactical_grid import Grid
+        import tile_rule
+        ws = self.workspace()
+        run = SimpleNamespace(upk=ws.root / 'Terrain.upk', label=lambda result: None,
+                              manifest=dict(variant='Yard', buildId='A', files={}), finish=lambda result: result)
+        target = (5,3,0)
+        tiles = fx.tiles([(x,3,0) for x in range(6)])
+        grid = Grid(SimpleNamespace(dims=tiles.dims, corner=tiles.corner, static=tiles.flags, floor=tiles.floors,
+                                    cover={target: tile_rule.DIAGONAL | 1}, coverloc={target: tiles.point(target)}))
+        stdout = io.StringIO()
+        with patch.object(bc.project_checks, 'BuiltRun', return_value=contextlib.nullcontext(run)), \
+                patch.object(Grid, 'read', return_value=grid), contextlib.redirect_stdout(stdout):
+            code = mapmaker.main(['tactical', 'pair', 'yard', '--from', '0', '3', '0', '--to', '5', '3', '0',
+                                  '--both-directions', '--workspace', str(ws.root), '--json'])
+        self.assertEqual(code, 0, stdout.getvalue())
+        shot = json.loads(stdout.getvalue())['data']['result']
+        self.assertEqual(('clear', 'high', 'open'), (shot['los'], shot['effectiveCover'], shot['reverse']['coverReason']))
+
     def test_tactical_height_and_mobility_options(self):
         ws = self.workspace()
         run = SimpleNamespace(upk=ws.root / 'Terrain.upk', label=lambda result: None,

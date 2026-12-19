@@ -99,7 +99,8 @@ library. Use a baked build to refresh the starter's static sunlight on the groun
 - **Keep falling-snow cells off the buildings** (their flakes show over a cut-away room) and blow them away from them.
 - **Snow drifts and clumps glow in the fog of war** (see [pieces](pieces.md#what-a-piece-does-in-battle)); under a
   blue moon that shows most.
-- **A snowy pine is a bare trunk** in the game as in the editor: a winter tree, not a full pine.
+- **Snowy pines** show their crowns in both editor looks. The game can switch to a bare trunk up close.
+  See [tree clearance](pieces.md#pieces-that-are-cheap-and-telling).
 - **Rain is wet dressing, a sound bed and the light: no effect the game's maps place makes falling rain** (the piece
   library lists none). What the game has, from `FX_Water` (`mapmaker library puddle`, `mapmaker library drip`):
   - standing and running water as flat meshes: `ASE_Puddle_Simple`, `ASE_Puddle_Simple_B`, `ASE_Puddle_Rivulets`

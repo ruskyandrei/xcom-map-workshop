@@ -485,6 +485,46 @@ def check_flares(page):
     assert page.evaluate('viewer.gizmo.undoDepth()') == depth and page.evaluate('viewer.projectState()') == before
 
 
+def check_beam_axis(page):
+    """A sideways headlight must turn with the lamp. Read back its footprint on a plain background,
+    from above, with a white texture so both drawing paths show the entire sprite."""
+    spans = page.evaluate("""async () => {
+      const system = Object.values(viewer.data.effectSystems).find(s => s?.path === 'Fog_Cones.HeadLight_Beam_Cheap');
+      if (!system || system.drawVersion < 9) return [];
+      const T = await import('/vendor/three/three.module.js');
+      const { makeLikeness, SWAP } = await import('/effects_preview.js');
+      const { actorMatrix } = await import('/gizmo.js');
+      const beam = system.emitters.find(e => e.draw).draw, renderer = viewer.renderer;
+      const white = new T.DataTexture(new Uint8Array([255,255,255,255]), 1, 1);
+      white.needsUpdate = true;
+      const camera = new T.PerspectiveCamera(45, 1, 1, 2000);
+      camera.position.y = 800; camera.up.set(0, 0, -1); camera.lookAt(0, 0, 0);
+      const target = new T.WebGLRenderTarget(128, 128), was = renderer.getRenderTarget(), spans = [];
+      const scene = new T.Scene(); scene.background = new T.Color(0);
+      try {
+        for (const draw of [beam, {...beam, program: null}]) {
+          const fx = makeLikeness({emitters: [{draw}]}, {texture: async () => white});
+          await fx.ready();
+          scene.add(fx.group);
+          for (const yaw of [0, 16384]) {
+            // Centre the beam whose centre lies 200 units along local X.
+            fx.group.matrix.copy(actorMatrix(yaw ? [0,-200,0] : [-200,0,0], [0,yaw,0])).multiply(SWAP);
+            fx.group.matrixWorldNeedsUpdate = true; fx.step(1/30);
+            renderer.setRenderTarget(target); renderer.render(scene, camera);
+            const buf = new Uint8Array(128*128*4), xs = new Set(), ys = new Set();
+            renderer.readRenderTargetPixels(target, 0, 0, 128, 128, buf);
+            for (let i = 0; i < 128*128; i++) if (buf[4*i]) { xs.add(i % 128); ys.add(i >> 7); }
+            spans.push([xs.size, ys.size]);
+          }
+          scene.remove(fx.group); fx.dispose();
+        }
+      } finally { renderer.setRenderTarget(was); target.dispose(); white.dispose(); }
+      return spans;
+    }""")
+    for (width, height), (turned_width, turned_height) in zip(spans[::2], spans[1::2]):
+        assert width > 2 * height > 0 and turned_height > 2 * turned_width > 0, spans
+
+
 def check_likeness(page):
     """The likeness (effects and sounds plan, FXV2; export 29): every effect the map has and the page can draw is
     drawn in the normal view, with no marker shown, stepped while it is in the picture; the picture round a framed
@@ -516,6 +556,7 @@ def check_likeness(page):
         page.evaluate('id => viewer.select(id)', held); return None
     assert now['effects'] >= len(can), now      # (seen whole from afar, a large map's are too small to step)
     assert page.locator('#likenessToggle').is_checked()
+    check_beam_axis(page)
     # (export 48: an emitter whose material has a program is drawn by it once its textures are in, game-likeness plan E1;
     # ?programs=off or =pieces draws them by their textures' roles)
     if page.evaluate("viewer.data.exporterVersion >= 48 && !/programs=(off|pieces)/.test(location.search)"):

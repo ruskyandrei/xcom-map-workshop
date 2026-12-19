@@ -160,10 +160,16 @@ export function createTableRelease({ tables, loaded, collision, world, roots, bu
   }
   function release(before) {
     const used = drawn(), kept = new Set();
+    // A placed tree needs both the trunk for contact and the complete tree for drawing.
+    for (const r of roots().values()) {
+      const s = r.userData.source;
+      if (s?.tree) { kept.add(s.mesh); kept.add(s.tree.mesh); }
+    }
     const valueOf = (name, key) => (name === 'records' ? records.get(tables.records.get(key)) : loaded(tables[name], key));
     const added = (name, had) => [...tables[name].keys()].filter(key => !had.has(key))
       .map(key => [key, valueOf(name, key)]).filter(([, value]) => value);
     for (const [key, gltf] of added('meshes', before.meshes)) {
+      if (kept.has(key)) continue;
       const parts = [];
       gltf.scene?.traverse(o => { if (o.geometry) parts.push(o); });
       if (parts.some(o => used.geometries.has(o.geometry))) { kept.add(key); continue; }

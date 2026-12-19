@@ -2,7 +2,7 @@
 import { createMovement } from './tactical_movement.js';
 import { call } from './api.js';
 import { short, text } from './dom_words.js';
-import { assigning, breaking, builder, builderMode, data, gridDrag, gridTool, lastBuild, lookPicking,
+import { activeMapId, assigning, breaking, builder, builderMode, data, gridDrag, gridTool, lastBuild, lookPicking,
   coverDrag, lightDrag, pickDrag, sizeDrag, textureDrag, volumeDrag, wallDrag,
   missionPickValue, pickBox, pickTool, placing, project, roots, setTacticalOn, spawnPlacing, streamSet,
   tacticalOn, wallDrawing, zonePlacing } from './editor_state.js';
@@ -91,7 +91,7 @@ export function createTacticalPreview({ $, camera, world, renderer, rayAt, chose
     action($('tacActions'), 'Cancel', () => toggle(false));
     try {
       const selector = builderMode ? { prefab: doc().id, revision: revision() } :
-        project ? { project: doc().id, revision: revision() } : { original:data.name, sha256:data.source.sha256 };
+        project ? { project: doc().id, revision: revision() } : { original:activeMapId, sha256:data.source.sha256 };
       if (project && data.source.sha256 !== doc().source.sha256) throw new Error('This project belongs to another base export.');
       let job = await post('prepare', { ...selector, mission: String(missionPickValue) });
       if (epoch !== token) return release(job.job);

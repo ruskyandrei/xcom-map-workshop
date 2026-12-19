@@ -31,6 +31,10 @@ or the picture that shows it. The pages beside this one say why each matters ([b
   approach with (articulation points), and keep a second lane where one position can shut an approach. For a terror
   map, reserve the civilians' positions and check the neighbouring destinations are still reached. A map with no
   declared rooms cannot pass a claim about every room: report coverage and missing inputs.
+- **Ramps and stairs.** After adding or changing a flight, run `mapmaker tactical ramps <key> --json` on
+  the quick build. Inspect each one-way or blocked result. Include both landings and test shots from the
+  side and underneath with [the slope checks](cover-audit.md#sloping-roofs-and-ramps). Keep an existing
+  clear pair, a blocked pair through solid material and direct steps both ways as regression checks.
 - **Sight.** Test the named sight lines from the actual floor heights (zero on a road too), ordered pairs across both
   floors. A straight ray about 99 over the floor is a layout check only: the battle adds step-outs, range and fog, and a
   short aisle that checks well can still leave a sight line through a whole market.

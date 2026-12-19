@@ -14,7 +14,7 @@ import tempfile
 import zlib
 from package import Package, FormatError
 import atomic_files
-from mesh import glb_bytes, read_mesh
+from mesh import glb_bytes, read_mesh, tree_preview
 import material_programs
 import atmosphere as atmosphere_records
 import baked_light
@@ -189,10 +189,13 @@ import settings
 # 64: a material's program's `normal` is its normal, never the camera's reflection that the lightmap pass's highlight
 #     dots with the basis first (program version 2, shader_slice.normal_end; F-632): such a program's normal had made
 #     a prop's light turn with the camera (KB-123)
+# 65: sprite axis locks in particle draw data (draw version 9).
+# 66: complete trees for the view with their own materials and baked light, and translucent mesh shaders
+#     including the opacity of scorch planes (F-221). The original mesh still determines floor listings.
 # The library's pieces are not kept by this version (since 24 November 2026: library.piece_folder): a change here to
 # what a piece of another map carries (its meshes, materials or textures as written, or a field of its record) raises
 # library.PIECE_VERSION as well, and tests/test_piece_version.py's fingerprints are written again.
-EXPORT_VERSION = 64
+EXPORT_VERSION = 66
 LIGHT_METADATA_VERSION = 1
 # What reading one piece, texture, record or streamed package of a damaged or modded package can raise, caught alike by
 # every per-piece guard of the export so one unreadable actor never ends the whole map's (review finding 50): the
@@ -333,6 +336,7 @@ class Exporter:
         self.kismet = {}
         self.breaks = {}
         self.meshes, self.materials, self.textures = {}, {}, {}
+        self._trees = {}    # mesh index -> full tree geometry or None, also used by a light-only export
         self.particle_programs = {}     # (material, vertex factories) -> its particle program (particle_program)
         # block-compressed textures as DDS files with their mips, as the game stores them (texture.export_texture)
         self.texture_container = 'auto'
@@ -505,13 +509,35 @@ class Exporter:
                 self.warn(self.p.name(index), error)
         return key if self.textures[key] else None
 
-    def baked(self, component, mesh):
+    def tree_for(self, mi, material_refs, original=None):
+        """The cooked full tree where the component uses the tree's own materials. An override for
+        the close-up trunk cannot be applied to the full tree's single leaf-and-bark section."""
+        if any(material_refs):
+            return None
+        if mi not in self._trees:
+            self._trees[mi] = self.guarded(self.p.name(mi) + ' tree preview',
+                                           lambda: tree_preview(self.p, mi, original), None)
+        return self._trees[mi]
+
+    def put_tree(self, mi, mesh_key, tree):
+        """An alternate drawing of an intact piece. Keep its source mesh and recipe unchanged."""
+        key = mesh_key + '-tree'
+        material = self.section_material(tree['sections'][0]['material'], mi)
+        if key not in self.meshes:
+            url = f'mesh-{key}.glb'
+            self.put(url, lambda: glb_bytes(tree))
+            self.meshes[key] = dict(self.meshes[mesh_key], url=url, lod=1, bounds=tree['bounds'],
+                                    vertices=len(tree['positions']) // 3, triangles=len(tree['indices']) // 3,
+                                    sections=tree['sections'])
+        return dict(mesh=key, materials=[material])
+
+    def baked(self, component, mesh, lod=0):
         """The piece's `lightmap` and `sunShadow` (export 44), their atlases exported once as stored, or
         `sunIrrelevant` in place of `sunShadow` where the dominant light is on its IrrelevantLights (export 45, F-184);
         {} where it has none of them or they can't be read (a warning)."""
         p, out = self.p, {}
         try:
-            lm = baked_light.lightmap(p, component, mesh)
+            lm = baked_light.lightmap(p, component, mesh, lod)
             if lm:
                 colour, directions = self.texture(lm['colour']), self.texture(lm['directions'])
                 if colour and directions:
@@ -520,7 +546,7 @@ class Exporter:
                 self._dominant = baked_light.dominant_guid(p) if not self.base else self.base.dominant_light()
             if baked_light.sun_irrelevant(p, component, self._dominant):
                 out['sunIrrelevant'] = True
-            elif (sm := baked_light.sun_shadow(p, component, self._dominant)) and (atlas := self.texture(sm['texture'])):
+            elif (sm := baked_light.sun_shadow(p, component, self._dominant, lod)) and (atlas := self.texture(sm['texture'])):
                 out['sunShadow'] = dict(sm, texture=atlas)
         except baked_light.UNREADABLE as error:
             self.warn(p.name(component), f'its baked light was not read: {error}')
@@ -756,8 +782,10 @@ class Exporter:
             elif len(visible) == 4 + n: mask = [bool(x) for x in visible[4:]]
             else: raise FormatError("Invalid visible-fragment mask")
         mesh_key = self.prefix+str(mi) + ("-" + hashlib.sha256(visible).hexdigest()[:12] if visible else "")
+        original = None
         if mesh_key not in self.meshes:
             mesh = read_skeletal(p,mi) if p.cls(mi)=='SkeletalMesh' else read_mesh(p, mi)
+            original = mesh
             if mask is not None:
                 indices, sections = [], []
                 for s in mesh["sections"]:
@@ -785,6 +813,11 @@ class Exporter:
                 paint = f"paint-{self.prefix}{actor}-{component}.bin"
                 self.put(paint, lambda: colours)
         material_refs = p.refs(p.effective(component, "Materials"))
+        tree = None
+        if mask is None and p.cls(mi) == 'StaticMesh':
+            whole = self.tree_for(mi, material_refs, original)
+            if whole:
+                tree = self.guarded(p.name(mi) + ' full tree', lambda: self.put_tree(mi, mesh_key, whole), None)
         mats = []
         for s in mesh["sections"]:
             if not s["count"]: continue
@@ -817,6 +850,7 @@ class Exporter:
                     editorLayers=layer_names(p, actor),
                     actorClass=p.cls(actor), archetype=p.name(p.exports[actor-1]["arch"]),
                     mesh=mesh_key, materials=mats, location=location, rotation=rotation, scale=scale,
+                    **({'tree': tree} if tree else {}),
                     matrix=view_matrix(multiply(am,cm)), tint=p.effective(actor,"TintColor",[1,1,1,1]),
                     componentTransform=cm,
                     # Pieces placed together: the prefab instance that placed the actor, and the
@@ -837,7 +871,7 @@ class Exporter:
                     hidden=bool(p.effective(actor,"bHidden",False) or p.effective(component,"HiddenGame",False)),
                     **({'paint': paint} if paint else {}),
                     # its baked light as the game stores it (export 44): its lightmap, and its shadow map of the sun
-                    **(self.baked(component, mi) if self.lightmaps and mesh['kind'] == 'static' else {}),
+                    **(self.baked(component, mi, 1 if tree else 0) if self.lightmaps and mesh['kind'] == 'static' else {}),
                     # false when the actor collides with nothing, so touches no floor volume and no building lists it
                     # (F-87; the Build's native_copy.collides): left out otherwise, and in exports made before it
                     **({} if collides(p, actor) else {'collides': False}),

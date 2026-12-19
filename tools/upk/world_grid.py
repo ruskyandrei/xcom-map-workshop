@@ -24,7 +24,8 @@ present byte. A chunk is saved when it has a present tile, or (the first store) 
 grow() keeps every tile the map has as it is, but for the tiles of the far edges it grows past, which become
 inner tiles, and gives each new tile what a tile of bare ground has in the map itself:
 - its static flags: the commonest value among the map's tiles of the same kind (the same level, and the same place
-  across the grid: on the near edge, next to it, inside, next to the far edge, on it, in x and in y);
+  across the grid: on the near edge, next to it, inside, next to the far edge, on it, in x and in y).
+  A new tile with no floor record drops any inherited floor bit and queues the tile for a rebuild;
 - on the ground level, floor data by rule (flat_floor): the floor's place, a normal straight up, a link to each of
   the eight tiles around it that the grid has, and the floor piece `floor(x, y)` names;
 - nothing in the other stores (cover, interaction points).
@@ -64,6 +65,7 @@ import world_links  # noqa: E402
 CHUNK = (3, 3, 2)
 TILE = (96.0, 96.0, 64.0)
 SEED = 0x1      # seed_tiles.SEED_DEFAULT: a low bit that puts a tile in the rebuild's queue
+FLOOR_BIT = 0x2000
 SIZES = dict(flags=4, vector=12, floor=37, interact=4, empty=0)    # an absent tile's element, in bytes
 FLOOR_STORE = world_links.FLOOR_STORE
 NORMAL = bytes.fromhex('0000000000000000ffff7f3f')      # the bake's "straight up": (0, 0, 0.99999994)
@@ -191,6 +193,18 @@ def check_bare(model, corner):
     return dict(flags=flags, floor=floors, odd=sorted(odd))
 
 
+def _air(raw, seed=False):
+    """A new tile without floor data cannot inherit a neighbour's floor bit.
+
+    A raised map can have a walkable floor as the commonest tile even above ground.
+    Keep the edge and sight flags. Queue a copied floor for the battle to check.
+    """
+    flags, = struct.unpack('<I', raw)
+    if seed or flags & FLOOR_BIT:
+        return struct.pack('<I', (flags & ~FLOOR_BIT) | SEED)
+    return raw
+
+
 def grow(model, nx, ny, corner, floor, nz=None):
     """The model of a grid of nx by ny tiles, and nz levels (None: the map's), from the same corner, at the same
     height. `floor(x, y)` is the export index of the floor piece under a new ground tile; `floor` None says no ground
@@ -211,16 +225,17 @@ def grow(model, nx, ny, corner, floor, nz=None):
     for x in range(nx):
         for y in range(ny):
             for z in range(oz, nz):
-                stores[0][(x, y, z)] = (rule[(place(x, nx), place(y, ny), oz - 1)], 1)
+                stores[0][(x, y, z)] = (_air(rule[(place(x, nx), place(y, ny), oz - 1)]), 1)
     for x, y in changed:
         new = x >= ox or y >= oy
         for z in range(oz):
             key = (place(x, nx), place(y, ny), z)
             old = stores[0].get((x, y, z))
             # an old tile keeps flags the bake gave it for what stands there; only a bare edge tile's are taken anew
-            if new and floor is None and z == 0 and oz > 1:
-                air = struct.unpack('<I', rule[(key[0], key[1], 1)])[0]
-                stores[0][(x, y, z)] = (struct.pack('<I', air | SEED), 1)
+            if new and floor is None and z == 0:
+                stores[0][(x, y, z)] = (_air(rule[(key[0], key[1], min(1, oz - 1))], seed=True), 1)
+            elif new and z > 0:
+                stores[0][(x, y, z)] = (_air(rule[key]), 1)
             elif new or old[0] == rule[(place(x, ox), place(y, oy), z)]:
                 stores[0][(x, y, z)] = (rule[key], 1)
         old = stores[FLOOR_STORE].get((x, y, 0))

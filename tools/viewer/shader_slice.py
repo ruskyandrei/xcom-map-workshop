@@ -289,6 +289,8 @@ class Affine:
         self.terms, self.const = dict(terms or {}), float(const)
 
     def scaled(self, k):
+        if k == 0:
+            return Affine()
         return Affine({t: v * k for t, v in self.terms.items()}, self.const * k)
 
     def plus(self, other):
@@ -330,11 +332,11 @@ def _join(*values):
     return Complex(uses)
 
 
-def vertex_outputs(vs, literal_abs=False):
+def vertex_outputs(vs):
     """{(usage, usage index, component): Affine or Complex} of a vertex shader's outputs, by running it on symbols.
     An output that is the position's own value (a copy of the register the position is written from) is a `Clip`.
-    `literal_abs`: a literal read through abs() is the literal's size (a particle slice's: the local factory's
-    see-through base pass reads its UVs times abs(1, 0); a piece's slice still refuses it)."""
+    The local factory's translucent base pass multiplies UVs by abs(-1, -1, 0, 0). Fold abs only for constants,
+    since the absolute value of a vertex input is not affine (F-221)."""
     flow = Flow(vs)
     state = {}
 
@@ -356,7 +358,7 @@ def vertex_outputs(vs, literal_abs=False):
         v = value(s.reg, s.swizzle[comp])
         if s.mod in ('neg',):
             return v.scaled(-1.0) if isinstance(v, Affine) else v
-        if literal_abs and s.mod in ('abs', 'abs_neg') and isinstance(v, Affine) and v.constant_value() is not None:
+        if s.mod in ('abs', 'abs_neg') and isinstance(v, Affine) and v.constant_value() is not None:
             return Affine(const=-abs(v.const) if s.mod == 'abs_neg' else abs(v.const))
         if s.mod:
             return v if isinstance(v, Complex) else _join(v)
@@ -838,7 +840,7 @@ def pick(refs, starts, prefer):
     return None
 
 
-_VERTEX = {}       # a vertex shader's outputs worked out once a process, by its ID and whether a particle's
+_VERTEX = {}       # a vertex shader's outputs worked out once a process, by its ID
 BASE_PS = ('TBasePassPixelShaderFNoLightMapPolicyNoSkyLight', 'TBasePassPixelShaderFNoLightMapPolicySkyLight')
 BASE_VS = ('TBasePassVertexShaderFNoLightMapPolicyFNoDensityPolicy',)
 LIGHT_PS = ('TLightPixelShaderFPointLightPolicyFNoStaticShadowingPolicy',)
@@ -874,10 +876,10 @@ def slice_material(cache, smap, values, translucent=False, factory=FACTORY, part
     def part(tag, ps_type, vs_type, fold=None):
         ps = cache.shader(refs[ps_type])
         vs_id = refs[vs_type]
-        if (vs_id, particle) not in _VERTEX:
+        if vs_id not in _VERTEX:
             vs = cache.shader(vs_id)
-            _VERTEX[(vs_id, particle)] = (vertex_outputs(vs, literal_abs=particle), numeric_kinds(vs))
-        vs_out, kinds = _VERTEX[(vs_id, particle)]
+            _VERTEX[vs_id] = (vertex_outputs(vs), numeric_kinds(vs))
+        vs_out, kinds = _VERTEX[vs_id]
         return Part(tag, Flow(ps), vs_out, uniforms, values, program, fold, kinds, factory, particle)
 
     def attempt(output, work):
@@ -938,7 +940,12 @@ def slice_material(cache, smap, values, translucent=False, factory=FACTORY, part
 
     if translucent:
         def opacity():
-            o = part('o', base_ps, base_vs, dict(NEUTRAL))
+            neutral = dict(NEUTRAL)
+            if factory == FACTORY and not particle:
+                # A decal material on a plain mesh (e.g. a scorch plane) has no projection depth.
+                # At depth zero any positive far plane gives the full fade factor (F-211).
+                neutral['DecalNearFarPlaneDistance'] = [0.0, 1.0, 0.0, 0.0]
+            o = part('o', base_ps, base_vs, neutral)
             writes = [i for i, ins in enumerate(o.flow.code) if ins.dest is not None
                       and ins.dest.reg.kind == 'oC' and ins.dest.reg.index == 0 and 'w' in ins.dest.mask]
             if not writes:

@@ -146,6 +146,9 @@ def local_result(value, offset, shift, field=None):
 
 def describe(op, answer):
     """Put the actual conclusion in the default text answer as well as the JSON evidence."""
+    if op == 'ramps':
+        return ('%(sampledRampTiles)d/%(rampTiles)d ramp tiles · %(checkedPairs)d pairs' % answer
+                + ' · %(oneWay)d one-way · %(blockedBoth)d blocked both ways · %(unknown)d unknown' % answer['counts'])
     if op == 'pair':
         origin = answer.get('firingTile')
         firing = ' · fires from %s (%s)' % (list(origin), answer['shooterLean']) if origin and answer['shooterLean'] != 'none' else ''
@@ -164,6 +167,26 @@ def describe(op, answer):
     if op == 'summary':
         return ' × '.join(str(n) for n in answer['dims'])
     return answer.get('reason', answer.get('status', op))
+
+
+def review_ramps(result, answer, selector):
+    """Show a reproducible example even in the short answer. Keep incomplete evidence separate."""
+    unsampled = answer['unsampled']
+    if not answer['rampTiles']:
+        result.skip('ramp-tiles', 'No floor tiles carry the ramp flag. Check intended shots with tactical pair.')
+    elif unsampled['count']:
+        result.skip('ramp-lanes', '%d ramp tiles had no qualifying walk between stops. Check their links.'
+                    % unsampled['count'])
+        result.next = 'mapmaker tactical tile %s %d %d %d --explain --json' % (selector, *unsampled['examples'][0])
+    if answer['counts']['unknown']:
+        result.skip('ramp-unknown', 'Sight was unresolved for %d pairs. Check the reasons in --json.'
+                    % answer['counts']['unknown'])
+    if answer['candidates']:
+        first = answer['candidates'][0]
+        if first['kind'] != 'unknown':
+            result.judge('ramp-sight', 'Review candidates in --json. Rails or other pieces can block sight.')
+        result.next = ('mapmaker tactical pair %s --from %d %d %d --to %d %d %d --both-directions --json'
+                       % (selector, *first['from'], *first['to']))
 
 
 def run_tactical(args):
@@ -200,7 +223,11 @@ def run_tactical(args):
                 params['from'] = next((t for z,n,t,_ in spots if [z,n] == params['landing']), None)
                 if not params['from']:
                     raise ValueError('No floor under this landing slot.')
-            answer = query(grid, params)
+            if args.subcommand == 'ramps':
+                from tactical_ramps import scan_ramps
+                answer = scan_ramps(grid, args.basis)
+            else:
+                answer = query(grid, params)
         except ValueError as exc:
             raise Stop(USAGE, str(exc)) from exc
         shown = local_result(answer, build.tile, build.shift) if args.prefab_space else answer
@@ -213,12 +240,15 @@ def run_tactical(args):
             describe(args.subcommand, shown))
         if info['omissions']:
             result.warn('partial-build', '%d records were omitted. See source.omissions.' % len(info['omissions']))
-        if grid.stops:
-            selector = '--prefab "%s"' % args.prefab if args.prefab else args.key
+        selector = '--prefab "%s"' % args.prefab if args.prefab else args.key
+        if args.prefab_space:
+            selector += ' --prefab-space'
+        if args.subcommand == 'ramps':
+            review_ramps(result, shown, selector)
+        elif grid.stops:
             t = params.get('tile') or params.get('to') or params.get('from') or min(grid.stops)
             if args.prefab_space:
                 t = local_result(t, build.tile, build.shift, 'tile')
-                selector += ' --prefab-space'
             result.next = 'mapmaker tactical tile %s %d %d %d --explain --json' % (selector, *t)
         if getattr(args, 'overlay', False):
             from argparse import Namespace
@@ -233,11 +263,14 @@ def run_tactical(args):
 
 
 def add_commands(commands):
-    commands.group('tactical', 'Inspect the current built grid. Quick builds work. No save, build or game launch.')
+    commands.group('tactical', 'Inspect movement, sight and ramps on the current built grid. Quick builds work. '
+                   'No save, build or game launch.')
     for op, text in [('scan', 'Review one grid level or all stops for sight, flanks, exposure or bottlenecks'),
+                     ('ramps', 'Check sight both ways along ramps and stairs, up to six straight walking steps. '
+                               'Review candidates with --json. Rails and other pieces may explain blocked shots.'),
                      ('route', 'Least-cost directed soldier path, optionally via a stop'),
                      ('range', 'Show move and dash reach for soldier mobility or explicit cost limits'),
-                     ('pair', 'Check sight and shot type between two tiles, optionally lifting either endpoint'),
+                     ('pair', 'Predict sight and shot type with straight or diagonal cover, optionally lifting either endpoint'),
                      ('summary', 'Read grid size, level counts and source identity'),
                      ('tile', 'Read a standing surface, directional cover and soldier links')]:
         p = commands.leaf(op, run_tactical, text, group='tactical')
@@ -247,6 +280,9 @@ def add_commands(commands):
         p.add_argument('--mission', help='label the mission context. Only the base package is predicted')
         if op in ('tile', 'pair'):
             p.add_argument('--overlay', action='store_true', help='also capture the displayed overlay in this workspace (needs a browser)')
+        if op == 'ramps':
+            p.add_argument('--basis', choices=('stored', 'predicted'), default='stored',
+                           help='Use reciprocal plain steps in the package or rebuild movement links (slower).')
         if op == 'scan':
             direction = p.add_mutually_exclusive_group(required=True)
             direction.add_argument('--from', type=int, nargs=3, help='fixed shooter or movement start')

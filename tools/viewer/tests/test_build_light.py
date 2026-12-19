@@ -133,16 +133,15 @@ class TheBuildsLight(unittest.TestCase):
         self.assertEqual(build_light.model_parts(manifest()), [])
 
     def test_an_older_editors_export_is_exported_again_for_a_models_parts(self):
-        """A Build's light exported by an editor of format 1 (which read no model's parts) is exported again once, where
-        the manifest names models; one without models is served as it is."""
+        """A Build's light exported by an older editor (format 1 read no model's parts, format 2 no whole trees' light)
+        is exported again, once, and a model's parts are then read."""
         target = self.cache / 'builds' / BUILD_ID
         target.mkdir(parents=True)
-        (target / 'light.json').write_text(json.dumps(dict(format=1, buildId=BUILD_ID, pieces={}, textures={})), encoding='utf-8')
+        (target / 'light.json').write_text(json.dumps(dict(format=2, buildId=BUILD_ID, pieces={}, textures={})), encoding='utf-8')
         upk = self.output / VARIANT / 'CookedPCConsole' / ('%s.upk' % VARIANT)
         calls = []
+        table = dict(version=1, placements=[dict(placement='a', parts=[dict(cut=0, actor=BUILT)])])
         with mock.patch.object(build_light, 'read', lambda *a: calls.append(a) or read_stand_in(*a)):
-            self.assertEqual(build_light.export(upk, manifest(), self.cache)['format'], 1)
-            table = dict(version=1, placements=[dict(placement='a', parts=[dict(cut=0, actor=BUILT)])])
             self.assertEqual(build_light.export(upk, manifest(modelLight=table), self.cache)['format'], build_light.FORMAT)
             build_light.export(upk, manifest(modelLight=table), self.cache)
         self.assertEqual(len(calls), 1)
@@ -162,6 +161,17 @@ class TheBuildsLight(unittest.TestCase):
         self.assertEqual(json.loads((target / 'light.json').read_text(encoding='utf-8')), first)
         self.assertEqual((target / 'texture-build-901.dds').read_bytes(), b'DDS colour')
         self.assertEqual(sorted(p.name for p in (self.cache / 'builds').iterdir()), sorted([BUILD_ID, other.name]))
+
+    def test_refresh_a_build_cached_before_tree_lightmaps(self):
+        target = build_light.folder(self.cache, BUILD_ID)
+        target.mkdir(parents=True)
+        (target / 'light.json').write_text('{"format": 1, "pieces": {}}', encoding='utf-8')
+        with mock.patch.object(build_light, 'read', side_effect=read_stand_in) as read:
+            for _ in range(2):
+                record = build_light.export(self.output / 'map.upk', manifest(), self.cache)
+                self.assertEqual(record['format'], build_light.FORMAT)
+                self.assertTrue(record['pieces'])
+            read.assert_called_once()
 
     def test_a_package_reads_its_textures_caches_from_the_folder_it_is_told(self):
         maps = self.root / 'maps'

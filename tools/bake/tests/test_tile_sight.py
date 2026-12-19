@@ -67,6 +67,15 @@ class Walk(unittest.TestCase):
 
 
 class Sources(unittest.TestCase):
+    def test_diagonal_steps_rotate_but_masks_stay_with_the_face_and_side(self):
+        flags = open_floor()
+        for e, left, right in zip(tile_rule.TABLE,
+                                  [(5,6,16), (5,4,8), (4,5,2), (6,5,4)],
+                                  [(4,5,8), (6,5,16), (5,4,4), (5,6,2)]):
+            word = tile_rule.DIAGONAL | e['cover'] | e['left'] | e['right']
+            sources = ts.viewer_sources(flags, DIMS, (5,5,0), word, tile_rule.TABLE)
+            self.assertEqual({(5,5,1):1, **{(x,y,1):mask for x,y,mask in (left,right)}}, sources)
+
     def test_the_eye_and_the_step_outs_a_cover_word_allows(self):
         flags = open_floor()
         n = tile_rule.TABLE[0]

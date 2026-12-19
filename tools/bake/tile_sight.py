@@ -13,12 +13,15 @@ flags of the tiles and nothing else, as the game's walk does: no collision, no u
 
 What it can't know is a battle's: a unit standing on a step-out tile (which drops it), a destroyed piece (whose tiles
 the battle rebuilds), the viewer's own sight radius (SIGHT_METRES is the common one) and squadsight beyond it."""
+import tile_rule
+
+
 FLOOR = 0x2000
 UP, DOWN = 0x1000, 0x800
 # the sight bit blocking each way out of a tile (line-of-sight.md, section 1)
 SIGHT = {(-1, 0, 0): 0x80, (1, 0, 0): 0x100, (0, -1, 0): 0x200, (0, 1, 0): 0x400, (0, 0, -1): DOWN, (0, 0, 1): UP}
 SIGHT_METRES = 27               # nearly every character's sight radius in LWR's DefaultGameCore.ini
-# a viewer's source masks: its own eye tile, and a step-out tile by where it lies from the eye
+# Source masks use the face and side's straight offset, even on diagonal cover.
 EYE_MASK = 0x01
 PEEK_MASK = {(0, 1): 0x02, (0, -1): 0x04, (-1, 0): 0x08, (1, 0): 0x10}
 
@@ -125,6 +128,18 @@ def step_out_tile(flags, dims, tile, way):
     return t
 
 
+def peek(e, sign, diagonal):
+    """Return the eye tile offset, lateral unit vector for flanking and face/side mask."""
+    straight = tuple(int(sign * v) for v in e['R'])
+    if not diagonal:
+        return straight, straight, PEEK_MASK[straight]
+    # From the tile centre, move 96 across and 32 towards cover (line-of-sight.md §3.1).
+    # Only the larger component crosses a tile edge. The flank test uses the unrounded vector.
+    lateral = tuple(sign * v for v in e['RR'])
+    step = tuple(round(v + d / 3) for v, d in zip(lateral, e['dd']))
+    return step, lateral, PEEK_MASK[straight]
+
+
 def viewer_sources(flags, dims, tile, cover, table):
     """{source tile: mask} of a soldier on floor tile `tile` with the cover word `cover`: its eye tile, and each
     step-out the word allows (a direction with cover and its left or right bit), at the eye's level. `table` is
@@ -135,10 +150,10 @@ def viewer_sources(flags, dims, tile, cover, table):
             continue
         for key, sign in (('left', -1), ('right', 1)):
             if cover & e[key]:
-                way = (int(round(sign * e['R'][0])), int(round(sign * e['R'][1])))
+                way, _, mask = peek(e, sign, cover & tile_rule.DIAGONAL)
                 t = step_out_tile(flags, dims, tile, way)
                 if t is not None:
-                    out.setdefault(t, PEEK_MASK[way])
+                    out.setdefault(t, mask)
     return out
 
 

@@ -111,6 +111,9 @@ export function createTacticalOverlay({ camera, world, rayAt, chosenStorey }) {
     line(badge, [...q,q[0]], color);
     const filled = side.height === 'low' ? [new V(-13,2), new V(13,2), ...q.slice(2)] : q;
     badge.add(surface(indices.flatMap(i => filled[i].toArray()), color, 1));
+    // Draw the whole badge over scenery, keeping the strip below on the tile edge.
+    badge.renderOrder = 9;
+    for (const part of badge.children) part.material.depthTest = false;
     const edge = [pos(-36,3),pos(36,3),pos(36,active ? 11 : 6),pos(-36,active ? 11 : 6)];
     pins.add(surface([0,1,2,0,2,3].flatMap(i => edge[i].toArray()), color, 1));
   }

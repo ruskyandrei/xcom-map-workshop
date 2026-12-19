@@ -45,7 +45,7 @@ const MOVE_WORDS = { off: 'smoothly', fine: 'in steps of 24 units', tile: 'by wh
 const TURN_WORDS = { off: 'to any angle', fine: 'by 15 degrees', tile: 'by quarter turns' };
 
 export function createSkyrangerWiring({ $, camera, controls, editChanged, flashHint, floorStays, gizmo, isLanding, landingLayer,
-                                        projectChanged, redraw, renderer, world, zonesNow }) {
+                                        projectChanged, redraw, renderer, sourceBounds, world, zonesNow }) {
   // ---------------------------------------------------------------- the flights (the Skyranger place plan, S9)
   let flights = null;       // [{ id, name, line, path, ... }], the eight first (null until read)
   ask('/dropship-flights.json').then(d => { flights = d?.flights ?? []; redraw(); });
@@ -363,7 +363,7 @@ export function createSkyrangerWiring({ $, camera, controls, editChanged, flashH
     for (const r of roots.values()) {
       const o = r.userData.source;
       if (!o || r.userData.deleted || o.hidden || o.layer === 'stream' || own.has(o.actor) || isLanding(o)) continue;
-      const b = new THREE.Box3().setFromObject(r);
+      const b = sourceBounds(r);
       if (b.isEmpty() || b.max.y - b.min.y <= 40 || b.min.y >= z1 || b.max.y <= z0 + 8) continue;
       if (overlaps(corners, [b.min.x, b.max.x, b.min.z, b.max.z])) met.push(String(o.actor ?? o.id).split('.').pop());
     }
