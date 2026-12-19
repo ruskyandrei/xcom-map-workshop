@@ -50,4 +50,6 @@
 - **Checked:** the `viewer` (1,291 tests), `node` (96 files) and `repo` suites; `upk`, `editor`, `mapmaking` and
   `bake` where they slice or read programs and placed models (`-k bases`, `material_facts`, `prefab_stage`,
   `bake_preview`, `asset`, `placed`, `material_control`, `model`). The browser check `asset-light` on a test server:
-  it passes, and against the unfixed code it fails.
+  it passes, and against the unfixed code it fails. `browser_smoke.py --all` on fresh test servers over a scratch cache
+  exported at 64: the runs `builder` (3 checks), `models`, `assets`, `asset-light` and `materials` (2) passed, nothing
+  skipped.
