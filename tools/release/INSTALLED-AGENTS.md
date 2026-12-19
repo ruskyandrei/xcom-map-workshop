@@ -15,3 +15,8 @@ folder of the user's outside this one. Write nothing inside this folder: an upda
 2. In this same session, read the workspace's `AGENTS.md` and the `map-making` skill it names
    (`.claude\skills\map-making\SKILL.md` or `.agents\skills\map-making\SKILL.md` in the workspace), and follow them.
 3. From then on run the workspace's own `mapmaker.cmd`, in the workspace folder.
+4. What you make stays in the workspace until the user says otherwise. A map, prefab or model reaches their editor
+   only through the commands the skill names (`mapmaker publish <key> --editor`, `mapmaker put <key> --editor`,
+   `mapmaker prefab import <prefab> --editor`, `mapmaker asset import <id> --editor --proposal`), each of which
+   shows first what it would write and writes only with `--apply` on the user's yes. A map's models go to their
+   asset library before the map.

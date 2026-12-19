@@ -1,7 +1,8 @@
 // The hint line under the view (refactor stage P9): one short line of what is going on, in one place. While a gizmo
 // handle is held, what is moving and how to back out (dragHint, which the gizmo's dragging-changed calls); a short
 // notice that goes after a moment (flashHint: copied, deleted, nothing to paste); and, with nothing else to say, how to
-// place the piece being placed or box select's drag (restingHint).
+// place the piece being placed or box select's drag, or the asset view's Collision view and how to leave it
+// (restingHint).
 //
 // A place mode (a piece, a spawn point or an EXALT part, a landing zone) shows as a banner: larger, its kind's icon,
 // what a click places and how to stop, for as long as the mode lasts. A notice meanwhile shows under it and goes, the
@@ -12,7 +13,7 @@
 // it too.
 import { plural, text } from './dom_words.js';
 import { logEvent } from './editor_log.js';
-import { tacticalOn, hintTimer, ownSet, pickTool, placeBanner, placing, setHintTimer, spawnPlacing, zonePlacing } from './editor_state.js';
+import { assetCollision, assetOpen, tacticalOn, hintTimer, ownSet, pickTool, placeBanner, placing, setHintTimer, spawnPlacing, zonePlacing } from './editor_state.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -71,6 +72,11 @@ export function createHints({ $, gizmo }) {
     hint.classList.remove('place');
     if (tacticalOn) { hint.hidden = false; hint.replaceChildren($('tacRoute').hidden ? 'Ctrl+wheel for floors · Alt+wheel on a marker for height · Esc backs out'
       : 'Pick a start and destination · Blue for move, yellow for dash · Esc backs out'); return; }
+    if (assetOpen && assetCollision) {
+      hint.hidden = false; hint.replaceChildren('Collision view · what the game collides with · ');
+      text(hint, 'kbd', 'Shift+N'); hint.append(' back to Normal');
+      return;
+    }
     if (pickTool) {
       hint.hidden = false; hint.replaceChildren('Box select: drag over the ground, around the pieces to take · ');
       text(hint, 'kbd', 'Esc'); hint.append(' cancels');

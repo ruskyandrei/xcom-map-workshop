@@ -28,6 +28,10 @@ ID = '6c0a3f52-91d2-4b8e-9d55-2f3c1e7a0b11'
 # the fixture's box model: 2 m by 1 m by 4 m (glTF's y up), 128 by 256 game units across and 64 up, its pivot at its
 # low corner (as the import sets it)
 BOX = [0.0, 128.0, 0.0, 256.0, 0.0, 64.0]
+# a forecast and the Build's measure of the same map agree within 1/AGREE of the measure, on disk and in memory (10
+# before the forecast counted the slots' material instances; with them a quick build of the fixture came within 3.2%
+# on disk and 1.8% in memory, its mesh the rest)
+AGREE = 25
 
 
 def base(project_id=ID, **more):
@@ -411,6 +415,15 @@ class Weight(unittest.TestCase):
         self.assertEqual((counted['meshes'], counted['textures'], counted['collision']), (1, 3, True))
         self.assertGreater(a['memory'], a['disk'])          # (compressed on disk; held whole in memory)
         self.assertTrue(all(e['name'].startswith('XComMapEdGeo.') for e in a['exports'] if e['kind'] == 'texture'))
+        self.assertEqual(counted['instances'], 0)
+        self.assertIn('material instance', counted['left'][0])
+        # (with the control's data, each slot's material instance as long as it, its own name, the instances said)
+        table, counted = model_forecast.forecast(record, files, digest, assets.cache, instance=bytes(range(256)) * 2)
+        instances = [e for e in table['assets'][0]['exports'] if e['kind'] == 'material']
+        self.assertEqual([e['bytes'] for e in instances], [512] * len(record['slots']))
+        self.assertEqual(counted['instances'], len(record['slots']))
+        self.assertFalse(any('material instance' in w for w in counted['left']))
+        self.assertEqual(table['assets'][0]['memory'], a['memory'] + 512 * len(record['slots']))
 
 
 
@@ -458,8 +471,9 @@ def model_record(n, asset='market-stall', at=(96, 96, 0)):
 
 
 class Needs(unittest.TestCase):
-    """What a project or prefab needs of the workspace's assets (project_needs' `asset` role), and which of its
-    models a write to the user's editor would send to a library not known to hold them (project_patch.new_assets)."""
+    """What a project or prefab needs of the workspace's assets (project_needs' `asset` role). Which of its models a
+    write to the user's editor would send to a library that lacks them is asked of that library
+    (asset_transfers.library_check: tests/test_asset_transfers.py)."""
 
     def test_an_asset_is_a_need_and_a_models_hint_asks_for_no_map(self):
         import project_needs
@@ -494,17 +508,17 @@ class Needs(unittest.TestCase):
         self.assertEqual(len(seen['market-stall']['digest']), 64)
         self.assertEqual(seen['water-tank']['state'], 'missing')
 
-    def test_a_write_names_the_models_the_users_copy_does_not_place(self):
-        import project_patch
-        mine = dict(added=[model_record(1), model_record(3, asset='water-tank')])
-        self.assertEqual(project_patch.new_assets(mine), ['market-stall', 'water-tank'])
-        self.assertEqual(project_patch.new_assets(mine, dict(added=[model_record(5)])), ['water-tank'])
-        self.assertEqual(project_patch.new_assets(dict(added=[])), [])
-        code, words, next_step = project_patch.assets_refusal(['water-tank'], 'maps/yard', 'yard')
-        self.assertEqual(code, 'assets-not-in-library')
-        self.assertIn('not available from mapmaker yet', words)
-        self.assertIn('Nothing was written', words)
-        self.assertIn('mapmaker inspect yard', next_step)
+    def test_a_missing_model_with_the_users_library_asked_is_fetched(self):
+        import project_needs
+        row, = project_needs.asset_requirements(dict(added=[model_record(1)]))
+        missing = project_needs.judge_asset(row, dict(state='missing'), dict(state='ok', revision=4, digest='e' * 64,
+                                                                            fetch='mapmaker asset fetch market-stall --editor'))
+        self.assertEqual((missing['state'], missing['next']), ('missing', 'mapmaker asset fetch market-stall --editor'))
+        self.assertIn('holds it at revision 4', missing['why'])
+        present = project_needs.judge_asset(row, dict(state='ok', revision=1, digest='d' * 64),
+                                            dict(state='none', offer='mapmaker asset import market-stall --editor --proposal'))
+        self.assertEqual((present['state'], present['offer']), ('present', 'mapmaker asset import market-stall --editor --proposal'))
+        self.assertIn('has none of it', present['why'])
 
 
 
@@ -512,8 +526,9 @@ import patch_fixtures as pf  # noqa: E402
 
 
 class Publishing(pf.Steps, pf.TwoEditors):
-    """publish, put and prefab import refuse a project or prefab that places a model the user's library is not known
-    to hold, naming it, with nothing written to the user's editor (two real editor servers on a made-up game)."""
+    """publish, put and prefab import refuse a project or prefab that places a model neither the user's library nor the
+    workspace has, naming it, with nothing written to the user's editor (two real editor servers on a made-up game).
+    The offer that brings a workspace's model there is tests/test_asset_transfers.py's."""
 
     def test_publish_and_put_refuse_a_model_and_write_nothing(self):
         import uuid
@@ -524,7 +539,8 @@ class Publishing(pf.Steps, pf.TwoEditors):
             self.assertNotEqual(code, 0, answer)
             self.assertEqual(answer['data']['code'], 'assets-not-in-library', answer)
             self.assertIn('market-stall', answer['summary'])
-            self.assertIn('not available from mapmaker yet', answer['summary'])
+            self.assertIn('Nothing was written', answer['summary'])
+            self.assertIn('mapmaker asset import <file> --id market-stall', answer['next'])
         self.assertEqual(self.editor_files(), before)
         key, project_id = self.published('Yard %s' % uuid.uuid4().hex[:6])
         self.edit(self.work, project_id, lambda doc: doc['added'].append(model_record(2, asset='water-tank')))
@@ -699,13 +715,16 @@ class BuiltEndToEnd(unittest.TestCase):
         document = json.loads((run / 'project.json').read_text(encoding='utf-8'))
         settings = self.ws.settings()
         # (the forecast of the same document after that build, as the Build options window asks it: each placement's
-        # light from that build, the forecast's own mesh, collision and textures; the slots' material instances, a few
-        # hundred bytes, the rest)
-        box = asset_weight.forecast_box(asset_store.AssetStore(settings['assets']), settings['cache'], document, manifest)
+        # light from that build, the forecast's own mesh, collision, textures and the slots' material instances)
+        instance = asset_weight.instance_bytes(settings.get('game'))
+        self.assertIsNotNone(instance)
+        box = asset_weight.forecast_box(asset_store.AssetStore(settings['assets']), settings['cache'], document, manifest,
+                                        instance)
         self.assertEqual(box['light']['left'], 0, box['light'])
         measured = asset_weight.measured_box(manifest)
+        self.assertEqual(box['parts']['material'], measured['parts']['material'])
         for k in ('disk', 'memory'):
-            self.assertLessEqual(abs(box[k] - measured[k]), measured[k] / 10, (k, box[k], measured[k]))
+            self.assertLessEqual(abs(box[k] - measured[k]), measured[k] / AGREE, (k, box[k], measured[k]))
 
 
 if __name__ == '__main__':

@@ -9,11 +9,12 @@
 //   and its pivot by moving the model on it with a view gizmo (G, the rail's Move: view_gizmo.js), both under the Snap
 //   setting on every axis (Snap off: continuous; nothing is rounded); the explicit commands (its lowest point on the
 //   ground; its box's corner, the middle of its foot, the middle of its front edge; the file's origin) in the panel;
-// - the Collision view (Shift+O, a row of the Views list: views.js) drawing its collision solids over it, the mode
-//   chosen from those the server says the Build makes;
+// - the Collision view (Shift+O, a row of the Views list: views.js) drawing its collision solids over it, the model
+//   faint behind them (design 2A's picture), the mode chosen from those the server says the Build makes;
 // - the panel: name and tags, size and pivot, materials (each slot's textures, the pictures they are made from and what
-//   each size of them costs), collision, flags (the roles a placement takes), light, weight (asset_weight.py's one
-//   placement) and notes;
+//   each size of them costs, and its glow strength, drawn on the stage at that strength where its shader follows it),
+//   collision (with what one placement does to the tiles round it and their cover, for the mode and cell looked at:
+//   asset_page.tiles), flags (the roles a placement takes), light, weight (asset_weight.py's one placement) and notes;
 // - the header's Model menu: Save (Ctrl+S), Save as new…, Close; Place, which goes back to what was open and puts the
 //   model on the pointer as the Add panel's Models do. An asset saved elsewhere since answers Save with the conflict and
 //   the builder's two choices; one of a newer editor opens read only, saying why; one that can't be read says why.
@@ -23,12 +24,13 @@
 // createAssetView takes what it needs of app.js as one argument object, when app.js makes it; app.js's draw loop calls
 // tick() each frame before it draws. Its own state is the model open (state) and the map's things it put aside (kept).
 import * as THREE from 'three';
-import { collisionOf, modelWeight, saveModel } from './asset_api.js';
-import { DENSITIES, MODE_TIPS, MODE_WORDS, ROLES, ROLE_WORDS, changesOf, collisionLine, collisionShort, dirtyOf, editOf, factorLine, flagsWith, liveBox,
-         liveTransform, pivotCommand, pivotLine, pivotMoved, rolesLine, rolesOf, rolesShort, sizeDragged, sizeLine } from './asset_view_rules.js';
+import { collisionOf, modelWeight, saveModel, tilesOf } from './asset_api.js';
+import { DENSITIES, GLOW_HIGH, GLOW_LOW, MODE_TIPS, MODE_WORDS, ROLES, ROLE_WORDS, changesOf, collisionLine, collisionShort, dirtyOf, editOf, factorLine,
+         flagsWith, glowTyped, glowWith, liveBox, liveTransform, pivotCommand, pivotLine, pivotMoved, rolesLine, rolesOf, rolesShort, sizeDragged,
+         sizeLine, tileLines } from './asset_view_rules.js';
 import { ROLE_WORDS as TEXTURE_WORDS, mb, pictureSizes, textureLine, weightWords } from './asset_words.js';
 import { drawAssetWeight } from './weight_box.js';
-import { assetCollision, setAssetCollision, setAssetOpen, snapMode } from './editor_state.js';
+import { assetCollision, data, setAssetCollision, setAssetOpen, snapMode } from './editor_state.js';
 import { createViewGizmo } from './view_gizmo.js';
 import { HANDLE_PICK } from './handles.js';
 import { scaleMarker } from './lights_view.js';
@@ -46,7 +48,7 @@ const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const when = iso => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
 export function createAssetView({ $, alongLine, banner, camera, content, controls, flashHint, gizmo, lightButton, mapName, models,
-                                   previewGroup, projectId, projector, renderer, restoreSelection, select, setLibraryScope,
+                                   previewGroup, programFrame, projectId, projector, renderer, restingHint, restoreSelection, select, setLibraryScope,
                                    showPieces, showPop, viewport, world, onSaved = () => {} }) {
   let state = null, kept = null, sizing = false, hover = null, sizeDrag = null, saving = false;
   const stage = new THREE.Group(); stage.name = 'asset stage';
@@ -75,6 +77,23 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   const soldierMaterial = new THREE.LineBasicMaterial({ color: 0xdfe8ec, transparent: true, opacity: 0.9 });
   const solidMaterial = new THREE.MeshBasicMaterial({ color: 0x9be37a, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
   const solidEdges = new THREE.LineBasicMaterial({ color: 0xb8f59a, transparent: true, opacity: 0.9 });
+  // (the Collision view's model: each of its materials as a faint copy, writing no depth and casting no shadow, so the
+  // solids read clearly in front of it, as design 2A's picture draws it; made once a material, put back on leaving)
+  const FAINT = 0.3, faint = new Map();
+  function fadeModel(on) {
+    holder.traverse(o => {
+      if (!o.isMesh) return;
+      if (on) {
+        const base = o.userData.drawn ??= o.material;
+        if (!faint.has(base)) {
+          const m = base.clone(); m.transparent = true; m.opacity = FAINT; m.depthWrite = false;
+          faint.set(base, m);
+        }
+        o.material = faint.get(base); o.castShadow = false;
+      } else if (o.userData.drawn) { o.material = o.userData.drawn; o.castShadow = true; }
+    });
+  }
+  function dropFaint() { for (const m of faint.values()) m.dispose(); faint.clear(); }
   let floor = null;
   function buildFloor(box) {
     if (floor) { stage.remove(floor); floor.traverse(o => o.geometry?.dispose()); }
@@ -128,8 +147,8 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
       for (let i = 0; i < solid.length; i += 3) positions.push(solid[i], solid[i + 2], solid[i + 1]);
       const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       g.computeVertexNormals();
-      const mesh = new THREE.Mesh(g, solidMaterial); mesh.raycast = () => {};
-      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g, 20), solidEdges); edges.raycast = () => {};
+      const mesh = new THREE.Mesh(g, solidMaterial); mesh.raycast = () => {}; mesh.renderOrder = 2;
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g, 20), solidEdges); edges.raycast = () => {}; edges.renderOrder = 3;
       solidsLayer.add(mesh, edges);
     }
     solidsLayer.visible = assetCollision;
@@ -193,10 +212,12 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
       .filter(c => c && c.d <= HANDLE_PICK + 2).sort((a, b) => a.d - b.d)[0]?.h ?? null;
   }
   const lengthOf = (b, axis) => b[axis + 3] - b[axis];
+  // (a drag's words while it lasts; after it, the resting line: the Collision view's while it is on)
   function hint(words) {
+    if (!words) { restingHint(); return; }
     const box = $('dragHint');
-    box.hidden = !words;
-    box.replaceChildren(...(words ? [`${words} · `, el('kbd', { textContent: 'Esc' }), ' puts it back'] : []));
+    box.hidden = false; box.classList.remove('place');
+    box.replaceChildren(`${words} · `, el('kbd', { textContent: 'Esc' }), ' puts it back');
   }
   function startSize(e) {
     const h = handleNear(e.clientX, e.clientY);
@@ -234,6 +255,28 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     pivotGizmo.place();
     if (label) flashHint(`${label}: ${sizeLine(state.record, state.edit)}`);
     if (solidsKey(state.edit.collision) !== state.solidsMode) void solidsFor(state.edit.collision);
+    if (state.tilesAsked !== solidsKey(state.edit.collision)) void tilesFor(state.edit.collision);
+    glowNow(state.edit);
+    render();
+  }
+  // (each slot drawn at the edit's glow strength: the page material's EmsValue, which its program works out its glow
+  // from where its shader follows it (asset_page.live_scalar); the saved strengths put back on leaving)
+  function glowNow(edit) {
+    let moved = false;
+    for (const s of edit.slots ?? []) {
+      const info = data?.materials[state.record.slots.find(x => x.name === s.name)?.material];
+      if (info?.scalars && info.scalars.EmsValue !== s.glow) { info.scalars.EmsValue = s.glow; moved = true; }
+    }
+    if (moved && programFrame) programFrame.still = false;
+  }
+  const followsGlow = id => /"EmsValue"/.test(JSON.stringify(state.record.materials?.[id]?.program?.constants ?? {}));
+  // (what one placement does to the tiles and their cover with a mode and cell: asked of the server once a choice)
+  async function tilesFor(collision) {
+    const token = state.tilesToken = {}, key = state.tilesAsked = solidsKey(collision);
+    let forecast = null, error = null;
+    try { forecast = await tilesOf(state.aid, collision.mode, cellOf(collision)); } catch (e) { error = e.message; }
+    if (!state || state.tilesToken !== token) return;
+    state.tiles = { key, forecast, error };
     render();
   }
   function undo(back) {
@@ -331,9 +374,28 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
          el('span', { className: 'v', textContent: textureLine(tx) })),
       el('div', { className: 'seg costseg', title: `Stored at ${tx.side} × ${tx.side} for the game (its limit ${tx.limit}): what each size holds in memory, every mip counted` },
          ...pictureSizes(tx).map(c => el('span', { className: c.on ? 'on' : '' }, String(c.side), el('small', { textContent: mb(c.bytes, 2) })))));
+    // (each slot's glow strength, 0 to 16, one undo step a change: the game's EmsValue its material instance takes)
+    const glowRow = name => {
+      const s = e.slots?.find(x => x.name === name);
+      if (!s) return [];
+      const input = el('input', { type: 'number', min: GLOW_LOW, max: GLOW_HIGH, step: 0.1, value: String(s.glow), className: 'glowinput', disabled: readOnly,
+                                  title: `How strongly its glow map lights it in the game (${GLOW_LOW} to ${GLOW_HIGH}; 1 as the game's own control material)` });
+      input.setAttribute('aria-label', `${name}'s glow strength`);
+      input.onchange = () => {
+        const v = glowTyped(input.value);
+        if (v == null || v === s.glow) { render(); return; }
+        edit(x => glowWith(x, name, v), null);
+        flashHint(`${name}: glow strength ${v}`);
+      };
+      input.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); input.blur(); } };
+      return [el('div', { className: 'row glowrow' }, el('span', { className: 'lightnote', textContent: 'Glow' }), input)];
+    };
+    const flat = (record.slots ?? []).filter(s => !followsGlow(s.material)).map(s => s.name);
     const matFold = fold('Materials', `${record.slots.length} ${record.slots.length === 1 ? 'slot' : 'slots'} · ${pictureCount} ${pictureCount === 1 ? 'picture' : 'pictures'}`,
       state.open.Materials ?? false,
-      ...(record.pictures ?? []).flatMap(s => [el('div', { className: 'slotname', textContent: s.name }), ...s.textures.map(textureRow)]),
+      ...(record.pictures ?? []).flatMap(s => [el('div', { className: 'slotname', textContent: s.name }), ...glowRow(s.name), ...s.textures.map(textureRow)]),
+      ...(flat.length ? [el('p', { className: 'lightnote', textContent: `The view draws ${flat.length === record.slots.length ? 'it' : flat.join(', ')} at a glow of 1: `
+                                                                         + 'its shader here has no glow strength to follow. A Build makes it at the strength set.' })] : []),
       el('p', { className: 'lightnote', textContent: 'The pictures are stored as the import chose, each at the largest size the game takes for it.' }));
     // collision
     // (the modes and cells the server says the store takes; the record's leaks and closed spaces said where the saved
@@ -351,6 +413,7 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
       // (the first note in words, the rest counted and in its tip: a coarse cell's closed spaces come in numbers)
       ...(said.length ? [el('p', { className: 'lightnote warn', title: said.join('\n'),
                                textContent: `${cap(said[0])}${said.length > 1 ? ` (and ${said.length - 1} more)` : ''}.` })] : []),
+      ...tilesPart(e),
       el('div', { className: 'row' }, el('button', { type: 'button', textContent: assetCollision ? 'Hide it (Shift+N)' : 'Show it (Shift+O)',
         onclick: () => setCollision(!assetCollision) })));
     // flags: the roles a placement takes
@@ -383,6 +446,17 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
       el('p', { className: 'lightnote', textContent: `From ${record.origin?.file ?? 'a file'}${record.origin?.at ? `, imported ${when(record.origin.at)}` : ''} · ${mb(record.bytes ?? 0)} · ${state.aid}` }));
     panel.replaceChildren(...head, sizeFold, matFold, colFold, flagFold, lightFold, weightFold, noteFold);
     renderMenu();
+  }
+
+  // the Collision section's forecast: what one placement does to the tiles round it, for the mode and cell looked at, at
+  // the saved size, pivot and flags (said where the edit has changed them)
+  function tilesPart(e) {
+    const t = state.tiles?.key === solidsKey(e.collision) ? state.tiles : null;
+    const lines = !t ? [{ text: 'Tiles and cover: working it out…' }]
+      : t.error ? [{ warn: true, text: `Tiles and cover could not be worked out: ${t.error}` }] : tileLines(t.forecast);
+    const changed = ['size', 'pivot', 'flags'].filter(k => k in changesOf(state.base, e));
+    if (t && !t.error && changed.length) lines.push({ text: `As saved for its ${changed.join(' and ')}: Save to see it with the new ones.` });
+    return [el('div', { className: 'tilelines' }, ...lines.map(l => el('p', { className: `lightnote${l.warn ? ' warn' : ''}`, textContent: l.text })))];
   }
 
   // ---- the header's Model menu
@@ -501,16 +575,21 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
   }
   function load(aid, record, ready, { keepCamera }) {
     for (const child of [...holder.children]) holder.remove(child);
+    dropFaint();
     const group = previewGroup(ready.parts, null, new THREE.Matrix4());
     group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     holder.add(group);
     const edit = editOf(record);
+    if (state) glowNow(state.base);
     state = { aid, record, base: edit, edit: structuredClone(edit), undo: [], redo: [], open: state?.aid === aid ? state.open : {},
-              readOnly: record.readOnly ?? null, solids: record.collision.solids, solidsMode: null, solidsNotes: null, weight: null };
+              readOnly: record.readOnly ?? null, solids: record.collision.solids, solidsMode: null, solidsNotes: null, weight: null, tiles: null };
     state.solidsMode = solidsKey(record.collision);
     extra = null;
     buildFloor(record.facts.box);
     drawSolids(record.collision.solids);
+    fadeModel(assetCollision);
+    glowNow(state.edit);
+    void tilesFor(state.edit.collision);
     apply();
     if (!keepCamera) frameModel();
     pivotGizmo.place();
@@ -538,6 +617,8 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     if (!state) return;
     if (sizeDrag) endSize(false);
     pivotGizmo.cancel();
+    glowNow(state.base);
+    fadeModel(false); dropFaint();
     state = null; sizing = false; handlesLayer.visible = false; extra = null;
     turnOff('off'); pivotGizmo.place();
     content.remove(stage);
@@ -563,17 +644,14 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     showPieces(true); setLibraryScope('models');
     await models.chooseModel({ model: { id: aid }, key: `model:${aid}`, name });
   }
-  /** The Collision view (Shift+O): the solids drawn over the model. */
+  /** The Collision view (Shift+O): the solids drawn over the model, the model faint behind them. */
   function setCollision(on) {
     setAssetCollision(Boolean(on) && Boolean(state));
     solidsLayer.visible = assetCollision;
+    fadeModel(assetCollision);
     lightButton();
     if (state) {
-      $('dragHint').hidden = !assetCollision;
-      if (assetCollision) {
-        $('dragHint').replaceChildren(`Collision view · what the game collides with (${collisionLine(state.edit.collision.mode, state.solids, cellOf(state.edit.collision))}) · `,
-                                      el('kbd', { textContent: 'Shift+N' }), ' back to Normal');
-      }
+      restingHint();          // (the Collision view's line while it is on: hints.js)
       render();
     }
   }
@@ -633,7 +711,10 @@ export function createAssetView({ $, alongLine, banner, camera, content, control
     get drawing() { return Boolean(sizeDrag) || pivotGizmo.dragging; },
     /** The test hooks' look at it: the model open, its edit and whether it changed. */
     info: () => (state ? { id: state.aid, revision: state.record.revision, edit: structuredClone(state.edit), dirty: dirtyOf(state.base, state.edit),
-                           box: boxNow(), readOnly: Boolean(state.readOnly), collision: assetCollision, solids: state.solids?.length ?? 0, mode: pivotGizmo.mode } : null),
+                           box: boxNow(), readOnly: Boolean(state.readOnly), collision: assetCollision, solids: state.solids?.length ?? 0, mode: pivotGizmo.mode,
+                           tiles: state.tiles?.key === solidsKey(state.edit.collision) ? state.tiles.forecast?.counts ?? null : undefined,
+                           faint: (() => { let n = 0; holder.traverse(o => { if (o.isMesh && o.material.opacity === FAINT && o.material.transparent) n++; }); return n; })(),
+                           glow: (state.record.slots ?? []).map(s => data?.materials[s.material]?.scalars?.EmsValue ?? null) } : null),
     handlePoint: key => { const h = state && handlesNow().find(x => x.key === key); return h ? projector()(handlePoint(h)) : null; },
     gizmoPoint: () => { const p = gizmoPoint(); return p ? projector()(p) : null; },
     save, undo,

@@ -47,7 +47,9 @@ changed or a name is taken, inspect the list again before doing anything else. N
   pieces out of the build: report a changed or unavailable map to the user, never work round it. After making what
   is missing, `mapmaker needs <key>` asks again without fetching (`data.settled` once all of it is here);
   `mapmaker needs <key> --editor <url>` also reads the user's editor, as the fetch did, for the prefabs the project
-  pasted and the maps the user imported there.
+  pasted, the maps the user imported there and the models of their asset library: a model the project places that the
+  workspace lacks is copied by the step it names, `mapmaker asset fetch <id> --editor <url>`, so its checks and builds
+  run here.
 - **A map the user imported** into the editor (not a map of the game) is said as one (`origin` imported), with the
   files its record keeps. It is copied into this workspace's own imported maps by the step the answer names:
   `mapmaker fetch-map <map> --sha256 <digest> --editor <url>`, which reads only that map's files from the editor, each
@@ -78,9 +80,13 @@ changed or a name is taken, inspect the list again before doing anything else. N
 - **The revision moves while the user plays and saves.** Check it again right before writing; on a conflict stop,
   fetch and diff. A different file can have the same revision. Follow the carry step even then.
   Publish and put use the exact preview reference from data.proposal with --proposal and --apply.
-  A project that places a model of the workspace's assets travels by its asset's id only: `publish` and `put` refuse
-  it (`assets-not-in-library`, naming the models) while the user's library is not known to hold them, a model the
-  user's own copy already places excepted ([models.md](models.md)).
+  A project that places a model travels by its asset's id only, so the model goes first: `publish` and `put` refuse
+  a project placing a model the user's library lacks (`assets-not-in-library`) or holds at an older revision than the
+  workspace's (`assets-older-in-library`), naming `mapmaker asset import <id> --editor --proposal` for each. Preview
+  it, tell the user what it would write, and on their yes for that model run the line it gives
+  (`mapmaker asset import <id> --editor --proposal <reference> --apply`); then preview the publish or put again
+  ([models.md](models.md#giving-a-model-to-the-users-library)). A model the user's own copy places, or that their
+  library holds as the workspace does, needs nothing.
   If a workspace edit or destination change invalidates it, review again before sending.
 - **A publish or put cut short is recovered, never sent again whole.** A lost answer, a refused picture or an outcome
   the command calls unknown leaves the transfer under way in `maps/<key>/published` (what it was sending, and what

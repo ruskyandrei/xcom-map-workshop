@@ -189,6 +189,7 @@ pasted by its name like any prefab of the workspace: by a generator (`ctx.paste`
 list's `paste` operation on a map fetched from or published to the user's editor, which no generator runs over
 ([editing-a-project.md](editing-a-project.md)). `mapmaker prefab import <prefab> --editor <url>` sends
 one of the workspace's to the user's library, on their word; one that places a model of the workspace's assets
-(`p.model`, [models.md](models.md)) is refused (`assets-not-in-library`) while the user's library is not known to hold
-the model, and a model lists no map among a prefab's donors. A prefab made in the workspace stays there until the user
+(`p.model`, [models.md](models.md)) is refused (`assets-not-in-library`) until the user's library holds that model,
+naming `mapmaker asset import <id> --editor --proposal` for it ([models.md](models.md#giving-a-model-to-the-users-library)),
+and a model lists no map among a prefab's donors. A prefab made in the workspace stays there until the user
 asks for it to be published. How both work safely is in [published-projects.md](published-projects.md).

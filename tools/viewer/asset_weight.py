@@ -8,22 +8,24 @@ alone as the Build stores a block: model_weight.compressed_alone), and `memory`,
 battle because of them (each export's bytes as the package keeps them: every mip of a custom texture, which never
 streams, the meshes' vertex and index buffers and collision, each slot's instance, each placement's own light).
 
-    table, counted = forecast(record, files, digest, cache, scale)   one placement at `scale` (the asset's own size by
-                                     default): the exports the Build's own writers make of its mesh, collision and
-                                     textures, weighed by model_weight.weigh's rule, the table a build's manifest keeps
-                                     as `assetWeight`. Not counted, being a build's alone: each slot's material instance
-                                     (a copy of a game material the Build finds in the map: a few hundred bytes), and
-                                     each placement's own light (a baked build's lightmaps; a quick build's the flat
-                                     light it takes from the piece nearest it, KB-41: its own textures too). A
-                                     placement at another scale is another mesh; two at one scale share one mesh and
-                                     every texture.
-    forecast_box(store, cache, document, last)   the box of a document (a project's `added`, a prefab's `pieces`) as
+    table, counted = forecast(record, files, digest, cache, scale, instance)   one placement at `scale` (the asset's
+                                     own size by default): the exports the Build's own writers make of its mesh,
+                                     collision and textures, and each slot's material instance (`instance`: the
+                                     control's data, instance_bytes, which each slot's copy is as long as; None: left
+                                     out and said), weighed by model_weight.weigh's rule, the table a build's manifest
+                                     keeps as `assetWeight`. Not counted, being a build's alone: each placement's own
+                                     light (a baked build's lightmaps; a quick build's the flat light it takes from the
+                                     piece nearest it, KB-41: its own textures too). A placement at another scale is
+                                     another mesh; two at one scale share one mesh, every texture and every instance.
+    instance_bytes(game, shared)     the control instance's data on the install `game` (material_control.resolve's
+                                     ArcadeMachine of URB_Bar), read once a process; None without one
+    forecast_box(store, cache, document, last, instance)   the box of a document (a project's `added`, a prefab's `pieces`) as
                                      it is: each asset's variants and textures forecast, a placement's light taken
                                      from the last Build's table (`last`, its manifest) where that placement is the
                                      same there (its asset's content and its scale), a quick build's as a baked one's
                                      (said: `light.quick`, a baked Build's being larger), the rest left out and counted
     measured_box(manifest, map_bytes)   the box of a built map: the manifest's `assetWeight`, never weighed again
-    asset_box(store, cache, aid, last)   one asset's: what one placement at its size adds, and a placement's light
+    asset_box(store, cache, aid, last, instance)   one asset's: what one placement at its size adds, and a placement's light
                                      where a last Build gives it
 
 The box: {version, state: forecast|measured, disk, memory, parts {mesh, material, texture, light: memory by kind},
@@ -175,6 +177,50 @@ def _texture_exports(record, data, digest, cache):
     return exports
 
 
+def _instance_exports(record, digest, instance):
+    """weigh's export rows of each slot's material instance (model_writer.instance_name's, one a slot), each the
+    control's data `instance` long (material_make.instance_data keeps its length); [] without one."""
+    if not instance:
+        return []
+    import model_weight
+    import model_writer
+    rows, blobs = [], {}
+    for k, _ in enumerate(record.get('slots') or []):
+        name = 'XComMapEdGeo.Materials.' + model_writer.instance_name(record['id'], digest, k)
+        blobs[name] = bytes(instance)
+        rows.append(dict(asset=record['id'], kind='material', name=name))
+    table = model_weight.weigh(rows, blobs.get)
+    return table['assets'][0]['exports'] if table['assets'] else []
+
+
+_INSTANCES = {}
+
+
+def instance_bytes(game, shared=None):
+    """The data of the control instance a model's slot materials are copies of (material_control.resolve on the install
+    `game`: a folder, or the game setting's text), each copy as long (material_make.instance_data); read once a
+    process. None without an install or where it can't be read: a forecast then leaves the instances out, and says so."""
+    if not game:
+        return None
+    key = str(game)
+    if key not in _INSTANCES:
+        data = None
+        try:
+            import material_control
+            from package import Package
+            from settings import resolve_game
+            folder = Path(game) if shared is not None else resolve_game(game)[0]
+            if folder is not None:
+                found = material_control.resolve(folder, shared)
+                q = Package(found['package'])
+                e = q.exports[found['index'] - 1]
+                data = bytes(q.data[e['off']:e['off'] + e['size']])
+        except (OSError, ValueError, KeyError, IndexError, TypeError):
+            data = None
+        _INSTANCES[key] = data
+    return _INSTANCES[key]
+
+
 def _table(by_asset):
     """model_weight.weigh's table of export rows already weighed: {asset id: [export]} (the same sums, each export once)."""
     import model_weight
@@ -191,17 +237,21 @@ def _table(by_asset):
                 memory=sum(a['memory'] for a in out))
 
 
-def forecast(record, files, digest, cache=None, scale=(1.0, 1.0, 1.0)):
+def forecast(record, files, digest, cache=None, scale=(1.0, 1.0, 1.0), instance=None):
     """(the weight table of one placement at `scale`, what it counts) for the model of `record` (its asset's record)
-    and `files` (its files' bytes, model.glb's among them) of content `digest` (the module's notes)."""
+    and `files` (its files' bytes, model.glb's among them) of content `digest`; `instance` the control's data
+    (instance_bytes), None to leave the slots' material instances out (the module's notes)."""
     data = files['model.glb']
     mesh = {}
     meshes, n = _mesh_exports(record, data, digest, cache, _scale(scale), mesh)
     textures = _texture_exports(record, data, digest, cache)
-    table = _table({record['id']: meshes + textures})
-    counted = dict(meshes=n, textures=len(textures), collision=bool(any(e.get('collision') for e in meshes)), mesh=mesh,
-                   left=['each slot\'s material instance (a copy of a game material the Build finds in the map)',
-                         'each placement\'s own light (the last build\'s, where the document is the same there)'])
+    instances = _instance_exports(record, digest, instance)
+    table = _table({record['id']: meshes + textures + instances})
+    left = ([] if instances else ['each slot\'s material instance (a copy of a game material the Build finds in the map: '
+                                  'no game install to read it from)'])
+    counted = dict(meshes=n, textures=len(textures), instances=len(instances),
+                   collision=bool(any(e.get('collision') for e in meshes)), mesh=mesh,
+                   left=left + ['each placement\'s own light (the last build\'s, where the document is the same there)'])
     return table, counted
 
 
@@ -270,8 +320,8 @@ def _last_light(last, pid, aid, digest, scale):
     return []
 
 
-def forecast_box(store, cache, document, last=None):
-    """The box of `document` as it is (the module's notes)."""
+def forecast_box(store, cache, document, last=None, instance=None):
+    """The box of `document` as it is (the module's notes); `instance` the control's data, as forecast's."""
     from projects import ProjectError
     by_asset = {}
     for pid, aid, scale in placements(document):
@@ -294,6 +344,7 @@ def forecast_box(store, cache, document, last=None):
             meshes += n
             exports += made
         exports += _texture_exports(record, files['model.glb'], digest, cache)
+        exports += _instance_exports(record, digest, instance)
         for pid, scale in placed:
             light = _last_light(last, pid, aid, digest, scale)
             if light is None:
@@ -340,11 +391,11 @@ def measured_box(manifest, map_bytes=None, names=None):
     return box
 
 
-def asset_box(store, cache, aid, last=None):
+def asset_box(store, cache, aid, last=None, instance=None):
     """One asset's weight (its card, the asset view): one placement at its own size, and a placement's light where the
     last Build (`last`) holds one of it the same: {disk, memory, bytes, meshes, light: {disk, memory} or null}."""
     record, files, digest = store.capture('model', aid)
-    table, counted = forecast(record, files, digest, cache)
+    table, counted = forecast(record, files, digest, cache, instance=instance)
     a = table['assets'][0]
     light = None
     if isinstance(last, dict):
@@ -358,7 +409,8 @@ def asset_box(store, cache, aid, last=None):
                                  **({'quick': True} if last.get('quick') else {}))
     disks = {k: sum(e['disk'] for e in a['exports'] if e['kind'] == k) for k in KINDS}
     return dict(version=BOX_VERSION, id=aid, name=record.get('name'), disk=a['disk'], memory=a['memory'], bytes=a['bytes'], disks=disks,
-                meshes=counted['meshes'], textures=counted['textures'], density=float(record['light']['density']),
+                meshes=counted['meshes'], textures=counted['textures'], instances=counted['instances'],
+                density=float(record['light']['density']),
                 light=light, limit=WARN_MEMORY)
 
 
@@ -396,22 +448,23 @@ def map_bytes(folder, variant):
         return None
 
 
-def answer(method, parts, query, store, cache, json_body, last_of):
+def answer(method, parts, query, store, cache, json_body, last_of, instance=lambda: None):
     """(status, body) of the weight routes (`parts` after `assets`), or None for another address:
     GET /assets/models/<id>/weight.json?project=<id> (asset_box), POST /assets/weight {document, project?}
-    (forecast_box). `last_of(project id)`: that project's last manifest, or None."""
+    (forecast_box). `last_of(project id)`: that project's last manifest, or None; `instance()`: the control's data
+    (instance_bytes), or None."""
     from projects import ProjectError
     if method == 'GET' and len(parts) == 3 and parts[0] == 'models' and parts[2] == 'weight.json':
         if store is None:
             raise ProjectError(404, 'No assets folder is set.', code='missing', id=parts[1])
-        return 200, asset_box(store, cache, parts[1], last_of((query.get('project') or [None])[0]))
+        return 200, asset_box(store, cache, parts[1], last_of((query.get('project') or [None])[0]), instance())
     if method == 'POST' and parts == ['weight']:
         body = json_body()
         if not isinstance(body, dict) or not isinstance(body.get('document'), dict):
             raise ProjectError(400, 'Send {document, project?}.')
-        return 200, forecast_box(store, cache, body['document'], last_of(body.get('project')))
+        return 200, forecast_box(store, cache, body['document'], last_of(body.get('project')), instance())
     return None
 
 
-__all__ = ['BOX_VERSION', 'WARN_MEMORY', 'answer', 'asset_box', 'forecast', 'forecast_box', 'last_manifest', 'map_bytes',
-           'measured_box', 'placements']
+__all__ = ['BOX_VERSION', 'WARN_MEMORY', 'answer', 'asset_box', 'forecast', 'forecast_box', 'instance_bytes', 'last_manifest',
+           'map_bytes', 'measured_box', 'placements']

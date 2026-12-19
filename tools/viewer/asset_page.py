@@ -380,7 +380,8 @@ def model(store, cache, aid, control=None):
                 revision=record['revision'], savedAt=record.get('savedAt'), digest=digest, facts=page['facts'],
                 mesh=dict(url='%s%s/page-%s.glb' % (URL, digest, code()), sections=page['sections'],
                           bounds=bounds_of(page['facts']['box'])),
-                slots=[dict(name=s['name'], material='asset:%s:m%d' % (digest[:16], k)) for k, s in enumerate(page['slots'])],
+                slots=[dict(name=s['name'], material='asset:%s:m%d' % (digest[:16], k),
+                            glow=float(glows.get(s['name'], material_make.GLOW))) for k, s in enumerate(page['slots'])],
                 materials=materials, textures=textures,
                 collision=dict(mode=record['collision']['mode'], cell=record['collision'].get('cell'), solids=page['solids'],
                                modes=modes + ([record['collision']['mode']] if record['collision']['mode'] not in modes else []),
@@ -423,6 +424,37 @@ def _lenient(store, aid, error):
     except (OSError, ValueError, TypeError, AttributeError, ProjectError):
         raise error from None
     return kept
+
+
+def tiles(store, cache, aid, mode=None, cell=None):
+    """What one placement of the model does to the tiles round it in `mode` with `cell` (None: the record's), at its
+    saved size and pivot, on a tile corner, unturned, on flat ground at its foot (model_tiles.of_asset, as `mapmaker
+    asset show` says it): {id, mode, cell, counts, words, filled, partly, gaps, covers} or with no solid {..., none}."""
+    import asset_store
+    import model_tiles
+    import made_model
+    record = store.load('model', aid)
+    mode = mode or record['collision']['mode']
+    if mode not in asset_store.COLLISION_MODES:
+        raise ProjectError(400, f'No collision mode {mode!r}: they are {", ".join(asset_store.COLLISION_MODES)}.')
+    if cell is not None and cell not in asset_store.COLLISION_CELLS:
+        raise ProjectError(400, f'No collision cell {cell!r}: they are {", ".join(map(str, asset_store.COLLISION_CELLS))} units.')
+    if mode == 'boxes' and cell is None:
+        cell = record['collision'].get('cell') or asset_store.COLLISION_CELL
+    geo, _ = asset_model.cached(cache, _digest_of(record), record, store.read_file('model', aid, 'model.glb', record))
+    try:
+        f = model_tiles.of_asset(record, geo, mode, cell)
+    except made_model.ModelBuildError as error:
+        raise ProjectError(422, str(error), code=getattr(error, 'code', 'collision'))
+    out = dict(id=aid, mode=mode, cell=cell if mode == 'boxes' else None)
+    if f is None:
+        return dict(out, none=True, counts=None, words='it has no collision: soldiers walk and see through it')
+    covers = {}
+    for row in f['tiles']:
+        for way, kind in (row.get('cover') or {}).items():
+            covers.setdefault(kind, []).append(way)
+    return dict(out, counts=f['counts'], words=model_tiles.words(f), filled=f['filled'], partly=f['partly'],
+                gaps=f['gaps'], covers={k: sorted(set(v)) for k, v in covers.items()})
 
 
 def collision(store, cache, aid, mode, cell=None):
@@ -527,6 +559,7 @@ def _resliced(library, game, shared, record):
         _, smap = material_programs.match(cache, base, switches)
         values = {'vectors': record.get('vectors') or {}, 'scalars': dict(record.get('scalars') or {}, EmsValue=material_make.GLOW)}
         prog = shader_slice.slice_material(cache, smap, values, translucent=record.get('blend') in SEE_THROUGH)
+        live_scalar(prog, cache.uniforms(smap).get('pixelScalars') or [], 'EmsValue')
         by_parameter = {t.get('parameter'): t for t in old['textures'].values() if t.get('parameter')}
         by_index = {t.get('index'): t for t in old['textures'].values()}
         for t in prog['textures'].values():
@@ -541,6 +574,33 @@ def _resliced(library, game, shared, record):
         prog = dict(old, note='sliced with the control\'s own values: %s' % error)
     _SLICED[key] = prog
     return prog
+
+
+def _mentions(expr, name):
+    return (expr.kind == 'ScalarParameter' and expr.fields.get('name') == name) or any(_mentions(a, name) for a in expr.args)
+
+
+def live_scalar(prog, scalars, name):
+    """The program's constants the scalar parameter `name` feeds (its pixel scalars' expressions, `scalars`) marked to
+    be worked out from the material's own values on the page (a constant's `scalars`: one expression a component,
+    material_program.js constantAt), so one program sliced at the control's glow draws each slot at its record's
+    EmsValue (slot_material's): the asset view's glow strength, and a placement's. Gives how many components."""
+    marked = 0
+    for record in (prog.get('constants') or {}).values():
+        uniform = record.get('uniform') or ''
+        if not uniform.startswith('scalars') or not uniform[7:].isdigit():
+            continue
+        n = int(uniform[7:])
+        parts = scalars[4 * n:4 * n + 4]
+        marks = (list(record.get('scalars') or []) + [None] * 4)[:4]
+        hit = False
+        for c, expr in enumerate(parts):
+            if marks[c] is None and _mentions(expr, name):
+                marks[c], hit = expr.to_json(), True
+                marked += 1
+        if hit:
+            record['scalars'] = marks
+    return marked
 
 
 # ---------------------------------------------------------------- the files' addresses
@@ -575,6 +635,13 @@ def answer(parts, query, store, cache, control=None):
         if cell and not cell.isdigit():
             raise ProjectError(400, f'No collision cell {cell!r}.')
         return 200, collision(store, cache, parts[1], (query.get('mode') or [''])[0], int(cell) if cell else None)
+    if len(parts) == 3 and parts[0] == 'models' and parts[2] == 'tiles.json':
+        if store is None:
+            raise ProjectError(404, 'No assets folder is set.', code='missing', id=parts[1])
+        cell = (query.get('cell') or [''])[0]
+        if cell and not cell.isdigit():
+            raise ProjectError(400, f'No collision cell {cell!r}.')
+        return 200, tiles(store, cache, parts[1], (query.get('mode') or [''])[0] or None, int(cell) if cell else None)
     raise ProjectError(404, 'No such asset address.')
 
 
@@ -606,4 +673,4 @@ class LiveAssets:
 
 
 __all__ = ['PAGE_VERSION', 'URL', 'LiveAssets', 'answer', 'bounds_of', 'code', 'control_material', 'file_path', 'glb_of', 'listing',
-           'model', 'page_arrays', 'plain_material', 'slot_material', 'solids_of']
+           'model', 'page_arrays', 'plain_material', 'slot_material', 'solids_of', 'tiles']

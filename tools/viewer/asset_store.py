@@ -886,6 +886,45 @@ class AssetStore:
                                expected=0, read=model)
         return dict(answer, record=self.load('model', chosen), facts=facts)
 
+    def adopt(self, kind, asset_id, record, files, expected=0):
+        """A revision as another library holds it, put here whole under `asset_id` (a map maker's copy of one of the
+        user's assets: tools/mapmaking/asset_transfers.py): its revision, its dates, its origin and every other field
+        kept as they are, written, checked and swapped in as a save is (the model read through the one checked
+        reader, the record by the validator), only while this store's revision of `asset_id` is `expected` (0:
+        none). `files` ({name: bytes}) are every file the record names, each held to its SHA-256. Answers as save."""
+        if kind not in ('model', 'material'):
+            raise ProjectError(400, f'Only a model or a material is copied whole, not a {kind}.')
+        self.place(kind, asset_id)
+        if not isinstance(record, dict) or not isinstance(record.get('files'), dict):
+            raise bad('the record is not a record of its files.')
+        files = {name: bytes(data) for name, data in (files or {}).items()}
+        if sorted(files) != sorted(record['files']):
+            raise bad('its files are not the ones its record names.')
+        for name, data in files.items():
+            entry = record['files'][name]
+            if not isinstance(entry, dict) or len(data) != entry.get('bytes') or hashlib.sha256(data).hexdigest() != entry.get('sha256'):
+                raise ProjectError(409, f'Its file {name} is not the one its record names.', code='damaged')
+        if kind == 'model':
+            try:
+                model = model_file.read(files['model.glb'])
+                model_file.verify_pictures(model)
+            except model_file.ModelError as error:
+                raise ProjectError(422, 'This model can\'t be read: ' + str(error), code=error.code, where=error.where,
+                                   **error.numbers) from None
+            _same_slots(record, [s if s >= 0 else None for s in model['slots']])
+            _same_detail(record, model)
+        document = {k: v for k, v in record.items() if k != 'files'}
+        document['id'] = asset_id
+        validate(kind, dict(document, files=record['files']), asset_id, writing=True)
+        self.recover()
+        with self.locked():
+            current = self._current(kind, asset_id)
+            revision = current.get('revision', 0) if current else 0
+            if expected != revision:
+                raise ProjectError(409, f'This {kind} was saved here since (revision {revision}).', revision=revision,
+                                   code='conflict')
+            return self._save_folder(kind, asset_id, document, files, current, None)
+
     # ---- deleting and restoring
     def delete(self, kind, asset_id, expected=None):
         """The asset moved to .workshop/deleted (its previous revision with it), not erased: answers {kept, entry}. A

@@ -253,7 +253,27 @@ def asset_weight_answer(handler, method, parts, query, store):
     import asset_weight
     if method != 'GET' and parts == ['weight'] and not handler.same_origin():
         raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
-    return asset_weight.answer(method, parts, query, store, handler.builds.cache, handler.body_json, handler.last_manifest)
+    return asset_weight.answer(method, parts, query, store, handler.builds.cache, handler.body_json, handler.last_manifest,
+                               lambda: control_instance(handler))
+
+
+def control_instance(handler):
+    """The control instance's data on the server's game install (asset_weight.instance_bytes), or None without one."""
+    import asset_weight
+    library = getattr(handler, 'library', None)
+    if library is None or library.game is None:
+        return None
+    try:
+        with library.piece_lock:
+            return asset_weight.instance_bytes(library.install(), library.shared())
+    except ProjectError:
+        return None
+
+
+def asset_weight_one(handler, record, files, digest):
+    """One placement's weight table of a model (asset_weight.forecast), for an agent's listing (asset_offers.py)."""
+    import asset_weight
+    return asset_weight.forecast(record, files, digest, handler.builds.cache, instance=control_instance(handler))[0]
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -1376,10 +1396,18 @@ class Handler(SimpleHTTPRequestHandler):
             # (a model's light layout at a scale, GET /assets/models/<id>/light.json?scale=: model_light.py, L3a)
             import model_light
             lit = model_light.answer(parts[1:], query, store, self.builds.cache) if method == 'GET' else None
-            weighed = None if lit is not None else asset_weight_answer(self, method, parts[1:], query, store)
-            if lit is not None:
-                status, answer = lit
-            elif weighed is not None:
+            # (an agent's reads and offers next: asset_offers.py; a write from the server's own origin only)
+            import asset_offers
+            if method != 'GET' and parts[1:2] == ['models'] and parts[3:4] == ['offer'] and not self.same_origin():
+                raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
+            offered = None if lit is not None else asset_offers.answer(
+                method, parts[1:], query, store, self.builds.cache, self.body_json,
+                lambda record, files, digest: asset_weight_one(self, record, files, digest))
+            if offered is not None and isinstance(offered[1], asset_offers.File):
+                self.send_bytes(offered[1].data)
+                return True
+            weighed = lit or offered or asset_weight_answer(self, method, parts[1:], query, store)
+            if weighed is not None:
                 status, answer = weighed
             elif method == 'GET' and not asset_writes.reads(parts[1:]):
                 status, answer = asset_page.answer(parts[1:], query, store, self.builds.cache,
@@ -1483,6 +1511,16 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header('Content-Length',str(len(payload)))
         self.end_headers()
         if body:self.wfile.write(payload)
+
+    def send_bytes(self, data, kind='application/octet-stream'):
+        """Bytes read and checked already (an asset's file: asset_offers.py), never cached."""
+        self.send_response(200)
+        self.send_header('Content-Type', kind)
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        for at in range(0, len(data), 1 << 20):
+            self.wfile.write(data[at:at + (1 << 20)])
 
     def send_file(self, path, kind='application/octet-stream'):
         """A file's bytes as they are, read and sent a block at a time (a large map is never held whole)."""

@@ -35,7 +35,7 @@ import workspace  # noqa: E402
 import workspace_server  # noqa: E402
 
 # the modules whose commands this one offers, in the order --help lists them
-FAMILIES = ('game_scene', 'page_steps', 'piece_sources', 'map_generator', 'map_runs', 'project_patch', 'surface_drop', 'editor_reads', 'project_checks', 'scene_study', 'cover_checks', 'play_checks_map', 'prefab_commands', 'asset_commands', 'map_settings', 'map_pictures', 'build_checks', 'weight_checks', 'shape_commands', 'generator_api', 'project_edits', 'map_validation', 'map_features', 'tactical_commands')
+FAMILIES = ('game_scene', 'page_steps', 'piece_sources', 'map_generator', 'map_runs', 'project_patch', 'surface_drop', 'editor_reads', 'project_checks', 'scene_study', 'cover_checks', 'play_checks_map', 'prefab_commands', 'asset_commands', 'asset_transfers', 'map_settings', 'map_pictures', 'build_checks', 'weight_checks', 'shape_commands', 'generator_api', 'project_edits', 'map_validation', 'map_features', 'tactical_commands')
 
 
 class Commands:

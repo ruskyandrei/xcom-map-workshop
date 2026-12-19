@@ -18,7 +18,9 @@ reads, behind the server's same-origin check); each write names the asset in the
     discard(store, token)                      DELETE /assets/uploads/<token>: Cancel. An upload left UPLOAD_HOURS is
                                                let go by the next one.
     save_edit(store, aid, body)                PUT /assets/models/<id>.json {expectedRevision, changes, asNew?}: the
-                                               saved record with `changes` (EDITABLE fields only) over it, as the next
+                                               saved record with `changes` (EDITABLE fields only; `slots` a list of
+                                               {name, glow}, a slot's glow strength, the asset view's) over
+                                               it, as the next
                                                revision, or (asNew: {name}) as a new model with the same file. Fields
                                                this editor does not edit are sent back as they were read, so a newer
                                                tool's fields are never dropped. 409 code conflict with `revision`.
@@ -54,10 +56,11 @@ UPLOADS_MOST = 4                            # files waiting to be imported at on
 UPLOAD_HOURS = 6.0                          # a file left longer waiting is let go by the next upload
 FREE_MARGIN = 64 << 20                      # room left on the disk after an upload
 CHUNK = 1 << 20
+BUNDLE_BYTES = 2 * UPLOAD_BYTES + CHUNK              # an agent's offer: a model and its kept sources (asset_offers.py)
 TOKEN = re.compile(r'[0-9a-f]{32}')
 UPLOADS = 'uploads'
 # what an edit may change of a model's record; anything else is sent back as it was read
-EDITABLE = ('name', 'tags', 'size', 'pivot', 'collision', 'light', 'flags')
+EDITABLE = ('name', 'tags', 'size', 'pivot', 'collision', 'light', 'flags', 'slots')
 CONTAINERS = 'glTF 2.0, binary'
 
 
@@ -130,16 +133,17 @@ def _clean_name(file_name):
     return name or 'model.glb'
 
 
-def receive(store, rfile, length, file_name, started=None):
+def receive(store, rfile, length, file_name, started=None, most=UPLOAD_BYTES):
     """A file sent to be imported, kept until it is imported or let go (the module's notes). `started()` is called
-    as the body begins to be read (until then a refusal leaves it for the server to drain)."""
+    as the body begins to be read (until then a refusal leaves it for the server to drain). `most`: the bytes it may
+    be (an agent's offer of a model with its kept sources sends them together: asset_offers.BUNDLE_BYTES)."""
     if store is None:
         raise ProjectError(404, 'No assets folder is set: Settings name one.', code='missing')
     if length <= 0:
         raise ProjectError(400, 'Send the file\'s bytes.')
-    if length > UPLOAD_BYTES:
-        raise ProjectError(413, f'This file is {length / 1048576:.0f} MB, more than the {UPLOAD_BYTES >> 20} MB a model '
-                                f'may be.', code='limit-bytes', limit=UPLOAD_BYTES, found=length,
+    if length > most:
+        raise ProjectError(413, f'This file is {length / 1048576:.0f} MB, more than the {most >> 20} MB a model '
+                                f'may be.', code='limit-bytes', limit=most, found=length,
                            remedy='Make it lighter (Decimate in Blender, smaller pictures) or split it into several models.')
     folder = _folder(store)
     _prune(folder)
@@ -311,9 +315,35 @@ def _merged(current, changes):
             record['tags'] = _tags(value)
         elif key == 'name':
             record['name'] = _words(value, 120, 'a name')
+        elif key == 'slots':
+            record['slots'] = _slot_glows(record.get('slots') or [], value)
         else:
             record[key] = value
     return record
+
+
+def _slot_glows(slots, changes):
+    """The record's slots with the glow strength of each one `changes` names (a list of {name, glow}: the only thing of
+    a slot the asset view edits; 1, the EmsValue the game's control material has, taken out), every other field of a
+    slot, and every slot not named, kept as read. The store's validator holds the range (asset_store.SLOT_GLOW)."""
+    if not isinstance(changes, list):
+        raise ProjectError(400, 'slots is a list of {name, glow}: a slot\'s glow strength.')
+    out = [dict(s) for s in slots]
+    by_name = {s.get('name'): s for s in out}
+    for change in changes:
+        if not isinstance(change, dict) or set(change) - {'name', 'glow'} or 'glow' not in change:
+            raise ProjectError(400, 'This editor changes only a slot\'s glow strength: send {name, glow} for each.')
+        slot = by_name.get(change.get('name'))
+        if slot is None:
+            raise ProjectError(400, f'The model has no slot {change.get("name")!r}.')
+        glow = change['glow']
+        if isinstance(glow, bool) or not isinstance(glow, (int, float)):
+            raise ProjectError(400, 'A slot\'s glow strength is a number.')
+        if glow == 1:
+            slot.pop('glow', None)
+        else:
+            slot['glow'] = glow
+    return out
 
 
 def _expected(value):
@@ -422,7 +452,9 @@ def answer(method, parts, query, store, cache, json_body, raw_body, weigh=None):
         return 200, check(store, cache, parts[1][:-5], weigh)
     if method == 'POST' and parts == ['uploads']:
         rfile, length, started = raw_body()
-        return 201, receive(store, rfile, length, (query.get('name') or [''])[0], started)
+        # (?bundle=1: an agent's offer, a model and its kept sources in one stored zip: asset_offers.py)
+        most = BUNDLE_BYTES if (query.get('bundle') or [''])[0] == '1' else UPLOAD_BYTES
+        return 201, receive(store, rfile, length, (query.get('name') or [''])[0], started, most)
     if method == 'POST' and len(parts) == 3 and parts[0] == 'uploads' and parts[2] == 'save':
         return 201, import_upload(store, parts[1], json_body())
     if method == 'DELETE' and len(parts) == 2 and parts[0] == 'uploads':
@@ -438,6 +470,6 @@ def answer(method, parts, query, store, cache, json_body, raw_body, weigh=None):
     raise ProjectError(405 if parts and parts[0] in ('models', 'uploads', 'restore', 'deleted.json') else 404, 'Not allowed.')
 
 
-__all__ = ['CHUNK', 'EDITABLE', 'UPLOADS_MOST', 'UPLOAD_BYTES', 'UPLOAD_HOURS', 'answer', 'check', 'deleted', 'delete',
+__all__ = ['BUNDLE_BYTES', 'CHUNK', 'EDITABLE', 'UPLOADS_MOST', 'UPLOAD_BYTES', 'UPLOAD_HOURS', 'answer', 'check', 'deleted', 'delete',
            'discard', 'duplicate', 'found_of', 'import_upload', 'model_part', 'reads', 'receive', 'restore', 'save_edit',
            'star']
