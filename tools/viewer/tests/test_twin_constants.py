@@ -94,6 +94,19 @@ class TwinConstants(unittest.TestCase):
         import library
         self.assertEqual(library.MATERIALS_MOST, TWIN['skinMaterialsMost'])
 
+    def test_the_battle_camera_and_a_bake_previews_stage(self):
+        # the game's battle camera (tools/shapes/sheets.py; web/game_camera.js the page's) and a Bake preview's test
+        # light (bake_preview.py; web/asset_stage_rules.js)
+        sys.path.append(str(TOOLS / 'shapes'))
+        import sheets
+        import bake_preview
+        g = TWIN['gameCamera']
+        self.assertEqual([float(v) for v in sheets.GAME_DIRECTION], g['direction'])
+        self.assertEqual((sheets.GAME_FOV, sheets.GAME_DISTANCE, list(sheets.GAME_ZOOM), sheets.GAME_TURN, sheets.GAME_TURNS),
+                         (g['fov'], g['distance'], g['zoom'], g['turn'], g['turns']))
+        self.assertEqual(dict(lightBrightness=list(bake_preview.LIGHT_BRIGHTNESS), lightRadius=list(bake_preview.LIGHT_RADIUS)),
+                         {k: [float(v) for v in x] for k, x in TWIN['bakeStage'].items()})
+
 
 if __name__ == '__main__':
     unittest.main()

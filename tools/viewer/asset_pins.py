@@ -14,6 +14,9 @@ whether the build still matches the store.
                                         project keeps its reference. A store busy with another program's write is waited
                                         for TRIES times, then the capture fails (nothing is ever mixed across revisions).
                                         `store` None: no assets folder is set, and every asset named is `missing`.
+                                        `edit(kind, id, record)`: the record as captured, changed before it is written
+                                        and digested (Bake preview's draft with its unsaved edits: bake_preview.py); the
+                                        files stay as read
     Pins(folder)                        a captured folder read back: `rows`, `row(kind, id)`, `model(id)` (the record,
                                         the .glb's bytes and the content digest, each file's SHA-256 checked again),
                                         `geometry(id, cache)` (asset_model.cached), `table()` (what the manifest keeps),
@@ -90,7 +93,7 @@ def _sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def capture(store, document, dest, tries=TRIES, wait=WAIT):
+def capture(store, document, dest, tries=TRIES, wait=WAIT, edit=None):
     """The assets `document` names, captured into `dest` (the module's notes): a Pins of it."""
     refs = references(document)
     dest = Path(dest)
@@ -112,6 +115,10 @@ def capture(store, document, dest, tries=TRIES, wait=WAIT):
                 for (kind, aid), named in refs.items():
                     try:
                         record, files, digest = store.capture(kind, aid)
+                        if edit is not None:
+                            from asset_store import content_digest
+                            record = edit(kind, aid, record)
+                            digest = content_digest(kind, record, {n: _sha(b) for n, b in files.items()})
                     except ProjectError as error:
                         if error.extra.get('code') == 'busy':
                             raise

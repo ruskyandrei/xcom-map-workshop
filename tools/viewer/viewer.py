@@ -296,7 +296,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def __init__(self, *args, catalogue=None, projects=None, builds=None, exports=None, player=None, live=None,
                  setup=None, library=None, prefabs=None, prefab_tests=None, precache=None, queue=None, reports=None,
-                 imported=None, imports=None, stop_token=None, **kwargs):
+                 imported=None, imports=None, stop_token=None, bake_previews=None, **kwargs):
         # what a change of the game install replaces (gamesetup.py) is read from `live` on each request, since a
         # kept-alive connection outlives it
         self.live = live or Live(catalogue, exports, player, library)
@@ -305,6 +305,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.imports = imports      # the import's routes (map_import.Imports), or None
         self.prefabs = prefabs
         self.prefab_tests = prefab_tests
+        self.bake_previews = bake_previews      # the asset view's Bake preview (bake_preview.py), or None
         self.precache = precache
         self.builds = builds
         self.queue = queue
@@ -1408,6 +1409,11 @@ class Handler(SimpleHTTPRequestHandler):
             # (a model's light layout at a scale, GET /assets/models/<id>/light.json?scale=: model_light.py, L3a)
             import model_light
             lit = model_light.answer(parts[1:], query, store, self.builds.cache) if method == 'GET' else None
+            # (the asset view's Bake preview, /assets/bakes: bake_preview.py, L3b; its writes from the page alone)
+            import bake_preview
+            if method != 'GET' and parts[1:2] == ['bakes'] and not self.same_origin():
+                raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
+            lit = lit or bake_preview.answer(self.bake_previews, method, parts[1:], query, store, self.body_json)
             # (an agent's reads and offers next: asset_offers.py; a write from the server's own origin only)
             import asset_offers
             if method != 'GET' and parts[1:2] == ['models'] and parts[3:4] == ['offer'] and not self.same_origin():
@@ -1652,8 +1658,9 @@ class Handler(SimpleHTTPRequestHandler):
             # a model's page mesh and textures by digest (asset_page.py): only the files it names, never the assets
             import asset_page
             import model_light
-            found = asset_page.file_path(self.builds.cache if self.builds is not None else None, request[len('/cache-assets/'):]) \
-                or model_light.file_path(self.builds.cache if self.builds is not None else None, request[len('/cache-assets/'):])
+            import bake_preview
+            cache, wanted = self.builds.cache if self.builds is not None else None, request[len('/cache-assets/'):]
+            found = asset_page.file_path(cache, wanted) or model_light.file_path(cache, wanted) or bake_preview.file_path(cache, wanted)
             if found is None: return str(WEB / ".denied")
             root, rel = found.parent, found.name
         elif request.startswith(build_light.URL):
@@ -1929,6 +1936,15 @@ def serve_cache(args, ap, server, exact):
     live.player.squads = SquadService(SquadStore(args.squad or store_path()), lambda: live.player.target(),
                                       cache=Path(cache_root) / '.gamedata')
     prefab_tests = PrefabTests(builds, live)
+    # the asset view's Bake preview (bake_preview.py): on the prefab tests' stage and the shared build slot
+    from bake_preview import BakePreviews
+
+    def install_maps():
+        from settings import lwr_game
+        try: game, _ = lwr_game(live.player.settings)
+        except (OSError, ValueError): game = None
+        return None if game is None else game_cooked(game)
+    bake_previews = BakePreviews(builds, live, install_maps)
     from tactical_preview import Preview
     server.tactical = Preview(projects, builds.output, prefab_tests, prefabs, live, assets=builds.assets)
     precache = None if exact else PrecacheRunner(live, cache_root)
@@ -1983,7 +1999,8 @@ def serve_cache(args, ap, server, exact):
                          reveal_with=explorer if sys.platform == 'win32' else None,
                          assets=lambda: builds.assets) if editor_log.LOG else None
     server.RequestHandlerClass = partial(Handler, live=live, projects=projects, builds=builds, setup=setup,
-                                         prefabs=prefabs, prefab_tests=prefab_tests, precache=precache, queue=queue,
+                                         prefabs=prefabs, prefab_tests=prefab_tests, bake_previews=bake_previews,
+                                         precache=precache, queue=queue,
                                          reports=reports, imported=imported, imports=imports,
                                          stop_token=args.stop_token)
     # the port is this server's: an earlier server's builds proved gone (or kept as busy until they are) and its

@@ -24,6 +24,15 @@ export const deletedModels = () => call('GET', '/assets/deleted.json', undefined
 /** What one placement of the model adds to a map (asset_weight.asset_box); `project` the open project's id, whose last
  *  build may give a placement's light. */
 export const modelWeight = (aid, project = null) => call('GET', `/assets/models/${id(aid)}/weight.json${project ? `?project=${encodeURIComponent(project)}` : ''}`);
+/** A model's light layout at a scale and, for the Lightmap view, a density not saved yet (model_light.py): its record. */
+export const lightLayout = (aid, scale, density = null) =>
+  call('GET', `/assets/models/${id(aid)}/light.json?scale=${scale.join(',')}${density != null ? `&density=${density}` : ''}`);
+/** Bake preview (bake_preview.py, contracts 27f): what runs and the expected time; a preview started (or the kept one:
+ *  `look` asks only for that); a job's state; a job cancelled. */
+export const bakeOverview = aid => call('GET', `/assets/bakes.json?asset=${id(aid)}`, undefined, { init: { cache: 'no-store' } });
+export const startBake = (aid, request) => call('POST', '/assets/bakes', { asset: aid, ...request });
+export const bakeStatus = job => call('GET', `/assets/bakes/${encodeURIComponent(job)}.json`, undefined, { init: { cache: 'no-store' } });
+export const cancelBake = job => call('POST', `/assets/bakes/${encodeURIComponent(job)}/cancel`, {});
 /** The forecast of a document as it is (asset_weight.forecast_box). */
 export const forecastWeight = (document, project = null) => call('POST', '/assets/weight', { document, project });
 

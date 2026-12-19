@@ -18,6 +18,8 @@ import { LADDER_MAX, LADDER_TYPES, LADDER_VERSIONS } from '../web/ladder_path.js
 import { SCHEMA_VERSION as PROJECT_VERSION } from '../web/project.js';
 import { SCHEMA_VERSION as PREFAB_VERSION } from '../web/prefabs.js';
 import { MATERIALS_MOST } from '../web/made_shells.js';
+import { GAME_CAMERA } from '../web/game_camera.js';
+import { LIGHT_BRIGHTNESS, LIGHT_RADIUS } from '../web/asset_stage_rules.js';
 
 const twin = JSON.parse(readFileSync(new URL('./twin_constants.json', import.meta.url), 'utf8'));
 
@@ -50,4 +52,8 @@ assert.deepEqual(Object.keys(MAP_INFO), Object.keys(twin.lwrMapInfo));
 assert.deepEqual({ project: PROJECT_VERSION, prefab: PREFAB_VERSION }, twin.schemaVersions);
 // the most materials the page asks of a map in one request: the most library.py materials takes (review finding 22)
 assert.equal(MATERIALS_MOST, twin.skinMaterialsMost);
+// the game's battle camera (game_camera.js; tools/shapes/sheets.py reads the same script defaults)
+assert.deepEqual({ ...GAME_CAMERA, direction: [...GAME_CAMERA.direction], zoom: [...GAME_CAMERA.zoom] }, twin.gameCamera);
+// a Bake preview's test light (asset_stage_rules.js; bake_preview.py's stage_of holds the same bounds)
+assert.deepEqual({ lightBrightness: [...LIGHT_BRIGHTNESS], lightRadius: [...LIGHT_RADIUS] }, twin.bakeStage);
 console.log('twin_constants_test: ok');

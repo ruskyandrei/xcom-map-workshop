@@ -50,6 +50,18 @@ line, and its finding in the [findings register](research/findings-register.md) 
   them a floor on top.
 - **Finding.** [F-623](research/findings-register.md).
 
+### KB-123 · In the Game look a model's live light draws faces turned to the sun dark
+
+- **What happens.** In the asset view's Game look with live light (Stage or As in map), a model can draw black or
+  nearly black on faces turned to the sun, and its brightness changes as the camera turns. Its shadow on the floor
+  falls the right way. The same faces are lit in the Neutral look, the Source look and a Bake preview. A placement in
+  a map whose sun is live over its baked light can show dark sides too.
+- **Since.** 19 December 2026 (stage L3b's trial), on the asset library branch only.
+- **Workaround.** Judge a model's light by a Bake preview or the Neutral look.
+- **Cause.** Not found. The slot is drawn by its control's own program, which reads the camera in the model's tangent
+  frame; the mesh's normals were checked and are right.
+- **Finding.** [F-630](research/findings-register.md).
+
 ### KB-106 · A build queue saved by an older editor stops at its first build after the upgrade
 
 - **What happens.** After updating to an editor with the user's assets, a queue that was running stops before its

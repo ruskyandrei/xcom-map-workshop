@@ -294,6 +294,28 @@ class Store(unittest.TestCase):
         self.assertEqual(rec['slots'][0]['glow'], 3.0)
         self.assertEqual(next(iter(rec['materials'].values()))['scalars']['EmsValue'], 3.0)
 
+    def test_the_notes_are_the_conversions_and_the_source_is_the_file_at_its_frame(self):
+        """The Notes are what the Build changes of the file (a double-sided slot drawn from its front only, its occlusion
+        left out), never the Collision section's words; `source` names the file by its digest and the page's frame of it
+        at the saved size and pivot (the Source look, L3b)."""
+        g = sf.Glb()
+        base = g.picture(sf.png_bytes((200, 100, 50)), 'base')
+        occ = g.picture(sf.png_bytes((255, 255, 255)), 'occ')
+        mat = g.material('Cloth', base=base, occlusion=occ, extra=dict(doubleSided=True))
+        pos, nrm, uv, idx = sf.box_arrays((1.0, 1.0, 1.0))
+        g.scene([g.node(g.mesh(pos, idx, nrm, uv, mat), name='Box')])
+        self.store.import_model(g.data(), name='Cloth box', asset_id='cloth', file_name='cloth.glb')
+        record = self.store.load('model', 'cloth')
+        self.store.save('model', 'cloth', dict(record, size=2.0, pivot=[10.0, 20.0, 30.0]), expected=record['revision'])
+        rec = asset_page.model(self.store, self.cache, 'cloth')
+        self.assertTrue(any('drawn from its front only' in n for n in rec['notes']), rec['notes'])
+        self.assertTrue(any('occlusion picture is left out' in n for n in rec['notes']), rec['notes'])
+        self.assertFalse([n for n in rec['notes'] if 'collision' in n.lower() or 'solid' in n.lower()], rec['notes'])
+        saved = self.store.load('model', 'cloth')
+        self.assertEqual(rec['source']['url'], '/assets/models/cloth/file?name=model.glb&sha256=%s' % saved['files']['model.glb']['sha256'])
+        self.assertEqual(rec['source']['scale'], 128.0)
+        self.assertEqual(rec['source']['offset'], [-20.0, -60.0, -40.0])
+
     def test_a_missing_model_says_what_the_deleted_assets_keep_of_it(self):
         with self.assertRaises(ProjectError) as caught:
             asset_page.model(self.store, self.cache, 'lamp')

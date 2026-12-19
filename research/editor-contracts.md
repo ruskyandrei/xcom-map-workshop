@@ -2363,6 +2363,12 @@ binds a part's light to the page's drawing of it is the identity of its **light 
   `bakedUv` (16 bytes a vertex) and scales (28 bytes a vertex), as each lightmapped piece of the map does. The test hook
   `viewer.modelLight(id)` gives `{baked, reason, words, parts, layout}`; `postHooks().baked().build.models` how many
   placements are drawn baked.
+- **A Bake preview** (section 27f) is a baked Build of one model on the blank stage, and its light is this
+  section's: its manifest's `modelLight` names the one placement and its parts, `build_light.read` reads its
+  `pieces`, and `model_light.made` makes its layout, which must have the manifest's key and each part's layout digest.
+  The page binds it as it binds a placement (`modelBakedArrays`, `bind`), through a baked light of its own (a stage
+  instance of baked_light.js with its own atlases), so the map's baked light is never written. Its parts take mark 3
+  (their sun baked, no live sun).
 
 ### 26.7 A placed model that breaks (18 December 2026, asset library stage B0)
 
@@ -2817,6 +2823,104 @@ digest); a write is behind the server's same-origin check and answered with `Cac
   forecast is the unturned one turned with the model (F-670). The page draws the rows with Tactical Preview's overlay
   (`tactical_overlay.js` `forecast`) and turns the model with them (`assetView.info()` gives `tilesView`, `turn`,
   `tilesDrawn`).
+
+## 27f. The asset view's light: Bake preview, the stage's light, Source look, Game camera and the Lightmap view (19 December 2026, asset library stage L3b)
+
+- **Bake preview** ([bake_preview.py](../tools/viewer/bake_preview.py), the routes under `/assets/bakes`):
+  - **`GET /assets/bakes.json?asset=<id>`** gives `{version, running, estimate, triangles}`. `running` is a job running
+    now (its view), or null. `estimate` is `{seconds, from: last | size, last?}`: the last preview's time, or 12 s
+    plus 0.5 s for each thousand triangles.
+  - **`POST /assets/bakes {asset, revision, digest, changes, stage, turn, look?}`** answers in one of three ways:
+    - 200 `{state: ready, key, asset, kept: true, preview}` when a preview of exactly these inputs is kept;
+    - 202 when it starts a job, giving the job's view `{id, asset, key, phase, progress, stage, error, errorCode,
+      createdAt, state, seconds}`;
+    - with `look`, 200 `{state: none, key, asset}` when nothing is kept: a look never starts a job.
+
+    Its refusals:
+    - 409 `asset-changed`: the store's revision or record digest is not the one the page read.
+    - 409 `bake-busy`: another preview is running (`job`).
+    - 409 `build-slot`: a build holds the shared slot (`building`).
+    - 409 `install-unavailable`.
+    - 400 `bake-request` or `bake-stage`: a request that is not of this form.
+  - **`GET /assets/bakes/<job>.json`** gives a job's view. Its `state` is running, ready (with `preview`), failed
+    (`errorCode`, such as `bake-build`, `bake-export`, `bake-layout`, `stage-unprepared` or `stage-donor`) or
+    cancelled. An unknown job is 404 `bake-job`. **`POST /assets/bakes/<job>/cancel`** stops it.
+  - **Inputs:**
+    - `changes` holds the asset view's unsaved edits (asset_writes.EDITABLE: size, pivot, `slots` as `{name, glow}`,
+      collision, light, flags).
+    - `stage` is `{sun: {rotation [three whole units], color [three bytes], brightness 0 to 100}, light: {location,
+      color, brightness 0 to 16, radius 16 to 4096} | null}`. The blank stage has no sky light, so it has no sky.
+    - `turn` is 0 to 3 quarter turns, the Tiles view's.
+    - The key is the SHA-256 of `{version, asset, revision, base (the saved record's digest, a slot's base and backs
+      among it), draft (the draft's), files, stage, turn, tools}` as canonical JSON.
+  - **The build:** one model, and the test light where it is on, made into a project on CB2_MP_Blank by the prefab
+    test's preparation. The stage's sky domes are taken out, its ground is shown, and its sun is set from `stage.sun`
+    at 13:00 (`day`).
+    - Unlike a prefab test, it is not marked as one: the sun stays static and is baked, with no live fill.
+    - It is named `bp_<code>` (patch `bq_<code>`) and built in `<builds>/.bake-previews/<short>/`, from that folder's
+      capture of the draft (`asset_pins.capture` with its edit), on the shared slot, with origin `bake`.
+    - It publishes, supersedes and installs nothing. Its folder is deleted once its preview is kept; a failed job's
+      folder is kept until the next job starts.
+  - **The kept preview:** `<cache>/assets/<draft digest>/bake-<code>-<16 hex of the key>/`, served under
+    `/cache-assets/` (`file_path`: `preview.json`, `layout.bin` and `texture-build-<n>.dds|png` only).
+    - `preview.json` holds `{version 1, key, inputs, asset, digest, buildId, builtAt, seconds, triangles, parts, light,
+      layout, tiles, sun, diagnostics}`.
+    - `light` is `{buildId, pieces, textures, base, models: {version, placements: [the one]}}`: the model's own
+      records and atlases, the stage ground's left out.
+    - `layout` is model_light.py's record of the draft.
+    - `tiles` is `{rows, counts}`: the built grid's tiles round the model in the Tiles view's rows, filled being
+      OCCUPIED, partly OCCUPIED with PARTLY, and cover ways from the tile flags.
+    - A preview is reused only for an exact key.
+- **The page** ([asset_bake.js](../tools/viewer/web/asset_bake.js), rules in
+  [asset_bake_rules.js](../tools/viewer/web/asset_bake_rules.js)):
+  - The dock's Bake preview button gives the estimate in its tip, and Cancel stops a running job.
+  - The light chip is live, baking with its percent, baked (kept), stale, or failed. A stale chip gives its reasons in
+    its tip and one line, by the fields its request differs in (`staleReasons`).
+  - Opening a model, and each change, only looks for a kept preview (`look`, debounced 250 ms).
+  - Opening another model cancels a running job and forgets it. An answer for another model, other inputs or a
+    model read again lights nothing.
+  - The Lightmap view takes the preview's light off the parts while it is on.
+  - The Tiles view draws `tiles` in place of the forecast while a preview lights the model, and says so.
+- **The stage's light** ([asset_stage_light.js](../tools/viewer/web/asset_stage_light.js), rules in
+  [asset_stage_rules.js](../tools/viewer/web/asset_stage_rules.js)):
+  - **Stage** has a sun of `{heading, height}`, starting at 225 and 50 degrees, colour [255, 245, 215] and brightness
+    1.1, with a dim fill standing in for the floor's bounce.
+  - **As in map** takes the open map's sun, sky light, fog, grade and bloom (game_look.js `atmosphereFor` gives them,
+    or none in Stage). A Bake preview under it bakes the map's sun direction, colour and brightness on the stage.
+  - The map's local lights are off either way.
+  - The sun is turned by a gizmo of two rings (view_gizmo.js `tilt`). The test light `{on, at, color, brightness,
+    radius}` is moved by its own gizmo. Both follow the Snap rule.
+  - `sunRotation` gives whole rotation units, and the page and the server take the same cases
+    (`tests/bake_stage_cases.json`).
+  - The state is kept for the session (`workshop.assetStage`) and never written into the asset.
+- **Source look and Compare** ([source_look.js](../tools/viewer/web/source_look.js)).
+  - The model record's `source` is `{url: /assets/models/<id>/file?name=<file>&sha256=<sha>, scale (64 x size),
+    offset (the pivot's, in the page's axes)}` (asset_page.py, `PAGE_VERSION` 4).
+  - three.js's glTF loader reads the file with its own materials: cut-out, blend and double-sided as the file says.
+    It is drawn in a scene of its own under an even studio light.
+  - Compare's divider is a scissored pass left of the split.
+- **Game camera** ([game_camera.js](../tools/viewer/web/game_camera.js)) takes the game's script defaults, held with
+  `tools/shapes/sheets.py` in `tests/twin_constants.json` `gameCamera`:
+  - direction (-0.59, 0.52, -0.62), a pitch of 38.25 degrees and a yaw of 138.6 degrees;
+  - 70 degrees across;
+  - 1256 units at zoom 1, the zoom running from 0.25 to 4;
+  - eight turns of 45 degrees.
+
+  It looks at the middle of the model's foot.
+- **Lightmap view** ([asset_lightmap_view.js](../tools/viewer/web/asset_lightmap_view.js)):
+  - `GET /assets/models/<id>/light.json?scale=&density=` (model_light.py, record version 2) lays the light at a density
+    not saved yet. The record gains `counts {triangles, corners, vertices, meshes, charts}`.
+  - The view draws a checker cell a texel and a tint a mesh, and the chart edges from the layout's corners
+    (`chartEdges`).
+- **Notes** (asset_page.py `conversions`) are what the Build changes of the file: the file's notes and each slot's,
+  the glow left to Materials. The asset view adds the Build's mesh, its corners joined and its meshes cut, from
+  `counts`.
+- **For agents:**
+  - `mapmaker shots asset <id> [--map] [--light stage|map] [--turn] [--baked] [--timeout]` (asset_pictures.py) takes
+    these pictures in a headless page.
+  - The test hooks are `viewer.assetView.info()` (`stage`, `bakePreview`, `source`, `lightmap`, `camera`, `builtTiles`,
+    `counts`, `notes`), `forPicture(on)`, `gameCamera({turn, zoom})`, `setLightmap(on)`, `setCompare(on)`,
+    `stageLight.set(...)`, `stageLight.setMode(...)`, `stageLight.ringPoint(axis)` and `stageLight.gizmoPoint()`.
 
 ## What E0 still lacks
 

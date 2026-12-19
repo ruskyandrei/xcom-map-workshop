@@ -71,8 +71,9 @@ from mesh import glb_bytes  # noqa: E402
 from projects import ProjectError  # noqa: E402
 from texture import dds_header  # noqa: E402
 
-PAGE_VERSION = 3            # 2: a solid may be a box, by the asset's collision mode and cell (model_collision.py); 3: each
-                            # slot's plan and values, its textures' formats (L1d)
+PAGE_VERSION = 4            # 2: a solid may be a box, by the asset's collision mode and cell (model_collision.py); 3: each
+                            # slot's plan and values, its textures' formats (L1d); 4: notes are the conversions alone
+                            # (conversions), the record names its source file (`source`)
 URL = '/cache-assets/'
 TEXTURES = 'textures'
 HERE = Path(__file__).resolve().parent
@@ -269,12 +270,28 @@ def _page_file(cache, record, data_of):
                                       pictures=[named[n] for n in ROLE_PICTURES[role] if n in named])
             values = material_make.slot_values(model, slot.get('source'), plan)
             slots.append(dict(name=slot['name'], textures=textures, plan=plan, values=values))
-        solids, notes = solids_of(geo, record['collision']['mode'], record['collision'].get('cell'))
+        solids, _ = solids_of(geo, record['collision']['mode'], record['collision'].get('cell'))
         page = dict(version=PAGE_VERSION, digest=digest, facts=asset_model.facts(geo), sections=sections, slots=slots,
-                    solids=solids, notes=[n['words'] for n in notes] + [str(n.get('message') or n.get('code'))
-                                                                         for n in geo['notes'] if isinstance(n, dict)])
+                    solids=solids, notes=conversions(model, geo, record))
         _write(kept, (json.dumps(page) + '\n').encode())
         return page
+
+
+def conversions(model, geo, record):
+    """What the Build changes of the file or leaves out, in words (the asset view's Notes; the plan's 9.4): the file's
+    own notes (a detail level left out, triangles of no area, what it does not read) and each slot's (a see-through or
+    cut-out surface drawn opaque, a double-sided one drawn from its front only, its occlusion, metal or vertex colours),
+    each once. The Collision section says what its collision does and the Materials section how each picture is stored,
+    so neither is said again here; the asset view adds the Build's mesh (its corners joined, its meshes) from the light
+    layout's counts (model_light.py)."""
+    import model_slots
+    out = [str(n.get('message') or n.get('code')) for n in geo['notes'] if isinstance(n, dict)]
+    for slot in record.get('slots') or []:
+        for n in model_slots.notes(model, slot.get('source'), slot):
+            if n['code'] in ('slot-glow', 'slot-glow-bright'):
+                continue        # (the Materials section's glow strength says it)
+            out.append('%s: %s' % (slot.get('name'), n['words']))
+    return list(dict.fromkeys(out))
 
 
 def plan_of(row):
@@ -436,6 +453,11 @@ def model(store, cache, aid, control=None):
                                cells=list(_cells())),
                 light=dict(density=record['light']['density']), flags=record.get('flags'),
                 approximation=approximation, notes=page['notes'],
+                # (the file as a glTF viewer draws it: the asset view's Source look, source_look.js; the file's frame,
+                # metres and y up, to the page's at the saved size and pivot: 64 units a metre, the pivot taken off)
+                source=dict(url='/assets/models/%s/file?name=model.glb&sha256=%s' % (aid, record['files']['model.glb']['sha256']),
+                            scale=model_file.UNITS_A_METRE * float(record['size']),
+                            offset=[-float(record['size']) * float(v) for v in (record['pivot'][0], record['pivot'][2], record['pivot'][1])]),
                 # what the asset view edits and shows (contracts section 27a): the record's size and pivot, where it
                 # came from, its file's bytes, each slot's textures with the pictures they are made from
                 size=record['size'], pivot=record['pivot'], origin=record.get('origin'),

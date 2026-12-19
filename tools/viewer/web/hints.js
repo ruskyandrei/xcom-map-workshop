@@ -13,7 +13,7 @@
 // it too.
 import { plural, text } from './dom_words.js';
 import { logEvent } from './editor_log.js';
-import { assetCollision, assetOpen, assetTiles, assetTurn, tacticalOn, hintTimer, ownSet, pickTool, placeBanner, placing, setHintTimer, spawnPlacing, zonePlacing } from './editor_state.js';
+import { assetCollision, assetLightmap, assetOpen, assetTiles, assetTurn, tacticalOn, hintTimer, ownSet, pickTool, placeBanner, placing, setHintTimer, spawnPlacing, zonePlacing } from './editor_state.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -81,6 +81,12 @@ export function createHints({ $, gizmo }) {
     if (assetOpen && assetTiles) {
       hint.hidden = false; hint.replaceChildren(`Tiles view · a forecast of one placement, turned ${['0°', '90°', '180°', '270°'][assetTurn]} · `);
       text(hint, 'kbd', 'R'); hint.append(' turns it · ');
+      text(hint, 'kbd', 'Shift+N'); hint.append(' back to Normal');
+      return;
+    }
+    // (the Lightmap view: the Build's chart layout at the density chosen: asset_lightmap_view.js)
+    if (assetOpen && assetLightmap) {
+      hint.hidden = false; hint.replaceChildren('Lightmap view · a checker cell a texel, red lines where a chart ends · ');
       text(hint, 'kbd', 'Shift+N'); hint.append(' back to Normal');
       return;
     }
