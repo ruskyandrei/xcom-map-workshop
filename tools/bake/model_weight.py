@@ -1,16 +1,24 @@
 """What the user's assets add to a built map (the asset library plan, 10.8, its measured side): read from the final
 package, compressed, after the Build's last stage, for each asset its exports' bytes by kind, and two totals.
 
-    measure(package, fixture) -> table     `package` the built map (its file), `fixture` the copy tool's manifest (its
-                                            nativeCopies `generatedWalls`, `models` and `copies`)
+    measure(package, fixture, source) -> table
+                                            `package` the built map (its file), `fixture` the copy tool's manifest (its
+                                            nativeCopies `generatedWalls`, `models` and `copies`), `source` the map it
+                                            was built from (None: no master counted as brought)
+    master_rows(q, path, holder) -> [name]  what bringing the master Material `path` of the package `q` adds to a map
+                                            that holds the paths `holder` (None: nothing of it): the master, its
+                                            subobjects (expressions), the textures they name and its physical
+                                            material, each the map lacks
     weigh(rows, data_of) -> table           the same from rows of exports and a reader of their bytes: the forecast's
                                             entry (a later stage weighs what a Build would write with it)
     line(table) -> text                     the build log's one line
 
 The kinds: `mesh` (each distinct mesh of the asset with its body setup: its vertex and index buffers and collision),
-`material` (each slot's instance), `texture` (each distinct texture's mips), `light` (each placement's own lightmaps and
-shadow map). Counting: a texture shared by slots or assets once (with the asset that wrote it), a mesh once a distinct
-variant (an asset placed at two scales is two meshes), light once a placement.
+`material` (each slot's instance, and a base's master the Build brought into a map that lacked it for a slot written by
+the recipe: material_bases.needs), `texture` (each distinct texture's mips, DXT1 or DXT5), `light` (each placement's own
+lightmaps and shadow map). Counting: a texture shared by slots or assets once (with the asset that wrote it), a mesh
+once a distinct variant (an asset placed at two scales is two meshes; a slot's backs are triangles of it), a master once
+a map (with the first asset that needs it), light once a placement.
 
     disk     the asset's exports compressed alone by the Build's compressor (lzo1x in BLOCK blocks, as
              package_edit.compress_written stores a map's): what the asset adds to the file, near enough
@@ -25,7 +33,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'upk'))
 import lzo1x  # noqa: E402
 
-WEIGHT_VERSION = 2          # 2: each placement's shadow map and its own texture counted (F-695, KB-114)
+WEIGHT_VERSION = 3          # 2: each placement's shadow map and its own texture counted (F-695, KB-114); 3: a brought
+                            # base master counted (L1d)
 BLOCK = 0x20000         # the compressed blocks' unpacked size (the game's packages' and the Build's)
 BLOCK_HEADER = 8        # each block's entry in its chunk's table (packed and unpacked sizes)
 KINDS = ('mesh', 'material', 'texture', 'light')
@@ -89,11 +98,51 @@ def rows_of(fixture):
     return rows
 
 
-def measure(package, fixture):
+def master_rows(q, path, holder=None):
+    """The names of what bringing the master `path` of `q` adds (the module's notes), [] where `holder` holds it."""
+    holder = set() if holder is None else holder
+    index = q.by_name.get(path)
+    if not index or path in holder:
+        return []
+    out = [path]
+    parents = {}
+    for i, e in enumerate(q.exports, 1):
+        parents[i] = e['outer']
+    under = []
+    for i in parents:
+        o, seen = parents[i], 0
+        while o > 0 and seen < 64:
+            if o == index:
+                under.append(i)
+                break
+            o, seen = parents.get(o, 0), seen + 1
+    out += [q.name(i) for i in under]
+    for i in under:
+        t = q.own(i, 'Texture')
+        if isinstance(t, int) and t > 0:
+            out.append(q.name(t))
+    phys = q.own(index, 'PhysMaterial')
+    if isinstance(phys, int) and phys > 0:
+        out.append(q.name(phys))
+    return [n for n in dict.fromkeys(out) if n not in holder]
+
+
+def measure(package, fixture, source=None):
     """The table (weigh's) of the built map `package` read back (the module's notes)."""
     from package import Package
     q = Package(str(package))
     rows = rows_of(fixture)
+    if source is not None:
+        # (each base master a recipe's instance names that the map it was built from lacked: brought by the staging)
+        import material_bases
+        holder = set(Package(str(source)).by_name)
+        written = ((fixture or {}).get('nativeCopies') or {}).get('models') or {}
+        for i in written.get('instances') or []:
+            if i.get('route') != 'recipe':
+                continue
+            for name in master_rows(q, material_bases.master(i['base']), holder):
+                if name not in {x['name'] for x in rows}:
+                    rows.append(dict(asset=i['asset'], kind='material', name=name, brought=True))
     # (each mesh's body setup, its collision, with its mesh)
     for r in list(rows):
         if r['kind'] == 'mesh':
@@ -173,5 +222,5 @@ def line(table):
     return 'assets weigh %s on disk and %s in the game\'s memory (%s)' % (mb(table['disk']), mb(table['memory']), each)
 
 
-__all__ = ['BLOCK', 'KINDS', 'WEIGHT_VERSION', 'compressed_alone', 'line', 'measure', 'own_light', 'rows_of',
-           'shadow_users', 'weigh']
+__all__ = ['BLOCK', 'KINDS', 'WEIGHT_VERSION', 'compressed_alone', 'line', 'master_rows', 'measure', 'own_light',
+           'rows_of', 'shadow_users', 'weigh']

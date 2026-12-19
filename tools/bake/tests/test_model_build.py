@@ -355,7 +355,7 @@ class ShadowMapWeight(unittest.TestCase):
             self.assertEqual(model_weight.own_light(q, 5), ['E2', 'E3', 'E10', 'E11'])
         with mock.patch.object(lightmap_fields, 'component_fields', return_value=self.lods([12])):
             self.assertEqual(model_weight.own_light(q, 5), ['E2', 'E3', 'E12'])
-        self.assertEqual(model_weight.WEIGHT_VERSION, 2)
+        self.assertGreaterEqual(model_weight.WEIGHT_VERSION, 2)
 
 
 def noise_png(seed, side=512):

@@ -46,29 +46,30 @@ THRESHOLD = 1.0 / 3.0       # every candidate master's cut-out threshold, folded
 KINDS = ('opaque', 'cutout', 'glass')
 
 # what each base is: its master, the parameters it reads (in the order an instance saves them) and the role of the
-# texture each takes (material_make's), the values it takes, what it draws, its routes (the first the default), and
-# what it is for ('slot' a model's, 'made' a made piece's)
+# texture each takes (material_make's), the values it takes, what it draws, its routes (the first the default), what
+# it is for ('slot' a model's, 'made' a made piece's) and its master's count of ReferencedTextureGuids (an instance
+# saves as many, zero: what a forecast sizes a recipe's instance by; held to the install by test_material_recipe)
 BASES = {
     'PROP_Objects': dict(
         textures=(('Diffuse', 'Diffuse'), ('Spc_Ems_Mpc_Opc', 'Spc_Ems_Mpc_Opc'), ('Normal', 'Normal')),
         scalars=('EmsValue',), vectors=(), kinds=('opaque', 'cutout'), cut='Spc_Ems_Mpc_Opc', glow='mask',
-        routes=('copy', 'recipe'), phys=PM_METAL, use='slot'),
+        routes=('copy', 'recipe'), phys=PM_METAL, use='slot', guids=3),
     'PROP_DifOpc_Nrm': dict(
         textures=(('Diffuse', 'Diffuse'), ('Normal', 'Normal')),
         scalars=(), vectors=('SpcColor_SpcGloss',), kinds=('cutout',), cut='Diffuse', glow=None,
-        routes=('recipe',), phys=PM_METAL, use='slot'),
+        routes=('recipe',), phys=PM_METAL, use='slot', guids=2),
     'PROP_DifEms_Nrm': dict(
         textures=(('Diffuse', 'Diffuse'), ('Normal', 'Normal')),
         scalars=('EmsValue',), vectors=('SpcColor_SpcGloss',), kinds=('opaque',), cut=None, glow='Diffuse',
-        routes=('recipe',), phys=PM_METAL, use='slot'),
+        routes=('recipe',), phys=PM_METAL, use='slot', guids=2),
     'PROP_Glass': dict(
         textures=(('ReflectionMap', 'Tint'),),
         scalars=(), vectors=(), kinds=('glass',), cut=None, glow=None,
-        routes=('recipe',), phys=None, use='slot'),
+        routes=('recipe',), phys=None, use='slot', guids=1),
     'BLDG_Enterable': dict(
         textures=(('Diffuse_Base', 'Diffuse'), ('Normal_Base', 'Normal')),
         scalars=(), vectors=('SpcColor_SpcGloss',), kinds=('opaque',), cut=None, glow=None,
-        routes=('recipe',), phys=PM_METAL, use='made'),
+        routes=('recipe',), phys=PM_METAL, use='made', guids=2),
 }
 DEFAULT = dict(opaque='PROP_Objects', cutout='PROP_DifOpc_Nrm', glass='PROP_Glass')
 FALLBACK = 'PROP_Objects'   # what a slot whose base is not offered is built on, opaque, with a note naming the base
@@ -200,6 +201,23 @@ def plan(material, slot=None):
                 doubleSided=double, notes=notes)
 
 
+def recipe_length(base, scalars=(), vectors=(), phys=True):
+    """The bytes of a recipe instance's data on `base` (material_recipe.instance_data's) with the scalar and vector
+    parameters named and its textures: every tag and value has a fixed size, so a forecast sizes one without the map."""
+    tag, fname, none, guid = 24, 8, 8, 16 + 8
+    element = lambda value: tag + fname + tag + value + tag + guid + none  # noqa: E731
+    out = 4
+    for count, value in ((len(scalars), 4), (len(BASES[base]['textures']), 4), (len(vectors), 16 + 8)):
+        if count:
+            out += tag + 4 + count * element(value)
+    if phys and BASES[base]['phys']:
+        out += tag + 4
+    out += tag + 4                                              # Parent
+    out += tag + 4 + 16 * BASES[base]['guids']                  # ReferencedTextureGuids
+    out += 2 * (tag + guid)                                     # ParentLightingGuid, LightingGuid
+    return out + none
+
+
 def needs(plans, map_name):
     """[(map, path)] what the slots' plans need brought into the map `map_name` from MAP: the control for a copy, each
     recipe's master (nothing where the map is MAP itself)."""
@@ -214,5 +232,6 @@ def needs(plans, map_name):
 
 
 __all__ = ['BASES', 'BUILT', 'CONTROL', 'DEFAULT', 'FALLBACK', 'KINDS', 'MAP', 'MASTERS', 'OFFERED', 'PM_METAL',
-           'THRESHOLD', 'TRYING', 'choices', 'kind_of', 'master', 'needs', 'offered', 'plan', 'serves', 'state',
+           'THRESHOLD', 'TRYING', 'choices', 'kind_of', 'master', 'needs', 'offered', 'plan', 'recipe_length', 'serves',
+           'state',
            'status']

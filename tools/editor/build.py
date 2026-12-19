@@ -1266,7 +1266,7 @@ class Build:
             return None
         import model_weight
         try:
-            table = model_weight.measure(package, fixture)
+            table = model_weight.measure(package, fixture, self.install_base)
         except (OSError, ValueError, KeyError) as error:
             self.echo('note: what the assets add to the map could not be read (%s)' % error)
             return None

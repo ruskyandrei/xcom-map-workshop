@@ -198,7 +198,7 @@ class Built(unittest.TestCase):
                               collides=True, roles=piece_flags.model_roles(record), box=box, slots=plans)
             copies = [dict(actor='XComLevelActor_131', label='Bases_copy1', location=[-1728.0, -1100.0, 0.0],
                            rotation=[0, 0, 0], generated=g)]
-            out = root / 'out'
+            out = cls.out = root / 'out'
             cls.m = native_copy.build(native_copy.BuildState(str(BAR), out, 'Bases', copies, assets=root / 'pins',
                                                              asset_cache=root / 'cache'))
         cls.q = Package(out / 'Bases.upk')
@@ -273,6 +273,57 @@ class Built(unittest.TestCase):
         alpha = image[:, :, 3] / (255.0 if image.max() > 1.0 else 1.0)
         kept = (alpha >= material_bases.THRESHOLD).mean()
         self.assertTrue(0.2 < kept < 0.9, kept)
+
+    def test_the_forecast_weighs_its_textures_and_instances_as_built(self):
+        """The forecast (asset_weight.forecast, with every base tried as the build was) against the measured table of
+        the build: the same textures (DXT5 where built so), the same instances (a recipe's its own length, the copy's
+        the control's), byte for byte, and the meshes within a tenth (the backs among their triangles)."""
+        sys.path.insert(0, str(HERE.parents[1] / 'viewer'))
+        import asset_weight
+        import model_weight
+        with Trying():
+            record = self.pins.model('bases')['record']
+            files = {'model.glb': bytes(self.pins.model('bases')['data'])}
+            instance = self.control_data()
+            table, counted = asset_weight.forecast(record, files, self.pins.row('model', 'bases')['digest'],
+                                                   self.pins.cache, instance=instance)
+        measured = model_weight.measure(self.out / 'Bases.upk', self.m)
+        f, m = table['assets'][0], measured['assets'][0]
+        for kind in ('texture', 'material'):
+            self.assertEqual(sorted((e['name'].rsplit('.', 1)[-1], e['bytes']) for e in f['exports'] if e['kind'] == kind),
+                             sorted((e['name'].rsplit('.', 1)[-1], e['bytes']) for e in m['exports'] if e['kind'] == kind),
+                             kind)
+        self.assertLess(abs(f['bytes']['mesh'] - m['bytes']['mesh']), m['bytes']['mesh'] / 10)
+        self.assertEqual(counted['instances'], 5)
+
+    def control_data(self):
+        from package import Package
+        p = Package(str(BAR))
+        e = p.exports[p.by_name[material_bases.CONTROL] - 1]
+        return bytes(p.data[e['off']:e['off'] + e['size']])
+
+    def test_a_brought_master_is_counted_with_its_expressions_and_textures(self):
+        import model_weight
+        q = self.q
+        glass = material_bases.master('PROP_Glass')
+        names = model_weight.master_rows(q, glass)
+        self.assertEqual(names[0], glass)
+        self.assertIn('PhysicalMaterials.PM_Glass', names)
+        self.assertTrue(any(q.cls(q.by_name[n]) == 'Texture2D' for n in names))
+        self.assertTrue(any(q.cls(q.by_name[n]).startswith('MaterialExpression') for n in names))
+        self.assertEqual(model_weight.master_rows(q, glass, {glass}), [])
+        # (a map that held none of it: the measured table counts it with the slot's asset, once)
+        table = model_weight.measure(self.out / 'Bases.upk', self.m, self.empty_source())
+        brought = [e for e in table['assets'][0]['exports'] if e.get('brought')]
+        self.assertIn(glass, [e['name'] for e in brought])
+        self.assertEqual(len({e['name'] for e in brought}), len(brought))
+
+    def empty_source(self):
+        # (a package holding no master: a made-up one, as the shared fixtures make them)
+        path = self.out / 'empty.upk'
+        if not path.is_file():
+            path.write_bytes(sf.made_up_package()[0])
+        return path
 
     def test_its_mesh_has_a_section_a_slot_and_the_sheets_backs(self):
         import gen_mesh
