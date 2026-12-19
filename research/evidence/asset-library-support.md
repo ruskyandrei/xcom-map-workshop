@@ -104,3 +104,24 @@ Cut-away: no free-standing made wall cut down or faded for a unit behind it, its
 building cut-down with a named material was not played. Everything above survived a save and a reload (F-605).
 The base table at the top is unchanged by EXP-193: its played rows stand for `material_rows.RUNS`, which this run did
 not change.
+
+### What the editor offers since stage M2's second half (19 December 2026)
+
+The rows above became the project format's: a made piece names a material on a zone (project schema 24, prefab
+schema 12; [the contracts, section 25a](../editor-contracts.md)), and the fitness rule decides what the Build puts there
+(F-653). What each zone offers, and the run that settles each row still open (EXP-195, built offline on a day map:
+F-654):
+
+| Zone | Offered | After a break | Built | Played | Open, for EXP-195 |
+| --- | --- | --- | --- | --- | --- |
+| a wall face's surface (both slots, or the main one where the band is named apart) | any material `fitness(fracturing)` offers | its twin where the index has one, else none | quick and baked | EXP-193 (C1, C6, C8A, C8B) | in daylight, beside its twin |
+| a wall face's band | as the surface | as the surface | quick and baked | not apart (EXP-193 named both) | the band apart, `modeV: fit` |
+| a wall's trim (the crown) | as the surface | as the surface | quick and baked | no | a cream crown on a stone brick (the prefab) |
+| a wall's inside faces | **not offered** (left to the look, warned) | | a trial-only switch | flat and dark on every wall (F-601) | what slot 5 draws given grass, in daylight |
+| a floor's or roof's top (with its edges) | `fitness(fracturing)` | twin, else none | quick and baked | lying on the ground, unbroken (F-603, F-604) | a raised floor broken from below and above; a roof |
+| a floor's or roof's underside | `fitness(fracturing)` | twin, else none | quick and baked | no | |
+| a ground shape's top (with its sides) | `fitness(ground)` | (a plain piece: no list) | quick and baked | EXP-193 C4 | a prefab's step |
+| a wall of a building (a ground and a prop material) | as the surface | as the surface | quick and baked | the cut-down not played (F-602 was free-standing walls) | the cut-down beside a twin room |
+
+Plain Enemy Within: none of this is Long War's own. The fitness rule reads the install's own index; EW's maps hold the
+same materials EXP-193 and the trial name, but its holders and its index are its own and were not built here.

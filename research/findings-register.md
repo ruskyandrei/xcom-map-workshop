@@ -12,6 +12,9 @@ Statuses:
 
 ## Open now
 
+- F-654 (19 December, stage M2's second half). Game materials named on made pieces' zones are the project format's
+  (F-653), built offline; the trial for EXP-195 waits on a day map: a wall's inside faces given a material, a raised
+  floor broken from below and above, a roof, a building's wall cut down, a prefab's named pieces.
 - F-601, F-603 (19 December, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md), stage M2's
   trial of game materials by name on made pieces). Every named material drew and lit as its twin, the default material
   where F-594 refuses, and the hazard of a donor's destroyed material left (F-599). Left: what a break's inside faces
@@ -956,6 +959,58 @@ after the breaks, Load Game from the pause menu).
   look, C1 still grass round its hole, the soldier still at cover 30 by C4. The log after the load names only C7's
   material again (F-597).
 
+
+### F-650 · 194 of the game's materials have a hyphen in their names, which the reference rule refused
+**Fixed** (19 December 2026, offline: building stage M2's second trial, the material index over the install).
+- The rule for `{"game": path}` (asset_refs.py) took names of letters, digits and `_`, the package's first character
+  a letter or `_`. The index lists 194 paths with a hyphen (`TexLibrary_Surfaces.Materials.Brick_LightGrey-Dirty_BLEND`,
+  `TexLibrary_Roof.Materials.Roof_AsphaltA-B_BLEND`) and two packages starting with a digit (`6douch`): naming one on
+  a zone made the piece malformed. 1,369 paths have five names: maps' own per-actor instances
+  (`TheWorld.PersistentLevel.<actor>.<component>.<name>`), which stay out (two to four names).
+- **Fix:** each name of letters, digits, `_` and `-`, not starting with `-` (asset_refs.py and .js, the shared cases).
+
+### F-651 · A wall face's base band is its look's first storey: 192 high on 92 looks, other heights on 46, none on 206
+**Measured** (19 December 2026, offline: the walls catalogue's 344 looks through made_zones.look_zones).
+- A look splits a face's surface at its storeys (wall_profile `splits`); the first slot, from the face's foot to the
+  first split, is the band. 138 looks have one on side A: split at 192 on 92 (CROWN, Melt Tut Int B), 58 on 15, 64 on
+  13, 190 on 5, and 102, 122, 126, 134, 166 or two splits on the rest; 206 have a face of one slot and no band (a
+  band named there is `zone-empty`). The height differs between looks and is the look's: no slot is made.
+- **What follows:** naming a face's surface alone takes its band too (both slots, as EXP-193's C1 did); naming the band
+  apart puts its own material on its slot. A band's mapping `{mode: size, modeV: fit, ...}` repeats along the wall and
+  fits the band's own height once, its picture's foot at the band's foot (frac_wall `zone_heights`), the mode the
+  desert outpost's BlueDado band asks for (plan section 41).
+
+### F-652 · A zone takes the slots its look draws it in, so some zones share a slot
+**Measured** (19 December 2026, offline: made_zones over the catalogues).
+- A floor's or roof's top is one slot with its edges, a ground shape's top one with its sides; some walls draw a trim
+  in a face's slot, or both faces in one. Naming such a zone shows the material on the other too: the compiler notes
+  it (`zone-shared`), and where two named zones take one slot with different materials the first in its order keeps
+  it (`zone-shares-slot`, a warning). The research outpost's north wall (ROAlphaWallNorth) draws its side B in three
+  slots, its interior's among them.
+
+### F-653 · Game materials named on zones build as the editor's own records, and older projects build as before
+**Built offline** (19 December 2026; stage M2, second half).
+- A project of schema 24 naming materials on a wall's faces, band and trim, a floor's and a roof's top and a ground
+  shape's top compiles, builds quick and baked, and reads back with `Materials` and `DestroyedMaterials` slot by slot
+  as named (a twin where the index has one, an empty entry else); the manifest's `namedMaterials` lists each material
+  once with its source, the objects and bytes it brought (7 materials from 6 maps, 88 objects, 158.5 KB on URB_Bar's
+  test project). A refused material, an unknown one and one no map holds are left off with a warning, the zone
+  keeping its look's own and the record unchanged.
+- The record tool's 16 inputs built by the stage's base and by this branch, quick and baked, decode the same (the
+  manifests' tool list apart), at their own schemas and at 24; old shells, free walls, faces of other looks and a
+  schema 11 prefab compile the same.
+
+### F-654 · EXP-195's trial: a wall's inside faces, a raised floor and a roof, a building's wall and a prefab, on a day map
+**Built offline** (19 December 2026; the private trial for EXP-195, through the project format and the Build).
+- URB_TruckStop_EWI (day only): free walls with the inside faces named by a trial-only switch beside a wall with its
+  faces only and their twin; a two-storey room whose raised floor and roof name a dirt and a brick (both breaking in
+  battle) and whose south wall's ground storey is grass outside and a prop's sheet inside, beside a twin room; a
+  prefab's wall and step naming a stone brick, a stucco trim and a tan brick, beside the same pieces unnamed.
+- 27 made pieces; the quick map 18.6 MB, the baked 23.3 MB; 11 materials (4 twins) from 7 maps, 89 objects, 162 KB
+  brought, none left off. Both builds read back `Materials` and `DestroyedMaterials` slot by slot as the record names
+  them (a twin where one exists, an empty entry else), the twins' as their donors'.
+- Building it found two faults, fixed: a path with a hyphen refused (F-650), and the switched-on inside zone lowered
+  as a face's mapping, which the copier refused (a wall's zones other than its faces now keep the look's mapping).
 ### F-463 · A material's world repeat belongs to its uses, not to it alone
 **Measured** (18 December 2026, offline: the material index over the whole install, audit A2;
 [evidence](evidence/asset-library-m1-index-2026-12-18.md)).
