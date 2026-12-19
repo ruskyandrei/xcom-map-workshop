@@ -391,3 +391,16 @@ line, and its finding in the [findings register](research/findings-register.md) 
   (`library.LibraryRunner.merge`); the scan running took the maps it reads when it began.
 - **Finding.** None: the import map lending plan's L1, where an import that meets a running scan leaves the index to
   say it is out of date, the plan's fallback.
+
+### KB-126 · From Git Bash, a workspace's mapmaker.cmd fails on a quoted argument with a space when the workspace's path has one
+
+- **What happens.** `./mapmaker.cmd new URB_Bar "Named walls" --key named`, run from Git Bash in a workspace whose
+  folder has a space in its path, prints `'<the path up to its first space>' is not recognized as an internal or
+  external command` and does nothing. The same line from PowerShell or cmd works, and so does one with no quoted
+  argument from Git Bash.
+- **Since.** Found 19 December 2026 (stage M2's acceptance run); the launcher is older.
+- **Workaround.** Run it from PowerShell, or call the editor's Python on `tools\mapmaking\mapmaker.py --workspace
+  <workspace>` directly, or keep the workspace in a folder without spaces.
+- **Cause.** Not settled: cmd's rule for a command line that starts with a quote and holds more quotes (the launcher's
+  first word is the quoted Python path, and Git Bash passes the quoted argument on) strips the outer pair.
+- **Finding.** [F-655](research/findings-register.md).

@@ -1011,6 +1011,12 @@ after the breaks, Load Game from the pause menu).
   them (a twin where one exists, an empty entry else), the twins' as their donors'.
 - Building it found two faults, fixed: a path with a hyphen refused (F-650), and the switched-on inside zone lowered
   as a face's mapping, which the copier refused (a wall's zones other than its faces now keep the look's mapping).
+
+### F-655 · A workspace's launcher, called from Git Bash with a quoted argument holding a space, runs nothing
+**Seen** (19 December 2026, offline: a scratch workspace in a folder whose path has spaces).
+- `./mapmaker.cmd looks material "stucco plain" --on wall` from Git Bash: cmd reports the path up to its first space
+  as no command; without the quoted argument, and the same line from PowerShell, it runs. Calling the editor's Python
+  on mapmaker.py with `--workspace` from Git Bash runs too. Left open: KB-126.
 ### F-463 · A material's world repeat belongs to its uses, not to it alone
 **Measured** (18 December 2026, offline: the material index over the whole install, audit A2;
 [evidence](evidence/asset-library-m1-index-2026-12-18.md)).
