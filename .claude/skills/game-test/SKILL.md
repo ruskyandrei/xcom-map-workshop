@@ -210,8 +210,10 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
 - **Put a soldier somewhere at once**: `aim <out> <x> <y> "console TeleportToCursor"`, then `key TAB` round to him
   again (his paths are stale until he is reselected). A teleport that reveals a pod leaves the camera on the pod,
   and the next `goto` or `aim` fails ("The cursor lands on ..."): `key TAB` round to him once more to bring the
-  camera back (F-485). A teleport onto a tile the game won't take does nothing, with no log line, or moves him to a
-  neighbour (`Debugged invalid location`): read his place after each one (F-492).
+  camera back (F-485). Without that `key TAB` the camera stays where he was: the next `aim` runs away ("70 tiles
+  away, too far to point at") and its pictures show the old place (F-765). A teleport onto a tile the game won't
+  take does nothing, with no log line, or moves him to a neighbour (`Debugged invalid location`): read his place
+  after each one (F-492).
 - **Aliens**: `aim <out> <x> <y> "console DropSectoid"` (also DropMuton, DropThinMan, DropFloater and the rest of
   the cheat manager's Drop list). `console ToggleInvincibility` and `console killaliens 1` exist too.
 - **Shoot**: `key 1` (the shot view), `shot`, `key RETURN`.
@@ -257,7 +259,10 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
     that frame but stays as the game's `ScreenShotNNNNN.bmp` in `XComGame\Screenshots\PCConsole` (collect and delete
     it yourself). For a sound that plays once, put `console ListWaves` as the step right after the blast (F-629).
   - That frame is the only early one: the next step's picture is 5.5 s on, `slomo` changes nothing and `key F9` writes
-    no picture. aim's camera has the cursor at the picture's top-left corner: to frame a case, put the soldier on its
+    no picture. To slow the game itself use `console set WorldInfo TimeDilation 0.05` in the step before the blast
+    (Long War holds it at 1.333333, so `slomo` is undone; put that value back after): the game's pictures then fall
+    about 0.14 s of game time apart. Sounds still run in real time, and `ListWaves` in the blast's own line is too
+    early; `getall AudioComponent SoundCue` names no one-shot debris cue (F-764). aim's camera has the cursor at the picture's top-left corner: to frame a case, put the soldier on its
     far side or on its top (`aim ... --floor 1 "console TeleportToCursor"`) and blast from about three tiles off.
   - Whether a break played its effects and sounds: `getall XComDestructibleActor_Action_PlayEffectCue bActivated` (and
     `..._PlaySoundCue`) and the emitter pool's `getall ParticleSystemComponent Template` afterwards; a `getall` in the

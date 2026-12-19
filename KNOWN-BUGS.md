@@ -97,8 +97,10 @@ line, and its finding in the [findings register](research/findings-register.md) 
 - **Workaround.** Give it hit points low enough that one hit destroys it (at 1 HP it never burns first).
 - **Cause.** The game's load replays every action a destructible prop had started, its damaged state's fire as well
   as its destroyed state's blast, and nothing of the game's stops the fire on a prop in its last state. Read from the
-  game's script; EXP-201 loads a map car that burned and blew to see it.
-- **Finding.** [F-727](research/findings-register.md), [F-735](research/findings-register.md).
+  game's script, and seen in EXP-201: the map's own taxi, burnt and blown beside such a model, relit after the same
+  load with its loop and its blasts replayed, exactly as the model did.
+- **Finding.** [F-727](research/findings-register.md), [F-735](research/findings-register.md),
+  [F-737](research/findings-register.md).
 
 ### KB-106 · A build queue saved by an older editor stops at its first build after the upgrade
 
