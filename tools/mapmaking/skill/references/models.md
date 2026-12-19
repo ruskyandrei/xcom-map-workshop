@@ -255,8 +255,8 @@ nothing or another model of the workspace as its wreck where it stood, with an e
   any build; `mapmaker check size <key>` says what the build's models did add ("Your assets"). Custom textures stay
   in the game's memory all battle.
 - `mapmaker build <key>` names the models it was built with (`data.assets`). Every check of that build compares them
-  with the workspace's assets: a model changed or deleted since makes the build stale (`stale-assets`), and the check
-  says which; build again.
+  with the workspace's assets: a model, its wreck or a material from pictures changed or deleted since makes the
+  build stale (`stale-assets`), and the check says which; build again.
 - `mapmaker needs <key>` lists the assets a project places beside its maps; `mapmaker needs <key> --editor` also
   says what the user's library holds of each, with the step for each it lacks.
 

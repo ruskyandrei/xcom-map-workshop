@@ -8,7 +8,10 @@ look keeps is saved_looks.py's: the page keeps none of it.
     GET    /assets/looks.json?q=<words>             {version, looks: [row], left, folder, deleted}: a row is the store's
                                                     summary with its `choices`, `base` (saved_looks.base_of), its
                                                     materials' rows (each zone's material and whether the library holds
-                                                    it), `keeps` (the words) and `favourite`; `left` the fields of a
+                                                    it), `keeps` (the words), `favourite` and `drawn` (what its sample
+                                                    shows: its digest and the content of each material from pictures
+                                                    it names, asset_page.drawn_of), which its picture is kept by;
+                                                    `left` the fields of a
                                                     wall's numbers a look leaves to each wall (saved_looks.LEFT), which
                                                     the page's In this map compares by
     GET    /assets/looks/<id>.json                  one look: the row, its `record` and its `leaves`
@@ -89,7 +92,7 @@ def zone_words(zone):
     return ('Face %d\'s %s' % (1 if X == 'A' else 2, part)) if part else 'Its %s' % zone
 
 
-def _row(store, summary, held=None, starred=()):
+def _row(store, summary, held=None, starred=(), memo=None):
     row = dict(summary)
     if summary.get('state') != 'ok':
         return row
@@ -99,10 +102,13 @@ def _row(store, summary, held=None, starred=()):
         return dict(row, state='unreadable', error=error.message)
     choices = record['choices']
     held = held or _names(store)
-    row.update(choices=choices, base=saved_looks.base_of(choices), materials=material_rows(store, choices, held),
+    import asset_page
+    rows = material_rows(store, choices, held)
+    digest = asset_store.content_digest('look', record, {})
+    row.update(choices=choices, base=saved_looks.base_of(choices), materials=rows,
                keeps=saved_looks.words(choices, held[0])['keeps'], licence=record.get('licence'),
-               credits=record.get('credits'),
-               digest=asset_store.content_digest('look', record, {}))
+               credits=record.get('credits'), digest=digest,
+               drawn=asset_page.drawn_of(store, digest, [r['asset'] for r in rows if r.get('asset')], memo))
     if 'look/' + summary['id'] in starred:
         row['favourite'] = True
     return row
@@ -113,8 +119,8 @@ def listing(store, words=()):
     left = sorted(saved_looks.LEFT)
     if store is None:
         return dict(version=VERSION, looks=[], left=left, folder=False, deleted=0)
-    held, starred = _names(store), set(store.favourites())
-    rows = [_row(store, r, held, starred) for r in store.list('look', words)]
+    held, starred, memo = _names(store), set(store.favourites()), {}
+    rows = [_row(store, r, held, starred, memo) for r in store.list('look', words)]
     return dict(version=VERSION, looks=rows, left=left, folder=store.root.is_dir(), deleted=len(store.deleted('look')))
 
 

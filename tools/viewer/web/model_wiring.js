@@ -339,9 +339,16 @@ export function createModelWiring({ buildRoot, flashHint, gizmo, gltfLoader, loa
       const o = root.userData.source;
       if (root.userData.deleted || !isModel(o) || o.added.generated.model.asset !== aid) continue;
       const shape = modelShape(o, o.added.generated);
-      if (shape.mesh && shape.mesh !== o.mesh) void swap(root, shape);
+      // (a slot's material named anew: a bound material saved since, asset_page.py's slots)
+      if (shape.mesh && (shape.mesh !== o.mesh || String(shape.materials) !== String(o.materials ?? ''))) void swap(root, shape);
     }
     return entry;
+  }
+  /** A material from pictures saved (the material view): every model read whose slot is bound to it read again, and
+   *  its placements drawn in it as it is now. */
+  function materialSaved(id) {
+    const bound = [...entries].filter(([, e]) => e.record?.slots?.some(s => s.bound === id)).map(([aid]) => aid);
+    return Promise.all(bound.map(refreshAsset));
   }
   /** The listing of the user's models (the Add panel's Models scope). */
   const listing = (words = '') => call('GET', `/assets/models.json${words ? `?q=${encodeURIComponent(words)}` : ''}`);
@@ -381,5 +388,5 @@ export function createModelWiring({ buildRoot, flashHint, gizmo, gltfLoader, loa
   }
 
   return { applyModel, builtModel, chooseModel, donorWhy, entryOf, listing, meshFor, meshReady, modelShape, modelSource, modelsOf,
-           picture, placements, readAhead, readModels, recordOf, refreshAsset, solidsOf };
+           materialSaved, picture, placements, readAhead, readModels, recordOf, refreshAsset, solidsOf };
 }

@@ -3,7 +3,12 @@ Models scope shows, one model's page record, and the files the page draws it wit
 files into the cache under the asset's content digest and served from there, never from the assets folder.
 
     listing(store, cache, words)        {version, models: [row]}: each model's name, tags, revision, digest and facts
-                                        (its size in tiles and storeys, its triangles), and its record's address
+                                        (its size in tiles and storeys, its triangles), and its record's address; its
+                                        `drawn`, what its picture shows (drawn_of: its digest, and the content of each
+                                        material its slots are bound to), which a card's picture is kept by
+    drawn_of(store, digest, ids, memo)  that key: `digest` alone where `ids` (the materials from pictures it shows) is
+                                        empty, else a SHA-256 of it and each one's recorded content ('missing' for one
+                                        the store can't give)
     model(store, cache, aid, control)   the page record of one model (`record` below), its files made on first asking;
                                         a ProjectError 404 (code missing) with what the deleted assets keep of it
     file_path(cache, rel)               the file a /cache-assets/ address names (translate_path's), or None: only a
@@ -31,7 +36,9 @@ placement's signed scale itself (made_models.js), as made_model.placed applies i
 The record (GET /assets/models/<id>.json; research/editor-contracts.md section 27):
 
     {version, kind: 'model', id, name, tags, revision, savedAt, digest, facts {box, size, tiles, levels, storeys,
-     triangles, parts, slots, dropped}, mesh {url, sections: [slot], bounds}, slots [{name, material}],
+     triangles, parts, slots, dropped}, mesh {url, sections: [slot], bounds}, slots [{name, material}] (a slot
+     bound to a material from pictures: its material's id ends with that material's content, so a page that read it
+     before draws the new one),
      materials {id: the page's material record}, textures {id: {url, container 'dds', format 'PF_DXT1', srgb, role}},
      collision {mode, solids: [[x, y, z, ...] a solid's triangles, game axes, scale one]}, light {density},
      flags (the asset's own, or null), approximation (words, or null), notes}
@@ -214,10 +221,32 @@ def bounds_of(box):
 
 # ---------------------------------------------------------------- the store's side
 
-def _digest_of(record):
+def _digest_of(record, kind='model'):
     """The asset's content digest from its record alone (its files' SHA-256s are in it)."""
     import asset_store
-    return asset_store.content_digest('model', record, {n: e['sha256'] for n, e in record['files'].items()})
+    return asset_store.content_digest(kind, record, {n: e['sha256'] for n, e in record['files'].items()})
+
+
+def drawn_of(store, digest, ids, memo=None):
+    """What a card's picture shows (the module's notes): `digest` where it shows no material from pictures, else a
+    SHA-256 of it and each material of `ids`' recorded content, read once a listing (`memo`)."""
+    ids = sorted(set(ids))
+    if not ids:
+        return digest
+    memo = {} if memo is None else memo
+    for aid in ids:
+        if aid not in memo:
+            try:
+                memo[aid] = _digest_of(store.load('material', aid), 'material')
+            except ProjectError as error:
+                memo[aid] = error.extra.get('code') or 'unreadable'
+    return hashlib.sha256(('%s\0' % digest + '\0'.join('%s=%s' % (aid, memo[aid]) for aid in ids)).encode()).hexdigest()
+
+
+def bound_of(record):
+    """{slot name: material id} of a model record's slots bound to a material from pictures."""
+    return {s['name']: s['material']['asset'] for s in record.get('slots') or []
+            if isinstance(s, dict) and isinstance(s.get('material'), dict) and 'asset' in s['material']}
 
 
 def _texture_path(cache, key):
@@ -326,8 +355,9 @@ def _most_boxes():
     return asset_store.OWN_BOXES
 
 
-def _row(store, cache, summary):
-    """A listing row: the summary's words, and for a model that reads, its digest, facts and record's address."""
+def _row(store, cache, summary, memo=None):
+    """A listing row: the summary's words, and for a model that reads, its digest, what its picture shows, its facts
+    and record's address."""
     row = {k: summary.get(k) for k in ('id', 'name', 'tags', 'revision', 'savedAt', 'state', 'error', 'schemaVersion',
                                        'bytes') if k in summary}
     row['record'] = '/assets/models/%s.json' % summary['id']
@@ -338,7 +368,8 @@ def _row(store, cache, summary):
         page = _page_file(cache, record, lambda: store.read_file('model', summary['id'], 'model.glb', record))
     except ProjectError as error:
         return dict(row, state='unreadable', error=error.message)
-    return dict(row, digest=page['digest'], facts=page['facts'], **_breaks_row(record))
+    return dict(row, digest=page['digest'], drawn=drawn_of(store, page['digest'], bound_of(record).values(), memo),
+                facts=page['facts'], **_breaks_row(record))
 
 
 def _breaks_row(record):
@@ -358,8 +389,8 @@ def listing(store, cache, words=()):
         rows = store.list('model', words)
     except ProjectError as error:
         raise ProjectError(500, 'The asset library could not be read: %s' % error.message)
-    starred = set(store.favourites())
-    out = [_row(store, cache, r) for r in rows]
+    starred, memo = set(store.favourites()), {}
+    out = [_row(store, cache, r, memo) for r in rows]
     for row in out:
         if 'model/' + row['id'] in starred:
             row['favourite'] = True
@@ -433,11 +464,11 @@ def model(store, cache, aid, control=None):
     # (a slot's glow strength is its record's, the Build's EmsValue for it: material_make.instance_data)
     glows = {s['name']: s['glow'] for s in record.get('slots') or [] if isinstance(s, dict) and s.get('glow') is not None}
     # (a slot bound to a material from pictures is drawn in it, as the Build writes it: material_page.py)
-    bound = {s['name']: s['material']['asset'] for s in record.get('slots') or []
-             if isinstance(s, dict) and isinstance(s.get('material'), dict) and 'asset' in s['material']}
+    bound = bound_of(record)
+    mids = ['asset:%s:m%d' % (digest[:16], k) for k in range(len(page['slots']))]
     for k, slot in enumerate(page['slots']):
         ids = {role: 'asset:' + t['key'][:24] for role, t in slot['textures'].items()}
-        mid = 'asset:%s:m%d' % (digest[:16], k)
+        mid = mids[k]
         if slot['name'] in bound:
             import material_page
             try:
@@ -446,6 +477,9 @@ def model(store, cache, aid, control=None):
                 plain.append((slot['name'], 'PROP_Objects', 'its material %s can\'t be read (%s)' % (
                     bound[slot['name']], error.message)))
             else:
+                # (its id ends with the material's content: a page holding the model's materials by id draws a
+                # material saved since as it is now)
+                mid = mids[k] = '%s:%s' % (mids[k], own['digest'][:12])
                 materials[mid] = dict(own['materials'][own['material']], name='%s · %s' % (record['name'], slot['name']))
                 textures.update(own['textures'])
                 continue
@@ -471,7 +505,7 @@ def model(store, cache, aid, control=None):
                 revision=record['revision'], savedAt=record.get('savedAt'), digest=digest, facts=page['facts'],
                 mesh=dict(url='%s%s/page-%s.glb' % (URL, digest, code()), sections=page['sections'],
                           bounds=bounds_of(page['facts']['box'])),
-                slots=[dict(name=s['name'], material='asset:%s:m%d' % (digest[:16], k),
+                slots=[dict(name=s['name'], material=mids[k],
                             glow=float(glows.get(s['name'], material_make.GLOW)),
                             **({'bound': bound[s['name']], 'binding': next(
                                 dict(x['material']) for x in record['slots'] if x.get('name') == s['name'])}

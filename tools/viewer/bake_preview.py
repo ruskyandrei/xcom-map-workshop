@@ -10,7 +10,12 @@ A job goes the way a prefab test goes (prefab_tests.py), on the same shared buil
    asset_writes.EDITABLE names: size, pivot, each slot's glow, collision, light density, flags), the stage's sun and
    its test light, the model's turn on
    the stage, and the code that makes it (`tools`: build.py's and its tools' files and their SHA-256, as a Build's
-   manifest names them, and the page mesh's and light layout's code). `key` is the SHA-256 of them as canonical JSON;
+   manifest names them, and the page mesh's and light layout's code), and the textures of each material from pictures
+   a slot is bound to, as the store holds it (`materials`: their keys and values on the slot's base, material_pictures;
+   the relight reads a slot's pictures and glow, so a material's picture replaced is a new bake, its repeat changed is
+   not; none for a model bound to none), and the blank stage's map as the install holds it (`stageMap`, its SHA-256:
+   another install's or a changed one's is a new bake; none where no install is set). `key` is the SHA-256 of them as
+   canonical JSON;
 2. the draft captured as a Build captures an asset (asset_pins.capture with its `edit`) into the job's private folder,
    <builds>/.bake-previews/<short>/assets, so no step reads the library again and the library is never written;
 3. a prefab of the one model (and the test light, where it is on) made into a project on the blank stage by the
@@ -158,13 +163,56 @@ def draft_of(record, changes):
     return draft
 
 
-def inputs_of(aid, record, draft, files, stage, turn):
-    """The inputs a preview is made from and kept by (the module's notes): (inputs, key, draft digest)."""
+def inputs_of(aid, record, draft, files, stage, turn, materials=None, stage_map=None):
+    """The inputs a preview is made from and kept by (the module's notes): (inputs, key, draft digest). `materials`:
+    slot_materials' of the draft (none bound: left out); `stage_map`: stage_digest's (None: left out)."""
     file_digests = {n: e['sha256'] for n, e in files.items()}
     digest = asset_store.content_digest('model', draft, file_digests)
     inputs = dict(version=VERSION, asset=aid, revision=record['revision'], base=asset_page._digest_of(record), draft=digest,
                   stage=stage, turn=turn, tools=tools_digest())
+    if materials:
+        inputs['materials'] = {k: materials[k] for k in sorted(materials)}
+    if stage_map:
+        inputs['stageMap'] = stage_map
     return inputs, hashlib.sha256(canonical(inputs).encode()).hexdigest(), digest
+
+
+def stage_digest(game):
+    """The SHA-256 of the blank stage's map in the install `game` (worked out once for the file as it is), or None
+    where there is no install or no such map."""
+    import prefab_stage
+    from library import digest_of
+    if not game:
+        return None
+    try:
+        return digest_of(Path(game) / 'XEW' / 'XComGame' / COOKED / (prefab_stage.MAP + '.upk'))
+    except OSError:
+        return None
+
+
+def slot_materials(draft, capture):
+    """{material id: {textures: {role: texture key}, values}} of the materials from pictures the draft's slots are
+    bound to, on the base a slot's use is built on (material_pictures.plan, textures, values: its glow and shine, which
+    the relight reads too), each read by `capture(id)` (AssetStore.capture's (record, files, digest), or a Pins'
+    material: dict(record, files)); one that can't be read is its state instead ('missing', 'newer', 'unreadable'), so
+    its coming back is a new bake too."""
+    import material_pictures
+    out = {}
+    for slot in draft.get('slots') or []:
+        ref = slot.get('material') if isinstance(slot, dict) else None
+        if not isinstance(ref, dict) or 'asset' not in ref or ref['asset'] in out:
+            continue
+        try:
+            got = capture(ref['asset'])
+            record, files = (got['record'], got['files']) if isinstance(got, dict) else got[:2]
+            base = material_pictures.plan(record, 'slot')['base']
+            out[ref['asset']] = dict(textures={role: t['key'] for role, t in sorted(material_pictures.textures(record, files, base).items())},
+                                     values=material_pictures.values(record, base))
+        except ProjectError as error:
+            out[ref['asset']] = error.extra.get('code') or 'unreadable'
+        except asset_pins.PinError as error:
+            out[ref['asset']] = error.code
+    return out
 
 
 def kept_folder(cache, digest, key):
@@ -320,7 +368,12 @@ class BakePreviews:
             raise problem('asset-changed', 'The model was saved again since the page read it: read it again, then bake.', 409,
                           revision=record.get('revision'))
         draft = draft_of(record, request.get('changes'))
-        inputs, key, digest = inputs_of(aid, record, draft, record['files'], stage, turn)
+        materials = slot_materials(draft, lambda i: store.capture('material', i))
+        try:
+            stage_map = stage_digest(self._game())
+        except ProjectError:
+            stage_map = None        # (no install: nothing kept is found, and a bake is refused below)
+        inputs, key, digest = inputs_of(aid, record, draft, record['files'], stage, turn, materials, stage_map)
         found = kept(cache, digest, key)
         if found is not None:
             return 200, dict(state='ready', key=key, asset=aid, kept=True, preview=found)
@@ -346,9 +399,16 @@ class BakePreviews:
             self.jobs[job_id] = job
         try:
             changes = request.get('changes') or {}
-            asset_pins.capture(store, dict(added=[dict(generated=dict(kind='model', version=1,
-                                                                       model=dict(asset=aid, revision=record['revision'])))]),
-                               folder / 'assets', tries=1, edit=lambda kind, i, rec: draft_of(rec, changes))
+            pins = asset_pins.capture(store, dict(added=[dict(generated=dict(kind='model', version=1,
+                                                                              model=dict(asset=aid, revision=record['revision'])))]),
+                                      folder / 'assets', tries=1,
+                                      # (the draft's edits are the model's: a material its slots are bound to, captured
+                                      # with it, is captured as the store keeps it)
+                                      edit=lambda kind, i, rec: draft_of(rec, changes) if (kind, i) == ('model', aid) else rec)
+            # (its bound materials as captured are those its key names: one saved since the key was made bakes anew)
+            if slot_materials(draft, pins.material) != materials:
+                raise problem('asset-changed', 'A material its slots are bound to was saved while the bake was being '
+                                               'prepared: bake again.', 409)
         except (ProjectError, OSError, ValueError) as error:
             with self.lock:
                 self._failed(job, error, 'preparation')

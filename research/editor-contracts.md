@@ -1624,8 +1624,9 @@ them is seen as a change to it.
   under the variant's guard (`publication.guard`), every file checked (`installs.read_package`), and a check reads a
   copy taken under that guard. A manifest that drops one of these fields is unverified to it
   ([map_runs.py](../tools/mapmaking/map_runs.py)). A build that placed models is proven against the workspace's
-  assets too: its manifest's `assets` table (section 26.2) compared by `asset_pins.build_changes`, a model changed,
-  deleted or restored since making every check of that build a conflict of code `stale-assets` that names it
+  assets too: its manifest's `assets` table (section 26.2) compared by `asset_pins.build_changes`, a model (its wreck
+  and the materials from pictures it was built with among them) changed, deleted or restored since making every check
+  of that build a conflict of code `stale-assets` that names it
   (`map_runs.prove`), and `mapmaker runs` marks no such build current. Its `mapmaker compile` and a change list's check
   compile capture the models a document names from the workspace's assets first, as a Build does
   ([model_assets.py](../tools/mapmaking/model_assets.py) `compile_with`).
@@ -2749,12 +2750,17 @@ The page reads the user's models through the server ([asset_page.py](../tools/vi
 
 - **`GET /assets/models.json`** (`?q=words`, matched as `AssetStore.list` matches: every word in the name, id or a
   tag): `{version: 1, folder: bool (the folder exists), models: [row]}`, a row `{id, name, tags, revision, savedAt,
-  state: ok|newer|unreadable, error?, record: "/assets/models/<id>.json", digest?, facts?}`, `facts` as
+  state: ok|newer|unreadable, error?, record: "/assets/models/<id>.json", digest?, drawn?, facts?}`, `facts` as
   `asset_model.facts` (`box` [x0, y0, z0, x1, y1, z1] game units at scale one, `size`, `tiles` [x, y], `levels`,
-  `storeys`, `triangles`, `parts`, `slots`, `dropped`). No store set: `{version: 1, models: [], folder: false}`.
+  `storeys`, `triangles`, `parts`, `slots`, `dropped`). `drawn` is what its card's picture shows and is kept by
+  (`asset_page.drawn_of`): its `digest` for a model bound to no material from pictures, else a SHA-256 of it and each
+  bound material's recorded content (or its state, such as `missing`). No store set: `{version: 1, models: [],
+  folder: false}`.
 - **`GET /assets/models/<id>.json`**: the model's page record `{version: 1, kind: "model", id, name, tags, revision,
   savedAt, digest, facts, mesh: {url, sections: [slot index of each primitive, in order], bounds: [centre x, y, z,
-  half x, y, z, radius]}, slots: [{name, material}], materials: {id: record}, textures: {id: {url, container: "dds",
+  half x, y, z, radius]}, slots: [{name, material}] (a slot bound to a material from pictures: its material's id ends
+  with twelve hex of that material's content, so a page that keeps materials by id draws a material saved since),
+  materials: {id: record}, textures: {id: {url, container: "dds",
   format: "PF_DXT1", role, side, srgb}}, collision: {mode, solids: [[x, y, z, ...] each solid's triangles, game axes,
   scale one]}, light: {density}, flags (the asset's own, or null), approximation (words, or null), notes: [words]}`.
   `Cache-Control: no-store`. A missing model: 404 `{error, code: "missing", id, deleted}`, `deleted` null or the newest
@@ -3137,7 +3143,13 @@ digest); a write is behind the server's same-origin check and answered with `Cac
       color, brightness 0 to 16, radius 16 to 4096} | null}`. The blank stage has no sky light, so it has no sky.
     - `turn` is 0 to 3 quarter turns, the Tiles view's.
     - The key is the SHA-256 of `{version, asset, revision, base (the saved record's digest, a slot's base and backs
-      among it), draft (the draft's), files, stage, turn, tools}` as canonical JSON.
+      among it), draft (the draft's), files, stage, turn, tools, materials, stageMap}` as canonical JSON. `stageMap` is
+      the SHA-256 of the install's CB2_MP_Blank (left out where no install is set). `materials` is
+      `{material id: {textures: {role: texture key}, values}}` of the materials from pictures the draft's slots are
+      bound to, on the slot use's base (its glow and shine among the values) (`slot_materials`; a material the store can't give is its state, such as `missing`), and is left out
+      for a model bound to none. A picture replaced is a new bake; a repeat changed is not (a slot's mapping is its
+      model's). The job's capture is checked against it, so a material saved while the bake is prepared is 409
+      `asset-changed`, and the draft's edits are put on the model alone (a bound material is captured as kept).
   - **The build:** one model, and the test light where it is on, made into a project on CB2_MP_Blank by the prefab
     test's preparation. The stage's sky domes are taken out, its ground is shown, and its sun is set from `stage.sun`
     at 13:00 (`day`).
@@ -3660,7 +3672,7 @@ logged as an `asset` line with `assetKind: "look"`; the page keeps no rule of wh
 
 | Route | Answer |
 | --- | --- |
-| `GET /assets/looks.json?q=<words>` | `{version: 1, looks: [row], left: [field], folder, deleted}`: a row is the store's summary with `choices`, `base` (`{mesh, id, name, setting, catalogued, plain}`), `materials` (each zone's `{zone, game}` or `{zone, asset, revision, name, state: held\|missing}`), `keeps` (the words), `licence`, `credits`, `digest` and `favourite`; `left` the fields each wall keeps of its own |
+| `GET /assets/looks.json?q=<words>` | `{version: 1, looks: [row], left: [field], folder, deleted}`: a row is the store's summary with `choices`, `base` (`{mesh, id, name, setting, catalogued, plain}`), `materials` (each zone's `{zone, game}` or `{zone, asset, revision, name, state: held\|missing}`), `keeps` (the words), `licence`, `credits`, `digest`, `drawn` (what its sample shows and is kept by: `asset_page.drawn_of` of its digest and the materials from pictures it names) and `favourite`; `left` the fields each wall keeps of its own |
 | `GET /assets/looks/<id>.json` | the row with its `record` and `leaves` |
 | `POST /assets/looks/draft.json {generated}` | what a look saved from this wall would keep: `{choices, base, materials, keeps, leaves, notes}`; nothing written. 400 `look-piece` for a piece that is no made wall, 422 `look-choices` for numbers the rule refuses |
 | `POST /assets/looks.json {name, tags?, setting?, licence?, credits?, generated}` | 201 `{kind: "look", id, name, revision, digest, notes}`: a material from pictures the library lacks is a note `look-material-missing` (the look keeps the reference), never a refusal |
