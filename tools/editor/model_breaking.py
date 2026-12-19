@@ -18,6 +18,11 @@ compiler's families (tools/repo/structure.json): ModelEdits (model_edits.py) ask
                                     sound a breaking model plays, each with a map that holds it (break_presets.DONORS);
                                     the Build brings the ones the map being built lacks (transplant.stage_edit)
 
+A blast's warning (`model-blast`) says its reach on this placement: the whole model's collision box at its scale
+(footprint) gives how far beyond its sides it reaches, and a blast counted from them (the small one) its place and
+radius, which the request carries (`footprint`). An effect a trial builds as its make-up after stage B1b
+(break_presets.rebuilt) says so in the request (`rebuilt`).
+
 A preset a game run has not shown (break_presets.offered) is left out with a note naming it, never silently; a wreck the
 capture lacks, that breaks itself or is made as more than one mesh at the placement's scale is left out with a
 warning, and the model breaks and leaves nothing.
@@ -80,15 +85,25 @@ class ModelBreaks:
                 continue
             first[kind] = name
             words.append('plays %s %s' % (name, kind))
+        if first.get('effect') and break_presets.rebuilt(first['effect']):
+            # (a trial's make-up of an offered effect, said in the request so the Build makes the same: break_presets)
+            first['rebuilt'] = True
         if 'blast' in first:
             if 'burnsFirst' in b:
                 first['burnsFirst'] = bool(b['burnsFirst'])
-            far, damage = break_presets.reach(first['blast'])
+            # (the whole model's collision box at its scale: the blast's reach beyond its sides, and where one is
+            # counted from them, its place and radius, carried to the Build: break_presets.placed_blasts, F-729)
+            f = self.footprint(record, scale)
+            if f is not None and break_presets.BLASTS[first['blast']].get('edge') is not None:
+                first['footprint'] = f
+            far, damage = break_presets.reach(first['blast'], f)
             self.c.warn('model-blast', '%s blasts when it breaks: %s. It hurts units and breaks what stands in reach: '
                         'keep it away from the squad\'s start and the objectives' % (
-                            short(out), break_presets.words('blast', first['blast'])), reach=round(far, 1),
-                        damage=damage, **where)
-        for path in break_presets.assets_of(first.get('effect'), first.get('blast'), first.get('burnsFirst')):
+                            short(out), break_presets.words('blast', first['blast'], f)), reach=round(far, 1),
+                        damage=damage, **({'beyond': list(break_presets.beyond(first['blast'], f))} if f else {}),
+                        **where)
+        for path in break_presets.assets_of(first.get('effect'), first.get('blast'), first.get('burnsFirst'),
+                                            bool(first.get('rebuilt'))):
             if path not in self.plays:
                 self.plays.append(path)
         if shadow == 'none':
@@ -102,6 +117,15 @@ class ModelBreaks:
         self.said[short(out)] = '%s hit points%s, and %s' % (
             f'{health:,}', ' (indestructible)' if invincible else '', ', '.join(words))
         return first, others
+
+    def footprint(self, record, scale):
+        """The whole model's collision box at the placement's signed scale in its mesh's frame (model_breaks.footprint),
+        or None where its geometry was not read."""
+        geo = self.e.geometry.get(record['id'])
+        if geo is None:
+            return None
+        collision = record.get('collision') or {}
+        return model_breaks.footprint(geo, scale, collision.get('mode', 'none'), collision.get('cell'))
 
     def wreck(self, rec, out, record, scale, where, pose=None):
         """The request's `wreck` of a placement, or None with a warning naming why it leaves nothing; with its pose and

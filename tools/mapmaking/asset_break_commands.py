@@ -219,9 +219,10 @@ def wreck_tiles(store, cache, record, geo, wid):
     return dict(wreck=wid, counts=f['counts'], words='its wreck ' + model_tiles.words(f))
 
 
-def check(result, store, record):
+def check(result, store, record, geo=None):
     """What `asset check` says of how the model breaks: a wreck the workspace lacks or that breaks (warnings: the model
-    builds leaving nothing), each preset no game run has shown yet (a note: built without it), a blast's reach."""
+    builds leaving nothing), each preset no game run has shown yet (a note: built without it), a blast's reach (with
+    the model's geometry `geo`, on the model at its own size: how far beyond its sides, F-729)."""
     b = record.get('breaks') if isinstance(record.get('breaks'), dict) else None
     if b is None:
         return
@@ -242,11 +243,17 @@ def check(result, store, record):
             result.note('break-preset-waits', 'its %s preset %s is %s: it is built without it until then' % (
                 kind, name, break_presets.STATUS_WORDS.get(break_presets.status(kind, name)[0], 'not offered yet')))
     if b.get('blast') and break_presets.known('blast', b['blast']):
-        far, damage = break_presets.reach(b['blast'])
-        result.warn('model-blast', 'it explodes as it breaks: %d damage within %d units (%.1f tiles), hurting soldiers and '
-                    'aliens and breaking what stands in reach. Keep it away from where the squad starts and from '
-                    'objectives (mapmaker check says where one stands too near)' % (damage, far, far / 96.0),
-                    blast=b['blast'], reach=far)
+        f = None
+        if geo is not None:
+            import model_breaks
+            collision = record.get('collision') or {}
+            f = model_breaks.footprint(geo, (1.0, 1.0, 1.0), collision.get('mode', 'none'), collision.get('cell'))
+        far, damage = break_presets.reach(b['blast'], f)
+        result.warn('model-blast', 'it explodes as it breaks (%s), hurting soldiers and aliens and breaking what stands in '
+                    'reach. Keep it away from where the squad starts and from objectives (mapmaker check says where one '
+                    'stands too near)' % break_presets.words('blast', b['blast'], f),
+                    blast=b['blast'], reach=far, damage=damage,
+                    **({'beyond': list(break_presets.beyond(b['blast'], f))} if f else {}))
 
 
 __all__ = ['OPTIONS', 'add_arguments', 'changed', 'check', 'given', 'show', 'wreck_tiles']

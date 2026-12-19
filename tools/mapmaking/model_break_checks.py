@@ -95,16 +95,31 @@ def check(result, pieces, document, scene, origin):
             continue
         if p['record'].get('durability') == 'indestructible':
             continue
-        far, damage = break_presets.reach(blast)
         if points is None:
             points = _points(document, scene)
-        near = [(what, at) for what, at in points if _gap(p['box'], at) <= far]
+        box = p['box']
+        if break_presets.BLASTS[blast].get('edge') is not None:
+            # (a blast counted from the model's sides, F-729: one at the middle of its placed box, its radius the edge
+            # and the box's larger half; a point is in reach within that of the middle)
+            [(far, damage, middle)] = break_presets.placed_blasts(blast, box)
+
+            def gap(at):
+                return math.hypot(at[0] - middle[0], at[1] - middle[1])
+            said = '%d damage within %d units of its middle, %.1f tiles, %d beyond its farthest side' % (
+                damage, far, far / TILE, break_presets.BLASTS[blast]['edge'])
+        else:
+            far, damage = break_presets.reach(blast)
+
+            def gap(at):
+                return _gap(box, at)
+            said = '%d damage within %d units, %.1f tiles' % (damage, far, far / TILE)
+        near = [(what, at) for what, at in points if gap(at) <= far]
         if near:
             counts['blastsNear'] += 1
-            what, at = min(near, key=lambda n: _gap(p['box'], n[1]))
-            result.warn('model-blast-near', '%s explodes as it breaks (%s: %d damage within %d units, %.1f tiles), and %s '
-                        'stands %.0f units from it%s: move the model, or give its asset another blast' % (
-                            p['label'], blast, damage, far, far / TILE, what, _gap(p['box'], at),
+            what, at = min(near, key=lambda n: gap(n[1]))
+            result.warn('model-blast-near', '%s explodes as it breaks (%s: %s), and %s stands %.0f units from it%s: move '
+                        'the model, or give its asset another blast' % (
+                            p['label'], break_presets.label('blast', blast), said, what, gap(at),
                             ' (and %d more in reach)' % (len(near) - 1) if len(near) > 1 else ''),
                         actor=p['actor'], blast=blast, reach=far, near=[w for w, _ in near])
     return counts

@@ -187,7 +187,9 @@ nothing or another model of the workspace as its wreck where it stood, with an e
 - `mapmaker asset show <id>` says how it breaks, its hit points, its presets, a blast's reach in tiles, and the tiles
   its wreck leaves (`data.wreckTiles`): a low wreck is a floor units stand on, its edges cover for the tiles beside it.
 - A blast hurts soldiers and aliens and breaks what stands in reach: keep a model with one away from where the squad
-  starts and from objectives (`mapmaker check project <key>` warns, `model-blast-near`).
+  starts and from objectives (`mapmaker check project <key>` warns, `model-blast-near`). `mapmaker asset check <id>`
+  and the compile's `model-blast` say how far it reaches past the model's sides (`beyond`): the car's and the large
+  blast's own places and radii, so a large model reaches less past its sides than a small one.
 - Its wreck goes with it in a bundle (`mapmaker asset export <id>`); an offer to the user's library carries one model,
   so offer the wreck too (`mapmaker asset import <wreck id> --editor --proposal`): the offer's preview names it.
 

@@ -401,7 +401,7 @@ def _check_model(args, result, record, files, digest, cache, store=None):
     report_collision(result, record, geo, warn=True)
     result.data['materials'] = report_slots(result, geo.get('materials') or [], warn=True)
     if store is not None:
-        asset_break_commands.check(result, store, record)
+        asset_break_commands.check(result, store, record, geo)
     facts = asset_model.facts(geo)
     result.data.update(limits=limits, facts=facts)
     result.summary = 'model %s, revision %d: %s.' % (
@@ -590,7 +590,7 @@ def run_set(args):
     result.data['detail'] = report_detail(result, geo.get('detail'))
     for n in answer.get('notes') or []:
         result.warn(n['code'], n['words'])
-    asset_break_commands.check(result, store, record)
+    asset_break_commands.check(result, store, record, geo)
     result.summary = 'Set model %s (revision %d): %s. A build takes it from now; one built before is stale.' % (
         args.id, answer['revision'], '; '.join(said))
     result.next = 'mapmaker asset show %s' % args.id
