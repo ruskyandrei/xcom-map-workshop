@@ -37,7 +37,7 @@ export const ZONE_ROWS = Object.freeze({
 });
 /** The words a row not settable yet says, by zone (made_materials.py LATER_WORDS says why at length). */
 const LATER_TITLES = {
-  inside: "Left to the look for now: what a break shows inside keeps the look's own material until a game run shows what those faces draw",
+  inside: "Left to the look for now: the game's floors and roofs have no faces of their own for what a break shows inside them",
   caps: "A wall's top and bottom draw in its trims' slot: set the trims", ends: "A wall's ends draw as its faces do",
   edges: "A floor's edges draw in its top's slot: set the top", sides: "A ground shape's sides draw in its top's slot: set the top",
 };
@@ -120,7 +120,7 @@ export const zoneMapping = (g, zone) => zoneOf(g, zone)?.mapping ?? null;
 export function withZoneMapping(g, zone, surface) {
   const entry = zoneOf(g, zone);
   if (!entry) return { problem: { code: 'zone-unnamed', words: 'name a material on it first: a mapping goes with its material' } };
-  if (!MAPPING_ROLE[zone.split('.').pop()]) return { problem: { code: 'zone-mapping', words: "a trim's strips keep their own mapping" } };
+  if (!MAPPING_ROLE[zone.split('.').pop()]) return { problem: { code: 'zone-mapping', words: zone === 'inside' ? "the faces a break shows keep their look's mapping" : "a trim's strips keep their own mapping" } };
   const { mapping: _was, ...rest } = entry;
   return setZone(g, zone, surface ? { ...rest, mapping: structuredClone(surface) } : rest);
 }

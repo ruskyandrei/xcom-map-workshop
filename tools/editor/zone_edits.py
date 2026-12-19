@@ -26,8 +26,8 @@ The table of materials is the Build's capture (material_source.capture: the comp
 captures from the library's cache and install when it is given none (the map maker's compile). The report's
 `namedMaterials` has a row a zone: {piece, zone, material, status (named | refused | unknown | missing | left | empty
 | lost), words, slots, destroyed, mapping (own | piece | material | look), use, notes}, and `namedTable` {indexed, stale,
-notes}. A wall's zones other than its faces (the trim; the inside, caps and ends a later stage offers) keep the look's
-mapping. `page_answer` is the same lowering for the page (POST /materials/zones.json): the slots' paths and the
+notes}. A wall's zones other than its faces (the trim, the inside; the caps and ends a later stage offers) keep the
+look's mapping. `page_answer` is the same lowering for the page (POST /materials/zones.json): the slots' paths and the
 mappings its mesh is made with.
 """
 import frac_slab

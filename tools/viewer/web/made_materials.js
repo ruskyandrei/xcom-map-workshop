@@ -1,17 +1,18 @@
 // Game materials named on a made piece's zones (the asset library plan, 11.1 as its sections 35, 39 and 41 correct it;
 // stage M2's second half): the twin of tools/viewer/made_materials.py, which says what each zone and form is. A wall
-// names a face's `surface` and `band` in its `sides` entry ({ base?, surface?, band? }) and its `trim` in
-// `materials`; a floor or roof its `top` (with its edges) and `underside`; a ground shape its `top` (with its sides).
+// names a face's `surface` and `band` in its `sides` entry ({ base?, surface?, band? }) and its `trim` and `inside` (the
+// faces a break shows) in `materials`; a floor or roof its `top` (with its edges) and `underside`; a ground shape its
+// `top` (with its sides).
 // A zone is { material: { game: 'Package.Group.Name' }, mapping? }. The checks give null or { code, words }; the cases
 // both pass are tests/made_material_cases.json (shared_cases_test.mjs). Pure: it imports asset_refs.js alone.
 import { referenceProblem } from './asset_refs.js';
 
 export const KINDS = Object.freeze({ fracWall: 'wall', fracSlab: 'slab', ground: 'ground' });
 const FREE_VERSION = { fracWall: 5, fracSlab: 4, ground: 5 };          // made_free.js FREE_VERSION
-export const ZONES = Object.freeze({ fracWall: ['trim'], fracSlab: ['top', 'underside'], ground: ['top'] });
+export const ZONES = Object.freeze({ fracWall: ['trim', 'inside'], fracSlab: ['top', 'underside'], ground: ['top'] });
 export const FACE_ZONES = ['surface', 'band'];
 const FACE_KEYS = ['base', ...FACE_ZONES];
-export const LATER = Object.freeze({ fracWall: ['inside', 'caps', 'ends'], fracSlab: ['edges', 'inside'], ground: ['sides'] });
+export const LATER = Object.freeze({ fracWall: ['caps', 'ends'], fracSlab: ['edges', 'inside'], ground: ['sides'] });
 export const ZONE_ORDER = ['A.surface', 'A.band', 'B.surface', 'B.band', 'trim', 'top', 'underside', 'inside', 'caps', 'ends', 'edges', 'sides'];
 /** The mapping role a zone's own mapping is read as (uv_mapping.ROLES); a trim takes none. */
 export const MAPPING_ROLE = Object.freeze({ surface: 'faces', band: 'faces', top: 'top', underside: 'underside' });
@@ -68,7 +69,8 @@ export function zoneProblem(entry, zone, kind) {
   if (p) return problemOf(p.code, `the ${zone}: ${p.words}`);
   if (Object.hasOwn(entry, 'mapping')) {
     const role = MAPPING_ROLE[zone] ?? null;
-    if (!role) return problemOf('zone-mapping', `the ${zone} takes no mapping of its own: ${zone === 'trim' ? "a trim's strips keep their own" : 'it is not offered yet'}`);
+    if (!role) return problemOf('zone-mapping', `the ${zone} takes no mapping of its own: ${zone === 'trim' ? "a trim's strips keep their own"
+      : zone === 'inside' ? "the faces a break shows keep the look's" : 'it is not offered yet'}`);
     const why = surfaceProblem(entry.mapping, role);
     if (why) return problemOf('zone-mapping', `the ${zone}'s mapping: ${why}`);
   }

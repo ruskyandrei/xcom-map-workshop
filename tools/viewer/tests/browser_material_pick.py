@@ -1,7 +1,7 @@
 """The material picker and the made pieces' zone rows in the page (the asset library plan, 10.3 to 10.5; stage M4).
 
 check_material_pick (on the Bar, its server given the game install, so the zones are lowered and drawn): a made wall's
-rows (its faces' surfaces, a band, the trims and, under Body, what a break shows, not settable yet); face 1's Choose…
+rows (its faces' surfaces, a band, the trims and, under Body, what a break shows, settable); face 1's Choose…
 with its Looks and Materials sides; the Materials side's groups, status line, Mine's line and a sample drawn; a card
 chosen: the face's surface named and drawn in that material, one undo step, undone, redone, and the row's Reset; a
 band's and the trims' rows on the Materials side alone; a floor's top and a ground shape's top; the eyedropper (I with a
@@ -78,7 +78,7 @@ def check_material_pick(browser, url, open_viewer_=open_viewer):
     shape = page.evaluate(SHAPE, wall)
     rows = {r['zone']: r for r in page.evaluate(ROWS)}
     assert {'A.surface', 'B.surface', 'trim', 'inside'} <= set(rows), rows
-    assert rows['inside']['later'] and rows['inside']['folded'] and not rows['inside']['choose'], rows['inside']
+    assert not rows['inside']['later'] and rows['inside']['folded'] and rows['inside']['choose'], rows['inside']
     assert rows['trim']['chip'] == 'both faces' and rows['trim']['choose'], rows['trim']
     out['rows'] = sorted(rows)
     # face 1's Choose...: Looks and Materials; the Materials side grouped by kind, Mine empty with its line, a sample drawn

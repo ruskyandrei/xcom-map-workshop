@@ -2004,7 +2004,8 @@ mapping?}` (`mapping` a uv_mapping value). The zones:
 | wall | a face's surface, `A.surface`, `B.surface` | `wall.sides.X.surface` | yes |
 | wall | a face's band (the base band at its foot), `A.band`, `B.band` | `wall.sides.X.band` | yes |
 | wall | the trim (the crown and the other strips no face draws) | `wall.materials.trim` | yes |
-| wall | `inside` (the faces a break shows), `caps`, `ends` | `wall.materials.<zone>` | no: left to the look, warned |
+| wall | `inside` (the faces a break shows: the look's interior slot, in the look's mapping) | `wall.materials.inside` | yes (since stage M3a, 19 December 2026: the Build lights those faces as the game's walls', F-830) |
+| wall | `caps`, `ends` | `wall.materials.<zone>` | no: left to the look, warned |
 | floor or roof | `top` (with its edges: one slot), `underside` | `slab.materials.<zone>` | yes |
 | floor or roof | `edges`, `inside` | `slab.materials.<zone>` | no |
 | ground shape | `top` (with its sides: one slot) | `ground.materials.top` | yes |
@@ -2071,8 +2072,8 @@ show a row a zone ([zone_rows.js](../tools/viewer/web/zone_rows.js) `ZONE_ROWS`,
 look picker with a Looks side, which sets the face's look whole and takes its surface and band out, and a Materials
 side, which sets its surface alone), a Band row under a face whose look draws a band (a face naming its surface alone
 shows its band "with the surface"), one Trims row for the wall (the record keeps one `trim` zone; its strips on both
-faces), and under the Body fold what a break shows and its fragments, as the look gives them, not settable yet (a
-zone moved from made_materials.js `LATER` into `ZONES` switches its row on). A floor or roof: "Top and edges", its
+faces), and under the Body fold what a break shows (settable since stage M3a) and its fragments (a zone moved from
+made_materials.js `LATER` into `ZONES` switches its row on). A floor or roof: "Top and edges", its
 underside under a fold; a ground shape: "Top and sides". A row's Choose… opens the picker on its Materials side (a
 band's and the trims' with no Looks side), its reset icon gives the look's own back; a choice or a reset is one undo
 step on the piece and the pieces a look change takes (made_looks_wiring.js `lookTargets`; a room's rows: its walls),

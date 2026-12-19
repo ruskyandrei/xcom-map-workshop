@@ -1186,6 +1186,8 @@ place and with its own actor left out).
   shadow map alike, and gathers their bounce with the piece there (so they get none). Every other piece shadows them.
 - **What follows:** the relight does the same for the pieces it lights from nothing (F-831); a break in a made wall then
   shows its inside faces as the game's walls show theirs: lit where a light or the sun falls on them, dark elsewhere.
+  A material named on them is drawn in that light, so the wall's `inside` zone is offered (stage M3a); a floor's or
+  roof's stays off: the game's have no inside faces of their own.
 
 ### F-831 · A made wall's inside faces were baked black: left out as buried, and traced to the sun through the wall
 **Fixed** (19 December 2026, stage M3a; KB-146 taken out). Not played: EXP-200's trial (F-834) is built for it.

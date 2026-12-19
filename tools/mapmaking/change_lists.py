@@ -257,7 +257,8 @@ OPERATIONS = {
                       [TARGET_FIELD, ('set', 'object', '{number: value or null}'), WAS], required=('target', 'set')),
     'material': Operation('7b', 'Name a game material on a zone of a made wall, floor, roof or ground shape, by its path, or '
                           'none (null: the look\'s own again). A wall\'s zones: A and B (a face\'s surface, its band too '
-                          'unless the band is named), A.band, B.band, trim; a floor\'s or roof\'s: top (with its edges), '
+                          'unless the band is named), A.band, B.band, trim, inside (the faces a break shows); a floor\'s '
+                          'or roof\'s: top (with its edges), '
                           'underside; a ground shape\'s: top (with its sides). The Build puts it on the look\'s slots of '
                           'that zone; one it does not offer there, or the install lacks, is a warning of mapmaker check '
                           'project and the zone keeps its look\'s own.',

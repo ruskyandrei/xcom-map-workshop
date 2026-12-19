@@ -12,7 +12,10 @@ each of its zones, a zone being what its look draws in one or more of its slots:
                            storey draws it in two or three: a band at its foot and the rest above), so naming the surface
                            alone takes the band too
                   band     the band at the face's foot alone (the first of the face's slots), when the face has one
-                and `materials.trim`: the trims and the caps (the look's trim slot or slots, those no face draws in)
+                `materials.trim`: the trims and the caps (the look's trim slot or slots, those no face draws in),
+                and `materials.inside`: the faces a break shows inside it (the look's interior slot), which the Build
+                lights as the game's walls are lit there: by the sun and the lights that fall on them through the
+                wall, dark where none does (F-830)
     a floor or roof   `materials.top` (its top, with its edges: the looks draw them in one slot) and `materials.underside`
     a ground shape    `materials.top` (its top, with its sides: one slot)
 
@@ -20,8 +23,9 @@ A zone is {material: {game: "Package.Group.Name"}, mapping?: surface}: the mater
 form), and the texture mapping of that zone alone (uv_mapping.py's surface: {mode, modeV?, u, v, turn?, flipU?, flipV?,
 offsetU?, offsetV?, world?}), which a trim does not take (its strips keep their own). The form {asset, revision} (a
 material made from pictures, the plan's section 8) is reserved: its shape is checked and the zone is left to its look's
-material with the reason. So is a zone the editor does not offer yet (`inside`, what a break shows: F-601; `caps`,
-`ends`, a slab's `edges`, a ground shape's `sides`: their own slots wait for the split wall, stage M3).
+material with the reason. So is a zone the editor does not offer yet (a slab's `inside`: the game's floors and roofs
+have no inside faces of their own, F-830; `caps`, `ends`, a slab's `edges`, a ground shape's `sides`: their own slots
+wait for the split wall, stage M3).
 
 A face entry grows into the plan's 12.2 form ({base, trims, surface}) without a second migration: `trims` is the next
 field. A face left as a letter or {look, side} names nothing, as before.
@@ -49,14 +53,14 @@ import uv_mapping  # noqa: E402  (a zone's mapping is the Build's surface: its o
 
 KINDS = {'fracWall': 'wall', 'fracSlab': 'slab', 'ground': 'ground'}
 FREE_VERSION = {'fracWall': 5, 'fracSlab': 4, 'ground': 5}      # made_edits.FREE_VERSION, made_free.js's
-ZONES = {'fracWall': ('trim',), 'fracSlab': ('top', 'underside'), 'ground': ('top',)}
+ZONES = {'fracWall': ('trim', 'inside'), 'fracSlab': ('top', 'underside'), 'ground': ('top',)}
 FACE_ZONES = ('surface', 'band')
 FACE_KEYS = ('base',) + FACE_ZONES
 # zones a record may hold that this editor does not offer yet: left to the look's material with the reason
-LATER = {'fracWall': ('inside', 'caps', 'ends'), 'fracSlab': ('edges', 'inside'), 'ground': ('sides',)}
+LATER = {'fracWall': ('caps', 'ends'), 'fracSlab': ('edges', 'inside'), 'ground': ('sides',)}
 LATER_WORDS = {
-    'inside': "what a break shows inside the wall is not offered yet: a game run could not see what those faces draw "
-              "(F-601), so they keep the look's own material",
+    'inside': "what a break shows inside a floor or roof is not offered yet: the game's floors and roofs read have no "
+              "faces of their own for it (F-830), so it keeps the look's own material",
     'caps': "a wall's top and bottom have no slot of their own yet (they draw in its trim's: name the trim); a zone of "
             "their own waits for the split wall (stage M3)",
     'ends': "a wall's ends draw as its faces do: they take its faces' materials; a zone of their own waits for the split "
@@ -147,7 +151,8 @@ def zone_problem(entry, zone, kind):
             role = 'top'
         if role is None:
             return ('zone-mapping', "the %s takes no mapping of its own: %s" % (
-                zone, "a trim's strips keep their own" if zone == 'trim' else 'it is not offered yet'))
+                zone, "a trim's strips keep their own" if zone == 'trim' else "the faces a break shows keep the look's"
+                if zone == 'inside' else 'it is not offered yet'))
         try:
             uv_mapping.check({'surfaces': {role: entry['mapping']}})
         except uv_mapping.MappingError as error:
