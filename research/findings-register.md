@@ -45,11 +45,15 @@ Statuses:
 - F-783, F-786 (19 December, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md), stage M2's second
   half played by day through the project format). Every named zone drew, lit and broke as its twin, the building
   cut-down and a prefab's pieces included; a break's inside faces draw black whatever is named on them (F-781: the
-  relight's, fixed offline in stage M3a, F-831). Left: a raised floor's named top round its hole (every floor top in a
-  closed made room drew black from above: the game's own rule for a room with no light inside, F-832), whether the
+  relight's, fixed in stage M3a, F-831, and lit in EXP-200, F-837). Left: a raised floor's named top round its hole
+  (every floor top in a closed made room drew black from above: the game's own rule for a room with no light inside,
+  F-832; lit with a light inside in EXP-200, F-840, its top round a hole still not seen, F-842), whether the
   named room wall broke less than its twin's under blasts that were not the same, the quick build, plain Enemy Within.
-- F-831, F-834 (19 December, stage M3a, offline). A made piece's inside faces take the light the game's bake gives a
-  breaking piece's (F-830); the trial for EXP-200 is built on the same day map (F-834). Left: that game run.
+- F-839, F-842 (19 December, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md), stage M3a played by
+  day). A made wall's break is lit as the game's walls' are (F-837, F-838, F-831 played); made rooms with a light
+  inside draw their floors' tops and room-side materials lit (F-840, F-841). Left: a material named on a wall's inside
+  draws stretched in the look's mapping, grass as an olive smear (F-839, KB-153); a raised floor's named top round a
+  hole (one blast took the whole floor, F-842); the roofs whole, the quick build, plain Enemy Within.
 - F-603 (19 December, [EXP-193](experiments/EXP-193-game-materials-by-name-on-made-pieces.md), stage M2's
   trial of game materials by name on made pieces). Every named material drew and lit as its twin, the default material
   where F-594 refuses, and the hazard of a donor's destroyed material left (F-599). Left: whether a made floor lying on
@@ -1101,6 +1105,8 @@ URB_TruckStop_M2bTrial built by the editor's Build, day-lit, each case beside a 
 - **What follows:** the inside faces stay off the offer (the editor's present rule); KB-146 for the look.
 - **The cause read** (19 December, stage M3a, offline): the relight left them out as buried and traced the sun to them
   through the wall, where the game's bake lights them through it (F-830); fixed (F-831), KB-146 out.
+- **Played, EXP-200** (19 December): the same walls' sunlit sills and jambs draw lit and textured, as the game's garage
+  wall's cut faces (F-837, F-838); a material named on them draws, stretched in the look's mapping (F-839, KB-153).
 
 ### F-782 · A named face and a named crown keep their look round a hole, at a second blast and on a prefab
 **Verified** (19 December 2026, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md): T1, T1F (the
@@ -1121,6 +1127,9 @@ URB_TruckStop_M2bTrial built by the editor's Build, day-lit, each case beside a 
 - **The cause read** (19 December, stage M3a, offline): the rooms' upper storeys were closed with no light inside, and
   the game's bake leaves such a room dark too: its buildings are lit by lights placed in them (F-832). KB-145 out; a
   made room takes a light inside, as the game's do.
+- **Played, EXP-200** (19 December): with a light in each storey both floors' tops draw lit from above, R1's dirt and
+  R0's tiles, and the drain pipe's sheet is seen on R1's room side (F-840, F-841). The top round a hole is still not
+  seen: one blast took the whole floor (F-842).
 
 ### F-784 · A raised made floor breaks from below and above as its twin, and a roof breaks keeping its named top
 **Verified** (19 December 2026, [EXP-195](experiments/EXP-195-game-materials-on-zones-by-day.md): R1 against R0,
@@ -1202,9 +1211,12 @@ place and with its own actor left out).
   shows its inside faces as the game's walls show theirs: lit where a light or the sun falls on them, dark elsewhere.
   A material named on them is drawn in that light, so the wall's `inside` zone is offered (stage M3a); a floor's or
   roof's stays off: the game's have no inside faces of their own.
+- **In the game, EXP-200** (19 December): the garage wall's cut top in the sun lit (luma 35 to 46), the store wall's
+  jambs in shade near-black (21); the made walls' alike (F-838).
 
 ### F-831 · A made wall's inside faces were baked black: left out as buried, and traced to the sun through the wall
-**Fixed** (19 December 2026, stage M3a; KB-146 taken out). Not played: EXP-200's trial (F-834) is built for it.
+**Fixed** (19 December 2026, stage M3a; KB-146 taken out). Played in
+[EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md): the breaks lit as the game's walls' (F-837, F-838).
 - **Cause, read back from EXP-195's baked map.** The twin wall's and T1's inside faces (slot 5, 750 texels, 94 to 95%
   buried): lightmap texels 0 in 61 to 72%, the rest the dilation's spill of neighbouring charts; their shadow map of
   the sun lit in 0%, half of them turned to it. A piece the relight lights from nothing (`--fresh-copy`, every made
@@ -1247,6 +1259,8 @@ their roofs, floors and lights; KB-145 taken out).
 - **What follows:** nothing to change in the bake: a made room needs a light inside, as the game's buildings have
   (the map-making skill says so). Keeping the roof's shadow out of the bake would leave a real ceiling under another
   storey lit by the sun through it.
+- **In the game, EXP-200** (19 December): the trial's rooms with a light in each storey draw their floors' tops lit
+  from above, between the store's floor and the garage deck (F-840).
 
 ### F-833 · A build whose sun turned traced the game's own walls' inside faces through their walls
 **Fixed** (19 December 2026, stage M3a, with F-831). Not built or played.
@@ -1254,13 +1268,14 @@ their roofs, floors and lights; KB-145 taken out).
   the level lists to `fresh_shadow_map`, the map's own walls among them: their inside faces were traced with their walls
   in the way, so a break would show them out of the new sun where the game's bake had them in its light (F-830). The
   same rule now traces them through their own piece.
+- EXP-200 (19 December) played a build whose sun was not turned: this rule was not exercised there.
 
 ### F-834 · EXP-200's trial, built offline: the inside faces lit by the sun, the rooms' floors by their lights
-**Built** (19 December 2026, stage M3a; not played). EXP-195's walls and rooms again on URB_TruckStop_EWI by day, built
-quick and baked by the editor's own Build from a schema 24 project: the CROWN wall's twin, T1 (grey brick faces, grass
-named on its inside: the zone offered now), T1F (the faces alone); the two rooms with a point light in each storey
-(brightness 0.35, radius 512); the store's north wall, the garage's east wall, the store's floor and the garage's deck
-read for reference.
+**Built** (19 December 2026, stage M3a; played in EXP-200, below). EXP-195's walls and rooms again on
+URB_TruckStop_EWI by day, built quick and baked by the editor's own Build from a schema 24 project: the CROWN wall's
+twin, T1 (grey brick faces, grass named on its inside: the zone offered now), T1F (the faces alone); the two rooms
+with a point light in each storey (brightness 0.35, radius 512); the store's north wall, the garage's east wall, the
+store's floor and the garage's deck read for reference.
 - **Read back from the baked map:** the three walls' inside faces turned to the sun are lit in the sun's shadow map in
   96.3 to 96.5% of their sub-samples (0% in EXP-195's map); their lightmap is dark by day (median 0) but where a lamp
   of the map reaches (T1F: 46% of texels lit), as the game's walls' (the garage's east wall: its inside faces lit by
@@ -1271,6 +1286,9 @@ read for reference.
   inside faces too (T1 0.91, the twin 2.51): its holes draw their inside faces as bright as its faces.
 - **What follows:** EXP-200 plays it: the holes' sunlit sills and jambs on all three walls against the garage wall's,
   T1's grass on them, the rooms' floors from above against the store's.
+- **Played, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md)** (19 December): as read back, the sunlit
+  inside faces lit and the rooms' floors lit (F-836 to F-843); the grass stretched (F-839). The notes' garage wall tile
+  lies in its doorway (F-838). The quick build was not played.
 
 ### F-835 · The editor's Game look draws a made face named with the cemetery grass black in live light
 **Seen** (19 December 2026, stage M3a, a scratch project on a test server, headless). A made wall's face or inside
@@ -1279,6 +1297,89 @@ the piece is lit live (never built, or changed since the Build); dark olive in t
 baked Build's light. The game draws the same grass on a made wall's face as its twin's light gives (F-780). The look's
 own inside material on the same faces draws lit. Cause not read; KB-123's live light on a model is the likely kin.
 KB-152.
+- **The game, EXP-200:** the same grass on T1's inside faces draws as an olive-brown smear of streaks, not green, in
+  the look's own mapping (F-839); the editor's black in live light stays an editor matter.
+
+### F-836 · EXP-200's trial loads clean and its walls' faces draw as EXP-195's
+**Verified** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md): the baked
+URB_TruckStop_M3aTrial, F-834's build).
+- The log names no trial material: no `bUsedWithStaticLighting`, `DefaultMaterial`, shader-map or `Incorrect
+  destruction materials` line, at the start or after a reload.
+- The three walls from the south with EXP-195's camera: the same picture; a box of T1's sunlit brick reads luma 124.6
+  in both runs. The fix touched the inside faces only, as F-831 read back.
+
+### F-837 · A made wall's break by day: the inside faces turned to the sun are lit and textured, the others dark
+**Verified** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md): T1-twin, T1 and T1F,
+one `ExplodeIt 192 1 35` each, EXP-195's close cameras from the south and the north). F-831 played.
+- The holes are EXP-195's. Their sills (facing up) and the jambs facing east draw a brown streaked face, lit, on all
+  three walls; the jambs facing west stay dark, flat.
+- Luma in the same pixel boxes of both runs' pictures: sunlit sills 36 to 56 (EXP-195: 22 to 27), an east-facing jamb
+  45 to 48 (22), a west-facing jamb 22 (28 to 33).
+- **What follows:** the break draws as the game's (F-838); F-781's black is gone.
+
+### F-838 · The game's own walls' breaks by day are lit and dark as a made wall's now are
+**Measured** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md): TS_WallGarageNorth
+and TS_WallStoreEast, one `ExplodeIt 192 1 35` each, pictured from outside).
+- The notes' tile for the garage wall, (24, 11), lies in the garage's open doorway: one frac actor took 17 and nothing
+  broke. A blast at (24, 13), on the doorway's north piece, blew its upper half off: its cut top, facing up in the sun,
+  draws a lit brown wood-grain face (RGB 53, 40, 26), luma 35 to 46; its end jamb toward the doorway 27.
+- The store's north wall broke to the ground with rubble; its cut jambs in shade draw near-black, 21, with scorch
+  decals round them.
+- Against F-837: our sunlit sills 36 to 56 in the same hue (55, 41, 25), our turned-away jamb 22. The cameras differed
+  in pitch (the garage's -50, ours -30): like faces are compared, not one view.
+- **What follows:** a made wall's break matches the game's walls' by day (F-830's rule, in the game).
+
+### F-839 · A material named on a wall's inside draws stretched in the look's mapping: grass reads as an olive smear
+**Seen** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md): T1's slot 5
+`Grass_GreenYellow` against T1F's look's own, the sills from above with a 10 degree lens).
+- T1's sills: an olive-brown face with smooth smeared streaks running along them, RGB (62, 47, 28); T1F's: a darker
+  brown wood grain with dark flecks, (48, 36, 23). The named material reaches the faces (EXP-195 showed nothing), but
+  no grass is seen: one way of the texture is squeezed over the face's width and the other spread along its length.
+- From the south at 22 degrees T1's inside faces can hardly be told from T1F's and the twin's (70, 53, 30 against 55,
+  41, 25).
+- **What follows:** the zone is harmless as built (it reads as a broken inside), but a user naming a patterned material
+  would not recognise it: the inside faces need a mapping of their own (world-scaled, as the faces') before the zone
+  shows a named material. KB-153.
+
+### F-840 · A made room with a light inside draws its floor's top and its inside walls lit from above
+**Verified** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md): R1 and R0, a point
+light in each storey, the cursor on storey 1, the camera from above). F-832 and F-834 played.
+- R0's floor top its dark grey square tiles, R1's its mottled dirt, evenly lit, neither black nor washed white; the
+  inside wall faces lit pale. Median luma R0 56, R1 48 (EXP-195's same floors 18 and 17, flat black).
+- The game's references from above: the store's floor (white checker tiles under its ceiling lights) 153, the garage
+  deck 29 and 38. Ours sit between them, nearer the deck.
+- The ground storeys, through the cutaway: lit, nothing black.
+- **What follows:** a made room takes a light inside, as the game's buildings do; F-783's black is answered.
+
+### F-841 · A material named on the room side of a made wall is seen, lit by the room's light
+**Verified** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md): R1's south wall, its
+ground storey's room side `DrainPipeA`, from the north with the cursor on the ground storey).
+- Both sides of the doorway show the drain pipe's sheet, brown panels with pipe fittings and round plates, lit; R0's the
+  look's pale wallpaper. EXP-195 never saw it (flat black).
+
+### F-842 · One blast on a made room's raised floor from above took the whole floor, the roof and the upper walls
+**Unclear** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md): `ExplodeIt 192 1 35` on
+storey 1 at the middle of R1 and of R0, 4 by 3 tiles).
+- Each blast left no floor in its room (the ground storey shows through everywhere, `aim --floor 1` falls to the
+  ground), and the roof and most of the upper walls went with it. So the named top round a hole was not seen, and no
+  blast from below could follow.
+- The upper walls' broken tops (the research outpost look's own inside faces) draw a lit brown wood-grain face.
+- **What follows:** a floor's named top round a hole needs a larger room or a smaller blast.
+
+### F-843 · Lit breaks and lit rooms survive a save and a reload
+**Verified** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md): a quicksave after the
+breaks, Load Game from the pause menu).
+- The same views before and after: the walls' picture differs by a mean of 0.02 per pixel, the rooms' by 0.75; every
+  hole and its lit inside faces as before; the log names no material after the load.
+
+### F-844 · Hidden runs: a look-at on a building's wall cuts it away; the post-load cure's Escape opens the pause menu
+**Seen** (19 December 2026, [EXP-200](experiments/EXP-200-breaks-and-rooms-lit-by-day.md); game-test skill).
+- A `ViewLocation` on a game building's wall line, or inside it, drew that building with its walls and roof cut away, at
+  a lens of 15 to 70 degrees; a look-at a few tiles outside the building with a narrow lens showed its wall whole.
+- After a load the console worked at once; the `key ESCAPE` of F-818's cure, sent anyway, opened Long War's pause menu,
+  and one more `key ESCAPE` closed it.
+- On URB_TruckStop_EWI `SetCameraYaw` 25 looked along -x, at the garage's east wall from outside (295 along +y and 115
+  along -y, as in EXP-195).
 
 ### F-463 · A material's world repeat belongs to its uses, not to it alone
 **Measured** (18 December 2026, offline: the material index over the whole install, audit A2;
