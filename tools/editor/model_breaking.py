@@ -12,7 +12,8 @@ compiler's families (tools/repo/structure.json): ModelEdits (model_edits.py) ask
                                     hide), or (None, None) for a model whose asset stays whole, a durability on which
                                     is ignored with a warning
     .words(out)                     what the compile note says of it: how it breaks and what it leaves
-    .report(out)                    the report's row of it: {health, invincible, wreck, effect, blast, burnsFirst, cuts}
+    .report(out)                    the report's row of it: {health, invincible, wreck, effect, blast, burnsFirst, cuts,
+                                    bakedShadow}
     .assets()                       the native edit's `breakAssets` ([{path, donor: {package}}]): every effect and
                                     sound a breaking model plays, each with a map that holds it (break_presets.DONORS);
                                     the Build brings the ones the map being built lacks (transplant.stage_edit)
@@ -51,6 +52,10 @@ class ModelBreaks:
         health, invincible = asset_breaks.hit_points(record, durability)
         first = dict(version=model_breaks.VERSION, health=health, presets=break_presets.VERSION,
                      light=model_breaks.wreck_light(), **({'invincible': True} if invincible else {}))
+        # (no baked shadow: every cut's component casts none into the bake, stage B2)
+        shadow = asset_breaks.baked_shadow(record)
+        if shadow == 'none':
+            first['shadow'] = 'none'
         others = dict(first)
         words = []
         wreck = self.wreck(rec, out, record, scale, where, pose)
@@ -86,12 +91,14 @@ class ModelBreaks:
         for path in break_presets.assets_of(first.get('effect'), first.get('blast'), first.get('burnsFirst')):
             if path not in self.plays:
                 self.plays.append(path)
+        if shadow == 'none':
+            words.append('casts no baked shadow')
         if cuts > 1:
             words.append('as %d actors that break as one' % cuts)
         self.rows[short(out)] = dict(health=health, invincible=invincible, wreck=(wreck or {}).get('asset'),
                                      effect=first.get('effect'), blast=first.get('blast'),
                                      burnsFirst=break_presets.burns(first['blast'], first.get('burnsFirst'))
-                                     if 'blast' in first else None, cuts=cuts)
+                                     if 'blast' in first else None, cuts=cuts, bakedShadow=shadow)
         self.said[short(out)] = '%s hit points%s, and %s' % (
             f'{health:,}', ' (indestructible)' if invincible else '', ', '.join(words))
         return first, others

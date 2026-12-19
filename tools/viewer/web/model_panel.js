@@ -21,7 +21,7 @@ export function changedWords(aid, build) {
   return found ? `Changed in your library since this map's last Build (${found.words}): build again to bring it in.` : '';
 }
 
-export function createModelPanel({ $, models, roots, lastBuildOf, lightOf, restore = null, importer = null }) {
+export function createModelPanel({ $, models, roots, lastBuildOf, lightOf, restore = null, importer = null, wreck = null }) {
   onHub('select-sections', 'model', root => { $('modelBox').hidden = !isModel(root?.userData.source); });
   onHub('select-piece', 'model', (root, obj) => { if (isModel(obj)) panel(obj); });
   onHub('select-chips', 'model', (chips, root) => {
@@ -62,6 +62,8 @@ export function createModelPanel({ $, models, roots, lastBuildOf, lightOf, resto
       $('modelImport').hidden = !importer;
       $('modelImport').onclick = () => importer?.();
     }
+    // (how it breaks, its presets by name, Open the asset and Show the wreck: model_wreck.js)
+    wreck?.panel(obj);
     $('modelHow').textContent = missing
       ? 'A missing model still picks, moves, turns, copies and deletes as any piece; its place, turn and size are kept in the project.'
       : 'A model of your library, drawn in its own mesh and textures. Size and Mirror change this placement only, never the model; '

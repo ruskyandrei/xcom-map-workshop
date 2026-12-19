@@ -2,8 +2,12 @@
 // the server (bake_preview.py), what makes a preview stale and how that is said, the light chip's words and the cost
 // said before a bake runs. The wiring is asset_bake.js.
 
-// the edit's fields that change what a Bake preview makes (asset_writes.EDITABLE but the name and the tags)
+// the edit's fields that change what a Bake preview makes (asset_writes.EDITABLE but the name and the tags); and its
+// break, by its baked shadow alone (asset_breaks.py bakedShadow: a model of none casts nothing into the bake)
 export const BAKE_FIELDS = Object.freeze(['size', 'pivot', 'slots', 'collision', 'light', 'flags']);
+const shadowOf = breaks => (breaks?.bakedShadow === 'none' ? 'none' : 'kept');
+// (the request's baked shadow: the break it sends, or as saved where it sends none)
+const shadowAsked = request => ('breaks' in (request?.changes ?? {}) ? shadowOf(request.changes.breaks) : null);
 const FIELD_WORDS = Object.freeze({ size: 'its size', pivot: 'its pivot', slots: 'a glow strength', collision: 'its collision',
                                     light: 'its light density', flags: 'its flags' });
 
@@ -14,6 +18,8 @@ const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 export function bakeRequest({ record, base, edit, stage, turn = 0 }) {
   const changes = {};
   for (const k of BAKE_FIELDS) if (!same(base[k], edit[k])) changes[k] = structuredClone(edit[k]);
+  // (the whole break, so the server's draft is one a save would take, sent only where its baked shadow changed)
+  if (shadowOf(base.breaks) !== shadowOf(edit.breaks)) changes.breaks = structuredClone(edit.breaks ?? null);
   return { revision: record.revision, digest: record.digest, changes, stage: structuredClone(stage), turn };
 }
 
@@ -24,6 +30,7 @@ export function staleReasons(baked, now) {
   if (baked.revision !== now.revision || baked.digest !== now.digest) return ['the model was saved or reimported since'];
   const out = [];
   for (const k of BAKE_FIELDS) if (!same(baked.changes[k], now.changes[k])) out.push(FIELD_WORDS[k]);
+  if (shadowAsked(baked) !== shadowAsked(now)) out.push('its baked shadow');
   if (!same(baked.stage?.sun, now.stage?.sun)) out.push('the sun');
   if (!same(baked.stage?.light, now.stage?.light)) out.push(now.stage?.light && baked.stage?.light ? 'the test light' : now.stage?.light ? 'the test light switched on' : 'the test light switched off');
   if (baked.turn !== now.turn) out.push('its turn');

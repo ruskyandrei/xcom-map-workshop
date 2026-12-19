@@ -52,6 +52,7 @@
     <symbol id="i-tiles" viewBox="0 0 24 24"><path d="M3.5 3.5h17v17h-17zM3.5 9.2h17M3.5 14.8h17M9.2 3.5v17M14.8 3.5v17"/><path d="M9.2 9.2h5.6v5.6H9.2z" fill="currentColor"/></symbol>
     <symbol id="i-lightmap" viewBox="0 0 24 24"><path d="M4 5.5l7-2 9 3v12l-9 2-7-3z"/><path d="M4 5.5l7 3 9-2M11 8.5v12"/><path d="M6.5 9.2l2.5 1M6.5 12.6l2.5 1M13.8 10.8l3.5-.9M13.8 14.4l3.5-.9" opacity=".7"/></symbol>
     <symbol id="i-gamecam" viewBox="0 0 24 24"><path d="M3 8.5h11v8H3z"/><path d="M14 11l6-3v9l-6-3"/><path d="M6 20.5l3-4 3 4" opacity=".7"/></symbol>
+    <symbol id="i-wreck" viewBox="0 0 24 24"><path d="M3.5 19.5h17"/><path d="M5.5 19.5v-4.5l4-2.5 2.5 3 3-4.5 3.5 3v5.5"/><path d="M8.5 9l1.5-4M12.5 8.5l2-3.5M16.5 10l3-2" opacity=".7"/></symbol>
     <symbol id="i-collision" viewBox="0 0 24 24"><path d="M4.5 8.5l7.5-4 7.5 4v8l-7.5 4-7.5-4z" stroke-dasharray="2.4 1.8"/><path d="M8 12.5h8M12 8.5v8"/></symbol>
     <symbol id="i-prefab" viewBox="0 0 24 24"><path d="M12 3.500l7 3.800v7.400l-7 3.800-7-3.800V7.300z"/><path d="M5 7.300l7 3.800 7-3.800M12 11.100v7.400"/><path d="M8.500 21h7"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 11v5.500M12 7.600v.4"/></symbol>
@@ -128,6 +129,12 @@
             <button id="editCollision" type="button" title="Collision view (Shift+O): what the game collides with of the model open in the asset view, drawn over it" aria-pressed="false" hidden><svg class="i"><use href="#i-collision"/></svg><span>Collision</span><kbd>Shift+O</kbd></button>
             <button id="editTiles" type="button" title="Tiles view (Shift+I): a forecast of what one placement of the model open in the asset view does to the tiles round it, drawn on the floor: tiles filled, filled in part, floors on it, each side's cover high or low, and tiles beside it with no cover from it; R turns it a quarter. After a Bake preview it reads that build's own tiles" aria-pressed="false" hidden><svg class="i"><use href="#i-tiles"/></svg><span>Tiles</span><kbd>Shift+I</kbd></button>
             <button id="editLightmap" type="button" title="Lightmap view (Shift+M): the Build's own lightmap layout of the model open in the asset view, at the light density chosen in its Light section: each mesh's texels as a checker and the edges where a chart ends" aria-pressed="false" hidden><svg class="i"><use href="#i-lightmap"/></svg><span>Lightmap</span><kbd>Shift+M</kbd></button>
+            <button id="editWreck" type="button" title="Wreck view (Shift+K): the wreck of the model open in the asset view, drawn over the whole model pivot on pivot, to move, turn and size against this model with the gizmo (G, R, H); its tiles and cover, or the whole model's, on the floor. Shown while the model leaves a wreck" aria-pressed="false" hidden><svg class="i"><use href="#i-wreck"/></svg><span>Wreck</span><kbd>Shift+K</kbd></button>
+            <div id="wreckFlyout" class="viewsub" role="group" aria-label="Wreck view">
+              <label class="check" title="The whole model drawn as its edges, the wreck solid over it; unticked, the whole model faint"><input id="wreckOutline" type="checkbox" checked> The whole model as an outline</label>
+              <div class="flytext">Tiles and cover of:</div>
+              <div id="wreckTilesOf" class="seg"><button type="button" data-of="none" aria-pressed="false" title="No tiles drawn">None</button><button type="button" data-of="whole" aria-pressed="false" title="What the whole model does to the tiles round it: a forecast">Whole</button><button type="button" data-of="wreck" class="on" aria-pressed="true" title="What its wreck does to them where it stands, its top a floor: the cover a break leaves">Wreck</button></div>
+            </div>
             <button id="editBuildings" type="button" title="Buildings view (Shift+B): the boxes that make pieces a building for the game, to draw, stretch, move and tie to a building and a floor. While it is on only boxes are selected, never a piece" aria-pressed="false"><svg class="i"><use href="#i-building"/></svg><span>Buildings</span><kbd>Shift+B</kbd></button>
             <button id="editLights" type="button" title="Lights view (Shift+L): the map's lights, to select, move, recolour, copy and delete. While it is on only lights are selected, never a piece" aria-pressed="false"><svg class="i"><use href="#i-light"/></svg><span>Lights</span><kbd>Shift+L</kbd></button>
             <div id="lightsFlyout" class="viewsub" role="group" aria-label="Lights view">
@@ -518,6 +525,8 @@
         <div id="modelLight" class="lightnote" hidden></div>
         <div id="modelChanged" class="lightnote warn" hidden></div>
         <div id="modelExtra" class="lightnote" hidden></div>
+        <div id="modelBreak" class="lightnote" hidden></div>
+        <div id="modelActs" class="row" hidden><button id="modelOpen" type="button" title="Open its asset in the asset view: where it is set to break, its wreck, its effect and its blast">Open the asset</button><button id="modelWreck" type="button" aria-pressed="false" title="Draw its wreck where it stands, at its turn, size and the asset's offset, as it is left once it breaks: the map is not changed" hidden>Show the wreck</button></div>
         <div id="modelMissing" class="modelmissing" hidden><strong id="modelMissingHead"></strong><span id="modelMissingText"></span>
           <div class="row"><button id="modelRestore" type="button" title="Put the deleted model back in your library under its id: every placement of it draws again" hidden>Restore</button><button id="modelImport" type="button" title="Import its .glb file into your library (the Open window's Assets side)">Import…</button></div></div>
         <div id="modelHow" class="lightnote how"></div>
@@ -533,6 +542,7 @@
           <input id="durabilityHP" type="number" aria-label="Custom HP" aria-describedby="durabilityUnits" min="1" max="2147483647" step="1" placeholder="Enter HP" hidden>
         </div>
         <div id="durabilityNote" class="lightnote"></div>
+        <div class="row" id="durabilityOpenRow" hidden><button id="durabilityOpen" type="button" title="Open its asset in the asset view, whose Breaking section sets it to break">Open the asset to make it break</button></div>
         <div class="lightnote how">Default uses the piece’s own settings. Custom sets starting HP. Each wall or floor fragment has its own HP and a blast can hit it several times. Indestructible stops battle damage. Break still edits starting damage, and linked pieces can still follow their parent.</div>
       </div>
       <div id="pieceBreakBox" class="lightbox" hidden>

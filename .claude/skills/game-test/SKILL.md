@@ -254,6 +254,12 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
     debris or sparks; `slomo` did not help. A `shot` put into the blast's own console line (`... | shot`) is taken in
     that frame but stays as the game's `ScreenShotNNNNN.bmp` in `XComGame\Screenshots\PCConsole` (collect and delete
     it yourself). For a sound that plays once, put `console ListWaves` as the step right after the blast (F-629).
+  - That frame is the only early one: the next step's picture is 5.5 s on, `slomo` changes nothing and `key F9` writes
+    no picture. aim's camera has the cursor at the picture's top-left corner: to frame a case, put the soldier on its
+    far side or on its top (`aim ... --floor 1 "console TeleportToCursor"`) and blast from about three tiles off.
+  - Whether a break played its effects and sounds: `getall XComDestructibleActor_Action_PlayEffectCue bActivated` (and
+    `..._PlaySoundCue`) and the emitter pool's `getall ParticleSystemComponent Template` afterwards; a `getall` in the
+    blast's own line sees none of them yet (F-728).
   - Negative numbers need no `--`: `aim -- -135 527 ...` loses the steps without a word.
 - **A made floor in a picture**: take it by `aim` (the camera straight down on a soldier) beside a picture taken the
   same way before the hit; with `ViewLocation` the cutaway can hide a made floor even when it is whole (EXP-120).
@@ -277,7 +283,8 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   with `PYTHONIOENCODING=utf-8`.
 - A map's pods may stand where its notes did not expect, and aliens scamper onto and against placed models: read
   `getall XGUnit Location` first, and kill those by the checks with `ExplodeIt 32..170 50 0` on their tiles (world
-  damage 0 breaks nothing), keeping one pod alive and far away so the mission goes on.
+  damage 0 breaks nothing), keeping one pod alive and far away so the mission goes on. Far from every car too: a car
+  blown at a turn's change killed the last alien beside it and ended EXP-198's mission.
 - A move ordered onto a tile with a prop ends on a tile beside it: `goto` then says where he is.
 
 ### Sounds

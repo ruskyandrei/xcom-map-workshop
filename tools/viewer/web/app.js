@@ -108,6 +108,7 @@ import { createModelWiring, modelMeshes } from './model_wiring.js';
 import { isModel, missingNotes as modelNotes } from './made_models.js';
 import { createModelsTab } from './models_tab.js';
 import { createModelPanel } from './model_panel.js';
+import { createModelWreck } from './model_wreck.js';
 import { createModelLight } from './model_light.js';
 import { moveWords, typedStep } from './snap_steps.js';
 import { keepView, recall, remember, rememberView, savingDefault, viewDefault } from './storage.js';
@@ -280,8 +281,11 @@ const models = createModelWiring({ buildRoot, gizmo, gltfLoader, loaded, materia
 // a placed model's baked light (model_light.js): its light layout asked for, each placement lit by the last Build's
 // light part by part or live and why (decided in the Game look's plan, build_light.js)
 const modelLight = createModelLight({ models, refresh: () => refreshBaked(), reselect: id => select(id, false, true) });
+// a placed model that breaks (model_wreck.js): its presets named, Open the asset, Show the wreck and its blast's ring
+const modelWreck = createModelWreck({ $, content, flashHint: message => flashHint(message), models, previewGroup: (...a) => previewGroup(...a),
+  selection: () => gizmo.selection(), open: id => assetView.open(id) });
 // a placed model's Model section of the piece panel (model_panel.js)
-createModelPanel({ $, models, roots, lastBuildOf: () => (lastBuild?.project === project?.doc.id ? lastBuild : null),
+createModelPanel({ $, models, roots, lastBuildOf: () => (lastBuild?.project === project?.doc.id ? lastBuild : null), wreck: modelWreck,
   // (a missing model's ways back: its deleted copy restored, every placement drawn again; or the Assets side's import)
   restore: (entry, aid) => restoreModel(entry).then(() => { flashHint(`Restored ${aid}`); return models.refreshAsset(aid); })
     .then(() => { assetWindow.changed(aid); modelsTab?.refresh(); select(selected, false, true); })
@@ -311,7 +315,9 @@ groupChip.hidden = true;
 const { flagContract, flagKey, flagSource, resetFlags } = createFlagsPanel({
   $, boxOf, gizmo, tileCorner, allBuildings: () => allBuildings(), flashHint: message => flashHint(message),
   // (made further down: called through, since they are not made yet while this runs)
-  ownSize: () => ownSize(), select: (id, add, keep) => select(id, add, keep) });
+  ownSize: () => ownSize(), select: (id, add, keep) => select(id, add, keep),
+  // (a placed model that stays whole: its Durability row opens its asset, made further down)
+  openAsset: id => assetView.open(id) });
 const poseInputs = ['posX','posY','posZ','rotP','rotY','rotR'].map($);
 // After any trial edit, undo or selection: the highlight, the pose fields, the tool states and the edit status.
 // Undo, redo and the "not saved" chip appear only once something has changed.
@@ -889,7 +895,8 @@ const { lightButton, rememberNormalSwitches, setNormalView, syncLights, viewByKe
   setEffectsShown, setExaltShown, setLightsShown, setSpawnsShown, setVolumesShown, setZonesShown, spawnLayer, spawnPanel, spawnsShown,
   zonesPickedHere, setDiagonalShown: on => setDiagonalShown(on), patchesServed: () => patchesServed(),
   setPatchesShown: on => setPatchesShown(on), setTacticalShown: on => tactical.toggle(on), setCollisionShown: on => assetView.setCollision(on),
-  setTilesShown: on => assetView.setTiles(on), setLightmapShown: on => assetView.setLightmap(on) });
+  setTilesShown: on => assetView.setTiles(on), setLightmapShown: on => assetView.setLightmap(on),
+  setWreckShown: on => assetView.setWreck(on), wreckServed: () => assetView.wreckServed() });
 // The Diagonal cover view (diagonal_wiring.js): the marks drawn, picked, switched, turned, moved with its gizmo and
 // deleted, the Add panel's Diagonal cover entry and its placing, its panel; after
 // the views, whose switches it calls.
@@ -947,7 +954,9 @@ const { addLarge, announceCarried, boxMatrix, carryCopy, chooseEntry, chooseLibr
 // is, with its selection and camera, until it is closed; after the clipboard, whose drawn copy and placing it uses.
 const assetView = createAssetView({
   $, alongLine, banner, camera, content, controls, flashHint, gizmo, hasExtension, hemisphere, models, previewGroup, programFrame, projector,
-  renderer, restingHint, select, setLibraryScope, showPieces, sun, viewport, world, importer: () => assetImport,
+  renderer, restingHint, select, setLibraryScope, showPieces, sun, viewport, world, importer: () => assetImport, ghostLikeness,
+  // (a model's card picture for the Breaking section's pop-over: the Models tab's, made further down)
+  pictureOf: m => modelsTab.pictureOf(m),
   // (the map's lights, sun and fog set again as its look has them: the asset view's stage light leaves them on Close)
   relight: () => { applyLighting(); updateFog(); },
   mapName: () => (builderMode ? builder.doc?.name ?? 'the prefab' : mapLabel(activeMapId) || 'the map'),
@@ -1211,7 +1220,7 @@ async function startScene({ parameters, familiesAsked, mapName, opening, read = 
   // a copy carried from the last map or prefab: the hint says once that Ctrl+V places it here (clipboard.js)
   announceCarried();
   window.viewer = createTestApi({
-    setDiagonalShown, pickedMarks, pickMarks, diagonalGizmo, diagonalWarnings, showOpen, precachePictures,
+    modelWreck, setDiagonalShown, pickedMarks, pickMarks, diagonalGizmo, diagonalWarnings, showOpen, precachePictures,
     setPatchesShown, patchesState, patchPartsAt, pickLevel, pickChange, pickArea,
     pageTables: () => ({ meshes: geometryCache.size, materials: materialCache.size, textures: texturePromises.size, records: libraryRecords.size }),
     models, modelsTab, assetView, assetWindow, modelLight, zones, setWall,
@@ -1678,6 +1687,7 @@ renderer.setAnimationLoop(() => {
   updateSunShadows();
   tactical.tick(now);
   assetView.tick();     // (the asset view: the map kept aside, its handles following the camera)
+  modelWreck.tick();    // (a placed model's shown wreck kept on it, its blast's ring while it is picked)
   if (!restoringProject && needsDraw(now)) {
     // (the asset view draws its model its own way: its Bake preview's light, its Source look and Compare's divider)
     if (assetView.isOpen) assetView.draw(drawFrame); else drawFrame();
