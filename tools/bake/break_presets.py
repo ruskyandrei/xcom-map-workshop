@@ -197,8 +197,8 @@ TILE = 96.0
 # in the game.
 OFFERED = {
     ('blast', 'car'): ('played', 'EXP-194: a car\'s look, sound and damage, two in a group, burns first'),
-    ('blast', 'small'): ('built', 'EXP-198: seen and heard, but its 96 from the middle reached nothing beyond a model '
-                                  'two tiles across (F-726)'),
+    ('blast', 'small'): ('played', 'EXP-201: counted from the model\'s sides, it hurt a soldier and broke a can inside its '
+                                   'reach and nothing outside it (F-738); the page draws that reach (stage B3)'),
     ('blast', 'large'): ('played', 'EXP-198: a fireball, burning pieces and its sound; a can and most of a made wall '
                                    'broken (F-726)'),
     ('effect', 'dust'): ('played', 'EXP-198: a few chunks in the blast\'s frame and its sound, no dust cloud: shown as '

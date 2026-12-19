@@ -15,6 +15,11 @@ back; a model that stays whole saying so and opening its asset. In the prefab bu
 game install is set: the project saved and built quick, and the built map read back (the actor's class, its toughness,
 the wreck's mesh and offset, the blast's actions, its baked shadow).
 
+The small blast's true reach (stage B3, check_small): a model one tile across and one three tiles across, each set to
+the small blast; its ring and tiles in the asset view, and round a placement of each at scale 1 and 2 in the map, held
+to the Build's request (the project saved and compiled by the compiler itself over the run's scratch library and cache:
+its footprint, the blast's place and radius break_presets.placed_blasts gives).
+
 The run's server holds the fixture model in its scratch assets folder (browser_smoke.py ALL_RUNS: assets=True); a
 server without it skips the check. Every model it makes is named after the run, so it runs again on the same server."""
 import json
@@ -91,9 +96,8 @@ def check_left_out(page, m):
     with what the Build does with it, changed to None from there."""
     choices = page.evaluate(f"() => fetch('/assets/models/{m['breaker']}/breaks.json', {{ cache: 'no-store' }}).then(r => r.json())")
     left = next((('effect', r) for r in choices['effects'] if not r['offered']), None) or next((('blast', r) for r in choices['blasts'] if not r['offered']), None)
-    if left is None:
-        return skip('breaking', 'a preset the record names and this editor does not offer: every preset is offered')
-    kind, row = left
+    # (every preset is offered since stage B3: a name of a newer editor's, which this one does not know, stands for it)
+    kind, row = left or ('effect', dict(name='lightning', label='Lightning'))
     status = page.evaluate("""async ([id, kind, name]) => { const r = await (await fetch(`/assets/models/${id}.json`, { cache: 'no-store' })).json();
         return (await fetch(`/assets/models/${id}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ expectedRevision: r.revision, changes: { breaks: { ...r.breaks, [kind]: name } } }) })).status; }""", [m['breaker'], kind, row['name']])
@@ -171,7 +175,8 @@ def check_fold(page, m):
     offered_blasts = [r['name'] for r in blasts if r['offered']]
     assert shown == ([''] + offered_blasts if offered_blasts else []), shown
     not_named(page, [r for r in blasts if not r['offered']])
-    blast = next(iter(offered_blasts), None)
+    # (the car's, two rings, where it is offered: the small one is check_small's)
+    blast = 'car' if 'car' in offered_blasts else next(iter(offered_blasts), None)
     if blast is None:
         return skip('breaking', 'no blast preset is offered: its ring and warning')
     page.locator(f'#assetPanel .blastseg button[data-blast="{blast}"]').click()
@@ -420,9 +425,151 @@ def read_back(path, m, blast, b, wreck):
     kinds = [e['cls'] for e in d['destroyed']]
     damage = [e['properties'] for e in d['destroyed'] if e['cls'] == 'RadialDamage']
     assert 'PlayEffectCue' in kinds and damage and all(x['DamageRadius'] > 0 and x['DamageAmount'] > 0 for x in damage), d['destroyed']
-    if b.get('burnsFirst', True):
+    import break_presets
+    if break_presets.burns(blast, b.get('burnsFirst')):
         assert any(e['cls'] == 'DamageOverTime' for e in d['damaged']), d['damaged']
     return d
+
+
+def scratch_folders(ctx):
+    """(the run's scratch assets folder, its cache) as its settings name them (browser_smoke.py --all writes them beside
+    the run's picture), or None."""
+    folder = Path(ctx.args.screenshot).parent if ctx.args.screenshot else None
+    settings = folder / 'settings.json' if folder else None
+    if not settings or not settings.is_file():
+        return None
+    got = json.loads(settings.read_text(encoding='utf-8'))
+    return (Path(got['assets']), Path(got['cache'])) if got.get('assets') and got.get('cache') else None
+
+
+def requests_of(doc, assets, cache):
+    """{actor: the Build's request of a breaking placement's first cut (model_breaks.check's)} of the project `doc`, as
+    the compiler makes it over the scratch library `assets` and the export of its map in `cache`."""
+    for folder in (HERE.parents[1] / 'editor', HERE.parents[1] / 'bake', HERE.parents[1], HERE.parent):
+        if str(folder) not in sys.path:
+            sys.path.insert(0, str(folder))
+    import tempfile
+    import asset_pins
+    import compiler
+    from asset_store import AssetStore
+    scene_path, scene = compiler.find_export(cache, doc)
+    with tempfile.TemporaryDirectory(prefix='breaking-pins-') as pins_folder:
+        pins = asset_pins.capture(AssetStore(assets), doc, Path(pins_folder))
+        pins.cache = cache
+        spec, report = compiler.compile_project(doc, scene, assets=pins)
+    assert spec is not None, report.get('errors')
+    out = {}
+    for o in spec['objects']:
+        if o['type'] != 'copy':
+            continue
+        for label, gen in zip(o['labels'], o.get('generated') or []):
+            if gen and gen.get('kind') == 'model' and gen['build'].get('breaks', {}).get('blast'):
+                out[label] = gen['build']['breaks']
+    return out
+
+
+def check_small(ctx, fixture, stamp):
+    """The small blast's ring in the asset view and round placements of a model one tile across and one three tiles
+    across, at scale 1 and 2, against the Build's request (the module's notes)."""
+    errors = []
+    page = open_viewer(ctx.browser, ctx.page.url, errors)
+    try:
+        choices = page.evaluate(f"() => fetch('/assets/models/{fixture}/breaks.json', {{ cache: 'no-store' }}).then(r => r.json())")
+        small = next((r for r in choices['blasts'] if r['name'] == 'small'), None)
+        if not small or not small['offered']:
+            return skip('breaking', 'the small blast\'s ring against the Build: it is not offered')
+        made = {}
+        for role, factor in (('one', 1), ('three', 3)):
+            name = f'Small blast {role} {stamp}'
+            aid = page.evaluate("""([fixture, name]) => fetch(`/assets/models/${fixture}/duplicate`, { method: 'POST',
+                headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) }).then(r => r.json()).then(j => j.id)""", [fixture, name])
+            status = page.evaluate("""async ([id, factor]) => { const r = await (await fetch(`/assets/models/${id}.json`, { cache: 'no-store' })).json();
+                return (await fetch(`/assets/models/${id}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ expectedRevision: r.revision, changes: { size: (r.size ?? 1) * factor, breaks: { hitPoints: 10, blast: 'small' } } }) })).status; }""", [aid, factor])
+            assert status == 200, status
+            made[role] = dict(id=aid, name=name)
+        # the asset view: its ring from the model's own box, at its own size
+        for role, m in made.items():
+            open_model(page, m['id'])
+            open_fold(page)
+            page.wait_for_function("() => viewer.assetView.info().breaking.ring && viewer.assetView.info().breaking.footprint", timeout=30000)
+            b = breaking(page)
+            box = b['footprint']
+            across = max(box[1] - box[0], box[3] - box[2])
+            assert abs(across - 96 * (1 if role == 'one' else 3)) < 12, (role, box)
+            [ring] = b['ring']['rings']
+            assert abs(ring['radius'] - (48 + across / 2)) < 0.11, (ring, box)
+            assert abs(ring['at'][0] - (box[0] + box[1]) / 2) < 0.11 and abs(ring['at'][1] - (box[2] + box[3]) / 2) < 0.11, (ring, box)
+            assert b['ring']['tiles'] > 0
+            # (its warning says the reach as the compile does: radius and how far past the model's sides)
+            words = page.locator('#assetPanel .flagsask.blast').inner_text()
+            assert f"radius {ring['radius']:g}" in words and 'beyond its sides' in words, words
+            m.update(stage=ring, box=box)
+            page.locator('#assetButton').click()
+            page.locator('#assetClose').click()
+            page.wait_for_function('() => !viewer.assetView.isOpen', timeout=60000)
+        # the map: each placed twice, the second sized to 2 (Link axes, Snap off: a typed length, nothing rounded)
+        set_snap(page, 'off')
+        page.evaluate("() => { const t = document.querySelector('#sizeLink'); if (t && !t.checked) t.click(); }")
+        spots = dict(one=((0.4, 0.5), (0.48, 0.62)), three=((0.62, 0.45), (0.7, 0.62)))
+        for role, m in made.items():
+            m['placed'] = []
+            for k, at in enumerate(spots[role]):
+                before = {pid for pid, _ in page.evaluate(MODELS)}
+                place(page, m['name'], at)
+                pid = next(pid for pid, asset in page.evaluate(MODELS) if pid not in before)
+                if k == 1:
+                    page.evaluate('id => viewer.select(id)', pid)
+                    # (the drawn box's length along x, which the Size tool sizes: twice it, all three axes linked)
+                    drawn = page.evaluate("id => fetch(`/assets/models/${id}.json`, { cache: 'no-store' }).then(r => r.json()).then(r => r.facts.box)", m['id'])
+                    assert page.evaluate('v => viewer.typedSize(0, v)', 2 * (drawn[3] - drawn[0]))
+                    page.wait_for_function("id => { const s = viewer.modelOf(id).generated.scale; return s && s.every(v => Math.abs(v - 2) < 0.02) && viewer.modelMeshReady(id); }", arg=pid, timeout=60000)
+                m['placed'].append(pid)
+        rings = {}
+        for role, m in made.items():
+            for pid in m['placed']:
+                page.evaluate('id => viewer.select(id)', pid)
+                page.wait_for_function("id => viewer.modelWreck.info().rings.some(r => r.id === id && r.blast === 'small')", arg=pid, timeout=30000)
+                got = next(r for r in page.evaluate('() => viewer.modelWreck.info()')['rings'] if r['id'] == pid)
+                assert got['tiles'], got
+                rings[pid] = got
+                page.wait_for_function("() => document.querySelector('#modelBreak').textContent.includes('Blast: small')", timeout=20000)
+        page.evaluate('() => viewer.select(null)')
+        # (the larger placement reaches more of the map's tiles)
+        for m in made.values():
+            assert len(rings[m['placed'][1]]['tiles']) > len(rings[m['placed'][0]]['tiles']), [len(rings[p]['tiles']) for p in m['placed']]
+        folders = scratch_folders(ctx)
+        if folders is None:
+            return skip('breaking', 'the small blast\'s ring against the Build\'s request: needs the run\'s scratch library and cache (--all)')
+        key(page, 'Control+s')
+        page.wait_for_selector('#fileDialog:not([hidden])')
+        type_project_name(page, f'Smoke small blast {stamp}')
+        page.locator('#fileName').press('Enter')
+        page.wait_for_function('() => viewer.project()?.revision === 1 && !viewer.project().dirty', timeout=60000)
+        pid_project = page.evaluate('viewer.project().id')
+        doc = page.evaluate("id => fetch(`/projects/${encodeURIComponent(id)}/project.json`, { cache: 'no-store' }).then(r => r.json())", pid_project)
+        doc = doc.get('doc', doc)
+        # (each placement by its model and whether it is the one sized to 2; the Build's request is its actor's, by the
+        # actor's short name)
+        actors = {(a['generated']['model']['asset'], bool(a['generated'].get('scale'))): a['actor'].split('.')[-1]
+                  for a in doc['added'] if a.get('generated', {}).get('kind') == 'model'}
+        requests = requests_of(doc, *folders)
+        import break_presets
+        for role, m in made.items():
+            for k, pid in enumerate(m['placed']):
+                request = requests[actors[(m['id'], k == 1)]]
+                [(radius, _, middle)] = break_presets.placed_blasts('small', request['footprint'])
+                ring = rings[pid]['rings'][0]
+                assert abs(rings[pid]['radius'] - radius) < 0.05 and abs(ring['radius'] - radius) < 0.05, (role, k, rings[pid], radius)
+                assert abs(ring['at'][0] - middle[0]) < 0.05 and abs(ring['at'][1] - middle[1]) < 0.05, (role, k, ring, middle)
+                if k == 0:
+                    # (the asset view's ring, at the model's own size, is the Build's at scale 1)
+                    assert abs(m['stage']['radius'] - radius) < 0.05, (role, m['stage'], radius)
+            one, two = (rings[p]['radius'] - 48 for p in m['placed'])
+            assert abs(two - 2 * one) < 0.5, (role, one, two)
+        assert not errors, errors
+    finally:
+        page.close()
 
 
 def check_breaking(ctx):
@@ -453,6 +600,7 @@ def check_breaking(ctx):
         finally:
             builder.close()
         check_build(page, m, blast, b, stamp)
+        check_small(ctx, FIXTURE, stamp)
         assert not errors, errors
     finally:
         page.close()

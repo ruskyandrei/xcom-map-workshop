@@ -64,14 +64,14 @@ class Commands(fx.Computer):
         presets = answer['data']['breakPresets']
         self.assertEqual([r['name'] for r in presets['effects'] if r['offered']],
                          ['dust', 'metal', 'splinters', 'glass', 'sparks', 'fire'])
-        self.assertEqual([r['name'] for r in presets['blasts'] if r['offered']], ['car', 'large'])
+        self.assertEqual([r['name'] for r in presets['blasts'] if r['offered']], ['small', 'car', 'large'])
         self.assertEqual(next(r['label'] for r in presets['effects'] if r['name'] == 'dust'), 'Rubble')
         notes = ' '.join(f['message'] for f in answer['findings'] if f['code'] == 'breaks')
         self.assertIn('Rubble: chunks of rubble', notes)
         self.assertNotIn('break-preset-waits', [f['code'] for f in self.asset('check', 'crate')[1]['findings']])
         import asset_break_commands
         self.assertEqual(asset_break_commands.preset_words('effect'), 'dust (Rubble), metal, splinters, glass, sparks, fire')
-        self.assertEqual(asset_break_commands.preset_words('blast'), 'car, large; not offered yet: small')
+        self.assertEqual(asset_break_commands.preset_words('blast'), 'small, car, large')
         # (sparks, offered since EXP-201, is set and built with nothing said of a game run)
         self.assertEqual(self.asset('set', 'crate', '--effect', 'sparks')[0], 0)
         self.assertEqual(self.store.load('model', 'crate')['breaks']['effect'], 'sparks')

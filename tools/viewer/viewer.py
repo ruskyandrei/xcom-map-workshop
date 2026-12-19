@@ -1443,9 +1443,10 @@ class Handler(SimpleHTTPRequestHandler):
             if isinstance(exchanged, asset_exchange.Zip):
                 self.send_bytes(exchanged.data, 'application/zip', name=exchanged.name)
                 return True
-            # (the Breaking fold's choices and a draft's check, /assets/models/<id>/breaks.json: asset_break_page.py, B2)
+            # (the Breaking fold's choices and a draft's check, /assets/models/<id>/breaks.json, and a placement's blasts,
+            # /assets/models/<id>/reach.json?scale=: asset_break_page.py, B2 and B3)
             import asset_break_page
-            broke = None if lit or offered or exchanged else asset_break_page.answer(method, parts[1:], store, self.builds.cache, self.body_json)
+            broke = None if lit or offered or exchanged else asset_break_page.answer(method, parts[1:], store, self.builds.cache, self.body_json, query)
             weighed = lit or offered or exchanged or broke or asset_weight_answer(self, method, parts[1:], query, store)
             # (a material made from pictures: its listing, page record and sample, material_page.py)
             import material_page

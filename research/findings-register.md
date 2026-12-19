@@ -7903,7 +7903,12 @@ trial EXP-201 is built to play what this changed.
   foot, of radius 48 plus the box's larger half (`break_presets.placed_blasts`; `edge` 48, the generator's margin). A
   one-tile model gets the generator's 96 back (97.6); EXP-198's model 250. The compiler puts the box in the Build's
   request (`footprint`); every blast's warning says how far it reaches past the model's sides (`beyond`), and
-  `mapmaker check`'s `model-blast-near` takes the small one from the model's middle. Still not offered.
+  `mapmaker check`'s `model-blast-near` takes the small one from the model's middle.
+- **Offered** since stage B3: the page's rows of a model's blasts are the Build's own (`placed_blasts` on the model's
+  collision box at a placement's signed scale: contracts 27h, `reach.json`), so the asset view and a picked
+  placement draw the ring and the tiles it reaches where the Build sets it off; a browser check holds the ring's
+  radius to the Build's request for models one and three tiles across at scale 1 and 2. EXP-202's trial (built, not
+  played) sets the drawn ring against the game's reach on a model three tiles across.
 - **EXP-201**: the specimen's 249.9 hurt a soldier 28 inside it and broke a can 50 inside; a soldier 43.6 and a can
   50 outside it were untouched (F-738).
 

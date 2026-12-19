@@ -114,7 +114,9 @@ class Choices(unittest.TestCase):
                 # (nothing in a row tells why one is not offered: the page lists only the offered ones)
                 self.assertFalse({'status', 'statusWords'} & set(r), r['name'])
         car = next(r for r in got['blasts'] if r['name'] == 'car')
-        self.assertEqual((car['radius'], car['damage'], car['reach'], car['burns']), (165.0, 6.0, 285.0, True))
+        # (its reach from this model's middle, as the compile's warning gives it)
+        self.assertEqual((car['radius'], car['damage'], car['reach'], car['burns']),
+                         (165.0, 6.0, round(break_presets.reach('car', got['footprint'])[0], 1), True))
         self.assertEqual([b['offset'] for b in car['blasts']], [[-120.0, 0.0, 0.0], [120.0, 0.0, 0.0]])
         self.assertEqual(car['system'], 'FX_Vehicle_Destruction.P_Car_Explosion')
         self.assertTrue(car['burnPlays'] and all(p in got['bring'] for p in car['plays'] + car['burnPlays']))
@@ -124,15 +126,74 @@ class Choices(unittest.TestCase):
         with mock.patch.dict(break_presets.OFFERED, {('effect', 'metal'): ('played', 'a game run')}):
             switched = asset_break_page.choices(self.store, 'crate')
         self.assertTrue(next(r for r in switched['effects'] if r['name'] == 'metal')['offered'])
-        self.assertEqual(asset_break_page.presets()['blasts'], got['blasts'])
+        # (the preset rows alone are the model's but for where a blast stands on it, its reach and its words)
+        plain = {r['name']: r for r in asset_break_page.presets()['blasts']}
+        for r in got['blasts']:
+            self.assertEqual({k: v for k, v in r.items() if k not in ('blasts', 'radius', 'reach', 'words', 'beyond', 'onModel')},
+                             {k: v for k, v in plain[r['name']].items() if k not in ('blasts', 'radius', 'reach', 'words')})
         # (what EXP-198 and EXP-201 played is offered, each by its label and words: dust is shown as Rubble)
         self.assertEqual([(r['name'], r['label']) for r in got['effects'] if r['offered']],
                          [('dust', 'Rubble'), ('metal', 'Metal'), ('splinters', 'Splinters'), ('glass', 'Glass'),
                           ('sparks', 'Sparks'), ('fire', 'Fire')])
-        self.assertEqual([r['name'] for r in got['blasts'] if r['offered']], ['car', 'large'])
+        self.assertEqual([r['name'] for r in got['blasts'] if r['offered']], ['small', 'car', 'large'])
         dust = next(r for r in got['effects'] if r['name'] == 'dust')
         self.assertEqual(dust['words'], break_presets.words('effect', 'dust'))
         self.assertIn('chunks of rubble', dust['words'])
+
+    def test_a_models_blasts_are_the_builds_on_it_at_each_scale(self):
+        # (stage B3, F-729: the small blast counted from the model's sides, from the compiler's own rule over the same
+        # geometry: its collision box's middle, 48 past its larger half; the rows the page draws the ring from)
+        import asset_model
+        import asset_page
+        import model_breaks
+        cache = self.root / 'cache'
+        record = self.store.load('model', 'crate')
+        geo, _ = asset_model.cached(cache, asset_page._digest_of(record), record,
+                                    self.store.read_file('model', 'crate', 'model.glb', record))
+
+        def build(scale):
+            f = model_breaks.footprint(geo, scale, record['collision']['mode'], record['collision'].get('cell'))
+            return f, break_presets.placed_blasts('small', f)
+        got = asset_break_page.choices(self.store, 'crate', cache)
+        f, [(radius, damage, middle)] = build([1.0, 1.0, 1.0])
+        self.assertEqual(got['footprint'], f)
+        small = next(r for r in got['blasts'] if r['name'] == 'small')
+        self.assertTrue(small['onModel'])
+        self.assertEqual((small['radius'], small['blasts']), (radius, [dict(radius=radius, damage=damage, offset=list(middle))]))
+        self.assertAlmostEqual(radius, 48 + max(f[1] - f[0], f[3] - f[2]) / 2, places=1)
+        self.assertEqual(small['words'], break_presets.words('blast', 'small', f))
+        self.assertEqual(small['beyond'], list(break_presets.beyond('small', f)))
+        # (the car's own blasts, wherever the model's box is; its reach past the sides said)
+        car = next(r for r in got['blasts'] if r['name'] == 'car')
+        self.assertEqual([b['offset'] for b in car['blasts']], [[-120.0, 0.0, 0.0], [120.0, 0.0, 0.0]])
+        self.assertIn('units beyond its sides', car['words'])
+        # (a placement's, at its signed scale: twice the size, and mirrored, the middle mirrored too)
+        for scale in ([2.0, 2.0, 2.0], [-1.0, 1.0, 1.0], [-2.0, 1.5, 1.0]):
+            with self.subTest(scale=scale):
+                status, at = asset_break_page.answer('GET', ['models', 'crate', 'reach.json'], self.store, cache, None,
+                                                     {'scale': [','.join('%g' % v for v in scale)]})
+                f, [(radius, damage, middle)] = build(scale)
+                self.assertEqual((status, at['scale'], at['footprint']), (200, scale, f))
+                small = next(r for r in at['blasts'] if r['name'] == 'small')
+                self.assertEqual((small['radius'], small['blasts'][0]['offset']), (radius, list(middle)))
+        twice = asset_break_page.reach(self.store, cache, 'crate', {'scale': ['2,2,2']})
+        once = asset_break_page.reach(self.store, cache, 'crate', {})
+        grow = [next(r for r in a['blasts'] if r['name'] == 'small')['radius'] for a in (once, twice)]
+        self.assertAlmostEqual(grow[1] - 48, 2 * (grow[0] - 48), delta=0.2)
+        # (a draft's collision: its blasts on that, before a save; a wrong scale or mode refused)
+        d = asset_break_page.draft(self.store, cache, 'crate', dict(breaks=dict(hitPoints=5, blast='small'),
+                                                                    collision=dict(mode='boxes', cell=24)))
+        boxes = model_breaks.footprint(geo, [1.0, 1.0, 1.0], 'boxes', 24)
+        self.assertEqual(d['footprint'], boxes)
+        self.assertEqual(next(r for r in d['blasts'] if r['name'] == 'small')['radius'],
+                         break_presets.placed_blasts('small', boxes)[0][0])
+        self.assertNotIn('blasts', asset_break_page.draft(self.store, cache, 'crate', dict(breaks=dict(hitPoints=5))))
+        for query in ({'scale': ['0,1,1']}, {'scale': ['x']}, {'mode': ['jelly']}):
+            with self.subTest(query=query), self.assertRaises(ProjectError):
+                asset_break_page.reach(self.store, cache, 'crate', query)
+        # (a preset row of presets.json: the small blast's on a model one tile across, as before)
+        self.assertEqual(next(r for r in asset_break_page.presets()['blasts'] if r['name'] == 'small')['radius'], 96.0)
+        self.assertNotIn('onModel', asset_break_page.presets()['blasts'][0])
 
     def test_a_material_is_never_a_wreck(self):
         # (a library that also holds materials made from pictures, stage L4a: the choices list its models only, and a

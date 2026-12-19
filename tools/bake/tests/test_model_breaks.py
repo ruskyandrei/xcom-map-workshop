@@ -11,6 +11,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -33,8 +34,6 @@ BOX = [-64.0, 64.0, -32.0, 32.0, 0.0, 128.0]
 # EXP-198 played them: F-733, F-762)
 REFERENCE_IMPACTS = {'dust': {'FX_Destructible_Templates.Masonry': break_presets.IMPACT_MED},
                      'metal': {'FX_Destructible_Templates.Metal': break_presets.IMPACT_LARGE}}
-# the blasts offered (item 2 of stage B3 offers the small one once the page draws its true reach)
-SMALL_OFFERED = ['car', 'large']
 
 
 def request(**fields):
@@ -158,7 +157,7 @@ class Requests(unittest.TestCase):
     def test_what_is_offered_waits_for_its_game_run(self):
         # (EXP-194 played the car's blast; EXP-198 the large one, fire, metal and dust, which is shown as Rubble;
         # EXP-201 splinters, glass, sparks and the small blast counted from the model's sides)
-        self.assertEqual([n for n in break_presets.names('blast') if break_presets.offered('blast', n)], SMALL_OFFERED)
+        self.assertEqual([n for n in break_presets.names('blast') if break_presets.offered('blast', n)], ['small', 'car', 'large'])
         self.assertEqual([n for n in break_presets.names('effect') if break_presets.offered('effect', n)],
                          ['dust', 'metal', 'splinters', 'glass', 'sparks', 'fire'])
         self.assertEqual(break_presets.label('effect', 'dust'), 'Rubble')
@@ -169,15 +168,17 @@ class Requests(unittest.TestCase):
         self.assertNotIn('dust', break_presets.words('effect', 'dust'))
         rows = {r['name']: r for r in break_presets.listing('effect')}
         self.assertEqual((rows['dust']['label'], rows['dust']['offered'], rows['sparks']['offered']), ('Rubble', True, True))
-        # (a trial builds what is not offered: a blast of a kind, any of a kind, or all)
-        waiting = [n for n in break_presets.names('blast') if not break_presets.offered('blast', n)]
-        try:
-            break_presets.TRYING.add(('blast', '*'))
-            self.assertTrue(all(break_presets.offered('blast', n) for n in break_presets.names('blast')))
-            self.assertFalse(break_presets.offered('blast', 'huge'))
-        finally:
-            break_presets.TRYING.discard(('blast', '*'))
-        self.assertEqual([n for n in break_presets.names('blast') if not break_presets.offered('blast', n)], waiting)
+        # (a trial builds what is not offered: a blast of a kind, any of a kind, or all; every one is offered since
+        # stage B3, so one is taken back here, as a later preset would wait)
+        with mock.patch.dict(break_presets.OFFERED, {('blast', 'small'): ('built', 'a test')}):
+            self.assertFalse(break_presets.offered('blast', 'small'))
+            try:
+                break_presets.TRYING.add(('blast', '*'))
+                self.assertTrue(all(break_presets.offered('blast', n) for n in break_presets.names('blast')))
+                self.assertFalse(break_presets.offered('blast', 'huge'))
+            finally:
+                break_presets.TRYING.discard(('blast', '*'))
+            self.assertFalse(break_presets.offered('blast', 'small'))
         for (kind, name), (state, evidence) in break_presets.OFFERED.items():
             self.assertTrue(break_presets.known(kind, name), name)
             self.assertIn(state, ('played', 'built', 'failed'))

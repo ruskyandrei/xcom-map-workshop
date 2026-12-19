@@ -2472,8 +2472,10 @@ The findings are F-610 to F-617, F-710 to F-717 and F-729 to F-735.
   lasting fire, on the destroyed event, the actor saving `TimeBeforeDeath` -1 so it stays in its destroyed state
   (F-712, F-713). `OFFERED` says which a game run has shown: the car's blast (EXP-194); the large blast, fire, metal
   and dust, shown as Rubble (EXP-198, F-724 to F-726); sparks, glass and splinters (EXP-201, F-739, F-763; the
-  splinters' sound action runs, its wave not caught). The small blast waits for the page to draw its true reach
-  (`XMW_TRY_BREAKS` builds what waits for a trial). The small blast is one blast at the middle of the request's `footprint`,
+  splinters' sound action runs, its wave not caught); and the small blast (EXP-201 played it counted from the model's
+  sides, F-738), offered since stage B3, where the page draws its true reach (section 27h's on-model rows and
+  reach.json). Nothing waits for a trial now (`XMW_TRY_BREAKS` still builds what a later preset's trial names). The
+  small blast is one blast at the middle of the request's `footprint`,
   at its foot, of radius 48 plus the footprint's larger half (`edge`, break_presets.placed_blasts; F-729); the others
   are their own offsets from the pivot. Splinters, glass and sparks are made as their reference props' (Size_Z the
   whole height, `heights`; the impact definition, `impacts`: F-732, F-733); dust and metal stay as EXP-198 played
@@ -3184,7 +3186,9 @@ own about which model may be a wreck or what a save refuses: it asks the server.
 
 - **The routes** ([asset_break_page.py](../tools/viewer/asset_break_page.py)), reads only:
   - **`GET /assets/models/<id>/breaks.json`** gives `{version 1, id, refusal, wrecks, effects, blasts, hitPoints:
-    {default, most}, shadows: {kept, none}, bring}`.
+    {default, most}, shadows: {kept, none}, bring, footprint}`, `footprint` being the model's collision box at its own
+    size as the Build takes it (model_breaks.footprint: `[x0, x1, y0, y1, z0, z1]`, game units in the model's frame),
+    or null where its geometry can't be made.
     - `refusal` is null, or `{code: wreck-breaks, words, users}` where the model is another's wreck: it may not break,
       said before any save.
     - `wrecks` is `{id: {ok}}` or `{id: {ok: false, code, short, words}}` for every model of the library: `wreck-self`
@@ -3196,19 +3200,30 @@ own about which model may be a wreck or what a save refuses: it asks the server.
       `radius`, `burns`, `burnPlays`, `burnDisk`, `burnBytes`, `system` and `burnSystem`. `offered` is
       break_presets.offered: a preset switched to played in its `OFFERED` table is offered here with nothing else
       changed (the shared cases `tests/break_cases.json` `presets` hold the page's lists to it). A row's `label` is
-      break_presets.label (dust's Rubble, stage B1b). The small blast's `blasts` row is its blast on a model one tile
-      across: it is counted from the model's sides (break_presets.placed_blasts, F-729), so before it is offered its
-      row needs the model's box (or `edge`) and the ring its place and radius on the model.
+      break_presets.label (dust's Rubble, stage B1b).
+    - The blast rows are this model's (stage B3): each blast where the Build sets it off on this model's footprint
+      (break_presets.placed_blasts, the compiler's own call: the small blast one blast at the box's middle, a foot
+      high, radius 48 plus the box's larger half, F-729), `reach` from the model's middle, and `onModel: true`,
+      `words` (break_presets.words with the footprint: the radius and how far past the model's sides it reaches, as
+      the Build's note says it) and `beyond` (`[x, y]` units past its sides). The page draws the ring from these rows
+      and keeps no rule of the blast's reach.
     - `bring` is `{path: {disk, bytes}}` of every effect and sound a preset plays (BRING_DISK, BRING_BYTES), so the
       page counts each once.
-  - **`POST /assets/models/<id>/breaks.json {breaks, tiles?, turn?}`** checks a draft's `breaks` (null: it stays
-    whole) as a save would (asset_breaks.check and references): `{id, ok, problem, notes, words, wreck?, tiles?}`,
+  - **`POST /assets/models/<id>/breaks.json {breaks, tiles?, turn?, collision?}`** checks a draft's `breaks` (null: it
+    stays whole) as a save would (asset_breaks.check and references): `{id, ok, problem, notes, words, wreck?, tiles?,
+    footprint?, blasts?}`; with the draft's `collision` (`{mode, cell?}`) `footprint` and `blasts` are the blast rows on
+    the draft's collision box, so a change of the Collision view moves the ring before a save;
     `words` being asset_breaks.describe's lines as the editor says them (`page=True`: what the Build makes, a preset it
     does not offer left out; the page records' `breaksWords` are the same).
     `problem` is null or `{code, words, wreck?, users?}`; `wreck` is `{id, name, users}` (the models that would leave
     it, this one counted); `tiles` (with `tiles: true`) is asset_page's wreck forecast of the draft's wreck at the
     draft's offset, the saved model's geometry kept (`_wreck_tiles(..., draft=)`).
-  - **`GET /assets/presets.json`** gives `{version, effects, blasts, bring}` alone, for a placement's panel and ring.
+  - **`GET /assets/models/<id>/reach.json?scale=x,y,z[&mode=m&cell=c]`** gives `{version, id, scale, footprint,
+    blasts}`: the blast rows on the model's collision box at a placement's signed scale (a mirror counted), each as
+    breaks.json's on-model rows, `footprint` null where its geometry can't be made. A scale outside the store's range
+    is refused (400, code `scale`), as light.json refuses one.
+  - **`GET /assets/presets.json`** gives `{version, effects, blasts, bring}` alone (each blast row on a model one tile
+    across, no `onModel`), for a placement's panel.
 - **The save:** `breaks` is one of asset_writes.EDITABLE. The page sends it whole, or null for a model that now stays
   whole; merged_record takes it whole (a field taken away goes) and the store's validator and references judge it.
 - **The asset view's edit** ([asset_view_rules.js](../tools/viewer/web/asset_view_rules.js)): `editOf` copies the
@@ -3234,7 +3249,9 @@ own about which model may be a wreck or what a save refuses: it asks the server.
     record names none; one the record names that is not offered shown as above, greyed); burns first
     (stored only where it differs from the preset's own); the warning (`blastWarning`), which never refuses; and while
     the section is open the blast's rings on the stage in `--ember`, the tiles whose middles a ring reaches tinted
-    (`ringsOf`, `tilesReached`: the pivot on a tile corner, offsets in the actor's frame from its pivot).
+    (`ringsOf`, `tilesReached`: the pivot on a tile corner, offsets in the actor's frame from its pivot), from the
+    route's rows on this model (the draft's collision once its check answers). The warning says the reach in the
+    Build's words where the row is the model's (`It blasts when it breaks: radius ... beyond its sides`).
   - Baked shadow: Kept (as the game's props) or None, with the server's words of each.
   - Play (Space): the model hidden, its wreck in its place, and the effect's, the blast's and a burning turn's particle
     systems drawn where the open map's export has them (effects_wiring.js `ghostLikeness`); what it can't draw is
@@ -3257,7 +3274,9 @@ own about which model may be a wreck or what a save refuses: it asks the server.
     Show the wreck. Show the wreck draws the wreck as a child of the placement's root at the placement's signed scale
     over the asset's offset (`S · O`, the root's pose above), its own parts hidden; nothing of the map changes, and it
     is forgotten with the page.
-  - While it is picked, its blast's rings stand round it on the ground, at its pose.
+  - While it is picked, its blast's rings stand round it on the ground, at its pose, from reach.json at its signed
+    scale (asked once a scale and revision), with the tiles of the map's grid whose middles a ring reaches tinted
+    (`placedRings`, `tilesReached` on the map's grid origin); its Blast line is the route's words.
   - The Durability row ([durability.js](../tools/viewer/web/durability.js)): Default shows the asset's hit points, and
     the note says what Default, Custom and Indestructible mean; a model that stays whole says so by its asset's name and
     offers Open the asset to make it break.
@@ -3266,8 +3285,9 @@ own about which model may be a wreck or what a save refuses: it asks the server.
 - **For agents:** `mapmaker shots asset <id> --wreck` takes the Wreck view (`wreck.png`, its shots.json entry giving the
   wreck, its offset and its tiles' counts). The test hooks are `viewer.assetView.info().breaking` (`left`, `breaks`,
   `open`, `choices`, `check`, `ring`, `popover`, `play`, `weight`, `wreckView`), `viewer.assetView.setWreck(on)`,
-  `viewer.assetView.breaking.wreck.gizmoPoint()` and `.handlePoint()`, and `viewer.modelWreck.info()` and
-  `.toggle(id, on)`.
+  `viewer.assetView.breaking.wreck.gizmoPoint()` and `.handlePoint()`, and `viewer.modelWreck.info()` (its `rings`:
+  `{id, blast, radius, rings, tiles}` of each placement whose rings stand) and `.toggle(id, on)`. `mapmaker asset check
+  <id>` says a model's blast reach in the same words (its `model-blast` warning, with `reach` and `beyond`).
 
 ## What E0 still lacks
 

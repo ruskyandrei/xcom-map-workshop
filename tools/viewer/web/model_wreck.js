@@ -6,19 +6,25 @@
 // - Show the wreck: its wreck drawn where it stands, at the placement's pose and signed scale after the asset's own
 //   offset to it (tools/bake/model_wrecks.py's rule), its own mesh put away meanwhile. A look on request: nothing of
 //   the map changes, and it is forgotten with the page (until a placement can start broken, as a prop's Damage does);
-// - its blast's ring round it, on the ground, while it is picked (blast_ring.js, in ember).
-// The presets' reach and damage are the server's (GET /assets/presets.json: asset_break_page.py), read once a page.
+// - its blast's ring round it, on the ground, while it is picked, and the map's tiles whose middles it reaches tinted
+//   (blast_ring.js, in ember).
+// The presets are the server's (GET /assets/presets.json: asset_break_page.py), read once a page; a blast's place,
+// radius and reach on a placement are the Build's there, the server's for the model at the placement's signed scale
+// (GET /assets/models/<id>/reach.json?scale=: the compiler's rule, so the small blast, counted from the model's sides,
+// stands at its collision box's middle, its mirror counted), read once an asset's content and scale (stage B3).
 // createModelWreck takes what it needs of app.js as one argument object; tick() runs each frame.
 import * as THREE from 'three';
 import { call } from './api.js';
-import { offsetOf, placedWords, ringsOf, wreckPose } from './asset_breaks_rules.js';
+import { offsetOf, placedRings, placedWords, ringsOf, tilesReached, wreckPose } from './asset_breaks_rules.js';
 import { makeBlastRing } from './blast_ring.js';
-import { isModel, scaleOf } from './made_models.js';
+import { isModel, scaleOf, scaleText } from './made_models.js';
+import { gridOrigin } from './map_grid.js';
 import { roots } from './editor_state.js';
 
 export function createModelWreck({ $, content, flashHint, models, open, previewGroup, selection }) {
   const shown = new Map();         // root id -> { wid, group } of a placement whose wreck is shown
-  const rings = new Map();         // root id -> its blast's ring while it is picked
+  const rings = new Map();         // root id -> { ring, tiles } of its blast while it is picked
+  const reaches = new Map();       // an asset's content and a scale -> the server's blasts there, or a promise of them
   let presets = null, asking = null;
 
   const breaksOf = o => (isModel(o) ? models.recordOf(o.added.generated.model.asset)?.breaks ?? null : null);
@@ -27,15 +33,30 @@ export function createModelWreck({ $, content, flashHint, models, open, previewG
     asking = call('GET', '/assets/presets.json').then(p => { presets = p; }, () => { presets = { blasts: [], effects: [] }; }).finally(() => { asking = null; });
   }
   const rowOf = (kind, name) => (presets?.[kind === 'blast' ? 'blasts' : 'effects'] ?? []).find(r => r.name === name) ?? null;
+  // (a placement's blasts: the server's for its asset's content at its signed scale, asked once each)
+  function reachOf(o) {
+    const aid = o.added.generated.model.asset, record = models.recordOf(aid), scale = scaleText(scaleOf(o.added.generated));
+    const key = `${aid}|${record?.revision ?? 0}|${record?.digest ?? ''}|${scale}`;
+    if (!reaches.has(key)) {
+      reaches.set(key, call('GET', `/assets/models/${encodeURIComponent(aid)}/reach.json?scale=${scale}`)
+        .then(answer => { reaches.set(key, answer); return answer; }, () => { const none = { blasts: [] }; reaches.set(key, none); return none; }));
+    }
+    const got = reaches.get(key);
+    return got instanceof Promise ? { pending: got } : got;
+  }
+  const blastOf = (o, name) => (reachOf(o).blasts ?? []).find(r => r.name === name) ?? null;
 
   /** The Model section's rows of a placed model (model_panel.js calls it with the panel). */
   function panel(obj) {
     const b = breaksOf(obj), aid = obj.added.generated.model.asset, entry = models.entryOf(aid);
     if (b) readPresets();
     const wreckName = b?.wreck ? models.recordOf(b.wreck.asset)?.name ?? b.wreck.asset : null;
+    // (its blast as the Build makes it on this placement: said once the server has answered for its scale)
+    const reach = b?.blast ? reachOf(obj) : null, blast = b?.blast ? blastOf(obj, b.blast) : null;
     $('modelBreak').hidden = !b;
-    $('modelBreak').textContent = b ? placedWords(b, { wreckName, blast: rowOf('blast', b.blast), effect: rowOf('effect', b.effect) }) : '';
-    $('modelBreak').classList.toggle('warn', Boolean(b?.blast && rowOf('blast', b.blast)?.offered));
+    $('modelBreak').textContent = b ? placedWords(b, { wreckName, blast, effect: rowOf('effect', b.effect) }) : '';
+    $('modelBreak').classList.toggle('warn', Boolean(blast?.offered));
+    if (reach?.pending) reach.pending.then(() => { const r = roots.get(obj.id); if (r && selection().includes(r)) panel(obj); });
     // (a model that stays whole is opened from its Durability row, which says why: one way each)
     $('modelActs').hidden = Boolean(entry?.missing) || !open || !b;
     $('modelOpen').onclick = () => open?.(aid);
@@ -98,11 +119,17 @@ export function createModelWreck({ $, content, flashHint, models, open, previewG
     }
   }
 
-  // ---- the rings of the picked placements that blast
+  // ---- the rings of the picked placements that blast, and the map's tiles they reach
   function ringFor(root) {
-    const b = breaksOf(root.userData.source), row = b?.blast ? rowOf('blast', b.blast) : null;
-    if (b?.blast) readPresets();
+    const o = root.userData.source, b = breaksOf(o), row = b?.blast ? blastOf(o, b.blast) : null;
     return row?.offered && row.blasts ? row : null;       // (one this editor does not offer the Build leaves out)
+  }
+  // (a ring's middle in the map's frame: through the root's pose, game axes on the page's x and z)
+  const mapPoint = root => (x, y) => { const v = new THREE.Vector3(x, 0, y).applyMatrix4(root.matrix); return [v.x, v.z]; };
+  function tilesOf(root, row) {
+    const origin = gridOrigin() ?? [0, 0];
+    const around = placedRings(ringsOf(row), mapPoint(root));
+    return { tiles: tilesReached(around, 96, origin), origin, lift: root.position.y + 1.5 };
   }
 
   /** Each frame: the shown wrecks kept on their roots (a root drawn anew loses them), and the rings on what is picked. */
@@ -116,20 +143,29 @@ export function createModelWreck({ $, content, flashHint, models, open, previewG
       if (w.group.parent !== root || (root.userData.parts ?? []).some(p => p.visible)) attach(id);
     }
     const picked = new Map(selection().filter(r => !r.userData.deleted && isModel(r.userData.source)).map(r => [r.userData.source.id, r]));
-    for (const [id, ring] of [...rings]) {
-      if (!picked.has(id) || !ringFor(picked.get(id))) { ring.removeFromParent(); ring.dispose(); rings.delete(id); }
-    }
+    const drop = id => { const r = rings.get(id); for (const g of [r.ring, r.tiles]) { g.removeFromParent(); g.dispose(); } rings.delete(id); };
+    for (const id of [...rings.keys()]) if (!picked.has(id) || !ringFor(picked.get(id))) drop(id);
     for (const [id, root] of picked) {
       const row = ringFor(root);
       if (!row) continue;
-      let ring = rings.get(id);
-      if (!ring || ring.userData.blast !== row.name) {
-        if (ring) { ring.removeFromParent(); ring.dispose(); }
-        ring = makeBlastRing(ringsOf(row));
-        ring.userData.blast = row.name; ring.matrixAutoUpdate = false;
-        content.add(ring); rings.set(id, ring);
+      const key = `${row.name}|${JSON.stringify(row.blasts)}`;
+      let r = rings.get(id);
+      if (!r || r.key !== key) {
+        if (r) drop(id);
+        const ring = makeBlastRing(ringsOf(row));
+        ring.userData.blast = row.name; ring.userData.radius = row.radius; ring.matrixAutoUpdate = false;
+        content.add(ring);
+        r = { key, ring, tiles: new THREE.Group(), tilesKey: '' };
+        content.add(r.tiles); rings.set(id, r);
       }
-      ring.matrix.copy(root.matrix); ring.matrixWorldNeedsUpdate = true;
+      r.ring.matrix.copy(root.matrix); r.ring.matrixWorldNeedsUpdate = true;
+      // (the map's tiles it reaches, drawn again only when they change: a move, a turn)
+      const t = tilesOf(root, row), tilesKey = `${JSON.stringify(t.tiles)}|${Math.round(t.lift)}`;
+      if (tilesKey !== r.tilesKey) {
+        r.tiles.removeFromParent(); r.tiles.dispose?.();
+        r.tiles = makeBlastRing([], { tiles: t.tiles, origin: t.origin, lift: t.lift });
+        r.tilesKey = tilesKey; content.add(r.tiles);
+      }
     }
   }
 
@@ -137,7 +173,8 @@ export function createModelWreck({ $, content, flashHint, models, open, previewG
     panel, tick, toggle,
     /** The test hooks' look: the placements whose wreck is shown, and the rings drawn. */
     info: () => ({ shown: [...shown.entries()].map(([id, w]) => ({ id, wreck: w.wid, matrix: w.group.matrix.toArray().map(v => Math.round(v * 1e4) / 1e4) })),
-                   rings: [...rings.entries()].map(([id, r]) => ({ id, blast: r.userData.blast, rings: r.userData.rings })),
+                   rings: [...rings.entries()].map(([id, r]) => ({ id, blast: r.ring.userData.blast, radius: r.ring.userData.radius, rings: r.ring.userData.rings,
+                                                                   tiles: r.tiles.userData.tileList ?? [] })),
                    presets: Boolean(presets) }),
   };
 }
