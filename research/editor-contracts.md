@@ -1015,6 +1015,12 @@ lighting changed; [build.py](../tools/editor/build.py) `built_actors`) adds:
   added piece's among them).
 - `asBuilt`: the project document as the Build read it.
 
+The light it writes for a made piece, or a piece of another map, is the relight's lit from nothing: a fracturing
+mesh's inside faces (the faces a break shows) take the direct light that passes through the piece itself and no
+bounce, in the lightmap and the sun's shadow map, as the game's bake lights its own breaking pieces' (F-830, since 19
+December 2026; before, they were left black). The page draws a piece as built by these texels; a piece broken in the
+editor since its Build is lit live until the next one.
+
 GET `/projects/<id>/build-light.json` ([builds.py](../tools/viewer/builds.py), [build_light.py](../tools/viewer/build_light.py))
 exports the light of the project's last package, where it is such a Build, into the cache the first time it is asked
 for (`<cache>/builds/<buildId>/`: `light.json` and the atlases; the variant's older Builds' folders go), with export 45's
