@@ -19,4 +19,6 @@ folder of the user's outside this one. Write nothing inside this folder: an upda
    only through the commands the skill names (`mapmaker publish <key> --editor`, `mapmaker put <key> --editor`,
    `mapmaker prefab import <prefab> --editor`, `mapmaker asset import <id> --editor --proposal`), each of which
    shows first what it would write and writes only with `--apply` on the user's yes. A map's models go to their
-   asset library before the map.
+   asset library before the map. A model, or a prefab with its models, can also be handed over as a bundle the
+   user imports themselves (`mapmaker asset export <id>`, `mapmaker prefab export <prefab> --with-assets`); a bundle
+   the user gives you comes into the workspace with `mapmaker asset import <bundle.zip> --preview`, then without it.

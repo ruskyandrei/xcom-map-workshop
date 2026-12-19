@@ -8,7 +8,8 @@ the editor's own store (tools/viewer/asset_store.py) and the one checked reader 
     mapmaker asset import <file> [<file> ...] [--preview]
                                                 a self-contained .glb, or a .gltf with its files (those given, or its
                                                 folder's), copied into the workspace as a new model, read through the
-                                                checked reader first; --preview writes nothing
+                                                checked reader first; --preview writes nothing; a bundle (.zip) is
+                                                asset_bundle_commands.py's, with --keep-both or --replace
     mapmaker asset set <id> [--collision ...] [--cell ...] [--density ...] [--charts ...] [--detail ...]
                     [--glow <slot>=<n>] [--reset-slot <slot>] [--preview]
                                                 change what a model is built as: its collision and cell, its light
@@ -201,6 +202,13 @@ def run_import(args):
     if args.apply or args.proposal is not None or args.as_id:
         raise Stop(USAGE, '--proposal, --apply and --as offer a model of the workspace to the user\'s library: give '
                    '--editor with them', code='usage', next='mapmaker asset import <id> --editor --proposal')
+    # (a bundle: models and a prefab exported by the editor or by mapmaker asset export)
+    if Path(args.file).suffix.lower() == '.zip':
+        import asset_bundle_commands
+        return asset_bundle_commands.run_bundle_import(args)
+    if args.keep_both or args.replace:
+        raise Stop(USAGE, '--keep-both and --replace answer a bundle\'s conflicts: a .glb or .gltf is imported as a new '
+                   'model', code='usage', next='mapmaker asset import <bundle.zip> --keep-both')
     ws, store, _ = _asset(args)
     source = Path(args.file)
     result = Result('asset import', str(source))
@@ -524,6 +532,13 @@ def add_commands(commands):
         'skins or shape keys, compression, more than 250,000 triangles (each instance counted), 16 materials, 4,096 '
         'pixels a picture\'s side or 256 MiB. --preview says what would be imported and writes nothing. The original '
         'files are never referred to again. '
+        'A bundle (.zip: models and a prefab exported by the editor or by mapmaker asset export or prefab export '
+        '--with-assets) is checked whole first (its manifest, every file\'s size and SHA-256, each model through the '
+        'reader and the store\'s checks; a path outside it, a file cut short or larger than it may be refuses it whole), '
+        'then each asset is judged against the workspace: new, the same (nothing written), the same content under another '
+        'id (used in its place), or in conflict with one of its id, which stops it naming them unless --keep-both (the '
+        'incoming one under a new id, the bundle\'s prefab pointed at it) or --replace (the workspace\'s next revision; '
+        'the one before kept); never by a larger revision number. All of it is written together, or none. '
         'With --editor <id> is a model of the workspace, offered to the user\'s own asset library through their running '
         'editor: the preview (--editor alone, or with --proposal) writes a proposal saying exactly what would be written '
         '(a new model, or a new revision over the user\'s revision N that the workspace\'s copy came from, with what '
@@ -539,6 +554,10 @@ def add_commands(commands):
     p.add_argument('more', type=Path, nargs='*', metavar='<file>',
                    help='a .gltf\'s files (its buffers and pictures), when not every file of its folder is to be read')
     p.add_argument('--preview', action='store_true', help='say what would be imported, and write nothing')
+    p.add_argument('--keep-both', action='store_true', help='a bundle: keep the workspace\'s asset of a taken id and take '
+                   'the incoming one under a new id')
+    p.add_argument('--replace', action='store_true', help='a bundle: make the incoming asset of a taken id the workspace\'s '
+                   'next revision of it')
     p.add_argument('--name', help='the asset\'s name (default: the file\'s name)')
     p.add_argument('--id', help='its id (default: one made from its name)')
     p.add_argument('--tag', action='append', metavar='<tag>', help='a tag (again for each)')

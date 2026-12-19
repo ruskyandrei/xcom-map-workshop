@@ -1,0 +1,152 @@
+"""Bundles of a workspace's assets through mapmaker (asset_bundle_commands.py; the asset library plan, 5 and 22.2): one
+fresh workspace imports a model, places it in a prefab and exports both (the prefab with --with-assets, the model on its
+own); a second, empty one imports the bundle and holds the same model, its mesh built to the same bytes, and the prefab
+naming it; a conflict stops an import naming --keep-both and --replace, each of which then takes it; a prefab exported
+without its models names them as left out; a bundle cut short is refused whole with nothing written. The user's own
+asset library is never read or written. Every model is made by the test."""
+import io
+import json
+from pathlib import Path
+import sys
+import uuid
+
+import mapmaking_fixtures as fx
+from mapmaking_fixtures import box_model
+import mapmaker
+import prefab_fixtures as pfx
+
+import paths
+paths.use('viewer', 'bake')
+from prefabs import PrefabStore  # noqa: E402
+import asset_pins  # noqa: E402
+import asset_store  # noqa: E402
+import made_model  # noqa: E402
+
+PL = 'TheWorld.PersistentLevel.'
+
+
+def main_json(*argv):
+    out, real = io.StringIO(), sys.stdout
+    sys.stdout = out
+    try:
+        code = mapmaker.main([str(a) for a in argv] + ['--json'])
+    finally:
+        sys.stdout = real
+    return code, json.loads(out.getvalue())
+
+
+def files_of(root):
+    root = Path(root)
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob('*')) if p.is_file()} if root.exists() else {}
+
+
+class Bundles(fx.Computer):
+    def setUp(self):
+        super().setUp()
+        self.a, self.b = self.workspace('first'), self.workspace('second')
+        self.file = self.home / 'downloads' / 'Market Stall.glb'
+        self.file.parent.mkdir()
+        self.file.write_bytes(box_model())
+        self.user_assets = self.user / 'assets'
+
+    def run_in(self, ws, *argv):
+        return main_json(*argv, '--workspace', ws.root)
+
+    def placed_prefab(self, ws, asset='market-stall', revision=1):
+        piece = dict(actor=PL + 'Stall_copy1', **{'from': dict(package=pfx.DONOR, level='base', actor=PL + 'XComDestructibleActor_7')},
+                     components=[PL + 'XComDestructibleActor_7.StaticMeshComponent_0'], location=[48.0, 48.0, 0.0],
+                     rotation=[0, 0, 0], prefab=None, partner=None,
+                     generated=dict(kind='model', version=1, model=dict(asset=asset, revision=revision)))
+        doc = pfx.prefab_document(str(uuid.uuid4()), name='Market corner', pieces=[piece], buildings=[], tiles=(2, 2))
+        PrefabStore(ws.prefabs).save(doc['id'], doc, 0)
+        return doc['id']
+
+    def built(self, ws, aid):
+        """The model's mesh as the Build makes it from the workspace's assets."""
+        store = asset_store.AssetStore(ws.assets)
+        doc = dict(added=[dict(generated=dict(kind='model', version=1, model=dict(asset=aid, revision=store.load('model', aid)['revision'])))])
+        pins = asset_pins.capture(store, doc, self.home / ('pins-' + ws.root.name))
+        pins.cache = self.home / ('cache-' + ws.root.name)
+        key = made_model.variant_key(pins.row('model', aid)['digest'], (1.0, 1.0, 1.0), 'boxes', 0.2)
+        return made_model.build(pins.geometry(aid), (1.0, 1.0, 1.0), 0.2, 'boxes', key=key, cell=24)['mesh']
+
+    def test_one_workspace_exports_and_an_empty_one_imports_and_builds(self):
+        code, answer = self.run_in(self.a, 'asset', 'import', self.file)
+        self.assertEqual(code, 0, answer)
+        pid = self.placed_prefab(self.a)
+        out = self.home / 'passed on' / 'corner.zip'
+        code, answer = self.run_in(self.a, 'prefab', 'export', pid, '--with-assets', '--out', out)
+        self.assertEqual((code, answer['status']), (0, 'ok'), answer)
+        self.assertTrue(out.is_file())
+        self.assertEqual([c['kind'] for c in answer['data']['manifest']['contents']], ['model', 'prefab'])
+        # (the same content, the same bytes)
+        again = self.home / 'passed on' / 'again.zip'
+        self.run_in(self.a, 'prefab', 'export', pid, '--with-assets', '--out', again)
+        self.assertEqual(again.read_bytes(), out.read_bytes())
+        code, answer = self.run_in(self.b, 'asset', 'import', out, '--preview')
+        self.assertEqual(code, 0, answer)
+        self.assertEqual([(r['id'], r['state']) for r in answer['data']['plan']['models']], [('market-stall', 'add')])
+        self.assertEqual(files_of(self.b.assets / 'models'), {})
+        code, answer = self.run_in(self.b, 'asset', 'import', out)
+        self.assertEqual((code, answer['status']), (0, 'ok'), answer)
+        self.assertEqual([o['action'] for o in answer['data']['imported']], ['add', 'add'])
+        code, shown = self.run_in(self.b, 'asset', 'show', 'market-stall')
+        self.assertEqual(code, 0, shown)
+        self.assertEqual(shown['data']['digest'], asset_store.AssetStore(self.a.assets).capture('model', 'market-stall')[2])
+        self.assertEqual(PrefabStore(self.b.prefabs).load(pid)['pieces'][0]['generated']['model'],
+                         dict(asset='market-stall', revision=1))
+        self.assertEqual(self.built(self.b, 'market-stall'), self.built(self.a, 'market-stall'))
+        code, checked = self.run_in(self.b, 'asset', 'check', 'market-stall')
+        self.assertEqual(code, 0, checked)
+        # (taken again: the same, nothing written)
+        before = files_of(self.b.assets / 'models')
+        code, answer = self.run_in(self.b, 'asset', 'import', out)
+        self.assertEqual((code, [o['action'] for o in answer['data']['imported']]), (0, ['same', 'same']), answer)
+        self.assertEqual(files_of(self.b.assets / 'models'), before)
+        self.assertFalse(self.user_assets.exists())
+
+    def test_a_conflict_is_named_then_kept_both_or_replaced(self):
+        self.run_in(self.a, 'asset', 'import', self.file)
+        code, answer = self.run_in(self.a, 'asset', 'export', 'market-stall')
+        self.assertEqual(code, 0, answer)
+        bundle = Path(answer['data']['file'])
+        self.assertEqual(bundle.parent, self.a.root / 'bundles')
+        other = self.home / 'downloads' / 'Other.glb'
+        other.write_bytes(box_model(size=(1.0, 1.0, 1.0)))
+        self.run_in(self.b, 'asset', 'import', other, '--id', 'market-stall')
+        before = files_of(self.b.assets / 'models')
+        code, answer = self.run_in(self.b, 'asset', 'import', bundle)
+        self.assertEqual((code, answer['status'], answer['data']['code']), (3, 'conflict', 'bundle-conflict'), answer)
+        self.assertIn('--keep-both', answer['next'])
+        self.assertIn('--replace', answer['next'])
+        self.assertEqual(files_of(self.b.assets / 'models'), before)
+        code, answer = self.run_in(self.b, 'asset', 'import', bundle, '--keep-both')
+        self.assertEqual(code, 0, answer)
+        self.assertEqual(answer['data']['imported'][0], dict(kind='model', id='market-stall-2', source='market-stall', revision=1,
+                                                             action='kept both'))
+        code, answer = self.run_in(self.b, 'asset', 'import', bundle, '--replace')
+        # (its content is in the workspace now as market-stall-2: the same content under another id, used, not written)
+        self.assertEqual((code, answer['data']['imported'][0]['action']), (0, 'reuse'), answer)
+        store = asset_store.AssetStore(self.b.assets)
+        store.delete('model', 'market-stall-2')
+        code, answer = self.run_in(self.b, 'asset', 'import', bundle, '--replace')
+        self.assertEqual((code, answer['data']['imported'][0]['action'], store.load('model', 'market-stall')['revision']),
+                         (0, 'replaced', 2), answer)
+
+    def test_a_prefab_alone_names_its_models_and_a_cut_bundle_is_refused_whole(self):
+        self.run_in(self.a, 'asset', 'import', self.file)
+        pid = self.placed_prefab(self.a)
+        code, answer = self.run_in(self.a, 'prefab', 'export', pid)
+        self.assertEqual(code, 0, answer)
+        self.assertTrue(answer['data']['file'].endswith('.json'))
+        self.assertEqual([f['code'] for f in answer['findings'] if f['code'] == 'left-out'], ['left-out'])
+        self.assertIn('--with-assets', answer['next'])
+        code, answer = self.run_in(self.a, 'asset', 'export', 'market-stall')
+        cut = self.home / 'cut.zip'
+        data = Path(answer['data']['file']).read_bytes()
+        cut.write_bytes(data[:len(data) // 2])
+        code, answer = self.run_in(self.b, 'asset', 'import', cut)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(answer['data']['code'], 'bundle-zip', answer)
+        self.assertTrue(answer['next'])
+        self.assertEqual(files_of(self.b.assets / 'models'), {})

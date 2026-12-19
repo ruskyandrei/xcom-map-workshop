@@ -199,3 +199,28 @@ under another id (the workspace keeps a copy under that id: point the map's plac
 files. An offer or a fetch cut short (an answer lost, `unknown-outcome`) is settled by
 `mapmaker asset recover <id> --editor`, which says what the user's library holds and what it would do, then `--apply`:
 it is never offered again whole.
+
+## Bundles: a model or a prefab to pass on as one file
+
+A bundle is one `.zip` holding a model whole (its record, its `model.glb` and its kept `source/` files) or a prefab
+with every model it places, once each, with a manifest of every file's size and SHA-256 and the models' licences and
+credits. The same content makes the same bytes; nothing of the game, the cache or the workspace's bookkeeping is in it.
+The user's editor imports one on its Open window (Assets or Prefabs side, Import...), checking it whole first.
+
+- `mapmaker asset export <id> [--out <file>]` writes a model's bundle (default `<workspace>/bundles/<name>.zip`).
+- `mapmaker prefab export <prefab> --with-assets` writes a prefab with its models; without `--with-assets` it writes
+  the prefab's `.json` alone, naming each model it leaves out (`left-out`): whoever imports that file needs those
+  models in their own library.
+- `mapmaker asset import <bundle.zip> --preview` checks a bundle whole and says what each asset is to the workspace
+  (`data.plan`): `add`, `same` (nothing written), `reuse` (the same content under another id here: the prefab is
+  pointed at it) or `conflict` (another asset of its id here). Without `--preview` it writes all of it together, or
+  none. A conflict stops it (`bundle-conflict`, nothing written) until `--keep-both` (the incoming one under a new id,
+  `keepAs`, the bundle's prefab remapped to it) or `--replace` (the workspace's next revision of it; the one before
+  kept). A larger revision number never decides it.
+- A bundle with a path outside itself, a file larger than it may be, cut short or whose digests differ is refused
+  whole (`bundle-name`, `bundle-size`, `bundle-zip`, `bundle-digest`) with what to do in `next`; one made by a newer
+  editor is `bundle-newer`.
+
+A bundle is for the user to import themselves, or for another workspace. An agent offers its models to the user's
+library one at a time, as above (`mapmaker asset import <id> --editor --proposal`), and a prefab with
+`mapmaker prefab import <prefab> --editor`: no command offers a whole bundle through the editor.
