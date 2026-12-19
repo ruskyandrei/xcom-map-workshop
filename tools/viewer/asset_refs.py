@@ -8,7 +8,8 @@ A reference names a thing of the library in one of two forms, the field it sits 
                                         lower-case letters, digits and hyphens, starting and ending with a letter or
                                         a digit, and never a name Windows keeps for a device (con, nul, com1...)
     {"game": "Package.Group.Name"}      one of the game's own materials, by its path: two to four names joined by
-                                        dots, the package's first
+                                        dots, the package's first, each of letters, digits, _ and - (the game's
+                                        names hold hyphens: Brick_LightGrey-Dirty_BLEND, F-650)
 
 A model's field (`generated.model`) takes the first form alone: a model is always the user's. A material's takes
 either. Nothing else is in a reference: a client cannot hand the Build a resolved path, a package index or a file.
@@ -37,7 +38,7 @@ import re
 ASSET_ID = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?')
 # Windows refuses these as a file's or a folder's name, whatever the case
 DEVICES = frozenset(['con', 'prn', 'aux', 'nul', *('com%d' % k for k in range(10)), *('lpt%d' % k for k in range(10))])
-GAME_PATH = re.compile(r'[A-Za-z_][A-Za-z0-9_]{0,79}(?:\.[A-Za-z0-9_]{1,120}){1,3}')
+GAME_PATH = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_\-]{0,79}(?:\.[A-Za-z0-9_][A-Za-z0-9_\-]{0,119}){1,3}')
 REVISION_MAX = 10 ** 9
 SCALE_LOW, SCALE_HIGH = 0.01, 100.0
 FIELDS = ('model', 'material')
@@ -78,7 +79,7 @@ def reference_problem(value, field='material'):
         path = value['game']
         if not isinstance(path, str) or len(path) > 256 or not GAME_PATH.fullmatch(path):
             return ('game-path', 'a game material is named by its path, Package.Group.Name: two to four names of '
-                                 'letters, digits and _, joined by dots')
+                                 'letters, digits, _ and -, joined by dots')
         return None
     return ('reference', 'a reference is {"asset": id, "revision": n}%s, and nothing else' % (
         '' if field == 'model' else ' or {"game": "Package.Group.Name"}'))

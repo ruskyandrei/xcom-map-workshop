@@ -469,7 +469,7 @@ def check_field(where, kind, value):
         if value is not None and not isinstance(value, list):
             _refuse(where, 'a list, or null')
     elif kind == 'material':
-        if value is not None and not (isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9_\-]+(\.[A-Za-z0-9_\-]+){1,5}', value)):
+        if value is not None and not (isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_\-]*(\.[A-Za-z0-9_][A-Za-z0-9_\-]*){1,3}', value)):
             _refuse(where, KINDS['material'])
     elif kind == 'tile':
         if not (isinstance(value, list) and len(value) in (2, 3) and all(_number(v) for v in value)):

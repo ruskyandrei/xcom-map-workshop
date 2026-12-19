@@ -5,7 +5,7 @@
 
 export const ASSET_ID = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 const DEVICES = new Set(['con', 'prn', 'aux', 'nul', ...[...Array(10).keys()].flatMap(k => [`com${k}`, `lpt${k}`])]);
-const GAME_PATH = /^[A-Za-z_][A-Za-z0-9_]{0,79}(?:\.[A-Za-z0-9_]{1,120}){1,3}$/;
+const GAME_PATH = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,79}(?:\.[A-Za-z0-9_][A-Za-z0-9_-]{0,119}){1,3}$/;
 export const REVISION_MAX = 1e9;
 export const SCALE_LOW = 0.01, SCALE_HIGH = 100;
 
@@ -41,7 +41,7 @@ export function referenceProblem(value, field = 'material') {
     if (field === 'model') return { code: 'reference', words: 'a model is one of your assets: {"asset": id, "revision": n}' };
     const path = value.game;
     if (typeof path !== 'string' || path.length > 256 || !GAME_PATH.test(path)) {
-      return { code: 'game-path', words: 'a game material is named by its path, Package.Group.Name: two to four names of letters, digits and _, joined by dots' };
+      return { code: 'game-path', words: 'a game material is named by its path, Package.Group.Name: two to four names of letters, digits, _ and -, joined by dots' };
     }
     return null;
   }
