@@ -12,20 +12,24 @@ Statuses:
 
 ## Open now
 
-- F-724, F-726, F-727 (19 December, [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md), stage B1's
+- F-724, F-762, F-763 (19 December, [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md), stage B1's
   trial of models that break from their records, by day). Gone, wrecks moved, turned, sized and mirrored, groups and
   cuts break as recorded, the wreck's tiles are its forecast with its top a floor (a whole model's too), the fire lasts
   across turns and a load, the car and large blasts are what they say; 'none' stays the wreck's light. Left: the sparks'
   look, the wood and glass waves, the small blast's reach, a second mesh's collision (F-625). Stage B1b read them
   offline (F-729 to F-735): the small blast now counted from the model's sides, the sparks, the dust and the two sounds
   explained by when they were looked and listened for, the not-offered effects made as their reference props' (the
-  whole height, the impact definitions), and the relight after a load the game's own (KB-136); EXP-201 plays them.
+  whole height, the impact definitions), and the relight after a load the game's own (KB-136).
+  [EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md) played them (F-737 to F-739, F-762 to
+  F-766): the small blast reaches what it says, the sparks show, glass is heard, the map's car relights after a load
+  as the model does. Left: the splinters' sound (F-763) and the rebuilt dust's few puffs (F-762).
 - F-625, F-714, F-717 (19 December, [EXP-194](experiments/EXP-194-models-that-break-in-the-game.md), stage B0's trial
   of models that break; stage B1 built it from the record). A model retyped to break loads, takes damage as a game
   prop, leaves nothing or its wreck (mirrored, placed right, lit dark and flat), keeps all across a save, breaks with
   its group, and a car's blast on it is a car's. A gone model's shadow is the game's own (F-710); the fire is the car's
   and lasts (F-713). EXP-198 played the debris effects with the game's whole parameter sets and the wreck's
-  top as a floor (F-720 to F-727): F-710, F-713, F-715 and F-716 seen in the game, F-714 left for the sparks.
+  top as a floor (F-720 to F-727): F-710, F-713, F-715 and F-716 seen in the game, F-714 left for the sparks, which
+  EXP-201 saw (F-739).
 - F-641, F-645 (19 December, stage L3b; [EXP-197](experiments/EXP-197-the-asset-views-light-against-the-game.md)
   played its trial, F-631). The game lights a model's sun-facing sides as the Bake preview does (F-640), a cut model
   as one, with sharp shadows (F-643). The page's live light drawing those sides dark (F-630, KB-123) was a page bug
@@ -7474,8 +7478,9 @@ F-725).
   single fire, as meant. It is offered (stage B1b).
 
 ### F-714 · The proof's debris presets wrote a third of the game's parameter sets
-**Fixed** for dust, metal, splinters and glass, which show their pieces; **Open** for sparks (19 December 2026,
-offline; [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md), F-724).
+**Fixed** for dust, metal, splinters, glass and sparks, which show their pieces (19 December 2026, offline;
+[EXP-198](experiments/EXP-198-models-that-break-from-their-records.md), F-724; sparks in
+[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md), F-739).
 - The game's sets save 20 to 27 parameters in one order: each colour's Color with a Vector beside it, a Brightness for
   each colour, the sizes (Size_X/Y/Z, Chunk_Size, Dust_Size, Panel_Size and others) and, for sparks, Frequency 4 and
   Spark_Size 1. The proof wrote 8 to 11, with no Brightness or size, and none for `P_Sparks_Burst`. A parameter left out
@@ -7489,6 +7494,8 @@ offline; [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md),
 - **EXP-198**: dust, metal, splinters and glass now show their pieces in the blast's frame, which EXP-194 saw none of:
   dust three or four chunks and no dust cloud, metal a few chunks. Sparks still show none. EXP-198 also heard the
   spark's sound (`ElectricalSparks05` at 2.77 s).
+- **EXP-201**: the sparks preset, rebuilt (whole height, its machine debris' impact definition), showed orange spark
+  streaks and dark chunks in the blast's frame (F-739).
 
 ### F-715 · After a break the game makes a floor of the wreck's top; the wreck's forecast now does too
 **Verified** (19 December 2026, offline against EXP-194's readings; KB-122; in the game,
@@ -7516,16 +7523,21 @@ offline; [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md),
   again, as beside a blown car. No class of ours holds it back: the comparison shows no harm a car does not do.
 - **EXP-198**: b3-small-burns' blast replayed at the load ("121", `Accessed None 'm_kBattle'`) before the battle was
   set up; nobody was in reach and nobody was hurt.
+- **EXP-201**: a burnt-first model's two blasts and the map's taxi's two replayed together at a load (four of 241,
+  `m_kBattle`), hitting only the two wrecks themselves; nobody in reach (F-737).
 
 ### F-717 · The game's debris actions add an impact definition; the presets play the template alone
-**Open** (19 December 2026, offline; [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md) answered
-half of it).
+**Fixed** (19 December 2026, offline; [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md) answered
+half of it; stage B1b added the definitions, F-733, and
+[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md) saw them, F-762).
 - The masonry, metal, wood and machine debris actions of the reference props save `WeaponImpactDefinitions`
   (`FX_Destruction_Data_Types.Impacts_Destructibles.Med` or `.Large`): the script spawns a second effect picked by
   the damage's type beside the template. The glass and sparks actions save none. The presets play the template with its
   set; the definitions would have to be brought from the props' packages.
 - **EXP-198**: the templates alone draw a few pieces in the blast's first frame; whether the impact definitions would
   add the dust and the sparks is not told by it.
+- **EXP-201**: with the definitions, burning sparks fly with the rubble's chunks and small fires burn round the model
+  from a few tenths of a second for a few seconds (F-762); the dust stays the template's few puffs.
 
 ## Models that break, played from their records (EXP-198)
 
@@ -7572,7 +7584,9 @@ alien at z 111 the first sign).
 - **So** a wreck's light stays 'none' by default; 'even' adds nothing seen. Only a bake where it stands would add shading.
 
 ### F-724 · The debris presets in the game: pieces in the first frame, three sounds heard, sparks unseen
-**Open** (19 December 2026, [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md)).
+**Open** for the splinters' sound only (19 December 2026,
+[EXP-198](experiments/EXP-198-models-that-break-from-their-records.md); the sparks' look and glass' sound in
+[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md), F-739, F-763).
 - Every effect and sound action of the five debris presets ran (`bActivated` True after the break), and the emitter
   pool kept components of `FX_Destructible_Templates.Masonry`, `.Glass` and `P_Sparks_Burst`.
 - In the blast's own frame (the console's `shot` in its line; the next picture 5.5 s later shows nothing): dust three or
@@ -7583,6 +7597,8 @@ alien at z 111 the first sign).
   s in two takes each; their cues last at most 3.86 and 3.52 s and reach 4,000, so a shorter wave or none.
 - **What follows**: fire, metal and dust can be offered on this evidence (dust without its cloud); splinters and glass
   wait for their sound; sparks for its look (F-717's impact definitions are untried).
+- **EXP-201**, the presets rebuilt: sparks seen in the blast's frame (F-739); glass' `BuildingWindowBreak14` heard
+  once in three listens; the wood waves not in three, while the bench's was (F-763).
 
 ### F-725 · The fire preset burns on the wreck across turns and a load, one fire
 **Verified** (19 December 2026, [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md)).
@@ -7591,8 +7607,9 @@ alien at z 111 the first sign).
   playing since the load. The map's own sedan, blown to its damaged state, shows the same fire and loop on its hood.
 
 ### F-726 · The three blast sizes: the car and the large as they say; the small reaches nothing beyond its model
-**Verified** for the car and the large blast; the small one's reach **Open** (19 December 2026,
-[EXP-198](experiments/EXP-198-models-that-break-from-their-records.md)).
+**Verified** for the car and the large blast (19 December 2026,
+[EXP-198](experiments/EXP-198-models-that-break-from-their-records.md)); the small one **Fixed** (stage B1b, F-729)
+and seen in [EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md) (F-738).
 - Each blasted from a tile beyond the console blast's reach of the can and the made wall beside it.
 - Small (one of 96 at the middle): the generator's burst (a dust puff, fragments, an orange flash), `PropaneExplosion01`
   0.32, the model's `RadialDamage` ("121") in the log. The can 300 and the wall 262 from its middle are untouched: 96
@@ -7605,7 +7622,9 @@ alien at z 111 the first sign).
   grow with its size before it is.
 
 ### F-727 · Burning first works in play, but a load relights the damaged fire on the broken model
-**Open** (19 December 2026, [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md); KB-136).
+**Accepted** as the game's own (19 December 2026, [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md);
+KB-136; the map's car does the same in
+[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md), F-737).
 - A small blast burning first, 40 HP: one blast took it to 20 (19), the car's fire and smoke over its turret and
   `FireCarTruck` 0.17; at the next turn's start "Damage Amount: 1000", then its blast ("121"), the wreck, the fire gone.
 - After a quicksave's load the wreck burns again: the damaged event's fire and its loop (0.17, playing since the load);
@@ -7615,6 +7634,8 @@ alien at z 111 the first sign).
 - The car blast (offered) and the large one burn first with the same damaged event, so a model of theirs that burned and
   blew is expected to show the same (not played). Whether the game's own cars relight after a load once blown was not
   seen.
+- **EXP-201**: the map's taxi, burnt and blown beside such a model, relit after the load with it: fire, loop and
+  blasts replayed alike (F-737).
 
 ### F-728 · Hidden runs: picturing a brief effect, asking the game what played, keeping the mission alive
 **Seen** (19 December 2026, [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md)).
@@ -7636,7 +7657,8 @@ blast's reach, the sparks, the dust cloud and two sounds, and a burnt-first mode
 trial EXP-201 is built to play what this changed.
 
 ### F-729 · The game sizes each blast to its prop: about half a tile to a tile past its sides
-**Fixed** offline (19 December 2026, stage B1b; EXP-201 plays it). F-726's small blast.
+**Verified** (19 December 2026, stage B1b offline; in the game,
+[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md), F-738). F-726's small blast.
 - 203 blasting props of 12 town maps, each prop's mesh bounds against its `RadialDamage` actions (their radius and
   local offset): the generator (99 by 97, one blast of 96 and 3 damage at its foot's middle) reaches 46 to 47 past each
   side; the gas pump (166 by 96, one of 140) 56 to 92; the golf cart (191 by 93, one of 145) 44 to 102; sedans (394 by
@@ -7650,9 +7672,12 @@ trial EXP-201 is built to play what this changed.
   one-tile model gets the generator's 96 back (97.6); EXP-198's model 250. The compiler puts the box in the Build's
   request (`footprint`); every blast's warning says how far it reaches past the model's sides (`beyond`), and
   `mapmaker check`'s `model-blast-near` takes the small one from the model's middle. Still not offered.
+- **EXP-201**: the specimen's 249.9 hurt a soldier 28 inside it and broke a can 50 inside; a soldier 43.6 and a can
+  50 outside it were untouched (F-738).
 
 ### F-730 · The sparks were unseen because they are born after the blast's frame and gone in about a second
-**Open**: explained offline, to be seen (19 December 2026, stage B1b; EXP-201). F-724's sparks.
+**Verified** in part (19 December 2026, stage B1b;
+[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md), F-739). F-724's sparks.
 - The sparks preset's two actions match URB_Bar's shop television's field for field (each system, its whole set, no
   position or scale); the television's `P_Sparks_Burst` action names no impact definition either.
 - `P_Sparks_Burst`: a flash emitter runs a quarter of a second, 1 to 20 a second times `Frequency` (4) in the box
@@ -7662,9 +7687,13 @@ trial EXP-201 is built to play what this changed.
 - EXP-198's pictures were the blast's own frame and one 5.5 s later: neither could show a spark. Nothing in the build
   is wrong by this reading; EXP-201 pictures the case between 0.2 and 1 s of game time (the game slowed before the
   blast).
+- **EXP-201**: the rebuilt preset's sparks showed in the console picture of the blast's own line, which is written a
+  little after the break (at Long War's speed; at TimeDilation 0.05 the planter's showed nothing yet). `slomo` did not
+  slow the game (F-764), so the 0.2 to 1 s pictures were not taken of the sparks; 3.7 s on nothing was left, as read.
 
 ### F-731 · The splinters' and the glass' sounds were not caught because most of their waves end before 2.7 s
-**Open**: explained offline, to be heard (19 December 2026, stage B1b; EXP-201). F-724's two sounds.
+**Verified** for glass, **Open** for splinters (19 December 2026, stage B1b;
+[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md), F-763). F-724's two sounds.
 - Both cues are in the built map as exports with their nodes and waves (nothing to bring): `DebrisWoodMediumCue` 9
   waves of 1.54 to 3.86 s (2 longer than 2.7 s), `GlassBreakBuildingWindowCue` 14 waves of 1.06 to 3.52 s (4 longer
   than 2.7 s); the cue picks one at random. The rubble cue's waves run 2.62 to 5.43 s (7 of 8 longer than 2.7 s), the
@@ -7674,6 +7703,8 @@ trial EXP-201 is built to play what this changed.
 - EXP-198 listed the waves 2.7 s after the break: the rubble and metal were still playing, the wood and glass mostly
   done. EXP-201 lists them in the blast's own send, about 1.9 s after it, and asks the game's audio components which
   cue each played.
+- **EXP-201**: the listen came 2.1 s after the break (the audio runs in real time); the audio components name no
+  debris cue. Glass heard once in three (`BuildingWindowBreak14`), wood in none of three while the bench's was.
 
 ### F-732 · The game's debris sets size Size_Z to about the prop's whole height; the presets gave half
 **Fixed** for splinters, glass and sparks; dust and metal **built for a trial** (19 December 2026, stage B1b; EXP-201).
@@ -7685,6 +7716,8 @@ trial EXP-201 is built to play what this changed.
   where `PlayEffectCue.SpawnEffects` puts the effect: with half the height, the pieces fill the lower half.
 - **Built**: splinters, glass and sparks write Size_Z as the model's whole height (`heights` 'whole'); dust and metal,
   which EXP-198 played as they were, keep half and get the whole height in their trial make-up (`rebuilt`).
+- **EXP-201**: the pieces of sparks, splinters, glass and the rebuilt dust flew over the case's top in the pictures
+  from above; no side view was taken to compare heights.
 
 ### F-733 · Impact definitions: an explosion's burning sparks and small fires beside the debris
 **Fixed** for splinters and sparks; dust and metal **built for a trial** (19 December 2026, stage B1b; EXP-201). F-717.
@@ -7701,19 +7734,24 @@ trial EXP-201 is built to play what this changed.
 - **Built**: an effect's action names its reference's definition (splinters `Med`, sparks' machine debris
   `Med_NoFloor`; dust `Med` and metal `Large` in their trial make-up), and the Build brings it where the map lacks it
   (the native edit's `breakAssets`, `transplant.BREAK_ASSET_CLASSES`).
+- **EXP-201**: the rubble's `Med` drew burning sparks with its chunks and five or six small fires about 3.7 s on
+  (F-762); the sparks' `Med_NoFloor` may be part of what showed as sparks (F-739).
 
 ### F-734 · The dust cloud: the masonry template's dust is a few puffs gone in about a second
-**Open**: explained offline, to be seen (19 December 2026, stage B1b; EXP-201). F-724's dust.
+**Verified** (19 December 2026, stage B1b;
+[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md), F-762). F-724's dust.
 - `FX_Destructible_Templates.Masonry`'s dust emitter spawns 100 a second times `Spawn` (0.5 in the parking block's
   set) for 0.2 s: about ten puffs living 0.5 to 1 s; its chunks live 0.5 to 1 s; its extra dust waits on
   `Extra_Dust`, which the set leaves unsaved. All of it is gone by about 1.2 s.
 - So the blast's frame showed a few chunks and the picture 5.5 s later nothing; a cloud, if any, lived between them.
   Dust stays offered as Rubble on EXP-198's evidence; its trial make-up (F-732, F-733) is pictured in EXP-201 between
   0.2 and 1 s of game time.
+- **EXP-201**: slowed for real, the trial make-up showed two small dust puffs at the model's foot at 0.14 and 0.28 s,
+  among many chunks; the planter broken the same way showed a brown cloud over its whole place (F-762).
 
 ### F-735 · A load replays every destructible's activated actions, the game's own cars' too
-**Accepted** as the game's own (19 December 2026, offline: the decompiled `XComDestructibleActor`; EXP-201 loads a map
-car to see it). KB-136, F-727; F-716's blast.
+**Verified** as the game's own (19 December 2026, offline: the decompiled `XComDestructibleActor`; the map's car in
+[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md), F-737). KB-136, F-727; F-716's blast.
 - `CreateCheckpointRecord` saves each damaged and destroyed action's `bActivated`, whatever the prop's state;
   `ApplyCheckpointRecord` sets every one saved active and calls its `Load`, then goes to the saved state
   (`_Destroyed` or `Dead`). In play the fire stops when the prop leaves `_Damaged` (its `EndState` cleans up the damaged
@@ -7748,6 +7786,90 @@ car to see it). KB-136, F-727; F-716's blast.
   outdoor ground: kept, six pieces round it were relit, the ground under it darker by up to 0.27 of its flat light and
   shadow map; none, the crate alone was relit (its own light written), and the ground's texels read as the map's bake
   (`test_model_breaks.BakedShadow`). The game reads the bake alone, so it shows no shadow before or after the break.
+
+## The break presets rebuilt, played (EXP-201)
+
+Stage B1b's trial: the rebuilt presets (the small blast from the model's sides, the effects at the whole height with
+their reference props' impact definitions) and a burnt-first model beside the map's own car through a load, played in
+one hidden run: [EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md).
+
+### F-737 · The map's own car that burned and blew relights after a load, as the model does
+**Verified** (19 December 2026, [EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md)).
+KB-136, F-735.
+- A burnt-first model (40 HP) and the map's taxi, each blasted to its burning state (the car's fire and
+  `FireCarTruck` 0.28 to 0.29), blew together at XCOM's next turn ("Damage Amount:1000" twice): wrecks with no fire or
+  loop, the can 129 from the taxi's west blast broken.
+- After a quicksave's load both wrecks burn again with smoke, their loops 0.27 and 0.28 still playing 90 s on, every
+  damaged and destroyed action read activated, and four blasts of 241 replayed before the battle was set up (`Accessed
+  None 'm_kBattle'`), hitting only the wrecks themselves.
+- **So** KB-136 is the game's own behaviour, as F-735 read: nothing of the model differs from the car.
+
+### F-738 · The small blast counted from the model's sides reaches what it says and no further
+**Verified** (19 December 2026, [EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md)).
+F-726, F-729.
+- The specimen (316 by 404) broken from a tile the console blast's 192 reaches nothing else from: its own blast
+  (`DamageRadius` 249.9, `PropaneExplosion03` heard) hurt a soldier 222 from its middle by 3 and broke a can 200 from
+  it; a soldier 293.5 from it and a can 300 from it were untouched.
+
+### F-739 · The sparks preset rebuilt shows sparks in the blast's frame
+**Verified** for its look (19 December 2026,
+[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md)). F-714, F-724, F-730.
+- The console's picture in the blast's line: about eight orange spark streaks with a glow and a dozen near-black
+  machine chunks over the case; 3.7 s of game time on, nothing in the air and no small fire.
+- The streaks may be `P_Sparks_Burst`'s or the impact definition `Med_NoFloor`'s burning sparks (the rubble case's
+  `Med` drew a few of the same): the picture does not tell, and either is what a user sees. EXP-198's picture of the
+  same moment, before the rebuild, showed nothing.
+- The circuit panel's own break, the reference, was not seen (F-766).
+
+### F-762 · The rubble rebuilt draws chunks, burning sparks and small fires, and only a little dust
+**Open** (19 December 2026, [EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md)). F-732,
+F-733, F-734.
+- Slowed for real (F-764), at 0.14 and 0.28 s of game time: some forty grey chunks over the case's top, a dozen burning
+  sparks, and two small grey-brown dust puffs at its foot. The blast's own frame: chunks only. 3.7 s on: five or six
+  small fires round and on the case, gone by 7 s.
+- The planter, broken the same way: a brown dust cloud over its whole place with as many chunks, nothing in its
+  blast's own frame.
+- **So** the impact definition works as read; the dust is the template's few puffs (F-734), far less than the planter's
+  (masonry with `Large`, its own set). Whether dust should take more is open.
+
+### F-763 · Glass's sound heard; the splinters' still not caught while the bench's was
+**Verified** for glass, **Open** for splinters (19 December 2026,
+[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md)). F-724, F-731.
+- `type ListWaves` in the blast's own `aim`, answered 2.1 s after the break, the camera 1,256 above a soldier beside
+  the case: e6 glass `BuildingWindowBreak14` 0.31 on the second take; e7, and e6's first try, nothing.
+- Splinters: nothing for e4, e5 and e4's second take (that one listed in the blast's own line, too early, then at
+  2.1 s). The bench listened to the same way: `WoodDebrisMedium08` 0.31 at 2.11 s. Every sound action of the cases ran.
+- At 2.1 s 3 of the 9 wood waves and 5 of the 14 glass waves still play, so a miss is likely each time (two misses 44%
+  and 41%); five breaks without a wood wave across EXP-198 and this run make chance less likely, not excluded. The open
+  sign played a metal wave, no glass one.
+- **What follows**: glass can be offered; splinters needs a listen sooner than 2.1 s.
+
+### F-764 · Hidden runs: `slomo` does not slow Long War's game; `set WorldInfo TimeDilation` does
+**Seen** (19 December 2026, [EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md)). F-728.
+- `console slomo 0.05` leaves `WorldInfo.TimeDilation` at 1.333333 (read back at once): Long War's game speed holds
+  it, so slomo changes nothing (as EXP-198 saw). `console set WorldInfo TimeDilation 0.05` holds (read back twice);
+  `set WorldInfo TimeDilation 1.333333` puts it back. Slowed so, the game's pictures three seconds apart in real time
+  fall at about 0.14 s of game time apart, and an effect's first second can be pictured.
+- Sounds are not slowed: a wave listed 2.1 s after a break reads 2.10 to 2.11 either way.
+- `getall AudioComponent SoundCue` names no one-shot debris cue, not even one playing; `ListWaves` in the blast's own
+  console line comes before the break's sound starts.
+
+### F-765 · Hidden runs: reselect after a teleport; the lab copy's Load Game opens on another campaign
+**Seen** (19 December 2026, [EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md)).
+- After `TeleportToCursor` the camera stays where the soldier was until he is reselected (`key TAB` round to him):
+  `aim` then runs away ("70 tiles away, too far to point at", or "the target is the tile the soldier stands on") and
+  its pictures show the old place.
+- In a `--saving` session on lab3 the Load Game screen opened on the GAME 10 tab, an old ironman campaign of the
+  profile, not on the run's quicksave (GAME 0): `key Q` moved one tab left. A shot first tells which is selected.
+- The console needed `key 0x91` again after each load.
+- `hidden_game.py send` stops with "'charmap' codec can't encode" when its output is piped and the log holds a
+  character the console cannot encode; the game carries on. `PYTHONIOENCODING=utf-8` avoids it.
+
+### F-766 · The B1b trial notes' blast tiles for three reference props are past the console blast's reach
+**Seen** (19 December 2026, [EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md)).
+- The circuit panel's tile was 223 from it, the planter's 196, the open sign's 208, against `ExplodeIt`'s 192: the panel
+  was not broken from its tile (90 after the heavy blast). The planter and the sign were broken from tiles 99 and 111
+  from them, the panel from 127, but then lay outside `aim`'s picture.
 
 ## Fire
 
