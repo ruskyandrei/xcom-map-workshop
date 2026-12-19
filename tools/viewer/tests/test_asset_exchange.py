@@ -104,7 +104,7 @@ class Exchange(unittest.TestCase):
         """A bundle imported as the window does it: checked, judged, written as `choices` answer each conflict."""
         checked = asset_bundles.read(path)
         judged = asset_exchange.plan(checked, store, prefab_store)
-        rows = judged['models'] + ([judged['prefab']] if judged['prefab'] else [])
+        rows = judged['models'] + judged['materials'] + ([judged['prefab']] if judged['prefab'] else [])
         seen = {r['key']: dict(state=r['state'], revision=(r.get('here') or {}).get('revision')) for r in rows}
         items, prefab, outcome = asset_exchange.resolve(checked, judged, store, prefab_store, choices or {}, seen)
         if items or prefab:
@@ -340,6 +340,129 @@ class Bundles(Exchange):
         _, manifest = asset_bundles.of_prefab(self.pa, self.a, PREFAB)
         self.assertEqual([(m['id'], m['placements']) for m in manifest['missing']], [('gone', 1)])
         self.assertEqual(asset_exchange.missing_models(prefab_doc(asset='gone'), self.b.root), ['gone'])
+
+
+def ground_piece(material, revision=1, serial=2):
+    """A prefab's made ground block whose top names a material made from pictures."""
+    import made_materials
+    g = dict(kind='ground', version=5, ground=dict(free=1, shape='block', x0=0.0, x1=96.0, y0=0.0, y1=96.0, z0=0.0, z1=16.0,
+                                                    look=dict(mesh='URB_Bar_FRAC.Meshes.URB_Bar_384CFloor', measure=1,
+                                                              material='TexLibrary_Roof.Materials.Roof_AsphaltA-B_BLEND')))
+    g = made_materials.set_zone(g, 'top', made_materials.asset_zone(material, revision))
+    return {'actor': PL + 'Step_copy%d' % serial, 'from': dict(package='URB_Bar', level='base', actor=PL + 'XComLevelActor_302'),
+            'components': [PL + 'XComLevelActor_302.StaticMeshComponent_7'], 'location': [0, 0, 0], 'rotation': [0, 0, 0],
+            'prefab': None, 'partner': None, 'generated': g}
+
+
+class Materials(Exchange):
+    """Materials made from pictures in bundles (stage L4a): one exported alone the same bytes for the same content,
+    carried by the model bound to it and by the prefab whose zones name it, judged as a model is, and on keep both its
+    new id taken by the model's slot and the prefab's zone alike; a picture the reader refuses refuses the bundle."""
+
+    def bound(self, store, material='sand'):
+        store.import_model(sf.box_model(), name='Crate', asset_id='crate', file_name='crate.glb')
+        record = store.load('model', 'crate')
+        slots = [dict(s, material=dict(asset=material, revision=1)) for s in record['slots']]
+        store.save('model', 'crate', dict(bare(record), slots=slots), expected=1)
+
+    def test_a_material_alone_travels_whole_and_the_same_bytes(self):
+        sf.save_material(self.a, 'sand', name='Sand', surface='sand')
+        data, manifest = asset_bundles.of_material(self.a, 'sand')
+        self.assertEqual(data, asset_bundles.of_material(self.a, 'sand')[0])
+        self.assertEqual([(c['kind'], c['id']) for c in manifest['contents']], [('material', 'sand')])
+        self.assertEqual(sorted(f['path'] for f in manifest['contents'][0]['files']),
+                         ['materials/sand/colour.png', 'materials/sand/material.json', 'materials/sand/normal.png'])
+        self.assertNotIn(str(self.temp).encode(), data)
+        checked = asset_bundles.read(self.bundle(data))
+        self.assertEqual([m['id'] for m in checked['materials']], ['sand'])
+        judged, outcome = self.taken(self.bundle(data), self.b)
+        self.assertEqual([(r['id'], r['state']) for r in judged['materials']], [('sand', 'add')])
+        self.assertEqual(self.b.capture('material', 'sand')[2], self.a.capture('material', 'sand')[2])
+        self.assertEqual(outcome, [dict(kind='material', id='sand', source='sand', revision=1, action='add')])
+        judged, _ = self.taken(self.bundle(data), self.b)
+        self.assertEqual(judged['materials'][0]['state'], 'same')
+
+    def test_a_model_and_a_prefab_carry_the_materials_they_name(self):
+        sf.save_material(self.a, 'sand')
+        self.bound(self.a)
+        data, manifest = asset_bundles.of_model(self.a, 'crate')
+        self.assertEqual([(c['kind'], c['id']) for c in manifest['contents']], [('model', 'crate'), ('material', 'sand')])
+        judged, _ = self.taken(self.bundle(data), self.b)
+        self.assertEqual([r['state'] for r in judged['models'] + judged['materials']], ['add', 'add'])
+        self.assertEqual(judged['missing'], [])
+        self.assertEqual(self.b.load('model', 'crate')['slots'][0]['material'], dict(asset='sand', revision=1))
+        # a prefab: the material its zone names and its model's slot, once
+        sf.save_material(self.a, 'dune')
+        doc = prefab_doc()
+        doc['pieces'].append(ground_piece('dune'))
+        self.pa.save(PREFAB, doc, 0)
+        data, manifest = asset_bundles.of_prefab(self.pa, self.a, PREFAB)
+        self.assertEqual([(c['kind'], c['id']) for c in manifest['contents']],
+                         [('model', 'crate'), ('material', 'dune'), ('material', 'sand'), ('prefab', PREFAB)])
+        _, manifest = asset_bundles.of_prefab(self.pa, self.a, PREFAB, with_models=False)
+        self.assertEqual([(m['kind'], m['id']) for m in manifest['missing']], [('model', 'crate'), ('material', 'dune')])
+        # (a material the bundle does not carry is named, with what a Build then draws)
+        judged = asset_exchange.plan(asset_bundles.read(self.bundle(manifest and asset_bundles.of_prefab(
+            self.pa, self.a, PREFAB, with_models=False)[0])), AssetStore(self.temp / 'c' / 'assets'), self.pb)
+        words = {m['id']: m['words'] for m in judged['missing'] if m['kind'] == 'material'}
+        self.assertIn('look\'s own', words['dune'])
+
+    def test_keep_both_points_the_slot_and_the_zone_at_the_new_id(self):
+        sf.save_material(self.a, 'sand', colour=(200, 180, 120))
+        self.bound(self.a)
+        doc = prefab_doc()
+        doc['pieces'].append(ground_piece('sand'))
+        self.pa.save(PREFAB, doc, 0)
+        data, _ = asset_bundles.of_prefab(self.pa, self.a, PREFAB)
+        sf.save_material(self.b, 'sand', colour=(20, 20, 20))        # another material of that id here
+        mine = self.b.capture('material', 'sand')[2]
+        path = self.bundle(data)
+        judged = asset_exchange.plan(asset_bundles.read(path), self.b, self.pb)
+        self.assertEqual([(r['state'], r['keepAs']) for r in judged['materials']], [('conflict', 'sand-2')])
+        self.refused(400, 'choice', self.taken, path, self.b, self.pb)
+        _, outcome = self.taken(path, self.b, self.pb, {'material/sand': 'keep'})
+        self.assertEqual(self.b.capture('material', 'sand')[2], mine)
+        self.assertEqual(self.b.capture('material', 'sand-2')[2], self.a.capture('material', 'sand')[2])
+        self.assertEqual(self.b.load('model', 'crate')['slots'][0]['material'], dict(asset='sand-2', revision=1))
+        import made_materials
+        zones = [made_materials.asset_of(e) for p in self.pb.load(PREFAB)['pieces'] if p['generated']['kind'] == 'ground'
+                 for _, e in made_materials.named(p['generated'])]
+        self.assertEqual(zones, [dict(asset='sand-2', revision=1)])
+        self.assertEqual(sorted((o['kind'], o['action']) for o in outcome),
+                         [('material', 'kept both'), ('model', 'add'), ('prefab', 'add')])
+        # (replace: the next revision of the one here, the slot and the zone naming it)
+        c, pc = AssetStore(self.temp / 'c' / 'assets'), PrefabStore(self.temp / 'c' / 'prefabs')
+        sf.save_material(c, 'sand', colour=(20, 20, 20))
+        self.taken(path, c, pc, {'material/sand': 'replace'})
+        self.assertEqual(c.load('material', 'sand')['revision'], 2)
+        self.assertEqual(c.load('model', 'crate')['slots'][0]['material'], dict(asset='sand', revision=2))
+
+    def test_a_picture_the_reader_refuses_refuses_the_bundle(self):
+        sf.save_material(self.a, 'sand')
+        good, manifest = asset_bundles.of_material(self.a, 'sand')
+        bad = b'GIF89a' + b'\0' * 64
+        with zipfile.ZipFile(io.BytesIO(good)) as z:
+            entries = [(i.filename, z.read(i)) for i in z.infolist() if i.filename != 'bundle.json']
+        manifest = json.loads(json.dumps(manifest))
+        record = json.loads(dict(entries)['materials/sand/material.json'])
+        record['files']['colour.png'].update(bytes=len(bad), sha256=hashlib.sha256(bad).hexdigest())
+        text = asset_bundles.record_bytes(record)
+        for f in manifest['contents'][0]['files']:
+            if f['path'].endswith('colour.png'):
+                f.update(bytes=len(bad), sha256=hashlib.sha256(bad).hexdigest())
+            if f['path'].endswith('material.json'):
+                f.update(bytes=len(text), sha256=hashlib.sha256(text).hexdigest())
+        entries = [(n, bad if n.endswith('colour.png') else text if n.endswith('material.json') else d) for n, d in entries]
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, 'w') as z:
+            for name, data in entries + [('bundle.json', json.dumps(manifest).encode('utf-8'))]:
+                z.writestr(name, data)
+        before = library_of(self.b.root)
+        with self.assertRaises(asset_bundles.BundleRefused) as caught:
+            asset_bundles.read(self.bundle(out.getvalue()))
+        self.assertEqual(caught.exception.extra['code'], 'picture-kind', caught.exception.message)
+        self.assertIn('colour.png', caught.exception.message)
+        self.assertEqual(library_of(self.b.root), before)
 
 
 class Refusals(Exchange):

@@ -645,8 +645,10 @@ def add_commands(commands):
         'that model, only while their library still holds what was reviewed (the revision, no unsaved changes kept by a '
         'page), the editor checking the same as it writes. A model of that id in their library that is another model, or '
         'one they saved since, is never written over: --as <id> offers it under another id (the workspace keeps a copy '
-        'under that id for its maps to name). The model travels whole, with its kept source/ files. An offer cut short is '
-        'settled by mapmaker asset recover, never by offering again.'))
+        'under that id for its maps to name). The model travels whole, with its kept source/ files. A material made from '
+        'pictures (mapmaker asset new material) is offered the same way, its record and its pictures (--type material where '
+        'a model has its id too); a model bound to one is offered after it. An offer cut short is settled by mapmaker asset '
+        'recover, never by offering again.'))
     p.add_argument('file', type=Path, help='the .glb or .gltf file, or a folder holding one .gltf; with --editor, the id '
                    'of a model of the workspace')
     p.add_argument('more', type=Path, nargs='*', metavar='<file>',
@@ -669,6 +671,8 @@ def add_commands(commands):
                    'and write its proposal; with the reference the preview named and --apply, write it')
     p.add_argument('--apply', action='store_true', help='with --editor and --proposal <reference>: write the offer (only on '
                    'the user\'s yes)')
+    p.add_argument('--type', choices=('model', 'material'), help='with --editor: the kind of the asset offered (default: '
+                   'the workspace\'s model of that id, else its material made from pictures)')
     p = commands.leaf('set', run_set, 'Change what one of the workspace\'s models is built as', group='asset',
                       description=(
         'Change what a model of the workspace is built as, in a new revision of its asset (the store\'s checks, as an '

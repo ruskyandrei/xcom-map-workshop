@@ -1411,7 +1411,7 @@ class Handler(SimpleHTTPRequestHandler):
             lit = model_light.answer(parts[1:], query, store, self.builds.cache) if method == 'GET' else None
             # (an agent's reads and offers next: asset_offers.py; a write from the server's own origin only)
             import asset_offers
-            if method != 'GET' and parts[1:2] == ['models'] and parts[3:4] == ['offer'] and not self.same_origin():
+            if method != 'GET' and parts[1:2] in (['models'], ['materials']) and parts[3:4] == ['offer'] and not self.same_origin():
                 raise ProjectError(403, 'Changes are only accepted from the viewer itself.')
             offered = None if lit is not None else asset_offers.answer(
                 method, parts[1:], query, store, self.builds.cache, self.body_json,

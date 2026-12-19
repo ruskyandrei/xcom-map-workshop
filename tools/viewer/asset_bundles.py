@@ -57,7 +57,7 @@ import model_file  # noqa: E402
 SCHEMA = 'xcom-map-workshop/bundle'
 BUNDLE_VERSION = 1
 MANIFEST, README = 'bundle.json', 'README.txt'
-KINDS = ('model', 'prefab')         # what this editor takes from a bundle; the format's kind is open to more
+KINDS = ('model', 'material', 'prefab')     # what this editor takes from a bundle; the format's kind is open to more
 DATE = (2026, 1, 1, 0, 0, 0)
 ENTRIES = 4096
 CONTENTS = 256                      # assets a bundle may carry
@@ -67,6 +67,8 @@ PREFAB_BYTES = 16 << 20             # a prefab (as the Prefabs side's import tak
 CHUNK = 1 << 20
 MODEL_PATH = re.compile(r'models/([a-z0-9][a-z0-9-]{0,63})/(asset\.json|%s)' % asset_store.FILE_NAME.pattern)
 PREFAB_PATH = re.compile(r'prefabs/(%s)\.json' % ID.pattern)
+# (a material made from pictures, stage L4a: its record and its pictures, each under its role's name)
+MATERIAL_PATH = re.compile(r'materials/([a-z0-9][a-z0-9-]{0,63})/(material\.json|%s)' % asset_store.FILE_NAME.pattern)
 SHA = re.compile(r'[0-9a-f]{64}')
 WHERE = 'the bundle'
 REMEDY = 'Export it again from the editor it came from (its Open window, Assets or Prefabs side, Export), and import the new file.'
@@ -108,6 +110,32 @@ def model_content(store, aid):
     return dict(kind='model', id=aid, record=record, files=files, digest=digest)
 
 
+def material_content(store, aid):
+    """A material made from pictures as a bundle carries it (model_content's form)."""
+    record, files, digest = store.capture('material', aid)
+    return dict(kind='material', id=aid, record=record, files=files, digest=digest)
+
+
+def material_ids(document, store=None):
+    """The materials from pictures a prefab's or a project's zones name, and those the slots of the models it places
+    are bound to (read from `store` where given), by id, in order."""
+    out = [i for (k, i) in asset_pins.references(document) if k == 'material']
+    for aid in model_ids(document) if store is not None else ():
+        try:
+            record = store.load('model', aid)
+        except ProjectError:
+            continue
+        for ref in _slot_materials(record):
+            if ref not in out:
+                out.append(ref)
+    return out
+
+
+def _slot_materials(record):
+    return [s['material']['asset'] for s in record.get('slots') or []
+            if isinstance(s, dict) and isinstance(s.get('material'), dict) and 'asset' in s['material']]
+
+
 def _entry_files(entries):
     return [dict(path=name, role=role, bytes=len(data), sha256=_sha(data)) for name, role, data in entries]
 
@@ -118,12 +146,13 @@ def write(contents, missing=()):
     from version import VERSION
     rows, entries = [], []
     for c in contents:
-        if c['kind'] == 'model':
+        if c['kind'] in ('model', 'material'):
             record, aid = c['record'], c['id']
-            files = [('models/%s/asset.json' % aid, 'record', record_bytes(record))]
-            files += [('models/%s/%s' % (aid, name), record['files'][name]['role'], c['files'][name])
+            folder, own = ('models', 'asset.json') if c['kind'] == 'model' else ('materials', 'material.json')
+            files = [('%s/%s/%s' % (folder, aid, own), 'record', record_bytes(record))]
+            files += [('%s/%s/%s' % (folder, aid, name), record['files'][name]['role'], c['files'][name])
                       for name in sorted(record['files'])]
-            rows.append(dict(kind='model', id=aid, revision=record['revision'], name=record['name'], digest=c['digest'],
+            rows.append(dict(kind=c['kind'], id=aid, revision=record['revision'], name=record['name'], digest=c['digest'],
                              licence=record.get('licence'), credits=record.get('credits'), files=_entry_files(files)))
         elif c['kind'] == 'prefab':
             doc = c['document']
@@ -132,7 +161,7 @@ def write(contents, missing=()):
             rows.append(dict(kind='prefab', id=c['id'], revision=doc.get('revision'), name=doc.get('name'), uses=uses,
                              files=_entry_files(files)))
         else:
-            raise ValueError('a bundle carries models and prefabs, not %r' % c['kind'])
+            raise ValueError('a bundle carries models, materials and prefabs, not %r' % c['kind'])
         entries += [(name, data) for name, _, data in files]
     readme = _readme(rows, missing, VERSION).encode('utf-8')
     manifest = dict(schema=SCHEMA, bundleVersion=BUNDLE_VERSION, editor=VERSION,
@@ -147,8 +176,8 @@ def _readme(rows, missing, version):
              'Prefabs side (Import..., or drop it on the window): it is checked whole before anything is kept.' % version, '',
              'What it holds:']
     for r in rows:
-        if r['kind'] == 'model':
-            lines.append('  model %s, "%s" (revision %s)' % (r['id'], r['name'], r['revision']))
+        if r['kind'] in ('model', 'material'):
+            lines.append('  %s %s, "%s" (revision %s)' % (r['kind'], r['id'], r['name'], r['revision']))
             lines.append('    licence: %s' % (r.get('licence') or 'none given'))
             lines.append('    credits: %s' % (r.get('credits') or 'none given'))
         else:
@@ -181,8 +210,24 @@ def of_prefab(prefab_store, store, prefab_id, with_models=True):
         except ProjectError as error:
             missing.append(dict(kind='model', id=aid, by=prefab_id, placements=placed,
                                 words='the library it came from can\'t give it (%s)' % error.message))
+    # (the materials from pictures its zones name and its models' slots are bound to, each once)
+    for aid in material_ids(document, store if with_models else None):
+        if not with_models:
+            missing.append(dict(kind='material', id=aid, by=prefab_id, words='left out: the prefab names it by id only'))
+            continue
+        _carry_material(store, aid, prefab_id, contents, missing)
     contents.append(dict(kind='prefab', id=prefab_id, document=document))
     return write(contents, missing)
+
+
+def _carry_material(store, aid, by, contents, missing):
+    if any(c['kind'] == 'material' and c['id'] == aid for c in contents):
+        return
+    try:
+        contents.append(material_content(store, aid))
+    except ProjectError as error:
+        missing.append(dict(kind='material', id=aid, by=by,
+                            words='the library it came from can\'t give it (%s)' % error.message))
 
 
 def _model_of(piece):
@@ -193,8 +238,17 @@ def _model_of(piece):
 
 
 def of_model(store, aid):
-    """(the bundle's bytes, its manifest) of one model."""
-    return write([model_content(store, aid)])
+    """(the bundle's bytes, its manifest) of one model, with the materials from pictures its slots are bound to."""
+    content = model_content(store, aid)
+    contents, missing = [content], []
+    for ref in _slot_materials(content['record']):
+        _carry_material(store, ref, aid, contents, missing)
+    return write(contents, missing)
+
+
+def of_material(store, aid):
+    """(the bundle's bytes, its manifest) of one material made from pictures."""
+    return write([material_content(store, aid)])
 
 
 def summary(manifest):
@@ -289,7 +343,7 @@ def _declared(m):
                 'an asset of kind', str(kind)[:40], ' and '.join(KINDS)), where=MANIFEST,
                 remedy='Update XCOM Map Workshop: a newer editor takes it. Its models and prefabs can be exported again '
                        'without it.')
-        problem = asset_refs.id_problem(row.get('id')) if kind == 'model' else (
+        problem = asset_refs.id_problem(row.get('id')) if kind in ('model', 'material') else (
             None if isinstance(row.get('id'), str) and ID.fullmatch(row['id']) else (0, 'it is not a prefab\'s id'))
         if problem:
             raise BundleRefused('bundle-id', '%s\'s id %r can\'t be taken: %s' % (what, str(row.get('id'))[:80], problem[1]),
@@ -300,7 +354,7 @@ def _declared(m):
         for f in files:
             add(row, f, what)
             path = f['path']
-            form = MODEL_PATH.fullmatch(path) if kind == 'model' else PREFAB_PATH.fullmatch(path)
+            form = (MODEL_PATH if kind == 'model' else MATERIAL_PATH if kind == 'material' else PREFAB_PATH).fullmatch(path)
             if not form or form.group(1) != row['id']:
                 raise BundleRefused('bundle-name', 'it names a file %r that is not one of %s %s\'s' % (
                     path[:80], kind, row['id']), where=path[:80])
@@ -354,7 +408,7 @@ def read(path, most_bytes=None):
             if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
                 raise BundleRefused('bundle-zip', '%s is packed in a way this editor does not read' % f['path'][:80],
                                     where=f['path'][:80])
-            most = RECORD_BYTES if f['path'].endswith(('asset.json', README)) else \
+            most = RECORD_BYTES if f['path'].endswith(('asset.json', 'material.json', README)) else \
                 PREFAB_BYTES if row is not None and row['kind'] == 'prefab' else model_file.FILE_BYTES
             if f['bytes'] > most:
                 raise BundleRefused('bundle-size', '%s is %d bytes, more than the %d such a file may be' % (
@@ -372,10 +426,12 @@ def read(path, most_bytes=None):
                 raise BundleRefused('bundle-digest', '%s is not the file its manifest names (its bytes or its SHA-256 '
                                     'differ)' % f['path'][:80], where=f['path'][:80])
             data[f['path']] = got
-    models, prefab = [], None
+    models, materials, prefab = [], [], None
     for row in m['contents']:
         if row['kind'] == 'model':
             models.append(_model(row, data))
+        elif row['kind'] == 'material':
+            materials.append(_material(row, data))
         elif prefab is not None:
             raise BundleRefused('bundle-prefabs', 'it holds more than one prefab', where=MANIFEST)
         else:
@@ -383,7 +439,7 @@ def read(path, most_bytes=None):
     missing = m.get('missing') or []
     if not isinstance(missing, list) or len(missing) > CONTENTS:
         raise BundleRefused('bundle-manifest', 'its list of what was left out is not a list', where=MANIFEST)
-    return dict(manifest=m, models=models, prefab=prefab, readme=data.get(README))
+    return dict(manifest=m, models=models, materials=materials, prefab=prefab, readme=data.get(README))
 
 
 def _model(row, data):
@@ -424,6 +480,41 @@ def _model(row, data):
     return dict(id=aid, row=row, record=record, files=kept, digest=digest, model=model)
 
 
+def _material(row, data):
+    """A material made from pictures, checked as a model is: its record by the store's validator, its files the
+    record's, each picture's kind and sides by the one reader (material_assets.check_picture), its content digest."""
+    import material_assets
+    aid = row['id']
+    where = 'its material %s' % aid
+    record = _json(data['materials/%s/material.json' % aid], 'materials/%s/material.json' % aid)
+    try:
+        asset_store.validate('material', record, aid)
+    except ProjectError as error:
+        if error.extra.get('code') == 'newer':
+            raise BundleRefused('bundle-newer', 'its material %s was saved by a newer editor (material schema %s)' % (
+                aid, error.extra.get('schemaVersion')), where=where,
+                remedy='Update XCOM Map Workshop to the version that made it, then import it again.') from None
+        raise BundleRefused('bundle-record', 'its material %s\'s record is not one this editor takes: %s' % (
+            aid, error.message), where=where) from None
+    files = {f['path'][len('materials/%s/' % aid):]: f for f in row['files'] if not f['path'].endswith('/material.json')}
+    named = record.get('files') or {}
+    if sorted(files) != sorted(named) or any(named[n]['bytes'] != f['bytes'] or named[n]['sha256'] != f['sha256']
+                                             for n, f in files.items()):
+        raise BundleRefused('bundle-record', 'its material %s carries other files than its record names' % aid, where=where)
+    kept = {name: data['materials/%s/%s' % (aid, name)] for name in files}
+    for name, picture in sorted(kept.items()):
+        try:
+            material_assets.check_picture(name, picture)
+        except ProjectError as error:
+            raise BundleRefused(error.extra.get('code') or 'bundle-record', 'its material %s\'s picture %s does not read: '
+                                '%s' % (aid, name, error.message), where='%s: %s' % (where, name)) from None
+    digest = asset_store.content_digest('material', record, {n: _sha(b) for n, b in kept.items()})
+    if row.get('digest') != digest:
+        raise BundleRefused('bundle-digest', 'its material %s is not the material its manifest names (its content digest '
+                            'differs)' % aid, where=where)
+    return dict(id=aid, row=row, record=record, files=kept, digest=digest)
+
+
 def _prefab(row, data):
     import prefabs
     pid = row['id']
@@ -442,5 +533,6 @@ def _prefab(row, data):
     return dict(id=pid, row=row, document=document)
 
 
-__all__ = ['BUNDLE_VERSION', 'BundleRefused', 'EXPANDED', 'KINDS', 'SCHEMA', 'model_content', 'model_ids', 'of_model',
-           'of_prefab', 'read', 'record_bytes', 'stored_zip', 'summary', 'write']
+__all__ = ['BUNDLE_VERSION', 'BundleRefused', 'EXPANDED', 'KINDS', 'SCHEMA', 'material_content', 'material_ids',
+           'model_content', 'model_ids', 'of_material', 'of_model', 'of_prefab', 'read', 'record_bytes', 'stored_zip',
+           'summary', 'write']

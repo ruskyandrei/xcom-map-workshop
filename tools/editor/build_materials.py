@@ -108,8 +108,14 @@ def brings(natives):
 def table(capture_table, chosen, brought, report):
     """The manifest's `namedMaterials` (the module's form)."""
     capture_table = capture_table or {}
-    zones = {}
+    zones, pictured = {}, {}
     for row in (report or {}).get('namedMaterials') or []:
+        if row.get('status') == 'named' and isinstance(row['material'], dict):
+            # (a material made from pictures: its zones listed by its id, its weight the manifest's assetWeight)
+            m = row['material']
+            pictured.setdefault(m.get('asset'), dict(asset=m.get('asset'), revision=m.get('revision'), zones=[]))[
+                'zones'].append(dict(actor=row.get('actor'), zone=row['zone']))
+            continue
         if row.get('status') == 'named':
             zones.setdefault(row['material'], []).append(dict(actor=row.get('actor'), zone=row['zone']))
             if row.get('destroyed'):
@@ -127,7 +133,8 @@ def table(capture_table, chosen, brought, report):
     return dict(version=TABLE_VERSION, indexed=bool(capture_table.get('indexed')), stale=bool(capture_table.get('stale')),
                 notes=capture_table.get('notes') or [], materials=materials, maps=maps,
                 objects=sum(m['objectsBrought'] for m in maps), bytes=sum(m['bytes'] for m in maps),
-                imported=list((brought or {}).get('imported') or []), leftOff=list((chosen or {}).get('left') or []))
+                imported=list((brought or {}).get('imported') or []), leftOff=list((chosen or {}).get('left') or []),
+                **({'pictured': [pictured[k] for k in sorted(pictured)]} if pictured else {}))
 
 
 def line(named):

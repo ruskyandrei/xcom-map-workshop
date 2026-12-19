@@ -3,9 +3,12 @@ written as one file to pass on, and a bundle taken into the workspace, through t
 checks (tools/viewer/asset_bundles.py, asset_exchange.py) and its stores' one write of several assets together
 (AssetStore.commit_many).
 
-    mapmaker asset export <id> [--out <file>]   the model as a bundle (.zip): its record, its file and the files it
-                                                was made from, with a manifest of their sizes and SHA-256s; the same
-                                                content makes the same bytes. Default: <workspace>/bundles/<name>.zip
+    mapmaker asset export <id> [--type model|material] [--out <file>]
+                                                the model as a bundle (.zip): its record, its file and the files it
+                                                was made from (and the materials from pictures its slots are bound to),
+                                                with a manifest of their sizes and SHA-256s; the same content makes the
+                                                same bytes; or a material made from pictures alone, its record and its
+                                                pictures. Default: <workspace>/bundles/<name>.zip
     mapmaker asset import <bundle.zip> [--keep-both | --replace] [--preview]
                                                 a bundle checked whole, then each model and the prefab judged against
                                                 the workspace: new, the same (nothing written), the same content under
@@ -59,18 +62,24 @@ def run_export(args):
     ws = workspace.current(args)
     store, _ = asset_commands.store_of(ws)
     result = Result('asset export', args.id)
+    # (the kind: --type, else the workspace's model of that id, else its material made from pictures)
+    kind = getattr(args, 'type', None) or ('material' if not store.place('model', args.id).is_dir()
+                                           and store.place('material', args.id).is_dir() else 'model')
     try:
-        data, manifest = asset_bundles.of_model(store, args.id)
+        data, manifest = (asset_bundles.of_model if kind == 'model' else asset_bundles.of_material)(store, args.id)
     except ProjectError as error:
         raise asset_commands.stopped(error)
     row = manifest['contents'][0]
     path = _out(ws, args.out, '%s.zip' % asset_exchange.file_word(row['name']))
     atomic_files.write_bytes(path, data)
     result.keep(path, 'the bundle')
-    result.data.update(file=str(path), bytes=len(data), manifest=manifest)
+    _left_out(result, manifest)
+    result.data.update(file=str(path), bytes=len(data), manifest=manifest, kind=kind)
     result.revision = row['revision']
-    result.summary = 'Exported model %s (revision %d) as %s: %d bytes, %d file(s).' % (
-        args.id, row['revision'], path.name, len(data), len(row['files']))
+    carried = [c for c in manifest['contents'][1:] if c['kind'] == 'material']
+    result.summary = 'Exported %s %s (revision %d) as %s: %d bytes, %d file(s)%s.' % (
+        kind, args.id, row['revision'], path.name, len(data), len(row['files']),
+        ', with the material(s) its slots are bound to (%s)' % ', '.join(c['id'] for c in carried) if carried else '')
     result.next = 'the user imports it on their editor\'s Open window (Assets side, Import...); a workspace with mapmaker ' \
                   'asset import "%s"' % path
     return result
@@ -90,8 +99,10 @@ def run_prefab_export(args):
             name = '%s.zip' % asset_exchange.file_word(document.get('name'))
         else:
             data = (json.dumps(document, indent=1, ensure_ascii=False) + '\n').encode('utf-8')
-            manifest = dict(missing=[dict(kind='model', id=m, words='named by id only: whoever imports it needs it in their '
-                                                                      'own library (--with-assets carries it)') for m in models])
+            manifest = dict(missing=[dict(kind=k, id=m, words='named by id only: whoever imports it needs it in their '
+                                                                'own library (--with-assets carries it)')
+                                     for k, ids in (('model', models), ('material', asset_bundles.material_ids(document)))
+                                     for m in ids])
             name = '%s.json' % asset_exchange.file_word(document.get('name'))
     except ProjectError as error:
         raise asset_commands.stopped(error)
@@ -102,7 +113,7 @@ def run_prefab_export(args):
     result.revision = document.get('revision')
     result.data.update(file=str(path), bytes=len(data), models=models, withAssets=bool(args.with_assets),
                        **({'manifest': manifest} if args.with_assets else {'missing': manifest['missing']}))
-    carried = len(models) - len(manifest.get('missing') or []) if args.with_assets else 0
+    carried = sum(1 for c in manifest.get('contents') or [] if c['kind'] == 'model') if args.with_assets else 0
     result.summary = 'Exported prefab "%s" (revision %s) as %s: %d bytes%s.' % (
         document.get('name'), document.get('revision'), path.name, len(data),
         ', with %d model(s)' % carried if args.with_assets else (', its %d model(s) named by id only' % len(models) if models else ''))
@@ -113,7 +124,7 @@ def run_prefab_export(args):
 
 def _choices(judged, args):
     """{key: keep | replace} for each conflict, as the flags say; a Stop naming them where none is given."""
-    rows = judged['models'] + ([judged['prefab']] if judged['prefab'] else [])
+    rows = _judged(judged)
     conflicts = [r for r in rows if r['state'] == 'conflict']
     if not conflicts:
         return {}
@@ -130,6 +141,11 @@ def _choices(judged, args):
                    % ', '.join(r['key'] for r in refused), code='bundle-conflict',
                    next='mapmaker asset import "%s" --keep-both' % args.file)
     return {r['key']: choice for r in conflicts}
+
+
+def _judged(judged):
+    """Every asset of a bundle's plan: its models, its materials made from pictures and its prefab."""
+    return judged['models'] + list(judged.get('materials') or []) + ([judged['prefab']] if judged['prefab'] else [])
 
 
 def run_bundle_import(args):
@@ -150,7 +166,7 @@ def run_bundle_import(args):
         stop.next = error.extra.get('remedy')
         raise stop
     judged = asset_exchange.plan(checked, store, prefabs)
-    rows = judged['models'] + ([judged['prefab']] if judged['prefab'] else [])
+    rows = _judged(judged)
     for r in judged['missing']:
         result.warn('missing', '%s %s: %s' % (r['kind'], r['id'], r['words']), where=r['id'])
     result.data.update(file=str(source), plan=judged, editor=checked['manifest'].get('editor'))
@@ -173,8 +189,8 @@ def run_bundle_import(args):
     result.data.update(imported=outcome)
     written = [o for o in outcome if o['action'] in ('add', 'kept both', 'replaced')]
     for o in written:
-        if o['kind'] == 'model':
-            result.keep(store.place('model', o['id']), 'model %s' % o['id'])
+        if o['kind'] in ('model', 'material'):
+            result.keep(store.place(o['kind'], o['id']), '%s %s' % (o['kind'], o['id']))
     result.summary = ('Imported %s.' % ', '.join('%s %s (%s)' % (o['kind'], o.get('name') or o['id'], o['action']) for o in written)
                       if written else 'The workspace holds all of it already: nothing was written.')
     model = next((o['id'] for o in written if o['kind'] == 'model'), None)
@@ -190,8 +206,12 @@ def add_commands(commands):
         'size and SHA-256, the model\'s content digest, licence and credits). Nothing of the game, of the cache or of the '
         'workspace\'s bookkeeping goes in, and no folder of this computer; the same content makes the same bytes. The user '
         'imports it in their editor (the Open window\'s Assets side, Import...); another workspace with mapmaker asset '
-        'import <bundle.zip>. Default: <workspace>/bundles/<its name>.zip.'))
-    p.add_argument('id', help='the model\'s id (mapmaker asset list gives them)')
+        'import <bundle.zip>. Default: <workspace>/bundles/<its name>.zip. A model whose slots are bound to materials '
+        'made from pictures carries them; a material made from pictures is exported alone the same way (its record and '
+        'its pictures; --type material where a model has its id too).'))
+    p.add_argument('id', help='the model\'s or the material\'s id (mapmaker asset list gives them)')
+    p.add_argument('--type', choices=('model', 'material'), help='its kind (default: the workspace\'s model of that id, '
+                   'else its material)')
     p.add_argument('--out', type=Path, metavar='<file>', help='where to write it (a .zip; a folder takes its name)')
     p = commands.leaf('export', run_prefab_export, 'Write one of the workspace\'s prefabs to a file to pass on, with its '
                       'models or not', group='prefab', description=(

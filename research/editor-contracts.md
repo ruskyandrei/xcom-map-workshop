@@ -2886,6 +2886,32 @@ project`'s `materials` part judges them on the workspace's store (`custom-materi
 material --mine`), `needs` gives a row of role `asset`, kind `material` each, and `check size` the build's row of kind
 `material`.
 
+**Bundles** ([asset_bundles.py](../tools/viewer/asset_bundles.py), bundle version 1, its kinds `model`, `material`,
+`prefab`): a material travels as `materials/<id>/material.json` (its record as the store keeps it) and its pictures
+`materials/<id>/<role>.<kind>`, each declared in the manifest with its size and SHA-256 and the content digest; read
+back by the store's validator, every picture through `material_assets.check_picture` (a picture the reader refuses
+refuses the bundle, its code the reader's). A model's bundle carries the materials its slots are bound to; a prefab's
+those its zones name and its models' slots name, each once (left out, they are named in `missing`). `GET
+/assets/bundles/material/<id>.json|.zip` exports one alone, as `mapmaker asset export <id> [--type material]` does.
+An import ([asset_exchange.py](../tools/viewer/asset_exchange.py)) judges each by content digest as a model is (the
+plan's `materials`: add, same, reuse, conflict with `keepAs` and `choices`, `uses` the saved projects and prefabs whose
+zones name it), writes them first, and points the bundle's models' slots and its prefab's zones at where each ended
+(its new id on keep both, its next revision on replace, the library's own where the same or reused). The Import
+window's rows and `seen` include them (`asset_exchange_words.judgedRows`).
+
+**An agent's offer** ([asset_offers.py](../tools/viewer/asset_offers.py), offers version 1): `GET /assets/library.json`
+lists `materials` ({id, name, tags, revision, savedAt, state, digest, drafts, pictures, repeat, mapping, surface});
+`GET /assets/materials/<id>/files.json`, `GET /assets/materials/<id>/file?name=&sha256=` and `POST
+/assets/materials/<id>/offer {upload, record, expectedRevision, require, proposal}` are a model's routes for a material
+(each picture held to the one reader before the save's own checks; a write behind the same-origin check). `mapmaker
+asset import <id> --editor [--type material] [--proposal [<ref>]] [--apply]` offers one (its links
+`asset-links/material-<id>.json`, its transfers `asset-transfers/material-<id>/`, `asset recover` settling one cut
+short); `publish`, `put` and `prefab import` hold the materials a document's zones name to the user's library as its
+models (`assets-not-in-library` naming the material, next the offer with `--type material`), a material neither
+library holds a note (`material-in-neither`: their Build draws the zone in its look's own), never a refusal; `needs`
+gives the user's library's row for each (`needs_rows`, keyed `material:<id>`). The editor refuses a model whose slot
+names a material its library lacks (`slot-material`), so a bound model is offered after its material.
+
 ## What E0 still lacks
 
 - **Resolver discrepancy fixtures.** Test cases capturing the known differences between the preview resolver and the

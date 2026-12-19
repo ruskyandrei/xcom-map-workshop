@@ -174,12 +174,12 @@ def needs(ws, client, document, url, prefabs=(), key=None):
     if assets:
         import asset_transfers
         held = observe_assets(ws, assets)
-        models = [r for r in assets if r['kind'] == 'model']
-        theirs = asset_transfers.needs_rows(ws, client, models, url) if client is not None and models else None
-        # (a material from pictures: the workspace's own, its blocked words the zones it leaves to their look)
+        theirs = asset_transfers.needs_rows(ws, client, assets, url) if client is not None else None
+        # (a material from pictures: the workspace's own and the user's, its blocked words the zones it leaves to their
+        # look)
         judged += [project_needs.judge_asset(row, held.get(_held_key(row)),
-                                             (theirs or {}).get(row['id']) if theirs is not None and row['kind'] == 'model'
-                                             else None) for row in assets]
+                                             theirs.get(asset_transfers.needs_key(row)) if theirs is not None else None)
+                   for row in assets]
     if materials:
         # (the game materials its made pieces name: held by the install's maps, as the workspace's index says)
         import project_checks

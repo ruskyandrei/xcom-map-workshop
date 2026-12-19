@@ -273,7 +273,7 @@ def judge_asset(row, seen, theirs=None):
         'has none of it' if theirs.get('state') == 'none' else 'could not say' if theirs.get('state') == 'unknown' else
         'holds it at revision %s, %s' % (theirs.get('revision'), 'older than the workspace\'s' if theirs.get('older') else
                                          'newer than the workspace\'s copy' if theirs.get('newer') else
-                                         'another model of its id' if theirs.get('other') else 'the same'))
+                                         'another %s of its id' % row['kind'] if theirs.get('other') else 'the same'))
     if state == 'ok':
         out.update(have=seen.get('digest'), digest=seen.get('digest'), state=PRESENT, why='the workspace holds the %s %s at '
                    'revision %s (%s)%s%s' % (row['kind'], row['id'], seen.get('revision'), _short(seen.get('digest')),
