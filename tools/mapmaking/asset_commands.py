@@ -190,6 +190,10 @@ def _forecast(record, files, digest, cache, result, game=None):
                     ', '.join('%d by %d' % tuple(r) for r in mesh['rects'])))
     for method, why in mesh['tried']:
         result.note('light-charts-tried', 'its light charts by the %s method could not serve: %s' % (method, why))
+    if mesh['method'] == 'second':
+        # (its own unwrap kept, though in pieces too thin to light evenly at its density: stage C1, F-822)
+        for words in mesh.get('thin') or ():
+            result.note('light-charts-thin', 'its light charts: %s' % words)
 
     def mb(n):
         return '%.2f MB' % (n / 1048576) if n >= 104858 else '%.1f KB' % (n / 1024)

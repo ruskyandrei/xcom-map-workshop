@@ -142,7 +142,10 @@ should be walked through, `--collision none`.
 
 `mapmaker asset show <id>` also says how its lightmap is laid out (`data.mesh`: the method that served, `second` for
 the file's second texture coordinates, `first` for its texture's islands or `split`, with why the others could not)
-and its vertices with identical corners joined.
+and its vertices with identical corners joined. A file's own unwrap in pieces too thin to light at the asset's light
+density (more than a quarter of its surface in charts under 2 texels across) is passed over where its texture's
+islands do better, and said where kept (`light-charts-tried`, `light-charts-thin`): its baked light would show
+blotches. Export the second unwrap in larger pieces, or raise the density (`mapmaker asset set <id> --density 0.4`).
 
 ## Placing a model
 

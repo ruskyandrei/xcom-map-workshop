@@ -2778,7 +2778,9 @@ through [model_forecast.py](../tools/mapmaking/model_forecast.py)):
 - **Forecast** (`forecast_box(store, cache, document, last)`; `POST /assets/weight {document, project?}`): each asset
   the document places captured from the store as a Build would, each scale's mesh variant and the textures made by the
   Build's own writers and weighed (kept in the cache as `<cache>/assets/<digest>/weight-<code>-<variant>.json` and
-  `weight-<code>-textures.json`); a placement's light taken from the project's last package where that placement is
+  `weight-<code>-textures.json`, `<code>` counting the writers' code with the light charts' since stage C1; a
+  variant's `counts` give the mesh's charts, `tried` and, stage C1, `thin`: a kept thin unwrap's `light-charts-thin`
+  words, which `mapmaker asset show` notes); a placement's light taken from the project's last package where that placement is
   the same there (its asset's content digest and its scale), the rest left out and counted (`light: {known, left,
   quick?}`); each slot's material instance counted where the server reads a game install (section 27d), left out
   and said where it does not; an asset the store can't give listed in `missing`.
