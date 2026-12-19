@@ -33,7 +33,7 @@
 // createAssetView takes what it needs of app.js as one argument object, when app.js makes it; app.js's draw loop calls
 // tick() each frame before it draws. Its own state is the model open (state) and the map's things it put aside (kept).
 import * as THREE from 'three';
-import { collisionOf, modelWeight, saveModel, tilesOf } from './asset_api.js';
+import { collisionOf, lightLayout, modelWeight, saveModel, tilesOf } from './asset_api.js';
 import { createSlotMaterials } from './asset_slot_materials.js';
 import { DENSITIES, GLOW_HIGH, GLOW_LOW, MODE_TIPS, MODE_WORDS, ROLES, ROLE_WORDS, boundWith, changesOf, collisionLine, collisionShort, dirtyOf, editOf, factorLine,
          flagsWith, glowTyped, glowWith, liveBox, liveTransform, pivotCommand, pivotLine, pivotMoved, rolesLine, rolesOf, rolesShort, sizeDragged,
@@ -48,7 +48,6 @@ import { SOURCE_WORDS, createSourceLook } from './source_look.js';
 import { createLightmapView } from './asset_lightmap_view.js';
 import { buildNotes } from './asset_lightmap_rules.js';
 import { fitZoom, gameCameraPose } from './game_camera.js';
-import { lightLayout } from './asset_api.js';
 import { withoutLocalLights } from './lighting.js';
 import { TURNS, TURN_WORDS, createTilesView } from './asset_tiles_view.js';
 import { createViewGizmo } from './view_gizmo.js';

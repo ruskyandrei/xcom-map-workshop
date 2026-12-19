@@ -407,10 +407,10 @@ def used_materials(path):
 def check_build(page, first, stamp):
     """Where a game install is set: the project (set up only through the page) saved, built quick, and its built map
     read back: the wall's face, the ground's top and the model's slot hold the material's instance."""
-    sys.path.insert(0, str(HERE.parent))
-    from settings import load_settings
-    if not load_settings().get('game'):
-        return skip('material-view', 'the quick Build read back: needs a game install in the settings')
+    # (the server's own install, as --all gives it: the check's process may read a scratch settings file)
+    game = page.evaluate("fetch('/setup.json?checks=0').then(r => r.ok ? r.json() : null).then(s => s?.game?.folder ?? null)")
+    if not game:
+        return skip('material-view', 'the quick Build read back: needs a test server given a game install')
     key(page, 'Control+s')
     page.wait_for_selector('#fileDialog:not([hidden])')
     type_project_name(page, f'Smoke materials {stamp}')

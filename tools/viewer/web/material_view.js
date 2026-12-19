@@ -77,6 +77,7 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
     d.page = page;
     register(page);
     stage.draw({ id: page.material, repeat: d.edit.repeat, mapping: d.edit.mapping });
+    frame.stageLight.askShadows();        // (the samples drawn: the sun's shadow map drawn again over them)
     render();
   }
 
@@ -148,7 +149,7 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
     frame.buildFloor(SAMPLES_BOX);
     frame.stageLight.opened(SAMPLES_BOX);
     stage.show(true);
-    if (page) { register(page); doc.drawnKey = drawnKey(doc.edit); stage.draw({ id: page.material, repeat: doc.edit.repeat, mapping: doc.edit.mapping }); }
+    if (page) { register(page); doc.drawnKey = drawnKey(doc.edit); stage.draw({ id: page.material, repeat: doc.edit.repeat, mapping: doc.edit.mapping }); frame.stageLight.askShadows(); }
     else void redraw();
     if (fresh) frameSamples();
     render();
@@ -644,6 +645,8 @@ export function createMaterialView({ $, frame, camera, controls, renderer, viewp
                          draft: !doc.aid, undo: doc.undo.length, redo: doc.redo.length, reading: doc.reading ? readingRows(doc.reading) : null,
                          page: doc.page ? { material: doc.page.material, uses: doc.page.uses, weight: doc.page.weight } : null,
                          drawError: doc.drawError, refusals: structuredClone(doc.refusals), stage: stage.info(),
+                         // (the sun's shadow map over the samples: 'asked' until a frame has drawn it, asset_stage_light.js)
+                         shadows: frame.stageLight.info()?.shadows ?? null,
                          drawnNow: Boolean(doc.page) && drawnKey(doc.edit) === doc.drawnKey && stage.info().id === doc.page.material } : null),
     /** The test hooks': an edit made as the panel makes it (one undo step). */
     edit: (change, label = 'Edited') => edit(x => ({ ...x, ...change }), label),

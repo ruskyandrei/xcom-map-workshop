@@ -63,7 +63,8 @@ if (!button.classList.contains('on')) button.click();
 mv.forPicture(true);
 const camera = sample ? mv.closeOn(sample) : mv.gameCamera({turn, zoom});
 const end = performance.now() + 120000;
-while (!mv.info()?.drawnNow) {
+// (drawn in the material, and the sun's shadow map drawn over them since the last change: asset_stage_light.js)
+while (!mv.info()?.drawnNow || mv.info().shadows === 'asked') {
   if (performance.now() > end) return {late: 'the samples were not drawn in the material in two minutes'};
   await new Promise(resolve => setTimeout(resolve, 100));
 }
