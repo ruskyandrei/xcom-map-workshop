@@ -161,7 +161,8 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
 - `console ShowCursorLoc` puts the cursor's place, its tile and `PathActionEmpty` at the bottom of every shot.
 - The combat log is in the game log (`Combat Log Message`): moves, shots, damage, turns.
 - Look at every shot you take (Read the PNG). To photograph a place: `console ViewLocation <x> <y> <z>`, wait 4, shot,
-  `console RemoveLookAt`. Never leave a look-at up: it hides the cursor and no path is built.
+  `console RemoveLookAt`. Never leave a look-at up: it hides the cursor and no path is built, and `aim` then refuses
+  a near tile as "too far to point at" (EXP-196: "84 tiles away" for one 19 off; F-749).
 - `console ToggleFOW` lifts the fog; `key E` / `key Q` turn the camera, `key G` / `key T` pull it back and in.
   A loaded save brings the fog back: toggle it again.
 - `console SetCameraYaw <n>` is not a compass yaw: on URB_Bar 295 looked north (+y) and 115 south (EXP-193). Take one
@@ -180,7 +181,9 @@ Places are world units; a tile is 96 wide and tile centres sit 96 apart (read re
   the line walked; `aim` at the destination and take a shot before ordering the move. A move is over in a second or
   two, too fast for shots or readbacks during it, slomo or not (EXP-122 tried 0.05 to 0.25, set before the click: a
   slomo sent in the same moment as the click loses the click). Take the path's shot from `aim`'s own camera: a camera
-  change among its steps moves the cursor, and the path drawn is then to another place (F-492).
+  change among its steps moves the cursor, and the path drawn is then to another place (F-492). `aim`'s camera comes
+  as close as the target is near: for a destination a tile or two off the picture shows little of the path, so aim at
+  one a few tiles past the obstacle (F-749).
 - **Order a move only by `goto`, or by the right-click inside `aim`'s own steps.** `aim` puts the camera back when it
   ends, so a click sent afterwards in a `send` of its own lands on another tile: in EXP-122 four soldiers went 15 to 18
   tiles the wrong way and woke pods.
