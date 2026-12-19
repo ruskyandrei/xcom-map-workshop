@@ -157,17 +157,24 @@ def take(page, canvas, shot, turn, path):
 
 def chosen_map(client, asked):
     """The map the page opens beneath the model: the one asked for (prepared), else the blank stage if prepared,
-    else the first prepared map."""
+    else the first prepared map. A new map's blank base (`blankBase`) opens only with its project, so it is never
+    chosen, and one asked for is refused at once (the page would ask for another map and wait)."""
     if asked:
         entry = game_scene.listed(client, asked)
+        if entry.get('blankBase'):
+            raise Stop(USAGE, 'the map %s is a new map\'s blank base: the editor opens it only with its project, not '
+                       'beneath an asset' % entry['id'], code='blank-base', next='mapmaker shots asset <id> --map CB2_MP_Blank '
+                       '(after mapmaker prepare CB2_MP_Blank), or another prepared map')
         if not entry.get('ready') or entry.get('outdated'):
             raise Stop(UNAVAILABLE, 'the map %s is not prepared in this workspace' % entry['id'], code='not-prepared',
                        next='mapmaker prepare %s' % entry['id'])
         return entry['id']
-    maps = [m for m in client.get('/maps.json').get('maps') or [] if m.get('ready') and not m.get('outdated')]
+    listed = [m for m in client.get('/maps.json').get('maps') or [] if m.get('ready') and not m.get('outdated')]
+    maps = [m for m in listed if not m.get('blankBase')]
     if not maps:
-        raise Stop(UNAVAILABLE, 'no map is prepared in this workspace: the asset view opens over one', code='not-prepared',
-                   next='mapmaker prepare CB2_MP_Blank')
+        raise Stop(UNAVAILABLE, 'no map is prepared in this workspace%s: the asset view opens over one' % (
+            ' but a new map\'s blank base, which the editor opens only with its project' if listed else ''),
+            code='not-prepared', next='mapmaker prepare CB2_MP_Blank')
     blank = next((m for m in maps if m['id'].lower() == 'cb2_mp_blank'), None)
     return (blank or maps[0])['id']
 

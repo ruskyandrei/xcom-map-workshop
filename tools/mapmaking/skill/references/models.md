@@ -252,7 +252,9 @@ nothing or another model of the workspace as its wreck where it stood, with an e
   `--wreck` also takes the Wreck view of a model that leaves a wreck (`wreck.png`): the wreck where it stands against
   the model by its offset (`mapmaker asset set <id> --wreck-offset turn=<degrees>`), the whole model as an outline, and the
   wreck's tiles and cover on the floor.
-  The shot list (`shots.json`) gives each picture's look, view, camera and light.
+  The shot list (`shots.json`) gives each picture's look, view, camera and light. The page opens over a prepared
+  map, the blank stage first: a new map's blank base (`mapmaker blank`'s) opens only with its project, so in a
+  workspace begun with `mapmaker blank` run `mapmaker prepare CB2_MP_Blank` first; the command says so at once.
 - `mapmaker asset show <id>` says what one placement would add to the map on disk and in the game's memory, before
   any build; `mapmaker check size <key>` says what the build's models did add ("Your assets"). Custom textures stay
   in the game's memory all battle.
