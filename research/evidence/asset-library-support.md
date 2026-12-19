@@ -51,8 +51,8 @@ findings F-430 to F-436) and EXP-146. Add a row or change a status in the commit
 | `BLDG_Floors` | own | plain | measured | untested | 62 instances, 298 sections |
 | `BLDG_Floors` | none | any | untested | untested | the game has no such instance |
 
-Nothing has **failed** yet. Every row but the first is a material of the game's own; a written one (a recipe rather
-than a copy) is untested on every base.
+Nothing in this table has **failed** yet. Every row but the first is a material of the game's own; a written one (a
+recipe rather than a copy) is untested on every base.
 
 Over every material of the install (stage M1's index of the game's materials, F-461), each one whose root a map
 holds has a shader map with FLocalVertexFactory shaders, so no cell is incompatible on LWR. The index gives each game
@@ -81,13 +81,26 @@ its base's own textures, EXP-146).
 A game material named by its path on a made wall, floor or roof (a fracturing piece cloned from its donor), a ground
 shape or a made shape (plain pieces), in place of its look's own. The statuses are the table's above; "played" names
 the run. Started 18 December 2026 from audit A5 ([asset-library-a5-destroyed-materials-2026-12-18.md](asset-library-a5-destroyed-materials-2026-12-18.md),
-F-590 to F-592). EXP-193 plays the untested rows.
+F-590 to F-592). EXP-193 (19 December, the baked build, at night) played the rows marked so, F-597 to F-605.
 
 | Piece | Material | After a break | LWR | EW | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| made wall | its look's own (the donor's slots) | the donor's `_Destroyed` twins | **played** | untested | EXP-90, EXP-110 and the earlier made-wall runs |
+| made wall | its look's own (the donor's slots) | the donor's `_Destroyed` twins | **played** | untested | EXP-90, EXP-110 and the earlier made-wall runs; EXP-193's twins |
 | made wall | a face showing another look's side, its materials brought from another map | its intact material (no entry) | **played** | untested | EXP-110 (F-284): both faces kept their look round the break |
-| made wall | a game material by name in place of the look's, its slot's entry its twin or empty | the twin, or its intact material | untested | untested | F-590, F-592; EXP-193 |
-| made wall | a game material by name, the donor's entry left | the donor's twin (the hazard) | untested | untested | F-592; EXP-193 builds it to show the failure |
-| made floor or roof | a game material by name on its top | as a wall's | untested | untested | EXP-193 |
-| ground shape, made shape | a game material by name | (no list: plain pieces don't break) | untested | untested | EXP-193 |
+| made wall | a game material by name in place of the look's, its slot's entry its twin | the named look kept round the hole | **played** | untested | EXP-193 C8A (BLDG_Enterable brick), F-600 |
+| made wall | a game material by name, its slot's entry empty | the named look kept round the hole | **played** | untested | EXP-193 C8B, C1 (ENV_Terrain grass), C6 (BLDG_Enterable brick), F-600 |
+| made wall | a game material by name, the donor's entry left | the donor's look over the whole wall (the hazard) | **failed** (as expected) | untested | EXP-193 C8C, F-599 |
+| made wall | a ground material (ENV_Terrain) on the faces | as above | **played** | untested | EXP-193 C1, F-598 |
+| made wall | a prop's material (PROP_Objects, masked, no permutation) on the faces | not broken | **played** | untested | EXP-193 C2, F-598: opaque, no holes |
+| made wall | a building material (BLDG_Enterable), world-mapped, long and across a join | not broken (C9); kept (C6) | **played** | untested | EXP-193 C6, C9L, C9J, F-598: no seam at the join |
+| made wall | the map's own inside wall material on one side | not broken | **played** | untested | EXP-193 C5, F-598 |
+| made wall | a material without the static lighting usage (refused by the fitness rule) | not broken | **failed** (as expected: the default material) | untested | EXP-193 C7, F-597 |
+| made wall | a game material by name on the inside faces (slot 5) | drawn flat and dark, as the look's own | unclear | untested | EXP-193 C8A to C8C, F-601 |
+| made floor or roof | a game material by name on its top (ENV_ForestGround dirt) | not broken under 35 or 1000 lying on the ground | **played** (drawn, walked on); its break unclear | untested | EXP-193 C3, F-603, F-604 |
+| ground shape | a game material by name (BLDG_Enterable stucco) | (no list: plain pieces don't break) | **played** | untested | EXP-193 C4, F-604: low cover kept |
+| made shape | a game material by name | (no list) | untested | untested | not in EXP-193 |
+
+Cut-away: no free-standing made wall cut down or faded for a unit behind it, its look's own or named (F-602); the
+building cut-down with a named material was not played. Everything above survived a save and a reload (F-605).
+The base table at the top is unchanged by EXP-193: its played rows stand for `material_rows.RUNS`, which this run did
+not change.
