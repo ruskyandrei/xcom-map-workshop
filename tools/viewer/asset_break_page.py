@@ -4,10 +4,14 @@ presets with what each is and adds to a map, the hit points' range), and a draft
 rules before any save, with its wreck's tiles where it is asked for. Reads only: nothing here writes the library. The
 rules are asset_breaks.py's and the presets break_presets.py's; the page keeps no second copy of either.
 
-    GET  /assets/presets.json                   presets(): the presets alone (a placed model's panel and ring)
-    GET  /assets/models/<id>/breaks.json        choices(store, aid)
+    GET  /assets/presets.json                   presets(): the presets alone (a placed model's panel)
+    GET  /assets/models/<id>/breaks.json        choices(store, aid, cache)
     POST /assets/models/<id>/breaks.json        draft(store, cache, aid, body): body {breaks: the draft's record or null
-                                                (it stays whole), tiles?: true (its wreck's forecast), turn?: 0..3}
+                                                (it stays whole), tiles?: true (its wreck's forecast), turn?: 0..3,
+                                                collision?: the draft's {mode, cell?} (its blasts on that collision)}
+    GET  /assets/models/<id>/reach.json?scale=x,y,z[&mode=m&cell=c]
+                                                reach(store, cache, aid, query): the blasts on a placement of the model
+                                                at that signed scale (a placed model's ring, stage B3)
 
 choices' answer:
 
@@ -16,7 +20,9 @@ choices' answer:
      be this one's wreck; else the store's refusal: 'wreck-self' this model itself, 'wreck-breaks' one that breaks,
      'unreadable'; models only: a material or any other kind of asset is never a wreck, and is not listed), effects: [preset row], blasts: [preset row], hitPoints: {default, most}, shadows: {kept, none},
      bring: {path: {disk, bytes}} (each effect and sound a preset plays, what it adds to a map that lacks it: the page
-     counts each once)}
+     counts each once), footprint: the model's collision box at its own size ([x0, x1, y0, y1, z0, z1] in its mesh's
+     frame: model_breaks.footprint, as the compiler takes it) or null where its geometry can't be read; the blast rows
+     are this model's (onModel)}
 
 A preset row: {name, label, words, offered (break_presets.offered: the page lists only the offered ones, and names one
 that is not only where the record already names it, as left out by the Build), plays [paths], disk, bytes (what bringing them
@@ -24,12 +30,21 @@ into a map that lacks them adds, once a map: break_presets.BRING_DISK, BRING_BYT
 particle systems, which the page draws where the open map's export has them) and `lasting`; a blast's `blasts`
 [{radius, damage, offset}] (offsets in the actor's frame from its pivot, units), `reach` (the farthest a blast reaches
 from its middle), `damage`, `radius`, `burns` (its own default), the burning turn's `burnPlays`, `burnDisk`,
-`burnBytes`, and the particle systems the page plays for it (`system`, and the fire's `burnSystem`).
+`burnBytes`, and the particle systems the page plays for it (`system`, and the fire's `burnSystem`). A blast row on a
+model (`onModel` true: the choices' and draft's rows, reach's) is the Build's on that model, by the compiler's own
+rule (break_presets.placed_blasts over model_breaks.footprint, F-729): the small blast, counted from the model's
+sides, at its collision box's middle with its radius; every blast's `beyond` (the least and the most it reaches past
+the box's sides) and `words` (break_presets.words with the box: what the compile's `model-blast` warning says of it).
+Without the box (a preset row of presets.json) the small blast's row is its blast on a model one tile across.
 
 draft's answer: {id, ok, problem: null or {code, words, wreck?, users?} (check's or references' ProjectError, as a save
 would meet it), notes [{code, words}] (a wreck the library lacks), words (describe's lines as the editor says them:
 what the Build makes, a preset it does not offer left out), wreck?: {id, name, users:
-[{id, name}]} (the models that would leave it, this one counted), tiles?: asset_page's wreck tiles of the draft}.
+[{id, name}]} (the models that would leave it, this one counted), tiles?: asset_page's wreck tiles of the draft,
+blasts?, footprint? (with `collision`: the blast rows on the draft's collision, as choices gives them on the saved one)}.
+
+reach's answer: {version, id, scale, footprint, blasts: [blast row on the model at that scale]} (a mirrored scale's
+box is mirrored: the small blast stands at its middle).
 """
 import sys
 from pathlib import Path
@@ -55,8 +70,9 @@ def _sizes(paths_):
     return disk, memory
 
 
-def preset_rows(kind):
-    """The presets of `kind` ('effect' or 'blast') as the fold lists them (the module's notes)."""
+def preset_rows(kind, footprint=None):
+    """The presets of `kind` ('effect' or 'blast') as the fold lists them (the module's notes); with `footprint` (a
+    model's collision box at a placement's scale, model_breaks.footprint's), the blasts on that model."""
     out = []
     for name in break_presets.names(kind):
         offered = break_presets.offered(kind, name)
@@ -70,12 +86,17 @@ def preset_rows(kind):
             row.update(systems=[s for s, _, _ in spec['effects']], lasting=bool(spec.get('lasting')))
         else:
             spec = break_presets.BLASTS[name]
-            far, damage = break_presets.reach(name)
+            # (on a model: the Build's blasts there, the compiler's rule; without one, the preset's own rows)
+            placed = break_presets.placed_blasts(name, footprint)
+            far, damage = break_presets.reach(name, footprint)
             burn = [p for p in break_presets.assets_of(None, name, True) if p not in plays]
             bdisk, bmemory = _sizes(burn)
-            row.update(blasts=[dict(radius=r, damage=a, offset=list(o)) for r, a, o in spec['blasts']], reach=far,
-                       damage=damage, radius=spec['blasts'][0][0], burns=bool(spec['burns']), burnPlays=burn,
+            row.update(blasts=[dict(radius=r, damage=a, offset=list(o)) for r, a, o in placed], reach=round(far, 1),
+                       damage=damage, radius=placed[0][0], burns=bool(spec['burns']), burnPlays=burn,
                        burnDisk=bdisk, burnBytes=bmemory, system=spec['system'], burnSystem=break_presets.FIRE['system'])
+            if footprint is not None:
+                row.update(onModel=True, words=break_presets.words(kind, name, footprint),
+                           beyond=list(break_presets.beyond(name, footprint)))
         out.append(row)
     return out
 
@@ -98,19 +119,65 @@ def _verdict(store, aid, record, row):
     return dict(ok=False, code=code, short=SHORT.get(code, 'not a wreck'), words=error.message)
 
 
-def choices(store, aid):
+def footprint(store, cache, aid, scale=(1.0, 1.0, 1.0), collision=None, record=None):
+    """The model `aid`'s collision box at the signed `scale` (model_breaks.footprint: the compiler's own, over the
+    geometry its capture reads, asset_model.cached), by `collision` ({mode, cell?}: a draft's) or its record's, or None
+    where its geometry can't be read."""
+    import asset_model
+    import asset_page
+    import asset_store
+    import model_breaks
+    record = record or store.load('model', aid)
+    collision = collision if isinstance(collision, dict) else record.get('collision') or {}
+    mode, cell = collision.get('mode', 'hulls'), collision.get('cell')
+    if mode not in asset_store.COLLISION_MODES:
+        raise ProjectError(400, f'No collision mode {mode!r}: they are {", ".join(asset_store.COLLISION_MODES)}.')
+    if cell is not None and cell not in asset_store.COLLISION_CELLS:
+        raise ProjectError(400, f'No collision cell {cell!r}: they are {", ".join(map(str, asset_store.COLLISION_CELLS))} units.')
+    try:
+        geo, _ = asset_model.cached(cache, asset_page._digest_of(record), record,
+                                    store.read_file('model', aid, 'model.glb', record))
+    except (ProjectError, ValueError, OSError):
+        return None
+    return model_breaks.footprint(geo, [float(v) for v in scale], mode, cell)
+
+
+def choices(store, aid, cache=None):
     """What the fold offers the model `aid` (the module's notes)."""
     if store is None:
         raise ProjectError(404, 'No assets folder is set.', code='missing', id=aid)
     record = store.load('model', aid)
     refusal = asset_breaks.users_refusal(store, aid)
     wrecks = {row['id']: _verdict(store, aid, record, row) for row in store.list('model')}
+    box = footprint(store, cache, aid, record=record)
     return dict(version=VERSION, id=aid,
                 refusal=dict(code=refusal.extra.get('code'), words=refusal.message, users=refusal.extra.get('users', []))
                 if refusal else None,
-                wrecks=wrecks, effects=preset_rows('effect'), blasts=preset_rows('blast'),
+                wrecks=wrecks, effects=preset_rows('effect'), blasts=preset_rows('blast', box), footprint=box,
                 hitPoints=dict(default=asset_breaks.DEFAULT_HIT_POINTS, most=MAX_DURABILITY),
                 shadows=dict(asset_breaks.SHADOW_WORDS), bring=bring_table())
+
+
+def reach(store, cache, aid, query):
+    """GET /assets/models/<id>/reach.json?scale=x,y,z[&mode=m&cell=c]: the blasts on a placement of the model at that
+    signed scale (the module's notes)."""
+    import model_light
+    if store is None:
+        raise ProjectError(404, 'No assets folder is set.', code='missing', id=aid)
+    try:
+        scale = model_light._scale(','.join(query.get('scale', ['1,1,1'])))
+    except ProjectError as error:
+        raise ProjectError(400, 'A placement\'s blasts are asked for at its scale: %s' % error.message.split(' at ', 1)[-1],
+                           code='scale')
+    collision = None
+    if query.get('mode'):
+        cell = (query.get('cell') or [None])[0]
+        try:
+            collision = dict(mode=query['mode'][0], **({'cell': int(cell)} if cell else {}))
+        except ValueError:
+            raise ProjectError(400, f'No collision cell {cell!r}: a cell is a number of units.')
+    box = footprint(store, cache, aid, scale, collision)
+    return dict(version=VERSION, id=aid, scale=scale, footprint=box, blasts=preset_rows('blast', box))
 
 
 def bring_table():
@@ -153,6 +220,10 @@ def draft(store, cache, aid, body):
         users = [u for u in asset_breaks.wreck_users(store, wid) if u['id'] != aid]
         out['wreck'] = dict(id=wid, name=names.get(wid), users=users + [dict(id=aid, name=saved.get('name'))])
     out['words'] = asset_breaks.describe(record, names, page=True) if problem is None else []
+    if isinstance(body.get('collision'), dict):
+        # (the draft's collision: its blasts where the Build would put them on it, before a save)
+        box = footprint(store, cache, aid, collision=body['collision'], record=saved)
+        out.update(footprint=box, blasts=preset_rows('blast', box))
     if body.get('tiles') and problem is None and wid:
         import asset_page
         turn = body.get('turn', 0)
@@ -168,17 +239,21 @@ def presets():
     return dict(version=VERSION, effects=preset_rows('effect'), blasts=preset_rows('blast'), bring=bring_table())
 
 
-def answer(method, parts, store, cache, json_body):
-    """(status, body) of the routes (`parts` after `assets`), or None for another address."""
+def answer(method, parts, store, cache, json_body, query=None):
+    """(status, body) of the routes (`parts` after `assets`, `query` the address's parse_qs), or None for another
+    address."""
     if method == 'GET' and parts == ['presets.json']:
         return 200, presets()
+    if method == 'GET' and len(parts) == 3 and parts[0] == 'models' and parts[2] == 'reach.json':
+        return 200, reach(store, cache, parts[1], query or {})
     if len(parts) != 3 or parts[0] != 'models' or parts[2] != 'breaks.json':
         return None
     if method == 'GET':
-        return 200, choices(store, parts[1])
+        return 200, choices(store, parts[1], cache)
     if method == 'POST':
         return 200, draft(store, cache, parts[1], json_body())
     return None
 
 
-__all__ = ['SHORT', 'VERSION', 'answer', 'bring_table', 'choices', 'draft', 'preset_rows', 'presets']
+__all__ = ['SHORT', 'VERSION', 'answer', 'bring_table', 'choices', 'draft', 'footprint', 'preset_rows', 'presets',
+           'reach']

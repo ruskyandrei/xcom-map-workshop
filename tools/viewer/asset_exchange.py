@@ -6,9 +6,13 @@ handle_assets asks this module first for its addresses; a write is behind the se
     GET  /assets/models/<id>/reimport.json?upload=<token>
                                     what a new file (an upload, asset_writes.receive's) would change of the model
                                     (asset_reimport.preview_of); a file the reader refuses: {ok: false, refused}, the
-                                    upload let go. Nothing is written
-    POST /assets/models/<id>/reimport {upload, expectedRevision}
-                                    the model's next revision from the new file (AssetStore.reimport); the upload let go
+                                    upload let go. Nothing is written. A model that leaves a wreck, from a file holding
+                                    a wreck beside its model, adds `pair` (asset_pairs.reimport_check: both halves'
+                                    previews, the wreck's other users)
+    POST /assets/models/<id>/reimport {upload, expectedRevision, both?, wreckRevision?}
+                                    the model's next revision from the new file (AssetStore.reimport); with `both`, the
+                                    model from the file's whole half and its wreck from its wreck half, together
+                                    (asset_pairs.reimport_both); the upload let go
     GET  /assets/bundles/model/<id>.json, /assets/bundles/material/<id>.json, /assets/bundles/prefab/<id>.json?models=0|1
                                     what an export would hold (asset_bundles.summary), and what it leaves out (a model's
                                     carries the materials from pictures its slots are bound to, a prefab's those its zones
@@ -92,8 +96,12 @@ def reimport_preview(store, cache, aid, token, weigh=None):
         editor_log.write('job', job='asset reimport', state='failed', upload=token, code=error.code,
                          seconds=round(time.perf_counter() - began, 2))
         return dict(upload=token, id=aid, fileName=meta.get('fileName'), ok=False, refused=asset_writes._refusal(error))
+    import asset_pairs
     import asset_reimport
     out = asset_reimport.preview_of(store, cache, aid, data, weigh, file_name=meta.get('fileName'), model=model)
+    pair = asset_pairs.reimport_check(store, cache, aid, data, meta.get('fileName'), weigh)     # (stage B3)
+    if pair:
+        out['pair'] = pair
     editor_log.write('job', job='asset reimport', state='checked', upload=token, id=aid,
                      seconds=round(time.perf_counter() - began, 2))
     return dict(out, upload=token, fileName=meta.get('fileName'), ok=True)
@@ -106,13 +114,26 @@ def reimport(store, aid, body):
     expected = body.get('expectedRevision')
     if isinstance(expected, bool) or not isinstance(expected, int) or expected < 1:
         raise ProjectError(400, 'Send expectedRevision: the revision the preview was made over.')
+    both = body.get('both', False)
+    wreck_expected = body.get('wreckRevision')
+    if not isinstance(both, bool) or (wreck_expected is not None and (isinstance(wreck_expected, bool)
+                                                                      or not isinstance(wreck_expected, int))):
+        raise ProjectError(400, 'both is true or false, and wreckRevision a revision.')
     path, meta = _upload_data(store, body.get('upload'))
     try:
-        answer = store.reimport(aid, path.read_bytes(), expected, file_name=meta.get('fileName'))
+        if both:
+            import asset_pairs
+            answer = asset_pairs.reimport_both(store, aid, path.read_bytes(), expected, file_name=meta.get('fileName'),
+                                               wreck_expected=wreck_expected)
+        else:
+            answer = store.reimport(aid, path.read_bytes(), expected, file_name=meta.get('fileName'))
     except OSError as error:
         raise ProjectError(500, 'The file waiting to be imported can\'t be read: %s.' % error) from None
     finally:
         asset_writes.discard(store, body.get('upload'), why=None)
+    if both:
+        _log('reimport', 'model', answer['wreck']['id'], revision=answer['wreck']['revision'], wreckOf=aid,
+             file=meta.get('fileName'))
     _log('reimport', 'model', aid, revision=answer['revision'], file=meta.get('fileName'), bytes=meta.get('bytes'))
     return dict(answer, kind='model', id=aid)
 

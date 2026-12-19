@@ -182,6 +182,34 @@ class ChangeLists(test_project_edits.Editing):
         self.assertEqual(code, 0, answer)
         self.assertFalse([r for r in self.now()[0]['added'] if (r.get('generated') or {}).get('kind') == 'model'])
 
+    def test_a_model_is_built_broken_and_whole_again_by_damage_and_refused_where_its_asset_stays_whole(self):
+        # (stage B3, D30: destroyed or restore on a placed model; its asset must break)
+        store = asset_store.AssetStore(self.ws.settings()['assets'])
+        r = store.load('model', 'market-stall')
+        r['breaks'] = dict(hitPoints=30, wreck=dict(asset='water-tank', revision=1))
+        store.save('model', 'market-stall', r, expected=r['revision'])
+        code, answer = self.apply([dict(op='model', asset='market-stall', at=[0, 3400, -32], state='destroyed'),
+                                   dict(op='model', asset='water-tank', at=[960, 3400, -32])], 'add')
+        self.assertEqual(code, 0, answer)
+        placed = {r['generated']['model']['asset']: r for r in self.now()[0]['added'] if (r.get('generated') or {}).get('kind') == 'model'}
+        self.assertEqual(placed['market-stall']['state'], 'destroyed')
+        stall, tank = ('added:' + placed[k]['id'] for k in ('market-stall', 'water-tank'))
+        code, answer = self.apply([dict(op='damage', target=stall, state='restore')], 'whole')
+        self.assertEqual(code, 0, answer)
+        self.assertNotIn('state', next(r for r in self.now()[0]['added'] if r['id'] == placed['market-stall']['id']))
+        code, answer = self.apply([dict(op='damage', target=stall, state='destroyed')], 'broken')
+        self.assertEqual(code, 0, answer)
+        _, data, _ = self.now()
+        for name, change, words in (('whole asset', dict(op='damage', target=tank, state='destroyed'), 'stays whole in battle'),
+                                    ('damaged', dict(op='damage', target=stall, state='damaged'), 'no damaged look'),
+                                    ('add whole', dict(op='model', asset='water-tank', at=[0, 0, 0], state='destroyed'),
+                                     'stays whole in battle')):
+            with self.subTest(name):
+                code, answer = self.apply([change], 'bad-' + name.replace(' ', '-'))
+                self.assertIn(code, (1, 2), answer)
+                self.assertIn(words, answer['summary'])
+                self.assertEqual(self.now()[1], data)
+
     def test_refusals_change_nothing(self):
         code, answer = self.apply([dict(op='model', asset='market-stall', at=[0, 3400, -32])], 'add')
         self.assertEqual(code, 0, answer)

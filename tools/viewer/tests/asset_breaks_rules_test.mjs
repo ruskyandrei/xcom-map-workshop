@@ -7,8 +7,11 @@
 // Run: node tools/viewer/tests/asset_breaks_rules_test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { brokenControls, brokenNext, brokenWhy } from '../web/asset_breaks_rules.js';
+import { validAdded } from '../web/project.js';
+import { pieceState, recordFields, stateOf } from '../web/piece_records.js';
 import { blastWarning, burnsOf, coverWords, foldValue, hitPointsTyped, leftOf, leftOutWords, movedOffset, offsetOf, offsetRecord, offsetWords,
-         placedWords, presetLists, presetRowShown, presetsWeight, ringsOf, shadowOf, sizedOffset, tilesReached, tilesWords, turnedOffset, withBlast, withBurns,
+         placedRings, placedWords, presetLists, presetRowShown, presetsWeight, ringsOf, shadowOf, sizedOffset, tilesReached, tilesWords, turnedOffset, withBlast, withBurns,
          withEffect, withHitPoints, withLeft, withOffset, withShadow, withWreck, wreckPoint, wreckPose } from '../web/asset_breaks_rules.js';
 import { changesOf, dirtyOf, editOf } from '../web/asset_view_rules.js';
 import { bakeRequest, staleReasons } from '../web/asset_bake_rules.js';
@@ -108,6 +111,12 @@ assert.equal(tilesWords(165), '1.7 tiles');
 assert.equal(tilesWords(195), '2 tiles');
 assert.equal(blastWarning(rows[1], true), 'It blasts when it breaks, burning a turn first: soldiers and pieces within 1.7 tiles of each of its 2 blasts take 6 damage, as far as 3 tiles from its middle. It hurts the squad as much as the aliens.');
 assert.match(blastWarning({ radius: 96, damage: 3, reach: 96, blasts: [{ radius: 96, damage: 3, offset: [0, 0, 0] }] }, false), /^It blasts when it breaks: soldiers and pieces within 1 tile take 3 damage\./);
+// (a row on a model, the server's: its reach in the compile warning's own words; a burning turn the preset lacks said)
+const onModel = { name: 'small', onModel: true, burns: false, radius: 250, damage: 3, reach: 250, blasts: [{ radius: 250, damage: 3, offset: [0, 0, 0] }],
+                  words: 'Small: a generator\'s blast of radius 250 (2.6 tiles), 3 damage, reaching 2.6 tiles from its middle, 48 to 92 units beyond its sides' };
+assert.equal(blastWarning(onModel, false), `It blasts when it breaks: ${onModel.words}. It hurts the squad as much as the aliens.`);
+assert.equal(blastWarning(onModel, true), `It blasts when it breaks, burning a turn first: ${onModel.words}. It hurts the squad as much as the aliens.`);
+assert.equal(blastWarning({ ...onModel, burns: true }, true), `It blasts when it breaks: ${onModel.words}. It hurts the squad as much as the aliens.`);
 
 // ---- the rings and the tiles whose middles they reach (the stage's tiles: the pivot on a tile corner)
 const rings = ringsOf(rows[1]);
@@ -118,6 +127,13 @@ assert.equal(tilesReached([{ at: [0, 0], radius: 60 }]).length, 0);
 const two = tilesReached(rings);
 assert.ok(two.length > 8 && two.every(([i, j]) => rings.some(r => Math.hypot((i + 0.5) * 96 - r.at[0], (j + 0.5) * 96 - r.at[1]) <= r.radius)));
 assert.equal(new Set(two.map(String)).size, two.length);
+// (round a placement in the map: the rings through its pose, the tiles of the map's grid from its origin)
+const turned = placedRings([{ at: [100, 0], radius: 50 }], (x, y) => [1000 - y, 2000 + x]);
+assert.deepEqual(turned, [{ at: [1000, 2100], radius: 50 }]);
+const origin = [17, -31];
+const onGrid = tilesReached([{ at: [17 + 96, -31 + 96], radius: 96 }], 96, origin);
+assert.deepEqual(onGrid, one.map(([i, j]) => [i + 1, j + 1]));         // (the same four round the grid's corner (1, 1))
+assert.deepEqual(tilesReached([{ at: [0, 0], radius: 96 }], 96, [0, 0]), one);
 
 // ---- the fold's line, the weight the presets bring (each effect and sound once), the cover words
 assert.equal(foldValue(null), 'stays whole');
@@ -172,3 +188,38 @@ assert.deepEqual(staleReasons(none, plain), ['its baked shadow']);
 assert.deepEqual(staleReasons(plain, bakeRequest({ record: r0, base, edit: base, stage })), []);
 assert.equal('breaks' in bakeRequest({ record: r0, base, edit: { ...base, breaks: null }, stage }).changes, false);      // (whole and kept: the same bake)
 console.log('asset_breaks_rules_test: ok');
+
+// ---- a placement built broken (stage B3, D30): Break puts a breaking model in 'destroyed', Repair takes it out; one
+// whose asset stays whole has no state to start in, said; the record keeps 'destroyed' on a model and nothing else
+{
+  const leaves = { hitPoints: 60, wreck: { asset: 'crate-wreck', revision: 1 } }, nothing = { hitPoints: 60 };
+  assert.equal(brokenNext(leaves, null), 'destroyed');
+  assert.equal(brokenNext(leaves, 'destroyed'), null);
+  assert.equal(brokenNext(null, null), null);
+  assert.match(brokenWhy(null, null, 'Its model, Crate,'), /^Its model, Crate, stays whole in battle, so it has no broken state to start in/);
+  assert.match(brokenWhy(leaves, 'destroyed'), /Repair builds it whole again/);
+  assert.equal(brokenWhy(leaves, null), null);
+  let c = brokenControls(leaves, null, { wreckName: 'Crate wreck' });
+  assert.deepEqual([c.canBreak, c.canRepair, c.note], [true, false, '']);
+  assert.match(c.break, /start the battle broken \(B\): built as its wreck, Crate wreck, alone, where it is left once it breaks/);
+  c = brokenControls(leaves, 'destroyed', { wreckName: 'Crate wreck' });
+  assert.deepEqual([c.canBreak, c.canRepair, c.note], [false, true, 'Starts broken: built as its wreck, Crate wreck, alone']);
+  c = brokenControls(nothing, 'destroyed');
+  assert.equal(c.note, 'Starts broken: its model leaves nothing, so nothing is built here');
+  c = brokenControls(null, null, { name: 'Its model, Crate,' });
+  assert.deepEqual([c.canBreak, c.canRepair], [false, false]);
+  assert.match(c.break, /stays whole in battle/);
+  assert.match(brokenControls(null, 'destroyed').note, /the Build leaves it out/);
+  const model = { id: 'a', actor: 'TheWorld.PersistentLevel.XComLevelActor_2_copy1', location: [0, 0, 0], rotation: [0, 0, 0],
+                  from: { package: 'URB_Bar', level: 'base', actor: 'TheWorld.PersistentLevel.XComLevelActor_2' },
+                  components: ['TheWorld.PersistentLevel.XComLevelActor_2.StaticMeshComponent_0'],
+                  generated: { kind: 'model', version: 1, model: { asset: 'crate', revision: 1 } } };
+  assert.ok(validAdded(model));
+  assert.ok(validAdded({ ...model, state: 'destroyed' }));
+  assert.ok(!validAdded({ ...model, state: 'damaged' }));
+  assert.ok(!validAdded({ ...model, generated: { kind: 'ground', ground: {} }, state: 'destroyed' }));
+  assert.equal(stateOf({ ...model, state: 'destroyed' }).state, 'destroyed');
+  assert.equal(recordFields(pieceState({ generated: model.generated, state: 'destroyed' })).state, 'destroyed');
+  assert.equal(pieceState({ generated: model.generated, state: 'damaged' }).state, undefined);
+  assert.equal(pieceState({ generated: { kind: 'fracWall', wall: {} }, state: 'destroyed' }).state, undefined);
+}

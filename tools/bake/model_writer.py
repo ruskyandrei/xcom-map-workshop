@@ -5,7 +5,10 @@
 with its Materials, Meshes and Textures groups, their objects' net indices counted with the package's own).
 
     check(generated)                    a model's request as the compiler hands it (asset_refs.model_problem's fields
-                                        and the compiler's `build`, its `slots` optional), or ValueError
+                                        and the compiler's `build`, its `slots`, `breaks` and `offset` optional), or
+                                        ValueError. `offset` ({move, turn, size}, model_wrecks.offset_of's): a placement
+                                        built broken (stage B3, D30), the wreck asset it names drawn moved, turned and
+                                        sized as its whole model's record places it, a variant of its own
     slot_plans(generated, record)       what each slot of the model is built as: the compiler's `build.slots` (each
                                         dict(base, route, built, cutoff, backs): material_bases.plan's), or for a
                                         request without them every slot opaque on the control's copy, as before L1d
@@ -38,7 +41,7 @@ import material_make
 GROUP = 'Materials'
 NAME_ID = 24
 BUILD_FIELDS = ('digest', 'cut', 'placement', 'roles', 'collides', 'box')
-OPTIONAL_FIELDS = ('breaks', 'slots')
+OPTIONAL_FIELDS = ('breaks', 'slots', 'offset')
 PLAN_FIELDS = ('base', 'route', 'built', 'cutoff', 'backs')
 HEX = set('0123456789abcdef')
 
@@ -58,6 +61,11 @@ def check(generated):
         # (a model that breaks in battle: its hit points and what it leaves, model_breaks.py)
         import model_breaks
         model_breaks.check(b['breaks'])
+    if 'offset' in b:
+        # (a placement built broken: its wreck where its whole model's record puts it, model_wrecks.py)
+        _check_offset(b['offset'])
+        if 'breaks' in b:
+            raise ValueError("a model built broken is its wreck alone: it breaks no further")
     if not isinstance(b['digest'], str) or len(b['digest']) != 64 or set(b['digest']) - HEX:
         raise ValueError("a model's build names its asset's content digest")
     cut = b['cut']
@@ -69,6 +77,15 @@ def check(generated):
                                                             and math.isfinite(v) for v in box)):
         raise ValueError("a model's build names its box")
     return generated
+
+
+def _check_offset(o):
+    def number(v, low, high):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and low <= v <= high
+    if not (isinstance(o, dict) and sorted(o) == ['move', 'size', 'turn'] and isinstance(o['move'], list)
+            and len(o['move']) == 3 and all(number(v, -1e6, 1e6) for v in o['move']) and number(o['turn'], -360, 360)
+            and number(o['size'], 0.01, 100)):
+        raise ValueError("a model built broken stands by its wreck's offset {move: [x, y, z], turn, size}")
 
 
 def _check_plans(plans):
@@ -142,8 +159,11 @@ class Models:
         return m
 
     def key(self, generated):
+        import model_wrecks
         record = self._model(generated)['record']
-        return made_model.variant_key(generated['build']['digest'], asset_refs.scale_of(generated),
+        # (a placement built broken: its wreck under the offset is a variant of its own, model_wrecks.offset_digest)
+        digest = model_wrecks.offset_digest(generated['build']['digest'], generated['build'].get('offset'))
+        return made_model.variant_key(digest, asset_refs.scale_of(generated),
                                       record['collision']['mode'], float(record['light']['density']))
 
     def mesh(self, generated, geo=None, key=None):
@@ -156,6 +176,9 @@ class Models:
         cut = tuple(generated['build']['cut'])
         if (key, cut) not in self.meshes:
             geo = geo if geo is not None else self.assets.geometry(generated['model']['asset'])
+            if generated['build'].get('offset'):
+                import model_wrecks
+                geo = model_wrecks.placed(geo, generated['build']['offset'], record)
             plans = slot_plans(generated, record)
             if any(p['backs'] for p in plans) != bool(geo.get('back') is not None and geo['back'].any()):
                 # (its backs as the compiler planned them and as its geometry is made: one table of bases, two answers)

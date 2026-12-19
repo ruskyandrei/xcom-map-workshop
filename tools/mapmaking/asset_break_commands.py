@@ -10,8 +10,9 @@ checks and words (tools/viewer/asset_breaks.py, tools/bake/break_presets.py).
         --breaks off         it stays whole (the record's `breaks` taken out)
         --hit-points <n>     its hit points, 1 to 2,147,483,647 (default 90 when it starts to break); a placement's
                              durability goes over them
-        --effect, --blast    a preset by name or label (break_presets; offered: dust shown as Rubble, metal, fire; car,
-                             large; the others, sparks, splinters, glass and small, are kept in the record and built
+        --effect, --blast    a preset by name or label (break_presets; offered: the effects dust shown as Rubble,
+                             metal, splinters, glass, sparks and fire, the blasts small (counted from the model's
+                             sides), car and large; one a game run has not shown is kept in the record and built
                              without it, said), none to take it out
         --burns-first        a blast's burning turn before it explodes (on or off; the car's burns by default)
         --wreck-offset       the wreck's place against the model, pivot on pivot (again for each part; none: no offset)

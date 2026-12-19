@@ -7867,7 +7867,8 @@ alien at z 111 the first sign).
 ### F-724 · The debris presets in the game: pieces in the first frame, three sounds heard, sparks unseen
 **Open** for the splinters' sound only (19 December 2026,
 [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md); the sparks' look and glass' sound in
-[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md), F-739, F-763).
+[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md), F-739, F-763). Every debris preset is
+offered since stage B3 (19 December 2026), splinters on its look with its sound action run.
 - Every effect and sound action of the five debris presets ran (`bActivated` True after the break), and the emitter
   pool kept components of `FX_Destructible_Templates.Masonry`, `.Glass` and `P_Sparks_Burst`.
 - In the blast's own frame (the console's `shot` in its line; the next picture 5.5 s later shows nothing): dust three or
@@ -7880,6 +7881,8 @@ alien at z 111 the first sign).
   wait for their sound; sparks for its look (F-717's impact definitions are untried).
 - **EXP-201**, the presets rebuilt: sparks seen in the blast's frame (F-739); glass' `BuildingWindowBreak14` heard
   once in three listens; the wood waves not in three, while the bench's was (F-763).
+- **Stage B3**: sparks, glass and splinters are offered (break_presets `OFFERED`, the table's `VERSION` 4). The
+  splinters' wave stays not heard here: what is left open is whether the game plays it, not whether it is offered.
 
 ### F-725 · The fire preset burns on the wreck across turns and a load, one fire
 **Verified** (19 December 2026, [EXP-198](experiments/EXP-198-models-that-break-from-their-records.md)).
@@ -7952,7 +7955,12 @@ trial EXP-201 is built to play what this changed.
   foot, of radius 48 plus the box's larger half (`break_presets.placed_blasts`; `edge` 48, the generator's margin). A
   one-tile model gets the generator's 96 back (97.6); EXP-198's model 250. The compiler puts the box in the Build's
   request (`footprint`); every blast's warning says how far it reaches past the model's sides (`beyond`), and
-  `mapmaker check`'s `model-blast-near` takes the small one from the model's middle. Still not offered.
+  `mapmaker check`'s `model-blast-near` takes the small one from the model's middle.
+- **Offered** since stage B3: the page's rows of a model's blasts are the Build's own (`placed_blasts` on the model's
+  collision box at a placement's signed scale: contracts 27h, `reach.json`), so the asset view and a picked
+  placement draw the ring and the tiles it reaches where the Build sets it off; a browser check holds the ring's
+  radius to the Build's request for models one and three tiles across at scale 1 and 2. EXP-202's trial (built, not
+  played) sets the drawn ring against the game's reach on a model three tiles across.
 - **EXP-201**: the specimen's 249.9 hurt a soldier 28 inside it and broke a can 50 inside; a soldier 43.6 and a can
   50 outside it were untouched (F-738).
 
@@ -7988,7 +7996,9 @@ trial EXP-201 is built to play what this changed.
   debris cue. Glass heard once in three (`BuildingWindowBreak14`), wood in none of three while the bench's was.
 
 ### F-732 · The game's debris sets size Size_Z to about the prop's whole height; the presets gave half
-**Fixed** for splinters, glass and sparks; dust and metal **built for a trial** (19 December 2026, stage B1b; EXP-201).
+**Verified** for splinters, glass and sparks (19 December 2026, stage B1b;
+[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md)); dust and metal **Accepted** with half
+(EXP-201's whole-height dust not taken, F-762; its trial make-up removed in stage B3).
 - 963 debris actions of URB_Bar, URB_CommercialStreet, URB_ConvienienceStore and URB_OfficePaper, each set's sizes
   against its prop's mesh bounds: Size_X and Size_Y a median 0.96 of the half extents, Size_Z a median 1.75 of the half
   height (metal 1.97, masonry 2.50, wood 1.42, glass 1.30 to 2.39, machine 1.72). The shop television: 70, 15, 94
@@ -8001,7 +8011,10 @@ trial EXP-201 is built to play what this changed.
   from above; no side view was taken to compare heights.
 
 ### F-733 · Impact definitions: an explosion's burning sparks and small fires beside the debris
-**Fixed** for splinters and sparks; dust and metal **built for a trial** (19 December 2026, stage B1b; EXP-201). F-717.
+**Verified** for splinters and sparks (19 December 2026, stage B1b;
+[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md)); dust and metal **Accepted** without
+(the rubble with one drew small fires and few puffs, F-762, and was not taken; its trial make-up removed in stage B3).
+F-717.
 - `PlayEffectCue.SpawnEffects` spawns the template with its set at the bounds' bottom middle, and where the action
   names `WeaponImpactDefinitions` a second effect at the same place with the same set: the definition's cue for the
   last damage's type. `Impacts_Destructibles.Med`, `.Large` and `.Med_NoFloor` give an explosion's (and a flame's)
@@ -8103,8 +8116,9 @@ F-726, F-729.
 - The circuit panel's own break, the reference, was not seen (F-766).
 
 ### F-762 · The rubble rebuilt draws chunks, burning sparks and small fires, and only a little dust
-**Open** (19 December 2026, [EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md)). F-732,
-F-733, F-734.
+**Open** for a dust cloud (19 December 2026, [EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md)).
+F-732, F-733, F-734. The make-up was not taken: Rubble stays as EXP-198 played it, and stage B3 removed the trial's
+`rebuilt` make-up of dust and metal (`XMW_TRY_BREAKS` `rebuilt/<name>` builds nothing now).
 - Slowed for real (F-764), at 0.14 and 0.28 s of game time: some forty grey chunks over the case's top, a dozen burning
   sparks, and two small grey-brown dust puffs at its foot. The blast's own frame: chunks only. 3.7 s on: five or six
   small fires round and on the case, gone by 7 s.
@@ -8114,8 +8128,9 @@ F-733, F-734.
   (masonry with `Large`, its own set). Whether dust should take more is open.
 
 ### F-763 · Glass's sound heard; the splinters' still not caught while the bench's was
-**Verified** for glass, **Open** for splinters (19 December 2026,
-[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md)). F-724, F-731.
+**Verified** for glass, **Open** for splinters' sound (19 December 2026,
+[EXP-201](experiments/EXP-201-break-presets-rebuilt-and-a-car-after-a-load.md)). F-724, F-731. Both offered since
+stage B3, splinters on its look.
 - `type ListWaves` in the blast's own `aim`, answered 2.1 s after the break, the camera 1,256 above a soldier beside
   the case: e6 glass `BuildingWindowBreak14` 0.31 on the second take; e7, and e6's first try, nothing.
 - Splinters: nothing for e4, e5 and e4's second take (that one listed in the blast's own line, too early, then at
@@ -8151,6 +8166,41 @@ F-733, F-734.
 - The circuit panel's tile was 223 from it, the planter's 196, the open sign's 208, against `ExplodeIt`'s 192: the panel
   was not broken from its tile (90 after the heavy blast). The planter and the sign were broken from tiles 99 and 111
   from them, the panel from 127, but then lay outside `aim`'s picture.
+
+### F-767 · A placement built broken is its wreck alone, built as a plain model; one that leaves nothing builds nothing
+**Built** (19 December 2026, stage B3, the asset library plan's D30; offline; EXP-202's trial
+sets it, not played). F-715, F-710.
+- A placed model's record takes `state: 'destroyed'` (a prop's field, contracts 17 and 26.7). The compiler builds it as
+  a plain placed model of its asset's wreck at the placement's pose and signed scale, its geometry under the whole
+  model's `wreckOffset` (`build.offset`, a mesh variant of its own), its roles the whole model's with its top a floor
+  (F-715's rule for a wreck after a break), its collision the wreck's: no `XComDestructibleActor`, no event, effect,
+  blast or sound. It is baked at the wreck's own light density, as any model: unlike a wreck swapped in by a break,
+  which keeps the whole model's light record (contracts 26.7, `light`), it has a lightmap of its own shape.
+- Where the asset leaves nothing it builds nothing (a gone model's baked shadow, F-710, does not arise: there is no
+  actor to cast one). A model whose asset stays whole, or a state but 'destroyed', is left out saying why.
+- Read back from a Build of URB_Bar (`test_compiler_model_breaks`): the actor keeps the donor's class, no toughness and
+  no events, its mesh the wreck's offset variant, apart from the swapped wreck of a breaking placement of the same
+  model. Not seen in the game: whether its tiles and cover are the forecast's and its light the bake's is EXP-202's.
+- The trial's marked shots found the page dropping the state when a project, a paste or a prefab opened a model built
+  broken (scene_pieces `addedObject` kept a state on no made piece): it drew the whole model, and a save from the page
+  would have lost the state. Fixed the same day; the browser run `breaking` pastes one.
+
+### F-768 · A model and its wreck in one file: the wreck is the file's top-level objects named so
+**Built** (19 December 2026, stage B3, the asset library plan's D26; offline; contracts 27h).
+- A .glb's top-level objects (its scene's roots, as the one checked reader takes them) named `<name>_wreck` or
+  `<name>_destroyed` in any case, Blender's `.001` passed over, beside others make a pair; a collision helper goes with
+  the half that draws what it names; an object below the top level is part of what holds it.
+- Each half made a self-contained .glb of its own objects and what they use reads back with the file's own corners,
+  materials and pictures, so both halves keep the file's origin: imported at size 1 and pivot [0, 0, 0] the wreck
+  stands where the file puts it with no offset.
+
+### F-769 · The weight box counts a placement built broken as its whole model with its wreck
+**Open** (19 December 2026, stage B3; KB-138). F-767.
+- The weight box's forecast (asset_weight.forecast_box) reads every placement by the asset it names and its wreck by
+  the breaking model's reference: a placement built broken is counted as the whole model's mesh, its light and its
+  wreck's swapped mesh, where the Build writes the wreck's offset variant alone with a lightmap of its own.
+- **Fix candidate**: count a placement built broken as a placement of its wreck at its scale under the offset
+  (model_wrecks.offset_digest's variant), and the whole model not at all unless another placement builds it.
 
 ## Fire
 

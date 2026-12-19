@@ -311,6 +311,31 @@ def parts_model(parts, helpers=(), pictures=False):
     return g.data()
 
 
+def pair_model(size=(2.0, 1.0, 2.0), name='Crate', wreck='Crate_wreck', helper=False, wreck_at=(0.0, 0.0, 0.0)):
+    """A .glb of a whole model and its wreck in one file (the asset library plan's D26, model_pair.py): a top-level box
+    named `name` of `size` metres in an orange material, and a top-level node named `wreck` (None: none) holding a
+    lopsided wreck, a low slab across the whole's footprint and a stump at one corner, in a dark material of its own,
+    moved by `wreck_at`; `helper`: a collision helper for the stump (UCX_Stump, top-level)."""
+    g = Glb()
+    lit = g.material('Paint', base=g.picture(png_bytes((220, 120, 40)), 'paint'))
+    pos, nrm, uv, idx = box_arrays(size)
+    roots = [g.node(g.mesh(pos, idx, nrm, uv, lit), name=name)]
+    if wreck:
+        burnt = g.material('Burnt', base=g.picture(png_bytes((50, 40, 35)), 'burnt'))
+        slab = box_arrays((size[0], size[1] * 0.25, size[2]))
+        stump = box_arrays((size[0] * 0.3, size[1] * 0.8, size[2] * 0.3))
+        children = [g.node(g.mesh(slab[0], slab[3], slab[1], slab[2], burnt), name='Slab'),
+                    g.node(g.mesh(stump[0], stump[3], stump[1], stump[2], burnt), name='Stump',
+                           translation=[size[0] * 0.7, 0.0, size[2] * 0.7])]
+        roots.append(g.node(children=children, name=wreck, translation=list(wreck_at)))
+        if helper:
+            hull = box_arrays((size[0] * 0.3, size[1] * 0.8, size[2] * 0.3))
+            roots.append(g.node(g.mesh(hull[0], hull[3]), name='UCX_Stump_01',
+                                translation=[size[0] * 0.7 + wreck_at[0], wreck_at[1], size[2] * 0.7 + wreck_at[2]]))
+    g.scene(roots)
+    return g.data()
+
+
 def box_model(size=(2.0, 1.0, 4.0), pictures=True, **transform):
     """A .glb of one box (box_arrays) under a node named Box with `transform` (translation, rotation, scale or
     matrix), with one material of four small pictures when `pictures`."""

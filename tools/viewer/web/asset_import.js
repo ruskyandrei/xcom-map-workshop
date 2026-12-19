@@ -22,7 +22,8 @@
 // upload (and its abort), its token, the check and, for a bundle, the choices.
 import { checkBundle, checkUpload, dropUpload, importBundle, importUpload, reimportCheck, reimportModel, uploadModel } from './asset_api.js';
 import { foundNote, foundRows, mb, refusalWords } from './asset_words.js';
-import { bundleNote, bundleRefusal, bundleRows, judgedRows, reimportNote, reimportRows, replaceWords } from './asset_exchange_words.js';
+import { bundleNote, bundleRefusal, bundleRows, judgedRows, reimportNote, replaceWords } from './asset_exchange_words.js';
+import { pairBody, pairRows } from './asset_pair_choice.js';     // (a wreck in the same file, stage B3)
 
 const el = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 const MOST = 256 << 20;       // (asset_writes.UPLOAD_BYTES: the server refuses more before a byte is kept)
@@ -123,7 +124,7 @@ export function createAssetImport({ els, onImported, onBundle = () => {}, onReim
     els.name.value = check.name ?? '';
     tags = [...(check.tags ?? [])];
     paintTags();
-    rows(foundRows(check));
+    pairRows(check, 'import', list => rows(list), els.found);
     els.note.textContent = foundNote(check);
     els.ok.disabled = false;
     setTimeout(() => { els.name.focus(); els.name.select(); }, 0);
@@ -256,7 +257,7 @@ export function createAssetImport({ els, onImported, onBundle = () => {}, onReim
     if (!check || job !== mine) return;
     if (!check.ok) { refused(check); return; }
     els.format.hidden = false;
-    rows(reimportRows(check), `What changes in ${name}`);
+    pairRows(check, 'reimport', list => rows(list, `What changes in ${name}`), els.found);
     els.note.textContent = reimportNote(check);
     els.ok.disabled = false;
   }
@@ -283,7 +284,7 @@ export function createAssetImport({ els, onImported, onBundle = () => {}, onReim
     els.ok.disabled = true;
     progress(`Importing ${name}…`);
     try {
-      const saved = await importUpload(mine.token, name, tags);
+      const saved = await importUpload(mine.token, name, tags, pairBody(mine.check, 'import'));
       mine.token = null;
       job = null;
       progress(null);
@@ -324,7 +325,7 @@ export function createAssetImport({ els, onImported, onBundle = () => {}, onReim
     els.ok.disabled = true;
     progress(`Reimporting ${mine.file.name}…`);
     try {
-      const saved = await reimportModel(mine.aid, mine.token, mine.revision);
+      const saved = await reimportModel(mine.aid, mine.token, mine.revision, pairBody(mine.check, 'reimport'));
       mine.token = null;
       job = null;
       progress(null);

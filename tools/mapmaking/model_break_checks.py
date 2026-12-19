@@ -7,6 +7,9 @@ stage B1), each a warning, never a refusal, as the compiler's (tools/editor/mode
     model-blast-near        a breaking model's blast reaches where the squad starts (the base's soldier start points,
                             or the project's landing zones where it sets them) or a mission's objective (the mission
                             levels' objects): it hurts soldiers and breaks what is in reach
+    model-state             a placement built broken (stage B3) whose asset stays whole or can't be read: the compile
+                            leaves it out (a placement built broken is otherwise its wreck alone, or nothing: no blast,
+                            no durability; project_checks.Pieces stands it as its wreck)
 
     check(result, pieces, document, scene, origin) -> counts   over project_checks.Pieces' placed models
 """
@@ -56,9 +59,19 @@ def check(result, pieces, document, scene, origin):
     import asset_breaks
     import break_presets
     models = [p for p in pieces.items if p['kind'] == 'model']
-    counts = dict(breaking=0, wrecksMissing=0, wholeWithDurability=0, blastsNear=0)
+    counts = dict(breaking=0, wrecksMissing=0, wholeWithDurability=0, blastsNear=0, builtBroken=0)
     points = None
     for p in models:
+        if p['record'].get('state') is not None:
+            # (built broken: its wreck alone or nothing, which neither blasts nor takes damage)
+            said = p.get('builtBroken') or {}
+            if said.get('problem') or p['record']['state'] != 'destroyed':
+                result.warn('model-state', '%s is built broken, and %s: the compile leaves it out' % (
+                    p['label'], said.get('problem') or 'a model is built whole or broken (destroyed), with no %s look'
+                    % p['record']['state']), actor=p['actor'])
+            else:
+                counts['builtBroken'] += 1
+            continue
         try:
             asset = pieces.assets.model(p['asset'])['record'] if pieces.assets is not None else None
         except (ValueError, TypeError):

@@ -11,7 +11,9 @@
 //   no change to the page; no other preset is named, but one the record already names, kept in its own row with what the
 //   Build does with it, to be changed); the Blast (its offered presets with reach in tiles and damage, the
 //   burns-first tick, a warning that never refuses, and its ring on the stage's tiles while the fold is open: blast_ring.js
-//   in the stylesheet's ember); the baked shadow (Kept, as the game's props, or None).
+//   in the stylesheet's ember); the baked shadow (Kept, as the game's props, or None). The blast rows are this model's
+//   (the server's, on its collision box: the small blast counted from its sides stands at the box's middle with its
+//   radius, stage B3), the draft's collision asked for with each check, so no rule of the Build's is kept here.
 // - Play (Space): the break as the game plays it, on the stage: the model gone, its wreck in its place, the effect's and
 //   the blast's particle systems drawn where the open map's export has them (effects_wiring.js ghostLikeness), the ring
 //   spreading; what the page can't draw is said in words.
@@ -44,7 +46,9 @@ export function createAssetBreaking({ $, alongLine, camera, controls, edit, fade
                                   // (on, its ring and Play stand aside; off, the ring comes back while the fold is open)
                                   changed: () => { if (play) stopPlay(); drawRing(); } });
   const breaksNow = () => now()?.edit.breaks ?? null;
-  const rowOf = (kind, name) => (choices?.[kind === 'effect' ? 'effects' : 'blasts'] ?? []).find(r => r.name === name) ?? null;
+  // (a blast's row on this model: on the draft's collision where its check answered with one, else on the saved one)
+  const rowsOf = kind => (kind === 'blast' && check?.blasts ? check.blasts : choices?.[kind === 'effect' ? 'effects' : 'blasts']) ?? [];
+  const rowOf = (kind, name) => rowsOf(kind).find(r => r.name === name) ?? null;
   // (a preset this editor offers, or null: one it does not offer the Build leaves out, so no ring or Play shows it)
   const offeredRow = (kind, name) => { const r = name ? rowOf(kind, name) : null; return r?.offered ? r : null; };
   const said = (label, words) => flashHint(words ? `${label}: ${words}` : label);
@@ -63,16 +67,18 @@ export function createAssetBreaking({ $, alongLine, camera, controls, edit, fade
   function checkDraft() {
     const s = now();
     if (!s) return;
-    const key = `${s.aid}|${JSON.stringify(s.edit.breaks ?? null)}`;
+    const key = `${s.aid}|${JSON.stringify(s.edit.breaks ?? null)}|${JSON.stringify(s.edit.collision ?? null)}`;
     if (key === checkKey) return;
     clearTimeout(checkTimer);
     checkTimer = setTimeout(async () => {
       checkKey = key;
       let answer;
-      try { answer = await call('POST', `/assets/models/${encodeURIComponent(s.aid)}/breaks.json`, { breaks: s.edit.breaks ?? null }); }
+      // (with the draft's collision: its blasts where the Build would put them on it)
+      try { answer = await call('POST', `/assets/models/${encodeURIComponent(s.aid)}/breaks.json`, { breaks: s.edit.breaks ?? null, ...(s.edit.collision ? { collision: s.edit.collision } : {}) }); }
       catch (e) { answer = { ok: false, problem: { code: 'unanswered', words: `It could not be checked: ${e.message}` }, notes: [] }; }
       if (checkKey !== key) return;
       check = answer;
+      drawRing(false);            // (its rows' ring; the hint line said again only if a ring came or went)
       render();
     }, 120);
   }
@@ -84,17 +90,17 @@ export function createAssetBreaking({ $, alongLine, camera, controls, edit, fade
   }
 
   // ---- the ring on the stage's tiles, while the fold is open (and while Play plays)
-  function drawRing() {
-    const b = breaksNow(), row = offeredRow('blast', b?.blast);
+  function drawRing(rest = true) {
+    const b = breaksNow(), row = offeredRow('blast', b?.blast), had = Boolean(ring);
     const shown = Boolean(row?.blasts) && (open || Boolean(play)) && !assetWreck;
-    const key = shown ? `${b.blast}|${open}` : '';
+    const key = shown ? `${b.blast}|${open}|${JSON.stringify(row.blasts)}` : '';
     if (key !== ringKey) {
       if (ring) { ring.removeFromParent(); ring.dispose(); ring = null; }
       ringKey = key;
       if (shown) { const rings = ringsOf(row); ring = makeBlastRing(rings, { tiles: tilesReached(rings) }); parent.add(ring); }
     }
     setAssetBreaking(open && b && now() ? { ring: Boolean(ring) } : null);
-    restingHint();
+    if (rest || had !== Boolean(ring)) restingHint();
   }
 
   // ---- Play: the break on the stage
@@ -317,7 +323,7 @@ export function createAssetBreaking({ $, alongLine, camera, controls, edit, fade
       }
       // the blast: the presets offered with reach and damage, burns first, its warning and its ring (no row while none
       // is offered and the record names none)
-      const blasts = presetLists(choices?.blasts, b.blast ?? null);
+      const blasts = presetLists(rowsOf('blast'), b.blast ?? null);
       if (presetRowShown(blasts)) {
         const shown = [{ name: null, label: 'None' }, ...blasts.offered, ...(blasts.chosen && !blasts.chosen.offered ? [blasts.chosen] : [])];
         const blastSeg = el('div', { className: 'seg blastseg' }, ...shown.map(r => {
@@ -401,7 +407,8 @@ export function createAssetBreaking({ $, alongLine, camera, controls, edit, fade
                effects: (choices.effects ?? []).map(r => ({ name: r.name, offered: r.offered })), blasts: (choices.blasts ?? []).map(r => ({ name: r.name, offered: r.offered })),
                wrecks: choices.wrecks ?? {} } : null,
                check: check ? { ok: check.ok, problem: check.problem, notes: check.notes } : null,
-               ring: ring ? { rings: ring.userData.rings, tiles: ring.userData.tiles } : null,
+               ring: ring ? { rings: ring.userData.rings, tiles: ring.userData.tiles, tileList: ring.userData.tileList } : null,
+               footprint: check?.footprint ?? choices?.footprint ?? null,
                popover: pop ? { open: true, cards: [...pop.querySelectorAll('.minicard')].map(c => ({ id: c.dataset.id, off: c.disabled, on: c.classList.contains('on'), small: c.querySelector('small')?.textContent ?? '' })) } : null,
                play: play ? { broke: play.broke, drawn: play.drawn, words: play.words } : null,
                weight: wreckWeight ? { disk: wreckWeight.disk, memory: wreckWeight.memory } : null,

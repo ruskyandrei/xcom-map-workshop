@@ -172,11 +172,25 @@ nothing or another model of the workspace as its wreck where it stood, with an e
   `size=<s>`, again for each, place it against the model, pivot on pivot); `--breaks off` makes it stay whole again.
 - `--effect <preset>` and `--blast <preset>` name what it shows and sounds as it breaks and its explosion, as the
   game's own props play them; `none` takes one out. Offered: the effects `dust` (shown as Rubble: chunks of rubble
-  and the sound of falling stone; `mapmaker asset set <id> --effect rubble` names it too), `metal` and `fire`, and the
-  blasts `car` and `large`. `--burns-first on|off` says whether a blast burns a turn before it explodes. A preset no
-  game run has shown yet (`sparks`, `splinters`, `glass`, the `small` blast) is kept in the record and built without
-  it: the compile says so (`break-preset-waits`), and `mapmaker asset show <id>` says each preset's state
-  (`data.breakPresets`: name, label, offered, words).
+  and the sound of falling stone; `mapmaker asset set <id> --effect rubble` names it too), `metal`, `splinters`,
+  `glass`, `sparks` and `fire`, and the blasts `small`, `car` and `large`. `--burns-first on|off` says whether a blast
+  burns a turn before it explodes. `mapmaker asset show <id>` says each preset's state (`data.breakPresets`: name,
+  label, offered, words); a name the editor does not offer is kept in the record and built without it, and the compile
+  says so (`break-preset-waits`).
+- A file can hold the model and its wreck together: its top-level objects named `<name>_wreck` or `<name>_destroyed`
+  (any case) beside the others. `mapmaker asset import <file>` then makes both, written together: the model from the
+  others, breaking at 90 hit points and leaving the wreck, and its wreck (`<id>-wreck`, named "<name> wreck") from those,
+  standing where the file puts it. Its result says so (`data.pair`: the wreck's id and revision, the objects each was
+  made from, the model's `breaks`; a `pair` note) and `--preview` says it first. `mapmaker asset import <file> --as-one`
+  imports the whole file as one model instead; `--pair` asks for the pair and stops (`no-pair`) on a file holding none.
+  Name the wreck's objects so in Blender before exporting: an object below the top level is part of whatever holds it.
+- A placement can start the battle already broken: `d.model('<id>', x, y, z, state='destroyed')` in a generator, the
+  `model` change's `"state": "destroyed"`, or `{"op": "damage", "target": "added:<id>", "state": "destroyed"}` (and
+  `"restore"`) on one placed. It is then built as its asset leaves it: its wreck alone where the model leaves it (no
+  blast, effect or sound, nothing left to break; its tiles and cover the wreck's, its top a floor; lit by the bake as
+  any model), or nothing where its asset leaves nothing. A model whose asset stays whole is refused with the reason
+  (`mapmaker asset set <id> --breaks nothing` or `--breaks wreck=<id>` first). `mapmaker check project <key>` counts it as its wreck, and the
+  compile says `model-built-broken`.
 - A wreck is built with no baked light of its own: the scene lights it, flat and dark, as the game's alien cover is.
 - `--baked-shadow none` makes a breaking model cast no baked shadow, before it breaks or after: as the game's own
   props do, a model that is gone leaves its baked shadow on the ground (`--baked-shadow kept`, the default), which is
@@ -188,8 +202,10 @@ nothing or another model of the workspace as its wreck where it stood, with an e
   its wreck leaves (`data.wreckTiles`): a low wreck is a floor units stand on, its edges cover for the tiles beside it.
 - A blast hurts soldiers and aliens and breaks what stands in reach: keep a model with one away from where the squad
   starts and from objectives (`mapmaker check project <key>` warns, `model-blast-near`). `mapmaker asset check <id>`
-  and the compile's `model-blast` say how far it reaches past the model's sides (`beyond`): the car's and the large
-  blast's own places and radii, so a large model reaches less past its sides than a small one.
+  and the compile's `model-blast` say how far it reaches past the model's sides (`beyond`): the small blast is counted
+  from the model's sides (half a tile past its farthest side, from the middle of its collision box at the placement's
+  scale), the car's and the large blast's are their own places and radii, so a large model reaches less past its sides
+  than a small one with those.
 - Its wreck goes with it in a bundle (`mapmaker asset export <id>`); an offer to the user's library carries one model,
   so offer the wreck too (`mapmaker asset import <wreck id> --editor --proposal`): the offer's preview names it.
 

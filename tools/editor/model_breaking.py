@@ -11,6 +11,12 @@ compiler's families (tools/repo/structure.json): ModelEdits (model_edits.py) ask
                                     a breaking actor; the first leaves the wreck and plays the presets, the others
                                     hide), or (None, None) for a model whose asset stays whole, a durability on which
                                     is ignored with a warning
+    .built_broken(rec, out, where)  a placement built broken (its `state`, stage B3, D30): dict(whole, record, wreck,
+                                    revision, offset) of the wreck it is built as (ModelEdits builds that asset in its
+                                    place, under the offset), or None: nothing is built, said (`model-built-broken`
+                                    where its asset leaves nothing or its wreck can't be had, a warning for the latter),
+                                    or it is left out with an error (`model-state`: a state but 'destroyed', or an
+                                    asset that stays whole)
     .words(out)                     what the compile note says of it: how it breaks and what it leaves
     .report(out)                    the report's row of it: {health, invincible, wreck, effect, blast, burnsFirst, cuts,
                                     bakedShadow}
@@ -20,8 +26,7 @@ compiler's families (tools/repo/structure.json): ModelEdits (model_edits.py) ask
 
 A blast's warning (`model-blast`) says its reach on this placement: the whole model's collision box at its scale
 (footprint) gives how far beyond its sides it reaches, and a blast counted from them (the small one) its place and
-radius, which the request carries (`footprint`). An effect a trial builds as its make-up after stage B1b
-(break_presets.rebuilt) says so in the request (`rebuilt`).
+radius, which the request carries (`footprint`).
 
 A preset a game run has not shown (break_presets.offered) is left out with a note naming it, never silently; a wreck the
 capture lacks, that breaks itself or is made as more than one mesh at the placement's scale is left out with a
@@ -85,9 +90,6 @@ class ModelBreaks:
                 continue
             first[kind] = name
             words.append('plays %s %s' % (name, kind))
-        if first.get('effect') and break_presets.rebuilt(first['effect']):
-            # (a trial's make-up of an offered effect, said in the request so the Build makes the same: break_presets)
-            first['rebuilt'] = True
         if 'blast' in first:
             if 'burnsFirst' in b:
                 first['burnsFirst'] = bool(b['burnsFirst'])
@@ -102,8 +104,7 @@ class ModelBreaks:
                             short(out), break_presets.words('blast', first['blast'], f)), reach=round(far, 1),
                         damage=damage, **({'beyond': list(break_presets.beyond(first['blast'], f))} if f else {}),
                         **where)
-        for path in break_presets.assets_of(first.get('effect'), first.get('blast'), first.get('burnsFirst'),
-                                            bool(first.get('rebuilt'))):
+        for path in break_presets.assets_of(first.get('effect'), first.get('blast'), first.get('burnsFirst')):
             if path not in self.plays:
                 self.plays.append(path)
         if shadow == 'none':
@@ -117,6 +118,55 @@ class ModelBreaks:
         self.said[short(out)] = '%s hit points%s, and %s' % (
             f'{health:,}', ' (indestructible)' if invincible else '', ', '.join(words))
         return first, others
+
+    def built_broken(self, rec, out, where):
+        """The wreck a placement built broken is built as, or None (the module's notes)."""
+        aid = rec['generated']['model']['asset']
+        if rec['state'] != 'destroyed':
+            self.e.refuse(rec, where, 'model-state', 'its state is %r, and a model is built whole or broken '
+                          '(destroyed): it has no damaged look' % (rec['state'],))
+            return None
+        got = self.e.asset(aid, rec, where)
+        if got is None:
+            return None
+        record = got[1]['record']
+        b = record.get('breaks')
+        if not isinstance(b, dict):
+            self.e.refuse(rec, where, 'model-state', 'it is built broken, and its model %s stays whole in battle (its '
+                          'asset says nothing of breaking). Set how the model breaks (mapmaker asset set %s --breaks '
+                          'nothing or --breaks wreck=<id>), or build it whole' % (aid, aid))
+            return None
+        if rec.get('durability') is not None:
+            self.c.note('durability-built-broken', '%s: its durability (%s) is ignored: built broken, it takes no '
+                        'damage' % (short(out), rec['durability']), **where)
+        wid = asset_breaks.wreck_of(record)
+
+        def nothing(words, warn=False):
+            (self.c.warn if warn else self.c.note)(
+                'model-built-broken', '%s is built broken: %s, so nothing is built where it stands' % (short(out), words),
+                model=aid, **where)
+            self.e.uses.setdefault(aid, []).append(rec.get('id') if isinstance(rec.get('id'), str) else short(out))
+            return None
+        if not wid:
+            return nothing('its model %s leaves nothing when it breaks' % aid)
+        assets = self.e.assets
+        row = assets.row('model', wid)
+        if row is None or row['state'] != 'ok':
+            return nothing('its wreck %s %s (restore it in the asset library, or name another, and build again)' % (
+                wid, {None: 'was not captured for this build', 'missing': 'is not in the asset library',
+                      'newer': 'was saved by a newer editor', 'unreadable': 'can\'t be read',
+                      'damaged': 'has files damaged on disk'}.get(row and row['state'])), warn=True)
+        try:
+            wrecord = assets.model(wid)['record']
+        except ValueError as error:
+            return nothing('its wreck %s could not be read from what was captured (%s)' % (wid, error), warn=True)
+        if isinstance(wrecord.get('breaks'), dict):
+            return nothing('its wreck %s breaks itself (a wreck breaks no further)' % wid, warn=True)
+        self.c.note('model-built-broken', '%s is built broken: as its model %s\'s wreck %s alone, where the model leaves '
+                    'it, with no destructible actor, effect or blast' % (short(out), aid, wid), model=aid, wreck=wid,
+                    **where)
+        return dict(whole=aid, record=record, wreck=wid, revision=row['revision'],
+                    offset=model_wrecks.offset_of(b))
 
     def footprint(self, record, scale):
         """The whole model's collision box at the placement's signed scale in its mesh's frame (model_breaks.footprint),
@@ -194,7 +244,7 @@ class ModelBreaks:
         own = rec.get('flags') if isinstance(rec.get('flags'), dict) else None
         f = model_tiles.forecast(elements, loc, rot, self.c.grid_origin, foot, model_tiles.wreck_roles(record, own))
         self.e.forecasts[short(out) + '#wreck'] = f
-        self.c.note('model-wreck-tiles', '%s, after it breaks: its wreck %s' % (short(out), model_tiles.words(f)),
+        self.c.note('model-wreck-tiles', '%s, after it breaks, its wreck: %s' % (short(out), model_tiles.words(f)),
                     **where)
 
     def words(self, out):

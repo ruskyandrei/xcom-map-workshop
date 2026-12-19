@@ -56,22 +56,26 @@ class Commands(fx.Computer):
         self.assertIn('units beyond its sides', blast['message'])
         self.assertEqual(len(blast['beyond']), 2)
         # (a label names its preset: Rubble is dust, the name the record keeps; show lists the presets, which are
-        # offered (EXP-194, EXP-198) and each one's label, and says the record's in its label's words)
+        # offered (EXP-194, EXP-198, EXP-201) and each one's label, and says the record's in its label's words)
         code, answer = self.asset('set', 'crate', '--effect', 'Rubble')
         self.assertEqual(code, 0, answer)
         self.assertEqual(self.store.load('model', 'crate')['breaks']['effect'], 'dust')
         code, answer = self.asset('show', 'crate')
         presets = answer['data']['breakPresets']
-        self.assertEqual([r['name'] for r in presets['effects'] if r['offered']], ['dust', 'metal', 'fire'])
-        self.assertEqual([r['name'] for r in presets['blasts'] if r['offered']], ['car', 'large'])
+        self.assertEqual([r['name'] for r in presets['effects'] if r['offered']],
+                         ['dust', 'metal', 'splinters', 'glass', 'sparks', 'fire'])
+        self.assertEqual([r['name'] for r in presets['blasts'] if r['offered']], ['small', 'car', 'large'])
         self.assertEqual(next(r['label'] for r in presets['effects'] if r['name'] == 'dust'), 'Rubble')
         notes = ' '.join(f['message'] for f in answer['findings'] if f['code'] == 'breaks')
         self.assertIn('Rubble: chunks of rubble', notes)
         self.assertNotIn('break-preset-waits', [f['code'] for f in self.asset('check', 'crate')[1]['findings']])
         import asset_break_commands
-        self.assertEqual(asset_break_commands.preset_words('effect'),
-                         'dust (Rubble), metal, fire; not offered yet: splinters, glass, sparks')
-        self.assertEqual(asset_break_commands.preset_words('blast'), 'car, large; not offered yet: small')
+        self.assertEqual(asset_break_commands.preset_words('effect'), 'dust (Rubble), metal, splinters, glass, sparks, fire')
+        self.assertEqual(asset_break_commands.preset_words('blast'), 'small, car, large')
+        # (sparks, offered since EXP-201, is set and built with nothing said of a game run)
+        self.assertEqual(self.asset('set', 'crate', '--effect', 'sparks')[0], 0)
+        self.assertEqual(self.store.load('model', 'crate')['breaks']['effect'], 'sparks')
+        self.assertNotIn('break-preset-waits', [f['code'] for f in self.asset('check', 'crate')[1]['findings']])
         # (a wreck may not break: refused by the store with the remedy; a model may not be its own wreck)
         code, answer = self.asset('set', 'crate-wreck', '--breaks', 'nothing')
         self.assertNotEqual(code, 0, answer)
@@ -156,7 +160,7 @@ class Placements(unittest.TestCase):
         pieces = project_checks.Pieces(document, None, None, d.tags, assets=self.assets)
         result = command_results.Result('check project', 'yard')
         counts = model_break_checks.check(result, pieces, document, None, [0, 0, 0])
-        self.assertEqual(counts, dict(breaking=1, wrecksMissing=0, wholeWithDurability=1, blastsNear=1))
+        self.assertEqual(counts, dict(breaking=1, wrecksMissing=0, wholeWithDurability=1, blastsNear=1, builtBroken=0))
         codes = [f['code'] for f in result.findings]
         self.assertEqual(sorted(codes), ['durability-model-whole', 'model-blast-near'])
         near = next(f for f in result.findings if f['code'] == 'model-blast-near')
@@ -205,11 +209,130 @@ class Placements(unittest.TestCase):
         self.assertEqual(check(middle[0] + radius + 10), [])
 
 
+class BuiltBroken(Placements):
+    """A placement built broken (stage B3, D30) through the map maker: Doc.model's state, the damage change, and the
+    check standing it as its wreck (its box, roles and collision the wreck's), or as nothing, or warning that the compile
+    leaves it out."""
+
+    def test_a_placement_is_built_broken_by_doc_and_checked_as_its_wreck(self):
+        import command_results
+        import model_break_checks
+        import project_checks
+        d = self.doc
+        a = d.model('crate', 0, 0, 0, tag='crate', state='destroyed')
+        with self.assertRaises(ValueError) as caught:
+            d.model('stall', 960, 0, 0, state='destroyed')
+        self.assertIn('stays whole in battle', str(caught.exception))
+        with self.assertRaises(ValueError):
+            d.model('crate', 0, 0, 0, state='damaged')
+        records = {r['actor']: r for r in d.added}
+        self.assertEqual(records[a]['state'], 'destroyed')
+        document = d.document()
+        pieces = project_checks.Pieces(document, None, None, d.tags, assets=self.assets)
+        item = next(p for p in pieces.items if p['kind'] == 'model')
+        wreck = self.assets.model('crate-wreck')['facts']['box']
+        self.assertEqual((item['asset'], item['wreckOf'], item['how']), ('crate-wreck', 'crate', 'wreck'))
+        self.assertAlmostEqual(item['box'][5] - item['box'][4], wreck[5] - wreck[2], places=3)
+        self.assertTrue(item['roles']['floor'])
+        result = command_results.Result('check project', 'yard')
+        counts = model_break_checks.check(result, pieces, document, None, [0, 0, 0])
+        self.assertEqual((counts['builtBroken'], counts['breaking'], counts['blastsNear']), (1, 0, 0))
+        self.assertEqual([f['code'] for f in result.findings], [])
+        # (its asset made to stay whole since: warned, as the compile leaves it out)
+        r = self.assets.store.load('model', 'crate')
+        r.pop('breaks')
+        self.assets.store.save('model', 'crate', r, expected=r['revision'])
+        assets = type(self.assets)(self.assets.root, self.assets.cache)
+        result = command_results.Result('check project', 'yard')
+        model_break_checks.check(result, project_checks.Pieces(document, None, None, d.tags, assets=assets), document, None,
+                                 [0, 0, 0])
+        warning = next(f for f in result.findings if f['code'] == 'model-state')
+        self.assertIn('stays whole in battle', warning['message'])
+
+    def test_a_model_that_leaves_nothing_built_broken_has_no_box(self):
+        import project_checks
+        r = self.assets.store.load('model', 'crate')
+        r['breaks'] = dict(hitPoints=60)
+        self.assets.store.save('model', 'crate', r, expected=r['revision'])
+        assets = type(self.assets)(self.assets.root, self.assets.cache)
+        d = Doc(base(), self.scene, sf.kept_sources(), assets=assets)
+        d.model('crate', 0, 0, 0, tag='crate', state='destroyed')
+        item = next(p for p in project_checks.Pieces(d.document(), None, None, d.tags, assets=assets).items if p['kind'] == 'model')
+        self.assertEqual((item.get('box'), item['how'], item['builtBroken']['wreck']), (None, 'built broken: nothing', None))
+
+
 class ChangeLists(unittest.TestCase):
     def test_the_model_operation_takes_a_durability(self):
         import change_lists
         op = change_lists.OPERATIONS['model']
         self.assertIn('durability', [f[0] for f in op.fields])
+        self.assertIn('state', [f[0] for f in op.fields])
+        self.assertIn('placed model', change_lists.OPERATIONS['damage'].does)
+
+
+class Pairs(fx.Computer):
+    """A file holding a wreck beside its model (asset_pairs.py, D26, stage B3): `mapmaker asset import` makes the two,
+    by default and with --pair, says so in its result, and with --as-one makes one model of the whole file."""
+
+    def setUp(self):
+        super().setUp()
+        self.ws = self.workspace()
+        self.file = self.home / 'downloads' / 'Crate.glb'
+        self.file.parent.mkdir()
+        from shared_fixtures import pair_model
+        self.file.write_bytes(pair_model())
+
+    def asset(self, *argv):
+        return main_json('asset', *argv, '--workspace', self.ws.root)
+
+    def test_a_pair_is_imported_by_default_and_said(self):
+        code, answer = self.asset('import', self.file, '--preview')
+        self.assertEqual((code, answer['status']), (0, 'ok'), answer)
+        self.assertEqual((answer['data']['id'], answer['data']['pair']['wreck']['id']), ('crate', 'crate-wreck'))
+        self.assertIn('Would import Crate.glb as model crate (12 triangles) and its wreck crate-wreck', answer['summary'])
+        self.assertFalse((self.ws.assets / 'models').exists())
+        code, answer = self.asset('import', self.file, '--tag', 'Prop')
+        self.assertEqual((code, answer['revision']), (0, 1), answer)
+        pair = answer['data']['pair']
+        self.assertEqual((pair['wreck']['id'], pair['wreck']['revision'], pair['objects']),
+                         ('crate-wreck', 1, dict(whole=['Crate'], wreck=['Crate_wreck'])))
+        self.assertEqual(pair['breaks'], dict(hitPoints=90, wreck=dict(asset='crate-wreck', revision=1)))
+        self.assertIn('and its wreck crate-wreck', answer['summary'])
+        self.assertTrue(any(n['code'] == 'pair' and '--as-one' in n['message'] for n in answer['findings']), answer['findings'])
+        store = asset_store.AssetStore(self.ws.settings()['assets'])
+        self.assertEqual(store.load('model', 'crate')['breaks']['wreck'], dict(asset='crate-wreck', revision=1))
+        code, shown = self.asset('show', 'crate')
+        self.assertEqual(code, 0, shown)
+        self.assertTrue(any('leaves its wreck crate-wreck' in n['message'] for n in shown['findings']), shown['findings'])
+
+    def test_as_one_imports_the_whole_file_and_pair_refuses_a_plain_one(self):
+        code, answer = self.asset('import', self.file, '--as-one')
+        self.assertEqual((code, answer['data']['pair'], answer['data']['facts']['triangles']), (0, None, 36), answer)
+        store = asset_store.AssetStore(self.ws.settings()['assets'])
+        self.assertNotIn('breaks', store.load('model', 'crate'))
+        plain = self.home / 'downloads' / 'Box.glb'
+        plain.write_bytes(box_model())
+        code, answer = self.asset('import', plain, '--pair')
+        self.assertNotEqual(code, 0, answer)
+        self.assertEqual(answer['data']['code'], 'no-pair', answer)
+        self.assertIn('--as-one', answer['next'])
+        code, answer = self.asset('import', plain)          # (a plain file is one model, as always)
+        self.assertEqual((code, answer['data']['pair']), (0, None), answer)
+
+    def test_a_gltf_with_its_files_is_imported_as_a_pair_keeping_its_sources(self):
+        import json
+        import model_file
+        doc, binary = model_file._container(self.file.read_bytes())
+        doc['buffers'] = [dict(byteLength=len(binary), uri='crate.bin')]
+        folder = self.home / 'downloads' / 'crate gltf'
+        folder.mkdir()
+        (folder / 'crate.gltf').write_text(json.dumps(doc), encoding='utf-8', newline='\n')
+        (folder / 'crate.bin').write_bytes(bytes(binary))
+        code, answer = self.asset('import', folder / 'crate.gltf', '--name', 'Crate')
+        self.assertEqual((code, answer['data']['pair']['wreck']['id']), (0, 'crate-wreck'), answer)
+        store = asset_store.AssetStore(self.ws.settings()['assets'])
+        self.assertEqual([r['name'] for r in store.load('model', 'crate')['origin']['sources']], ['crate.gltf', 'crate.bin'])
+        self.assertEqual(store.load('model', 'crate-wreck')['origin']['file'], 'crate.gltf')
 
 
 if __name__ == '__main__':

@@ -474,7 +474,7 @@ class ThingChanges:
         x, y, z = c['at']
         try:
             actor = d.model(c['asset'], x, y, z, deg=c.get('deg', 0), scale=c.get('scale'), flags=c.get('flags'),
-                            durability=c.get('durability'))
+                            durability=c.get('durability'), state=c.get('state'))
         except ValueError as error:
             raise PatchError(str(error), 'model-refused')
         record = d.keep([actor])[0]

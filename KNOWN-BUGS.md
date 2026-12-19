@@ -9,6 +9,16 @@ line, and its finding in the [findings register](research/findings-register.md) 
 
 ## Open
 
+### KB-138 · The weight box counts a model built broken as the whole model with its wreck
+
+- **What happens.** A placed model set to start broken (Break on its Damage section, or a change list's `damage`) is
+  counted in the weight box and `mapmaker asset show`'s forecast as a placement of the whole model, with its wreck,
+  where the Build writes its wreck alone: the forecast says more than the map takes.
+- **Since.** 19 December 2026 (the asset library's stage B3), on its branch only.
+- **Workaround.** After a Build, `mapmaker check size <key>` gives what the map really holds.
+- **Cause.** The forecast reads each placement by the asset it names and never by its built-broken state.
+- **Finding.** [F-769](research/findings-register.md).
+
 ### KB-153 · A material named on a made wall's inside draws stretched: grass reads as an olive smear
 
 - **What happens.** In the game, a material named on a made wall's `inside` zone (the faces a break shows) is drawn on

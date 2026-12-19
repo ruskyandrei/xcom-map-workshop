@@ -62,7 +62,7 @@ export function uploadModel(file, progress = () => {}, { bundle = false, picture
 /** What the reader makes of an upload (asset_writes.check). */
 export const checkUpload = token => call('GET', `/assets/uploads/${token}.json`, undefined, { init: { cache: 'no-store' } });
 /** The upload imported as a new model: {kind, id, name, revision}. */
-export const importUpload = (token, name, tags) => call('POST', `/assets/uploads/${token}/save`, { name, tags });
+export const importUpload = (token, name, tags, more = {}) => call('POST', `/assets/uploads/${token}/save`, { name, tags, ...more });
 /** The upload let go (Cancel). */
 export const dropUpload = token => call('DELETE', `/assets/uploads/${token}`).catch(() => null);
 
@@ -109,7 +109,7 @@ export const materialFileAddress = (aid, name, sha256) => `/assets/materials/${i
  *  {ok: false, refused}. Nothing is written. */
 export const reimportCheck = (aid, token) => call('GET', `/assets/models/${id(aid)}/reimport.json?upload=${token}`, undefined, { init: { cache: 'no-store' } });
 /** The model's next revision from the upload, at the revision the preview was made over. */
-export const reimportModel = (aid, token, expectedRevision) => call('POST', `/assets/models/${id(aid)}/reimport`, { upload: token, expectedRevision });
+export const reimportModel = (aid, token, expectedRevision, more = {}) => call('POST', `/assets/models/${id(aid)}/reimport`, { upload: token, expectedRevision, ...more });
 /** What an export of a model (kind 'model') or a prefab (kind 'prefab', `models` with its models) would hold. */
 export const exportSummary = (kind, aid, models = true) =>
   call('GET', `/assets/bundles/${kind}/${id(aid)}.json${kind === 'prefab' ? `?models=${models ? 1 : 0}` : ''}`, undefined, { init: { cache: 'no-store' } });

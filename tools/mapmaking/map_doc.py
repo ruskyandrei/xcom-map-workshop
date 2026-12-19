@@ -261,7 +261,7 @@ class Doc:
             box = report.get('box')
         return self._made(donor, g, x, y, z, deg, tag, flags=flags, box=box)
 
-    def model(self, asset, x, y, z, deg=0, scale=None, tag=None, flags=None, durability=None):
+    def model(self, asset, x, y, z, deg=0, scale=None, tag=None, flags=None, durability=None, state=None):
         """A model of the workspace's assets (`mapmaker asset list`; `mapmaker asset import <file.glb>` brings one in):
         the asset of id `asset`, its pivot at (x, y, z), turned `deg` about the vertical as `piece` turns. `scale`
         [sx, sy, sz] is the placement's own on the asset's size, each 0.01 to 100 across, a negative one mirroring that
@@ -272,7 +272,9 @@ class Doc:
         asset show`: its hit points, what it leaves, its presets; `mapmaker asset set --breaks` sets them), or stays
         whole where its asset does; `durability` ('default', 'indestructible' or 1 to 2147483647 HP) goes over the
         asset's hit points (on a model whose asset stays whole the compiler and mapmaker check warn that it does
-        nothing). Gives the actor made."""
+        nothing). `state='destroyed'` builds it broken: its asset's wreck alone where the model leaves it (no blast,
+        effect or sound; its tiles and cover the wreck's), or nothing where its asset leaves nothing; a model whose
+        asset stays whole is refused (ValueError). Gives the actor made."""
         if self.assets is None:
             raise ValueError('%s: a model is placed from the workspace\'s assets, and this document was given none' % (tag or asset))
         try:
@@ -283,6 +285,14 @@ class Doc:
         actor = self._actor(hint['actor'] if '.' in hint['actor'] else P + hint['actor'])
         record = {'id': self._id(), 'actor': actor, 'from': hint, 'components': [component], 'location': [x, y, z],
                   'rotation': [0, yaw(deg), 0], 'prefab': None, 'partner': None, 'generated': g}
+        if state is not None:
+            if state != 'destroyed':
+                raise ValueError('%s: a model is built whole or broken (state destroyed): it has no %s look' % (tag or asset, state))
+            import model_assets
+            problem = model_assets.broken_problem(self.assets, g)
+            if problem:
+                raise ValueError('%s: %s' % (tag or asset, problem))
+            record['state'] = state
         if flags: record['flags'] = dict(flags)
         record.update(durability_field(durability))
         self.added.append(record)

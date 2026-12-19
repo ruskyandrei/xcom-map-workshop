@@ -10,7 +10,9 @@
 //   their blasts knock out (drawBroken, knockedOut, middlesOf, fragmentSpans, sectionParts);
 // - a destructible prop built broken (the broken props plan, S21): Break (B) steps every picked prop through its looks
 //   and Repair makes it whole (propBreakable, stepStates, setStates), each drawn in its state's look, a car's or van's
-//   members in the state of the whole (redrawStates; the rules in prop_breaking.js).
+//   members in the state of the whole (redrawStates; the rules in prop_breaking.js);
+// - a placed model built broken (stage B3, D30) the same way, its states whole and destroyed: its Damage section, its
+//   step and why it takes none are `modelBroken`'s (model_wreck.js, which draws it as its wreck).
 //
 // createMadeBreaking takes what it needs of app.js as one argument object, when app.js makes it: the gizmo, the
 // renderer and the scene, the picking, the made pieces' changes, the other tools it stops, the selection and the
@@ -26,7 +28,7 @@ import { recall, remember } from './storage.js';
 import { plural } from './dom_words.js';
 
 export function createMadeBreaking({ $, assemblyOf, changeWall, drawLook, flashHint, gizmo, isMadeSlab, isMadeWall, madeRoot,
-                                     pick, renderer, select, stopLookPick, stopPlacing, stopWallDrawing, world }) {
+                                     modelBroken = null, pick, renderer, select, stopLookPick, stopPlacing, stopWallDrawing, world }) {
   // ---- Break and Repair (custom geometry editing plan, B5): blasts set off on a made wall, floor or roof, each knocking
   // out the fragments within its reach as the Build does (tools/bake/made_blasts.py), saved on the piece as blasts (D-4)
   // so they stay where they are when it is made longer, taller or in another look.
@@ -263,7 +265,11 @@ export function createMadeBreaking({ $, assemblyOf, changeWall, drawLook, flashH
   // Break steps each picked prop that has a next look (whole, damaged, destroyed: prop_breaking.js), Repair makes them
   // whole, one undo step each; the record is the piece's `state` (document_state.js, piece_records.js). A look that is
   // gone is never offered (the section says Delete does that).
-  const propBreakable = o => offered(o).length > 0;
+  const placedModel = o => Boolean(modelBroken?.isModel(o));
+  const propBreakable = o => offered(o).length > 0 || placedModel(o);
+  // (a piece's next state: a placed model's is modelBroken's, a prop's its next look)
+  const nextOf = r => (placedModel(r.userData.source) ? modelBroken.next(r.userData.source, r.userData.propState ?? null)
+    : nextState(r.userData.propState ?? null, offered(r.userData.source)));
   // The pieces a Break or Repair reaches: the picked pieces (a car's parts with its body, when it is picked whole)
   const pickedPieces = () => gizmo.selection().filter(r => r.userData.source && !r.userData.light && !r.userData.volume
                                                          && !r.userData.effect && !r.userData.deleted);
@@ -291,8 +297,11 @@ export function createMadeBreaking({ $, assemblyOf, changeWall, drawLook, flashH
     gizmo.record({ label: 'Change broken state', redo: () => set(after), undo: () => set(before) });
   }
   function stepStates() {
-    const steps = pickedPieces().map(r => [r, nextState(r.userData.propState ?? null, offered(r.userData.source))]).filter(([, s]) => s);
-    if (!steps.length) { flashHint('Nothing picked breaks further: its last look is on'); return; }
+    const picked = pickedPieces(), steps = picked.map(r => [r, nextOf(r)]).filter(([, s]) => s);
+    if (!steps.length) {
+      const why = picked.map(r => placedModel(r.userData.source) && modelBroken.why(r.userData.source, r.userData.propState ?? null)).find(Boolean);
+      flashHint(why ?? 'Nothing picked breaks further: its last look is on'); return;
+    }
     setStates(steps.map(([r]) => r), steps.map(([, s]) => s));
     const states = new Set(steps.map(([, s]) => s));
     flashHint(`${steps.length === 1 ? 'It starts' : `${steps.length} pieces start`} ${states.size === 1 ? [...states][0] : 'broken'} in the battle · Ctrl+Z takes it back`);
@@ -322,7 +331,8 @@ export function createMadeBreaking({ $, assemblyOf, changeWall, drawLook, flashH
   onHub('select-sections', 'break', root => {
     const o = root?.userData.source;
     // A prop that disappears gets an explanation without enabling B on the rest of the selection.
-    const controls = propLooks(o) && propControls(o, root.userData.propState, assemblyOf(o));
+    const controls = (propLooks(o) && propControls(o, root.userData.propState, assemblyOf(o)))
+      || modelBroken?.controls(o, root?.userData.propState ?? null) || null;
     $('pieceBreakBox').hidden = !mapBreakable(o) && !controls;
     if (controls) propRow(controls);
   });
